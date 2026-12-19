@@ -1,53 +1,73 @@
 import { expect, it } from 'vitest';
 import { createMemoryCatalog } from '../tool-catalog-memory.js';
+import { createToolSearchIndex } from '../tool-search-ranker.js';
 
-it('adds substring evidence separately at the ID, keyword, description and notes weights', () => {
-  const catalog = createMemoryCatalog([
+/** The memory catalog must report exactly the shared ranker's order and scores. */
+function rankerHits(rows: readonly { id: string; description: string }[], query: string) {
+  return createToolSearchIndex({ rows }).search({ query }).map(({ index, score }) => ({
+    id: rows[index]!.id, description: rows[index]!.description, score,
+  }));
+}
+
+it('ranks whole-word evidence by field weight and never returns schema, keywords or notes', () => {
+  const entries = [
     { id: 'notes', description: 'Open a document', usageNotes: 'ALPHABET' },
     { id: 'description', description: 'ALPHABET', keywords: '' },
     { id: 'keywords', description: 'Open a document', keywords: 'ALPHABET' },
     { id: 'alphabet', description: 'Open a document', keywords: '' },
     { id: 'combined', description: 'ALPHABET', keywords: 'ALPHABET', usageNotes: 'BONUS alphabet', inputSchema: {} },
-  ]);
-  expect(catalog.search({ query: 'alpha bonus' })).toEqual([
-    { id: 'alphabet', description: 'Open a document', score: 6 },
-    { id: 'combined', description: 'ALPHABET', score: 6 },
-    { id: 'keywords', description: 'Open a document', score: 4 },
-    { id: 'description', description: 'ALPHABET', score: 1 },
-    { id: 'notes', description: 'Open a document', score: 0.5 },
-  ]);
-});
-
-it('preserves legacy one-point-per-term scoring, registration order and blank queries', () => {
-  const entries = [{ id: 'alpha.first', description: 'Alpha' }, { id: 'alpha.second', description: 'Second' }];
-  const catalog = createMemoryCatalog(entries);
-  const expected = entries.map(entry => ({ ...entry, score: 1 }));
-  expect(catalog.search({ query: 'ALPHA' })).toEqual(expected);
-  expect(catalog.search({ query: ' \t' })).toEqual(expected);
-});
-
-it('scores a filler term only at word starts on enriched rows but still inside words on legacy rows', () => {
-  const withinWords = [
-    { id: 'needs.publishedArticleId', description: 'Published reference' },
-    { id: 'stories.open', description: 'Bibliography' },
-    { id: 'letters', description: 'éalpha' },
-    { id: 'numbers', description: '2alpha' },
   ];
-  const wordStart = { id: 'letters.alpha', description: 'First letter' };
-  const enriched = createMemoryCatalog([
-    ...withinWords.map(entry => ({ ...entry, keywords: 'Bibliography' })),
-    { ...wordStart, keywords: '' },
-  ]);
-  expect(enriched.search({ query: 'a' })).toEqual([{ ...wordStart, score: 6 }]);
-  expect(createMemoryCatalog(withinWords).search({ query: 'a' })).toEqual(
-    withinWords.map(entry => ({ ...entry, score: 1 })),
-  );
+  const hits = createMemoryCatalog(entries).search({ query: 'alphabet bonus' });
+  expect(hits.map(hit => hit.id)).toEqual(['combined', 'alphabet', 'keywords', 'description', 'notes']);
+  expect(hits).toEqual(rankerHits(entries, 'alphabet bonus'));
+  for (const hit of hits) expect(Object.keys(hit).sort()).toEqual(['description', 'id', 'score']);
+  // Prefix matching is gone: "alpha" is not evidence for "alphabet".
+  expect(createMemoryCatalog(entries).search({ query: 'alpha' })).toEqual([]);
 });
 
-it('treats regex metacharacters as literal text in enriched queries', () => {
-  const catalog = createMemoryCatalog([
+it('ranks rows without keywords or notes like every other row, and lists blank queries in registration order', () => {
+  const entries = [{ id: 'alpha.second', description: 'Second' }, { id: 'alpha.first', description: 'Alpha' }];
+  const catalog = createMemoryCatalog(entries);
+  expect(catalog.search({ query: 'ALPHA' }).map(hit => hit.id)).toEqual(['alpha.first', 'alpha.second']);
+  expect(catalog.search({ query: 'ALPHA' })).toEqual(rankerHits(entries, 'ALPHA'));
+  expect(catalog.search({ query: ' \t' })).toEqual(entries.map(entry => ({ ...entry, score: 1 })));
+  expect(catalog.search({ query: ' \t' }, { limit: 1 })).toEqual([{ ...entries[0], score: 1 }]);
+  expect(catalog.describe({ id: 'alpha.first' })).toEqual(entries[1]);
+  expect(catalog.describe({ id: 'missing' })).toBeNull();
+});
+
+// Regression: word-start matching let the filler "a" score against "ads", "account" and "audience".
+it('scores the filler "a" only as a whole word, never inside or at the start of another word', () => {
+  const entries = [
+    { id: 'needs.publishedArticleId', description: 'Published reference' },
+    { id: 'meta_ads.accounts', description: 'Audience and account settings' },
+    { id: 'letters.alpha', description: 'First letter' },
+    { id: 'letters.pick', description: 'Pick a letter' },
+  ];
+  expect(createMemoryCatalog(entries).search({ query: 'a' }).map(hit => hit.id)).toEqual(['letters.pick']);
+});
+
+it('reads regex and operator characters in a query as plain words', () => {
+  const entries = [
     { id: 'arithmetic', description: 'Use C++', keywords: '' },
     { id: 'notation', description: 'Use C', keywords: '' },
+  ];
+  // "+" is never indexed, so "c++" searches for "c": an equal tie that keeps registration order.
+  const hits = createMemoryCatalog(entries).search({ query: 'c++ (' });
+  expect(hits.map(hit => hit.id)).toEqual(['arithmetic', 'notation']);
+  expect(hits[0]!.score).toBe(hits[1]!.score);
+});
+
+it('ranks through an injected engine instead of the built-in one', () => {
+  const entries = [{ id: 'first', description: 'alpha' }, { id: 'second', description: 'alpha beta' }];
+  const engine = {
+    name: 'reverse',
+    build: ({ documents }: { documents: readonly { id: number }[] }) => ({
+      size: documents.length,
+      search: () => documents.map(({ id }) => ({ id, score: id + 1, matchedTerms: ['alpha'] })),
+    }),
+  };
+  expect(createMemoryCatalog(entries, { engine }).search({ query: 'alpha' })).toEqual([
+    { id: 'second', description: 'alpha beta', score: 2 }, { id: 'first', description: 'alpha', score: 1 },
   ]);
-  expect(catalog.search({ query: 'c++' })).toEqual([{ id: 'arithmetic', description: 'Use C++', score: 1 }]);
 });

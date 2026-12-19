@@ -88,6 +88,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/core` | Compose packs, register tools and share authorization and redaction rules. | `token`, `bindings`, `definePack`, `createDaemon`, `createToolRegistry` |
 | `@jini-ai/core/errors/error-id` | Mint a portable ERR incident ID | `mintToolErrorId` |
 | `@jini-ai/core/object-store` | Storage contract and registry, default ID local. See `@jini-ai/platform/object-store` for the provider. | `createObjectStoreRegistry`, `DEFAULT_OBJECT_STORE_PROVIDER_ID` |
+| `@jini-ai/core/tool-search-ranker` | One shared BM25F tool-search ranker with a swappable `ToolSearchEngine` port; the memory catalog, SQLite catalog and MCP search all rank through it. | `bm25fToolSearchEngine`, `splitSearchWords`, `TOOL_SEARCH_FIELDS`, `ToolSearchEngine` |
 | `@jini-ai/core/primitives` | Canonical clocks, IDs, JSON, HTTP, inbound SSE framing, logging, Result and lexical path containment. | `Clock`, `IdGenerator`, `JsonValue`, `HttpClientPort`, `decodeSseFrames`, `parseSseRecord`, `pathContains` |
 
 | Prefix | Subpaths |
@@ -95,7 +96,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 |`.`|`admin-runtime` `agent-handles` `approval-batch-chain` `composition` `config/env-schema` `contribution-registry` `env/describe-env-for-diagnostics` `env/format-env-issue` `env/parse-env` `extension-capability-vocabulary`|
 |`.`|`fetch` `filesystem` `gated-mutations` `goals` `host-read-vocabulary` `keyset-cursor` `list-page` `model-facing-tool-errors` `naming` `native-approval-memory` `net` `net/public-dns-vocabulary` `operator-locale`|
 |`.`|`optimistic-concurrency` `optional-peer` `origin-validation` `plugin-directory` `primitives/trim-chars` `provider-registry` `records` `redaction` `registration-kit` `scheduled-publish` `settings` `text` `tool-access-change`|
-|`.`|`tool-call-text` `tool-catalog-memory` `tool-command-validation` `tool-exposure` `tool-input-errors` `tool-input-repairs` `tool-permissions`|
+|`.`|`tool-call-text` `tool-catalog-memory` `tool-command-validation` `tool-exposure` `tool-input-errors` `tool-input-repairs` `tool-permissions` `tool-search-ranker`|
 |`contracts`|`admin-module` `agents` `agents/inventory` `agents/proxy-provider` `agents/proxy-provider-kit` `agents/reply-length` `ai-trace` `blob` `blob-gc` `capabilities` `cards` `charts` `content-types` `credentials` `desktop-zoom` `env`|
 |`contracts`|`events` `execution` `find-in-page` `forms` `hosted-mcp` `mail` `oauth` `observability` `plugin-sdk` `run-attempt` `runtime` `server` `server/conformance` `server/security-headers` `server/testing` `server/verified-origin`|
 |`contracts`|`standing-draft` `storage` `tool-result-block` `vault`|
@@ -820,10 +821,13 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/registry` | Resolve versioned registry entries and initialize tables | `parseRegistrySpecifier`, `resolveRegistryEntryVersion`, `ensureRegistryTables` |
+| `@jini-ai/registry/tool-catalog/sqlite` | Atomic tool catalog reseeding on a borrowed handle; search is ranked by `@jini-ai/core/tool-search-ranker` (the FTS5 table is kept, unused for ranking). | `ensureToolCatalogTables`, `reseedToolCatalog`, `getToolCatalogEntry` |
+| `@jini-ai/registry/tool-search-engines/orama` | Library-backed `ToolSearchEngine` adapters (also `/minisearch`, `/fuse`, `/sqlite-fts5`) for comparing tool search against the default BM25F engine; each needs its optional peer or a lent SQLite connection. | `createOramaToolSearchEngine` |
 
 | Prefix | Subpaths |
 |---|---|
 |`.`|`tool-catalog-builder` `tool-catalog-builder/sqlite` `tool-catalog/sqlite`|
+|`tool-search-engines`|`fuse` `minisearch` `orama` `sqlite-fts5`|
 
 ## capability · `@jini-ai/sandbox`
 

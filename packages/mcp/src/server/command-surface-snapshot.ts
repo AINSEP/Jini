@@ -2,6 +2,7 @@ import { isNonArrayRecord, toolRegistryRevision, type ToolDescriptor } from '@ji
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createMemoryCatalog } from '@jini-ai/core/tool-catalog-memory';
 import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
+import type { ToolSearchEngine } from '@jini-ai/core/tool-search-ranker';
 import { inspectCommand } from './command-validation.js';
 import type { CommandDefinition, CommandSurfaceHost, LiveCommands, SurfaceCommand, UnavailableTool } from './command-surface-types.js';
 import { commandSource } from './tools/tool-catalog-tools.js';
@@ -40,14 +41,13 @@ function prepareCommand(original: SurfaceCommand, schema: CommandSchema) {
 function indexedRow({ original, descriptor }: { original: SurfaceCommand; descriptor: ToolDescriptor }) {
   const { id, description = id, inputSchema } = descriptor;
   const keywords = isStructuralCommand(original) ? original.keywords?.join(' ') : original.metadata?.search?.keywords;
-  // The empty-string defaults deliberately opt all surface rows into weighted search.
-  // Leaving both fields undefined would select legacy substring scoring.
+  // Every row carries keywords and usage notes, even empty, so all rows index the same fields.
   return { id, inputSchema, inputSignature: discoveryInputSignature({ inputSchema }), source: 'command',
     description, keywords: keywords ?? '', usageNotes: original.usageNotes ?? '' };
 }
 
-function createDefaultIndex(rows: readonly ReturnType<typeof indexedRow>[]) {
-  const { search, describe } = createMemoryCatalog(rows);
+function createDefaultIndex(rows: readonly ReturnType<typeof indexedRow>[], engine: ToolSearchEngine | undefined) {
+  const { search, describe } = createMemoryCatalog(rows, { engine });
   // Blank input would return the whole memory catalog, and punctuation can match incidental separators.
   // Neither is evidence for a command match.
   return { describe, search: (request: Parameters<typeof search>[0], options?: Parameters<typeof search>[1]) =>
@@ -76,7 +76,7 @@ function prepareRow({ original, schema, byId, reservedId }: {
 
 function prepareSnapshot(
   { commands, schema, report, reservedId, revision }: { commands: readonly SurfaceCommand[]; schema: CommandSchema; report: Report; reservedId: string; revision: string | number },
-  { live = false }: { live?: boolean } = {},
+  { live = false, engine }: { live?: boolean; engine?: ToolSearchEngine | undefined } = {},
 ) {
   const byId: SnapshotEntries = new Map();
   const rejected = new Map<string, UnavailableTool>();
@@ -90,7 +90,7 @@ function prepareSnapshot(
   });
   // Collect live faults in one pass for CI, but never publish a partial revision.
   if (rejected.size) throw new RejectedRevisionError([...rejected.values()]);
-  const index = createDefaultIndex(rows);
+  const index = createDefaultIndex(rows, engine);
   const unavailable: UnavailableTool[] = [];
   for (const [id, { original, availability }] of byId) {
     if ('reason' in availability) {
@@ -139,11 +139,14 @@ export type PreparedSnapshot = ReturnType<typeof prepareSnapshot>;
 
 /** Capture one immutable index per registry revision, with no permissions cached across calls.
  * Only an accepted revision replaces the cached index; the snapshot records which one it is. */
-export function commandSnapshots({ source, schema, report, reservedId }: { source: Source; schema: CommandSchema; report: Report; reservedId: string }) {
+export function commandSnapshots(
+  { source, schema, report, reservedId }: { source: Source; schema: CommandSchema; report: Report; reservedId: string },
+  { engine }: { engine?: ToolSearchEngine | undefined } = {},
+) {
   const prepare = (
     { commands, revision }: { commands: readonly SurfaceCommand[]; revision: string | number },
     options?: { live?: boolean },
-  ) => prepareSnapshot({ commands, schema, report, reservedId, revision }, options);
+  ) => prepareSnapshot({ commands, schema, report, reservedId, revision }, { ...options, engine });
   if (isStaticSource(source)) {
     const snapshot = prepare({ commands: source, revision: 0 });
     return () => snapshot;

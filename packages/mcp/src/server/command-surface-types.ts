@@ -1,4 +1,5 @@
 import type { CommandInputIssue, ToolDescriptor, ToolInputNormalizer, ToolMetadata } from '@jini-ai/core';
+import type { ToolSearchEngine } from '@jini-ai/core/tool-search-ranker';
 import type { CallToolResult } from './adapters/sdk-wire.js';
 import type { BoundCommandCall } from './tools/delegated-tool.js';
 
@@ -95,6 +96,9 @@ export interface CommandSurfaceHost<Ctx = undefined> {
   /** Search and describe must be scoped to the same caller as dispatch.
    * An optional ranked index never grants discovery or execution permission. */
   readonly catalog?: ToolCatalogBinding;
+  /** Scoring engine for the built-in command index (used when `catalog` is absent). The shared
+   * ranker still owns tokenizing, stopwords, phrase bonus and tie order; defaults to BM25F. */
+  readonly searchEngine?: ToolSearchEngine;
   /** The same authorization/approval/audit/undo/idempotency path the host already uses.
    * The host also owns input-dependent authorization. */
   readonly dispatch: (call: CommandDispatch<Ctx>, context: Ctx) => unknown | Promise<unknown>;

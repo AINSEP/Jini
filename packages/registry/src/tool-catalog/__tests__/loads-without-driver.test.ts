@@ -7,6 +7,8 @@ it('neutral/adapter imports need no driver/db/Kysely/React and FTS runs with the
  const dir=fixture('c2-registry-packed-');try {
   await pack(dir,'core');
   await pack(dir,'registry');
+  // npm installs core's one runtime dependency (the pinned Porter stemmer) with it; driver, db, Kysely and React stay absent.
+  copyRuntimeTree(dir,'stemmer',join(packages,'core/node_modules/stemmer'));
   let result=run(dir,`const a=await import('@jini-ai/registry/tool-catalog/sqlite');console.log(typeof a.searchToolCatalog);`);
   expect(result.status,result.stderr).toBe(0);expect(result.stderr).toBe('');expect(result.stdout.trim()).toBe('function');
   for(const peer of ['better-sqlite3','@jini-ai/db','kysely','react']) {

@@ -95,7 +95,8 @@ export interface ToolCatalogOptions {
   readonly hints?: { readonly sources?: readonly string[]; readonly keywords?: readonly string[] };
 }
 
-// FTS5 floors common-term IDF at 1e-6 and caps each term's multiplier at 2.2.
+// A host-supplied FTS5 catalog floors common-term IDF at 1e-6 and caps each term's multiplier at 2.2
+// (the shared BM25F ranker's IDF never falls that low).
 // Below 1e-5 a few ubiquitous terms can explain the entire score. Memory scores start at
 // 1, and a complete lexical match still counts (the run catalog can give those score 0).
 const MIN_CATALOG_MATCH_SCORE = 1e-5;

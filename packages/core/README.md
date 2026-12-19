@@ -1,7 +1,7 @@
 # `@jini-ai/core`
 
 The Jini kernel: typed DI tokens, pack composition and lifecycle, the tool registry, redaction,
-and origin/API-token auth primitives. It has zero runtime dependencies and is not lifted from
+and origin/API-token auth primitives. It has zero runtime dependencies except the pinned `stemmer` (Porter stemming for tool search) and is not lifted from
 Open Design — it's a from-scratch implementation of the typed composition contract described in
 the extraction plan (a deliberate rejection of the "structural dependency bag" pattern, e.g. OD's
 `ServerContext`, that decays into dozens of `any` fields). A `Pack` is the one composition unit:
@@ -107,6 +107,8 @@ Tool handlers receive required execution context first and optional `{ emitSurfa
 | `./contracts/runtime/process` | Process snapshots, stop results and pure process-tree traversal. |
 | `./contracts/runtime/startup-timing` | Startup tracing and timing without loading other runtime contracts. |
 | `./contracts/runtime/testing` | Test-only in-memory fakes of the runtime ports (`fakeFileLock`, `fakeAtomicWriter`, `fakeProcessControl`, `fakeHttpFetch`, `fakeGuardedHttp`): each records the arguments it was given, in order, and does no I/O. For tests of other packages; never import from production code. |
+| `./tool-search-ranker` | The one tool-search ranker every catalog uses: `createToolSearchIndex({ rows }, { fields, engine })`, `parseToolSearchQuery`, the analyzer (`splitSearchWords`, `stemSearchWord`), and the `ToolSearchEngine` port with its built-in BM25F engine (`bm25fToolSearchEngine`). The ranker owns tokenizing, query stopwords, the phrase/NEAR bonus, `matchedTermCoverage` and registration-order ties; an engine only scores analyzed terms, so a library adapter can replace BM25F without changing those. Pure, no dependency. |
+| `./tool-catalog-memory` | `createMemoryCatalog(entries, { engine })`: an in-memory tool catalog ranked by `./tool-search-ranker`. |
 | `./records` | `canonicalJson({ value })`, async WebCrypto `canonicalArgumentDigest({ args, crypto })`, and `CanonicalJsonError`; recursively sorted Unicode code-point keys, strict JSON validation, and lowercase SHA-256 hex. |
 | `./contracts/storage` | Library-neutral storage kernel (`StorageKernel<Handle, Schema>`, generic over the host's query handle), row/value helpers, SQLite client shapes and the migration-step type. Kernels and drivers live in `@jini-ai/db`; the command/event vocabulary is `./contracts/events`. |
 | `./contracts/agents` | The agent-runtime vocabulary, types only: `RuntimeAgentDef` and its closure, the model catalog and provider-model shapes, native-tool policy and run-plan types, launch results, `PromptAugmenter`, plus the data-only `RuntimeSelectionError`. `@jini-ai/agent-runtime` implements it; `@jini-ai/daemon` consumes it through `AgentRuntimePort`. No Node imports. |
