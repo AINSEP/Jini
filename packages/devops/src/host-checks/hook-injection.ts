@@ -2,12 +2,12 @@ import ts from 'typescript'
 import { calleeName, fingerprint, locate, parseGuardSource, walk } from './guard-ast.js'
 import type { GuardFinding } from './finding-ratchet.js'
 
-const builtins = new Set([
+const builtins: ReadonlySet<string> = new Set([
   'useState', 'useEffect', 'useRef', 'useMemo', 'useCallback', 'useContext', 'useId', 'useReducer',
   'useLayoutEffect', 'useSyncExternalStore', 'useTransition', 'useDeferredValue', 'useImperativeHandle',
   'useInsertionEffect', 'useOptimistic', 'useActionState', 'useFormStatus', 'use', 'useDebugValue',
 ])
-const wrappers = new Set(['memo', 'forwardRef'])
+const wrappers: ReadonlySet<string> = new Set(['memo', 'forwardRef'])
 const componentName = /^[A-Z][A-Za-z0-9]+$/
 const hookName = /^use[A-Z]/
 type Body = ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration

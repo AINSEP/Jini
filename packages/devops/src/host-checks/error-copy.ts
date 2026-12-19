@@ -14,14 +14,14 @@ const vagueCopy = [
   /^(?:an? )?(?:unexpected|unknown) error (?:has )?occurred[.!…]?$/iu,
   /^(?:the )?(?:request|operation|action) failed[.!…]?$/iu,
 ]
-const copyProperties = new Set(['error', 'message', 'detail', 'reason'])
+const copyProperties: ReadonlySet<string> = new Set(['error', 'message', 'detail', 'reason'])
 const copySinks = /^(?:set(?:Error|Failure|Status)\w*|fail|error|warn)$/u
-const trustedCalls = new Set([
+const trustedCalls: ReadonlySet<string> = new Set([
   'reporter', 'describeFailure', 'recordFailureCopy', 'recordFailureReference',
   'describeActionFailureCopy', 'priorFailure', 'sendFailure', 'dispatch',
 ])
 const trustedCallPattern = /^(?:catalog\w*|\w*Reporter|(?:\w*\.)?reporter\.(?:record|describe))$/u
-const errorConstructors = new Set(['Error', 'TypeError', 'RangeError'])
+const errorConstructors: ReadonlySet<string> = new Set(['Error', 'TypeError', 'RangeError'])
 
 export const defaultErrorCopyPolicy: Readonly<Required<ErrorCopyPolicy>> = Object.freeze({
   isVagueCopy: (text: string) => vagueCopy.some(pattern => pattern.test(text)),
