@@ -65,7 +65,7 @@ it('records skipped discovery for CLI parity and no provider output for a sessio
   const { lifecycle, executor, eventLog, child, advance } = setup();
   const { run } = await lifecycle.start({ contextRef: 'startup' });
   await executor.run({ runId: run.id, agentId: 'opencode', cwd: '/fixture', prompt: 'hello', model: 'default' }, {
-    cliParity: true,
+    cliParity: true, permissionMode: 'bypass',
   });
   advance(15);
   child.stdout.write('{"type":"step_start","sessionID":"fixture-session"}\n');
