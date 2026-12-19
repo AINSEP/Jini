@@ -68,6 +68,7 @@ async function readChunks({ reader, maxBytes, cancelOnOverflow }: {
     if (done) break;
     total += value.byteLength;
     if (total > maxBytes) {
+      // Stop pulling from the socket at once: an oversized upload must not be buffered to the end.
       // Cancellation can destroy the response socket. Reserve it for hosts opting into a hard stop.
       if (cancelOnOverflow) await reader.cancel();
       return err({ error: payloadTooLargeError({ maxBytes }) });
