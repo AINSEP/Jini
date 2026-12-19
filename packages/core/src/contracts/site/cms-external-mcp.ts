@@ -96,6 +96,7 @@ export interface AdminExternalMcpServer {
   /** Endpoint for a `streamable_http` server. `null` for `stdio`, where `command` is used instead. */
   url: string | null;
   args: string[];
+  cwd?: string | null | undefined;
   allowedToolNames: string[];
   /**
    * The operator's SECOND, write-authorization list — mirrors
@@ -148,6 +149,7 @@ export interface AdminExternalMcpServerInput {
   /** Endpoint for a `streamable_http` server. Ignored for `stdio`. */
   url?: string;
   args: string;
+  cwd?: string;
   allowedToolNames: string;
   /**
    * Raw operator input, comma-separated remote tool names separately authorized to write. Same

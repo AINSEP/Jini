@@ -17,3 +17,5 @@ export * from "./messages.js";
 export { readFrozenFederationToolNames } from "./frozen-grants.js";
 export * from './connector-metadata.js';
 export { createIdleMcpSession, type IdleMcpSession } from "./idle-session.js";
+export { resolvePluginChatAttachment, PluginAttachmentUnavailableError } from "./chat-attachments.js";
+export type { FederationChatAttachmentPorts, PluginChatAttachment } from "./chat-attachments.js";

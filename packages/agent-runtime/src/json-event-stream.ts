@@ -33,6 +33,14 @@ const PARSERS_BY_KIND: ReadonlyMap<string, (required: { obj: unknown; onEvent: S
   ['codex', handleCodexEvent],
 ]);
 
+function observeOpenCodeTerminal({ value, trace }: { value: unknown; trace: StartupTrace }): void {
+  const frame = getRecord({ value });
+  // Intermediate tool steps also emit step_finish. Only a provider stop is evidence of a final reply.
+  if (frame?.type === 'step_finish' && getRecord({ value: frame.part })?.reason === 'stop') {
+    trace({ name: 'stream.turn-completed', phase: 'point' });
+  }
+}
+
 export function createJsonEventStreamHandler({ kind, onEvent }: { kind: string; onEvent: StreamEventHandler },
   { startupTrace }: { startupTrace?: StartupTrace | undefined } = {},
 ): { feed(required: { chunk: string }): void; flush(): void } {
@@ -58,6 +66,7 @@ export function createJsonEventStreamHandler({ kind, onEvent }: { kind: string; 
       return;
     }
 
+    if (kind === 'opencode' && startupTrace) observeOpenCodeTerminal({ value: obj, trace: startupTrace });
     emitModelReceipts(obj, onEvent);
     if (parse?.({ obj, onEvent, state })) return;
 

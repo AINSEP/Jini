@@ -445,6 +445,32 @@ describe('RunLifecycle — finish', () => {
     }
   });
 
+  it('carries a specific terminal reason onto the durable end payload', async () => {
+    const { lifecycle, eventLog } = makeLifecycle();
+    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
+
+    await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false }, { reason: 'max_tool_turns' });
+
+    const replay = await eventLog.replay({ runId: run.id, afterCursor: null });
+    expect(replay.kind).toBe('ok');
+    if (replay.kind === 'ok') {
+      expect(replay.entries.find((e) => e.event === 'end')?.data).toMatchObject({ reason: 'max_tool_turns' });
+    }
+  });
+
+  it('omits the reason for an ordinary ending', async () => {
+    const { lifecycle, eventLog } = makeLifecycle();
+    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
+
+    await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
+
+    const replay = await eventLog.replay({ runId: run.id, afterCursor: null });
+    expect(replay.kind).toBe('ok');
+    if (replay.kind === 'ok') {
+      expect(replay.entries.find((e) => e.event === 'end')?.data).not.toHaveProperty('reason');
+    }
+  });
+
   it('is idempotent — a second finish() call while already terminal is a no-op, no duplicate end event', async () => {
     const { lifecycle, eventLog } = makeLifecycle();
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
@@ -1257,4 +1283,30 @@ describe('RunLifecycle — terminal run retention', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(await second.get({ runId: 'old-run' })).toBeUndefined();
   });
+});
+
+it('keeps typed failure evidence on the error, terminal event and rehydrated run until resume', async () => {
+  const { lifecycle, eventLog } = makeLifecycle();
+  const { run: { id: runId } } = await lifecycle.start({ contextRef: 'chat' });
+  const error = await lifecycle.emit({ runId, input: { event: 'error', data: {
+    message: 'provider refused', error: { code: 'PLAN_LIMIT', message: 'Upgrade required' },
+    failure: { code: 'PLAN_LIMIT', status: 429, vendorMessage: 'Upgrade required' },
+  } } });
+  expect(error).toMatchObject({ kind: 'error', payload: { failure: { runId, code: 'PLAN_LIMIT', status: 429 } } });
+  await lifecycle.emit({ runId, input: { event: 'stderr', data: { chunk: 'Bearer sensitive-token\nplan expired' } } });
+  const status = await lifecycle.finish({ runId, status: 'failed', code: 7, signal: null, resumable: true });
+  expect(status.failure).toMatchObject({ runId, code: 'PLAN_LIMIT', exitCode: 7, status: 429, vendorMessage: 'Upgrade required' });
+  expect(lifecycle.readFailureTrace?.({ runId })?.error?.failure).toEqual(status.failure);
+  expect(status.reason).toContain('plan expired');
+  expect(status.reason).not.toContain('sensitive-token');
+  const recovered = createRunLifecycle({ eventLog });
+  await recovered.rehydrate({});
+  expect(await recovered.get({ runId })).toEqual(status);
+  expect(recovered.readFailureTrace?.({ runId })?.error?.failure).toEqual(status.failure);
+  const events: RunProtocolEvent[] = [];
+  await recovered.stream({ runId, onEvent: event => events.push(event) });
+  expect(events.at(-1)).toMatchObject({ kind: 'end', payload: { failure: status.failure, reason: status.reason } });
+  expect((await recovered.resume({ runId })).run.failure).toBeUndefined();
+  const retry = await recovered.finish({ runId, status: 'failed', code: null, signal: 'SIGKILL', resumable: false });
+  expect(retry.failure).toEqual({ runId, code: 'AGENT_SIGNAL_SIGKILL', signal: 'SIGKILL' });
 });

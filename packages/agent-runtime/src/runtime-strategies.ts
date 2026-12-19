@@ -1,3 +1,4 @@
+import { debuglog } from 'node:util';
 import { geminiToolCallReceipt } from './defs/gemini/tool-calls.js';
 /** @file The vendor behaviour a runtime hands the daemon for one definition, as `AgentRuntimePort['strategies']`.
  * The daemon asks for it by definition and never names a CLI: a dialect or a delivery strategy the definition already
@@ -9,6 +10,7 @@ import { buildCodexMcpDelivery } from './defs/codex/mcp-delivery.js';
 import { CODEX_HOME_ENV, codexTurnsOffPersonalConfig, stageCodexHome, withStagedCodexHome } from './defs/codex/home-staging.js';
 import { CLAUDE_CONFIG_DIR_ENV, stageClaudeConfigDir } from './defs/claude/config-dir.js';
 import { warmClaudeLaunch } from './defs/claude/warm-launch.js';
+import { createClaudeLiveSession } from './defs/claude/live-chat-session.js';
 import { claudeFilesystemAdapter } from './defs/claude/filesystem.js';
 import { prepareClaudeHttpMcpConfig, prepareClaudePersonalMcpConfig, readClaudePersonalMcp } from './defs/claude/mcp-config.js';
 import { buildClaudeMcpDelivery, writeMcpJsonForRun } from './defs/claude/mcp-delivery.js';
@@ -28,7 +30,7 @@ type McpHomeSlot = {
   readonly deliveryKind: 'codex-toml';
   buildDelivery<E>(required: { serverEntry: E }): { readonly kind: 'codex-toml'; readonly serverEntry: E };
   withStagedHome(required: { env: NodeJS.ProcessEnv; homeDir: string }): NodeJS.ProcessEnv;
-  turnsOffPersonalConfig(required: { nativeCapabilities?: Partial<NativeCapabilities> }): boolean;
+  turnsOffPersonalConfig(required: { nativeToolAccess?: boolean | undefined; nativeCapabilities?: Partial<NativeCapabilities> }): boolean;
   stage: typeof stageCodexHome;
   stageWithoutBridge?: typeof stageCodexHome;
 };
@@ -55,6 +57,14 @@ const RECEIPT_BY_DIALECT: ReadonlyMap<string, ToolCallReceipt> = new Map([
   ['legacy-google-stream-json', geminiToolCallReceipt],
   ['opencode', openCodeToolCallReceipt],
 ]);
+
+const codexTiming = debuglog('jini-codex');
+const CODEX_FIRST_EVENT_TIMING = Object.freeze({
+  get enabled() { return codexTiming.enabled; },
+  report({ runId, elapsedMs }: { runId: string; elapsedMs: number }) {
+    codexTiming('runId=%s spawnToFirstEventMs=%d', runId, elapsedMs);
+  },
+});
 
 /** Keyed by definition id: the bridge preparation writes the one CLI's own settings file, so a shared
  * declared strategy (`env-passthrough`) is not enough to select it. */
@@ -112,7 +122,7 @@ const MCP_CONFIG_FILE_BY_STRATEGY: ReadonlyMap<string, McpConfigFileSlot> = new 
   ['claude-mcp-json', CLAUDE_MCP_CONFIG_FILE],
 ]);
 
-const MCP_BRIDGE_MECHANISM_BY_STRATEGY: Record<NonNullable<RuntimeAgentDef['externalMcpInjection']>, McpBridgeMechanism> = {
+const MCP_BRIDGE_MECHANISM_BY_STRATEGY: Record<Exclude<RuntimeAgentDef['externalMcpInjection'], undefined | 'external-driver'>, McpBridgeMechanism> = {
   'claude-mcp-json': 'config-file',
   'acp-merge': 'acp-merge',
   'opencode-env-content': 'env-content',
@@ -125,12 +135,12 @@ const MCP_BRIDGE_MECHANISM_BY_STRATEGY: Record<NonNullable<RuntimeAgentDef['exte
  * `CLAUDE_CONFIG_DIR` is not in the child baseline env, but the staging step reads the operator's real value from the host env. */
 export const RUNTIME_STRATEGY_HOST_ENV_NAMES: readonly string[] = [AMR_OPENCODE_BIN_ENV, CLAUDE_CONFIG_DIR_ENV, CODEX_HOME_ENV];
 
-type StrategyDef = Pick<RuntimeAgentDef, 'id' | 'eventParser' | 'externalMcpInjection' | 'systemPromptDelivery' | 'subagentStartHook' | 'liveChat'>;
+type StrategyDef = Pick<RuntimeAgentDef, 'id' | 'eventParser' | 'externalMcpInjection' | 'systemPromptDelivery' | 'subagentStartHook' | 'liveChat' | 'localAccessProtection'>;
 
 /** The slots the declared `externalMcpInjection` strategy selects: how the MCP bridge reaches the CLI (an env-carried document, or a staged home). */
 function mcpStrategySlots({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
   const strategy = def.externalMcpInjection;
-  if (strategy === undefined) return {};
+  if (strategy === undefined || strategy === 'external-driver') return {};
 
   const mcpBridgeMechanism = Object.hasOwn(MCP_BRIDGE_MECHANISM_BY_STRATEGY, strategy)
     ? MCP_BRIDGE_MECHANISM_BY_STRATEGY[strategy] : undefined;
@@ -146,9 +156,12 @@ function mcpStrategySlots({ def }: { def: StrategyDef }, _optional: Record<strin
 /** The slots a definition's own declarations select (dialect, MCP delivery strategy, system-prompt strategy). */
 function declaredSlots({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
   const toolCallReceipt = def.eventParser === undefined ? undefined : RECEIPT_BY_DIALECT.get(def.eventParser);
+  // Match the parser dialect because multiple definitions can share the same wire format.
+  const firstEventTiming = def.eventParser === 'codex' ? CODEX_FIRST_EVENT_TIMING : undefined;
   const instructionsDocument = def.systemPromptDelivery === undefined ? undefined : INSTRUCTIONS_DOCUMENT_BY_STRATEGY.get(def.systemPromptDelivery.strategy);
   return {
     ...(toolCallReceipt ? { toolCallReceipt } : {}),
+    ...(firstEventTiming ? { firstEventTiming } : {}),
     ...mcpStrategySlots({ def }),
     ...(instructionsDocument ? { instructionsDocument } : {}),
   };
@@ -161,9 +174,19 @@ function mcpConfigFileForDef({ def }: { def: StrategyDef }) {
   return def.id === 'claude' && shared === CLAUDE_MCP_CONFIG_FILE ? CLAUDE_PERSONAL_MCP_CONFIG_FILE : shared;
 }
 
+// Keep the wire predicate stable across bindings whose only difference is an unrelated session store.
+function acceptsLiveChatWire({ format, prompt }: { format: string; prompt: string | undefined }): boolean {
+  return format === 'claude-stream-json' && prompt === 'stream-json';
+}
+
 /** The live-chat launch slot (and its one-release `warmClaudeLaunch` alias) for a stream-json live transport. */
 function liveChatSlots({ def }: { def: StrategyDef }) {
-  return def.liveChat?.transport === 'claude-stream-json' ? { liveChatLaunch: warmClaudeLaunch, warmClaudeLaunch } : {};
+  // Only definitions declaring this wire protocol can complete the owner-turn permission handshake.
+  if (def.liveChat?.transport !== 'claude-stream-json') return {};
+  return { liveChatLaunch: warmClaudeLaunch, warmClaudeLaunch, liveChatWire: {
+    accepts: acceptsLiveChatWire,
+    createSession: createClaudeLiveSession,
+  } };
 }
 
 /** The claude-shaped staging slots a definition is bound to; each key is present only when bound. */
@@ -190,5 +213,12 @@ function idSlots({ def }: { def: Pick<RuntimeAgentDef, 'id'> }, _optional: Recor
 /** Strategies for one definition. O(1): a handful of map lookups. A definition that declares nothing gets `{}`
  * (plus the shared folder-limit policy, see `idSlots`). */
 export function strategiesForDef({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
-  return { ...declaredSlots({ def }), ...stagingSlotsForDef({ def }), ...idSlots({ def }) };
+  const { localAccessProtection } = def;
+  return {
+    ...declaredSlots({ def }),
+    ...stagingSlotsForDef({ def }),
+    ...idSlots({ def }),
+    // A shared filesystem hook does not attest to protection for explicit local access.
+    ...(localAccessProtection === undefined ? {} : { localAccessProtection }),
+  };
 }

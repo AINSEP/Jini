@@ -88,7 +88,7 @@ async function connectMcpStdioSessionWithSpawnTimeout(
 ): Promise<McpSessionPort> {
   const timeoutMs = connection.config.connectTimeoutMs;
   const deadline = Date.now() + timeoutMs;
-  const timeoutError = () => new Error(`connect timed out after ${timeoutMs}ms`);
+  const timeoutError = () => Object.assign(new Error(`connect timed out after ${timeoutMs}ms`), { name: "TimeoutError" });
   let channel: McpStdioChannel | undefined;
 
   let timer: NodeJS.Timeout | undefined;
@@ -112,9 +112,9 @@ async function connectMcpStdioSessionWithSpawnTimeout(
       timer = setTimeout(() => reject(timeoutError()), timeoutMs);
     }),
   ])
-    .catch((error: unknown) => {
+    .catch(async (error: unknown) => {
       // Whichever branch lost, the child process must not survive it.
-      channel?.close({});
+      await channel?.close({});
       throw error;
     })
     .finally(() => clearTimeout(timer));

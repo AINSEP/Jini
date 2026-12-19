@@ -1,25 +1,32 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
-import { createSpeechBridge } from '../../desktop/preload/speech-bridge.js';
-import { speechChannels } from '../../desktop/preload/channels.js';
+import { createSpeechBridge } from '../desktop/preload/speech-bridge.js';
+import { speechChannels } from '../desktop/preload/channels.js';
 import { ensureHelperCompiled } from '../index.js';
 
 it('publishes speech subpaths with explicit runtime metadata and copies the native asset', () => {
   const manifest = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
   const entries: Record<string, [string, string]> = {
-    './desktop': ['desktop/index', 'desktop'],
-    './desktop/preload': ['desktop/preload/index', 'desktop'],
+    './macos/desktop': ['macos/desktop/index', 'desktop'],
+    './macos/desktop/preload': ['macos/desktop/preload/index', 'desktop'],
     './macos': ['macos/index', 'node'],
   };
   for (const [subpath, [entry, runtime]] of Object.entries(entries)) {
     const expected = { types: `./dist/${entry}.d.ts`, import: `./dist/${entry}.js`, default: `./dist/${entry}.js` };
     // The Electron condition lets the packed guard verify the preload file without running it in Node.
-    expect(manifest.exports[subpath]).toEqual(subpath === './desktop/preload' ? { ...expected, electron: expected.import } : expected);
+    expect(manifest.exports[subpath]).toEqual(subpath.endsWith('/preload') ? { ...expected, electron: expected.import } : expected);
     expect(manifest.jini.entries[subpath]).toBe(runtime);
+  }
+  for (const alias of ['./desktop', './desktop/preload']) {
+    const canonical = `./macos${alias.slice(1)}`;
+    expect(manifest.exports[alias]).toEqual(manifest.exports[canonical]);
+    expect(manifest.jini.entries[alias]).toBe('desktop');
   }
   expect(manifest.exports['./macos/speech-helper.swift']).toBe('./dist/macos/speech-helper.swift');
   expect(manifest.jini.entries['./macos/speech-helper.swift']).toBe('node');
+  expect(manifest.jini.optionalPeerEntries.electron).toEqual(['./desktop/preload', './macos/desktop/preload']);
+  expect(manifest.peerDependenciesMeta.electron.optional).toBe(true);
   expect(manifest.scripts.build).toContain('cp src/macos/speech-helper.swift dist/macos/speech-helper.swift');
   expect(fileURLToPath(new URL('../speech-helper.swift', import.meta.url))).toMatch(/speech-helper\.swift$/);
 });

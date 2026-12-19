@@ -21,12 +21,16 @@ function readTheme(id: string): BuiltInTheme {
   };
 }
 
-export function fontBytes(length = 48) {
+export function fontBytes(length = 52) {
   const data = new Uint8Array(length);
   data.set([0x77, 0x4f, 0x46, 0x32]);
   const header = new DataView(data.buffer);
   header.setUint32(8, length);
+  header.setUint32(4, 0x00010000);
   header.setUint16(12, 1);
+  header.setUint32(16, 32);
+  header.setUint32(20, length - 50);
+  data.set([0, 4], 48);
   return data;
 }
 

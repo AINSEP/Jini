@@ -13,19 +13,21 @@ const uiKit = { components: { SecretInput }, hooks: { useOverlayContainer, useSe
 
 function Harness({ running }: { running: boolean }) {
   const composer = useComposer({ initialDraft: 'Create a new theme' });
-  const record = () => {
-    const output = document.getElementById(running ? 'stopped' : 'sent')!;
+  const record = (action: string) => {
+    const output = document.getElementById(action)!;
     output.textContent = String(Number(output.textContent) + 1);
   };
   return <section className="jini-chat-pane" style={{ width: 320, height: 360 }}>
-    <Composer composer={composer} running={running} onSend={record} onCancel={record} slots={{
-      footerLeadingAccessory: <button type="button">Choose folder</button>,
+    <Composer composer={composer} running={running} attachmentPicker={{ onFiles: () => {} }}
+      onSend={() => record(running ? 'follow-up' : 'sent')} onCancel={() => record('stopped')} slots={{
+      footerLeadingAccessory: <button type="button">AdditionalAssetsForThisProject</button>,
       footerAccessories: <AgentRuntimePicker agents={[{
         id: 'agent', name: 'Agent', available: true,
         models: [{ id: 'long', label: 'A long discovered model name' }],
         reasoningOptions: [{ id: 'default', label: 'Default' }, { id: 'high', label: 'High' }],
       }]} value={{ agentId: 'agent', model: 'long' }} onChange={() => {}} />,
     }} />
+    {running && <output id="follow-up">0</output>}
     <output id={running ? 'stopped' : 'sent'}>0</output>
   </section>;
 }

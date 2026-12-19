@@ -30,6 +30,10 @@ function defaultFormatEvent<E extends SseEvent>({ event }: { event: E }, _option
 }
 
 interface CreateSseChannelOptions<E extends SseEvent> {
+  /** Extra response headers, applied after the defaults. */
+  readonly headers?: Readonly<Record<string, string>>;
+  /** Maximum open-stream lifetime in milliseconds, including time spent waiting for drain. */
+  readonly deadlineMs?: number;
   /** Queued-event ceiling before the connection is dropped. Defaults to {@link DEFAULT_MAX_QUEUED_SSE_EVENTS}. */
   readonly maxQueuedEvents?: number;
   /** When true for a given event, the channel ends the stream immediately after writing it (matches `runs.ts`'s `'end'`-kind auto-close). Omit for a channel that only ends on client disconnect/overflow/explicit `end()`. */
@@ -128,7 +132,7 @@ export function createSseChannel<E extends SseEvent>({ res }: { readonly res: Se
   const { markClosed, finish, end } = createSseLifecycle({ res, state });
   const isTerminalEvent = (event: E): boolean | undefined => options.isEndEvent?.({ event });
   const pump = createSsePump({ res, state, formatEvent, options, finish, end, isTerminalEvent });
-  const { enqueue, open } = createSseProducer({ res, state, maxQueuedEvents, finish, pump });
+  const { enqueue, open } = createSseProducer({ res, state, maxQueuedEvents, finish, pump, options });
 
   res.on('drain', () => {
     state.writable = true;
@@ -165,12 +169,15 @@ interface SseChannelState<E> {
   closed: boolean;
   ending: boolean;
   closeCallbacks: Array<() => void>;
+  deadline?: ReturnType<typeof setTimeout>;
 }
 
 function createSseLifecycle<E>({ res, state }: { res: ServerResponse; state: SseChannelState<E> }, _optional: Record<string, never> = {}) {
   const markClosed = (): void => {
     if (state.closed) return;
     state.closed = true;
+    clearTimeout(state.deadline);
+    state.queue.length = 0;
     // Copy first: a callback that itself calls `onClose` during this loop must not be invoked
     // twice or mutate the array being iterated.
     const callbacks = state.closeCallbacks.splice(0, state.closeCallbacks.length);
@@ -242,7 +249,7 @@ function writeNextSseEvent<E extends SseEvent>(
 }
 
 function createSseProducer<E>(
-  { res, state, maxQueuedEvents, finish, pump }: { res: ServerResponse; state: SseChannelState<E>; maxQueuedEvents: number; finish: () => void; pump: () => void },
+  { res, state, maxQueuedEvents, finish, pump, options }: { res: ServerResponse; state: SseChannelState<E>; maxQueuedEvents: number; finish: () => void; pump: () => void; options: Pick<CreateSseChannelOptions<SseEvent>, 'headers' | 'deadlineMs'> },
   _optional: Record<string, never> = {}) {
   const enqueue = ({ event }: { readonly event: E }): void => {
     if (state.closed || state.ending) return;
@@ -261,8 +268,18 @@ function createSseProducer<E>(
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
+    for (const [name, value] of Object.entries(options.headers ?? {})) res.setHeader(name, value);
     res.flushHeaders();
     state.flowing = true;
+    // A stalled socket may never drain, so the deadline bypasses the queue.
+    if (options.deadlineMs !== undefined) {
+      state.deadline = setTimeout(() => {
+        const stalled = !state.writable;
+        finish();
+        if (stalled) res.destroy(); // Drop pending socket writes when graceful EOF cannot reach the peer.
+      }, options.deadlineMs);
+      state.deadline.unref();
+    }
     pump();
   };
 

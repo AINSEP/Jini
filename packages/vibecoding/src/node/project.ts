@@ -20,6 +20,7 @@ export interface OpenFileTreeProjectInput {
 }
 export interface OpenFileTreeProjectOptions {
   readonly limits?: Partial<ProjectLimits>;
+  /** Undo/redo limit and durable prior revision limit. Durable retention is capped at 10,000. Defaults to 50. */
   readonly historyLimit?: number;
 }
 const POINTER = 'revision';
@@ -112,7 +113,7 @@ async function validateCandidate({ validator, candidate, signal, timeoutMs }: {
   }
 }
 
-/** Open real local files with process-crash roll-forward and session-local pointer history.
+/** Open real local files with process-crash roll-forward, durable revision pins and session-local undo/redo.
  * @throws ProjectError for conflicts, unsafe paths, corruption, limits or I/O failure.
  * @complexity O(files + bytes) opening/capture; each turn is bounded by configured tree limits.
  */
@@ -123,7 +124,7 @@ export async function openFileTreeProject(input: OpenFileTreeProjectInput, optio
   try {
     const directories = await prepareDirectories(input);
     const paths = createProjectPaths({ root: directories.root, policy: input.policy, limits, filesystem: input.filesystem });
-    const store = createProjectStore({ ...directories, paths, limits, filesystem: input.filesystem });
+    const store = createProjectStore({ ...directories, paths, limits, filesystem: input.filesystem }, { historyLimit });
     const project = assembleProject({ store, paths, limits, historyLimit, validator: input.validator });
     await project.capture();
     return project;
@@ -218,7 +219,7 @@ async function record(context: ProjectContext, { revisionId, captured, label }: 
 
 async function collect(context: ProjectContext): Promise<void> {
   const { store, rawHistory } = context;
-  const revisions = new Set([selected(context).revision]);
+  const revisions = new Set<string>();
   for (const entry of rawHistory.retainedEntries()) {
     for (const change of entry.changes) { revisions.add(change.before); revisions.add(change.after); }
   }

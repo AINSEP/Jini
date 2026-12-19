@@ -168,7 +168,8 @@
    "FederationAdmissionSnapshotEntry": "interface:b5ee84214a",
    "FederationAdmissionsPorts": "interface:e05106faa0",
    "FederationAdmissionsResult": "type:4f91365d56",
-   "FederationDeps": "interface:db47194b70",
+   "FederationChatAttachmentPorts": "interface:de49027c3f",
+   "FederationDeps": "interface:71ea2d064c",
    "FederationHostLogger": "interface:53c93a2ced",
    "FederationMessages": "interface:94683ddb53",
    "FederationRefusalItem": "interface:0aae8c5be0",
@@ -203,7 +204,9 @@
    "McpStdioChannel": "interface:bd5e264a2f",
    "McpStdioLaunchSpec": "interface:e7d4593de8",
    "McpToolCallOptions": "interface:f7b56a49e6",
-   "McpToolCallRequiredArgs": "interface:ea9f1d9b3d",
+   "McpToolCallRequiredArgs": "interface:ee80fcb53d",
+   "PluginAttachmentUnavailableError": "class:c04170e1f6",
+   "PluginChatAttachment": "interface:bbd25fb91a",
    "RemoteToolAnnotations": "interface:971fb0012e",
    "RemoteToolDescriptor": "interface:6cc95a5b94",
    "RemoteToolDescriptorAnnotations": "type:54977f2352",
@@ -261,6 +264,7 @@
    "registerFederatedMcpPreset": "function:7b5ec995f9",
    "resetFederatedMcpPresetsForTests": "function:6f730c13b2",
    "resolveFederatedMcpPresets": "function:d198bcc1ba",
+   "resolvePluginChatAttachment": "function:0793a43ddf",
    "rosterRefusalFor": "function:0fd4f0690e",
    "safeRemoteName": "function:5c40cb7041",
    "selectAwaitingGrantConnectionIds": "function:f7d91d04f6",
@@ -433,6 +437,14 @@
    "ScriptedMcpHttpExchange": "class:94e45ed3c3",
    "ScriptedMcpStdioChannel": "class:9a09b13454",
    "createInMemoryConversationToolApprovalStore": "function:a110afe621"
+  }
+ },
+ "./plugin-stdio": {
+  "types": "./dist/server/plugin-stdio.d.ts",
+  "symbols": {
+   "StdioPluginOptions": "interface:d0172a8a56",
+   "StdioPluginTool": "interface:e898063d7a",
+   "servePluginStdio": "function:19333692ba"
   }
  },
  "./react/external-mcp/ExternalMcpAdmissionsBanner": {

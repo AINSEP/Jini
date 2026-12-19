@@ -2,12 +2,14 @@ import { ClientFacingError } from "@jini-ai/core/contracts/server";
 import { observed, orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { NOOP_OPERATION_TRACKER, recordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { IPC_HANDLER_FALLBACK } from "../json-ipc.js";
-import { execFileSync, spawn } from "node:child_process";
+import { stopDetachedProcessTree, type TreeStopOptions } from "./tree-stop.js";
+export { stopDetachedProcessTree } from "./tree-stop.js";
+import { spawn } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import type { Serializable } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { omitEnvironmentKeys, collectProcessTreePids, planCommandInvocation, type ProcessControlPort, type RuntimePlatform } from "@jini-ai/core/contracts/runtime";
+import { omitEnvironmentKeys, planCommandInvocation, type ProcessControlPort, type RuntimePlatform } from "@jini-ai/core/contracts/runtime";
 import { readLiveDaemonRegistryRecord, removeDaemonRegistryRecordIfCurrent, writeDaemonRegistryRecord } from "../daemon-registry.js";
 import type { JsonFileWriter } from "../json-file.js";
 import type { LocalDaemonRegistryRecord } from "../daemon-registry.js";
@@ -47,16 +49,14 @@ export interface NodeDaemonProcessRequired {
    * which is what the platform builder read before. */
   commandShell: { readonly platform: RuntimePlatform; readonly fallbackComSpec?: string | undefined };
 }
-export interface NodeDaemonProcessOptions {
+export interface NodeDaemonProcessOptions extends TreeStopOptions {
   /** Inherit a separate native control channel; stdin remains the Windows EOF shutdown pipe. */
   ipc?: boolean;
   /** Delivered once over native IPC, removed case-insensitively from the OS environment. */
   startupSecrets?: Readonly<Record<string, string>>;
-  stdout?: Writable; stderr?: Writable; platform?: NodeJS.Platform;
+  stdout?: Writable; stderr?: Writable;
   /** Native spawn effect port; the adapter still constructs argv, environment and process options. */
   spawn?: (input: { command: string; args: string[]; options: SpawnOptions }, optional?: Record<string, never>) => ChildProcess;
-  signalProcess?: typeof process.kill;
-  execFileSync?: (file: string, args: readonly string[], options: { stdio: "ignore" }) => unknown;
 }
 
 function relayProcessOutput(
@@ -66,28 +66,6 @@ function relayProcessOutput(
   // Sinks belong to the host and must survive EOF from a child that may respawn.
   if (sink !== undefined) stream?.pipe(sink, { end: false });
   else stream?.resume();
-}
-
-async function stopWindowsProcess(
-  { child, pid, processes }: { child: SpawnedDaemonProcess; pid: number; processes: ProcessControlPort },
-  options: NodeDaemonProcessOptions = {},
-): Promise<void> {
-  // Windows has no group signal, so taskkill supplies the tree-stop escalation.
-  // Windows has no POSIX group signal. Killing only the immediate launcher would
-  // orphan its daemon; taskkill /T walks the entire descendant tree instead.
-  let exited = false;
-  if (child.closeStdin !== undefined) {
-    try {
-      child.closeStdin({});
-      // Reuse platform's existing 5s grace before any forced Windows termination.
-      exited = await processes.waitForProcessExit({ pid });
-    } catch { /* A broken pipe cannot request shutdown; escalate to the whole tree. */ }
-  }
-  if (!exited) {
-    try {
-      (options.execFileSync ?? execFileSync)("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" });
-    } catch { child.kill({}, { signal: "SIGTERM" }); }
-  }
 }
 
 /** Build an OS environment, reserving IPC for capabilities while stdin remains the stop pipe.
@@ -161,18 +139,12 @@ export function createNodeDaemonProcessAdapter(required: NodeDaemonProcessRequir
     async terminateProcess({ child }) {
       if (child.pid === undefined) return;
       const pid = child.pid;
-      const snapshotRequest = required.process.listProcessSnapshots({}, {});
-      // Request stop before the first await: even a parent exiting immediately starts tree teardown.
-      if ((options.platform ?? process.platform) === "win32") {
-        await stopWindowsProcess({ child, pid, processes: required.process }, options);
-      } else {
-        try { (options.signalProcess ?? process.kill)(-pid, "SIGTERM"); }
-        catch { child.kill({}, { signal: "SIGTERM" }); }
-      }
-      const snapshots = await snapshotRequest;
-      const pids = collectProcessTreePids({ processes: snapshots, rootPids: [pid] });
-      const result = await required.process.stopProcesses({ pids });
-      if (result.remainingPids.length > 0) throw new Error(`daemon processes still running: ${result.remainingPids.join(", ")}`);
+      const remaining = await stopDetachedProcessTree({
+        pid, processes: required.process,
+        closeStdin: child.closeStdin && (() => child.closeStdin!({})),
+        kill: () => child.kill({}, { signal: "SIGTERM" }),
+      }, options);
+      if (remaining.length > 0) throw new Error(`daemon processes still running: ${remaining.join(", ")}`);
       await required.registry.removeIfCurrent({ pid });
     },
   };

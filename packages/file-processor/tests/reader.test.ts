@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
@@ -58,7 +58,66 @@ describe('general file reader', () => {
     const reader = createFileReader({ roots: {} });
     const options = { attachments: attachment(Buffer.from('Name,Notes\nAda,"unclosed'), 'data.csv') };
     expect(await reader.read({ attachmentId: 'visible' }, options)).toEqual({
-      ok: false, code: 'denied', message: 'The CSV contains malformed quoted fields.',
+      ok: false, code: 'denied', message: 'The CSV contains malformed quoted fields at line 2 (delimiter ",").',
+    });
+  });
+
+  it.each(['semicolon', 'tab', 'pipe'])('detects the delimiter in a %s-separated CSV', async format => {
+    const reader = createFileReader({ roots: {} });
+    const bytes = readFileSync(new URL('./fixtures/' + format + '.csv', import.meta.url));
+    const options = { attachments: attachment(bytes, format + '.csv') };
+    expect(await reader.read({ attachmentId: 'visible' }, options)).toMatchObject({
+      ok: true, mime: 'text/csv', content: { kind: 'csv', header: ['Name', 'Status'], rows: [['Ada', 'ready'], ['Lin', 'waiting']] },
+    });
+  });
+
+  it('infers a CSV without a format hint after leading blank records', async () => {
+    const reader = createFileReader({ roots: {} });
+    const bytes = Buffer.from('\n\nName|Status\nAda|ready');
+    const options = { attachments: attachment(bytes, 'table.txt') };
+    expect(await reader.read({ attachmentId: 'visible' }, options)).toMatchObject({
+      ok: true, mime: 'text/csv', content: { kind: 'csv', header: ['Name', 'Status'], rows: [['Ada', 'ready']] },
+    });
+  });
+
+  it('detects a semicolon CSV with quoted commas, escaped quotes, a BOM and embedded CRLF', async () => {
+    const reader = createFileReader({ roots: {} });
+    const fixture = readFileSync(new URL('./fixtures/semicolon-quoted.csv', import.meta.url), 'utf8');
+    const bytes = Buffer.from(fixture.replaceAll('\n', '\r\n'));
+    const options = { attachments: attachment(bytes, 'quoted.csv') };
+    expect(await reader.read({ attachmentId: 'visible' }, options)).toMatchObject({
+      ok: true, mime: 'text/csv',
+      content: { kind: 'csv', header: ['Name', 'Notes'], rows: [['Ada', 'one,two,three\r\nfour,five;six'], ['Lin', 'seven,eight,"nine"']] },
+    });
+  });
+
+  it('overrides the detected separator using the read_file delimiter option', async () => {
+    const reader = createFileReader({ roots: {} });
+    const bytes = readFileSync(new URL('./fixtures/semicolon.csv', import.meta.url));
+    const attachments = attachment(bytes, 'table.csv');
+    const tool = buildFileReadTool({ reader, policy: { authorize: () => 'allow' }, attachmentsForRun: () => attachments });
+    const context = { executionId: 'call', principal: { id: 'user' }, signal: new AbortController().signal, run: { id: 'run' } };
+    expect(await tool.handler({ ...context, input: { attachmentId: 'visible', delimiter: '|' } })).toMatchObject({
+      ok: true, mime: 'text/csv', content: { kind: 'csv', header: ['Name;Status'], rows: [['Ada;ready'], ['Lin;waiting']] },
+    });
+    await expect(tool.handler({ ...context, input: { attachmentId: 'visible', delimiter: ':' } }))
+      .rejects.toThrow('Use a comma, semicolon, tab or pipe CSV delimiter.');
+  });
+
+  it('reports the physical CSV line after a multiline field and skipped records', async () => {
+    const reader = createFileReader({ roots: {} });
+    const bytes = Buffer.from('Name;Notes\r\nAda;"first\r\nsecond"\r\n\r\n""\r\nLin;"unclosed');
+    const options = { attachments: attachment(bytes, 'malformed.csv') };
+    expect(await reader.read({ attachmentId: 'visible' }, options)).toEqual({
+      ok: false, code: 'denied', message: 'The CSV contains malformed quoted fields at line 6 (delimiter ";").',
+    });
+  });
+
+  it('falls back to comma for a single-column CSV', async () => {
+    const reader = createFileReader({ roots: {} });
+    const options = { attachments: attachment(Buffer.from('Name\n"Ada;Lin|Sam"\n'), 'single.csv') };
+    expect(await reader.read({ attachmentId: 'visible' }, options)).toMatchObject({
+      ok: true, mime: 'text/csv', content: { kind: 'csv', header: ['Name'], rows: [['Ada;Lin|Sam']] },
     });
   });
 
@@ -164,6 +223,14 @@ it('returns metadata for SVG bytes without returning XML or trusting the filenam
   expect(await reader.read({ attachmentId: 'visible' }, { attachments: attachment(svg, 'mislabeled.txt') }))
     .toEqual({ ok: true, name: 'mislabeled.txt', mime: 'image/svg+xml', size: svg.length,
       content: { kind: 'image', width: 32, height: 24 } });
+});
+
+it('reports oversized SVG dimensions as metadata without rendering the image', async () => {
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100000" height="100000"></svg>');
+  const reader = createFileReader({ roots: {} });
+  expect(await reader.read({ attachmentId: 'visible' }, { attachments: attachment(svg, 'large.svg') }))
+    .toEqual({ ok: true, name: 'large.svg', mime: 'image/svg+xml', size: svg.length,
+      content: { kind: 'image', width: 100_000, height: 100_000 } });
 });
 
 it('bounds output bytes without losing the next line', async () => {
