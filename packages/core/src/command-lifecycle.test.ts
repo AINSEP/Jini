@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateCommandPreview, type Preview } from './index.js';
+import { canonicalCommandInput, validateCommandPreview, type Preview } from './index.js';
 
 function preview(overrides: Partial<Preview> = {}): Preview {
   return {
@@ -72,4 +72,13 @@ describe('validateCommandPreview', () => {
       expect(() => validateCommandPreview(preview({ action, inputJson: invalid }))).toThrow('Invalid command preview.');
     }
   });
+});
+
+
+it('canonicalizes normalized values and refuses lossy JavaScript representations', () => {
+  expect(canonicalCommandInput({ 2: 'two', 10: 'ten', z: [null, true] }))
+    .toBe('{"10":"ten","2":"two","z":[null,true]}');
+  for (const input of [{ value: undefined }, [NaN], Array(1), new Date(0)]) {
+    expect(() => canonicalCommandInput(input)).toThrow('Invalid command preview.');
+  }
 });

@@ -41,8 +41,12 @@ function serializeParsedJson(value: unknown): string {
   if (typeof value === 'string') return JSON.stringify(validString(value));
   // JSON.parse accepts numbers outside the finite IEEE 754 range.
   if (typeof value === 'number' && !Number.isFinite(value)) invalidPreview();
-  if (Array.isArray(value)) return `[${value.map(serializeParsedJson).join(',')}]`;
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  // Sparse arrays otherwise serialize as missing members rather than rejecting the preview.
+  if (Array.isArray(value)) return `[${Array.from(value, serializeParsedJson).join(',')}]`;
+  if (value === null || typeof value !== 'object') return serializeJsonPrimitive(value);
+  const prototype: unknown = Object.getPrototypeOf(value);
+  // Host normalizers can return richer JavaScript objects with lossy JSON conversion.
+  if (prototype !== null && prototype !== Object.prototype) invalidPreview();
   const record = value as Record<string, unknown>;
   // JCS sorts raw property names by UTF-16 code units before escaping them.
   const members = Object.keys(record).sort().map(key =>
@@ -50,10 +54,17 @@ function serializeParsedJson(value: unknown): string {
   return `{${members.join(',')}}`;
 }
 
+function serializeJsonPrimitive(value: unknown): string {
+  const encoded = JSON.stringify(value);
+  // JSON.stringify drops undefined, functions and symbols. A binding must preserve every member.
+  if (encoded === undefined) invalidPreview();
+  return encoded;
+}
+
 /** Encode normalized JSON input without reordering integer keys through object enumeration. */
 export function canonicalCommandInput(input: unknown): string {
   try {
-    return serializeParsedJson(JSON.parse(JSON.stringify(input)));
+    return serializeParsedJson(input);
   } catch {
     return invalidPreview();
   }

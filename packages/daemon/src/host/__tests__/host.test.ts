@@ -158,7 +158,9 @@ it('shares a frozen invocation and committed receipt between native MCP and regi
     mounts.push(binding);
     return { url: 'http://127.0.0.1:4242/mcp', token: 'endpoint-only', close: async () => {} };
   };
-  const make = stubExecutor(async ({ runId }) => {
+  let finishRun: (() => Promise<unknown>) | undefined;
+  const make = stubExecutor(async ({ runId }, _options, lifecycle) => {
+    finishRun = () => finish(lifecycle, runId);
     await make.mock.calls[0]![1]!.mcpJsonInjection!.prepareHttp!({ runId });
   });
   const host = await boot(f.required, { makeAgentExecutor: make });
@@ -186,7 +188,10 @@ it('shares a frozen invocation and committed receipt between native MCP and regi
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(resolver).toHaveBeenCalledTimes(1);
     expect(fallback).not.toHaveBeenCalled();
-  } finally { await host.close({}); }
+  } finally {
+    await finishRun?.();
+    await host.close({});
+  }
 });
 
 it('lets only the injected owner read the audit, through the actual tool executor', async () => {
