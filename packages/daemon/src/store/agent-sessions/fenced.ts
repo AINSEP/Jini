@@ -58,7 +58,7 @@ function encodeFence(fence: ResumeFence): string {
 
 function matchingSession(
   row: ResumeBindingRow | undefined,
-  input: Parameters<FencedAgentSessionStore['begin']>[0],
+  input: { conversationId: string; fence: ResumeFence; previousReplyId: string | undefined },
   encoded: string,
   legacyKey: FencedSessionOptions['legacyKey'],
 ): string | null {

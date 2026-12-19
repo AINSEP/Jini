@@ -1140,6 +1140,6 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Capability | Entry point | Exports |
 | --- | --- | --- |
 | Fence native session resume by launch identity over host-locked storage | `@jini-ai/daemon/store/agent-sessions` | `createFencedAgentSessionStore`, `ResumeBindingPort` |
-| Route shared exchanges to authorized owner windows | `@jini-ai/daemon/surface-exchanges` | `createWindowExchangeDelivery`, `OwnerSurface` |
+| Route shared exchanges to authorized owner windows | `@jini-ai/daemon/surface-exchanges` | `createWindowExchangeDelivery`, `createSurfaceExchangeStore().openWindowDecision`, `OwnerSurface` |
 | Install, uninstall and activate through host-authorized mutation ports | `@jini-ai/admin/agent-plugins` | `createAgentPluginsController`, `AgentPluginAdminMutationPort`, `OperatorInstallSource` |
 | Admit ZIP names and bound manifest reads before agent plugin publication | `@jini-ai/agent-plugins/lifecycle/yauzl` | `createYauzlAgentPluginArchiveReader`, `ArchiveBudget`, `ValidatedPluginArchive`, `AgentPluginArchiveAdmissionError` |
