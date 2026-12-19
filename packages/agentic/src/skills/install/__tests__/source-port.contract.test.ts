@@ -195,6 +195,11 @@ describe('installer guards that a strict validator would otherwise mask', () => 
 });
 
 describe('host skill publishing', () => {
+  it('reports missing persistence at construction for JavaScript callers', () => {
+    expect(() => Reflect.apply(createSkillInstaller, undefined, [preparationPorts()]))
+      .toThrow('A skill publisher or workspace layout is required.');
+  });
+
   it('publishes the approved bytes from the catalog without a workspace layout or refetch', async () => {
     const entries = new Map<string, PublishedSkillInstall<Source>>();
     const fetchSource = vi.fn<SkillSourceFetchPort<Source>>(async () => ({ files: upload(), source }));

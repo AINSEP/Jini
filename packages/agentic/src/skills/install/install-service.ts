@@ -213,8 +213,8 @@ async function uninstallSkill<Source extends object>({ env, input }: { env: Inst
 }
 
 /** Validate before writes. Workspace installs queue by resolved root and publish via rename. */
+export function createSkillInstaller<Source extends object = GitHubSkillSource>(deps: SkillPreparationDeps<Source> & { layout?: never }, optional: SkillInstallerOptions<Source> & Required<Pick<SkillInstallerOptions<Source>, "publish">>): SkillInstallOperations<Source>;
 export function createSkillInstaller<Source extends object = GitHubSkillSource>(deps: SkillInstallDeps<Source>, optional?: SkillInstallerOptions<Source>): SkillInstaller<Source>;
-export function createSkillInstaller<Source extends object = GitHubSkillSource>(deps: SkillPreparationDeps<Source>, optional: SkillInstallerOptions<Source> & Required<Pick<SkillInstallerOptions<Source>, "publish">>): SkillInstallOperations<Source>;
 export function createSkillInstaller<Source extends object = GitHubSkillSource>(deps: SkillInstallDeps<Source> | SkillPreparationDeps<Source>, optional: SkillInstallerOptions<Source> = {}): SkillInstallOperations<Source> {
   const publish = optional.publish;
   // A registry-backed install can run without workspace management ports.
