@@ -56,6 +56,16 @@ function nativeProviderEnv({ env, options }: { env: RuntimeEnv; options: NativeP
   return { hostEnv, providerEnv };
 }
 
+/** Without the option the host env is copied as-is and no resolver exists. */
+function runtimeHostEnv({ env, options }: { env: RuntimeEnv; options: NativeProviderEnvOptions | undefined }): { hostEnv: RuntimeEnv; providerEnv: ProviderEnvResolver | undefined } {
+  return options ? nativeProviderEnv({ env, options }) : { hostEnv: { ...env }, providerEnv: undefined };
+}
+
+/** The `providerEnv` field only when a resolver exists (the property is optional, never `undefined`). */
+function providerEnvField({ providerEnv }: { providerEnv: ProviderEnvResolver | undefined }): { providerEnv?: ProviderEnvResolver } {
+  return providerEnv ? { providerEnv } : {};
+}
+
 /** Bind existing runtime owners to a host; copies env without performing I/O.
  * @param required - The host's selected environment, used instead of ambient process configuration.
  * @param optional - An existing state, ACP transport, or explicit policies overriding env defaults.
@@ -75,7 +85,7 @@ export function createNativeAgentRuntime(
   }: { state?: AgentRuntimeState; acpModelProbe?: AcpModelProbe; codex?: CodexDefOptions; pi?: PiDefOptions;
     appDataDir?: string | undefined; codexSessionStoreDir?: string | undefined; providerEnv?: NativeProviderEnvOptions } = {},
 ): NativeAgentRuntime {
-  const { hostEnv, providerEnv } = providerOptions ? nativeProviderEnv({ env, options: providerOptions }) : { hostEnv: { ...env }, providerEnv: undefined };
+  const { hostEnv, providerEnv } = runtimeHostEnv({ env, options: providerOptions });
   /** Opted-in values under each agent's configured env; the caller's explicit entries win. */
   async function withProviderEnv(configured: Record<string, Record<string, string>> | undefined) {
     if (!providerEnv) return configured;
@@ -105,7 +115,7 @@ export function createNativeAgentRuntime(
     yield* open();
   }
   return {
-    state, hostEnv, codex, pi, ...(providerEnv ? { providerEnv } : {}),
+    state, hostEnv, codex, pi, ...providerEnvField({ providerEnv }),
     detectAgents: (required, optional = {}) => track(async () => {
       const configuredEnvByAgent = await withProviderEnv(optional.configuredEnvByAgent);
       return detectAgents(required, { ...optional, state, env: hostEnv, ...(configuredEnvByAgent ? { configuredEnvByAgent } : {}) });

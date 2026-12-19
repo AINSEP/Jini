@@ -59,22 +59,34 @@ export function createProviderEnvPolicy(optional: {
   maxNamesPerAgent?: number;
 } = {}): ProviderEnvPolicy {
   const extra = optional.patterns ?? [];
-  for (const pattern of extra) {
+  assertStatelessPatterns({ patterns: extra });
+  const maxNamesPerAgent = positiveMaxNames({ value: optional.maxNamesPerAgent ?? DEFAULT_PROVIDER_ENV_MAX_NAMES });
+  return Object.freeze({
+    patterns: frozenUnion({ base: optional.replaceDefaultPatterns ? [] : DEFAULT_PROVIDER_ENV_PATTERNS, extra }),
+    deniedPrefixes: frozenUnion({ base: DEFAULT_PROVIDER_ENV_DENIED_PREFIXES, extra: optional.deniedPrefixes }),
+    deniedNames: frozenUnion({ base: [], extra: optional.deniedNames }),
+    deniedSuffixes: frozenUnion({ base: DEFAULT_PROVIDER_ENV_DENIED_SUFFIXES, extra: optional.deniedSuffixes }),
+    maxNamesPerAgent,
+  });
+}
+
+function assertStatelessPatterns({ patterns }: { patterns: readonly RegExp[] }): void {
+  for (const pattern of patterns) {
     if (pattern.global || pattern.sticky) {
       throw new TypeError(`Provider env pattern ${String(pattern)} must not use the g or y flag: RegExp.test would then skip matching names`);
     }
   }
-  const maxNamesPerAgent = optional.maxNamesPerAgent ?? DEFAULT_PROVIDER_ENV_MAX_NAMES;
-  if (!Number.isInteger(maxNamesPerAgent) || maxNamesPerAgent < 1) {
-    throw new RangeError(`Provider env maxNamesPerAgent must be a positive integer, got ${String(maxNamesPerAgent)}`);
+}
+
+function positiveMaxNames({ value }: { value: number }): number {
+  if (!Number.isInteger(value) || value < 1) {
+    throw new RangeError(`Provider env maxNamesPerAgent must be a positive integer, got ${String(value)}`);
   }
-  return Object.freeze({
-    patterns: Object.freeze([...(optional.replaceDefaultPatterns ? [] : DEFAULT_PROVIDER_ENV_PATTERNS), ...extra]),
-    deniedPrefixes: Object.freeze([...DEFAULT_PROVIDER_ENV_DENIED_PREFIXES, ...(optional.deniedPrefixes ?? [])]),
-    deniedNames: Object.freeze([...(optional.deniedNames ?? [])]),
-    deniedSuffixes: Object.freeze([...DEFAULT_PROVIDER_ENV_DENIED_SUFFIXES, ...(optional.deniedSuffixes ?? [])]),
-    maxNamesPerAgent,
-  });
+  return value;
+}
+
+function frozenUnion<T>({ base, extra }: { base: readonly T[]; extra: readonly T[] | undefined }): readonly T[] {
+  return Object.freeze([...base, ...(extra ?? [])]);
 }
 
 const defaultPolicy = createProviderEnvPolicy();
@@ -206,30 +218,49 @@ function diagnostic({ code, agentId, name }: { code: ProviderEnvDiagnosticCode; 
 
 interface Selection { readonly names: Record<string, string[]>; readonly diagnostics: ProviderEnvDiagnostic[] }
 
+/** Shown in a diagnostic only when shaped like an env name, in case a value was pasted there. */
+function shownName(name: string): string | null {
+  return NAME_SHAPE.test(name) && name.length <= MAX_NAME_LENGTH ? name : null;
+}
+
+interface SelectionContext { readonly policy: ProviderEnvPolicy; readonly diagnostics: ProviderEnvDiagnostic[] }
+
+/** Every name opted in for an unknown agent id is diagnosed and dropped. */
+function diagnoseUnknownAgent({ agentId, requested }: { agentId: string; requested: readonly string[] }, { policy, diagnostics }: SelectionContext): void {
+  for (const name of new Set(requested)) {
+    diagnostics.push(diagnostic({ code: 'PROVIDER_ENV_UNKNOWN_AGENT', agentId, name: shownName(name) }, { max: policy.maxNamesPerAgent }));
+  }
+}
+
+/** One agent's names, deduped, policy-checked and capped at `maxNamesPerAgent`; each dropped name is diagnosed. */
+function selectAgentNames({ agentId, requested }: { agentId: string; requested: readonly string[] }, { policy, diagnostics }: SelectionContext): string[] {
+  const max = policy.maxNamesPerAgent;
+  const kept: string[] = [];
+  for (const name of new Set(requested)) {
+    if (!isProviderEnvNameAllowed({ name }, { policy })) diagnostics.push(diagnostic({ code: 'PROVIDER_ENV_NAME_NOT_ALLOWED', agentId, name: shownName(name) }, { max }));
+    else if (kept.length >= max) diagnostics.push(diagnostic({ code: 'PROVIDER_ENV_TOO_MANY_NAMES', agentId, name }, { max }));
+    else kept.push(name);
+  }
+  return kept;
+}
+
 /** Re-check the owner's selection against the policy: dedupe, drop and diagnose what cannot be forwarded. */
 function normalizedSelection(
   { keys, agentIds }: { keys: CliProviderKeys; agentIds: readonly string[] | undefined },
   { policy, isKnownAgent }: { policy: ProviderEnvPolicy; isKnownAgent: ((required: { agentId: string }) => boolean) | undefined },
 ): Selection {
   const names: Record<string, string[]> = {};
-  const diagnostics: ProviderEnvDiagnostic[] = [];
-  const max = policy.maxNamesPerAgent;
+  const context: SelectionContext = { policy, diagnostics: [] };
   for (const [agentId, requested] of Object.entries(keys)) {
     if (agentIds && !agentIds.includes(agentId)) continue;
-    const shown = (name: string) => (NAME_SHAPE.test(name) && name.length <= MAX_NAME_LENGTH ? name : null);
     if (isKnownAgent && !isKnownAgent({ agentId })) {
-      for (const name of new Set(requested)) diagnostics.push(diagnostic({ code: 'PROVIDER_ENV_UNKNOWN_AGENT', agentId, name: shown(name) }, { max }));
+      diagnoseUnknownAgent({ agentId, requested }, context);
       continue;
     }
-    const kept: string[] = [];
-    for (const name of new Set(requested)) {
-      if (!isProviderEnvNameAllowed({ name }, { policy })) diagnostics.push(diagnostic({ code: 'PROVIDER_ENV_NAME_NOT_ALLOWED', agentId, name: shown(name) }, { max }));
-      else if (kept.length >= max) diagnostics.push(diagnostic({ code: 'PROVIDER_ENV_TOO_MANY_NAMES', agentId, name }, { max }));
-      else kept.push(name);
-    }
+    const kept = selectAgentNames({ agentId, requested }, context);
     if (kept.length) names[agentId] = kept;
   }
-  return { names, diagnostics };
+  return { names, diagnostics: context.diagnostics };
 }
 
 function pickValues({ env, names }: { env: ProviderEnvMap | undefined; names: readonly string[] }): Record<string, string> {
