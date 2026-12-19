@@ -2655,7 +2655,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/core/sortable` | `parseSortableOrder`, `applySortableCommand`, `describeSortable`, `SORTABLE_ORDER_VERSION`, `addDefaultIds`, `emptySortableOrder`, `mergeSortableOrder`, `sameGroups`, `toSortableOrder`, `SortableGroupOrder`, `SortableLayout`, `SortableOrder`, `SortableCommandError`, `itemGroupCommands`, `parseSortableHandle`, `sortableHandle`, `stepSortableCommand`, `SortableCommand`, `SortablePosition`, `SortableTarget`, `dropCommand`, `previewItemMove` | universal | none yet |
 | `@jini-ai/core/text` | `sanitizeUntrustedText`, `stripControlSequences`, `SanitizeTextOptions`, `escapeHtml`, `escapeXml`, `escapeRegExp`, `trimChars`, `trimCharsEnd`, `trimCharsStart`, `captureLineTail`, `parseDescriptorI18n`, `DescriptorI18n`, `createDictionaryTranslator`, `Translate`, `DictionaryTranslator`, `LocaleDictionary`, `mergeLocaleOverlays`, `interpolate`, `splitOnPlaceholders`, `pickPlural`, `localeEntry`, `formatTimestamp`, `formatRelativeMinutesAgo`, `resolveActiveTabId`, `isAbortError`, `extensionForMimeType`, `formatByteSize`, `formatByteLimit`, `FormatByteSizeOptions`, `describeUploadOverLimit`, `createTaggedTextSuppressor`, `emitWithTextSuppressor`, `possibleTagStart`, `MAX_CANDIDATE_LENGTH`, `TaggedTextMatchers`, `TaggedTextSuppressor`, `ArtifactTextSuppressor`, `ArtifactTextSuppressorStats`, `StreamTextEvent`, `StreamEventSink`, `MergedLocaleDictionary`, `redactOAuthUrls`, `TABLE_CELL_TITLE_MIN_LENGTH`, `TABLE_COLUMN_MAX_PADDED_FRACTION_DIGITS`, `formatTableNumber`, `isEmptyCellText`, `isNumericCellText`, `numericTextColumns`, `tableCellTitle`, `tableColumnFractionDigits`, `DATA_TABLE_STYLES` | universal | Tovu, OM, Jenzi, Sanaa |
 | `@jini-ai/core/tool-access-change` | `ToolAccessLoweringError`, `NotifyToolAccessChanged` | universal | Tovu, Jenzi |
-| `@jini-ai/core/tool-call-text` | `unknownToolSentence`, `toolFamilySentence`, `toolCallText`, `MAX_SIGNATURE_BYTES`, `inputSignature`, `discoveryInputSignature` | universal | — |
+| `@jini-ai/core/tool-call-text` | `unknownToolSentence`, `toolFamilySentence`, `toolCallText`, `MAX_SIGNATURE_BYTES`, `inputSignature`, `discoveryInputSignature`, `DEFAULT_TOOL_SEARCH_LIMIT`, `toolSearchHitText` | universal | — |
 | `@jini-ai/core/tool-catalog-memory` | `createMemoryCatalog`, `createSearchEnricher`, `SearchEnricher` | universal | Tovu, OM, DIFM, Jenzi |
 | `@jini-ai/core/tool-command-validation` | `createCommandValidation`, `buildCommandRecovery`, `scopeNestedSchemaRefs`, `validatedExampleCandidate`, `ignoredInputExample`, `OutputUnit`, `ToolSchemaValidator`, `ToolSchemaCompiler`, `EMPTY_COMMAND_INPUT_SCHEMA`, `CommandValidationOptions`, `CommandValidator`, `CommandInspection`, `compactCommandDescription` | universal | OM, Jenzi |
 | `@jini-ai/core/tool-exposure` | `createToolNameMap`, `createToolExposure`, `ToolExposureError`, `MAX_STARTUP_TOOL_DESCRIPTOR_BATCH`, `ToolNameMap`, `ExposedToolDescriptor`, `ToolExposureSnapshot`, `ToolExposureSkipped`, `ToolExposurePromotion`, `ToolExposure` | universal | — |
@@ -2721,6 +2721,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/core/tool-metadata/widgets` | `toolMetadata` | universal | Tovu |
 | `@jini-ai/core/tool-metadata/workspace` | `toolMetadata` | universal | Tovu |
 | `@jini-ai/core/tool-permissions` | `requireToolPermission`, `adaptLegacyAuthorize`, `ForbiddenError`, `AuthorizationRequired`, `AuthorizationOptional`, `AuthorizationPort`, `LegacyToolAuthorizeFn`, `RequireToolPermissionRequired`, `RequireToolPermissionOptional` | universal | — |
+| `@jini-ai/core/tool-search-ranker` | `createToolSearchIndex`, `toolSearchDescriptionLead`, `parseToolSearchQuery`, `splitSearchWords`, `stemSearchWord`, `bm25fToolSearchEngine`, `BM25_B`, `BM25_K1`, `PHRASE_BOOST`, `NEAR_BOOST`, `NEAR_DISTANCE`, `MAX_QUERY_TERMS`, `QUERY_STOPWORDS`, `TOOL_SEARCH_FIELDS`, `ToolSearchField`, `ToolSearchHit`, `ToolSearchIndex`, `ToolSearchEngine`, `ToolSearchEngineDocument`, `ToolSearchEngineField`, `ToolSearchEngineHit`, `ToolSearchEngineIndex` | universal | — |
 
 </details>
 
@@ -3647,9 +3648,13 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
 | `@jini-ai/registry` | `parseRegistrySpecifier`, `resolveRegistryEntryVersion`, `ensureRegistryTables`, `ParsedRegistrySpecifier`, `ResolvedRegistryEntryVersion`, `StaticRegistryBackendOptions`, `StaticRegistryBackend`, `GithubPublishMutation`, `GithubRegistryBackendOptions`, `GithubRegistryClient`, `GithubRegistryBackend`, `DatabaseRegistryBackendOptions`, `DatabaseRegistryBackend`, `upsertRegistryEntry`, `GithubOidcTrustRoot`, `RegistryTrustRoot`, `SignatureVerificationResult`, `GITHUB_ACTIONS_OIDC_ISSUER`, `canonicalRegistrySigningPayload`, `verifyRegistryEntrySignatures`, `verifyRegistrySignature`, `GithubApiRegistryClientOptions`, `GithubApiRegistryClient`, `RegistryDatabasePort` | node | — |
-| `@jini-ai/registry/tool-catalog-builder` | `createRefreshingToolCatalogQuery`, `listToolCatalogEntries`, `ToolDescriptor`, `ToolDescriptorSource`, `ToolCatalogEntry`, `ToolCatalogHit`, `ToolCatalogQuery`, `CatalogStoreFactory`, `SearchEnricher`, `SourceClassifier`, `CatalogBuilderArgs`, `buildToolCatalogQuery`, `RefreshingToolCatalogQuery`, `collectDeclaredToolKeywords`, `mergeKeywordMaps`, `DeclaredKeywordSource`, `createMemoryCatalogStoreFactory`, `createVersionedToolCatalog`, `toolRegistryCatalogSource`, `VersionedToolCatalog`, `VersionedToolCatalogOptions`, `VersionedToolDescriptorSource`, `projectEntityDiscriminator`, `createScopedToolCatalog` | universal | Tovu, OM, DIFM, Jenzi |
+| `@jini-ai/registry/tool-catalog-builder` | `createRefreshingToolCatalogQuery`, `listToolCatalogEntries`, `ToolDescriptor`, `ToolDescriptorSource`, `ToolCatalogEntry`, `ToolCatalogHit`, `ToolCatalogQuery`, `CatalogStoreFactory`, `SearchEnricher`, `SourceClassifier`, `CatalogBuilderArgs`, `buildToolCatalogQuery`, `RefreshingToolCatalogQuery`, `collectDeclaredToolKeywords`, `mergeKeywordMaps`, `DeclaredKeywordSource`, `createMemoryCatalogStoreFactory`, `createVersionedToolCatalog`, `toolRegistryCatalogSource`, `VersionedToolCatalog`, `VersionedToolCatalogOptions`, `VersionedToolDescriptorSource`, `projectEntityDiscriminator`, `createScopedToolCatalog`, `assertToolCatalogFindability`, `checkToolCatalogFindability` | universal | Tovu, OM, DIFM, Jenzi |
 | `@jini-ai/registry/tool-catalog-builder/sqlite` | `createSqliteCatalogStoreFactory` | node | Tovu, DIFM |
 | `@jini-ai/registry/tool-catalog/sqlite` | `ensureToolCatalogTables`, `reseedToolCatalog`, `getToolCatalogEntry`, `ToolCatalogEntry`, `ToolCatalogSearchHit`, `ToolCatalogSqliteDb`, `searchToolCatalog` | node | — |
+| `@jini-ai/registry/tool-search-engines/fuse` | `createFuseToolSearchEngine` | universal | — |
+| `@jini-ai/registry/tool-search-engines/minisearch` | `createMiniSearchToolSearchEngine` | universal | — |
+| `@jini-ai/registry/tool-search-engines/orama` | `createOramaToolSearchEngine` | universal | — |
+| `@jini-ai/registry/tool-search-engines/sqlite-fts5` | `createSqliteFts5ToolSearchEngine`, `ToolSearchFts5Db` | node | — |
 
 </details>
 
@@ -3658,7 +3663,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/registry` | Resolve versioned registry entries and initialize tables |
 | `@jini-ai/registry/tool-catalog-builder` | Build/search a catalog using host sources, storage and enrichment policy. |
 | `@jini-ai/registry/tool-catalog-builder/sqlite` | Borrowed SQLite storage factory for the catalog builder. |
-| `@jini-ai/registry/tool-catalog/sqlite` | Atomic tool catalog reseeding and FTS5/BM25 search on a borrowed handle. |
+| `@jini-ai/registry/tool-catalog/sqlite` | Atomic tool catalog reseeding on a borrowed handle; search is ranked by `@jini-ai/core/tool-search-ranker`. |
 
 ## `@jini-ai/rn-app-modules`
 

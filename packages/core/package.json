@@ -26,6 +26,7 @@
       "./tool-access-change": "universal",
       "./tool-call-text": "universal",
       "./tool-catalog-memory": "universal",
+      "./tool-search-ranker": "universal",
       "./tool-command-validation": "universal",
       "./tool-input-repairs": "universal",
       "./contribution-registry": "universal",
@@ -360,6 +361,10 @@
       },
       "shared": [
         "src/text",
+        "src/tool-search-ranker.ts",
+        "src/tool-search-presentation.ts",
+        "src/tool-search-engine.ts",
+        "src/tool-search-bm25f.ts",
         "src/model-facing-tool-errors.ts",
         "src/tool-permissions.ts",
         "src/records.ts",
@@ -473,6 +478,11 @@
       "types": "./dist/tool-catalog-memory.d.ts",
       "import": "./dist/tool-catalog-memory.js",
       "default": "./dist/tool-catalog-memory.js"
+    },
+    "./tool-search-ranker": {
+      "types": "./dist/tool-search-ranker.d.ts",
+      "import": "./dist/tool-search-ranker.js",
+      "default": "./dist/tool-search-ranker.js"
     },
     "./tool-command-validation": {
       "types": "./dist/tool-command-validation.d.ts",
@@ -1954,6 +1964,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "stemmer": "2.0.1"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^3.2.6",
