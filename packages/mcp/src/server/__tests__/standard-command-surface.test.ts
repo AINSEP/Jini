@@ -637,7 +637,7 @@ it('reads a lazy list once per revision while checking current grants on every m
   for (const request of [describe, execute]) {
     const denied = await surface.call(request, owner);
     expect(denied.isError).toBe(true);
-    expect(textOf(denied)).toBe('This command is unavailable for this caller.');
+    expect(textOf(denied)).toBe('This command is unavailable for this caller. Use search_tools to find a command you can access.');
   }
   expect(list).toHaveBeenCalledOnce();
   granted = true;
