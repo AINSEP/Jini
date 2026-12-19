@@ -3,7 +3,7 @@ import type { FileHandle } from 'node:fs/promises';
 import { validateHeaderValue, type IncomingMessage, type ServerResponse } from 'node:http';
 import { pipeline } from 'node:stream/promises';
 import { bindNodeResponseLifetime } from './node-response-lifetime.js';
-import { parseRangeHeader } from './range.js';
+import { parseRangeHeader } from './core/range.js';
 
 function validateFileHeader(name: string, value: string): void {
   // Reject whitespace-only values and controls, including tab, which Node otherwise accepts.
