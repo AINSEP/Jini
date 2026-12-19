@@ -1,5 +1,5 @@
 ---
-name: security-review
+name: security-text-inspection
 description: Review supplied text for defensive coding issues and recommend fixes.
 ---
 

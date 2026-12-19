@@ -1818,7 +1818,7 @@
       "plugin.json": "sha256-26df2048137d25b7b79fef8437a3ec40b8bdc1dcbc2109c83cd4c0d287d722bb",
       "rpc.mjs": "sha256-cd07af24a60a08ddde2e425999631ba6f59004f06c965bc2f74d09ad30fc8b1f",
       "rules.mjs": "sha256-a7305a57b4bdd0c67a8477ca206a373f565d125a6bccc27b7c9a9537da06f19b",
-      "skills/security-review/SKILL.md": "sha256-b0750aa6eda91d67370b6befed7c40d0756a31fad521a14d5c7cb49cf4178e50"
+      "skills/security-text-inspection/SKILL.md": "sha256-689da42558895e48b7ab0f9e1a069af4c72d29ec5acba0470d91edfd522f0889"
     }
   },
   {
