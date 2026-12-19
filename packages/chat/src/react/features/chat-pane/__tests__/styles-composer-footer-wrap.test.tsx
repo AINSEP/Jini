@@ -103,8 +103,8 @@ describe('composer footer with a leading chip', () => {
     expect(getComputedStyle(screen.getByText('6.1 Sol')).minWidth).toBe('4.5em');
   });
 
-  // Owner, 2026-12-14: at 320px with a draft the effort read "Hi…". The level stays whole; only the
-  // bounded effort trigger is reserved before the model label gives way.
+  // Owner, 2026-12-14: at 320px with a draft the effort read "Hi…". The footer reserves the
+  // bounded effort trigger before it allocates space to the model label.
   it('reserves the bounded effort trigger before shrinking the model label', () => {
     const { accessories } = renderFooter();
     const effort = document.createElement('button');

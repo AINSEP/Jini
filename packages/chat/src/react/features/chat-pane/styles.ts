@@ -1341,7 +1341,7 @@ export const CHAT_PANE_STYLES = `
 .jini-chat-pane .jini-composer-footer .jini-runtime-picker .jini-runtime-dropup-trigger--effort { flex: none; min-width: max-content; }
 .jini-chat-pane .jini-composer-footer-trailing .jini-runtime-dropup-trigger--effort .jini-runtime-dropup-trigger__label {
   display: block;
-  max-width: 8em;
+  max-width: 5em;
   white-space: nowrap;
 }
 .jini-runtime-dropup {
