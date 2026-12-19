@@ -26,7 +26,7 @@ it.each([
     status: 201, contentType: contentType.toLowerCase(), sessionId: "session", wwwAuthenticate: "Bearer", text,
   });
   expect(fetch).toHaveBeenCalledWith(request.url, { method: "POST", headers: request.headers, redirect: "error", body: "input", signal: controller.signal });
-  const [[{ response: readable }]] = readResponseText.mock.calls;
+  const readable = readResponseText.mock.calls[0]?.[0].response;
   expect(readResponseText.mock.calls).toEqual([[{ response: readable }, { maxResponseBytes, strictUtf8: true }]]);
   expect(response.bodyUsed).toBe(true);
 });
@@ -61,11 +61,17 @@ it.each<TextReadOptions>([{}, { strictUtf8: false }])("keeps uncapped responses 
 });
 
 
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
 const abortError = new McpProtocolError({ message: "mcp-federation: the request was aborted" });
 
 it.each([false, true])("cancels a stalled body reader (guarded: %s)", async guarded => {
   const controller = new AbortController();
-  const reading = Promise.withResolvers<void>();
+  const reading = deferred();
   const cancel = vi.fn();
   const response = new Response(new ReadableStream<Uint8Array>({
     pull() {
@@ -87,7 +93,7 @@ it.each([false, true])("cancels a stalled body reader (guarded: %s)", async guar
 
 it("reports a typed abort before headers arrive", async () => {
   const controller = new AbortController();
-  const started = Promise.withResolvers<void>();
+  const started = deferred();
   const fetch: typeof globalThis.fetch = async (_url, init) => new Promise((_resolve, reject) => {
     init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
     started.resolve();
