@@ -36,6 +36,8 @@ export function createA2uiCardNodeHelpers({ interpreter, surfaceId, childProps, 
 }
 
 interface PrimitiveProps {
+  allowImageUrl?: RenderComponentProps['allowImageUrl'];
+  t?: A2uiCardNodeProps['t'];
   component: ComponentInstance; componentId: string; interpreter: A2uiInterpreter; surfaceId: string;
   resolveText: (value: unknown) => string; renderChildList: (value: unknown) => ReactNode;
   renderChild: (id: string) => ReactNode; onAction: (id: string) => void;
@@ -56,11 +58,38 @@ function renderNumericField({ component, interpreter, surfaceId, resolveText, on
   }));
 }
 
+function imageString({ value, interpreter, surfaceId }: {
+  value: unknown; interpreter: A2uiInterpreter; surfaceId: string;
+}): string | undefined {
+  const parsed = parseDynamicValue({ value });
+  if (!parsed.ok) return undefined;
+  const resolved = interpreter.resolve({ surfaceId, value: parsed.value });
+  return resolved.ok && typeof resolved.value === 'string' ? resolved.value : undefined;
+}
+
+function renderImage({ component, componentId, interpreter, surfaceId, allowImageUrl, t = interpolate }: PrimitiveProps): ReactNode {
+  const { url, description, fit, variant } = component.props;
+  const src = imageString({ value: url, interpreter, surfaceId });
+  const attributes = { 'data-a2ui-component-id': componentId };
+  // Only the host can decide if loading a resolved URL is appropriate for this chat.
+  if (!src || allowImageUrl?.({ url: src, surfaceId }) !== true) {
+    return createElement('span', { ...attributes, className: 'a2ui-placeholder', 'data-a2ui-status': 'image-refused' },
+      t('Image unavailable'));
+  }
+  const alt = imageString({ value: description, interpreter, surfaceId }) ?? '';
+  return createElement('img', {
+    ...attributes, src, alt, referrerPolicy: 'no-referrer',
+    className: `a2ui-image a2ui-image-${String(variant)}`,
+    style: { maxWidth: '100%', objectFit: fit === 'scaleDown' ? 'scale-down' : fit },
+  });
+}
+
 /** Shared basic-node rendering decisions stay below the host's registry fallback. */
 export function renderA2uiPrimitive(props: PrimitiveProps, _options = {}): ReactNode {
   const { component, componentId, resolveText, renderChildList, renderChild, onAction } = props;
   const attributes = { 'data-a2ui-component-id': componentId };
   switch (component.component) {
+    case 'Image': return renderImage(props);
     case 'TextField': return renderNumericField(props);
     case 'Text': return createElement('span', { ...attributes, className: `a2ui-text a2ui-text-${String(component.props.variant)}` }, resolveText(component.props.text));
     case 'Column':
