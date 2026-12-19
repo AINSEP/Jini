@@ -101,14 +101,15 @@ export function createNativeTurnCapture({ turnId, initial }: { turnId: string; i
     advance(source);
   }
 
-  function finish({ source }: { source: TurnTreeRevision | undefined }): TurnChangeReceipt {
+  function finish({ source, canAttribute = lastCheckpoint.canAttribute, pendingShell = lastCheckpoint.pendingShell }:
+    { source: TurnTreeRevision | undefined; canAttribute?: boolean; pendingShell?: boolean }): TurnChangeReceipt {
     if (receipt) return receipt;
     // A failed or obsolete final read cannot prove completion of outstanding writes.
     if (!source || source.generation < baseline.generation) untracked = true;
-    else checkpoint({ ...lastCheckpoint, source });
+    else checkpoint({ canAttribute, pendingShell, source });
     const attributed = changes.map(change => foreign.has(change.id) ? { ...change, interleaved: true as const } : change);
     receipt = createTurnChangeReceipt({ turnId, changes: attributed }, {
-      ...(untracked || pending.size > 0 || lastCheckpoint.pendingShell ? { untrackedChanges: true } : {}),
+      ...(untracked || pending.size > 0 || pendingShell ? { untrackedChanges: true } : {}),
     });
     pending.clear();
     seen.clear();

@@ -72,7 +72,10 @@ it('advances the host baseline and records each committed batch only for its aut
 
 it('retains unverified tool bytes across a competing final read', () => {
   const capture = createNativeTurnCapture({ turnId: 'turn', initial: { generation: 1, files: { edit: 'old' } } });
-  capture.observe({ toolUseId: 'tool', evidence: [{ kind: 'unverified', path: 'edit', after: 'patch' }] });
-  const receipt = capture.finish({ source: { generation: 2, files: { edit: 'foreign', owner: 'save' } } });
+  capture.checkpoint({ source: { generation: 1, files: { edit: 'old' } }, canAttribute: true, pendingShell: false });
+  capture.observe({ toolUseId: 'later', evidence: [{ kind: 'unverified', path: 'edit', after: 'patch' }] });
+  const receipt = capture.finish({
+    source: { generation: 2, files: { edit: 'foreign', owner: 'save' } }, canAttribute: false,
+  });
   expect(receipt.changes).toEqual([{ id: 'edit', before: 'old', after: 'patch', unverified: true, interleaved: true }]);
 });
