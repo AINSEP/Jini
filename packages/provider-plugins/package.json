@@ -10,6 +10,9 @@
     "directory": "packages/provider-plugins"
   },
   "jini": {
+    "optionalPeers": {
+      "@jini-ai/plugins": "opt-in: open SQLite trace ports through the packaged provider host — Install @jini-ai/plugins to use the SQLite trace loader."
+    },
     "optionalPeerEntries": {
       "@jini-ai/plugins": ["./observability-sqlite-trace/load"]
     },
