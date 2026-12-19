@@ -71,13 +71,13 @@ it('ignores internal drags, handles over without enter, and resets after an empt
   expect(result.current.draggingFiles).toBe(false);
 });
 
-it('keeps native drag state while moving between nested elements', () => {
+it.each(['onDragEnter', 'onDragOver'] as const)('keeps native drag state between nested elements after %s', start => {
   const parent = document.createElement('div');
   const child = parent.appendChild(document.createElement('div'));
   const dataTransfer = transfer();
   const { result } = renderHook(() => useFileDropTarget(vi.fn(), { mode: 'native-files' }));
   act(() => {
-    result.current.onDragEnter(drag(dataTransfer, parent));
+    result.current[start](drag(dataTransfer, parent));
     result.current.onDragEnter(drag(dataTransfer, parent));
     result.current.onDragLeave(drag(dataTransfer, parent, child));
   });

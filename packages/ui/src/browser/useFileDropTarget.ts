@@ -79,7 +79,10 @@ export function useFileDropTarget(
     event.preventDefault();
     event.dataTransfer.dropEffect = disabled ? 'none' : 'copy';
     // A target mounted under the pointer may see dragover without a prior dragenter.
-    if (native && !disabled) setDraggingFiles(true);
+    if (native && !disabled) {
+      dragDepthRef.current = Math.max(1, dragDepthRef.current);
+      setDraggingFiles(true);
+    }
   }, [disabled, filterTransfers, native]);
 
   const onDragLeave = useCallback((event: DragEvent<Element>) => {
