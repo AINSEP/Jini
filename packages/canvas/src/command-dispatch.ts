@@ -3,7 +3,7 @@ import type { CanvasCheckpoint, CanvasSnapshot } from './contracts.js';
 import type { CanvasTurn, DesignCanvasDependencies } from './ports.js';
 import { arrangeBoard, saveBoardLayout } from './commands/board.js';
 import { diffCheckpoint } from './commands/checkpoint.js';
-import { assertRevision, exportArtifact } from './commands/export.js';
+import { assertRevision, exportArtifact, exportSvg } from './commands/export.js';
 import { id, invalid, rejectInput, revision, type Input } from './commands/input.js';
 import { captureMarkup } from './commands/markup.js';
 import {
@@ -105,5 +105,6 @@ export const commands: Record<DesignCommandId, Command> = {
   'design.board.saveLayout': mutation(saveBoardLayout),
   'design.export.png': invocation => exportArtifact({ ...invocation, signal: invocation.context.signal, format: 'png', fullPage: false }),
   'design.export.pdf': invocation => exportArtifact({ ...invocation, signal: invocation.context.signal, format: 'pdf', fullPage: false }),
+  'design.export.svg': invocation => exportSvg({ ...invocation, signal: invocation.context.signal }),
   'design.markup.capture': invocation => captureMarkup({ ...invocation, signal: invocation.context.signal }),
 };

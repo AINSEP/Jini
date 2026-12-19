@@ -51,6 +51,10 @@ export const designCommandSchemas = {
   'design.board.saveLayout': write({ items, drawing: { type: 'array', maxItems: 2_000, items: { type: 'object' } } }, ['items', 'drawing']),
   'design.export.png': write({ screenId: identifier }, []),
   'design.export.pdf': write({ screenId: identifier }, []),
+  'design.export.svg': schema({
+    screenId: { ...identifier, pattern: '^[^\\u0000-\\u001f\\u007f]+$' },
+    expectedRevision: { ...expectedRevision, minimum: 0, maximum: Number.MAX_SAFE_INTEGER - 1 },
+  }, ['screenId', 'expectedRevision']),
   'design.markup.capture': write({ screenId: identifier }, ['screenId']),
 } as const;
 

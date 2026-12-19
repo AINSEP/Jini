@@ -50,6 +50,15 @@ export interface CanvasHtmlPort {
 }
 
 export interface CanvasRenderPort {
+  /** Optional screen snapshot SVG renderer. The host owns SVG safety and download delivery. */
+  renderSvg?(required: {
+    readonly board: CanvasSnapshot;
+    readonly principal: Principal;
+    readonly screenId: string;
+  }, options: { readonly signal: CanvasSignal }): Promise<{
+    readonly bytes: Uint8Array;
+    readonly mime: 'image/svg+xml';
+  }>;
   render(required: {
     readonly board: CanvasSnapshot;
     readonly principal: Principal;
@@ -58,7 +67,7 @@ export interface CanvasRenderPort {
     readonly fullPage: boolean;
   }, optional?: { readonly signal?: CanvasSignal }): Promise<{
     readonly bytes: Uint8Array;
-    readonly mime: CanvasMime;
+    readonly mime: Exclude<CanvasMime, 'image/svg+xml'>;
     readonly geometry?: CanvasMarkupGeometry;
   }>;
 }

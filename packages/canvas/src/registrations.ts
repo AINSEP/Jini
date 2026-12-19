@@ -31,6 +31,7 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.board.saveLayout': 'Save human board-item layout and free drawing JSON together. Requires the host to authorize direct editing.',
   'design.export.png': 'Render a pinned screen or host-composed board to an opaque PNG artifact reference.',
   'design.export.pdf': 'Render a pinned screen or host-composed board to an opaque PDF artifact reference.',
+  'design.export.svg': 'Export a pinned screen snapshot SVG to an opaque artifact reference.',
   'design.markup.capture': 'Render a pinned screen to a full-page PNG reference with CSS-pixel geometry, scale and truncation.',
 };
 
@@ -125,6 +126,8 @@ export function createDesignCanvas(dependencies: DesignCanvasDependencies, { res
 }
 
 function available({ toolId, dependencies }: { toolId: DesignCommandId; dependencies: DesignCanvasDependencies }): boolean {
+  // PNG and PDF renderers do not necessarily support the independent SVG capability.
+  if (toolId === 'design.export.svg') return typeof dependencies.render?.renderSvg === 'function' && Boolean(dependencies.output);
   if (toolId.startsWith('design.export.') || toolId === 'design.markup.capture') return Boolean(dependencies.render && dependencies.output);
   return true;
 }
