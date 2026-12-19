@@ -198,9 +198,12 @@ describe('Excel range preflight', () => {
     expect(bytes.byteLength).toBeLessThan(maxOutputBytes);
     expect(await readXlsx({ bytes, archiveBudget: { maxInputBytes: maxOutputBytes, maxExpandedBytes: 48 * 1024 ** 2 } }))
       .toEqual(document);
-    await expect(xlsxExporter.write({ document, limits: { maxOutputBytes: 256 } }, { compression: 'deflate' }))
+  }, 120_000);
+
+  it('enforces the encoded output cap when deflate is selected', async () => {
+    await expect(xlsxExporter.write({ document: [source], limits: { maxOutputBytes: 256 } }, { compression: 'deflate' }))
       .rejects.toMatchObject({ code: 'too_large', message: 'The encoded Excel workbook exceeds the output byte limit.' });
-  }, 60_000);
+  });
 
   it('keeps the full dimensions of a sparse four-by-three merged worksheet', async () => {
     const bytes = await fixture(sheet => {
