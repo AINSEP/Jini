@@ -58,7 +58,8 @@ it('finds a signature widget in rotated crop coordinates and composes a separate
     const text = async (index: number) => (await (await proxy.getPage(index)).getTextContent()).items
       .flatMap(item => 'str' in item ? [item.str] : []).join(' ');
     expect(await text(1)).toContain('Original content');
-    expect(await text(1)).toContain('Ada Ελληνικά');
+    // PDF.js reports the oblique font's word space as a separate run.
+    expect(await text(1)).toContain('Ada   Ελληνικά');
     expect(await text(1)).toContain('2026-01-01');
     const audit = (await (await proxy.getPage(2)).getTextContent()).items
       .flatMap(item => 'str' in item && item.str ? [item.str] : []);
