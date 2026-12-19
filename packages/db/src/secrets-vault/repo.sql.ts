@@ -14,9 +14,10 @@ import {
 } from "@jini-ai/core/contracts/vault";
 import { jsonSet } from "../kernel/dialect.js";
 import { toBool } from "@jini-ai/core/contracts/storage";
+import { PROVIDER_ID_PATTERN } from "@jini-ai/core/provider-registry";
 import type { KyselyKernel } from "../kernel/port.js";
 
-/** Fixed columns consumed by the adapter; hosts own DDL, foreign keys and migration provenance.
+/** Fixed columns consumed by the adapter. The standalone schema lives in this package.
  * A partial unique default index and label index use the same scope as VaultRepoPort.
  * Nullable principal/provider scope columns must be normalized in those index expressions, spelled
  * as findDefault spells them, and the default index's predicate is `is_default = 1` on SQLite, `= true` on Postgres.
@@ -168,6 +169,12 @@ export class SqlSecretsVaultRepo implements VaultRepoPort {
     return this.write(input.record.workspaceId, async () => {
       const existing = await this.find(input.record);
       assertVaultReplacement({ ...input, existing });
+      const { provider } = input.record;
+      // A legacy provider may keep its existing ID during rotation and metadata updates.
+      if (provider !== null && (existing === null || provider !== existing.provider) &&
+        (typeof provider !== "string" || !PROVIDER_ID_PATTERN.test(provider))) {
+        throw new VaultError({ code: "invalid-record" });
+      }
       const scope = this.group(input.record);
       const moved = existing !== null && existing.provider !== input.record.provider;
       await this.assertLabelAvailable({ record: input.record, existing, moved, scope });
