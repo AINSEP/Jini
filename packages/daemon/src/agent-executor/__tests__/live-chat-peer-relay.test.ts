@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createLiveChatPool } from '../live-chat/pool.js';
-import { DEFAULT_DORMANT_LEASE_MS, DEFAULT_LIVE_CHAT_IDLE_MS, LEGACY_WARM_CLAUDE_IDLE_MS, resolveLiveChatsOptions, type ResolvedLiveChats } from '../live-chat/options.js';
+import { DEFAULT_DORMANT_LEASE_MS, DEFAULT_LIVE_CHAT_IDLE_MS, resolveLiveChatsOptions, type ResolvedLiveChats } from '../live-chat/options.js';
 import { fencePeerMail, mayAcknowledge, PEER_HOP_LIMIT, redactPeerText } from '../live-chat/peer-mail.js';
 import { createPeerRelay, PEER_QUEUE_LIMIT } from '../live-chat/peer-relay.js';
 import type { PeerAddressState, PeerInboxMessage, PeerInboxPort, PeerTurnRecord } from '../live-chat/ports.js';
@@ -121,7 +121,7 @@ describe('resolveLiveChatsOptions', () => {
   it('keeps the one-hour idle and the legacy record shape for the warmClaude alias, and prefers liveChats', async () => {
     const persist = vi.fn();
     const legacy = resolveLiveChatsOptions({ warmClaude: { hold: () => () => {}, persist } })!;
-    expect(legacy.idleMs).toBe(LEGACY_WARM_CLAUDE_IDLE_MS);
+    expect(legacy.idleMs).toBe(60 * 60_000);
     expect(legacy.inbox).toBeUndefined();
     expect([legacy.legacy, legacy.multiPrincipal]).toEqual([true, false]);
     await legacy.record({ id: 'r', chat, address: 'a', plane: 'native', mode: 'gated', messageId: 'uuid-1', sender: 'terminal',

@@ -64,6 +64,8 @@
       "./contracts/content-types": "universal",
       "./contracts/hosted-mcp": "universal",
       "./contracts/agents": "universal",
+      "./contracts/agents/legacy-warm-chat": "universal",
+      "./contracts/agents/live-chat-session": "universal",
       "./contracts/ai-trace": "universal",
       "./contracts/observability": "universal",
       "./contracts/storage": "universal",
@@ -655,6 +657,16 @@
       "types": "./dist/contracts/hosted-mcp.d.ts",
       "import": "./dist/contracts/hosted-mcp.js",
       "default": "./dist/contracts/hosted-mcp.js"
+    },
+    "./contracts/agents/live-chat-session": {
+      "types": "./dist/contracts/agents/live-chat-session.d.ts",
+      "import": "./dist/contracts/agents/live-chat-session.js",
+      "default": "./dist/contracts/agents/live-chat-session.js"
+    },
+    "./contracts/agents/legacy-warm-chat": {
+      "types": "./dist/contracts/agents/legacy-warm-chat.d.ts",
+      "import": "./dist/contracts/agents/legacy-warm-chat.js",
+      "default": "./dist/contracts/agents/legacy-warm-chat.js"
     },
     "./contracts/agents": {
       "types": "./dist/contracts/agents/index.d.ts",
