@@ -1,6 +1,6 @@
 import { getDocumentProxy, getResolvedPDFJS } from 'unpdf';
 import { observed } from '@jini-ai/core/errors/idioms';
-import { FileProcessingError, type FileExtractor, type FileOperationOptions, type FileReadLimits } from '../base/contracts.js';
+import { FileProcessingError, type FileExtractor, type FileReadLimits } from '../base/contracts.js';
 import { nextPage, requireWithin } from '../base/limits.js';
 
 type Pdf = Awaited<ReturnType<typeof getDocumentProxy>>;
@@ -27,8 +27,7 @@ export interface PdfPageLayout {
   readonly runs: readonly PdfTextRun[];
 }
 
-interface PdfReadOptions extends FileOperationOptions {
-  readonly cursor?: number;
+interface PdfReadOptions extends NonNullable<Parameters<FileExtractor['extract']>[1]> {
   /** One-based page numbers, in the desired output order. */
   readonly pages?: readonly number[];
   readonly layout?: boolean;
