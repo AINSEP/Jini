@@ -91,7 +91,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Identify and store uploaded media in a CMS | `@jini-ai/cms/media` | `MediaRecord`, `AssetBlobRecord`, `computeBlobStorageKey`. Search for media library, asset metadata, blob storage. |
 | List installable Jini plugins in a marketplace | `@jini-ai/plugin-catalog/catalog` | The catalog JSON asset lists independently installed plugins. Search for plugin discovery, extension catalog, marketplace metadata. |
 | Consume run events and decode API errors | `@jini-ai/protocol` | `RunEvent`, `EventLog`, `decodeApiError`. Search for wire contract, run status, error envelope. |
-| Connector discovery and install | `@jini-ai/connectors/tools` | `find_connector`, `connect_connector`; catalog and installer ports come from `@jini-ai/connectors/ports` |
+| Find and install an app connector | `@jini-ai/connectors/tools` | `getConnectorsAgentToolCatalog`, `createConnectorToolHandlers` wire the find_connector and connect_connector tools. Search for MCP registry, connector discovery, install, approval. |
 
 ## Looking for X?
 
