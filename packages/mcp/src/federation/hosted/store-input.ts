@@ -233,7 +233,9 @@ const INSECURE_REMOTE_URL = "a remote MCP server URL must use https (http is per
 
 function isApprovedLanHttp(url: URL, authMode: ExternalMcpAuthMode, policy: HostedMcpStorePorts["allowLanHttp"]): boolean {
   // The exception applies only to credential-free HTTP. URL userinfo and query strings can carry credentials.
-  if (url.protocol !== "http:" || authMode !== "none" || url.username || url.password || url.search || url.hash) return false;
+  const { protocol, username, password, search, hash } = url;
+  const hasEmbeddedValues = Boolean(username || password || search || hash);
+  if (protocol !== "http:" || authMode !== "none" || hasEmbeddedValues) return false;
   return policy?.({ url: url.href }) === true;
 }
 

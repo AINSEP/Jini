@@ -53,9 +53,10 @@ describe('tool descriptor contracts (inline, exact)', () => {
       properties: {
         id: { type: 'string', description: text },
         toolId: { type: 'string', description: text },
+        tool_id: { type: 'string', description: 'Alias of id in snake case.' },
         name: { type: 'string', description: text },
       },
-      anyOf: [{ required: ['id'] }, { required: ['toolId'] }, { required: ['name'] }],
+      anyOf: [{ required: ['id'] }, { required: ['toolId'] }, { required: ['tool_id'] }, { required: ['name'] }],
       additionalProperties: false,
     }, { ...READ, title: 'Describe a tool' }],
     ['start_run', startRunTool, {

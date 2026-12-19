@@ -288,7 +288,7 @@ export function commandRecoveryResult({ recovery }: { recovery: CommandInputReco
 
 function argumentErrorResult({ tool, message }: { tool: McpToolDef; message: string }): CallToolResult {
   if (!tool.argumentNormalization?.foldIntoInput) return errorResult({ message });
-  const result = errorResult({ message: `${message}. Supply the command ID as \`toolId\` and its arguments in the nested \`input\` object.` });
+  const result = errorResult({ message: `${message}\nSupply the command ID as \`toolId\` and its arguments in the nested \`input\` object.` });
   return { ...result, structuredContent: { failureStage: 'invalid_envelope' },
     content: [...result.content, { type: 'text', text: '[jini:invalid_envelope]' }] };
 }

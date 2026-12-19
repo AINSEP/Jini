@@ -206,14 +206,22 @@ export async function saveExternalMcpServer(
 /** The target fields {@link saveExternalMcpServer} parses and validates before it reads the stored row. */
 type ParsedSaveTarget = { serverId: string; transport: ExternalMcpTransport; command: string | null; url: string | null; args: string[]; allowedToolNames: string[]; writeAllowedToolNames: string[] };
 
+function resolveAuthModeForTarget({ input, existing, url, deps }: {
+  input: SaveExternalMcpServerInput; existing: ExternalMcpServerRecord | null;
+  url: string | null; deps: HostedMcpStoreDeps;
+}): ExternalMcpAuthMode {
+  const authMode = resolveSavedAuthMode(input, existing);
+  // A patch can inherit its auth mode, so only the current saved row can establish eligibility.
+  if (url !== null) assertRemoteMcpUrlPolicy(url, authMode, deps);
+  return authMode;
+}
+
 /** Builds the row a save will write from the stored row it read (`null` for a create); re-run on the
  *  fresh row when a runtime write moved a credential between that read and the write (M4). */
 async function buildSavedRecord(deps: HostedMcpStoreDeps, input: SaveExternalMcpServerInput, parsed: ParsedSaveTarget, existing: ExternalMcpServerRecord | null): Promise<ExternalMcpServerRecord> {
   const { serverId, transport, command, url, args, allowedToolNames, writeAllowedToolNames } = parsed;
   await assertUnderExternalMcpServerCap(deps, input.workspaceId, existing);
-  const authMode = resolveSavedAuthMode(input, existing);
-  // A patch can inherit its auth mode, so only the current saved row can establish eligibility.
-  if (url !== null) assertRemoteMcpUrlPolicy(url, authMode, deps);
+  const authMode = resolveAuthModeForTarget({ input, existing, url, deps });
   const oauthFields = resolveOAuthFields({ authMode, transport, input, existing, credential: deps.credential });
   const runtime = carryOAuthRuntimeState(authMode, oauthFields, existing);
   const aadIdentity: Identity = { workspaceId: input.workspaceId, serverId };

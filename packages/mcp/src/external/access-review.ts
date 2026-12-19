@@ -48,6 +48,13 @@ function remoteEndpointOrigin({ url }: { url: string | null }, _optional = {}): 
   }
 }
 
+function addedGrantNames(proposed: readonly string[], previous: readonly string[], enabling: boolean): readonly string[] {
+  // On enablement all grants become active. For an active connection only additions need discovery.
+  if (enabling) return proposed;
+  const existing = new Set(previous);
+  return proposed.filter(name => !existing.has(name));
+}
+
 /** New permissions must name tools actually advertised by this exact admitted endpoint.
  * Existing grants may still be removed or disabled without starting optional remote discovery.
  * `refusal` replaces the default copy when the caller knows a more precise, value-free cause.
@@ -60,9 +67,8 @@ function requireKnownMcpAccess({ routeDeps, record, previous, access }: {
   access: { enabled: boolean; allowedToolNames: readonly string[]; writeAllowedToolNames: readonly string[] };
 }, { refusal }: { refusal?: string } = {}): void {
   const enabling = !previous.enabled && access.enabled;
-  const newNames = enabling ? [...access.allowedToolNames, ...access.writeAllowedToolNames]
-    : [...access.allowedToolNames.filter(name => !previous.allowedToolNames.includes(name)),
-      ...access.writeAllowedToolNames.filter(name => !previous.writeAllowedToolNames.includes(name))];
+  const newNames = [...addedGrantNames(access.allowedToolNames, previous.allowedToolNames, enabling),
+    ...addedGrantNames(access.writeAllowedToolNames, previous.writeAllowedToolNames, enabling)];
   // Enabling a local command can start a process even when the verified catalog is empty.
   const verifyLaunch = enabling && record.transport === 'stdio';
   if (newNames.length === 0 && !verifyLaunch) return;

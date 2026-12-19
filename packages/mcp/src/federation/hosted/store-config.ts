@@ -67,14 +67,9 @@ async function resolveHttpTarget(
   staticAccessToken: string | null,
   ports: HostedMcpStorePorts,
 ): Promise<{ readonly ok: true; readonly target: ExternalMcpServerTarget } | { readonly ok: false; readonly failure: ExternalMcpConfigFailure }> {
-  if (!record.url) return externalMcpFailure({ record, reason: "no URL is configured to reach it" });
-
-  try {
-    assertRemoteMcpUrlPolicy(record.url, authMode, ports);
-  } catch {
-    // A saved approval may have been revoked. Do not expose the URL or resolve a remote token.
-    return externalMcpFailure({ record, reason: "the saved MCP URL is no longer allowed by the host transport policy" });
-  }
+  const endpoint = resolveHttpEndpoint(record, authMode, ports);
+  // Recheck the endpoint before constructing a bearer supplier for a saved row.
+  if (!endpoint.ok) return endpoint;
   const headers: Record<string, string> = {};
   let shared = false;
   if (authMode === "static_env" && staticAccessToken !== null) headers.authorization = `Bearer ${staticAccessToken}`;
@@ -89,13 +84,24 @@ async function resolveHttpTarget(
     const failure = hostedTokenFailure({ authorization: headers.authorization, credential: ports.credential });
     if (failure !== null) return externalMcpFailure({ record, reason: failure });
   }
-  return { ok: true, target: { kind: "streamable_http", url: record.url, headers,
+  return { ok: true, target: { kind: "streamable_http", url: endpoint.url, headers,
     ...(shared ? { bearerToken: async () => {
       const token = await oauth!.resolveSharedAccessToken!({ serverId: record.serverId });
       if (token === undefined) throw new Error(`This shared connection was removed from this site. Choose a saved connection again in ${ports.settingsLink}.`);
       return token;
     } } : {}),
   } };
+}
+
+function resolveHttpEndpoint(record: ExternalMcpServerRecord, authMode: ExternalMcpAuthMode, ports: HostedMcpStorePorts) {
+  if (!record.url) return externalMcpFailure({ record, reason: "no URL is configured to reach it" });
+  try {
+    assertRemoteMcpUrlPolicy(record.url, authMode, ports);
+    return { ok: true as const, url: record.url };
+  } catch {
+    // A saved approval may have been revoked. Do not expose the URL or resolve a remote token.
+    return externalMcpFailure({ record, reason: "the saved MCP URL is no longer allowed by the host transport policy" });
+  }
 }
 
 function hostedTokenFailure({ authorization, credential }: { authorization: string; credential: HostedMcpStorePorts["credential"] }, _options = {}): string | null {

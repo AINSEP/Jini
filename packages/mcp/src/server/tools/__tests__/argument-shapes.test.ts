@@ -130,7 +130,7 @@ describe('proxy argument recovery', () => {
         const result = await call({ tool, args: { toolId: 'search_agent_plugin_local', query, input: { query: 'kui' } } });
         expect(result.isError).toBe(true);
         expect(result.structuredContent).toEqual({ failureStage: 'invalid_envelope' });
-        expect(result.content).toEqual([{ type: 'text', text: `invalid arguments for ${tool.name}: put the tool's own arguments inside \`input\`. Supply the command ID as \`toolId\` and its arguments in the nested \`input\` object.` }, { type: 'text', text: '[jini:invalid_envelope]' }]);
+        expect(result.content).toEqual([{ type: 'text', text: `invalid arguments for ${tool.name}: put the tool's own arguments inside \`input\`\nSupply the command ID as \`toolId\` and its arguments in the nested \`input\` object.` }, { type: 'text', text: '[jini:invalid_envelope]' }]);
         expect(fetchImpl).not.toHaveBeenCalled();
       });
 
@@ -143,7 +143,7 @@ describe('proxy argument recovery', () => {
         const result = await call({ tool, args: { toolId: 'search_agent_plugin_local', query: 'kui', input } });
         expect(result.isError).toBe(true);
         expect(result.structuredContent).toEqual({ failureStage: 'invalid_envelope' });
-        expect(result.content).toEqual([{ type: 'text', text: `invalid arguments for ${tool.name}: ${message}. Supply the command ID as \`toolId\` and its arguments in the nested \`input\` object.` }, { type: 'text', text: '[jini:invalid_envelope]' }]);
+        expect(result.content).toEqual([{ type: 'text', text: `invalid arguments for ${tool.name}: ${message}\nSupply the command ID as \`toolId\` and its arguments in the nested \`input\` object.` }, { type: 'text', text: '[jini:invalid_envelope]' }]);
         expect(fetchImpl).not.toHaveBeenCalled();
       });
 
