@@ -130,6 +130,23 @@ describe("createTransport", () => {
     transport = createTransport();
   });
 
+  it.each([
+    [{ status: "failed", message: "run failed" }, "run failed"],
+    [{ reason: "cancelled" }, "chat error"],
+  ])("reports an unsuccessful terminal frame before finishing: %j", async (end, message) => {
+    fetchPort = async () => streamResponse([sseFrame("end", end), sseFrame("text", { delta: "late" })]);
+    const calls: string[] = [];
+    const { handlers, donePromise, events } = makeHandlers();
+    await transport.startRun(baseInput([userMessage("hello")]), {
+      ...handlers,
+      onError: error => calls.push(error.message),
+      onDone: finalEvents => { calls.push("done"); handlers.onDone(finalEvents); },
+    });
+    await donePromise;
+    assert.deepEqual(calls, [message, "done"]);
+    assert.deepEqual(events, []);
+  });
+
   afterEach(() => {
     fetchPort = savedFetch;
   });

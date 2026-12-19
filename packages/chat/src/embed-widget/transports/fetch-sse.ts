@@ -51,10 +51,19 @@ export function mapJsonChatSseFrame({ frame, directiveEventName, streamError }: 
       if (typeof obj.delta !== 'string') throw new Error('Invalid text frame');
       return { event: { kind: 'text', text: obj.delta } };
     case 'error': return { error: new Error(nonEmptyString(obj.message) ?? streamError) };
-    case 'end': return { done: true };
+    case 'end': return mapEndFrame(obj, streamError);
     default: return frame.event === directiveEventName ? { event: { kind: 'ext', name: directiveEventName, data } } : {};
   }
 }
+function mapEndFrame(frame: Record<string, unknown>, streamError: string): FetchSseFrameResult {
+  const outcome = frame.status ?? frame.reason;
+  // A terminal frame can be the only indication that the server stopped unsuccessfully.
+  if (outcome === 'failed' || outcome === 'cancelled') {
+    return { done: true, error: new Error(nonEmptyString(frame.message) ?? streamError) };
+  }
+  return { done: true };
+}
+
 const nonEmptyString = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
 async function* responseChunks(body: ReadableStream<Uint8Array>, signal: AbortSignal): AsyncGenerator<Uint8Array> {
   const reader = body.getReader();

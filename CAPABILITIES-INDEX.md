@@ -1372,7 +1372,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/chat/store/postgres` | Borrowed Postgres chat store and bounded maintenance. |
 | `@jini-ai/chat/store/sqlite` | Borrowed-kernel scoped chat store/maintenance; explicit legacy history DDL helper. |
 | `@jini-ai/chat/testing` | Synthetic long transcripts for explicit local/staging checks. |
-| `@jini-ai/chat/transports/fetch-sse` | Stream a chat POST. **Known bug** — `onDone` can fire after `onError` because the pump always finishes in `finally`. |
+| `@jini-ai/chat/transports/fetch-sse` | Stream a chat POST and report failed or cancelled end frames before settling. |
 
 ## `@jini-ai/cli`
 
