@@ -193,7 +193,18 @@ describe("trash_item", () => {
 
   it("binds host catalog copy, aliases, floor permission, metadata and independent risk", async () => {
     const catalog = buildTrashItemAgentToolCatalog({ kinds: ["post", "form"], presentation });
-    expect(catalog).toEqual([{ name: "trash_item", description: presentation.description,
+    expect(catalog).toEqual([{ name: "trash_item",
+      purpose: "Move a live site item to the Trash so it can be recovered.",
+      description: [
+        "Move a live site item to the Trash so it can be recovered.",
+        "Use when: The user wants to remove an existing item while keeping the option to bring it back.",
+        "Don't use when: You want permanent removal of an already trashed item. Use trash_purge_item if available.",
+        "Arguments: Use the item's type and its original id from the corresponding read tool.",
+        "Returns: The selected item's removal result. Use trash_list_items to find it for restoration.",
+        "Side effects: Uses the selected item's usual delete workflow and any approval it requires.",
+        "Fails when: The item is missing, the kind is unsupported, or its usual removal policy refuses the request.",
+      ].join("\n"),
+      usageNotes: presentation.description,
       sideEffects: "deletes-durable-state", authorization: { permission: "catalog.read" }, inputExample: { entityType: "post", entityId: "example-item" }, inputSchema: {
         type: "object", additionalProperties: false, required: ["entityType", "entityId"], properties: {
           entityType: { type: "string", enum: ["post", "form", "page"], aliases: ["kind"], description: presentation.entityTypeDescription },

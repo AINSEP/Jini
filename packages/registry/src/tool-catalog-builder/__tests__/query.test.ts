@@ -37,9 +37,24 @@ test('search forwards query and explicit/default limits while returning authored
   const f = fixture();
   const query = buildToolCatalogQuery(f.required);
   expect(query.search({ query: 'invite' })[0]!.description).toBe('Creates a human operator.');
-  expect(f.search).toHaveBeenLastCalledWith({ query: 'invite' }, { limit: 10 });
+  expect(f.search).toHaveBeenLastCalledWith({ query: 'invite' }, { limit: 5 });
   query.search({ query: 'forms' }, { limit: 1 });
   expect(f.search).toHaveBeenLastCalledWith({ query: 'forms' }, { limit: 1 });
+});
+
+test('passes purpose into the index and shows it on named and ranked hits, with full detail on describe', () => {
+  const descriptor: ToolDescriptor = {
+    id: 'notes_read', purpose: 'Find a saved note.', description: 'Read the saved note and return its body.',
+    metadata: { summary: 'Read this note before making an edit.', search: { names: ['find-note'] } },
+  };
+  const f = fixture([descriptor]);
+  const query = buildToolCatalogQuery(f.required);
+  expect(f.entries()[0]?.purpose).toBe(descriptor.purpose);
+  expect(query.search({ query: 'find-note' })).toEqual([
+    { id: descriptor.id, description: descriptor.purpose, source: 'notes', score: 1,
+      inputSignature: 'call describe_tool for the arguments', readOnly: false, sideEffects: 'unknown' },
+  ]);
+  expect(query.describe({ id: descriptor.id })?.description).toBe(descriptor.description);
 });
 
 test('a hit carries the registered signature, never the schema, whatever the ranking backend returns', () => {
@@ -92,11 +107,17 @@ test('empty source seeds an empty snapshot', () => {
 
 test('duplicate IDs reject before allocating the search backend and invalid limits never reach it', () => {
   const f = fixture([{ id: 'same' }, { id: 'same' }]);
-  expect(() => buildToolCatalogQuery(f.required)).toThrow('unique');
+  expect(() => buildToolCatalogQuery(f.required)).toThrow(expect.objectContaining({
+    message: 'catalog tool IDs must be unique', code: 'TOOL_CATALOG_DUPLICATE_ID',
+  }));
   expect(f.required.storeFactory.create).not.toHaveBeenCalled();
   const valid = fixture();
   const query = buildToolCatalogQuery(valid.required);
-  expect(() => query.search({ query: '' }, { limit: -1 })).toThrow(RangeError);
+  const search = () => query.search({ query: '' }, { limit: -1 });
+  expect(search).toThrow(RangeError);
+  expect(search).toThrow(expect.objectContaining({
+    message: 'catalog limit must be a nonnegative integer', code: 'TOOL_CATALOG_INVALID_LIMIT',
+  }));
   expect(valid.search).not.toHaveBeenCalled();
 });
 

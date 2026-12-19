@@ -4,10 +4,10 @@ import {
   modelDiscoveryForDef as policyDiscoveryForDef,
   resolveModelForLaunch as resolvePolicyModelForLaunch,
   type ModelDiscoveryDefinition,
+  type ModelLaunchOptions,
 } from './model-discovery.js';
 import { defaultModelDiscoveryDeps, modelProbeTimeoutMs, probeAgentCatalog, probeCliCache } from './model-discovery-adapters.js';
 import type { AgentDiscoveryConfiguration, ModelDiscoveryProbes } from './model-discovery-types.js';
-import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import type {
   AgentModelDiscoveryPort,
   ModelDiscoveryContext,
@@ -35,7 +35,7 @@ export function modelDiscoveryForDef(def: ModelDiscoveryDefinition): AgentModelD
 
 export function resolveModelForLaunch(
   required: { def: ModelDiscoveryDefinition; context: ModelDiscoveryContext; effort?: string | undefined },
-  { deps = defaultModelDiscoveryDeps, ...optional }: { deps?: ModelDiscoveryDeps; signal?: AbortSignal; startupTrace?: StartupTrace | undefined } = {},
+  { deps = defaultModelDiscoveryDeps, ...optional }: ModelLaunchOptions & { deps?: ModelDiscoveryDeps } = {},
 ): ReturnType<typeof resolvePolicyModelForLaunch> {
   return resolvePolicyModelForLaunch({ ...required, deps }, optional);
 }

@@ -1,3 +1,4 @@
+import { defineTool } from "@jini-ai/core";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/media';
 /**
  * @file The chat-attachment -> media-library bridge: `media_promote_chat_attachment`, closing the
@@ -184,16 +185,20 @@ export function buildPromoteChatAttachmentTool({ getStore, mediaUploadHandler, r
   };
 
   return {
-    descriptor: {
+    descriptor: defineTool({
       id: MEDIA_PROMOTE_CHAT_ATTACHMENT_TOOL_ID,
       metadata: toolMetadata[MEDIA_PROMOTE_CHAT_ATTACHMENT_TOOL_ID],
-      description:
-        "Promotes a file the user already attached in this chat into the permanent media library, without " +
-        "needing its bytes re-sent as base64. Use this instead of media_upload_asset when the file in " +
-        "question is something the user attached to the conversation (an 'attachment:<uuid>' id, or a path " +
-        "already named to you for an attachment) rather than bytes you are holding yourself.",
+      purpose: "Save a file attached to this conversation in the media library.",
+      description: `Save a file attached to this conversation in the media library.
+Use when: You want to reuse an image or video the user attached to the chat.
+Don't use when: You want to save an attached private document. Use library_save_attachment. If you have only an HTTPS link, use media_import_from_url.
+Arguments: Copy the attachment reference from chat_list_pending_attachments, or use the attachment path already provided by the host. You do not need to resend the bytes.
+Returns: Read media for the saved id, version, and public link when available.
+Side effects: Adds the attachment to the permanent media library using its detected file format.
+Fails when: The attachment is missing, invalid, or unrelated to the conversation, the format or size is unsupported, or you lack upload permission.`,
+      inputExample: { attachmentRef: "attachment:example-picture" },
       inputSchema: INPUT_SCHEMA,
-    },
+    }),
     handler,
     // Pass-through `allow` — ADR-021 §2, same as every other the host registration built outside the
     // `@jini-ai/cms` domain machinery (`createFrontendControl`'s own registrations use the identical

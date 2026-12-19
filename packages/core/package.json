@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/core",
-  "version": "0.7.31",
+  "version": "0.7.32",
   "description": "The Jini kernel: typed DI tokens, pack composition and lifecycle, the tool registry, redaction, and origin/API-token auth primitives. Zero dependencies.",
   "license": "Apache-2.0",
   "repository": {
@@ -23,9 +23,11 @@
       "./approval-batch-chain": "universal",
       "./model-facing-tool-errors": "universal",
       "./goals": "universal",
+      "./routine-schedule": "universal",
       "./tool-access-change": "universal",
       "./tool-call-text": "universal",
       "./tool-catalog-memory": "universal",
+      "./tool-search-ranker": "universal",
       "./tool-command-validation": "universal",
       "./tool-input-repairs": "universal",
       "./contribution-registry": "universal",
@@ -50,6 +52,9 @@
       "./agent-handles": "universal",
       "./sortable": "universal",
       "./settings": "universal",
+      "./settings/browser-settings": "universal",
+      "./settings/sqlite": "node",
+      "./package.json": "universal",
       "./native-approval-memory": "universal",
       "./operator-locale": "universal",
       "./plugin-directory": "universal",
@@ -86,6 +91,8 @@
       "./admin-runtime": "universal",
       "./contracts/forms": "universal",
       "./contracts/charts": "universal",
+      "./contracts/web-search": "universal",
+      "./contracts/diagrams": "universal",
       "./contracts/model": "universal",
       "./contracts/table": "universal",
       "./contracts/plugin-sdk": "universal",
@@ -359,6 +366,10 @@
       },
       "shared": [
         "src/text",
+        "src/tool-search-ranker.ts",
+        "src/tool-search-presentation.ts",
+        "src/tool-search-engine.ts",
+        "src/tool-search-bm25f.ts",
         "src/model-facing-tool-errors.ts",
         "src/tool-permissions.ts",
         "src/records.ts",
@@ -368,7 +379,10 @@
         "src/errors/disclosure.ts",
         "src/errors/incident-text.ts",
         "src/errors/sentences.ts",
-        "src/errors/approved-cause.ts"
+        "src/errors/approved-cause.ts",
+        "src/provider-entry.ts",
+        "src/provider-entry",
+        "src/provider-registry.ts"
       ],
       "forbidden": {
         "universal": [
@@ -455,6 +469,11 @@
       "import": "./dist/goals.js",
       "default": "./dist/goals.js"
     },
+    "./routine-schedule": {
+      "types": "./dist/routine-schedule/index.d.ts",
+      "import": "./dist/routine-schedule/index.js",
+      "default": "./dist/routine-schedule/index.js"
+    },
     "./tool-access-change": {
       "types": "./dist/tool-access-change.d.ts",
       "import": "./dist/tool-access-change.js",
@@ -469,6 +488,11 @@
       "types": "./dist/tool-catalog-memory.d.ts",
       "import": "./dist/tool-catalog-memory.js",
       "default": "./dist/tool-catalog-memory.js"
+    },
+    "./tool-search-ranker": {
+      "types": "./dist/tool-search-ranker.d.ts",
+      "import": "./dist/tool-search-ranker.js",
+      "default": "./dist/tool-search-ranker.js"
     },
     "./tool-command-validation": {
       "types": "./dist/tool-command-validation.d.ts",
@@ -594,6 +618,16 @@
       "types": "./dist/agent-handles/index.d.ts",
       "import": "./dist/agent-handles/index.js",
       "default": "./dist/agent-handles/index.js"
+    },
+    "./settings/browser-settings": {
+      "types": "./dist/settings/browser-settings.d.ts",
+      "import": "./dist/settings/browser-settings.js",
+      "default": "./dist/settings/browser-settings.js"
+    },
+    "./settings/sqlite": {
+      "types": "./dist/settings/sqlite.d.ts",
+      "import": "./dist/settings/sqlite.js",
+      "default": "./dist/settings/sqlite.js"
     },
     "./settings": {
       "types": "./dist/settings/index.d.ts",
@@ -774,6 +808,16 @@
       "types": "./dist/contracts/charts.d.ts",
       "import": "./dist/contracts/charts.js",
       "default": "./dist/contracts/charts.js"
+    },
+    "./contracts/web-search": {
+      "types": "./dist/contracts/web-search.d.ts",
+      "import": "./dist/contracts/web-search.js",
+      "default": "./dist/contracts/web-search.js"
+    },
+    "./contracts/diagrams": {
+      "types": "./dist/contracts/diagrams.d.ts",
+      "import": "./dist/contracts/diagrams.js",
+      "default": "./dist/contracts/diagrams.js"
     },
     "./contracts/model": {
       "types": "./dist/contracts/model.d.ts",
@@ -1945,6 +1989,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "stemmer": "2.0.1"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^3.2.6",

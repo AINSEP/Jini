@@ -29,6 +29,37 @@ export interface PinnedHttpTransport {
   /** Optional pull-based response. Like requestPinned, never resolve the hostname again. */
   openPinned?(required: { request: HttpRequest; peer: PinnedPeer }): Promise<PinnedHttpBody>;
 }
+/** Byte ceilings for the upload and both representations of the response. */
+export type WireLimits = { upload: number; encoded: number; decoded: number };
+
+export type WireMessage = {
+  method: string;
+  url: string;
+  headers: Readonly<Record<string, string>>;
+  bytes: Uint8Array;
+};
+
+export type StrictSend = WireMessage & {
+  limits: WireLimits;
+  redirect: "error";
+  signal: AbortSignal;
+  timeoutMs: number;
+};
+
+export type WireReply = { status: number; bytes: Uint8Array };
+
+/** Send exactly one request to the pinned peer and reject incomplete responses. */
+export interface StrictPinnedTransport {
+  sendOnce(request: StrictSend, peer: PinnedPeer): Promise<WireReply>;
+}
+
+export interface StrictGuard {
+  send(
+    request: StrictSend,
+    authorize: (copy: WireMessage) => Promise<Readonly<Record<string, string>>>,
+  ): Promise<WireReply>;
+}
+
 /** Policy must cover IPv4 and IPv6, mapped-address/hostname normalization, URL credentials and
  * redirects. Re-verify each redirected peer and strip sensitive headers across origins. */
 export interface EgressPolicy {
@@ -55,7 +86,7 @@ export type GuardedHttpRequired = { transport: PinnedHttpTransport; policy: Egre
 
 export interface HttpFetchPort {
   fetchWithTimeout(required: { url: string | URL; timeoutMs: number }, optional?: { init?: RequestInit }): Promise<Response>;
-  readResponseText(required: { response: Response }, optional?: TextReadOptions): Promise<string>;
+  readResponseText(required: { response: Response; signal?: AbortSignal }, optional?: TextReadOptions): Promise<string>;
 }
 
 export interface GuardedHttpPort {

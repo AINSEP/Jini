@@ -6,13 +6,13 @@ import {
   type ChartInstance,
   type ChartMountOptions,
   type ChartProvider,
-  type ChartSpec,
+  type ChartModel,
   type ChartProviderEntry,
 } from '@jini-ai/core/contracts/charts';
 import { DEFAULT_CHART_THEME } from '../default-theme.js';
 
-const spec: ChartSpec = { kind: 'bar', data: [{ label: 'Old', value: 1 }], series: [{ key: 'value' }] };
-const nextSpec: ChartSpec = { ...spec, data: [{ label: 'New', value: 9 }] };
+const spec: ChartModel = { schemaVersion: 1, kind: 'bar', data: [{ label: 'Old', value: 1 }], series: [{ key: 'value' }] };
+const nextSpec: ChartModel = { ...spec, data: [{ label: 'New', value: 9 }] };
 
 function deferred<T>(_input: Record<string, never>, _options: Record<string, never> = {}) {
   let resolve!: (value: T) => void;
@@ -138,23 +138,26 @@ describe('chart browser lifecycle characterization', () => {
     expect(view.element.children).toHaveLength(0);
   });
 
-  it.each(['resolve', 'reject'] as const)('ignores a superseded load that %ss while a newer mount is loading', async (outcome) => {
+  it.each(['resolve', 'reject'] as const)('ignores a superseded load that %ss while another provider is loading', async (outcome) => {
     const oldLoad = deferred<ChartProvider<HTMLElement>>({});
     const newLoad = deferred<ChartProvider<HTMLElement>>({});
     const mount = vi.fn<ChartProvider<HTMLElement>['mount']>(({ element, spec: current }) => {
       element.textContent = String(current.data[0]!.label); return { update() {}, destroy() {} };
     });
-    const load = vi.fn<ChartProviderEntry<HTMLElement>['load']>().mockReturnValueOnce(oldLoad.promise).mockReturnValueOnce(newLoad.promise);
     const onProviderError = vi.fn();
-    const view = host({ providers: [{ ...provider({ id: 'first', mount }), load }] }, { onProviderError });
-    const updating = view.chart.update({ spec: nextSpec });
+    const view = host({ providers: [
+      { ...provider({ id: 'first', mount }), load: () => oldLoad.promise },
+      { ...provider({ id: 'second', mount }), load: () => newLoad.promise },
+    ] }, { onProviderError });
+    const preferred = { ...nextSpec, provider: 'second' };
+    const updating = view.chart.update({ spec: preferred });
     if (outcome === 'resolve') oldLoad.resolve({ mount }); else oldLoad.reject(new Error('superseded'));
     await view.chart.ready;
     expect(mount).not.toHaveBeenCalled();
     expect(view.fallback.hidden).toBe(false);
     expect(onProviderError).not.toHaveBeenCalled();
     newLoad.resolve({ mount }); await updating;
-    expect(mount.mock.calls[0]![0].spec).toBe(nextSpec);
+    expect(mount.mock.calls[0]![0].spec).toBe(preferred);
     expect(view.renderer.textContent).toBe('New');
     expect(view.fallback.hidden).toBe(true);
     view.chart.destroy({});

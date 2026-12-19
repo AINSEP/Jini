@@ -6,7 +6,12 @@ import type { ToolApprovalPolicy } from '@jini-ai/core/contracts/site/tool-metad
 export const toolMetadata = {
   ...assistantHistoryToolMetadata,
   "tool_gaps_list": {
-    search: { keywords: "tool gaps fallback Bash shell direct file edit write missing tools audit" },
+    search: { keywords: 'audit tool gaps missing unavailable fallback capability assistant history review',
+      queries: [
+        'Show where the assistant was missing a tool.',
+        'Review recent tasks that needed a fallback.',
+        'Which tools did the assistant need but not have?',
+      ] },
     approval: { class: 'read', confirmation: 'direct' },
   },
   "assistant_admin_screen_link": {
@@ -15,40 +20,85 @@ export const toolMetadata = {
   // --- ask the administrator a question -----------------------------------------------------------------
   "assistant_ask_choice": {
     search: {
-      keywords: "ask question decide decision confirm confirmation choose choice choices options option select " +
-        "single multi checklist checkbox radio approve approval permission go-ahead consent which one " +
-        "poll survey form dialog interactive get input from user administrator before doing proceed",
+      keywords: 'ask question choose choice options select single multiple checkbox radio form dialog input decision',
+      queries: [
+        'Ask me which of these options to use.',
+        'Show me a checklist so I can choose more than one answer.',
+        'Let me choose between the two formats before you continue.',
+      ],
     },
     approval: { class: 'read', confirmation: 'direct' },
     mcpUi: { redeemable: true },
   },
   "assistant_demo_a2ui": {
+    title: 'Try an interactive display',
+    search: {
+      keywords: 'demo sample example interactive display chat preview test visual controls',
+      queries: [
+        'Show me an example of an interactive display in chat.',
+        'Test whether this chat can show an interactive sample.',
+        'Open the demonstration of chat display controls.',
+      ],
+    },
     approval: { class: 'read', confirmation: 'direct' },
   },
   // Pure form readback needs no confirmation token: submitting cannot mutate state.
   "assistant_demo_choices": {
+    title: 'Try a choice form',
+    search: {
+      keywords: 'demo sample example choice form select checkbox radio test answers',
+      queries: [
+        'Show me a sample choice form.',
+        'Test whether submitting a choice works in this chat.',
+        'Open the demo with example answers I can select.',
+      ],
+    },
     approval: { class: 'read', confirmation: 'direct' },
     mcpUi: { redeemable: true },
   },
   "assistant_demo_image": {
+    title: 'Show a sample image',
+    search: {
+      keywords: 'demo sample example image picture preview render display test chat',
+      queries: [
+        'Show an example image to test the display.',
+        'Run the sample image preview in chat.',
+        'Check that the assistant can receive a picture from a tool.',
+      ],
+    },
     approval: { class: 'read', confirmation: 'direct' },
   },
   "assistant_render_ui": {
     search: {
-      keywords: "render show display draw put a chart here show me a graph draw a table build a dashboard visualize view results embed inline in chat",
+      keywords: 'render show display draw chart graph table dashboard visualize results inline chat',
+      queries: [
+        'Show me a chart of these results right here in the chat.',
+        'Draw a table so I can compare these numbers.',
+        'Put a dashboard with these figures in the conversation.',
+      ],
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
   "describe_component": {
     search: {
-      keywords: "component props properties schema fields interactive ui widget render rendering",
+      keywords: 'describe component properties props settings fields schema chart widget required options configuration',
+      queries: [
+        'What fields does this chart component need?',
+        'Show the accepted settings for the table widget I picked.',
+        'Look up the property rules for this specific control id.',
+      ],
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
   // --- interactive-UI component catalog -----------------------------------------------------------------
   "search_components": {
     search: {
-      keywords: "component components widget widgets chart charts graph graphs table tables button buttons checkbox card cards render rendering draw drawing display visualize visualization interactive ui shadcn recharts pie bar line",
+      keywords: 'find search charts graphs widgets components visualizations controls tables picker display calendar',
+      queries: [
+        'Find a chart component that can show a time series.',
+        'Is there an interactive table widget where I can click a row?',
+        'Look up a control that lets the user pick a date.',
+      ],
     },
     approval: { class: 'read', confirmation: 'direct' },
   },

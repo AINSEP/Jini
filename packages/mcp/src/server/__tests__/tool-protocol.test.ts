@@ -603,7 +603,7 @@ describe('argument normalization and diagnostics (characterization)', () => {
 
   it('decodes JSON-pointer escapes in a mistyped field path', async () => {
     const schema = { type: 'object', properties: { 'a/b~c': { type: 'number' } } } as const;
-    expect(await callEcho({ inputSchema: schema }, { 'a/b~c': 'x' })).toEqual({ isError: true, text: 'invalid arguments for echo: change `a/b~c`: Instance type "string" is invalid. Expected "number".' });
+    expect(await callEcho({ inputSchema: schema }, { 'a/b~c': 'x' })).toEqual({ isError: true, text: 'invalid arguments for echo: change `a/b~c`: expected type number' });
   });
 
   it('refuses malformed arguments without forwarding the getter failure', async () => {
@@ -614,7 +614,7 @@ describe('argument normalization and diagnostics (characterization)', () => {
 
   it('describes a root-level violation as `arguments`', async () => {
     const schema = { type: 'object', minProperties: 1 } as const;
-    expect(await callEcho({ inputSchema: schema }, {})).toEqual({ isError: true, text: 'invalid arguments for echo: change `arguments`: Instance does not have at least 1 properties.' });
+    expect(await callEcho({ inputSchema: schema }, {})).toEqual({ isError: true, text: 'invalid arguments for echo: change `arguments`: supply at least 1 properties' });
   });
 });
 

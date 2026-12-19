@@ -1,4 +1,4 @@
-import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
+import { arg, defineTool, type AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
 import { hostReadRef } from "@jini-ai/core/host-read-vocabulary";
 /**
  * @file The Widgets agent-tool catalog — this domain's instance of the per-domain `agent-tools.ts`
@@ -115,12 +115,17 @@ const PLACEMENT_SCHEMA = {
  * (or `widgets_create_instance`'s own result) is how it learns one.
  */
 export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
-  {
+  defineTool({
     name: "widgets_list_instances",
     inputExample: {},
-    description:
-      "Lists widget instances in the workspace (id, slug, title, status, widgetType, config, version). " +
-      "Defaults to active-only; set includeInactive to also see trashed/purged instances. Narrow by widgetType.",
+    purpose: "List saved widgets in the site’s library.",
+    description: `List saved widgets in the site’s library.
+Use when: You want to see available widgets, filter by type, or include inactive items.
+Don't use when: You want the placements for one widget. Use widgets_get_instance.
+Arguments: The tool lists active widgets by default. Set includeInactive to include the Trash and purged entries.
+Returns: Read instances for each widget’s id, title, type, settings, status, and version.
+Side effects: Reads the widget library without changing it.
+Fails when: The widget type filter is invalid or you lack permission to read widgets.`,
     sideEffects: "none",
     authorization: { permission: "widgets.read" },
     inputSchema: {
@@ -132,13 +137,18 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
         includeInactive: { type: "boolean", description: "Include trash/purged instances too. Defaults to false (active-only)." },
       },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "widgets_get_instance",
     inputExample: {"widgetInstanceId": "example-widget"},
-    description:
-      "Reads one widget instance's current state (id, slug, title, status, widgetType, config, version) plus its " +
-      "where-used disclosure: every region placement and inline embed currently referencing it.",
+    purpose: "Read a saved widget and see where it is used.",
+    description: `Read a saved widget and see where it is used.
+Use when: You know the widget id and want its settings or every place that uses it.
+Don't use when: You want every widget in a header, footer, or sidebar. Use widgets_get_region.
+Arguments: Get the widget id from widgets_list_instances or widgets_create_instance.
+Returns: Read instance for the current settings and version, and whereUsed for region placements and embeds.
+Side effects: Reads the widget and its links without changing them.
+Fails when: The widget cannot be found or you lack permission.`,
     sideEffects: "none",
     authorization: { permission: "widgets.read" },
     inputSchema: {
@@ -147,13 +157,18 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
       required: ["widgetInstanceId"],
       properties: { widgetInstanceId: WIDGET_INSTANCE_ID_SCHEMA },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "widgets_list_regions",
     inputExample: {},
-    description:
-      "Lists every currently-bound widget region (regionKey, the widget_area entry id it fills, and its placement count). " +
-      "Only actively-bound regions appear — a region a theme switch orphaned is not listed.",
+    purpose: "List the widget areas currently bound to the site.",
+    description: `List the widget areas currently bound to the site.
+Use when: You want to see which headers, footers, sidebars, or other regions can show placed widgets.
+Don't use when: You need the exact widgets inside a single area. Use widgets_get_region.
+Arguments: This reads the current theme’s active bindings. It takes no arguments.
+Returns: Read regions for each area key, area id, and count of placements.
+Side effects: Reads active bindings and leaves placements as they were.
+Fails when: The bindings cannot be loaded or you lack permission.`,
     sideEffects: "none",
     authorization: { permission: "widgets.read" },
     inputSchema: {
@@ -162,14 +177,18 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
       required: [],
       properties: {},
     },
-  },
-  {
+  }),
+  defineTool({
     name: "widgets_get_region",
     inputExample: {"regionKey": "sidebar"},
-    description:
-      "Reads one region's full placement list, each entry resolved with the widget's title/type and whether it is " +
-      "broken (its target widget is missing, wrong-type, or not active). Use this before widgets_set_region_placements " +
-      "to see the current baseVersion and existing placementIds.",
+    purpose: "Read one widget area’s placements in order.",
+    description: `Read one widget area’s placements in order.
+Use when: You want to inspect a sidebar, check broken widgets, or get the version before changing placements.
+Don't use when: You want to find all the places a particular widget appears. Use widgets_get_instance.
+Arguments: Get the area key from widgets_list_regions.
+Returns: Read area.version for the next write, and placements for slot ids, widget titles and types, and broken links.
+Side effects: Reads the widget area without changing it.
+Fails when: The area is missing or its placements are unavailable to you.`,
     sideEffects: "none",
     authorization: { permission: "widgets.read" },
     inputSchema: {
@@ -178,14 +197,18 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
       required: ["regionKey"],
       properties: { regionKey: REGION_KEY_SCHEMA },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "widgets_create_instance",
     inputExample: {"widgetType": "media", "title": "Photo gallery", "config": {"mode": "media", "items": [{"slug": "example-photo"}], "layout": "grid", "columns": 2}},
-    description:
-      "Creates a new widget instance of a given type with a validated config bag (validated against that type's own " +
-      "registered schema). The instance is NOT placed anywhere by this call — use widgets_set_region_placements or " +
-      "widgets_insert_embed afterward to make it appear on the site.",
+    purpose: "Create a reusable widget in the site’s library.",
+    description: `Create a reusable widget in the site’s library.
+Use when: You need a new gallery, media block, or another supported widget.
+Don't use when: You want to place an existing widget. Use widgets_set_region_placements or widgets_insert_embed.
+Arguments: Use the settings for the selected widget type. Media widgets refer to assets by their media-library URL names.
+Returns: Read instance for the new id and version.
+Side effects: Saves the widget in the library. It appears on the site only once placed or embedded.
+Fails when: The widget type or settings are invalid or you lack permission to create widgets.`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "widgets.create" },
     inputSchema: {
@@ -199,11 +222,18 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
         slug: { type: "string", description: "Optional stable slug. Auto-derived from title if omitted." },
       },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "widgets_update_instance",
     inputExample: {"widgetInstanceId": "example-widget", "baseVersion": 1, "config": {"mode": "media", "items": [{"slug": "example-photo"}], "layout": "grid", "columns": 2}},
-    description: "Replaces an existing widget instance's config bag (re-validated against its type's registered schema). The widgetType itself cannot be changed.",
+    purpose: "Replace the settings of an existing widget.",
+    description: `Replace the settings of an existing widget.
+Use when: You want to change what a saved widget displays, such as a gallery’s images or layout.
+Don't use when: You want to reorder where widgets appear in a region. Use widgets_set_region_placements.
+Arguments: Read the widget id, version, and settings with widgets_get_instance. Submit the full settings you want to keep.
+Returns: Read instance for the saved settings and new version.
+Side effects: Updates this widget wherever it is used and keeps its type.
+Fails when: The widget is missing, its settings are invalid, the version is stale, or you lack permission.`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "widgets.update" },
     inputSchema: {
@@ -216,15 +246,18 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
         config: { type: "object", description: "The COMPLETE replacement config bag. Media: {mode:media,items:[{slug,alt?,caption?}],layout:single|grid|carousel|masonry,columns:1..6,aspectRatio?,htmlAttributes?} or {mode:html,html} with {{media:slug}} / data-media-slug. Maximum 50 items or 65536 HTML characters; empty items allowed. Raw HTML is sanitized by the page-body policy. Legacy Gallery images/mediaId still read." },
       },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "widgets_trash_instance",
     inputExample: {"widgetInstanceId": "example-widget"},
-    description:
-      "Moves a widget instance to the Trash, where it can be restored for 60 days. UNCONDITIONAL: never blocked by references, even if " +
-      "the instance is currently placed somewhere (every referencing placement degrades to a placeholder at render " +
-      "time rather than this call being rejected). This is the only delete-adjacent tool in this catalog — there is no " +
-      "purge/force-delete tool (see this file's header for why).",
+    purpose: "Move a saved widget to the Trash.",
+    description: `Move a saved widget to the Trash.
+Use when: You want to remove the widget itself from active use and keep it recoverable for 60 days.
+Don't use when: You only want to remove one copy from a post or page. Use widgets_remove_embed.
+Arguments: Look up its id and where it is used with widgets_get_instance before asking to remove it.
+Returns: Read trashed, cancelled, widgetInstanceId, and version for the outcome.
+Side effects: Moves the widget to the Trash even when referenced. Places that still point to it render a placeholder.
+Fails when: The widget is missing or the removal is not allowed. A declined request is cancelled.`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "widgets.delete" },
     inputSchema: {
@@ -233,13 +266,18 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
       required: ["widgetInstanceId"],
       properties: { widgetInstanceId: WIDGET_INSTANCE_ID_SCHEMA },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "widgets_bind_region",
     inputExample: {"regionKey": "sidebar"},
-    description:
-      "Binds a new region key to a fresh, empty placement list. Idempotent — a region key already bound returns its " +
-      "existing area entry rather than creating a duplicate.",
+    purpose: "Set up an empty widget area for a theme location.",
+    description: `Set up an empty widget area for a theme location.
+Use when: You have an available theme location such as a sidebar and want a region you can fill.
+Don't use when: You want to place widgets in a region that already exists. Use widgets_set_region_placements.
+Arguments: Use a theme region key. Choose a registered key for the location where the theme should show widgets.
+Returns: Read area for the id, key, and version of the new or existing area.
+Side effects: Creates an empty binding if needed. An existing binding and its placements stay unchanged.
+Fails when: The key is invalid or you lack permission to place widgets.`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: PLACE_WIDGET_PERMISSION },
     inputSchema: {
@@ -248,17 +286,18 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
       required: ["regionKey"],
       properties: { regionKey: REGION_KEY_SCHEMA },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "widgets_set_region_placements",
     inputExample: {"regionKey": "sidebar", "baseVersion": 1, "placements": [{"widgetEntryId": "example-widget", "enabled": true}]},
-    description:
-      "Replaces a bound region's WHOLE placement list in one atomic, version-guarded write (never a partial patch). " +
-      "Every widgetEntryId referenced must be an existing, active widget instance in this workspace — a nonexistent, " +
-      "trashed, or purged target is rejected before anything is written. Call " +
-      hostReadRef({ entity: "widget_region" }) +
-      " first to see the " +
-      "current baseVersion and existing placements to preserve.",
+    purpose: "Replace the ordered widget list in a site area.",
+    description: `Replace the ordered widget list in a site area.
+Use when: You want to add, remove, or reorder widgets in a header, footer, or sidebar.
+Don't use when: You want to change widgets embedded in a post body. Use the inline embed tools.
+Arguments: Read ${hostReadRef({ entity: "widget_region" })} first for the version and placement ids. Include every placement you intend to keep.
+Returns: Read area for the updated key and version.
+Side effects: Replaces the complete region list in one write.
+Fails when: A widget is inactive or missing, the list is invalid, the region version is stale, or you lack permission.`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: PLACE_WIDGET_PERMISSION },
     inputSchema: {
@@ -271,17 +310,18 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
         placements: { type: "array", items: PLACEMENT_SCHEMA, description: "The COMPLETE ordered replacement placement list for this region." },
       },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "widgets_insert_embed",
     inputExample: {"hostEntryId": "example-post", "baseVersion": 1, "widgetEntryId": "example-widget"},
-    description:
-      "Inserts one new inline widgetEmbed node, referencing an existing widget instance, appended to the end of a " +
-      "host's rich-text body (a post, a page, or a custom content entry). Rejects if the host does not exist, is " +
-      "trashed, or is an HTML-format page; if the target widget does not exist or is trashed; if the host is itself " +
-      "a widget instance (no widget-in-widget recursion); or if the resulting embed count would exceed the " +
-      "per-document cap. Writing into a post or page also requires content.write on it. Returns the newly-minted " +
-      "placementId and the host's new version.",
+    purpose: "Append a saved widget to a post or page body.",
+    description: `Append a saved widget to a post or page body.
+Use when: You want a widget to appear inside a rich-text post, page, or custom entry.
+Don't use when: You want to fill a theme widget area or an HTML-format page. Use widgets_set_region_placements for an area or pages_write_region for HTML.
+Arguments: Read the host entry for its id and version, and pick an existing widget from widgets_list_instances.
+Returns: Read placementId for the new slot and entryVersion for the host’s new version.
+Side effects: Adds one embed at the end of the rich-text body.
+Fails when: The host or widget is missing or trashed, the host cannot hold embeds, it would exceed the embed limit, the version is stale, or you lack permission.`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: PLACE_WIDGET_PERMISSION },
     inputSchema: {
@@ -294,14 +334,18 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
         widgetEntryId: WIDGET_INSTANCE_ID_SCHEMA,
       },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "widgets_remove_embed",
     inputExample: {"hostEntryId": "example-post", "baseVersion": 1, "placementId": "example-placement"},
-    description:
-      "Removes one inline widgetEmbed node (by placementId) from a host entry's body. The referenced widget " +
-      "instance itself is untouched. The host may be a post, a page, or a custom content entry (not an HTML-format " +
-      "page); writing into a post or page also requires content.write.",
+    purpose: "Remove one widget embed from a rich-text document.",
+    description: `Remove one widget embed from a rich-text document.
+Use when: You need to take a widget out of a particular post, page, or custom entry.
+Don't use when: You want to remove the reusable widget itself. Use widgets_trash_instance.
+Arguments: Get the placement id and the document’s latest version from the entry read or the embed result.
+Returns: Read entryId and entryVersion for the updated document.
+Side effects: Removes just the embed from that document. It keeps the reusable widget.
+Fails when: The document or embed is missing, the page uses HTML format, the version is stale, or you lack permission.`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: PLACE_WIDGET_PERMISSION },
     inputSchema: {
@@ -314,16 +358,18 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
         placementId: { type: "string", description: "The embed placement's id, as returned by widgets_insert_embed or seen in the host entry's body." },
       },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "widgets_reorder_embeds",
     inputExample: {"hostEntryId": "example-post", "baseVersion": 1, "orderedWidgetEntryIds": ["example-widget", "example-other-widget"]},
-    description:
-      "Reassigns which widget occupies which EXISTING inline embed slot, in document order. The document's own shape " +
-      "(surrounding content, slot count/position) is unchanged — only each slot's target widget changes. Must supply " +
-      "exactly one widgetEntryId per embed slot currently present, or the call is rejected before writing anything. " +
-      "The host may be a post, a page, or a custom content entry (not an HTML-format page); writing into a post or " +
-      "page also requires content.write.",
+    purpose: "Change which widgets fill existing inline slots in a document.",
+    description: `Change which widgets fill existing inline slots in a document.
+Use when: You want to swap or reorder widgets within a post, page, or custom entry without moving other content.
+Don't use when: You need to add or remove a slot. Use widgets_insert_embed or widgets_remove_embed.
+Arguments: Read the document for its version and embed order. Supply one widget id for each existing slot.
+Returns: Read entryId and entryVersion for the updated document.
+Side effects: Changes only the widgets assigned to the existing slots. The slots and surrounding content stay in place.
+Fails when: The id count differs from the slot count, a widget or host is invalid, the version is stale, or you lack permission.`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: PLACE_WIDGET_PERMISSION },
     inputSchema: {
@@ -335,10 +381,10 @@ export const widgetsAgentToolCatalog: AgentToolDefinition[] = [
         baseVersion: BASE_VERSION_SCHEMA,
         orderedWidgetEntryIds: {
           type: "array",
-          items: { type: "string" },
+          items: arg.string({ description: "The widget id that should fill this position." }),
           description: "One widgetEntryId per existing embed slot, in document order. Length must exactly match the current embed count.",
         },
       },
     },
-  },
+  }),
 ];
