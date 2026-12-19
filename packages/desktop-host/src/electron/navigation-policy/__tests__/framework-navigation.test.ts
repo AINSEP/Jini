@@ -25,12 +25,13 @@ it('registers native navigation and redirect callbacks and preserves the initial
   installAppWindowNavigationPolicy({ contents: native.contents, appOrigin: 'https://host.example', openExternal: ({ url }) => opened.push(url) });
   expect(native.popup('https://host.example/page')).toEqual({ action: 'allow' });
   expect(native.popup('https://host.example@evil.example/')).toEqual({ action: 'deny' });
+  expect(opened).toEqual([]);
   expect(native.navigate('https://host.example/page')).toBe(false);
   expect(native.navigate('https://evil.example/')).toBe(true);
   expect(native.redirect('https://elsewhere.example/', false)).toBe(false);
   expect(native.redirect('https://elsewhere.example/', true)).toBe(true);
   expect(native.navigate('file:///etc/passwd')).toBe(true);
-  expect(opened).toEqual(['https://host.example@evil.example/', 'https://evil.example/', 'https://elsewhere.example/']);
+  expect(opened).toEqual(['https://evil.example/', 'https://elsewhere.example/']);
 });
 
 // REGRESSION: fails if native setWindowOpenHandler receives an object rather than a callable.
