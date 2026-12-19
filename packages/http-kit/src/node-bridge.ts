@@ -12,17 +12,19 @@ import { describeErrorForLog, type SecretRedactionPattern } from '@jini-ai/core'
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
-import { createRouteTable, jsonErrorResponse, type RouteMatch, type Server, type ServerHandler, type ServerRoute } from '@jini-ai/core/contracts/server';
+import { createRouteTable, type RouteMatch, type Server, type ServerHandler, type ServerRoute } from '@jini-ai/core/contracts/server';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { recordHttpFailure } from './reporter-internal-error.js';
 import { parsedRequestBody } from './request.js';
 import { assertByteLimit, readBoundedBody } from './node-body.js';
+import { bodyRefusal } from './node-body-refusal.js';
 import { validateRequestMetadata, type RequestMetadataPolicy, type RequestMetadataResult } from './node-metadata.js';
 import { sendWebResponse } from './node-response.js';
 import { bindNodeResponseLifetime } from './node-response-lifetime.js';
 
 export { sendWebResponse, type SendWebResponseOptions } from './node-response.js';
-export { readBoundedBody, type BoundedBodyOptions, type BoundedBodyResult, type BoundedBodyFailure } from './node-body.js';
+export { readBoundedBody, readBoundedBytes, type BodySource, type ByteBodyResult, type BoundedBodyOptions, type BoundedBodyResult, type BoundedBodyFailure } from './node-body.js';
+export { sendBoundedBodyRefusal } from './node-body-refusal.js';
 export { validateRequestMetadata, type RequestMetadataPolicy, type RequestMetadataResult } from './node-metadata.js';
 
 /** Optional per-request hints from a host framework that already touched the request. */
@@ -206,11 +208,8 @@ export function nodeRequestHeaders({ incoming }: { readonly incoming: Pick<Incom
   return headers;
 }
 
-const tooLargeError = { code: 'PAYLOAD_TOO_LARGE', message: 'Request body exceeds the byte limit for this route.' };
-const interruptedError = { code: 'BAD_REQUEST', message: 'Request body ended before it was received in full.' };
-
-function bodyRefusal(error: typeof tooLargeError): Response {
-  const response = jsonErrorResponse({ error });
+function closeWithBodyRefusal(reason: 'too-large' | 'interrupted'): Response {
+  const response = bodyRefusal(reason);
   response.headers.set('connection', 'close');
   return response;
 }
@@ -219,11 +218,11 @@ async function boundedRequestBody(parts: RequestParts, maxBodyBytes: number): Pr
   if (parts.incoming.readableEnded) {
     const body = requestBody(parts);
     // A host parser may already have consumed and inflated the original body. Use the rebuilt byte length.
-    return Number(parts.headers.get('content-length')) > maxBodyBytes ? bodyRefusal(tooLargeError) : body;
+    return Number(parts.headers.get('content-length')) > maxBodyBytes ? closeWithBodyRefusal('too-large') : body;
   }
   const result = await readBoundedBody({ incoming: parts.incoming }, { maxBytes: maxBodyBytes });
   if (result.ok) return result.bytes;
-  return bodyRefusal(result.reason === 'too-large' ? tooLargeError : interruptedError);
+  return closeWithBodyRefusal(result.reason === 'too-large' ? 'too-large' : 'interrupted');
 }
 
 async function toWebRequest({ incoming, url, signal, parsedBody }: {

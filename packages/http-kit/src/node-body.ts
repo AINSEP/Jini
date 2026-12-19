@@ -1,5 +1,6 @@
+import { addAbortListener } from 'node:events';
 import type { IncomingMessage } from 'node:http';
-import { orFallback } from '@jini-ai/core/errors/idioms';
+import { finished, type Readable } from 'node:stream';
 
 export type BoundedBodyFailure = 'too-large' | 'interrupted' | 'unsupported-type';
 
@@ -13,13 +14,40 @@ export interface BoundedBodyOptions {
   readonly contentTypes?: readonly string[];
 }
 
+export type BodySource =
+  | { kind: 'http'; incoming: IncomingMessage }
+  | { kind: 'local'; stream: Readable };
+
+export type ByteBodyResult =
+  | { ok: true; bytes: Uint8Array<ArrayBuffer> }
+  | { ok: false; reason: 'too-large' | 'interrupted' | 'aborted' | 'timeout' | 'invalid-chunk' | 'unsupported-encoding' };
+
+type ByteBodyFailure = Extract<ByteBodyResult, { ok: false }>['reason'];
+
+interface ReadOptions {
+  maxBytes: number;
+  timeoutMs: number;
+  signal?: AbortSignal;
+}
+
 export function assertByteLimit({ maxBytes }: { maxBytes: number }): void {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new RangeError('Body limit must be a non-negative safe integer.');
+}
+
+function assertDeadline(timeoutMs: number): void {
+  // Node clamps delays outside this range to 1 ms.
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647) {
+    throw new RangeError('Body timeout must be within the supported timer range.');
+  }
 }
 
 function acceptsType({ actual, allowed }: { actual: string | undefined; allowed: readonly string[] }): boolean {
   const mediaType = actual?.split(';', 1)[0]?.trim().toLowerCase();
   return allowed.some((candidate) => candidate.toLowerCase() === mediaType);
+}
+
+function declaredOverflow(incoming: IncomingMessage, maxBytes: number): boolean {
+  return Number(incoming.headers['content-length']) > maxBytes;
 }
 
 /** Reads at most the host's byte budget without destroying the socket needed to send a refusal. */
@@ -28,29 +56,68 @@ export async function readBoundedBody(
   { maxBytes, contentTypes }: BoundedBodyOptions,
 ): Promise<BoundedBodyResult> {
   assertByteLimit({ maxBytes });
-  if (Number(incoming.headers['content-length']) > maxBytes) return { ok: false, reason: 'too-large' };
+  if (declaredOverflow(incoming, maxBytes)) return { ok: false, reason: 'too-large' };
   if (contentTypes && !acceptsType({ actual: incoming.headers['content-type'], allowed: contentTypes })) {
     return { ok: false, reason: 'unsupported-type' };
   }
-  return orFallback<BoundedBodyResult>({
-    work: () => collectBody({ incoming, maxBytes }),
-    fallback: { ok: false, reason: 'interrupted' },
-    step: 'Read bounded request body',
-  });
+  // Preserve legacy coercion and header policy for existing HTTP callers.
+  const result = await collectBody({ stream: incoming, incoming, maxBytes, decodeChunk: legacyChunk });
+  if (result.ok) return result;
+  return { ok: false, reason: result.reason === 'too-large' ? 'too-large' : 'interrupted' };
 }
 
-async function collectBody({ incoming, maxBytes }: { incoming: IncomingMessage; maxBytes: number }): Promise<BoundedBodyResult> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  // Unlike for-await on the stream itself, leaving this iterator does not destroy the socket.
-  // A host rejecting an unread body should close the connection after replying.
-  for await (const chunk of incoming.iterator({ destroyOnReturn: false })) {
-    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    size += bytes.byteLength;
-    if (size > maxBytes) return { ok: false, reason: 'too-large' };
-    chunks.push(bytes);
+function legacyChunk(chunk: unknown): Uint8Array {
+  return Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+}
+
+function byteChunk(chunk: unknown): Uint8Array | null {
+  return chunk instanceof Uint8Array ? chunk : null;
+}
+
+function requestRefusal(incoming: IncomingMessage, maxBytes: number): ByteBodyFailure | undefined {
+  if (declaredOverflow(incoming, maxBytes)) return 'too-large';
+  const encoding = incoming.headers['content-encoding'];
+  // The cap applies to bytes the caller can use directly, without a decompressor.
+  if (encoding !== undefined && encoding.trim().toLowerCase() !== 'identity') return 'unsupported-encoding';
+}
+
+/** Read one owned, byte-mode stream. On HTTP refusal the host still owns the response and connection. */
+export async function readBoundedBytes(
+  { source }: { source: BodySource },
+  options: ReadOptions,
+): Promise<ByteBodyResult> {
+  assertByteLimit(options);
+  assertDeadline(options.timeoutMs);
+  const incoming = source.kind === 'http' ? source.incoming : undefined;
+  const stream = source.kind === 'local' ? source.stream : source.incoming;
+  const refusal = options.signal?.aborted ? 'aborted' : incoming && requestRefusal(incoming, options.maxBytes);
+  const result: ByteBodyResult = refusal
+    ? { ok: false, reason: refusal }
+    : await collectBody({ ...options, stream, incoming, decodeChunk: byteChunk });
+  // A local stream has no response to preserve. Observe an asynchronous _destroy error.
+  if (!result.ok && source.kind === 'local' && !stream.destroyed) {
+    observeStreamCleanup(stream);
+    stream.destroy();
   }
-  if (!incoming.complete) return { ok: false, reason: 'interrupted' };
+  return result;
+}
+
+function observeStreamCleanup(stream: Readable): void {
+  const dispose = finished(stream, { writable: false }, () => dispose());
+}
+
+interface Collection {
+  stream: Readable;
+  incoming: IncomingMessage | undefined;
+  maxBytes: number;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  decodeChunk(chunk: unknown): Uint8Array | null;
+}
+
+function completedBody(chunks: readonly Uint8Array[], size: number, incoming: IncomingMessage | undefined): ByteBodyResult {
+  // End of the readable alone does not establish that Node parsed the whole message.
+  if (incoming && !incoming.complete) return { ok: false, reason: 'interrupted' };
   // A small Buffer.concat result can expose unrelated slab bytes through its backing buffer.
   const bytes = new Uint8Array(size);
   let offset = 0;
@@ -59,4 +126,78 @@ async function collectBody({ incoming, maxBytes }: { incoming: IncomingMessage; 
     offset += chunk.byteLength;
   }
   return { ok: true, bytes };
+}
+
+function collectBody({ stream, incoming, maxBytes, timeoutMs, signal, decodeChunk }: Collection): Promise<ByteBodyResult> {
+  return new Promise((resolve) => {
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    let settled = false;
+    let pendingRead: ReturnType<typeof setImmediate> | undefined;
+    const abort = signal && addAbortListener(signal, () => fail('aborted'));
+    const timer = timeoutMs === undefined ? undefined : setTimeout(() => fail('timeout'), timeoutMs);
+
+    function settle(result: ByteBodyResult): void {
+      // Close, error and abort may all be triggered by the same disconnect.
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearImmediate(pendingRead);
+      abort?.[Symbol.dispose]();
+      stream.off('readable', scheduleRead);
+      stream.off('end', end);
+      stream.off('error', interrupted);
+      stream.off('close', interrupted);
+      chunks.length = 0;
+      resolve(result);
+    }
+    function fail(reason: ByteBodyFailure): void {
+      settle({ ok: false, reason });
+    }
+    function interrupted(): void {
+      fail('interrupted');
+    }
+    function end(): void {
+      try {
+        settle(completedBody(chunks, size, incoming));
+      } catch {
+        // The runtime can reject an allocation even when the host cap is a safe integer.
+        interrupted();
+      }
+    }
+    function read(): void {
+      pendingRead = undefined;
+      try {
+        const chunk: unknown = stream.read();
+        if (chunk === null) return;
+        const bytes = decodeChunk(chunk);
+        if (!bytes) return fail('invalid-chunk');
+        if (bytes.byteLength > maxBytes - size) return fail('too-large');
+        // Empty object-mode chunks must not grow the retained array.
+        if (bytes.byteLength !== 0) {
+          size += bytes.byteLength;
+          chunks.push(new Uint8Array(bytes));
+        }
+        scheduleRead();
+      } catch {
+        // A producer or the legacy conversion may throw synchronously.
+        interrupted();
+      }
+    }
+    function scheduleRead(): void {
+      // Yield between reads so a busy object-mode producer cannot starve the deadline.
+      pendingRead ??= setImmediate(read);
+    }
+
+    // Detaching the readable listener leaves the socket usable for the response.
+    // A host rejecting an unread body should close the connection after replying.
+    stream.on('readable', scheduleRead);
+    stream.once('end', end);
+    stream.once('error', interrupted);
+    stream.once('close', interrupted);
+    // Events already emitted before ownership was acquired will not be replayed.
+    if (stream.errored) interrupted();
+    else if (stream.readableEnded) end();
+    else if (stream.destroyed) interrupted();
+  });
 }
