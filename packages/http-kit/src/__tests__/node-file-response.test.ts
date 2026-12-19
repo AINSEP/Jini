@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { sendFileResponse } from '../node-file-response.js';
+import { sendFileResponse } from '../node-bridge.js';
 
 const sandboxCsp = "sandbox; default-src 'none'";
 let directory: string;

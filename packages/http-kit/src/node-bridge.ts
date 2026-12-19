@@ -22,6 +22,7 @@ import { sendWebResponse } from './node-response.js';
 import { bindNodeResponseLifetime } from './node-response-lifetime.js';
 
 export { sendWebResponse, type SendWebResponseOptions } from './node-response.js';
+export { sendFileResponse } from './node-file-response.js';
 export { readBoundedBody, type BoundedBodyOptions, type BoundedBodyResult, type BoundedBodyFailure } from './node-body.js';
 export { validateRequestMetadata, type RequestMetadataPolicy, type RequestMetadataResult } from './node-metadata.js';
 

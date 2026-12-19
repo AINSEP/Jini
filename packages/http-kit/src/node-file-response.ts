@@ -68,8 +68,9 @@ async function respond(input: {
   // Guard JS callers too: the host supplies one of two dispositions, with no parameters.
   if (disposition !== 'inline' && disposition !== 'attachment') throw new TypeError('Invalid file disposition');
   const stat = await file.stat();
+  const { size } = stat;
   // Only regular files have a meaningful and safely representable byte range here.
-  if (!stat.isFile() || !Number.isSafeInteger(stat.size) || stat.size < 0) {
+  if (!stat.isFile() || !Number.isSafeInteger(size) || size < 0) {
     throw new TypeError('Expected a regular file with a safe byte length');
   }
   signal.throwIfAborted();
@@ -81,14 +82,14 @@ async function respond(input: {
     'content-disposition': disposition,
     'x-content-type-options': 'nosniff',
   };
-  const range = fileRange(request.headers.range, stat.size, invalidRange);
+  const range = fileRange(request.headers.range, size, invalidRange);
   // 416 reports the complete length without streaming any of the representation.
   if (range.kind === 'unsatisfiable') {
-    response.writeHead(416, { ...headers, 'content-range': `bytes */${stat.size}`, 'content-length': 0 }).end();
+    response.writeHead(416, { ...headers, 'content-range': `bytes */${size}`, 'content-length': 0 }).end();
     return;
   }
 
-  await sendRepresentation({ file, request, response, size: stat.size, range, headers, signal });
+  await sendRepresentation({ file, request, response, size, range, headers, signal });
 }
 
 async function sendRepresentation(input: {
