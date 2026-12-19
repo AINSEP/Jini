@@ -1,4 +1,4 @@
-import { EncryptedPDFError, PDFBool, PDFDict, PDFDocument, PDFDropdown, PDFForm, PDFName, PDFOptionList, PDFSignature, PDFTextField, StandardFonts, type PDFField, type PDFFont, type PDFObject } from 'pdf-lib';
+import { EncryptedPDFError, PDFDict, PDFDocument, PDFDropdown, PDFForm, PDFName, PDFOptionList, PDFSignature, PDFTextField, StandardFonts, type PDFField, type PDFFont, type PDFObject } from 'pdf-lib';
 import { FileProcessingError, type FileOperationOptions, type FileWriteLimits, type WrittenFile } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
 import { hasPdfEncryptionTrailer, hasPdfEnvelope } from '../base/pdf-envelope.js';
@@ -6,6 +6,7 @@ import { checkInputs, writeBounded, writeBudget } from './limits.js';
 import { embedTextFont, savePdf, mime } from './pdf-write-primitives.js';
 import { changeFormValues, type PdfFormValue } from './pdf-form-fields.js';
 import { formWidgetDetails } from './pdf-form-widgets.js';
+import { fieldWidgets, hasAcroFormFallback } from '../read/pdf-form-mode.js';
 
 export class PdfEditError extends FileProcessingError {
   readonly reason: 'encrypted' | 'signed' | 'malformed' | 'xfa' | 'unsupported-glyph';
@@ -56,18 +57,6 @@ export async function loadEditablePdf(bytes: Uint8Array): Promise<PDFDocument> {
     throw new PdfEditError('signed', 'Digitally signed PDFs cannot be edited or merged.');
   }
   return pdf;
-}
-
-function fieldWidgets(pdf: PDFDocument, form: PDFForm): Set<PDFObject> {
-  const widgets = new Set<PDFObject>();
-  for (const field of form.getFields()) {
-    for (const { dict } of field.acroField.getWidgets()) {
-      widgets.add(dict);
-      const ref = pdf.context.getObjectRef(dict);
-      if (ref) widgets.add(ref);
-    }
-  }
-  return widgets;
 }
 
 function removeFlattenedWidgets(pdf: PDFDocument, widgets: Set<PDFObject>): void {
@@ -138,12 +127,6 @@ export async function flattenPdf(
     await flattenForm(pdf, appearanceFont);
     return savePdf({ pdf, emptyMessage: 'The PDF to flatten must contain at least one page.' });
   } }, options);
-}
-
-function hasAcroFormFallback(pdf: PDFDocument, form: PDFForm): boolean {
-  if (pdf.catalog.lookup(PDFName.of('NeedsRendering')) === PDFBool.True) return false;
-  const widgets = fieldWidgets(pdf, form);
-  return pdf.getPages().some(page => page.node.Annots()?.asArray().some(annotation => widgets.has(annotation)));
 }
 
 export function prepareAcroForm(pdf: PDFDocument, form: PDFForm): void {

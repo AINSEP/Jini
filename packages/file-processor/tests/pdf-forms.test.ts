@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { PDFBool, PDFDocument, PDFHexString, PDFName } from 'pdf-lib';
 import { expect, it } from 'vitest';
 import { resolveLimits } from '../src/base/limits.js';
-import { pdfExtractor } from '../src/read/pdf.js';
+import { openPdfViewer, pdfExtractor } from '../src/read/pdf.js';
 import { fillPdfForm, flattenPdf, inspectPdfForm, mergePdfs, splitPdf } from '../src/write/pdf.js';
 
 async function hybridForm(needsRendering = false) {
@@ -61,7 +61,14 @@ it('splits overlapping inclusive ranges into separate PDFs and rejects dynamic X
   expect(outputs.map(output => output.getForm().getFields())).toEqual([[], []]);
   expect((await PDFDocument.load((await mergePdfs({ inputs: [bytes] })).bytes)).getPageCount()).toBe(2);
   await expect(splitPdf({ bytes, ranges: [{ start: 1, end: 3 }] })).rejects.toMatchObject({ code: 'denied' });
-  await expect(flattenPdf({ bytes: await hybridForm(true) })).rejects.toMatchObject({ code: 'denied', reason: 'xfa', message: expect.stringContaining('XFA') });
+  const dynamic = await hybridForm(true);
+  await expect(flattenPdf({ bytes: dynamic })).rejects.toMatchObject({ code: 'denied', reason: 'xfa', message: expect.stringContaining('XFA') });
+  await expect(openPdfViewer({ bytes: dynamic })).resolves.toMatchObject({ kind: 'unsupported', reason: 'xfa' });
+  const viewer = await openPdfViewer({ bytes });
+  if (viewer.kind !== 'ok') throw new Error(viewer.reason);
+  try {
+    expect(await viewer.value.text({ page: 1 })).toEqual({ page: 1, text: 'Cover' });
+  } finally { await viewer.value.close(); }
 });
 
 
