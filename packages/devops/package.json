@@ -13,6 +13,7 @@
     "kind": "devops",
     "runtime": "node",
     "entries": {
+      "./jini-first": "node",
       "./deploy/site/publish-tool-schema": "universal",
       "./deploy/site/publish-credentials/store-validation": "universal",
       "./source-control/site/store.validation": "universal",
@@ -217,7 +218,15 @@
   },
   "type": "module",
   "sideEffects": false,
+  "bin": {
+    "jini-first": "./dist/jini-first/cli.js"
+  },
   "exports": {
+    "./jini-first": {
+      "types": "./dist/jini-first/index.d.ts",
+      "import": "./dist/jini-first/index.js",
+      "default": "./dist/jini-first/index.js"
+    },
     "./deploy/site/publish-tool-schema": {
       "types": "./dist/deploy/site/publish-tool-schema.d.ts",
       "import": "./dist/deploy/site/publish-tool-schema.js",
@@ -1098,6 +1107,8 @@
     "jini-host-checks": "./dist/bin/host-checks.js"
   },
   "files": [
+    "capabilities.json",
+    "jini-first-action",
     "dist",
     "README.md",
     "CHANGELOG.md",
@@ -1114,6 +1125,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
+    "prepack": "node --import tsx ../../scripts/generate-capabilities.ts",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",

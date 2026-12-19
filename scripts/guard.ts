@@ -61,6 +61,7 @@
  */
 import { checkAgenticDomPurity } from './check-agentic-dom-purity.js';
 import { checkCapabilities } from './check-capabilities.js';
+import { checkCapabilityManifest } from './generate-capabilities.js';
 import { checkChatPanePublicSurface } from './check-chatpane-public-surface.js';
 import { checkDriverIsolation } from './check-driver-isolation.js';
 import { checkHardwiring } from './check-hardwiring.js';
@@ -136,6 +137,7 @@ async function main() {
     checkErrorDisclosureCallers(),
     // CAPABILITIES.md names every public export and nothing else; proven in scripts/__tests__/check-capabilities.test.ts.
     checkCapabilities({ repoRoot: REPO_ROOT }),
+    checkCapabilityManifest(REPO_ROOT),
     // TODO: vocabulary-firewall check (foundry/automation/** must not import engine domain types) —
     // genuinely unimplemented, not covered by either check above (both are scoped to packages/).
     // TODO: residual-JS allowlist — genuinely unimplemented; scope not yet specified precisely

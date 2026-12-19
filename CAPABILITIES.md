@@ -62,6 +62,27 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 
 | Connector discovery and install | `@jini-ai/connectors/tools` | `find_connector`, `connect_connector`; catalog and installer ports come from `@jini-ai/connectors/ports` |
 
+## Jini first
+
+Run `jini-first search "<words>"` before planning reusable app code. Install the
+guard from `@jini-ai/devops/jini-first` to catch duplicate capabilities in PRs
+and Claude Code. For a real gap, link it in the app allowlist and send the Jini
+steward a one-line spec.
+
+| I want to… | Entry point | Use | Guard keywords |
+|---|---|---|---|
+| Parse CSV lead imports and other delimited tables | `@jini-ai/file-processor` | `createFileReader` | csv parser, lead import |
+| Read spreadsheet tables from Excel workbooks | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor` | spreadsheets plugin, spreadsheet parser, arquero, duckdb |
+| Serve an MCP tool over stdio JSON-RPC | `@jini-ai/mcp` | `createMcpToolServer` | stdio jsonrpc, mcp tool server |
+| Schedule and persist cron routines | `@jini-ai/daemon` | `RoutineService` | scheduler, croner, node cron |
+| Persist and search agent notes and memory | `@jini-ai/memory` | `createNoteStore` | packages memory, agent memory, note store |
+| Capture push-to-talk microphone input | `@jini-ai/voice/react` | `usePushToTalk` | push to talk |
+| Stream job events using server-sent events (SSE) | `@jini-ai/http-kit` | `createSseChannel` | job events, server sent events, sse channel |
+| Record command execution history | `@jini-ai/core` | `CommandHistoryRecorder` | command history, history recorder |
+| Load Jini's Recharts chart provider | `@jini-ai/agent-plugins/charts-recharts` | | charts recharts, recharts source |
+| Load Jini's ECharts chart provider | `@jini-ai/agent-plugins/charts-echarts` | | charts echarts |
+| Check app changes for reusable Jini capabilities | `@jini-ai/devops/jini-first` | `loadCapabilities`, `createCapabilityMatcher` | jini first guard |
+
 ## Looking for X?
 
 | Task | Entry point | Use |

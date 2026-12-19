@@ -167,12 +167,12 @@ export function exportedNames(file: string, { resolveSpecifier = relativeOnly }:
   return readExportedNames(file, { resolveSpecifier, seen: new Set() });
 }
 
-function relativeOnly(fromFile: string, specifier: string): string | undefined {
+export function relativeOnly(fromFile: string, specifier: string): string | undefined {
   if (!specifier.startsWith('.')) return undefined;
   return firstFile(moduleCandidates(resolve(dirname(fromFile), specifier).replace(/\.[cm]?jsx?$/, '')));
 }
 
-function workspaceResolver(packages: PackageInfo[]): ResolveSpecifier {
+export function workspaceResolver(packages: PackageInfo[]): ResolveSpecifier {
   const sources = new Map(packages.flatMap(pkg => pkg.entries.map(entry => [entry.specifier, entry.sourceFile] as const)));
   return (fromFile, specifier) => relativeOnly(fromFile, specifier) ?? sources.get(specifier);
 }
@@ -209,9 +209,17 @@ function compactEntries(packageName: string, cells: string[]): string[] {
   return (cells[1] ?? '').replaceAll('`', '').split(/\s+/).filter(Boolean).map(path => `${root}/${path}`);
 }
 
-export function parseDoc(text: string): { tokens: DocToken[]; rows: DocRow[] } {
+interface DocDescription {
+  specifier: string;
+  text: string;
+  names: string[];
+  guardKeywords: string[];
+}
+
+export function parseDoc(text: string): { tokens: DocToken[]; rows: DocRow[]; descriptions: DocDescription[] } {
   const tokens: DocToken[] = [];
   const rows: DocRow[] = [];
+  const descriptions: DocDescription[] = [];
   let packageName: string | undefined;
   let header: string[] | undefined;
   text.split('\n').forEach((line, index) => {
@@ -235,8 +243,23 @@ export function parseDoc(text: string): { tokens: DocToken[]; rows: DocRow[] } {
       entryTokens: tokensIn(cells[entryColumn] ?? ''),
       keyIdentifiers: identifiersIn(cells[keyColumn] ?? ''),
     });
+    const description = describeRow(header, cells, rows.at(-1)!);
+    if (description) descriptions.push(description);
   });
-  return { tokens, rows };
+  return { tokens, rows, descriptions };
+}
+
+function describeRow(header: string[], cells: string[], row: DocRow): DocDescription | undefined {
+  const specifier = row.entryTokens[0];
+  // Grouped rows describe collections and cannot assign intent to a single entry.
+  if (!specifier || row.entryTokens.length !== 1) return undefined;
+  const column = header.findIndex(cell => /^(?:I want to|Capabilit|Description|Purpose|What it|What you|Provides)/i.test(cell));
+  return {
+    specifier,
+    text: cells[column] ?? '',
+    names: row.keyIdentifiers,
+    guardKeywords: (cells[header.indexOf('Guard keywords')] ?? '').split(',').map(word => word.trim()).filter(Boolean),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
