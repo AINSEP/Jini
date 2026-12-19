@@ -288,3 +288,13 @@ it("refuses a wildcard allowlist and a custom auth header in caller input", asyn
     expect(sends()).toBe(0);
   });
 });
+
+it("accepts a safe-integer deadline larger than a Node timer without expiring early", async () => {
+  await withSocket((_request, response) => response.end("ok"), async (peer, sends) => {
+    const { guard } = strictGuardFor(peer);
+    const request = requestFor(peer, { headers: {}, timeoutMs: Number.MAX_SAFE_INTEGER });
+    await expect(guard.send(request, async () => ({ authorization: "signed" })))
+      .resolves.toEqual({ status: 200, bytes: Buffer.from("ok") });
+    expect(sends()).toBe(1);
+  });
+});

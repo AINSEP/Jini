@@ -8,6 +8,7 @@ import { isIP } from "node:net";
 import { validateHeaderName, validateHeaderValue } from "node:http";
 
 import { EgressRefusedError } from "./errors.js";
+import { startStrictTimer } from "./transport.fetch.js";
 import type { HttpClientPort } from "@jini-ai/core/primitives";
 import type { EgressPolicy, PinnedHttpTransport, PinnedHttpBody, DnsResolver, GuardedHttpRequired, PinnedPeer, StrictGuard, StrictPinnedTransport, StrictSend, WireMessage } from "@jini-ai/core/contracts/runtime";
 import type { HttpRequest, HttpResponse, RequestRedirect } from "@jini-ai/core/primitives";
@@ -419,6 +420,7 @@ function validateStrictSignerCopy(copy: WireMessage, request: StrictSend): void 
       !(copy.bytes instanceof Uint8Array) || !Buffer.from(copy.bytes).equals(request.bytes)) {
     throw strictRefusal("Strict HTTP signer modified the request.");
   }
+  if (!copy.headers || typeof copy.headers !== "object") throw strictRefusal("Strict HTTP signer modified the request headers.");
   const entries = Object.entries(copy.headers);
   if (entries.length !== Object.keys(request.headers).length ||
       entries.some(([name, value]) => request.headers[name] !== value)) {
@@ -427,6 +429,8 @@ function validateStrictSignerCopy(copy: WireMessage, request: StrictSend): void 
 }
 
 function strictSignerHeaders(signed: Readonly<Record<string, string>>, authNames: Set<string>, request: StrictSend): Record<string, string> {
+  // Untyped adapters must still return a header record; an empty array cannot authorize a request.
+  if (!signed || typeof signed !== "object" || Array.isArray(signed)) throw strictRefusal("Invalid strict HTTP signer headers.");
   // Keep signer headers separate until wire assembly so their names identify the fields to redact.
   const signerHeaders: Record<string, string> = Object.create(null);
   for (const [raw, value] of Object.entries(signed)) {
@@ -467,9 +471,26 @@ function prepareStrictSend(required: StrictGuardDeps, request: StrictSend, url: 
     bytes: new Uint8Array(request.bytes),
     limits,
     redirect: "error",
-    signal: AbortSignal.any([request.signal, required.clock.timeoutSignal({ timeoutMs: request.timeoutMs })]),
+    signal: request.signal,
     timeoutMs: request.timeoutMs,
   };
+}
+
+function strictDeadline(clock: GuardedHttpRequired["clock"], timeoutMs: number) {
+  // Use the host clock for short deadlines and the pinned transport's sliced timer for long ones.
+  if (timeoutMs <= 2_147_483_647) return { signal: clock.timeoutSignal({ timeoutMs }), stop: () => {} };
+  const controller = new AbortController();
+  const stop = startStrictTimer(timeoutMs, () => controller.abort(strictRefusal("Strict HTTP request timed out.")));
+  return { signal: controller.signal, stop };
+}
+
+function strictDns(resolver: DnsResolver): DnsResolver {
+  return { async resolve(query) {
+    const addresses = await resolver.resolve(query);
+    // A malformed resolver result cannot designate the numeric peer that will be dialed.
+    if (addresses.some((address) => isIP(address) === 0)) throw strictRefusal("Invalid strict HTTP peer.");
+    return addresses;
+  } };
 }
 
 /** Authorize a canonical, bounded HTTPS message only after pinning its vetted peer. */
@@ -477,30 +498,32 @@ export function createStrictGuard(required: StrictGuardDeps): StrictGuard {
   assertPositiveLimit({ name: "maxUploadBytes", value: required.maxUploadBytes });
   assertPositiveLimit({ name: "maxResponseBytes", value: required.policy.maxResponseBytes });
   assertPositiveLimit({ name: "maxDecompressedBytes", value: required.policy.maxDecompressedBytes });
+  // Refuse legacy adapters at composition time, before authorization can resolve any secrets.
+  if (typeof required.transport?.sendOnce !== "function") throw strictRefusal("Strict HTTP requires a pinned single-send transport.");
   const authNames = strictAuthNames(required.authHeaderNames ?? ["authorization"]);
+  const dns = strictDns(required.dns);
   return { async send(request, authorize) {
     request.signal.throwIfAborted();
     const url = strictTarget(request.url);
     const final = prepareStrictSend(required, request, url, authNames);
-    const { signal } = final;
-    const dns: DnsResolver = { async resolve(query) {
-      const addresses = await required.dns.resolve(query);
-      // A malformed resolver result cannot designate the numeric peer that will be dialed.
-      if (addresses.some((address) => isIP(address) === 0)) throw strictRefusal("Invalid strict HTTP peer.");
-      return addresses;
-    } };
-    signal.throwIfAborted();
-    const peer = await resolveBeforeDeadline(resolvePinnedPeer(url, required.policy, dns), signal);
-    signal.throwIfAborted();
-    const copy: WireMessage = { method: final.method, url: final.url, headers: { ...final.headers }, bytes: final.bytes.slice() };
-    const signed = await resolveBeforeDeadline(authorize(copy), signal);
-    validateStrictSignerCopy(copy, final);
-    const signerHeaders = strictSignerHeaders(signed, authNames, final);
-    signal.throwIfAborted();
-    const reply = await resolveBeforeDeadline(required.transport.sendOnce({
-      ...final, headers: { ...final.headers, ...signerHeaders },
-    }, peer), signal);
-    signal.throwIfAborted();
-    return reply;
+    const deadline = strictDeadline(required.clock, final.timeoutMs);
+    const signal = AbortSignal.any([final.signal, deadline.signal]);
+    try {
+      signal.throwIfAborted();
+      const peer = await resolveBeforeDeadline(resolvePinnedPeer(url, required.policy, dns), signal);
+      signal.throwIfAborted();
+      const copy: WireMessage = { method: final.method, url: final.url, headers: { ...final.headers }, bytes: final.bytes.slice() };
+      const signed = await resolveBeforeDeadline(authorize(copy), signal);
+      validateStrictSignerCopy(copy, final);
+      const signerHeaders = strictSignerHeaders(signed, authNames, final);
+      signal.throwIfAborted();
+      const reply = await resolveBeforeDeadline(required.transport.sendOnce({
+        ...final, signal, headers: { ...final.headers, ...signerHeaders },
+      }, peer), signal);
+      signal.throwIfAborted();
+      return reply;
+    } finally {
+      deadline.stop();
+    }
   } };
 }

@@ -232,7 +232,7 @@ function strictSocketOptions(request: StrictSend, peer: PinnedPeer): RequestOpti
   };
 }
 
-function startStrictTimer(timeoutMs: number, expire: () => void): () => void {
+export function startStrictTimer(timeoutMs: number, expire: () => void): () => void {
   const deadline = performance.now() + timeoutMs;
   let timer: ReturnType<typeof setTimeout>;
   function arm() {
