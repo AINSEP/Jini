@@ -6,7 +6,7 @@ import { createNodeOutboxScheduler } from '@jini-ai/infra/events/outbox';
 import { createSqlFencedOutbox } from '@jini-ai/infra/events/outbox/sql';
 import { expect, test } from 'vitest';
 import { createDesktopNotifications, createNotificationMigrations,
-  createSqliteNotificationStore, notificationOutboxTable } from './index.js';
+  createSqliteNotificationStore, notificationOutboxTable, type NotificationChannel } from './index.js';
 
 const event = { id: 'event', name: 'notice', title: 'Ready', body: 'The report is ready.', severity: 'high', at: 10 } satisfies import("./index.js").NotificationEvent;
 
@@ -50,7 +50,7 @@ async function setup(db: DatabaseSync) {
     channels: new Map([['desktop', { send: async input => { sent.push(input); return { kind: 'delivered' }; } }]]),
     localMinute: () => minute, eligible: () => true,
     clock: { nowMs: () => 100 }, random: () => 0.5,
-    scheduler: createNodeOutboxScheduler({}), logger: { info: () => {}, warn: () => {}, error: () => {} },
+    scheduler: createNodeOutboxScheduler({}), logger: { error: () => {} },
   };
   return { ports, sent, setMinute: (value: number) => { minute = value; }, service: createDesktopNotifications(ports) };
 }
@@ -105,7 +105,7 @@ test('retries only failed deliveries and keeps the same click ID and total attem
   const ids: string[] = [];
   const service = createDesktopNotifications({
     ...ports,
-    channels: new Map([[channel, {
+    channels: new Map<string, NotificationChannel<typeof event>>([[channel, {
       send: async ({ deliveryId }) => {
         ids.push(deliveryId);
         return { kind: ids.length === 1 ? 'permanent-failure' : 'delivered' };
