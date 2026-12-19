@@ -205,27 +205,39 @@ it('fails on truncation after stat and interrupts the original response', async 
 });
 
 it.each([
-  { mode: 'disconnect', code: 'ERR_STREAM_PREMATURE_CLOSE' },
-  { mode: 'abort signal', code: 'ABORT_ERR' },
+  { mode: 'disconnect', code: /^(ERR_STREAM_PREMATURE_CLOSE|ABORT_ERR)$/ },
+  { mode: 'abort signal', code: /^ABORT_ERR$/ },
 ])('interrupts the pipeline and closes the descriptor on $mode', async ({ mode, code }) => {
-  await truncate(path, 32 * 1024 * 1024);
+  const size = 32 * 1024 * 1024;
+  await truncate(path, size);
   const controller = new AbortController();
   const { url, finished } = await serve(await open(path, 'r'), { signal: controller.signal });
-  const received = await new Promise<number | undefined>((resolve, reject) => {
+  const received = await new Promise<{ status: number | undefined; complete: boolean; bytes: number }>((resolve, reject) => {
     const client = get(url, (response) => {
-      response.on('error', reject);
+      let bytes = 0;
+      response.on('data', (chunk: Buffer) => { bytes += chunk.length; });
+      // Node can emit an error on the message before close. The close snapshot below checks
+      // whether the client received a complete HTTP message regardless of that ordering.
+      response.on('error', (error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ECONNRESET') reject(error);
+      });
+      response.once('close', () => resolve({ status: response.statusCode, complete: response.complete, bytes }));
       response.once('data', () => {
         if (mode === 'disconnect') response.destroy();
         else controller.abort();
-        resolve(response.statusCode);
       });
     });
     client.once('error', reject);
   });
-  expect(received).toBe(200);
+  expect(received.status).toBe(200);
+  expect(received.complete).toBe(false);
+  expect(received.bytes).toBeGreaterThan(0);
+  expect(received.bytes).toBeLessThan(size);
   const result = await finished();
   expect(result.sent).toBe(true);
-  expect(result.error).toMatchObject({ code });
+  // On peer disconnect either the response stream's premature-close handler or the
+  // response lifetime's abort signal can reach pipeline first.
+  expect(result.error).toMatchObject({ code: expect.stringMatching(code) });
 });
 
 it('closes the file on a pre-aborted signal before sending headers', async () => {
