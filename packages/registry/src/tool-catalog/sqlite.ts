@@ -129,17 +129,19 @@ export function ensureToolCatalogTables({ db }: { db: ToolCatalogSqliteDb }, _op
  */
 export function reseedToolCatalog(
   { db, entries }: { db: ToolCatalogSqliteDb; entries: readonly ToolCatalogEntry[] },
-  { now = Date.now() }: { now?: number } = {},
+  { now = Date.now(), snapshotToken }: { now?: number; snapshotToken?: string } = {},
 ): void {
   try {
-    writeCatalogRows({ db, entries, now });
+    writeCatalogRows({ db, entries, now, snapshotToken });
   } finally {
     // Success or rollback, the next search re-reads committed rows and rebuilds the index.
     searchIndexes.delete(db);
   }
 }
 
-function writeCatalogRows({ db, entries, now }: { db: ToolCatalogSqliteDb; entries: readonly ToolCatalogEntry[]; now: number }): void {
+function writeCatalogRows({ db, entries, now, snapshotToken }: {
+  db: ToolCatalogSqliteDb; entries: readonly ToolCatalogEntry[]; now: number; snapshotToken: string | undefined;
+}): void {
   withCatalogSavepoint(db, () => {
     db.prepare('DELETE FROM tool_catalog').run();
     const insert = db.prepare(`
@@ -159,6 +161,16 @@ function writeCatalogRows({ db, entries, now }: { db: ToolCatalogSqliteDb; entri
       );
     }
     db.exec(REBUILD_FTS);
+    // A direct reseed invalidates every builder snapshot previously activated on these rows.
+    // The marker rolls back with the rows when a borrowed connection is in a host transaction.
+    db.exec(`CREATE TABLE IF NOT EXISTS tool_catalog_snapshot (
+      singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+      token TEXT NOT NULL
+    )`);
+    db.prepare('DELETE FROM tool_catalog_snapshot').run();
+    if (snapshotToken !== undefined) {
+      db.prepare('INSERT INTO tool_catalog_snapshot (singleton, token) VALUES (1, ?)').run(snapshotToken);
+    }
   });
 }
 
