@@ -4180,6 +4180,7 @@ decodes the encrypted backup (`readLegacyOwnerBackup`) and holds the legacy keyr
 | Bind surface callbacks to MCP UI and choose the undelivered status | `@jini-ai/daemon/http` | `deliverSurfaceCallback` |
 | Distinguish SQLite transaction start failures from body failures | `@jini-ai/db/sqlite` | `SqliteClientError`, `withSqliteTransaction` |
 | Replay SQLite events in bounded pages and find a retained event by id | `@jini-ai/daemon/store/event-log/sqlite` | `createKernelSqliteEventLog`, `createSqliteEventLog` |
+| Find the start of a requested local date, including skipped dates | `@jini-ai/daemon` | `localDateStart` |
 | Read a plugin ZIP with an injected yauzl module | `@jini-ai/agent-plugins/lifecycle/yauzl` | `createYauzlAgentPluginArchiveReader` |
 | Read a bounded plugin archive and reject special entries | `@jini-ai/plugins/host/node/archive-reader` | `createPluginArchiveReader` |
 | Read a document ZIP | `@jini-ai/cms/media/site/document-archive` | `createDocumentArchiveReader` |
