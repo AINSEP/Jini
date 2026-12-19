@@ -161,8 +161,11 @@ it.each([
   }
 });
 
-it("installs host-selected foreign keys and preserves the base migration ledger", async () => {
-  const kernel = openMemorySqliteKernel<SecretsVaultDatabase>({ open: openSqlite });
+it.each([
+  ["SQLite", () => openMemorySqliteKernel<SecretsVaultDatabase>({ open: openSqlite })],
+  ["Postgres", () => openPgliteKernel<SecretsVaultDatabase>({ PGlite })],
+] as const)("installs host-selected foreign keys on %s and preserves the base migration ledger", async (_dialect, openKernel) => {
+  const kernel = openKernel();
   const repo = new SqlSecretsVaultRepo({ kernel });
   try {
     await kernel.execute(sql`CREATE TABLE host_scope (key TEXT PRIMARY KEY)`);
@@ -174,8 +177,8 @@ it("installs host-selected foreign keys and preserves the base migration ledger"
       { column: "principal_id", targetTable: "host_user", targetColumn: "key", onDelete: "cascade" },
     ] });
     expect((await runMigrations(kernel, steps, ledger)).applied).toEqual([migrationId]);
-    await expect(repo.put({ record: { ...record, principalId: "missing" }, expectedRevision: null })).rejects.toThrow(/FOREIGN KEY/);
-    await expect(repo.put({ record: { ...record, workspaceId: "missing" }, expectedRevision: null })).rejects.toThrow(/FOREIGN KEY/);
+    await expect(repo.put({ record: { ...record, principalId: "missing" }, expectedRevision: null })).rejects.toThrow(/foreign key/i);
+    await expect(repo.put({ record: { ...record, workspaceId: "missing" }, expectedRevision: null })).rejects.toThrow(/foreign key/i);
     await repo.put({ record, expectedRevision: null });
     await kernel.execute(sql`DELETE FROM host_user WHERE key = 'person'`);
     expect(await kernel.query(sql`SELECT id FROM secrets_vault`)).toEqual([]);
