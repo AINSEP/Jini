@@ -5,8 +5,9 @@ export const toolMetadata = {
   // Movers use order/position vocabulary only; edit verbs belong to section writers.
   "pages_move_region": {
     guidanceCapabilities: ["theme-authoring", "ui-design"],
+    title: "Reorder existing page sections",
     search: {
-      keywords: "move moving reorder reordering rearrange rearranging reposition order ordering sequence position swap places above below before after higher lower up down earlier later top bottom first last",
+      keywords: "move reorder rearrange reposition page blocks sections sequence swap before after above below",
       queries: [
         "Swap the order of two sections on our landing page.",
         "Move the testimonials above the pricing on this page.",
@@ -20,9 +21,10 @@ export const toolMetadata = {
   // Opposed whole/entire/rewrite vs one/section vocabulary distinguishes full-body writes
   // from section edits. Questions keep those contracts apart as well.
   "pages_read_html": {
+    title: "Read a page’s HTML",
     search: {
       // Index the read result, not a later edit: prerequisite wording otherwise competes with writers.
-      keywords: "page html source code view read existing content current markup body regions region handles sections what is on the page show current version",
+      keywords: "page HTML source code view read existing current markup body editable sections version theme",
       queries: [
         "What HTML is on this page right now?",
         "Show the current markup and body content for the page.",
@@ -35,8 +37,9 @@ export const toolMetadata = {
   },
   "pages_write_html": {
     guidanceCapabilities: ["theme-authoring", "ui-design"],
+    title: "Replace the entire page",
     search: {
-      keywords: "custom page html code write create new design page build a page landing page whole entire full complete rewrite rewriting redo start over from scratch replace the page restructure add a section remove a section",
+      keywords: "custom page HTML build design landing page entire whole body rewrite replace restructure add remove sections",
       queries: [
         "Build me a landing page for our new product.",
         "Replace this page's whole body with a completely new design.",
@@ -49,12 +52,9 @@ export const toolMetadata = {
   },
   "pages_write_region": {
     guidanceCapabilities: ["theme-authoring", "ui-design"],
+    title: "Edit one page section",
     search: {
-      keywords: "section sections region regions part parts piece block chunk area one single just the only the " +
-        "hero headline heading title banner cta call to action pricing faq testimonial footer text copy " +
-        "edit editing change changing update updating tweak adjust revise reword swap replace fix amend " +
-        "without rewriting not the whole page leave the rest keep the rest surgical targeted in place " +
-        "handle data-agent-element",
+      keywords: "section region block hero headline banner call to action pricing footer copy edit update revise focused replace",
       queries: [
         "Just change the headline on our landing page, leave the rest alone.",
         "Update the pricing section of this page without touching anything else.",

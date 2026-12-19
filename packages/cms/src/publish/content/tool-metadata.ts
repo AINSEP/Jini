@@ -5,7 +5,12 @@ import type { ToolApprovalPolicy } from '@jini-ai/core/contracts/site/tool-metad
 export const toolMetadata = {
   "publish_content_connect": {
     search: {
-      keywords: "changes live go live",
+      keywords: "connect setup repair publishing link authorize grant public website destination computer",
+      queries: [
+        "Connect this computer to my live site for publishing.",
+        "Publishing says this machine is not connected. Set up its connection.",
+        "Repair the publishing link to the public website.",
+      ],
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },
@@ -75,7 +80,12 @@ export const toolMetadata = {
   // Backstop-send history is read-only; use history words so publication requests find entry tools.
   "publish_backstop_gaps": {
     search: {
-      keywords: "manual send by hand backstop gaps sent manually not covered unsupported uncovered missing type history counts reasons",
+      keywords: "manual send hand backstop gaps unsupported types history counts reasons",
+      queries: [
+        "Which content types did we have to publish by hand?",
+        "Show me the history of manual sends that regular publishing missed.",
+        "What kinds of site changes are not covered by normal publishing?",
+      ],
     },
     approval: { class: 'read', confirmation: 'direct' },
   },

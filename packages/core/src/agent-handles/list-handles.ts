@@ -37,16 +37,19 @@ import { trimChars } from '../primitives/trim-chars.js';
  *   already be a valid, non-empty handle segment — callers own that, same as every other
  *   `agentHandle()` base.
  * @param ids - The list items' own stable ids, in the order they are rendered.
+ * @param optional.emptySlugFallback - Use the shared 'item' segment instead of the position.
  * @returns One base handle per id, positionally aligned with `ids`, all distinct.
  * @complexity Time O(n) typical, O(n²) worst case when every id slugifies identically (the suffix
  * search then walks the full used-set for each collision); n is a list's row/card count, which is
  * operator- or user-authored content and stays small in practice. Space O(n).
  */
-export function buildAgentListHandles({ prefix, ids }: { prefix: string; ids: readonly string[] }, _optional: Record<string, never> = {}): string[] {
+export function buildAgentListHandles({ prefix, ids }: { prefix: string; ids: readonly string[] }, optional: { emptySlugFallback?: 'position' | 'item' } = {}): string[] {
   const used = new Set<string>();
   return ids.map((id, index) => {
     const slug = trimChars({ text: id.toLowerCase().replace(/[^a-z0-9]+/g, '-'), chars: '-' });
-    const preferred = `${prefix}-${slug === '' ? index + 1 : slug}`;
+    // The shared fallback participates in the same collision search as real slugs.
+    const fallback = optional.emptySlugFallback === 'item' ? 'item' : index + 1;
+    const preferred = `${prefix}-${slug || fallback}`;
     let handle = preferred;
     let suffix = 2;
     while (used.has(handle)) {
@@ -59,8 +62,8 @@ export function buildAgentListHandles({ prefix, ids }: { prefix: string; ids: re
 }
 
 /** Index the canonical handles by id for tables whose cell callback has no row index. */
-export function buildAgentListHandleMap({ prefix, ids }: { prefix: string; ids: readonly string[] }, _optional: Record<string, never> = {}): Map<string, string> {
-  const handles = buildAgentListHandles({ prefix, ids });
+export function buildAgentListHandleMap({ prefix, ids }: { prefix: string; ids: readonly string[] }, optional: { emptySlugFallback?: 'position' | 'item' } = {}): Map<string, string> {
+  const handles = buildAgentListHandles({ prefix, ids }, optional);
   // The generator returns one handle per input id in the same order, including collision fallbacks.
   return new Map(ids.map((id, index) => [id, handles[index]!]));
 }

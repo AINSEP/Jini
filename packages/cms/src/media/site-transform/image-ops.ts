@@ -35,14 +35,14 @@ const DIM = { type: "integer", minimum: 1, maximum: IMAGE_LIMITS.maxDimension, c
  * the schema now checks fit and types first, and sharp still validates position and colour. */
 export const OUTPUT_SCHEMA = { type: "object", additionalProperties: false, required: ["path", "format"], properties: {
   path: { type: "string", minLength: 1, description: "File path in the destination, with the format's extension (theme: e.g. 'assets/favicon.ico'; media: the file name)." },
-  format: { type: "string", enum: IMAGE_FORMATS },
-  resize: { type: "object", additionalProperties: false, properties: { width: DIM, height: DIM, fit: { type: "string", enum: ["cover", "contain", "inside", "outside", "fill"], description: "Default cover." }, position: { type: "string", description: "cover/contain anchor: centre, top, right top, … or attention/entropy." }, withoutEnlargement: { type: "boolean" } } },
-  extract: { type: "object", additionalProperties: false, required: ["left", "top", "width", "height"], description: "Crop this source rectangle first.", properties: { left: { type: "integer", minimum: 0 }, top: { type: "integer", minimum: 0 }, width: DIM, height: DIM } },
-  rotate: { type: "number", minimum: -360, maximum: 360 }, flip: { type: "boolean" }, flop: { type: "boolean" },
+  format: { type: "string", enum: IMAGE_FORMATS, description: "The file format to generate." },
+  resize: { type: "object", description: "Resize the image to the requested dimensions.", additionalProperties: false, properties: { width: { ...DIM, description: "Target width in pixels." }, height: { ...DIM, description: "Target height in pixels." }, fit: { type: "string", enum: ["cover", "contain", "inside", "outside", "fill"], description: "Default cover." }, position: { type: "string", description: "cover/contain anchor: centre, top, right top, … or attention/entropy." }, withoutEnlargement: { type: "boolean", description: "Keep a smaller original at its existing size." } } },
+  extract: { type: "object", additionalProperties: false, required: ["left", "top", "width", "height"], description: "Crop this source rectangle first.", properties: { left: { type: "integer", minimum: 0, description: "Left edge of the crop in pixels." }, top: { type: "integer", minimum: 0, description: "Top edge of the crop in pixels." }, width: { ...DIM, description: "Width of the crop in pixels." }, height: { ...DIM, description: "Height of the crop in pixels." } } },
+  rotate: { type: "number", minimum: -360, maximum: 360, description: "Rotation in degrees." }, flip: { type: "boolean", description: "Flip vertically." }, flop: { type: "boolean", description: "Flip horizontally." },
   background: { type: "string", description: "Colour for contain padding / rotation / jpeg flattening, e.g. '#ffffff'. Default transparent (jpeg: white)." },
-  quality: { type: "integer", minimum: 1, maximum: 100 },
+  quality: { type: "integer", minimum: 1, maximum: 100, description: "Encoding quality percentage for formats that support it." },
   stripMetadata: { type: "boolean", description: "Default true (EXIF/GPS removed)." },
-  icoSizes: { type: "array", items: { type: "integer", minimum: 1, maximum: 256 }, minItems: 1, uniqueItems: true, maxItems: 8, description: "ico only; default [16,32,48]." },
+  icoSizes: { type: "array", items: { type: "integer", minimum: 1, maximum: 256, description: "One icon edge length in pixels." }, minItems: 1, uniqueItems: true, maxItems: 8, description: "ico only; default [16,32,48]." },
 } } satisfies Schema;
 
 const outputValidator = new Validator(OUTPUT_SCHEMA);

@@ -1,3 +1,4 @@
+import { defineTool } from "@jini-ai/core";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/media-generation';
 import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
 import { resolveOperatorLocale } from '@jini-ai/core/operator-locale';
@@ -57,12 +58,20 @@ function catalogueProviders(catalog: MediaProviderListing): CatalogueProvider[] 
 }
 
 export const mediaProvidersAgentToolCatalog: AgentToolDefinition[] = [
-  {
+  defineTool({
     name: 'media_list_providers',
-    description: 'Lists the catalogued image/video generation providers and which have a saved workspace key. Call to inspect media provider setup before generation or opening a credential form. Returns {providers:[{id,label,kinds,integrated,configured}]}; configured means saved key presence, not live verification or adapter support. Never returns keys, prefixes, suffixes or lengths. Uses the same media.read permission and saved credential source as the admin Media providers tab. Does not inspect process environment credentials. Permission denial refuses the call.',
+    inputExample: {},
+    purpose: "List the site’s image and video generation providers and saved connections.",
+    description: `List the site’s image and video generation providers and saved connections.
+Use when: You need to see which providers offer image or video generation and whether the site has a saved key.
+Don't use when: You want to generate an image. Use media_generate_asset.
+Arguments: This checks the current site’s provider settings. It takes no arguments.
+Returns: Read providers for each id, name, media kinds, integration availability, and whether a key is saved. Configured only indicates a saved key.
+Side effects: Reads setup without revealing keys or checking credentials stored outside site settings.
+Fails when: The provider list cannot be loaded or you lack media read permission.`,
     sideEffects: 'none', authorization: { permission: 'media.read' },
     inputSchema: { type: 'object', additionalProperties: false, required: [], properties: {} },
-  },
+  }),
 
 ];
 export const mediaProvidersDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([

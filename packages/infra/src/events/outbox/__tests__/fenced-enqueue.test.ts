@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { InMemoryFencedOutbox, InMemoryTransaction, fencedOutboxConformance, outboxRequestDigest } from '../index.js';
 import { deferredValue } from './fenced-fixtures.js';
@@ -292,6 +293,12 @@ describe('in-memory transaction rollback failures', () => {
 });
 
 describe('outboxRequestDigest', () => {
+  it('reproduces the durable digest written before the canonical key order changed', () => {
+    const oldBytes = '{"\ue000":2,"\u{10000}":1}';
+    const existingDigest = createHash('sha256').update(oldBytes).digest('hex');
+    expect(outboxRequestDigest({ request: { '\u{10000}': 1, '\ue000': 2 } })).toBe(existingDigest);
+  });
+
   it('ignores key order and changes with any value', () => {
     const digest = outboxRequestDigest({ request: { a: 1, b: { c: [1, 2] } } });
     expect(digest).toMatch(/^[0-9a-f]{64}$/);

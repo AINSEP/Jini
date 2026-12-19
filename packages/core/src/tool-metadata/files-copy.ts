@@ -5,12 +5,11 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
 export const toolMetadata = {
   files_copy: {
     search: {
-      keywords: "files copy import assets folder picked custom local site theme media url glob overwrite rename fonts images transfer save library private document documents markdown pdf docx brand",
+      keywords: "files copy import assets picked local site theme media url folder glob fonts images transfer documents library private",
       queries: [
         "Copy images from the picked folder into my theme.",
-        "Import local assets into the site without Bash.",
         "Copy a folder of fonts and images with a glob.",
-        "Download an image URL into the media library.",
+        "Copy these image and font URLs into the site assets folder.",
         "Save documents from the picked folder to the private Library.",
         "Save a site file to the assistant Library.",
       ],

@@ -5,7 +5,7 @@
  * component search/describe tools. The host owns the tool id, permission and model-facing notes.
  */
 import { renderA2uiSurface } from './render-one-shot.js';
-import { buildDomainRegistrations, indexCatalogById } from '@jini-ai/core';
+import { buildDomainRegistrations, checkToolDescription, defineTool, indexCatalogById } from '@jini-ai/core';
 import type { AgentToolDefinition, DerivedRiskByToolId, SurfaceEmitter, SurfaceExchange, SurfaceExchangeStore, SurfaceMessage, ToolExecutionContext, ToolHandler, ToolMetadataById, ToolRegistration } from '@jini-ai/core';
 import type { createLabCatalog, parseAgentToRendererMessage, ActionMessagePayload, AgentToRendererMessage } from '@jini-ai/protocol/a2ui';
 
@@ -71,6 +71,41 @@ export interface CreateRenderUiToolRegistrationsArgs {
   readonly registration: RenderUiToolRegistrationPolicy;
 }
 
+const renderPurpose = 'Display a chart, table, or other visual for the user in the current conversation.';
+const renderSearch = {
+  keywords: 'display render show draw chart graph table dashboard visualize results inline chat',
+  queries: [
+    'Show me a chart of these results right here in the chat.',
+    'Draw a table so I can compare these numbers.',
+    'Put a dashboard with these figures in the conversation.',
+  ],
+} as const;
+
+function renderUiDefinition({ tool, registration }: CreateRenderUiToolRegistrationsArgs): AgentToolDefinition {
+  const metadata = tool.metadata ?? registration.metadata[tool.name];
+  const withSearch = { ...tool, metadata: {
+    title: 'Show a visual in chat',
+    ...metadata,
+    search: { ...renderSearch, ...metadata?.search },
+  } };
+  const { purpose, description } = tool;
+  // Hosts can already supply a complete authored definition for their own component catalog.
+  if (purpose && checkToolDescription({ purpose, description }).length === 0) return defineTool({ ...withSearch, purpose });
+  return defineTool({
+    ...withSearch,
+    purpose: renderPurpose,
+    description: [
+      renderPurpose,
+      'Use when: A chart, comparison table, or another visual will make the results easier to understand.',
+      "Don't use when: You need the user to answer a question. Use the available question tool.",
+      `Arguments: Find allowed display elements with search_components and check each one's fields with describe_component. Supply a list whose root links to its children by id. ${description.replace(/\s+/g, ' ').trim()}`.trimEnd(),
+      'Returns: Whether the display was sent successfully, with a reason or details if it was rejected.',
+      'Side effects: Displays a visual for the user without saving content or changing records.',
+      'Fails when: The conversation cannot show a live display, the component list is invalid, or the display rejects it.',
+    ].join('\n'),
+  });
+}
+
 /**
  * Registers the generic "draw whatever the model sends" tool: a one-shot, write-nothing A2UI render
  * whose success is "no renderer refusal within the grace period" (see {@link renderA2uiSurface}). The
@@ -90,7 +125,7 @@ export function createRenderUiToolRegistrations(
     metadata: args.registration.metadata,
     domain: args.registration.domain,
     catalogModule: args.registration.catalogModule,
-    catalog: indexCatalogById({ catalog: [args.tool] }),
+    catalog: indexCatalogById({ catalog: [renderUiDefinition(args)] }),
     handlers,
     derivedRisk: args.registration.derivedRisk,
   });
