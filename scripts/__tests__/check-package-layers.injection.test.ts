@@ -52,6 +52,17 @@ describe('L5-injected-edge', () => {
     expect(gate()).toEqual([]);
   });
 
+  it.each(['desktop-host', 'sidecar'])('allows %s to declare platform and import only its process entry', owner => {
+    manifest(owner, { dependencies: { '@jini-ai/platform': '*' } });
+    put(`packages/${owner}/src/process.ts`, "import '@jini-ai/platform/process';");
+    expect(gate()).toEqual([]);
+
+    put(`packages/${owner}/src/bad.ts`, "import '@jini-ai/platform'; import '@jini-ai/platform/process/private';");
+    const expected = Array<string>(2).fill(`${L5} packages/${owner}/src/bad.ts`);
+    if (owner === 'desktop-host') expected.unshift(...Array<string>(2).fill('L1-layer-edge packages/desktop-host/src/bad.ts'));
+    expect(gate()).toEqual(expected);
+  });
+
   it('fails a value import of another package', () => {
     manifest('daemon', { dependencies: { '@jini-ai/core': '*', '@jini-ai/platform': '*' } });
     put('packages/daemon/src/a.ts', "import { run } from '@jini-ai/platform/fs'; export { run };");

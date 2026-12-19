@@ -20,12 +20,12 @@
    "CanvasHtmlPort": "interface:5ef40bd26a",
    "CanvasInstance": "interface:149754e388",
    "CanvasMarkupGeometry": "interface:063f65d380",
-   "CanvasMime": "type:19f2366308",
+   "CanvasMime": "type:1815de0f26",
    "CanvasOutputPort": "interface:355f5b187c",
    "CanvasPathOperation": "type:297da11400",
    "CanvasPathOpsPort": "interface:31686f6d4a",
    "CanvasPosition": "interface:800557b06e",
-   "CanvasRenderPort": "interface:1902983e4c",
+   "CanvasRenderPort": "interface:f896544dac",
    "CanvasScreen": "interface:f4b9eb1e71",
    "CanvasSignal": "type:f90f4c1ce4",
    "CanvasSnapshot": "interface:46b5106f0b",
@@ -47,7 +47,7 @@
    "DesignCommandInput": "type:07b5de0a0e",
    "createCanvasHtmlPort": "function:b97562b72c",
    "createDesignCanvas": "function:d80e056629",
-   "designCommandSchemas": "variable:ceb4c4d84b",
+   "designCommandSchemas": "variable:141e7869ff",
    "diffCheckpoint": "function:288d34ad5d",
    "stepFlow": "function:75e89d5419"
   }

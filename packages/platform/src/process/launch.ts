@@ -180,7 +180,9 @@ function isNativeChild(child: ChildProcess): boolean {
   return child instanceof ChildProcess && !!child.spawnfile;
 }
 
-/** Synchronous spawn: listeners may be installed before the first Node error microtask. */
+/** Synchronous spawn: listeners may be installed before the first Node error microtask.
+ * The shared launcher can supervise the group without replacing the agent's argv, pid or streams.
+ */
 export function launchChild(spec: ChildSpec, options: LaunchOptions = {}): LaunchedChild {
   const child = spawnCommand(spec, options);
   const { pid } = child;
@@ -195,6 +197,7 @@ export function launchChild(spec: ChildSpec, options: LaunchOptions = {}): Launc
     const settle = (code: number | null, signal: NodeJS.Signals | null, error?: Error) => {
       if (done) return;
       done = true;
+      // A completed child can be collected even when a caller never requests cancellation.
       release?.();
       resolve(error ? { code, signal, error } : { code, signal });
     };
