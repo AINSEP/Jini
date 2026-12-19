@@ -96,6 +96,8 @@ function rebaseDocument({ base, local, remote, appendOrder }: {
   return { ...mergeRecord(saved, draft, current), nodes: mergeNodes(base, local, remote, appendOrder) };
 }
 
+// Default order:
+// Shared children fix both sequences in place. In each gap, put remote-only additions first.
 /** Merge independent additions between shared children. Defaults to remote-first order. */
 export function rebaseCanvas({ base, local, remote, catalog }: {
   readonly base: CanvasDocument; readonly local: CanvasDocument; readonly remote: CanvasDocument; readonly catalog: CanvasCatalog;
