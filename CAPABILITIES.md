@@ -614,6 +614,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/ui` | React boards, versions, dialogs, menus, dropzones and i18n. | `ResourceBoard`, `AssetGrid`, `AssetTreeBrowser`, `VersionManagerModal`, `RevisionDiffCard`, `IframeKeepAliveProvider`, `TabbedDialog`, `CommandPalette` |
 | `@jini-ai/ui/app-shell` | Expanded mode, deletion prompts and stored preferences | `useExpandedMode`, `useDeleteConfirmation`, `readStoredPreference` |
 | `@jini-ai/ui/browser` | Browser interaction hooks, including disableable file drops with directory expansion or native files. | `useFileDropTarget` |
+| `@jini-ai/ui/browser` | Await one native file drop at a time and expose busy state while the host validates and uploads it. | `useFileDropTarget` with `mode: 'native-files'` |
 | `@jini-ai/ui/sortable` | Re-export of `@jini-ai/core/sortable` for UI consumers. | `parseSortableOrder`, `mergeSortableOrder`, `applySortableCommand` |
 | `@jini-ai/ui/tab-strip` | Controlled tabs with horizontal or vertical keyboard navigation, groups, mounted panels, and host-defined layout. | `TabBar`, `resolveTabBarKeyTarget` |
 | `@jini-ai/ui` | Trace render failures with an incident reference, host-rendered or hidden recovery, and route retry. | `TracedErrorBoundary` |
