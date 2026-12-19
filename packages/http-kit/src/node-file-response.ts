@@ -90,7 +90,8 @@ async function respond(input: FileResponseInput, options: FileResponseOptions, s
 
   validateFileHeader('content-type', contentType);
   validateFileHeader('content-security-policy', contentSecurityPolicy);
-  // Guard JS callers too: a supplied disposition has no parameters.
+  // Guard JS callers too: the host supplies one of two dispositions, with no parameters.
+  // Omission is useful for content that browsers should render inline.
   if (disposition !== undefined && disposition !== 'inline' && disposition !== 'attachment') {
     throw new TypeError('Invalid file disposition');
   }

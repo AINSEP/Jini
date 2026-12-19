@@ -64,12 +64,16 @@ export interface ProtocolProxyPolicy {
   forwardHeaders?: readonly string[];
   injectHeaders?: (input: { request: Request; target: URL }) => HeadersInit;
   rejectRedirects?: boolean;
-  badGateway?: () => Response;
+  badGateway?: (input: { error: unknown }) => Response;
 }
 
-function matchesAuthority(url: URL, { scheme, authority }: NonNullable<ProtocolProxyPolicy['origin']>): boolean {
-  return url.protocol === scheme + ':' && url.host === authority &&
-    url.username === '' && url.password === '' && url.port === '';
+/** Match the exact shell authority for navigation or request admission. */
+export function isProtocolSchemeUrl(input: string, { scheme, authority }: NonNullable<ProtocolProxyPolicy['origin']>): boolean {
+  if (!URL.canParse(input)) return false;
+  const url = new URL(input);
+  // A custom authority has no user info or port, even when the hostname matches.
+  if (url.username || url.password || url.port) return false;
+  return url.protocol === scheme + ':' && url.host === authority;
 }
 
 function forwardedRequest(request: Request, target: string, policy: ProtocolProxyPolicy): Request {
@@ -86,6 +90,31 @@ function forwardedRequest(request: Request, target: string, policy: ProtocolProx
   return new Request(outbound, { headers, redirect: policy.rejectRedirects ? 'error' : outbound.redirect });
 }
 
+function admitProxyRequest(request: Request, policy: ProtocolProxyPolicy): Response | undefined {
+  // Reject untrusted authority and routes before creating any upstream credentials.
+  if (policy.origin && !isProtocolSchemeUrl(request.url, policy.origin)) return new Response(null, { status: 404 });
+  return policy.refuse?.({ request, url: new URL(request.url) });
+}
+
+function rejectRedirect(response: Response): void {
+  // An injected transport may return redirects even with Request.redirect set to error.
+  if (!response.redirected && ![301, 302, 303, 307, 308].includes(response.status)) return;
+  void response.body?.cancel().catch(() => undefined);
+  throw new Error('Local service returned a redirect');
+}
+
+async function proxyWithPolicy(
+  { request, target }: { request: Request; target: string },
+  policy: ProtocolProxyPolicy,
+  fetchImpl: ProtocolFetch,
+): Promise<Response> {
+  const refused = admitProxyRequest(request, policy);
+  if (refused) return refused;
+  const response = await fetchImpl({ request: forwardedRequest(request, target, policy) });
+  if (policy.rejectRedirects) rejectRedirect(response);
+  return response;
+}
+
 export async function handleProtocolProxyRequest(
   { request, targetBaseUrl }: { request: Request; targetBaseUrl: string },
   { nativeFetch = globalThis.fetch, fetchImpl = ({ request }) => nativeFetch(request), reporter, policy }: {
@@ -96,22 +125,12 @@ export async function handleProtocolProxyRequest(
   } = {},
 ): Promise<Response> {
   try {
-    const url = new URL(request.url);
-    // Reject untrusted authority and routes before creating any upstream credentials.
-    if (policy?.origin && !matchesAuthority(url, policy.origin)) return new Response(null, { status: 404 });
-    const refused = policy?.refuse?.({ request, url });
-    if (refused) return refused;
-    const target = buildProtocolProxyTargetUrl({ targetBaseUrl, requestUrl: url.href });
-    const outbound = policy ? forwardedRequest(request, target, policy) : new Request(target, request);
-    const response = await fetchImpl({ request: outbound });
-    // A custom fetch port can return redirects even with Request.redirect set to error.
-    if (policy?.rejectRedirects && [301, 302, 303, 307, 308].includes(response.status)) {
-      await response.body?.cancel();
-      throw new Error('Local service returned a redirect');
-    }
-    return response;
+    const target = buildProtocolProxyTargetUrl({ targetBaseUrl, requestUrl: request.url });
+    if (policy) return await proxyWithPolicy({ request, target }, policy, fetchImpl);
+    return await fetchImpl({ request: new Request(target, request) });
   } catch (error) {
-    return policy?.badGateway?.() ?? buildProxyErrorResponse({ error, reporter });
+    if (policy?.badGateway) return policy.badGateway({ error });
+    return buildProxyErrorResponse({ error, reporter });
   }
 }
 

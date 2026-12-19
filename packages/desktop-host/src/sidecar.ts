@@ -174,33 +174,34 @@ export interface SidecarIpcOptions<T> extends SidecarLaunchOptions {
 
 export interface SidecarIpcHandle<T> extends SidecarHandle {
   readonly ready: Promise<T>;
+  readonly isRunning: boolean;
   /** Settles on native close, after the child's stdio has closed. */
   readonly closed: Promise<SidecarExit>;
 }
 
 function waitForIpcReady<T>(child: ChildProcess, { parseReady, readyTimeoutMs = DEFAULT_READY_TIMEOUT_MS }: SidecarIpcOptions<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const { promise, resolve: accept, reject: fail } = Promise.withResolvers<T>();
-    const closed = () => fail(new Error('Sidecar closed before reporting IPC readiness'));
-    const message = (value: unknown) => {
-      try {
-        const ready = parseReady(value);
-        // Children may send unrelated messages before the actual handoff.
-        if (ready !== undefined) accept(ready);
-      } catch (error) {
-        fail(error);
-      }
-    };
-    const timer = setTimeout(() => fail(new Error('Timed out waiting for sidecar IPC readiness')), readyTimeoutMs);
-    child.on('message', message);
-    child.once('close', closed);
-    child.once('error', fail);
-    void promise.finally(() => {
-      clearTimeout(timer);
-      child.off('message', message);
-      child.off('close', closed);
-      child.off('error', fail);
-    }).then(resolve, reject);
+  let accept!: (value: T) => void;
+  let fail!: (error: unknown) => void;
+  const promise = new Promise<T>((resolve, reject) => { accept = resolve; fail = reject; });
+  const closed = () => fail(new Error('Sidecar closed before reporting IPC readiness'));
+  const message = (value: unknown) => {
+    try {
+      const ready = parseReady(value);
+      // Children may send unrelated messages before the actual handoff.
+      if (ready !== undefined) accept(ready);
+    } catch (error) {
+      fail(error);
+    }
+  };
+  const timer = setTimeout(() => fail(new Error('Timed out waiting for sidecar IPC readiness')), readyTimeoutMs);
+  child.on('message', message);
+  child.once('close', closed);
+  child.once('error', fail);
+  return promise.finally(() => {
+    clearTimeout(timer);
+    child.off('message', message);
+    child.off('close', closed);
+    child.off('error', fail);
   });
 }
 
@@ -257,11 +258,15 @@ function startIpcSidecar<T>(options: SidecarIpcOptions<T>, logHandle: FileHandle
   let stopping: Promise<void> | undefined;
   const ipcHandle: SidecarIpcHandle<T> = {
     ...handle, ready, closed,
+    get isRunning() {
+      return child.exitCode === null && child.signalCode === null;
+    },
     shutdown(required, shutdownOptions = {}) {
-      return stopping ??= handle.shutdown(required, {
+      stopping ??= handle.shutdown(required, {
         requestShutdown: () => requestIpcShutdown(child),
         ...shutdownOptions,
       });
+      return stopping;
     },
   };
   return { child, ipcHandle };

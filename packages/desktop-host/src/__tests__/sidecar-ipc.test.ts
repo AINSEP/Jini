@@ -19,6 +19,7 @@ it('ignores unrelated IPC messages and reports native close after disconnect-fir
   `);
   try {
     expect(await handle.ready).toBe('ready');
+    expect(handle.isRunning).toBe(true);
     const shutdown = handle.shutdown({}, { gracefulTimeoutMs: 1000 });
     expect(handle.shutdown({})).toBe(shutdown);
     await shutdown;
@@ -36,6 +37,7 @@ it('rejects when a quiet child misses its readiness deadline and kills a child t
     await handle.shutdown({}, { gracefulTimeoutMs: 50 });
   }
   expect(await handle.closed).toEqual({ code: null, signal: 'SIGKILL' });
+  expect(handle.isRunning).toBe(false);
 });
 
 it('reports early native close when a child exits without a handoff', async () => {

@@ -133,23 +133,31 @@ function checkSecret({ headers, url, policy }: {
   // An explicitly authenticated agent request must not be treated as a shell request.
   if (credential === 'shell-cookie' && authorization !== undefined) return 'SECRET_INVALID';
   if (authorization === undefined && cookies === undefined) return 'SECRET_MISSING';
-  const bearer = bearerTokenFromHeader({ header: authorization });
-  const bearerMatches = credential !== 'shell-cookie' && bearer && timingSafeTokenMatch({ presented: bearer, expected: secret.token() });
-  if (bearerMatches) return undefined;
+  if (credential !== 'shell-cookie' && matchesBearer(authorization, secret)) return undefined;
   if (credential === 'mcp-bearer') return 'SECRET_INVALID';
   return checkShellCookie({ cookies, url, policy });
+}
+
+function matchesBearer(header: string | undefined, secret: LocalAccessSecretStore): boolean {
+  const presented = bearerTokenFromHeader({ header });
+  return !!presented && timingSafeTokenMatch({ presented, expected: secret.token() });
 }
 
 function checkShellCookie({ cookies, url, policy }: {
   cookies: string | undefined; url: URL; policy: LocalAccessPolicy;
 }): LocalAccessCode | undefined {
+  if (cookies === undefined) return 'SECRET_INVALID';
   const prefix = cookieName({ url }) + '=';
-  const matches = cookies?.split(';').map(pair => pair.trim()).filter(pair => pair.startsWith(prefix));
+  const matches = cookies.split(';').map(pair => pair.trim()).filter(pair => pair.startsWith(prefix));
+  const strict = policy.credential !== undefined || policy.rejectDuplicateHeaders;
   // Multiple values for the same session cookie are ambiguous across parsers.
-  if ((policy.credential || policy.rejectDuplicateHeaders) && (matches?.length ?? 0) > 1) return 'HEADER_DUPLICATE';
-  const presented = matches?.[0]?.slice(prefix.length);
-  return presented && timingSafeTokenMatch({ presented, expected: policy.secret.shellToken?.() ?? policy.secret.token() })
-    ? undefined : 'SECRET_INVALID';
+  if (strict && matches.length > 1) return 'HEADER_DUPLICATE';
+  return verifyShellToken(matches[0]?.slice(prefix.length), policy.secret);
+}
+
+function verifyShellToken(presented: string | undefined, secret: LocalAccessSecretStore): LocalAccessCode | undefined {
+  const expected = secret.shellToken?.() ?? secret.token();
+  return presented && timingSafeTokenMatch({ presented, expected }) ? undefined : 'SECRET_INVALID';
 }
 
 function repeatsSecurityHeader(headers: Headers): boolean {
@@ -194,7 +202,14 @@ function checkRequestHeaders(
   if (originRefusal) return originRefusal;
   if (!allowsFetchSite({ headers, opaque })) return 'FETCH_SITE';
   if (requiresJson(request) && !isJson({ headers })) return 'JSON_REQUIRED';
-  if (opaque || modes.mode !== 'locked') return undefined;
+  return checkLockedCredential({ headers, url, policy, opaque, mode: modes.mode });
+}
+
+function checkLockedCredential({ headers, url, policy, opaque, mode }: {
+  headers: Headers; url: URL; policy: LocalAccessPolicy; opaque: boolean; mode: LocalAccessMode;
+}): LocalAccessCode | undefined {
+  // Opaque requests already passed the bearer check, even in open mode.
+  if (opaque || mode !== 'locked') return undefined;
   return checkSecret({ headers, url, policy });
 }
 
