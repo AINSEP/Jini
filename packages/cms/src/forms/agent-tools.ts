@@ -47,6 +47,7 @@
  * and their rationale.
  */
 
+import { defineTool } from "@jini-ai/core";
 import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
 import { ATTRIBUTE_NAME_PATTERN, FIELD_ID_PATTERN, FIELD_TYPES, MAX_ATTRIBUTES_PER_FIELD, MAX_ATTRIBUTE_VALUE_LENGTH, MAX_CLASS_NAME_LENGTH, MAX_FIELDS, MAX_LABEL_LENGTH, MAX_MAX_LENGTH, MIN_MAX_LENGTH } from "./forms.js";
 import { MAX_FORM_FILE_BYTES } from "./field-registry.js";
@@ -86,7 +87,7 @@ const FIELD_DESCRIPTOR_SCHEMA = {
     placeholder: { type: "string", maxLength: 500 },
     helpText: { type: "string", maxLength: 500, description: "Accessible help shown with the field." },
     default: { oneOf: [{ type: "string" }, { type: "number" }, { type: "boolean" }, { type: "array", maxItems: 100, items: { type: "string" } }], description: "Initial control value, checked state, or selected option values. Must satisfy this field's rules; forbidden for files." },
-    options: { type: "array", minItems: 1, maxItems: 100, items: { type: "object", additionalProperties: false, required: ["value", "label"], properties: { value: { type: "string", minLength: 1, maxLength: 200 }, label: { type: "string", minLength: 1, maxLength: 200 } } }, description: "Required for select, multi-select, radio, checkbox-group. Values must be unique; submissions reject values outside this list." },
+    options: { type: "array", minItems: 1, maxItems: 100, items: { type: "object", additionalProperties: false, required: ["value", "label"], properties: { value: { type: "string", minLength: 1, maxLength: 200, description: "The saved value for this choice." }, label: { type: "string", minLength: 1, maxLength: 200, description: "The label shown to the visitor." } } }, description: "Required for select, multi-select, radio, checkbox-group. Values must be unique; submissions reject values outside this list." },
     minLength: { type: "integer", minimum: 0, maximum: MAX_MAX_LENGTH },
     pattern: { type: "string", maxLength: 300, description: "Full-match text validation. Safe subset: literals, character classes, anchors and one repetition; groups, alternation and backreferences are rejected." },
     min: { type: ["number", "string"], description: "Numeric lower bound, or ISO native date/time lower bound." },
@@ -185,28 +186,53 @@ const FORM_PROVIDER_SCHEMA = {
 } as const;
 
 export const formsAgentToolCatalog: AgentToolDefinition[] = [
-  {
+  defineTool({
     name: "forms_list_providers",
     inputExample: {},
-    description: "Lists the currently registered form collection providers, their public settings fields, answer location and validation behavior. Call before selecting a provider in forms_create_definition or forms_update_definition. Read-only; unavailable settings include an explanation and must not be guessed.",
+    purpose: "List the available services that can collect form answers.",
+    description: [
+      "List the available services that can collect form answers.",
+      "Use when: You need to choose a form provider or check where it puts answers.",
+      "Don't use when: You need a list of forms already created. Use forms_list_definitions.",
+      "Arguments: Call before selecting a provider in forms_create_definition or forms_update_definition.",
+      "Returns: Provider ids, public settings, answer locations, and validation behavior. Unavailable settings include an explanation.",
+      "Side effects: Reads provider options without changing any form.",
+      "Fails when: Provider details are unavailable or you lack permission to manage forms.",
+    ].join("\n"),
     sideEffects: "none",
     authorization: { permission: FORMS_MANAGE_PERMISSION },
     inputSchema: NO_INPUT_SCHEMA,
-  },
-  {
+  }),
+  defineTool({
     name: "forms_list_definitions",
     inputExample: {},
-    description:
-      "Lists every form definition in the workspace with its id, name, slug, status, and field count. Read-only. Call this to find a form's opaque id from its name or slug before calling forms_update_definition, forms_set_definition_status, forms_list_submissions, or forms_get_submission — those tools take formId, not slug.",
+    purpose: "List the forms already set up on this site.",
+    description: [
+      "List the forms already set up on this site.",
+      "Use when: You need to browse forms or find a form by name or link.",
+      "Don't use when: You need answers submitted to a form. Use forms_list_submissions.",
+      "Arguments: No arguments are required.",
+      "Returns: The form id, name, slug, status, and field count for each form. Use formId when editing a form or listing its answers.",
+      "Side effects: Reads the list without changing forms.",
+      "Fails when: You lack permission to manage forms or the list cannot be read.",
+    ].join("\n"),
     sideEffects: "none",
     authorization: { permission: FORMS_MANAGE_PERMISSION },
     inputSchema: NO_INPUT_SCHEMA,
-  },
-  {
+  }),
+  defineTool({
     name: "forms_create_definition",
     inputExample: {"name": "Contact us", "slug": "contact", "fields": [{"id": "email", "label": "Email", "type": "email", "required": true}]},
-    description:
-      "Creates a new form definition from a name, a URL slug, and a complete list of native field descriptors. Call forms_list_providers before selecting a public collection provider. For a dropdown, use type=select with options [{value,label}]. The slug must be unique within the workspace and can never be changed afterwards. To show this form in a post or other rich-text body, use widgets_create_instance to create a contact-form widget with config { formDefinitionId: <this form's id> }, then widgets_insert_embed it; HTML-format pages and theme templates can instead use a data-embed-config marker with {type:\"form\",id:<this form's id or slug>}.",
+    purpose: "Create a form with a name, link, and complete set of fields.",
+    description: [
+      "Create a form with a name, link, and complete set of fields.",
+      "Use when: You need a new contact form, survey, or signup form.",
+      "Don't use when: You want to edit a form that already exists. Use forms_update_definition.",
+      "Arguments: Use a unique permanent slug. Use type select and supply values and labels for dropdown choices. Check providers with forms_list_providers before choosing one.",
+      "Returns: The saved form definition and its id. To place it in rich text, use widgets_create_instance with a contact-form widget and formDefinitionId, then widgets_insert_embed. For HTML pages, use a data-embed-config marker with {type:\"form\",id:<id or slug>}.",
+      "Side effects: Saves the form definition. It does not place the form on a page.",
+      "Fails when: The slug is taken, field or provider settings are invalid, or access is denied.",
+    ].join("\n"),
     sideEffects: "mutates-durable-state",
     authorization: { permission: FORMS_MANAGE_PERMISSION },
     inputSchema: {
@@ -225,12 +251,20 @@ export const formsAgentToolCatalog: AgentToolDefinition[] = [
         provider: FORM_PROVIDER_SCHEMA,
       },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "forms_update_definition",
     inputExample: {"formId": "example-form", "expectedVersion": 1, "name": "Contact our team"},
-    description:
-      "Updates an existing form definition's name, field list, notification recipients, or public collection provider. Call forms_list_providers before selecting a provider and explain its answer location and validation; republish all affected static pages and Cloudflare manifests after switching. The slug is immutable and is ignored if supplied. Existing field ids cannot be dropped — omitting one is rejected, not treated as a deletion. Pass expectedVersion from {{read:form_definition}}; if someone changed it since, nothing is saved and you must re-read.",
+    purpose: "Edit the fields, name, notifications, or provider for an existing form.",
+    description: [
+      "Edit the fields, name, notifications, or provider for an existing form.",
+      "Use when: A saved form needs changes to what it asks, where answers go, or who gets notified.",
+      "Don't use when: You only need to turn the form off or on. Use forms_set_definition_status.",
+      "Arguments: Use the form id and expectedVersion from {{read:form_definition}}. Keep every existing field id in a replacement list. Check forms_list_providers before switching providers and explain its answer location and validation.",
+      "Returns: The saved definition and current version.",
+      "Side effects: Saves the supplied changes and preserves the permanent slug. After a provider switch, republish affected static pages and their delivery settings.",
+      "Fails when: The version is stale, an existing field id is omitted, a value is invalid, or access is denied.",
+    ].join("\n"),
     sideEffects: "mutates-durable-state",
     authorization: { permission: FORMS_MANAGE_PERMISSION },
     inputSchema: {
@@ -246,12 +280,20 @@ export const formsAgentToolCatalog: AgentToolDefinition[] = [
         provider: FORM_PROVIDER_SCHEMA,
       },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "forms_set_definition_status",
     inputExample: {"formId": "example-form", "status": "active"},
-    description:
-      "Sets a form definition's status to 'active' or 'disabled'. Disabling is how a form is taken out of service without deleting it — no tool in this catalog can delete a form definition; permanent deletion happens only through the Trash.",
+    purpose: "Turn a form on or take it out of service.",
+    description: [
+      "Turn a form on or take it out of service.",
+      "Use when: You want to stop accepting new answers or reopen a form.",
+      "Don't use when: You want to edit questions, notifications, or a provider. Use forms_update_definition.",
+      "Arguments: Get the form id from forms_list_definitions. Choose active to reopen it or disabled to stop accepting answers.",
+      "Returns: The saved form status.",
+      "Side effects: Changes whether people can submit the form. Existing submissions remain saved.",
+      "Fails when: The form id or requested status is invalid, the form is missing, or access is denied.",
+    ].join("\n"),
     sideEffects: "mutates-durable-state",
     authorization: { permission: FORMS_MANAGE_PERMISSION },
     inputSchema: {
@@ -267,12 +309,20 @@ export const formsAgentToolCatalog: AgentToolDefinition[] = [
         },
       },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "forms_list_submissions",
     inputExample: {"formId": "example-form"},
-    description:
-      "Lists a form's submissions, newest-first, with each submission's field values, source IP, and submission time. Read-only. To remove a submission, move it to the Trash with trash_item (entityType 'form_submission'); permanent removal stays human-only, from the Trash screen.",
+    purpose: "List the answers submitted to one form, newest first.",
+    description: [
+      "List the answers submitted to one form, newest first.",
+      "Use when: You want to browse recent contact messages, signups, or survey answers.",
+      "Don't use when: You already know the submission id and only want that answer. Use forms_get_submission.",
+      "Arguments: Use the form id from forms_list_definitions. Pass nextCursor back as cursor for another page.",
+      "Returns: Submission ids, field values, source IPs, submission times, and the next cursor when available.",
+      "Side effects: Reads saved submissions without changing them.",
+      "Fails when: The form does not exist, access is denied, or a page argument is invalid.",
+    ].join("\n"),
     sideEffects: "none",
     authorization: { permission: "admin.forms.submissions.read" },
     inputSchema: {
@@ -290,11 +340,20 @@ export const formsAgentToolCatalog: AgentToolDefinition[] = [
         cursor: { type: "string", description: "Opaque pagination cursor from a previous call's nextCursor. Omit for the first page." },
       },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "forms_get_submission",
     inputExample: {"formId": "example-form", "submissionId": "example-submission"},
-    description: "Reads one submission's full field values, source IP, and submission time by id. Read-only.",
+    purpose: "Read one saved answer to a form.",
+    description: [
+      "Read one saved answer to a form.",
+      "Use when: You want the full fields for a specific submission.",
+      "Don't use when: You need to browse answers or find their ids. Use forms_list_submissions.",
+      "Arguments: Pass the form id and submission id from the list.",
+      "Returns: The answer values, source IP, and submission time.",
+      "Side effects: Reads the submission without updating it.",
+      "Fails when: The submission is missing from that form or access is denied.",
+    ].join("\n"),
     sideEffects: "none",
     authorization: { permission: "admin.forms.submissions.read" },
     inputSchema: {
@@ -303,12 +362,20 @@ export const formsAgentToolCatalog: AgentToolDefinition[] = [
       required: ["formId", "submissionId"],
       properties: { formId: FORM_ID_SCHEMA, submissionId: SUBMISSION_ID_SCHEMA },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "forms_pull_submissions",
     inputExample: {},
-    description:
-      "Brings form submissions that a static export stored at its hosting provider back into Submissions here, checks them with the form's own rules, and sends the usual new-submission notifications. Only rows saved here are cleared at the host, so pulling again is always safe and never duplicates. Use it when the owner asks for new entries from a static export. Returns a plain summary per hosting target, counts per form (formId, formSlug, imported, alreadyImported, unmapped, failed) with totals, and ran: false with reason 'already-running' when another pull of the same host is still in progress.",
+    purpose: "Import form answers collected by a static site host.",
+    description: [
+      "Import form answers collected by a static site host.",
+      "Use when: The user asks to bring new answers from a published static site into the local Submissions list.",
+      "Don't use when: You only need to browse answers already saved here. Use forms_list_submissions.",
+      "Arguments: Supply a hosting target id to pull only from that target. Leave it out to pull from every host that collects answers.",
+      "Returns: Totals by host and form for imported, previously imported, unmatched, and failed submissions. A concurrent pull can return ran false with reason already-running.",
+      "Side effects: Validates and saves new answers, sends normal notifications, and clears only successfully stored rows at the host. Repeating the pull does not duplicate saved answers.",
+      "Fails when: Access is denied or a host cannot be reached. Unmatched or invalid submissions are included in the counts.",
+    ].join("\n"),
     sideEffects: "mutates-durable-state",
     authorization: { permission: FORMS_MANAGE_PERMISSION },
     inputSchema: {
@@ -318,12 +385,20 @@ export const formsAgentToolCatalog: AgentToolDefinition[] = [
         targetId: { type: "string", minLength: 1, maxLength: 64, description: "Optional hosting target id to pull from that target only. Omit to pull from every hosting target that receives forms." },
       },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "forms_delivery_status",
     inputExample: {},
-    description:
-      "Shows whether form submissions reached the destinations configured to receive them (the site's form delivery bindings): per binding, its status (pending, retrying, completed or failed), attempts so far, the next retry time and a short error code. With submissionId, that submission's deliveries; without it, the most recent deliveries that have not completed. Read-only; never shows answers, destination addresses or credentials.",
+    purpose: "Check whether form answers reached their configured destinations.",
+    description: [
+      "Check whether form answers reached their configured destinations.",
+      "Use when: You want to investigate an answer that was not delivered or is waiting for another attempt.",
+      "Don't use when: You want to see what the visitor answered. Use forms_get_submission.",
+      "Arguments: Pass an optional submission id. Without it, the tool lists the most recent unfinished deliveries.",
+      "Returns: Each delivery status, attempt count, next retry time, and short error code. Answers, credentials, and destination addresses are excluded.",
+      "Side effects: Reads delivery records without retrying or resending them.",
+      "Fails when: The submission selector or limit is invalid, or access to delivery records is denied.",
+    ].join("\n"),
     sideEffects: "none",
     authorization: { permission: "admin.forms.submissions.read" },
     inputSchema: {
@@ -339,5 +414,5 @@ export const formsAgentToolCatalog: AgentToolDefinition[] = [
         },
       },
     },
-  },
+  }),
 ];

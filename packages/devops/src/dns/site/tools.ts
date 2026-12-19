@@ -41,7 +41,7 @@ export const domainDnsAgentToolCatalog: AgentToolDefinition[] = [
   defineTool({
     name: "domain_lookup_dns",
     purpose: "Look up public DNS records for a domain, subdomain, or verification name.",
-    description: `Read public DNS records from one resolver.
+    description: `Look up the public DNS records for a domain or subdomain.
 Use when: The user needs the current A, AAAA, CNAME, MX, TXT, or NS records, including ACME, DKIM, or DMARC verification names.
 Don't use when: The user needs to compare a custom domain against its saved hosting address. Use domain_check_dns.
 Arguments: Omit types to query all six record types.
@@ -81,10 +81,10 @@ Fails when: Invalid hostnames, multiple saved hosts without a selection, or an u
   defineTool({
     name: "domain_tls_status",
     purpose: "Check HTTPS certificate trust and hostname validity for a public domain.",
-    description: `Check whether HTTPS validates for a public hostname.
+    description: `Check whether a public website presents a trusted HTTPS certificate for its hostname.
 Use when: The user wants to verify HTTPS after connecting a domain or diagnose certificate trust.
 Don't use when: The user needs to check the domain's DNS addresses. Use domain_check_dns.
-Arguments: The probe uses HTTPS port 443 with a HEAD request.
+Arguments: Supply just the hostname. The check uses the standard HTTPS port (443).
 Returns: Use status (verified, invalid, or unavailable) and httpStatus. A redirect or HTTP error can follow successful TLS validation. Issuer and expiry fields are null.
 Side effects: Sends one bounded HTTPS request without following redirects. It leaves DNS and certificates unchanged.
 Fails when: An invalid hostname raises ToolInputError. A refused destination or failed probe can leave the TLS status unavailable.`,
