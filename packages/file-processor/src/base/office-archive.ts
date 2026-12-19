@@ -75,20 +75,49 @@ function archiveErrorMessage(cause: unknown): string {
   return 'The Office ZIP directory or compressed data is corrupt.';
 }
 
+export type OfficeArchiveMetadata = { entryCount: number; expandedBytes: number };
+
+async function inspectDirectory(zip: Zip, limits: { maxEntries: number; maxExpandedBytes: number }, signal?: AbortSignal): Promise<OfficeArchiveMetadata> {
+  requireWithin({ count: zip.entryCount, max: limits.maxEntries, message: 'The Office archive has too many parts.' });
+  let expandedBytes = 0;
+  for await (const entry of zip.eachEntry()) {
+    signal?.throwIfAborted();
+    expandedBytes += entry.uncompressedSize;
+    requireWithin({ count: expandedBytes, max: limits.maxExpandedBytes, message: 'The Office archive exceeds the expanded byte limit.' });
+  }
+  signal?.throwIfAborted();
+  return { entryCount: zip.entryCount, expandedBytes };
+}
+
+export async function inspectOfficeArchive(
+  { bytes, maxEntries, maxExpandedBytes }: { bytes: Uint8Array; maxEntries: number; maxExpandedBytes: number },
+  { signal }: FileOperationOptions = {},
+): Promise<OfficeArchiveMetadata> {
+  signal?.throwIfAborted();
+  resolveLimits({ maxExpandedBytes });
+  // Validate the caller's entry cap before relying on it to bound the scan.
+  if (!Number.isSafeInteger(maxEntries) || maxEntries < 1) deny('The entry limit must be a positive integer.');
+  return withArchive(bytes, signal, zip => inspectDirectory(zip, { maxEntries, maxExpandedBytes }, signal));
+}
+
 /** Return a verified copy for parsing. Supply format to enforce its required package parts. */
 export async function guardOfficeArchive(input: OfficeInput, options: FileOperationOptions = {}): Promise<Buffer> {
   const limits = resolveLimits(input.limits ?? {});
   options.signal?.throwIfAborted();
   requireWithin({ count: input.bytes.byteLength, max: limits.maxInputBytes, message: 'The Office file exceeds the input byte limit.' });
+  return withArchive(Buffer.from(input.bytes), options.signal, zip => scan(zip, input, limits, options));
+}
+
+async function withArchive<T>(bytes: Uint8Array, signal: AbortSignal | undefined, read: (zip: Zip) => Promise<T>): Promise<T> {
   try {
-    const zip = await yauzl.fromBufferPromise(Buffer.from(input.bytes), { lazyEntries: true, validateEntrySizes: true, strictFileNames: true });
+    const zip = await yauzl.fromBufferPromise(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), { lazyEntries: true, validateEntrySizes: true, strictFileNames: true });
     try {
-      return await scan(zip, input, limits, options);
+      return await read(zip);
     } finally {
       zip.close();
     }
   } catch (cause) {
-    options.signal?.throwIfAborted();
+    signal?.throwIfAborted();
     if (cause instanceof FileProcessingError) throw cause;
     // yauzl rejects some traversal attempts before yielding an entry.
     if (/invalid relative path|absolute path|invalid characters in fileName/.test(String(cause))) deny('The Office archive contains an unsafe path.');

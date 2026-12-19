@@ -2,10 +2,13 @@ import mammoth from 'mammoth';
 import { FileProcessingError, type ExtractedContent, type FileExtractor, type FileOperationOptions, type FileReadLimits } from '../base/contracts.js';
 import { pageText } from '../base/content.js';
 import { requireWithin, resolveLimits } from '../base/limits.js';
-import { guardOfficeArchive } from '../base/office-archive.js';
+import { guardOfficeArchive, inspectOfficeArchive } from '../base/office-archive.js';
 import { legacyText } from './legacy-word.js';
 import { cleanDocxHtml } from './docx-html.js';
 import { convertRichDocx } from './docx-rich.js';
+
+/** Check declared ZIP sizes without decompressing Word parts. Readers still verify payloads. */
+export const preflightDocxArchive = inspectOfficeArchive;
 
 type WordInput = { bytes: Uint8Array; format: 'doc' | 'docx'; limits?: Partial<FileReadLimits> };
 
