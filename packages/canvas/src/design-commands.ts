@@ -166,6 +166,7 @@ function removeScreen({ board, input, now }: MutationContext): Change {
 
 function addSketch({ board, input, ids }: MutationContext): Change {
   only(input, ['command', 'kind', 'x', 'y', 'text']);
+  // Image assets and independent drawing elements do not spend the sketch budget.
   // Path geometry has its own budget, independent of sketch marks.
   const marks = board.items.filter(row => row.kind === 'note' || row.kind === 'arrow' || row.kind === 'box');
   if (marks.length >= 250) fieldError('items', 'at most 250 sketch marks', 'This board already has 250 marks.');
