@@ -1,0 +1,30 @@
+import { expect, it, vi } from 'vitest';
+import { bindRoutineSchedulePicker, isPickerSchedule, toPickerSchedule } from '../routine-schedule-picker.js';
+
+const daily = { kind: 'daily', time: '09:00', timezone: 'Europe/Paris' } as const;
+const once = { kind: 'once', at: 1797744000000, timezone: 'Europe/Paris' } as const;
+
+it('preserves supported values and offers a daily editor for one-time and cron values', () => {
+  expect(toPickerSchedule(daily)).toBe(daily);
+  expect(isPickerSchedule(once)).toBe(false);
+  expect(toPickerSchedule(once)).toEqual(daily);
+  expect(toPickerSchedule({ kind: 'cron', timezone: 'Europe/Paris', expression: '0 9 * * *' })).toEqual(daily);
+});
+
+it('forwards the fallback to the injected picker and ignores unsupported kind changes', () => {
+  const setKind = vi.fn();
+  const picker = {
+    setKind, open: true, toggleOpen: vi.fn(), containerRef: { current: null }, state: { ...daily, minute: 0, weekday: 1 as const },
+    timezones: ['Europe/Paris'], setMinute: vi.fn(), setTime: vi.fn(), setWeekday: vi.fn(), setTimezone: vi.fn(), commit: vi.fn(),
+  };
+  const useRecurringSchedulePicker = vi.fn(() => picker);
+  const useRoutineSchedulePicker = bindRoutineSchedulePicker({ useRecurringSchedulePicker });
+  const onChange = vi.fn();
+  const result = useRoutineSchedulePicker({ value: once, onChange });
+  expect(useRecurringSchedulePicker).toHaveBeenCalledWith({ value: daily, onChange });
+  result.setKind('cron');
+  result.setKind('once');
+  result.setKind('weekly');
+  expect(setKind.mock.calls).toEqual([['weekly']]);
+  expect(onChange).not.toHaveBeenCalled();
+});

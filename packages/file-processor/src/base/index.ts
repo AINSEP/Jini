@@ -1,16 +1,16 @@
 import { extname } from 'node:path';
 import { fileTypeFromBuffer } from 'file-type';
 import type { DenyRules } from '@jini-ai/core/filesystem';
-import { FileProcessingError, type AttachmentReader, type FileAttachment, type FileContent, type FileExtractor,
+import { FileProcessingError, type AttachmentReader, type CsvDelimiter, type FileAttachment, type FileContent, type FileExtractor,
   type FileOperationOptions, type FileReader, type FileReadLimits, type FileReadRefusal, type FileReadResult,
   type FileReadRequest, type FileRefusalCode } from './contracts.js';
 import { boundContent, checkOutput, decodeText, imageMetadata, pageText, redactText, svgMetadata } from './content.js';
-import { looksLikeCsv, pageCsv, type CsvReadOptions } from './csv.js';
+import { detectCsvDelimiter, isCsvDelimiter, looksLikeCsv, pageCsv, type CsvReadOptions } from './csv.js';
 import { checkAttachmentName, combineDenyRules, guardedRefusal, readRootFile, type OpenGuardedRoot } from './guards.js';
 import { parseCursor, requireWithin, resolveLimits } from './limits.js';
 
 export type {
-  AttachmentReader, ExtractedContent, FileAttachment, FileContent, FileExtractor, FileExporter, FileOperationOptions,
+  AttachmentReader, CsvDelimiter, ExtractedContent, FileAttachment, FileContent, FileExtractor, FileExporter, FileOperationOptions,
   FileReader, FileReadLimits, FileReadRequest, FileReadResult, FileReadRefusal, FileWriteLimits, FileRefusalCode, WrittenFile,
 } from './contracts.js';
 export { FileProcessingError } from './contracts.js';
@@ -54,7 +54,6 @@ const failureCopy: Record<FileRefusalCode, string> = {
 // Hosts can construct FileProcessingError too. Only these exact message/code pairs are public.
 const approvedReadCopy: ReadonlyMap<string, FileRefusalCode> = new Map([
   ['Use the nextCursor from the preceding file page.', 'denied'],
-  ['The CSV contains malformed quoted fields.', 'denied'],
   ['Password-protected Office documents are not supported.', 'denied'],
   ['The file exceeds the input byte limit.', 'too_large'],
   ['A single text line exceeds the output byte limit.', 'too_large'],
@@ -157,25 +156,39 @@ async function sourceFile(
 }
 
 function extractInline(
-  { file, cursor, limits, maskText, csvOptions }: { file: FileAttachment; cursor: number; limits: FileReadLimits; maskText: boolean; csvOptions: CsvReadOptions | undefined },
+  { file, cursor, limits, maskText, csvOptions, delimiter }: { file: FileAttachment; cursor: number; limits: FileReadLimits; maskText: boolean; csvOptions: CsvReadOptions | undefined; delimiter?: CsvDelimiter | undefined },
 ): Extraction {
   const text = decodeText(file.bytes);
   if (text === undefined) return refused('unsupported_type');
   // Primary sniffing only detects binary formats. Let the image library recognize text-based SVG.
   const svg = text.trimStart().startsWith('<') ? svgMetadata(file.bytes) : undefined;
   if (svg !== undefined) return { mime: 'image/svg+xml', content: svg };
+  return extractInlineText({ file, text, cursor, limits, maskText, csvOptions, delimiter });
+}
+
+function extractInlineText(
+  { file, text, cursor, limits, maskText, csvOptions, delimiter }: {
+    file: FileAttachment; text: string; cursor: number; limits: FileReadLimits; maskText: boolean;
+    csvOptions: CsvReadOptions | undefined; delimiter?: CsvDelimiter | undefined;
+  },
+): Extraction {
   // A CSV hint resolves ambiguous one-column UTF-8; two matching multi-column rows need no hint.
-  const csv = extname(file.name).toLowerCase() === '.csv' || file.mime === 'text/csv' || looksLikeCsv(text);
-  if (csv) return { mime: 'text/csv', content: pageCsv({ text, offset: cursor, limits, options: csvOptions }) };
+  // JavaScript callers can bypass the type, so validate before using the value in a public diagnostic.
+  if (delimiter !== undefined && !isCsvDelimiter(delimiter)) return refused('denied');
+  const usedDelimiter = delimiter ?? detectCsvDelimiter(text);
+  if (delimiter !== undefined || extname(file.name).toLowerCase() === '.csv' || file.mime === 'text/csv' || looksLikeCsv(text, usedDelimiter)) {
+    const content = pageCsv({ text, offset: cursor, limits, delimiter: usedDelimiter, options: csvOptions });
+    return 'ok' in content ? content : { mime: 'text/csv', content };
+  }
   return { mime: 'text/plain', content: pageText({ text, offset: cursor, limits, maskText }) };
 }
 
 async function extractFile(
   { file, limits, extractors, maskText, csvOptions }: { file: FileAttachment; limits: FileReadLimits; extractors: readonly FileExtractor[]; maskText: boolean; csvOptions: CsvReadOptions | undefined },
-  { cursor, sheet, signal }: FileOperationOptions & { cursor: number; sheet?: number | undefined },
+  { cursor, sheet, delimiter, signal }: FileOperationOptions & { cursor: number; sheet?: number | undefined; delimiter?: CsvDelimiter | undefined },
 ): Promise<Extraction> {
   const info = await fileTypeFromBuffer(file.bytes, signal === undefined ? {} : { signal });
-  if (info === undefined) return extractInline({ file, cursor, limits, maskText, csvOptions });
+  if (info === undefined) return extractInline({ file, cursor, limits, maskText, csvOptions, delimiter });
   const { mime } = info;
   if (mime.startsWith('image/')) return { mime, content: imageMetadata(file.bytes) };
   const extractor = extractors.find(candidate => candidate.types.includes(mime));
@@ -196,7 +209,7 @@ async function completeRead(
   // Capture size before passing bytes to an extractor that may transfer its ArrayBuffer.
   const size = file.bytes.byteLength;
   requireWithin({ count: size, max: limits.maxInputBytes, message: 'The file exceeds the input byte limit.' });
-  const extraction = await extractFile({ file, limits, extractors, maskText: redaction.maskText, csvOptions }, { cursor: parseCursor(request.cursor), sheet: request.sheet, signal });
+  const extraction = await extractFile({ file, limits, extractors, maskText: redaction.maskText, csvOptions }, { cursor: parseCursor(request.cursor), sheet: request.sheet, delimiter: request.delimiter, signal });
   signal?.throwIfAborted();
   if ('ok' in extraction) return extraction;
   checkOutput({ content: extraction.content, limits });

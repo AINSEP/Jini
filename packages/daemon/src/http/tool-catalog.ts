@@ -24,6 +24,7 @@ import { compactCommandDescription, EMPTY_COMMAND_INPUT_SCHEMA } from '@jini-ai/
 import { inspectCommand, reportIgnoredCommandExample } from '../tool-command-validation.js';
 import { createApiError } from '@jini-ai/protocol';
 import { defineJsonRoute, err, ok, type JsonRoutePorts, type Result } from '@jini-ai/core/contracts/server';
+import { DEFAULT_TOOL_SEARCH_LIMIT } from '@jini-ai/core/tool-call-text';
 import { parseCatalogBatchInput, parseCatalogDescribeInput, parseCatalogSearchInput } from './catalog-route-input.js';
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
@@ -48,6 +49,7 @@ export interface ToolCatalogEntry {
   readonly sideEffects?: AgentToolSideEffect | 'unknown';
   readonly id: string;
   readonly description: string;
+  readonly purpose?: string;
   readonly inputSchema?: unknown;
   readonly inputExample?: NonNullable<ToolDescriptor['inputExample']>;
   readonly usageNotes?: string;
@@ -130,7 +132,7 @@ export const toolCatalogSearchRoute = defineJsonRoute<
 >({
   method: 'get',
   path: '/api/tools/search',
-  parse: (input) => parseCatalogSearchInput({ input }),
+  parse: (input) => parseCatalogSearchInput({ input, defaultLimit: DEFAULT_TOOL_SEARCH_LIMIT }),
   handle: ({ input, context }) => (context ? ok({ value: { hits: context.search({ query: input.query }, { limit: input.limit }) } }) : missingCatalogView()),
 }, { requireSameOrigin: true, ports: scopedCatalogPorts });
 

@@ -27,16 +27,17 @@ function parsePsOutput(stdout: string): ProcessSnapshot[] {
 }
 
 /** @internal Enumerate process snapshots on POSIX via `ps`. */
-export async function listPosixProcessSnapshots(input: ProcessUsagePorts, options: ProcessUsageOptions & { commandLines?: boolean }): Promise<ProcessSnapshot[]> {
+export async function listPosixProcessSnapshots(input: ProcessUsagePorts, options: ProcessUsageOptions & { commandLines?: boolean }): Promise<ProcessSnapshot[] | null> {
   // Fixed process-enumeration utility intentionally uses the trusted host PATH; command and argv are code-owned.
   const stdout = await processProbeOutput({ command: "ps", run: input.run ?? execFileBuffered,
     args: ["-axo", options.commandLines === false ? "pid=,ppid=,comm=" : "pid=,ppid=,command="],
   }, options);
-  return parsePsOutput(stdout ?? "");
+  // An unsuccessful probe can carry partial output. It is not a census.
+  return stdout === null ? null : parsePsOutput(stdout);
 }
 
 /** @internal Enumerate process snapshots on Windows via `Get-CimInstance Win32_Process` JSON. */
-export async function listWindowsProcessSnapshots(input: ProcessUsagePorts, options: ProcessUsageOptions & { commandLines?: boolean }): Promise<ProcessSnapshot[]> {
+export async function listWindowsProcessSnapshots(input: ProcessUsagePorts, options: ProcessUsageOptions & { commandLines?: boolean }): Promise<ProcessSnapshot[] | null> {
   const field = options.commandLines === false ? "Name" : "CommandLine";
   const command = [
     "$ErrorActionPreference = 'Stop'",
@@ -45,7 +46,9 @@ export async function listWindowsProcessSnapshots(input: ProcessUsagePorts, opti
   const stdout = await processProbeOutput({ command: windowsPowerShell(), run: input.run ?? execFileBuffered,
     args: ["-NoProfile", "-NonInteractive", "-Command", command],
   }, options);
-  const payload = stdout?.trim();
+  // Distinguish a failed probe from an empty successful CIM result.
+  if (stdout === null) return null;
+  const payload = stdout.trim();
   if (!payload) return [];
   const records = JSON.parse(payload) as WindowsProcessRecord | WindowsProcessRecord[];
   return (Array.isArray(records) ? records : [records])

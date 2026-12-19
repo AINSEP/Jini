@@ -199,15 +199,19 @@ function setTitle(page: Slide, title: string | undefined, width: number): void {
   if (title !== undefined) page.addText(title, { x: 0.5, y: 0.3, w: width, h: 0.8, bold: true, fontSize: 28 });
 }
 
+function addSlideContent({ deck, page, slide }: { deck: PptxGenJS; page: Slide; slide: PptxSlide }): void {
+  for (const block of slide.text ?? []) addText(page, block, false);
+  for (const image of slide.images ?? []) addImage(page, image);
+  for (const graphic of slide.graphics ?? []) addGraphic(deck, page, graphic);
+}
+
 function addSlide({ deck, slide, width }: { deck: PptxGenJS; slide: PptxSlide; width: number }): void {
   const page = deck.addSlide();
   // Draw shapes first so they can serve as backgrounds behind the editable text.
   addShapes({ deck, page, shapes: slide.shapes ?? [] });
   if (slide.background !== undefined) page.background = { color: rgb(slide.background) };
   setTitle(page, slide.title, width);
-  for (const block of slide.text ?? []) addText(page, block, false);
-  for (const image of slide.images ?? []) addImage(page, image);
-  for (const graphic of slide.graphics ?? []) addGraphic(deck, page, graphic);
+  addSlideContent({ deck, page, slide });
   if (slide.notes !== undefined) page.addNotes(slide.notes);
 }
 

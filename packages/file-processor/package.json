@@ -16,6 +16,8 @@
       ".": "node",
       "./captions": "universal",
       "./isolated": "node",
+      "./metadata/image": "node",
+      "./metadata/pdf": "node",
       "./read/pdf": "node",
       "./read/docx": "node",
       "./read/xlsx": "node",
@@ -46,12 +48,14 @@
       "html-to-pdfmake": ["./write/pdf/html"],
       "jsdom": ["./write/pdf/html"],
       "mammoth": ["./read/docx"],
-      "pdf-lib": ["./write/pdf", "./write/pdf/browser"],
+      "pdf-lib": ["./write/pdf", "./write/pdf/browser", "./metadata/pdf"],
       "pdfmake": ["./write/pdf/html"],
+      "sharp": ["./metadata/image"],
       "pptxgenjs": ["./write/pptx"],
       "unpdf": ["./read/pdf"]
     },
     "optionalPeers": {
+      "sharp": "opt-in: raster metadata removal; import @jini-ai/file-processor/metadata/image — Image metadata removal could not load sharp. Install sharp to enable this feature.",
       "docx": "opt-in: Word export; import @jini-ai/file-processor/write/docx — Install docx in your app for this format adapter.",
       "exceljs": "opt-in: Excel import and export; import @jini-ai/file-processor/read/xlsx or @jini-ai/file-processor/write/xlsx — Install exceljs in your app for this format adapter.",
       "html-to-pdfmake": "opt-in: rich HTML PDF conversion; import @jini-ai/file-processor/write/pdf/html — Install html-to-pdfmake in your app for this format adapter.",
@@ -84,6 +88,14 @@
     "./isolated": {
       "types": "./dist/isolated/index.d.ts",
       "node": "./dist/isolated/index.js"
+    },
+    "./metadata/image": {
+      "types": "./dist/metadata/image.d.ts",
+      "node": "./dist/metadata/image.js"
+    },
+    "./metadata/pdf": {
+      "types": "./dist/metadata/pdf.d.ts",
+      "node": "./dist/metadata/pdf.js"
     },
     "./read/pdf": {
       "types": "./dist/read/pdf.d.ts",
@@ -173,6 +185,7 @@
     "pdfmake": "^0.2.23",
     "mammoth": "1.13.0",
     "pdf-lib": "1.17.1",
+    "sharp": "^0.35.5",
     "pptxgenjs": "4.0.1",
     "unpdf": "1.9.1",
     "vitest": "^3.2.6"
@@ -185,10 +198,12 @@
     "pdfmake": "^0.2.23",
     "mammoth": "^1.13.0",
     "pdf-lib": "^1.17.1",
+    "sharp": "^0.35.3",
     "pptxgenjs": "^4.0.1",
     "unpdf": "^1.9.1"
   },
   "peerDependenciesMeta": {
+    "sharp": { "optional": true },
     "docx": {
       "optional": true
     },

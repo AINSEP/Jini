@@ -222,9 +222,8 @@ describe("holding space in the composer", () => {
     await user.click(textarea);
     // One held gesture: repeats arrive after the engagement threshold, with insertion defaults.
     await user.keyboard("[Space>3]");
-    expect(textarea).toHaveValue(" ");
-    // Every repeat after the first is swallowed — this is the run-of-spaces failure mode the
-    // gesture would otherwise have.
+    expect(textarea).toHaveValue("");
+    // Every repeat is swallowed after engagement removes the initial insertion.
     const repeats = [
       fireEvent.keyDown(textarea, { key: " ", repeat: true }),
       fireEvent.keyDown(textarea, { key: " ", repeat: true }),
@@ -241,7 +240,7 @@ describe("holding space in the composer", () => {
 
     // And a repeat DURING recording is swallowed too.
     expect(fireEvent.keyDown(textarea, { key: " ", repeat: true })).toBe(false);
-    expect(textarea).toHaveValue(" ");
+    expect(textarea).toHaveValue("");
 
     await user.keyboard("[/Space]");
     await flush();

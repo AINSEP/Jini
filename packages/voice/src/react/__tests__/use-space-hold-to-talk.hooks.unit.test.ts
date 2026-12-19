@@ -53,7 +53,7 @@ function renderGesture(options: HarnessOptions) {
       enabled: options.enabled ?? true,
       onEngage: options.onEngage,
       onRelease: options.onRelease,
-      onCancel: options.onCancel ?? vi.fn(),
+      onCancel: options.onCancel,
     }, { resolveTextarea: options.resolveTextarea }),
   );
 }
@@ -99,9 +99,13 @@ describe("useSpaceHoldToTalk", () => {
     expect(pressSpace(textarea)).toBe(true);
     // jsdom does not perform keydown's native text insertion.
     textarea.value = " ";
+    const input = vi.fn();
+    textarea.addEventListener("input", input);
     expect(textarea.dispatchEvent(new KeyboardEvent("keydown", { key: " ", repeat: true, cancelable: true }))).toBe(false);
     act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
     expect(onEngage).toHaveBeenCalledTimes(1);
+    expect(textarea.value).toBe("");
+    expect(input).toHaveBeenCalledTimes(1);
     releaseSpace(textarea);
     expect(onRelease).toHaveBeenCalledTimes(1);
   });
@@ -187,18 +191,19 @@ describe("useSpaceHoldToTalk", () => {
 
     current = next;
     rerender({ target: next });
-    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(onRelease).toHaveBeenCalledTimes(1);
     releaseSpace(textarea);
     pressSpace(textarea);
     act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
-    expect(onRelease).not.toHaveBeenCalled();
+    expect(onRelease).toHaveBeenCalledTimes(1);
     expect(onEngage).toHaveBeenCalledTimes(1);
 
     pressSpace(next);
     act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
     expect(onEngage).toHaveBeenCalledTimes(2);
     releaseSpace(next);
-    expect(onRelease).toHaveBeenCalledTimes(1);
+    expect(onRelease).toHaveBeenCalledTimes(2);
   });
 
   it("binds nothing when voice input is unavailable — space stays an ordinary character", () => {
@@ -273,6 +278,7 @@ describe("useSpaceHoldToTalk", () => {
     renderGesture({ anchor, onEngage, onRelease });
 
     pressSpace(textarea);
+    textarea.value = " ";
     textarea.dispatchEvent(new FocusEvent("blur"));
     // The timer must be dead, not merely ignored: a late engage would open the mic with the
     // composer no longer focused.
@@ -282,6 +288,7 @@ describe("useSpaceHoldToTalk", () => {
 
     expect(onEngage).not.toHaveBeenCalled();
     expect(onRelease).not.toHaveBeenCalled();
+    expect(textarea.value).toBe("");
   });
 
   it("cancels a live hold on unmount without releasing it to transcription", () => {
@@ -347,4 +354,41 @@ describe("useSpaceHoldToTalk", () => {
     expect(notPrevented).toBe(true);
     expect(onEngage).not.toHaveBeenCalled();
   });
+});
+
+it("releases and rebinds an engaged hold when the textarea is replaced outside React", async () => {
+  const { anchor, textarea } = mountComposerLikeDom();
+  const onEngage = vi.fn();
+  const onRelease = vi.fn();
+  const onCancel = vi.fn();
+  renderGesture({ anchor, onEngage, onRelease, onCancel });
+  pressSpace(textarea);
+  act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+  const next = textarea.cloneNode() as HTMLTextAreaElement;
+  await act(async () => { textarea.replaceWith(next); });
+  expect(onRelease).toHaveBeenCalledTimes(1);
+  expect(onCancel).not.toHaveBeenCalled();
+  pressSpace(textarea);
+  act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+  expect(onEngage).toHaveBeenCalledTimes(1);
+  next.dispatchEvent(new CompositionEvent("compositionstart"));
+  pressSpace(next);
+  act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+  expect(onEngage).toHaveBeenCalledTimes(1);
+  next.dispatchEvent(new CompositionEvent("compositionend"));
+  pressSpace(next);
+  act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+  releaseSpace(next);
+  expect(onEngage).toHaveBeenCalledTimes(2);
+  expect(onRelease).toHaveBeenCalledTimes(2);
+});
+
+it("releases an engaged hold on unmount when no cancellation callback was supplied", () => {
+  const { anchor, textarea } = mountComposerLikeDom();
+  const onRelease = vi.fn();
+  const { unmount } = renderGesture({ anchor, onEngage: vi.fn(), onRelease });
+  pressSpace(textarea);
+  act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+  unmount();
+  expect(onRelease).toHaveBeenCalledTimes(1);
 });
