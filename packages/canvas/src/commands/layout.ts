@@ -173,40 +173,46 @@ function scaleEdges(start: string | undefined, end: string | undefined): readonl
   return [first, second];
 }
 
-function axis({ mode, start, end, startName, endName }: {
-  mode?: string | undefined; start?: string | undefined; end?: string | undefined;
-  startName: 'left' | 'top'; endName: 'right' | 'bottom';
-}): Record<string, string> {
-  const result: Record<string, string> = {};
+interface AxisInput {
+  mode?: string | undefined;
+  start?: string | undefined;
+  end?: string | undefined;
+  startName: 'left' | 'top';
+  endName: 'right' | 'bottom';
+}
+
+// Reset the opposing edge when a constraint deliberately pins only one side.
+export function pinnedEdges(pin: string, opposite: string, offset: string | undefined, conflict: string | undefined): Record<string, string> {
+  if (conflict !== undefined) invalid(`A ${pin} constraint does not take a ${opposite} offset. Details: canvas.constraints.conflicting-edge`);
+  return { [pin]: offset ?? '0px', [opposite]: 'auto' };
+}
+
+// Keep authored offsets when no explicit anchoring mode was supplied.
+export function offsetEdges({ start, end, startName, endName }: AxisInput): Record<string, string> {
+  if (start !== undefined) return { [startName]: start, [endName]: end ?? 'auto' };
+  if (end !== undefined) return { [endName]: end, [startName]: 'auto' };
+  return {};
+}
+
+// Resolve mode-specific defaults before sizing the axis.
+export function axisEdges({ mode, start, end, startName, endName }: AxisInput): Record<string, string> {
   if (mode === 'center') {
     if (start !== undefined) invalid(`A centered constraint is pinned at 50%; supply no ${startName} offset. Details: canvas.constraints.center-offset`);
-    result[startName] = '50%';
-    result[endName] = 'auto';
-  } else if (mode === 'stretch') {
-    result[startName] = start ?? '0px';
-    result[endName] = end ?? '0px';
-  } else if (mode === 'scale') {
-    const [first, second] = scaleEdges(start, end);
-    result[startName] = first;
-    result[endName] = second;
-  } else if (mode === startName) {
-    if (end !== undefined) invalid(`A ${startName} constraint does not take a ${endName} offset. Details: canvas.constraints.conflicting-edge`);
-    result[startName] = start ?? '0px';
-    result[endName] = 'auto';
-  } else if (mode === endName) {
-    if (start !== undefined) invalid(`A ${endName} constraint does not take a ${startName} offset. Details: canvas.constraints.conflicting-edge`);
-    result[endName] = end ?? '0px';
-    result[startName] = 'auto';
-  } else if (start !== undefined && end !== undefined) {
-    result[startName] = start;
-    result[endName] = end;
-  } else if (start !== undefined) {
-    result[startName] = start;
-    result[endName] = 'auto';
-  } else if (end !== undefined) {
-    result[endName] = end;
-    result[startName] = 'auto';
+    return { [startName]: '50%', [endName]: 'auto' };
   }
+  if (mode === 'stretch') return { [startName]: start ?? '0px', [endName]: end ?? '0px' };
+  if (mode === 'scale') {
+    const [first, second] = scaleEdges(start, end);
+    return { [startName]: first, [endName]: second };
+  }
+  if (mode === startName) return pinnedEdges(startName, endName, start, end);
+  if (mode === endName) return pinnedEdges(endName, startName, end, start);
+  return offsetEdges({ start, end, startName, endName });
+}
+
+function axis(input: AxisInput): Record<string, string> {
+  const { mode, start, end, startName } = input;
+  const result = axisEdges(input);
   // Opposing edges can size the box only when this axis has no fixed dimension.
   if (mode === 'stretch' || mode === 'scale' || (start !== undefined && end !== undefined)) {
     result[startName === 'left' ? 'width' : 'height'] = 'auto';
@@ -238,15 +244,19 @@ function constraintInput(input: Input): ConstraintInput {
   return result;
 }
 
+// Preserve an untouched axis's translation when editing a constraint on the other axis.
+export function axisTranslation(
+  mode: string | undefined, start: string | undefined, end: string | undefined, previous: string | undefined, index: 0 | 1,
+): string {
+  if (mode || start || end) return mode === 'center' ? '-50%' : '0';
+  return translateAxis(previous, index) ?? '0';
+}
+
 function translation(anchor: ConstraintInput, previous: string | undefined): string | undefined {
   if (previous === 'none') previous = undefined;
   if (!previous && anchor.horizontal !== 'center' && anchor.vertical !== 'center') return undefined;
-  const x = anchor.horizontal || anchor.left || anchor.right
-    ? (anchor.horizontal === 'center' ? '-50%' : '0')
-    : translateAxis(previous, 0) ?? '0';
-  const y = anchor.vertical || anchor.top || anchor.bottom
-    ? (anchor.vertical === 'center' ? '-50%' : '0')
-    : translateAxis(previous, 1) ?? '0';
+  const x = axisTranslation(anchor.horizontal, anchor.left, anchor.right, previous, 0);
+  const y = axisTranslation(anchor.vertical, anchor.top, anchor.bottom, previous, 1);
   return `${x} ${y}`;
 }
 
@@ -302,18 +312,24 @@ function translateAxis(value: string | undefined, index: 0 | 1): string | undefi
   return value?.trim().split(/\s+/u)[index];
 }
 
+// Both axes use the same precedence when interpreting authored pins and translations.
+export function reportedAnchor<Start extends 'left' | 'top', End extends 'right' | 'bottom'>(
+  start: string | undefined, end: string | undefined, styles: ReadonlyMap<string, string>,
+  index: 0 | 1, startName: Start, endName: End,
+): Start | End | 'scale' | 'stretch' | 'center' | 'auto' {
+  if (start !== undefined && end !== undefined) {
+    return start.endsWith('%') && end.endsWith('%') ? 'scale' : 'stretch';
+  }
+  if (start !== undefined) return translateAxis(styles.get('translate'), index)?.includes('-50%') ? 'center' : startName;
+  return end === undefined ? 'auto' : endName;
+}
+
 function horizontalAnchor(styles: ReadonlyMap<string, string>, edges: ReturnType<typeof edgeValues>): CanvasHorizontalAnchor {
-  if (edges.left?.endsWith('%') && edges.right?.endsWith('%')) return 'scale';
-  if (edges.left !== undefined && edges.right !== undefined) return 'stretch';
-  if (edges.left !== undefined) return translateAxis(styles.get('translate'), 0)?.includes('-50%') ? 'center' : 'left';
-  return edges.right === undefined ? 'auto' : 'right';
+  return reportedAnchor(edges.left, edges.right, styles, 0, 'left', 'right');
 }
 
 function verticalAnchor(styles: ReadonlyMap<string, string>, edges: ReturnType<typeof edgeValues>): CanvasVerticalAnchor {
-  if (edges.top?.endsWith('%') && edges.bottom?.endsWith('%')) return 'scale';
-  if (edges.top !== undefined && edges.bottom !== undefined) return 'stretch';
-  if (edges.top !== undefined) return translateAxis(styles.get('translate'), 1)?.includes('-50%') ? 'center' : 'top';
-  return edges.bottom === undefined ? 'auto' : 'bottom';
+  return reportedAnchor(edges.top, edges.bottom, styles, 1, 'top', 'bottom');
 }
 
 function isFixed(value: string | undefined): boolean {

@@ -5,6 +5,7 @@ import type {
 } from '../index.js';
 import { createCanvasHtmlPort, createDesignCanvas } from '../index.js';
 import { parseInlineStyle } from '../commands/inline-style.js';
+import { axisEdges, axisTranslation, offsetEdges, pinnedEdges, reportedAnchor } from '../commands/layout.js';
 import { createMemoryCanvasStore } from '../test-support/memory-store.js';
 
 const html = [
@@ -412,5 +413,47 @@ describe('inline style parsing', () => {
       { property: 'content', value: '"a;b"', important: false },
       { property: 'padding', value: '4px', important: true },
     ]);
+  });
+});
+
+describe('constraint geometry', () => {
+  const names = { startName: 'left', endName: 'right' } as const;
+
+  it('pins edges in the original declaration order and validates conflicts', () => {
+    expect(Object.entries(pinnedEdges('right', 'left', undefined, undefined))).toStrictEqual([
+      ['right', '0px'], ['left', 'auto'],
+    ]);
+    expect(() => pinnedEdges('right', 'left', undefined, '2px')).toThrow('canvas.constraints.conflicting-edge');
+    expect(offsetEdges({ ...names })).toStrictEqual({});
+    expect(offsetEdges({ ...names, start: '5px', end: '20%' })).toStrictEqual({ left: '5px', right: '20%' });
+    expect(offsetEdges({ ...names, start: '5px' })).toStrictEqual({ left: '5px', right: 'auto' });
+    expect(Object.entries(offsetEdges({ ...names, end: '20%' }))).toStrictEqual([['right', '20%'], ['left', 'auto']]);
+  });
+
+  it('applies mode defaults and checks the constrained side and unit', () => {
+    expect(axisEdges({ ...names, mode: 'center', end: '4px' })).toStrictEqual({ left: '50%', right: 'auto' });
+    expect(() => axisEdges({ ...names, mode: 'center', start: '4px' })).toThrow('canvas.constraints.center-offset');
+    expect(axisEdges({ ...names, mode: 'stretch', end: '4px' })).toStrictEqual({ left: '0px', right: '4px' });
+    expect(axisEdges({ ...names, mode: 'scale', start: '5%' })).toStrictEqual({ left: '5%', right: '0%' });
+    expect(() => axisEdges({ ...names, mode: 'scale', start: '4px' })).toThrow('canvas.constraints.scale-unit');
+    expect(axisEdges({ ...names, mode: 'left' })).toStrictEqual({ left: '0px', right: 'auto' });
+    expect(axisEdges({ ...names, mode: 'right', end: '4px' })).toStrictEqual({ right: '4px', left: 'auto' });
+  });
+
+  it('retains the prior translation only on an untouched axis', () => {
+    expect(axisTranslation(undefined, undefined, undefined, ' 3px -50% ', 1)).toBe('-50%');
+    expect(axisTranslation('center', undefined, undefined, '3px 4px', 0)).toBe('-50%');
+    expect(axisTranslation(undefined, '3px', undefined, '3px 4px', 1)).toBe('0');
+    expect(axisTranslation(undefined, undefined, undefined, '3px', 1)).toBe('0');
+  });
+
+  it('reports opposing edges before checking a translation for centering', () => {
+    const styles = new Map([['translate', '0 -50%']]);
+    expect(reportedAnchor('10%', '30%', styles, 1, 'top', 'bottom')).toBe('scale');
+    expect(reportedAnchor('10%', '30px', styles, 1, 'top', 'bottom')).toBe('stretch');
+    expect(reportedAnchor('10%', undefined, styles, 1, 'top', 'bottom')).toBe('center');
+    expect(reportedAnchor('10%', undefined, styles, 0, 'left', 'right')).toBe('left');
+    expect(reportedAnchor(undefined, '30px', styles, 1, 'top', 'bottom')).toBe('bottom');
+    expect(reportedAnchor(undefined, undefined, styles, 1, 'top', 'bottom')).toBe('auto');
   });
 });
