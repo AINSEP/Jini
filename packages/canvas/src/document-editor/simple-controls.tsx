@@ -166,8 +166,8 @@ function publicImageUrl(source: string) {
   return url;
 }
 
-async function readPublicImage(source: string) {
-  const response = await fetch(publicImageUrl(source), {
+async function readPublicImage(source: string, fetchImage: typeof fetch) {
+  const response = await fetchImage(publicImageUrl(source), {
     credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(8000),
   });
   const type = response.headers.get('content-type')?.split(';')[0] ?? '';
@@ -195,13 +195,13 @@ async function readImageChunks(body: ReadableStream<Uint8Array>) {
   return chunks;
 }
 
-function ImageUrl({ editor }: { editor: Editor }) {
+function ImageUrl({ editor, fetchImage }: { editor: Editor; fetchImage: typeof fetch }) {
   const [url, setUrl] = useState('');
   const [status, setStatus] = useState('');
   const insert = async () => {
     setStatus('Reading image…');
     try {
-      const blob = await readPublicImage(url);
+      const blob = await readPublicImage(url, fetchImage);
       const reader = new FileReader();
       reader.onerror = () => setStatus('Could not read the image.');
       reader.onload = () => {
@@ -232,8 +232,9 @@ function useCompactToolbar() {
 
 const toolbarHooks = { useEditorState, useCompactToolbar };
 
-export function SimpleToolbar({ editor, images, upload, Glyph, extras, hooks = toolbarHooks }: {
+export function SimpleToolbar({ editor, images, upload, Glyph, extras, fetchImage, hooks = toolbarHooks }: {
   hooks?: typeof toolbarHooks;
+  fetchImage: typeof fetch;
   editor: Editor; images: readonly EditorImage[]; upload: () => void; Glyph: EditorIcon; extras: ReactNode;
 }) {
   const state = hooks.useEditorState({ editor, selector: ({ editor }) => ({ undo: editor.can().undo(), redo: editor.can().redo() }) });
@@ -243,7 +244,7 @@ export function SimpleToolbar({ editor, images, upload, Glyph, extras, hooks = t
     <ToolMenu label="Link" icon={<LinkIcon />}><LinkFields editor={editor} /></ToolMenu>
     <ToolMenu label="Image" icon={<ImagePlusIcon />}>
       <MenuAction name="Upload image" run={upload} />
-      <ImageUrl editor={editor} />
+      <ImageUrl editor={editor} fetchImage={fetchImage} />
       {images.map((image) => <MenuAction key={image.id} name={image.label} run={() => editor.chain().focus()
         .setImage({ src: imageReference(image), alt: image.label }).run()} />)}
     </ToolMenu>

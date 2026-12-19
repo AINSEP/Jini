@@ -38,6 +38,7 @@ const documentHooks = { useEditor, useEditorState, useDocumentHandle };
 
 type Props = {
   hooks?: typeof documentHooks;
+  fetchImage?: typeof fetch;
   html: string; readOnly?: boolean; label: string; imageSource?: EditorImageSource; Glyph: EditorIcon;
   handle?: Ref<WordProcessorHandle | null>;
   allowLocalLink?: (href: string) => boolean;
@@ -122,16 +123,21 @@ function WordCount({ editor, useEditorStateHook = useEditorState }: { editor: Ed
   return <span>{words} {words === 1 ? 'word' : 'words'} · {[...text].length} characters</span>;
 }
 
-let liveRevision = 0;
+function nextRevision(): number {
+  // Use an opaque safe integer so earlier handles cannot address a newly mounted editor.
+  const bytes = new Uint32Array(2);
+  globalThis.crypto.getRandomValues(bytes);
+  return (bytes[0]! & 0x1fffff) * 0x1_0000_0000 + bytes[1]!;
+}
 
-export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handle, allowLocalLink, onChange, onSelection, hooks = documentHooks }: Props) {
+export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handle, allowLocalLink, onChange, onSelection, fetchImage = globalThis.fetch, hooks = documentHooks }: Props) {
   const source = useRef(imageSource);
   source.current = imageSource;
   const [paged, setPaged] = useState(true);
   const [zoom, setZoom] = useState(100);
   const [spellcheck, setSpellcheck] = useState(true);
   const upload = useRef<HTMLInputElement>(null);
-  const revision = useRef(0);
+  const revision = useRef<number | undefined>(undefined);
   const editor = hooks.useEditor({
     extensions: [
       StarterKit.configure({ link: { openOnClick: false, isAllowedUri: (href) => safeLink({ href }) || allowLocalLink?.(href) === true } }),
@@ -147,7 +153,8 @@ export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handl
         return true;
       },
     },
-    onTransaction: ({ transaction }) => { if (transaction.docChanged) revision.current = ++liveRevision; },
+    onTransaction: ({ transaction }) => { // Only document transactions change the write precondition.
+      if (transaction.docChanged) revision.current = nextRevision(); },
     onUpdate: ({ editor: live }) => onChange(live.getHTML()),
     onSelectionUpdate: ({ editor: live }) => {
       if (live.view.hasFocus()) onSelection(selectedText(live));
@@ -182,7 +189,7 @@ export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handl
   return <div className="document-editor document-word-processor" data-paged={paged}
     data-paper={setup.size} data-orientation={setup.orientation} data-margin={setup.margin}>
     {editor && !readOnly && <>
-      <SimpleToolbar editor={editor} images={imageSource?.images ?? []} upload={() => upload.current?.click()} Glyph={Glyph}
+      <SimpleToolbar editor={editor} images={imageSource?.images ?? []} upload={() => upload.current?.click()} Glyph={Glyph} fetchImage={fetchImage}
         extras={<><FindReplace editor={editor} Glyph={Glyph} />
           <PageTools editor={editor} Glyph={Glyph} zoom={zoom} setZoom={setZoom} spellcheck={spellcheck} setSpellcheck={setSpellcheck} />
         </>} />
@@ -199,9 +206,12 @@ export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handl
   </div>;
 }
 
-function useDocumentHandle(handle: Ref<WordProcessorHandle | null> | undefined, editor: Editor | null, revision: { current: number }) {
+function useDocumentHandle(handle: Ref<WordProcessorHandle | null> | undefined, editor: Editor | null, revision: { current: number | undefined }) {
   useImperativeHandle<WordProcessorHandle | null, WordProcessorHandle | null>(handle, () => !editor ? null : ({
-    read: () => ({ html: editor.getHTML(), revision: revision.current ||= ++liveRevision, selection: selectedText(editor) }),
+    read: () => {
+      revision.current ??= nextRevision();
+      return { html: editor.getHTML(), revision: revision.current, selection: selectedText(editor) };
+    },
     update: (expected, html) => {
       // Refuse updates addressed to a replaced, closed, or read-only editor.
       if (!editor.isEditable || editor.isDestroyed || revision.current !== expected) return false;

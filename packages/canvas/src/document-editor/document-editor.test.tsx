@@ -92,9 +92,8 @@ describe('document editor', () => {
     'rejects an unsupported image URL before any request (%s)', async url => {
       stubResizeObserver();
       const fetch = vi.fn();
-      vi.stubGlobal('fetch', fetch);
       render(<WordProcessor html="<p>Draft</p>" label="Draft" Glyph={() => null}
-        onChange={vi.fn()} onSelection={vi.fn()} />);
+        fetchImage={fetch} onChange={vi.fn()} onSelection={vi.fn()} />);
       fireEvent.click(await screen.findByRole('button', { name: 'Image', exact: true }));
       fireEvent.change(screen.getByRole('textbox', { name: 'Image URL' }), { target: { value: url } });
       fireEvent.submit(screen.getByRole('button', { name: 'Fetch and insert image' }).closest('form')!);
