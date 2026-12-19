@@ -371,7 +371,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 
 | Entry point | What it does | Key exports |
 |---|---|---|
-| `@jini-ai/file-processor` | Model-independent reads of approved paths and conversation attachments, plus opt-in document extraction and export. | `createFileReader`, `buildFileReadTool`, `FileExtractor`, `FileExporter` |
+| `@jini-ai/file-processor` | Model-independent file reads, shared Office ZIP validation, and formula-safe CSV export. | `createFileReader`, `buildFileReadTool`, `guardOfficeArchive`, `csvExporter`, `FileExtractor`, `FileExporter` |
 | `@jini-ai/file-processor/captions` | Parse and write bounded SRT and WebVTT caption cues. | `parseCaptions`, `writeCaptions` |
 | `@jini-ai/file-processor/isolated` | Extract host-approved attachments in queued Node child processes with timeouts and heap limits. | `createIsolatedFileReader`, `IsolatedFileReaderError` |
 | `@jini-ai/file-processor/read/docx` | Opt-in Word (.docx) text extractor. | `docxExtractor` |
@@ -380,6 +380,13 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/file-processor/write/docx` | Export content to Word (.docx). | `docxExporter` |
 | `@jini-ai/file-processor/write/pdf` | Export PDF graphics and selectable Unicode text, flatten forms, and merge selected, scaled pages with title metadata. | `pdfExporter`, `flattenPdf`, `mergePdfs` |
 | `@jini-ai/file-processor/write/pptx` | Export PowerPoint decks with styled, editable graphics, notes, and image alt text. | `pptxExporter` |
+| `@jini-ai/file-processor/read/docx` | Read bounded whole Word bodies (.docx and .doc) and import rich DOCX as sanitized HTML. | `docxExtractor`, `readWordText`, `readDocxHtml` |
+| `@jini-ai/file-processor/read/pdf` | Opt-in PDF text extractor for the file reader. | `pdfExtractor` |
+| `@jini-ai/file-processor/read/xlsx` | Read paged Excel display values or a typed workbook with formulas and cached results. | `xlsxExtractor`, `readXlsx` |
+| `@jini-ai/file-processor/write/docx` | Export Word (.docx) with styles, lists, tables, and images from blocks or sanitized HTML. | `docxExporter`, `DocxHtmlDocument` |
+| `@jini-ai/file-processor/write/pdf` | Export content to PDF and merge PDFs. | `pdfExporter`, `mergePdfs` |
+| `@jini-ai/file-processor/write/pptx` | Export PowerPoint (.pptx) with deck metadata, image alt text, editable styled text and shapes. | `pptxExporter`, `PptxDeck`
+| `@jini-ai/file-processor/write/xlsx` | Write typed Excel workbooks with formulas and cached results. | `xlsxExporter` |
 
 ## platform · `@jini-ai/sidecar`
 
@@ -449,6 +456,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/admin` | Framework-free panel, route and transport contracts. | `AdminPanel`, `resolvePanels`, `buildNav` |
 | `@jini-ai/admin/screens/settings/settings-ui-bindings` | Adapt host UI kit components and bind the version-only Settings About panel. | `createSettingsUiKitAdapters`, `bindSettingsAboutPanel` |
 | `@jini-ai/admin/agent-plugins` | Run operator installs, uninstalls and activation through host-authorized mutation ports. | `createAgentPluginsController`, `AgentPluginAdminMutationPort`, `OperatorInstallSource` |
+| `@jini-ai/admin/screens/settings/settings-ui-bindings` | Bind host UI components and version details to the settings dialog. | `createSettingsUiKitAdapters`, `bindSettingsAboutPanel` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -1061,7 +1069,7 @@ connector-catalog · [README](packages/connectors/README.md)
 
 | Entry point | What it does | Key exports |
 |---|---|---|
-| `@jini-ai/mcp` | Serve MCP tools and resources, discover browsers and delegate runs. | `createMcpToolServer`, `RUN_TOOLS`, `bindBrowserBridgeTools`, `readMcpConfig`, `planAgentInstall` |
+| `@jini-ai/mcp` | Serve MCP tools and resources, discover browsers and delegate runs. Saved stdio servers support argv, sealed env, an optional working directory, and a host-enabled tool-list probe. Saved tool grants have no count limit. Delegated publication defaults to 64 tools and 256 KiB of schemas, is configurable via `delegatedTools`, and warns on startup omissions. | `createMcpToolServer`, `RUN_TOOLS`, `bindBrowserBridgeTools`, `readMcpConfig`, `planAgentInstall` |
 
 | Prefix | Subpaths |
 |---|---|

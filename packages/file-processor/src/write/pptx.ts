@@ -9,10 +9,17 @@ type SlideText = Frame & {
   readonly fontFace?: string;
   readonly fontSize?: number;
   readonly bold?: boolean;
+  readonly italic?: boolean;
   readonly color?: string;
   readonly align?: 'left' | 'center' | 'right';
+  readonly wrap?: boolean;
 };
 type SlideImage = Frame & EmbeddedImage & { readonly altText?: string };
+type SlideShape = Frame & {
+  readonly shape: 'rect' | 'roundRect' | 'ellipse' | 'line';
+  readonly fill?: string;
+  readonly stroke?: string;
+};
 export type PptxGraphic = { readonly kind: 'text' } & SlideText
   | { readonly kind: 'image' } & SlideImage
   | ({ readonly kind: 'rectangle'; readonly color: string } & Frame);
@@ -21,9 +28,10 @@ export interface PptxSlide {
   readonly title?: string;
   readonly text?: readonly SlideText[];
   readonly images?: readonly SlideImage[];
-  readonly notes?: string;
+  readonly shapes?: readonly SlideShape[];
   readonly background?: string;
-  /** Graphics in back-to-front order, positioned in inches. */
+  readonly notes?: string;
+  /** Graphics in back-to-front order, positioned in inches. Drawn above shapes, text and images. */
   readonly graphics?: readonly PptxGraphic[];
 }
 
@@ -32,56 +40,130 @@ export interface PptxDocument {
   readonly slides: readonly PptxSlide[];
 }
 
+export interface PptxDeck extends PptxDocument {
+  readonly subject?: string;
+  readonly author?: string;
+}
+
 const mime = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
-function isSlideList(document: readonly PptxSlide[] | PptxDocument): document is readonly PptxSlide[] {
-  return Array.isArray(document);
+function asDeck(document: readonly PptxSlide[] | PptxDocument | PptxDeck): PptxDeck {
+  return 'slides' in document ? document : { slides: document };
+}
+
+function* slideInputs(deck: PptxDeck): Iterable<string | Uint8Array> {
+  yield* providedText([deck.title, deck.subject, deck.author]);
+  for (const slide of deck.slides) yield* pageInputs(slide);
+}
+
+function* providedText(values: readonly (string | undefined)[]): Iterable<string> {
+  for (const text of values) {
+    if (text !== undefined) yield text;
+  }
+}
+
+function* textInputs({ text, fontFace, color }: SlideText): Iterable<string> {
+  yield text;
+  yield* providedText([fontFace, color]);
+}
+
+function* imageInputs({ bytes, altText }: SlideImage): Iterable<string | Uint8Array> {
+  yield bytes;
+  yield* providedText([altText]);
 }
 
 function* graphicInputs(graphics: readonly PptxGraphic[]): Iterable<string | Uint8Array> {
   for (const graphic of graphics) {
     switch (graphic.kind) {
-      case 'text': yield graphic.text; break;
-      case 'image': yield graphic.bytes; break;
+      case 'text': yield* textInputs(graphic); break;
+      case 'image': yield* imageInputs(graphic); break;
       // Rectangles consume a block even though they carry no text or image data.
       case 'rectangle': yield ''; break;
     }
   }
 }
 
-function* slideInputs({ slides, title }: PptxDocument): Iterable<string | Uint8Array> {
-  if (title !== undefined) yield title;
-  for (const slide of slides) {
-    yield slide.title ?? '';
-    yield slide.notes ?? '';
-    yield* (slide.text ?? []).map(block => block.text);
-    yield* (slide.images ?? []).map(block => block.bytes);
-    yield* graphicInputs(slide.graphics ?? []);
+function* pageInputs(slide: PptxSlide): Iterable<string | Uint8Array> {
+  yield slide.title ?? '';
+  yield slide.notes ?? '';
+  yield* providedText([slide.background]);
+  for (const block of slide.text ?? []) yield* textInputs(block);
+  for (const image of slide.images ?? []) yield* imageInputs(image);
+  for (const { shape, fill, stroke } of slide.shapes ?? []) {
+    yield shape;
+    yield* providedText([fill, stroke]);
   }
+  yield* graphicInputs(slide.graphics ?? []);
 }
 
-function colorHex(value: string): string {
-  if (!/^#?[\da-f]{6}$/iu.test(value)) {
-    throw new FileProcessingError({ code: 'denied', message: 'PowerPoint colors must use six hexadecimal digits.' });
+const shapesAllowed = ['rect', 'roundRect', 'ellipse', 'line'] as const;
+
+function rgb(value: string): string {
+  // The serializer writes color values into XML attributes.
+  if (!/^#?[0-9a-f]{6}$/i.test(value)) {
+    throw new FileProcessingError({ code: 'denied', message: 'PowerPoint colors must be six-digit RGB hex values.' });
   }
-  return value.replace(/^#/u, '');
+  return value.replace(/^#/, '');
+}
+
+function fontName(value: string): string {
+  // The slide serializer interpolates font names directly into double-quoted XML attributes.
+  return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+function position({ x, y, w, h }: Frame): Frame {
+  if (![x, y, w, h].every(Number.isFinite)) {
+    throw new FileProcessingError({ code: 'denied', message: 'PowerPoint positions and dimensions must be finite numbers.' });
+  }
+  return { x, y, w, h };
 }
 
 type Slide = ReturnType<PptxGenJS['addSlide']>;
 
-function addImage(page: Slide, { bytes, type, x, y, w, h, altText }: SlideImage): void {
-  const data = `data:image/${type};base64,${Buffer.from(bytes).toString('base64')}`;
-  page.addImage({ x, y, w, h, data, ...(altText === undefined ? {} : { altText }) });
+function layoutOptions(positioned: boolean, wrap: boolean | undefined) {
+  // A rendered text line already has its own frame. Office must keep its baseline and width.
+  if (positioned) return { margin: 0, valign: 'middle' as const, wrap: wrap ?? false };
+  return wrap === undefined ? {} : { wrap };
 }
 
-function addText(page: Slide, { text, color, x, y, w, h, fontFace, fontSize, bold, align }: SlideText, positioned: boolean): void {
-  // A rendered text line already has its own frame. Office must keep its baseline and width.
-  page.addText(text, { x, y, w, h,
-    ...(fontFace === undefined ? {} : { fontFace }),
+function textOptions({ fontFace, fontSize, bold, italic, color, align, wrap, ...frame }: Omit<SlideText, 'text'>, positioned: boolean) {
+  return {
+    ...position(frame),
     ...(fontSize === undefined ? {} : { fontSize }),
     ...(bold === undefined ? {} : { bold }),
-    ...(align === undefined ? {} : { align }), ...(color === undefined ? {} : { color: colorHex(color) }),
-    ...(positioned ? { margin: 0, valign: 'middle', wrap: false } : {}) });
+    ...(italic === undefined ? {} : { italic }),
+    ...(align === undefined ? {} : { align }),
+    ...(fontFace === undefined ? {} : { fontFace: fontName(fontFace) }),
+    ...(color === undefined ? {} : { color: rgb(color) }),
+    ...layoutOptions(positioned, wrap),
+  };
+}
+
+function addText(page: Slide, { text, ...style }: SlideText, positioned: boolean): void {
+  page.addText(text, textOptions(style, positioned));
+}
+
+function addImage(page: Slide, { bytes, type, altText, ...frame }: SlideImage): void {
+  const data = `data:image/${type === 'jpeg' ? 'jpeg' : 'png'};base64,${Buffer.from(bytes).toString('base64')}`;
+  // Forward only supported properties so callers cannot trigger the SDK’s path-based image loader.
+  page.addImage({ ...position(frame), data, ...(altText === undefined ? {} : { altText }) });
+}
+
+function shapeLine(shape: SlideShape['shape'], stroke: string | undefined) {
+  if (stroke !== undefined) return { color: rgb(stroke) };
+  // A fill-only shape should have no visible border. Lines need a visible default.
+  return shape === 'line' ? { color: '000000' } : { transparency: 100 };
+}
+
+function addShapes({ deck, page, shapes }: { deck: PptxGenJS; page: Slide; shapes: readonly SlideShape[] }): void {
+  for (const { shape, fill, stroke, ...frame } of shapes) {
+    if (!shapesAllowed.includes(shape)) throw new FileProcessingError({ code: 'denied', message: 'The PowerPoint shape type is unsupported.' });
+    page.addShape(deck.ShapeType[shape], {
+      ...position(frame),
+      ...(fill === undefined ? {} : { fill: { color: rgb(fill) } }),
+      line: shapeLine(shape, stroke),
+    });
+  }
 }
 
 function addGraphic(deck: PptxGenJS, page: Slide, graphic: PptxGraphic): void {
@@ -95,16 +177,17 @@ function addGraphic(deck: PptxGenJS, page: Slide, graphic: PptxGraphic): void {
       break;
     }
     case 'rectangle': {
-      const { x, y, w, h, color } = graphic;
-      page.addShape(deck.ShapeType.rect, { x, y, w, h, line: { transparency: 100 }, fill: { color: colorHex(color) } });
+      page.addShape(deck.ShapeType.rect, { ...position(graphic), line: { transparency: 100 }, fill: { color: rgb(graphic.color) } });
       break;
     }
   }
 }
 
-function addSlide(deck: PptxGenJS, slide: PptxSlide): void {
+function addSlide({ deck, slide }: { deck: PptxGenJS; slide: PptxSlide }): void {
   const page = deck.addSlide();
-  if (slide.background !== undefined) page.background = { color: colorHex(slide.background) };
+  // Draw shapes first so they can serve as backgrounds behind the editable text.
+  addShapes({ deck, page, shapes: slide.shapes ?? [] });
+  if (slide.background !== undefined) page.background = { color: rgb(slide.background) };
   if (slide.title !== undefined) page.addText(slide.title, { x: 0.5, y: 0.3, w: 12.3, h: 0.8, bold: true, fontSize: 28 });
   for (const block of slide.text ?? []) addText(page, block, false);
   for (const image of slide.images ?? []) addImage(page, image);
@@ -112,24 +195,29 @@ function addSlide(deck: PptxGenJS, slide: PptxSlide): void {
   if (slide.notes !== undefined) page.addNotes(slide.notes);
 }
 
-async function encodeDeck(document: PptxDocument, { signal }: FileOperationOptions): Promise<Uint8Array> {
+async function encodeDeck(document: PptxDeck, { signal }: FileOperationOptions): Promise<Uint8Array> {
   const deck = new PptxGenJS();
   deck.layout = 'LAYOUT_WIDE';
-  if (document.title !== undefined) deck.title = deck.subject = document.title;
+  // The library supplies metadata defaults. Only override fields the caller provides;
+  // a deck with a title and no subject reuses the title as its subject.
+  if (document.title !== undefined) deck.title = document.title;
+  const subject = document.subject ?? document.title;
+  if (subject !== undefined) deck.subject = subject;
+  if (document.author !== undefined) deck.author = document.author;
   for (const slide of document.slides) {
     signal?.throwIfAborted();
-    addSlide(deck, slide);
+    addSlide({ deck, slide });
   }
   return await deck.write({ outputType: 'nodebuffer', compression: true }) as Buffer;
 }
 
-export const pptxExporter: FileExporter<readonly PptxSlide[] | PptxDocument> = {
+export const pptxExporter: FileExporter<readonly PptxSlide[] | PptxDocument | PptxDeck> = {
   types: [mime],
   async write({ document, limits }, options = {}): Promise<WrittenFile> {
-    const model = isSlideList(document) ? { slides: document } : document;
     const budget = writeBudget(limits);
-    requireWithin({ count: model.slides.length, max: budget.maxSlides, message: 'The PowerPoint deck contains too many slides.' });
-    checkInputs({ inputs: slideInputs(model), budget });
-    return writeBounded({ mime, format: 'PowerPoint deck', budget, encode: () => encodeDeck(model, options) }, options);
+    const deck = asDeck(document);
+    requireWithin({ count: deck.slides.length, max: budget.maxSlides, message: 'The PowerPoint deck contains too many slides.' });
+    checkInputs({ inputs: slideInputs(deck), budget });
+    return writeBounded({ mime, format: 'PowerPoint deck', budget, encode: () => encodeDeck(deck, options) }, options);
   },
 };
