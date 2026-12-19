@@ -45,6 +45,13 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Install skills | `@jini-ai/agentic/skills/install` | `createSkillInstaller` |
 | Install, activate and remove plugins | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
 | Serve an agent plugin over stdio | `@jini-ai/agent-plugins/lifecycle` | `servePluginStdio` |
+| Render a page heading with optional context, description and actions | `@jini-ai/admin/react/shell` | `PageHeader`, `PageHeaderProps` |
+| Discover browser drivers by their declared plugin capability | `@jini-ai/agent-plugins/lifecycle` | `providesBrowserDriver` |
+| Read bounded resources from an installed agent plugin | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
+| Read chart labels and preferred defaults declared in plugin manifests | `@jini-ai/plugins/host/node`, `@jini-ai/ui/charts` | `admitBrowserProviderAssets`, `selectChartProviders` |
+| Align before-and-after file lines for side-by-side display | `@jini-ai/ui/file-diff` | `fileDiff`, `DiffRow`, `FileDiffResult` |
+| Read original CSV and workbook cells for trusted imports | `@jini-ai/file-processor` | `createFileReader` |
+| Keep original text in owner-selected metadata files | `@jini-ai/file-processor` | `createFileReader` |
 | Read PDF, Word or Excel files for the agent | `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool` |
 | Export a PDF | `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `mergePdfs` |
 | Keep agent notes and memory | `@jini-ai/memory` | `createNoteStore` |
