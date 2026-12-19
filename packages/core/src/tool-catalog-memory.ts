@@ -27,16 +27,19 @@ function compileSearchTerm(text: string) {
   return { text, wordStart: new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRegExp({ text })}`, 'u') };
 }
 
-function countMatches(text: string, terms: readonly ReturnType<typeof compileSearchTerm>[], legacy: boolean): number {
-  let count = 0;
-  for (const term of terms) {
-    if (legacy ? text.includes(term.text) : term.wordStart.test(text)) count++;
-  }
-  return count;
+function fieldMatches(text: string, term: ReturnType<typeof compileSearchTerm>, legacy: boolean): boolean {
+  return legacy ? text.includes(term.text) : term.wordStart.test(text);
+}
+
+/** BM25 inverse document frequency; always positive, so a term in every row still counts a little. */
+function inverseDocumentFrequency({ rows, documentFrequency }: { rows: number; documentFrequency: number }): number {
+  return Math.log(1 + (rows - documentFrequency + 0.5) / (documentFrequency + 0.5));
 }
 
 /** Independent snapshots for small catalogs. Rank enriched rows by weighted word-prefix evidence,
- * and legacy rows by substring evidence. Ties stay in registration order.
+ * and legacy rows by substring evidence. Each unique query term is weighted by its BM25-style IDF
+ * over the catalog (a term in most rows counts little; a rare one counts a lot). Ties stay in
+ * registration order.
  * No storage or provider dependency.
  * @complexity Linear scan of entry text per term, then O(h log h) to rank h matching entries. */
 export function createMemoryCatalog<Row extends CatalogRow>(entries: readonly Row[]) {
@@ -44,10 +47,17 @@ export function createMemoryCatalog<Row extends CatalogRow>(entries: readonly Ro
   const byId = new Map(rows.map(({ entry }) => [entry.id, entry]));
   return {
     search({ query }: { query: string }, { limit = 10 }: { limit?: number } = {}) {
-      const terms = query.toLowerCase().split(/\s+/).filter(Boolean).map(compileSearchTerm);
-      const hits = rows.flatMap(({ entry, fields, legacy }) => {
-        const score = terms.length === 0 ? 1 : fields.reduce(
-          (sum, [text, weight]) => sum + weight * countMatches(text, terms, legacy), 0,
+      const terms = [...new Set(query.toLowerCase().split(/\s+/).filter(Boolean))].map(compileSearchTerm);
+      // Per term: the field weight each row matches, so df and the score share one scan.
+      const matched = terms.map(term => rows.map(({ fields, legacy }) => fields.reduce(
+        (sum, [text, weight]) => sum + (fieldMatches(text, term, legacy) ? weight : 0), 0,
+      )));
+      const idf = matched.map(weights => inverseDocumentFrequency({
+        rows: rows.length, documentFrequency: weights.filter(weight => weight > 0).length,
+      }));
+      const hits = rows.flatMap(({ entry }, index) => {
+        const score = terms.length === 0 ? 1 : matched.reduce(
+          (sum, weights, termIndex) => sum + (idf[termIndex] ?? 0) * (weights[index] ?? 0), 0,
         );
         if (score === 0) return [];
         const { inputSchema: _schema, keywords: _keywords, usageNotes: _notes, ...hit } = entry;
