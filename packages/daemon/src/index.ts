@@ -141,7 +141,7 @@ export * from './routines/schedule.js';
 export * from './routines/cron.js';
 export * from './routines/scheduler.js';
 export * from './routines/routine-errors.js';
-export * from './routines/routine-store.js';
+export { createInMemoryRoutineStore, summarizeLastRun, type RoutineCreateInput, type RoutineUpdateInput, type RoutineStore, type InMemoryRoutineStore } from './routines/routine-store.js';
 export * from './routines/commands.js';
 export * from './routines/run-handler.js';
 export * from './routines/tools.js';

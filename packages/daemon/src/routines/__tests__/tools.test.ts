@@ -66,3 +66,14 @@ it('refuses invalid and stale input before showing a card, and rechecks access a
   expect(await call('routine_create', draft)).toMatchObject({ created: false, note: 'Access refused. Nothing was changed.' });
   expect(await store.list()).toHaveLength(1);
 });
+
+it('refuses a revision changed while the card was open', async () => {
+  const { call, store, requireHumanConfirm } = fixture();
+  await call('routine_create', draft);
+  requireHumanConfirm.mockImplementationOnce(async () => {
+    await store.update({ id: 'routine-test', patch: { name: 'Changed while awaiting approval' } }, { expectedRevision: 1 });
+    return { confirmed: true };
+  });
+  expect(await call('routine_delete', { id: 'routine-test', revision: 1 })).toMatchObject({ deleted: false });
+  expect(await store.get({ id: 'routine-test' })).toMatchObject({ name: 'Changed while awaiting approval', revision: 2 });
+});
