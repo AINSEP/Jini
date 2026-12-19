@@ -53,13 +53,15 @@ function registerWindowOpen({ contents, handler }: { contents: WindowOpenContent
   contents.setWindowOpenHandler(Object.assign(handler, { handler }));
 }
 
-interface AppWindowPolicyOptions {
-
-  appOrigin: string;
+interface WindowNavigationRestrictions {
   /** Explicit origin of an Electron-registered custom standard scheme, e.g. app://shell. */
   trustedCustomSchemeOrigin?: string;
   /** Deny all popups without handing them to the operating system. */
   popupPolicy?: "deny";
+}
+
+interface AppWindowPolicyOptions extends WindowNavigationRestrictions {
+  appOrigin: string;
 
   openExternal: (args: { url: string }) => void;
 
@@ -147,9 +149,18 @@ function installAppWindowNavigationPolicy({ contents, ...options }: AppWindowPol
  * are opaque, so this boundary compares the complete renderer URL rather than its origin.
  */
 /** Allow only the renderer file itself, ignoring query and fragment. Foreign web URLs open externally. @complexity O(1) registration; O(n) per URL. */
-function installRendererNavigationPolicy({ contents, ...options }: { contents: NavigableContents; rendererFileUrl: string; openExternal: (args: { url: string }) => void }): void {
+function installRendererNavigationPolicy({ contents, ...options }: WindowNavigationRestrictions & {
+  contents: NavigableContents; rendererFileUrl: string; openExternal: (args: { url: string }) => void;
+}): void {
   const renderer = withoutQueryOrHash(options.rendererFileUrl);
-  installNavigationBoundary({ contents, isInApp: (url) => renderer !== null && withoutQueryOrHash(url) === renderer, openExternal: options.openExternal });
+  const customOrigin = trustedCustomOrigin(options.trustedCustomSchemeOrigin);
+  installNavigationBoundary({
+    contents,
+    isInApp: (url) => (renderer !== null && withoutQueryOrHash(url) === renderer) ||
+      (customOrigin !== null && customSchemeOrigin(url) === customOrigin),
+    openExternal: options.openExternal,
+    popupPolicy: options.popupPolicy,
+  });
 }
 
 function installNavigationBoundary({ contents, isInApp, openExternal, popupPolicy }: {
