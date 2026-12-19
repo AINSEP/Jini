@@ -75,10 +75,11 @@ function sameScope(a: SqliteTraceRow, b: SqliteTraceRow): boolean {
   return a.app === b.app && a.scenario === b.scenario && a.commit === b.commit;
 }
 
-// Tool execution and budget cuts can be recorded independently. Only explicit owner claims
-// from scoped observations can associate them with a run. Never connect two existing
-// run chains or guess from timestamps. Generic attributes may have been truncated at 512
-// characters. Explicit budget owners use the separate opaque identifier limit.
+// Tool execution can be an independent HTTP request. Only an explicit agent.run.id from a
+// scoped tool or agent observation can associate it with a run. Never connect two existing
+// run chains or guess from timestamps. Attribute strings of 512 characters may be truncated.
+
+// Explicit budget owners use the separate opaque identifier limit, so their full IDs can be matched.
 const TRACE_LINKS = `
   scoped_runs AS (
     SELECT trace_id, run_id, parent_trace_id FROM runs WHERE ${SAME_TAGS}
