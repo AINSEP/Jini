@@ -173,6 +173,7 @@ export const CHAT_PANE_STYLES = `
   margin-block: 0;
 }
 
+.jini-message-assistant > * + .jini-message-ext-events,
 .jini-message-assistant > * + .jini-message-extension,
 .jini-message-assistant > .jini-message-extension + *,
 .jini-message-ext-events > .jini-message-extension + .jini-message-extension {
