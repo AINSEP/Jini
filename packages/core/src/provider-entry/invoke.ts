@@ -54,8 +54,12 @@ export async function invokeProvider<Port, Value>(
   const started = now();
   const { signal } = hooks;
   const options = signal ? { signal } : {};
+  const contract = readTrackerValue({ read: () => entry.provider.contract });
+  if (typeof contract !== 'string') {
+    return providerRejected({ code: 'not_configured', message: 'Invalid provider configuration.' });
+  }
   const start = Object.freeze({
-    contract: entry.provider.contract, providerId: entry.id, operation, durationMs: 0,
+    contract, providerId: entry.id, operation, durationMs: 0,
     correlationId: hooks.correlationId ?? localTraceId(started),
   });
   settleTracker({ end: () => hooks.onStart?.(start) });
@@ -76,8 +80,11 @@ export async function invokeProvider<Port, Value>(
       result = orFallbackSync({ work: () => classify(error), fallback: indeterminate(), step: 'provider.classify' });
     }
   }
+  // Third-party ports can return malformed values or throw from a status getter.
+  const status = readTrackerValue({ read: () => result.status });
+  if (status !== 'ok' && status !== 'rejected' && status !== 'unknown') result = indeterminate();
   const end = Object.freeze({ ...start, durationMs: Math.max(0, now() - started) });
-  if (result.status !== 'ok') settleTracker({ end: () => hooks.onError?.(end) });
+  if (status !== 'ok') settleTracker({ end: () => hooks.onError?.(end) });
   settleTracker({ end: () => hooks.onEnd?.(end) });
   return result;
 }

@@ -92,3 +92,16 @@ test('uses the host clock, ends returned refusals, and never exposes thrown prox
   const result = await invokeProvider(makeEntry(), 'read', () => { throw hostile; });
   expect(result).toEqual(providerUnknown({ code: 'unexpected_response', message: 'Provider outcome unknown. Reconcile before retrying.' }));
 });
+
+test('unreadable plugin metadata stops dispatch and a broken result cannot escape the boundary', async () => {
+  const bad = makeEntry();
+  const provider = { ...bad.provider, get contract(): string { throw new Error('private'); } };
+  const fn = vi.fn(() => providerOk({ value: 'ok' }));
+  expect(await invokeProvider({ ...bad, provider }, 'read', fn))
+    .toEqual(providerRejected({ code: 'not_configured', message: 'Invalid provider configuration.' }));
+  expect(fn).not.toHaveBeenCalled();
+  const result = await invokeProvider(makeEntry(), 'read', () => ({
+    get status(): 'ok' { throw new Error('private'); }, value: 'sensitive',
+  }));
+  expect(result).toEqual(providerUnknown({ code: 'unexpected_response', message: 'Provider outcome unknown. Reconcile before retrying.' }));
+});
