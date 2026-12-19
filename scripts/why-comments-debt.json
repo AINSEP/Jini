@@ -2404,6 +2404,14 @@
     {
       "id": "0692e63c323b",
       "reason": "The bm25() cost inversion it explained was deleted with the FTS5 query. Shared-ranker scores are positive by construction."
+    },
+    {
+      "id": "bbfed6a7336d",
+      "reason": "The registry-only invalidation and static-registry rule described in this block are obsolete. The replacement comment preserves the connection-ownership and cache-hit rationale and documents host revision changes."
+    },
+    {
+      "id": "e07bc7cfb4fb",
+      "reason": "The one-database-per-snapshot requirement is obsolete because each snapshot now activates its rows before reading. The replacement module comment retains the ownership, ranking parity, and Node subpath rationale."
     }
   ]
 }
