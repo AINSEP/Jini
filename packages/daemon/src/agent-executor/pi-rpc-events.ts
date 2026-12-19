@@ -1,3 +1,4 @@
+import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { observeRunOutput } from './run-output.js';
@@ -13,6 +14,7 @@ import type { TerminateChildTreeDeps, AgentCleanupFailureContext, ClassifyFailur
   FailBeforeSpawn } from './contracts.js';
 
 interface WirePiRpcLifecycleContext extends TerminateChildTreeDeps {
+  readonly startupTrace?: StartupTrace | undefined;
   readonly runId: string;
   readonly agentId: string;
   readonly child: ChildProcess;
@@ -56,7 +58,8 @@ interface WirePiRpcLifecycleContext extends TerminateChildTreeDeps {
  */
 function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
   const modelReceipt = createModelReceiptTracker({ identityKind: ctx.identityKind, startingModel: ctx.model }, { models: ctx.modelCatalog?.models });
-  const { runId, agentId, child, lifecycle, journal } = ctx;
+  const { runId, agentId, child, lifecycle, journal, startupTrace } = ctx;
+  if (startupTrace) child.stdout?.once('data', () => startupTrace({ name: 'stream.first-stdout', phase: 'point' }));
   const output = observeRunOutput({ lifecycle, runId, agentName: agentId });
   const state = {
     cancelRequested: false,
@@ -89,7 +92,7 @@ function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
   });
 
   session = ctx.attachPiRpcSession({ child: ctx.child, prompt: ctx.prompt,
-    send: createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit }) }, { ...(ctx.model !== undefined ? { model: ctx.model } : {}), ...(ctx.imagePaths.length > 0 ? { imagePaths: [...ctx.imagePaths] } : {}), ...(ctx.uploadRoot !== undefined ? { uploadRoot: ctx.uploadRoot } : {}) });
+    send: createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit, startupTrace }) }, { ...(ctx.model !== undefined ? { model: ctx.model } : {}), ...(ctx.imagePaths.length > 0 ? { imagePaths: [...ctx.imagePaths] } : {}), ...(ctx.uploadRoot !== undefined ? { uploadRoot: ctx.uploadRoot } : {}) });
 }
 
 async function finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal, getSession }: {
@@ -117,6 +120,7 @@ async function finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, outp
           sideEffects: { userVisibleOutputSeen: state.userVisibleOutputSeen, toolCallSeen: state.toolCallSeen },
         } })
       : false;
+  ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
   await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, { ...(state.capturedSessionId !== undefined ? { sessionRef: state.capturedSessionId } : {}) });
 }
 
@@ -126,7 +130,7 @@ type RunPiRpcDispatchInput = Pick<WirePiRpcLifecycleContext,
 
 type RunPiRpcDispatchDeps = Pick<WirePiRpcLifecycleContext,
   keyof TerminateChildTreeDeps | 'lifecycle' | 'attachPiRpcSession' | 'identityKind' |
-  'onCleanupFailure' | 'reportIo' | 'cleanupStagedFiles' | 'journal' | 'classifyFailure'
+  'onCleanupFailure' | 'reportIo' | 'cleanupStagedFiles' | 'journal' | 'classifyFailure' | 'startupTrace'
 > & {
   readonly releaseStagedResources: () => Promise<void>;
   readonly failBeforeSpawn: FailBeforeSpawn;

@@ -1,3 +1,5 @@
+import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
+import { observeStartupPayload } from './startup-timing.js';
 import { constants } from 'node:os';
 import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
 import type {
@@ -309,15 +311,17 @@ export function applyAgentTranslationSideEffects({ payload, sessionId, sink }: {
 /** Translate RPC payloads with receipt-before-payload FIFO order and synchronous side-effect capture.
  * ACP's separate transport-error channel stays with its adapter. O(1) per payload.
  */
-export function createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit }: {
+export function createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit, startupTrace }: {
   runId: string; lifecycle: RunLifecycle;
   state: { capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean };
   modelReceipt: ReturnType<typeof createModelReceiptTracker>;
   enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
+  startupTrace?: StartupTrace | undefined;
 }, _options = {}): (required: { payload: unknown }) => void {
   return ({ payload }) => {
     const translation = translateAgentRuntimeEvent({ rawEvent: payload });
     if (translation.kind === 'agent') {
+      observeStartupPayload({ trace: startupTrace, payload: translation.payload });
       const receipt = modelReceipt(translation.payload);
       if (receipt) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: receipt } }));
       applyAgentTranslationSideEffects({ payload: translation.payload, sessionId: translation.sessionId, sink: {

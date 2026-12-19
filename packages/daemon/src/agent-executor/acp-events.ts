@@ -1,3 +1,4 @@
+import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { observeRunOutput } from './run-output.js';
@@ -15,6 +16,7 @@ import type { TerminateChildTreeDeps, AgentCleanupFailureContext, ClassifyFailur
 
 interface WireAcpLifecycleContext extends TerminateChildTreeDeps {
   readonly registerMessageRelay?: (relay: RunMessageRelay) => void;
+  readonly startupTrace?: StartupTrace | undefined;
   readonly runId: string;
   readonly agentId: string;
   readonly child: ChildProcess;
@@ -95,7 +97,11 @@ function acpSessionOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state
  */
 function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifecycleContext['attachAcpSession']> {
   const modelReceipt = createModelReceiptTracker({ identityKind: ctx.identityKind, startingModel: ctx.model }, { models: ctx.modelCatalog?.models });
-  const { runId, agentId, child, lifecycle, journal } = ctx;
+  const { runId, agentId, child, lifecycle, journal, startupTrace } = ctx;
+  if (startupTrace) {
+    startupTrace({ name: 'stream.terminal-expected', phase: 'point' });
+    child.stdout?.once('data', () => startupTrace({ name: 'stream.first-stdout', phase: 'point' }));
+  }
   const output = observeRunOutput({ lifecycle, runId, agentName: agentId });
   const state = {
     cancelRequested: false,
@@ -154,6 +160,8 @@ async function finishAcpOnClose({ ctx, state, getTail, unsubscribeCancel, output
   await cleanupStagedFilesSafely(ctx);
   let finalStatus: 'cancelled' | 'succeeded' | 'failed' = 'cancelled';
   if (!state.cancelRequested) finalStatus = getController()?.completedSuccessfully() ? 'succeeded' : 'failed';
+  if (finalStatus === 'succeeded') ctx.startupTrace?.({ name: 'stream.turn-completed', phase: 'point' });
+  ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
   const status = await output.settle({ status: finalStatus });
   const resumable =
     status === 'failed' && classifyFailure !== undefined
@@ -203,7 +211,7 @@ function createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }: {
   enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
 }, _options = {}): Parameters<WireAcpLifecycleContext['attachAcpSession']>[0]['send'] {
   const { runId, lifecycle } = ctx;
-  const sendAgent = createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit });
+  const sendAgent = createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit, startupTrace: ctx.startupTrace });
   return ({ event, payload }) => {
     if (event === 'agent') {
       sendAgent({ payload });
@@ -222,7 +230,7 @@ type RunAcpDispatchInput = Pick<WireAcpLifecycleContext,
 
 type RunAcpDispatchDeps = Pick<WireAcpLifecycleContext,
   keyof TerminateChildTreeDeps | 'registerMessageRelay' | 'lifecycle' | 'attachAcpSession' |
-  'identityKind' | 'onPermissionRequest' | 'onCleanupFailure' | 'reportIo' | 'cleanupStagedFiles' | 'journal' | 'classifyFailure' | 'shouldWarnUnsupportedModel'
+  'identityKind' | 'onPermissionRequest' | 'onCleanupFailure' | 'reportIo' | 'cleanupStagedFiles' | 'journal' | 'classifyFailure' | 'shouldWarnUnsupportedModel' | 'startupTrace'
 > & {
   readonly releaseStagedResources: () => Promise<void>;
   readonly failBeforeSpawn: FailBeforeSpawn;

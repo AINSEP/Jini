@@ -1,6 +1,6 @@
 import type { SqliteTraceDatabase } from './contract.js';
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 /** Five tables, one per trace concept; every one carries the tag columns. */
 const SCHEMA_V1: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS runs (app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NOT NULL, trace_id TEXT NOT NULL,
@@ -35,23 +35,29 @@ const SCHEMA_V1: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS errors_by_time ON errors (app, scenario, "commit", occurred_at)`,
 ];
 
-async function needsMigration({ db }: { db: SqliteTraceDatabase }): Promise<boolean> {
+const SCHEMA_V2 = [
+  'ALTER TABLE tool_calls ADD COLUMN bridge_tool_use_id TEXT',
+  'ALTER TABLE tool_calls ADD COLUMN delegated_tool_use_id TEXT',
+];
+
+async function schemaVersion({ db }: { db: SqliteTraceDatabase }): Promise<number> {
   const rows = await db.query({ sql: 'PRAGMA user_version' });
   const version = Number(rows[0]?.user_version ?? 0);
-  if (version === SCHEMA_VERSION) return false;
-  if (version !== 0) throw new RangeError(`Unsupported SQLite trace schema version: ${version}`);
-  return true;
+  if (![0, 1, SCHEMA_VERSION].includes(version)) throw new RangeError(`Unsupported SQLite trace schema version: ${version}`);
+  return version;
 }
 
 /** Runs the versioned migrations once per file, inside one transaction. */
 export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void> {
   // Per-connection, not stored: two provider instances may open the same file.
   await db.exec({ sql: 'PRAGMA busy_timeout = 5000' });
-  if (!(await needsMigration({ db }))) return;
+  if (await schemaVersion({ db }) === SCHEMA_VERSION) return;
   await db.transaction({ work: async () => {
     // A different process may have migrated the file while we acquired the write lock.
-    if (!(await needsMigration({ db }))) return;
-    for (const statement of SCHEMA_V1) await db.exec({ sql: statement });
+    const version = await schemaVersion({ db });
+    if (version === SCHEMA_VERSION) return;
+    if (version === 0) for (const statement of SCHEMA_V1) await db.exec({ sql: statement });
+    for (const statement of SCHEMA_V2) await db.exec({ sql: statement });
     // A PRAGMA takes no parameters; the value is this module's own integer constant.
     await db.exec({ sql: `PRAGMA user_version = ${SCHEMA_VERSION}` });
   } });

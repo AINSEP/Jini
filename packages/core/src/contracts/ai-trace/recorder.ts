@@ -45,6 +45,8 @@ interface OpenTurn {
 }
 
 interface PendingTool {
+  readonly bridgeToolUseId?: string;
+  readonly delegatedToolUseId?: string;
   readonly id: string;
   readonly name: string;
   readonly input: unknown;
@@ -224,7 +226,9 @@ function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result:
   if (result.isError) errorClass = failureStage ? 'input_validation' : classifyToolError({ content });
   c.totals.toolCalls += 1;
   if (result.isError) c.totals.toolErrors += 1;
-  record(c, { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId, name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt });
+  record(c, { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId,
+    ...(tool.bridgeToolUseId ? { bridgeToolUseId: tool.bridgeToolUseId } : {}),
+    ...(tool.delegatedToolUseId ? { delegatedToolUseId: tool.delegatedToolUseId } : {}), name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt });
 }
 
 function onStatus(c: RecorderCtx, event: AgentEvent): void {
@@ -236,7 +240,8 @@ function onStatus(c: RecorderCtx, event: AgentEvent): void {
     // tool_use emission until the next boundary.
     c.lastBoundary = c.now();
   }
-  c.model = str(event.model) ?? c.model;
+  // OpenCode starting_model describes the requested model. Observed metadata can arrive later or be absent.
+  if (c.agentId !== 'opencode' || event.label !== 'starting_model') c.model = str(event.model) ?? c.model;
   const ttft = num(event.ttftMs);
   if (ttft !== null) ensureTurn(c).ttftMs = ttft;
 }
@@ -256,6 +261,15 @@ function onThinkingDelta(c: RecorderCtx, event: AgentEvent): void {
   if (c.captureOptions.mode === 'full') open.reasoning += delta;
 }
 
+function toolLinks(c: RecorderCtx, event: AgentEvent, id: string): Pick<PendingTool, 'bridgeToolUseId' | 'delegatedToolUseId'> {
+  const bridgeToolUseId = event.toolOrigin === 'bridge' ? safeCode(c, { code: id }) : null;
+  const delegatedToolUseId = safeCode(c, { code: str(event.delegatedToolUseId) });
+  return {
+    ...(bridgeToolUseId ? { bridgeToolUseId } : {}),
+    ...(delegatedToolUseId ? { delegatedToolUseId } : {}),
+  };
+}
+
 function onToolUse(c: RecorderCtx, event: AgentEvent): void {
   const id = str(event.id);
   if (!id) return;
@@ -267,7 +281,7 @@ function onToolUse(c: RecorderCtx, event: AgentEvent): void {
   // HTTP adapters report usage while streaming and emit tool_use only after the stream ends,
   // so usage leaves this request open until its delayed calls have been attributed.
   const tools = c.pending.get(id) ?? [];
-  tools.push({ id: scopedId, name: str(event.name) ?? 'unknown', input: event.input, startedAt: c.now(), turnId });
+  tools.push({ id: scopedId, name: str(event.name) ?? 'unknown', input: event.input, startedAt: c.now(), turnId, ...toolLinks(c, event, id) });
   c.pending.set(id, tools);
 }
 

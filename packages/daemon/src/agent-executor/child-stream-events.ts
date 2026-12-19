@@ -1,3 +1,4 @@
+import { observeStartupPayload } from './startup-timing.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { orFallback } from '@jini-ai/core/errors/idioms';
@@ -70,6 +71,7 @@ export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, in
     }
     const translation = translateAgentRuntimeEvent({ rawEvent: durableSessionEvent({ ctx, rawEvent }) });
     if (translation.kind === 'agent') {
+      observeStartupPayload({ trace: ctx.startupTrace, payload: translation.payload });
       const receipt = modelReceipt(translation.payload);
       if (receipt) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: receipt } }));
       applyAgentTranslationSideEffects({ payload: translation.payload, sessionId: translation.sessionId, sink: {

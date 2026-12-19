@@ -173,6 +173,8 @@ function withCodexTiming({ ctx }: { ctx: WireChildLifecycleContext }): WireChild
  */
 export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHandle {
   const { runId, def, streamFormat, child, lifecycle } = ctx;
+  // These two JSON dialects have an explicit normal-completion frame.
+  if (def.id === 'opencode' || def.eventParser === 'codex') ctx.startupTrace?.({ name: 'stream.terminal-expected', phase: 'point' });
   const stdoutDiagnostics = createStdoutDiagnostics({ ctx, enqueueEmit: task => queue.enqueueEmit(task) });
   const output = observeRunOutput({ lifecycle, runId, agentName: def.name }, { plainStdout: streamFormat === 'plain' });
   // OpenCode's launch argument is a request. Only its assistant metadata establishes the first observed model.

@@ -40,7 +40,7 @@ function driverLifecycleDeps({ scope, cleanupStagedFiles }: { scope: ExecutorSco
     identityKind: (required: Parameters<AgentRuntimePort['models']['identityKind']>[0]) => scope.agentRuntime.models.identityKind(required),
     onCleanupFailure: scope.onCleanupFailure, journal: scope.options.journal,
     reportIo: bindChildIoReporter({ logger: scope.logger, reporter: scope.options.reporter }),
-    classifyFailure: scope.options.classifyFailure,
+    classifyFailure: scope.options.classifyFailure, startupTrace: scope.startupTrace,
   };
 }
 
@@ -73,7 +73,6 @@ export function wireRunInput({ warm, scope, input, def, streamFormat, child, mod
         ...runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }),
         runId: input.runId,
         warm, scratchSession,
-        startupTrace: scope.startupTrace,
         def,
         streamFormat: formatForStdin.streamFormat,
         child,
