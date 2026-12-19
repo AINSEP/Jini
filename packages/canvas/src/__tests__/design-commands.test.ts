@@ -112,16 +112,17 @@ it('fences a revision-4 screen across removal and confirmed restoration without 
   const designCommands = { ids: { newId: () => allocated }, authorize: async () => turn };
   const { commands, register } = createDesignCanvas({ ...dependencies, now: () => 42 }, { designCommands });
   const ref = { appId: 'app', boardId: seed.id };
-  const mark = { id: 'note', kind: 'note', x: 2, y: 3, text: 'Keep', width: 160, height: 96 };
+  const mark = { id: 'note', kind: 'note', x: 2, y: 3, text: 'Keep', width: 160, height: 96 } as const;
+  const drawing = [{ id: 'stroke', type: 'freedraw', x: 4, y: 5, version: 1 }];
   const screen = { ...seed.screens[1]!, revision: 4 };
   await store.commit({ ...turn, run: { id: 'seed-screen' }, expectedRevision: 0,
-    next: { ...seed, revision: 1, screens: [seed.screens[0]!, screen], items: [mark] } });
+    next: { ...seed, revision: 1, screens: [seed.screens[0]!, screen], items: [mark], drawing } });
   await store.finishTurn({ ...turn, run: { id: 'seed-screen' }, status: 'completed' });
 
   await expect(commands.mutate({ ...ref, mutation: { command: 'screen.remove', screenId: screen.id, revision: 4 } }))
     .resolves.toEqual({ boardRevision: 2, value: { ...screen, revision: 5 } });
   await store.finishTurn({ ...turn, status: 'completed' });
-  const removed = { ...seed, revision: 2, screens: [seed.screens[0]!], items: [mark],
+  const removed = { ...seed, revision: 2, screens: [seed.screens[0]!], items: [mark], drawing,
     screenTrash: [{ id: screen.id, screen: { ...screen, revision: 5 }, deletedAt: 42 }] };
   expect(await store.read(turn)).toEqual(removed);
 
@@ -136,11 +137,17 @@ it('fences a revision-4 screen across removal and confirmed restoration without 
   const registry = createToolRegistry({});
   register({ registry });
   const executor = createToolExecutor({ registry }, { delegate: { onConfirm: () => 'confirm' } });
+  const checkpointId = history[1]!.id;
+  await expect(executor.execute({ ...turn, run: { id: 'diff' }, toolId: 'design.checkpoint.diff',
+    input: { boardId: seed.id, checkpointId } }))
+    .resolves.toMatchObject({ status: 'completed', output: [{ kind: 'screen', id: screen.id, change: 'removed' }] });
+  expect(await store.checkpoints(turn)).toEqual(history);
+
   const run = { id: 'restore' };
   await expect(executor.execute({ ...turn, run, toolId: 'design.checkpoint.restore',
-    input: { boardId: seed.id, checkpointId: history[1]!.id, expectedRevision: 2 } }))
+    input: { boardId: seed.id, checkpointId, expectedRevision: 2 } }))
     .resolves.toMatchObject({ status: 'completed', output: { revision: 3 } });
-  const restored = { ...seed, revision: 3, screens: [seed.screens[0]!, { ...screen, revision: 6 }], items: [mark], screenTrash: [] };
+  const restored = { ...seed, revision: 3, screens: [seed.screens[0]!, { ...screen, revision: 6 }], items: [mark], drawing, screenTrash: [] };
   expect(await store.read(turn)).toEqual(restored);
   expect(await store.checkpoints(turn)).toMatchObject([
     { after: { revision: 1 } }, { after: removed }, { status: 'restore', before: removed, after: restored },

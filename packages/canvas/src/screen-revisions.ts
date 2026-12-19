@@ -21,6 +21,7 @@ export function revisionLegacyScreens(before: CanvasSnapshot, next: CanvasSnapsh
   for (const screen of before.screens) {
     // Active records cannot also have a tombstone.
     if (remaining.has(screen.id)) continue;
+    // Restoring a checkpoint that predates a screen retains its ID as a Trash record.
     const revision = (screen.revision ?? 0) + 1;
     const planned = plannedTrash.get(screen.id);
     // A planner has already recorded this removal. An older checkpoint tombstone cannot fence it.
