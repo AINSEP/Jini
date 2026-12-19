@@ -1332,4 +1332,5 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Track each erasure participant’s status, removal count and retained evidence | `@jini-ai/infra/subject-erasure` | `createSubjectErasure` with a progress-capable repository |
 | Store durable settings per owner, workspace and key in SQLite | `@jini-ai/core/settings/sqlite` | `createSqliteOwnerSettings` |
 | Switch browser backends atomically while preserving the stop-all latch | `@jini-ai/core/settings/browser-settings` | `createBrowserSettings` with fail-closed reads |
+| Read the installed core package version | `@jini-ai/core/package.json` | Package metadata JSON asset |
 | Use a shared fallback for empty list slugs and suffix collisions | `@jini-ai/core/agent-handles` | `buildAgentListHandles` with the empty-slug fallback option |
