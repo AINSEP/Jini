@@ -3,18 +3,49 @@ import { get as httpGet, type IncomingMessage } from 'node:http';
 import { get as httpsGet } from 'node:https';
 import { isLoopbackHostname } from '@jini-ai/core/net';
 
+type ResponsePredicate = { maxBytes: number; matches: (body: Buffer) => boolean };
+
+function matchResponse(response: IncomingMessage, predicate: ResponsePredicate, resolve: (matches: boolean) => void): void {
+  const chunks: Buffer[] = [];
+  let bytes = 0;
+  response.once('error', () => resolve(false));
+  response.once('end', () => {
+    try {
+      resolve(predicate.matches(Buffer.concat(chunks, bytes)));
+    } catch {
+      // A matcher failure is a failed readiness check.
+      resolve(false);
+    }
+  });
+  response.on('data', (chunk: Buffer) => {
+    bytes += chunk.length;
+    // Stop reading before retaining any bytes beyond the configured limit.
+    if (bytes > predicate.maxBytes) {
+      response.destroy();
+      resolve(false);
+      return;
+    }
+    chunks.push(chunk);
+  });
+}
+
 /**
  * Probe a loopback service once, accepting only HTTP 200 without following redirects.
  * @param required Absolute HTTP(S) URL. Non-loopback targets are refused before connecting.
  * @param options Optional expected leaf PEM, TLS server name and request deadline (default 1500ms).
- * @returns False for transport, TLS, timeout or non-200 failures; true for an authenticated 200.
+ *   An optional response predicate reads up to its byte limit within the same deadline.
+ * @returns True for a verified 200 whose body matches when a predicate is configured.
  * @throws For malformed URLs, certificate PEM or invalid timeout values (configuration errors).
  * @complexity O(c) time/space for c certificate bytes; one bounded network request.
  */
 export function probeLoopbackHttp(
   { url }: { url: string },
-  { certificate, servername, timeoutMs = 1500 }: { certificate?: string | Buffer | undefined; servername?: string | undefined; timeoutMs?: number } = {},
+  { certificate, servername, timeoutMs = 1500, responsePredicate }: { certificate?: string | Buffer | undefined; servername?: string | undefined; timeoutMs?: number; responsePredicate?: ResponsePredicate } = {},
 ): Promise<boolean> {
+  // Reject invalid limits up front so a streaming response always has a finite bound.
+  if (responsePredicate && (!Number.isSafeInteger(responsePredicate.maxBytes) || responsePredicate.maxBytes < 0)) {
+    throw new RangeError('responsePredicate.maxBytes must be a non-negative safe integer');
+  }
   const target = new URL(url);
   if (!isLoopbackHostname({ hostname: target.hostname })) return Promise.resolve(false);
   if (target.protocol !== 'http:' && target.protocol !== 'https:') return Promise.resolve(false);
@@ -30,7 +61,15 @@ export function probeLoopbackHttp(
     ...trust,
   };
   return new Promise(resolve => {
-    const receive = (response: IncomingMessage) => { response.resume(); resolve(response.statusCode === 200); };
+    const receive = (response: IncomingMessage) => {
+      // Keep the original status-only behavior and skip reading rejected bodies.
+      if (response.statusCode === 200 && responsePredicate) {
+        matchResponse(response, responsePredicate, resolve);
+        return;
+      }
+      response.resume();
+      resolve(response.statusCode === 200);
+    };
     const get = target.protocol === 'https:' ? httpsGet : httpGet;
     get(target, options, receive).once('error', () => resolve(false));
   });
