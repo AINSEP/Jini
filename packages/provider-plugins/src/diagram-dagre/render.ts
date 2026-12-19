@@ -198,6 +198,7 @@ function pointerInViewBox({ event, svg }: { event: { clientX: number; clientY: n
     const { x, y } = pointer.matrixTransform(matrix.inverse());
     if (Number.isFinite(x) && Number.isFinite(y)) return { x, y };
   }
+  // One SVG unit per CSS pixel unless the element is actually laid out, so pointer math works in tests too.
   const rect = svg.getBoundingClientRect();
   return { x: event.clientX - rect.left, y: event.clientY - rect.top };
 }

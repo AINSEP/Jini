@@ -330,7 +330,7 @@ export function layoutDiagram({ spec }: { spec: DiagramSpec }, _options: Record<
     const input = { from: byId.get(edge.from)!, to: byId.get(edge.to)!, edge, direction, bounds };
     const fromRank = rank.get(edge.from)!;
     const toRank = rank.get(edge.to)!;
-    // The adjacent-rank elbow can pass through nodes only when it crosses a skipped rank.
+    // A shortcut crosses a whole rank, so use the endpoint gutters to bypass its boxes.
     const shortcut = toRank > fromRank + 1
       ? routeShortcut({ ...input, fromBand: bands[fromRank]!, toBand: bands[toRank]! })
       : undefined;

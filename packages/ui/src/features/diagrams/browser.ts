@@ -68,7 +68,7 @@ function diagramListEndpoint(node: string, row: string | undefined): string {
   return row === undefined ? node : `${node}[${row}]`;
 }
 
-// Keep the row relationships, direction and optional label together in one fallback item.
+// Keep each edge's direction and optional label readable in one fallback item.
 export function diagramListEdgeText(edge: DiagramEdge): string {
   const from = diagramListEndpoint(edge.from, edge.fromRow);
   const to = diagramListEndpoint(edge.to, edge.toRow);
