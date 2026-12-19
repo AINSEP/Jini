@@ -193,10 +193,14 @@ async function resolveScope({ db, by, filter, errorColumns = '*' }: {
   return { traces, where, params };
 }
 
+async function hasResourceSamples(db: TraceQuery): Promise<boolean> {
+  return (await db.query({ sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'resource_samples'" })).length > 0;
+}
+
 /** Reads the memory evidence of one run alongside its timeline: samples, payload sizes, budget cuts
  * and guard incidents, all scoped to the same resumed trace chain. */
 export async function readTraceMemory({ db, by }: { readonly db: TraceQuery; readonly by: TraceTimelineSelector }, filter: TagFilter = {}): Promise<TraceMemoryView> {
-  const hasSamples = (await db.query({ sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'resource_samples'" })).length > 0;
+  const hasSamples = await hasResourceSamples(db);
   const errorColumns = `${SCOPE_COLUMNS}, error_id, operation, occurred_at, message${hasSamples ? ', code, details' : ''}`;
   const scope = await resolveScope({ db, by, filter, errorColumns });
   if ('notice' in scope) {
@@ -288,11 +292,12 @@ interface Batch {
   scope: string[];
   cutoff: number;
   pressure: boolean;
+  children: readonly string[];
 }
 
-// Select and recheck eligibility under the same transaction snapshot as all five deletes.
+// Select and recheck eligibility under the same transaction snapshot as the deletes.
 // An expired batch never consumes younger rows until the host measures its effect.
-async function deleteBatch({ db, scope, cutoff, pressure }: Batch) {
+async function deleteBatch({ db, scope, cutoff, pressure, children }: Batch) {
   const rows = await db.query({
     sql: `SELECT trace_id, ended_at FROM runs WHERE ${SAME_TAGS}
       AND ended_at IS NOT NULL AND (ended_at < ? OR ?) AND ${CLOSED_CHILDREN}
@@ -304,7 +309,7 @@ async function deleteBatch({ db, scope, cutoff, pressure }: Batch) {
   const ids = (expired.length ? expired : rows).map(row => row.trace_id as string);
   const where = `${SAME_TAGS} AND trace_id IN (${ids.map(() => '?').join(',')})`;
   const params = [...scope, ...ids];
-  for (const table of ['turns', 'tool_calls', 'spans', 'errors']) {
+  for (const table of children) {
     await db.run({ sql: `DELETE FROM ${table} WHERE ${where}`, params });
   }
   const removed = await db.run({ sql: `DELETE FROM runs WHERE ${where} AND ended_at IS NOT NULL`, params });
@@ -326,11 +331,14 @@ export async function pruneCompletedTraces({ db, tags, nowMs, maxAgeMs, maxBytes
   checkedNumber(maxBytes, 1);
   return serializeTraceAccess(db, async () => {
     let bytes = checkedNumber(await usedBytes(), 0);
+    const children = ['turns', 'tool_calls', 'spans', 'errors'];
+    // A v1 trace can be pruned directly, before any writer has migrated it.
+    if (await hasResourceSamples(db)) children.push('resource_samples');
     let removed = 0;
     let target = maxBytes;
     for (let count = 0; count < 8; count++) {
       const pressure = bytes > target;
-      const batch = await db.transaction({ work: () => deleteBatch({ db, scope, cutoff, pressure }) });
+      const batch = await db.transaction({ work: () => deleteBatch({ db, scope, cutoff, pressure, children }) });
       if (!batch.removed) break;
       removed += batch.removed;
       bytes = checkedNumber(await usedBytes(), 0);

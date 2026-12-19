@@ -72,7 +72,10 @@ INSERT INTO tool_calls(app,scenario,"commit",trace_id,turn_id,tool_call_id,name,
 INSERT INTO spans(app,scenario,"commit",trace_id,span_id,kind,name,started_at,ended_at) VALUES
  ('a','s','c','old','1','k','n',0,1),('a','s','c','s','2','k','n',0,NULL);
 INSERT INTO errors(app,scenario,"commit",trace_id,error_id,operation,message,occurred_at) VALUES
- ('a','s','c','old','1','op','m',0),('a','s','c',NULL,'2','op','m',0),('a','s','c','orphan','3','op','m',0);`;
+ ('a','s','c','old','1','op','m',0),('a','s','c',NULL,'2','op','m',0),('a','s','c','orphan','3','op','m',0);
+INSERT INTO resource_samples(app,scenario,"commit",ts,role,pid,trace_id) VALUES
+ ('a','s','c',1,'app',1,'old'),('a','s','x',1,'app',1,'old'),
+ ('a','s','c',1,'app',1,NULL),('a','s','c',1,'app',1,'active');`;
 
 async function ids(table: string) {
   return (await db.query({ sql: `SELECT trace_id FROM ${table} ORDER BY trace_id` })).map(row => row.trace_id);
@@ -86,6 +89,7 @@ test('only deletes expired groups without open work, preserving other scopes and
   expect(await ids('tool_calls')).toEqual(['c']);
   expect(await ids('spans')).toEqual(['s']);
   expect(await ids('errors')).toEqual([null, 'orphan']);
+  expect(await ids('resource_samples')).toEqual([null, 'active', 'old']);
 });
 
 test('a mid-delete failure rolls back the whole group', async () => {
