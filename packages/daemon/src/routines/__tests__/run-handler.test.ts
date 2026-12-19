@@ -11,6 +11,7 @@ async function fixture() {
   const run: RoutineRun = {
     id: 'run', routineId: routine.id, trigger: 'scheduled', status: 'running',
     startedAt: 120, projectId: '', conversationId: '', agentRunId: '',
+    completedAt: null, summary: null, error: null, errorCode: null,
   };
   const scope = { principalId: 'host-owner', workspaceId: 'workspace' };
   const chat = {

@@ -21,7 +21,9 @@ type ActorAndId = { actor: RoutineActor; id: string };
 
 export interface RoutineCommandsRequired {
   readonly store: Pick<RoutineStore, 'list' | 'get' | 'create' | 'update' | 'setEnabled' | 'delete' | 'listRuns'>;
-  readonly service: Pick<RoutineService, 'rescheduleOne' | 'unschedule' | 'runNow'>;
+  readonly service: Pick<RoutineService, 'rescheduleOne' | 'unschedule'> & {
+    runNow(required: { readonly routineId: string }): Promise<{ projectId: string; conversationId: string; agentRunId: string }>;
+  };
   readonly access: (required: { actor: RoutineActor }, optional?: Record<string, never>) => Promise<boolean>;
   readonly availability: () => RoutineCommandAvailability;
   readonly target: RoutineRow['target'];
