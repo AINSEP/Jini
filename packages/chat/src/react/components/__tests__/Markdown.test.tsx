@@ -86,6 +86,42 @@ describe('Markdown', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
+  it.each(['.', ',', ';', ':', '!', '?', ')', ']', '"', "'", '”', '’', ']).?!'])(
+    'renders trailing %s as plain text after a bare autolink',
+    (suffix) => {
+      const href = 'https://example.com/docs';
+      const text = `see ${href}${suffix}`;
+      const { container } = render(<Markdown>{text}</Markdown>);
+      const link = screen.getByRole('link', { name: href });
+      expect(link).toHaveAttribute('href', href);
+      expect(link.nextSibling?.nodeType).toBe(Node.TEXT_NODE);
+      expect(link.nextSibling?.textContent).toBe(suffix);
+      expect(container.textContent).toBe(text);
+    },
+  );
+
+  it.each([
+    ['See (', 'https://en.wikipedia.org/wiki/Foo_(bar)', ').'],
+    ['See ', 'https://example.com/Foo_(bar_(baz))', '.'],
+    ['See [', 'http://[::1]', '].'],
+    ['See ', 'https://example.com/docs', ', then continue.'],
+    ['See "', 'https://example.com/search?q=one,two&next=a:b', '!"'],
+  ])('preserves the full URL and surrounding prose in %s%s%s', (prefix, href, suffix) => {
+    const text = prefix + href + suffix;
+    const { container } = render(<Markdown>{text}</Markdown>);
+    const link = screen.getByRole('link', { name: href });
+    expect(link).toHaveAttribute('href', href);
+    expect(link.nextSibling?.textContent).toBe(suffix);
+    expect(container.textContent).toBe(text);
+  });
+
+  it('renders a bare scheme followed by punctuation as plain text', () => {
+    const text = 'Example: https://.';
+    const { container } = render(<Markdown>{text}</Markdown>);
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(container.textContent).toBe(text);
+  });
+
   it('gives another website no new-tab icon: the link itself already opens a new tab', () => {
     render(<Markdown>{'see [docs](https://example.com/docs) and https://example.com/more'}</Markdown>);
     expect(screen.queryByRole('link', { name: 'Open in new tab' })).toBeNull();
