@@ -63,6 +63,27 @@ async function fixture(overrides: Partial<Parameters<typeof wireChildLifecycle>[
   return { ctx, child, lifecycle, runId: run.id, events };
 }
 
+it.each([true, false])('keeps OpenCode requested and observed models distinct (receipt: %s)', async hasReceipt => {
+  const model = 'opencode/free-model';
+  const rig = await fixture({
+    def: createDef({ id: 'opencode', eventParser: 'opencode', streamFormat: 'json-event-stream' }),
+    streamFormat: 'json-event-stream',
+    startingModel: model,
+  });
+  wireChildLifecycle(rig.ctx);
+  const frames = [{ type: 'text', part: { text: 'reply' } }];
+  const receipt = { type: 'message.updated', properties: { info: { role: 'assistant', providerID: 'opencode', modelID: 'free-model' } } };
+  for (const frame of hasReceipt ? [receipt, receipt, ...frames] : frames) {
+    rig.child.stdout.emit('data', JSON.stringify(frame) + '\n');
+  }
+  rig.child.emit('close', 0, null);
+  expect((await rig.lifecycle.waitForTerminal({ runId: rig.runId })).state).toBe('succeeded');
+  const statuses = rig.events.flatMap(event => event.kind === 'agent' && event.payload.type === 'status' ? [event.payload] : []);
+  expect(statuses.filter(status => status.label === 'starting_model')).toEqual([{ type: 'status', label: 'starting_model', model }]);
+  expect(statuses.filter(status => status.label === 'observed_model')).toEqual(hasReceipt ? [{ type: 'status', label: 'observed_model', model }] : []);
+  expect(statuses.filter(status => status.label === 'model_switch')).toEqual([]);
+});
+
 const codexEventSequence: Record<string, unknown>[] = [
   { type: 'text_delta', delta: 'before-spawn' },
   { type: 'raw', line: 'raw-before-first' },
