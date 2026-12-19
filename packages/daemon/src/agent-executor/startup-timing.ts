@@ -1,19 +1,50 @@
 import type { ChildProcess } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
-import { createStartupTrace, type StartupTrace } from '@jini-ai/core/contracts/runtime';
+import { createStartupTrace, type StartupSpan, type StartupTrace } from '@jini-ai/core/contracts/runtime';
 import type { RunAgentPayload } from '@jini-ai/protocol';
 import type { CreateAgentExecutorOptions } from './contracts.js';
 
-export function traceAgentLaunch<T>({ runId, options, work }: {
-  runId: string; options: Pick<CreateAgentExecutorOptions, 'startupSpanSink' | 'startupNowMs'>;
-  work: (trace?: StartupTrace) => Promise<T>;
-}, _optional: Record<string, never> = {}): Promise<T> {
-  const { startupSpanSink, startupNowMs = () => performance.now() } = options;
-  if (!startupSpanSink) return work();
-  const emit = createStartupTrace({ runId, nowMs: startupNowMs, sink: startupSpanSink });
+function emitStartupTiming({ lifecycle, span }: { lifecycle: CreateAgentExecutorOptions['lifecycle']; span: StartupSpan }): void {
+  const { runId, ...data } = span;
+  // Finish already records the terminal event. A background catalog refresh may outlive the run.
+  if (span.name === 'run.complete') return;
+  try {
+    void lifecycle.emit({ runId, input: { event: 'startup-timing', data } }).catch(() => {});
+  } catch {
+    // A host-supplied lifecycle can throw before returning a promise.
+  }
+}
+
+type LaunchTimingOptions = Pick<CreateAgentExecutorOptions, 'lifecycle' | 'startupSpanSink' | 'startupNowMs'>;
+type SelectStartupTrace = (input: { record: boolean }) => StartupTrace | undefined;
+
+function createLaunchTiming({ runId, options }: { runId: string; options: LaunchTimingOptions }) {
+  const { lifecycle, startupSpanSink, startupNowMs = () => performance.now() } = options;
+  let recordToLog = false;
+  let start: StartupSpan | undefined;
+  const emit = createStartupTrace({ runId, nowMs: startupNowMs, sink: span => {
+    if (span.name === 'run.start') start = span;
+    if (recordToLog) emitStartupTiming({ lifecycle, span });
+    startupSpanSink?.(span);
+  } });
   const trace = onceComplete({ emit });
+  const select: SelectStartupTrace = ({ record }) => {
+    recordToLog = record;
+    // Definition lookup finishes after run.start. Replay that mark with its original timestamp.
+    if (record && start) emitStartupTiming({ lifecycle, span: start });
+    return record || startupSpanSink ? trace : undefined;
+  };
   trace({ name: 'run.start', phase: 'point' });
-  return work(trace).catch((error: unknown) => {
+  return { trace, select };
+}
+
+export function traceAgentLaunch<T>({ runId, options, work }: {
+  runId: string;
+  options: LaunchTimingOptions;
+  work: (select: SelectStartupTrace) => Promise<T>;
+}, _optional: Record<string, never> = {}): Promise<T> {
+  const { trace, select } = createLaunchTiming({ runId, options });
+  return work(select).catch((error: unknown) => {
     trace({ name: 'run.complete', phase: 'point' });
     throw error;
   });
