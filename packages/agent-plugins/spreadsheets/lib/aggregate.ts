@@ -11,10 +11,14 @@ const numericOnly = new Set<string>(["sum", "mean", "median"]);
 
 interface Measure { name: string; op: MeasureOp; source?: ColumnInfo; id: string }
 
+function validName(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
 function measureOf(required: { frame: Frame; item: unknown; taken: Set<string> }): Result<Measure> {
   const item = required.item as Record<string, unknown> | null;
   const op = item?.op as MeasureOp;
-  if (!item || typeof item.name !== "string" || item.name === "" || !Object.hasOwn(measureOps, op))
+  if (!item || !validName(item.name) || !Object.hasOwn(measureOps, op))
     return fail({ code: "bad_measure", message: "Each measure is {\"name\": \"total\", \"op\": " + Object.keys(measureOps).join("|") + ", \"column\": ...} (count needs no column)." });
   if (required.taken.has(item.name)) return fail({ code: "bad_measure", message: "Two outputs are named \"" + item.name + "\"." });
   required.taken.add(item.name);

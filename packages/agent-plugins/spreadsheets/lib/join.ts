@@ -17,11 +17,23 @@ export function joinStep(input: { frame: Frame; spec: unknown; tables: ReadonlyM
   const spec = input.spec as { table?: string; left?: unknown; right?: unknown; kind?: unknown } | null;
   const target = tables.get(spec?.table ?? "");
   if (!target) return fail({ code: "no_table", message: "Join needs the name of a loaded right-hand table." });
-  const outer = spec?.kind === "left";
-  if (spec?.kind !== undefined && spec.kind !== "inner" && !outer) return fail({ code: "bad_join", message: "Join kind must be inner or left." });
+  const kind = parseKind(spec?.kind);
+  if (!kind.ok) return kind;
+  return boundedJoin(input, target, spec!, kind.value);
+}
+
+function parseKind(kind: unknown): Result<boolean> {
+  // Reject misspellings rather than changing the join's row membership.
+  if (kind === undefined || kind === "inner") return { ok: true, value: false };
+  if (kind === "left") return { ok: true, value: true };
+  return fail({ code: "bad_join", message: "Join kind must be inner or left." });
+}
+
+function boundedJoin(input: { frame: Frame; maxRows: number; maxColumns: number }, target: LoadedTable, spec: { left?: unknown; right?: unknown }, outer: boolean): Result<Frame> {
+  const { frame } = input;
   const right = frameOf({ loaded: target });
-  const leftKey = findColumn({ frame, name: spec?.left });
-  const rightKey = findColumn({ frame: right, name: spec?.right });
+  const leftKey = findColumn({ frame, name: spec.left });
+  const rightKey = findColumn({ frame: right, name: spec.right });
   if (!leftKey.ok) return leftKey;
   if (!rightKey.ok) return rightKey;
   const leftCells = frame.data[leftKey.value.id]!;

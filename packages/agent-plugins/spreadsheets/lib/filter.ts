@@ -1,4 +1,5 @@
-import { findColumn, takeRows, type Frame } from "./frame.js";
+import { escape } from "arquero";
+import { findColumn, indexed, takeRows, type Frame } from "./frame.js";
 import type { Cell, Result } from "./types.js";
 import { fail } from "./types.js";
 
@@ -20,10 +21,24 @@ function compare(required: { op: Comparison; cell: Cell; value: Cell | Cell[] })
   if (op === "eq") return cell === value;
   if (op === "ne") return cell !== value;
   if (cell === null || value === null) return false;
+  return comparePresent(op, cell, value);
+}
+
+function comparePresent(op: Comparison, cell: string | number, value: string | number): boolean {
   if (op === "contains") return String(cell).toLowerCase().includes(String(value).toLowerCase());
   if (op === "gt") return cell > value;
   if (op === "gte") return cell >= value;
   return op === "lt" ? cell < value : cell <= value;
+}
+
+function filterValue(op: Comparison, value: unknown, type: string): Result<Cell | Cell[]> {
+  if (op === "isnull" || op === "notnull") return { ok: true, value: null };
+  if (op === "in" || op === "notin") {
+    if (!Array.isArray(value) || value.length > 200) return fail({ code: "bad_filter", message: "Membership needs a list of up to 200 values." });
+    return { ok: true, value: value.map(entry => typed({ type, value: entry })) };
+  }
+  if (value === undefined || Array.isArray(value)) return fail({ code: "bad_filter", message: "Filter needs a single value." });
+  return { ok: true, value: typed({ type, value }) };
 }
 
 function condition(required: { frame: Frame; item: unknown }): Result<(index: number) => boolean> {
@@ -33,12 +48,10 @@ function condition(required: { frame: Frame; item: unknown }): Result<(index: nu
   if (!column.ok) return column;
   const op = item.op as Comparison;
   if (!comparisons.includes(op)) return fail({ code: "bad_filter", message: "Filter op must be one of " + comparisons.join(", ") + "." });
-  const listOp = op === "in" || op === "notin";
-  if (listOp && !Array.isArray(item.value)) return fail({ code: "bad_filter", message: "Filter op " + op + " needs \"value\" to be a list." });
-  if (!listOp && op !== "isnull" && op !== "notnull" && (item.value === undefined || Array.isArray(item.value))) return fail({ code: "bad_filter", message: "Filter op " + op + " needs a single \"value\"." });
-  const raw = Array.isArray(item.value) ? (item.value as unknown[]).slice(0, 200).map(value => typed({ type: column.value.type, value })) : typed({ type: column.value.type, value: item.value });
+  const value = filterValue(op, item.value, column.value.type);
+  if (!value.ok) return value;
   const cells = required.frame.data[column.value.id]!;
-  return { ok: true, value: index => compare({ op, cell: cells[index] ?? null, value: raw }) };
+  return { ok: true, value: index => compare({ op, cell: cells[index] ?? null, value: value.value }) };
 }
 
 /** Keep rows where every condition holds (AND). */
@@ -51,7 +64,7 @@ export function filterStep(required: { frame: Frame; conditions: unknown }): Res
     if (!test.ok) return test;
     tests.push(test.value);
   }
-  const indices: number[] = [];
-  for (let i = 0; i < required.frame.rowCount; i++) if (tests.every(test => test(i))) indices.push(i);
+  // Arquero receives a local predicate over validated vectors, with no caller code.
+  const indices = indexed(required.frame).filter(escape((row: { position: number }) => tests.every(test => test(row.position)))).array("position") as number[];
   return { ok: true, value: takeRows({ frame: required.frame, indices }) };
 }

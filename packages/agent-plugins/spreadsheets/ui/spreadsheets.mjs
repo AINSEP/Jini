@@ -41,6 +41,15 @@ async function call(invoke, name, input) {
   return value;
 }
 
+function watchForm({ form, save, reload, signal, preview, download, refresh }) {
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    void preview();
+  }, { signal });
+  save.addEventListener('click', () => void download(), { signal });
+  reload.addEventListener('click', () => void refresh(), { signal });
+}
+
 function download(document, file) {
   const url = URL.createObjectURL(new Blob([file.data], { type: file.mediaType }));
   const anchor = document.createElement('a');
@@ -53,7 +62,7 @@ function download(document, file) {
 /** Attach the workspace's plugin tool bridge to the approved page fragment. */
 export function mountSpreadsheets({ root, invoke }) {
   const document = root.ownerDocument;
-  const controller = new AbortController();
+  const controller = new document.defaultView.AbortController();
   const { signal } = controller;
   const status = root.querySelector('[data-status]');
   const grid = root.querySelector('[data-grid]');
@@ -95,20 +104,21 @@ export function mountSpreadsheets({ root, invoke }) {
     return { table: table.value, steps: JSON.parse(recipe.value) };
   }
 
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    void run(async () => {
+  watchForm({
+    form, save, reload, signal,
+    preview: () => run(async () => {
       const value = await call(invoke, 'spreadsheet_query', queryInput());
+      // A late tool result must not write into a destroyed page.
       if (signal.aborted) return;
       drawRows(document, grid, value);
       status.textContent = value.truncated ? `Showing ${value.rows.length} of ${value.rowCount} rows` : `${value.rowCount} rows`;
-    });
-  }, { signal });
-  save.addEventListener('click', () => void run(async () => {
-    const file = await call(invoke, 'spreadsheet_export', { ...queryInput(), format: 'csv' });
-    if (!signal.aborted) download(document, file);
-  }), { signal });
-  reload.addEventListener('click', () => void run(refresh), { signal });
+    }),
+    download: () => run(async () => {
+      const file = await call(invoke, 'spreadsheet_export', { ...queryInput(), format: 'csv' });
+      if (!signal.aborted) download(document, file);
+    }),
+    refresh: () => run(refresh),
+  });
   void run(refresh);
   return { destroy: () => controller.abort() };
 }

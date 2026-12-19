@@ -18,7 +18,7 @@ function arithmetic(required: { op: string; a: number | null; b: number | null }
 }
 
 function shiftDown(required: { values: Values }): Values {
-  return [null, ...required.values.slice(0, -1)];
+  return required.values.map((_, index) => required.values[index - 1] ?? null);
 }
 
 function leaf(required: { frame: Frame; node: Record<string, unknown> }): Result<Values> | undefined {
@@ -38,7 +38,7 @@ function operation(required: { frame: Frame; node: Record<string, unknown>; budg
   const { node } = required;
   const op = typeof node.op === "string" ? node.op : "";
   const args = Array.isArray(node.args) ? node.args : [];
-  if (arity[op] === undefined || args.length !== arity[op]) {
+  if (!Object.hasOwn(arity, op) || args.length !== arity[op]) {
     return fail({ code: "bad_expr", message: "Use {\"col\": name}, {\"num\": n} or {\"op\": one of " + Object.keys(arity).join("/") + ", \"args\": [...]} with the right number of args." });
   }
   const values: Values[] = [];

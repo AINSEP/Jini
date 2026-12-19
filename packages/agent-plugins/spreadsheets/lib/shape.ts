@@ -1,3 +1,5 @@
+import { table } from "arquero";
+import { uniqueNames } from "./loaded-table.js";
 import { findColumn, newId, takeRows, type Frame } from "./frame.js";
 import type { ColumnInfo } from "./loaded-table.js";
 import type { Cell, Result } from "./types.js";
@@ -78,21 +80,26 @@ function buildPivot(required: { frame: Frame; index: ColumnInfo[]; across: Colum
   const { frame, index, across, value } = required;
   const labels = [...new Set(frame.data[across.id]!.map(cell => String(cell ?? "(blank)")))];
   if (labels.length > pivotMaxColumns) return fail({ code: "bad_pivot", message: "Pivot would create " + labels.length + " columns (max " + pivotMaxColumns + "). Filter first." });
-  const rows = new Map<string, { keys: Cell[]; sums: Map<string, number> }>();
-  for (let i = 0; i < frame.rowCount; i++) {
-    const keys = index.map(column => frame.data[column.id]![i] ?? null);
-    const slot = rows.get(JSON.stringify(keys)) ?? { keys, sums: new Map() };
-    const label = String(frame.data[across.id]![i] ?? "(blank)");
-    const cell = frame.data[value.id]![i];
-    if (typeof cell === "number") slot.sums.set(label, (slot.sums.get(label) ?? 0) + cell);
-    rows.set(JSON.stringify(keys), slot);
-  }
-  const out: Frame = { columns: [...index], data: {}, rowCount: rows.size, nextId: frame.nextId };
-  index.forEach((column, at) => { out.data[column.id] = [...rows.values()].map(slot => slot.keys[at] ?? null); });
-  for (const label of labels) {
+  // Use internal keys in the pivot so uploaded values cannot collide with group IDs or JS properties.
+  const codes = labels.map((_, i) => "p" + i);
+  const keys = new Map(labels.map((label, i) => [label, codes[i]!]));
+  const keysData = Object.fromEntries(index.map(column => [column.id, frame.data[column.id]!]));
+  const input = table({
+    ...keysData,
+    pivotKey: frame.data[across.id]!.map(cell => keys.get(String(cell ?? "(blank)"))!),
+    pivotValue: frame.data[value.id]!,
+  });
+  const groups = index.length ? input.groupby(...index.map(column => column.id)) : input;
+  // With no input rows, a pivot has no observed output cells and should preserve an empty view.
+  if (frame.rowCount === 0) return { ok: true, value: { ...frame, columns: index } };
+  const output = groups.pivot("pivotKey", { value: "d => op.sum(d.pivotValue)" }, { sort: false });
+  const names = uniqueNames({ header: [...index.map(column => column.name), ...labels] });
+  const out: Frame = { columns: [...index], data: {}, rowCount: output.numRows(), nextId: frame.nextId };
+  for (const column of index) out.data[column.id] = output.array(column.id) as Cell[];
+  for (const [at, key] of codes.entries()) {
     const id = newId({ frame: out });
-    out.columns.push({ name: label, id, type: "number" });
-    out.data[id] = [...rows.values()].map(slot => slot.sums.get(label) ?? null);
+    out.columns.push({ name: names[index.length + at]!, id, type: "number" });
+    out.data[id] = (output.array(key) as (Cell | undefined)[]).map(cell => cell ?? null);
   }
   return { ok: true, value: out };
 }

@@ -1,5 +1,6 @@
 import { fitsWorkbookBudget } from "./workbook-size.js";
-import ExcelJS from "exceljs";
+// Use the pinned document reader without pulling the unused streaming XLSX stack into the payload.
+import Workbook from "exceljs/lib/doc/workbook.js";
 import { fail, type Limits, type Result } from "./types.js";
 
 type Matrix = string[][];
@@ -32,7 +33,7 @@ export function jsonRows(text: string, limits: Limits): Result<Matrix> {
 export async function workbookRows(bytes: Buffer, limits: Limits): Promise<Result<Matrix>> {
   // XLSX is a ZIP archive with XML expansion independent of attachment size.
   if (!(await fitsWorkbookBudget(bytes, 16 * 1024 * 1024))) return fail({ code: "too_large", message: "The expanded workbook exceeds the XLSX limits." });
-  const workbook = new ExcelJS.Workbook();
+  const workbook = new Workbook();
   await workbook.xlsx.load(bytes as unknown as Parameters<typeof workbook.xlsx.load>[0]);
   const sheet = workbook.worksheets[0];
   // Bounds apply to the addressed grid, including sparse cells with large row or column indices.
