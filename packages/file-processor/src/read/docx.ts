@@ -2,7 +2,7 @@ import mammoth from 'mammoth';
 import { FileProcessingError, type ExtractedContent, type FileExtractor, type FileOperationOptions, type FileReadLimits } from '../base/contracts.js';
 import { pageText } from '../base/content.js';
 import { requireWithin, resolveLimits } from '../base/limits.js';
-import { guardOfficeArchive } from './archive.js';
+import { guardOfficeArchive } from '../base/office-archive.js';
 import { legacyText } from './legacy-word.js';
 import { cleanDocxHtml } from './docx-html.js';
 import { convertRichDocx } from './docx-rich.js';

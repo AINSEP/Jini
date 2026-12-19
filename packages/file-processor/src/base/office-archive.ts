@@ -1,7 +1,7 @@
 import yauzl from 'yauzl';
 import JSZip from 'jszip';
-import { FileProcessingError, type FileOperationOptions, type FileReadLimits } from '../base/contracts.js';
-import { requireWithin, resolveLimits } from '../base/limits.js';
+import { FileProcessingError, type FileOperationOptions, type FileReadLimits } from './contracts.js';
+import { requireWithin, resolveLimits } from './limits.js';
 
 type Zip = Awaited<ReturnType<typeof yauzl.fromBufferPromise>>;
 type Entry = Parameters<Zip['openReadStreamPromise']>[0];

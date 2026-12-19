@@ -3,7 +3,7 @@ import { FileProcessingError, type FileContent, type FileExporter, type FileRead
 import { requireWithin } from './limits.js';
 import { jsonByteLength } from './content.js';
 import { checkCellLengths, spreadsheetLimits, type SpreadsheetValue } from './spreadsheet.js';
-import { writeBudget } from '../write/limits.js';
+import { writeBudget } from './write-budget.js';
 
 type CsvContent = Extract<FileContent, { kind: 'csv' }>;
 type CsvPage = { header?: string[]; rows: string[][]; index: number; bytes: number; hasNext: boolean; error?: FileProcessingError };

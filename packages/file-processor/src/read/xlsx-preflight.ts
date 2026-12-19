@@ -3,7 +3,7 @@ import { SaxesParser, type SaxesTagPlain } from 'saxes';
 import { FileProcessingError, type FileReadLimits } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
 import { spreadsheetLimits } from '../base/spreadsheet.js';
-import { guardOfficeArchive } from './archive.js';
+import { guardOfficeArchive } from '../base/office-archive.js';
 
 const maxRow = 1_048_576;
 const maxColumn = 16_384;

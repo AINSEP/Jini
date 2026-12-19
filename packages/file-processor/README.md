@@ -74,7 +74,7 @@ explaining that the format is not enabled. Built-in Office extractors verify ZIP
 with `guardOfficeArchive` before opening the documents. The guard validates required parts, paths, duplicate names, entry counts, and expansion limits.
 
 Use `csvExporter` from the base entry point to export scalar spreadsheet rows. It
-quotes formula-looking strings in every row, including headers, and preserves typed
+prefixes formula-looking strings with an apostrophe in every row, including headers, and preserves typed
 negative numbers as numbers. Read formulas remain data until a spreadsheet application
 opens a workbook containing them.
 

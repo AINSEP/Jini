@@ -15,7 +15,7 @@ export type {
 } from './contracts.js';
 export { FileProcessingError } from './contracts.js';
 export { csvExporter } from './csv.js';
-export { guardOfficeArchive } from '../read/archive.js';
+export { guardOfficeArchive } from './office-archive.js';
 export { readGuardedText, type GuardedTextHost, type OpenGuardedRoot } from './guards.js';
 export { buildFileReadTool, fileReadToolDescriptor } from './tool.js';
 
