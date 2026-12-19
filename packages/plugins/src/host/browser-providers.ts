@@ -40,10 +40,14 @@ function validateBrowserProviderDeclaration(
   return errors;
 }
 
+function validProviderLabel(label: unknown): boolean {
+  return typeof label === 'string' && label.trim().length > 0 && label.length <= 128 && !/[\x00-\x1f\x7f]/.test(label);
+}
+
 function validatePresentation({ label, default: preferred }: Record<string, unknown>): string[] {
   const errors: string[] = [];
   // Keep display metadata suitable for a single label and require explicit boolean preference.
-  if (label !== undefined && (typeof label !== 'string' || !label.trim() || label.length > 128 || /[\x00-\x1f\x7f]/.test(label))) {
+  if (label !== undefined && !validProviderLabel(label)) {
     errors.push('Browser provider label must be a non-empty single line of at most 128 characters.');
   }
   if (preferred !== undefined && typeof preferred !== 'boolean') errors.push('Browser provider default must be a boolean.');

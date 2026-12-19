@@ -1,5 +1,4 @@
 ---
-"@jini-ai/core": minor
 "@jini-ai/plugins": minor
 ---
 

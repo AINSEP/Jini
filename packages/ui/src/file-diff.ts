@@ -14,10 +14,16 @@ export type FileDiffResult =
   | { rows: DiffRow[]; bounded: true; added: undefined; removed: undefined };
 
 function numberedLines(source: string | null): Line[] {
-  return (source?.match(/[^\n]*\n|[^\n]+$/g) ?? []).map((text, index) => ({
-    line: index + 1,
-    text,
-  }));
+  const text = source ?? '';
+  const lines: Line[] = [];
+  let start = 0;
+  while (start < text.length) {
+    const newline = text.indexOf('\n', start);
+    const end = newline === -1 ? text.length : newline + 1;
+    lines.push({ line: lines.length + 1, text: text.slice(start, end) });
+    start = end;
+  }
+  return lines;
 }
 
 function commonEdges(left: Line[], right: Line[]) {
@@ -63,8 +69,10 @@ function alignEdits(left: Line[], right: Line[]): DiffRow[] {
       // A matching line anchors the preceding edit block on both sides.
       appendEdits(rows, left.slice(leftStart, i), right.slice(rightStart, j));
       rows.push({ left: left[i], right: right[j], changed: false });
-      leftStart = ++i;
-      rightStart = ++j;
+      i++;
+      j++;
+      leftStart = i;
+      rightStart = j;
     } else if (lengths[cell + width]! >= lengths[cell + 1]!) {
       // Prefer advancing the left side on ties for deterministic alignment.
       i++;
