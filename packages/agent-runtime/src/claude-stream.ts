@@ -57,6 +57,9 @@ export type ClaudeStreamEvent =
   | { type: 'tool_input_delta'; id: string; name: string; delta: string }
   | { type: 'tool_result'; toolUseId: unknown; content: string; isError: boolean; media?: readonly ToolResultImage[]; delegatedToolUseId?: string; delegatedResultContent?: readonly unknown[] }
   | { type: 'turn_end'; stopReason: string }
+  /** The turn's terminal reason, mirroring the direct-provider loops' `end` event. Emitted only when
+   *  the CLI reports a specific ending (today: its own turn ceiling, as `max_tool_turns`). */
+  | { type: 'end'; reason: string }
   | { type: 'usage'; usage: unknown; costUsd: unknown; cumulativeCostUsd?: number; costSessionId?: string; durationMs: unknown; stopReason: string | null }
   | { type: 'error'; message: string; code: string }
   | { type: 'raw'; line: string }
