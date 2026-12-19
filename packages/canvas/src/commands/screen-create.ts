@@ -45,6 +45,18 @@ function uniqueId({ taken, base }: { taken: ReadonlySet<string>; base: string })
   return `${base}-${suffix}`;
 }
 
+// Inherit omitted dimensions while keeping explicit input available for validation.
+export function placementDimensions(input: Input, fallback?: BoardArrangement) {
+  const scale = input.scale === undefined ? fallback?.scale : input.scale;
+  const width = input.width === undefined ? fallback?.width : input.width;
+  const height = input.height === undefined ? fallback?.height : input.height;
+  return {
+    ...(scale === undefined ? {} : { scale }),
+    ...(width === undefined ? {} : { width }),
+    ...(height === undefined ? {} : { height }),
+  };
+}
+
 function placement({ id: screenId, input, fallback }: {
   id: string; input: Input; fallback?: BoardArrangement;
 }): BoardArrangement {
@@ -53,15 +65,7 @@ function placement({ id: screenId, input, fallback }: {
   if (hasX !== hasY) invalidScreen('Supply both x and y to place a screen, or neither to use its default position.', 'canvas.screen.position-pair');
   const x = hasX ? input.x : fallback?.x;
   const y = hasY ? input.y : fallback?.y;
-  const scale = input.scale === undefined ? fallback?.scale : input.scale;
-  const width = input.width === undefined ? fallback?.width : input.width;
-  const height = input.height === undefined ? fallback?.height : input.height;
-  return boardArrangement({
-    id: screenId, x, y,
-    ...(scale === undefined ? {} : { scale }),
-    ...(width === undefined ? {} : { width }),
-    ...(height === undefined ? {} : { height }),
-  });
+  return boardArrangement({ id: screenId, x, y, ...placementDimensions(input, fallback) });
 }
 
 function boardIds(board: CanvasSnapshot): ReadonlySet<string> {

@@ -1,3 +1,4 @@
+import { placementDimensions } from '../commands/screen-create.js';
 import { createToolRegistry } from '@jini-ai/core';
 import { createToolExecutor, type ExecutionDelegate } from '@jini-ai/daemon';
 import { describe, expect, it, vi } from 'vitest';
@@ -274,4 +275,13 @@ describe('screen lifecycle commands', () => {
     }).remove();
     expect(expired.status).toBe('failed');
   });
+});
+
+it('inherits omitted placement dimensions and preserves explicit invalid values for validation', () => {
+  const fallback = { id: 'source', x: 0, y: 0, width: 500, height: 300, scale: 2 };
+  expect(placementDimensions({ width: 700, scale: undefined }, fallback)).toStrictEqual({
+    scale: 2, width: 700, height: 300,
+  });
+  expect(placementDimensions({ scale: null, height: 0 })).toStrictEqual({ scale: null, height: 0 });
+  expect(placementDimensions({})).toStrictEqual({});
 });
