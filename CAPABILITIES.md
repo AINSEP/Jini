@@ -251,6 +251,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 |---|---|---|
 | `@jini-ai/http-kit` | Mount Express JSON routes and guards on an existing listener. | `defineJsonRoute`, `mountJsonRoute`, `mountPackHttp` |
 | `@jini-ai/http-kit/node-bridge` | Collect bounded raw bytes from Node requests or local streams and send a close-after-flush HTTP refusal. | `readBoundedBody`, `readBoundedBytes`, `sendBoundedBodyRefusal` |
+| `@jini-ai/http-kit/node-bridge` | Reject oversized uploads while keeping caller-owned Node streams open. | `readBoundedBytes`, `BoundedBytesOptions` |
 | `@jini-ai/http-kit/range` | Parse one HTTP byte range | `parseRangeHeader` |
 | `@jini-ai/http-kit/agent-plugin-pages` | Serve declared fragments and their assets from active trusted plugin packages. | `registerAgentPluginPageRoutes`, `createAgentPluginPageHandler` |
 | `@jini-ai/http-kit/node-bridge` | Serve GET and HEAD byte ranges from an admitted file handle. | `sendFileResponse` |

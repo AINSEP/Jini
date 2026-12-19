@@ -24,7 +24,7 @@ import { bindNodeResponseLifetime } from './node-response-lifetime.js';
 
 export { sendWebResponse, type SendWebResponseOptions } from './node-response.js';
 export { sendFileResponse } from './node-file-response.js';
-export { readBoundedBody, readBoundedBytes, type BodySource, type ByteBodyResult, type BoundedBodyOptions, type BoundedBodyResult, type BoundedBodyFailure } from './node-body.js';
+export { readBoundedBody, readBoundedBytes, type BodySource, type ByteBodyResult, type BoundedBytesOptions, type BoundedBodyOptions, type BoundedBodyResult, type BoundedBodyFailure } from './node-body.js';
 export { sendBoundedBodyRefusal } from './node-body-refusal.js';
 export { validateRequestMetadata, type RequestMetadataPolicy, type RequestMetadataResult } from './node-metadata.js';
 

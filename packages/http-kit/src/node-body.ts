@@ -24,9 +24,11 @@ export type ByteBodyResult =
 
 type ByteBodyFailure = Extract<ByteBodyResult, { ok: false }>['reason'];
 
-interface ReadOptions {
+export interface BoundedBytesOptions {
   maxBytes: number;
   timeoutMs: number;
+  /** Keep a caller-owned local stream open when its byte cap is exceeded. */
+  leaveOpenOnOverflow?: boolean;
   signal?: AbortSignal;
 }
 
@@ -81,10 +83,10 @@ function requestRefusal(incoming: IncomingMessage, maxBytes: number): ByteBodyFa
   if (encoding !== undefined && encoding.trim().toLowerCase() !== 'identity') return 'unsupported-encoding';
 }
 
-/** Read one owned, byte-mode stream. On HTTP refusal the host still owns the response and connection. */
+/** Read a byte-mode stream. On HTTP refusal the host still owns the response and connection. */
 export async function readBoundedBytes(
   { source }: { source: BodySource },
-  options: ReadOptions,
+  options: BoundedBytesOptions,
 ): Promise<ByteBodyResult> {
   assertByteLimit(options);
   assertDeadline(options.timeoutMs);
@@ -110,6 +112,7 @@ interface Collection {
   incoming: IncomingMessage | undefined;
   maxBytes: number;
   timeoutMs?: number;
+  leaveOpenOnOverflow?: boolean;
   signal?: AbortSignal;
   decodeChunk(chunk: unknown): Uint8Array | null;
 }
@@ -127,7 +130,7 @@ function completedBody(chunks: readonly Uint8Array[], size: number, incoming: In
   return { ok: true, bytes };
 }
 
-function collectBody({ stream, incoming, maxBytes, timeoutMs, signal, decodeChunk }: Collection): Promise<ByteBodyResult> {
+function collectBody({ stream, incoming, maxBytes, timeoutMs, signal, decodeChunk, leaveOpenOnOverflow }: Collection): Promise<ByteBodyResult> {
   return new Promise((resolve) => {
     const chunks: Uint8Array[] = [];
     let size = 0;
@@ -143,7 +146,10 @@ function collectBody({ stream, incoming, maxBytes, timeoutMs, signal, decodeChun
       clearTimeout(timer);
       clearImmediate(pendingRead);
       abort?.[Symbol.dispose]();
-      if (!result.ok) relinquishFailedRead(stream, incoming);
+      // The caller handles cleanup of a borrowed stream after overflow.
+      if (!result.ok && !(result.reason === 'too-large' && leaveOpenOnOverflow)) {
+        relinquishFailedRead(stream, incoming);
+      }
       stream.off('readable', scheduleRead);
       stream.off('end', end);
       stream.off('error', interrupted);
