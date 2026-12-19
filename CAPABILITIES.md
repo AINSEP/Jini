@@ -8,6 +8,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 
 | I want to… | Entry point | Use |
 |---|---|---|
+| Send a stored media operation to a strict legacy validator | `@jini-ai/integrations/media-providers` | `projectAsyncOperationRecord` keeps the original error shape for validation |
 | Close waiting plugin decisions when their activation is revoked | `@jini-ai/daemon/surface-exchanges` | `createSurfaceExchangeStore` with the approval activation passed to open |
 | Preview a command against its captured target revision | `@jini-ai/core` | `applyApprovalPolicy`, `ApprovalPreconditionPort` |
 | Save bounded undo and redo history in a revision transaction | `@jini-ai/core` | `createCommandHistoryRecorder`, `commandHistorySizeBytes` |
@@ -790,6 +791,8 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 |`widgets/react/widgets-i18n`|`create-widgets-dictionary` `widgets-editors-i18n` `widgets-hooks-i18n` `widgets-library-i18n` `widgets-preview-i18n` `widgets-regions-i18n`|
 
 ## canvas · `@jini-ai/canvas`
+
+Board, screen and input guards report specific error codes through `ToolExecutor`.
 
 [README](packages/canvas/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aicanvas)
 
