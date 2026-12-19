@@ -1,5 +1,7 @@
 import { useId, type ReactElement } from 'react';
 import type { CanvasScreen } from '../contracts.js';
+import { GuidesOverlay } from '../guides/GuidesOverlay.js';
+import type { CanvasMeasurementLine, CanvasSnapPort } from '../guides/ports.js';
 import type { BoardMark, BoardSceneElement } from './ports.js';
 
 const policy = "default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'";
@@ -31,8 +33,9 @@ export function ScreenMarks({ marks, width, height }: {
   </svg>;
 }
 
-export function ScreenFrame({ screen, element, body, marks = [] }: {
+export function ScreenFrame({ screen, element, body, marks = [], snap, measurements }: {
   screen: CanvasScreen; element: BoardSceneElement; body: string; marks?: readonly BoardMark[];
+  snap?: CanvasSnapPort; measurements?: readonly CanvasMeasurementLine[];
 }): ReactElement {
   const innerWidth = screen.viewportWidth;
   const scale = element.width / innerWidth;
@@ -45,6 +48,8 @@ export function ScreenFrame({ screen, element, body, marks = [] }: {
         style={{ width: innerWidth, height: innerHeight, border: 0, pointerEvents: 'none' }}
       />
       <ScreenMarks marks={marks} width={innerWidth} height={innerHeight} />
+      <GuidesOverlay screen={screen} width={innerWidth} height={innerHeight}
+        {...(snap ? { snap } : {})} {...(measurements ? { measurements } : {})} />
     </div>
   </div>;
 }

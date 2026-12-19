@@ -1,4 +1,4 @@
-import { stopLaunchedChild, stopProcessTree } from '@jini-ai/platform/process';
+import { stopManagedChild } from './managed-child-stop.js';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
@@ -9,6 +9,17 @@ import type { TerminateChildTreeDeps, AgentCleanupFailurePhase, AgentCleanupFail
 /** Default sink when a host does not supply `onCleanupFailure`: still observable, never silent. Redacted per SEC-007 (a spawn/permission error can embed paths/host detail). */
 export function defaultCleanupFailureSink(context: AgentCleanupFailureContext): void {
   createConsoleLogger({ prefix: '' }).error({ message: `[@jini-ai/daemon] agent-executor: process-tree cleanup failed for run "${context.runId}" (${context.phase}, pid=${context.pid})` }, { error: context.error });
+}
+
+/** Snapshot first, then stop the group before waiting for enumeration. */
+async function stopProcessTree({ pid, processes, child }: {
+  pid: number; processes: TerminateChildTreeDeps; child: ChildProcess;
+}): Promise<readonly number[]> {
+  if (!Number.isSafeInteger(pid) || pid <= 1 || pid === process.pid) throw new RangeError('Invalid child pid');
+  const snapshots = processes.listProcessSnapshots();
+  const [, table] = await Promise.all([stopManagedChild(child), snapshots]);
+  const pids = processes.collectProcessTreePids({ processes: table, rootPids: [pid] });
+  return (await processes.stopProcesses({ pids })).remainingPids;
 }
 
 /**
@@ -160,9 +171,7 @@ export function terminateChildTreeBestEffort(
 ): Promise<void> {
   const pid = child.pid;
   if (pid == null) return Promise.resolve();
-  return stopProcessTree({
-    pid, processes: deps, requestStop: () => stopLaunchedChild({ child }),
-  }).then(
+  return stopProcessTree({ pid, processes: deps, child }).then(
     (remainingPids) => {
       // A settled stop that leaves processes is a partial success, not a rejection: report it
       // once, but do not signal the child again (the fallback below is reserved for rejections).

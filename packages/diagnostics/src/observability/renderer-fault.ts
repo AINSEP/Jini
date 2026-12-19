@@ -14,14 +14,20 @@ function parentIds(value: unknown): TraceIds | undefined {
   return { traceId: traceId!, spanId: spanId! };
 }
 
+export interface RendererOperationContext {
+  /** The renderer operation's current trace hint, valid only for its lifetime. */
+  traceparent?: string;
+}
+
 export function createRendererFaultRelay(options: {
   send(fault: RendererFault, options: { traceparent?: string; signal?: AbortSignal }): Promise<IngressReceipt | undefined>;
-  currentTraceparent(): string | undefined;
-}): { report(fault: RendererFault, signal?: AbortSignal): Promise<IngressReceipt | undefined> } {
+  currentTraceparent?(): string | undefined;
+}): { report(fault: RendererFault, signal?: AbortSignal, operation?: RendererOperationContext): Promise<IngressReceipt | undefined> } {
   return {
-    async report({ type, route }, signal) {
+    async report({ type, route }, signal, operation) {
       signal?.throwIfAborted();
-      const hint = options.currentTraceparent();
+      // An explicit renderer context, even an empty one, owns this operation.
+      const hint = operation ? operation.traceparent : options.currentTraceparent?.();
       const traceparent = parentIds(hint) ? hint : undefined;
       return options.send({ type, route }, { ...(traceparent && { traceparent }), ...(signal && { signal }) });
     },
@@ -70,18 +76,38 @@ function correlateHint(hint: TraceIds | undefined, ports: Pick<RendererFaultIngr
   return ports.isLiveParent?.(hint) ? { remoteParent: hint } : { untrustedLink: hint };
 }
 
+/** These IDs come from host admission, never from the fault body or tracing header. */
+export interface RendererFaultScope {
+  readonly ownerId: string;
+  readonly windowId: string;
+}
+
+export type RendererFaultHandlerPorts =
+  | (RendererFaultIngressPorts & { admit(request: Request): boolean | Promise<boolean> })
+  | {
+      admit(request: Request): RendererFaultScope | false | Promise<RendererFaultScope | false>;
+      /** Resolve a request-local recorder and parent lookup for this admitted owner and window. */
+      bindScope(scope: RendererFaultScope): RendererFaultIngressPorts;
+    };
+
+async function admitIngress(request: Request, ports: RendererFaultHandlerPorts): Promise<RendererFaultIngressPorts | undefined> {
+  if ('bindScope' in ports) {
+    const scope = await ports.admit(request);
+    return scope ? ports.bindScope(scope) : undefined;
+  }
+  return await ports.admit(request) ? ports : undefined;
+}
+
 /** Mount on an opt-in versioned POST route alongside the host's legacy endpoint. */
-export async function handleRendererFaultV1(
-  request: Request,
-  ports: RendererFaultIngressPorts & { admit(request: Request): boolean | Promise<boolean> },
-): Promise<Response> {
+export async function handleRendererFaultV1(request: Request, ports: RendererFaultHandlerPorts): Promise<Response> {
   if (request.method !== 'POST') return new Response(null, { status: 405 });
-  // Do not inspect the tracing hint or fault until the host admits and rate-limits this request.
-  if (!await ports.admit(request)) return new Response(null, { status: 403 });
-  const fault = await readFaultBody(request);
   try {
+    // Do not inspect the tracing hint or fault until the host admits and rate-limits this request.
+    const binding = await admitIngress(request, ports);
+    if (!binding) return new Response(null, { status: 403 });
+    const fault = await readFaultBody(request);
     const traceparent = request.headers.get('traceparent');
-    const receipt = await acceptRendererFault({ fault, ...(traceparent !== null && { traceparent }) }, ports);
+    const receipt = await acceptRendererFault({ fault, ...(traceparent !== null && { traceparent }) }, binding);
     return Response.json(receipt, { status: 202, headers: { 'cache-control': 'no-store' } });
   } catch (error) {
     return new Response(null, { status: error instanceof InvalidRendererFaultError ? 400 : 500 });

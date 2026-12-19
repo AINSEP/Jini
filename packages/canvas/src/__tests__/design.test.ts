@@ -25,6 +25,16 @@ describe('design commands', () => {
     await expect(call('design.screen.patchElement', { screenId: 'start', handle: 'title', style: { background: 'url(x)' }, expectedRevision: 1 })).rejects.toThrow();
   });
 
+  it('accepts a token reference for a layout property and still rejects arbitrary CSS', async () => {
+    const { call } = designFixture();
+    await expect(call('design.screen.patchElement', { screenId: 'start', handle: 'title', style: { padding: 'var(--space)' }, expectedRevision: 0 }))
+      .resolves.toBeDefined();
+    await expect(call('design.screen.patchElement', { screenId: 'start', handle: 'title', style: { padding: 'var(--space); color:red' }, expectedRevision: 1 }))
+      .rejects.toThrow('Unsupported');
+    await expect(call('design.screen.patchElement', { screenId: 'start', handle: 'title', style: { color: 'var(--space)' }, expectedRevision: 1 }))
+      .rejects.toThrow('Unsupported');
+  });
+
   it('links by stable hotspot and models an overlay independently from history', async () => {
     const { call, store } = designFixture();
     await call('design.flow.link', { screenId: 'start', handle: 'title', hotspotId: 'open', action: 'overlay', targetId: 'detail', expectedRevision: 0 });
@@ -104,6 +114,38 @@ describe('design commands', () => {
       geometry: { x: 0, y: 0, height: 1800, scale: 2, truncated: true },
     });
     await expect(call('design.export.png', { screenId: 'start', expectedRevision: 0, outputPath: '/tmp/direct' }, canvas)).rejects.toThrow();
+  });
+
+  it('exports a pinned screen as a vector SVG artifact', async () => {
+    const { call, dependencies, store } = designFixture();
+    const render = async (request: Parameters<NonNullable<import('../index.js').DesignCanvasDependencies['render']>['render']>[0]) => {
+      expect(request).toMatchObject({ format: 'svg', fullPage: false, screenId: 'start', principal: { id: 'owner' } });
+      expect(request.board.revision).toBe(0);
+      return { bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'), mime: 'image/svg+xml' as const };
+    };
+    const canvas = createDesignCanvas({ ...dependencies, render: { render } });
+    await expect(call('design.export.svg', { screenId: 'start', expectedRevision: 0 }, canvas)).resolves.toEqual({
+      ref: 'artifact-1', revision: 0, mime: 'image/svg+xml',
+    });
+    expect(await store.read({ boardId: 'demo' })).toMatchObject({ revision: 0 });
+  });
+
+  it('names the requested format when the host returns the wrong SVG artifact', async () => {
+    const { call, dependencies } = designFixture();
+    const canvas = createDesignCanvas({
+      ...dependencies,
+      render: { render: async () => ({ bytes: Uint8Array.of(1), mime: 'image/png' as const }) },
+    });
+    await expect(call('design.export.svg', { expectedRevision: 0 }, canvas)).rejects.toThrow('image/svg+xml');
+    expect(dependencies.output.put).not.toHaveBeenCalled();
+  });
+
+  it('registers export commands only when the host supplies render and output', () => {
+    const { dependencies } = designFixture();
+    const without = createDesignCanvas({ store: dependencies.store, policy: dependencies.policy, html: dependencies.html });
+    const ids = without.registrations.map(({ descriptor }) => descriptor.id);
+    expect(ids).not.toContain('design.export.svg');
+    expect(ids).toContain('design.screen.elements');
   });
 
   it('routes arrangement and drawing through the same fence and keeps stable IDs', async () => {

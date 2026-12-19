@@ -37,14 +37,18 @@ host-supplied platform guard for containment, sensitive names, descriptor reads 
 An attachment-only host does not need a filesystem adapter.
 Only grant roots intended for agent reads. Host deny rules can add to the defaults.
 Refusals use `outside_root`, `unknown_attachment`, `too_large`, `unsupported_type` or `denied`
-and never include parser errors or host paths.
+and never include raw parser errors or host paths.
 
 Text, CSV and PDF responses can carry a `nextCursor`. Pass it back as `cursor` with the same
 source. Excel includes the sheet count and a header with bounded rows per returned sheet. To continue a sheet, pass its
 zero-based `sheet` index and that sheet's `nextCursor`. Start from the beginning if the file
-changed. Binary type comes from byte sniffing. For UTF-8, matching comma records can
-identify a CSV without a hint. A CSV name or MIME hint covers ambiguous one-column files. Text and table values are secret-redacted
-before tool output.
+changed. Binary type comes from byte sniffing. For UTF-8, matching delimited records can
+identify a CSV without a hint. A CSV name or MIME hint covers ambiguous one-column files.
+CSV detection samples the first non-empty records, ignores separators inside quoted fields,
+and falls back to comma. Set `delimiter` to `','`, `';'`, `'\t'` or `'|'` on `reader.read` or
+`read_file` to override detection. Pass the same delimiter when continuing with `nextCursor`.
+Malformed quoted fields report the record's starting line and the delimiter used.
+Text and table values are secret-redacted before tool output.
 
 ## Opt-in document formats
 

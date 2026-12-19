@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode, Ref } from 'react';
-import type { CanvasBoardItem, CanvasDrawingElement, CanvasScreen, CanvasSnapshot } from '../contracts.js';
+import type { CanvasBoardItem, CanvasDrawingElement, CanvasScreen, CanvasSnapshot, CanvasVectorPath } from '../contracts.js';
+import type { CanvasMeasurementLine, CanvasSnapPort } from '../guides/ports.js';
 import type { BoardStorePort } from '../ports.js';
 
 export type BoardMode = 'editable' | 'read-only' | 'ai-driven';
@@ -12,6 +13,9 @@ export interface BoardSceneElement {
   readonly height: number;
   readonly text?: string;
   readonly assetRef?: string;
+  readonly path?: CanvasVectorPath;
+  readonly fill?: string;
+  readonly stroke?: string;
   readonly drawing?: CanvasDrawingElement;
 }
 
@@ -33,6 +37,8 @@ export interface BoardPlacement {
 export interface BoardSceneChange {
   readonly scene: readonly BoardSceneElement[];
   readonly selectedIds: readonly string[];
+  /** True only while translating the selection. Clear on release or cancellation. */
+  readonly dragging?: boolean;
   readonly viewport: BoardViewport;
 }
 
@@ -42,7 +48,9 @@ export interface BoardSceneController {
   zoom?(action: BoardZoom): void;
   refresh?(): void;
   /** Apply projections without adding entries to the local undo stack. */
-  replaceScene(required: { readonly scene: readonly BoardSceneElement[] }): void;
+
+  /** Apply projections without an undo entry. A snap belongs to the ongoing drag. */
+  replaceScene(required: { readonly scene: readonly BoardSceneElement[]; readonly dragging?: boolean }): void;
   fit(required: { readonly scene: readonly BoardSceneElement[] }): void;
 }
 
@@ -72,6 +80,7 @@ export interface BoardDocumentPort {
   /** Resolve the host's assets and render a trusted offline document body or register a custom card. */
   resolveDocument(required: { readonly screen: CanvasScreen; readonly board: CanvasSnapshot }): string;
   renderScreen?(required: { readonly screen: CanvasScreen; readonly element: BoardSceneElement; readonly board: CanvasSnapshot }): ReactNode;
+  /** Render a host-owned image or vector item; vector items carry their SVG path, fill and stroke. */
   renderImage?(required: { readonly element: BoardSceneElement; readonly board: CanvasSnapshot }): ReactNode;
   marks?(required: { readonly screenId: string; readonly board: CanvasSnapshot }): readonly BoardMark[];
 }
@@ -100,6 +109,10 @@ export interface BoardCanvasProps {
   readonly store: BoardStorePort;
   readonly scene: BoardScenePort;
   readonly documents: BoardDocumentPort;
+  /** Opt into drag snapping, smart guides and custom measurement labels. */
+  readonly snap?: CanvasSnapPort;
+  /** Explicit measurement lines drawn over every screen frame. */
+  readonly measurements?: readonly CanvasMeasurementLine[];
   readonly onSelection?: (ids: readonly string[]) => void;
   readonly onPlacement?: (placement: BoardPlacement) => void;
   readonly placeImage?: (required: {

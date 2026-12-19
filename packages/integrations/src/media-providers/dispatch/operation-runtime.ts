@@ -1,4 +1,5 @@
 import { fromThrown, type FailureRecord } from '@jini-ai/core/redaction';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import type { RequiredArgs, OptionalArgs } from '../../args.js';
 import { partitionArgs } from '../../args.js';
 /**
@@ -167,7 +168,7 @@ function reportPersistenceFailure(deps: OperationRuntimeDeps, operationId: strin
     try { deps.onPersistenceFailure({ operationId, failure }); return; }
     catch { /* Retain the original diagnostic if the host reporter fails. */ }
   }
-  console.error('Could not persist media operation failure', { operationId, failure });
+  createConsoleLogger({ prefix: '' }).error({ message: 'Could not persist media operation failure' }, { meta: { operationId, failure } });
 }
 
 /**

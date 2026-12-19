@@ -29,16 +29,38 @@ it('indexes only authored notes at their own weight and keeps search previews co
   const command = { ...open, usageNotes: 'Use the stackroom for archived stories.' };
   const surface = mcp.createCommandSurface({ commands: [command], dispatch: vi.fn() });
   const result = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'stackroom' } });
-  // One-row catalog, so core's inverseDocumentFrequency gives ln(1 + (1 - 1 + 0.5) / (1 + 0.5)) = ln(4 / 3)
-  // for the term, scaled by the usage-notes field weight of 0.5.
   expect(JSON.parse(textOf(result))).toEqual([{
-    id: open.id, description: open.description, score: 0.5 * Math.log(4 / 3), source: 'command', inputSignature: 'title: string', readOnly: true,
+    // BM25F for one notes-only match in a one-row catalog: idf ln(4/3), notes weight 0.5, k1 1.2.
+    id: open.id, description: open.description, score: expect.closeTo(Math.log(4 / 3) * 0.5 * 2.2 / 1.7, 12),
+    source: 'command', inputSignature: 'title: string', readOnly: true,
   }]);
   const described = await surface.call({ name: mcp.META_TOOLS.describe, input: { id: open.id } });
   expect(JSON.parse(textOf(described)).usageNotes).toContain(command.usageNotes);
   expect(textOf(described)).not.toContain('bibliography');
   const generated = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'placeholders' } });
   expect(JSON.parse(textOf(generated))).toEqual([]);
+});
+
+it('ranks the built-in command index with the host-supplied search engine', async () => {
+  const engine = {
+    name: 'constant',
+    build: ({ documents }: { documents: readonly { id: number }[] }) => ({
+      size: documents.length,
+      search: () => documents.map(({ id }) => ({ id, score: 7, matchedTerms: ['story'] })),
+    }),
+  };
+  const surface = mcp.createCommandSurface({ commands: [open, write], searchEngine: engine, dispatch: vi.fn() });
+  const hits = JSON.parse(textOf(await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'story' } })));
+  expect(hits.map((hit: { id: string; score: number }) => [hit.id, hit.score])).toEqual([[open.id, 7], [write.id, 7]]);
+});
+
+it('returns purpose-only matches while describe keeps the registered long description', async () => {
+  const command = { ...open, purpose: 'Retrieve the anthology.' };
+  const surface = mcp.createCommandSurface({ commands: [command, write], dispatch: vi.fn() });
+  const result = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'anthology' } });
+  expect(JSON.parse(textOf(result))).toMatchObject([{ id: command.id, description: command.purpose }]);
+  const described = await surface.call({ name: mcp.META_TOOLS.describe, input: { id: command.id } });
+  expect(JSON.parse(textOf(described)).description).toBe(command.description);
 });
 
 it('skips empty and tokenless default queries without intercepting host catalog searches', async () => {
@@ -55,7 +77,7 @@ it('skips empty and tokenless default queries without intercepting host catalog 
   const search = vi.fn(() => [{ id: open.id, description: 'Host result', source: 'host', score: 1 }]);
   const override = mcp.createCommandSurface({ commands, catalog: { search, describe: () => null }, dispatch: vi.fn() });
   expect(JSON.parse(textOf(await override.call(request)))[0].id).toBe(open.id);
-  expect(search).toHaveBeenCalledExactlyOnceWith({ query }, { limit: 10 });
+  expect(search).toHaveBeenCalledExactlyOnceWith({ query }, { limit: 5 });
 });
 
 it.each(['static', 'live'])('rejects read_tool_result in the initial %s snapshot even without a paging scope', source => {
