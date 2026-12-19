@@ -33,7 +33,7 @@ const PARSERS_BY_KIND: ReadonlyMap<string, (required: { obj: unknown; onEvent: S
   ['codex', handleCodexEvent],
 ]);
 
-const STARTUP_PARSERS = new Map([
+const STARTUP_PARSERS: ReadonlyMap<string, typeof codexStartupParser> = new Map([
   ['codex', codexStartupParser],
   ['opencode', openCodeStartupParser],
 ]);
