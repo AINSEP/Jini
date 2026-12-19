@@ -4,6 +4,8 @@ import { pageText } from '../base/content.js';
 import { requireWithin, resolveLimits } from '../base/limits.js';
 import { guardOfficeArchive } from './archive.js';
 import { legacyText } from './legacy-word.js';
+import { cleanDocxHtml } from './docx-html.js';
+import { convertRichDocx } from './docx-rich.js';
 
 type WordInput = { bytes: Uint8Array; format: 'doc' | 'docx'; limits?: Partial<FileReadLimits> };
 
@@ -24,6 +26,24 @@ export async function readWordText({ bytes, format, limits }: WordInput, { signa
     signal?.throwIfAborted();
     if (cause instanceof FileProcessingError) throw cause;
     throw new FileProcessingError({ code: 'denied', message: `Could not decode the ${format} Word document body.`, cause });
+  }
+}
+
+/** Import a bounded, sanitized HTML fragment for an editor. Linked media and embedded style maps are disabled. */
+export async function readDocxHtml({ bytes, limits }: Omit<WordInput, 'format'>, { signal }: FileOperationOptions = {}): Promise<string> {
+  const budget = resolveLimits(limits ?? {});
+  const buffer = await guardOfficeArchive({ bytes, limits: budget, format: 'docx' }, { signal });
+  try {
+    const { source, generatedStyles } = await convertRichDocx({ buffer, maxOutputBytes: budget.maxOutputBytes }, { signal });
+    signal?.throwIfAborted();
+    requireWithin({ count: Buffer.byteLength(source), max: budget.maxOutputBytes, message: 'Word HTML exceeds the output byte limit.' });
+    const result = cleanDocxHtml({ source, generatedStyles, externalLinks: true });
+    requireWithin({ count: Buffer.byteLength(result), max: budget.maxOutputBytes, message: 'Word HTML exceeds the output byte limit.' });
+    return result;
+  } catch (cause) {
+    signal?.throwIfAborted();
+    if (cause instanceof FileProcessingError) throw cause;
+    throw new FileProcessingError({ code: 'denied', message: 'Could not convert the Word document to HTML.', cause });
   }
 }
 
