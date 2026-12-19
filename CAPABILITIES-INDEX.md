@@ -1148,7 +1148,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 | Entry point | Capability |
 |---|---|
-| `@jini-ai/agent-runtime` | `DeleteApprovalError`, `readDeleteRevision`, `DeleteTargetKind`, `ResolvedDeleteTarget`, `DeleteApprovalProposal`, `DeleteApprovalDecision`, `DeleteContext`, `DeleteApprovalPort`, `DeleteScope`, `prepareDeleteMessage`, `createMcpDeleteHook`, `DeleteBinding`, `DeleteCall`, `DeleteAction`, `DeleteExecutor`, `DeleteOutcome`, `createNativeDeleteHook`, `NativeOperation`, `NativeExecution`, `NativeDeleteHook`, `executeNativeWithPolicy`, `classifyDeleteShell`, Detect installed coding CLIs and their models, resolve how to launch them, stream their output; ACP/pi-rpc protocols and LLM provider adapters. `createNativeAgentRuntime()` bundles detection, model probes and launch resolution; the `RuntimeAgentDef` type lives in `@jini-ai/core/contracts/agents`. |
+| `@jini-ai/agent-runtime` | Detect installed coding CLIs and their models, resolve how to launch them, stream their output; ACP/pi-rpc protocols and LLM provider adapters. `createNativeAgentRuntime()` bundles detection, model probes and launch resolution; the `RuntimeAgentDef` type lives in `@jini-ai/core/contracts/agents`. Gate one message of deletes with `prepareDeleteMessage` and native launches with `createNativeDeleteHook`. |
 | `@jini-ai/agent-runtime/cli-probe-cache` | Queue and cache slow CLI detection/model probes; collect settled agents. |
 | `@jini-ai/agent-runtime/custom-instructions` | Resolve and cache user custom instructions and format them as a prompt overlay. |
 | `@jini-ai/agent-runtime/inventory` | Build a summarized inventory of detected agents. |
@@ -1157,7 +1157,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-runtime/model-discovery` | Per-agent model discovery with TTL caching and an offline snapshot fallback; pick the model a launch uses. |
 | `@jini-ai/agent-runtime/model-selection` | Normalize discovered models into picker options and reasoning levels; validate a runtime/model/reasoning choice. |
 | `@jini-ai/agent-runtime/native-permissions` | Fill, validate, project and patch layered native permission snapshots. |
-| `@jini-ai/agent-runtime/native-tool-policy` | `NativeOperation`, `NativeExecution`, `NativeDeleteHook`, `executeNativeWithPolicy`, `classifyDeleteShell`, Resolve which native CLI tools and capabilities a run may use; plan the run. |
+| `@jini-ai/agent-runtime/native-tool-policy` | Plan native tool permissions and check shell and file deletes before execution with `executeNativeWithPolicy`. |
 | `@jini-ai/agent-runtime/providers/credentials` | Execution-credential ports for a request-supplied key or a stored credential. |
 | `@jini-ai/agent-runtime/providers/model-broker` | Pass through one native streaming request using a host-held key and record the usage estimate through a host ledger. |
 | `@jini-ai/agent-runtime/providers/sse-decode` | Re-exports core framing and parses provider JSON objects |
