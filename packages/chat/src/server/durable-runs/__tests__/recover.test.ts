@@ -1,3 +1,4 @@
+import { durableLaunch } from "../accept.js";
 import { describe, expect, it } from "vitest";
 import type { DurableRun, DurableRunStore, RecoveryPorts, RunProbe } from "../../../core/durable-runs/ports.js";
 import { translateRunFrame } from "../../../core/run-events/entry.js";
@@ -191,6 +192,10 @@ describe("durable recovery: successful CLI summaries are not failure diagnostics
     expect(await h.recovery.recover({ messageId: "answer", trigger: "attempt-failed" }, {})).toBe("continued");
     expect(h.launches).toHaveLength(1);
     expect(h.launches[0]!.run.runId).toBe("next");
+    const launch = h.launches[0]!;
+    expect(launch.liveChat).toEqual({ workspaceId: "ws", principalId: "admin", chatId: "chat" });
+    const anonymous = { ...launch.run, principalId: null };
+    expect(durableLaunch({ run: anonymous, request: launch.request })).toEqual({ run: anonymous, request: launch.request });
     expect(h.attached).toEqual(["next"]);
     expect(h.settlements).toEqual([]);
   });

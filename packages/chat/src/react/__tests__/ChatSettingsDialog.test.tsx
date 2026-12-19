@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ChatSettingsDialog } from '../components/ChatSettingsDialog.js';
 import { useChatSettingsDialog, useChatSettingsView } from '../components/ChatSettingsDialog.hooks.js';
+import { HISTORY_COMPACTION_INFO } from '../../core/history-compaction.js';
 
 describe('advanced chat settings', () => {
   it.each([
@@ -165,6 +166,41 @@ describe('host extras in the Display tab', () => {
     rerender(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={permissions}
       alwaysOn={{ on: true, onChange: change, error: 'The setting could not be saved. (CHAT_SETTING_SAVE_FAILED)' }} />);
     expect(screen.getByRole('alert').textContent).toBe('The setting could not be saved. (CHAT_SETTING_SAVE_FAILED)');
+  });
+  it('offers history compaction in the Display tab, with the "grow substantially" warning in its info tip (#119)', async () => {
+    const change = vi.fn(), permissions = { enabled: true, canEdit: true, capabilities: [], onChange: vi.fn() };
+    const dialog = (historyCompaction?: { on: boolean; busy?: boolean; error?: string; onChange: typeof change }) =>
+      <ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={permissions}
+        displayExtra={<button type="button">Clean up chats</button>} {...(historyCompaction ? { historyCompaction } : {})} />;
+    const { rerender } = render(dialog({ on: true, onChange: change }));
+    const user = userEvent.setup();
+    const panel = screen.getByRole('tabpanel');
+    const group = within(panel).getByRole('group', { name: 'Chat history' });
+    const toggle = within(group).getByRole('switch', { name: 'Compact chat history' }) as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    expect(toggle.getAttribute('aria-describedby')!.split(' ').map(id => document.getElementById(id)?.textContent)).toEqual([
+      'Shrinks the saved history of finished chats. Chats that are still running are never touched.', HISTORY_COMPACTION_INFO]);
+    expect(HISTORY_COMPACTION_INFO).toContain("Turning this off makes the app's memory and database grow substantially on long, screenshot-heavy chats.");
+    const help = within(group).getByRole('button', { name: HISTORY_COMPACTION_INFO });
+    expect(help.closest('label')).toBeNull();
+    await user.click(help);
+    expect(change).not.toHaveBeenCalled();
+    // The host's own extra (chat cleanup) stays last.
+    expect(panel.lastElementChild?.textContent).toBe('Clean up chats');
+    await user.click(toggle);
+    expect(change).toHaveBeenCalledWith({ on: false });
+    rerender(dialog({ on: false, busy: true, error: 'The setting could not be saved. (CHAT_SETTING_SAVE_FAILED)', onChange: change }));
+    const busy = screen.getByRole('switch', { name: 'Compact chat history' }) as HTMLInputElement;
+    expect([busy.checked, busy.disabled]).toEqual([false, true]);
+    expect(within(group).getByRole('status').textContent).toBe('Saving…');
+    expect(within(group).getByRole('alert').textContent).toBe('The setting could not be saved. (CHAT_SETTING_SAVE_FAILED)');
+    await user.click(busy);
+    expect(change).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
+    expect(screen.queryByRole('switch', { name: 'Compact chat history' })).toBeNull();
+    rerender(dialog());
+    await user.click(screen.getByRole('tab', { name: 'Display' }));
+    expect(screen.queryByRole('group', { name: 'Chat history' })).toBeNull();
   });
   it('shows a host-locked Always on as off and disabled, and hides it when the host offers none', async () => {
     const change = vi.fn(), permissions = { enabled: true, canEdit: true, capabilities: [], onChange: vi.fn() };

@@ -1,0 +1,70 @@
+import type { RunRecord } from './run-lifecycle-registry.js';
+
+/**
+ * One queue per run for emits whose data is prepared before it is logged (the tool-result media
+ * offload, which waits on a store write). It exists for two orderings the event log must keep:
+ *
+ * - **Emit order.** A slow save must not let a later event (from the stdout parser or the tool
+ *   bridge) be logged first, so a run's prepared emits run one at a time, in call order.
+ * - **'end' is last.** `finish()` waits for the emits already queued, for at most `settleBoundMs`, so
+ *   a tool result whose screenshot is still being saved is logged before 'end' and not dropped. Then
+ *   it seals the queue: an emit that has not started appending by then is refused (and its stored
+ *   objects deleted by the caller), and the one append already in flight is awaited, so nothing can
+ *   land after 'end'. A bound is needed because a store that hangs must not hold a run open forever.
+ */
+export interface RunEmitQueue {
+  /** Runs `task` after every emit queued before it for `record` has settled. */
+  enqueue<T>(record: RunRecord, task: () => Promise<T>): Promise<T>;
+  /** Resolves once every emit queued so far for `record` has settled, or after `settleBoundMs`. */
+  settle(record: RunRecord): Promise<void>;
+  /**
+   * `settle`, then refuses every queued emit that has not started appending, and waits for the one
+   * that has. Returns the function that lifts the seal once 'end' is logged or has failed to log.
+   */
+  seal(record: RunRecord): Promise<() => void>;
+  /** Whether `record` is sealed: an emit that reaches this point is refused instead of appended. */
+  isSealed(record: RunRecord): boolean;
+  /** Starts `append`, marking it as the append `seal` must wait for. Call only after checking `isSealed`. */
+  appending<T>(record: RunRecord, append: () => Promise<T>): Promise<T>;
+}
+
+/**
+ * @param settleBoundMs - How long `settle` and `seal` wait for queued emits. The media offload passes
+ * its put timeout: one save finishes or gives up within it.
+ * @complexity O(1) per call; one timer per `settle` while emits are pending.
+ */
+export function createRunEmitQueue({ settleBoundMs }: { readonly settleBoundMs: number }, _optional: Record<string, never> = {}): RunEmitQueue {
+  const tails = new WeakMap<RunRecord, Promise<unknown>>();
+  const inFlightAppends = new WeakMap<RunRecord, Promise<unknown>>();
+  const sealed = new WeakSet<RunRecord>();
+  async function settle(record: RunRecord): Promise<void> {
+    const tail = tails.get(record);
+    if (tail === undefined) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const bound = new Promise<void>((resolve) => { timer = setTimeout(resolve, settleBoundMs); });
+    // The tail's own rejection belongs to its emit's caller; waiting only needs it to settle.
+    await Promise.race([Promise.allSettled([tail]), bound]);
+    clearTimeout(timer);
+  }
+  return {
+    enqueue(record, task) {
+      const next = (tails.get(record) ?? Promise.resolve()).then(task, task);
+      tails.set(record, next);
+      return next;
+    },
+    settle,
+    async seal(record) {
+      await settle(record);
+      sealed.add(record);
+      // A failed append is its emit's caller's to report; 'end' only has to come after it.
+      await Promise.allSettled([inFlightAppends.get(record)]);
+      return () => { sealed.delete(record); };
+    },
+    isSealed: (record) => sealed.has(record),
+    appending(record, append) {
+      const pending = append();
+      inFlightAppends.set(record, pending);
+      return pending;
+    },
+  };
+}
