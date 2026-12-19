@@ -3178,7 +3178,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/file-processor/read/pdf-raster` | `openPdfRaster`, `PdfRasterOptions` | node | — |
 | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor`, `readXlsx`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet` | node | OM |
 | `@jini-ai/file-processor/write/docx` | `docxExporter`, `DocxBlock`, `DocxHtmlDocument` | node | — |
-| `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `flattenPdf`, `mergePdfs`, `createTextPdf`, `editPdfPages`, `inspectPdfForm`, `fillPdfForm`, `splitPdf`, `PdfText`, `PdfGraphic`, `PdfPage`, `PdfExportDocument`, `PdfMergeInput`, `TextPdfInput`, `PdfPageChange`, `PdfFormValue`, `PdfPageRange` | node | — |
+| `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `flattenPdf`, `mergePdfs`, `createTextPdf`, `editPdfPages`, `inspectPdfForm`, `fillPdfForm`, `splitPdf`, `findPdfSignatureWidgets`, `signPdfCopy`, `PdfText`, `PdfGraphic`, `PdfPage`, `PdfExportDocument`, `PdfMergeInput`, `TextPdfInput`, `PdfPageChange`, `PdfFormValue`, `PdfPageRange`, `PdfSignInput`, `PdfSignatureAppearance`, `PdfSigningField` | node | — |
 | `@jini-ai/file-processor/write/pptx` | `pptxExporter`, `PptxGraphic`, `PptxSlide`, `PptxDocument`, `PptxDeck` | node | — |
 | `@jini-ai/file-processor/write/xlsx` | `xlsxExporter`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet` | node | — |
 
@@ -3203,6 +3203,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/file-processor/read/pdf` | Find candidate signature and date lines in printed PDF layout. |
 | `@jini-ai/file-processor/write/pdf` | Inspect and fill PDF form fields with caller fonts and hybrid AcroForm fallback. |
 | `@jini-ai/file-processor/write/pdf` | Split a PDF into separate outputs from inclusive page ranges. |
+| `@jini-ai/file-processor/write/pdf` | Discover signature widgets and compose a visual signed PDF copy with an optional audit section. |
 | `@jini-ai/file-processor/write/pptx` | Export PowerPoint decks with metadata, styled editable text, shapes and graphics, notes, and image alt text. |
 | `@jini-ai/file-processor/write/xlsx` | Export typed Excel cells and formulas. |
 

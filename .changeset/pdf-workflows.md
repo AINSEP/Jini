@@ -9,3 +9,4 @@ Render PDF pages as bounded PNG and JPEG images with their pixel dimensions.
 Read viewer-compatible PDF text and layout with browser worker support and rule geometry.
 Inspect and fill hybrid AcroForms with custom appearance fonts, and split PDFs into inclusive page-range outputs.
 Discover visual signature and date lines in PDF page layout.
+Find PDF signature widgets and compose a separate signed copy with caller-supplied marks and audit details.
