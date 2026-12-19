@@ -31,8 +31,8 @@ export interface UseSpaceHoldToTalkOptions {
   enabled: boolean;
   onEngage: () => void;
   onRelease: () => void;
-  /** Teardown must release resources without sending audio for transcription. */
-  onCancel: () => void;
+  /** Supply a cancellation callback when teardown should discard the active hold. */
+  onCancel?: (() => void) | undefined;
 }
 
 export interface SpaceHoldBindings {
@@ -85,16 +85,19 @@ function onHoldKeyDown({ event, timer, textarea }: { event: KeyboardEvent; timer
   if (action === "arm" && !event.repeat) timer.arm();
 }
 
+function clearHoldSpace(textarea: HTMLTextAreaElement): void {
+  // An armed gesture starts on an empty draft. Preserve any other text typed since then.
+  if (textarea.value !== SPACE_KEY) return;
+  textarea.setRangeText("", 0, 1, "end");
+  textarea.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 /** Keep timer behavior independent from binding and cleanup of the DOM listeners. */
 function bindHoldListeners(textarea: HTMLTextAreaElement, getCallbacks: () => HoldCallbacks): (reason?: "replace") => void {
   let composing = false;
   const timer = createHoldTimer(() => {
     if (textarea.value !== "" && textarea.value !== SPACE_KEY) return false;
-    // Only remove the native space inserted by this gesture on an empty draft.
-    if (textarea.value === SPACE_KEY) {
-      textarea.setRangeText("", 0, 1, "end");
-      textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+    clearHoldSpace(textarea);
     getCallbacks().onEngage();
     return true;
   });
@@ -112,6 +115,8 @@ function bindHoldListeners(textarea: HTMLTextAreaElement, getCallbacks: () => Ho
   }
   function blur(): void {
     composing = false;
+    // A focus change abandons the pending gesture rather than committing a quick tap.
+    if (timer.phase() === "armed") clearHoldSpace(textarea);
     if (timer.disarm()) getCallbacks().onRelease();
   }
   function compositionStart(): void {
@@ -136,13 +141,14 @@ function bindHoldListeners(textarea: HTMLTextAreaElement, getCallbacks: () => Ho
     view?.removeEventListener("blur", blur);
     if (timer.disarm()) {
       // A replacement keeps the composer alive, so an engaged hold can finish normally.
-      if (reason === "replace") getCallbacks().onRelease();
-      else getCallbacks().onCancel();
+      const { onRelease, onCancel } = getCallbacks();
+      if (reason === "replace") onRelease();
+      else (onCancel ?? onRelease)();
     }
   };
 }
 
-/** A focus loss releases a hold. Unbinding cancels it so it cannot transcribe into a closing composer. */
+/** A focus loss releases a hold. Unbinding can cancel it through the host callback. */
 export function useSpaceHoldToTalk(
   { anchorRef, enabled, onEngage, onRelease, onCancel }: UseSpaceHoldToTalkOptions,
   { resolveTextarea = findComposerTextarea }: SpaceHoldBindings = {},

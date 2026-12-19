@@ -53,7 +53,7 @@ function renderGesture(options: HarnessOptions) {
       enabled: options.enabled ?? true,
       onEngage: options.onEngage,
       onRelease: options.onRelease,
-      onCancel: options.onCancel ?? vi.fn(),
+      onCancel: options.onCancel,
     }, { resolveTextarea: options.resolveTextarea }),
   );
 }
@@ -278,6 +278,7 @@ describe("useSpaceHoldToTalk", () => {
     renderGesture({ anchor, onEngage, onRelease });
 
     pressSpace(textarea);
+    textarea.value = " ";
     textarea.dispatchEvent(new FocusEvent("blur"));
     // The timer must be dead, not merely ignored: a late engage would open the mic with the
     // composer no longer focused.
@@ -287,6 +288,7 @@ describe("useSpaceHoldToTalk", () => {
 
     expect(onEngage).not.toHaveBeenCalled();
     expect(onRelease).not.toHaveBeenCalled();
+    expect(textarea.value).toBe("");
   });
 
   it("cancels a live hold on unmount without releasing it to transcription", () => {
@@ -379,4 +381,14 @@ it("releases and rebinds an engaged hold when the textarea is replaced outside R
   releaseSpace(next);
   expect(onEngage).toHaveBeenCalledTimes(2);
   expect(onRelease).toHaveBeenCalledTimes(2);
+});
+
+it("releases an engaged hold on unmount when no cancellation callback was supplied", () => {
+  const { anchor, textarea } = mountComposerLikeDom();
+  const onRelease = vi.fn();
+  const { unmount } = renderGesture({ anchor, onEngage: vi.fn(), onRelease });
+  pressSpace(textarea);
+  act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+  unmount();
+  expect(onRelease).toHaveBeenCalledTimes(1);
 });
