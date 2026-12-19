@@ -20,11 +20,19 @@ function waitFor<T>(task: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-export function captureDeadline(timeoutMs: number, { signal: parentSignal }: { signal?: AbortSignal } = {}): CaptureDeadline {
+export interface CaptureDeadlineOptions {
+  readonly signal?: AbortSignal;
+  /** Inspect and other non-raster work keeps its own action-oriented timeout text. */
+  readonly timeoutMessage?: string;
+}
+
+export function captureDeadline(timeoutMs: number, { signal: parentSignal, timeoutMessage }: CaptureDeadlineOptions = {}): CaptureDeadline {
   const controller = new AbortController();
   const signal = parentSignal ? AbortSignal.any([parentSignal, controller.signal]) : controller.signal;
   const expiresAt = performance.now() + timeoutMs;
-  const expire = (): void => controller.abort(new ToolInputError({ message: 'The document took too long to capture. Capture a smaller region.' }));
+  const expire = (): void => controller.abort(new ToolInputError({
+    message: timeoutMessage ?? 'The document took too long to capture. Capture a smaller region.',
+  }));
   const timer = setTimeout(expire, timeoutMs);
   return {
     signal,

@@ -16,6 +16,7 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.flow.setStart': 'Choose an existing screen as the prototype flow start.',
   'design.flow.read': 'Read the revision, start screen and data-only prototype hotspots.',
   'design.screen.elements': 'List stable data-agent-element handles and whether each supports leaf text edits.',
+  'design.screen.inspect': 'Inspect one handled element: inline declarations, token references, probable tokens, handled ancestors and its linked component instance.',
   'design.screen.patchElement': 'Edit escaped leaf text or allowlisted layout and spacing styles by stable handle.',
   'design.screen.setViewport': 'Set a screen viewport width in CSS pixels without changing board geometry.',
   'design.component.create': 'Create a board-local linked text definition, optionally attaching it to a screen element.',
@@ -34,7 +35,7 @@ const descriptions: Record<DesignCommandId, string> = {
 
 const readOnly: ReadonlySet<DesignCommandId> = new Set([
   'design.checkpoint.list', 'design.checkpoint.diff', 'design.flow.read',
-  'design.screen.elements', 'design.component.list', 'design.token.list',
+  'design.screen.elements', 'design.screen.inspect', 'design.component.list', 'design.token.list',
 ]);
 
 function commandInput({ toolId, raw }: { toolId: DesignCommandId; raw: unknown }): Input {
