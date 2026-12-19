@@ -536,7 +536,7 @@ function publishedElements(
 function createDomReadOperations(
   { root, pages, pageOf, report }: DomPageDriverRequired & { pageOf: (element: Element) => string | undefined; report: Pick<Logger, 'warn'> | undefined },
   { findAll, find, controlOf, publicationFilter }: ReturnType<typeof createDomElementResolver>,
-): Pick<PageDriver, 'findElements' | 'listPages' | 'describeField' | 'describeState' | 'waitFor'> {
+): Pick<PageDriver, 'findElements' | 'hasUniqueHandle' | 'listPages' | 'describeField' | 'describeState' | 'waitFor'> {
   const nodes = (): Element[] => publishedElements({ root, findAll, publicationFilter });
   const elements = (): AgentElementDescriptor[] => nodes()
     .map((element) => describe(element, pageOf(element), publicationFilter ? publishedText({ element }) : undefined))
@@ -555,6 +555,10 @@ function createDomReadOperations(
         return element.handle.toLowerCase().includes(query)
           || element.label.toLowerCase().includes(query);
       });
+    },
+
+    async hasUniqueHandle({ handle }) {
+      return findAll(handle).length === 1;
     },
 
     waitFor: (input, options = {}) => waitForDomTarget(

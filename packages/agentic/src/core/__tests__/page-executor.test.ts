@@ -246,6 +246,17 @@ describe('page.scroll_to and page.click', () => {
     expect(observing.scrollTo).toHaveBeenCalledWith({ handle: 'add-task-button' });
   });
 
+  it('uses the exact handle lookup when the host can provide it', async () => {
+    const hasUniqueHandle = vi.fn(async ({ handle }: { handle: string }) => handle === 'add-task-button');
+    const observing = createFakeDriver({ findElements: vi.fn(async () => []), hasUniqueHandle });
+    await executePageCapability({
+      driver: observing, capabilityId: 'page.click', input: { handle: 'add-task-button' },
+    }, { signal: new AbortController().signal });
+    expect(hasUniqueHandle).toHaveBeenCalledWith({ handle: 'add-task-button' });
+    expect(observing.scrollTo).toHaveBeenCalledWith({ handle: 'add-task-button' });
+    expect(observing.findElements).not.toHaveBeenCalled();
+  });
+
   it('does not try to scroll a target removed by its click', async () => {
     const removed = createFakeDriver({
       click: vi.fn(async () => { removed.findElements = vi.fn(async () => []); }),
