@@ -232,18 +232,20 @@ describe('memory observability rows', () => {
     const turn = { kind: 'model_turn', ...ids, index: 0, startedAt: 1, endedAt: 2,
       model: null, input: null, output: null, reasoning: null, usage: null, costUsd: null,
       costSource: null, ttftMs: null, stopReason: null, error: null } as const;
-    sink.record(turn);
+    store.recordAiTrace({ event: { ...turn, turnId: 'before-empty' } });
     store.recordTurnPayload(ids);
+    store.recordAiTrace({ event: { ...turn, turnId: 'after-empty' } });
+    sink.record(turn);
     sink.recordPayload?.({ ...ids, rawFrames: 0, rawBytes: 900, eventsJsonBytes: 5_000 });
-    sink.record({ ...turn, turnId: 'turn-2' });
     await sink.ready;
     sink.recordPayload?.({ ...ids, rawBytes: null });
     await sink.flush?.();
     expect(errors).toEqual([]);
     expect(await db.query({ sql: 'SELECT turn_id, raw_frames, raw_bytes, events_json_bytes FROM turns ORDER BY turn_id' }))
       .toEqual([
+        { turn_id: 'after-empty', raw_frames: null, raw_bytes: null, events_json_bytes: null },
+        { turn_id: 'before-empty', raw_frames: null, raw_bytes: null, events_json_bytes: null },
         { turn_id: 'turn-1', raw_frames: 0, raw_bytes: null, events_json_bytes: 5_000 },
-        { turn_id: 'turn-2', raw_frames: null, raw_bytes: null, events_json_bytes: null },
       ]);
   });
 

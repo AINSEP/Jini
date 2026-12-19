@@ -86,7 +86,7 @@ function defaultReadMemory(): ProcessMemoryReading | undefined {
   return { rss: memory.rss, heapUsed: memory.heapUsed, external: memory.external, arrayBuffers: memory.arrayBuffers };
 }
 
-function defaultPid(pid: number | undefined): number {
+function samplePid(pid: number | undefined): number {
   // Validate explicit PIDs before they can be written into every batch.
   if (pid !== undefined && (!Number.isSafeInteger(pid) || pid < 0)) {
     throw new InvalidResourceSampling("resourceSampling.pid must be a non-negative safe integer");
@@ -157,7 +157,7 @@ export function createResourceSampler(required: { record: (sample: ResourceSampl
   }
   const { now, readMemory, readSqliteMemory, readEventLogRetainedBytes } = meterBindings(required);
   const { schedule, activeIntervalMs, idleIntervalMs } = timerBindings(required);
-  const pid = defaultPid(required.pid);
+  const pid = samplePid(required.pid);
   const onFailure = optionalFunction<ResourceSamplerOptions["onFailure"]>({
     value: required.onFailure, name: "resourceSampling.onFailure",
   });
@@ -171,10 +171,10 @@ export function createResourceSampler(required: { record: (sample: ResourceSampl
   function readSample() {
     const memory = readMemory();
     // The process meter can be unavailable in a renderer without an injected meter.
-    if (memory === undefined) return;
+    if (memory === undefined) return undefined;
     const ts = trySample('reading the sampling clock', now, report);
     // A missing timestamp cannot identify a resource sample.
-    if (ts === undefined) return;
+    if (ts === undefined) return undefined;
     const sqliteMemoryUsed = trySample('reading SQLite memory', () => readSqliteMemory?.(), report);
     const eventLogRetainedBytes = trySample('reading retained event-log bytes', () => readEventLogRetainedBytes?.(), report);
     return {
