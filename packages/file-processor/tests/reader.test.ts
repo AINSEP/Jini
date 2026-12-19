@@ -166,6 +166,14 @@ it('returns metadata for SVG bytes without returning XML or trusting the filenam
       content: { kind: 'image', width: 32, height: 24 } });
 });
 
+it('reports oversized SVG dimensions as metadata without rendering the image', async () => {
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100000" height="100000"></svg>');
+  const reader = createFileReader({ roots: {} });
+  expect(await reader.read({ attachmentId: 'visible' }, { attachments: attachment(svg, 'large.svg') }))
+    .toEqual({ ok: true, name: 'large.svg', mime: 'image/svg+xml', size: svg.length,
+      content: { kind: 'image', width: 100_000, height: 100_000 } });
+});
+
 it('bounds output bytes without losing the next line', async () => {
   const reader = createFileReader({ roots: {} }, { limits: { maxOutputBytes: 90 } });
   const line = 'é'.repeat(20);

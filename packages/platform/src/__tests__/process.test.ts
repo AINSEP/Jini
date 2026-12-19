@@ -13,6 +13,7 @@ import {
   isProcessAlive,
   spawnBackgroundProcess,
   spawnLoggedProcess,
+  spawnPipedProcess,
   stopProcesses,
   waitForProcessExit,
 } from '../process.js';
@@ -386,4 +387,30 @@ describe('@jini-ai/platform — process — stopProcesses', () => {
     // long to reach the SIGKILL escalation branch.
     10_000,
   );
+});
+
+describe('spawnPipedProcess', () => {
+  it('exposes both startup streams synchronously and preserves output through exit', async () => {
+    const child = spawnPipedProcess({
+      command: process.execPath,
+      args: ['-e', 'process.stdout.write("ready\\n"); process.stderr.write("diagnostic\\n");'],
+    });
+    const stdout: Buffer[] = [];
+    const stderr: Buffer[] = [];
+    child.stdout.on('data', (chunk: Buffer) => stdout.push(chunk));
+    child.stderr.on('data', (chunk: Buffer) => stderr.push(chunk));
+    const status = await new Promise<number | null>((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', resolve);
+    });
+    expect(status).toBe(0);
+    expect(Buffer.concat(stdout).toString()).toBe('ready\n');
+    expect(Buffer.concat(stderr).toString()).toBe('diagnostic\n');
+  });
+
+  it('lets the caller subscribe to native spawn errors immediately', async () => {
+    const child = spawnPipedProcess({ command: 'this-command-does-not-exist-anywhere-xyz', args: [] });
+    const error = await new Promise<Error>(resolve => child.once('error', resolve));
+    expect(error).toMatchObject({ code: 'ENOENT' });
+  });
 });

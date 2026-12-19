@@ -297,6 +297,13 @@ describe('testProviderConnection through injected transport', () => {
     return Object.assign(fn, { calls });
   }
 
+  it('omits an explicitly undefined dispatcher from the smoke request', async () => {
+    const fetchFn = respond(200, JSON.stringify({ choices: [{ message: { content: 'ok' } }] }));
+    const result = await probe({ protocol: 'openai' }, fetchFn, { requestInit: { dispatcher: undefined } });
+    expect(result.ok).toBe(true);
+    expect(fetchFn.calls[0]![1]).not.toHaveProperty('dispatcher');
+  });
+
   describe('HTTP status classification', () => {
     it.each([
       { status: 400, body: { error: { message: 'Invalid API key provided' } }, kind: 'auth_failed' },
