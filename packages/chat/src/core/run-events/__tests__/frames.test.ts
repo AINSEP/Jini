@@ -83,7 +83,9 @@ describe('terminal readers', () => {
     expect(terminalOutcomeNotice({ raw: end({ status: 'succeeded' }), notices })).toBeNull();
   });
   it('terminalFailureError reports a run that never started', () => {
-    expect(terminalFailureError({ raw: end({ status: 'failed' }) })?.message).toBe('The run failed before the agent started.');
+    const error = terminalFailureError({ raw: end({ status: 'failed' }) });
+    expect(error?.message).toBe('The run failed before the agent started.');
+    expect(error).toHaveProperty('code', 'CHAT_AGENT_NOT_STARTED');
   });
   it('terminalFailureError does not treat cancellation as failure', () => {
     expect(terminalFailureError({ raw: end({ status: 'canceled', code: 1 }) })).toBeNull();
@@ -306,4 +308,19 @@ it('opt-in cursor uses the complete record and preserves the old frame shape', a
     { event: 'message', data: 'reset' }, { event: 'message', data: 'next' }];
   expect(await collect(true)).toStrictEqual(bare.map((frame, i) => ({ ...frame, cursor: ['été', 'été', '', 'next'][i] })));
   expect(await collect(false)).toStrictEqual(bare);
+});
+
+it('uses the same redacted evidence on the error and a failed end even if the stream prefix was lost', () => {
+  const failure = { code: 'BUDGET', status: 429, vendorMessage: 'No remaining credits', stderrTail: 'Bearer secret-token', exitCode: 2, runId: 'r' };
+  for (const kind of ['error', 'end']) {
+    const frame = translateRunFrame({ kind, raw: end({ status: 'failed', failure }), notices });
+    expect(frame.events).toMatchObject([{ kind: 'status', code: 'BUDGET', failure: { runId: 'r', exitCode: 2 } }]);
+    expect(frame.error?.message).toContain('No remaining credits');
+    expect(frame.error?.message).toContain('HTTP 429');
+    expect(JSON.stringify(frame)).not.toContain('secret-token');
+  }
+});
+
+it('displays a plain failure reason on a legacy terminal frame', () => {
+  expect(terminalFailureError({ raw: end({ status: 'failed', reason: 'Plan expired' }) })?.message).toContain('Plan expired');
 });

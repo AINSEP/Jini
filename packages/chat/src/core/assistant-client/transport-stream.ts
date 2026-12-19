@@ -1,3 +1,4 @@
+import { failureReason, fromThrown } from '@jini-ai/core/redaction';
 import { writeAgentPluginChatState, type AgentPluginUsage } from '../agent-plugin-chat-state.js';
 import type { ChatMessage } from "../messages.js";
 import type { RunHandlers } from "../transport.js";
@@ -7,6 +8,16 @@ import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 import type { AssistantTransportPorts } from "./transport.js";
 
 interface ByokFrameContext { collected: AgentEvent[]; handlers: RunHandlers; finish: () => void }
+function reportProviderFailure(ctx: ByokFrameContext, payload: unknown): void {
+  const failure = fromThrown({ error: payload }, { code: 'BYOK_FAILED' });
+  const label = failure.code === 'BYOK_FAILED' ? failure.vendorMessage ?? 'BYOK turn failed' : failureReason({ failure });
+  const notice: AgentEvent = { kind: 'status', code: failure.code, label, failure };
+  ctx.collected.push(notice);
+  ctx.handlers.onEvent(notice);
+  ctx.handlers.onTurnState?.('failed');
+  ctx.handlers.onError(Object.assign(new Error(label), { failure, code: failure.code }));
+}
+
 interface ByokStreamContext extends ByokFrameContext { runId: string; controller: AbortController }
 
 // The daemon-stream translation (`translateRunAgentPayload`, the terminal notices, `translateRunFrame`)
@@ -99,9 +110,7 @@ export function handleByokFrame(
       ctx.handlers.onEvent(translated);
     }
   } else if (frame.event === "error") {
-    const payload = JSON.parse(frame.data) as { message?: unknown };
-    ctx.handlers.onTurnState?.("failed");
-    ctx.handlers.onError(new Error(runEvents.asString({ value: payload.message }, {}) || "BYOK turn failed"));
+    reportProviderFailure(ctx, JSON.parse(frame.data));
   } else {
     if (frame.event !== "end") return;
     const notice = runEvents.terminalReasonNotice({ reason: runEvents.readTerminalReason({ raw: frame.data, wrapped: false }, {}), notice: transport.ports.notices.toolStepLimit }, {});

@@ -32,6 +32,14 @@ Read [How Jini works](CAPABILITIES.md#how-jini-works-read-this-before-you-build-
   document extractors and exporters. See [the file processor](packages/file-processor/README.md)
   and the [full capability list](CAPABILITIES.md).
 
+## Failure reports
+
+Use [Jini’s shared failure record](docs/failure-record.md) to show the vendor’s message,
+HTTP status, CLI stderr and exit details alongside the run ID. Import `fromHttpResponse`,
+`fromChildExit` or `fromThrown` from `@jini-ai/core/redaction`. Display `run.reason` and
+keep `run.failure` for programmatic use. The standard daemon retains a local failure trace
+by default.
+
 ## Development
 
 Requirements: Node.js 24 and pnpm 10.

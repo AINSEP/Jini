@@ -18,6 +18,17 @@ binds it once in its external MCP host-copy module and its route and tool caller
 `probeExternalMcpServer` (and the host's own `ExternalMcpProbeServiceDeps`) from there. It lives here rather than in
 `external/` because it composes `hosted/probe.ts` and `adapter.http.ts` (subpath isolation keeps `external/` off them).
 
+### Saved stdio servers
+
+On hosts that permit administrators to launch local commands, bind `host.connectStdio` to the
+same `createDefaultConnect` factory and launch resolver used for federation. The admin probe
+resolves the enabled saved entry, initializes the process, lists its tools, and closes it before
+replying. Local failures include the specific diagnostic with credentials redacted.
+
+SQL hosts that accept a working directory should add a nullable `cwd TEXT` column to the server
+table and forward the optional `cwd` field from the save request. Omit it to retain a saved
+directory. An empty string clears it. Existing rows inherit the launcher's default directory.
+
 ### Last verified connector metadata
 
 `createConnectorMetadata` uses injected durable storage, descriptor sanitation,

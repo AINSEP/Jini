@@ -13,6 +13,7 @@ const STATIC_CATALOG: MediaModelCatalog = { findModel: findMediaModel, findProvi
 import type { AudioKind, MediaSurface } from '../types.js';
 import type { MediaModel, MediaProvider } from '@jini-ai/core/contracts/site/media-providers-catalog';
 import { buildRenderContext } from './context.js';
+import { MediaProviderError } from './provider-error.js';
 
 import { renderCustomOpenAIImage, customImageOverridesOpenAIModel } from './providers/custom-image.js';
 import { renderStub } from './stub.js';
@@ -154,10 +155,11 @@ export function createMediaDispatchEngine({ registry, httpClient, guardedFetch }
       signal?.throwIfAborted();
       assertRequestShape(request);
       const { def, resolvedAudioKind } = resolveCatalogModel(request, catalog);
-      const { length, duration, warnings } = clampRequestInputs(request);
+      const { length, duration, warnings } = clampRequestInputs(request, def);
       const ctx: RenderContext = {
         ...buildRenderContext({ request, resolvedAudioKind, length, duration }),
         httpClient,
+        ...(signal === undefined ? {} : { signal }),
         guardedFetch: signal === undefined ? boundGuardedFetch : bindMediaCallSignal({ guardedFetch: boundGuardedFetch, signal }),
         ...(options.allowPrivateNetwork === undefined ? {} : { allowPrivateNetwork: options.allowPrivateNetwork }),
         ...(options.outboundMessages === undefined ? {} : { outboundMessages: options.outboundMessages }),
@@ -220,11 +222,22 @@ function resolveCatalogModel(request: MediaGenerationRequest, catalog: MediaMode
 const NOT_CLAMPED: { value: number | undefined; warning: string | null } = { value: undefined, warning: null };
 
 /** Clamps `length` for video and `duration` for audio to their registry-allowed values; every other surface/input pair is dropped (left undefined). */
-function clampRequestInputs(request: MediaGenerationRequest): { length: number | undefined; duration: number | undefined; warnings: string[] } {
-  const length = request.surface === 'video' ? clampWithWarning(request.length, VIDEO_LENGTHS_SEC, 'length') : NOT_CLAMPED;
+function clampRequestInputs(request: MediaGenerationRequest, model: MediaModel): { length: number | undefined; duration: number | undefined; warnings: string[] } {
+  const length = request.surface === 'video' ? resolveVideoLength(request.length, model.videoLengthRange) : NOT_CLAMPED;
   const duration = request.surface === 'audio' ? clampWithWarning(request.duration, AUDIO_DURATIONS_SEC, 'duration') : NOT_CLAMPED;
   const warnings = [length.warning, duration.warning].filter((warning): warning is string => warning !== null);
   return { length: length.value, duration: duration.value, warnings };
+}
+
+function resolveVideoLength(length: number | undefined, range: MediaModel['videoLengthRange']): typeof NOT_CLAMPED {
+  // Models with exact per-second billing must not inherit the generic duration snapping.
+  if (range === undefined) return clampWithWarning(length, VIDEO_LENGTHS_SEC, 'length');
+  if (length === undefined) return NOT_CLAMPED;
+  const [min, max] = range;
+  if (!Number.isInteger(length) || length < min || length > max) {
+    throw new MediaProviderError('invalid_request', 'Video length must be an integer from ' + min + ' to ' + max + ' seconds.');
+  }
+  return { value: length, warning: null };
 }
 
 /** Picks the provider id, renderer (undefined when none is wired) and credentials for a validated request. */

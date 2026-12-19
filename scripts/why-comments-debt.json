@@ -2364,6 +2364,14 @@
     {
       "id": "0a8ade3f44f1",
       "reason": "BrowserSpec in packages/provider-plugins/src/__tests__/artifact.integration.test.ts now supports both chart and diagram declarations. The artifact test defaults an omitted kind to chart and verifies the explicit diagram kind for diagram-dagre."
+    },
+    {
+      "id": "b31e8ca5bb2e",
+      "reason": "The saved working directory now contributes to admission identity when configured. The replacement comment preserves the original hash contract for records without a working directory."
+    },
+    {
+      "id": "9cbb07b949b4",
+      "reason": "Local launches are now supported through an explicit host connector. The replacement comment explains the remaining defensive check: refuse to switch transports if the saved row changes between reads."
     }
   ]
 }

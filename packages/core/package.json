@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/core",
-  "version": "0.7.29",
+  "version": "0.7.31",
   "description": "The Jini kernel: typed DI tokens, pack composition and lifecycle, the tool registry, redaction, and origin/API-token auth primitives. Zero dependencies.",
   "license": "Apache-2.0",
   "repository": {
@@ -48,6 +48,7 @@
       "./fetch": "universal",
       "./text": "universal",
       "./agent-handles": "universal",
+      "./sortable": "universal",
       "./settings": "universal",
       "./native-approval-memory": "universal",
       "./operator-locale": "universal",
@@ -586,6 +587,11 @@
       "types": "./dist/text/index.d.ts",
       "import": "./dist/text/index.js",
       "default": "./dist/text/index.js"
+    },
+    "./sortable": {
+      "types": "./dist/sortable/index.d.ts",
+      "import": "./dist/sortable/index.js",
+      "default": "./dist/sortable/index.js"
     },
     "./agent-handles": {
       "types": "./dist/agent-handles/index.d.ts",

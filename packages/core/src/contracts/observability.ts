@@ -59,6 +59,8 @@ export interface TraceIds { readonly traceId: string; readonly spanId: string; }
  */
 export interface ErrorReport { error: unknown; context: {
  operation: string; attributes?: OperationAttributes; level?: 'warning' | 'error'; trace?: TraceIds; incidentId?: string; label?: string;
+ /** The producer has an incident ID but only a placeholder for its underlying cause. */
+ synthetic?: boolean;
  /** Private, in-process redaction input: exact values (a token the request carried) the adapter
   * blanks from the error before export. An adapter consumes it before projecting provider-bound
   * context and never serializes, logs or forwards the array itself. */

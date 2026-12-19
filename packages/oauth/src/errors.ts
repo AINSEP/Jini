@@ -1,3 +1,4 @@
+import type { FailureRecord } from '@jini-ai/core/redaction';
 /**
  * @file The structured error taxonomy for `@jini-ai/oauth`.
  *
@@ -31,11 +32,14 @@
 /** Typed failure vocabulary. Only the two device-polling states are retryable; descriptions from remote providers are never used as error text. */
 export type OAuthErrorCode = "OAUTH_PROVIDER_UNREACHABLE" | "OAUTH_PROVIDER_REJECTED" | "OAUTH_INVALID_STATE" | "OAUTH_INVALID_GRANT" | "OAUTH_AUTHORIZATION_PENDING" | "OAUTH_SLOW_DOWN" | "OAUTH_ACCESS_DENIED" | "OAUTH_EXPIRED_TOKEN" | "OAUTH_UNSUPPORTED_GRANT" | "OAUTH_MALFORMED_RESPONSE" | "OAUTH_RESOURCE_MISMATCH" | "OAUTH_UNSAFE_ENDPOINT" | "OAUTH_INVALID_REQUEST" | "OAUTH_AUTHORIZATION_CANCELLED" | "OAUTH_AUTHORIZATION_EXPIRED";
 export interface OAuthErrorOptions {
+    readonly failure?: FailureRecord | undefined;
     readonly providerErrorCode?: string;
     readonly retryAfterSeconds?: number;
     readonly cause?: unknown;
 }
 export class OAuthError extends Error {
+    /** Explicit diagnostics only. Generic JSON serialization must not forward provider prose. */
+    declare readonly failure?: FailureRecord;
     readonly code: OAuthErrorCode;
     readonly retryable: boolean;
     readonly operatorAction: string;
@@ -48,6 +52,7 @@ export class OAuthError extends Error {
     }, options: OAuthErrorOptions = {}) {
         super(message, options.cause === undefined ? undefined : { cause: options.cause });
         this.name = "OAuthError";
+        if (options.failure) Object.defineProperty(this, 'failure', { value: { ...options.failure, code } });
         this.code = code;
         this.retryable = code === "OAUTH_AUTHORIZATION_PENDING" || code === "OAUTH_SLOW_DOWN";
         this.operatorAction = operatorAction;
