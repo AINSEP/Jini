@@ -5,8 +5,11 @@ import { expect,it } from 'vitest';
 import { fixture,pack,packages,copyRuntimeTree,run } from '../../../../../scripts/testing/packed-fixture.js';
 it('neutral/adapter imports need no driver/db/Kysely/React and FTS runs with the injected host driver',async()=>{
  const dir=fixture('c2-registry-packed-');try {
-  await pack(dir,'core');
-  await pack(dir,'registry');
+  // Each archive has its own destination. Wait for both jobs before fixture cleanup.
+  const packed = await Promise.allSettled([pack(dir, 'core'), pack(dir, 'registry')]);
+  for (const result of packed) {
+   if (result.status === 'rejected') throw result.reason;
+  }
   // npm installs core's one runtime dependency (the pinned Porter stemmer) with it; driver, db, Kysely and React stay absent.
   copyRuntimeTree(dir,'stemmer',join(packages,'core/node_modules/stemmer'));
   let result=run(dir,`const a=await import('@jini-ai/registry/tool-catalog/sqlite');console.log(typeof a.searchToolCatalog);`);
