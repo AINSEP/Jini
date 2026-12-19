@@ -300,7 +300,8 @@ it("reports a failed pin release, skips the cleanup callback, and still becomes 
 it("resets frame carry and protocol errors when replay reconnects and keeps the attempt base once", async () => {
   const openEvents = vi.fn<RunDaemonClient["openEvents"]>()
     .mockResolvedValueOnce(new Response(text("Earlier") + frame("error", { message: "Dropped frame" })))
-    .mockResolvedValueOnce(new Response(text("Earlier and replayed") + end("succeeded")));
+    // Replay must catch up in event count as well as text length before replacing the saved projection.
+    .mockResolvedValueOnce(new Response(text("Earlier") + text(" and replayed") + end("succeeded")));
   const { options, ledger } = harness({ openEvents, runStatus: async () => 200 });
   const carries = new Map<object | undefined, string[]>();
   const finalizer = createAssistantRunFinalizer({
@@ -316,9 +317,10 @@ it("resets frame carry and protocol errors when replay reconnects and keeps the 
     attemptBase: [{ kind: "text", text: "Saved " }],
   });
   await finalizer.idle();
-  expect(Array.from(carries.values())).toEqual([["agent", "error"], ["agent", "end"]]);
+  expect(Array.from(carries.values())).toEqual([["agent", "error"], ["agent", "agent", "end"]]);
   expect(ledger.settle).toHaveBeenCalledWith(expect.objectContaining({
     status: "succeeded", content: "Saved Earlier and replayed",
+    events: [{ kind: "text", text: "Saved Earlier and replayed" }],
   }));
 });
 
