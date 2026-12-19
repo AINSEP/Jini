@@ -7,6 +7,7 @@ import type { ProposedEdit } from './apply.js';
 export type FileChange =
   | { readonly op: 'create'; readonly relativePath: string; readonly content: string }
   | { readonly op: 'replace'; readonly id: string; readonly content: string }
+  | { readonly kind: 'create' | 'replace'; readonly path: string; readonly bytes: Uint8Array }
   | { readonly op: 'delete'; readonly id: string };
 export interface RevisionToken {
   readonly revisionId: string;
@@ -29,7 +30,7 @@ export interface ProjectValidator {
   }>;
 }
 export type ProjectErrorCode = 'CONFLICT' | 'INVALID_PATH' | 'INVALID_CHANGE' | 'LIMIT' |
-  'CANCELLED' | 'VALIDATION' | 'STORAGE' | 'CORRUPT' | 'CLOSED' | 'SNAPSHOT_EXPIRED';
+  'TEXT_BYTE_LIMIT' | 'BINARY_BYTE_LIMIT' | 'CANCELLED' | 'VALIDATION' | 'STORAGE' | 'CORRUPT' | 'CLOSED' | 'SNAPSHOT_EXPIRED';
 /** Stable project-boundary errors; native causes remain available to the host. */
 export class ProjectError extends Error {
   constructor(input: { code: ProjectErrorCode; message: string; cause?: unknown }) {
@@ -42,6 +43,10 @@ export class ProjectError extends Error {
 export interface ProjectLimits {
   readonly maxFiles: number;
   readonly maxFileBytes: number;
+  /** UTF-8 bytes per text change, default 2 MiB. */
+  readonly maxTextBytes?: number;
+  /** Bytes per binary change, default 2 MiB. */
+  readonly maxBinaryBytes?: number;
   readonly maxTreeBytes: number;
   readonly maxDepth: number;
   readonly maxChanges: number;

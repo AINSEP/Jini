@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "weather",
+  "version": "0.1.0",
+  "description": "Get current US city forecasts with daily highs, lows, and precipitation.",
+  "license": "Apache-2.0",
+  "extensions": {
+    "jini": {
+      "id": "jini/weather",
+      "displayName": "Weather",
+      "provides": ["weather"]
+    }
+  }
+}

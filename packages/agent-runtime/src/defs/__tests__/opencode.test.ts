@@ -1,3 +1,4 @@
+import { isolatedOpenCodePermissions } from '../opencode/mcp-config.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { agentCapabilities } from '../../runtime-state.js';
 import { opencodeAgentDef } from '../opencode/index.js';
@@ -155,5 +156,15 @@ describe('opencodeAgentDef.discoverModels', () => {
     const catalog = await opencodeAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout: 'provider/a\nprovider/a\nprovider/b\n' }) });
     expect(catalog.freshness).toBe('fresh');
     expect(catalog.models.map((model) => model.id)).toEqual(['provider/a', 'provider/b']);
+  });
+});
+
+it('honors restricted OpenCode allow-lists while explicit capability denies win', () => {
+  expect(isolatedOpenCodePermissions({
+    allowedTools: ['read', 'bash', 'edit', '*', 'web*'],
+    nativeCapabilities: { shell: false, fileWrite: false, web: false },
+  })).toEqual({
+    '*': 'deny', 'jini_*': 'allow', read: 'allow', bash: 'deny',
+    edit: 'deny', write: 'deny', patch: 'deny', apply_patch: 'deny', webfetch: 'deny', websearch: 'deny',
   });
 });

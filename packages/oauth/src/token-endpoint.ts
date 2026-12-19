@@ -1,3 +1,4 @@
+import { sanitizeUntrustedText } from "@jini-ai/core/text";
 import { fromHttpResponse, fromThrown, type FailureRecord } from '@jini-ai/core/redaction';
 import { TOKEN_ERROR_CODES } from './protocol-error-codes.js';
 import type { TokenRequestDeps } from '@jini-ai/core/contracts/oauth';
@@ -61,12 +62,14 @@ export async function requestOAuthToken(requiredArgs: OAuthRequiredArgs<TokenReq
     let failure: FailureRecord | undefined;
     let idToken: string | undefined;
     let tokenType: string | undefined;
+    let requestId: string | null = null;
     try {
         const config = createOAuthClientConfiguration({ client, endpoint, endpointName: 'token_endpoint' });
         // OAuth-only callers lack issuer/JWKS trust inputs. Keep identity data opaque until
         // explicit validation, and preserve provider token-type casing after upstream validation.
         config[customFetch] = async (url, options) => {
             const response = await guardedFetch(url, options);
+            requestId = response.headers.get('x-request-id') ?? response.headers.get('request-id');
             // This response is already bounded by the guarded transport.
             if (!response.ok) failure = await fromHttpResponse({ response: response.clone() }, { exactSecrets });
             return adaptOAuthResponse({ response }, {
@@ -84,7 +87,15 @@ export async function requestOAuthToken(requiredArgs: OAuthRequiredArgs<TokenReq
         return projectTokenSet({ tokens, idToken, tokenType, clock });
     } catch (error) {
         if (guardedFetch.failure) throw guardedFetch.failure.error;
-        throw tokenRequestError({ error, failure, status: guardedFetch.status ?? 200 });
+        const thrown = tokenRequestError({ error, failure, status: guardedFetch.status ?? 200 });
+        // Keep the correlation header outside browser/model copy and discard upstream causes,
+        // which can contain the entire token response or grant request.
+        if (requestId) {
+            const idSecrets = [client.clientSecret ?? '', ...Object.values(requiredArgs.params)];
+            const safeId = sanitizeUntrustedText({ text: requestId }, { exactSecrets: idSecrets, maxLength: 96 });
+            Object.defineProperty(thrown, 'cause', { value: new Error(`Vendor request ID: ${safeId}`), configurable: true });
+        }
+        throw thrown;
     }
 }
 

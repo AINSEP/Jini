@@ -96,8 +96,16 @@ import { isNonArrayRecord } from '@jini-ai/core/records';
  * token out of any upstream error text before it is even logged, belt-and-braces alongside the
  * generic-message substitution.
  */
-import { redactSecrets } from '@jini-ai/core';
-import { createTavilyResearchProvider } from './research-tavily.adapter.js';
+import {
+  createWebSearchRegistry, selectWebSearchProvider, type ResearchSearchRequest, type ResearchSource,
+  type WebSearchOptions, type WebSearchRegistry, type WebSearchResult,
+} from '@jini-ai/core/contracts/web-search';
+import { invokeProvider } from '@jini-ai/core/provider-entry';
+import { PROVIDER_ID_PATTERN, type ProviderResult } from '@jini-ai/core/provider-registry';
+import { createResearchProviderEntry, validSourceLimit, type ResearchProviderCredentials, type ResearchTransport as ResearchProvider } from './research-entry.js';
+export type { ResearchSearchRequest, ResearchSource } from '@jini-ai/core/contracts/web-search';
+export type { ResearchProviderCredentials, ResearchTransport as ResearchProvider } from './research-entry.js';
+import { createTavilyWebSearchEntry } from './research-tavily.adapter.js';
 import type { BaseUrlGuardPort } from '@jini-ai/core/contracts/agents';
 import { createApiError } from '@jini-ai/protocol';
 import type { DaemonRouteHost } from './route-host.js';
@@ -116,14 +124,6 @@ import {
 /** Matches OD's real `research/index.ts#searchResearch` query cap — see module doc. */
 const MAX_QUERY_LENGTH = 1000;
 
-export interface ResearchSource {
-  readonly title: string;
-  readonly url: string;
-  readonly snippet: string;
-  readonly publishedAt?: string;
-  readonly provider: string;
-}
-
 /** Matches OD's real `@open-design/contracts/api/research.ts` `ResearchFindings` shape — see module doc. */
 export interface ResearchSearchResponse {
   readonly query: string;
@@ -139,19 +139,14 @@ export interface ResearchInternalErrorContext {
   readonly error: unknown;
 }
 
-export interface ResearchProviderCredentials {
-  readonly apiKey?: string;
-  readonly baseUrl?: string;
-}
-
-/** Research transport contract: the route owns validation/HTTP errors; adapters own vendor I/O. */
-export interface ResearchProvider {
-  readonly id: string;
-  search(required: { apiKey: string; credentials: ResearchProviderCredentials; request: ResearchSearchRequest }, optional: Record<string, never>): Promise<{ readonly answer: string; readonly sources: readonly ResearchSource[] }>;
+export interface ResearchWebSearch extends Omit<WebSearchOptions, 'explicitId'> {
+  readonly registry: WebSearchRegistry;
 }
 
 export interface ResearchHttpDeps {
   readonly provider?: ResearchProvider;
+  /** Opt into a host registry and workspace preference in place of the single transport. */
+  readonly webSearch?: ResearchWebSearch;
   /** The host-bound base-URL SSRF guard the built-in Tavily transport runs before every call out (the host binds `validateBaseUrl`). */
   readonly baseUrlGuard: BaseUrlGuardPort;
   readonly fetch?: typeof globalThis.fetch;
@@ -164,38 +159,30 @@ export interface ResearchHttpDeps {
   readonly reportInternalError: ReportRouteInternalError;
 }
 
-export interface ResearchSearchRequest {
-  readonly query: string;
-  readonly maxSources?: number;
+type RouteSearch = ResearchSearchRequest & { readonly explicitId?: string };
+
+function requestedProvider(rawProviders: unknown): string | undefined {
+  if (!Array.isArray(rawProviders)) return undefined;
+  return rawProviders.find((p): p is string => typeof p === 'string' && p.length > 0);
 }
 
-/**
- * Only `'tavily'` is a supported provider (matches OD's real Phase-1 `searchResearch` — see module
- * doc). OD only inspects `providers[0]` and treats a non-array `providers` value as absent rather
- * than rejecting it; this mirrors both.
- */
-function validateRequestedProvider(rawProviders: unknown, providerId: string): Result<null> {
-  if (!Array.isArray(rawProviders)) return ok({ value: null });
-  const requested = rawProviders.find((p): p is string => typeof p === 'string' && p.length > 0);
-  if (requested !== undefined && requested !== providerId) {
-    return err({ error: validationError({ message: `provider "${requested}" is not supported — only "${providerId}" is available` }) });
-  }
-  return ok({ value: null });
-}
-
-function parseResearchSearch(input: RouteInputContext, providerId: string): Result<ResearchSearchRequest> {
+function parseResearchSearch(input: RouteInputContext, providerId: string | undefined): Result<RouteSearch> {
   const bodyRecord = { value: input.body };
   if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
   const rawQuery = nonEmptyString({ value: bodyRecord.value.query });
   if (!rawQuery) return err({ error: validationError({ message: 'query must be a non-empty string' }, { issues: [{ path: 'query', message: 'required non-empty string' }] }) });
   const query = rawQuery.trim().slice(0, MAX_QUERY_LENGTH);
   const maxSources = bodyRecord.value.maxSources;
-  if (maxSources !== undefined && (typeof maxSources !== 'number' || !Number.isFinite(maxSources) || maxSources <= 0)) {
+  if (!validSourceLimit(maxSources)) {
     return err({ error: validationError({ message: 'maxSources must be a positive number when provided' }) });
   }
-  const providerCheck = validateRequestedProvider(bodyRecord.value.providers, providerId);
-  if (!providerCheck.ok) return providerCheck;
-  return ok({ value: { query, ...(maxSources !== undefined ? { maxSources: maxSources as number } : {}) } });
+  const request = { query, ...(maxSources !== undefined ? { maxSources } : {}) };
+  const requested = requestedProvider(bodyRecord.value.providers);
+  if (providerId === undefined && requested) return ok({ value: { ...request, explicitId: requested } });
+  if (providerId !== undefined && requested !== undefined && requested !== providerId) {
+    return err({ error: validationError({ message: `provider "${requested}" is not supported — only "${providerId}" is available` }) });
+  }
+  return ok({ value: request });
 }
 
 /** Ported verbatim from OD's real `research/index.ts#synthesizeFallbackSummary` — see module doc. Used when Tavily returns no `answer` text so the caller still gets a usable `summary`. */
@@ -205,15 +192,6 @@ function synthesizeFallbackSummary(sources: readonly ResearchSource[]): string {
     .map((s, i) => `- [${i + 1}] ${s.title}: ${s.snippet.slice(0, 200)}`)
     .join('\n');
   return `(No provider summary; top snippets follow.)\n${lead}`;
-}
-
-/** The route-bound provider, else the host's `deps.provider`, else the built-in Tavily transport over `deps.fetch`. */
-function selectProvider(bound: ResearchProvider | undefined, deps: ResearchHttpDeps): ResearchProvider {
-  const provider = bound ?? deps.provider;
-  if (provider) return provider;
-  // A host-owned provider already owns its transport; the built-in guard still runs before send.
-  const fetch = deps.trackFetch?.(deps.fetch ?? globalThis.fetch) ?? deps.fetch;
-  return createTavilyResearchProvider({ baseUrlGuard: deps.baseUrlGuard }, fetch ? { fetch } : {});
 }
 
 /** Uses the injected resolver, or the environment key for Tavily when there is no override. */
@@ -232,58 +210,94 @@ function reportInternalError({ deps, error }: { readonly deps: ResearchHttpDeps;
   return deps.reportInternalError<Omit<ResearchInternalErrorContext, 'correlationId'>>({ report: { error }, logSource: 'research/search', message: 'The web research request could not be completed. Try again; if it keeps failing, copy the request ID and report this problem.' });
 }
 
-/** A copy of a provider failure with `apiKey` redacted from its message, name and stack, safe for the error sink. */
-function redactProviderError(error: unknown, apiKey: string): Error {
-  const redact = (input: string): string => redactSecrets({ input }, { exactSecrets: [apiKey] });
-  const safeError = new Error(redact(error instanceof Error ? error.message : String(error)));
-  if (error instanceof Error) {
-    safeError.name = redact(error.name);
-    if (error.stack === undefined) delete safeError.stack;
-    else safeError.stack = redact(error.stack);
-  }
-  return safeError;
+interface SearchBinding extends ResearchWebSearch {
+  readonly legacyId?: string;
+  readonly failure?: () => Error | undefined;
 }
 
-/** Builds one route over a host-selected provider, preserving the default Tavily validation contract. */
-export function createResearchSearchRoute({ provider }: { provider?: ResearchProvider }, _optional: Record<string, never> = {}) {
-  const providerId = provider?.id ?? 'tavily';
-  return defineJsonRoute<ResearchSearchRequest, ResearchSearchResponse, ResearchHttpDeps>({
-    method: 'post', path: '/api/research/search', parse: (input) => parseResearchSearch(input, providerId), handle: async ({ input: request, deps }) => {
-      const selectedProvider = selectProvider(provider, deps);
+/** Preserve existing host ids (including hyphens) on the wire and at the resolver.
+ * Each legacy route has exactly one transport, so its private registry needs only one slot. */
+async function bindTransport(transport: ResearchProvider | undefined, deps: ResearchHttpDeps): Promise<SearchBinding> {
+  const providerId = transport?.id ?? 'tavily';
+  const credentials = await resolveResearchCredentials({ providerId, deps });
+  let failure: Error | undefined;
+  const onFailure = (error: Error) => { failure = error; };
+  // A host-owned provider already owns its transport; the built-in guard still runs before send.
+  // Both paths now expose the transport through a single-entry compatibility registry.
+  const definition = transport
+    ? createResearchProviderEntry({ transport, credentials }, {
+      id: PROVIDER_ID_PATTERN.test(providerId) ? providerId : 'host_research', onFailure,
+    })
+    : createTavilyWebSearchEntry({ baseUrlGuard: deps.baseUrlGuard, credentials }, {
+      fetch: deps.trackFetch?.(deps.fetch ?? globalThis.fetch) ?? deps.fetch ?? globalThis.fetch, onFailure,
+    });
+  return {
+    registry: createWebSearchRegistry({ providers: [definition] }, { defaultProviderId: definition.id }),
+    credentialsPresent: () => Boolean(credentials.apiKey?.trim()),
+    legacyId: providerId, failure: () => failure,
+  };
+}
 
-      let credentials: ResearchProviderCredentials;
+type SearchFailure = Exclude<ProviderResult<unknown>, { status: 'ok' }>;
+
+function searchFailure(result: SearchFailure, binding: SearchBinding, deps: ResearchHttpDeps): Result<ResearchSearchResponse> {
+  const { code, message } = result.error;
+  if (code === 'not_configured') {
+    const detail = binding.legacyId === undefined ? message : `${binding.legacyId} provider not configured`;
+    return err({ error: createApiError({ code: 'NOT_CONFIGURED', message: detail }) });
+  }
+  if (code === 'unsupported' || code === 'invalid_request') return err({ error: validationError({ message }) });
+  if (code === 'not_found') return err({ error: createApiError({ code: 'NOT_FOUND', message: 'no sources found' }) });
+  return err({ error: reportInternalError({ deps, error: binding.failure?.() ?? new Error(message) }) });
+}
+
+function findings(query: string, provider: string, raw: WebSearchResult): Result<ResearchSearchResponse> {
+  // Matches OD's real `NO_RESEARCH_SOURCES` (404) — see module doc. Zero usable sources is a
+  // failure, not an empty success, even when the upstream Tavily call itself succeeded.
+  // The same check applies to results from a host registry.
+  if (raw.sources.length === 0) {
+    return err({ error: createApiError({ code: 'NOT_FOUND', message: 'no sources found' }) });
+  }
+  return ok({ value: {
+    query, summary: raw.answer || synthesizeFallbackSummary(raw.sources), sources: raw.sources,
+    provider, depth: 'shallow', fetchedAt: Date.now(),
+  } });
+}
+
+async function searchResearch(input: RouteSearch, binding: SearchBinding, deps: ResearchHttpDeps): Promise<Result<ResearchSearchResponse>> {
+  const { explicitId, ...request } = input;
+  const { registry, legacyId, failure: _failure, ...options } = binding;
+  const selected = await selectWebSearchProvider({ registry, request }, {
+    ...options, ...(explicitId === undefined ? {} : { explicitId }),
+  });
+  if (selected.status !== 'ok') return searchFailure(selected, binding, deps);
+  const result = await invokeProvider(selected.value, 'search', (port, options) => port.search(request, options));
+  if (result.status !== 'ok') return searchFailure(result, binding, deps);
+  return findings(request.query, legacyId ?? selected.value.id, result.value);
+}
+
+/**
+ * Builds one route over a host-selected provider, preserving the default Tavily validation contract.
+ * A route-bound registry opts into registry-based provider selection instead of single-provider validation.
+ */
+export function createResearchSearchRoute(
+  { provider, webSearch }: { provider?: ResearchProvider; webSearch?: ResearchWebSearch },
+  _optional: Record<string, never> = {},
+) {
+  const providerId = webSearch ? undefined : provider?.id ?? 'tavily';
+  return defineJsonRoute<RouteSearch, ResearchSearchResponse, ResearchHttpDeps>({
+    method: 'post', path: '/api/research/search', parse: input => parseResearchSearch(input, providerId),
+    handle: async ({ input, deps }) => {
       try {
-        credentials = await resolveResearchCredentials({ deps, providerId: selectedProvider.id });
+        const configured = webSearch ?? (provider ? undefined : deps.webSearch);
+        // Legacy fallback order: The route-bound provider, else the host's `deps.provider`, else the built-in Tavily transport over `deps.fetch`.
+        // A configured registry takes precedence over this fallback.
+        const binding = configured ?? await bindTransport(provider ?? deps.provider, deps);
+        return await searchResearch(input, binding, deps);
       } catch (error) {
         return err({ error: reportInternalError({ deps, error }) });
       }
-
-      const apiKey = credentials.apiKey;
-      if (!apiKey) {
-        return err({ error: createApiError({ code: 'NOT_CONFIGURED', message: `${selectedProvider.id} provider not configured` }) });
-      }
-
-      try {
-        const raw = await selectedProvider.search({ apiKey, credentials, request }, {});
-        // Matches OD's real `NO_RESEARCH_SOURCES` (404) — see module doc. Zero usable sources is a
-        // failure, not an empty success, even when the upstream Tavily call itself succeeded.
-        if (raw.sources.length === 0) {
-          return err({ error: createApiError({ code: 'NOT_FOUND', message: 'no sources found' }) });
-        }
-        const result: ResearchSearchResponse = {
-          query: request.query,
-          summary: raw.answer || synthesizeFallbackSummary(raw.sources),
-          sources: raw.sources,
-          provider: selectedProvider.id,
-          depth: 'shallow',
-          fetchedAt: Date.now(),
-        };
-        return ok({ value: result });
-      } catch (error) {
-        // A host provider can throw transport text too; keep its configured key out of the sink.
-        return err({ error: reportInternalError({ deps, error: redactProviderError(error, apiKey) }) });
-      }
-    }
+    },
   }, { requireSameOrigin: true });
 }
 
@@ -291,6 +305,6 @@ export const researchSearchRoute = createResearchSearchRoute({});
 
 /** `POST /api/research/search` as data, behind the same-origin gate its spec declares. Internal failures are reported through the host's reporter. */
 export function researchRoutes({ deps, host }: { readonly deps: Omit<ResearchHttpDeps, 'reportInternalError'>; readonly host: DaemonRouteHost }, _optional: Record<string, never> = {}): DaemonRoute[] {
-  const spec = deps.provider ? createResearchSearchRoute({ provider: deps.provider }) : researchSearchRoute;
+  const spec = createResearchSearchRoute(deps);
   return [gatedJsonRoute({ spec, deps: withHostReporter({ deps, host }), host })];
 }

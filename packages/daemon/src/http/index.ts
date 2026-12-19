@@ -314,6 +314,7 @@ export type {
   ResearchHttpDeps,
   ResearchInternalErrorContext,
   ResearchProviderCredentials,
+  ResearchWebSearch,
   ResearchSearchResponse,
   ResearchSource,
 } from './research.js';
@@ -368,13 +369,14 @@ export { ATTACHMENT_LOOKUP_ROUTE_PATH, attachmentLookupRoutes } from './attachme
 export type { RemoteAttachmentLookupOptional, RemoteAttachmentLookupRequired } from '../remote-attachment-lookup.js';
 export { createRemoteAttachmentLookup } from '../remote-attachment-lookup.js';
 
-export { createTavilyResearchProvider } from './research-tavily.adapter.js';
+export { createResearchProviderEntry } from './research-entry.js';
+export { createTavilyResearchProvider, createTavilyWebSearchEntry } from './research-tavily.adapter.js';
 export { createFrontendGuestScope } from './frontend-guest-scope.js';
 export { restoreSurface } from './surface-restoration.js';
 export type { SurfaceHttpResult } from './surface-restoration.js';
 export { frontendRequestRoutes } from './frontend-request-route.js';
 export type { FrontendRequestRoutesRequired } from './frontend-request-route.js';
-export { deliverSurfaceCallback, isSurfaceCallbackPermitted, type SurfaceCallbackInput } from './surface-callback.js';
+export { deliverSurfaceCallback, InvalidSurfaceCallbackBackoffError, isSurfaceCallbackPermitted, type SurfaceCallbackInput, type SurfaceCallbackOptions } from './surface-callback.js';
 export {
   executeSurfaceRedemption, isTypedSurfaceAnswer, parseSurfaceCallbackRequest, surfaceCallbackExchangeId, surfaceCallbackRefusalBody,
   surfaceNotPendingBody, surfaceRedemptionReply, SURFACE_TYPED_ANSWER_REFUSAL, SurfaceReplyRefusal, readSurfacePrincipalId, surfaceReplyOnError, surfaceReplyResponse, unauthenticatedReply, type SurfaceCallbackReply, type SurfaceCallbackRequest,
@@ -394,4 +396,5 @@ export { resolveContainedAttachmentPath, isChatAttachmentSidecarShape } from './
 export type { RunCancellationService } from './cancel-owned-runs.js';
 
 export { cancelRunsOwnedBy } from './cancel-owned-runs.js';
+export { createRoutineToolRegistrations, type RoutineToolBinding } from './routine-tools.js';
 export * from './host-tool-session-routes.js';

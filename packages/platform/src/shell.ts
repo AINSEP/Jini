@@ -18,12 +18,12 @@ import { execFile, type ExecFileOptions } from "node:child_process";
 
 export { execFileBytes, type BinaryCommandResult } from "./shell-bytes.js";
 
-export type BufferedCommandResult = {
+export type BufferedCommandResult<Stdout = string> = {
   code: string | number | null | undefined;
   error: Error | null;
   ok: boolean;
   stderr: string;
-  stdout: string;
+  stdout: Stdout;
 };
 
 /**
@@ -41,6 +41,27 @@ export function execFileBuffered(
   args: readonly string[],
   opts: ExecFileOptions = {},
 ): Promise<BufferedCommandResult> {
+  return runBuffered(command, args, opts, stdout => String(stdout).trim());
+}
+
+/** Capture stdout as bytes under the same timeout and buffer bounds as execFileBuffered. */
+export function execFileBufferedBytes(
+  command: string,
+  args: readonly string[],
+  opts: ExecFileOptions = {},
+): Promise<BufferedCommandResult<Buffer>> {
+  return runBuffered(command, args, { ...opts, encoding: "buffer" }, stdout => {
+    // Node's buffer encoding preserves whitespace and invalid UTF-8.
+    return Buffer.from(stdout);
+  });
+}
+
+function runBuffered<Stdout>(
+  command: string,
+  args: readonly string[],
+  opts: ExecFileOptions,
+  formatStdout: (stdout: string | Buffer) => Stdout,
+): Promise<BufferedCommandResult<Stdout>> {
   return new Promise((resolve) => {
     execFile(command, [...args], { timeout: 120_000, maxBuffer: 1024 * 1024, ...opts }, (error, stdout, stderr) => {
       resolve({
@@ -48,7 +69,7 @@ export function execFileBuffered(
         error,
         ok: !error,
         stderr: String(stderr).trim(),
-        stdout: String(stdout).trim(),
+        stdout: formatStdout(stdout),
       });
     });
   });
