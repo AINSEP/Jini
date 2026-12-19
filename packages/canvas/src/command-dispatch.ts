@@ -10,7 +10,7 @@ import { inspectScreen } from './commands/inspect.js';
 import { lintScreen } from './commands/lint.js';
 import { captureMarkup } from './commands/markup.js';
 import {
-  applyComponentBind, applyComponentDetach, applyComponentSetProps, applyComponentUpdate, applyToken,
+  applyComponentBind, applyComponentDetach, applyComponentResetProps, applyComponentSetProps, applyComponentUpdate, applyToken,
   createComponent, link, patchScreenElement, setStart, setViewport, unlink, type Mutation,
 } from './commands/mutations.js';
 import { elementsFor, screenById } from './commands/screen.js';
@@ -105,6 +105,7 @@ export const commands: Record<DesignCommandId, Command> = {
   'design.component.bind': mutation(applyComponentBind),
   'design.component.detach': mutation(applyComponentDetach),
   'design.component.setProps': mutation(applyComponentSetProps),
+  'design.component.resetProps': mutation(applyComponentResetProps),
   'design.component.list': ({ board }) => ({ revision: board.revision, components: board.components, instances: board.instances }),
   'design.token.list': ({ board }) => ({ revision: board.revision, tokens: board.tokens }),
   'design.token.set': mutation(applyToken),

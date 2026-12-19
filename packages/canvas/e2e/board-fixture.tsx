@@ -61,12 +61,30 @@ function hasEditTools(): boolean {
     && controls.every(query => Boolean(document.querySelector(query)?.getBoundingClientRect().width));
 }
 
+async function componentPreview(html: string) {
+  // Only the test runner's saved fixture HTML is passed here. Keep script execution sandboxed.
+  const frame = document.createElement('iframe');
+  frame.sandbox.add('allow-same-origin');
+  const loaded = new Promise<void>(resolve => frame.addEventListener('load', () => resolve(), { once: true }));
+  frame.srcdoc = html;
+  document.body.append(frame);
+  try {
+    await loaded;
+    const badge = frame.contentDocument!.querySelector('[data-prop="badge"]')!;
+    const title = frame.contentDocument!.querySelector('[data-prop="title"]')!;
+    return { display: frame.contentWindow!.getComputedStyle(badge).display, title: title.textContent, elements: title.children.length };
+  } finally {
+    frame.remove();
+  }
+}
+
 Object.assign(window, { canvasSmoke: {
   cards: () => [...document.querySelectorAll<HTMLElement>('[data-screen-card]')].map(node => node.dataset.screenCard),
   selection: () => selection,
   liveDrawing: () => liveDrawing,
   savedDrawing: () => board.drawing,
   capture: captureSample,
+  componentPreview,
   zoom: () => zoom,
   fit: () => layoutRef.current?.fit(),
   changeZoom: (to: number) => layoutRef.current?.zoom({ to }),

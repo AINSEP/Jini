@@ -45,12 +45,18 @@ your own ports. The Canvas root does not load any editor peers.
 | `screen.inspect` | Read authored inline CSS and linked instance values by handle at the returned board revision. |
 | `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
 | `screen.setGrid/setGuides` | Revision-fenced replacement of optional screen alignment metadata. An empty array clears the corresponding list. |
-| `component.create/update/bind/detach/list` | Board-local linked text definitions. Attached elements may override their text, and detach materializes the current value. |
-| `component.setProps` | Components may also define HTML with typed `data-prop` slots. Each call updates only the supplied instance values. Text is escaped and boolean values toggle `hidden` (true shows). Definition updates must accept all stored values. Replacing inner HTML must preserve handles referenced by instances and hotspots and cannot introduce duplicate handles. Detach keeps the rendered HTML. |
+| `component.create/update/bind/detach/list` | Board-local linked text definitions. Text instances may override their text. Detach preserves the current saved HTML. |
+| `component.setProps` | Components may also define HTML with typed `data-prop` slots. Each call updates only the supplied instance values. Text is escaped and boolean values toggle `hidden` (true shows). Definition updates must accept all stored values. Replacing inner HTML must preserve handles referenced by instances and hotspots and cannot introduce duplicate handles. |
+| `component.resetProps` | Supply `screenId`, `handle` and 1–64 unique property `names` with the board revision. Clear only those overrides and render the corresponding defaults. |
 | `token.list/set` | Typed board-local CSS variables. The host injects them into screen and board rendering. |
 | `board.arrange/saveLayout` | Arrange stable IDs using board-space coordinates, scale, or explicit base dimensions. The UI uses the same revision fence and injects its drawing save port. Host policy must restrict direct layout saves to human editor sessions. |
 | `export.png/pdf`, `markup.capture` | Pin by board, principal and expected revision. Return opaque references only. Markup geometry is CSS pixels from the origin, with scale and an explicit truncation flag. |
 | `export.svg` | Requires `boardId`, `screenId` and `expectedRevision`. Available only with `renderSvg` and an output port. The renderer must return 1–8388608 bytes and MIME `image/svg+xml`. Returns `{ref, revision, mime}` only if the board still matches the pinned revision after rendering and storage. The host delivers this screen snapshot as a download. |
+
+Nested linked roots and direct edits inside linked content are rejected. Instance root layout
+remains editable. Host screen HTML patches preserve referenced handles and linked inner HTML.
+Detach can repair older nested bindings. HTML definitions reject text overrides. Component writes
+cap changed screen HTML at 256 KiB per screen and 2 MiB per operation (UTF-8).
 
 HTML component writes require `CanvasHtmlPort.analyze` alongside the handled source scan. See the
 [binding migration example](../../README.md#opt-into-html-source-analysis). Scan-only hosts retain
