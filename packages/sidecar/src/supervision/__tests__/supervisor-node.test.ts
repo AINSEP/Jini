@@ -1,3 +1,4 @@
+import { win32 } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -94,7 +95,7 @@ test("Windows termination uses platform tree stopping without a POSIX group sign
   mocks.snapshots.mockResolvedValue([]); mocks.collect.mockReturnValue([42]); mocks.stop.mockResolvedValue({ remainingPids: [] }); mocks.remove.mockResolvedValue(undefined);
   await createNodeDaemonProcessAdapter({ ...ports, command: "node", args: [], cwd: "/host", env: {}, registry }, { platform: "win32" }).terminateProcess({ child });
   expect(kill).not.toHaveBeenCalled(); expect(mocks.stop).toHaveBeenCalledWith({ pids: [42] });
-  expect(mocks.exec).toHaveBeenCalledWith("taskkill", ["/pid", "42", "/T", "/F"], { stdio: "ignore" });
+  expect(mocks.exec).toHaveBeenCalledWith(win32.join(process.env.SystemRoot ?? process.env.windir ?? "C:\\Windows", "System32", "taskkill.exe"), ["/pid", "42", "/T", "/F"], { stdio: "ignore" });
 });
 
 test("failed group signalling falls back to the direct child; survivors retain their registry", async () => {

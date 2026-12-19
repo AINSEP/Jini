@@ -436,3 +436,7 @@ export function installProcessFatalHandlers(
   });
   return { fatal, uninstall };
 }
+
+export { startOwnParentWatchdog, type ParentWatchdogEvent, type ParentWatchdogPorts } from "./process/parent-watchdog.js";
+export { stopSpawnedChild, type StoppableChild, type ChildStopFailure, type ChildStopRequired, type ChildStopOptions } from "./process/child-stop.js";
+export { stopDetachedProcessTree, stopProcessTree, type TreeStopOptions } from "./process/tree.js";
