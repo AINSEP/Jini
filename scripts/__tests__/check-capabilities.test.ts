@@ -22,7 +22,7 @@ describe('capabilities drift guard', () => {
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'jini-capabilities-'));
-    write('CAPABILITIES-INDEX.md', '# Full export index\n');
+    write('CAPABILITIES-INDEX.md', goodDoc);
     write('packages/sample/package.json', JSON.stringify({
       name: '@jini-ai/sample',
       exports: {
@@ -55,11 +55,19 @@ describe('capabilities drift guard', () => {
 
   it('rejects a subpath covered only in the index', () => {
     write('CAPABILITIES.md', goodDoc.replace(/^\| `@jini-ai\/sample\/picker`.*\n/m, ''));
-    write('CAPABILITIES-INDEX.md', '| Entry point | Key exports / assets | Runtime | Static imports |\n|---|---|---|---|\n'
-      + '| `@jini-ai/sample/picker` | `pickModel`, `reExported` | universal | none yet |\n');
     expect(checkCapabilities({ repoRoot: root })).toEqual([{
       rule: 'CAP-subpath-missing', file: 'packages/sample/package.json',
       reason: expect.stringContaining('no CAPABILITIES.md table row names `@jini-ai/sample/picker`'),
+    }]);
+  });
+
+  it('rejects an export missing from the index even when the guide has the row', () => {
+    const index = goodDoc.replace(/^\| `@jini-ai\/sample\/picker`.*\n/m, '')
+      + '\nSee `@jini-ai/sample/picker`.\n';
+    write('CAPABILITIES-INDEX.md', index);
+    expect(check(goodDoc)).toEqual([{
+      rule: 'CAP-index-subpath-missing', file: 'packages/sample/package.json',
+      reason: expect.stringContaining('no CAPABILITIES-INDEX.md table row names `@jini-ai/sample/picker`'),
     }]);
   });
 
@@ -95,11 +103,12 @@ describe('capabilities drift guard', () => {
       rule: 'CAP-export-missing', file: 'packages/sample/package.json',
       reason: expect.stringContaining('`startOwnParentWatchdog`, `ParentWatchdogPorts`'),
     }]);
-    write('CAPABILITIES-INDEX.md', header + '| `@jini-ai/sample` | Parent | `ParentWatchdogPorts` | node | — |');
+    write('CAPABILITIES-INDEX.md', goodDoc.replace('`SampleOptions`', '`SampleOptions`, `ParentWatchdogPorts`'));
     expect(check(doc.replace('`createSample`', '`createSample`, `startOwnParentWatchdog`'))).toEqual([]);
   });
 
-  it('detects missing names even in a grouped guide row without an index entry', () => {
+  it('detects missing names when a grouped guide entry and its index row omit them', () => {
+    write('CAPABILITIES-INDEX.md', goodDoc.replace('`pickModel`, `reExported()`', ''));
     const doc = goodDoc.replace(/^\| `@jini-ai\/sample\/picker`.*\n/m, '')
       + '\n| Prefix | Subpaths |\n|---|---|\n| . | `picker` `styles/*` |';
     expect(check(doc)).toEqual([{
@@ -133,7 +142,7 @@ describe('capabilities drift guard', () => {
     write('CAPABILITIES-INDEX.md', '| Entry point | Key exports / assets | Runtime | Static imports |\n|---|---|---|---|\n'
       + '| `@jini-ai/sample/picker` | `removedHelper` | universal | none yet |\n'
       + '| `@jini-ai/sample/gone` | asset | node | none yet |\n'
-      + '\nSee `@jini-ai/nope`.\n');
+      + '\nSee `@jini-ai/nope`.\n\n' + goodDoc);
     expect(check(goodDoc)).toEqual([
       { rule: 'CAP-unknown-subpath', file: 'CAPABILITIES-INDEX.md:4', reason: expect.stringContaining('`@jini-ai/sample/gone`') },
       { rule: 'CAP-unknown-package', file: 'CAPABILITIES-INDEX.md:6', reason: expect.stringContaining('`@jini-ai/nope`') },

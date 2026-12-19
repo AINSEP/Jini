@@ -11,6 +11,7 @@
  *
  * - **CAP-package-missing**: the guide never names a public `@jini-ai/*` package.
  * - **CAP-subpath-missing**: a public entry has no Entry point or Prefix / Subpaths row in the guide.
+ * - **CAP-index-subpath-missing**: a public entry has no table row in the full export index.
  *   Wildcard keys such as `./styles/*` must appear literally.
  * - **CAP-export-missing**: neither file lists a public name for its entry in Key exports or Use.
  * - **CAP-unknown-package** / **CAP-unknown-subpath**: either file names a package or subpath that
@@ -25,7 +26,7 @@
  * `src/`), following relative and `@jini-ai/*` `export *` chains. An entry whose source cannot be
  * found, or that is CSS/JSON, is only coverage-checked.
  *
- * `--suggest` prints an index row for each missing guide path, with exports and runtime read
+ * `--suggest` prints an index row for each path missing from either file, with exports and runtime read
  * from source. Import observations in the index are maintained separately.
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -275,19 +276,27 @@ function unknownTokenViolations(doc: CapabilityDoc, packages: Map<string, Packag
   return violations;
 }
 
-function coverageViolations(packages: PackageInfo[], guide: CapabilityDoc): Violation[] {
+function missingPackageViolations(packages: PackageInfo[], guide: CapabilityDoc): Violation[] {
   const named = new Set(guide.tokens.map(token => token.specifier));
-  const rowEntries = new Set(guide.rows.flatMap(row => row.entryTokens));
   const violations: Violation[] = [];
   for (const pkg of packages.filter(candidate => !candidate.private)) {
     if (!named.has(pkg.name) && !pkg.entries.some(entry => named.has(entry.specifier))) {
       violations.push({ rule: 'CAP-package-missing', file: pkg.manifestFile, reason: `${pkg.name} is a public package but ${DOC} never names it. Add a section with a row per export, or set "private": true if it is internal.` });
     }
-    for (const entry of pkg.entries.filter(candidate => !rowEntries.has(candidate.specifier))) {
-      violations.push({ rule: 'CAP-subpath-missing', file: pkg.manifestFile, reason: `${pkg.name} exports "${entry.key}" but no ${DOC} table row names \`${entry.specifier}\`. Add a row in the guide. Run \`node --import tsx scripts/check-capabilities.ts --suggest\` for the index row.` });
-    }
   }
   return violations;
+}
+
+function missingSubpathViolations(packages: PackageInfo[], doc: CapabilityDoc): Violation[] {
+  const rowEntries = new Set(doc.rows.flatMap(row => row.entryTokens));
+  const rule = doc.file === INDEX ? 'CAP-index-subpath-missing' : 'CAP-subpath-missing';
+  return packages.filter(pkg => !pkg.private)
+    .flatMap(pkg => pkg.entries.filter(entry => !rowEntries.has(entry.specifier)))
+    .map(entry => ({
+      rule,
+      file: entry.manifestFile,
+      reason: `${entry.packageName} exports "${entry.key}" but no ${doc.file} table row names \`${entry.specifier}\`. Add a row in ${doc.file}. Run \`node --import tsx scripts/check-capabilities.ts --suggest\` for the index row.`,
+    }));
 }
 
 interface Listing { name: string; file: string }
@@ -317,7 +326,7 @@ function exportViolations(docs: CapabilityDoc[], packages: PackageInfo[], resolv
     for (const entry of pkg.entries) {
       const { specifier, sourceFile } = entry;
       const listed = listings.get(specifier);
-      // A missing row is already reported by coverageViolations.
+      // Missing rows are reported by missingSubpathViolations.
       if (!sourceFile || !listed || /\.(?:css|json)$/.test(sourceFile)) continue;
       if (!cache.has(sourceFile)) {
         cache.set(sourceFile, new Set(exportedNames(sourceFile, { resolveSpecifier }).map(item => item.name)));
@@ -353,7 +362,8 @@ export function checkCapabilities({ repoRoot = REPO_ROOT, docText }: { repoRoot?
   const byName = new Map(packages.map(pkg => [pkg.name, pkg]));
   const resolveSpecifier = workspaceResolver(packages);
   return [
-    ...coverageViolations(packages, docs[0]!),
+    ...missingPackageViolations(packages, docs[0]!),
+    ...docs.flatMap(doc => missingSubpathViolations(packages, doc)),
     ...docs.flatMap(doc => unknownTokenViolations(doc, byName)),
     ...exportViolations(docs, packages, resolveSpecifier),
   ];
@@ -386,7 +396,7 @@ export function suggestRow(entry: PublicEntry, resolveSpecifier: ResolveSpecifie
 
 function suggest(repoRoot: string): void {
   const packages = publicPackages({ repoRoot });
-  const missing = new Set(checkCapabilities({ repoRoot }).filter(v => v.rule === 'CAP-subpath-missing')
+  const missing = new Set(checkCapabilities({ repoRoot }).filter(v => v.rule === 'CAP-subpath-missing' || v.rule === 'CAP-index-subpath-missing')
     .map(v => /no .* table row names `([^`]+)`/.exec(v.reason)?.[1]));
   const resolver = workspaceResolver(packages);
   for (const entry of packages.flatMap(pkg => pkg.entries).filter(candidate => missing.has(candidate.specifier))) {
