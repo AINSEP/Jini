@@ -71,3 +71,16 @@ it('agrees with the legacy script on the same debt and score fixture', async () 
     { check: 'complexity', path: old.file, line: 55, id, reason: 'worse' },
   ])
 })
+
+it('keeps the size ratchet on its own rule limits and detects increased size debt', async () => {
+  const script = '../../../../scripts/check-complexity.mjs'
+  const { compareDebt } = await import(script)
+  const limits = { 'max-lines': 500, 'max-lines-per-function': 80 }
+  const prior = { ...old, rule: 'max-lines-per-function', value: 81 }
+  const violation = { ...prior, line: 55, value: 82 }
+
+  expect(compareDebt([prior], [violation], limits)).toEqual({
+    added: [], improved: [], stale: [], worsened: [{ prior, violation }],
+  })
+  expect(() => compareDebt([prior], [{ ...violation, value: 80 }], limits)).toThrow('Invalid violation')
+})
