@@ -208,7 +208,10 @@
       ]
     },
     "optionalPeerEntries": {
-      "react": ["./react/*", "./react/use-agent-plugins.hooks"]
+      "react": [
+        "./react/*",
+        "./react/use-agent-plugins.hooks"
+      ]
     },
     "optionalPeers": {
       "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version."
@@ -694,32 +697,35 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@cfworker/json-schema": "^4.1.1",
     "js-yaml": "^5.3.0",
-    "yauzl": "^3.4.0",
     "semver": "^7.6.2",
-    "@cfworker/json-schema": "^4.1.1"
+    "yauzl": "^3.4.0"
   },
   "devDependencies": {
-    "@jini-ai/http-kit": "workspace:^",
-    "express": "^4.21.0",
-    "@vitest/coverage-v8": "^3.2.6",
-    "yazl": "^3.3.1",
-    "@jini-ai/core": "workspace:^",
-    "@jini-ai/platform": "workspace:^",
     "@jini-ai/cms": "workspace:^",
-    "@jini-ai/plugins": "workspace:^",
-    "@types/semver": "^7.5.8",
+    "@jini-ai/core": "workspace:^",
+    "@jini-ai/http-kit": "workspace:^",
     "@jini-ai/oauth": "workspace:^",
-    "fast-check": "4.3.0",
-    "jsdom": "^26.1.0",
+    "@jini-ai/platform": "workspace:^",
+    "@jini-ai/plugins": "workspace:^",
+    "@jini-ai/ui": "workspace:^",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@testing-library/react": "^16.3.0",
     "@types/jsdom": "^21.1.7",
-    "esbuild": "^0.28.1",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "@testing-library/react": "^16.3.0",
-    "@jini-ai/ui": "workspace:^"
+    "@types/semver": "^7.5.8",
+    "@vitest/coverage-v8": "^3.2.6",
+    "arquero": "8.0.3",
+    "esbuild": "^0.28.1",
+    "exceljs": "4.4.0",
+    "express": "^4.21.0",
+    "fast-check": "4.3.0",
+    "jsdom": "^26.1.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "yazl": "^3.3.1"
   },
   "peerDependencies": {
     "@jini-ai/core": "^0.7.12",
