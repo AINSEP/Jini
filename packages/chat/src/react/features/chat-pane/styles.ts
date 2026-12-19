@@ -1022,7 +1022,7 @@ export const CHAT_PANE_STYLES = `
    bar needs the room for the model label. */
 .jini-chat-pane .jini-composer-footer-accessories {
   display: flex;
-  /* Keep the icon, model chevron and whole effort label clear of Send. */
+  /* Keep the runtime icon, picker chevrons and bounded effort trigger clear of Send. */
   min-width: min-content;
   margin-left: auto;
 }
@@ -1335,10 +1335,15 @@ export const CHAT_PANE_STYLES = `
 .jini-runtime-trigger__chevron { flex: none; }
 /* The effort label is short; the model label is the one that gives way on a narrow bar. */
 .jini-runtime-dropup-trigger--effort { flex: none; }
-/* In the one-row composer footer the effort label never gives way (owner report, 2026-12-14: at
-   320px with a draft it read "Hi…"); all of the shortfall goes to the model label instead, and the
-   model trigger's floor above is low enough to absorb it. */
+/* Reserve the effort's intrinsic width up to the label cap. This keeps common levels whole
+   (owner report, 2026-12-14: at 320px with a draft High read "Hi…") while leaving space for the
+   model's minimum and the fixed action group even with a long host label. */
 .jini-chat-pane .jini-composer-footer .jini-runtime-picker .jini-runtime-dropup-trigger--effort { flex: none; min-width: max-content; }
+.jini-chat-pane .jini-composer-footer-trailing .jini-runtime-dropup-trigger--effort .jini-runtime-dropup-trigger__label {
+  display: block;
+  max-width: 8em;
+  white-space: nowrap;
+}
 .jini-runtime-dropup {
   display: flex;
   flex-direction: column;

@@ -104,8 +104,8 @@ describe('composer footer with a leading chip', () => {
   });
 
   // Owner, 2026-12-14: at 320px with a draft the effort read "Hi…". The level stays whole; only the
-  // model label gives way.
-  it('never shrinks the effort label in the footer, so only the model label gives way', () => {
+  // bounded effort trigger is reserved before the model label gives way.
+  it('reserves the bounded effort trigger before shrinking the model label', () => {
     const { accessories } = renderFooter();
     const effort = document.createElement('button');
     effort.className = 'jini-runtime-dropup-trigger jini-runtime-dropup-trigger--effort';
