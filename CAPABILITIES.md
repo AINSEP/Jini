@@ -156,16 +156,13 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 
 ## agent · `@jini-ai/agent-runtime`
 
-| Entry point | Capability | Exports |
-|---|---|---|
-| `@jini-ai/agent-runtime` | Reuse admitted agent discovery and model catalogs for equivalent scans until a forced refresh. | `detectAgentsStream` |
-
 [README](packages/agent-runtime/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiagent-runtime)
 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/agent-runtime` | Detect, probe and launch coding CLIs. Find `RuntimeAgentDef` in `@jini-ai/core/contracts/agents`. | `createNativeAgentRuntime`, `createAgentRuntimeBindings`, `detectAgents`, `probeAgentModels`, `resolveAgentLaunch`, `runProviderToolTurn` |
 | `@jini-ai/agent-runtime` | Gate native inventory admission and version, help, auth and model subprocesses for opt-in scans. | `detectAgentsStream`, `NativeDiscoveryPolicy`, `DiscoveryStage` |
+| `@jini-ai/agent-runtime` | Reuse admitted agent discovery and model catalogs for equivalent scans until a forced refresh. | `detectAgentsStream` |
 | `@jini-ai/agent-runtime/cli-probe-cache` | Queue and cache CLI and model probes. | `createCliProbeQueue`, `createCliProbeCache`, `collectSettledAgents` |
 | `@jini-ai/agent-runtime/custom-instructions` | Resolve and cache user custom instructions and format them as a prompt overlay. | `resolveCustomInstructions`, `formatCustomInstructionsOverlay`, `createCustomInstructionsCache` |
 | `@jini-ai/agent-runtime/inventory` | Build a summarized inventory of detected agents. | `createAgentInventory`, `summarizeAgent` |
@@ -997,10 +994,6 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 
 ## capability · `@jini-ai/vibecoding`
 
-| Entry point | Capability | Exports |
-|---|---|---|
-| `@jini-ai/vibecoding/core` | Advance a native turn baseline across host saves and keep the author’s captured bytes when a later read disagrees. | `createNativeTurnCapture`, `NativeTurnCommit` |
-
 [README](packages/vibecoding/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aivibecoding)
 
 | Entry point | What it does | Key exports |
@@ -1008,6 +1001,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/vibecoding` | Validate conversational edits and undo snapshots. **Keep by owner request (10-07).** | `EditTarget`, `applyEdits`, `createEditHistory` |
 | `@jini-ai/vibecoding` | Capture native turn evidence at revision checkpoints and plan conditional restores with deferred deletions. | `createNativeTurnCapture`, `planTurnUndo`, `NativeEvidence`, `TurnTreeRevision`, `TurnUndoPlan` |
 | `@jini-ai/vibecoding/core` | Capture native turn evidence at revision checkpoints and plan conditional restores with deferred deletions. | `createNativeTurnCapture`, `planTurnUndo`, `NativeEvidence`, `TurnTreeRevision`, `TurnUndoPlan` |
+| `@jini-ai/vibecoding/core` | Advance a native turn baseline across host saves and keep the author’s captured bytes when a later read disagrees. | `createNativeTurnCapture`, `NativeTurnCommit` |
 | `@jini-ai/vibecoding/node` | Read bounded, stable native write evidence from physically contained regular UTF-8 files. | `readNativeWriteEvidence` |
 | `@jini-ai/vibecoding/node` | Open file-tree projects with journal recovery and bounded durable restore points. | `openFileTreeProject` |
 | `@jini-ai/vibecoding/core` | Revert verified per-turn content changes atomically and require a separate approval to restore deletions. | `createTurnChangeReceipt`, `undoTurnChangeReceipt`, `createTurnDeleteUndoApproval` |
