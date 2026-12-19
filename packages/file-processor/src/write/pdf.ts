@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { EncryptedPDFError, PDFDict, PDFDocument, PDFDropdown, PDFForm, PDFName, PDFOptionList, PDFTextField, StandardFonts, degrees, rgb, type PDFField, type PDFFont, type PDFObject, type PDFPage } from 'pdf-lib';
+import { EncryptedPDFError, PDFBool, PDFDict, PDFDocument, PDFDropdown, PDFForm, PDFName, PDFOptionList, PDFTextField, StandardFonts, degrees, rgb, type PDFField, type PDFFont, type PDFObject, type PDFPage } from 'pdf-lib';
 import { FileProcessingError, type FileExporter, type FileOperationOptions, type FileWriteLimits, type WrittenFile } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
 import { checkInputs, writeBounded, writeBudget, type EmbeddedImage } from './limits.js';
@@ -36,6 +36,10 @@ export interface PdfExportDocument {
   /** Optional TrueType or OpenType font for scripts outside the default font. */
   readonly font?: Uint8Array;
 }
+
+import { changeFormValues, describeField, type PdfFormValue } from './pdf-form-fields.js';
+
+export type { PdfFormValue } from './pdf-form-fields.js';
 
 const mime = 'application/pdf';
 
@@ -224,6 +228,7 @@ export interface PdfMergeInput {
   readonly scale?: number;
   /** Exact output page dimensions in points, with independent axis scaling. */
   readonly size?: { readonly width: number; readonly height: number };
+  readonly appearanceFont?: Uint8Array;
 }
 
 async function loadEditablePdf(bytes: Uint8Array): Promise<PDFDocument> {
@@ -284,29 +289,31 @@ function fontCovers(font: PDFFont, values: readonly string[]): boolean {
   return values.every(value => Array.from(value.replace(/[\r\n\t]/gu, '')).every(char => codes.has(char.codePointAt(0)!)));
 }
 
-async function updateFormAppearances(pdf: PDFDocument, form: PDFForm): Promise<void> {
+async function updateFormAppearances(pdf: PDFDocument, form: PDFForm, fontBytes?: Uint8Array): Promise<void> {
   const fields = form.getFields().filter(field => field.needsAppearancesUpdate());
   if (!fields.length) return;
   const values = fields.flatMap(appearanceText);
   const standard = await pdf.embedFont(StandardFonts.Helvetica);
   // Preserve existing appearances and embed the Unicode font only when a dirty field needs it.
-  const font = fontCovers(standard, values) ? standard : await embedTextFont(pdf);
+  const font = fontBytes || !fontCovers(standard, values) ? await embedTextFont(pdf, fontBytes) : standard;
   if (!fontCovers(font, values)) {
     throw new FileProcessingError({ code: 'denied', message: 'The PDF form contains text outside the available appearance font.' });
   }
   form.updateFieldAppearances(font);
 }
 
-async function flattenForm(pdf: PDFDocument): Promise<void> {
+async function flattenForm(pdf: PDFDocument, fontBytes?: Uint8Array): Promise<void> {
   const acroForm = pdf.catalog.getAcroForm();
   if (!acroForm) return;
   const form = PDFForm.of(acroForm, pdf);
-  if (form.hasXFA()) {
-    throw new FileProcessingError({ code: 'denied', message: 'XFA PDF forms cannot be flattened.' });
-  }
+  prepareAcroForm(pdf, form);
+  await updateFormAppearances(pdf, form, fontBytes);
+  flattenAppearances(pdf, form);
+}
+
+function flattenAppearances(pdf: PDFDocument, form: PDFForm): void {
   const widgets = fieldWidgets(pdf, form);
   try {
-    await updateFormAppearances(pdf, form);
     form.flatten({ updateFieldAppearances: false });
   } catch (cause) {
     if (cause instanceof FileProcessingError) throw cause;
@@ -316,15 +323,15 @@ async function flattenForm(pdf: PDFDocument): Promise<void> {
 }
 
 export async function flattenPdf(
-  { bytes }: { bytes: Uint8Array }, { limits = {}, ...options }: FileOperationOptions & { limits?: FileWriteLimits } = {},
+  { bytes, appearanceFont }: { bytes: Uint8Array; appearanceFont?: Uint8Array }, { limits = {}, ...options }: FileOperationOptions & { limits?: FileWriteLimits } = {},
 ): Promise<WrittenFile> {
   const budget = writeBudget(limits);
-  checkInputs({ inputs: [bytes], budget });
+  checkInputs({ inputs: appearanceFont ? [bytes, appearanceFont] : [bytes], budget });
   return writeBounded({ mime, format: 'flattened PDF', budget, encode: async () => {
     const pdf = await loadEditablePdf(bytes);
     requireWithin({ count: pdf.getPageCount(), max: budget.maxPages, message: 'The PDF contains too many pages to flatten.' });
     options.signal?.throwIfAborted();
-    await flattenForm(pdf);
+    await flattenForm(pdf, appearanceFont);
     return savePdf({ pdf, emptyMessage: 'The PDF to flatten must contain at least one page.' });
   } }, options);
 }
@@ -391,7 +398,7 @@ async function appendInput(merged: PDFDocument, input: PdfMergeInput, maxPages: 
   }
   const source = await loadEditablePdf(bytes);
   const indices = selectedIndices(source, pages, maxPages - merged.getPageCount());
-  await flattenForm(source);
+  await flattenForm(source, input.appearanceFont);
   for (const page of await merged.copyPages(source, indices)) {
     resizeMergePage(page, scale, size);
     merged.addPage(page);
@@ -414,7 +421,7 @@ async function* boundedMergeInputs(
     signal?.throwIfAborted();
     const source = input instanceof Uint8Array ? { bytes: input } : input;
     requireWithin({ count: ++count, max: budget.maxBlocks, message: 'The document contains too many text or image blocks.' });
-    bytes += source.bytes.byteLength;
+    bytes += source.bytes.byteLength + (source.appearanceFont?.byteLength ?? 0);
     requireWithin({ count: bytes, max: budget.maxInputBytes, message: 'The source content exceeds the input byte limit.' });
     yield source;
     // Check before pulling the next capture from an asynchronous producer.
@@ -591,12 +598,109 @@ export async function editPdfPages(
   return writeBounded({ mime, format: 'edited PDF', budget, encode: async () => {
     const pdf = await loadEditablePdf(bytes);
     requireWithin({ count: pdf.getPageCount(), max: budget.maxPages, message: 'The PDF contains too many pages to edit.' });
-    // Page edits preserve AcroForm widgets. XFA layout cannot be reconciled with a changed page tree.
-    if (pdf.catalog.getAcroForm()?.hasXFA()) {
-      throw new FileProcessingError({ code: 'denied', message: 'XFA PDF pages cannot be edited.' });
-    }
+    const acro = pdf.catalog.getAcroForm();
+    if (acro) prepareAcroForm(pdf, PDFForm.of(acro, pdf));
     options.signal?.throwIfAborted();
     await applyPageChange(pdf, change);
     return savePdf({ pdf, emptyMessage: 'The edited PDF must contain at least one page.' });
   } }, options);
+}
+
+
+function hasAcroFormFallback(pdf: PDFDocument, form: PDFForm): boolean {
+  if (pdf.catalog.lookup(PDFName.of('NeedsRendering')) === PDFBool.True) return false;
+  const widgets = fieldWidgets(pdf, form);
+  return pdf.getPages().some(page => page.node.Annots()?.asArray().some(annotation => widgets.has(annotation)));
+}
+
+function prepareAcroForm(pdf: PDFDocument, form: PDFForm): void {
+  if (!form.hasXFA()) return;
+  // The editable fallback needs live widgets and must be the active rendering representation.
+  if (!hasAcroFormFallback(pdf, form)) {
+    throw new FileProcessingError({ code: 'denied', message: 'XFA PDF forms without AcroForm fallback cannot be edited.' });
+  }
+  form.deleteXFA();
+}
+
+type PdfEditOptions = FileOperationOptions & { limits?: FileWriteLimits };
+type PdfFormInput = { bytes: Uint8Array; appearanceFont?: Uint8Array };
+
+export async function inspectPdfForm({ bytes }: { bytes: Uint8Array }, options: PdfEditOptions = {}) {
+  const budget = writeBudget(options.limits ?? {});
+  checkInputs({ inputs: [bytes], budget });
+  options.signal?.throwIfAborted();
+  const pdf = await loadEditablePdf(bytes);
+  const pageCount = pdf.getPageCount();
+  requireWithin({ count: pageCount, max: budget.maxPages, message: 'The PDF contains too many pages to inspect.' });
+  const acro = pdf.catalog.getAcroForm();
+  const form = acro ? PDFForm.of(acro, pdf) : undefined;
+  const xfa = form?.hasXFA() ?? false;
+  return {
+    pageCount, xfa, acroFormFallback: !!form && xfa && hasAcroFormFallback(pdf, form),
+    fields: form?.getFields().map(describeField) ?? [],
+  };
+}
+
+export async function fillPdfForm(
+  { bytes, appearanceFont, values, flatten = false }: PdfFormInput & {
+    values: Readonly<Record<string, PdfFormValue>>; flatten?: boolean;
+  },
+  { limits = {}, ...options }: PdfEditOptions = {},
+): Promise<WrittenFile> {
+  const budget = writeBudget(limits);
+  checkInputs({ inputs: [bytes, JSON.stringify(values), ...(appearanceFont ? [appearanceFont] : [])], budget });
+  return writeBounded({ mime, format: 'filled PDF', budget, encode: async () => {
+    const pdf = await loadEditablePdf(bytes);
+    requireWithin({ count: pdf.getPageCount(), max: budget.maxPages, message: 'The PDF contains too many pages to fill.' });
+    const acro = pdf.catalog.getAcroForm();
+    if (!acro) throw new FileProcessingError({ code: 'denied', message: 'The PDF has no AcroForm fields.' });
+    const form = PDFForm.of(acro, pdf);
+    prepareAcroForm(pdf, form);
+    const pending = changeFormValues(form, values);
+    await updateFormAppearances(pdf, form, appearanceFont);
+    // Generate appearances with display labels before restoring the underlying export values.
+    for (const commitValue of pending) commitValue();
+    if (flatten) flattenAppearances(pdf, form);
+    return savePdf({ pdf, emptyMessage: 'The filled PDF must contain at least one page.' });
+  } }, options);
+}
+
+export interface PdfPageRange {
+  readonly start: number;
+  readonly end: number;
+}
+
+function splitPageCount(ranges: readonly PdfPageRange[], total: number): number {
+  if (!ranges.length || ranges.some(({ start, end }) => !Number.isSafeInteger(start)
+    || !Number.isSafeInteger(end) || start < 1 || start > end || end > total)) {
+    throw new FileProcessingError({ code: 'denied', message: 'Select one or more valid inclusive PDF page ranges.' });
+  }
+  return ranges.reduce((count, { start, end }) => count + end - start + 1, 0);
+}
+
+export async function splitPdf(
+  { bytes, appearanceFont, ranges }: PdfFormInput & { ranges: readonly PdfPageRange[] },
+  { limits = {}, ...options }: PdfEditOptions = {},
+): Promise<readonly WrittenFile[]> {
+  const budget = writeBudget(limits);
+  checkInputs({ inputs: appearanceFont ? [bytes, appearanceFont] : [bytes], budget });
+  options.signal?.throwIfAborted();
+  const source = await loadEditablePdf(bytes);
+  const count = splitPageCount(ranges, source.getPageCount());
+  requireWithin({ count, max: budget.maxPages, message: 'The split outputs would contain too many PDF pages.' });
+  await flattenForm(source, appearanceFont);
+  let length = 0;
+  const outputs: WrittenFile[] = [];
+  for (const { start, end } of ranges) {
+    const output = await writeBounded({ mime, format: 'split PDF', budget, encode: async () => {
+      const pdf = await PDFDocument.create();
+      const indices = Array.from({ length: end - start + 1 }, (_, index) => index + start - 1);
+      for (const page of await pdf.copyPages(source, indices)) pdf.addPage(page);
+      return savePdf({ pdf, emptyMessage: 'A split range must contain at least one page.' });
+    } }, options);
+    length += output.bytes.byteLength;
+    requireWithin({ count: length, max: budget.maxOutputBytes, message: 'The split outputs exceed the output byte limit.' });
+    outputs.push(output);
+  }
+  return outputs;
 }
