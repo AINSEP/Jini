@@ -62,6 +62,8 @@ export type AgentEvent =
   | { kind: 'text'; text: string }
   | { kind: 'thinking'; text: string }
   | { kind: 'tool_use'; id: string; name: string; input: unknown;
+      /** ID of the earlier tool call this explicitly replaces, for transcript display. */
+      retryOf?: string;
       /** Optional title from the host's admitted tool metadata, never from call arguments. */
       title?: string;
       bridgeCall?: { name: string; input: unknown; buffered?: boolean }; toolOrigin?: 'bridge' }

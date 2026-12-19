@@ -55,9 +55,11 @@ type _TerminalStatusPin = AssertTrue<
 
 /** Retain executor-decoded display correlation through both live and saved chat reduction.
  * Only the delegated bridge marks canonical rows; malformed optional metadata is ignored. O(1). */
-function toolCallCorrelation({ payload }: { payload: RunAgentPayload }): Pick<Extract<AgentEvent, { kind: 'tool_use' }>, 'bridgeCall' | 'toolOrigin'> {
-  const call = payload.bridgeCall;
+function toolCallCorrelation({ payload }: { payload: RunAgentPayload }): Pick<Extract<AgentEvent, { kind: 'tool_use' }>, 'bridgeCall' | 'toolOrigin' | 'retryOf'> {
+  const { bridgeCall: call, retryOf } = payload;
   return {
+    // Wire metadata is optional. Only a nonempty string can name a predecessor.
+    ...(typeof retryOf === 'string' && retryOf.length > 0 ? { retryOf } : {}),
     ...(payload.toolOrigin === 'bridge' ? { toolOrigin: 'bridge' as const } : {}),
     ...(isRecord(call) && typeof call.name === 'string' ? { bridgeCall: { name: call.name, input: call.input,
       ...(call.buffered === true ? { buffered: true } : {}) } } : {}),

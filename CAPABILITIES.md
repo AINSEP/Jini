@@ -437,7 +437,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/chat/core/ag-ui` | Project chat/run events into AG-UI and close interrupted message boundaries. | `createAgUiTranslationState`, `translateAgentEventToAgUi`, `closeAgUiRun` |
 | `@jini-ai/chat/core/ag-ui/reduction` | Reduce AG-UI events back into chat events, accumulating tool-call arguments per run. | `createAgUiToAgentTranslationState`, `translateAgUiEventToAgentEvent` |
 | `@jini-ai/chat/core/run-events` | Translate daemon wire events to chat events and terminal notices. | `asString`, `parseUsageEvent`, `translateRunAgentPayload` |
-| `@jini-ai/chat/react` | Chat hooks, composer/pane components and agentic surface cards over injected transport. | `ChatPane`, `useRunStream`, `registerToolRenderer` |
+| `@jini-ai/chat/react` | Chat hooks, composer/pane components, safe streamed Markdown, explicit tool-retry projection and agentic surface cards over injected transport. | `ChatPane`, `Markdown`, `useRunStream`, `registerToolRenderer` |
 | `@jini-ai/chat/react` | Require an explicit composer model choice for a runtime with no concrete default. | `ChatPaneAgent.requireExplicitModelChoice` |
 | `@jini-ai/chat/react` | Admit a resolved A2UI image URL before chat loads it. | `ChatSurfaces.a2ui.allowImageUrl` |
 | `@jini-ai/chat/react/conversations` | Restore or create a stored conversation at startup and serialize edits with partial batch-delete results. | `createConversationController` (its initialize, removeMany and serializeEdits methods), `ConversationBatchDeleteResult` |
