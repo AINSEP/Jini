@@ -28,3 +28,27 @@ Use #215's resolver as the reader for reversible tools. Only genuinely target-fr
 For `command.undo`, resolve the receipt server-side under the same principal and scope, allow a new run, require both permissions and fresh approval of post-versions. Consume once with restore, advance versions and purge the inverse. Hide foreign, expired and spent IDs. Recover lost replies from the authorized committed record before retrying. Never repeat an uncertain effect.
 
 **Tests.** Run both entry points against a real transactional adapter. Reject missing declarations, invalid opt-outs and forged targets. Exercise stateless success, switched selection, one changed row, read failure, revocation and a write between read and commit. Assert zero effects on refusal. Inject rollback, restart after lost reply and race two undos. Check one restore and no inverse in traces.
+
+## DIFM 7 · Browser companion
+
+A registration file can outlive the companion or describe multiple live sessions.<br>
+A tool ID reused after a browser switch must never redirect a running call.
+
+**Evidence.** `packages/agent-plugins/ainsep-browser/launch-mcp.mjs:31` validates registration and `packages/agent-plugins/ainsep-browser/launch-mcp.mjs:68` inherits stdio. `packages/mcp/src/server/tools/browser-bridge-tools.ts:76` already stages switches with target-specific handles.
+
+**Decision.** Adopt #212's live client in `@jini-ai/mcp`. The host authenticates a separate local control channel, derives BrowserOwner (scope, principal, run) from dispatch and supplies cancellation and a lease-specific bridge. The companion controls the browsers and authorizes inventory. BrowserView contains an opaque session ID, generation, display label and allowed tool IDs.
+
+```ts
+interface LiveCompanion<B> {
+  list(signal: AbortSignal): Promise<readonly BrowserView[]>
+  bind(owner: BrowserOwner, view: BrowserView, signal: AbortSignal):
+    Promise<{ bridge: B; release(): Promise<void> }>
+  close(): void
+}
+```
+
+Negotiate v1 with inventory and run-bind capabilities. Serialize bounded (64 KiB) JSON exchanges with fresh connection nonce, increasing sequence and matching response operation. List authorized live views only. Atomically reserve one owner for the exact listed generation and tool set. Check returned owner and view before publishing. Keep the opaque, expiring lease inside the bridge. Enforce generation, owner, lease and current tool policy on each call.
+
+**Rejected alternatives and failure behavior.** Polling the file cannot prove liveness. Extra stdio frames corrupt MCP. Preserve legacy launch and return unsupported for explicit binding on legacy peers. Never fall back to the active tab. Failed staging releases only the candidate. On success abort old calls and retire their handle before exposing the replacement. Revoke on run end, expiry, disconnect or generation change. Abort, malformed frames, replay or a lost bind reply close the channel and invalidate its leases. Release is idempotent. Reconnect requires a fresh list and explicit bind without replaying actions.
+
+**Tests.** Race two owners, spoof replies, reuse tool IDs across sessions and change generation during bind. Verify failed switches preserve the original handle, stale calls cannot dispatch, dropped replies release leases and legacy stdio stays byte-identical.
