@@ -114,7 +114,6 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | Prefix | Subpaths |
 |---|---|
 |`.`|`admin-runtime` `agent-handles` `approval-batch-chain` `composition` `config/env-schema` `contribution-registry` `env/describe-env-for-diagnostics` `env/format-env-issue` `env/parse-env` `extension-capability-vocabulary`|
-| `agent-handles` | Use a shared fallback for empty list slugs and suffix collisions with `buildAgentListHandles`. |
 |`.`|`fetch` `filesystem` `gated-mutations` `goals` `host-read-vocabulary` `keyset-cursor` `list-page` `model-facing-tool-errors` `naming` `native-approval-memory` `net` `net/public-dns-vocabulary` `operator-locale`|
 |`.`|`optimistic-concurrency` `optional-peer` `origin-validation` `plugin-directory` `primitives/trim-chars` `provider-entry` `provider-entry/testkit` `provider-registry` `records` `redaction` `registration-kit` `scheduled-publish` `settings` `text` `tool-access-change`|
 |`.`|`optimistic-concurrency` `optional-peer` `origin-validation` `plugin-directory` `primitives/trim-chars` `provider-registry` `records` `registration-kit` `scheduled-publish` `settings` `text` `tool-access-change`|
@@ -1237,27 +1236,13 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 - **Saved visualizations** — `@jini-ai/agentic/core` stores chart and table snapshots via an injected `ChartStore` and renders the stored data when reopened. Scope and revision checks stay in the store. Optional `folderId` is an opaque host identifier, not a second folder system.
 - **Download saves** — `@jini-ai/cms/media` can save a guarded URL or an existing browser capture/blob after approval. Use the optional sink `contentScan` for additional checks. JSON and archives must be named in the destination MIME allowlist. Folder sinks must anchor paths to the approved directory, refuse symlink traversal, and publish atomically without clobbering an existing file.
 
-### Credentialed HTTP responses
+### Scoped settings, records and integration behavior
 
 | Capability | Entry point | Use |
 |---|---|---|
 | Read a complete empty HTTP 204 as JSON null | `@jini-ai/integrations/credentialed-http` | `makeCredentialedRequest` in JSON mode |
-
-### Canonical JSON
-
-| Capability | Entry point | Use |
-|---|---|---|
 | Sort JSON keys in RFC 8785 order or reproduce legacy bytes | `@jini-ai/core/records` | `canonicalJson` with optional `keyOrder` |
-
-### Erasure progress
-
-| Capability | Entry point | Use |
-|---|---|---|
 | Track each erasure participant’s status, removal count and retained evidence | `@jini-ai/infra/subject-erasure` | `createSubjectErasure` with a progress-capable repository |
-
-### Owner and browser settings
-
-| Capability | Entry point | Use |
-|---|---|---|
 | Store durable settings per owner, workspace and key in SQLite | `@jini-ai/core/settings/sqlite` | `createSqliteOwnerSettings` |
 | Switch browser backends atomically while preserving the stop-all latch | `@jini-ai/core/settings/browser-settings` | `createBrowserSettings` with fail-closed reads |
+| Use a shared fallback for empty list slugs and suffix collisions | `@jini-ai/core/agent-handles` | `buildAgentListHandles` with `emptySlugFallback` |

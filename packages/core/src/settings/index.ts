@@ -4,11 +4,9 @@
  * A module's public contract is its `index.ts` — deep imports from outside
  * this directory should go through here.
  *
- * A host's `repo.sqlite.ts` adapter and any one-time brownfield migration of a
- * host's own legacy pre-ledger settings table are NOT part of this package —
- * a fresh host has no legacy data to migrate, and a SQLite adapter names a
- * host's own database schema. Both stay host-side, composed against the
- * `SettingsRepoPort` this barrel exports.
+ * The settings ledger and the owner-scoped JSON settings store have separate ports.
+ * Use the optional SQLite entry for the owner-scoped store and configure any
+ * legacy table migration in host composition.
  */
 
 export {
