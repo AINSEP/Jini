@@ -295,7 +295,7 @@ function createFrontendRegistryState() {
  * exact-match check in isolation, and each was internally consistent, so neither caught the two
  * disagreeing about what a prefix claim means.
  */
-function coversCapability(claims: readonly string[], capabilityId: string): boolean {
+export function coversCapability(claims: readonly string[], capabilityId: string): boolean {
   return claims.some((claim) => claim === capabilityId || (claim.endsWith('.') && capabilityId.startsWith(claim)));
 }
 

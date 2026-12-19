@@ -28,7 +28,13 @@
       "./custom-instructions": "universal",
       "./inventory": "universal",
       "./providers/sse-decode": "universal",
-      "./stream-line-limit": "universal"
+      "./stream-line-limit": "universal",
+      "./eval": "node",
+      "./eval/fake-model": "node",
+      "./eval/fake-model/messages": "node",
+      "./eval/fake-model/generate-content": "node",
+      "./eval/fake-mcp": "node",
+      "./eval/fake-mcp-cli": "node"
     },
     "isolation": {
       "forbidden": {
@@ -130,6 +136,30 @@
       "types": "./dist/providers/sse-decode.d.ts",
       "import": "./dist/providers/sse-decode.js",
       "default": "./dist/providers/sse-decode.js"
+    },
+    "./eval": {
+      "types": "./dist/eval/index.d.ts",
+      "node": "./dist/eval/index.js"
+    },
+    "./eval/fake-model": {
+      "types": "./dist/eval/fake-model.d.ts",
+      "node": "./dist/eval/fake-model.js"
+    },
+    "./eval/fake-model/messages": {
+      "types": "./dist/eval/fake-model-messages.d.ts",
+      "node": "./dist/eval/fake-model-messages.js"
+    },
+    "./eval/fake-model/generate-content": {
+      "types": "./dist/eval/fake-model-generate-content.d.ts",
+      "node": "./dist/eval/fake-model-generate-content.js"
+    },
+    "./eval/fake-mcp": {
+      "types": "./dist/eval/fake-mcp.d.ts",
+      "node": "./dist/eval/fake-mcp.js"
+    },
+    "./eval/fake-mcp-cli": {
+      "types": "./dist/eval/fake-mcp-cli.d.ts",
+      "node": "./dist/eval/fake-mcp-cli.js"
     }
   },
   "typesVersions": {
@@ -166,8 +196,29 @@
       ],
       "providers/sse-decode": [
         "./dist/providers/sse-decode.d.ts"
+      ],
+      "eval": [
+        "./dist/eval/index.d.ts"
+      ],
+      "eval/fake-model": [
+        "./dist/eval/fake-model.d.ts"
+      ],
+      "eval/fake-model/messages": [
+        "./dist/eval/fake-model-messages.d.ts"
+      ],
+      "eval/fake-model/generate-content": [
+        "./dist/eval/fake-model-generate-content.d.ts"
+      ],
+      "eval/fake-mcp": [
+        "./dist/eval/fake-mcp.d.ts"
+      ],
+      "eval/fake-mcp-cli": [
+        "./dist/eval/fake-mcp-cli.d.ts"
       ]
     }
+  },
+  "bin": {
+    "jini-driver": "./dist/bin/jini-driver.js"
   },
   "files": [
     "dist",

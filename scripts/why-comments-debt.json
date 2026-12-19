@@ -2488,6 +2488,66 @@
     {
       "id": "bfa7bd5e7991",
       "reason": "The rewritten module header retains host ownership and the Node subpath rationale and describes the shared ranker and snapshot activation."
+    },
+    {
+      "id": "d1d5677a5f64",
+      "reason": "The daemon routines/timezone.ts no longer implements timezone math or depends directly on Intl.DateTimeFormat. It re-exports the shared implementation in packages/core/src/routine-schedule/timezone.ts."
+    },
+    {
+      "id": "3deb47584609",
+      "reason": "RecurringSchedulePicker.tsx now edits once and cron schedules alongside the presets. Its ScheduleValue in schedule-picker/types.ts aliases the neutral RoutineSchedule contract, replacing the standalone union described by the old comment."
+    },
+    {
+      "id": "ccdd75c4edc8",
+      "reason": "ScheduleFields.tsx now sends once schedules to OnceFields for date, time, and timezone, and cron schedules to CronFields for an expression, timezone, and preview. The old time-plus-timezone claim no longer covers every non-hourly kind."
+    },
+    {
+      "id": "85be8536a756",
+      "reason": "schedule-picker/types.ts now aliases RoutineSchedule from @jini-ai/core/contracts/site/routines, which includes once and cron. The separate four-kind union and host mapping it described are gone."
+    },
+    {
+      "id": "e0b6f79b3835",
+      "reason": "J33 corrects the broad prefix guard. The replacement regression verifies that a two-dot-prefixed child is accepted."
+    },
+    {
+      "id": "186654cee260",
+      "reason": "J35 makes the previously hardcoded grace period configurable. The test now documents that its real child uses the default."
+    },
+    {
+      "id": "18c4d11845a5",
+      "reason": "J35 deliberately replaces throwing on non-ESRCH signals with per-PID failure evidence and continued cleanup."
+    },
+    {
+      "id": "573ca48f4209",
+      "reason": "False now: contracts/charts.ts re-exports the chartMethods and chartPort values from provider-entry, so it is no longer types only (#179). The DOM-free half survives as the new first comment: 'Element type belongs to the host so the contract needs no DOM library.'"
+    },
+    {
+      "id": "6b80dc11c4b7",
+      "reason": "Obsolete: the test no longer flushes microtasks; it awaits an explicit `recovered` promise that the second provider's mount resolves (#179), so there is no lifecycle flush left to explain."
+    },
+    {
+      "id": "170aaa0afad6",
+      "reason": "False now: createChartProviderRegistry registers through the core provider registry, which rejects duplicate ids instead of replacing them (#179). The new comment above it ('Register lazy resources once...') and chartDefinition's comment on canonical-id collisions explain the current behaviour."
+    },
+    {
+      "id": "ce2a97c2aa68",
+      "reason": "Tavily is no longer the only supported provider. In research.ts, parseResearchSearch can pass an explicit provider ID to searchResearch, which uses selectWebSearchProvider against the host registry."
+    },
+    {
+      "id": "6efacca74a47",
+      "reason": "All kinds now enforce the shared metadata contract before dispatch. Domain owners still validate values."
+    },
+    {
+      "id": "3b85158ec1ab",
+      "reason": "Kept the domain forwarding explanation. Shared field validation now refuses provider target overrides before this function."
+    },
+    {
+      "id": "8d434ba9db1e",
+      "reason": "A terminal submit verdict now retries the storage write on transient failure. The new comment preserves the reason no vendor submit is retried."
+    },
+    {
+      "id": "eaccd80c7c8f",
+      "reason": "The initialization promise still handles rejection immediately. Its handler now reports the incident once and settles false so later ticks skip reconciliation."
     }
   ]
 }

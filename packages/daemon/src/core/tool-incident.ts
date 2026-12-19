@@ -39,11 +39,18 @@ export class ReportedToolError extends Error {
 }
 
 export function recordToolIncident(
-  { error, step, executionId }: { error: unknown; step: string; executionId: string },
+  { error, step, executionId, ownership }: {
+    error: unknown; step: string; executionId: string;
+    ownership?: { runId: string; operationId?: string } | undefined;
+  },
   { reporter }: { reporter?: Pick<ErrorReporter, 'record'> | undefined } = {},
 ): string {
   const recorded = orFallbackSync({
-    work: () => reporter?.record({ error, step, operation: 'tool.call' }, { attributes: { 'tool.execution_id': executionId } }),
+    work: () => reporter?.record({ error, step, operation: 'tool.call' }, { attributes: {
+      'tool.execution_id': executionId,
+      ...(ownership ? { 'agent.run.id': ownership.runId } : {}),
+      ...(ownership?.operationId === undefined ? {} : { 'tool.operation_id': ownership.operationId }),
+    } }),
     fallback: undefined, step,
   });
   return recorded?.errorId ?? UNAVAILABLE_ERROR_ID;

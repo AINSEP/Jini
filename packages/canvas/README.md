@@ -9,11 +9,8 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 |---|---|---|
 | Root | Board design commands, flow, snapshots and checkpoints | None |
 | `/board` | Editable multi-screen board with injected scene and document ports | React |
-| `/inspect` | Element inspector for box model, inline CSS, token matches and injected colour formats | React |
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
-| `/adapters/browser-capture` | Offline PNG and SVG capture, the incoming `page.screenshot` port, headless layout measurement and WCAG contrast measurement | html2canvas-pro |
-| `/adapters/paper` | Headless vector boolean and stroke-outline path operations | paper |
-| `/adapters/axe` | Run an injected axe-core audit over the offline screen frame | None; pass axe-core in |
+| `/adapters/browser-capture` | Offline PNG and the incoming `page.screenshot` port | html2canvas-pro |
 | `/sketch-editor` | Inject your own sketch engine | React, Jini UI |
 | `/annotation-canvas` | Draw marks over host content and inject capture/submission | React, React DOM, Jini UI |
 | `/html-editor` | Inject the editing engine and source-range parser | React, Jini UI |
@@ -21,7 +18,6 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | `/views` | Render or edit a page using host ports and the shared A2UI renderer | React, host-supplied Jini UI renderer |
 | `/adapters/excalidraw` | Use the stock sketch editor and board scene | React, React DOM, Jini UI, Excalidraw |
 | `/adapters/grapesjs` | Use the stock HTML editor and bound source helpers | React, Jini UI, GrapesJS |
-| `/adapters/grida-snap` | Snap and measure points for the vendor-free guides overlay | @grida/cmath |
 
 ## Compose the design tools
 
@@ -48,6 +44,12 @@ target. Call `finishTurn` once all executions in a board turn have settled, incl
 turn failed or was cancelled. The store writes each checkpoint with the same transaction as the
 board revision. A restore writes the selected checkpoint's before state as a new revision.
 
+Design command errors can include a `Details: canvas.<code>` suffix. For example,
+`canvas.revision.stale` means to reload the board before editing, while `canvas.screen.missing`
+means the requested screen is absent. Hosts that compare the full error text can migrate to the
+suffix, for example `result.error?.endsWith('Details: canvas.revision.stale')`. Handle cancelled
+executions through the executor's `cancelled` status.
+
 Use `BoardCanvas` with `excalidrawBoardScene` for the stock editable board. On the server,
 `createSqlBoardStore` combines SQL reads and thumbnail writes with your notification transport and
 owner-bound layout tool execution. Give the board your
@@ -57,12 +59,6 @@ files must survive reloads. The host stages those bytes before accepting a layou
 Keep visual card IDs and prototype hotspots separate. Use the
 [Event schedule](examples/event-schedule.json) or [Resource checkout](examples/resource-checkout.json)
 fixture to bootstrap a board with `store.insertBoard({ board })`.
-
-Pass `snap={gridaSnapPort}` from `@jini-ai/canvas/adapters/grida-snap` to `BoardCanvas`
-to align dragged selections with other objects, ruler guides and visible layout grids.
-Matches within five viewport pixels show guide lines until release. Custom scene drivers
-set `dragging` on selection moves and clear it on release or cancellation. Excalidraw's
-own grid and object snapping remain independent options in `initialAppState`.
 
 A host with a separate store can import `arrangeBoard` and `saveBoardLayout` from the headless
 entry or `/board`. These pure helpers validate and project changes. The host still authorizes
@@ -83,22 +79,11 @@ alongside `flushLayout()`. Custom scene drivers may omit zoom and refresh suppor
 
 For export, resolve only documents authorized at the requested board revision. The host can bind
 its existing desktop `RenderService.renderToPdf` and PNG capture, including a composed board.
-Use `createBrowserCapture` for full-page markup and its revision geometry, or
-`createBrowserCaptureSvg` for the same region as a vector `foreignObject` document.
-CSS coordinates are
+Use `createBrowserCapture` for full-page markup and its revision geometry. CSS coordinates are
 relative to the upper-left document origin, with `scale` converting them to raster pixels.
-Bind `createBrowserInspect` as the optional inspect port when `design.screen.inspect` should add
-computed box and styles; it mounts the same offline frame from an authorized screen source.
-
-Bind `createBrowserLayout` as the optional layout port when `design.screen.layout` should add
-measured boxes per handle; it mounts the same offline frame and leaves flexbox and grid
-resolution to the browser until a headless layout engine is adopted.
 To enable the existing agentic page tool, pass
 `{ captureScreenshot: createBrowserCaptureScreenshot({ document, resolveDocument }) }`
 when composing its page port. The adapter rejects stale or cancelled captures and blocks network resources.
-`createBrowserLint` measures WCAG text contrast for one handle in the same offline frame, and
-`createAxeAudit` from `/adapters/axe` runs an injected axe-core instance over it. Inject both as
-`lint` on `createDesignCanvas` to extend the headless `design.screen.lint` checks.
 
 ## Browser regressions
 
@@ -138,14 +123,14 @@ For pnpm, use the equivalent selector
 specific to the stock adapter. React 19 hosts can also use `@jini-ai/canvas/sketch-editor`
 with an injected compatible engine.
 
-Canvas installs Excalidraw and its Mermaid tree only when the host opts in to
-the stock adapter by installing Excalidraw. Excalidraw 0.18.1 pins Nano ID
-3.3.3 and its Mermaid adapter pins Nano ID 4.0.2. Mermaid's parser tree can
-also resolve affected Lodash ES versions through Chevrotain. The adapter still
-uses its Mermaid 11 dependency when the host installs a newer Mermaid version.
-Package managers apply overrides from the host root, so Canvas cannot ship
-overrides for these dependencies. Hosts with their own sketch engine can omit
-Excalidraw.
+Hosts opt in to the stock adapter by installing Excalidraw. Excalidraw 0.18.1
+pins Nano ID 3.3.3, and its Mermaid adapter pins Nano ID 4.0.2. Mermaid's
+parser tree also has exact Lodash ES 4.17.21 pins through Chevrotain. An
+unoverridden host can still resolve those affected versions even though
+Jini's workspace lockfile resolves patched versions. Installing a newer
+Mermaid alongside Excalidraw leaves the adapter's own Mermaid dependency in
+place. Package managers apply overrides from the host root. Hosts with their
+own sketch engine can omit Excalidraw.
 
 Until Excalidraw ships a fixed dependency tree, merge these npm overrides into
 the host's root `package.json` and reinstall to update the lockfile. Keep the Radix Tabs override too if you use React 19.
@@ -155,7 +140,11 @@ the host's root `package.json` and reinstall to update the lockfile. Keep the Ra
   "overrides": {
     "@excalidraw/excalidraw": { "nanoid": "3.3.19" },
     "@excalidraw/mermaid-to-excalidraw": { "nanoid": "5.1.16" },
-    "lodash-es": "4.18.1"
+    "chevrotain": { "lodash-es": "4.18.1" },
+    "@chevrotain/cst-dts-gen": { "lodash-es": "4.18.1" },
+    "@chevrotain/gast": { "lodash-es": "4.18.1" },
+    "chevrotain-allstar": { "lodash-es": "4.18.1" },
+    "dagre-d3-es": { "lodash-es": "4.18.1" }
   }
 }
 ```
@@ -167,7 +156,11 @@ For pnpm, merge the equivalent overrides into the host's root
 overrides:
   '@excalidraw/excalidraw>nanoid': 3.3.19
   '@excalidraw/mermaid-to-excalidraw>nanoid': 5.1.16
-  lodash-es: 4.18.1
+  'chevrotain>lodash-es': 4.18.1
+  '@chevrotain/cst-dts-gen>lodash-es': 4.18.1
+  '@chevrotain/gast>lodash-es': 4.18.1
+  'chevrotain-allstar>lodash-es': 4.18.1
+  'dagre-d3-es>lodash-es': 4.18.1
 ```
 
 Run your package manager's production audit after regenerating the lockfile.

@@ -21,7 +21,7 @@ import type { ProcessControlPort, RuntimePlatform } from "@jini-ai/core/contract
  * `@jini-ai/platform/process`'s `listProcessSnapshots`, `stopProcesses` and `waitForProcessExit`. */
 export interface ProcessFunctions {
   readonly listProcessSnapshots: (required: Record<string, never>, optional: { timeoutMs?: number; commandLines?: boolean }) => ReturnType<ProcessControlPort["listProcessSnapshots"]>;
-  readonly stopProcesses: (pids: Array<number | null | undefined>) => ReturnType<ProcessControlPort["stopProcesses"]>;
+  readonly stopProcesses: (pids: Array<number | null | undefined>, options?: Parameters<ProcessControlPort["stopProcesses"]>[1]) => ReturnType<ProcessControlPort["stopProcesses"]>;
   readonly waitForProcessExit: (pid: number | null | undefined, timeoutMs?: number) => ReturnType<ProcessControlPort["waitForProcessExit"]>;
 }
 
@@ -35,7 +35,10 @@ export function createProcessControlPort(required: { readonly functions: Process
   const { functions } = required;
   return {
     listProcessSnapshots: (_required = {}, optional = {}) => functions.listProcessSnapshots({}, optional),
-    stopProcesses: ({ pids }) => functions.stopProcesses([...pids]),
+    stopProcesses: ({ pids }, optional) => {
+      // Preserve the one-argument call shape for existing injected functions.
+      return optional === undefined ? functions.stopProcesses([...pids]) : functions.stopProcesses([...pids], optional);
+    },
     waitForProcessExit: ({ pid }, { timeoutMs } = {}) => functions.waitForProcessExit(pid, timeoutMs),
   };
 }
@@ -55,7 +58,7 @@ export function createSpawnPort(required: { readonly spawn: SpawnFunction }, _op
   const start = ({ command, args }: { command: string; args: readonly string[] }, options: SpawnOptions): ChildProcess =>
     spawnFunction(command, [...args], options);
   return (spec: { readonly command: string; readonly args: readonly string[] }, options: SpawnOptions = {},
-    supervision?: { readonly onStop: (stop: () => Promise<void>) => void }): ChildProcess => {
+    supervision?: { readonly onStop: (stop: () => Promise<void>) => void; readonly supervisorPath?: string }): ChildProcess => {
     if (supervision === undefined) return start(spec, options);
     // The native port can supervise the group without replacing the agent's argv, PID or streams.
     const launched = launchChild({
@@ -64,7 +67,7 @@ export function createSpawnPort(required: { readonly spawn: SpawnFunction }, _op
       ...(options.env === undefined ? {} : { env: options.env }),
       ...(options.stdio === undefined ? {} : { stdio: options.stdio }),
       windowsVerbatimArguments: options.windowsVerbatimArguments,
-    }, { spawn: start, wrapper: "sibling" });
+    }, { spawn: start, wrapper: "sibling", ...(supervision.supervisorPath === undefined ? {} : { supervisorPath: supervision.supervisorPath }) });
     supervision.onStop(launched.stop);
     return launched.child;
   };

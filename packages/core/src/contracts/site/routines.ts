@@ -7,8 +7,9 @@ export type RoutineSchedule =
   | { kind: 'weekly'; time: string; timezone: string; weekday: Weekday }
   /** Fires once at `at` (epoch milliseconds); `timezone` is the zone the user picked it in, for display. */
   | { kind: 'once'; at: number; timezone: string }
+  // The extended dialect additionally supports seconds, named presets and weekday modifiers.
   /** A 5-field cron expression (minute hour day-of-month month day-of-week) read as wall time in `timezone`. */
-  | { kind: 'cron'; expression: string; timezone: string };
+  | { kind: 'cron'; expression: string; timezone: string; dialect?: 'extended' };
 
 export interface RoutineRunSummary {
   runId: string;

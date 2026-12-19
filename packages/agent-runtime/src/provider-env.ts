@@ -116,13 +116,22 @@ export function providerEnvValue({ value }: { value: unknown }): string | undefi
     ? value : undefined;
 }
 
-/** A copy of `env` with every credential-shaped name removed: the base every CLI child starts from. */
-export function withoutCredentialEnv({ env }: { env: ProviderEnvMap }, { policy = defaultPolicy }: { policy?: ProviderEnvPolicy } = {}): Record<string, string> {
-  const kept: Record<string, string> = {};
+/** A copy of `env` with every credential-shaped name removed: the base every CLI child starts from.
+ * A supplied allowlist selects the caller's trusted names exactly.
+ */
+export function withoutCredentialEnv(
+  { env }: { env: ProviderEnvMap },
+  { policy = defaultPolicy, allowlist }: { policy?: ProviderEnvPolicy; allowlist?: readonly string[] } = {},
+): Record<string, string> {
+  const names = allowlist && new Set(allowlist);
+  const entries: [string, string][] = [];
   for (const [name, value] of Object.entries(env)) {
-    if (value !== undefined && !isCredentialEnvName({ name }, { policy })) kept[name] = value;
+    // An explicit list is authoritative and case-sensitive, including on Windows.
+    if (value !== undefined && (names ? names.has(name) : !isCredentialEnvName({ name }, { policy }))) {
+      entries.push([name, value]);
+    }
   }
-  return kept;
+  return Object.fromEntries(entries);
 }
 
 /** Private copy of the allowed credential names in `env`, without touching `env`. */

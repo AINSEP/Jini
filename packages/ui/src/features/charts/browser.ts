@@ -1,3 +1,4 @@
+import { checkMethods } from '@jini-ai/core/provider-entry';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { tryRecordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 
@@ -5,10 +6,11 @@ import { tryRecordFailureReference, type ErrorReporter } from '@jini-ai/core/err
 import {
   type ChartInstance,
   type ChartProvider,
-  type ChartRenderInput,
+  chartPort, type ChartUpdate,
   type ChartSpec,
   type ChartTheme,
 } from '@jini-ai/core/contracts/charts';
+import { toChartModel } from './contract.js';
 import { DEFAULT_CHART_THEME } from './default-theme.js';
 import { selectChartProviders, type ChartProviderRegistry, type RegisteredChartProvider } from './registry.js';
 import { applyChartTheme, renderChartTable } from './table.js';
@@ -32,9 +34,12 @@ export async function loadChartProvider(
   { url }: { url: string },
   { importModule = ({ url }: { url: string }) => import(/* @vite-ignore */ url) }: { importModule?: (input: { url: string }, options?: Record<string, never>) => Promise<unknown> } = {},
 ): Promise<ChartProvider<HTMLElement>> {
-  const module = await importModule({ url }) as { mount?: unknown };
-  if (typeof module?.mount !== 'function') throw new TypeError('Chart provider must export mount.');
-  return module as ChartProvider<HTMLElement>;
+  const module = await importModule({ url });
+  try {
+    return checkMethods(module, chartPort) as ChartProvider<HTMLElement>;
+  } catch (cause) {
+    throw new TypeError(`Chart provider must export ${chartPort.methods.join(', ')}.`, { cause });
+  }
 }
 
 /** Mount a vanilla provider into its own child node, keeping data visible until ready. Updates and
@@ -45,12 +50,13 @@ export function mountChart(
   { element, spec, registry }: { element: HTMLElement; spec: ChartSpec; registry: ChartProviderRegistry },
   options: MountChartOptions = {},
 ): MountedChart {
+  const model = toChartModel(spec);
   const fallback = element.ownerDocument.createElement('div'); fallback.dataset.chartFallback = '';
   const renderer = element.ownerDocument.createElement('div'); renderer.dataset.chartRenderer = '';
   element.append(fallback, renderer);
   const state: ChartMountState = {
     element, registry, options, fallback, renderer, failed: new Set<string>(),
-    input: { spec, theme: options.theme ?? DEFAULT_CHART_THEME },
+    input: { spec: model, theme: options.theme ?? DEFAULT_CHART_THEME },
     active: undefined, pendingFailure: undefined, reference: undefined, generation: 0, revision: 0, destroyed: false,
   };
   const presentation = createChartPresentation(state);
@@ -65,7 +71,7 @@ type ActiveChart = { entry: RegisteredChartProvider; instance: ChartInstance };
 interface ChartMountState {
   element: HTMLElement; registry: ChartProviderRegistry; options: MountChartOptions;
   fallback: HTMLElement; renderer: HTMLElement; failed: Set<string>;
-  input: ChartRenderInput; active: ActiveChart | undefined;
+  input: ChartUpdate; active: ActiveChart | undefined;
   pendingFailure: { error: unknown } | undefined;
   reference: string | undefined;
   generation: number; revision: number; destroyed: boolean;
@@ -188,9 +194,10 @@ function createMountedChart(state: ChartMountState, { showData, candidates, isCu
     ready,
     async update({ spec: nextSpec, theme = state.input.theme }, _options = {}) {
       if (state.destroyed) return;
+      const model = toChartModel(nextSpec);
       state.revision += 1;
       const updateRevision = state.revision;
-      state.input = { spec: nextSpec, theme }; showData();
+      state.input = { spec: model, theme }; showData();
       const preferred = candidates()[0];
       if (state.active && preferred?.id === state.active.entry.id) {
         const current = state.active;

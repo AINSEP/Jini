@@ -262,19 +262,17 @@ describe("managed download engine", () => {
     ).rejects.toThrow(/safe single path segment/);
   });
 
-  it("rejects a bucket segment that merely starts with \"..\" (pathContains' naive string-prefix escape guard)", async () => {
-    // "..evil" is a syntactically ordinary filename (not a parent-directory
-    // reference — `path.resolve` never walks upward for it), and
-    // `normalizeSegment` only rejects a segment that is *exactly* "." or
-    // "..", so this passes normalizeSegment cleanly. `targetFromOptions`'s
-    // own `pathContains` recheck (a naive `!rel.startsWith("..")` string
-    // check, not path-component-aware) still — correctly, for this guard's
-    // deliberately paranoid design — flags it, a real reachable rejection,
-    // not hypothetical.
-    const root = tmpRoot("dotdot-prefix-escape");
+  it("accepts a bucket whose name starts with two dots", async () => {
+    const basePath = join(tmpRoot("dotdot-prefix-child"), "downloads");
     await expect(
-      inspectManagedDownload({ basePath: join(root, "downloads"), bucket: "..evil", fileName: "payload.bin" }),
-    ).rejects.toMatchObject({ code: MANAGED_DOWNLOAD_ERROR_CODES.INVALID_TARGET });
+      inspectManagedDownload({ basePath, bucket: "..cache", fileName: "payload.bin" }),
+    ).resolves.toEqual({
+      bucket: "..cache",
+      complete: false,
+      fileName: "payload.bin",
+      manifest: "missing",
+      path: join(basePath, "..cache", "payload.bin"),
+    });
   });
 
   // These two tests used to drive a real `startFixture` HTTP server that

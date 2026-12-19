@@ -1,17 +1,19 @@
+import { arg } from '@jini-ai/core';
+
 const optionSchema = {
   type: 'object', additionalProperties: false, required: ['label'],
   properties: {
-    label: { type: 'string', minLength: 1 },
-    value: { type: 'string', minLength: 1, description: 'Defaults to label when omitted.' },
-    description: { type: 'string' },
+    label: arg.string({ description: 'The label the user sees for this choice.' }, { minLength: 1 }),
+    value: arg.string({ description: 'The value returned when the user selects this option. Defaults to its label.' }, { minLength: 1 }),
+    description: arg.string({ description: 'A short explanation of this choice, shown under its label.' }),
   },
 } as const;
 
 const selectSchema = {
   type: 'object', additionalProperties: false, required: ['label', 'options'],
   properties: {
-    label: { type: 'string', minLength: 1 },
-    options: { type: 'array', minItems: 1, items: { ...optionSchema, required: ['value', 'label'] } },
+    label: arg.string({ description: 'The label shown above this group of choices.' }, { minLength: 1 }),
+    options: arg.array({ description: 'The choices shown to the user.', items: { ...optionSchema, required: ['value', 'label'], description: 'One choice.' } }, { minItems: 1 }),
   },
 } as const;
 
@@ -24,15 +26,16 @@ export const ASK_CHOICE_INPUT_SCHEMA = {
     { required: ['title', 'multiSelect'] },
   ],
   properties: {
-    question: { type: 'string', minLength: 1, description: 'The question to ask the human.' },
-    options: { type: 'array', minItems: 1, items: optionSchema },
-    multiple: { type: 'boolean', description: 'Allow several selections. Defaults to false.' },
-    title: { type: 'string', minLength: 1, description: 'Legacy alias: title with singleSelect or multiSelect.' },
-    description: { type: 'string' }, submitLabel: { type: 'string' },
-    singleSelect: { ...selectSchema, description: 'Legacy nested single-choice alias.' },
+    question: arg.string({ description: 'The question to ask the user.' }, { minLength: 1 }),
+    options: arg.array({ description: 'The choices shown to the user.', items: { ...optionSchema, description: 'One choice.' } }, { minItems: 1 }),
+    multiple: arg.boolean({ description: 'Allow several selections. Defaults to false.' }),
+    title: arg.string({ description: 'The question to ask when using singleSelect or multiSelect.' }, { minLength: 1 }),
+    description: arg.string({ description: 'Optional context displayed below the question.' }),
+    submitLabel: arg.string({ description: 'Text on the button that sends the answer.' }),
+    singleSelect: { ...selectSchema, description: 'A group of choices that allows one selection. Use this with title.' },
     multiSelect: {
-      ...selectSchema, description: 'Legacy nested multiple-choice alias.',
-      properties: { ...selectSchema.properties, hint: { type: 'string' } },
+      ...selectSchema, description: 'A group of choices that allows several selections. Use this with title.',
+      properties: { ...selectSchema.properties, hint: arg.string({ description: 'Extra instructions shown with the choices.' }) },
     },
   },
 } as const;

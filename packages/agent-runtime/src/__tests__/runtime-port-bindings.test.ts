@@ -114,6 +114,11 @@ it('resolves the launch model with the clock owned by the bound host', async () 
   expect(result.resolution).toMatchObject({
     status: 'resolved', id: 'vendor/concrete', source: 'offline-fallback', resolvedAt: '1970-01-01T00:02:03.456Z',
   });
+  await expect(port.models.resolveForLaunch({
+    def, context: { ...discoveryContext, model: 'unlisted' },
+  }, { catalogSelection: 'require-listed' })).rejects.toMatchObject({
+    code: 'AGENT_MODEL_UNRESOLVED', model: 'unlisted',
+  });
 });
 
 describe('forwarders bound to the one runtime', () => {

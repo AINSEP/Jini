@@ -30,7 +30,7 @@ type McpHomeSlot = {
   readonly deliveryKind: 'codex-toml';
   buildDelivery<E>(required: { serverEntry: E }): { readonly kind: 'codex-toml'; readonly serverEntry: E };
   withStagedHome(required: { env: NodeJS.ProcessEnv; homeDir: string }): NodeJS.ProcessEnv;
-  turnsOffPersonalConfig(required: { nativeCapabilities?: Partial<NativeCapabilities> }): boolean;
+  turnsOffPersonalConfig(required: { nativeToolAccess?: boolean | undefined; nativeCapabilities?: Partial<NativeCapabilities> }): boolean;
   stage: typeof stageCodexHome;
   stageWithoutBridge?: typeof stageCodexHome;
 };
@@ -122,7 +122,7 @@ const MCP_CONFIG_FILE_BY_STRATEGY: ReadonlyMap<string, McpConfigFileSlot> = new 
   ['claude-mcp-json', CLAUDE_MCP_CONFIG_FILE],
 ]);
 
-const MCP_BRIDGE_MECHANISM_BY_STRATEGY: Record<NonNullable<RuntimeAgentDef['externalMcpInjection']>, McpBridgeMechanism> = {
+const MCP_BRIDGE_MECHANISM_BY_STRATEGY: Record<Exclude<RuntimeAgentDef['externalMcpInjection'], undefined | 'external-driver'>, McpBridgeMechanism> = {
   'claude-mcp-json': 'config-file',
   'acp-merge': 'acp-merge',
   'opencode-env-content': 'env-content',
@@ -140,7 +140,7 @@ type StrategyDef = Pick<RuntimeAgentDef, 'id' | 'eventParser' | 'externalMcpInje
 /** The slots the declared `externalMcpInjection` strategy selects: how the MCP bridge reaches the CLI (an env-carried document, or a staged home). */
 function mcpStrategySlots({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
   const strategy = def.externalMcpInjection;
-  if (strategy === undefined) return {};
+  if (strategy === undefined || strategy === 'external-driver') return {};
 
   const mcpBridgeMechanism = Object.hasOwn(MCP_BRIDGE_MECHANISM_BY_STRATEGY, strategy)
     ? MCP_BRIDGE_MECHANISM_BY_STRATEGY[strategy] : undefined;

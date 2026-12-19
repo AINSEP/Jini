@@ -23,6 +23,7 @@
       "./approval-batch-chain": "universal",
       "./model-facing-tool-errors": "universal",
       "./goals": "universal",
+      "./routine-schedule": "universal",
       "./tool-access-change": "universal",
       "./tool-call-text": "universal",
       "./tool-catalog-memory": "universal",
@@ -90,6 +91,7 @@
       "./admin-runtime": "universal",
       "./contracts/forms": "universal",
       "./contracts/charts": "universal",
+      "./contracts/web-search": "universal",
       "./contracts/diagrams": "universal",
       "./contracts/model": "universal",
       "./contracts/table": "universal",
@@ -467,6 +469,11 @@
       "import": "./dist/goals.js",
       "default": "./dist/goals.js"
     },
+    "./routine-schedule": {
+      "types": "./dist/routine-schedule/index.d.ts",
+      "import": "./dist/routine-schedule/index.js",
+      "default": "./dist/routine-schedule/index.js"
+    },
     "./tool-access-change": {
       "types": "./dist/tool-access-change.d.ts",
       "import": "./dist/tool-access-change.js",
@@ -801,6 +808,11 @@
       "types": "./dist/contracts/charts.d.ts",
       "import": "./dist/contracts/charts.js",
       "default": "./dist/contracts/charts.js"
+    },
+    "./contracts/web-search": {
+      "types": "./dist/contracts/web-search.d.ts",
+      "import": "./dist/contracts/web-search.js",
+      "default": "./dist/contracts/web-search.js"
     },
     "./contracts/diagrams": {
       "types": "./dist/contracts/diagrams.d.ts",

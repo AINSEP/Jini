@@ -26,11 +26,16 @@ describe("createPermanentDeleteSpecs", () => {
     const catalog = createPermanentDeleteAgentToolCatalog({ specs });
     expect(catalog.map((t) => t.name)).toEqual(IDS);
     const custom = catalog.find((t) => t.name === "custom_credential_delete");
-    expect(custom?.description.startsWith(`Permanently delete a saved custom provider credential / API token. Use the saved id from ${SOURCE}. `)).toBe(true);
-    expect(custom?.description).toContain("the agent cannot self-confirm");
+    expect(custom?.description.split("\n").slice(0, 4)).toEqual([
+      "Permanently delete a saved custom provider credential / API token.",
+      "Use when: The user asks to permanently remove a saved custom provider credential / API token.",
+      "Don't use when: The user wants a reversible removal or only wants to see what would be removed.",
+      `Arguments: Use the saved id from ${SOURCE}. Removes only the saved credential; it does not revoke the key at the provider or change the assistant's own model credential.`,
+    ]);
+    expect(custom?.description).toContain("The agent cannot self-confirm and there is no undo.");
     expect(custom?.inputSchema).toEqual({
       type: "object", additionalProperties: false,
-      properties: { credentialId: { type: "string", minLength: 1, description: "The saved custom-credentials id to permanently delete." } },
+      properties: { credentialId: { type: "string", minLength: 1, description: "The saved id for a saved custom provider credential / API token." } },
       required: ["credentialId"],
     });
     expect(catalog[0]?.inputSchema).toEqual({ type: "object", additionalProperties: false, properties: {}, required: [] });

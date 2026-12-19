@@ -1,3 +1,4 @@
+import { defineTool } from "@jini-ai/core";
 import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
 import type { TrashEntityType } from "./ports.js";
 
@@ -79,42 +80,44 @@ function restoreInputSchema(kinds: readonly TrashEntityType[]) {
 export function buildTrashAgentToolCatalog({ kinds }: { kinds: readonly TrashEntityType[] }, _optional: Record<string, never> = {}): readonly AgentToolDefinition[] {
   const [entityType] = kinds;
   return [
-    {
+    defineTool({
       name: "trash_list_items",
       inputExample: { limit: 10 },
-      description:
-        "Lists what is currently in the Trash — anything in the Trash: posts, pages, comments, media, redirects, " +
-        "forms and submissions, widgets, menus, taxonomies and terms, plugins, themes, members; see the entityType enum for the " +
-        "exact list — newest first. Each row reports trashItemId (pass it to trash_purge_item), entityType, entityId, the title as it was when it was " +
-        "deleted, who deleted it, when, and the date it will be permanently removed automatically. Rows past " +
-        "that date are already excluded. Restore anything listed here with trash_restore_item using entityType and entityId. Reading this " +
-        "never touches the deleted thing itself, so it works even on items whose content is corrupt. Rows the " +
-        "caller has no permission to restore are omitted. " +
-        "Use trash_purge_item or trash_empty for permanent deletion if available to you; otherwise link /admin/trash. Secrets, credentials and MCP connections have no Trash screen. " +
-        "Items here are removed automatically on the date shown.",
+      purpose: "List recently deleted items you can restore from the Trash.",
+      description: [
+        "List recently deleted items you can restore from the Trash.",
+        "Use when: You need to find a deleted item or see when it will be automatically removed.",
+        "Don't use when: You already have the item's type and id and want to recover it. Use trash_restore_item.",
+        "Arguments: Filter by the kind of item if needed. Pass nextCursor from the previous page to continue.",
+        "Returns: Visible Trash rows newest first, with the original title, who deleted the item, when, and the removal date. Use entityType and entityId to restore, or trashItemId to purge.",
+        "Side effects: Reads Trash records without opening or changing the deleted content.",
+        "Fails when: Access is denied or the filter or cursor is invalid. The list omits expired items and items you are not allowed to restore.",
+      ].join("\n"),
       sideEffects: "none",
       // The entry gate only. Each row is then filtered by the permission that would be needed to
       // restore THAT row's kind, so this never widens what a principal can see — see the policy's
       // `filterVisible` in `tool-registrations.ts`.
       authorization: { permission: "content.read" },
       inputSchema: listInputSchema(kinds),
-    },
-    {
+    }),
+    defineTool({
       name: "trash_restore_item",
       ...(entityType === undefined ? {} : { inputExample: { entityType, entityId: "example-trashed-item" } }),
-      description:
-        "Takes one item back out of the Trash and makes it live again — anything in the Trash: posts, pages, " +
-        "comments, media, redirects, forms and submissions, widgets, menus, taxonomies and terms, plugins, themes, members; see " +
-        "the entityType enum for the exact list. Reversible — deleting it again puts it back. Returns " +
-        "{ restored: true } on success. Returns restored:false with a reason when the item is not in the Trash " +
-        "('not-found'), when it changed since it was deleted ('version-changed' — nothing was touched), or when " +
-        "the plugin that owns that kind of thing is no longer installed ('adapter-unavailable'). " +
-        "Use trash_purge_item or trash_empty for permanent deletion if available to you; otherwise link /admin/trash. Secrets, credentials and MCP connections have no Trash screen.",
+      purpose: "Bring one item back out of the Trash.",
+      description: [
+        "Bring one item back out of the Trash.",
+        "Use when: You want to recover a deleted item such as a page, comment, image, or menu.",
+        "Don't use when: You want permanent removal. Use trash_purge_item if available, or direct the user to the Trash screen.",
+        "Arguments: Pass entityType and entityId from trash_list_items. Use the item's own id.",
+        "Returns: restored true on success, or restored false with the reason.",
+        "Side effects: Makes the item live again. It can be moved to the Trash again.",
+        "Fails when: The item is missing from Trash (not-found), changed since deletion (version-changed), its feature is unavailable (adapter-unavailable), or access is denied.",
+      ].join("\n"),
       sideEffects: "mutates-durable-state",
       // Resolved per entity type at the handler; this declares the floor, and the handler checks the
       // permission that domain's own delete tool checked on the way in.
       authorization: { permission: "content.read" },
       inputSchema: restoreInputSchema(kinds),
-    },
+    }),
   ];
 }

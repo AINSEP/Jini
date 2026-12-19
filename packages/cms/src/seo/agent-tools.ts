@@ -1,3 +1,4 @@
+import { arg, defineTool } from "@jini-ai/core";
 import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
 import { DEFAULT_DESCRIPTION_MAX_LENGTH, DEFAULT_OG_IMAGE_MAX_LENGTH, MAX_ROBOTS_RULES, MAX_RULE_PATH_ENTRIES, TITLE_TEMPLATE_MAX_LENGTH, TWITTER_SITE_MAX_LENGTH } from "./settings-limits.js";
 import { OG_TYPE_VALUES, STRING_FIELD_MAX_LENGTH, TWITTER_CARD_VALUES, URL_FIELD_MAX_LENGTH } from "./write-service.js";
@@ -179,8 +180,8 @@ const SET_SETTINGS_SCHEMA = {
       required: ["noindex", "nofollow"],
       description: "Site-wide default robots directive, used when an entry has no per-entry noindex/nofollow override.",
       properties: {
-        noindex: { type: "boolean" },
-        nofollow: { type: "boolean" },
+        noindex: arg.boolean({ description: "Ask search engines to leave pages out of their index by default." }),
+        nofollow: arg.boolean({ description: "Ask search engines not to follow links on pages by default." }),
       },
     },
     sitemapEnabled: { type: "boolean", description: "Whether the sitemap is advertised in robots.txt at all." },
@@ -194,8 +195,8 @@ const SET_SETTINGS_SCHEMA = {
         required: ["userAgent"],
         properties: {
           userAgent: { type: "string", minLength: 1, description: "The user agent this rule targets, e.g. '*' or 'Googlebot'." },
-          allow: { type: "array", maxItems: MAX_RULE_PATH_ENTRIES, items: { type: "string" }, description: `Allowed path prefixes. At most ${MAX_RULE_PATH_ENTRIES} entries.` },
-          disallow: { type: "array", maxItems: MAX_RULE_PATH_ENTRIES, items: { type: "string" }, description: `Disallowed path prefixes. At most ${MAX_RULE_PATH_ENTRIES} entries.` },
+          allow: { type: "array", maxItems: MAX_RULE_PATH_ENTRIES, items: arg.string({ description: "One allowed path prefix." }), description: `Allowed path prefixes. At most ${MAX_RULE_PATH_ENTRIES} entries.` },
+          disallow: { type: "array", maxItems: MAX_RULE_PATH_ENTRIES, items: arg.string({ description: "One blocked path prefix." }), description: `Disallowed path prefixes. At most ${MAX_RULE_PATH_ENTRIES} entries.` },
         },
       },
     },
@@ -216,64 +217,101 @@ export function getSeoAgentToolCatalog(): AgentToolDefinition[] {
 /** The per-entry tools: read the effective meta, analyze it, and set overrides. */
 function seoEntryTools(): AgentToolDefinition[] {
   return [
-    {
+    defineTool({
       name: "seo_get_entry_meta",
       inputExample: { entryId: "example-page" },
-      description:
-        "Resolves one entry's effective SEO meta (title, description, canonical, robots, OpenGraph, Twitter card, JSON-LD), applying the override > site-default > derived precedence. Read-only.",
+      purpose: "Read the search and social preview information for one page or post.",
+      description: `Read the search and social preview information for one page or post.
+Use when: You want to see the effective title, description, sharing tags, or preferred URL, or need the version before editing.
+Don't use when: You want a score and suggestions. Use seo_analyze_entry.
+Arguments: Get the entry id from a page or post read. The tool uses custom values first, then site defaults, then values derived from content.
+Returns: Read meta for the effective tags, preferred URL, crawl instructions, structured data, and version.
+Side effects: Reads the page’s information without changing it.
+Fails when: The entry id is missing, the entry does not exist here, or you lack permission.`,
       sideEffects: "none",
       authorization: { permission: MANAGE_SEO_PERMISSION },
       inputSchema: ENTRY_ID_SCHEMA,
-    },
-    {
+    }),
+    defineTool({
       name: "seo_analyze_entry",
       inputExample: { entryId: "example-page" },
-      description:
-        "Runs the SEO analysis (score 0-100 plus a list of issues, e.g. missing title/description) over one entry's effective SEO meta. Read-only.",
+      purpose: "Score a page or post’s search metadata and identify issues.",
+      description: `Score a page or post’s search metadata and identify issues.
+Use when: You want to find missing or weak titles, descriptions, or search settings.
+Don't use when: You only want to inspect the final tags or get the version before editing. Use seo_get_entry_meta.
+Arguments: Get the entry id from a page or post read.
+Returns: Read analysis for a score from 0 to 100 and a list of issues to address.
+Side effects: Reviews the current information without changing the page or its settings.
+Fails when: The entry id is missing, the entry does not exist here, or you lack permission.`,
       sideEffects: "none",
       authorization: { permission: MANAGE_SEO_PERMISSION },
       inputSchema: ENTRY_ID_SCHEMA,
-    },
-    {
+    }),
+    defineTool({
       name: "seo_set_entry_overrides",
       inputExample: { entryId: "example-page", expectedVersion: 1, title: "About the example team" },
-      description:
-        "Sets one or more per-entry SEO field overrides, merged onto the entry's existing overrides (omitted fields are left unchanged; an unregistered field name is rejected). Pass null for a field to clear that override back to inheriting the site default / derived value. If the patch touches 'noindex' or 'canonical', the sitemap cache is invalidated so the next sitemap read reflects the change. Pass expectedVersion from {{read:seo_entry_meta}}; if someone changed it since, nothing is saved and you must re-read.",
+      purpose: "Set search and sharing information for one page or post.",
+      description: `Set search and sharing information for one page or post.
+Use when: You want a custom title, description, preferred URL, sharing image, or indexing rule for a single entry.
+Don't use when: You want to change defaults across the whole site. Use seo_set_settings.
+Arguments: Copy expectedVersion from {{read:seo_entry_meta}}. Omit fields to preserve them and pass null to revert a field to its default.
+Returns: Read overrides for the saved custom values.
+Side effects: Updates the specified entry. A change to noindex or canonical refreshes the sitemap the next time it is read.
+Fails when: Invalid values, unknown fields, missing access, or a newer version prevent saving. If the version changed, read it again.`,
       sideEffects: "mutates-durable-state",
       authorization: { permission: MANAGE_SEO_PERMISSION },
       inputSchema: SET_ENTRY_OVERRIDES_SCHEMA,
-    },
+    }),
   ];
 }
 
 /** The site-wide tools: read and update the SEO settings, and force a sitemap rebuild. */
 function seoSettingsTools(): AgentToolDefinition[] {
   return [
-    {
+    defineTool({
       name: "seo_get_settings",
       inputExample: {},
-      description: "Reads the workspace's site-wide SEO settings (title template, default description/OG image/Twitter site, default robots directive, sitemap toggle, custom robots.txt rules). Read-only.",
+      purpose: "Read the site’s default search and sharing settings.",
+      description: `Read the site’s default search and sharing settings.
+Use when: You need the title template, default social image, indexing rules, or sitemap setting for the whole site.
+Don't use when: You want the effective tags for one page or post. Use seo_get_entry_meta.
+Arguments: This reads settings for the current site. It takes no arguments.
+Returns: Read settings for the SEO defaults, sitemap announcement, and custom robots.txt rules.
+Side effects: Reads saved settings without changing them.
+Fails when: You lack permission or the settings cannot be loaded.`,
       sideEffects: "none",
       authorization: { permission: MANAGE_SEO_PERMISSION },
       inputSchema: NO_INPUT_SCHEMA,
-    },
-    {
+    }),
+    defineTool({
       name: "seo_set_settings",
       inputExample: { titleTemplate: "%s | Example Studio" },
-      description:
-        "Updates one or more of the workspace's site-wide SEO settings. All-or-nothing: if any field in the patch fails validation, nothing is written. Omitted fields are left unchanged.",
+      purpose: "Change the site’s default search and sharing settings.",
+      description: `Change the site’s default search and sharing settings.
+Use when: You want to update the default title pattern, description, sharing image, indexing rules, or sitemap announcement.
+Don't use when: You want to set a custom value for just one page or post. Use seo_set_entry_overrides.
+Arguments: Send only the defaults you want to change. Use %s where the page’s own title should appear in a title template.
+Returns: Read settings for the saved site-wide values.
+Side effects: Updates the site defaults together. If any field is invalid, none of the changes are saved.
+Fails when: The patch is invalid or you lack permission to change settings.`,
       sideEffects: "mutates-durable-state",
       authorization: { permission: MANAGE_SEO_PERMISSION },
       inputSchema: SET_SETTINGS_SCHEMA,
-    },
-    {
+    }),
+    defineTool({
       name: "seo_regenerate_sitemap",
       inputExample: {},
-      description:
-        "Force-rebuilds the workspace's cached sitemap now, bypassing the cache-hit path. Never loses data — it only recomputes the same entries a normal cache-miss read would compute, sooner.",
+      purpose: "Rebuild the sitemap from the site’s current pages.",
+      description: `Rebuild the sitemap from the site’s current pages.
+Use when: You have changed public pages and want the sitemap refreshed now.
+Don't use when: You want to change whether robots.txt tells crawlers about the sitemap. Use seo_set_settings.
+Arguments: This runs on the current site and takes no arguments.
+Returns: The result has accepted set to true after the sitemap is rebuilt and an update is requested.
+Side effects: Refreshes the generated sitemap. It does not edit or remove any pages.
+Fails when: You lack permission or the sitemap cannot be regenerated.`,
       sideEffects: "mutates-durable-state",
       authorization: { permission: MANAGE_SEO_PERMISSION },
       inputSchema: NO_INPUT_SCHEMA,
-    },
+    }),
   ];
 }

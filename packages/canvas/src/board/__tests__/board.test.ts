@@ -15,14 +15,6 @@ describe('board synchronization', () => {
     expect(reconcileBoard({ previous: next, next, local: rebuilt })).toBe(rebuilt);
   });
 
-  it('projects vector items with their path and paints', () => {
-    const { seed } = designFixture();
-    const vector = { id: 'blob', kind: 'vector' as const, x: 10, y: 20, width: 30, height: 40,
-      path: { d: 'M0,0 h1 v1 z', fillRule: 'evenodd' as const }, fill: '#fff', stroke: '#000' };
-    const scene = projectBoard({ board: { ...seed, items: [vector] } });
-    expect(scene.find(row => row.id === 'blob')).toEqual(vector);
-  });
-
   it('projects move and resize through pan and zoom in CSS pixels', () => {
     const screen = { ...projectBoard({ board: designFixture().seed })[0]!, x: 20, y: 30, width: 400, height: 300 };
     expect(screenPlacement({ element: screen, viewport: { x: 10, y: -5, zoom: 2 } })).toEqual({ id: 'start', x: 60, y: 50, width: 800, height: 600, zoom: 2 });

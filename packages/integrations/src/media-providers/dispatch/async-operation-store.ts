@@ -135,6 +135,18 @@ export interface AsyncOperationRecord {
   readonly updatedAt: number;
 }
 
+/** Project a stored row for strict consumers of the original error shape. */
+export function projectAsyncOperationRecord({ record }: {
+  readonly record: AsyncOperationRecord;
+}): Omit<AsyncOperationRecord, 'error'> & {
+  readonly error: Omit<AsyncOperationError, 'failure'> | null;
+} {
+  // Pending and successful rows already represent the absence of an error as null.
+  if (record.error === null) return record;
+  const { failure: _failure, ...error } = record.error;
+  return { ...record, error };
+}
+
 export interface AsyncOperationCreateInput {
   readonly id: string;
   readonly providerId: string;

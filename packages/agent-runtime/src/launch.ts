@@ -12,6 +12,11 @@ import { resolveCodexLaunch } from './defs/codex/launch.js';
 
 export function resolveAgentLaunch({ def }: { def: RuntimeAgentDef }, options: ExecutableResolutionOptions & { configuredEnv?: Record<string, string> } = {}
 ): AgentLaunchResolution {
+  // Never resolve a PATH executable for the test host's in-process driver.
+  if (def.id === 'external-driver') return {
+    configuredOverridePath: null, pathResolvedPath: null, selectedPath: null,
+    launchPath: null, launchKind: 'selected', childPathPrepend: [], diagnostic: 'In-process test driver',
+  };
   const resolution = inspectAgentExecutableResolution({ def: def }, options);
   if (!resolution.selectedPath) {
     return { ...resolution, launchPath: null, launchKind: 'selected', childPathPrepend: [], diagnostic: null };

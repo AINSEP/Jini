@@ -3,8 +3,9 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
 
 export const toolMetadata = {
   "redirects_create": {
+    title: "Create a URL redirect",
     search: {
-      keywords: "url urls link links redirect forward point moved old new address route vanity short redirect blog url path forward 301 302 moved",
+      keywords: "url link redirect forward moved old new address vanity path 301 302",
       queries: [
         "Can you set up a new redirect from the old URL to the new one?",
         "How do I create a redirect — will it stop me from making a loop?",
@@ -16,8 +17,9 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "redirects_get": {
+    title: "Read a redirect rule",
     search: {
-      keywords: "url link redirect read view details one specific existing",
+      keywords: "url link redirect read view details existing source destination status code rule",
       queries: [
         "Can you show me the details of this one redirect rule?",
         "I have a redirect id, pull up its info.",
@@ -29,8 +31,9 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "redirects_get_hits": {
+    title: "Check redirect traffic totals",
     search: {
-      keywords: "url link redirect hits traffic clicks visits how many people broken followed",
+      keywords: "url link redirect hits traffic clicks visits count statistics used",
       queries: [
         "How many times has this redirect actually been used?",
         "When was the last time someone hit this redirect?",
@@ -42,18 +45,25 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "redirects_import": {
+    title: "Import multiple URL redirects",
     search: {
-      keywords: "url urls link links redirect redirects import bulk upload csv batch add many rules all at once migrate old urls",
+      keywords: "url redirect import bulk upload batch add many rules migrate old urls",
+      queries: [
+        "Add redirects for all of these old and new URL pairs.",
+        "Import these forwarding rules in one batch after the site migration.",
+        "Set up redirects for dozens of old product pages from this list.",
+      ],
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "redirects_list": {
+    title: "List site redirect rules",
     search: {
-      keywords: "url urls link links redirect redirects forward list existing",
+      keywords: "url link redirects forward list existing all active disabled rules inventory",
       queries: [
         "What redirects do we have set up on the site?",
         "Can you show me only the active redirect rules?",
-        "I need to see redirects filtered by source URL.",
+        "Show redirects created by the import, without the rules we added manually.",
         "List all our URL redirect rules.",
         "What redirects are currently disabled?",
       ],
@@ -61,8 +71,9 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "redirects_tombstone": {
+    title: "Trash a redirect rule",
     search: {
-      keywords: "url link redirect delete remove trash retire",
+      keywords: "url link redirect delete remove trash retire restore undo",
       queries: [
         "Can you delete this redirect rule?",
         "Move this redirect to the Trash.",
@@ -74,8 +85,9 @@ export const toolMetadata = {
     approval: { class: 'trash', confirmation: 'policy' },
   },
   "redirects_update": {
+    title: "Edit a URL redirect",
     search: {
-      keywords: "url link redirect change edit update destination target",
+      keywords: "url link redirect change edit update destination target status code",
       queries: [
         "Can you change where this redirect points to?",
         "I need to edit just the target URL on an existing redirect.",

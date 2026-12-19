@@ -34,6 +34,16 @@ export function parseWwwAuthenticateScopes({ wwwAuthenticate }: { readonly wwwAu
     return readAuthParam(wwwAuthenticate, 'scope')?.split(/[\s,]+/).filter(Boolean) ?? [];
 }
 
+async function describeRejectedMetadata(response: Response): Promise<FailureRecord> {
+    // Discovery treats a 404 as an absent document. Dispose of it without waiting on a body
+    // that may stream forever or whose cancellation may reject.
+    if (response.status === 404) {
+        void response.body?.cancel().catch(() => undefined);
+        return fromHttpResponse({ response: new Response(null, { status: 404, headers: response.headers }) });
+    }
+    return fromHttpResponse({ response });
+}
+
 /** Upstream owns document processing; the host selects candidates and binds the original issuer. */
 async function fetchMetadataDocument({ deps, candidate, timeoutMs }: {
     readonly deps: OAuthDiscoveryDeps; readonly candidate: URL; readonly timeoutMs: number;
@@ -48,7 +58,7 @@ async function fetchMetadataDocument({ deps, candidate, timeoutMs }: {
             // Refuse redirects before fallback even if an injected port ignores redirect refusal.
             await assertOAuthResponseNotRedirect({ response });
             if (!response.ok) {
-                const failure = await fromHttpResponse({ response });
+                const failure = await describeRejectedMetadata(response);
                 throw new OAuthError({ code: 'OAUTH_PROVIDER_REJECTED',
                     message: `the OAuth metadata endpoint answered HTTP ${response.status}`,
                     operatorAction: 'This server publishes no OAuth metadata at that location.' }, { failure });

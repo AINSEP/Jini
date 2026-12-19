@@ -66,6 +66,36 @@ export function moveDirectoryVerified(
   { from, to, commit }: { from: string; to: string; commit: () => void },
   options: MoveDirectoryOptions = {},
 ): void {
+  const move = stageDirectoryMove({ from, to }, options);
+  try {
+    commit();
+  } catch (error) {
+    move.rollback();
+    throw error;
+  }
+  move.finalize();
+}
+
+/**
+ * Await the host's atomic catalog commit before finalizing a verified move. Rejection restores
+ * the original directory and staged file names and removes the owned destination copy. The host
+ * must keep its move lease until this settles and roll back any partial catalog writes itself.
+ */
+export async function moveDirectoryVerifiedAsync(
+  { from, to, commit }: { from: string; to: string; commit: () => void | Promise<void> },
+  options: MoveDirectoryOptions = {},
+): Promise<void> {
+  const move = stageDirectoryMove({ from, to }, options);
+  try {
+    await commit();
+  } catch (error) {
+    move.rollback();
+    throw error;
+  }
+  move.finalize();
+}
+
+function stageDirectoryMove({ from, to }: { from: string; to: string }, options: MoveDirectoryOptions) {
   const resolved = withMoveDefaults(options), { excluded, filesystem } = resolved;
   const source = filesystem.realpathSync(from);
   const target = path.resolve(to);
@@ -79,15 +109,17 @@ export function moveDirectoryVerified(
     if (copied) retireCopiedSource({ source, progress }, resolved);
     // Where supported, persist directory-name changes for same-filesystem renames as well as EXDEV retirement.
     for (const directory of new Set([path.dirname(source), path.dirname(target)])) syncDirectory({ directory }, resolved);
-    commit();
   } catch (error) {
     rollbackMove({ source, target, copied, ...progress }, resolved);
     throw error;
   }
   // If deletion fails after commit, the verified target and registry remain usable; old DB live
   // names were already retired before commit. Never roll back a registry whose commit succeeded.
-  progress.staged?.finalize();
   // Keep the retired EXDEV recovery folder; it is never a registered/live site path.
+  return {
+    rollback: () => rollbackMove({ source, target, copied, ...progress }, resolved),
+    finalize: () => progress.staged?.finalize(),
+  };
 }
 function assertAbsentTarget({ source, target }: { source: string; target: string }, { filesystem }: { filesystem: typeof fs }): void {
   if (target === source || target.startsWith(source + path.sep)) throw new Error("A directory cannot be moved into itself.");
