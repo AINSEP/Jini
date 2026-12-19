@@ -68,7 +68,7 @@ it('registers paired chart writes and reads with host authorization', () => {
   const policy = { authorize: vi.fn(() => 'deny' as const) };
   const registrations = createSavedChartToolRegistrations({ charts: fixture(), policy });
   expect(registrations.map(({ descriptor }) => [descriptor.id, descriptor.readOnly])).toEqual([
-    ['chart.list', true], ['chart.get', true], ['chart.open', true], ['chart.save', false], ['chart.change', false],
+    ['chart.list', true], ['chart.get', true], ['chart.open', true], ['chart.inspect', true], ['chart.save', false], ['chart.change', false],
   ]);
   expect(registrations.every(tool => tool.policy === policy)).toBe(true);
 });
