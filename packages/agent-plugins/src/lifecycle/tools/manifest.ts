@@ -56,7 +56,8 @@ function fieldProblem(entry: Record<string, unknown>): string | undefined {
   return descriptionProblem(name, entry.description) ?? effectProblem ?? moduleProblem(name, entry.module);
 }
 
-function searchMetadata(value: unknown): AgentPluginToolDescriptor['metadata'] {
+/** Select only plugin-authored discovery fields, independently of the host approval policy. */
+export function readToolSearchMetadata(value: unknown): AgentPluginToolDescriptor['metadata'] {
   // Plugin-authored metadata can describe the tool, but cannot set host approval or authorization.
   if (!isRecord(value) || !isRecord(value.search)) return undefined;
   const { title } = value;
@@ -74,7 +75,7 @@ function parseEntry(entry: unknown): AgentPluginToolDescriptor | string {
   const name = entry.name as string;
   const inputSchema = checkedManifestSchema(entry.inputSchema);
   if (typeof inputSchema === 'string') return inputSchema;
-  const metadata = searchMetadata(entry.metadata);
+  const metadata = readToolSearchMetadata(entry.metadata);
   return Object.freeze({
     ...(typeof entry.purpose === 'string' ? { purpose: entry.purpose } : {}),
     ...(metadata === undefined ? {} : { metadata }),

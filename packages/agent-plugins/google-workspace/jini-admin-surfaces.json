@@ -11,12 +11,108 @@
       "deliveryAdapters": ["google-sheets"],
       "linkOrigins": ["https://myaccount.google.com"],
       "actions": [
-        {"name":"status","effect":"read","input":{"type":"object","properties":{},"required":[],"additionalProperties":false},"result":{"type":"object","properties":{"connection":{"type":"object","properties":{"status":{"type":"string","maxLength":32,"enum":["connected","reconnect-required","revocation-pending","disconnected"]},"grantedProducts":{"type":"array","items":{"type":"string","maxLength":64},"maxItems":16},"accountLabel":{"type":"string","maxLength":320},"pendingSwitchAccountLabel":{"type":"string","maxLength":320}},"required":["status","grantedProducts"],"additionalProperties":false},"products":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","maxLength":64},"label":{"type":"string","maxLength":128},"enabled":{"type":"boolean"},"granted":{"type":"boolean"}},"required":["id","label","enabled","granted"],"additionalProperties":false},"maxItems":16},"destinations":{"type":"array","items":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64},"title":{"type":"string","maxLength":1024},"tabTitle":{"type":"string","maxLength":1024}},"required":["formSlug","title","tabTitle"],"additionalProperties":false},"maxItems":50},"accountAccessUrl":{"type":"string","maxLength":256}},"required":["connection","products","destinations","accountAccessUrl"],"additionalProperties":false}},
-        {"name":"sign-in","input":{"type":"object","properties":{"action":{"type":"string","maxLength":16,"enum":["connect","reconnect","switch","add-scopes"]}},"required":["action"],"additionalProperties":false},"result":{"type":"object","properties":{"expiresAt":{"type":"string","maxLength":64}},"required":["expiresAt"],"additionalProperties":false}},
-        {"name":"confirm-switch","input":{"type":"object","properties":{"reassign":{"type":"array","items":{"type":"string","maxLength":64,"minLength":1},"maxItems":50}},"required":["reassign"],"additionalProperties":false},"result":{"type":"object","properties":{"connection":{"type":"object","properties":{"status":{"type":"string","maxLength":32,"enum":["connected","reconnect-required","revocation-pending","disconnected"]},"grantedProducts":{"type":"array","items":{"type":"string","maxLength":64},"maxItems":16},"accountLabel":{"type":"string","maxLength":320},"pendingSwitchAccountLabel":{"type":"string","maxLength":320}},"required":["status","grantedProducts"],"additionalProperties":false},"products":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","maxLength":64},"label":{"type":"string","maxLength":128},"enabled":{"type":"boolean"},"granted":{"type":"boolean"}},"required":["id","label","enabled","granted"],"additionalProperties":false},"maxItems":16},"destinations":{"type":"array","items":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64},"title":{"type":"string","maxLength":1024},"tabTitle":{"type":"string","maxLength":1024}},"required":["formSlug","title","tabTitle"],"additionalProperties":false},"maxItems":50},"accountAccessUrl":{"type":"string","maxLength":256},"reassignment":{"type":"object","properties":{"moved":{"type":"array","items":{"type":"string","maxLength":64},"maxItems":50},"failed":{"type":"array","items":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64},"code":{"type":"string","maxLength":64},"message":{"type":"string","maxLength":400}},"required":["formSlug","code","message"],"additionalProperties":false},"maxItems":50}},"required":["moved","failed"],"additionalProperties":false}},"required":["connection","products","destinations","accountAccessUrl","reassignment"],"additionalProperties":false}},
-        {"name":"cancel-switch","input":{"type":"object","properties":{},"required":[],"additionalProperties":false},"result":{"type":"object","properties":{"connection":{"type":"object","properties":{"status":{"type":"string","maxLength":32,"enum":["connected","reconnect-required","revocation-pending","disconnected"]},"grantedProducts":{"type":"array","items":{"type":"string","maxLength":64},"maxItems":16},"accountLabel":{"type":"string","maxLength":320},"pendingSwitchAccountLabel":{"type":"string","maxLength":320}},"required":["status","grantedProducts"],"additionalProperties":false},"products":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","maxLength":64},"label":{"type":"string","maxLength":128},"enabled":{"type":"boolean"},"granted":{"type":"boolean"}},"required":["id","label","enabled","granted"],"additionalProperties":false},"maxItems":16},"destinations":{"type":"array","items":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64},"title":{"type":"string","maxLength":1024},"tabTitle":{"type":"string","maxLength":1024}},"required":["formSlug","title","tabTitle"],"additionalProperties":false},"maxItems":50},"accountAccessUrl":{"type":"string","maxLength":256}},"required":["connection","products","destinations","accountAccessUrl"],"additionalProperties":false}},
-        {"name":"disconnect","input":{"type":"object","properties":{},"required":[],"additionalProperties":false},"result":{"type":"object","properties":{"connection":{"type":"object","properties":{"status":{"type":"string","maxLength":32,"enum":["connected","reconnect-required","revocation-pending","disconnected"]},"grantedProducts":{"type":"array","items":{"type":"string","maxLength":64},"maxItems":16},"accountLabel":{"type":"string","maxLength":320},"pendingSwitchAccountLabel":{"type":"string","maxLength":320}},"required":["status","grantedProducts"],"additionalProperties":false},"products":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","maxLength":64},"label":{"type":"string","maxLength":128},"enabled":{"type":"boolean"},"granted":{"type":"boolean"}},"required":["id","label","enabled","granted"],"additionalProperties":false},"maxItems":16},"destinations":{"type":"array","items":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64},"title":{"type":"string","maxLength":1024},"tabTitle":{"type":"string","maxLength":1024}},"required":["formSlug","title","tabTitle"],"additionalProperties":false},"maxItems":50},"accountAccessUrl":{"type":"string","maxLength":256},"revocation":{"type":"string","maxLength":16,"enum":["confirmed","pending","not-needed"]}},"required":["connection","products","destinations","accountAccessUrl","revocation"],"additionalProperties":false}},
-        {"name":"set-product","input":{"type":"object","properties":{"productId":{"type":"string","maxLength":64,"enum":["sheets"]},"enabled":{"type":"boolean"}},"required":["productId","enabled"],"additionalProperties":false},"result":{"type":"object","properties":{"connection":{"type":"object","properties":{"status":{"type":"string","maxLength":32,"enum":["connected","reconnect-required","revocation-pending","disconnected"]},"grantedProducts":{"type":"array","items":{"type":"string","maxLength":64},"maxItems":16},"accountLabel":{"type":"string","maxLength":320},"pendingSwitchAccountLabel":{"type":"string","maxLength":320}},"required":["status","grantedProducts"],"additionalProperties":false},"products":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","maxLength":64},"label":{"type":"string","maxLength":128},"enabled":{"type":"boolean"},"granted":{"type":"boolean"}},"required":["id","label","enabled","granted"],"additionalProperties":false},"maxItems":16},"destinations":{"type":"array","items":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64},"title":{"type":"string","maxLength":1024},"tabTitle":{"type":"string","maxLength":1024}},"required":["formSlug","title","tabTitle"],"additionalProperties":false},"maxItems":50},"accountAccessUrl":{"type":"string","maxLength":256}},"required":["connection","products","destinations","accountAccessUrl"],"additionalProperties":false}}
+        {"name":"status",
+          "inputExample": {},
+          "tool": {
+            "purpose": "Check whether Google Workspace is signed in, needs attention, or has an account change waiting.",
+            "description": "Check whether Google Workspace is signed in, needs attention, or has an account change waiting.\nUse when: You want to inspect connection health, enabled products, or a pending switch.\nDon't use when: You only need the current account label. Use Check the Google account.\nArguments: No action-specific information is required.\nReturns: Connection status, product settings, and any pending account change.\nSide effects: Reads the current connection and settings.\nFails when: The connection panel cannot load status or you lack permission to inspect it.",
+            "metadata": {
+              "title": "Check Google Workspace connection",
+              "search": {
+                "keywords": "google workspace connection status health connected reconnect pending switches products",
+                "queries": [
+                  "Is my Google Workspace connection healthy?",
+                  "Does Workspace need me to reconnect?",
+                  "Is there a pending account switch in the Google Workspace settings?"
+                ]
+              }
+            }
+          },"effect":"read","input":{"type": "object", "properties": {}, "required": [], "additionalProperties": false, "description": "Information to check Google Workspace connection."},"result":{"type":"object","properties":{"connection":{"type":"object","properties":{"status":{"type":"string","maxLength":32,"enum":["connected","reconnect-required","revocation-pending","disconnected"]},"grantedProducts":{"type":"array","items":{"type":"string","maxLength":64},"maxItems":16},"accountLabel":{"type":"string","maxLength":320},"pendingSwitchAccountLabel":{"type":"string","maxLength":320}},"required":["status","grantedProducts"],"additionalProperties":false},"products":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","maxLength":64},"label":{"type":"string","maxLength":128},"enabled":{"type":"boolean"},"granted":{"type":"boolean"}},"required":["id","label","enabled","granted"],"additionalProperties":false},"maxItems":16},"destinations":{"type":"array","items":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64},"title":{"type":"string","maxLength":1024},"tabTitle":{"type":"string","maxLength":1024}},"required":["formSlug","title","tabTitle"],"additionalProperties":false},"maxItems":50},"accountAccessUrl":{"type":"string","maxLength":256}},"required":["connection","products","destinations","accountAccessUrl"],"additionalProperties":false}},
+        {"name":"sign-in",
+          "inputExample": {"action": "connect"},
+          "tool": {
+            "purpose": "Start a Google sign-in, reconnect, account switch, or approval for additional permissions.",
+            "description": "Start a Google sign-in, reconnect, account switch, or approval for additional permissions.\nUse when: You need to open the Google sign-in flow for the user.\nDon't use when: A different account already signed in and is waiting for approval. Use Confirm a Google account switch.\nArguments: Use the requested sign-in action or the exact IDs supplied by the file picker, as indicated in the input.\nReturns: The time the request expires. The app presents the link for the user to open.\nSide effects: Starts the selected sign-in flow. An account switch still needs approval after sign-in.\nFails when: Sign-in is unavailable or the selected action is not allowed for the current connection state.",
+            "metadata": {
+              "title": "Start Google Workspace sign-in",
+              "search": {
+                "keywords": "google sign-in login connect reconnect switch permissions consent scopes workspace",
+                "queries": [
+                  "Start signing in to Google Workspace.",
+                  "Help me reconnect my existing Google account.",
+                  "Open the sign-in flow to grant Google Sheets access."
+                ]
+              }
+            }
+          },"input":{"type": "object", "properties": {"action": {"type": "string", "maxLength": 16, "enum": ["connect", "reconnect", "switch", "add-scopes"], "description": "Choose connect for a new connection, reconnect to refresh the same account, switch to choose a different account, or add-scopes to grant additional access."}}, "required": ["action"], "additionalProperties": false, "description": "Information to start Google Workspace sign-in."},"result":{"type":"object","properties":{"expiresAt":{"type":"string","maxLength":64}},"required":["expiresAt"],"additionalProperties":false}},
+        {"name":"confirm-switch",
+          "inputExample": {"reassign": []},
+          "tool": {
+            "purpose": "Make a pending Google account change active and optionally move selected form destinations to it.",
+            "description": "Make a pending Google account change active and optionally move selected form destinations to it.\nUse when: The user has signed in as the new account and approved using it.\nDon't use when: The new account has not signed in yet. Start Google Workspace sign-in first.\nArguments: Pass the selected form slugs, or an empty list if no form destinations should move.\nReturns: Updated connection status and the result of the requested form reassignments.\nSide effects: Changes the active Google account and reassigns only the selected form destinations.\nFails when: There is no eligible pending switch or the user lacks permission to confirm it.",
+            "metadata": {
+              "title": "Confirm a Google account switch",
+              "search": {
+                "keywords": "confirm approve switch change account activate pending google reassign forms",
+                "queries": [
+                  "Confirm the pending change to my other Google account.",
+                  "Approve the new Google sign-in and move the selected form destinations.",
+                  "Use the already signed-in replacement Google account."
+                ]
+              }
+            }
+          },"input":{"type": "object", "properties": {"reassign": {"type": "array", "items": {"type": "string", "maxLength": 64, "minLength": 1}, "maxItems": 50, "description": "Slugs of forms to move to the new account. Use an empty list to keep their destinations as they are."}}, "required": ["reassign"], "additionalProperties": false, "description": "Information to confirm a Google account switch."},"result":{"type":"object","properties":{"connection":{"type":"object","properties":{"status":{"type":"string","maxLength":32,"enum":["connected","reconnect-required","revocation-pending","disconnected"]},"grantedProducts":{"type":"array","items":{"type":"string","maxLength":64},"maxItems":16},"accountLabel":{"type":"string","maxLength":320},"pendingSwitchAccountLabel":{"type":"string","maxLength":320}},"required":["status","grantedProducts"],"additionalProperties":false},"products":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","maxLength":64},"label":{"type":"string","maxLength":128},"enabled":{"type":"boolean"},"granted":{"type":"boolean"}},"required":["id","label","enabled","granted"],"additionalProperties":false},"maxItems":16},"destinations":{"type":"array","items":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64},"title":{"type":"string","maxLength":1024},"tabTitle":{"type":"string","maxLength":1024}},"required":["formSlug","title","tabTitle"],"additionalProperties":false},"maxItems":50},"accountAccessUrl":{"type":"string","maxLength":256},"reassignment":{"type":"object","properties":{"moved":{"type":"array","items":{"type":"string","maxLength":64},"maxItems":50},"failed":{"type":"array","items":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64},"code":{"type":"string","maxLength":64},"message":{"type":"string","maxLength":400}},"required":["formSlug","code","message"],"additionalProperties":false},"maxItems":50}},"required":["moved","failed"],"additionalProperties":false}},"required":["connection","products","destinations","accountAccessUrl","reassignment"],"additionalProperties":false}},
+        {"name":"cancel-switch",
+          "inputExample": {},
+          "tool": {
+            "purpose": "Discard a pending Google account change and keep the current account connected.",
+            "description": "Discard a pending Google account change and keep the current account connected.\nUse when: The user decides to keep the current account after starting a switch.\nDon't use when: You want to revoke the current account itself. Use Disconnect Google Workspace.\nArguments: No action-specific information is required.\nReturns: The connection status after cancellation.\nSide effects: Clears the pending account change.\nFails when: The cancellation cannot be completed, for example if the pending request expired.",
+            "metadata": {
+              "title": "Cancel a Google account switch",
+              "search": {
+                "keywords": "cancel abandon discard pending switch keep current google account",
+                "queries": [
+                  "Cancel the pending Google account switch.",
+                  "Keep my current Google account and discard the new sign-in.",
+                  "Back out of the proposed Google account change."
+                ]
+              }
+            }
+          },"input":{"type": "object", "properties": {}, "required": [], "additionalProperties": false, "description": "Information to cancel a Google account switch."},"result":{"type":"object","properties":{"connection":{"type":"object","properties":{"status":{"type":"string","maxLength":32,"enum":["connected","reconnect-required","revocation-pending","disconnected"]},"grantedProducts":{"type":"array","items":{"type":"string","maxLength":64},"maxItems":16},"accountLabel":{"type":"string","maxLength":320},"pendingSwitchAccountLabel":{"type":"string","maxLength":320}},"required":["status","grantedProducts"],"additionalProperties":false},"products":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","maxLength":64},"label":{"type":"string","maxLength":128},"enabled":{"type":"boolean"},"granted":{"type":"boolean"}},"required":["id","label","enabled","granted"],"additionalProperties":false},"maxItems":16},"destinations":{"type":"array","items":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64},"title":{"type":"string","maxLength":1024},"tabTitle":{"type":"string","maxLength":1024}},"required":["formSlug","title","tabTitle"],"additionalProperties":false},"maxItems":50},"accountAccessUrl":{"type":"string","maxLength":256}},"required":["connection","products","destinations","accountAccessUrl"],"additionalProperties":false}},
+        {"name":"disconnect",
+          "inputExample": {},
+          "tool": {
+            "purpose": "Disconnect the active Google account from this workspace and revoke its grant.",
+            "description": "Disconnect the active Google account from this workspace and revoke its grant.\nUse when: The user explicitly asks to remove the Workspace sign-in and revoke access.\nDon't use when: You want to pause just Sheets while preserving sign-in. Use Change Google Sheets availability.\nArguments: No action-specific information is required.\nReturns: Connection status and the outcome of the revocation attempt.\nSide effects: Disconnects the Google account and attempts to revoke access. Form deliveries that need it can fail.\nFails when: Disconnecting is refused or Google cannot complete revocation.",
+            "metadata": {
+              "title": "Disconnect Google Workspace",
+              "search": {
+                "keywords": "disconnect revoke remove unlink sign out google workspace access grant",
+                "queries": [
+                  "Disconnect Google Workspace and revoke its access.",
+                  "Unlink this Google account from the workspace.",
+                  "Retry the pending Google account access revocation."
+                ]
+              }
+            }
+          },"input":{"type": "object", "properties": {}, "required": [], "additionalProperties": false, "description": "Information to disconnect Google Workspace."},"result":{"type":"object","properties":{"connection":{"type":"object","properties":{"status":{"type":"string","maxLength":32,"enum":["connected","reconnect-required","revocation-pending","disconnected"]},"grantedProducts":{"type":"array","items":{"type":"string","maxLength":64},"maxItems":16},"accountLabel":{"type":"string","maxLength":320},"pendingSwitchAccountLabel":{"type":"string","maxLength":320}},"required":["status","grantedProducts"],"additionalProperties":false},"products":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","maxLength":64},"label":{"type":"string","maxLength":128},"enabled":{"type":"boolean"},"granted":{"type":"boolean"}},"required":["id","label","enabled","granted"],"additionalProperties":false},"maxItems":16},"destinations":{"type":"array","items":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64},"title":{"type":"string","maxLength":1024},"tabTitle":{"type":"string","maxLength":1024}},"required":["formSlug","title","tabTitle"],"additionalProperties":false},"maxItems":50},"accountAccessUrl":{"type":"string","maxLength":256},"revocation":{"type":"string","maxLength":16,"enum":["confirmed","pending","not-needed"]}},"required":["connection","products","destinations","accountAccessUrl","revocation"],"additionalProperties":false}},
+        {"name":"set-product",
+          "inputExample": {"productId": "sheets", "enabled": true},
+          "tool": {
+            "purpose": "Turn Google Sheets on or off within the existing Workspace connection.",
+            "description": "Turn Google Sheets on or off within the existing Workspace connection.\nUse when: The user wants to enable or pause Sheets without changing Google sign-in.\nDon't use when: You intend to revoke the Google account. Use Disconnect Google Workspace.\nArguments: Use the active workspace and connected Google account.\nReturns: The updated connection and product settings.\nSide effects: Saves the Sheets on or off setting while keeping the Google grant.\nFails when: The product is unsupported or you lack permission to change the settings.",
+            "metadata": {
+              "title": "Change Google Sheets availability",
+              "search": {
+                "keywords": "enable disable turn on off sheets product pause toggle google",
+                "queries": [
+                  "Turn off Sheets but keep my Google sign-in.",
+                  "Enable the Sheets product in Workspace settings.",
+                  "Pause the Google Sheets integration without disconnecting my account."
+                ]
+              }
+            }
+          },"input":{"type": "object", "properties": {"productId": {"type": "string", "maxLength": 64, "enum": ["sheets"], "description": "The Google product to change. The supported product is Sheets."}, "enabled": {"type": "boolean", "description": "Whether the Sheets product is enabled."}}, "required": ["productId", "enabled"], "additionalProperties": false, "description": "Information to change Google Sheets availability."},"result":{"type":"object","properties":{"connection":{"type":"object","properties":{"status":{"type":"string","maxLength":32,"enum":["connected","reconnect-required","revocation-pending","disconnected"]},"grantedProducts":{"type":"array","items":{"type":"string","maxLength":64},"maxItems":16},"accountLabel":{"type":"string","maxLength":320},"pendingSwitchAccountLabel":{"type":"string","maxLength":320}},"required":["status","grantedProducts"],"additionalProperties":false},"products":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","maxLength":64},"label":{"type":"string","maxLength":128},"enabled":{"type":"boolean"},"granted":{"type":"boolean"}},"required":["id","label","enabled","granted"],"additionalProperties":false},"maxItems":16},"destinations":{"type":"array","items":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64},"title":{"type":"string","maxLength":1024},"tabTitle":{"type":"string","maxLength":1024}},"required":["formSlug","title","tabTitle"],"additionalProperties":false},"maxItems":50},"accountAccessUrl":{"type":"string","maxLength":256}},"required":["connection","products","destinations","accountAccessUrl"],"additionalProperties":false}}
       ]
     },
     {
@@ -29,10 +125,73 @@
       "connections": [{"id":"account","startParams":["trigger_onepick","mimetypes"],"callbackFields":["picked_file_ids"]}],
       "publicConfig": ["JINI_GOOGLE_PICKER_BROWSER_KEY","JINI_GOOGLE_PICKER_APP_ID"],
       "actions": [
-        {"name":"list-picked","effect":"read","input":{"type":"object","properties":{},"required":[],"additionalProperties":false},"result":{"type":"object","properties":{"spreadsheets":{"type":"array","items":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false},"maxItems":10}},"required":["spreadsheets"],"additionalProperties":false}},
-        {"name":"verify-picked","inputExample":{"sessionId":"example-picker-session","fileId":"example-sheet-file"},"input":{"type":"object","properties":{"sessionId":{"type":"string","maxLength":64,"minLength":1},"fileId":{"type":"string","maxLength":256,"minLength":1}},"required":["sessionId","fileId"],"additionalProperties":false},"result":{"type":"object","properties":{"spreadsheet":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false}},"required":["spreadsheet"],"additionalProperties":false}},
-        {"name":"start-system-picker","input":{"type":"object","properties":{},"required":[],"additionalProperties":false},"result":{"type":"object","properties":{"expiresAt":{"type":"string","maxLength":64}},"required":["expiresAt"],"additionalProperties":false}},
-        {"name":"finish-system-picker","input":{"type":"object","properties":{},"required":[],"additionalProperties":false},"result":{"type":"object","properties":{"status":{"type":"string","maxLength":16,"enum":["none","waiting","expired","cancelled","selected"]},"spreadsheet":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false}},"required":["status"],"additionalProperties":false}}
+        {"name":"list-picked",
+          "inputExample": {},
+          "tool": {
+            "purpose": "Show the Google spreadsheets already chosen in the standalone file picker.",
+            "description": "Show the Google spreadsheets already chosen in the standalone file picker.\nUse when: You want to reuse a previously selected spreadsheet for general Sheets work.\nDon't use when: You are setting up a form destination. Use List chosen form spreadsheets.\nArguments: No action-specific information is required.\nReturns: Previously picked spreadsheet names, IDs, and links, newest first.\nSide effects: Reads the saved choices.\nFails when: The saved choices cannot be loaded or you lack permission to view them.",
+            "metadata": {
+              "title": "List previously chosen spreadsheets",
+              "search": {
+                "keywords": "picker chosen picked spreadsheet recent list previous drive selection",
+                "queries": [
+                  "Show the previously picked files in the standalone Sheets picker.",
+                  "Which spreadsheets have I already chosen for general Sheets work?",
+                  "List my recent spreadsheet choices outside the form setup."
+                ]
+              }
+            }
+          },"effect":"read","input":{"type": "object", "properties": {}, "required": [], "additionalProperties": false, "description": "Information to list previously chosen spreadsheets."},"result":{"type":"object","properties":{"spreadsheets":{"type":"array","items":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false},"maxItems":10}},"required":["spreadsheets"],"additionalProperties":false}},
+        {"name":"verify-picked",
+          "tool": {
+            "purpose": "Verify and remember a Google spreadsheet chosen in the standalone picker.",
+            "description": "Verify and remember a Google spreadsheet chosen in the standalone picker.\nUse when: The browser picker has returned a selection for general spreadsheet work.\nDon't use when: You are picking a spreadsheet inside form setup. Use Verify a chosen form spreadsheet.\nArguments: Use the requested sign-in action or the exact IDs supplied by the file picker, as indicated in the input.\nReturns: The verified spreadsheet's ID, title, and link.\nSide effects: Saves the verified selection to the picker history.\nFails when: The picker expired (picker-expired), the file cannot be opened (file-not-granted), or it is not a spreadsheet (not-a-spreadsheet).",
+            "metadata": {
+              "title": "Verify a chosen spreadsheet",
+              "search": {
+                "keywords": "verify register chosen spreadsheet hosted picker drive selected file grant",
+                "queries": [
+                  "Verify the standalone picker selection before I edit the spreadsheet.",
+                  "Save this chosen file to my regular Sheets picker history.",
+                  "Check that the Google Sheet selected in the browser is accessible for general work."
+                ]
+              }
+            }
+          },"inputExample":{"sessionId":"example-picker-session","fileId":"example-sheet-file"},"input":{"type": "object", "properties": {"sessionId": {"type": "string", "maxLength": 64, "minLength": 1, "description": "Session ID returned when this picker was opened."}, "fileId": {"type": "string", "maxLength": 256, "minLength": 1, "description": "File ID returned by the browser picker for the chosen spreadsheet."}}, "required": ["sessionId", "fileId"], "additionalProperties": false, "description": "Information to verify a chosen spreadsheet."},"result":{"type":"object","properties":{"spreadsheet":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false}},"required":["spreadsheet"],"additionalProperties":false}},
+        {"name":"start-system-picker",
+          "inputExample": {},
+          "tool": {
+            "purpose": "Open the desktop browser selection flow for a Google spreadsheet.",
+            "description": "Open the desktop browser selection flow for a Google spreadsheet.\nUse when: The desktop app needs to let the user select a sheet for general spreadsheet work.\nDon't use when: The user has already picked a file in the desktop browser. Use Check the desktop spreadsheet selection.\nArguments: No action-specific information is required.\nReturns: The picker expiration time. The app presents the browser step.\nSide effects: Opens a desktop file selection session without saving a spreadsheet yet.\nFails when: The app cannot open the browser picker or Google sign-in is required.",
+            "metadata": {
+              "title": "Start the desktop spreadsheet picker",
+              "search": {
+                "keywords": "start desktop browser picker choose spreadsheet external system open google",
+                "queries": [
+                  "Open the system browser to choose a spreadsheet in the standalone picker.",
+                  "Start the desktop picker for a Google Sheet I want to edit.",
+                  "Let me pick a Drive spreadsheet through the external browser for regular Sheets work."
+                ]
+              }
+            }
+          },"input":{"type": "object", "properties": {}, "required": [], "additionalProperties": false, "description": "Information to start the desktop spreadsheet picker."},"result":{"type":"object","properties":{"expiresAt":{"type":"string","maxLength":64}},"required":["expiresAt"],"additionalProperties":false}},
+        {"name":"finish-system-picker",
+          "inputExample": {},
+          "tool": {
+            "purpose": "Check the result of a desktop browser file selection for general Sheets work.",
+            "description": "Check the result of a desktop browser file selection for general Sheets work.\nUse when: The user has opened the standalone desktop picker and may have finished choosing a sheet.\nDon't use when: You still need to open the picker. Use Start the desktop spreadsheet picker.\nArguments: No action-specific information is required.\nReturns: A waiting or finished selection status and spreadsheet details if selected.\nSide effects: Saves a verified choice when the desktop selection completes.\nFails when: The picker session expires, the choice is invalid, or the connection cannot open the file.",
+            "metadata": {
+              "title": "Check the desktop spreadsheet selection",
+              "search": {
+                "keywords": "finish poll desktop browser picker selected spreadsheet result standalone status",
+                "queries": [
+                  "Check whether I finished selecting a file in the standalone desktop picker.",
+                  "Get the result of the browser picker I opened to edit a spreadsheet.",
+                  "Has the desktop picker returned my spreadsheet for general Sheets work?"
+                ]
+              }
+            }
+          },"input":{"type": "object", "properties": {}, "required": [], "additionalProperties": false, "description": "Information to check the desktop spreadsheet selection."},"result":{"type":"object","properties":{"status":{"type":"string","maxLength":16,"enum":["none","waiting","expired","cancelled","selected"]},"spreadsheet":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false}},"required":["status"],"additionalProperties":false}}
       ],
       "csp": {"script-src":["https://apis.google.com"],"frame-src":["https://docs.google.com"]}
     },
@@ -48,14 +207,138 @@
       "connections": [{"id":"account","startParams":["trigger_onepick","mimetypes"],"callbackFields":["picked_file_ids"]}],
       "publicConfig": ["JINI_GOOGLE_PICKER_BROWSER_KEY","JINI_GOOGLE_PICKER_APP_ID"],
       "actions": [
-        {"name":"list-picked","effect":"read","input":{"type":"object","properties":{},"required":[],"additionalProperties":false},"result":{"type":"object","properties":{"spreadsheets":{"type":"array","items":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false},"maxItems":10}},"required":["spreadsheets"],"additionalProperties":false}},
-        {"name":"verify-picked","inputExample":{"sessionId":"example-picker-session","fileId":"example-sheet-file"},"input":{"type":"object","properties":{"sessionId":{"type":"string","maxLength":64,"minLength":1},"fileId":{"type":"string","maxLength":256,"minLength":1}},"required":["sessionId","fileId"],"additionalProperties":false},"result":{"type":"object","properties":{"spreadsheet":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false}},"required":["spreadsheet"],"additionalProperties":false}},
-        {"name":"start-system-picker","input":{"type":"object","properties":{},"required":[],"additionalProperties":false},"result":{"type":"object","properties":{"expiresAt":{"type":"string","maxLength":64}},"required":["expiresAt"],"additionalProperties":false}},
-        {"name":"finish-system-picker","input":{"type":"object","properties":{},"required":[],"additionalProperties":false},"result":{"type":"object","properties":{"status":{"type":"string","maxLength":16,"enum":["none","waiting","expired","cancelled","selected"]},"spreadsheet":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false}},"required":["status"],"additionalProperties":false}},
-        {"name":"list-destinations","effect":"read","input":{"type":"object","properties":{},"required":[],"additionalProperties":false},"result":{"type":"object","properties":{"forms":{"type":"array","items":{"type":"object","properties":{"slug":{"type":"string","minLength":1,"maxLength":64},"title":{"type":"string","maxLength":1024}},"required":["slug","title"],"additionalProperties":false},"maxItems":200},"destinations":{"type":"array","items":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64},"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512},"sheetId":{"type":"integer","minimum":0},"tabTitle":{"type":"string","maxLength":1024},"sameAccount":{"type":"boolean"}},"required":["formSlug","spreadsheetId","title","url","sheetId","tabTitle"],"additionalProperties":false},"maxItems":50},"picked":{"type":"array","items":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false},"maxItems":10}},"required":["destinations","picked"],"additionalProperties":false}},
-        {"name":"list-tabs","inputExample":{"spreadsheetId":"example-spreadsheet"},"effect":"read","input":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":256,"minLength":1}},"required":["spreadsheetId"],"additionalProperties":false},"result":{"type":"object","properties":{"spreadsheet":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false},"tabs":{"type":"array","items":{"type":"object","properties":{"sheetId":{"type":"integer","minimum":0},"title":{"type":"string","maxLength":1024}},"required":["sheetId","title"],"additionalProperties":false},"maxItems":200}},"required":["spreadsheet","tabs"],"additionalProperties":false}},
-        {"name":"save-destination","inputExample":{"formSlug":"contact","spreadsheetId":"example-spreadsheet","sheetId":0,"confirmExternalRows":false},"input":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64,"minLength":1},"spreadsheetId":{"type":"string","maxLength":256,"minLength":1},"sheetId":{"type":"integer","minimum":0,"maximum":2147483647},"confirmExternalRows":{"type":"boolean"}},"required":["formSlug","spreadsheetId","sheetId","confirmExternalRows"],"additionalProperties":false},"result":{"type":"object","properties":{"forms":{"type":"array","items":{"type":"object","properties":{"slug":{"type":"string","minLength":1,"maxLength":64},"title":{"type":"string","maxLength":1024}},"required":["slug","title"],"additionalProperties":false},"maxItems":200},"destinations":{"type":"array","items":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64},"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512},"sheetId":{"type":"integer","minimum":0},"tabTitle":{"type":"string","maxLength":1024},"sameAccount":{"type":"boolean"}},"required":["formSlug","spreadsheetId","title","url","sheetId","tabTitle"],"additionalProperties":false},"maxItems":50},"picked":{"type":"array","items":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false},"maxItems":10}},"required":["destinations","picked"],"additionalProperties":false}},
-        {"name":"remove-destination","inputExample":{"formSlug":"contact"},"input":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64,"minLength":1}},"required":["formSlug"],"additionalProperties":false},"result":{"type":"object","properties":{"forms":{"type":"array","items":{"type":"object","properties":{"slug":{"type":"string","minLength":1,"maxLength":64},"title":{"type":"string","maxLength":1024}},"required":["slug","title"],"additionalProperties":false},"maxItems":200},"destinations":{"type":"array","items":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64},"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512},"sheetId":{"type":"integer","minimum":0},"tabTitle":{"type":"string","maxLength":1024},"sameAccount":{"type":"boolean"}},"required":["formSlug","spreadsheetId","title","url","sheetId","tabTitle"],"additionalProperties":false},"maxItems":50},"picked":{"type":"array","items":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false},"maxItems":10}},"required":["destinations","picked"],"additionalProperties":false}}
+        {"name":"list-picked",
+          "inputExample": {},
+          "tool": {
+            "purpose": "Show previously selected Google spreadsheets while configuring form delivery.",
+            "description": "Show previously selected Google spreadsheets while configuring form delivery.\nUse when: You want to reuse a previously chosen spreadsheet as a form destination.\nDon't use when: You want to open a sheet for general work. Use List previously chosen spreadsheets.\nArguments: No action-specific information is required.\nReturns: Previously selected spreadsheet names, IDs, and links.\nSide effects: Reads the saved file choices for form setup.\nFails when: The saved choices cannot be loaded or you lack access to form destination settings.",
+            "metadata": {
+              "title": "List chosen form spreadsheets",
+              "search": {
+                "keywords": "forms destination chosen spreadsheets list previous picked existing responses",
+                "queries": [
+                  "Show the Google Sheets I already picked for form responses.",
+                  "List existing spreadsheet choices for a form destination.",
+                  "What previously chosen spreadsheets can this form send submissions to?"
+                ]
+              }
+            }
+          },"effect":"read","input":{"type": "object", "properties": {}, "required": [], "additionalProperties": false, "description": "Information to list chosen form spreadsheets."},"result":{"type":"object","properties":{"spreadsheets":{"type":"array","items":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false},"maxItems":10}},"required":["spreadsheets"],"additionalProperties":false}},
+        {"name":"verify-picked",
+          "tool": {
+            "purpose": "Verify and remember the spreadsheet selected for form delivery in the browser picker.",
+            "description": "Verify and remember the spreadsheet selected for form delivery in the browser picker.\nUse when: The browser picker has returned a selection inside the form destination setup.\nDon't use when: You have already verified the spreadsheet and need a destination tab. Use List form spreadsheet tabs.\nArguments: Use the requested sign-in action or the exact IDs supplied by the file picker, as indicated in the input.\nReturns: The verified spreadsheet's ID, title, and link.\nSide effects: Saves the verified choice without attaching it to a form yet.\nFails when: The picker expired (picker-expired), access is missing (file-not-granted), or the selection is not a spreadsheet (not-a-spreadsheet).",
+            "metadata": {
+              "title": "Verify a chosen form spreadsheet",
+              "search": {
+                "keywords": "verify forms destination submission picker spreadsheet grant selected google",
+                "queries": [
+                  "Verify the spreadsheet selected for my form destination.",
+                  "Check the Google file I just chose for form responses.",
+                  "Confirm the browser picker selection before I attach it to this form."
+                ]
+              }
+            }
+          },"inputExample":{"sessionId":"example-picker-session","fileId":"example-sheet-file"},"input":{"type": "object", "properties": {"sessionId": {"type": "string", "maxLength": 64, "minLength": 1, "description": "Session ID returned when this picker was opened."}, "fileId": {"type": "string", "maxLength": 256, "minLength": 1, "description": "File ID returned by the browser picker for the chosen spreadsheet."}}, "required": ["sessionId", "fileId"], "additionalProperties": false, "description": "Information to verify a chosen form spreadsheet."},"result":{"type":"object","properties":{"spreadsheet":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false}},"required":["spreadsheet"],"additionalProperties":false}},
+        {"name":"start-system-picker",
+          "inputExample": {},
+          "tool": {
+            "purpose": "Open the desktop browser picker to choose a spreadsheet for a form destination.",
+            "description": "Open the desktop browser picker to choose a spreadsheet for a form destination.\nUse when: The desktop app needs a browser selection before a form can send rows to Sheets.\nDon't use when: The desktop browser is already open. Use Check the desktop form selection.\nArguments: No action-specific information is required.\nReturns: The picker expiration time. The app presents the browser step.\nSide effects: Starts the browser file selection without changing form delivery.\nFails when: The app cannot open the picker or the Google connection needs sign-in.",
+            "metadata": {
+              "title": "Start the desktop form picker",
+              "search": {
+                "keywords": "start desktop browser picker form destination responses choose spreadsheet",
+                "queries": [
+                  "Open the desktop browser picker for my form destination.",
+                  "Let me choose a Google Sheet for form responses in the system browser.",
+                  "Start the external file picker while setting up form delivery."
+                ]
+              }
+            }
+          },"input":{"type": "object", "properties": {}, "required": [], "additionalProperties": false, "description": "Information to start the desktop form picker."},"result":{"type":"object","properties":{"expiresAt":{"type":"string","maxLength":64}},"required":["expiresAt"],"additionalProperties":false}},
+        {"name":"finish-system-picker",
+          "inputExample": {},
+          "tool": {
+            "purpose": "Check the result of a desktop browser spreadsheet selection for form delivery.",
+            "description": "Check the result of a desktop browser spreadsheet selection for form delivery.\nUse when: The user has already opened the desktop picker as part of form destination setup.\nDon't use when: You need to start the picker first. Use Start the desktop form picker.\nArguments: No action-specific information is required.\nReturns: A waiting or finished selection status and spreadsheet details if selected.\nSide effects: Records a verified choice while leaving the form destination unchanged.\nFails when: The picker expires, the browser choice is invalid, or the account cannot open the file.",
+            "metadata": {
+              "title": "Check the desktop form selection",
+              "search": {
+                "keywords": "finish poll desktop browser picker form destination spreadsheet result responses",
+                "queries": [
+                  "Check whether the desktop picker returned a file for my form destination.",
+                  "Get the browser selection result for the form responses spreadsheet.",
+                  "Did I finish picking the Google Sheet in the desktop form setup?"
+                ]
+              }
+            }
+          },"input":{"type": "object", "properties": {}, "required": [], "additionalProperties": false, "description": "Information to check the desktop form selection."},"result":{"type":"object","properties":{"status":{"type":"string","maxLength":16,"enum":["none","waiting","expired","cancelled","selected"]},"spreadsheet":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false}},"required":["status"],"additionalProperties":false}},
+        {"name":"list-destinations",
+          "inputExample": {},
+          "tool": {
+            "purpose": "Show which forms send responses to which Google spreadsheets and tabs.",
+            "description": "Show which forms send responses to which Google spreadsheets and tabs.\nUse when: You need to inspect the current form delivery settings or see which forms can be configured.\nDon't use when: You want the tabs in an individual spreadsheet. Use List form spreadsheet tabs.\nArguments: No action-specific information is required.\nReturns: The site's forms, existing destination bindings, and setup status.\nSide effects: Reads destination bindings without editing them.\nFails when: The site's forms or bindings cannot be loaded, or access is denied.",
+            "metadata": {
+              "title": "List form spreadsheet destinations",
+              "search": {
+                "keywords": "list inspect form submission delivery bindings destinations spreadsheets settings",
+                "queries": [
+                  "Which forms are sending responses to Google Sheets?",
+                  "Show where our current form submissions go.",
+                  "List the configured spreadsheet destinations for this site's forms."
+                ]
+              }
+            }
+          },"effect":"read","input":{"type": "object", "properties": {}, "required": [], "additionalProperties": false, "description": "Information to list form spreadsheet destinations."},"result":{"type":"object","properties":{"forms":{"type":"array","items":{"type":"object","properties":{"slug":{"type":"string","minLength":1,"maxLength":64},"title":{"type":"string","maxLength":1024}},"required":["slug","title"],"additionalProperties":false},"maxItems":200},"destinations":{"type":"array","items":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64},"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512},"sheetId":{"type":"integer","minimum":0},"tabTitle":{"type":"string","maxLength":1024},"sameAccount":{"type":"boolean"}},"required":["formSlug","spreadsheetId","title","url","sheetId","tabTitle"],"additionalProperties":false},"maxItems":50},"picked":{"type":"array","items":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false},"maxItems":10}},"required":["destinations","picked"],"additionalProperties":false}},
+        {"name":"list-tabs",
+          "tool": {
+            "purpose": "Show the available tabs in a chosen spreadsheet for a form destination.",
+            "description": "Show the available tabs in a chosen spreadsheet for a form destination.\nUse when: You have a selected spreadsheet and need to choose a tab to receive submissions.\nDon't use when: You need the complete workbook structure. Use Read spreadsheet structure.\nArguments: Use the active workspace and connected Google account.\nReturns: Spreadsheet details and the names and IDs of its available tabs.\nSide effects: Reads the selected spreadsheet and does not bind it to a form.\nFails when: The connection cannot open the selected spreadsheet or the workbook is no longer available.",
+            "metadata": {
+              "title": "List form spreadsheet tabs",
+              "search": {
+                "keywords": "forms destination tabs worksheet list submissions spreadsheet choose tab",
+                "queries": [
+                  "Which tabs can receive responses from this form?",
+                  "List the worksheets available for this form's selected spreadsheet.",
+                  "Show the tab IDs so I can choose a destination for form submissions."
+                ]
+              }
+            }
+          },"inputExample":{"spreadsheetId":"example-spreadsheet"},"effect":"read","input":{"type": "object", "properties": {"spreadsheetId": {"type": "string", "maxLength": 256, "minLength": 1, "description": "Spreadsheet ID returned by the file picker."}}, "required": ["spreadsheetId"], "additionalProperties": false, "description": "Information to list form spreadsheet tabs."},"result":{"type":"object","properties":{"spreadsheet":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false},"tabs":{"type":"array","items":{"type":"object","properties":{"sheetId":{"type":"integer","minimum":0},"title":{"type":"string","maxLength":1024}},"required":["sheetId","title"],"additionalProperties":false},"maxItems":200}},"required":["spreadsheet","tabs"],"additionalProperties":false}},
+        {"name":"save-destination",
+          "tool": {
+            "purpose": "Send new responses from a site form to a chosen Google spreadsheet tab.",
+            "description": "Send new responses from a site form to a chosen Google spreadsheet tab.\nUse when: The user selected a form and tab and approves sending future submissions to Google Sheets.\nDon't use when: You want submissions to stop going to Sheets. Use Remove a form spreadsheet destination.\nArguments: Get the form slug from the destination list and the tab ID from the chosen spreadsheet. Ask before sending form responses outside the workspace.\nReturns: The updated form destination settings.\nSide effects: Creates or changes a binding for future form submissions. It can set up column headings in the destination tab.\nFails when: The form, spreadsheet, or tab is unavailable, or the user has not confirmed sending rows to Google.",
+            "metadata": {
+              "title": "Save a form spreadsheet destination",
+              "search": {
+                "keywords": "save link configure form responses send sheets destination binding submissions",
+                "queries": [
+                  "Send new submissions from my contact form to the Responses tab.",
+                  "Set the chosen spreadsheet tab as the destination for this form.",
+                  "Change where this site's signup form sends future answers."
+                ]
+              }
+            }
+          },"inputExample":{"formSlug":"contact","spreadsheetId":"example-spreadsheet","sheetId":0,"confirmExternalRows":false},"input":{"type": "object", "properties": {"formSlug": {"type": "string", "maxLength": 64, "minLength": 1, "description": "The form identifier returned in the list of form destinations."}, "spreadsheetId": {"type": "string", "maxLength": 256, "minLength": 1, "description": "Spreadsheet ID returned by the file picker."}, "sheetId": {"type": "integer", "minimum": 0, "maximum": 2147483647, "description": "Numeric tab ID returned by listing the spreadsheet tabs."}, "confirmExternalRows": {"type": "boolean", "description": "Whether the user approved forwarding future form responses to Google Sheets."}}, "required": ["formSlug", "spreadsheetId", "sheetId", "confirmExternalRows"], "additionalProperties": false, "description": "Information to save a form spreadsheet destination."},"result":{"type":"object","properties":{"forms":{"type":"array","items":{"type":"object","properties":{"slug":{"type":"string","minLength":1,"maxLength":64},"title":{"type":"string","maxLength":1024}},"required":["slug","title"],"additionalProperties":false},"maxItems":200},"destinations":{"type":"array","items":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64},"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512},"sheetId":{"type":"integer","minimum":0},"tabTitle":{"type":"string","maxLength":1024},"sameAccount":{"type":"boolean"}},"required":["formSlug","spreadsheetId","title","url","sheetId","tabTitle"],"additionalProperties":false},"maxItems":50},"picked":{"type":"array","items":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false},"maxItems":10}},"required":["destinations","picked"],"additionalProperties":false}},
+        {"name":"remove-destination",
+          "tool": {
+            "purpose": "Stop sending future responses from a site form to its configured Google spreadsheet.",
+            "description": "Stop sending future responses from a site form to its configured Google spreadsheet.\nUse when: The user asks to remove a form's Google Sheets destination.\nDon't use when: You want to erase rows already in the spreadsheet. Use Clear a range of cells.\nArguments: Use the active workspace and connected Google account.\nReturns: The updated list of form destinations.\nSide effects: Removes the delivery binding. Rows already in the spreadsheet stay in place.\nFails when: The binding cannot be removed or you lack permission to edit form settings.",
+            "metadata": {
+              "title": "Remove a form spreadsheet destination",
+              "search": {
+                "keywords": "remove unlink stop disable form destinations submissions delivery spreadsheet",
+                "queries": [
+                  "Stop sending new responses from this form to Google Sheets.",
+                  "Unlink my contact form from its spreadsheet without deleting existing rows.",
+                  "Remove the Google Sheets destination for the signup form."
+                ]
+              }
+            }
+          },"inputExample":{"formSlug":"contact"},"input":{"type": "object", "properties": {"formSlug": {"type": "string", "maxLength": 64, "minLength": 1, "description": "The form identifier returned in the list of form destinations."}}, "required": ["formSlug"], "additionalProperties": false, "description": "Information to remove a form spreadsheet destination."},"result":{"type":"object","properties":{"forms":{"type":"array","items":{"type":"object","properties":{"slug":{"type":"string","minLength":1,"maxLength":64},"title":{"type":"string","maxLength":1024}},"required":["slug","title"],"additionalProperties":false},"maxItems":200},"destinations":{"type":"array","items":{"type":"object","properties":{"formSlug":{"type":"string","maxLength":64},"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512},"sheetId":{"type":"integer","minimum":0},"tabTitle":{"type":"string","maxLength":1024},"sameAccount":{"type":"boolean"}},"required":["formSlug","spreadsheetId","title","url","sheetId","tabTitle"],"additionalProperties":false},"maxItems":50},"picked":{"type":"array","items":{"type":"object","properties":{"spreadsheetId":{"type":"string","maxLength":200},"title":{"type":"string","maxLength":1024},"url":{"type":"string","maxLength":512}},"required":["spreadsheetId","title","url"],"additionalProperties":false},"maxItems":10}},"required":["destinations","picked"],"additionalProperties":false}}
       ],
       "csp": {"script-src":["https://apis.google.com"],"frame-src":["https://docs.google.com"]}
     }

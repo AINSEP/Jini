@@ -10,6 +10,8 @@ import {
   createProviderStatusTools, pluginNoteToolCatalog, pluginUiLookToolCatalog,
 } from '../src/lifecycle/host-tools/index.js';
 import type { ApplyHostToolApprovalPolicy } from '../src/lifecycle/host-tools/ports.js';
+import { buildAdminSurfaceActionTools } from '../src/admin-surfaces/action-tools.js';
+import { parseAdminSurfacesFile } from '../src/admin-surfaces/descriptor.js';
 import { parseAgentPluginToolsFile } from '../src/lifecycle/tools/manifest.js';
 
 const root = new URL('../', import.meta.url);
@@ -27,6 +29,21 @@ function manifestTools(): ToolDescriptor[] {
       defineTool({ id: pluginToolIdFor({ pluginId: extensions.jini.id, name: localName }), purpose: purpose ?? '',
         description, inputSchema, ...(metadata === undefined ? {} : { metadata }) }));
   });
+}
+
+function adminActionTools(): ToolDescriptor[] {
+  const folder = new URL('google-workspace/', root);
+  const { extensions } = JSON.parse(readFileSync(new URL('plugin.json', folder), 'utf8'));
+  const parsed = parseAdminSurfacesFile({ raw: readFileSync(new URL('jini-admin-surfaces.json', folder), 'utf8') });
+  if (!parsed.ok) throw new Error(parsed.reason);
+  const unexpected = () => { throw new Error('Search must not execute or authorize a tool.'); };
+  const actions = buildAdminSurfaceActionTools({
+    surfaces: parsed.descriptors.map(descriptor => ({ pluginId: extensions.jini.id, descriptor })),
+    handlersFor: unexpected, authorize: unexpected,
+  });
+  return actions.map(({ pluginId, tool: { name, purpose, description, inputSchema, metadata } }) =>
+    defineTool({ id: pluginToolIdFor({ pluginId, name }), purpose: purpose ?? '', description, inputSchema,
+      ...(metadata === undefined ? {} : { metadata }) }));
 }
 
 function staticHostTools(): AgentToolDefinition[] {
@@ -74,7 +91,7 @@ function mediaProxyTools(): ToolDescriptor[] {
 }
 
 test('all bundled tool types rank in the top three for every declared example request', () => {
-  const descriptors = [...manifestTools(), ...dynamicHostTools(), ...mediaProxyTools(),
+  const descriptors = [...manifestTools(), ...adminActionTools(), ...dynamicHostTools(), ...mediaProxyTools(),
     ...staticHostTools().map(({ name, ...tool }) => ({ id: name, ...tool }))];
   for (const { id, purpose, metadata } of descriptors) {
     expect(purpose?.length, id).toBeGreaterThan(0);
