@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { applySortableCommand, dropCommand, mergeSortableOrder, parseSortableHandle, parseSortableOrder } from '../../features/sortable/index.js';
+import { applySortableCommand, dropCommand, mergeSortableOrder, parseSortableHandle, parseSortableOrder } from './index.js';
 
 it('replays a cross-group move without losing an unavailable item', () => {
   const defaults = [{ id: 'work', items: ['inbox', 'tasks'] }, { id: 'personal', items: ['notes'] }];
