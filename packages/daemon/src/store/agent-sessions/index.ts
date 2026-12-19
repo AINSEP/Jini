@@ -20,3 +20,6 @@ export function createInMemoryAgentSessionStore(_requiredArgs: Record<string, ne
   async clearSessionId({ conversationId, agentId }: { readonly conversationId: string; readonly agentId: string }) { sessions.delete(key(conversationId,agentId)); },
  };
 }
+
+export { createFencedAgentSessionStore } from './fenced.js';
+export type { FencedAgentSessionStore, ResumeBinding, ResumeBindingPort, ResumeBindingRow, ResumeFence } from './fenced.js';

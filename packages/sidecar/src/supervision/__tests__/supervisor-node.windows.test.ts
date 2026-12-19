@@ -1,3 +1,4 @@
+import { win32 } from "node:path";
 import { EventEmitter } from "node:events";
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import { PassThrough } from "node:stream";
@@ -82,7 +83,7 @@ test("win32 force-kills the whole tree only after the graceful exit wait expires
   expect(h.force).not.toHaveBeenCalled();
   release(false);
   await pending;
-  expect(h.force).toHaveBeenCalledWith("taskkill", ["/pid", "42", "/T", "/F"], { stdio: "ignore" });
+  expect(h.force).toHaveBeenCalledWith(win32.join(process.env.SystemRoot ?? process.env.windir ?? "C:\\Windows", "System32", "taskkill.exe"), ["/pid", "42", "/T", "/F"], { stdio: "ignore" });
   expect(h.signal).not.toHaveBeenCalled();
   expect(h.order).toEqual(["tree-kill", "descendants", "registry"]);
 });
@@ -102,7 +103,7 @@ test("win32 escalates a synchronous stdin-close failure to the whole tree", asyn
   child.closeStdin = () => { throw new Error("pipe closed"); };
   await h.adapter.terminateProcess({ child });
   expect(h.wait).not.toHaveBeenCalled();
-  expect(h.force).toHaveBeenCalledWith("taskkill", ["/pid", "42", "/T", "/F"], { stdio: "ignore" });
+  expect(h.force).toHaveBeenCalledWith(win32.join(process.env.SystemRoot ?? process.env.windir ?? "C:\\Windows", "System32", "taskkill.exe"), ["/pid", "42", "/T", "/F"], { stdio: "ignore" });
   expect(h.native.kill).not.toHaveBeenCalled();
 });
 
@@ -111,7 +112,7 @@ test("win32 falls back to immediate tree stop for a process port without stdin",
   const child = h.adapter.spawnDaemonProcess();
   expect(child.closeStdin).toBeUndefined();
   const pending = h.adapter.terminateProcess({ child });
-  expect(h.force).toHaveBeenCalledWith("taskkill", ["/pid", "42", "/T", "/F"], { stdio: "ignore" });
+  expect(h.force).toHaveBeenCalledWith(win32.join(process.env.SystemRoot ?? process.env.windir ?? "C:\\Windows", "System32", "taskkill.exe"), ["/pid", "42", "/T", "/F"], { stdio: "ignore" });
   expect(h.wait).not.toHaveBeenCalled();
   await pending;
   expect(h.order).toEqual(["tree-kill", "descendants", "registry"]);

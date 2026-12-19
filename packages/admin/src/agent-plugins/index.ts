@@ -1,6 +1,6 @@
-export type { AgentPluginActivationInput, AgentPluginDisableRequest, AgentPluginFiles, AgentPluginFilesState, AgentPluginPackageFile, AgentPluginRequestOptions, AgentPluginSummary, AgentPluginTab, AgentPluginsState } from './models.js';
+export type { AgentPluginListRow, AgentPluginActivationInput, AgentPluginDisableRequest, AgentPluginFiles, AgentPluginFilesState, AgentPluginPackageFile, AgentPluginRequestOptions, AgentPluginSummary, AgentPluginTab, AgentPluginsState } from './models.js';
 export { agentPluginsApiToken } from './ports.js';
-export type { AgentPluginsApiPort, AgentPluginsTransportPort } from './ports.js';
+export type { AgentPluginsApiPort, AgentPluginsTransportPort, AgentPluginAdminMutationPort, OperatorInstallSource } from './ports.js';
 export { AGENT_PLUGINS_READ, AGENT_PLUGINS_SPEC_URL, AGENT_PLUGINS_WRITE, agentPluginDisableCopy, agentPluginFileNotice, agentPluginFilesSnapshot, agentPluginGlyphKind, agentPluginSummary, humanizeAgentPluginId, selectAgentPluginFile } from './rules.js';
 export type { AgentPluginGlyphKind } from './rules.js';
 export { ancestorFolderPaths, buildPackageFileTree, firstPackageFilePath, packageFileIconKind, packageFileTreeKeyAction, visiblePackageFileRows } from './package-file-tree.js';
@@ -9,3 +9,4 @@ export { agentPluginsMessagesEn } from './messages.en.js';
 export { agentPluginsModule } from './agent-plugins.module.js';
 export { createAgentPluginsController } from './controllers/agent-plugins.controller.js';
 export { createAgentPluginFilesController } from './controllers/agent-plugin-files.controller.js';
+export type { OperatorAgentPluginsOptions, OperatorAgentPluginsState } from './controllers/operator.controller.js';

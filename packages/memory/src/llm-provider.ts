@@ -1,3 +1,4 @@
+import { failureError, fromHttpResponse, fromThrown } from '@jini-ai/core/redaction';
 import { outermostBraces, trimTrailing } from './text-scan.js';
 /**
  * @module llm-provider
@@ -225,11 +226,12 @@ function mergedHeaders(required: Record<string, string>, extra: Record<string, s
   return { ...extra, ...required };
 }
 
-/** Posts a vendor request and parses its envelope; failures expose no upstream content.
+/** Posts a vendor request and parses its envelope; failures select redacted diagnostic fields.
  * O(n) time/space in the successful response size; network effects use the caller's deadline. */
 async function postJson({ url, headers, body, resolved, providerTag }: {
   url: string; headers: Record<string, string>; body: unknown; resolved: ResolvedLlmCall; providerTag: string;
 }, _options = {}): Promise<unknown> {
+  const exactSecrets = [resolved.apiKey, ...Object.values(resolved.extraHeaders)];
   let resp: Response;
   try {
     resp = await resolved.fetchFn(url, {
@@ -239,14 +241,16 @@ async function postJson({ url, headers, body, resolved, providerTag }: {
       body: JSON.stringify(body),
       signal: resolved.timeoutSignal({ timeoutMs: resolved.timeoutMs }),
     });
-  } catch {
-    throw new Error(`${providerTag} request failed`);
+  } catch (error) {
+    throw Object.assign(new Error(`${providerTag} request failed`), { failure: fromThrown({ error }, { exactSecrets }) });
   }
   if (!resp.ok) {
-    await resp.body?.cancel().catch(() => undefined);
-    throw new Error(`${providerTag} ${resp.status}: request rejected`);
+    const failure = await fromHttpResponse({ response: resp }, { exactSecrets });
+    throw failureError({ failure, message: `${providerTag} ${resp.status}: request rejected` });
   }
-  const text = await resp.text().catch(() => { throw new Error(`${providerTag} response could not be read`); });
+  const text = await resp.text().catch(error => {
+    throw Object.assign(new Error(`${providerTag} response could not be read`), { failure: fromThrown({ error }, { exactSecrets }) });
+  });
   try {
     return text === '' ? {} : JSON.parse(text);
   } catch {

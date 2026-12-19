@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       packages:
-        description: 'Short package names, comma-separated (e.g. connectors,voice-macos).'
+        description: 'Short package names, comma-separated (e.g. connectors,file-processor).'
         required: true
 
 permissions:

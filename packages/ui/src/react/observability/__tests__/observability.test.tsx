@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, renderHook, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { createNoopObservabilityPort, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { ObservabilityProvider, TracedErrorBoundary, useObservability, useRouteChangeTiming } from '../../../index.js';
+import { ObservabilityProvider, TracedErrorBoundary, UiFailureProvider, useObservability, useRouteChangeTiming } from '../../../index.js';
 
 function recordingPort(_required: Record<string, never>) {
   const ended: unknown[] = [];
@@ -108,4 +108,66 @@ describe('ui observability', () => {
       consoleError.mockRestore();
     }
   });
+});
+
+const paneIncident = { step: 'Open pane', operation: 'ui.pane' };
+const paneReference = 'ERR-0000-0000-0000-0041';
+const paneError = Object.assign(new Error('Pane data could not be rendered'), { code: 'PANE_RENDER_FAILED' as const });
+
+function RoutePane({ failed }: { failed: boolean }): ReactNode {
+  // Simulate a render failure until the host makes the route available again.
+  if (failed) throw paneError;
+  return <p>Pane ready</p>;
+}
+
+it('gives host recovery UI the recorded reference and a reset that retries the route', () => {
+  const record = vi.fn(() => ({ errorId: paneReference }));
+  const reporter = { record };
+  let failed = true;
+  const onRetry = vi.fn(() => { failed = false; });
+  function Pane() { return <RoutePane failed={failed} />; }
+  render(
+    <UiFailureProvider reporter={reporter}>
+      <TracedErrorBoundary title="Default recovery" incident={paneIncident} onRetry={onRetry}
+        fallback={(ref, reset) => <button onClick={reset}>Retry {ref}</button>}>
+        <Pane />
+      </TracedErrorBoundary>
+    </UiFailureProvider>,
+    { onCaughtError: () => {} },
+  );
+  expect(record).toHaveBeenCalledExactlyOnceWith({ ...paneIncident, error: paneError });
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: `Retry ${paneReference}` }));
+  expect(onRetry).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('Pane ready')).toBeInTheDocument();
+});
+
+it('keeps a hidden failure recorded and supports retries and navigation through the reset key', () => {
+  const { port, ended } = recordingPort({});
+  const record = vi.fn(() => ({ errorId: paneReference }));
+  const reporter = { record };
+  const fallback = vi.fn(() => <p>Host fallback</p>);
+  const route = (resetKey: string, failed: boolean) => (
+    <ObservabilityProvider observability={port}>
+      <UiFailureProvider reporter={reporter}>
+        <TracedErrorBoundary title="Default recovery" incident={paneIncident} hidden fallback={fallback} resetKey={resetKey}>
+          <RoutePane failed={failed} />
+        </TracedErrorBoundary>
+      </UiFailureProvider>
+    </ObservabilityProvider>
+  );
+  const { container, rerender } = render(route('/pane:1', true), { onCaughtError: () => {} });
+  expect(container).toBeEmptyDOMElement();
+  expect(fallback).not.toHaveBeenCalled();
+  expect(record).toHaveBeenCalledExactlyOnceWith({ ...paneIncident, error: paneError });
+  expect(ended).toHaveLength(1);
+  rerender(route('/pane:1', false));
+  expect(container).toBeEmptyDOMElement();
+  rerender(route('/pane:2', false));
+  expect(screen.getByText('Pane ready')).toBeInTheDocument();
+  rerender(route('/other:1', true));
+  expect(container).toBeEmptyDOMElement();
+  rerender(route('/pane:1', false));
+  expect(screen.getByText('Pane ready')).toBeInTheDocument();
+  expect(record).toHaveBeenCalledTimes(2);
 });

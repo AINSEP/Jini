@@ -61,6 +61,8 @@ export interface RunChunkPayload {
 }
 
 export interface RunEndPayload {
+  failure?: NonNullable<RunErrorPayload['failure']>;
+  reason?: string;
   code: number | null;
   signal?: string | null;
   status?: 'succeeded' | 'failed' | 'canceled';
@@ -106,6 +108,8 @@ export type RunAgentPayload =
   | { type: 'thinking_start' }
   | { type: 'thinking_delta'; delta: string }
   | { type: 'tool_use'; id: string; name: string; input: unknown;
+      /** ID of the earlier tool call this explicitly replaces, for transcript display. */
+      retryOf?: string;
       /** Display correlation only; never authorizes a call. CLI dialects are decoded by the executor. */
       bridgeCall?: { name: string; input: unknown; buffered?: boolean };
       /** Only the daemon's delegated bridge stamps a canonical execution. */

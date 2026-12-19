@@ -1,3 +1,4 @@
+import { fromThrown, type FailureRecord } from '@jini-ai/core/redaction';
 import { resolveAlwaysOn } from '../agent-executor/live-chat/setting.js';
 import { observed, orFallback } from '@jini-ai/core/errors/idioms';
 import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
@@ -126,14 +127,15 @@ async function flushRetiredRun<Scope>(
 }
 
 async function finishFailedStart(
-  { lifecycle, runId, reporter, message, requestId }: {
+  { lifecycle, runId, reporter, message, requestId, failure }: {
+    failure: FailureRecord;
     lifecycle: RunLifecycle; runId: string; reporter: ErrorReporter; message: string; requestId: string;
   },
   _optional: Pad = {},
 ): Promise<boolean> {
   return orFallback({ step: 'Finish failed assistant turn', fallback: false, work: async () => {
     await orFallback({ step: 'Publish assistant start failure', fallback: undefined, work: () => lifecycle.emit({
-      runId, input: { event: 'error', data: { message, error: { code: 'INTERNAL_ERROR', message, requestId } } },
+      runId, input: { event: 'error', data: { message, failure, error: { code: failure.code, message, requestId } } },
     }) }, { observe: failure => { recordFailureReference({ ...failure, operation: 'assistant-host.start' }, { reporter }); } });
     await lifecycle.finish({ runId, status: 'failed', code: null, signal: null, resumable: false });
     return true;
@@ -151,7 +153,11 @@ async function recoverStart<Scope>(
   const settled = await orFallback({ step: 'Read failed assistant turn status', fallback: false, work: async () => {
     const status = await lifecycle.get({ runId });
     if (!status || isTerminalRunState({ state: status.state })) return true;
-    return finishFailedStart({ lifecycle, runId, reporter, message, requestId });
+    const diagnostic = fromThrown({ error }, { runId });
+    // A bare internal exception has no public contract. Keep the incident reference for that case.
+    const failure = diagnostic.code === 'UNKNOWN_ERROR'
+      ? fromThrown({ error: message }, { runId, code: 'INTERNAL_ERROR' }) : diagnostic;
+    return finishFailedStart({ lifecycle, runId, reporter, message, requestId, failure });
   } }, { observe: failure => { recordFailureReference({ ...failure, operation: 'assistant-host.start' }, { reporter }); } });
   // If durable settlement could not be confirmed, leave the run discoverable by shutdown,
   // but never leave a callback credential live.
