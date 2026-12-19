@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 /** A synchronous connection from node:sqlite or better-sqlite3. */
 export interface SyncSqliteConnection {
   exec(sql: string): unknown;
@@ -6,7 +8,6 @@ export interface SyncSqliteConnection {
 }
 
 type TransactionMode = "immediate" | "deferred" | "savepoint";
-let nextSavepoint = 0;
 
 /** Open a write transaction, or contain a nested failure in a SQLite savepoint. */
 export function withSyncSqliteTransaction<T>(
@@ -17,8 +18,8 @@ export function withSyncSqliteTransaction<T>(
   // Preserve a caller-owned transaction and isolate errors that its caller catches.
   const nested = mode === "savepoint" || active() === true;
   const begin = mode === "deferred" ? "BEGIN" : "BEGIN IMMEDIATE";
-  nextSavepoint += 1;
-  const name = `jini_sync_${nextSavepoint}`;
+  // Generate a SQL-safe identifier so host and nested savepoints cannot shadow one another.
+  const name = `jini_sync_${randomUUID().replaceAll("-", "")}`;
   db.exec(nested ? `SAVEPOINT ${name}` : begin);
   try {
     const result = work();
