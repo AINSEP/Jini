@@ -1,6 +1,6 @@
 # @jini-ai/canvas
 
-The GrapesJS adapter gets `parse5` from Canvas dependencies.
+The GrapesJS and source analysis adapters get `parse5` from Canvas dependencies.
 Hosts still install GrapesJS explicitly.
 
 Headless design commands and A2UI page documents with opt-in browser editing, capture and SQL storage. The root and `/views/core` load without React, DOM types, a storage driver or any editor vendor.
@@ -10,6 +10,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | Root | Board design commands, flow, snapshots and checkpoints | None |
 | `/board` | Editable multi-screen board with injected scene and document ports | React |
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
+| `/adapters/parse5` | Analyze HTML source and fragment context without a DOM | None |
 | `/adapters/browser-capture` | Offline PNG and the incoming `page.screenshot` port | html2canvas-pro |
 | `/sketch-editor` | Inject your own sketch engine | React, Jini UI |
 | `/annotation-canvas` | Draw marks over host content and inject capture/submission | React, React DOM, Jini UI |
@@ -37,6 +38,25 @@ const canvas = createDesignCanvas({
 });
 canvas.register({ registry });
 ```
+
+### Opt into HTML source analysis
+
+Hosts preparing for contextual rich component writes can add the analyzer to their existing binding.
+
+```ts
+import { createCanvasHtmlPort } from '@jini-ai/canvas';
+import { createSourceAnalysis } from '@jini-ai/canvas/adapters/parse5';
+import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';
+
+const html = createCanvasHtmlPort({ scan: scanHtmlRegions, analyze: createSourceAnalysis() });
+// Pass html to createDesignCanvas with the existing store and policy.
+```
+
+The analyzer describes the parsed fragment, including unhandled elements, decoded values and original
+offsets. The scan remains authoritative for handled edits. When both are bound, the analyzer
+must confirm an inner range before Canvas exposes it for an edit. Raw text and recovered
+boundaries may still appear in inspection. Scan-only hosts can keep their current binding for text
+tools, reads and snapshots.
 
 Invoke tools only through your existing `ToolExecutor`. Use the same authorized write path for
 the board UI and agents. The executor's `ExecutionDelegate.onConfirm` receives the exact restore

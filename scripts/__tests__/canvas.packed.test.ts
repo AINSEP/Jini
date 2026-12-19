@@ -8,7 +8,7 @@ import { installCanvasHost, packCanvasHost, runCanvasHost } from '../testing/can
 import { copyRuntimeTree, fixture, pack, packages, run } from '../testing/packed-fixture.js';
 
 interface PackedManifest {
-  exports: Record<string, { types: string; import: string }>;
+  exports: Record<string, { types: string; import: string } | string>;
   sideEffects: readonly string[];
 }
 
@@ -21,7 +21,9 @@ function expectEditorStyles(installed: string, manifest: PackedManifest): void {
     ['./adapters/excalidraw', '@excalidraw/excalidraw/index.css'],
     ['./adapters/grapesjs', 'grapesjs/dist/css/grapes.min.css'],
   ] as const) {
-    const adapter = manifest.exports[entry]!.import;
+    const target = manifest.exports[entry];
+    if (!target || typeof target === 'string') throw new Error(`Missing JavaScript export for ${entry}`);
+    const adapter = target.import;
     expect(readFileSync(join(installed, adapter), 'utf8')).toContain(css);
     expect(manifest.sideEffects).toContain(adapter);
     // The peer tarball owns the vendor asset, so the browser build must be able to resolve it.
@@ -98,6 +100,36 @@ describe('packed Canvas consumers', () => {
     }
   }, 120_000);
 
+  it('keeps scan-only consumers independent of the parser and exposes analysis through the packed adapter', async () => {
+    const dir = fixture('canvas-source-');
+    try {
+      await pack(dir, 'canvas');
+      await pack(dir, 'core');
+      const scanOnly = run(dir, `
+        import assert from 'node:assert/strict';
+        import { createCanvasHtmlPort } from '@jini-ai/canvas';
+        assert.throws(() => import.meta.resolve('parse5'), { code: 'ERR_MODULE_NOT_FOUND' });
+        const scan = () => ({ topLevel: [], regions: [{
+          tag: 'p', handle: 'a', start: 0, end: 31, innerStart: 26, innerEnd: 27,
+        }] });
+        const port = createCanvasHtmlPort({ scan });
+        assert.equal(port.analyze, undefined);
+        assert.deepEqual(port.elements({ html: '<p data-agent-element="a">x</p>' }), [
+          { handle: 'a', start: 0, openEnd: 26, inner: { start: 26, end: 27 }, text: { start: 26, end: 27 } },
+        ]);
+      `);
+      expect(scanOnly.status, scanOnly.stderr || scanOnly.stdout).toBe(0);
+      copyRuntimeTree(dir, 'parse5', join(packages, 'canvas', 'node_modules', 'parse5'));
+      const withAnalysis = run(dir, `
+        import assert from 'node:assert/strict';
+        import { createSourceAnalysis } from '@jini-ai/canvas/adapters/parse5';
+        assert.equal(typeof document, 'undefined');
+        assert.deepEqual(createSourceAnalysis()({ html: '<b>A &amp; B</b>' }).nodes[0].inner, { start: 3, end: 12 });
+      `);
+      expect(withAnalysis.status, withAnalysis.stderr || withAnalysis.stdout).toBe(0);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 120_000);
+
   it('ships only the completed entries, sample boards and adapter styles', async () => {
     const dir = fixture('canvas-');
     try {
@@ -105,10 +137,16 @@ describe('packed Canvas consumers', () => {
       const installed = join(dir, 'node_modules', '@jini-ai', 'canvas');
       const manifest = readManifest(installed);
       expect(Object.keys(manifest.exports).sort()).toEqual([
-        '.', './adapters/browser-capture', './adapters/excalidraw', './adapters/grapesjs', './annotation-canvas',
-        './board', './html-editor', './sketch-editor', './sql', './views', './views/core',
+        '.', './adapters/browser-capture', './adapters/excalidraw', './adapters/grapesjs', './adapters/parse5', './annotation-canvas',
+        './board', './document-editor', './document-editor/style.css', './html-editor', './sketch-editor', './sql', './views', './views/core',
       ]);
-      for (const { types, import: runtime } of Object.values(manifest.exports)) {
+      for (const target of Object.values(manifest.exports)) {
+        // A stylesheet export points directly to an asset and has no type declaration.
+        if (typeof target === 'string') {
+          expect(existsSync(join(installed, target)), target).toBe(true);
+          continue;
+        }
+        const { types, import: runtime } = target;
         expect(existsSync(join(installed, types)), types).toBe(true);
         expect(existsSync(join(installed, runtime)), runtime).toBe(true);
       }
@@ -122,7 +160,9 @@ describe('packed Canvas consumers', () => {
       for (const key of ['./sketch-editor', './html-editor', './annotation-canvas']) {
         expect(Object.keys(ui.exports)).not.toContain(key);
       }
-      expect(readFileSync(join(uiDir, ui.exports['./renderers']!.types), 'utf8')).not.toContain('annotation-canvas');
+      const renderer = ui.exports['./renderers'];
+      if (!renderer || typeof renderer === 'string') throw new Error('Missing JavaScript export for ./renderers');
+      expect(readFileSync(join(uiDir, renderer.types), 'utf8')).not.toContain('annotation-canvas');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

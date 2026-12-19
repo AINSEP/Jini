@@ -15,7 +15,7 @@ function offsets({ startOffset, endOffset }: { startOffset: number; endOffset: n
 function sourceAttribute(element: Element, { name, value, namespace, prefix }: Element['attrs'][number]): CanvasSourceAttribute {
   // Foreign attributes can be adjusted by the parser while the location key retains the source spelling.
   const key = prefix ? `${prefix}:${name}` : name.toLowerCase();
-  const location = element.sourceCodeLocation?.startTag?.attrs?.[key];
+  const location = element.sourceCodeLocation?.attrs?.[key];
   return { name, value, ...(namespace && { namespace }), ...(prefix && { prefix }), ...(location && { range: offsets(location) }) };
 }
 
@@ -30,17 +30,20 @@ interface Entry {
   readonly siblingsOverlap: boolean;
 }
 
-function overlaps(first: Element | undefined, second: Element | undefined): boolean {
+function overlaps(first: Child | undefined, second: Child | undefined): boolean {
   const a = first?.sourceCodeLocation;
   const b = second?.sourceCodeLocation;
   return Boolean(a && b && a.endOffset > b.startOffset);
 }
 
 function queueChildren(stack: Entry[], nodes: readonly Child[], parent: number | null): void {
-  const elements = nodes.filter(tree.isElementNode);
-  for (const [index, element] of elements.entries()) {
-    // Foster parenting can place a node before a table whose source span still contains it.
-    stack.push({ element, parent, siblingsOverlap: overlaps(elements[index - 1], element) || overlaps(element, elements[index + 1]) });
+  // Push in reverse tree order so the stack emits parents before their children, without recursion.
+  for (let index = nodes.length - 1; index >= 0; index--) {
+    const element = nodes[index]!;
+    if (!tree.isElementNode(element)) continue;
+    // Foster parenting can move markup or a merged text node outside the table that contains its source.
+    const siblingsOverlap = overlaps(nodes[index - 1], element) || overlaps(element, nodes[index + 1]);
+    stack.push({ element, parent, siblingsOverlap });
   }
 }
 
@@ -48,12 +51,8 @@ function parsedEntries(fragment: DefaultTreeAdapterTypes.DocumentFragment): read
   const stack: Entry[] = [];
   const entries: Entry[] = [];
   queueChildren(stack, fragment.childNodes, null);
-  stack.reverse();
   for (let entry = stack.pop(); entry; entry = stack.pop()) {
-    const next: Entry[] = [];
-    queueChildren(next, children(entry.element), entries.length);
-    // Use an explicit stack so deeply nested markup cannot exhaust the JS call stack.
-    for (const child of next.reverse()) stack.push(child);
+    queueChildren(stack, children(entry.element), entries.length);
     entries.push(entry);
   }
   return entries;
@@ -98,10 +97,13 @@ function isRecovered(
 ): boolean {
   const source = element.sourceCodeLocation;
   const opening = source?.startTag;
-  // A missing source boundary, cloned opening, or a diagnostic inside the element prevents edits.
-  return !source || !opening || (!source.endTag && !standalone) || siblingsOverlap
-    || counts.get(opening.startOffset) !== 1 || outsideParent(element, entries[parent ?? -1]?.element)
-    || firstAtOrAfter(errors, opening.startOffset) < source.endOffset;
+  // Implied boundaries and cloned openings cannot independently delimit the element.
+  if (!source || !opening) return true;
+  const unclosed = !source.endTag && !standalone;
+  const cloned = counts.get(opening.startOffset) !== 1;
+  const moved = siblingsOverlap || outsideParent(element, entries[parent ?? -1]?.element);
+  const hasError = firstAtOrAfter(errors, opening.startOffset) < source.endOffset;
+  return unclosed || cloned || moved || hasError;
 }
 
 function sourceHandle(attributes: readonly CanvasSourceAttribute[]): string | undefined {
@@ -113,11 +115,22 @@ function writableContainer({ namespace, tag, raw, recovered }: Pick<CanvasSource
   return namespace === html.NS.HTML && tag !== 'template' && !raw && !recovered;
 }
 
+function isStandalone(element: Element, source: string): boolean {
+  if (element.namespaceURI === html.NS.HTML) return voidTags.has(element.tagName);
+  const location = element.sourceCodeLocation?.startTag;
+  // In foreign markup a slash inside an unquoted attribute value does not close the tag.
+  if (!location || source.slice(location.endOffset - 2, location.endOffset) !== '/>') return false;
+  return !Object.values(element.sourceCodeLocation?.attrs ?? {}).some(
+    attribute => attribute.endOffset > location.endOffset - 2,
+  );
+}
+
 function project(
   entry: Entry,
   entries: readonly Entry[],
   counts: ReadonlyMap<number, number>,
   errors: readonly number[],
+  input: string,
 ): CanvasSourceNode {
   const { element, parent } = entry;
   const { tagName: tag, namespaceURI: namespace, sourceCodeLocation: source } = element;
@@ -125,7 +138,7 @@ function project(
   const closing = source?.endTag;
   const ordinaryHtml = namespace === html.NS.HTML;
   const raw = ordinaryHtml && rawTags.has(tag);
-  const standalone = ordinaryHtml ? voidTags.has(tag) : source?.endOffset === opening?.endOffset;
+  const standalone = isStandalone(element, input);
   const recovered = isRecovered(entry, entries, counts, errors, standalone);
   const attributes = element.attrs.map(attribute => sourceAttribute(element, attribute));
   const handle = sourceHandle(attributes);
@@ -171,7 +184,7 @@ export function createSourceAnalysis(): CanvasSourceAnalyzer {
     const entries = parsedEntries(fragment);
     const counts = openingCounts(entries);
     errors.sort((a, b) => a - b);
-    const nodes = entries.map(entry => project(entry, entries, counts, errors));
+    const nodes = entries.map(entry => project(entry, entries, counts, errors, source));
     for (const node of nodes) {
       // Implied closes and reparenting can occur without a parse error callback.
       if (node.recovered) problems.push({
@@ -180,6 +193,7 @@ export function createSourceAnalysis(): CanvasSourceAnalyzer {
         ...(node.opening && { range: node.opening }),
       });
     }
+    // TODO(job 03): enforce slot-specific rejection of unmatched or discarded source tokens.
     return { nodes, problems };
   };
 }
