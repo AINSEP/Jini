@@ -62,7 +62,7 @@ function diagnosticLines({ event }: { event: AgentEvent }, _optional = {}): stri
 /** Retryability is independent of session resumability. Inspect executor diagnostics, never
  * answer text or tool results: those can quote unrelated failures from completed work. Old
  * attempt diagnostics remain visible but cannot decide the fate of their continuation. */
-function attemptDiagnostics({ run }: { run: DurableRun }, _optional = {}): string {
+function attemptEvents({ run }: { run: DurableRun }, _optional = {}): readonly AgentEvent[] {
   const events = run.message.events ?? [];
   // Checkpoints merge adjacent text, so a base's event count is not a durable offset. The
   // coordinator's recovery marker separates attempts and survives that compaction.
@@ -70,8 +70,29 @@ function attemptDiagnostics({ run }: { run: DurableRun }, _optional = {}): strin
     ? lastIndexWhere({ events, match: (event) => event.kind === "status" && event.code === "run_recovering" })
     : -1;
   const start = marker >= 0 ? marker + 1 : attemptOffset({ events, base: run.attemptBase });
-  if (start === undefined) return "";
-  return events.slice(start).flatMap((event) => diagnosticLines({ event })).join("\n");
+  return start === undefined ? [] : events.slice(start);
+}
+
+function attemptDiagnostics({ run }: { run: DurableRun }, _optional = {}): string {
+  return attemptEvents({ run }).flatMap((event) => diagnosticLines({ event })).join("\n");
+}
+
+/** Both legacy and current terminal statuses save the rendered process outcome in detail. */
+function savedProcessExit({ run }: { run: DurableRun }): string | undefined {
+  // Read only this attempt's status details. Raw output can quote a process exit unrelated to the run.
+  const exit = /^exit code (?:none|-?\d+), signal (?:none|SIG[A-Z0-9]+), resumable (?:yes|no)\b/i;
+  const status = attemptEvents({ run }).findLast(
+    (event): event is Extract<AgentEvent, { kind: "status" }> => event.kind === "status" && exit.test(event.detail?.trim() ?? ""),
+  );
+  return status?.detail?.trim().match(exit)?.[0];
+}
+
+function failureDetail({ run, detail }: { run: DurableRun; detail: string | undefined }): string | undefined {
+  const exit = savedProcessExit({ run });
+  // The exit may already be the selected diagnostic. Include it only once.
+  if (!exit || detail?.includes(exit)) return detail;
+  return [detail, exit].filter(Boolean).join("\n");
+}
 }
 
 /**
@@ -161,7 +182,7 @@ function continuesNow({ run, trigger, now }: { run: DurableRun; trigger: Recover
 interface Decision { readonly decision: RecoveryResult; readonly probe?: RunProbe; readonly failure?: FailureClass }
 
 /** Terminal-failure notice for a dead attempt that must not be retried; pure, no effects. */
-interface FailureNotice { readonly notice: string; readonly canceled: boolean; readonly detail?: string | undefined }
+interface FailureNotice { readonly notice: string; readonly canceled: boolean; readonly code?: string; readonly detail?: string | undefined }
 
 function isActive({ run }: { run: DurableRun }, _optional = {}): boolean {
   return run.message.runStatus === "queued" || run.message.runStatus === "running";
@@ -188,7 +209,11 @@ function failureNotice({ failure, diagnostics }: { failure: "permanent" | "auth-
   if (failure !== "permanent") return { notice: failure === "auth-failure" ? "Not logged in. Saved work is above." : STOPPED_NOTICE, canceled: true };
   // A bridge failure shows its own reason (and stderr): the generic notice hides what needs repair.
   const bridgeNotice = diagnostics.match(MCP_BRIDGE_FAILURE)?.[0];
-  return { notice: bridgeNotice ?? EXHAUSTED_NOTICE, canceled: false, detail: bridgeNotice ? undefined : lastDiagnosticLine({ diagnostics }) };
+  return {
+    notice: bridgeNotice ?? "The assistant could not continue after a non-retryable failure. Saved work is above.",
+    code: bridgeNotice ? "run_terminal_bridge_unavailable" : "run_terminal_permanent_failure",
+    canceled: false, detail: bridgeNotice ? undefined : lastDiagnosticLine({ diagnostics }),
+  };
 }
 
 /** Replay starts from attemptBase. Carry this attempt's saved launch notice into it too, so
@@ -218,11 +243,15 @@ function attach({ ports, run }: { ports: RecoveryPorts; run: DurableRun }, _opti
   ports.attach(attachTarget({ run }), {});
 }
 
-async function finalize({ ports, run, notice, canceled = false, detail }: { ports: RecoveryPorts; run: DurableRun; notice: string; canceled?: boolean; detail?: string | undefined }, _optional = {}): Promise<RecoveryResult> {
+async function finalize({ ports, run, notice, canceled = false, code, detail }: { ports: RecoveryPorts; run: DurableRun; notice: string; canceled?: boolean; code?: string; detail?: string | undefined }, _optional = {}): Promise<RecoveryResult> {
   await ports.cancelAttempt(run, {}).catch(() => undefined);
   // Persist the notice as an event: hook errors are live-only and would leave a reloaded
   // terminal message without its explanation. Only this coordinator decides exhaustion.
-  const events: AgentEvent[] = [...(run.message.events ?? []), { kind: "status", label: notice, ...(detail ? { detail } : {}) }];
+  // Cancellation keeps its operator-facing stop explanation without process exit metadata.
+  const savedDetail = canceled ? detail : failureDetail({ run, detail });
+  const events: AgentEvent[] = [...(run.message.events ?? []), {
+    kind: "status", label: notice, ...(code ? { code } : {}), ...(savedDetail ? { detail: savedDetail } : {}),
+  }];
   await ports.settle({ ...run, content: run.message.content, events, status: canceled ? "canceled" : "failed", endedAt: ports.now() }, {});
   return "finalized";
 }
@@ -297,9 +326,11 @@ async function reload({ ports, run }: { ports: RecoveryPorts; run: DurableRun },
 async function resolveDead({ ports, run, trigger }: { ports: RecoveryPorts; run: DurableRun; trigger: RecoveryTrigger }, _optional = {}): Promise<RecoveryResult> {
   // A dead process cannot resume its question. End this turn with the existing card intact,
   // rather than minting an attempt that runs preflight and asks the same question again.
-  if (awaitingAnswer({ run })) return finalize({ ports, run, notice: AWAITING_ANSWER_NOTICE });
+  if (awaitingAnswer({ run })) return finalize({ ports, run, notice: AWAITING_ANSWER_NOTICE, code: "run_terminal_answer_interrupted" });
   const notice = budgetNotice(run, ports.now());
-  if (notice) return finalize({ ports, run, notice, detail: notice === EXHAUSTED_NOTICE ? exhaustedDetail({ run }) : undefined });
+  // Exhaustion carries the last diagnostic or the budget that ran out; staleness has its own notice.
+  if (notice === EXHAUSTED_NOTICE) return finalize({ ports, run, notice, code: "run_terminal_recovery_exhausted", detail: exhaustedDetail({ run }) });
+  if (notice) return finalize({ ports, run, notice, code: "run_terminal_recovery_stale" });
   // A queued attempt may be between durable acceptance and the daemon's start transaction.
   // Give that idempotent launch time to appear before a 404 can advance its generation.
   if (continuesNow({ run, trigger, now: ports.now() })) return continueDead({ ports, run });
