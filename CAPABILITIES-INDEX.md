@@ -3193,6 +3193,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/file-processor/write/docx` | Export rich Word documents from typed blocks or sanitized HTML. |
 | `@jini-ai/file-processor/write/pdf` | Export PDF graphics and selectable Unicode text, flatten forms, and merge selected, scaled pages with title metadata. |
 | `@jini-ai/file-processor/write/pdf` | Merge streamed PDF captures in order and resize each selected page to exact dimensions. |
+| `@jini-ai/file-processor/write/pdf` | Flow selectable Unicode text across PDF pages with margins, leading and blank lines. |
 | `@jini-ai/file-processor/write/pptx` | Export PowerPoint decks with metadata, styled editable text, shapes and graphics, notes, and image alt text. |
 | `@jini-ai/file-processor/write/xlsx` | Export typed Excel cells and formulas. |
 

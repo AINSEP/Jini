@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { getDocumentProxy, getResolvedPDFJS } from 'unpdf';
 import { resolveLimits } from '../src/base/limits.js';
 import { pdfExtractor } from '../src/read/pdf.js';
-import { flattenPdf, mergePdfs, pdfExporter } from '../src/write/pdf.js';
+import { createTextPdf, flattenPdf, mergePdfs, pdfExporter } from '../src/write/pdf.js';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64');
 const name = 'sample.pdf';
@@ -213,4 +213,41 @@ it('closes the capture iterator on a cumulative input limit without pulling anot
   await expect(mergePdfs({ inputs: captures() }, { limits: { maxInputBytes: bytes.length } }))
     .rejects.toMatchObject({ message: 'The source content exceeds the input byte limit.' });
   expect(events).toEqual(['first', 'second', 'closed']);
+});
+
+it('flows selectable Unicode and counts blank lines at the page boundary', async () => {
+  const text = ['Café  Ελληνικά', ...Array<string>(42).fill(''), 'Last line', 'Next page'].join('\r\n');
+  const { bytes } = await createTextPdf({ text });
+  const pdf = await PDFDocument.load(bytes);
+  expect(pdf.getPages().map(page => page.getSize())).toEqual(Array(2).fill({ width: 612, height: 792 }));
+  expect((await pdfExtractor.extract({ bytes, name, limits: resolveLimits({}) })).pages)
+    .toEqual(['Café Ελληνικά\nLast line', 'Next page']);
+});
+
+it('flows with custom margins and leading and preserves every character of an overlong word', async () => {
+  const word = 'αβγδεζηθικλμνξοπρστυφχψω';
+  const input = {
+    text: word, width: 80, height: 80, fontSize: 12, leading: 20,
+    margins: { left: 20, right: 20, top: 20, bottom: 40 },
+  };
+  const { bytes } = await createTextPdf(input);
+  const proxy = await getDocumentProxy(Uint8Array.from(bytes));
+  try {
+    expect(proxy.numPages).toBeGreaterThan(1);
+    const chunks: string[] = [];
+    for (let index = 1; index <= proxy.numPages; index++) {
+      const items = (await (await proxy.getPage(index)).getTextContent()).items;
+      const runs = items.filter(item => 'str' in item && item.str);
+      expect(runs.length).toBeLessThanOrEqual(2);
+      for (const item of runs) {
+        if (!('str' in item)) throw new Error('Expected text item');
+        expect(item.transform[4]).toBe(20);
+        expect(item.transform[5]).toBe(chunks.length % 2 === 0 ? 60 : 40);
+        chunks.push(item.str);
+      }
+    }
+    expect(chunks.join('')).toBe(word);
+  } finally { await proxy.loadingTask.destroy(); }
+  await expect(createTextPdf(input, { limits: { maxPages: 1 } }))
+    .rejects.toMatchObject({ message: 'The flowed PDF contains too many pages.' });
 });
