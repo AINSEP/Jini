@@ -27,6 +27,20 @@ export interface CredentialSaveMessages { readonly description: string; readonly
 const KINDS = ['api', 'media-provider', 'source-control', 'publish-host', 'agent-plugin-token', 'plugin-provider', 'provider-settings'] as const;
 type CredentialKind = typeof KINDS[number];
 
+const SAVE_FIELDS = {
+  api: ['label', 'baseUrl', 'category', 'worksFor'],
+  'api rotation': ['target'],
+  'media-provider': ['target', 'reason'],
+  'source-control': ['target', 'label'],
+  'publish-host': ['target', 'prefill'],
+  'agent-plugin-token': ['target'],
+  'plugin-provider': ['target'],
+  'provider-settings': ['target'],
+} as const satisfies Record<CredentialKind | 'api rotation', readonly string[]>;
+
+const SAVE_FIELD_GUIDANCE = Object.entries(SAVE_FIELDS)
+  .map(([kind, fields]) => `${kind}: ${fields.join(', ')}`).join('; ');
+
 /** Model input carries non-secret metadata only. Schema additionalProperties is descriptive:
  * selectSave and each domain handler enforce the allowed keys independently, so no model-issued
  * argument can smuggle a token into the human-form path. Creation and rotation have distinct
@@ -36,7 +50,7 @@ type CredentialKind = typeof KINDS[number];
 function buildCredentialSaveCatalog({ toolId, categories, description }: { toolId: string; categories: readonly string[]; description: string }): AgentToolDefinition[] {
   return [{
   name: toolId,
-  description: `${description} Choose kind first to determine the credential domain, allowed fields and meaning of target.`,
+  description: `${description} Choose kind first. Allowed metadata by kind (api with target rotates): ${SAVE_FIELD_GUIDANCE}.`,
   sideEffects: 'mutates-durable-state',
   authorization: { permission: 'resolved-per-kind' },
   inputSchema: {
@@ -66,18 +80,21 @@ function selectSave({ input, adapters, toolId }: { input: Record<string, unknown
   if (!KINDS.includes(kind as CredentialKind)) throw new ToolInputError({ message: 'Unknown credential kind. Use api, media-provider, source-control, publish-host, agent-plugin-token, plugin-provider or provider-settings.' });
   const selectedKind = kind as CredentialKind;
   const { kind: _kind, ...metadata } = input;
-  const targetOnly = ['plugin-provider', 'provider-settings'].includes(selectedKind);
-  const providerFields = targetOnly ? ['target'] : ['target', 'prefill'];
-  const fields = selectedKind === 'api'
-    ? ['target', 'label', 'baseUrl', 'category', 'worksFor'] : providerFields;
-  // A plugin card fixes its row on the server, so no label, base URL or category may ride along.
-  const validateHere = selectedKind === 'publish-host' || targetOnly || (selectedKind === 'api' && !('target' in metadata));
-  if (validateHere && Object.keys(metadata).some(key => !fields.includes(key))) {
-    // Creation previously ignored unknown hints. Refuse them here; other owners already validate
-    // their entire input and retain their exact per-kind errors. Never silently drop an extra key.
-    throw new ToolInputError({ message: `${toolId} accepts only non-secret metadata for the selected kind; enter secrets in the human form.` });
-  }
+  validateSaveFields({ selectedKind, metadata, toolId });
   return routeSave({ selectedKind, metadata, adapters });
+}
+
+function validateSaveFields({ selectedKind, metadata, toolId }: {
+  selectedKind: CredentialKind; metadata: Record<string, unknown>; toolId: string;
+}): void {
+  // Presence of target selects rotation even when the owner will reject its value.
+  const contract = selectedKind === 'api' && 'target' in metadata ? 'api rotation' : selectedKind;
+  const fields: readonly string[] = SAVE_FIELDS[contract];
+  const rejected = Object.keys(metadata).find(key => !fields.includes(key));
+  // Quote only the bounded field name so callers can correct the input without echoing its value.
+  if (rejected !== undefined) {
+    throw new ToolInputError({ message: `${toolId} rejects field ${JSON.stringify(rejected.slice(0, 80))} for ${contract}. Allowed fields: ${fields.join(', ')}. Enter secrets in the human form.` });
+  }
 }
 
 function routeSave({ selectedKind, metadata, adapters }: {
@@ -91,7 +108,6 @@ function routeSave({ selectedKind, metadata, adapters }: {
     case 'media-provider':
     case 'source-control': return selectProviderSave({ selectedKind, metadata, hints, adapters });
     case 'agent-plugin-token': {
-      if ('pluginId' in hints) throw new ToolInputError({ message: 'Use target for the installed plugin id.' });
       return { handler: adapters.agentPluginToken, input: { ...hints, pluginId: metadata.target } };
     }
     case 'publish-host': return selectPublishSave({ metadata, adapters });
@@ -107,16 +123,13 @@ function selectProviderSettingsSave({ adapters, target }: { adapters: Credential
   return { handler: adapters.providerSettings, input: { pluginId: target } };
 }
 
-/** Forward a provider target to its existing domain, retaining that domain's validation.
- * @throws ToolInputError on an attempted target override. @complexity O(k) metadata keys. */
+/** Forward a provider target to its existing domain, retaining that domain's validation. */
 function selectProviderSave({ selectedKind, metadata, hints, adapters }: { selectedKind: 'media-provider' | 'source-control'; metadata: Record<string, unknown>; hints: Record<string, unknown>; adapters: CredentialSaveAdapters }, _options = {}): { handler: ToolHandler; input: Record<string, unknown> } {
-  if ('provider' in hints) throw new ToolInputError({ message: 'Use target for the credential provider.' });
   return { handler: selectedKind === 'media-provider' ? adapters.mediaProvider : adapters.sourceControl, input: { ...hints, provider: metadata.target } };
 }
 
 function selectApiSave({ metadata, hints, adapters }: { metadata: Record<string, unknown>; hints: Record<string, unknown>; adapters: CredentialSaveAdapters; }, _options = {}): { handler: ToolHandler; input: Record<string, unknown> } {
   if (!('target' in metadata)) return { handler: adapters.apiCreate, input: metadata };
-  if ('label' in hints) throw new ToolInputError({ message: 'API token rotation accepts target rather than a creation label.' });
   return { handler: adapters.apiRotate, input: { ...hints, label: metadata.target } };
 }
 
