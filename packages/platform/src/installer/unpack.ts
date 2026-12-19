@@ -67,11 +67,18 @@ function classify({ name, kind }: TarEntry, root: string): Item {
   return { kind, relative };
 }
 
+// Windows treats these names as devices even with an extension. Refuse portable archives that could address one.
+const reservedSegment = /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu;
+
+function unsafeSegment(segment: string): boolean {
+  return segment === '' || /[. ]$/.test(segment) || segment.length > 255 || reservedSegment.test(segment);
+}
+
 /** Split a name into plain segments, refusing anything that could point outside the target folder. */
 export function segmentsOf(name: string) {
   const plain = !/[\\:\0]/.test(name) && !name.startsWith('/');
   const segments = (name.endsWith('/') ? name.slice(0, -1) : name).split('/');
-  if (!plain || segments.some(segment => segment === '' || /[. ]$/.test(segment) || segment.length > 255)) throw refuse('a file name is not a plain relative path');
+  if (!plain || segments.some(unsafeSegment)) throw refuse('a file name is not a plain relative path');
   return segments;
 }
 

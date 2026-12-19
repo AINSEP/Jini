@@ -90,6 +90,7 @@ it.each([
   ['a link', entry('release/bin/tool', '', '2')],
   ['a case collision', [...entry('release/bin/tool', 'tool'), ...entry('release/BIN/TOOL', 'different')]],
   ['a missing executable', entry('release/readme', 'help')],
+  ['a reserved device name', [...entry('release/bin/tool', 'tool'), ...entry('release/NUL.txt', 'device')]],
 ])('rejects %s before publication', async (_label, entries) => {
   await withInstall(async (parent, target) => {
     const bytes = archive(entries);

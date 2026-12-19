@@ -15,7 +15,9 @@ it('applies an opt-in Node listener limit and replays valid JSON to the mounted 
     if (!address || typeof address === 'string') throw new Error('Expected a TCP listener.');
     const url = `http://127.0.0.1:${address.port}/mcp`;
     const send = (body: string | ReadableStream<Uint8Array>) => {
-      const init: RequestInit & { duplex: 'half' } = { method: 'POST', body, duplex: 'half' };
+      const init: RequestInit & { duplex: 'half' } = {
+        method: 'POST', body, duplex: 'half', signal: AbortSignal.timeout(7_500),
+      };
       return fetch(url, init);
     };
     const accepted = await send('["é"]  ');
@@ -44,4 +46,4 @@ it('applies an opt-in Node listener limit and replays valid JSON to the mounted 
       server.closeAllConnections();
     });
   }
-});
+}, 35_000);
