@@ -1,4 +1,4 @@
-import { createRandomUuidGenerator } from '@jini-ai/platform/system';
+import { randomUUID } from 'node:crypto';
 import { createCredentialCodec } from '../credential-codec.js';
 import { createNodeCredentialCrypto } from '../run-credentials.js';
 import type { OwnerSurface } from '../window-exchange-delivery.js';
@@ -29,7 +29,6 @@ export function createWindowExchangeBinding<Request>(
   if (!Number.isSafeInteger(lifetimeMs) || lifetimeMs <= 0) throw new RangeError('Invalid window credential lifetime');
   const { mint, read } = createCredentialCodec({ now });
   const { digest } = createNodeCredentialCrypto({});
-  const ids = createRandomUuidGenerator();
 
   return {
     /** The optional app ID comes from the host's authorized app selection. */
@@ -40,7 +39,7 @@ export function createWindowExchangeBinding<Request>(
       // Registration is available only to authenticated same-origin owner sessions.
       if (!session) return null;
       const scope = appId === undefined ? {} : { appId };
-      const surface: OwnerSurface = { ownerId: session.ownerId, windowId: ids.newId(), ...scope };
+      const surface: OwnerSurface = { ownerId: session.ownerId, windowId: randomUUID(), ...scope };
       const expiresAt = now() + lifetimeMs;
       const windowToken = mint({ ...surface, sessionDigest: digest({ token: session.sessionId }), expires: expiresAt });
       // Enforce the existing codec's size/expiry limits before returning an unusable credential.
