@@ -94,13 +94,11 @@ function encloses(owner: CanvasElement, child: CanvasElement): boolean {
   return range !== undefined && child.start >= range.start && child.openEnd <= range.end && child.start >= 0;
 }
 
-export function assertComponentEdit({ board, screen, elements, element, includeRoot, includeDescendants }: {
+export function assertComponentEdit({ board, screen, elements, element, includeDescendants }: {
   board: CanvasSnapshot; screen: CanvasScreen; elements: readonly CanvasElement[]; element: CanvasElement;
-  includeRoot: boolean; includeDescendants: boolean;
+  includeDescendants: boolean;
 }): void {
   const linked = new Set(board.instances.filter(row => row.screenId === screen.id).map(row => row.handle));
-  // Legacy text instances may still use the existing text patch as their override.
-  if (includeRoot && linked.has(element.handle)) assertUnowned(element.handle);
   for (const root of elements) {
     if (!linked.has(root.handle)) continue;
     // Binding outside a linked descendant would overwrite it. Styling an ancestor is allowed.
@@ -133,6 +131,5 @@ export function assertHostHtmlPatch({ board, before, after, html }: {
     const root = next.get(handle)!;
     // Opening attributes such as style belong to the screen. Linked inner bytes have a single writer.
     if (linkedBytes(before, source.get(handle)) !== linkedBytes(after, root)) assertUnowned(handle);
-    assertComponentEdit({ board, screen: after, elements, element: root, includeRoot: false, includeDescendants: false });
   }
 }

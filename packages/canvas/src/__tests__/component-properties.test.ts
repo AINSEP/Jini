@@ -1,6 +1,7 @@
 import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';
 import { describe, expect, it } from 'vitest';
 import { createCanvasHtmlPort, createDesignCanvas } from '../index.js';
+import { bindCanvasDesignCommands } from '../design-commands.js';
 import { createSourceAnalysis } from '../adapters/parse5/index.js';
 import { CanvasInputError } from '../commands/input.js';
 import { designFixture } from './design-fixture.js';
@@ -70,17 +71,20 @@ describe('component properties', () => {
   });
 
   it('rejects removed or retyped declarations used by a linked instance atomically', async () => {
-    const { call, store, seed } = htmlFixture();
+    const { call, store, seed, dependencies } = htmlFixture();
+    // A heading cannot contain another heading in HTML. Use a valid rich instance root.
+    await store.commit({ boardId: seed.id, principal: dependencies.principal, run: { id: 'seed' }, expectedRevision: 0,
+      next: { ...seed, revision: 1, screens: [{ ...seed.screens[0]!, html: '<section data-agent-element="title">Old</section>' }] } });
     const card = { componentId: 'card', text: 'Card' };
     await call('design.component.create', {
-      ...card, html: definitionHtml, properties, screenId: 'start', handle: 'title', props: { badge: false }, expectedRevision: 0,
+      ...card, html: definitionHtml, properties, screenId: 'start', handle: 'title', props: { badge: false }, expectedRevision: 1,
     });
     const before = await store.read({ boardId: seed.id });
     await expect(call('design.component.update', {
-      ...card, properties: { ...properties, badge: 'text' }, expectedRevision: 1,
+      ...card, properties: { ...properties, badge: 'text' }, expectedRevision: 2,
     })).rejects.toThrow('property-value');
     await expect(call('design.component.update', {
-      ...card, html: '<b>Plain</b>', properties: {}, expectedRevision: 1,
+      ...card, html: '<b>Plain</b>', properties: {}, expectedRevision: 2,
     })).rejects.toThrow('unknown-property');
     expect(await store.read({ boardId: seed.id })).toEqual(before);
   });
@@ -356,4 +360,34 @@ it('rolls back all linked screens when the last screen exceeds the UTF-8 expansi
     .rejects.toMatchObject({ code: 'canvas.component.limit', message: 'Expansion exceeds 262144 bytes. Details: canvas.component.limit' });
   expect(await store.read({ boardId: seed.id })).toEqual(before);
   expect(await store.checkpoints({ boardId: seed.id })).toEqual(checkpoints);
+});
+
+
+it('keeps nested legacy markup on detach and protects a linked root from host replacement', async () => {
+  const { call, store, seed, dependencies } = htmlFixture();
+  const original = '<section data-agent-element="title"><b data-agent-element="child">Nested</b></section>';
+  const principal = dependencies.principal;
+  const boardId = seed.id;
+  const run = { id: 'seed' };
+  const child = { screenId: 'start', handle: 'child', componentId: 'label' };
+  await store.commit({ boardId, principal, run, expectedRevision: 0, next: {
+    ...seed, revision: 1, screens: [{ ...seed.screens[0]!, html: original }],
+    components: [{ id: 'label', text: 'Label' }],
+    instances: [{ ...child, handle: 'title' }, child],
+  } });
+  await call('design.component.detach', { ...target, handle: 'child', expectedRevision: 1 });
+  const before = await store.read({ boardId });
+  expect(before?.screens[0]?.html).toBe(original);
+  expect(before?.instances).toEqual([{ ...child, handle: 'title' }]);
+
+  const host = bindCanvasDesignCommands({
+    ...dependencies, html: createCanvasHtmlPort({ scan: scanHtmlRegions, analyze: createSourceAnalysis() }),
+  }, { ids: { newId: () => 'unused' }, authorize: async () => ({ boardId, principal, run: { id: 'host' } }) });
+  const update = (html: string) => host.mutate({ appId: 'app', boardId, mutation: {
+    command: 'screen.update', screenId: 'start', revision: 0, patch: { html },
+  } });
+  await expect(update('<section>Removed</section>')).rejects.toMatchObject({ code: 'canvas.component.referenced-handle' });
+  await expect(update(original.replace('Nested', 'Changed'))).rejects.toMatchObject({ code: 'canvas.component.owned' });
+  expect(await store.read({ boardId })).toEqual(before);
+  await expect(update(original + '<p>Sibling</p>')).resolves.toMatchObject({ boardRevision: 3 });
 });

@@ -56,7 +56,7 @@ export function patchScreenElement({ board, input, html }: Mutation): CanvasSnap
   const text = input.text === undefined ? undefined : string(input, 'text');
   const style = input.style;
   if (text === undefined && style === undefined) invalid('Supply text or an allowlisted layout edit.');
-  assertComponentEdit({ board, screen, elements, element, includeRoot: false, includeDescendants: text !== undefined });
+  assertComponentEdit({ board, screen, elements, element, includeDescendants: text !== undefined });
   const next = text === undefined ? board : patchLinkedOverride({ board, target: address, text });
   return replaceScreen({ board: next, replacement: patchElement({ screen, element, text, style }) });
 }
@@ -111,7 +111,7 @@ export function applyComponentBind({ board, input, html }: Mutation): CanvasSnap
   return bindComponent({ board, html, instance: instance(input) });
 }
 
-export function applyComponentDetach({ board, input: Mutation): CanvasSnapshot {
+export function applyComponentDetach({ board, input }: Mutation): CanvasSnapshot {
   return detachComponent({ board, target: target(input) });
 }
 
@@ -121,6 +121,7 @@ export function applyComponentSetProps({ board, input, html }: Mutation): Canvas
 
 export function applyComponentResetProps({ board, input, html }: Mutation): CanvasSnapshot {
   const { names } = input;
+  // The runtime check also covers hosts invoking a registration without JSON Schema validation.
   if (!Array.isArray(names) || names.length < 1 || names.length > 64) fieldError('names', 'an array of 1–64 identifiers', 'Choose properties to reset.');
   const checked = Array.from(names, (name, index) => id({ [`names[${index}]`]: name }, `names[${index}]`));
   // Repeated names usually indicate an incorrectly constructed patch.
