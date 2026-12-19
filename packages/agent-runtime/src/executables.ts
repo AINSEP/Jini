@@ -191,7 +191,7 @@ export function resolveOnPath({ bin }: { bin: string }, options: ExecutableResol
 }
 
 function searchPath({ bin, dirs }: { bin: string; dirs?: string[] }, options: ResolvedOptions): string | null {
-  const exts = process.platform === 'win32' ? pathExtEntries(options.env) : [''];
+  const exts = executableExtensions(options.env, dirs !== undefined);
   for (const dir of dirs ?? resolvePathDirs(options)) {
     for (const ext of exts) {
       const full = path.join(dir, bin + ext);
@@ -200,6 +200,13 @@ function searchPath({ bin, dirs }: { bin: string; dirs?: string[] }, options: Re
     }
   }
   return null;
+}
+
+function executableExtensions(env: NodeJS.ProcessEnv, pathOnly: boolean): string[] {
+  if (process.platform !== 'win32') return [''];
+  const extensions = pathExtEntries(env);
+  // Treat PATH-only extensions as suffixes even if the supplied PATHEXT contains a path.
+  return pathOnly ? extensions.filter(ext => /^\.[^\\/:]+$/.test(ext)) : extensions;
 }
 
 function looksExecutableOnWindows(filePath: string, { env }: ResolvedOptions): boolean {

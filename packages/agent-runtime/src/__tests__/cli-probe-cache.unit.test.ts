@@ -282,3 +282,31 @@ test("an initial await mode failure is retryable without forcing", async () => {
   await assert.rejects(cache.read({}), /unavailable/);
   assert.equal(await cache.read({}), "ready");
 });
+
+test("await mode waits for a complete snapshot when the successful TTL expires", async () => {
+  let now = 1;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  const complete = deferred<string>();
+  const started = deferred<void>();
+  let calls = 0;
+  const cache = createCliProbeCache({
+    initial: () => "initial",
+    probeQueue: createCliProbeQueue(),
+    probe: async (_input, progress) => {
+      if (++calls === 1) return "original";
+      progress.publish({ snapshot: "partial", pendingKeys: ["remaining"] });
+      started.resolve();
+      return complete.promise;
+    },
+  }, { mode: "await", expiresAt: () => now + 10 });
+  assert.equal(await cache.read({}), "original");
+  now = 11;
+  const read = cache.read({});
+  await started.promise;
+  assert.equal(cache.read({}), read);
+  assert.equal(cache.isPending({ key: "remaining" }), true);
+  assert.equal(cache.isPending({ key: "settled" }), false);
+  complete.resolve("complete");
+  assert.equal(await read, "complete");
+  assert.equal(await cache.read({}), "complete");
+});
