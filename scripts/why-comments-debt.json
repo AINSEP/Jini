@@ -2352,6 +2352,10 @@
     {
       "id": "f9d11a34fa83",
       "reason": "multi-principal warning replaced by a lock in #144; notePrincipal's new comment ('Lock before the first mailbox read') explains it."
+    },
+    {
+      "id": "ee7662a1ed10",
+      "reason": "markdown-inline.tsx no longer reads `whole!.length`: #162 advances by `inlineRe.lastIndex` so the bare-link scanner can move the cursor itself. The new comment above that line explains why no match[0] fallback is needed."
     }
   ]
 }

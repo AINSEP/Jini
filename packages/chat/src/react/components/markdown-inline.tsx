@@ -70,6 +70,9 @@ export function renderInline(text: string): ReactNode {
       nodes.push(renderInlineToken({ match, key }));
     }
     key += 1;
+    // A global regex leaves `lastIndex` just past the full match (index 0 of a successful
+    // `RegExpExecArray` is always defined), and the bare-link branch moves it to the trimmed
+    // URL end, so `lastIndex` needs no `match[0]` length fallback.
     lastIndex = inlineRe.lastIndex;
     match = inlineRe.exec(text);
   }

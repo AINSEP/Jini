@@ -114,6 +114,12 @@ function devServerOriginOf(raw: string | undefined): string | undefined {
   return url.origin;
 }
 
+/**
+ * Pin checks to the window creation origin, never its current location. Server-side 30x
+ * redirects do not emit will-navigate, so will-redirect closes that bypass too. Only main
+ * frames inherit the window preload; a cross-origin subframe is outside this boundary unless
+ * externalNavigation is "deny", which also guards subframes through will-frame-navigate.
+ */
 /** Register popup, navigation and redirect boundaries against the initial app origin. @complexity O(1) registration; O(n) per URL. */
 function installAppWindowNavigationPolicy({ contents, ...options }: AppWindowPolicyOptions & { contents: NavigableContents }): void {
   installNavigationBoundary({
