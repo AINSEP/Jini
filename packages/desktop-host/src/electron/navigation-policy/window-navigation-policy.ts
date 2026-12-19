@@ -65,6 +65,10 @@ type ExternalNavigation = {
 type WindowPolicyOptions = ExternalNavigation & {
   /** One opt-in HTTP(S) origin, including the port for a non-default port. */
   devServerOrigin?: string | undefined;
+  /** Explicit origin of an Electron-registered custom standard scheme, e.g. app://shell. */
+  trustedCustomSchemeOrigin?: string | undefined;
+  /** Deny all popups without handing them to the operating system. */
+  popupPolicy?: "deny" | undefined;
 };
 
 type AppWindowPolicyOptions = WindowPolicyOptions & {
@@ -107,6 +111,30 @@ function isExternalBrowserUrl({ raw }: { raw: string }): boolean {
   return protocol === "http:" || protocol === "https:";
 }
 
+function customSchemeOrigin(raw: string): string | null {
+  try {
+    const url = new URL(raw);
+    // Opaque URLs share "null". Only a hierarchical custom scheme with a host is eligible.
+    if (url.origin !== "null" || !url.host || url.username || url.password) return null;
+    if (["file:", "data:", "javascript:", "blob:", "about:"].includes(url.protocol)) return null;
+    return `${url.protocol}//${url.host}`;
+  } catch {
+    return null;
+  }
+}
+
+function trustedCustomOrigin(raw: string | undefined): string | null {
+  if (raw === undefined) return null;
+  const origin = customSchemeOrigin(raw);
+  // Configuration describes an origin, so paths, queries and fragments are refused.
+  return raw === origin || raw === origin + "/" ? origin : null;
+}
+
+/** True when the URL belongs to the single configured custom-scheme origin. */
+function isTrustedCustomUrl({ url, customOrigin }: { url: string; customOrigin: string | null }): boolean {
+  return customOrigin !== null && customSchemeOrigin(url) === customOrigin;
+}
+
 function devServerOriginOf(raw: string | undefined): string | undefined {
   const url = raw === undefined ? null : parseUrl(raw);
   if (url === null || (url.protocol !== "http:" && url.protocol !== "https:") ||
@@ -122,10 +150,11 @@ function devServerOriginOf(raw: string | undefined): string | undefined {
  */
 /** Register popup, navigation and redirect boundaries against the initial app origin. @complexity O(1) registration; O(n) per URL. */
 function installAppWindowNavigationPolicy({ contents, ...options }: AppWindowPolicyOptions & { contents: NavigableContents }): void {
+  const customOrigin = trustedCustomOrigin(options.trustedCustomSchemeOrigin);
   installNavigationBoundary({
     ...options,
     contents,
-    isInApp: (url) => isSameOrigin({ candidate: url, reference: options.appOrigin }),
+    isInApp: (url) => isSameOrigin({ candidate: url, reference: options.appOrigin }) || isTrustedCustomUrl({ url, customOrigin }),
   });
 }
 
@@ -137,11 +166,15 @@ function installAppWindowNavigationPolicy({ contents, ...options }: AppWindowPol
 /** Allow only the renderer file itself, ignoring query and fragment. Foreign web URLs open externally. @complexity O(1) registration; O(n) per URL. */
 function installRendererNavigationPolicy({ rendererFileUrl, ...options }: WindowPolicyOptions & { contents: NavigableContents; rendererFileUrl: string }): void {
   const renderer = withoutQueryOrHash(rendererFileUrl);
-  installNavigationBoundary({ ...options, isInApp: (url) => renderer !== null && withoutQueryOrHash(url) === renderer });
+  const customOrigin = trustedCustomOrigin(options.trustedCustomSchemeOrigin);
+  installNavigationBoundary({
+    ...options,
+    isInApp: (url) => (renderer !== null && withoutQueryOrHash(url) === renderer) || isTrustedCustomUrl({ url, customOrigin }),
+  });
 }
 
 function installNavigationBoundary({
-  contents, isInApp, externalNavigation, openExternal, devServerOrigin, isExternalSignInUrl,
+  contents, isInApp, externalNavigation, openExternal, devServerOrigin, isExternalSignInUrl, popupPolicy,
 }: WindowPolicyOptions & {
   contents: NavigableContents;
   isInApp: (url: string) => boolean;
@@ -158,6 +191,8 @@ function installNavigationBoundary({
   };
 
   registerWindowOpen({ contents, handler: ({ url }) => {
+    // Deny before origin admission and before any external handoff.
+    if (popupPolicy === "deny") return { action: "deny" };
     if (allows(url)) return { action: "allow" };
     handOff(url);
     return { action: "deny" };

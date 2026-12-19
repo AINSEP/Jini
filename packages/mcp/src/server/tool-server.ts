@@ -51,6 +51,7 @@ export interface McpToolServerRequiredArgs {
 
 /** Opt-in stdio guards; omitting all three keeps SDK limits, concurrency and immediate EOF closure. */
 export interface McpToolServerOptions extends StdioHostingOptions {
+  readonly deleteApproval?: NonNullable<McpToolContext['deleteApproval']>;
   /** Observe the SDK stdio initialize and first list requests without sending anything on stdout. */
   readonly startupTrace?: StartupTrace;
   readonly reporter?: Pick<ErrorReporter, 'record'>;
@@ -473,6 +474,19 @@ function registerResourceHandlers({ cfg, server, ctx, withActivity }: {
   });
 }
 
+function bindDeleteLifetime(ctx: McpToolContext, hook: McpToolContext['deleteApproval'], lifetime: AbortSignal): McpToolContext {
+  if (!hook) return ctx;
+  return { ...ctx, deleteApproval: (call, execute) => {
+    // SDK cancellation covers one request. Transport closure withdraws all open cards.
+    const signal = call.signal ? AbortSignal.any([call.signal, lifetime]) : lifetime;
+    return hook({ ...call, signal }, async args => {
+      // A late callback from a disconnected client cannot consume a stale decision.
+      signal.throwIfAborted();
+      await execute(args);
+    });
+  } };
+}
+
 /** Install the shared tool/resource dispatch for either hosting lifecycle. O(tools + resources).
  * Transport closure clears result pages; the returned cleanup also covers failed stdio closure.
  */
@@ -485,6 +499,8 @@ async function connectHost(cfg: HostConfig, { transport, withActivity }: {
   const toolIndex = buildToolIndex({ tools: [...requiredArgs.tools, ...(resultPages ? [resultPages.tool] : [])] });
   let ctx = buildToolContext({ resolvedBaseUrl: await requiredArgs.resolveBaseUrl() }, options);
 
+  const lifetime = new AbortController();
+  ctx = bindDeleteLifetime(ctx, options.deleteApproval, lifetime.signal);
   const server = cfg.createServer({
     info: { name: requiredArgs.name, version: requiredArgs.version },
     options: {
@@ -507,9 +523,11 @@ async function connectHost(cfg: HostConfig, { transport, withActivity }: {
   try {
     await server.connect({ transport });
     const onclose = transport.onclose;
-    transport.onclose = () => { onclose?.(); resultPages?.clear({}); };
-    return () => resultPages?.clear({});
+    const dispose = () => { lifetime.abort(); resultPages?.clear({}); };
+    transport.onclose = () => { dispose(); onclose?.(); };
+    return dispose;
   } catch (error) {
+    lifetime.abort();
     resultPages?.clear({});
     throw error;
   }

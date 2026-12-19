@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { directoryFingerprint, moveDirectoryVerified } from "../verified-directory-move.js";
+import { directoryFingerprint, moveDirectoryVerified, moveDirectoryVerifiedAsync } from "../verified-directory-move.js";
 
 function fixture() {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "jini-directory-move-")));
@@ -122,5 +122,26 @@ it("a new cross-device recovery folder never collides with an earlier home2 back
     const backups = fs.readdirSync(root).filter((name) => name.startsWith(".relocation-") && name.endsWith("-backup"));
     expect(backups).toHaveLength(1);
     expect(fs.readFileSync(path.join(root, backups[0]!, "source", "content.db"), "utf8")).toBe("database bytes");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+it("awaits an asynchronous registry commit and restores filesystem state on rejection", async () => {
+  const { root, from, to } = fixture();
+  try {
+    const fingerprint = directoryFingerprint({ dir: from });
+    let rejectCommit!: (error: Error) => void;
+    const commit = new Promise<void>((_resolve, reject) => { rejectCommit = reject; });
+    const move = moveDirectoryVerifiedAsync({ from, to, commit: () => commit });
+    const failure = new Error("Catalog write rejected");
+    const assertion = expect(move).rejects.toBe(failure);
+    expect(fs.existsSync(from)).toBe(false);
+    expect(directoryFingerprint({ dir: to })).toBe(fingerprint);
+    rejectCommit(failure);
+    await assertion;
+    expect(directoryFingerprint({ dir: from })).toBe(fingerprint);
+    expect(fs.existsSync(to)).toBe(false);
+    await moveDirectoryVerifiedAsync({ from, to, commit: async () => {} });
+    expect(directoryFingerprint({ dir: to })).toBe(fingerprint);
+    expect(fs.existsSync(from)).toBe(false);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

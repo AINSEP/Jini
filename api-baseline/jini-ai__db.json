@@ -165,8 +165,8 @@
    "sqliteSchemaObjects": "function:f7599de86f",
    "sqliteTableExtendedInfo": "function:279d143bb8",
    "sqliteTableInfo": "function:0cac4b9ae7",
-   "withSyncSqliteTransaction": "function:9db69c86a5",
-   "SyncSqliteConnection": "interface:b9a448956f"
+   "SyncSqliteConnection": "interface:b9a448956f",
+   "withSyncSqliteTransaction": "function:9db69c86a5"
   }
  },
  "./kernel/store-copy": {

@@ -58,6 +58,16 @@ describe('llm-provider L088 characterization', () => {
     await expect(call).rejects.toMatchObject({ failure: { status: 401, vendorMessage: '[REDACTED:credential]' } });
   });
 
+  it('keeps a redacted vendor request ID in the diagnostic cause', async () => {
+    const fetchFn: typeof fetch = async () => new Response('private response body', {
+      status: 401, headers: { 'x-request-id': 'req-42 key' },
+    });
+    await expect(callLlmProvider({ config, systemPrompt: '', userPrompt: '' }, { fetchFn })).rejects.toMatchObject({
+      message: 'openai 401: request rejected',
+      cause: { message: 'Vendor request ID: req-42 [redacted]' },
+    });
+  });
+
   it.each([
     [null, 'fetch failed'], ['primitive', 'fetch failed'], [{}, 'fetch failed'],
     [{ code: 'RESET' }, 'fetch failed (RESET)'],

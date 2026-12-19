@@ -24,8 +24,22 @@ test('memory registrations preserve the host discovery metadata on the correct o
     memory: { pluginMemory: unexpected, appendNotes: unexpected }, permissions: { use: 'read', enable: 'write' },
     metadata: { agent_plugin_postal__memory_read: readMetadata, agent_plugin_postal__memory_write: writeMetadata },
   });
-  expect(read.descriptor.metadata).toEqual(readMetadata);
-  expect(write.descriptor.metadata).toEqual(writeMetadata);
+  expect(read.descriptor.metadata).toEqual({
+    ...readMetadata, title: 'Read learned account facts',
+    search: { ...readMetadata.search, queries: [
+      'What account facts did postal learn?',
+      'List the account entries saved by postal.',
+      'Read the saved account knowledge for postal.',
+    ] },
+  });
+  expect(write.descriptor.metadata).toEqual({
+    ...writeMetadata, title: 'Save learned account facts',
+    search: { ...writeMetadata.search, queries: [
+      'Save the account facts postal just learned.',
+      'Refresh the learned account knowledge for postal.',
+      "Write this discovered account detail to postal's memory.",
+    ] },
+  });
   expect(read.descriptor.readOnly).toBe(true);
   expect(write.descriptor.sideEffects).toBe('mutates-durable-state');
 });

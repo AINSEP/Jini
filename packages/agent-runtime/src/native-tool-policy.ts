@@ -86,7 +86,7 @@ export function assessNativeToolPolicy({ def, policy }: {
 }
 
 
-type PlanningDef = { name: string; supportsNativeToolAccess?: boolean; mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string }; externalMcpInjection?: string; mcpHttp?: boolean };
+type PlanningDef = { name: string; supportsNativeToolAccess?: boolean; supportsIsolatedNativeToolAccess?: boolean; mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string }; externalMcpInjection?: string; mcpHttp?: boolean };
 
 function loadsOwnSources(def: PlanningDef, policy: NativeToolPolicyInput, blocked: boolean): boolean {
   const isolation = blocked ? 'none' : def.mcpIsolation;
@@ -107,19 +107,32 @@ function consentKeys(def: PlanningDef, policy: NativeToolPolicyInput, loadsOwn: 
   return keys;
 }
 
+function plansIsolatedConfig(def: PlanningDef, host: RunPlanHost): boolean {
+  return def.supportsIsolatedNativeToolAccess === true && host.isolatedConfigHome === true && host.isolationBlocked !== true;
+}
+
 /** Pure launch decision, before credentials, config repair or spawn. Unknown auth proceeds;
  * unknown isolation requires consent. Fixed capability work, no filesystem or credential reads.
+ *
+ * `ASK` pauses admission. The listed keys need consent from an authenticated user authorized
+ * to change them. Replan with the newly authorized policy before staging credentials or starting
+ * the child. Hosts without a consent prompt can set `host.locked` to turn `ASK` into a refusal.
  */
 export function planRun({ def, policy, host = {} }: {
   def: PlanningDef; policy: NativeToolPolicyInput; host?: RunPlanHost;
 }, _optional: Record<string, never> = {}): RunPlan {
   if (host.installed === false) return { verdict: 'SETUP', reason: 'not_installed' };
   if (host.auth === 'missing') return { verdict: 'SETUP', reason: 'not_signed_in' };
-  const loadsOwn = loadsOwnSources(def, policy, host.isolationBlocked === true);
-  const keys = consentKeys(def, policy, loadsOwn);
-  if (keys.length > 0 && host.locked) return { verdict: 'SETUP', reason: 'host_locked', keys, lock: host.locked };
-  if (keys.length > 0) return { verdict: 'ASK', keys, ...(host.isolationBlocked ? { why: 'isolation_blocked' as const } : {}) };
+  const isolated = plansIsolatedConfig(def, host);
+  const loadsOwn = !isolated && loadsOwnSources(def, policy, host.isolationBlocked === true);
+  const keys = isolated ? [] : consentKeys(def, policy, loadsOwn);
+  if (keys.length > 0) return planConsent({ host, keys });
   return { verdict: 'RUN', loadsOwn, bridged: Boolean(def.externalMcpInjection || def.mcpHttp) };
+}
+
+function planConsent({ host, keys }: { host: RunPlanHost; keys: RunConsentKey[] }): RunPlan {
+  if (host.locked) return { verdict: 'SETUP', reason: 'host_locked', keys, lock: host.locked };
+  return { verdict: 'ASK', keys, ...(host.isolationBlocked ? { why: 'isolation_blocked' as const } : {}) };
 }
 
 /** Shared consumer contract for a fresh local owner: every capability defaults ON
@@ -130,3 +143,46 @@ export const LOCAL_HOST_DEFAULT_PERMISSIONS = Object.freeze({
   capabilities: Object.freeze({ shell: true, fileWrite: true, userMcp: true, subagents: true,
     userSettings: true, web: true, workflows: true, loginEnvironment: true }),
 });
+
+const MCP_ONLY_NATIVE_DENIES = [
+  'Read', 'Glob', 'Grep', 'LS', 'NotebookRead', 'LSP', 'PowerShell', 'Monitor', 'REPL', 'Skill',
+  'TaskOutput', 'TaskStop', 'TaskCreate', 'TaskGet', 'TaskList', 'TaskUpdate', 'TodoWrite',
+  'EnterPlanMode', 'ExitPlanMode', 'AskUserQuestion', 'ScheduleWakeup', 'SendMessage', 'ListAgents',
+  'TeamCreate', 'TeamDelete', 'SubagentHandback', 'Artifact', 'CodeHost', 'PushNotification',
+  'SendFeedback', 'SendUserFile', 'ShareOnboardingGuide', 'ReportFindings', 'ListPlugins', 'ListSkills',
+  'SearchPlugins', 'SearchSkills', 'SuggestPluginInstall', 'SuggestSkills', 'propose_skills',
+  'ListMcpResourcesTool', 'ReadMcpResourceTool', 'McpEvents', 'ToolSearch', 'WaitForMcpServers',
+] as const;
+
+function validMcpSelector(tool: string): boolean {
+  // The first separator ends the server name. Inspect each segment without backtracking.
+  const separator = tool.indexOf('__', 'mcp__'.length);
+  if (!tool.startsWith('mcp__') || separator < 0) return false;
+  return /^[\w-]+$/u.test(tool.slice('mcp__'.length, separator)) && /^[\w*-]+$/u.test(tool.slice(separator + 2));
+}
+
+/** Build restricted launch options for a runtime that supports native tool deny selectors.
+ * The host supplies the explicit MCP bridge config and enforces its own tool authorization. */
+export function createMcpOnlyToolPolicy(
+  { allowedTools }: { allowedTools: readonly string[] },
+  { disallowedTools = [] }: { disallowedTools?: readonly string[] } = {},
+) {
+  // Only bridge selectors belong on the preapproval list.
+  if (!allowedTools.every(tool => validMcpSelector(tool))) {
+    throw new TypeError('Expected MCP tool selectors');
+  }
+  return {
+    permissionMode: 'restricted',
+    cliParity: false,
+    nativeToolAccess: false,
+    nativeCapabilities: {
+      shell: false, fileWrite: false, web: false, workflows: false, subagents: false,
+      userMcp: false, userSettings: false, loginEnvironment: false,
+    } satisfies NativeCapabilities,
+    allowedTools: [...allowedTools],
+    disallowedTools: [...new Set([...MCP_ONLY_NATIVE_DENIES, ...disallowedTools])],
+    chromeIntegration: false,
+    settingSources: [],
+  } as const;
+}
+export * from './native-delete-policy.js';

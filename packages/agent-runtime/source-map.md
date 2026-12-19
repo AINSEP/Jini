@@ -41,6 +41,17 @@ Staging changes only `CODEX_HOME`. It leaves the OS home and working directory
 intact. A host requiring complete isolation must also isolate those filesystem
 roots. The regression tests pin argv and staged files, not upstream execution.
 
+## External driver
+
+This Jini test adapter is original code. The host-bound definition lives in
+`src/defs/external-driver/`. The session, ticket, driver client and daemon callback
+client live in `src/external-driver/`. The shell entry is `src/bin/jini-driver.ts`.
+The daemon dispatches before executable resolution, after normal prompt preparation
+and policy checks. The callback client uses the same scoped catalog and delegated
+execution routes as the MCP server in `packages/mcp/src/bin/serve.ts`.
+`packages/daemon/src/delegated-tool-bridge.ts` owns the canonical tool events
+and the call to ToolExecutor. See the [driver protocol](README.md#external-driver-protocol).
+
 ## Launch adapter provenance
 
 The daemon now reads runtime config keys and delivery details through the bound

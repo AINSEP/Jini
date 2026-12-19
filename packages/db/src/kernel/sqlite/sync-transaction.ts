@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 /** A synchronous connection from node:sqlite or better-sqlite3. */
 export interface SyncSqliteConnection {
   exec(sql: string): unknown;
@@ -14,11 +16,10 @@ export function withSyncSqliteTransaction<T>(
 ): T {
   const active = () => db.isTransaction ?? db.inTransaction;
   // Preserve a caller-owned transaction and isolate errors that its caller catches.
-  const nested = mode === "savepoint" || active();
-  // SQLite resolves reused savepoint names to the innermost matching savepoint.
-  const name = "jini_sync";
-  // Deferred mode leaves lock acquisition to the first statement.
+  const nested = mode === "savepoint" || active() === true;
   const begin = mode === "deferred" ? "BEGIN" : "BEGIN IMMEDIATE";
+  // Generate a SQL-safe identifier so host and nested savepoints cannot shadow one another.
+  const name = `jini_sync_${randomUUID().replaceAll("-", "")}`;
   db.exec(nested ? `SAVEPOINT ${name}` : begin);
   try {
     const result = work();
@@ -35,7 +36,7 @@ export function withSyncSqliteTransaction<T>(
 }
 
 function rollback({ db, error, name, nested, active }: {
-  db: SyncSqliteConnection; error: unknown; name: string; nested: boolean | undefined; active: boolean | undefined;
+  db: SyncSqliteConnection; error: unknown; name: string; nested: boolean; active: boolean | undefined;
 }): void {
   // A statement using ON CONFLICT ROLLBACK may have ended the entire transaction.
   if (active === false) return;

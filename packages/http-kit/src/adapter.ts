@@ -61,7 +61,7 @@ interface ExpressRouteCall<Input, Output, Deps, Context> {
   readonly res: Response;
   readonly spec: JsonRouteSpec<Input, Output, Deps, Context>;
   readonly resolveDeps: (facts: { req: Request; res: Response }) => Deps;
-  readonly mountOptions: Pick<RouteMountOptions, 'preserveHostErrorRouting'>;
+  readonly mountOptions: Pick<RouteMountOptions, 'preserveHostErrorRouting' | 'operationTemplates'>;
   readonly adapter: RouteHostContext | undefined;
   readonly onReturnedError: JsonRoutePorts<Deps, Context>['onReturnedError'];
   readonly signal: AbortSignal;
@@ -106,7 +106,7 @@ async function legacyServe<Input, Output, Deps, Context>(call: ExpressRouteCall<
  */
 async function reporterServe<Input, Output, Deps, Context>(call: ExpressRouteCall<Input, Output, Deps, Context>, { errors }: { readonly errors: RouteErrorPorts }): Promise<void> {
   const run = await runHttpRoute({
-    errors, signal: call.signal, attributes: httpRouteAttributes(call.spec), work: () => tracedServe(call, { errors }),
+    errors, signal: call.signal, attributes: httpRouteAttributes(call.spec, { params: call.req.params, operationTemplates: call.mountOptions.operationTemplates }), work: () => tracedServe(call, { errors }),
   });
   if (run.ok && run.value.forwarded) throw run.value.forwarded.error;
   // A client that already went away gets nothing: a cancelled run, and equally a real failure

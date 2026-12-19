@@ -58,6 +58,7 @@ export function buildAdminSurfaceActionTools(required: {
       ...(refFor && { connections: Object.freeze((descriptor.connections ?? []).map(({ id }) => refFor({ pluginId, connectionId: id }))) }),
       tool: {
         name, description: `${descriptor.title}: ${action.name}. Browser sign-in actions return a URL to show the user.`,
+        ...action.tool,
         effect: action.effect ?? 'write',
         inputSchema: { type: 'object', properties: { payload: action.input }, required: ['payload'], additionalProperties: false },
         ...(action.inputExample === undefined ? {} : { inputExample: { payload: action.inputExample } }),
