@@ -267,6 +267,8 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 |---|---|
 |`.`|`app-version` `bridge` `bridge-testing` `electron` `node-toolchain` `render-bridge` `shutdown` `tauri`|
 |`electron`|`handoff` `navigation-policy` `partitions` `preferences` `preload` `selftest` `session-bootstrap` `updates` `usability` `webview` `windows`|
+
+Electron navigation policy supports deny-all popup creation, explicit external routing, sub-frame checks in deny mode, and a host predicate for guest browser links. Userinfo is refused.
 |`shell`|`auto-update-controller` `copied-site-databases` `find-in-page-verify` `find-menu` `guest-navigation` `instance-presence` `js-backslide-guard` `node-toolchain` `pty-helpers` `site-presence` `spellcheck-menu`|
 |`shell`|`supervised-site-url`|
 
