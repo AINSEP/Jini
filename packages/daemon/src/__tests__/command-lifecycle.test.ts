@@ -127,6 +127,23 @@ describe('durable tool commands', () => {
     expect(f.stats()).toEqual({ resolveCount: 1, writes: 0 });
   });
 
+  it('retires an existing pending preview when a retry is already aborted', async () => {
+    const f = fixture();
+    await f.lifecycle.preview(actor, 'update', command.operationId, '{"name":"current"}');
+    expect(await f.executor({}).execute(command, { signal: AbortSignal.abort() })).toMatchObject({ status: 'cancelled' });
+    expect(await f.journal.get(key)).toEqual({ state: 'retired', reason: 'aborted' });
+    expect(f.stats()).toEqual({ resolveCount: 1, writes: 0 });
+  });
+
+  it('retires an existing pending preview when current authorization denies a retry', async () => {
+    const f = fixture();
+    await f.lifecycle.preview(actor, 'update', command.operationId, '{"name":"current"}');
+    f.revoke();
+    expect(await f.executor({}).execute(command)).toMatchObject({ status: 'denied' });
+    expect(await f.journal.get(key)).toEqual({ state: 'retired', reason: 'denied' });
+    expect(f.stats()).toEqual({ resolveCount: 1, writes: 0 });
+  });
+
   it('retires a pending preview at its exact expiry before showing another approval', async () => {
     const f = fixture();
     await f.lifecycle.preview(actor, 'update', command.operationId, '{"name":"current"}');

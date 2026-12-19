@@ -137,7 +137,19 @@ export function createCommandInvocation(deps: CommandLifecycleOptions) {
     }
   }
 
-  return { handles, stage, commit, retire: journal.retire.bind(journal), nowMs };
+  async function retireIfPending(key: InvocationKey, reason: InvocationRetirement): Promise<void> {
+    try {
+      const state = await journal.get(key);
+      // An early refusal may concern an invocation that never reached preview creation.
+      if (state?.state === 'pending') await journal.retire(key, reason);
+    } catch (error) {
+      // If a concurrent commit won the CAS, preserve its result and the local refusal.
+      if (error instanceof CommandInvocationError && error.code === 'INVOCATION_COMMITTED') return;
+      throw new Error('Command journal operation failed.');
+    }
+  }
+
+  return { handles, stage, commit, retire: journal.retire.bind(journal), retireIfPending, nowMs };
 }
 
 function keyMismatch(key: InvocationKey, binding: Preview): boolean {
