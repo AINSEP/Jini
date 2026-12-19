@@ -200,52 +200,56 @@ async function hasResourceSamples(db: TraceQuery): Promise<boolean> {
 /** Reads the memory evidence of one run alongside its timeline: samples, payload sizes, budget cuts
  * and guard incidents, all scoped to the same resumed trace chain. */
 export async function readTraceMemory({ db, by }: { readonly db: TraceQuery; readonly by: TraceTimelineSelector }, filter: TagFilter = {}): Promise<TraceMemoryView> {
-  const hasSamples = await hasResourceSamples(db);
-  const errorColumns = `${SCOPE_COLUMNS}, error_id, operation, occurred_at, message${hasSamples ? ', code, details' : ''}`;
-  const scope = await resolveScope({ db, by, filter, errorColumns });
-  if ('notice' in scope) {
-    return { traces: [], run: [], turns: [], samples: [], toolCalls: [], budgets: [],
-      errors: scope.incident ? [asEvent(scope.incident, 'error')] : [], notice: scope.notice };
-  }
-  const { traces, where, params } = scope;
-  // Project metrics in SQLite so a large captured prompt or tool result never enters JS.
-  const runs = await db.query({ sql: `SELECT ${SCOPE_COLUMNS}, run_id, model, started_at, ended_at, outcome, tool_errors
-    FROM runs ${where} ORDER BY started_at IS NULL, started_at, trace_id`, params });
-  const turns = await db.query({ sql: `SELECT trace_id, turn_id, started_at, ended_at, model
-    ${hasSamples ? ', raw_frames, raw_bytes, events_json_bytes' : ''}
-    FROM turns ${where} ORDER BY started_at IS NULL, started_at, turn_id`, params });
-  const toolCalls = await db.query({ sql: `SELECT trace_id, turn_id, tool_call_id, name, started_at, ended_at, is_error
-    ${hasSamples ? ', input_bytes, output_bytes, image_count, image_bytes' : ''}
-    FROM tool_calls ${where} ORDER BY started_at IS NULL, started_at, tool_call_id`, params });
-  function* evidence() {
-    for (const row of turns) yield asEvent(row, 'turn');
-    for (const row of toolCalls) yield asEvent(row, 'tool_call');
-  }
-  return {
-    traces, run: summarizeRuns({ runs, events: evidence() }), turns, toolCalls,
-    samples: hasSamples ? await db.query({ sql: `SELECT * FROM resource_samples ${where} ORDER BY ts, role, pid`, params }) : [],
-    budgets: await db.query({ sql: `SELECT trace_id, span_id, kind, name, started_at, attributes FROM spans ${where}
-      AND (kind = 'budget' OR name LIKE 'budget.%') ORDER BY started_at, span_id`, params }),
-    errors: await db.query({ sql: `SELECT ${errorColumns} FROM errors ${where} ORDER BY occurred_at, error_id`, params }),
-    ...(hasSamples ? {} : { notice: 'This trace file has no memory samples (schema v1); open it once with a current app to migrate it.' }),
-  };
+  return serializeTraceAccess(db, async () => {
+    const hasSamples = await hasResourceSamples(db);
+    const errorColumns = `${SCOPE_COLUMNS}, error_id, operation, occurred_at, message${hasSamples ? ', code, details' : ''}`;
+    const scope = await resolveScope({ db, by, filter, errorColumns });
+    if ('notice' in scope) {
+      return { traces: [], run: [], turns: [], samples: [], toolCalls: [], budgets: [],
+        errors: scope.incident ? [asEvent(scope.incident, 'error')] : [], notice: scope.notice };
+    }
+    const { traces, where, params } = scope;
+    // Project metrics in SQLite so a large captured prompt or tool result never enters JS.
+    const runs = await db.query({ sql: `SELECT ${SCOPE_COLUMNS}, run_id, model, started_at, ended_at, outcome, tool_errors
+      FROM runs ${where} ORDER BY started_at IS NULL, started_at, trace_id`, params });
+    const turns = await db.query({ sql: `SELECT trace_id, turn_id, started_at, ended_at, model
+      ${hasSamples ? ', raw_frames, raw_bytes, events_json_bytes' : ''}
+      FROM turns ${where} ORDER BY started_at IS NULL, started_at, turn_id`, params });
+    const toolCalls = await db.query({ sql: `SELECT trace_id, turn_id, tool_call_id, name, started_at, ended_at, is_error
+      ${hasSamples ? ', input_bytes, output_bytes, image_count, image_bytes' : ''}
+      FROM tool_calls ${where} ORDER BY started_at IS NULL, started_at, tool_call_id`, params });
+    function* evidence() {
+      for (const row of turns) yield asEvent(row, 'turn');
+      for (const row of toolCalls) yield asEvent(row, 'tool_call');
+    }
+    return {
+      traces, run: summarizeRuns({ runs, events: evidence() }), turns, toolCalls,
+      samples: hasSamples ? await db.query({ sql: `SELECT * FROM resource_samples ${where} ORDER BY ts, role, pid`, params }) : [],
+      budgets: await db.query({ sql: `SELECT trace_id, span_id, kind, name, started_at, attributes FROM spans ${where}
+        AND (kind = 'budget' OR name LIKE 'budget.%') ORDER BY started_at, span_id`, params }),
+      errors: await db.query({ sql: `SELECT ${errorColumns} FROM errors ${where} ORDER BY occurred_at, error_id`, params }),
+      ...(hasSamples ? {} : { notice: 'This trace file has no memory samples (schema v1); open it once with a current app to migrate it.' }),
+    };
+  });
 }
 
 /** Reads one conversation using only the database's query port. Tags narrow the lookup and scope every resumed segment. */
 export async function readTraceTimeline({ db, by }: { readonly db: TraceQuery; readonly by: TraceTimelineSelector }, filter: TagFilter = {}): Promise<TraceTimeline> {
-  const scope = await resolveScope({ db, by, filter });
-  if ('notice' in scope) {
-    return { traces: [], run: [], events: scope.incident ? [asEvent(scope.incident, 'error')] : [], notice: scope.notice };
-  }
-  const { traces, where, params } = scope;
-  const run = await db.query({ sql: `SELECT * FROM runs ${where} ORDER BY started_at IS NULL, started_at, trace_id`, params });
-  const events: TraceTimelineEvent[] = [];
-  for (const kind of EVENT_KINDS) {
-    const rows = await db.query({ sql: `SELECT * FROM ${EVENTS[kind].table} ${where}`, params });
-    for (const row of rows) events.push(asEvent(row, kind));
-  }
-  events.sort(compareEvents);
-  return { traces, run: summarizeRuns({ runs: run, events }), events };
+  return serializeTraceAccess(db, async () => {
+    const scope = await resolveScope({ db, by, filter });
+    if ('notice' in scope) {
+      return { traces: [], run: [], events: scope.incident ? [asEvent(scope.incident, 'error')] : [], notice: scope.notice };
+    }
+    const { traces, where, params } = scope;
+    const run = await db.query({ sql: `SELECT * FROM runs ${where} ORDER BY started_at IS NULL, started_at, trace_id`, params });
+    const events: TraceTimelineEvent[] = [];
+    for (const kind of EVENT_KINDS) {
+      const rows = await db.query({ sql: `SELECT * FROM ${EVENTS[kind].table} ${where}`, params });
+      for (const row of rows) events.push(asEvent(row, kind));
+    }
+    events.sort(compareEvents);
+    return { traces, run: summarizeRuns({ runs: run, events }), events };
+  });
 }
 
 export type TraceSessionRow = {

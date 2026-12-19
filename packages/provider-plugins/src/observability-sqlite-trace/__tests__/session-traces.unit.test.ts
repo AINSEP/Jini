@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { SqliteTraceDatabase } from '../contract.js';
-import { listSessionTraces, pruneCompletedTraces } from '../reader.js';
+import { listSessionTraces, pruneCompletedTraces, readTraceMemory, readTraceTimeline } from '../reader.js';
 import { migrate } from '../schema.js';
 import { createSqliteTraceStore } from '../store.js';
 import { openTestTraceDatabase } from './trace-database.js';
@@ -145,4 +145,23 @@ test('a queued writer on the same connection stays outside a failed maintenance 
   await store.flush({});
   expect(await db.query({ sql: 'SELECT error_id FROM errors ORDER BY error_id' })).toEqual([{ error_id: 'before' }, { error_id: 'during' }]);
   await store.close({});
+});
+
+test('timeline and memory queries wait for a same-connection retention rollback', async () => {
+  await db.exec({ sql: groups });
+  const by = { traceId: 'old' };
+  const read = () => Promise.all([readTraceTimeline({ db, by }, tags), readTraceMemory({ db, by }, tags)]);
+  const before = await read();
+  const run = db.run;
+  let during: ReturnType<typeof read> | undefined;
+  db.run = async statement => {
+    if (statement.sql.startsWith('DELETE FROM tool_calls')) {
+      during = read();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      throw new Error('rollback');
+    }
+    return run(statement);
+  };
+  await expect(pruneCompletedTraces(retention())).rejects.toThrow('rollback');
+  await expect(during).resolves.toEqual(before);
 });
