@@ -2,8 +2,8 @@ import { Buffer } from "node:buffer";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createRotatingLogFileSink, readLogFileTail, type LogEntry } from "../log-file.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createRotatingLogFileSink, installConsoleLogFile, readLogFileTail, type LogEntry } from "../log-file.js";
 
 const entry = (seq: number, message = "🦊"): LogEntry => ({
   seq,
@@ -101,5 +101,49 @@ describe("readLogFileTail", () => {
     expect(readLogFileTail({ filePath }, { maxLines: 2 })).toEqual(["", longLine]);
     expect(readLogFileTail({ filePath }, { maxLines: 0 })).toEqual([]);
     expect(readLogFileTail({ filePath: join(dir, "absent") })).toEqual([]);
+  });
+});
+
+describe("installConsoleLogFile", () => {
+  it("tees a formatted call through redaction into the console, ring and file, then restores the target", () => {
+    const original = vi.fn();
+    const target = { debug: vi.fn(), log: vi.fn(), info: vi.fn(), warn: original, error: vi.fn() };
+    const capture = installConsoleLogFile({ filePath }, {
+      target,
+      source: "worker",
+      buffer: { now: () => new Date(entry(1).at) },
+    });
+    const secret = "fixture-sample-82";
+    target.warn("incident: %s", `password=${secret}\nsecond line`);
+    const message = "incident: password=[REDACTED:labeled_secret]\nsecond line";
+    const stored = { ...entry(1, message), level: "warn" } as const;
+    expect(original.mock.calls).toEqual([[message]]);
+    expect(capture.buffer.entries()).toEqual([stored]);
+    expect(readFileSync(filePath)).toEqual(Buffer.from(jsonl(stored)));
+    expect(readLogFileTail({ filePath })).toEqual([JSON.stringify(stored)]);
+
+    capture.uninstall();
+    capture.uninstall();
+    expect(target.warn).toBe(original);
+    target.warn("outside capture");
+    expect(original.mock.calls).toEqual([[message], ["outside capture"]]);
+    expect(capture.buffer.entries()).toEqual([stored]);
+    expect(readFileSync(filePath)).toEqual(Buffer.from(jsonl(stored)));
+  });
+
+  it("keeps the original console and bounded ring working when the disk fails", () => {
+    writeFileSync(filePath, "not a directory");
+    const original = vi.fn();
+    const target = { debug: vi.fn(), log: original, info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const capture = installConsoleLogFile({ filePath: join(filePath, "capture.log") }, {
+      target,
+      buffer: { maxEntries: 1 },
+    });
+    target.log("first");
+    target.log("second");
+    expect(original.mock.calls).toEqual([["first"], ["second"]]);
+    expect(capture.buffer.entries().map(({ seq, message }) => [seq, message])).toEqual([[2, "second"]]);
+    expect(capture.file.isHealthy()).toBe(false);
+    capture.uninstall();
   });
 });

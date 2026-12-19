@@ -3,8 +3,10 @@ import {
   appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, unlinkSync,
 } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
+import { installConsoleTee, type InstallConsoleTeeOptional } from "./console-tee.js";
 import {
-  encodeLogEntry, redactLogInput, redactLogText, validateLogLimit, type EncodedLogEntry, type LogEntry,
+  createLogBufferCapture, encodeLogEntry, redactLogInput, redactLogText, validateLogLimit,
+  type EncodedLogEntry, type LogBuffer, type LogBufferOptions, type LogEntry,
 } from "./log-buffer.js";
 
 export { createLogBuffer, type LogBuffer, type LogBufferOptions, type LogEntry, type LogInput } from "./log-buffer.js";
@@ -182,4 +184,40 @@ export function readLogFileTail(
     collectTail(logPath(filePath, age), maxLines, lines);
   }
   return lines.reverse();
+}
+
+export interface ConsoleLogFileOptions extends Pick<InstallConsoleTeeOptional, "target" | "source"> {
+  readonly buffer?: LogBufferOptions;
+  readonly file?: LogFileOptions;
+}
+
+/** Installs one tee on the target console and sends each redacted record to both destinations. */
+export function installConsoleLogFile(
+  required: { filePath: string },
+  { target, source = "server", buffer, file }: ConsoleLogFileOptions = {},
+): { buffer: LogBuffer; file: LogFileSink; uninstall: () => void } {
+  const memory = createLogBufferCapture(buffer);
+  const disk = createLogFileCapture(required, file);
+  const untee = installConsoleTee({
+    buffer: {
+      append(input) {
+        const { encoded } = memory.appendRedacted(input);
+        disk.writeRedacted(encoded);
+      },
+    },
+  }, {
+    ...(target === undefined ? {} : { target }),
+    source: redactLogText(source),
+    redact: ({ text }) => redactLogText(text),
+  });
+  let installed = true;
+  return {
+    buffer: memory.buffer,
+    file: disk.sink,
+    uninstall() {
+      if (!installed) return;
+      untee();
+      installed = false;
+    },
+  };
 }

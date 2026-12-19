@@ -30,6 +30,7 @@
       "./domain-dns": "node",
       "./local-text": "node",
       "./console-tee": "node",
+      "./log-file": "node",
       "./browser-diagnostics": "node",
       "./server-logs/read-server-logs": "universal",
       "./server-logs/agent-tools": "universal",
@@ -145,6 +146,11 @@
       "types": "./dist/console-tee.d.ts",
       "import": "./dist/console-tee.js",
       "default": "./dist/console-tee.js"
+    },
+    "./log-file": {
+      "types": "./dist/log-file.d.ts",
+      "import": "./dist/log-file.js",
+      "default": "./dist/log-file.js"
     },
     "./browser-diagnostics": {
       "types": "./dist/browser-diagnostics.d.ts",
