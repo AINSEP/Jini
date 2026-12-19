@@ -2717,6 +2717,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/core/tool-metadata/widgets` | `toolMetadata` | universal | Tovu |
 | `@jini-ai/core/tool-metadata/workspace` | `toolMetadata` | universal | Tovu |
 | `@jini-ai/core/tool-permissions` | `requireToolPermission`, `adaptLegacyAuthorize`, `ForbiddenError`, `AuthorizationRequired`, `AuthorizationOptional`, `AuthorizationPort`, `LegacyToolAuthorizeFn`, `RequireToolPermissionRequired`, `RequireToolPermissionOptional` | universal | — |
+| `@jini-ai/core/tool-search-ranker` | `createToolSearchIndex`, `parseToolSearchQuery`, `splitSearchWords`, `stemSearchWord`, `bm25fToolSearchEngine`, `BM25_B`, `BM25_K1`, `PHRASE_BOOST`, `NEAR_BOOST`, `NEAR_DISTANCE`, `MAX_QUERY_TERMS`, `QUERY_STOPWORDS`, `TOOL_SEARCH_FIELDS`, `ToolSearchField`, `ToolSearchHit`, `ToolSearchIndex`, `ToolSearchEngine`, `ToolSearchEngineDocument`, `ToolSearchEngineField`, `ToolSearchEngineHit`, `ToolSearchEngineIndex` | universal | — |
 
 </details>
 
@@ -3639,6 +3640,10 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/registry/tool-catalog-builder` | `createRefreshingToolCatalogQuery`, `listToolCatalogEntries`, `ToolDescriptor`, `ToolDescriptorSource`, `ToolCatalogEntry`, `ToolCatalogHit`, `ToolCatalogQuery`, `CatalogStoreFactory`, `SearchEnricher`, `SourceClassifier`, `CatalogBuilderArgs`, `buildToolCatalogQuery`, `RefreshingToolCatalogQuery`, `collectDeclaredToolKeywords`, `mergeKeywordMaps`, `DeclaredKeywordSource`, `createMemoryCatalogStoreFactory`, `createVersionedToolCatalog`, `toolRegistryCatalogSource`, `VersionedToolCatalog`, `VersionedToolCatalogOptions`, `VersionedToolDescriptorSource`, `projectEntityDiscriminator`, `createScopedToolCatalog` | universal | Tovu, OM, DIFM, Jenzi |
 | `@jini-ai/registry/tool-catalog-builder/sqlite` | `createSqliteCatalogStoreFactory` | node | Tovu, DIFM |
 | `@jini-ai/registry/tool-catalog/sqlite` | `ensureToolCatalogTables`, `reseedToolCatalog`, `getToolCatalogEntry`, `ToolCatalogEntry`, `ToolCatalogSearchHit`, `ToolCatalogSqliteDb`, `searchToolCatalog` | node | — |
+| `@jini-ai/registry/tool-search-engines/fuse` | `createFuseToolSearchEngine` | universal | — |
+| `@jini-ai/registry/tool-search-engines/minisearch` | `createMiniSearchToolSearchEngine` | universal | — |
+| `@jini-ai/registry/tool-search-engines/orama` | `createOramaToolSearchEngine` | universal | — |
+| `@jini-ai/registry/tool-search-engines/sqlite-fts5` | `createSqliteFts5ToolSearchEngine`, `ToolSearchFts5Db` | node | — |
 
 </details>
 
@@ -3647,7 +3652,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/registry` | Resolve versioned registry entries and initialize tables |
 | `@jini-ai/registry/tool-catalog-builder` | Build/search a catalog using host sources, storage and enrichment policy. |
 | `@jini-ai/registry/tool-catalog-builder/sqlite` | Borrowed SQLite storage factory for the catalog builder. |
-| `@jini-ai/registry/tool-catalog/sqlite` | Atomic tool catalog reseeding and FTS5/BM25 search on a borrowed handle. |
+| `@jini-ai/registry/tool-catalog/sqlite` | Atomic tool catalog reseeding on a borrowed handle; search is ranked by `@jini-ai/core/tool-search-ranker`. |
 
 ## `@jini-ai/rn-app-modules`
 

@@ -97,6 +97,8 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/core/contracts/agents/live-chat-session` | Bind live runtime wire sessions and warm-chat compatibility to a process host. | `RuntimeLiveChatWire`, `RuntimeLiveSessionFactory`, `LiveChatLaunchError`, `createLiveChatPool` |
 | `@jini-ai/core/errors/error-id` | Mint a portable ERR incident ID | `mintToolErrorId` |
 | `@jini-ai/core/contracts/server` | Read bounded raw or JSON request bodies, with typed 413 replies and optional stream cancellation. | `readBodyBytes`, `readJsonBody`, `payloadTooLargeError` |
+| `@jini-ai/core/tool-search-ranker` | Shared BM25F tool search with a swappable scoring engine. | `createToolSearchIndex`, `bm25fToolSearchEngine`, `ToolSearchEngine` |
+| `@jini-ai/core/tool-description` | Author typed tool descriptions and argument help. | `defineToolDescription`, `defineToolArguments` |
 | `@jini-ai/core/object-store` | Storage contract and registry, default ID local. See `@jini-ai/platform/object-store` for the provider. | `createObjectStoreRegistry`, `DEFAULT_OBJECT_STORE_PROVIDER_ID` |
 | `@jini-ai/core/primitives` | Canonical clocks, IDs, JSON, HTTP, inbound SSE framing, logging, Result and lexical path containment. | `Clock`, `IdGenerator`, `JsonValue`, `HttpClientPort`, `decodeSseFrames`, `parseSseRecord`, `pathContains` |
 | `@jini-ai/core/primitives` | Read PNG and JPEG dimensions from bounded header bytes. | `readPngDimensions`, `readJpegDimensions` | universal | none yet |
@@ -106,7 +108,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 |`.`|`admin-runtime` `agent-handles` `approval-batch-chain` `composition` `config/env-schema` `contribution-registry` `env/describe-env-for-diagnostics` `env/format-env-issue` `env/parse-env` `extension-capability-vocabulary`|
 |`.`|`fetch` `filesystem` `gated-mutations` `goals` `host-read-vocabulary` `keyset-cursor` `list-page` `model-facing-tool-errors` `naming` `native-approval-memory` `net` `net/public-dns-vocabulary` `operator-locale`|
 |`.`|`optimistic-concurrency` `optional-peer` `origin-validation` `plugin-directory` `primitives/trim-chars` `provider-entry` `provider-entry/testkit` `provider-registry` `records` `redaction` `registration-kit` `scheduled-publish` `settings` `text` `tool-access-change`|
-|`.`|`tool-call-text` `tool-catalog-memory` `tool-command-validation` `tool-exposure` `tool-input-errors` `tool-input-repairs` `tool-permissions`|
+|`.`|`tool-call-text` `tool-catalog-memory` `tool-command-validation` `tool-exposure` `tool-input-errors` `tool-input-repairs` `tool-permissions` `tool-search-ranker` `tool-description`|
 |`contracts`|`admin-module` `agents` `agents/inventory` `agents/proxy-provider` `agents/proxy-provider-kit` `agents/reply-length` `ai-trace` `blob` `blob-gc` `capabilities` `cards` `charts` `content-types` `credentials` `desktop-zoom` `env`|
 |`contracts`|`events` `execution` `find-in-page` `forms` `hosted-mcp` `mail` `model` `oauth` `observability` `plugin-sdk` `run-attempt` `runtime` `server` `server/conformance` `server/security-headers` `server/testing` `server/verified-origin`|
 |`contracts`|`standing-draft` `storage` `table` `tool-result-block` `vault`|
