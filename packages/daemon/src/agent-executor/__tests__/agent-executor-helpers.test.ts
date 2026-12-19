@@ -1,4 +1,4 @@
-import { spawn as spawnNative } from 'node:child_process';
+import { nodeSpawnPort } from '@jini-ai/node-adapters/process';
 import { EventEmitter, once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -364,7 +364,7 @@ describe('spawnAgentChildProcess', () => {
           invocation: { command: process.execPath, args: ['-e', 'process.stdin.resume()'], windowsVerbatimArguments: false },
         },
         deps: {
-          spawn: ({ command, args }, options) => spawnNative(command, args, options),
+          spawn: nodeSpawnPort,
           processSupervisor: { supervisorPath },
         },
       });
