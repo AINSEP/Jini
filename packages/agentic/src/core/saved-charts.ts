@@ -1,4 +1,4 @@
-import { ToolInputError, type ToolPolicy, type ToolRegistration } from '@jini-ai/core';
+import { arg, defineTool, ToolInputError, type ToolDescriptor, type ToolPolicy, type ToolRegistration } from '@jini-ai/core';
 import type { ChartSpec } from '@jini-ai/core/contracts/charts';
 import type { JsonValue } from '@jini-ai/core/primitives';
 
@@ -130,15 +130,130 @@ function parseChange(raw: unknown): ChartChange {
   return invalid('Unknown or invalid chart change.');
 }
 
+const chartViews = ['record', 'display'] as const;
+export const savedChartViewCoverage = {
+  'chart.get': { tool: 'chart.inspect', args: { view: 'record' } },
+  'chart.open': { tool: 'chart.inspect', args: { view: 'display' } },
+} as const;
+
+type ChartSearch = NonNullable<NonNullable<ToolDescriptor['metadata']>['search']>;
+const chartDiscovery = [
+  {
+    id: 'chart.list', title: 'List saved charts and tables', purpose: 'List the charts and tables you saved.',
+    use: 'You want to browse your saved visuals or find one by folder.',
+    avoid: 'You already have the saved item id and need its data. Use chart.inspect.',
+    args: 'Leave out the folder to use the default view, or pass the selected folder id. Pass nextCursor back to read another page.',
+    returns: 'Saved item ids, titles, and other details without the chart or table data, plus the next cursor.',
+    effects: 'Reads the saved list without changing any chart or table.',
+    failure: 'The folder, page size, or cursor is invalid, or the list cannot be loaded.',
+    search: { keywords: 'list browse saved charts tables visuals library folder dashboard find inventory', queries: [
+      'List the charts and tables I saved.',
+      'Show my saved visuals in this folder.',
+      'Find the id of a chart in my saved library.',
+    ] },
+  },
+  {
+    id: 'chart.get', title: 'Read a saved chart record', purpose: 'Read the saved chart or table record and its current revision.',
+    use: 'You need the saved data or a revision before editing the item.',
+    avoid: 'You just want display-ready data. Use chart.inspect with the display view.',
+    args: 'Pass the id from chart.list.',
+    returns: 'The saved record, including its data, current revision, and title, or null if it is missing.',
+    effects: 'Reads the record without changing it.',
+    failure: 'The id is invalid or the record cannot be read.',
+    search: { keywords: 'read saved chart table record revision data snapshot details version', queries: [
+      'Get the current revision before I rename this saved chart.',
+      'Read the data stored in this saved table.',
+      'Look up the record details for this saved visual id.',
+    ] },
+  },
+  {
+    id: 'chart.open', title: 'Open a saved visual', purpose: 'Open a saved chart or table for display.',
+    use: 'You want to show a visual already stored in the chart library.',
+    avoid: 'You need its current revision for an edit. Use chart.inspect with the record view.',
+    args: 'Pass the id from chart.list.',
+    returns: 'The title and display element with its chart or table data, or null for a missing or trashed item.',
+    effects: 'Reads the saved data. Showing it to the user is a separate step.',
+    failure: 'The id is invalid or the saved data cannot be read.',
+    search: { keywords: 'open display show render saved visual chart table reopen library', queries: [
+      'Open the chart I saved earlier so I can see it again.',
+      'Show the saved comparison table in a display.',
+      'Get the display data to redraw this saved chart.',
+    ] },
+  },
+  {
+    id: 'chart.inspect', title: 'Inspect a saved visual', purpose: 'Read a saved chart or table as a full record or as display-ready data.',
+    use: 'You have the saved item id and need to inspect its contents or show it.',
+    avoid: 'You need to find the id first. Use chart.list.',
+    args: 'Use record to read the saved details and revision, or display to prepare a visible chart or table.',
+    returns: 'In record view, the saved record. In display view, the title, component, and its data. Missing items return null, as do trashed items in display view.',
+    effects: 'Reads the saved item without changing it.',
+    failure: 'The id or view is invalid, or the saved item cannot be read.',
+    search: { aliases: Object.keys(savedChartViewCoverage), keywords: 'inspect read open saved chart table show render record revision snapshot data', queries: [
+      'Show this saved chart using its existing data.',
+      'Look up the saved table record and current revision.',
+      'Open the visual I saved to the chart library.',
+    ] },
+  },
+  {
+    id: 'chart.save', title: 'Save a new visual', purpose: 'Save a chart or data table to open again later.',
+    use: 'You want to keep a visual and its underlying data in the saved library.',
+    avoid: 'You want to show a visual now without saving it. Use the conversation display tool.',
+    args: 'Give it a title and chart data or table columns and rows. Choose a destination folder if needed.',
+    returns: 'The saved item, including the new id and revision.',
+    effects: 'Creates a saved chart or table.',
+    failure: 'The title, folder, chart, or table is invalid, or the data exceeds the size limit.',
+    search: { keywords: 'save keep store chart graph table data snapshot library visual folder', queries: [
+      'Save this chart so I can reopen it tomorrow.',
+      'Keep a copy of this table and its data in my chart library.',
+      'Store these graph results in my saved visuals folder.',
+    ] },
+  },
+  {
+    id: 'chart.change', title: 'Manage a saved visual', purpose: 'Rename, duplicate, pin, trash, or restore a saved chart or table.',
+    use: 'You want to organize a visual you already saved.',
+    avoid: 'You are saving a new chart with new data. Use chart.save.',
+    args: 'Use the id and revision from the chart.inspect record view. Choose the kind of change and provide the title or pin setting if it needs one.',
+    returns: 'The resulting record, or null when the item is missing or its revision changed.',
+    effects: 'Changes the selected saved item or creates a copy if you choose duplicate.',
+    failure: 'The requested change or its arguments are invalid, or the storage service refuses the change.',
+    search: { keywords: 'rename duplicate pin unpin trash restore saved chart table organize copy recover', queries: [
+      'Give this saved chart a new title.',
+      'Pin the table I saved so it is easy to find.',
+      'Restore my saved graph from the Trash.',
+      'Duplicate this visual with a new title.',
+    ] },
+  },
+] as const;
+
+type ChartDiscovery = (typeof chartDiscovery)[number];
+
+function chartDescription(entry: ChartDiscovery): string {
+  return [
+    entry.purpose,
+    `Use when: ${entry.use}`,
+    `Don't use when: ${entry.avoid}`,
+    `Arguments: ${entry.args}`,
+    `Returns: ${entry.returns}`,
+    `Side effects: ${entry.effects}`,
+    `Fails when: ${entry.failure}`,
+  ].join('\n');
+}
+
 export function createSavedChartToolRegistrations({ charts, policy }: { charts: ReturnType<typeof createSavedCharts>; policy: ToolPolicy }): ToolRegistration[] {
-  const str = { type: 'string', minLength: 1 };
-  const nullable = { anyOf: [str, { type: 'null' }] };
+  const str = (description: string) => arg.string({ description }, { minLength: 1 });
+  const id = str('ID of the saved chart or table.');
+  const title = str('Title of the chart or table.');
+  const folderId = { description: 'Saved folder id, or null for the top level.', anyOf: [str('Saved folder id.'), { type: 'null' }] };
   const useChartId = 'Use the ID of a chart or table returned by chart.list.';
-  const make = (id: string, description: string, readOnly: boolean, properties: Record<string, unknown>, required: string[],
+  const make = (entry: ChartDiscovery, readOnly: boolean, properties: Record<string, unknown>, required: string[],
     example: { inputExample: Readonly<Record<string, JsonValue>>; usageNotes?: string },
     call: (input: Record<string, unknown>, scope: string, mutation: ChartMutation) => Promise<unknown>): ToolRegistration => ({
-    policy, descriptor: { id, description, readOnly, sideEffects: readOnly ? 'none' : 'mutates-durable-state',
-      inputSchema: { type: 'object', properties, required, additionalProperties: false }, ...example },
+    policy, descriptor: defineTool({
+      id: entry.id, purpose: entry.purpose, description: chartDescription(entry),
+      metadata: { title: entry.title, search: entry.search satisfies ChartSearch },
+      readOnly, sideEffects: readOnly ? 'none' : 'mutates-durable-state',
+      inputSchema: { type: 'object', properties, required, additionalProperties: false }, ...example,
+    }),
     handler: ({ input, principal, executionId, run, signal }) => {
       signal.throwIfAborted();
       const args = fields(input);
@@ -146,26 +261,42 @@ export function createSavedChartToolRegistrations({ charts, policy }: { charts: 
     },
   });
   return [
-    make('chart.list', 'List saved visualizations.', true,
-      { folderId: nullable, cursor: str, limit: { type: 'integer', minimum: 1, maximum: 100 } }, [], { inputExample: { limit: 20 } }, (args, scope) => charts.list({
+    make(chartDiscovery[0], true,
+      { folderId, cursor: str('Cursor returned by the previous list page.'),
+        limit: arg.number({ description: 'Maximum number of saved items to return.' }, { integer: true, minimum: 1, maximum: 100 }) }, [], { inputExample: { limit: 20 } }, (args, scope) => charts.list({
         scope, ...folder(args.folderId), ...(typeof args.cursor === 'string' ? { cursor: args.cursor } : {}),
         ...(typeof args.limit === 'number' ? { limit: args.limit } : {}),
       })),
-    make('chart.get', 'Read the saved chart or table record.', true,
-      { id: str }, ['id'], { inputExample: { id: 'example-chart' }, usageNotes: useChartId }, (args, scope) => charts.get({ scope, id: text(args.id, 'id') })),
-    make('chart.open', 'Open saved data in the existing chart or table renderer.', true,
-      { id: str }, ['id'], { inputExample: { id: 'example-chart' }, usageNotes: useChartId }, (args, scope) => charts.open({ scope, id: text(args.id, 'id') })),
-    make('chart.save', 'Save a chart spec with data or a data-only table.', false,
-      { title: str, folderId: nullable, snapshot: { type: 'object', properties: {
-        kind: { enum: ['chart', 'table'] }, spec: { type: 'object' }, columns: { type: 'array' }, rows: { type: 'array' },
+    make(chartDiscovery[1], true,
+      { id }, ['id'], { inputExample: { id: 'example-chart' }, usageNotes: useChartId }, (args, scope) => charts.get({ scope, id: text(args.id, 'id') })),
+    make(chartDiscovery[2], true,
+      { id }, ['id'], { inputExample: { id: 'example-chart' }, usageNotes: useChartId }, (args, scope) => charts.open({ scope, id: text(args.id, 'id') })),
+    make(chartDiscovery[3], true,
+      { id, view: arg.enum({ description: 'record returns the whole saved item. display returns the data ready to show.', values: chartViews }) },
+      ['id', 'view'], { inputExample: { id: 'example-chart', view: 'display' } }, (args, scope) => {
+        const key = { scope, id: text(args.id, 'id') };
+        // An explicit view is required for direct registry callers as well as schema-validated calls.
+        if (args.view === 'record') return charts.get(key);
+        if (args.view === 'display') return charts.open(key);
+        return invalid('Choose record or display for the saved chart view.');
+      }),
+    make(chartDiscovery[4], false,
+      { title, folderId, snapshot: { type: 'object', description: 'The chart or table data to save.', properties: {
+        kind: { enum: ['chart', 'table'], description: 'Whether to store a chart or a table.' },
+        spec: { type: 'object', description: 'The complete chart configuration and data.' },
+        columns: { type: 'array', description: 'Column keys and labels for a table.' },
+        rows: { type: 'array', description: 'Table rows keyed by column.' },
       }, required: ['kind'] } }, ['title', 'snapshot'], { inputExample: { title: 'Example totals', snapshot: {
         kind: 'table', columns: [{ key: 'count', label: 'Count' }], rows: [{ count: 3 }],
       } } }, (args, scope, mutation) => charts.save({
         scope, title: text(args.title, 'title'), ...folder(args.folderId), snapshot: args.snapshot, source: { runId: mutation.runId },
       }, mutation)),
-    make('chart.change', 'Rename, duplicate, pin, trash or restore a saved visualization.', false,
-      { id: str, expectedRevision: str, change: { type: 'object', required: ['kind'], properties: {
-        kind: { enum: ['rename', 'duplicate', 'pin', 'trash', 'restore'] }, title: str, pinned: { type: 'boolean' },
+    make(chartDiscovery[5], false,
+      { id, expectedRevision: str('Current revision from the saved chart record.'),
+        change: { type: 'object', description: 'The action to apply to the saved item.', required: ['kind'], properties: {
+        kind: { enum: ['rename', 'duplicate', 'pin', 'trash', 'restore'],
+          description: 'Rename gives a new title, duplicate copies the chart, pin changes its pinned state, trash hides it, and restore brings it back.' },
+        title, pinned: arg.boolean({ description: 'Whether to pin the saved item when kind is pin.' }),
       }, additionalProperties: false } }, ['id', 'expectedRevision', 'change'], {
         inputExample: { id: 'example-chart', expectedRevision: 'example-revision', change: { kind: 'rename', title: 'Example totals' } },
         usageNotes: 'Use the chart ID and current revision returned by chart.get.',
