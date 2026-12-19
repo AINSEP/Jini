@@ -48,6 +48,36 @@ async function stageFilesystemRuntimeTemp({ scope, input, filesystemRoot, spawnE
   return runtimeTemps;
 }
 
+/** Why a `local-full` launch was refused, as a stable token the error text carries so a report can name it. */
+type LocalFullRefusalDetail = 'AGENT_NOT_SUPPORTED' | 'VERSION_UNSUPPORTED' | 'VERSION_UNKNOWN' | 'NO_FILESYSTEM_SLOT' | 'STAGING_FAILED';
+
+/** A slot the launch can actually apply: present and carrying the one hook every policy needs. A null or
+ * half-bound slot must never pass as protection. Pure, O(1). */
+function usableFilesystemSlot({ slot }: { slot: AgentRuntimeStrategies['filesystem'] }): boolean {
+  return slot != null && typeof slot.supported === 'function';
+}
+
+/** The first refusal the evidence can prove, in the order that decides the most specific message.
+ * A `false` probe means either "not the Claude CLI" or "this Claude CLI is too old"; the agent id is
+ * what tells those apart here. Pure, O(1). */
+function localFullRefusal({ supported, hasFilesystemSlot, agentId }: { supported: boolean | void; hasFilesystemSlot: boolean; agentId: string }): LocalFullRefusalDetail | null {
+  if (supported === false) return agentId === 'claude' ? 'VERSION_UNSUPPORTED' : 'AGENT_NOT_SUPPORTED';
+  if (supported === undefined) return 'VERSION_UNKNOWN';
+  return hasFilesystemSlot ? null : 'NO_FILESYSTEM_SLOT';
+}
+
+/** A refusal's own sentence plus its detail token. Staging text never names a host path. Pure, O(1). */
+function localFullRefusalMessage({ detail, agentId }: { detail: LocalFullRefusalDetail; agentId: string }): string {
+  const text: Record<LocalFullRefusalDetail, string> = {
+    AGENT_NOT_SUPPORTED: `Local access is only protected for the Claude CLI; ${agentId} is not supported.`,
+    VERSION_UNSUPPORTED: `Local access is not protected for ${agentId}: the installed Claude CLI is older than the supported version. Update the Claude CLI and try again.`,
+    VERSION_UNKNOWN: `Local access could not be confirmed for ${agentId}: the CLI version is unknown. Update the CLI and try again.`,
+    NO_FILESYSTEM_SLOT: `Local access is not available for ${agentId}: its agent runtime has no filesystem policy.`,
+    STAGING_FAILED: `Local access could not be prepared for ${agentId}: staging the private runtime folder failed. Check the workspace folder and try again.`,
+  };
+  return `${text[detail]} [FILESYSTEM_POLICY_UNSUPPORTED:${detail}]`;
+}
+
 async function prepareOwnerScratch({ scope, input, def, spawnEnv }: { scope: ExecutorScope;
   input: MutableRunInput; def: RuntimeAgentDef; spawnEnv: NodeJS.ProcessEnv;
 }): Promise<void> {
@@ -66,10 +96,13 @@ async function prepareOwnerScratch({ scope, input, def, spawnEnv }: { scope: Exe
 async function stageFolderLimitedRuntime({ scope, input, def, launch, spawnEnv, filesystemRoot, localFull }: {
   scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; launch: ConfirmedAgentLaunchResolution;
   spawnEnv: NodeJS.ProcessEnv; filesystemRoot: string; localFull: boolean;
-}): Promise<boolean> {
+}): Promise<LocalFullRefusalDetail | null> {
   const supported = await scope.agentRuntime.filesystem.assertSupport({ agentId: def.id, launchPath: launch.launchPath, env: spawnEnv });
   const slot = scope.agentRuntime.strategies.for({ def }).filesystem;
-  if (localFull && (supported !== true || !slot)) return false;
+  if (localFull) {
+    const refusal = localFullRefusal({ supported, hasFilesystemSlot: usableFilesystemSlot({ slot }), agentId: def.id });
+    if (refusal) return refusal;
+  }
   const runtimeTemps = await stageFilesystemRuntimeTemp({ scope, input, filesystemRoot, spawnEnv, fs: fsPromises });
   const filesystemAdapter = filesystemHooks({ slot });
   const preparation = filesystemAdapter.prepare({ input, spawnEnv, runtimeTemps });
@@ -79,21 +112,21 @@ async function stageFolderLimitedRuntime({ scope, input, def, launch, spawnEnv, 
     scope.logger.warn({ message: input.filesystemNotice });
     filesystemAdapter.unsupported({ input });
     delete input.filesystemRoot;
-    return true;
+    return null;
   }
   if (supported === undefined) reportUnknownFilesystemCapability({ logger: scope.logger, reporter: scope.options.reporter });
   // A host-supplied probe may report support for another id; preserve the existing policy in that case.
   // (The runtime now binds that shared policy for every definition.)
   filesystemAdapter.supported({ input, launchPath: launch.launchPath, spawnEnv }, { filesystem: scope.agentRuntime.filesystem });
-  return true;
+  return null;
 }
 
 /** Apply supported confinement without removing providers; unknown versions keep the settings.
  * Only an explicit local-full request requires positive evidence of protection: there an unsupported
- * or unknown version, or a runtime with no filesystem slot, refuses the launch instead.
- * An ordinary folder-limited run keeps the existing unsupported and unknown provider behavior.
- * Runtime and git config reads are explicit infrastructure exceptions; network is unchanged.
- * O(1) metadata/staging I/O plus the cached, bounded version probe.
+ * or unknown version, or a runtime with no filesystem slot, refuses the launch instead, each with its
+ * own message and detail token. An ordinary folder-limited run keeps the existing unsupported and
+ * unknown provider behavior. Runtime and git config reads are explicit infrastructure exceptions;
+ * network is unchanged. O(1) metadata/staging I/O plus the cached, bounded version probe.
  */
 export async function enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv }: { scope: ExecutorScope;
   input: MutableRunInput; def: RuntimeAgentDef; launch: ConfirmedAgentLaunchResolution; spawnEnv: NodeJS.ProcessEnv;
@@ -106,13 +139,13 @@ export async function enforceFilesystemRuntime({ scope, input, def, launch, spaw
   }
   if (filesystemRoot === undefined) return prepareOwnerScratch({ scope, input, def, spawnEnv });
   // Any staging error fails closed with a fixed message because host errors can include private paths.
-  const prepared = await orFallback({
-    step: 'Prepare folder-limited runtime', fallback: false,
+  const prepared = await orFallback<LocalFullRefusalDetail | null>({
+    step: 'Prepare folder-limited runtime', fallback: 'STAGING_FAILED',
     work: () => stageFolderLimitedRuntime({ scope, input, def, launch, spawnEnv, filesystemRoot, localFull }),
   });
-  if (!prepared) {
+  if (prepared !== null) {
     await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_UNSUPPORTED', message: localFull
-      ? 'Could not protect credentials and settings for local access. Check your sandbox settings and use a supported agent version.'
+      ? localFullRefusalMessage({ detail: prepared, agentId: def.id })
       : 'Folder-limited launch refused: invalid host settings or private runtime directory.' });
   }
 }

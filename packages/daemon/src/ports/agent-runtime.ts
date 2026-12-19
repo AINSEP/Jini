@@ -23,6 +23,8 @@ export interface AgentStreamHandler { feed(required: { chunk: string }): void; f
 export type AgentStreamSink = (event: Record<string, unknown>) => void;
 
 type LaunchProbe = { agentId: string; launchPath: string; env: RuntimeEnv };
+/** {@link AgentRuntimePort.filesystem.localFullSupport}'s answer: positive evidence, a known refusal, or no answer yet. */
+export type LocalFullSupportStatus = 'protected' | 'unsupported' | 'unknown';
 type McpServerDocument = Readonly<Record<string, unknown>>;
 type ReadMcpConfig = (required: { readonly path: string }) => Promise<string>;
 type StagedMcpConfig = { path: string; cleanup: () => Promise<void> };
@@ -208,6 +210,9 @@ export interface AgentRuntimePort {
     validateReadOnlyExtraDirs(required: { filesystemRoot: string; dirs: readonly string[] }, optional?: { homeDir?: string }): string[];
     /** Uses one probe cache per bound runtime. */
     assertSupport(required: LaunchProbe): Promise<boolean | void>;
+    /** Read-only pre-launch query over the same cached probe: whether `local-full` can actually protect this
+     * launch. A host can ask before starting a run instead of hardcoding which agents are supported. */
+    localFullSupport(required: LaunchProbe): Promise<LocalFullSupportStatus>;
     /** A probe with its own cache, for a caller that must not share the runtime's. */
     createSupportProbe(): (required: LaunchProbe) => Promise<boolean | void>;
     runtimePaths(required: { launchPath: string }): readonly string[];
