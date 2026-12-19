@@ -859,6 +859,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/react/shell` | Session-gated admin shell with derived panels, navigation and assistant slot. |
 | `@jini-ai/admin/react/shell/appearance` | Bind injected settings and theme hooks to a shared appearance draft store and refresh scope. |
 | `@jini-ai/admin/screens/plugins/agent-plugins-binding` | Assemble existing admin screen pieces with host-injected ports, UI and copy. |
+| `@jini-ai/admin/screens/settings/rules` | Set or clear the working directory for a local stdio MCP server in Admin. |
 | `@jini-ai/admin/screens/plugins/plugins-binding` | Assemble existing admin screen pieces with host-injected ports, UI and copy. |
 | `@jini-ai/admin/screens/providers/providers-binding` | Assemble existing admin screen pieces with host-injected ports, UI and copy. |
 | `@jini-ai/admin/screens/settings/external-mcp-settings-binding` | Assemble existing admin screen pieces with host-injected ports, UI and copy. |
