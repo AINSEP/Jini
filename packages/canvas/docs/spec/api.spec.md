@@ -28,7 +28,8 @@ your own ports. The Canvas root does not load any editor peers.
 | Port | Host responsibility |
 |---|---|
 | `CanvasStore` | Immutable asynchronous snapshots, compare-and-swap writes, and atomic before/after checkpoint records. |
-| `CanvasHtmlPort` | Stable outer, inner and text ranges from the host's source parser. Bind the Vibecoding Node parser at composition. |
+| `CanvasHtmlPort` | Host-supplied handled scan ranges and optional `analyze({ html, contextTag? })` for parsed fragment inspection. Bind with `createCanvasHtmlPort({ scan, analyze })`. |
+| `/adapters/parse5` | Universal `createSourceAnalysis()` factory. The fragment context defaults to HTML `div`. |
 | `CanvasRenderPort` | Resolve a pinned screen or host-composed board to PNG or PDF without accepting a caller URL. |
 | `CanvasPathOpsPort` | Optional path normalization and boolean geometry contract. Returns a local path and its bounds before rebasing. Combine takes ordered operands in scaled board-space frames. |
 | `CanvasOutputPort` | Store authorized bytes by board and revision, returning only an opaque reference. |
@@ -174,3 +175,28 @@ and avoid side effects in preview.
 | `DRAW_DOCK_GAP`, `DRAW_DOCK_MARGIN`, `DRAW_DOCK_MIN_HEIGHT`, `DRAW_DOCK_MIN_WIDTH`, `MARK_TOOL_OPTION_RULES` | const; [rules.ts](../../src/annotation-canvas/rules.ts) |
 | `DockPlacementInput`, `MarkToolOptionRule`, `SubmitOptionRule` | type; [rules.ts](../../src/annotation-canvas/rules.ts) |
 | `STROKE_COLOR`, `STROKE_WIDTH`, `TARGET_COLOR` | const; [drawing.ts](../../src/annotation-canvas/drawing.ts) |
+
+### Source analysis
+
+`CanvasSourceAnalysis.nodes` follows parsed tree pre-order. A node's `parent` is a zero-based
+node index or null. Attributes and direct text are parser-decoded. Source ranges are half-open
+UTF-16 offsets into the original HTML. Implied elements may lack an opening or an outer range.
+Raw text, RCDATA, foreign, template and recovered elements have no analysis inner range.
+`problems` reports parser diagnostics and recovered nodes with a code, message and a range when
+available. Analysis is inspection metadata. A handled edit still needs a range from the host scan.
+
+### Board snap math
+
+`CanvasSnapPort.snap({ axis, moving, targets, threshold })` receives scalar board coordinates on
+one axis and returns `{ delta, hits }`, with `{ movingIndex, targetIndex }` for each aligned pair.
+Ties prefer the earliest moving anchor, then the earliest target. A miss returns zero delta and
+empty hits. `snapAxis(port, { axis, moving, targets, zoom })` uses the inclusive threshold
+`5 / zoom` and rejects invalid port results with `canvas.port.invalid`.
+
+`projectGuideAnchors(frame, guides, axis)` clips document guides to the projected frame and
+returns board-unit targets. The host applies viewport zoom and pan for display.
+`equalGap({ before, moving, after })` takes three axis ranges and reports the correction and
+resulting equal gap when the moving range lies between its neighbors.
+`measure({ from, to })` returns signed `dx`, `dy` and Euclidean `distance`.
+The universal `/adapters/grida-snap` entry offers `createGridaSnap()` using the optional
+`@grida/cmath` peer. These helpers calculate geometry without scene writes.

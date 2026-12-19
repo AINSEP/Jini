@@ -71,6 +71,11 @@ export function createClaudeFilesystemSupportProbe(_required: Record<string, nev
   return (required, options = {}) => assertClaudeFilesystemSupport(required, { ...options, cache });
 }
 
+/** OpenClaude can be selected by the Claude definition but cannot enforce Claude Code policy. */
+export function isOpenClaudeExecutable({ launchPath }: { launchPath: string }): boolean {
+  return /^openclaude(?:\.|$)/i.test(basename(launchPath));
+}
+
 /** Probe official CLI enforcement, retrying uncertain evidence once without logging its values.
  * The 2.1.285 floor covers native read blocking and admin-required sandbox locks.
  * https://code.claude.com/docs/en/sandboxing#repository-settings-under-an-admin-required-sandbox
@@ -79,6 +84,7 @@ export function createClaudeFilesystemSupportProbe(_required: Record<string, nev
  * "not the Claude CLI" or "this Claude CLI is too old"; the agent id is what told those apart.
  * The local-access declaration now carries that distinction for launch admission.
  * True means supported, false means known unsupported, undefined means apply settings optimistically.
+ * Local-full preflight additionally distinguishes an unsupported Claude implementation.
  * O(1) metadata I/O and at most two bounded subprocesses per cache slot. Standalone calls
  * probe independently; executors bind a cache with createClaudeFilesystemSupportProbe.
  */
@@ -87,7 +93,7 @@ export async function assertClaudeFilesystemSupport(required: {
 }, { probe = execAgentFile, cache = new Map() }: {
   probe?: typeof execAgentFile; cache?: Map<string, Promise<boolean | undefined>>;
 } = {}): Promise<boolean | void> {
-  if (required.agentId !== 'claude' || /^openclaude(?:\.|$)/i.test(basename(required.launchPath))) return false;
+  if (required.agentId !== 'claude' || isOpenClaudeExecutable(required)) return false;
   let key: string;
   try { key = `${realpathSync(required.launchPath)}:${statSync(required.launchPath).mtimeMs}`; }
   catch { return undefined; }
