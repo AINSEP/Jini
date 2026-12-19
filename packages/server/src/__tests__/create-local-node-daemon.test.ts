@@ -1134,7 +1134,7 @@ describe('createLocalNodeDaemon', () => {
           type: 'object', required: ['key'], additionalProperties: false, properties: { key: { type: 'string' } },
         } },
         policy: { authorize: ({ principal }) => principal.id === 'fixture-owner' ? 'allow' : 'deny' },
-        handler: ({ run, principal, input }) => {
+        handler: async ({ run, principal, input }) => {
           calls.push({ runId: run.id, principal: principal.id, input });
           return { value: 'scoped fixture value' };
         },
