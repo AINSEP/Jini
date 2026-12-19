@@ -6,11 +6,8 @@ The root exposes design commands and compiles without DOM types. It loads withou
 |---|---|
 | Root | `createDesignCanvas`, `designCommandSchemas`, `stepFlow`, snapshot and checkpoint contracts, storage/source/render/artifact/path-ops ports |
 | `/board` | `BoardCanvas`, `ScreenFrame`, scene projection/reconciliation, scene and document ports |
-| `/inspect` | `InspectPanel` for box model, inline CSS, token matches and injected colour formats |
 | `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
 | `/adapters/browser-capture` | `createBrowserCapture`, `createBrowserCaptureScreenshot`, `createBrowserInspect`, `createBrowserLayout`, `createBrowserCaptureSvg` and `createBrowserLint` for isolated PNG and SVG capture, element measurement, headless geometry and contrast measurement |
-| `/adapters/paper` | `createPaperPathOps` for headless vector boolean and stroke-outline geometry |
-| `/adapters/axe` | `createAxeAudit` over an injected axe-core instance and the offline screen frame |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
 | `/annotation-canvas` | `AnnotationCanvas`, mark/drawing contracts and host capture/submission port |
 | `/html-editor` | `InteractiveHtmlEditor` with explicit `dependencies`, the HTML lifecycle hook, parser-indexed source helpers and integrity errors |
@@ -18,7 +15,10 @@ The root exposes design commands and compiles without DOM types. It loads withou
 | `/views` | `ViewCanvas`, `CanvasEditor`, and renderer, editor, palette, settings, action and revision ports |
 | `/adapters/excalidraw` | Stock engine, `SketchEditor` with its default engine and an optional override, and `useWiredSketchSaveWorkflow` |
 | `/adapters/grapesjs` | Stock engine and range parser, bound editor and source utilities and an object-form stock editor hook |
+| `/inspect` | `InspectPanel` for box model, inline CSS, token matches and injected colour formats |
 | `/adapters/grida-snap` | `createGridaSnapPort` and the `CanvasSnapPort` contract used by the vendor-free guides overlay |
+| `/adapters/paper` | `createPaperPathOps` for headless vector boolean and stroke-outline geometry |
+| `/adapters/axe` | `createAxeAudit` over an injected axe-core instance and the offline screen frame |
 
 ## Canvas editor composition
 
@@ -35,12 +35,12 @@ your own ports. The Canvas root does not load any editor peers.
 | `CanvasHtmlPort` | Stable outer, inner and text ranges from the host's source parser. Bind the Vibecoding Node parser at composition. |
 | `CanvasRenderPort` | Resolve a pinned screen or host-composed board to PNG, PDF or SVG without accepting a caller URL. |
 | `CanvasOutputPort` | Store authorized bytes by board and revision, returning only an opaque reference. |
-| `CanvasPathOpsPort` | Headless vector geometry for boolean operations and stroke outlines. `/adapters/paper` implements it. |
 | `BoardStorePort` | Snapshot subscription, authorized revision-fenced layout and thumbnail persistence. |
 | `BoardScenePort`, `BoardDocumentPort` | Editor surface, non-undoable reconciliation and isolated host-owned screen/asset rendering. |
 | `CapturePageScreenshot` | Resolve an authorized offline page and verify its revision before returning bounded PNG bytes. |
 | `CanvasInspectPort` | Measure one handled element in an authorized offline document and return its box and computed styles. |
 | `CanvasLayoutPort` | Measure requested handles in an authorized offline document and return their boxes; flexbox and grid stay with the browser until a headless engine is adopted. |
+| `CanvasPathOpsPort` | Headless vector geometry for boolean operations and stroke outlines. `/adapters/paper` implements it. |
 
 ## Design commands
 
@@ -48,17 +48,19 @@ your own ports. The Canvas root does not load any editor peers.
 |---|---|
 | `checkpoint.list/diff/restore` | Report status/revisions and stable-ID additions, removals, and changes. Restore is a new compare-and-swap write after the executor's scoped, time-limited human confirmation. |
 | `flow.link/unlink/setStart/read` | An identified hotspot points to a handled source element. Navigate, back and one overlay are state transitions, not script execution. |
-| `screen.elements/patchElement/setViewport/inspect` | Source ranges come from the injected parser. Duplicate handles are rejected for edits. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. Inspect reports inline declarations, exact and probable token matches, handled ancestors and a linked instance; a bound inspect port adds the computed box and styles. |
-| `screen.setLayout/setConstraints/layout` | Translate Figma auto layout and constraints into allowlisted CSS: stack or grid containers, hug, fill or fixed children, and absolute pins with px or percentage edges. The read-back derives one mode, sizing and constraint pair per handle, with measured boxes only when the host binds a layout port. |
-| `screen.create/duplicate/remove/explore` | Create validates the supplied HTML and places the frame with board geometry. Duplicate deep-copies under a new stable ID, keeps element handles and copies hotspots, optionally re-targeting self-links. Remove also drops its hotspots and instances and reassigns or clears the start screen. Explore makes one to six side-by-side copies in a single revision. |
-| `screen.setGrid/setGuides` | Grids and guides validate counts, ranges, colors and stable IDs, then replace the screen's optional lists. |
-| `screen.lint` | Lint reports revision-pinned token drift, alt text, accessible names, handle problems, dangling hotspots, and optional port-measured contrast and axe findings; each names its screen and handle where patchElement can address it. |
+| `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected for edits. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
 | `component.create/update/bind/detach/list` | Board-local linked text definitions. Attached elements may override their text, and detach materializes the current value. |
 | `component.setProps` | Components may also define HTML with typed `data-prop` slots. Each call updates only the supplied instance values. Text is escaped and boolean values toggle `hidden` (true shows). Definition updates must accept all stored values. Replacing inner HTML must preserve handles referenced by instances and hotspots and cannot introduce duplicate handles. Detach keeps the rendered HTML. |
 | `token.list/set` | Typed board-local CSS variables. The host injects them into screen and board rendering. |
 | `board.arrange/saveLayout` | Arrange stable IDs using board-space coordinates, scale, or explicit base dimensions. The UI uses the same revision fence and injects its drawing save port. Host policy must restrict direct layout saves to human editor sessions. |
-| `export.png/pdf/svg`, `markup.capture` | Pin by board, principal and expected revision. Return opaque references only. Markup geometry is CSS pixels from the origin, with scale and an explicit truncation flag. |
+| `export.png/pdf`, `markup.capture` | Pin by board, principal and expected revision. Return opaque references only. Markup geometry is CSS pixels from the origin, with scale and an explicit truncation flag. |
+| `screen.inspect` | Inspect reports inline declarations, exact and probable token matches, handled ancestors and a linked instance; a bound inspect port adds the computed box and styles. |
+| `screen.setLayout/setConstraints/layout` | Translate Figma auto layout and constraints into allowlisted CSS: stack or grid containers, hug, fill or fixed children, and absolute pins with px or percentage edges. The read-back derives one mode, sizing and constraint pair per handle, with measured boxes only when the host binds a layout port. |
+| `screen.create/duplicate/remove/explore` | Create validates the supplied HTML and places the frame with board geometry. Duplicate deep-copies under a new stable ID, keeps element handles and copies hotspots, optionally re-targeting self-links. Remove also drops its hotspots and instances and reassigns or clears the start screen. Explore makes one to six side-by-side copies in a single revision. |
+| `screen.setGrid/setGuides` | Grids and guides validate counts, ranges, colors and stable IDs, then replace the screen's optional lists. |
+| `export.svg` | Pin by board, principal and expected revision and return an opaque reference to the SVG artifact. |
 | `vector.create/boolean` | Create a vector item from SVG path data, or combine vector operands with the injected path-ops port. Boolean replaces the operands with the result in the same checkpointed write. |
+| `screen.lint` | Lint reports revision-pinned token drift, alt text, accessible names, handle problems, dangling hotspots, and optional port-measured contrast and axe findings; each names its screen and handle where patchElement can address it. |
 
 The host injects audit and confirmation through the existing executor. The host owns board isolation,
 storage provisioning, run IDs, snapshot publication, offline asset resolution and artifact retention.
