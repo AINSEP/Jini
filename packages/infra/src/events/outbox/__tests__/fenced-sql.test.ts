@@ -3,14 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { PGlite } from '@electric-sql/pglite';
-import { type KyselyKernel } from '@jini-ai/db/kernel';
+import { type KyselyKernel, withOwnedKernelTransaction } from '@jini-ai/db/kernel';
 import { openPgliteKernel } from '@jini-ai/db/kernel/pglite';
 import { openMemorySqliteKernel, openSqliteFileKernel, sqliteKernel } from '@jini-ai/db/kernel/sqlite';
-import { migrate } from '@jini-ai/db/migrate';
+import { executeDdl, migrate, sourceChecksum } from '@jini-ai/db/migrate';
 import { sql } from 'kysely';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fencedOutboxConformance, processFencedOutbox, type EnqueueIntent, type FencedConformanceSubject } from '../index.js';
-import { type SqlFencedOutboxTransaction, withSqlFencedOutboxTransaction } from '../sql/index.js';
+import { createSqlFencedOutbox, createSqlFencedOutboxAttemptJournalMigration, type SqlFencedOutboxTransaction, withSqlFencedOutboxTransaction } from '../sql/index.js';
 import { outboxRequestDigest } from '../request-digest.js';
 import { deferredValue } from './fenced-fixtures.js';
 import { NOW, row, type TestEvent } from './fixtures.js';
@@ -67,6 +67,48 @@ describe.each(['sqlite', 'postgres'] as const)('fenced SQL outbox [%s]', (dialec
   for (const check of fencedOutboxConformance({ createSubject: async () => makeSubject(await openDb(dialect)) }, { controls: true })) {
     it(check.name, { timeout: 15_000 }, check.run);
   }
+
+  it('selects due scopes by earliest availability without leasing or rescheduling a replay', { timeout: 15_000 }, async () => {
+    const outbox = sqlStore<typeof event>(await openDb(dialect), table);
+    const future = new Date(Date.parse(NOW) + 1_000).toISOString();
+    await outbox.enqueueWithReceipt({ intent: { ...intent, scope: 'future', availableAt: future } });
+    await outbox.enqueueWithReceipt({ intent: { ...intent, scope: 'later', availableAt: NOW } });
+    await outbox.enqueueWithReceipt({ intent: { ...intent, scope: 'earlier' } });
+    expect(await outbox.enqueueWithReceipt({ intent: { ...intent, scope: 'future', availableAt: NOW } })).toEqual({ status: 'existing' });
+    expect(await outbox.listDueScopes({ nowIso: NOW, limit: 3 })).toEqual(['earlier', 'later']);
+    expect(await outbox.claimReady({ ...claimInput, scope: 'future' })).toEqual([]);
+    expect(await outbox.listDueScopes({ nowIso: future, limit: 3 })).toEqual(['earlier', 'later', 'future']);
+    expect(await outbox.listDueScopes({ nowIso: future, limit: 1 })).toEqual(['earlier']);
+  });
+
+  it('journals the accepted claim and dispatch recovery in the same transaction', { timeout: 15_000 }, async () => {
+    const kernel = await openDb(dialect);
+    const journalMigration = createSqlFencedOutboxAttemptJournalMigration({ table, executeDdl, sourceChecksum });
+    const outbox = createSqlFencedOutbox<typeof event>({
+      kernel, table, journalAttempts: true, expiredLeaseRecovery: 'manual',
+      createId: (() => { let counter = 0; return () => `token-${++counter}`; })(),
+      runOwnedTransaction: work => withOwnedKernelTransaction({ kernel, work }),
+    });
+    await outbox.enqueueWithReceipt({ intent });
+    // Missing journal storage must leave the original row pending with its original attempt count.
+    await expect(outbox.claimReady(claimInput)).rejects.toThrow(/test_fenced_outbox_attempts/);
+    await migrate({ kernel, steps: [...migrations, journalMigration], ...migrationOptions });
+    const [claim] = await outbox.claimReady(claimInput);
+    expect(claim?.attempts).toBe(1);
+    if (!claim) throw new Error('expected a claimed row');
+    expect(await outbox.beginDispatch({ ...claim, nowIso: NOW })).toBe(true);
+    const expired = { scope: intent.scope, limit: 1, nowIso: claim.leaseExpiresAt };
+    expect(await outbox.recoverExpired(expired)).toBe(0);
+    expect(await outbox.recoverExpiredLeases(expired)).toBe(1);
+    expect(await outbox.complete({ ...claim, nowIso: expired.nowIso, completion: { status: 'delivered' } })).toBe(false);
+    const history = await kernel.query(sql`SELECT attempt, claim_token, from_status, to_status
+      FROM test_fenced_outbox_attempts ORDER BY from_status DESC`);
+    expect(history).toEqual([
+      { attempt: 1, claim_token: claim.claimToken, from_status: 'pending', to_status: 'leased' },
+      { attempt: 1, claim_token: claim.claimToken, from_status: 'leased', to_status: 'dispatching' },
+      { attempt: 1, claim_token: claim.claimToken, from_status: 'dispatching', to_status: 'uncertain' },
+    ]);
+  });
 
   it('stores an event-derived digest and replays legacy rows without trusting the caller digest', { timeout: 15_000 }, async () => {
     const kernel = await openDb(dialect);

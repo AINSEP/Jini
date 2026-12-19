@@ -52,3 +52,24 @@ export function createSqlFencedOutboxUncertaintyMigration<Kernel extends FencedS
   const ddl = `ALTER TABLE "${table}" ADD COLUMN unresolved_attempt INTEGER;`;
   return { id, checksum: sourceChecksum({ text: ddl }), up: kernel => executeDdl({ kernel, ddl }) };
 }
+
+/** Add an opt-in transactionally written attempt journal and an index for host due selection. */
+export function createSqlFencedOutboxAttemptJournalMigration<Kernel extends FencedSqlKernel>(
+  { table, executeDdl, sourceChecksum }: MigrationDeps<Kernel>, { id = '0002_fenced_outbox_attempt_journal' }: { id?: string } = {},
+): MigrationStep<Kernel> {
+  assertFencedTable(table);
+  const ddl = `
+CREATE TABLE "${table}_attempts" (
+  scope TEXT NOT NULL,
+  outbox_id TEXT NOT NULL,
+  attempt INTEGER NOT NULL,
+  claim_token TEXT NOT NULL,
+  from_status TEXT NOT NULL,
+  to_status TEXT NOT NULL,
+  at_iso TEXT NOT NULL,
+  PRIMARY KEY (outbox_id, claim_token, from_status, to_status)
+);
+CREATE INDEX "${table}_due_scopes" ON "${table}" (status, next_attempt_at, scope);
+`;
+  return { id, checksum: sourceChecksum({ text: ddl }), up: kernel => executeDdl({ kernel, ddl }) };
+}

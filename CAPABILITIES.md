@@ -236,6 +236,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/infra/events/outbox` | Schedule event delivery, retries and draining, or process one fenced claim with a typed receipt and host settlement. | `processSingleFencedOutbox`, `processOutbox`, `startOutboxDrainer`, `createNodeOutboxScheduler` |
+| `@jini-ai/infra/events/outbox/sql` | Schedule initial availability, find due scopes, recover expired leases, journal fenced attempts, and enqueue within a borrowed kernel transaction. | `createSqlFencedOutbox`, `createSqlFencedOutboxAttemptJournalMigration`, `withSqlFencedOutboxTransaction` |
 
 | Prefix | Subpaths |
 |---|---|
