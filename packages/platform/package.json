@@ -73,6 +73,7 @@
     },
     "isolation": {
       "entries": {
+        "./installer": "fs",
         "./command": "os",
         "./process": "os",
         "./toolchain": "os",
