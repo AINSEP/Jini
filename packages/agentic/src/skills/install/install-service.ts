@@ -219,6 +219,12 @@ export function createSkillInstaller<Source extends object = GitHubSkillSource>(
   const publish = optional.publish;
   // A registry-backed install can run without workspace management ports.
   const workspace = "layout" in deps ? workspaceInstaller({ deps, onChanged: optional.onChanged }) : undefined;
+  const commit = publish
+    ? (input: Parameters<SkillInstallOperations<Source>["commitSkillInstall"]>[0]) =>
+      publishSkillInstall({ ...input, publish, onChanged: optional.onChanged })
+    : workspace?.commitSkillInstall;
+  // JavaScript callers can omit both persistence paths despite the overloads.
+  if (!commit) throw new SkillInputError({ message: "A skill publisher or workspace layout is required." });
   const operations: SkillInstallOperations<Source> = {
     prepareSkillInstall: input => prepareSkillInstall({ input, deps }),
     async installSkill(input) {
@@ -229,9 +235,7 @@ export function createSkillInstaller<Source extends object = GitHubSkillSource>(
       if (await optional.checkCompatibility?.(input) === false) {
         throw new SkillInputError({ message: "Skill is incompatible with the host." });
       }
-      // A host publisher owns persistence and can accept installs without a workspace layout.
-      if (publish) return publishSkillInstall({ ...input, publish, onChanged: optional.onChanged });
-      return workspace!.commitSkillInstall(input);
+      return commit(input);
     },
   };
   return { ...workspace, ...operations };

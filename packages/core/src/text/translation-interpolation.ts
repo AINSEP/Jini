@@ -1,6 +1,6 @@
 type TranslationVars = Record<string, string | number>;
 
-/** Preserve placeholders with no supplied value in translated copy. */
+/** Preserve placeholders with no supplied value in UI copy. */
 export function interpolateTranslation({ template, vars }: { template: string; vars: TranslationVars | undefined }, _options = {}): string {
   // Without values, preserve every placeholder verbatim.
   if (!vars) return template;
