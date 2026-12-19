@@ -72,7 +72,9 @@
  "./agent-plugin-pages": {
   "types": "./dist/agent-plugin-pages.d.ts",
   "symbols": {
-   "AgentPluginPageRoutePorts": "interface:a359b9cc46",
+   "AgentPluginPageReaderPorts": "interface:fee98e4716",
+   "AgentPluginPageRoutePorts": "interface:82de603183",
+   "createAgentPluginPageHandler": "function:df17bd1e0c",
    "registerAgentPluginPageRoutes": "function:8c35eec6ec"
   }
  },

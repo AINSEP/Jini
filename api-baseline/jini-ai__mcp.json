@@ -168,7 +168,7 @@
    "FederationAdmissionSnapshotEntry": "interface:b5ee84214a",
    "FederationAdmissionsPorts": "interface:e05106faa0",
    "FederationAdmissionsResult": "type:4f91365d56",
-   "FederationChatAttachmentPorts": "interface:490d9bfc8f",
+   "FederationChatAttachmentPorts": "interface:de49027c3f",
    "FederationDeps": "interface:71ea2d064c",
    "FederationHostLogger": "interface:53c93a2ced",
    "FederationMessages": "interface:94683ddb53",
