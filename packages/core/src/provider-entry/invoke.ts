@@ -1,4 +1,4 @@
-import { orFallbackSync, settleTracker } from '../errors/idioms.js';
+import { orFallbackSync, readTrackerValue, settleTracker } from '../errors/idioms.js';
 import {
   ProviderRegistryError, providerRejected, providerUnknown, type ProviderDefinition, type ProviderResult,
 } from '../provider-registry.js';
@@ -15,6 +15,7 @@ export interface ProviderSpan {
 
 export interface ProviderHooks extends ProviderLoadOptions {
   readonly correlationId?: string;
+  readonly now?: () => number;
   onStart?(span: ProviderSpan): void;
   onEnd?(span: ProviderSpan): void;
   onError?(span: ProviderSpan): void;
@@ -35,6 +36,13 @@ function indeterminate(): ProviderResult<never> {
   return providerUnknown({ code: 'unexpected_response', message: 'Provider outcome unknown. Reconcile before retrying.' });
 }
 
+// Sortable local trace label for hosts without a parent trace. Never a credential or an idempotency key.
+function localTraceId(started: number): string {
+  const hex = (value: number) => Math.floor(value).toString(16).padStart(12, '0');
+  const suffix = () => hex(Math.random() * 2 ** 48);
+  return hex(started) + suffix() + suffix();
+}
+
 /** Invoke exactly once. A cancellation after dispatch cannot prove that a write did not land. */
 export async function invokeProvider<Port, Value>(
   entry: ProviderDefinition<ProviderEntry<Port>>,
@@ -42,12 +50,13 @@ export async function invokeProvider<Port, Value>(
   fn: (port: Port, options: ProviderLoadOptions) => ProviderResult<Value> | Promise<ProviderResult<Value>>,
   hooks: ProviderHooks = {},
 ): Promise<ProviderResult<Value>> {
-  const started = Date.now();
+  const now = () => readTrackerValue({ read: () => hooks.now?.() }) ?? Date.now();
+  const started = now();
   const { signal } = hooks;
   const options = signal ? { signal } : {};
   const start = Object.freeze({
     contract: entry.provider.contract, providerId: entry.id, operation, durationMs: 0,
-    correlationId: hooks.correlationId ?? globalThis.crypto.randomUUID(),
+    correlationId: hooks.correlationId ?? localTraceId(started),
   });
   settleTracker({ end: () => hooks.onStart?.(start) });
   let dispatched = false;
@@ -67,7 +76,7 @@ export async function invokeProvider<Port, Value>(
       result = orFallbackSync({ work: () => classify(error), fallback: indeterminate(), step: 'provider.classify' });
     }
   }
-  const end = Object.freeze({ ...start, durationMs: Math.max(0, Date.now() - started) });
+  const end = Object.freeze({ ...start, durationMs: Math.max(0, now() - started) });
   if (result.status !== 'ok') settleTracker({ end: () => hooks.onError?.(end) });
   settleTracker({ end: () => hooks.onEnd?.(end) });
   return result;

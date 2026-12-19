@@ -76,3 +76,19 @@ test('pre-abort skips load and dispatch, late abort stops waiting without claimi
   expect(result.status).toBe('unknown');
   expect(JSON.stringify(result)).not.toContain('private');
 });
+
+test('uses the host clock, ends returned refusals, and never exposes thrown proxies', async () => {
+  const clock = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(28);
+  const onEnd = vi.fn();
+  const onError = vi.fn();
+  const refusal = providerRejected({ code: 'conflict', message: 'Already exists' });
+  expect(await invokeProvider(makeEntry(), 'write', () => refusal, {
+    now: clock, correlationId: 'request-7', onEnd, onError,
+  })).toBe(refusal);
+  const span = { operation: 'write', providerId: 'demo', contract: 'read', correlationId: 'request-7', durationMs: 18 };
+  expect(onEnd).toHaveBeenCalledExactlyOnceWith(span);
+  expect(onError).toHaveBeenCalledExactlyOnceWith(span);
+  const hostile = new Proxy({}, { getPrototypeOf() { throw new Error('private'); } });
+  const result = await invokeProvider(makeEntry(), 'read', () => { throw hostile; });
+  expect(result).toEqual(providerUnknown({ code: 'unexpected_response', message: 'Provider outcome unknown. Reconcile before retrying.' }));
+});
