@@ -1,4 +1,5 @@
 import { readdir, readFile } from 'node:fs/promises';
+import { parseAgentPluginToolsFile } from '../src/lifecycle/tools/index.js';
 import { expect, it } from 'vitest';
 import { agentPluginPackages, isPublishedAgentPluginFile } from '../../../scripts/lib/agent-plugin-packages.js';
 
@@ -13,8 +14,28 @@ it('accounts for every shipped executable tool manifest in the bundled command c
       if (Array.isArray(document?.tools)) manifests.push(`${plugin.name}/${file.name}`);
     }
   }
-  // google-workspace/__tests__/command-examples.test.mjs loads this manifest's real modules and
-  // checks every projected registry descriptor. Changes to the inventory must add coverage there too.
-  // Calendar's installed modules and projected examples are covered by calendar/__tests__/tools.test.mjs.
-  expect(manifests.sort()).toEqual(['calendar/jini-agent-tools.json', 'google-workspace/jini-agent-tools.json']);
+  expect(manifests.sort()).toEqual([
+    'apply-to-jobs/jini-agent-tools.json',
+    'calendar/jini-agent-tools.json',
+    'google-workspace/jini-agent-tools.json',
+    'notion/jini-agent-tools.json',
+    'security-guidance/jini-agent-tools.json',
+    'weather/jini-agent-tools.json',
+    'web-search/jini-agent-tools.json',
+  ]);
+});
+
+const migratedPlugins = ['apply-to-jobs', 'notion', 'security-guidance', 'weather', 'web-search'];
+
+it.each(migratedPlugins)('loads the executable tool declarations for %s', async (plugin) => {
+  const root = new URL(`../${plugin}/`, import.meta.url);
+  const raw = await readFile(new URL('jini-agent-tools.json', root), 'utf8');
+  const parsed = parseAgentPluginToolsFile({ raw });
+  expect(parsed.ok).toBe(true);
+  if (!parsed.ok) throw new Error(`Invalid tool declaration for ${plugin}`);
+  for (const descriptor of parsed.descriptors) {
+    const { default: tool } = await import(new URL(descriptor.module, root).href);
+    expect(typeof tool.invoke).toBe('function');
+    if (descriptor.effect !== 'read') expect(typeof tool.describeAffectedResources).toBe('function');
+  }
 });
