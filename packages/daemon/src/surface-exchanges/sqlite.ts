@@ -1,0 +1,146 @@
+import { DatabaseSync } from 'node:sqlite';
+import type { SurfaceExchangeBinding } from '@jini-ai/core';
+import type { Clock, IdGenerator, JsonObject } from '@jini-ai/core/primitives';
+
+type Binding = Required<SurfaceExchangeBinding>;
+type Emission = { readonly channel: string; readonly payload: JsonObject };
+
+export interface DetachedSurfaceExchange {
+  readonly exchangeId: string;
+  readonly binding: Binding;
+  readonly emission: Emission;
+  readonly expiresAtMs: number;
+}
+
+type RestoredExchange = DetachedSurfaceExchange & (
+  | { readonly status: 'pending' }
+  | { readonly status: 'answered'; readonly params: JsonObject }
+);
+
+export interface DetachedSurfaceExchangeStore {
+  present(input: Omit<DetachedSurfaceExchange, 'exchangeId'>): DetachedSurfaceExchange;
+  answer(input: { exchangeId: string; binding: Binding; params: JsonObject }): boolean;
+  listPending(input: { binding: Binding }): readonly DetachedSurfaceExchange[];
+  revoke(input: { exchangeId: string; binding: Binding }): boolean;
+  restore(input: { exchangeId: string; binding: Binding }): RestoredExchange | undefined;
+  close(input: Record<string, never>): void;
+}
+
+type ExchangeRow = {
+  id: string;
+  principal_id: string;
+  tool_id: string;
+  channel: string;
+  emission: string;
+  expires_at: number;
+  answer: string | null;
+};
+
+function fromRow(row: ExchangeRow): DetachedSurfaceExchange {
+  return {
+    exchangeId: row.id,
+    binding: { principalId: row.principal_id, toolId: row.tool_id, channel: row.channel },
+    emission: JSON.parse(row.emission) as Emission,
+    expiresAtMs: row.expires_at,
+  };
+}
+
+function inWrite<T>(db: DatabaseSync, work: () => T): T {
+  // Acquire the write lock before sampling the clock so lock contention cannot extend a deadline.
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = work();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+function openDatabase(path: string): DatabaseSync {
+  const db = new DatabaseSync(path, { timeout: 5000 });
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS jini_detached_surface_exchanges (
+        id TEXT PRIMARY KEY NOT NULL,
+        principal_id TEXT NOT NULL,
+        tool_id TEXT NOT NULL,
+        channel TEXT NOT NULL,
+        emission TEXT NOT NULL,
+        expires_at REAL NOT NULL,
+        answer TEXT,
+        revoked INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS jini_detached_surface_pending
+        ON jini_detached_surface_exchanges (principal_id, tool_id, channel, expires_at, id)
+        WHERE revoked = 0 AND answer IS NULL;
+    `);
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+const bindingFilter = 'principal_id = ? AND tool_id = ? AND channel = ?';
+const pendingFilter = 'revoked = 0 AND answer IS NULL AND expires_at > ?';
+
+function bindingValues({ principalId, toolId, channel }: Binding): [string, string, string] {
+  return [principalId, toolId, channel];
+}
+
+/**
+ * Store JSON-safe cards and answers in a host-owned private SQLite file. Host routes supply
+ * authenticated bindings and display persisted emissions with their exchange IDs. The host owns
+ * retention of the file and must keep credentials and other secrets out of the payloads.
+ */
+export function createSqliteDetachedSurfaceExchangeStore(
+  { path, clock, idGenerator }: { path: string; clock: Clock; idGenerator: IdGenerator },
+  _options: Record<string, never> = {},
+): DetachedSurfaceExchangeStore {
+  const db = openDatabase(path);
+  const insert = db.prepare(`INSERT INTO jini_detached_surface_exchanges
+    (id, principal_id, tool_id, channel, emission, expires_at) VALUES (?, ?, ?, ?, ?, ?)`);
+  const answer = db.prepare(`UPDATE jini_detached_surface_exchanges SET answer = ?
+    WHERE id = ? AND ${bindingFilter} AND ${pendingFilter}`);
+  const revoke = db.prepare(`UPDATE jini_detached_surface_exchanges SET revoked = 1
+    WHERE id = ? AND ${bindingFilter} AND ${pendingFilter}`);
+  const pending = db.prepare(`SELECT * FROM jini_detached_surface_exchanges
+    WHERE ${bindingFilter} AND ${pendingFilter} ORDER BY expires_at, id`);
+  const restore = db.prepare(`SELECT * FROM jini_detached_surface_exchanges
+    WHERE id = ? AND ${bindingFilter} AND revoked = 0 AND (answer IS NOT NULL OR expires_at > ?)`);
+  return {
+    present({ binding, emission, expiresAtMs }) {
+      const exchangeId = idGenerator.newId();
+      const encoded = JSON.stringify(emission);
+      return inWrite(db, () => {
+        // Commit the exact display payload before the caller can publish its correlation handle.
+        if (!exchangeId || !Number.isFinite(expiresAtMs) || expiresAtMs <= clock.nowMs()) {
+          throw new Error('Detached surface exchange requires an ID and a future finite deadline');
+        }
+        insert.run(exchangeId, ...bindingValues(binding), encoded, expiresAtMs);
+        return { exchangeId, binding: { ...binding }, emission: JSON.parse(encoded) as Emission, expiresAtMs };
+      });
+    },
+    answer({ exchangeId, binding, params }) {
+      const encoded = JSON.stringify(params);
+      return inWrite(db, () => Number(answer.run(encoded, exchangeId, ...bindingValues(binding), clock.nowMs()).changes) === 1);
+    },
+    listPending({ binding }) {
+      return (pending.all(...bindingValues(binding), clock.nowMs()) as unknown as ExchangeRow[]).map(fromRow);
+    },
+    revoke({ exchangeId, binding }) {
+      return inWrite(db, () => Number(revoke.run(exchangeId, ...bindingValues(binding), clock.nowMs()).changes) === 1);
+    },
+    restore({ exchangeId, binding }) {
+      const row = restore.get(exchangeId, ...bindingValues(binding), clock.nowMs()) as ExchangeRow | undefined;
+      // Expiry prevents new decisions. A persisted answer remains available to its owner after expiry.
+      if (!row) return undefined;
+      return row.answer === null
+        ? { ...fromRow(row), status: 'pending' }
+        : { ...fromRow(row), status: 'answered', params: JSON.parse(row.answer) as JsonObject };
+    },
+    close() { db.close(); },
+  };
+}

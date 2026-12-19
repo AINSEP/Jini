@@ -197,7 +197,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 |`.`|`tool-recovery`|
 |`store`|`agent-sessions` `event-log/sql` `event-log/sqlite`|
 |`store/agent-sessions`|`kernel` `pglite` `postgres` `sql` `sqlite`|
-|`surface-exchanges`|`chat-delete-grant` `human-confirm` `site-assistant-confirm`|
+|`surface-exchanges`|`chat-delete-grant` `human-confirm` `site-assistant-confirm` `sqlite`|
 
 ## server · `@jini-ai/db`
 
