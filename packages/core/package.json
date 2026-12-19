@@ -325,6 +325,7 @@
       "./env/format-env-issue": "universal",
       "./env/describe-env-for-diagnostics": "universal",
       "./contracts/server/conformance": "universal",
+      "./testing/command-journal": "universal",
       "./errors/approved-cause": "universal"
     },
     "isolation": {
@@ -1954,6 +1955,11 @@
       "types": "./dist/env/describe-env-for-diagnostics.d.ts",
       "import": "./dist/env/describe-env-for-diagnostics.js",
       "default": "./dist/env/describe-env-for-diagnostics.js"
+    },
+    "./testing/command-journal": {
+      "types": "./dist/testing/command-journal.d.ts",
+      "import": "./dist/testing/command-journal.js",
+      "default": "./dist/testing/command-journal.js"
     },
     "./contracts/server/conformance": {
       "types": "./dist/contracts/server/conformance.d.ts",

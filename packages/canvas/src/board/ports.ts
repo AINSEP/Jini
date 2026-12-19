@@ -110,3 +110,5 @@ export interface BoardCanvasProps {
   readonly onSaveFailure?: (failure: 'layout' | 'thumbnail' | 'read') => void;
   readonly className?: string;
 }
+
+export type { CanvasSnapAxis, CanvasSnapPort, CanvasSnapRequest, CanvasSnapResult } from './snap.js';

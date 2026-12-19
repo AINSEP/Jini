@@ -192,6 +192,12 @@
    "useInteractiveHtmlEditor": "function:e80f28816c"
   }
  },
+ "./adapters/grida-snap": {
+  "types": "./dist/adapters/grida-snap/index.d.ts",
+  "symbols": {
+   "createGridaSnap": "function:0bf003579c"
+  }
+ },
  "./adapters/parse5": {
   "types": "./dist/adapters/parse5/index.d.ts",
   "symbols": {
@@ -274,12 +280,19 @@
    "BoardScenePort": "interface:3dad4fcce7",
    "BoardStorePort": "interface:e7d9a6f2d7",
    "BoardViewport": "interface:aa6da360a4",
+   "CanvasSnapAxis": "type:aec011b6ae",
+   "CanvasSnapPort": "interface:a51a72ec6a",
+   "CanvasSnapRequest": "interface:9d2f3dc7a4",
+   "CanvasSnapResult": "interface:acc80c336a",
    "ScreenFrame": "function:1c0ee191e2",
    "ScreenMarks": "function:a883dab179",
+   "equalGap": "function:0e0273514b",
    "offlineScreenDocument": "function:5848506182",
    "projectBoard": "function:6befe4c07f",
+   "projectGuideAnchors": "function:693a5a8c78",
    "reconcileBoard": "function:6c0c4e0ffc",
-   "screenPlacement": "function:10d965ed7b"
+   "screenPlacement": "function:10d965ed7b",
+   "snapAxis": "function:e62c69866d"
   }
  },
  "./html-editor": {

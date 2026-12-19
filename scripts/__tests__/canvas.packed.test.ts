@@ -50,10 +50,14 @@ function expectDomFreeTypes(dir: string): void {
     };
     void createDesignCanvas({ store, html: { elements: () => [] }, policy: { authorize: () => 'deny' } });
   `);
+  expectHeadlessTypecheck(dir, workspaceRoot);
+}
+
+function expectHeadlessTypecheck(dir: string, workspaceRoot: string, file = 'consumer.ts'): void {
   const tsc = run(workspaceRoot, "process.stdout.write(import.meta.resolve('typescript/bin/tsc'));");
   expect(tsc.status, tsc.stderr).toBe(0);
   const result = spawnSync(process.execPath, [fileURLToPath(tsc.stdout), '--noEmit', '--strict',
-    '--lib', 'ES2023', '--types', 'node', '--module', 'NodeNext', 'consumer.ts'], { cwd: dir, encoding: 'utf8' });
+    '--lib', 'ES2023', '--types', 'node', '--module', 'NodeNext', file], { cwd: dir, encoding: 'utf8' });
   expect(result.status, result.stderr || result.stdout).toBe(0);
 }
 
@@ -103,6 +107,26 @@ describe('packed Canvas consumers', () => {
         assert.equal(typeof createBrowserCaptureScreenshot, 'function');
       `);
       expect(optional.status, optional.stderr || optional.stdout).toBe(0);
+
+      const missingSnap = run(dir, "import '@jini-ai/canvas/adapters/grida-snap';");
+      expect(missingSnap.status).not.toBe(0);
+      expect(missingSnap.stderr).toContain("Cannot find package '@grida/cmath'");
+      copyRuntimeTree(dir, '@grida/cmath', join(packages, 'canvas', 'node_modules', '@grida/cmath'));
+      const snap = run(dir, `
+        import assert from 'node:assert/strict';
+        import { createGridaSnap } from '@jini-ai/canvas/adapters/grida-snap';
+        assert.equal(typeof document, 'undefined');
+        assert.deepEqual(createGridaSnap().snap({ axis: 'x', moving: [0], targets: [2], threshold: 2.5 }), {
+          delta: 2, hits: [{ movingIndex: 0, targetIndex: 0 }],
+        });
+      `);
+      expect(snap.status, snap.stderr || snap.stdout).toBe(0);
+      writeFileSync(join(dir, 'snap-consumer.ts'), `
+        import { createGridaSnap } from '@jini-ai/canvas/adapters/grida-snap';
+        const delta: number = createGridaSnap().snap({ axis: 'x', moving: [0], targets: [2], threshold: 2.5 }).delta;
+        void delta;
+      `);
+      expectHeadlessTypecheck(dir, fileURLToPath(new URL('../../', import.meta.url)), 'snap-consumer.ts');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -145,7 +169,7 @@ describe('packed Canvas consumers', () => {
       const installed = join(dir, 'node_modules', '@jini-ai', 'canvas');
       const manifest = readManifest(installed);
       expect(Object.keys(manifest.exports).sort()).toEqual([
-        '.', './adapters/browser-capture', './adapters/excalidraw', './adapters/grapesjs', './adapters/parse5', './annotation-canvas',
+        '.', './adapters/browser-capture', './adapters/excalidraw', './adapters/grapesjs', './adapters/grida-snap', './adapters/parse5', './annotation-canvas',
         './board', './document-editor', './document-editor/style.css', './html-editor', './sketch-editor', './sql', './views', './views/core',
       ]);
       for (const target of Object.values(manifest.exports)) {
