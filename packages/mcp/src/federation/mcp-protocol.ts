@@ -161,6 +161,16 @@ function retainedPageBytes(tools: RemoteToolDescriptor[], nextCursor: string | u
     + (nextCursor === undefined ? 0 : 64 + nextCursor.length * 2);
 }
 
+/** Charge the page before retaining its descriptors or advancing its cursor. */
+function assertCatalogBudget(retainedBytes: number, maxRetainedBytes: number): void {
+  if (retainedBytes > maxRetainedBytes) {
+    throw new McpProtocolError({
+      message: `mcp-federation: tools/list exceeded the catalog budget of ${maxRetainedBytes} bytes`,
+      code: "MCP_TOOLS_LIST_BUDGET_EXCEEDED",
+    });
+  }
+}
+
 /** Collects complete catalogs in order within the aggregate descriptor and cursor budget. */
 export async function drainToolsList({
   requestPage, signal, maxRetainedBytes = CATALOG_BUDGET_BYTES,
@@ -181,13 +191,7 @@ export async function drainToolsList({
     signal?.throwIfAborted();
     const { tools, nextCursor } = parseToolsListPage({ result });
     retainedBytes += retainedPageBytes(tools, nextCursor);
-    // Charge the page before retaining its objects or advancing the cursor.
-    if (retainedBytes > maxRetainedBytes) {
-      throw new McpProtocolError({
-        message: `mcp-federation: tools/list exceeded the catalog budget of ${maxRetainedBytes} bytes`,
-        code: "MCP_TOOLS_LIST_BUDGET_EXCEEDED",
-      });
-    }
+    assertCatalogBudget(retainedBytes, maxRetainedBytes);
     for (const tool of tools) collected.push(tool);
     if (nextCursor === undefined) return collected;
     if (seenCursors.has(nextCursor)) {
