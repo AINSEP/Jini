@@ -85,6 +85,27 @@ test('snapshot restore is undoable and objects shared by revisions are retained'
   await project.history.undo();
   expect(await fs.readdir(input.root)).toEqual(['b.ts', 'index.ts']);
 });
+test('a snapshot restores the exact older tree after the project is closed and reopened', async () => {
+  const { input, project } = await fixture();
+  const pointerPath = join(input.stateDir, 'current.json');
+  const snapshot = await project.snapshot();
+  // A v1 pointer written before durable pins has no retained revisions field.
+  const { retained: _retained, ...oldPointer } = JSON.parse(await fs.readFile(pointerPath, 'utf8'));
+  await fs.writeFile(pointerPath, JSON.stringify(oldPointer));
+  await project.applyTurn({ expectedRevision: await project.getRevision(), changes: [
+    { op: 'delete', id: 'index.ts' }, { op: 'create', relativePath: 'new.ts', content: 'B' },
+  ] });
+  await project.close();
+
+  const reopened = await openFileTreeProject(input);
+  expect(reopened.history.entries()).toEqual([]);
+  await reopened.restore({ snapshot });
+  expect(await fs.readdir(input.root)).toEqual(['index.ts']);
+  expect(await fs.readFile(join(input.root, 'index.ts'), 'utf8')).toBe('A');
+  await reopened.history.undo();
+  expect(await fs.readdir(input.root)).toEqual(['new.ts']);
+  expect(await fs.readFile(join(input.root, 'new.ts'), 'utf8')).toBe('B');
+});
 test('garbage collection expires unpinned snapshots without pruning a pinned redo', async () => {
   const { input } = await fixture();
   const project = await openFileTreeProject(input, { historyLimit: 1 });
