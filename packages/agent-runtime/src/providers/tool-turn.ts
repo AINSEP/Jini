@@ -1,3 +1,4 @@
+import { prepareDeleteMessage, type DeleteAction } from '../delete-message.js';
 import { runAnthropicToolTurn, type AnthropicMessageParam, type AnthropicToolCall, type AnthropicToolResultContentBlock, type AnthropicToolDef } from './anthropic-messages.js';
 import { runAzureToolTurn } from './azure-chat.js';
 import { runGoogleToolTurn, type GoogleContent, type GoogleToolCall, type GoogleToolDef, type GoogleToolResultPart } from './google-messages.js';
@@ -155,7 +156,16 @@ function createToolProjection(input: InternalTurnInput, _options = {}) {
     const tool = published.get(call.name);
     return tool ? { ...call, name: tool.id, input: tool.operation.decodeInput(call.input) } : call;
   }
+  const actions = new WeakMap<ProviderToolCall, DeleteAction | null>();
+  async function prepareMessage(calls: readonly ProviderToolCall[]) {
+    if (!input.deleteApproval) return;
+    // Keep wire objects as keys: duplicate model-generated IDs cannot borrow approval.
+    const exposed = calls.filter(call => published.has(call.name));
+    const prepared = await prepareDeleteMessage(exposed.map(decode), input.deleteApproval);
+    exposed.forEach((call, index) => actions.set(call, prepared[index]!));
+  }
   return {
+    prepareMessage,
     getTools,
     /** Dispatch a published call or await host refusal wording/audit; callback errors propagate.
      * O(1) local lookup and space; host callback/executor costs belong to those ports.
@@ -167,7 +177,15 @@ function createToolProjection(input: InternalTurnInput, _options = {}) {
         const refusal = await input.onUnexposedToolCall?.({ toolName: call.name, callId: call.id, input: call.input, protocol: input.protocol });
         return { isError: true, content: refusal?.text ?? 'Tool is not exposed in this turn.' };
       }
-      return input.executeTool(decode(call));
+      // Older custom adapters can only identify singleton messages.
+      if (input.deleteApproval && !actions.has(call)) await prepareMessage([call]);
+      const action = actions.get(call);
+      if (!action) return input.executeTool(decode(call));
+      const outcomes = await action(async args => {
+        const result = await input.executeTool({ ...decode(call), input: args });
+        if (result.isError) throw new Error('Delete failed');
+      });
+      return { content: JSON.stringify(outcomes), isError: outcomes.some(item => item.status !== 'deleted' && item.status !== 'missing') };
     },
     onEvent(event: ProviderTurnEvent): void {
       input.onEvent(event.type === 'tool_use' ? { ...event, ...decode(event) } : event);
@@ -223,9 +241,10 @@ async function runAnthropicTurn(input: InternalTurnInput): Promise<ProviderToolT
     { type: 'text', text: m.content }, ...m.images.map(image => ({ type: 'image' as const, ...image })),
   ]) : m.content }));
   const executeTool = async (call: AnthropicToolCall) => {
-    const result = await projection.execute({ id: call.id, name: call.name, input: call.input });
+    const result = await projection.execute(call);
     return { content: toAnthropicToolContent(result.content), ...(result.isError !== undefined ? { isError: result.isError } : {}) };
   };
+  executeTool.prepareMessage = projection.prepareMessage;
   const forward = forwardAdapterEvents({ input, projection });
   const result = await input.adapters.anthropic({
     apiKey: input.apiKey, model: input.model, messages,
@@ -251,9 +270,10 @@ async function runOpenAiCompatibleTurn(input: InternalTurnInput, _options = {}):
     ]) : m.content }) as OpenAiMessageParam),
   ];
   const executeTool = async (call: OpenAiToolCall) => {
-    const result = await projection.execute({ id: call.id, name: call.name, input: call.input });
+    const result = await projection.execute(call);
     return { content: foldToolError(toOpenAiToolContent(result.content), result.isError) };
   };
+  executeTool.prepareMessage = projection.prepareMessage;
   const forward = forwardAdapterEvents({ input, projection }, { errorFromContentPrefix: true });
   const required = { apiKey: input.apiKey, model: input.model, messages, onEvent: forward.onEvent };
   const optional = {
@@ -286,9 +306,10 @@ async function runGoogleTurn(input: InternalTurnInput): Promise<ProviderToolTurn
     parts: [{ text: m.content }, ...(m.images ?? []).map(image => ({ inlineData: image }))],
   }));
   const executeTool = async (call: GoogleToolCall) => {
-    const result = await projection.execute({ id: call.id, name: call.name, input: call.input });
+    const result = await projection.execute(call);
     return { content: toGoogleToolContent(result.content), ...(result.isError !== undefined ? { isError: result.isError } : {}) };
   };
+  executeTool.prepareMessage = projection.prepareMessage;
   const forward = forwardAdapterEvents({ input, projection });
   const result = await input.adapters.google({
     apiKey: input.apiKey, model: input.model, contents, onEvent: forward.onEvent,
@@ -362,6 +383,24 @@ async function runGoogleTurn(input: InternalTurnInput): Promise<ProviderToolTurn
  */
 export async function runProviderToolTurn(required: ProviderToolTurnInput, optional: ProviderToolTurnOptions = {}): Promise<ProviderToolTurnResult> {
   const input: InternalTurnInput = { ...optional, ...required, system: withCurrentDate({ system: required.system, datePrompt: optional.datePrompt }) };
+  if (!input.deleteApproval) return dispatchTurn(input);
+  const controller = new AbortController();
+  const binding = input.deleteApproval;
+  const signal = AbortSignal.any([controller.signal, binding.signal, ...(input.signal ? [input.signal] : [])]);
+  try {
+    return await dispatchTurn({ ...input, deleteApproval: {
+      ...binding, signal, paths: call => binding.paths(call), singleInput: (call, path) => binding.singleInput(call, path),
+    }, onEvent(event) {
+      // An adapter can finish or disconnect while a custom executor is still waiting.
+      if (event.type === 'end') controller.abort();
+      input.onEvent(event);
+    } });
+  } finally {
+    controller.abort();
+  }
+}
+
+function dispatchTurn(input: InternalTurnInput) {
   switch (input.protocol) {
     case "anthropic":
       return runAnthropicTurn(input);
