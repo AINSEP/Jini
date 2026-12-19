@@ -98,9 +98,13 @@ async function install(
 ): Promise<ConnectResult> {
   checkInstallCancellation(signal);
   if (id !== undefined) {
-    const listing = await catalog.find({ id });
-    // The catalog read can outlive the caller's cancellation.
-    checkInstallCancellation(signal);
+    let listing: ConnectorListing | undefined;
+    try {
+      listing = await catalog.find({ id });
+    } finally {
+      // The catalog read can outlive the caller's cancellation.
+      checkInstallCancellation(signal);
+    }
     if (listing === undefined) {
       throw new ConnectorError({
         code: 'CONNECTOR_NOT_FOUND',

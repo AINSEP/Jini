@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "19fd485c24b7",
+      "reason": "Connector cards now resolve by authoritative identity. The old comment described the superseded endpoint matching rule."
+    },
+    {
       "id": "64ce0b5d6de2",
       "reason": "PR #189 supersedes verification's redirect-following, idle-timeout-only behavior. The fixture now requires redirect refusal and a total deadline on both GETs because a public redirect must never count as verified access."
     },

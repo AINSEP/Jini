@@ -130,11 +130,18 @@ const ACTION_FAILURES = {
   disconnect: ['CONNECTOR_DISCONNECT_FAILED', 'Could not disconnect this connector.'],
 } as const;
 
+const CONNECTION_MESSAGES: Partial<Record<ConnectorError['code'], string>> = {
+  CONNECTOR_ID_CONFLICT: 'The connector conflicts with an existing connection.',
+  CONNECTOR_LOCAL_NOT_ALLOWED: 'Local connector installation is disabled.',
+  CONNECTOR_NOT_FOUND: 'The connector could not be found.',
+  CONNECTOR_CONTEXT_CHANGED: 'The connector workspace changed during the operation.',
+};
+
 function actionFailure(action: InstallerAction, cause: unknown): ConnectorError {
   const [fallbackCode, message] = ACTION_FAILURES[action];
   // Port messages can contain credentials or workspace data. Preserve their stable codes for the UI.
   const code = cause instanceof ConnectorError ? cause.code : fallbackCode;
-  return new ConnectorError({ code, message, cause });
+  return new ConnectorError({ code, message: CONNECTION_MESSAGES[code] ?? message, cause });
 }
 
 function contextChanged(): ConnectorError {
@@ -195,10 +202,11 @@ function withoutConnection(state: InstallerState, id: string): InstallerState {
 }
 
 /**
- * Lists installed connectors and refreshes after a successful mutation.
+ * Lists installed connectors and runs connect/disconnect through the installer
+ * port, refreshing the list after every successful change.
  *
  * @throws {Error} When no installer port is supplied and no provider is mounted.
- * @complexity O(installed + outstanding actions) per refresh.
+ * @complexity O(installed) per refresh.
  */
 export function useConnectorInstaller(props: UseConnectorInstallerProps = {}): UseConnectorInstallerResult {
   const context = useOptionalConnectorUiPorts();

@@ -60,7 +60,16 @@ function findInstalled(listing: ConnectorListing, rows: readonly InstalledConnec
     listingId: listing.id,
     ...(listing.source === 'url' && listing.remoteUrl !== undefined ? { endpoint: listing.remoteUrl } : {}),
   });
-  return rows.find((row) => row.transport === listing.transport && hasListingIdentity(row, listing, expectedId, serverId));
+  return rows.find((row) => hasListingIdentity(row, listing, expectedId, serverId) && matchesListingTransport(row, listing));
+}
+
+function matchesListingTransport(row: InstalledConnector, listing: ConnectorListing): boolean {
+  if (row.transport !== listing.transport) return false;
+  if (listing.transport === 'local') return true;
+  // A stored connection can keep the same ID when the catalog endpoint changes.
+  const endpoint = listing.remoteUrl;
+  if (endpoint === undefined || row.url === null) return false;
+  return row.url === endpoint || (URL.canParse(endpoint) && row.url === new URL(endpoint).href);
 }
 
 // A sign-in URL belongs only to the request that created or resumed the matching connection.
@@ -88,6 +97,7 @@ function resultForListing(id: string, installer: UseConnectorInstallerResult): C
   return installer.connectResults?.get(id) ?? (latest?.targetId === id ? latest.result : undefined);
 }
 
+/** Resolves each card using only its own in-flight result or persisted connection identity. */
 function resolveCard(listing: ConnectorListing, installer: UseConnectorInstallerResult): CardResolution {
   const result = resultForListing(listing.id, installer);
   const serverId = result?.serverId ?? installer.connectionIds?.get(listing.id);

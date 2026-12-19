@@ -100,6 +100,7 @@ const CachedPage = z.object({
   dropped: z.number().int().min(0).max(MAX_REGISTRY_ROWS),
 });
 
+/** Reads a page this client wrote. Anything else is a miss, never a crash. */
 function parseCachedPage(raw: string): RegistryPage {
   const page = CachedPage.parse(JSON.parse(raw));
   const listings = page.listings.map(({ remoteUrl, ...row }) => remoteUrl === undefined ? row : { ...row, remoteUrl });
@@ -169,6 +170,7 @@ export function createRegistryClient(deps: RegistryClientDeps): RegistryClient {
     try {
       await deps.cache?.set({ key, value: JSON.stringify(page), expiresAtMs: clock.nowMs() + DEFAULT_CACHE_TTL_MS });
     } catch (cause) {
+      // A cache failure is its own error, never reported as an unreachable registry.
       reportCacheError(new ConnectorError({ code: 'CONNECTOR_CACHE_WRITE_FAILED', message: 'Could not cache the fetched connector registry page', cause }));
     }
   }
