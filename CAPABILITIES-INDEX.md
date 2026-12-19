@@ -4128,19 +4128,19 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
-| `@jini-ai/voice-windows` | `createWindowsTranscriptionPort` | universal | — |
+| `@jini-ai/voice-windows` | `createWindowsTranscriptionPort`, `UnsupportedVoicePlatformError` | universal | — |
 
 ## `@jini-ai/voice-ios`
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
-| `@jini-ai/voice-ios` | `createIosTranscriptionPort` | universal | — |
+| `@jini-ai/voice-ios` | `createIosTranscriptionPort`, `UnsupportedVoicePlatformError` | universal | — |
 
 ## `@jini-ai/voice-android`
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
-| `@jini-ai/voice-android` | `createAndroidTranscriptionPort` | universal | — |
+| `@jini-ai/voice-android` | `createAndroidTranscriptionPort`, `UnsupportedVoicePlatformError` | universal | — |
 
 ## Host integration notes
 

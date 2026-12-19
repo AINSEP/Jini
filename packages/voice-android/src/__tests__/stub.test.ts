@@ -1,6 +1,5 @@
-import { UnsupportedVoicePlatformError } from "@jini-ai/voice";
 import { expect, it } from "vitest";
-import { createAndroidTranscriptionPort } from "../index.js";
+import { createAndroidTranscriptionPort, UnsupportedVoicePlatformError } from "../index.js";
 
 it("reports unavailable and rejects transcription with a typed Android error", async () => {
   const port = createAndroidTranscriptionPort();

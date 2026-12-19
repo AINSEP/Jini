@@ -10,7 +10,7 @@
   },
   "jini": {
     "domain": "capability",
-    "kind": "voice-platform",
+    "kind": "runtime-adapter",
     "runtime": "node",
     "entries": {
       ".": "node",
@@ -47,7 +47,7 @@
       ]
     },
     "optionalPeers": {
-      "electron": "opt-in: native speech preload; import @jini-ai/voice-macos/desktop/preload — Run the host preload in Electron to expose the speech bridge."
+      "electron": "opt-in: native speech preload; import @jini-ai/voice-macos/desktop/preload \u2014 Run the host preload in Electron to expose the speech bridge."
     }
   },
   "type": "module",
@@ -92,11 +92,11 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@jini-ai/core": "workspace:^",
-    "@jini-ai/voice": "workspace:^"
+    "@jini-ai/core": "workspace:^"
   },
   "peerDependencies": {
-    "electron": ">=30.0.0"
+    "electron": ">=30.0.0",
+    "@jini-ai/voice": "workspace:^"
   },
   "peerDependenciesMeta": {
     "electron": {

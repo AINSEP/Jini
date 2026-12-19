@@ -1,6 +1,5 @@
-import { UnsupportedVoicePlatformError } from "@jini-ai/voice";
 import { expect, it } from "vitest";
-import { createWindowsTranscriptionPort } from "../index.js";
+import { createWindowsTranscriptionPort, UnsupportedVoicePlatformError } from "../index.js";
 
 it("reports unavailable and rejects transcription with a typed Windows error", async () => {
   const port = createWindowsTranscriptionPort();

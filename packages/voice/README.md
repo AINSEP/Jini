@@ -50,6 +50,13 @@ a nonempty draft or during IME composition.
 The core `/macos`, `/macos/speech-helper.swift`, `/desktop` and `/desktop/preload` exports are deprecated and available for one release. OpenAI speech synthesis and ElevenLabs TTS/SFX remain
 in Integrations' guarded media dispatch.
 
+## Platform packages
+
+Install `@jini-ai/voice` and the adapter the app uses. macOS hosts use
+`@jini-ai/voice-macos` and apps with a local Whisper installation use
+`@jini-ai/voice-whisper`. The `voice-windows`, `voice-ios`, and `voice-android`
+packages expose placeholder adapters with a typed unsupported error.
+
 ## Provider conformance
 
 Import `assertTranscriptionFixture` from `@jini-ai/voice/testing`. Pass your

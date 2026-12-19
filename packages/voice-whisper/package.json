@@ -10,7 +10,7 @@
   },
   "jini": {
     "domain": "capability",
-    "kind": "voice-provider",
+    "kind": "runtime-adapter",
     "runtime": "node"
   },
   "type": "module",
@@ -42,7 +42,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
-  "dependencies": {
+  "peerDependencies": {
     "@jini-ai/voice": "workspace:^"
   }
 }
