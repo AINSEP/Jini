@@ -24,10 +24,10 @@ export function elementsFor({ screen, html }: { screen: CanvasScreen; html: Canv
   return elements;
 }
 
-export function elementByHandle({ screen, html, handle }: {
-  screen: CanvasScreen; html: CanvasHtmlPort; handle: string;
+export function elementByHandle({ screen, html, handle, elements = elementsFor({ screen, html }) }: {
+  screen: CanvasScreen; html: CanvasHtmlPort; handle: string; elements?: readonly CanvasElement[];
 }): CanvasElement {
-  const element = elementsFor({ screen, html }).find(row => row.handle === handle);
+  const element = elements.find(row => row.handle === handle);
   if (!element) rejectInput('canvas.handle.missing', `The element handle is not on the selected screen. Screen ${diagnosticLabel(screen.id)} has no handle ${diagnosticLabel(handle)}.`);
   return element;
 }
@@ -83,4 +83,53 @@ export function patchElement({ screen, element, text, style }: {
   // Text comes after the opening tag, so the original attribute offsets remain valid.
   if (style !== undefined) source = withStyle({ source, element, value: style });
   return { ...screen, html: source };
+}
+
+function assertUnowned(handle: string): never {
+  return rejectInput('canvas.component.owned', `Edit ${diagnosticLabel(handle)} through its component or detach it first.`);
+}
+
+function encloses(owner: CanvasElement, child: CanvasElement): boolean {
+  const range = owner.inner ?? owner.text;
+  return range !== undefined && child.start >= range.start && child.openEnd <= range.end && child.start >= 0;
+}
+
+export function assertComponentEdit({ board, screen, elements, element, includeDescendants }: {
+  board: CanvasSnapshot; screen: CanvasScreen; elements: readonly CanvasElement[]; element: CanvasElement;
+  includeDescendants: boolean;
+}): void {
+  const linked = new Set(board.instances.filter(row => row.screenId === screen.id).map(row => row.handle));
+  for (const root of elements) {
+    if (!linked.has(root.handle)) continue;
+    // Binding outside a linked descendant would overwrite it. Styling an ancestor is allowed.
+    if (encloses(root, element) || (includeDescendants && encloses(element, root))) assertUnowned(element.handle);
+  }
+}
+
+function linkedBytes(screen: CanvasScreen, element: CanvasElement | undefined): string {
+  const range = element?.inner ?? element?.text;
+  // When the old binding lacks a proven range, require detach before replacing its screen HTML.
+  if (!range) assertUnowned(element?.handle ?? screen.id);
+  return screen.html.slice(range.start, range.end);
+}
+
+export function assertHostHtmlPatch({ board, before, after, html }: {
+  board: CanvasSnapshot; before: CanvasScreen; after: CanvasScreen; html: CanvasHtmlPort;
+}): void {
+  if (before.html === after.html) return;
+  const links = board.instances.filter(row => row.screenId === before.id);
+  const hotspots = board.hotspots.filter(row => row.screenId === before.id);
+  if (links.length + hotspots.length === 0) return;
+  const source = new Map(elementsFor({ screen: before, html }).map(row => [row.handle, row]));
+  const elements = elementsFor({ screen: after, html });
+  const next = new Map(elements.map(row => [row.handle, row]));
+  for (const { handle } of [...links, ...hotspots]) {
+    if (!next.has(handle)) rejectInput('canvas.component.referenced-handle',
+      `The screen HTML would remove the referenced element "${diagnosticLabel(handle)}".`);
+  }
+  for (const { handle } of links) {
+    const root = next.get(handle)!;
+    // Opening attributes such as style belong to the screen. Linked inner bytes have a single writer.
+    if (linkedBytes(before, source.get(handle)) !== linkedBytes(after, root)) assertUnowned(handle);
+  }
 }

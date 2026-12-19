@@ -6,6 +6,10 @@
       "reason": "Dagre now schedules large first draws and reports their result through ready. The old synchronous readiness guarantee is obsolete, and the replacement comment documents the cancellation boundary."
     },
     {
+      "id": "972051a61366",
+      "reason": "Row 04 completes this TODO. The final source tree and reference owners are checked before commit, and ignored closing tags are rejected during slot validation."
+    },
+    {
       "id": "19fd485c24b7",
       "reason": "Connector cards now resolve by authoritative identity. The old comment described the superseded endpoint matching rule."
     },

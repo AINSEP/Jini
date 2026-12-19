@@ -6,9 +6,10 @@ import { diffCheckpoint } from './commands/checkpoint.js';
 import { assertRevision, exportArtifact, exportSvg } from './commands/export.js';
 import { id, invalid, rejectInput, revision, type Input } from './commands/input.js';
 import { setGrid, setGuides } from './commands/guides.js';
+import { inspectScreen } from './commands/inspect.js';
 import { captureMarkup } from './commands/markup.js';
 import {
-  applyComponentBind, applyComponentDetach, applyComponentSetProps, applyComponentUpdate, applyToken,
+  applyComponentBind, applyComponentDetach, applyComponentResetProps, applyComponentSetProps, applyComponentUpdate, applyToken,
   createComponent, link, patchScreenElement, setStart, setViewport, unlink, type Mutation,
 } from './commands/mutations.js';
 import { elementsFor, screenById } from './commands/screen.js';
@@ -92,6 +93,7 @@ export const commands: Record<DesignCommandId, Command> = {
     const screen = screenById({ board, screenId: id(input, 'screenId') });
     return { revision: board.revision, elements: elementsFor({ screen, html: dependencies.html }).map(element => ({ handle: element.handle, textEditable: element.text !== undefined })) };
   },
+  'design.screen.inspect': inspectScreen,
   'design.screen.patchElement': mutation(patchScreenElement),
   'design.screen.setViewport': mutation(setViewport),
   'design.screen.setGrid': mutation(setGrid),
@@ -101,6 +103,7 @@ export const commands: Record<DesignCommandId, Command> = {
   'design.component.bind': mutation(applyComponentBind),
   'design.component.detach': mutation(applyComponentDetach),
   'design.component.setProps': mutation(applyComponentSetProps),
+  'design.component.resetProps': mutation(applyComponentResetProps),
   'design.component.list': ({ board }) => ({ revision: board.revision, components: board.components, instances: board.instances }),
   'design.token.list': ({ board }) => ({ revision: board.revision, tokens: board.tokens }),
   'design.token.set': mutation(applyToken),

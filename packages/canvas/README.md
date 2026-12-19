@@ -39,6 +39,15 @@ const canvas = createDesignCanvas({
 canvas.register({ registry });
 ```
 
+### Inspect a screen element
+
+Call `design.screen.inspect` with `{ boardId, screenId, handle }` through the host's executor.
+The response includes the board revision, ordered inline declarations, exact CSS variable
+references, probable literal token matches and any component instance with its explicit props.
+`ancestors` lists handled ancestors outermost first. Bind source analysis for parser ancestry and
+decoded attributes. Scan-only hosts report proven enclosing ranges with `ancestryComplete: false`.
+Inspection needs no browser and reports authored CSS only.
+
 ### Opt into HTML source analysis
 
 HTML component writes require an analyzer. Add it to the existing host binding as shown below.
@@ -58,6 +67,11 @@ offsets. The scan remains authoritative for handled edits. When both are bound, 
 must confirm an inner range before Canvas exposes it for an edit. Raw text and recovered
 boundaries may still appear in inspection. Scan-only hosts can keep their current binding for text
 tools, reads and snapshots.
+
+Use `design.component.resetProps` with `names: ['title']` to restore the authored default for one slot.
+Binding and definition edits preserve handle references and fail atomically when a changed screen
+would exceed 256 KiB or the operation would exceed 2 MiB of UTF-8 HTML. Pass text overrides for
+text definitions. Use `setProps` for HTML slots, or detach first to edit saved content directly.
 
 Invoke tools only through your existing `ToolExecutor`. Use the same authorized write path for
 the board UI and agents. The executor's `ExecutionDelegate.onConfirm` receives the exact restore
@@ -207,6 +221,23 @@ The adapter imports Excalidraw's public stylesheet
 `@excalidraw/excalidraw/index.css`. Your browser bundler resolves it using Excalidraw's
 `production` or `development` export condition. Excalidraw uses browser globals during
 initialization, so the packed-install guard bundles this entry rather than running it in Node.
+
+To enable **Export drawing SVG**, add the optional host save callback. The bundled adapter
+renders the same live drawing and files used for PNG export. A custom engine can opt in
+with `exportToSvg` on `SketchEditorEnginePort`. Existing hosts can keep their PNG callback.
+
+```tsx
+import { SketchEditor } from '@jini-ai/canvas/adapters/excalidraw';
+
+<SketchEditor {...editorProps} onExportSvg={async ({ bytes, mime }) => {
+  await saveDownload('diagram.svg', bytes, mime);
+}} />;
+```
+
+Drawing SVG contains editable sketch shapes and text. The file uses viewer fonts and
+supports local drawing references and embedded raster images. Active markup and external
+references fail before the save callback. Label browser-viewable HTML exports
+**Screen snapshot SVG** and use **Drawing SVG** for sketch exports.
 
 For `@jini-ai/canvas/adapters/grapesjs`, install `grapesjs`, `@jini-ai/ui`, and `react`.
 Let the browser bundler resolve vendor assets and keep any host asset-path configuration.

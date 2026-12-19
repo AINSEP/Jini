@@ -11,7 +11,10 @@ Use `design.screen.setGrid` and `design.screen.setGuides` to save screen alignme
 in document CSS pixels. Send the complete list with the current board revision and stable
 screen ID. Send an empty list to clear the settings.
 
-Inspect published element handles before requesting a patch. A text edit replaces one leaf with
+Use `design.screen.elements` to find published handles. Use `design.screen.inspect` to read one
+handle’s authored inline CSS, token references, handled ancestry and explicit component props
+before requesting a patch. Treat literal token matches as suggestions and use the returned revision
+for a subsequent edit. A text edit replaces one leaf with
 escaped text. Use the layout allowlist for spacing edits. Prototype links describe navigation,
 back or one overlay. Keep the hotspot ID when replacing a link. Click and hover are unique
 per handle. Use one after-delay link per screen and include its delay in milliseconds.
@@ -22,7 +25,9 @@ override to duplicating the component. A definition may carry HTML with `data-pr
 declare each slot as text or boolean; set per-instance values instead of editing the materialized
 markup. Detach when an instance should keep its current materialized value but no longer follow
 later definition edits. HTML component writes require a host source analyzer. If it is missing, use a
-text component or have the host add the analyzer.
+text component or have the host add the analyzer. Use `design.component.resetProps` with the
+names of slots that should inherit the definition again. Use text overrides for text components
+and named properties for HTML components. Detach to edit saved component content directly.
 
 If a write returns `canvas.revision.stale` or `canvas.commit.conflict`, read again and reevaluate
 the user's intent. For `canvas.screen.missing`, check the screen ID against the current board.
@@ -35,3 +40,6 @@ Exports return an opaque artifact reference. Use `design.export.svg` when advert
 provide the screen ID and current board revision. Label the result **Screen snapshot SVG**.
 Use **Drawing SVG** for a separate sketch export. For markup, use full-page CSS coordinates and the
 returned scale. A truncated capture does not cover the page beyond its reported height.
+
+Use **Export drawing SVG** in the sketch editor when the host offers it. Its path geometry
+represents the drawing. Refer to HTML screen exports as **Screen snapshot SVG**.

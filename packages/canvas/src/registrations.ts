@@ -17,6 +17,7 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.flow.setStart': 'Choose an existing screen as the prototype flow start.',
   'design.flow.read': 'Read the revision, start screen and data-only prototype hotspots.',
   'design.screen.elements': 'List stable data-agent-element handles and whether each supports leaf text edits.',
+  'design.screen.inspect': 'Inspect a handled element’s authored inline CSS, board token references and matches, handled ancestry and component instance.',
   'design.screen.patchElement': 'Edit escaped leaf text or allowlisted layout and spacing styles by stable handle.',
   'design.screen.setViewport': 'Set a screen viewport width in CSS pixels without changing board geometry.',
   'design.screen.setGrid': 'Replace screen layout grids in document CSS pixels. Send an empty array to clear grids.',
@@ -24,8 +25,9 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.component.create': 'Create a board-local linked text or HTML definition with typed properties, optionally attaching it to a screen element.',
   'design.component.update': 'Update a board-local definition and re-materialize its instances, keeping their property values.',
   'design.component.bind': 'Attach an existing board-local component to an element with optional text override and property values.',
-  'design.component.detach': 'Materialize an existing linked instance and unlink it from its definition.',
+  'design.component.detach': 'Unlink an existing instance while preserving its saved HTML.',
   'design.component.setProps': 'Set the property values of one instance and materialize them into its element.',
+  'design.component.resetProps': 'Clear selected instance property overrides so those slots use their component defaults.',
   'design.component.list': 'List board-local component definitions, instances and explicit overrides.',
   'design.token.list': 'List board-local typed CSS variable tokens.',
   'design.token.set': 'Set a named board-local CSS variable with a color, length or number value.',
@@ -39,7 +41,7 @@ const descriptions: Record<DesignCommandId, string> = {
 
 const readOnly: ReadonlySet<DesignCommandId> = new Set([
   'design.checkpoint.list', 'design.checkpoint.diff', 'design.flow.read',
-  'design.screen.elements', 'design.component.list', 'design.token.list',
+  'design.screen.elements', 'design.screen.inspect', 'design.component.list', 'design.token.list',
 ]);
 
 function commandInput({ toolId, raw }: { toolId: DesignCommandId; raw: unknown }): Input {

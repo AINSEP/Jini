@@ -1,7 +1,10 @@
-import { createRef } from 'react';
+import { createRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BoardCanvas, type BoardLayoutHandle, type BoardScenePort, type BoardStorePort } from '@jini-ai/canvas/board';
-import { createExcalidrawBoardScene, excalidrawBoardScene } from '@jini-ai/canvas/adapters/excalidraw';
+import {
+  createExcalidrawBoardScene, excalidrawBoardScene, realSketchEditorEngine, SketchEditor,
+  type SketchScene, type SketchSvgExport,
+} from '@jini-ai/canvas/adapters/excalidraw';
 import type { CanvasDrawingElement, CanvasSnapshot } from '@jini-ai/canvas';
 import sample from '../examples/event-schedule.json';
 import { captureSample } from './capture-fixture.js';
@@ -58,12 +61,30 @@ function hasEditTools(): boolean {
     && controls.every(query => Boolean(document.querySelector(query)?.getBoundingClientRect().width));
 }
 
+async function componentPreview(html: string) {
+  // Only the test runner's saved fixture HTML is passed here. Keep script execution sandboxed.
+  const frame = document.createElement('iframe');
+  frame.sandbox.add('allow-same-origin');
+  const loaded = new Promise<void>(resolve => frame.addEventListener('load', () => resolve(), { once: true }));
+  frame.srcdoc = html;
+  document.body.append(frame);
+  try {
+    await loaded;
+    const badge = frame.contentDocument!.querySelector('[data-prop="badge"]')!;
+    const title = frame.contentDocument!.querySelector('[data-prop="title"]')!;
+    return { display: frame.contentWindow!.getComputedStyle(badge).display, title: title.textContent, elements: title.children.length };
+  } finally {
+    frame.remove();
+  }
+}
+
 Object.assign(window, { canvasSmoke: {
   cards: () => [...document.querySelectorAll<HTMLElement>('[data-screen-card]')].map(node => node.dataset.screenCard),
   selection: () => selection,
   liveDrawing: () => liveDrawing,
   savedDrawing: () => board.drawing,
   capture: captureSample,
+  componentPreview,
   zoom: () => zoom,
   fit: () => layoutRef.current?.fit(),
   changeZoom: (to: number) => layoutRef.current?.zoom({ to }),
@@ -79,10 +100,50 @@ const editor = <BoardCanvas layoutRef={layoutRef} fixedScreenSize={narrow}
   }}
 />;
 
-createRoot(document.querySelector('#root')!).render(narrow
+const root = createRoot(document.querySelector('#root')!);
+root.render(new URLSearchParams(location.search).has('drawing') ? <DrawingExportFixture /> : narrow
   ? <main style={{ width: 580, height: 640 }}>
     <div style={{ height: 100 }} />
     <div style={{ height: 600 }}>{editor}</div>
     <div style={{ height: 200 }} />
   </main>
   : editor);
+
+const drawingExports = { svg: [] as { namespace: string | null; path: string | null; mime: string }[], png: [] as string[] };
+let blockDrawingExport = false;
+Object.assign(window, { drawingExports, blockDrawingExport: () => { blockDrawingExport = true; } });
+
+const drawingDependencies = { engine: {
+  ...realSketchEditorEngine,
+  async exportToSvg(input: Parameters<NonNullable<typeof realSketchEditorEngine.exportToSvg>>[0]) {
+    const svg = await realSketchEditorEngine.exportToSvg!(input);
+    // Change only the renderer's result to exercise the editor's validation before host delivery.
+    if (blockDrawingExport) {
+      const image = svg.ownerDocument.createElementNS(svg.namespaceURI, 'image');
+      image.setAttribute('href', 'https://example.invalid/drawing.png');
+      svg.append(image);
+    }
+    return svg;
+  },
+} };
+
+async function saveDrawingSvg({ bytes, mime }: SketchSvgExport) {
+  const drawing = new DOMParser().parseFromString(new TextDecoder().decode(bytes), mime);
+  drawingExports.svg.push({
+    mime,
+    namespace: drawing.documentElement.namespaceURI,
+    path: drawing.querySelector('path')?.getAttribute('d') ?? null,
+  });
+}
+
+function DrawingExportFixture() {
+  const [drawing, setDrawing] = useState<SketchScene>({ elements: [], appState: null, files: {} });
+  return <SketchEditor dependencies={drawingDependencies} scene={drawing} onSceneChange={setDrawing}
+    fileName="fixture.sketch" onSave={() => true} onExportSvg={saveDrawingSvg}
+    onExportImage={(base64, fileName) => {
+      const signature = Array.from(atob(base64).slice(0, 8), char => char.charCodeAt(0));
+      drawingExports.png.push(`${fileName}:${signature.join(',')}`);
+      return true;
+    }}
+  />;
+}
