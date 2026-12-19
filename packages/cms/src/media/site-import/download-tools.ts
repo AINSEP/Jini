@@ -187,7 +187,7 @@ const DESTINATIONS_DESCRIPTOR = defineTool({
 Use when: You need to find a folder or a library that can receive a downloaded file.
 Don't use when: You have chosen a destination and want to save the file. Use download.save.
 Arguments: This reads the destinations available to you. It takes no arguments.
-Returns: Read the destination identifiers, labels, types, and file size limits.
+Returns: Read the destination identifiers, labels, and types.
 Side effects: Reads available destinations without writing any files.
 Fails when: The host cannot list the destinations for your session.`,
   readOnly: true,
