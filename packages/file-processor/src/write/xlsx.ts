@@ -105,6 +105,8 @@ function excelValue({ value, formula, formulaRange }: XlsxCell): CellValue {
 export interface XlsxWriteOptions extends FileOperationOptions {
   /** Excel number format for Date values. It changes the display, leaving the serial timestamp intact. */
   dateFormat?: string;
+  /** Opt into ZIP deflate for compact output. Highly compressible files may need a byte-budget reader. */
+  compression?: 'store' | 'deflate';
 }
 
 function putCell(worksheet: Worksheet, source: XlsxCell, dateFormat: string): void {
@@ -114,7 +116,7 @@ function putCell(worksheet: Worksheet, source: XlsxCell, dateFormat: string): vo
   if (source.value instanceof Date) cell.numFmt = dateFormat;
 }
 
-async function encodeXlsx(sheets: readonly XlsxSheet[], { signal, dateFormat = 'yyyy-mm-dd hh:mm:ss' }: XlsxWriteOptions): Promise<Uint8Array> {
+async function encodeXlsx(sheets: readonly XlsxSheet[], { signal, dateFormat = 'yyyy-mm-dd hh:mm:ss', compression = 'store' }: XlsxWriteOptions): Promise<Uint8Array> {
   const workbook = new ExcelJS.Workbook();
   workbook.calcProperties.fullCalcOnLoad = true;
   for (const sheet of sheets) {
@@ -124,8 +126,9 @@ async function encodeXlsx(sheets: readonly XlsxSheet[], { signal, dateFormat = '
       putCell(worksheet, source, dateFormat);
     }
   }
-  // Stored parts keep highly repetitive legitimate sheets within the Office reader's expansion ratio.
-  return new Uint8Array(await workbook.xlsx.writeBuffer({ zip: { compression: 'STORE' } }));
+  // Keep STORE as the default for readers that enforce the 100:1 expansion ratio.
+  const zip = compression === 'deflate' ? { compression: 'DEFLATE', compressionOptions: { level: 3 } } : { compression: 'STORE' };
+  return new Uint8Array(await workbook.xlsx.writeBuffer({ zip }));
 }
 
 export const xlsxExporter = {

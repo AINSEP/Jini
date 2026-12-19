@@ -184,6 +184,24 @@ describe('Excel range preflight', () => {
       .rejects.toMatchObject({ code: 'too_large', message: 'The Office archive exceeds the expanded byte limit.' });
   });
 
+  it('deflates XML-escaped text to fit the workbook output limit', async () => {
+    const repeated = '<'.repeat(31_000);
+    const values = ['Text', ...Array.from({ length: 120 }, (_, index) => repeated + index)];
+    const document: XlsxSheet[] = [{
+      name: 'Data', rows: values.length, columns: 1,
+      cells: values.map((value, row) => ({ row, column: 0, value })),
+    }];
+    const maxOutputBytes = 12 * 1024 ** 2;
+    await expect(xlsxExporter.write({ document, limits: { maxOutputBytes } }))
+      .rejects.toMatchObject({ code: 'too_large', message: 'The encoded Excel workbook exceeds the output byte limit.' });
+    const { bytes } = await xlsxExporter.write({ document, limits: { maxOutputBytes } }, { compression: 'deflate' });
+    expect(bytes.byteLength).toBeLessThan(maxOutputBytes);
+    expect(await readXlsx({ bytes, archiveBudget: { maxInputBytes: maxOutputBytes, maxExpandedBytes: 48 * 1024 ** 2 } }))
+      .toEqual(document);
+    await expect(xlsxExporter.write({ document, limits: { maxOutputBytes: 256 } }, { compression: 'deflate' }))
+      .rejects.toMatchObject({ code: 'too_large', message: 'The encoded Excel workbook exceeds the output byte limit.' });
+  });
+
   it('keeps the full dimensions of a sparse four-by-three merged worksheet', async () => {
     const bytes = await fixture(sheet => {
       sheet.getCell('A1').value = 'Title';
