@@ -1,3 +1,7 @@
+## 0.7.32
+
+- Export `safeErrorSummary` for bounded, core-redacted summaries of thrown values and expose `redactedError` through both diagnostics entry points.
+
 ## 0.7.29
 
 - Add the Node-only `@jini-ai/diagnostics/log-file` entry with a bounded log ring, a rotating redacted log file sink, a tail reader that spans rotated files, and one-call console log capture (#160).

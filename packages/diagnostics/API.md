@@ -2,6 +2,42 @@
 
 Public standalone functions and factories accept a required-argument object followed, when needed, by an optional-settings object. Tracker methods follow the same required/optional object rule. Redaction export names are retained; the clock types now come from `@jini-ai/core/primitives`. The previous positional signatures have no compatibility wrappers.
 
+## Report-safe error summaries
+
+Import `safeErrorSummary` and `redactedError` from either `@jini-ai/diagnostics`
+or `@jini-ai/diagnostics/observability`.
+
+```ts
+const { code, message, truncated } = safeErrorSummary(
+  { error },
+  { maxLength: 512, exactSecrets: [credential] },
+);
+```
+
+The summary applies the conservative `@jini-ai/core/redaction` policy, including
+any supplied `exactSecrets` and `extraPatterns`, before capping the message.
+`maxLength` defaults to 1024 UTF-16 code units and accepts any nonnegative safe
+integer. Invalid limits use the default.
+
+A code comes from the thrown value's own data property `code` when it contains
+1 to 64 ASCII characters, starts with a letter, uses only letters, digits,
+underscores, periods, or hyphens, and survives redaction unchanged. Fallbacks
+are `AGGREGATE_ERROR`, `ERROR`, `THROWN_NULL`, and `THROWN_<TYPEOF>` (for
+example, `THROWN_STRING`, `THROWN_OBJECT`, or `THROWN_UNDEFINED`).
+
+The message includes string-valued own `message` fields, primitive values,
+and up to 32 total values across the original error, its causes, and aggregate
+members. It omits stacks and unrelated object fields and skips accessors and
+custom serialization hooks. A cycle contributes a fixed marker. The
+`truncated` flag indicates a length cut, a traversal limit, or a failure that
+forced the function to discard the message. Supply known credentials through
+`exactSecrets` when they have no recognizable shape.
+
+Use `redactedError` when an existing consumer needs an `Error` with its
+message and stack redacted. It can return the original error if those fields
+already pass redaction. `describeReportedError` uses the provider's
+secret-only policy and retains its existing grouping labels and stack frames.
+
 ## Root text and memory API
 
 `redactText({ text }, options)` and `maskLocalPaths({ text }, { keepRoots }?)` remain available, along with `RedactionOptions`. Process memory consumers use `aggregateProcessMemory`, `createMemoryGrowthDetector`, `ProcessMemoryReading`, `MemoryKindSummary`, and `MemoryGrowthWarning`.
