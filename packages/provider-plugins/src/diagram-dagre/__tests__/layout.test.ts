@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { DiagramSpec } from '@jini-ai/core/contracts/diagrams';
 import { layoutDiagram, nextDiagramRank, rankBoxPlacement } from '../layout.js';
 
@@ -132,4 +132,33 @@ it('centers rank boxes and advances across the appropriate axis', () => {
   const dimensions = { width: 60, height: 40, flow: 20, cross: 15, thickness: 100 };
   expect(rankBoxPlacement({ ...dimensions, direction: 'right' })).toEqual({ x: 40, y: 15, crossAdvance: 64 });
   expect(rankBoxPlacement({ ...dimensions, direction: 'down' })).toEqual({ x: 15, y: 50, crossAdvance: 84 });
+});
+
+it('reads row identities in proportion to rows and preserves the last row anchor', () => {
+  function measure(count: number) {
+    let reads = 0;
+    const rows = Array.from({ length: count }, (_, index) => ({
+      get id() { reads++; return String(index); },
+      label: 'Column',
+    }));
+    const nodes = [{ id: 'a', title: 'A', rows }, { id: 'b', title: 'B' }];
+    const edges = rows.map(() => ({ from: 'a', to: 'b', fromRow: String(count - 1) }));
+    const find = Array.prototype.find;
+    let coordinateSearches = 0;
+    const spy = vi.spyOn(Array.prototype, 'find').mockImplementation(function (this: unknown[], predicate, receiver) {
+      // Count searches of layout rows while leaving unrelated array searches alone.
+      if ((this[0] as { y?: number } | undefined)?.y !== undefined) coordinateSearches++;
+      return find.call(this, predicate, receiver);
+    });
+    const layout = (() => {
+      try { return layoutDiagram({ spec: { nodes, edges } }); }
+      finally { spy.mockRestore(); }
+    })();
+    expect(coordinateSearches).toBe(0);
+    expect(layout.edges.map(({ points }) => points[0]!.y))
+      .toEqual(Array(count).fill(layout.nodes[0]!.rows.at(-1)!.y));
+    return reads;
+  }
+
+  expect(measure(64)).toBe(2 * measure(32));
 });

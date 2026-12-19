@@ -125,3 +125,42 @@ describe('diagram vanilla lifecycle', () => {
     expect(element.dataset.diagramTheme).toBe('light');
   });
 });
+
+it('reads row geometry inputs once per layout on the first draw', () => {
+  const element = host();
+  let layoutCalls = 0;
+  const next: DiagramSpec = {
+    get direction() { layoutCalls++; return 'right'; },
+    nodes: spec.nodes,
+    edges: spec.edges,
+  };
+  const instance = mount({ element, spec: next, theme: { mode: 'light' } });
+  expect(layoutCalls).toBe(1);
+  expect(element.querySelectorAll('[data-diagram-node-id]')).toHaveLength(2);
+  instance.destroy({});
+});
+
+it('can discard a scheduled first draw when the diagram is destroyed', async () => {
+  const element = host();
+  let layouts = 0;
+  const next: DiagramSpec = {
+    get direction() { layouts++; return 'right'; },
+    nodes: Array.from({ length: 1025 }, (_, index) => ({ id: String(index), title: 'Table' })),
+    edges: [],
+  };
+  const instance = mount({ element, spec: next, theme: { mode: 'light' } });
+  instance.destroy({});
+  await instance.ready;
+  expect(layouts).toBe(0);
+  expect(element.children).toHaveLength(0);
+});
+
+it('reports a coded, specific invalid diagram error', () => {
+  const element = host();
+  const next = { ...spec, edges: [{ from: 'orders', to: 'missing' }] };
+  expect(() => mount({ element, spec: next, theme: { mode: 'light' } })).toThrow(expect.objectContaining({
+    code: 'DIAGRAM_SPEC_UNSUPPORTED',
+    message: 'Unsupported diagram specification: Edge "orders->missing" references unknown node "missing".',
+  }));
+  expect(element.children).toHaveLength(0);
+});
