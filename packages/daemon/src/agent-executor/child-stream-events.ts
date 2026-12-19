@@ -1,3 +1,4 @@
+import { observeStartupPayload } from './startup-timing.js';
 import { fromChildExit } from '@jini-ai/core/redaction';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
@@ -71,6 +72,7 @@ export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, in
     }
     const translation = translateAgentRuntimeEvent({ rawEvent: durableSessionEvent({ ctx, rawEvent }) });
     if (translation.kind === 'agent') {
+      observeStartupPayload({ trace: ctx.startupTrace, payload: translation.payload });
       const receipt = modelReceipt(translation.payload);
       if (receipt) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: receipt } }));
       applyAgentTranslationSideEffects({ payload: translation.payload, sessionId: translation.sessionId, sink: {
@@ -133,6 +135,16 @@ function containParserErrors({ parser, ctx, enqueueEmit }: {
   };
 }
 
+function projectBridgeToolUse({ ctx, payload, rawEvent }: {
+  ctx: WireChildLifecycleContext; payload: Extract<RunAgentPayload, { type: 'tool_use' }>; rawEvent: Record<string, unknown>;
+}): RunAgentPayload {
+  const { delegatedToolUseId: toolUseId, delegatedResultContent: content } = rawEvent;
+  // A CLI name or marker alone is not proof. Only the exact result saved by the bridge can attest to this wrapper.
+  if (typeof toolUseId !== 'string' || !Array.isArray(content)) return payload;
+  const verified = ctx.delegatedResultCorrelation?.matches({ runId: ctx.runId, toolUseId, content, isError: false });
+  return verified ? { ...payload, delegatedToolUseId: toolUseId } : payload;
+}
+
 /**
  * A `raw` line is a frame no parser recognized, kept only so a parser gap stays diagnosable. It never
  * feeds the model or a typed event, so it is always projected: images summarized, base64 and long
@@ -140,6 +152,7 @@ function containParserErrors({ parser, ctx, enqueueEmit }: {
  * vouch for it. Verify against an already-saved call in this run; unverified metadata preserves all output.
  */
 function projectEcho({ ctx, payload, rawEvent }: { ctx: WireChildLifecycleContext; payload: RunAgentPayload; rawEvent: Record<string, unknown> }, _options = {}): RunAgentPayload {
+  if (payload.type === 'tool_use') return projectBridgeToolUse({ ctx, payload, rawEvent });
   if (payload.type === 'raw') return { ...payload, line: projectDiagnosticFrame({ line: payload.line }) };
   if (!ctx.delegatedResultCorrelation) return payload;
   if (payload.type !== 'tool_result' || !payload.delegatedToolUseId || !Array.isArray(rawEvent.delegatedResultContent)) return payload;

@@ -69,13 +69,14 @@ export function createExecutionAppendEvent({ audits, now, retireAudit }: { audit
 
 export function createExecutionOpenAudit({ audits, appendEvent }: { audits: Map<string, ToolExecutionAuditRecord & { events: ToolExecutionAuditEvent[] }>; appendEvent: ReturnType<typeof createExecutionAppendEvent> }) {
   /** Opens the audit record for a fresh execution and records the `requested` transition. */
-  function openAudit(principal: Principal, run: RunRef, toolId: string): string {
+  function openAudit(principal: Principal, run: RunRef, toolId: string, operationId?: string): string {
     const executionId = randomUUID();
     audits.set(executionId, {
       executionId,
       toolId,
       principalId: principal.id,
       runId: run.id,
+      ...(operationId === undefined ? {} : { operationId }),
       events: [],
     });
     appendEvent(executionId, 'requested');

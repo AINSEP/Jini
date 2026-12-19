@@ -396,4 +396,5 @@ export { resolveContainedAttachmentPath, isChatAttachmentSidecarShape } from './
 export type { RunCancellationService } from './cancel-owned-runs.js';
 
 export { cancelRunsOwnedBy } from './cancel-owned-runs.js';
+export { createRoutineToolRegistrations, type RoutineToolBinding } from './routine-tools.js';
 export * from './host-tool-session-routes.js';
