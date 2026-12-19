@@ -176,7 +176,7 @@ export function describeChildExit({ code, signal, stderrTail, secretValues }: { 
 class McpStdioSession implements McpSessionPort {
   private readonly channel: McpStdioChannel;
   private readonly requestTimeoutMs: number;
-  private readonly pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
+  private readonly pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout; detachAbort: () => void }>();
   private readonly clientInfo: McpClientInfo;
   private readonly messages: FederationMessages;
   private readonly secretValues: readonly string[];
@@ -226,48 +226,63 @@ class McpStdioSession implements McpSessionPort {
     if (this.closedReason !== null) {
       return Promise.reject(new McpProtocolError({ message: `mcp-federation: session is closed (${this.closedReason})` }));
     }
+    // An already cancelled request has no dispatched ID to cancel on the wire.
+    if (signal?.aborted) {
+      return Promise.reject(new McpProtocolError({ message: `mcp-federation: '${method}' was aborted before it was sent` }));
+    }
     const id = this.nextId;
     this.nextId += 1;
 
     return new Promise<unknown>((resolve, reject) => {
+      const message = JSON.stringify({ jsonrpc: "2.0", id, method, params });
+      // User-owned serialization can synchronously cancel before dispatch.
+      if (signal?.aborted) {
+        reject(new McpProtocolError({ message: `mcp-federation: '${method}' was aborted before it was sent` }));
+        return;
+      }
       // Deliberately NOT `unref()`ed. An unref'd timer lets the event loop drain while a request is
       // still in flight, which means the request's promise is abandoned unsettled rather than
       // rejected — a caller awaiting it simply never continues. It bought nothing anyway: shutdown
       // is `close()`, and `handleClose` already rejects every pending request and clears every
       // timer, so a session being torn down never waits on this timer regardless.
       const timer = setTimeout(() => {
-        // Settle AND forget. Deleting the entry is what makes a late reply to this id a no-op
-        // rather than a resolution of whatever call happens to be waiting later.
-        this.pending.delete(id);
-        reject(new McpProtocolError({ message: `mcp-federation: '${method}' timed out after ${this.requestTimeoutMs}ms` }));
+        this.settleRejection(id, new McpProtocolError({ message: `mcp-federation: '${method}' timed out after ${this.requestTimeoutMs}ms` }));
       }, this.requestTimeoutMs);
-
-      this.pending.set(id, { resolve, reject, timer });
-
-      if (signal) {
-        if (signal.aborted) {
-          this.settleRejection(id, new McpProtocolError({ message: `mcp-federation: '${method}' was aborted before it was sent` }));
-          return;
-        }
-        signal.addEventListener("abort", () => this.settleRejection(id, new McpProtocolError({ message: `mcp-federation: '${method}' was aborted` })), {
-          once: true,
-        });
-      }
+      const onAbort = () => this.cancelRequest(id, method);
+      this.pending.set(id, { resolve, reject, timer, detachAbort: () => signal?.removeEventListener("abort", onAbort) });
+      signal?.addEventListener("abort", onAbort, { once: true });
 
       try {
-        this.channel.send({ message: JSON.stringify({ jsonrpc: "2.0", id, method, params }) });
+        this.channel.send({ message });
       } catch (error) {
         this.settleRejection(id, error instanceof Error ? error : new Error(String(error)));
       }
     });
   }
 
-  private settleRejection(id: number, error: Error): void {
-    const entry = this.pending.get(id);
+  private cancelRequest(id: number, method: string): void {
+    const entry = this.takePending(id);
+    // A reply, timeout or close may already have consumed this request.
     if (!entry) return;
+    entry.reject(new McpProtocolError({ message: `mcp-federation: '${method}' was aborted` }));
+    try {
+      this.channel.send({ message: JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id } }) });
+    } catch {
+      // A broken transport must never replace the caller's cancellation.
+    }
+  }
+
+  private settleRejection(id: number, error: Error): void {
+    this.takePending(id)?.reject(error);
+  }
+
+  private takePending(id: number) {
+    const entry = this.pending.get(id);
+    if (!entry) return undefined;
     this.pending.delete(id);
     clearTimeout(entry.timer);
-    entry.reject(error);
+    entry.detachAbort();
+    return entry;
   }
 
   private handleMessage(line: string): void {
@@ -304,10 +319,8 @@ class McpStdioSession implements McpSessionPort {
    *  purely to keep that function's complexity under the shop ceiling. */
   private resolvePendingRequest(message: JsonRpcResponse): void {
     if (typeof message.id !== "number") return;
-    const entry = this.pending.get(message.id);
+    const entry = this.takePending(message.id);
     if (!entry) return;
-    this.pending.delete(message.id);
-    clearTimeout(entry.timer);
 
     if (message.error) {
       entry.reject(new McpProtocolError({ message: redactExactSecrets({
@@ -322,10 +335,8 @@ class McpStdioSession implements McpSessionPort {
     if (this.closedReason !== null) return;
     this.closedReason = reason;
     // Every in-flight request must be settled, or a caller awaits forever on a dead pipe.
-    for (const [id, entry] of this.pending) {
-      this.pending.delete(id);
-      clearTimeout(entry.timer);
-      entry.reject(new McpProtocolError({ message: `mcp-federation: session closed before the request completed (${reason})` }));
+    for (const id of this.pending.keys()) {
+      this.settleRejection(id, new McpProtocolError({ message: `mcp-federation: session closed before the request completed (${reason})` }));
     }
   }
 }

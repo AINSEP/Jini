@@ -179,6 +179,11 @@ test("an aborted call rejects instead of leaving the caller waiting on a remote 
   controller.abort();
 
   await assert.rejects(() => pending, /was aborted/);
+  controller.abort();
+  const call = channel.sent.find((message) => message.method === "tools/call");
+  assert.deepEqual(channel.sent.filter((message) => message.method === "notifications/cancelled"), [
+    { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: call?.id } },
+  ]);
 });
 
 // ---------------------------------------------------------------------------
