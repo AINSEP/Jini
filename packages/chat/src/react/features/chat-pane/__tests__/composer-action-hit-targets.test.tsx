@@ -28,6 +28,8 @@ it.each([['Send', false], ['Stop run', true]] as const)('%s retains footer sizin
   render(<Harness />);
   const effort = screen.getByRole('button', { name: 'Reasoning: High' });
   const accessories = effort.closest('.jini-composer-footer-accessories')!;
+  // jsdom has no hit testing or flex geometry. Protect the intrinsic floor that stops the
+  // fixed effort control overflowing this wrapper across the adjacent Send/Stop hit targets.
   expect(getComputedStyle(accessories).minWidth).toBe('min-content');
   expect(getComputedStyle(effort).minWidth).toBe('max-content');
   expect(getComputedStyle(effort).flexShrink).toBe('0');

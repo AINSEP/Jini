@@ -12,9 +12,10 @@ const reference = readFileSync(path.resolve(__dirname, '../../../styles/referenc
 
 // Owner report, 2026-10-29: a picked-folder chip in the footer's leading slot squeezed the model
 // picker under the send button at dock width. Owner, 2026-10-30 and 2026-12-14: the footer stays on
-// one line, so the model label truncates and the row never wraps. jsdom checks computed styles.
-// Chromium checks geometry and coordinate clicks in
-// examples/reference-web/e2e/composer-hit-targets.test.mjs.
+// one line, so the model label truncates and the row never wraps. jsdom cannot lay out flex, so the
+// declarations that order the give-way (leading slot first, then the model label, then the effort
+// label) are the observable; real-browser geometry is in
+// examples/reference-web/e2e/composer-hit-targets.test.mjs, which also makes the coordinate clicks.
 describe('composer footer with a leading chip', () => {
   function renderFooter(styles = CHAT_PANE_STYLES) {
     const { result } = renderHook(() => useComposer());
