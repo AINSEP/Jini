@@ -42,7 +42,12 @@ export function createCanvasHtmlPort({ scan }: {
     elements: ({ html }) => {
       const { regions, documentProblem } = scan({ html });
       if (documentProblem) invalid('Some published element handles do not have safe source boundaries.');
-      return regions.map(region => range({ region, html }));
+      return regions.map(region => {
+        const element = range({ region, html });
+        // Inspection offsets can exist even when the parser recovered an unsafe closing boundary.
+        if (element.start < 0 || region.problem || region.innerEnd < element.openEnd) return element;
+        return { ...element, inner: { start: element.openEnd, end: region.innerEnd } };
+      });
     },
   };
 }

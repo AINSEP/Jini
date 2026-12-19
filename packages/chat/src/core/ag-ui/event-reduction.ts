@@ -29,6 +29,7 @@ interface AgUiOpenToolCall {
   argsJson: string;
   toolOrigin?: unknown;
   bridgeCall?: unknown;
+  retryOf?: unknown;
 }
 
 interface ToolDecodeOptions {
@@ -55,7 +56,7 @@ function beginToolCall({ event, state }: {
   // AG-UI validators retain extra fields; the shared payload reducer still validates them.
   const extra = event as typeof event & Record<string, unknown>;
   state.toolCalls.set(toolCallId, { name: toolCallName, argsJson: "",
-    toolOrigin: extra.toolOrigin, bridgeCall: extra.bridgeCall });
+    toolOrigin: extra.toolOrigin, bridgeCall: extra.bridgeCall, retryOf: extra.retryOf });
 }
 
 /** The `TOOL_CALL_ARGS` case of {@link translateAgUiEventToAgentEvent} — accumulates one delta onto
@@ -90,7 +91,7 @@ function finalizeToolCallAgentEvent({ toolCallId, call, strict }: {
     // An unbounded display adapter can still show the raw arguments.
     input = call.argsJson;
   }
-  return reduced({ payload: { type: "tool_use", id: toolCallId, name: call.name, input, toolOrigin: call.toolOrigin, bridgeCall: call.bridgeCall } });
+  return reduced({ payload: { type: "tool_use", id: toolCallId, name: call.name, input, toolOrigin: call.toolOrigin, bridgeCall: call.bridgeCall, retryOf: call.retryOf } });
 }
 
 /** Hands a rebuilt daemon payload to the one reducer; a type it drops yields no event. */

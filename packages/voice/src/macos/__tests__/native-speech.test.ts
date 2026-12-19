@@ -10,7 +10,7 @@ import { onTestFinished, test } from "vitest";
 
 import { createNativeMacTranscriptionPort, speechHelperSourcePath } from "../native-mac-transcriber.js";
 import { buildDefaultTranscriptionPort, type MacSpeechHost } from "../default-transcription-port.js";
-import { registerNativeSpeechIpc, MAX_TRANSCRIBE_SAMPLES, type NativeSpeechHost, type NativeSpeechIpcMain } from "../../desktop/index.js";
+import { registerNativeSpeechIpc, MAX_TRANSCRIBE_SAMPLES, type NativeSpeechHost, type NativeSpeechIpcMain } from "../desktop/index.js";
 
 const HOST: NativeSpeechHost & MacSpeechHost = {
   channelNamespace: "host:speech",

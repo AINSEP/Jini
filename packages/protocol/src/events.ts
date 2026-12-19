@@ -61,11 +61,19 @@ export interface RunChunkPayload {
 }
 
 export interface RunEndPayload {
+  failure?: NonNullable<RunErrorPayload['failure']>;
   code: number | null;
   signal?: string | null;
   status?: 'succeeded' | 'failed' | 'canceled';
   /** True when a `failed` run can be recovered by resuming the underlying agent-CLI session instead of starting a new run. */
   resumable?: boolean;
+  /**
+   * Why the turn ended when that is more specific than the exit status, using the same vocabulary
+   * as the direct-provider loops' terminal `end` event. `max_tool_turns` means the run stopped at
+   * its tool/turn budget rather than finishing: a host should offer to continue the conversation
+   * instead of presenting the partial answer as complete. Absent for an ordinary ending.
+   */
+  reason?: string;
   /**
    * The child agent CLI's own session/thread identifier, when its stream reported one (e.g.
    * OpenCode's `sessionID`, Codex's `thread_id`, Qoder's/Claude's `session_id`) — gap 5 of the
@@ -99,6 +107,8 @@ export type RunAgentPayload =
   | { type: 'thinking_start' }
   | { type: 'thinking_delta'; delta: string }
   | { type: 'tool_use'; id: string; name: string; input: unknown;
+      /** ID of the earlier tool call this explicitly replaces, for transcript display. */
+      retryOf?: string;
       /** Display correlation only; never authorizes a call. CLI dialects are decoded by the executor. */
       bridgeCall?: { name: string; input: unknown; buffered?: boolean };
       /** Only the daemon's delegated bridge stamps a canonical execution. */

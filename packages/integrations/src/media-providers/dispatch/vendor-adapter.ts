@@ -26,6 +26,7 @@
  * `response-parsers.ts`'s `createHexEnvelopeAudioParser` for the shared,
  * reusable piece.
  */
+import { fromThrown } from '@jini-ai/core/redaction';
 import { FETCH_TIMEOUT_MS } from '@jini-ai/core/net';
 import { fetchMediaOutbound, requireMediaGuardedFetch, requireMediaHttpClient } from './outbound.js';
 import type { ProviderCredentials, RenderContext, RenderResult, VendorAdapter, VendorCredentialGuard } from './types.js';
@@ -55,8 +56,19 @@ export async function dispatchVendorRequest<Meta = undefined>({ adapter, ctx, cr
   // still applies unchanged; `GENERATE` (10min) matches what those two vendors already picked
   // deliberately for the same reason — media generation genuinely finishes on that order, not in
   // seconds, so anything shorter would abort a legitimately still-generating request.
-  const resp = await fetchMediaOutbound({ url: request.url, timeoutMs: FETCH_TIMEOUT_MS.GENERATE, httpClient: requireMediaHttpClient(ctx), guardedFetch: requireMediaGuardedFetch(ctx) }, { ...ctx, init: request.init });
-  return adapter.parseResponse({ resp: resp, ctx: ctx, request: request });
+  const resp = await fetchMediaOutbound({ url: request.url, timeoutMs: FETCH_TIMEOUT_MS.GENERATE, httpClient: requireMediaHttpClient(ctx), guardedFetch: requireMediaGuardedFetch(ctx) }, { ...ctx, init: request.init,
+    ...(request.multipart === undefined ? {} : { multipart: request.multipart }),
+    ...(request.maxResponseBytes === undefined ? {} : { maxResponseBytes: request.maxResponseBytes }),
+  }).catch((cause: unknown) => { throw adapter.transportError?.(cause, ctx) ?? cause; });
+  try {
+    return await adapter.parseResponse({ resp, ctx, request });
+  } catch (error) {
+    // The adapter can recognize its vendor envelope. Only dispatch knows the exact credential.
+    const options = { exactSecrets: [credentials.apiKey] };
+    const failure = fromThrown({ error }, options);
+    const message = fromThrown({ error: error instanceof Error ? error.message : error }, options).vendorMessage;
+    throw Object.assign(new Error(message ?? failure.code), { code: failure.code, failure });
+  }
 }
 
 /**

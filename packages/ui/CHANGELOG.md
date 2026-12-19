@@ -16,7 +16,7 @@
 - Forward the reasoning default in picker projections.
 
 - Install Radix primitives with UI so hosts can use adapters with different Radix versions. React and React DOM remain peers.
-- Keep Zod 4 as an opt-in peer for A2UI, interactive manifests and chart entries that share `zod/v3` schemas with the host. The default UI entry does not require that peer.
+- Require Zod `^4.6.6` as an opt-in peer for A2UI, interactive manifests and chart entries that share `zod/v3` schemas with the host. The default UI entry does not require that peer.
 
 - UI installs `class-variance-authority`, `clsx`, `tailwind-merge`, and `parse5`. Hosts no longer install these libraries separately for the styled controls, schema, or artifact renderer.
 

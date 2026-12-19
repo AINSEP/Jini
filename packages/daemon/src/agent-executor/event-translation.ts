@@ -1,3 +1,4 @@
+import { fromThrown } from '@jini-ai/core/redaction';
 import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
 import type {
    RunAgentPayload,
@@ -14,6 +15,12 @@ import {
   asString,
   asOptionalString,
 } from './values.js';
+
+function streamFailure(event: Record<string, unknown>): Pick<RunErrorPayload, 'failure'> {
+  const fields = ['failure', 'status', 'stderrTail', 'vendorMessage', 'exitCode', 'signal'];
+  if (!fields.some(key => event[key] != null)) return {};
+  return { failure: fromThrown({ error: event }, { code: 'AGENT_EXECUTION_FAILED' }) };
+}
 
 function asOptionalNumber(value: unknown): number | undefined {
   return typeof value === 'number' ? value : undefined;
@@ -170,8 +177,18 @@ export function translateErrorEvent({ rawEvent }: { readonly rawEvent: Record<st
   const message = asString({ value: rawEvent.message }, { fallback: 'Unknown agent error' });
   return {
     kind: 'error',
-    payload: { message, ...(code !== undefined ? { error: { code, message, ...noReplyDetails({ code, reason: rawEvent.reason }) } } : {}) },
+    payload: { message, ...streamFailure(rawEvent), ...(code !== undefined ? { error: { code, message, ...noReplyDetails({ code, reason: rawEvent.reason }) } } : {}) },
   };
+}
+
+/**
+ * The parser's terminal `end`, the CLI-side mirror of the direct-provider loops' end event. The
+ * reason is kept as opaque terminal vocabulary (undefined when the parser named none) and is
+ * forwarded onto the run's end payload by the lifecycle wiring, never interpreted here.
+ */
+export function translateEndEvent({ rawEvent }: { readonly rawEvent: Record<string, unknown> }): AgentRuntimeEventTranslation {
+  const reason = asOptionalString({ value: rawEvent.reason });
+  return { kind: 'run-end', ...(reason !== undefined ? { reason } : {}) };
 }
 
 export function translateTurnEndEvent({ rawEvent }: { readonly rawEvent: Record<string, unknown> }): AgentRuntimeEventTranslation {
@@ -202,6 +219,7 @@ const EVENT_TYPE_TRANSLATORS: Readonly<Record<string, (rawEvent: Record<string, 
   raw: translateRawEvent,
   error: rawEvent => translateErrorEvent({ rawEvent }),
   turn_end: rawEvent => translateTurnEndEvent({ rawEvent }),
+  end: rawEvent => translateEndEvent({ rawEvent }),
 };
 
 /**
@@ -249,6 +267,7 @@ export function translateAcpError({ payload }: { payload: unknown }, _optional: 
   const retryable = error && typeof error.retryable === 'boolean' ? error.retryable : undefined;
   return {
     message,
+    ...streamFailure({ ...candidate.value, ...error }),
     ...(code !== undefined
       ? {
           error: {
@@ -296,12 +315,14 @@ export function applyAgentTranslationSideEffects({ payload, sessionId, sink }: {
  */
 export function createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit }: {
   runId: string; lifecycle: RunLifecycle;
-  state: { capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean };
+  state: { capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean; terminalReason?: string | undefined };
   modelReceipt: ReturnType<typeof createModelReceiptTracker>;
   enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
 }, _options = {}): (required: { payload: unknown }) => void {
   return ({ payload }) => {
     const translation = translateAgentRuntimeEvent({ rawEvent: payload });
+    // Remember the parser's terminal reason; the close handler carries it onto `finish()`.
+    if (translation.kind === 'run-end' && translation.reason !== undefined) state.terminalReason = translation.reason;
     if (translation.kind === 'agent') {
       const receipt = modelReceipt(translation.payload);
       if (receipt) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: receipt } }));

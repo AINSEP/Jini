@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/core",
-  "version": "0.7.29",
+  "version": "0.7.32",
   "description": "The Jini kernel: typed DI tokens, pack composition and lifecycle, the tool registry, redaction, and origin/API-token auth primitives. Zero dependencies.",
   "license": "Apache-2.0",
   "repository": {
@@ -48,6 +48,7 @@
       "./fetch": "universal",
       "./text": "universal",
       "./agent-handles": "universal",
+      "./sortable": "universal",
       "./settings": "universal",
       "./native-approval-memory": "universal",
       "./operator-locale": "universal",
@@ -64,6 +65,8 @@
       "./contracts/content-types": "universal",
       "./contracts/hosted-mcp": "universal",
       "./contracts/agents": "universal",
+      "./contracts/agents/legacy-warm-chat": "universal",
+      "./contracts/agents/live-chat-session": "universal",
       "./contracts/ai-trace": "universal",
       "./contracts/observability": "universal",
       "./contracts/storage": "universal",
@@ -391,6 +394,7 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
+    "./package.json": "./package.json",
     "./contracts/standing-draft": {
       "types": "./dist/contracts/standing-draft.d.ts",
       "import": "./dist/contracts/standing-draft.js",
@@ -581,6 +585,11 @@
       "import": "./dist/text/index.js",
       "default": "./dist/text/index.js"
     },
+    "./sortable": {
+      "types": "./dist/sortable/index.d.ts",
+      "import": "./dist/sortable/index.js",
+      "default": "./dist/sortable/index.js"
+    },
     "./agent-handles": {
       "types": "./dist/agent-handles/index.d.ts",
       "import": "./dist/agent-handles/index.js",
@@ -655,6 +664,16 @@
       "types": "./dist/contracts/hosted-mcp.d.ts",
       "import": "./dist/contracts/hosted-mcp.js",
       "default": "./dist/contracts/hosted-mcp.js"
+    },
+    "./contracts/agents/live-chat-session": {
+      "types": "./dist/contracts/agents/live-chat-session.d.ts",
+      "import": "./dist/contracts/agents/live-chat-session.js",
+      "default": "./dist/contracts/agents/live-chat-session.js"
+    },
+    "./contracts/agents/legacy-warm-chat": {
+      "types": "./dist/contracts/agents/legacy-warm-chat.d.ts",
+      "import": "./dist/contracts/agents/legacy-warm-chat.js",
+      "default": "./dist/contracts/agents/legacy-warm-chat.js"
     },
     "./contracts/agents": {
       "types": "./dist/contracts/agents/index.d.ts",
