@@ -5,7 +5,7 @@
  * recover at the newline, so a stray apostrophe in JSX text cannot swallow the rest of the file.
  */
 
-const REGEX_PREFIX_WORDS = new Set(['return', 'typeof', 'case', 'in', 'of', 'delete', 'void', 'throw', 'new', 'else', 'do', 'yield', 'await']);
+const REGEX_PREFIX_WORDS = Object.freeze(['return', 'typeof', 'case', 'in', 'of', 'delete', 'void', 'throw', 'new', 'else', 'do', 'yield', 'await']);
 const REGEX_PREFIX_CHARS = '(,=:[!&|?{};+-*%<>~^';
 const IDENT_CHAR = /[A-Za-z0-9_$]/;
 
@@ -89,7 +89,7 @@ function readTemplateBody(ctx: Context) {
 
 function regexAllowed(ctx: Context) {
   if (!ctx.lastSig) return true;
-  if (ctx.lastSig === 'a') return REGEX_PREFIX_WORDS.has(ctx.word);
+  if (ctx.lastSig === 'a') return REGEX_PREFIX_WORDS.includes(ctx.word);
   return REGEX_PREFIX_CHARS.includes(ctx.lastSig);
 }
 

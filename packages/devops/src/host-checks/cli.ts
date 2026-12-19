@@ -1,7 +1,7 @@
 import type { CheckId } from './profile.js'
 
 const requiredFlags = ['--root', '--profile', '--base', '--head'] as const
-const flags = new Set<string>([...requiredFlags, '--check', '--format'])
+const flags = Object.freeze([...requiredFlags, '--check', '--format']) as readonly string[]
 
 function readFlags(argv: readonly string[]): Map<string, string> {
   const values = new Map<string, string>()
@@ -9,7 +9,7 @@ function readFlags(argv: readonly string[]): Map<string, string> {
     const flag = argv[index]!
     const value = argv[index + 1]
     // Refuse flag-looking values so a missing argument cannot consume the next option.
-    if (!flags.has(flag) || values.has(flag) || !value || value.startsWith('--')) {
+    if (!flags.includes(flag) || values.has(flag) || !value || value.startsWith('--')) {
       throw new TypeError('Invalid host check arguments')
     }
     values.set(flag, value)
