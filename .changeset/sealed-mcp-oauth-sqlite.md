@@ -3,3 +3,5 @@
 ---
 
 Add an optional SQLite MCP OAuth vault adapter that reads existing sealed credentials in place using the host's original table and vault identity.
+
+Add a renewable hosted grant writer that checks lease epochs and durable legacy writer exclusion inside the host transaction.

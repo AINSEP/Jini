@@ -1040,6 +1040,7 @@ connector-catalog · [README](packages/connectors/README.md)
 |---|---|---|
 | `@jini-ai/integrations/api-connections` | Vault-backed OAuth tokens with refresh leases and owner checks (vault-token-store) | `createVaultOAuthTokenStore`, `createApiConnectionService` |
 | `@jini-ai/integrations/api-connections` | Opt-in grant identity, authenticated OAuth issuance evidence and fenced cutover contracts | `GrantKey`, `IssuanceV2`, `GrantVersion`, `GrantCutover`, `IssuanceSource`, `GrantFence`, `GrantRevision`, `GrantState`, `GrantRead`, `GrantWrite`, `createHostedGrantFence`, `HostedGrantWriter`, `StoredGrant`, `GrantReadDiagnostic` |
+| `@jini-ai/integrations/api-connections` | Run hosted OAuth lease and grant writes in the host transaction once the host has excluded legacy writers | `createTransactionalHostedGrantWriter`, `HostedGrantSnapshot`, `HostedGrantTransactions` |
 | `@jini-ai/integrations/api-connections/hosted-mcp/sqlite-vault` | Read existing sealed MCP OAuth credentials in a host SQLite table and save them with revision checks | `createSqliteMcpOAuthVault`, `McpOAuthCredentials`, `McpOAuthVault` |
 | `@jini-ai/integrations/api-connections/vault-stores` | Vault records and tokens for API connections | `createApiConnectionVaultRecordStore`, `createApiConnectionVaultTokenStore` |
 | `@jini-ai/integrations/credentialed-http` | Bind credentials to permitted origins and send audited/redacted guarded requests. | `makeCredentialedRequest`, `buildAuthorizationHeader`, `resolveRequestTarget` |
