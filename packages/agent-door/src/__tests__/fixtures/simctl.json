@@ -1,0 +1,4 @@
+{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-18-2":[
+{"udid":"B9DC4E01-0845-4CC3-8C9C-1CC72A9186AA","isAvailable":true,"state":"Shutdown","name":"iPhone 16"},
+{"udid":"631CA45A-13E2-4B92-B157-B8F757A888C3","isAvailable":true,"state":"Shutdown","name":"iPhone SE (3rd generation)"}],
+"com.apple.CoreSimulator.SimRuntime.watchOS-11-2":[{"udid":"watch","isAvailable":true,"state":"Booted","name":"Apple Watch"}]}}

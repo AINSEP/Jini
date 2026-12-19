@@ -22,7 +22,7 @@ const focusId = 'mcp__browser__focus';
 const config: FederatedMcpConnectionConfig = {
   connectionId: 'browser', label: 'Browser', allowedToolNames: [inspect.name, focus.name],
   readOnlyRemoteNames: new Set([inspect.name]), writeAllowedToolNames: [focus.name],
-  connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 4096, maxTools: 8,
+  connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 4096,
 };
 
 type Scope = 'browser' | 'hidden';

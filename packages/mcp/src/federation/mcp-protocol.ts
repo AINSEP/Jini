@@ -6,7 +6,7 @@ import type { RemoteToolDescriptor, RemoteToolResult, McpClientInfo } from "./po
  *
  * Why this file exists:
  * `adapter.stdio.ts` and `adapter.http.ts` differ only in how bytes move. Every decision about what
- * a `tools/list` page means, which cursor to follow, how many pages to follow, what a `tools/call`
+ * a `tools/list` page means, which cursor to follow, when a cursor has started repeating, what a `tools/call`
  * result is allowed to look like, and which fields survive narrowing is identical across both —
  * because it is the PROTOCOL, not the pipe. Duplicating it into the second adapter would have
  * created two copies of this codebase's untrusted-input narrowing that could silently disagree,
@@ -28,11 +28,6 @@ import type { RemoteToolDescriptor, RemoteToolResult, McpClientInfo } from "./po
 export const CLIENT_PROTOCOL_VERSION = "2025-06-18";
 
 
-/** Bound on `tools/list` cursor-following. A server that returns a fresh `nextCursor` forever would
- * otherwise pin the daemon's boot at 100% CPU; `trust.ts`'s `maxTools` caps what is admitted, but
- * that check runs after this loop, so the loop needs its own bound. */
-export const MAX_LIST_TOOLS_PAGES = 20;
-
 /** One JSON-RPC 2.0 frame as received. Every field optional because a remote may omit any of them,
  *  and a missing field must be a narrowing failure rather than a crash. */
 export interface JsonRpcResponse {
@@ -46,10 +41,13 @@ export interface JsonRpcResponse {
 
 /** Every failure raised by an MCP client adapter, whatever the transport. Distinct from a plain
  *  `Error` so `bootstrap.ts`'s fail-open handler can tell "the protocol went wrong" from "the code
- *  went wrong" when it logs. */
+ *  went wrong" when it logs. `code`, when set, names the failure for callers and bug reports; the
+ *  message repeats it because the operator only ever sees the message. */
 export class McpProtocolError extends Error {
-  constructor({ message }: { message: string }, options: ErrorOptions = {}) {
+  readonly code: string | undefined;
+  constructor({ message, code }: { message: string; code?: string | undefined }, options: ErrorOptions = {}) {
     super(message, options);
+    this.code = code;
   }
 }
 
@@ -158,24 +156,32 @@ export function parseToolsListPage({ result }: { result: unknown }): { readonly 
 /**
  * Drains a paginated `tools/list` for one session, whatever the transport.
  *
+ * There is no page-count limit: a real provider may page a large catalog for many pages. A cursor
+ * the server has already handed out is the loop signal instead — following it again can only
+ * revisit a page, so the loop stops there. A server that hands out a FRESH cursor forever is not
+ * caught here; the caller bounds the whole drain in time (`list-tools-deadline.ts`, which applies
+ * the connection's `connectTimeoutMs`).
+ *
  * @param requestPage - Issues one `tools/list` request and returns its raw result.
- * @throws {McpProtocolError} When the remote keeps producing cursors past
- * {@link MAX_LIST_TOOLS_PAGES}.
- * @complexity O(p) in pages, bounded by {@link MAX_LIST_TOOLS_PAGES}.
+ * @throws {McpProtocolError} When the remote repeats a `tools/list` nextCursor.
+ * @complexity O(p) in pages, plus O(1) cursor bookkeeping per page.
  */
 export async function drainToolsList({ requestPage }: { requestPage: (required: { params: Record<string, unknown> }) => Promise<unknown> }): Promise<RemoteToolDescriptor[]> {
   const collected: RemoteToolDescriptor[] = [];
+  const seenCursors = new Set<string>();
   let cursor: string | undefined;
 
-  for (let page = 0; page < MAX_LIST_TOOLS_PAGES; page += 1) {
+  for (;;) {
     const result = await requestPage({ params: cursor === undefined ? {} : { cursor } });
     const { tools, nextCursor } = parseToolsListPage({ result: result });
     collected.push(...tools);
     if (nextCursor === undefined) return collected;
+    if (seenCursors.has(nextCursor)) {
+      throw new McpProtocolError(
+        { message: "mcp-federation: the remote server repeated a tools/list nextCursor it had already returned — refusing to follow the loop (MCP_TOOLS_LIST_CURSOR_REPEATED)", code: "MCP_TOOLS_LIST_CURSOR_REPEATED" },
+      );
+    }
+    seenCursors.add(nextCursor);
     cursor = nextCursor;
   }
-
-  throw new McpProtocolError(
-    { message: `mcp-federation: the remote server kept returning a tools/list nextCursor past ${MAX_LIST_TOOLS_PAGES} pages — refusing to follow it further` },
-  );
 }

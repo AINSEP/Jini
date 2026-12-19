@@ -26,7 +26,8 @@ export function useAgentFailureSurface({ transport, runtimeAccess, initialMessag
       return inventory;
     }
     return { ...runtimeAccess,
-      listAgents: () => capture({ load: () => runtimeAccess.listAgents() }),
+      // Root: dropping the pane's fresh flag let a pre-restart cache hit masquerade as a new inventory.
+      listAgents: (...args) => capture({ load: () => runtimeAccess.listAgents(...args) }),
       rescanAgents: () => capture({ load: () => runtimeAccess.rescanAgents() }),
     };
   }, [runtimeAccess]);

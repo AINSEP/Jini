@@ -32,6 +32,7 @@ describe('tool result diagnostic projection', () => {
   it('bounds incomplete frames and resumes after the oversized frame newline', () => {
     const projector = createToolResultDiagnosticProjection({}, { maxFrameChars: 8 });
     expect(projector.feed({ chunk: '0123456789' })).toBe('');
-    expect(projector.feed({ chunk: 'more\nokay\n' })).toBe('[diagnostic frame exceeded image projection limit]\nokay\n');
+    // The notice names the dropped line's size (14 characters), so the loss is never silent.
+    expect(projector.feed({ chunk: 'more\nokay\n' })).toBe('[jini] agent output line of 14 characters exceeded the 8-character diagnostic line limit; its text is not kept in the run log\nokay\n');
   });
 });

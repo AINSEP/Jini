@@ -44,6 +44,17 @@ const writes = () => f.rows<{ n: number }>('SELECT total_changes() AS n')[0]!.n;
 const progress = (over: Partial<RunProgress> = {}): RunProgress => ({ ...run, content: 'saved more', events: [{ kind: 'text', text: 'saved more' }], ...over });
 const toolUse = (id: string, input: Record<string, unknown> = {}): AgentEvent => ({ kind: 'tool_use', id, name: 'Read', input });
 const toolResult = (toolUseId: string): AgentEvent => ({ kind: 'tool_result', toolUseId, content: 'ok', isError: false });
+/** Records every query node and every row a query returns into JS, by wrapping each `kernel.run`. */
+function captureQueries(): { queries: string[]; reads: string[] } {
+  const queries: string[] = [];
+  const reads: string[] = [];
+  const original = f.kernel.run.bind(f.kernel);
+  vi.spyOn(f.kernel, 'run').mockImplementation(work => original(db => work(db.withPlugin({
+    transformQuery(args) { queries.push(JSON.stringify(args.node)); return args.node; },
+    async transformResult(args) { reads.push(JSON.stringify(args.result.rows)); return args.result; },
+  }))));
+  return { queries, reads };
+}
 /** Makes the kernel's next UPDATE of `ai_chat_messages` report zero matched rows, as a lost race would. */
 function missNextMessageUpdate(): void {
   const original = f.kernel.run.bind(f.kernel);
@@ -58,14 +69,16 @@ function missNextMessageUpdate(): void {
 }
 
 describe('checkpoint memory bound (cause 3)', () => {
-  it('parses the saved events_json once per checkpoint, even while only tools progress', async () => {
+  it('never parses the saved events_json, even while only tools progress', async () => {
     const ledger = await setup({ events: [{ kind: 'text', text: 'saved' }, toolUse('t1')] });
     const parse = vi.spyOn(JSON, 'parse');
-    // Equal text, a new tool result: the tool-heavy phase where the progress check needs the saved events.
+    // Equal text, a new tool result: the tool-heavy phase where the progress check needs the saved tool keys.
     expect(await ledger.checkpoint(progress({ content: 'saved', events: [{ kind: 'text', text: 'saved' }, toolUse('t1'), toolResult('t1')] }))).toBe(true);
     // Before the fix: 2 (readEvents for the merge, and again for hasNewToolProgress). After: 1.
-    expect(parse).toHaveBeenCalledTimes(1);
+    // #119: 0. SQL returns the saved tool keys, and the replay already holds t1, so no body is read.
+    expect(parse).not.toHaveBeenCalled();
     expect(recoveryCount()).toBe(0);
+    expect(events()).toEqual([{ kind: 'text', text: 'saved' }, toolUse('t1'), toolResult('t1')]);
   });
 
   it('does not rewrite the row for an identical checkpoint, and still accepts it', async () => {
@@ -86,6 +99,106 @@ describe('checkpoint memory bound (cause 3)', () => {
     expect(writes() - before).toBe(1);
     expect(row().run_status).toBe('running');
     expect(recoveryCount()).toBe(3);
+  });
+});
+
+// #119: the full checkpoint (no receipt, a stale one, or a lost CAS) reads only what it merges.
+describe('full checkpoint reads only the new part (#119)', () => {
+  /** A string only the saved prefix holds; seeing it in a query result means the prefix reached JS. */
+  const MARKER = 'saved-prefix-marker';
+  const legacyEvents = '["x",5,null,{"kind":"tool_use","id":7,"name":"Read","input":{}},{"kind":"tool_result","toolUseId":"t0","content":"ok","isError":false}]';
+  const replayOfLegacy = [{ kind: 'text', text: 'saved more' }, toolUse('7')] as AgentEvent[];
+  const mergedLegacy = [...replayOfLegacy, toolResult('t0')];
+
+  it('returns no saved prefix to JS and parses only the saved-only barrier', async () => {
+    const ledger = await setup({ events: [{ kind: 'text', text: 'saved' }, toolUse('t1', { path: MARKER }), toolResult('t1'), toolUse('kept')] });
+    const { reads } = captureQueries();
+    const parse = vi.spyOn(JSON, 'parse');
+    const replay = [{ kind: 'text', text: 'saved more' }, toolUse('t1', { path: MARKER }), toolResult('t1')] as AgentEvent[];
+    expect(await ledger.checkpoint(progress({ events: replay }))).toBe(true);
+    expect(reads.filter(read => read.includes(MARKER))).toEqual([]);
+    expect(parse).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(parse.mock.calls[0]![0])).toEqual(toolUse('kept'));
+    vi.restoreAllMocks();
+    expect(events()).toEqual([...replay, toolUse('kept')]);
+  });
+
+  it('detects an identical checkpoint in SQL without loading the stored events', async () => {
+    const ledger = await setup();
+    const same = progress({ events: [{ kind: 'text', text: 'saved more' }, toolUse('t1', { path: MARKER })] });
+    expect(await ledger.checkpoint(same)).toBe(true);
+    const before = writes();
+    const { reads } = captureQueries();
+    let receipt: CheckpointState | undefined;
+    expect(await ledger.checkpoint(same, { onPersisted: value => { receipt = value; } })).toBe(true);
+    expect(reads.filter(read => read.includes(MARKER))).toEqual([]);
+    vi.restoreAllMocks();
+    expect(writes() - before).toBe(0);
+    expect(receipt).toMatchObject({ events: same.events, length: [...row().events_json!].length });
+  });
+
+  it('ignores non-object legacy elements and keys a non-string tool id as JS does', async () => {
+    const ledger = await setup();
+    f.sql('UPDATE ai_chat_messages SET events_json = ?', legacyEvents);
+    const parse = vi.spyOn(JSON, 'parse');
+    expect(await ledger.checkpoint(progress({ events: replayOfLegacy }))).toBe(true);
+    // Two bodies: the numeric id (SQL cannot key it as `'use:' + id` does), and the saved-only result.
+    expect(parse.mock.calls.map(([text]) => JSON.parse(text))).toEqual([JSON.parse(legacyEvents)[3], toolResult('t0')]);
+    vi.restoreAllMocks();
+    expect(events()).toEqual(mergedLegacy);
+  });
+
+  /** A PGlite chat database with the run accepted (an empty running row `a1`). */
+  async function pgLedger() {
+    const { PGlite } = createRequire(new URL('../../../../../db/package.json', import.meta.url))('@electric-sql/pglite');
+    const kernel = openPgliteKernel<ChatDatabase>({ PGlite });
+    const ddl = readFileSync(new URL('../../__tests__/pg-schema.sql', import.meta.url), 'utf8') + RUN_DDL.replaceAll('INTEGER', 'BIGINT');
+    for (const statement of ddl.split(';').map(text => text.trim()).filter(Boolean)) await kernel.execute(sql.raw(statement));
+    await createChatHistoryStore({ kernel, scope, isDaemonRunId }).create({ id: 'c' });
+    await createChatRunLedger({ kernel, isDaemonRunId }).durable!.accept({ ...run, principalId: 'alice', workspaceId: 'ws', now: 1, request: { contextRef: '{}' } }, {});
+    const setEvents = (json: string) => kernel.run(db => db.updateTable('ai_chat_messages').set({ events_json: json }).where('id', '=', 'a1').execute());
+    const saved = async () => (await kernel.run(db => db.selectFrom('ai_chat_messages').select('events_json').where('id', '=', 'a1').executeTakeFirstOrThrow())).events_json;
+    return { kernel, setEvents, saved };
+  }
+
+  it('reads saved tools in SQL on PostgreSQL 16+, where a malformed legacy row cannot abort the transaction', async () => {
+    const { kernel, setEvents, saved } = await pgLedger();
+    try {
+      const ledger = createChatRunLedger({ kernel, isDaemonRunId });
+      await setEvents('{oops');
+      expect(await ledger.checkpoint(progress({ content: 'a', events: [{ kind: 'text', text: 'a' }] }))).toBe(true);
+      expect(await saved()).toBe(JSON.stringify([{ kind: 'text', text: 'a' }]));
+      await setEvents(legacyEvents);
+      const parse = vi.spyOn(JSON, 'parse');
+      expect(await ledger.checkpoint(progress({ events: replayOfLegacy }))).toBe(true);
+      expect(parse.mock.calls.map(([text]) => JSON.parse(text))).toEqual([JSON.parse(legacyEvents)[3], toolResult('t0')]);
+      parse.mockRestore();
+      expect(await saved()).toBe(JSON.stringify(mergedLegacy));
+    } finally { await kernel.close(); }
+  });
+
+  it('parses the row once on PostgreSQL 14/15, and retries a failed version probe', async () => {
+    const { kernel, setEvents, saved } = await pgLedger();
+    try {
+      const original = kernel.run.bind(kernel);
+      let probes = 0;
+      vi.spyOn(kernel, 'run').mockImplementation(async work => {
+        if (!work.toString().includes('server_version_num')) return original(work);
+        probes += 1;
+        if (probes === 1) throw new Error('probe failed');
+        return { rows: [{ version: '150000' }] } as never;
+      });
+      const ledger = createChatRunLedger({ kernel, isDaemonRunId });
+      await expect(ledger.checkpoint(progress({ content: 'a', events: [{ kind: 'text', text: 'a' }] }))).rejects.toThrow('probe failed');
+      await setEvents(legacyEvents);
+      const parse = vi.spyOn(JSON, 'parse');
+      expect(await ledger.checkpoint(progress({ events: replayOfLegacy }))).toBe(true);
+      expect(parse.mock.calls.map(([text]) => text)).toEqual([legacyEvents]);
+      parse.mockRestore();
+      expect(await ledger.checkpoint(progress({ content: 'saved more!', events: replayOfLegacy }))).toBe(true);
+      expect(probes).toBe(2);
+      expect(await saved()).toBe(JSON.stringify(mergedLegacy));
+    } finally { vi.restoreAllMocks(); await kernel.close(); }
   });
 });
 
@@ -151,6 +264,15 @@ describe('settle', () => {
     expect(await ledger.settle({ ...settlement, content: 'short', events: [{ kind: 'text', text: 'short' }, { kind: 'status', label: 'done' }] })).toBe(true);
     expect(row().content).toBe('saved long answer');
     expect(events()).toEqual([{ kind: 'text', text: 'saved long answer' }, { kind: 'status', label: 'done' }]);
+  });
+
+  it('stores a long raw line once when the settlement repeats it in full', async () => {
+    // The saved row holds the cut copy; the settlement streams the full line. Both must compare
+    // in persisted form, or the merge appends the cut line a second time.
+    const raw = { kind: 'raw', line: 'r'.repeat(9_000) } as const;
+    const ledger = await setup({ content: 'saved long answer', events: [{ kind: 'text', text: 'saved long answer' }, raw] });
+    expect(await ledger.settle({ ...settlement, content: 'short', events: [{ kind: 'text', text: 'short' }, raw] })).toBe(true);
+    expect(events().map(event => event.kind)).toEqual(['text', 'raw']);
   });
 
   it('restores the saved text when neither side carries a text event', async () => {
@@ -255,10 +377,16 @@ describe('watch-owned checkpoint deltas', () => {
     const parse = vi.spyOn(JSON, 'parse');
     await save(ledger, afterTool);
     expect(parse).toHaveBeenCalledTimes(1); // length mismatch must read/merge the durable barrier
-    expect(state).toBeUndefined(); // saved-only barriers disable the next delta
+    // #119: and it reads that one element, never the row.
+    expect(JSON.parse(parse.mock.calls[0]![0])).toMatchObject({ kind: 'tool_result', toolUseId: 'concurrent' });
+    // #119: the receipt now holds the stored events, barrier included, so the next save stays a delta.
+    expect(JSON.stringify(receipt()?.events)).toBe(row().events_json);
     parse.mockRestore();
     const final = progress({ content: 'saved more text!!', events: [{ kind: 'text', text: 'saved more text!!' }, toolUse('next')] });
+    const { queries } = captureQueries();
     await save(ledger, final);
+    expect(queries.filter(query => query.includes('SelectQueryNode') || query.includes('json_each'))).toEqual([]);
+    vi.restoreAllMocks();
     const deltaJson = row().events_json;
     // The same sequence without a receipt always takes the authoritative full path.
     f.sql('UPDATE ai_chat_messages SET content = ?, events_json = ?', 'saved', JSON.stringify([{ kind: 'text', text: 'saved' }]));
@@ -276,7 +404,8 @@ describe('watch-owned checkpoint deltas', () => {
     f.sql('UPDATE ai_chat_messages SET events_json = replace(events_json, ?, ?)', '"id":"a"', '"id":"b"');
     await save(ledger, progress({ events: [{ kind: 'text', text: 'saved more' }, toolUse('a'), toolResult('a')] }));
     expect(events()).toEqual([{ kind: 'text', text: 'saved more' }, toolUse('a'), toolResult('a'), toolUse('b')]);
-    expect(state).toBeUndefined();
+    // The full path's receipt holds the stored events, the rewritten barrier included.
+    expect(receipt()?.events).toEqual(events());
   });
 });
 
@@ -303,8 +432,11 @@ describe('checkpoint deltas on PostgreSQL (PGlite)', () => {
       parse.mockRestore();
       await ledger.durable!.completeTool({ runId: run.runId, toolUseId: 't1', content: 'ok' }, {});
       await save(progress({ content: '😀 é!', events: [{ kind: 'text', text: '😀 é' }, toolUse('t1'), { kind: 'text', text: '!' }] }));
-      expect(state).toBeUndefined();
       expect(await saved()).toBe(JSON.stringify([{ kind: 'text', text: '😀 é' }, toolUse('t1'), { kind: 'text', text: '!' }, toolResult('t1')]));
+      // #119: the receipt holds the stored barrier, so PostgreSQL's next save is a delta too.
+      expect(JSON.stringify(state?.events)).toBe(await saved());
+      await save(progress({ content: '😀 é!?', events: [{ kind: 'text', text: '😀 é' }, toolUse('t1'), { kind: 'text', text: '!?' }] }));
+      expect(await saved()).toBe(JSON.stringify([{ kind: 'text', text: '😀 é' }, toolUse('t1'), { kind: 'text', text: '!?' }, toolResult('t1')]));
     } finally { await kernel.close(); }
   });
 });

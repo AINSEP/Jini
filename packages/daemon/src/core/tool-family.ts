@@ -29,8 +29,7 @@ export interface ToolFamily {
   readonly selector?: FamilySelector;
 }
 
-/** Bounds that keep a host's answer from growing the reply without limit. */
-const MAX_FAMILY_ENTRIES = 64;
+/** Longest selector key or value accepted. A longer string is not an entry. This bounds the length of one string, never the number of members or entries. */
 const MAX_SELECTOR_KEY_LENGTH = 64;
 
 function isShortString(value: unknown): value is string {
@@ -44,10 +43,9 @@ function visibleSelector(
 ): FamilySelector | undefined {
   if (selector === undefined) return undefined;
   const visible = new Set(members);
-  const keys = selector.keys.filter(isShortString).slice(0, MAX_FAMILY_ENTRIES);
+  const keys = selector.keys.filter(isShortString);
   const entries = Object.entries(selector.byValue)
-    .filter(([value, member]) => isShortString(value) && typeof member === 'string' && visible.has(member))
-    .slice(0, MAX_FAMILY_ENTRIES);
+    .filter(([value, member]) => isShortString(value) && typeof member === 'string' && visible.has(member));
   return keys.length === 0 || entries.length === 0 ? undefined : { keys, byValue: Object.fromEntries(entries) };
 }
 
@@ -60,13 +58,13 @@ function visibleSelector(
  * @param required.description - What the host said about it.
  * @param required.visibleIds - The ids the run's own registry lists.
  * @returns The visible group, or `undefined` when no member is visible (then the id is just unknown).
- * @complexity O(m + s) for m members and s selector entries, both read up to 64 after filtering.
+ * @complexity O(m + s) for m members and s selector entries.
  */
 export function visibleToolFamily(
   { familyId, description, visibleIds }: { readonly familyId: string; readonly description: ToolFamilyDescription; readonly visibleIds: ReadonlySet<string> },
   _optional: Record<string, never> = {},
 ): ToolFamily | undefined {
-  const members = description.members.filter((member) => visibleIds.has(member)).slice(0, MAX_FAMILY_ENTRIES);
+  const members = description.members.filter((member) => visibleIds.has(member));
   if (members.length === 0) return undefined;
   const selector = visibleSelector({ selector: description.selector, members });
   return { id: familyId, members, ...(selector === undefined ? {} : { selector }) };

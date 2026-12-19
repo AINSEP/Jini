@@ -25,6 +25,7 @@ import { buildResourceIndex, handleResourceRead, resourcesToList, type McpResour
 import { buildToolIndex, daemonCallOptions, handleToolCall, mcpFailureReference, renderNormalizationNotes, toolsToList, type McpToolContext, type McpToolDef, type ToolPublication } from './tool-protocol.js';
 import { createTypedDelegatedToolTool, type CreateExecuteDelegatedToolToolOptions } from './tools/delegated-tool.js';
 import { commandSource, unavailableCommandDescription, unavailableCommandLogText } from './tools/tool-catalog-tools.js';
+import { META_TOOLS } from './command-meta.js';
 import { inspectCommand } from './command-validation.js';
 import { safeDiagnostic } from './daemon-client.js';
 import { resolveMcpToolName } from './tool-arguments.js';
@@ -414,7 +415,8 @@ function createCallToolHandler(cfg: HostConfig, { toolIndex, ctx, resultPages }:
   const { observeUnknownCall } = cfg.requiredArgs;
   return async ({ request }: { request: { params: { name: string; arguments?: Record<string, unknown> } } }, { extra }: { extra?: CallProgressExtra } = {}) => {
     const callContext = extra?.signal !== undefined ? { ...ctx, signal: extra.signal } : ctx;
-    let checkedMessages = resolveMcpToolName({ name: request.params.name }, { isRegistered: candidate => toolIndex.has(candidate) }) === 'check_messages';
+    const resolvedName = resolveMcpToolName({ name: request.params.name }, { isRegistered: candidate => toolIndex.has(candidate) });
+    let checkedMessages = resolvedName === 'check_messages';
     const callLocalTool: NonNullable<McpToolContext['callLocalTool']> = async ({ name, input, requireReadOnly }, _optional = {}) => {
       const tool = toolIndex.get(resolveMcpToolName({ name }, { isRegistered: candidate => toolIndex.has(candidate) }));
       if (!tool) return undefined;
@@ -430,10 +432,17 @@ function createCallToolHandler(cfg: HostConfig, { toolIndex, ctx, resultPages }:
     const result = await handleToolCall({ name: request.params.name, tools: toolIndex,
       ctx: { ...callContext, callLocalTool } }, { rawArgs: request.params.arguments, observeUnknownCall, renderNotes: false }).finally(progress.stop);
     // A delegated check must keep its trusted nonce and claim only once, just like a direct check.
-    const readableResult = renderNormalizationNotes(checkedMessages ? result : (resultPages?.project({ result }) ?? result));
+    const readableResult = renderNormalizationNotes(checkedMessages ? result : (resultPages?.project({
+      result, oversize: isCatalogRead(resolvedName) ? 'inline' : 'refuse',
+    }) ?? result));
     if (!options.messageRelay || checkedMessages) return readableResult;
     return prependRunUserMessages({ result: readableResult, relay: options.messageRelay, ctx: callContext });
   };
+}
+
+/** Catalog discovery answers the model's own question: one too large for saved pages is returned whole, never refused for size. */
+function isCatalogRead(name: string): boolean {
+  return name === META_TOOLS.search || name === META_TOOLS.describe;
 }
 
 function registerResourceHandlers({ cfg, server, ctx, withActivity }: {

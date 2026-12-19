@@ -194,7 +194,7 @@ class McpStdioSession implements McpSessionPort {
   }
 
   /**
-   * @complexity O(p) in the number of `tools/list` pages, bounded by {@link MAX_LIST_TOOLS_PAGES}.
+   * @complexity O(p) in the number of `tools/list` pages.
    */
   async listTools(): Promise<RemoteToolDescriptor[]> {
     return drainToolsList({ requestPage: ({ params }) => this.request("tools/list", params) });

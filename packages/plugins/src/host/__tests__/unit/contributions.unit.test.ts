@@ -28,13 +28,19 @@ it('publishes a generation atomically, swaps handlers, detaches and refuses pref
   expect(registry.list({}).some(row => row.pluginId === 'sample')).toBe(false);
   expect(pluginToolIdFor({ pluginId: 'sample', name: 'hello' })).toBe('p_sample__hello');
 });
-it('rejects route escape, malformed access, unsupported schemas and excessive registrations', () => {
+it('rejects route escape, malformed access and unsupported schemas, accepts a large schema and limits registrations', () => {
   const capture = createPluginContributionCapture({ manifest });
   for (const path of ['/../hello', '//hello', '/hello?x=1', '/hello%2fworld']) expect(() => capture.routes.add({ method: 'GET', path, access: 'public', handler: async () => ({}) })).toThrow('unsafe plugin route path');
   expect(() => capture.routes.add({ method: 'GET', path: '/hello', access: 'owner' as never, handler: async () => ({}) })).toThrow(/access/);
   expect(() => capture.tools.add({ name: 'hello', description: 'hello', inputSchema: [] as never, handler: async () => null })).toThrow(/schema/);
-  expect(() => capture.tools.add({ name: 'hello', description: 'hello', inputSchema: { type: 'object', description: 'é'.repeat(40000) }, handler: async () => null })).toThrow(/too large/);
+  expect(() => capture.tools.add({ name: 'hello', description: 'hello', inputSchema: { type: 'object', description: 'é'.repeat(40000) }, handler: async () => null })).not.toThrow();
   const limited = createPluginContributionCapture({ manifest }, { maxContributions: 1 });
   limited.tools.add({ name: 'hello', description: 'hello', inputSchema: { type: 'object' }, handler: async () => null });
   expect(() => limited.widgets.add({ name: 'hello', render: () => 'hello' })).toThrow(/limit/);
+});
+it('has no default contribution cap: a 300-tool catalog is captured in full', () => {
+  const names = Array.from({ length: 300 }, (_, index) => `tool_${index}`);
+  const capture = createPluginContributionCapture({ manifest: { ...manifest, contributes: { ...manifest.contributes, tools: names } } });
+  for (const name of names) capture.tools.add({ name, description: 'test', inputSchema: { type: 'object' }, handler: async () => null });
+  expect(capture.seal({ sdk: {} as never }).tools).toHaveLength(300);
 });
