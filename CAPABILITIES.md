@@ -212,6 +212,8 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/daemon` | Project approval receipts onto the matching routine run, with ordered writes and expiry. | `classifyApprovalEvent`, `createRoutineApprovalObserver`, `ApprovalEvent`, `ApprovalProjection`, `TrackedRoutineRun`, `RoutineApprovalObserver` |
+| `@jini-ai/daemon` | Open and migrate a routine sidecar, bound shutdown to two seconds and handle wake notifications. | `openRoutineSidecar`, `drainRoutineHost`, `installRoutineWakeReceiver`, `OpenRoutineSidecarRequired`, `OpenRoutineSidecarResult`, `DrainRoutineHostRequired`, `RoutineTimers`, `RoutineWakeChannel` |
 | `@jini-ai/daemon` | Schedule local-time jobs with missed-run catch-up and optional extended cron syntax, or schedule a single run. | `RoutineService`, `nextRunAtForSchedule`, `validateSchedule` |
 | `@jini-ai/daemon` | Register the owner’s list, create, pause, resume and delete routine tools with fresh confirmation for writes. | `contributeRoutineTools`, `createRoutineToolDiscovery`, `ROUTINE_TOOL_COPY`, `ROUTINE_LIST_TOOL_ID`, `ROUTINE_CREATE_TOOL_ID`, `ROUTINE_SET_ENABLED_TOOL_ID`, `ROUTINE_DELETE_TOOL_ID`, `RoutineToolHost`, `RoutineToolsRequired`, `RoutineToolDeps`, `RoutineCopy`, `RoutineCopyKey` |
 | `@jini-ai/daemon` | Launch claimed routine runs as durable owner chat turns and record their outcomes. | `createRoutineRunHandler`, `RoutineRunStarter`, `RoutineRunHandlerRequired`, `collapseSummary` |

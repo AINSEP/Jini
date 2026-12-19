@@ -145,6 +145,10 @@ export * from './routines/routine-store.js';
 export * from './routines/commands.js';
 export * from './routines/run-handler.js';
 export * from './routines/tools.js';
+export * from './routines/approval-event.js';
+export * from './routines/approval-observer.js';
+export * from './routines/host-lifecycle.js';
+export * from './routines/wake-receiver.js';
 
 export * from './attachment-content.js';
 
