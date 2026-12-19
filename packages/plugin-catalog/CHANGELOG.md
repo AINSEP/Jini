@@ -1,3 +1,7 @@
+## 0.7.30
+
+- Regenerate the catalog at prepack using the updated provider and agent-plugin distributions (#168, #171, #178, #197).
+
 ## 0.7.29
 
 - Point provider entries to @jini-ai/provider-plugins 0.7.29. Agent entries stay on @jini-ai/agent-plugins 0.7.24.

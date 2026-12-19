@@ -1654,7 +1654,7 @@ importers:
         specifier: workspace:^
         version: link:../cookie-consent
       '@jini-ai/core':
-        specifier: ^0.7.29
+        specifier: ^0.7.30
         version: link:../core
       '@jini-ai/diagnostics':
         specifier: workspace:^
