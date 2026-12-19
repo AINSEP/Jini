@@ -251,6 +251,22 @@ describe('launch compatibility and cache recovery', () => {
     }, { deps: fake.deps })).toMatchObject({ model: 'stable-alias', resolution: { id: 'provider/concrete' } });
   });
 
+  it('validates a provider-qualified OpenCode model with the selected launch environment', async () => {
+    const fake = fakeDeps();
+    const def = AGENT_DEFS.find(row => row.id === 'opencode')!;
+    fake.deps.process.run = async ({ context: { env } }) => {
+      if (env.OPENCODE_CONFIG === '/blocked.json') throw new Error('provider error may contain a secret');
+      return { stdout: env.OPENCODE_CONFIG === '/approved.json' ? 'example/free\n' : 'other/model\n', stderr: '' };
+    };
+    const select = (config: string, model: string) => resolveModelForLaunch({
+      def, context: { ...context, env: { ...context.env, OPENCODE_CONFIG: config }, model },
+    }, { deps: fake.deps });
+    expect((await select('/approved.json', 'example/free')).model).toBe('example/free');
+    await expect(select('/approved.json', 'example/missing')).rejects.toThrow('model is unavailable');
+    await expect(select('/other.json', 'example/free')).rejects.toThrow('provider is missing');
+    await expect(select('/blocked.json', 'example/free')).rejects.toThrow('could not load the model catalog');
+  });
+
   it('passes an explicit unlisted custom model unchanged unless the definition disables custom models', async () => {
     const fake = fakeDeps();
     const def = { ...cliPort(), supportsCustomModel: true };

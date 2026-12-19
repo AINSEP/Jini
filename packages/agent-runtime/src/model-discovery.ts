@@ -305,6 +305,7 @@ export type ModelDiscoveryDefinition = Partial<AgentModelDiscoveryPort> & {
   fallbackModels?: readonly RuntimeModelOption[];
   defaultModelEnvVar?: string;
   supportsCustomModel?: boolean;
+  validateLaunchModel?: NonNullable<RuntimeAgentDef['validateLaunchModel']>;
   supportsConcreteModelSelection?: boolean;
   reasoningOptions?: RuntimeReasoningOption[];
   defaultReasoning?: string;
@@ -345,7 +346,10 @@ export function modelDiscoveryForDef(
 export async function resolveModelForLaunch({ def, context, deps, effort }: { def: ModelDiscoveryDefinition; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; effort?: string | undefined }, optional: { signal?: AbortSignal; startupTrace?: StartupTrace | undefined } = {}): Promise<{ model: string; catalog: ModelCatalogSnapshot; resolution: DefaultModelResolution; effort?: string }> {
   if (def.supportsConcreteModelSelection === false) throw new Error('This CLI cannot pin a concrete starting model.');
   const discovery = modelDiscoveryForDef({ def, deps });
-  const catalog = await discovery.discoverModels({ context }, { ...optional, deps, staleWhileRevalidate: true });
+  // A definition that validates explicit model membership needs the current scoped catalog.
+  const strictSelection = Boolean(context.model && def.validateLaunchModel);
+  const catalog = await discovery.discoverModels({ context }, { ...optional, deps, staleWhileRevalidate: !strictSelection });
+  checkLaunchModel({ def, model: context.model, catalog });
   // Custom input is allowed unless the definition explicitly disables it: an unlisted user ID is already
   // the intended launch value. Never substitute a catalog default or reinterpret its spelling.
   const resolution: DefaultModelResolution = context.model && def.supportsCustomModel !== false && !catalog.models.some(row => row.id === context.model)
@@ -356,6 +360,13 @@ export async function resolveModelForLaunch({ def, context, deps, effort }: { de
   const model = launchModelId({ context, catalog, resolution });
   return { model, catalog, resolution, ...(launchEffort ? { effort: launchEffort } : {}) };
 }
+function checkLaunchModel({ def, model, catalog }: { def: ModelDiscoveryDefinition; model: string | undefined; catalog: ModelCatalogSnapshot }): void {
+  // Definitions can preserve generic custom IDs while requiring evidence for their native identifiers.
+  if (model === undefined) return;
+  const refusal = def.validateLaunchModel?.({ model, catalog });
+  if (refusal) throw new RuntimeSelectionError(refusal);
+}
+
 function launchModelId({ context, catalog, resolution }: {
   context: ModelDiscoveryContext; catalog: ModelCatalogSnapshot; resolution: Extract<DefaultModelResolution, { status: 'resolved' }>;
 }): string {

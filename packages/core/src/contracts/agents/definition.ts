@@ -11,7 +11,7 @@
  * Ported from OD's `apps/daemon/src/runtimes/types.ts`. Product-neutral
  * as found — see `archived provenance ledger` for the full provenance table.
  */
-import type { AgentModelDiscoveryPort, RuntimeEnv, RuntimeModelOption, RuntimeReasoningOption } from './model-catalog.js';
+import type { AgentModelDiscoveryPort, ModelCatalogSnapshot, RuntimeEnv, RuntimeModelOption, RuntimeReasoningOption } from './model-catalog.js';
 import type { NativeToolPolicyInput } from './native-tool-policy.js';
 import type { LiveChatCapability } from './live-chat.js';
 
@@ -633,6 +633,8 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // Defaults to allowing custom input (undefined === true) so most
   // adapters keep today's UX.
   supportsCustomModel?: boolean;
+  /** A definition may require scoped catalog evidence before accepting an explicit model. */
+  validateLaunchModel?: (required: { model: string; catalog: ModelCatalogSnapshot }) => string | null;
   // When `true`, the caller trusts this adapter's CLI to carry its own
   // multi-turn conversation memory across spawn invocations. A chat
   // composer built on this package should skip resending the rendered
