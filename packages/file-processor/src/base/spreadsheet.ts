@@ -16,6 +16,7 @@ export interface XlsxCell {
 
 export interface XlsxSheet {
   readonly name: string;
+  /** The number of rows and columns available to the sparse cells. */
   readonly rows: number;
   readonly columns: number;
   readonly cells: readonly XlsxCell[];

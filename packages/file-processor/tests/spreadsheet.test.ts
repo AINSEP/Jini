@@ -1,14 +1,33 @@
 import ExcelJS, { type Worksheet } from 'exceljs';
+import JSZip from 'jszip';
 import Papa from 'papaparse';
 import { describe, expect, it } from 'vitest';
 import { csvExporter } from '../src/base/index.js';
-import { readXlsx, type XlsxSheet } from '../src/read/xlsx.js';
+import { resolveLimits } from '../src/base/limits.js';
+import { readXlsx, xlsxExtractor, type XlsxSheet } from '../src/read/xlsx.js';
 import { xlsxExporter } from '../src/write/xlsx.js';
 
 async function fixture(populate: (sheet: Worksheet, book: ExcelJS.Workbook) => void): Promise<Uint8Array> {
   const workbook = new ExcelJS.Workbook();
   populate(workbook.addWorksheet('Data'), workbook);
   return new Uint8Array(await workbook.xlsx.writeBuffer());
+}
+
+async function modifyXlsx(part: string, modify: (xml: string) => string): Promise<Uint8Array> {
+  const bytes = await fixture(sheet => {
+    sheet.addRow(['Merged']);
+    sheet.mergeCells('A1:B1');
+  });
+  const zip = await JSZip.loadAsync(bytes);
+  const xml = await zip.file(part)!.async('string');
+  zip.file(part, modify(xml));
+  return zip.generateAsync({ type: 'uint8array', compression: 'STORE' });
+}
+
+const worksheetPart = 'xl/worksheets/sheet1.xml';
+
+function displayXlsx(bytes: Uint8Array) {
+  return xlsxExtractor.extract({ bytes, name: 'Data.xlsx', limits: resolveLimits({}) });
 }
 
 const source: XlsxSheet = {
@@ -34,6 +53,13 @@ describe('typed Excel import and export', () => {
     const document = [source, { name: 'Blank', rows: 0, columns: 0, cells: [] }];
     const { bytes, mime } = await xlsxExporter.write({ document, limits: {} });
     expect(mime).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    expect(await readXlsx({ bytes })).toEqual(document);
+  });
+
+  it('keeps highly repetitive output readable within the Office archive expansion limit', async () => {
+    const cell = { row: 0, column: 0, value: 'x'.repeat(32_767) };
+    const document = [{ name: 'Repetitive', rows: 1, columns: 1, cells: [cell] }];
+    const { bytes } = await xlsxExporter.write({ document, limits: {} });
     expect(await readXlsx({ bytes })).toEqual(document);
   });
 
@@ -97,12 +123,76 @@ describe('typed Excel import and export', () => {
     await expect(xlsxExporter.write({ document: [{ ...source, ...patch }], limits: {} })).rejects.toMatchObject({ code: 'too_large', message });
   });
 
+  it('bounds the number of worksheets even when all sheets are blank', async () => {
+    const document = Array.from({ length: 21 }, (_, index) => ({
+      name: `Sheet ${index}`, rows: 0, columns: 0, cells: [],
+    }));
+    await expect(xlsxExporter.write({ document, limits: {} }))
+      .rejects.toMatchObject({ code: 'too_large', message: 'The Excel workbook contains too many worksheets.' });
+  });
+
   it('refuses duplicate coordinates and invalid formula input', async () => {
     const cell = { row: 0, column: 0, value: 1 };
     await expect(xlsxExporter.write({ document: [{ ...source, cells: [cell, cell] }], limits: {} }))
       .rejects.toMatchObject({ code: 'denied', message: 'An Excel worksheet contains duplicate cell coordinates.' });
     await expect(xlsxExporter.write({ document: [{ ...source, cells: [{ ...cell, formula: '1+1' }] }], limits: {} }))
       .rejects.toMatchObject({ code: 'denied', message: 'An Excel formula must start with an equals sign and contain an expression.' });
+  });
+});
+
+describe('Excel range preflight', () => {
+  it('keeps merged display cells while returning just originals in the typed model', async () => {
+    const bytes = await modifyXlsx(worksheetPart, xml => xml);
+    expect(await displayXlsx(bytes)).toEqual({
+      kind: 'workbook', totalSheets: 1, sheets: [{ name: 'Data', header: ['Merged', 'Merged'], rows: [] }],
+    });
+    expect(await readXlsx({ bytes })).toEqual([{
+      name: 'Data', rows: 1, columns: 1, cells: [{ row: 0, column: 0, value: 'Merged' }],
+    }]);
+  });
+
+  it('bounds expansion of merged cells before the paged reader constructs worksheet cells', async () => {
+    const bytes = await modifyXlsx(worksheetPart, xml => xml.replace('<mergeCell ref="A1:B1"', '<mergeCell ref="A1&#58;GR1001"'));
+    await expect(displayXlsx(bytes)).rejects.toMatchObject({ code: 'too_large', message: 'The Excel worksheets contain too many merged cells.' });
+    expect(await readXlsx({ bytes })).toEqual([{
+      name: 'Data', rows: 1, columns: 1, cells: [{ row: 0, column: 0, value: 'Merged' }],
+    }]);
+  });
+
+  it('bounds overlap work for many individually small merge ranges', async () => {
+    const bytes = await modifyXlsx(worksheetPart, xml => {
+      const merges = Array.from({ length: 2_049 }, (_, index) => `<mergeCell ref="A${index + 1}:B${index + 1}"/>`).join('');
+      return xml.replace(/<mergeCells[^>]*>.*?<\/mergeCells>/u, `<mergeCells>${merges}</mergeCells>`);
+    });
+    await expect(displayXlsx(bytes)).rejects.toMatchObject({ code: 'too_large', message: 'An Excel worksheet contains too many merged ranges.' });
+  });
+
+  it.each([
+    { from: '<row r="1"', to: '<row r="1048577"', message: 'An Excel row address exceeds the format row limit.' },
+    { from: '<c r="A1"', to: '<c r="A1048577"', message: 'An Excel cell address exceeds the format row limit.' },
+    { from: '<c r="A1"', to: '<c r="XFE1"', message: 'An Excel cell address exceeds the format column limit.' },
+  ])('validates sparse worksheet coordinates when $message', async ({ from, to, message }) => {
+    const bytes = await modifyXlsx(worksheetPart, xml => xml.replace(from, to));
+    await expect(displayXlsx(bytes)).rejects.toMatchObject({ code: 'too_large', message });
+  });
+
+  it('bounds the number of serialized cells, including repeated coordinates', async () => {
+    const bytes = await modifyXlsx(worksheetPart, xml => xml.replace('</row>', `${'<c r="A1"/>'.repeat(200_001)}</row>`));
+    await expect(readXlsx({ bytes })).rejects.toMatchObject({ code: 'too_large', message: 'The Excel worksheets contain too many cells.' });
+  });
+
+  it('ignores unused ranges in column, validation and name metadata while preserving cells', async () => {
+    const bytes = await modifyXlsx(worksheetPart, xml => xml
+      .replace('<sheetData>', '<cols><col min="1" max="1048576" width="22"/></cols><sheetData>')
+      .replace('</worksheet>', '<dataValidations count="1"><dataValidation sqref="A1:GR1001" type="any"/></dataValidations></worksheet>'));
+    const zip = await JSZip.loadAsync(bytes);
+    const book = await zip.file('xl/workbook.xml')!.async('string');
+    zip.file('xl/workbook.xml', book.replace('</workbook>',
+      '<definedNames><definedName name="NamedCells">Data!$A$1:$GR$1001</definedName></definedNames></workbook>'));
+    const changed = await zip.generateAsync({ type: 'uint8array', compression: 'STORE' });
+    expect(await displayXlsx(changed)).toEqual({
+      kind: 'workbook', totalSheets: 1, sheets: [{ name: 'Data', header: ['Merged', 'Merged'], rows: [] }],
+    });
   });
 });
 

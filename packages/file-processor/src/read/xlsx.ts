@@ -3,7 +3,7 @@ import { FileProcessingError, type ExtractedContent, type FileExtractor, type Fi
 import { nextPage, requireWithin, resolveLimits } from '../base/limits.js';
 import { jsonByteLength } from '../base/content.js';
 import { checkCellLengths, spreadsheetLimits, type XlsxCell, type XlsxSheet } from '../base/spreadsheet.js';
-import { guardOfficeArchive } from './archive.js';
+import { preflightXlsxArchive } from './xlsx-preflight.js';
 
 export type { SpreadsheetError, SpreadsheetValue, XlsxCell, XlsxSheet } from '../base/spreadsheet.js';
 
@@ -35,17 +35,19 @@ async function loadWorkbook(
   { bytes, limits, typed }: { bytes: Uint8Array; limits: FileReadLimits; typed: boolean },
   options: FileOperationOptions,
 ): Promise<ExcelJS.Workbook> {
-  const buffer = await guardOfficeArchive({ bytes, limits, format: 'xlsx' }, options);
   const workbook = new ExcelJS.Workbook();
-  const ignoreNodes = ['drawing', 'picture', 'hyperlinks', 'extLst'];
-  // The typed model represents original cells. Skipping range expansion also prevents
-  // merged ranges and column metadata from allocating cells that are absent in the XML.
-  if (typed) ignoreNodes.push('mergeCells', 'cols', 'tableParts', 'dataValidations', 'conditionalFormatting');
+  // Validation and column formatting ranges can allocate objects for cells absent from the XML.
+  // Neither is needed to read underlying values or formulas.
+  const ignoreNodes = ['drawing', 'picture', 'hyperlinks', 'extLst', 'cols', 'dataValidations', 'conditionalFormatting', 'tableParts'];
+  // The typed model needs original cells only. The paged display keeps bounded merged-cell followers.
+  if (typed) ignoreNodes.push('mergeCells');
   // Workbook loading preserves sparse rows and names even when archive parts are out of order.
   try {
-    await workbook.xlsx.load(Uint8Array.from(buffer).buffer, { ignoreNodes });
+    const checked = await preflightXlsxArchive({ bytes, limits, inspectMerges: !typed, signal: options.signal });
+    await workbook.xlsx.load(Uint8Array.from(checked).buffer, { ignoreNodes });
   } catch (cause) {
     options.signal?.throwIfAborted();
+    if (cause instanceof FileProcessingError) throw cause;
     throw new FileProcessingError({ code: 'denied', message: 'The Excel workbook contains invalid worksheet or formula data.', cause });
   }
   options.signal?.throwIfAborted();
@@ -63,7 +65,8 @@ function scalar(value: CellValue): XlsxCell['value'] {
 
 function arrayRange(value: CellValue): string | undefined {
   // ExcelJS exposes array-formula metadata on its model even though the public type omits it.
-  if (value && typeof value === 'object' && 'shareType' in value && value.shareType === 'array' && 'ref' in value) {
+  if (value == null || typeof value !== 'object') return undefined;
+  if ('shareType' in value && value.shareType === 'array' && 'ref' in value) {
     return typeof value.ref === 'string' ? value.ref : undefined;
   }
   return undefined;
@@ -83,6 +86,9 @@ function typedCell({ cell, row, column }: { cell: Cell; row: number; column: num
 function typedSheets(
   { workbook, limits, signal }: { workbook: ExcelJS.Workbook; limits: FileReadLimits; signal?: AbortSignal | undefined },
 ): XlsxSheet[] {
+  if (workbook.worksheets.length === 0) {
+    throw new FileProcessingError({ code: 'denied', message: 'The Excel file does not contain any worksheets.' });
+  }
   requireWithin({ count: workbook.worksheets.length, max: limits.maxSheets, message: 'The Excel workbook contains too many worksheets.' });
   let slots = 0;
   let bytes = 2;
@@ -115,7 +121,7 @@ export async function readXlsx(
   options: FileOperationOptions = {},
 ): Promise<readonly XlsxSheet[]> {
   const { maxColumns, maxRows, maxSheets, maxOutputBytes } = spreadsheetLimits;
-  const limits = resolveLimits({ maxColumns, maxRows, maxSheets, maxOutputBytes, ...overrides });
+  const limits = resolveLimits({ maxInputBytes: maxOutputBytes, maxColumns, maxRows, maxSheets, maxOutputBytes, ...overrides });
   const workbook = await loadWorkbook({ bytes, limits, typed: true }, options);
   try {
     return typedSheets({ workbook, limits, signal: options.signal });

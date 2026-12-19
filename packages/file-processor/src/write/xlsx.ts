@@ -39,7 +39,7 @@ function assertValue({ value }: XlsxCell): void {
   }
 }
 
-function assertCells({ rows, columns, cells }: XlsxSheet): number {
+function assertCells({ sheet: { rows, columns, cells }, remainingBytes }: { sheet: XlsxSheet; remainingBytes: number }): number {
   const seen = new Set<number>();
   let bytes = 0;
   for (const cell of cells) {
@@ -55,6 +55,7 @@ function assertCells({ rows, columns, cells }: XlsxSheet): number {
     assertFormula(cell);
     assertValue(cell);
     bytes += jsonByteLength(cell);
+    requireWithin({ count: bytes, max: remainingBytes, message: 'The Excel source cells exceed the input byte limit.' });
   }
   return bytes;
 }
@@ -62,7 +63,8 @@ function assertCells({ rows, columns, cells }: XlsxSheet): number {
 function assertSheetName(name: string, names: Set<string>): void {
   // Excel otherwise truncates long names, which can create a collision on export.
   const key = name.toLowerCase();
-  if (!key || key.length > 31 || /[\[\]:*?/\\]/u.test(key) || key.startsWith("'") || key.endsWith("'")) {
+  const unsupported = /[\[\]:*?/\\]|^'|'$/u;
+  if (!key || key.length > 31 || unsupported.test(key)) {
     throw new FileProcessingError({ code: 'denied', message: 'An Excel worksheet name is empty or contains unsupported characters.' });
   }
   if (names.has(key)) throw new FileProcessingError({ code: 'denied', message: 'The Excel workbook contains duplicate worksheet names.' });
@@ -87,8 +89,9 @@ function assertWorkbook(
     count += sheet.cells.length;
     requireWithin({ count, max: budget.maxBlocks, message: 'The Excel workbook contains too many supplied cells.' });
     assertSheetName(sheet.name, names);
-    bytes += Buffer.byteLength(sheet.name) + assertCells(sheet);
+    bytes += Buffer.byteLength(sheet.name);
     requireWithin({ count: bytes, max: budget.maxInputBytes, message: 'The Excel source cells exceed the input byte limit.' });
+    bytes += assertCells({ sheet, remainingBytes: budget.maxInputBytes - bytes });
   }
 }
 
@@ -116,7 +119,8 @@ async function encodeXlsx(sheets: readonly XlsxSheet[], { signal }: FileOperatio
       putCell(worksheet, source);
     }
   }
-  return new Uint8Array(await workbook.xlsx.writeBuffer());
+  // Stored parts keep highly repetitive legitimate sheets within the Office reader's expansion ratio.
+  return new Uint8Array(await workbook.xlsx.writeBuffer({ zip: { compression: 'STORE' } }));
 }
 
 export const xlsxExporter: FileExporter<readonly XlsxSheet[]> = {
