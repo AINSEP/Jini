@@ -1,3 +1,4 @@
+import { serializeTraceAccess } from './contract.js';
 import type { SqliteTraceDatabase, SqliteTraceRow, SqliteTraceTags, SqlValue } from './contract.js';
 
 export type TraceTimelineSelector =
@@ -186,4 +187,101 @@ export async function readTraceTimeline({ db, by }: { readonly db: TraceQuery; r
     return { traces: [], run: [], events: [asEvent(match, 'error')], notice: 'This incident was recorded outside a traced run.' };
   }
   return readChain({ db, match, matches });
+}
+
+export type TraceSessionRow = {
+  traceId: string; runId: string | null; startedAt: number | null; endedAt: number | null;
+};
+
+type TraceScope = { db: SqliteTraceDatabase; tags: SqliteTraceTags };
+
+function requiredText(value: string): string {
+  if (typeof value !== 'string' || !value.trim()) throw new TypeError('Missing trace scope');
+  return value;
+}
+
+function scopeValues({ app, scenario, commit }: SqliteTraceTags) {
+  return [app, scenario, commit].map(requiredText);
+}
+
+/** Read only session metadata in the authorized partition. No traversal of trace links. */
+export async function listSessionTraces(
+  { db, tags, sessionId }: TraceScope & { sessionId: string },
+  { limit = 50 }: { limit?: number } = {},
+): Promise<TraceSessionRow[]> {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) throw new RangeError('Invalid trace limit');
+  const params = [...scopeValues(tags), requiredText(sessionId), limit];
+  const rows = await serializeTraceAccess(db, () => db.query({
+    sql: `SELECT trace_id, run_id, started_at, ended_at FROM runs
+      WHERE ${SAME_TAGS} AND session_id = ? ORDER BY started_at DESC, trace_id LIMIT ?`,
+    params,
+  }));
+  return rows.map(row => ({
+    traceId: row.trace_id as string, runId: row.run_id as string | null,
+    startedAt: row.started_at as number | null, endedAt: row.ended_at as number | null,
+  }));
+}
+
+const BATCH_SIZE = 100;
+const CLOSED_CHILDREN = ['turns', 'tool_calls', 'spans'].map(table =>
+  `NOT EXISTS (SELECT 1 FROM ${table} child WHERE child.app = runs.app
+    AND child.scenario = runs.scenario AND child."commit" = runs."commit"
+    AND child.trace_id = runs.trace_id AND child.ended_at IS NULL)`).join(' AND ');
+
+interface Batch {
+  db: SqliteTraceDatabase;
+  scope: string[];
+  cutoff: number;
+  pressure: boolean;
+}
+
+// Select and recheck eligibility under the same transaction snapshot as all five deletes.
+// An expired batch never consumes younger rows until the host measures its effect.
+async function deleteBatch({ db, scope, cutoff, pressure }: Batch) {
+  const rows = await db.query({
+    sql: `SELECT trace_id, ended_at FROM runs WHERE ${SAME_TAGS}
+      AND ended_at IS NOT NULL AND (ended_at < ? OR ?) AND ${CLOSED_CHILDREN}
+      ORDER BY ended_at, trace_id LIMIT ?`,
+    params: [...scope, cutoff, Number(pressure), BATCH_SIZE],
+  });
+  if (!rows.length) return { removed: 0, pressure: false };
+  const expired = rows.filter(row => Number(row.ended_at) < cutoff);
+  const ids = (expired.length ? expired : rows).map(row => row.trace_id as string);
+  const where = `${SAME_TAGS} AND trace_id IN (${ids.map(() => '?').join(',')})`;
+  const params = [...scope, ...ids];
+  for (const table of ['turns', 'tool_calls', 'spans', 'errors']) {
+    await db.run({ sql: `DELETE FROM ${table} WHERE ${where}`, params });
+  }
+  const removed = await db.run({ sql: `DELETE FROM runs WHERE ${where} AND ended_at IS NOT NULL`, params });
+  if (removed !== ids.length) throw new Error('Incomplete trace group deletion');
+  return { removed, pressure: !expired.length };
+}
+
+function checkedNumber(value: number, minimum: number) {
+  if (!Number.isSafeInteger(value) || value < minimum) throw new RangeError('Invalid trace retention value');
+  return value;
+}
+
+/** Maintain a dedicated, authorized trace database. The host measures storage including WAL. */
+export async function pruneCompletedTraces({ db, tags, nowMs, maxAgeMs, maxBytes, usedBytes }: TraceScope & {
+  nowMs: number; maxAgeMs: number; maxBytes: number; usedBytes: () => Promise<number>;
+}): Promise<{ removed: number; overBudget: boolean }> {
+  const scope = scopeValues(tags);
+  const cutoff = checkedNumber(nowMs, 0) - checkedNumber(maxAgeMs, 1);
+  checkedNumber(maxBytes, 1);
+  return serializeTraceAccess(db, async () => {
+    let bytes = checkedNumber(await usedBytes(), 0);
+    let removed = 0;
+    let target = maxBytes;
+    for (let count = 0; count < 8; count++) {
+      const pressure = bytes > target;
+      const batch = await db.transaction({ work: () => deleteBatch({ db, scope, cutoff, pressure }) });
+      if (!batch.removed) break;
+      removed += batch.removed;
+      bytes = checkedNumber(await usedBytes(), 0);
+      if (batch.pressure) target = maxBytes - Math.ceil(maxBytes / 5);
+      if (bytes <= target && (batch.pressure || batch.removed < BATCH_SIZE)) break;
+    }
+    return { removed, overBudget: bytes > maxBytes };
+  });
 }

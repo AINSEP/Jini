@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/diagnostics",
-  "version": "0.7.20",
+  "version": "0.7.29",
   "description": "Diagnostics-bundle tooling: JSON/text secret redaction, log-source collection, manifest building, and zip packaging for support exports.",
   "license": "Apache-2.0",
   "repository": {
@@ -30,6 +30,7 @@
       "./domain-dns": "node",
       "./local-text": "node",
       "./console-tee": "node",
+      "./log-file": "node",
       "./browser-diagnostics": "node",
       "./server-logs/read-server-logs": "universal",
       "./server-logs/agent-tools": "universal",
@@ -44,6 +45,12 @@
       "./redaction/repo-secret-scan.node": "node"
     },
     "runtime": "node",
+    "isolation": {
+      "entries": {
+        "./console-tee": "logging",
+        "./log-file": "logging"
+      }
+    },
     "optionalPeerEntries": {
       "kysely": ["./tool-audit/repo"]
     },
@@ -145,6 +152,11 @@
       "types": "./dist/console-tee.d.ts",
       "import": "./dist/console-tee.js",
       "default": "./dist/console-tee.js"
+    },
+    "./log-file": {
+      "types": "./dist/log-file.d.ts",
+      "import": "./dist/log-file.js",
+      "default": "./dist/log-file.js"
     },
     "./browser-diagnostics": {
       "types": "./dist/browser-diagnostics.d.ts",
