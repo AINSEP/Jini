@@ -218,6 +218,10 @@ export function strategiesForDef({ def }: { def: StrategyDef }, _optional: Recor
     ...declaredSlots({ def }),
     ...stagingSlotsForDef({ def }),
     ...idSlots({ def }),
+    // This dialect reports the observed model separately and does not attest to tool identity by name.
+    ...(def.id === 'opencode' ? { reportedModelOnly: true, catalogNamesRequireEvidence: true } : {}),
+    // Both stream dialects publish a dedicated terminal event.
+    ...(def.id === 'opencode' || def.eventParser === 'codex' ? { expectsTerminalFrame: true } : {}),
     // A shared filesystem hook does not attest to protection for explicit local access.
     ...(localAccessProtection === undefined ? {} : { localAccessProtection }),
   };
