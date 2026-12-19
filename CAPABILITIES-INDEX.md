@@ -4152,6 +4152,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | Entry point | Capability |
 |---|---|
 | `@jini-ai/voice` | Transcription and capture contracts, push-to-talk state, and Space-hold rules. |
+| `@jini-ai/voice` | Validate complete mono PCM WAV recordings against caller-selected byte and duration limits. |
 | `@jini-ai/voice/browser` | Web Audio PCM capture or bounded MediaRecorder capture for an injected transcriber. |
 | `@jini-ai/voice/desktop` | Main-process speech IPC and PCM-to-WAV encoding. |
 | `@jini-ai/voice/desktop/preload` | Preload bridge for speech IPC. |

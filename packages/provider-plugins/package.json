@@ -10,6 +10,9 @@
     "directory": "packages/provider-plugins"
   },
   "jini": {
+    "optionalPeerEntries": {
+      "@jini-ai/plugins": ["./observability-sqlite-trace/load"]
+    },
     "domain": "tooling",
     "kind": "plugin-packaging",
     "runtime": "node",
