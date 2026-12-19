@@ -1,3 +1,9 @@
+## Unreleased
+
+- Split macOS and Electron speech adapters into `@jini-ai/voice-macos`. The original desktop and macOS subpaths remain available for one release.
+- Add independent packages for local Whisper transcription and typed Windows, iOS, and Android placeholders.
+- Add opt-in browser Web Speech capture and a reusable WAV provider conformance helper.
+
 ## 0.7.20
 
 - Centre the push-to-talk mic glyph in its button so it lines up with the neighbouring footer icons.

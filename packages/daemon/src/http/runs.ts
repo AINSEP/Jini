@@ -380,7 +380,8 @@ async function readRunMedia({ runId, mediaId, deps }: { readonly runId: string; 
     return jsonErrorResponse({ error: reportInternalError({ deps, source: 'run-media', error, runId }) });
   }
   if (bytes === null) return notFound();
-  return new Response(bytes, { status: 200, headers: mediaHeaders({ contentType, size: bytes.byteLength }) });
+  // Copy the exact view into an ArrayBuffer accepted by both DOM and Node Response bodies.
+  return new Response(new Uint8Array(bytes).buffer, { status: 200, headers: mediaHeaders({ contentType, size: bytes.byteLength }) });
 }
 
 /**
