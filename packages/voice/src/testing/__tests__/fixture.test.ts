@@ -27,3 +27,21 @@ it("fails conformance when the fixture bytes change", async () => {
   await expect(assertTranscriptionFixture(fakeProvider, { ...fixture, wavBuffer }))
     .rejects.toThrow('Expected transcript "test tone", received ""');
 });
+
+it("fails before transcription when the provider is unavailable", async () => {
+  const port: TranscriptionPort = {
+    async isAvailable() { return { available: false, reason: "model missing" }; },
+    async transcribe() { throw new Error("unavailable provider must not be called"); },
+  };
+  await expect(assertTranscriptionFixture(port, fixture))
+    .rejects.toThrow("Transcription provider unavailable: model missing");
+});
+
+it("rejects invalid timing even if the transcript matches", async () => {
+  const port: TranscriptionPort = {
+    ...fakeProvider,
+    async transcribe() { return { text: fixture.expectedText, elapsedMs: Number.NaN }; },
+  };
+  await expect(assertTranscriptionFixture(port, fixture))
+    .rejects.toThrow("Transcription must report a finite, non-negative elapsedMs");
+});

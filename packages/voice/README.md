@@ -1,19 +1,18 @@
 # @jini-ai/voice
 
 Voice owns the push-to-talk state machine and browser microphone capture. Hosts choose
-whether voice input is available and where transcription runs. Nothing in the browser entries
-selects a provider or sends audio over the network on its own.
+whether voice input is available and where transcription runs. Web Audio and MediaRecorder hand audio to the host-selected transcriber. The opt-in Web Speech adapter uses the browser-selected speech service, which may process audio remotely.
 
 | Import | Purpose |
 | --- | --- |
 | `@jini-ai/voice` | Framework-free capture and transcription contracts, `voiceCaptureFailureCopy`, push-to-talk state and indicators, and Space-hold rules (450 ms by default). |
 | `@jini-ai/voice/react` | Mic control, `microphoneFailure`, and hooks for capture, composer insertion, and Space-hold. Supply a `VoiceInputSource` or `null`. |
 | `@jini-ai/voice/react/styles.css` | Opt-in mic styles, including live recording and reduced-motion presentation. |
-| `@jini-ai/voice/browser` | Web Audio mono PCM capture for a `SpeechBridge`, or bounded MediaRecorder capture for a host-provided encoded-audio transcriber. |
-| `@jini-ai/voice/desktop` | Channel names, trusted-sender IPC registration, the positional main-process adapter, and PCM-to-WAV encoding. This entry can be imported in plain Node. |
-| `@jini-ai/voice/desktop/preload` | Channel names and a narrow preload bridge. Bundle the host's preload, keep `electron` external, and run it in Electron rather than standalone Node. |
-| `@jini-ai/voice/macos` | Lazy macOS-only port selection and the on-device recognizer. Availability probes do not request speech authorization. |
-| `@jini-ai/voice/macos/speech-helper.swift` | Runtime Swift source. The Node binding stages ASAR-contained source in the writable, source-hashed helper cache before invoking `swiftc`. |
+| `@jini-ai/voice/browser` | Web Audio mono PCM capture for a `SpeechBridge`, or bounded MediaRecorder capture for a host-provided encoded-audio transcriber. Use `createWebSpeechVoiceSource()` to opt in to browser-managed recognition. |
+| `@jini-ai/voice/desktop` | Deprecated. Channel names, trusted-sender IPC registration, the positional main-process adapter, and PCM-to-WAV encoding. This entry can be imported in plain Node. |
+| `@jini-ai/voice/desktop/preload` | Deprecated. Channel names and a narrow preload bridge. Bundle the host's preload, keep `electron` external, and run it in Electron rather than standalone Node. |
+| `@jini-ai/voice/macos` | Deprecated. Lazy macOS-only port selection and the on-device recognizer. Availability probes do not request speech authorization. |
+| `@jini-ai/voice/macos/speech-helper.swift` | Deprecated. Runtime Swift source. The Node binding stages ASAR-contained source in the writable, source-hashed helper cache before invoking `swiftc`. |
 | `@jini-ai/voice/providers/elevenlabs` | Node-only catalog listing with injected HTTP, credentials and time. It does not transcribe or synthesize. |
 
 React and Electron are optional peers. Only the React entry needs React, and only the native preload

@@ -14,7 +14,7 @@ export async function assertTranscriptionFixture(
   const availability = await port.isAvailable();
   // CI must fail visibly if its configured provider cannot run.
   if (!availability.available) throw new Error(`Transcription provider unavailable: ${availability.reason ?? "unknown reason"}`);
-  const result = await port.transcribe({ wavBuffer: fixture.wavBuffer.slice() });
+  const result = await port.transcribe({ wavBuffer: new Uint8Array(fixture.wavBuffer) });
   // Exact comparison catches dropped words as well as empty and unexpected responses.
   if (result.text !== fixture.expectedText) {
     throw new Error(`Expected transcript ${JSON.stringify(fixture.expectedText)}, received ${JSON.stringify(result.text)}`);

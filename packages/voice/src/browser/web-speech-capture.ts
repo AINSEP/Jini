@@ -37,9 +37,15 @@ function finalText(results: ArrayLike<RecognitionResult>): string {
     .filter(Boolean).join(" ");
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(complete => { resolve = complete; });
+  return { promise, resolve };
+}
+
 function startRecognition(recognition: BrowserSpeechRecognition, onDurationLimit?: () => void) {
-  const ready = Promise.withResolvers<VoiceCaptureError | undefined>();
-  const finished = Promise.withResolvers<Outcome>();
+  const ready = deferred<VoiceCaptureError | undefined>();
+  const finished = deferred<Outcome>();
   let ended = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let text = "";
@@ -71,12 +77,13 @@ function startRecognition(recognition: BrowserSpeechRecognition, onDurationLimit
   };
 
   function cancel(): void {
+    // Terminal engines no longer own a microphone and must not be aborted again.
     if (ended) return;
     finish({ error: new VoiceCaptureError("capture-cancelled") });
     recognition.abort();
   }
 
-  return { ready: ready.promise, finished: finished.promise, stop, cancel };
+  return { ready: ready.promise, finished: finished.promise, stop, cancel, finish };
 }
 
 function createCapture(Constructor: Recognizer | undefined, language: string | undefined): PushToTalkCapture {
@@ -86,7 +93,9 @@ function createCapture(Constructor: Recognizer | undefined, language: string | u
 
   return {
     async start({ onDurationLimit } = {}) {
+      // A hold owns one recognizer instance for its entire lifetime.
       if (session || cancelled) throw new VoiceCaptureError("capture-already-started");
+      // Browser support can disappear between the availability probe and the hold.
       if (!Constructor) throw new VoiceCaptureError("capture-unavailable");
       const recognition = new Constructor();
       recognition.lang = language ?? "";
@@ -96,13 +105,15 @@ function createCapture(Constructor: Recognizer | undefined, language: string | u
       try {
         recognition.start();
       } catch (cause) {
-        session.cancel();
-        throw new VoiceCaptureError("recording-failed", { cause });
+        const error = new VoiceCaptureError("recording-failed", { cause });
+        session.finish({ error });
+        throw error;
       }
       const error = await session.ready;
       if (error) throw error;
     },
     async stopAndTranscribe() {
+      // Only one caller may request finalization of this hold.
       if (stopping) throw new VoiceCaptureError("capture-already-stopped");
       // A cancelled or unstarted hold cannot be reused to deliver a transcript.
       if (cancelled || !session) throw new VoiceCaptureError("capture-cancelled");
