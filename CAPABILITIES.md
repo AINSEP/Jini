@@ -152,7 +152,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/agent-runtime/native-permissions` | Fill, validate, project and patch layered native permission snapshots. | `fillNativePermissions`, `validateNativePermissionSnapshot`, `projectNativePermissions`, `patchNativePermissionLayer` |
 | `@jini-ai/agent-runtime/native-tool-policy` | Plan native CLI tool access. | `resolveNativeToolPolicy`, `assessNativeToolPolicy`, `planRun` |
 | `@jini-ai/agent-runtime/providers/credentials` | Execution-credential ports for a request-supplied key or a stored credential. | `createRequestSuppliedExecutionCredentialPort`, `createStoredExecutionCredentialPort` |
-| `@jini-ai/agent-runtime/providers/model-broker` | Pass through one native streaming request using a host-held key and record the usage estimate through a host ledger. | `createModelBroker`, `providerWire`, `parseModelBrokerRequest` |
+| `@jini-ai/agent-runtime/providers/model-broker` | Pass through one native streaming request using a host-held key, an optional admitted same-origin endpoint, and an optional strict usage evidence requirement. | `createModelBroker`, `providerWire`, `parseModelBrokerRequest` |
 | `@jini-ai/agent-runtime/providers/sse-decode` | Re-exports core framing and parses provider JSON objects | `parseSseJsonRecord`, `decodeSseStream` |
 | `@jini-ai/agent-runtime/providers/tool-turn` | Run provider-neutral tool turns and normalize vendor schemas. | `providerTurnAdapters`, `runProviderToolTurn`, `googleParametersOf` |
 | `@jini-ai/agent-runtime/stream-line-limit` | Split a byte stream into lines with a hard per-line cap. | `createBoundedLineStream`, `MAX_STREAM_LINE_CHARS` |
