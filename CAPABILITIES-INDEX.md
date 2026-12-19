@@ -3591,7 +3591,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/provider-plugins/observability-sentry/*` | files under this path | node | — |
 | `@jini-ai/provider-plugins/observability-sqlite-trace` | asset | node | — |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/*` | files under this path | node | — |
-| `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | `readTraceTimeline`, `TraceTimelineSelector`, `TraceTimelineEvent`, `TraceTimeline` | node | — |
+| `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | `readTraceTimeline`, `TraceTimelineSelector`, `TraceTimelineEvent`, `TraceTimeline`, `TraceSessionRow`, `listSessionTraces`, `pruneCompletedTraces` | node | — |
 | `@jini-ai/provider-plugins/payments-stripe` | asset | node | — |
 | `@jini-ai/provider-plugins/payments-stripe/*` | files under this path | node | — |
 | `@jini-ai/provider-plugins/plugins/*` | files under this path | node | — |
