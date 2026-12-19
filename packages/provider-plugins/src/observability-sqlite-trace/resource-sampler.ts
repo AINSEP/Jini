@@ -44,6 +44,14 @@ interface ActiveRun { traceId: string; runId: string; turnId: string | null }
 
 const PROCESS_ROLES: ReadonlySet<string> = new Set(['site-server', 'daemon', 'renderer', 'main', 'cli-child']);
 
+export function describeInvalidValue(value: unknown): string {
+  // Invalid host values can be huge or circular. Describe objects without serializing them.
+  if (typeof value === 'string') return JSON.stringify(value.slice(0, 64));
+  if (typeof value === 'number') return String(value);
+  if (value === null) return 'null';
+  return typeof value;
+}
+
 export class InvalidResourceSampling extends RangeError {
   readonly code = "sqlite_trace_invalid_sampling";
 }
@@ -55,7 +63,7 @@ class ResourceSamplingFailure extends Error {
 function positiveMs({ value, name, native }: { readonly value: number | undefined; readonly name: string; readonly native: boolean }): number | undefined {
   if (value === undefined) return undefined;
   if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new RangeError(`${name} must be a positive integer of milliseconds, got ${String(value)}`);
+    throw new InvalidResourceSampling(`${name} must be a positive integer of milliseconds, got ${describeInvalidValue(value)}`);
   }
   // Node coerces oversized native delays to 1 ms. Custom schedulers own their limits.
   if (native && value > 2_147_483_647) {
@@ -66,7 +74,7 @@ function positiveMs({ value, name, native }: { readonly value: number | undefine
 
 function optionalFunction<Fn>({ value, name }: { readonly value: unknown; readonly name: string }): Fn | undefined {
   if (value === undefined) return undefined;
-  if (typeof value !== 'function') throw new TypeError(`${name} must be a function`);
+  if (typeof value !== 'function') throw new InvalidResourceSampling(`${name} must be a function`);
   return value as Fn;
 }
 
@@ -78,8 +86,12 @@ function defaultReadMemory(): ProcessMemoryReading | undefined {
   return { rss: memory.rss, heapUsed: memory.heapUsed, external: memory.external, arrayBuffers: memory.arrayBuffers };
 }
 
-function defaultPid(): number {
-  return (globalThis as { process?: { pid?: number } }).process?.pid ?? 0;
+function defaultPid(pid: number | undefined): number {
+  // Validate explicit PIDs before they can be written into every batch.
+  if (pid !== undefined && (!Number.isSafeInteger(pid) || pid < 0)) {
+    throw new InvalidResourceSampling("resourceSampling.pid must be a non-negative safe integer");
+  }
+  return pid ?? (globalThis as { process?: { pid?: number } }).process?.pid ?? 0;
 }
 
 /** Unref'd native timer: sampling must never keep a process alive by itself. */
@@ -141,16 +153,19 @@ export function optionalProcessMemory(memory: ProcessMemoryReading): Omit<Proces
 export function createResourceSampler(required: { record: (sample: ResourceSampleRecord) => void } & ResourceSamplerOptions): ResourceSampler {
   const { record } = required;
   if (!PROCESS_ROLES.has(required.role)) {
-    throw new TypeError(`resourceSampling.role must be one of ${[...PROCESS_ROLES].join(', ')}, got ${JSON.stringify(required.role)}`);
+    throw new InvalidResourceSampling(`resourceSampling.role must be one of ${[...PROCESS_ROLES].join(', ')}, got ${describeInvalidValue(required.role)}`);
   }
   const { now, readMemory, readSqliteMemory, readEventLogRetainedBytes } = meterBindings(required);
   const { schedule, activeIntervalMs, idleIntervalMs } = timerBindings(required);
-  const pid = required.pid ?? defaultPid();
+  const pid = defaultPid(required.pid);
+  const onFailure = optionalFunction<ResourceSamplerOptions["onFailure"]>({
+    value: required.onFailure, name: "resourceSampling.onFailure",
+  });
   const runs = new Map<string, ActiveRun>();
   let cancel: (() => void) | undefined;
   let stopped = false;
   const report = ({ error }: { readonly error: unknown }): void => {
-    try { required.onFailure?.({ error }); } catch { /* A failing reporter cannot stop sampling. */ }
+    try { onFailure?.({ error }); } catch { /* A failing reporter cannot stop sampling. */ }
   };
 
   function readSample() {

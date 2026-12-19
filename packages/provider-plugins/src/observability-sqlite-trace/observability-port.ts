@@ -203,7 +203,7 @@ function budgetRecording({ span }: { span: StartSpan }): SqliteTraceObservabilit
   return ({ budget, originalBytes, keptBytes, attributes }) => {
     assertBudget({ budget, originalBytes, keptBytes });
     const tracked = span({ kind: 'budget', name: `budget.${budget}`, attributes: {
-      'budget.original_bytes': originalBytes, 'budget.kept_bytes': keptBytes, ...attributes,
+      ...attributes, 'budget.original_bytes': originalBytes, 'budget.kept_bytes': keptBytes,
     } });
     tracked.end({ outcome: keptBytes === originalBytes ? 'kept' : 'trimmed', failed: false });
   };
@@ -222,7 +222,7 @@ function guardRecording({ store, now, mint, scope }: {
       operation: 'memory.guard', code, label: 'rss_guard', level: 'error',
       traceId: traceId ?? active?.traceId, spanId: spanId ?? active?.spanId,
       message: text, details: guardDetails({ holders, samples }),
-      attributes: { ...guardAttributes({ holders, samples }), ...(attributes ?? {}) },
+      attributes: guardAttributes({ holders, samples, attributes }),
       occurredAt: now(),
     });
   };

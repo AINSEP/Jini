@@ -1329,6 +1329,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Open AI tracing and operational telemetry together in a SQLite file from a packaged provider. | `openSqliteTrace` |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Read a stored incident cause from an archived trace database through a read-only connection. | `readTraceTimeline` |
 | `@jini-ai/provider-plugins/observability-sqlite-trace` | Retain local trace data by age and live SQLite bytes, and report bounded writer drops. | `sqlite_trace` provider settings `maxAgeMs`, `maxBytes` and factory result `droppedWrites` |
+| `@jini-ai/provider-plugins/observability-sqlite-trace` | Sample process memory during AI runs and at run or turn boundaries. | `ai_trace/sqlite_trace` factory option `resourceSampling` |
 
 | Prefix | Subpaths |
 |---|---|

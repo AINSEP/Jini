@@ -271,7 +271,7 @@ describe('memory observability rows', () => {
     expect(await db.query({ sql: 'SELECT kind, name, attributes, outcome, failed, started_at, ended_at FROM spans ORDER BY name' }))
       .toEqual([
         { kind: 'budget', name: 'budget.event_log', attributes: '{"budget.original_bytes":1000,"budget.kept_bytes":400}', outcome: 'trimmed', failed: 0, started_at: 500, ended_at: 500 },
-        { kind: 'budget', name: 'budget.line_reassembly', attributes: '{"budget.original_bytes":8,"budget.kept_bytes":8,"server":"mcp"}', outcome: 'kept', failed: 0, started_at: 500, ended_at: 500 },
+        { kind: 'budget', name: 'budget.line_reassembly', attributes: '{"server":"mcp","budget.original_bytes":8,"budget.kept_bytes":8}', outcome: 'kept', failed: 0, started_at: 500, ended_at: 500 },
       ]);
   });
 
@@ -285,6 +285,7 @@ describe('memory observability rows', () => {
     const port = createSqliteTraceObservabilityPort({ store });
     expect(() => port.recordBudget(report)).toThrow(ErrorType);
     expect(() => port.recordBudget(report)).toThrow(message);
+    expect(() => port.recordBudget(report)).toThrow(expect.objectContaining({ code: "sqlite_trace_invalid_budget" }));
   });
 
   it('records a guard incident with its code, bounded samples and top holders under one error row', async () => {
@@ -307,9 +308,47 @@ describe('memory observability rows', () => {
     });
     expect(JSON.parse(String(row?.details))).toEqual({ holders, samples: samples.slice(-12) });
     expect(JSON.parse(String(row?.attributes))).toEqual({
-      'guard.open_chat_id': 'chat-1', 'guard.largest_message_bytes': 640_000_000, 'guard.event_log_bytes': 812_000_000,
+      'guard.open_chat_id': 'chat-1', 'guard.largest_message_bytes': 640_000_000, 'guard.event_log_bytes': 812_000_019,
       'guard.rss_bytes': 1_500_000_019, 'guard.heap_used_bytes': 400_000_000, 'guard.sample_count': 20,
     });
+  });
+
+  it('persists canonical budget and guard evidence even when custom attributes conflict', async () => {
+    using database = openTestTraceDatabase();
+    const { db } = database;
+    const store = createSqliteTraceStore({ tags, open: () => db, path: ':memory:' });
+    const port = createSqliteTraceObservabilityPort({ store }, { mintId: sequenceIds() });
+    port.recordBudget({ budget: 'event_log', originalBytes: 100, keptBytes: 50,
+      attributes: { 'budget.original_bytes': 1, 'budget.kept_bytes': 200, source: 'host' } });
+    port.recordGuardIncident({ code: 'rss_guard_restart', samples: [sample(0, { eventLogRetainedBytes: 123_000_000 })],
+      holders: { eventLogBytes: 456_000_000 },
+      attributes: { 'guard.event_log_bytes': 0, 'guard.rss_bytes': 0, 'guard.open_chat_id': 'fake', source: 'host' } });
+    await store.flush({});
+    const [budget] = await db.query({ sql: 'SELECT outcome, attributes FROM spans' });
+    expect(budget?.outcome).toBe('trimmed');
+    expect(JSON.parse(String(budget?.attributes))).toEqual({
+      'budget.original_bytes': 100, 'budget.kept_bytes': 50, source: 'host',
+    });
+    const [guard] = await db.query({ sql: 'SELECT message, attributes FROM errors' });
+    expect(guard?.message).toBe('Memory guard restart (rss_guard_restart); rss 1500.0 MB; event log 123.0 MB.');
+    expect(JSON.parse(String(guard?.attributes))).toEqual({
+      'guard.event_log_bytes': 123_000_000, 'guard.rss_bytes': 1_500_000_000,
+      'guard.heap_used_bytes': 400_000_000, 'guard.sample_count': 1, source: 'host',
+    });
+  });
+
+  it('bounds malformed recording diagnostics even for very long or circular inputs', () => {
+    using database = openTestTraceDatabase();
+    const store = createSqliteTraceStore({ tags, open: () => database.db, path: ':memory:' });
+    const port = createSqliteTraceObservabilityPort({ store });
+    const circular: { self?: unknown } = {};
+    circular.self = circular;
+    expect(() => port.recordBudget({ budget: 'x'.repeat(10_000), originalBytes: 1, keptBytes: 1 }))
+      .toThrow(expect.objectContaining({ code: 'sqlite_trace_invalid_budget',
+        message: expect.stringMatching(/^budget must be a lowercase dotted label.{0,150}$/) }));
+    expect(() => port.recordGuardIncident({ code: 'rss_guard_restart', message: circular as never, samples: [], holders: {} }))
+      .toThrow(expect.objectContaining({ code: 'sqlite_trace_invalid_guard',
+        message: expect.stringMatching(/^guard message must be non-empty specific text/) }));
   });
 
   it.each([
@@ -321,6 +360,9 @@ describe('memory observability rows', () => {
     const port = createSqliteTraceObservabilityPort({ store });
     expect(() => port.recordGuardIncident({ ...incident, samples: [], holders: {} })).toThrow(ErrorType);
     expect(() => port.recordGuardIncident({ ...incident, samples: [], holders: {} })).toThrow(message);
+    expect(() => port.recordGuardIncident({ ...incident, samples: [], holders: {} })).toThrow(
+      expect.objectContaining({ code: "sqlite_trace_invalid_guard" }),
+    );
   });
 });
 

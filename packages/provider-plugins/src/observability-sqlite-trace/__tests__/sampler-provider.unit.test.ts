@@ -38,3 +38,18 @@ it('assigns one run-aware sampler to the AI trace factory when both factories ar
   await trace.dispose({});
   expect(cancel).toHaveBeenCalledTimes(2);
 });
+
+
+it.each([
+  [[], 'resourceSampling must be an object'],
+  [{ role: 'daemon', readMemory: false }, 'resourceSampling.readMemory must be a function'],
+  [{ role: 'daemon', onFailure: false }, 'resourceSampling.onFailure must be a function'],
+  [{ role: 'daemon', pid: -1 }, 'resourceSampling.pid must be a non-negative safe integer'],
+  [{ role: 'daemon', idleIntervalMs: NaN }, 'resourceSampling.idleIntervalMs must be a positive integer of milliseconds, got NaN'],
+])('reports malformed sampling options before allocating a timer (%o)', (resourceSampling, message) => {
+  const open = vi.fn();
+  expect(() => createSqliteTraceProvider(settings, { open, resourceSampling })).toThrow(expect.objectContaining({
+    code: 'sqlite_trace_invalid_sampling', message,
+  }));
+  expect(open).not.toHaveBeenCalled();
+});
