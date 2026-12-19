@@ -2,7 +2,7 @@ import { orFallback } from '@jini-ai/core/errors/idioms';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { editCanvas, rebaseCanvas, validateCanvas, type CanvasCatalog, type CanvasDocument, type CanvasEdit } from './core/index.js';
 import type { CanvasAppendOrder } from './core/rebase-canvas.js';
-import type { CanvasIncomingRevisionPort, CanvasPageRevision, CanvasPageStorePort, CanvasSaveResult } from './ports.js';
+import type { CanvasIncomingRevisionPort, CanvasPageRevision, CanvasPageStorePort } from './ports.js';
 
 interface Ready {
   readonly status: 'ready';
@@ -98,7 +98,7 @@ function usePageGeneration({ pageId, store, catalog }: PageInput) {
   }, [generation]);
   // Never present the outgoing generation's draft as input for the incoming store or catalog.
   const state: PageState = loaded?.generation === generation ? loaded.state : { status: 'loading' };
-  const setPage = (state: PageState): void => setLoaded({ generation, state });
+  const setPage = useCallback((state: PageState): void => setLoaded({ generation, state }), [generation]);
   const session = (): PageSession | null => {
     const current = active.current;
     return current?.generation === generation && !current.signal.aborted ? current : null;
