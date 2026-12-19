@@ -4,7 +4,6 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { pack } from '../../../../../../scripts/testing/packed-fixture.js';
 import { copyPackage, fixture, packages, run } from './packed-fixture.js';
 
 let neutralDir: string;
@@ -13,6 +12,9 @@ let hostDir: string;
 beforeAll(async () => {
   neutralDir = fixture({ prefix: 'c2-daemon-neutral-' });
   hostDir = fixture({ prefix: 'c2-session-host-types-' });
+  // Load the workspace fixture by URL so the daemon build keeps its own TypeScript root.
+  const fixtureUrl = new URL('../../../../../../scripts/testing/packed-fixture.js', import.meta.url);
+  const { pack } = await import(fixtureUrl.href) as { pack(dir: string, name: string): Promise<void> };
   // Pack each real dependency once and leave the worker free to report progress during setup.
   const packed = await Promise.allSettled(['core', 'protocol', 'db', 'daemon'].map(name => pack(hostDir, name)));
   for (const result of packed) {
