@@ -10,13 +10,23 @@ function isObjectParameter(checker: ts.TypeChecker, parameter: ts.ParameterDecla
     !checker.isTupleType(type) && type.getCallSignatures().length === 0;
 }
 
+function unwrapExpression(node: ts.Node): ts.Node {
+  // Parentheses and type wrappers do not change the exported function's calling convention.
+  while (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) ||
+         ts.isTypeAssertionExpression(node) || ts.isSatisfiesExpression(node) ||
+         ts.isNonNullExpression(node) || ts.isPartiallyEmittedExpression(node)) {
+    node = node.expression;
+  }
+  return node;
+}
+
 function functionDeclaration(checker: ts.TypeChecker, exported: ts.Symbol) {
   const symbol = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
   let node: ts.Node | undefined = symbol.valueDeclaration;
   if (node && ts.isVariableDeclaration(node)) node = node.initializer;
   if (node && ts.isExportAssignment(node)) node = node.expression;
   if (!node) return undefined;
-  node = ts.skipOuterExpressions(node);
+  node = unwrapExpression(node);
   if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node)) return node;
   return undefined;
 }
