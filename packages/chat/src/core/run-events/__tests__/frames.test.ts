@@ -83,7 +83,9 @@ describe('terminal readers', () => {
     expect(terminalOutcomeNotice({ raw: end({ status: 'succeeded' }), notices })).toBeNull();
   });
   it('terminalFailureError reports a run that never started', () => {
-    expect(terminalFailureError({ raw: end({ status: 'failed' }) })?.message).toBe('The run failed before the agent started.');
+    const error = terminalFailureError({ raw: end({ status: 'failed' }) });
+    expect(error?.message).toBe('The run failed before the agent started.');
+    expect(error).toHaveProperty('code', 'CHAT_AGENT_NOT_STARTED');
   });
   it('terminalFailureError does not treat cancellation as failure', () => {
     expect(terminalFailureError({ raw: end({ status: 'canceled', code: 1 }) })).toBeNull();

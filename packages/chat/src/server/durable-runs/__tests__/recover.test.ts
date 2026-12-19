@@ -279,7 +279,7 @@ describe("durable recovery: terminal failure details", () => {
     expect(settled.events.at(-1)).toEqual({
       kind: "status", code: "run_terminal_recovery_exhausted", label: EXHAUSTED_NOTICE, detail: `${reason}\n${exit}`,
     });
-    expect(terminalMessageNotice({ message: { ...settled.message, runStatus: settled.status, events: settled.events } }))
+    expect(terminalMessageNotice({ message: { id: settled.messageId, role: "assistant", content: settled.content, runStatus: settled.status, events: [...settled.events] } }))
       .toBe(`${EXHAUSTED_NOTICE} ${reason}\n${exit}`);
   });
 
