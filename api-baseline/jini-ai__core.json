@@ -1183,7 +1183,13 @@
    "omitEnvironmentKeys": "function:6cd109c7af",
    "planCmdShimInvocation": "function:c979a89fb2",
    "planCommandInvocation": "function:332b35b2f9",
-   "TerminalSession": "interface:8945cd8764"
+   "TerminalSession": "interface:8945cd8764",
+   "WireLimits": "type:583d666355",
+   "WireMessage": "type:55d39003d1",
+   "StrictSend": "type:159fa4be07",
+   "WireReply": "type:105d8b92c8",
+   "StrictPinnedTransport": "interface:601ef929d7",
+   "StrictGuard": "interface:e607d566cc"
   }
  },
  "./contracts/runtime/testing": {
