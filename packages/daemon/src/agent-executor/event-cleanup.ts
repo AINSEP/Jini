@@ -130,9 +130,11 @@ const SURVIVING_PROCESSES_MESSAGE = 'process tree stop settled with surviving pr
 /**
  * Enumerates `child`'s full descendant process tree and stops it (SIGTERM →
  * SIGKILL escalation, via the injected `stopProcesses` port).
- * The host supplies the process-snapshot, tree-collection and stop ports through `deps`.
- * A child whose spawn never assigned a PID needs no cleanup.
- * @complexity O(p) in the number of live OS processes plus O(1) escalation rounds.
+ * @param deps - The process-snapshot/tree-collection/stop ports (the host's `AgentExecutorRuntimePorts.processes`, bound by the launcher).
+ * @param child - The child whose descendant tree should be terminated.
+ * The PIDs the stop port reported as still running after escalation are reported
+ * as a cleanup failure. If `child.pid` was never assigned, spawn never actually started.
+ * @complexity O(p) in the number of live OS processes (`listProcessSnapshots`'s own cost) plus O(1) escalation rounds.
  *
  * Fire-and-forget-safe wrapper around {@link stopProcessTree} for the cancellation paths
  * (a synchronous `onCancelRequested` listener, an ACP attach-failure catch) that observed this
@@ -168,8 +170,11 @@ export function terminateChildTreeBestEffort(
       }
     },
     (error: unknown) => {
-      // Tree shutdown only reaches a rejecting call once the PID guard passes.
-      // Capturing the PID before cleanup preserves the process identity for the report.
+      // Tree shutdown only reaches a rejecting call (rather than its own early return) once
+      // its own `child.pid == null` guard has already passed, and a real ChildProcess's `pid` is
+      // never unset after being assigned — so `child.pid` is provably a number here. The former non-null
+      // assertion documented that invariant instead of a `?? null` fallback that could never
+      // actually be exercised. The captured PID now carries the invariant into both handlers.
       reportPostCloseFailure({ onCleanupFailure, context: { runId, phase, pid, error } });
       try {
         if (child.pid != null && !child.killed) child.kill('SIGKILL');
