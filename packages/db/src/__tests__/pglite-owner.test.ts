@@ -1,6 +1,7 @@
 import { PGLITE_SOCKET_FILE } from "../core/index.js";
 import assert from "node:assert/strict";
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, fork, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { chmodSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -139,20 +140,38 @@ describe("owner lock", () => {
   test("starters racing for one data dir (over a dead pid's lock): exactly one becomes owner", async () => {
     const dir = mkdtempSync(join(scratch, "lock-"));
     writeFileSync(join(dir, LOCK_FILE), `${deadPid()}\n`);
-    const startAt = Date.now() + 4_000;
-    const results = await Promise.all(
-      Array.from({ length: 8 }, async () => {
-        const child = spawn(process.execPath, ["--import", "tsx", join(here, "fixtures/owner-lock-race-child.ts"), dir, String(startAt)], {
-          stdio: ["ignore", "pipe", "inherit"],
-        });
-        let out = "";
-        child.stdout!.on("data", (chunk: Buffer) => (out += chunk.toString()));
-        const code = await new Promise<number | null>((resolve) => child.once("exit", resolve));
-        assert.equal(code, 0, `child output: ${out}`);
-        return (JSON.parse(out.trim()) as { owner: boolean }).owner;
-      })
-    );
-    assert.equal(results.filter(Boolean).length, 1, `owners: ${JSON.stringify(results)}`);
+    const starters = Array.from({ length: 8 }, () => {
+      const child = fork(join(here, "fixtures/owner-lock-race-child.ts"), [dir], {
+        execArgv: ["--import", "tsx"],
+        stdio: ["ignore", "ignore", "inherit", "ipc"],
+      });
+      const exit = once(child, "exit");
+      const message = () => Promise.race([
+        once(child, "message"),
+        exit.then(([code, signal]) => {
+          throw new Error(`Lock starter exited before reporting: ${code ?? signal}`);
+        }),
+      ]);
+      return { child, exit, message, ready: message() };
+    });
+    try {
+      const ready = await Promise.all(starters.map(starter => starter.ready));
+      assert.deepEqual(ready.map(([message]) => message), Array(8).fill("ready"));
+
+      // A slow import must finish before the race begins, and the winner holds the lock until
+      // every starter has attempted acquisition. Fixed delays allow sequential owners under load.
+      const attempts = starters.map(starter => starter.message());
+      for (const { child } of starters) child.send("start");
+      const results = (await Promise.all(attempts)).map(([message]) => message);
+      assert.equal(results.filter(owner => owner === true).length, 1, `owners: ${JSON.stringify(results)}`);
+      assert.equal(results.filter(owner => owner === false).length, 7);
+    } finally {
+      for (const { child } of starters) {
+        if (child.connected) child.disconnect();
+      }
+      const exits = await Promise.all(starters.map(starter => starter.exit));
+      assert.deepEqual(exits, Array.from({ length: 8 }, () => [0, null]));
+    }
     assert.equal(existsSync(join(dir, LOCK_FILE)), false, "the owner released on exit");
     assert.deepEqual(readdirSync(dir), [], "no temp or stale-aside files are left behind");
   });
