@@ -123,6 +123,7 @@ function finishManifest({ raw, name, description }: {
 
 const WOFF2_HEADER_BYTES = 48;
 
+// Header checks are cheap and apply to both upload and storage reads, before any use of the bytes.
 /** Checks the WOFF2 envelope without decompressing or interpreting font tables. */
 export function isWoff2(bytes: Uint8Array): boolean {
   if (bytes.length < WOFF2_HEADER_BYTES || bytes.length > maxPackageFontBytes) return false;
