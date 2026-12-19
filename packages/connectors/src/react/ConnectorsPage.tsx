@@ -216,7 +216,8 @@ function UrlConnectStatus({ installer, copy }: { installer: UseConnectorInstalle
   const pending = installer.urlConnect;
   if (pending === undefined) return null;
   if (pending.result.status === 'connected') return <p role="status">{copy.connectedStatus}</p>;
-  const authUrl = pending.result.authUrl;
+  // Only a sign-in result can carry a link.
+  const authUrl = pending.result.status === 'needs_auth' ? pending.result.authUrl : undefined;
   const busy = installer.pendingIds?.has(pending.targetId) ?? false;
   const resume = () => { void installer.connect({ url: pending.targetId }).catch(() => undefined); };
   return (
