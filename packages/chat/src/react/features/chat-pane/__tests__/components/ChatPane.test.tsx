@@ -1371,17 +1371,26 @@ describe('ChatPane accepted input recording', () => {
   }
 
   it('empties the composer on send and says "Sending…" until the run is accepted, then "Thinking…"', async () => {
-    const transport = createFakeChatTransport();
-    const start = deferStart(transport);
-    renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} initialDraft="hello there" />);
-    await act(async () => { fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }); });
-    expect(screen.getByRole('textbox')).toHaveValue('');
-    expect(screen.getByText('Sending…')).toBeInTheDocument();
-    expect(screen.queryByText(/Thinking/)).toBeNull();
-    await start.accept();
-    expect(screen.queryByText('Sending…')).toBeNull();
-    expect(screen.getByText('Thinking… 0 s')).toBeInTheDocument();
-    expect(screen.getByRole('textbox')).toHaveValue('');
+    const sentAt = 1_700_000_000_000;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(sentAt);
+    try {
+      const transport = createFakeChatTransport();
+      const start = deferStart(transport);
+      renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} initialDraft="hello there" />);
+      await act(async () => { fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }); });
+      expect(screen.getByRole('textbox')).toHaveValue('');
+      expect(screen.getByText('Sending…')).toBeInTheDocument();
+      expect(screen.queryByText(/Thinking/)).toBeNull();
+
+      // Since #186, activity uses the run clock from send time, including the wait for acceptance.
+      now.mockReturnValue(sentAt + 2_000);
+      await start.accept();
+      expect(screen.queryByText('Sending…')).toBeNull();
+      expect(screen.getByText('Thinking… 2 s')).toBeInTheDocument();
+      expect(screen.getByRole('textbox')).toHaveValue('');
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it('puts a refused send back into the empty composer', async () => {
