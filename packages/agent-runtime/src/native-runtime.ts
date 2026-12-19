@@ -1,4 +1,8 @@
 /** Native host composition: one state and transport, with environment policies resolved once. */
+import { createDriver } from './external-driver/session.js';
+import type { ExternalDriverPort } from '@jini-ai/core/contracts/agents';
+import { driverDefinition, driverEnabled, driverInventory, type ExternalDriverOptions } from './defs/external-driver/index.js';
+export { ExternalDriverDisabledError, type ExternalDriverOptions } from './defs/external-driver/index.js';
 import { nativeAcpModelProbe } from './acp-model-probe.js';
 import { type AcpModelProbe } from '@jini-ai/core/contracts/agents';
 import { detectAgents, detectAgentsStream, probeAgentModels } from './detection.js';
@@ -27,6 +31,7 @@ export interface NativeProviderEnvOptions {
 }
 
 export interface NativeAgentRuntime {
+  readonly externalDriver?: ExternalDriverPort;
   readonly state: AgentRuntimeState;
   readonly hostEnv: RuntimeEnv;
   /** Codex definition config; the runtime-port binding closes over it, hosts never read it. */
@@ -43,6 +48,10 @@ export interface NativeAgentRuntime {
   readonly providerEnv?: ProviderEnvResolver;
   /** Drain owned discovery before clearing caches, so late probes cannot repopulate them. */
   dispose(required: Record<string, never>, optional?: Record<string, never>): Promise<void>;
+}
+
+function hostDriver(env: RuntimeEnv, options: ExternalDriverOptions) {
+  return driverEnabled(env, options) ? createDriver(env, options.externalDriverTimeoutMs) : undefined;
 }
 
 /** Credential-free host env plus the resolver that gives each CLI back only its opted-in names. */
@@ -79,13 +88,15 @@ function providerEnvField({ providerEnv }: { providerEnv: ProviderEnvResolver | 
  */
 export function createNativeAgentRuntime(
   { env }: { env: RuntimeEnv },
-  { state = createAgentRuntimeState({}), acpModelProbe = state.acpModelProbe ?? nativeAcpModelProbe,
-    codex: codexOptions = codexDefOptionsFromEnv({ env }), pi = piDefOptionsFromEnv({ env }), appDataDir, codexSessionStoreDir,
-    providerEnv: providerOptions,
-  }: { state?: AgentRuntimeState; acpModelProbe?: AcpModelProbe; codex?: CodexDefOptions; pi?: PiDefOptions;
+  options: ExternalDriverOptions & { state?: AgentRuntimeState; acpModelProbe?: AcpModelProbe; codex?: CodexDefOptions; pi?: PiDefOptions;
     appDataDir?: string | undefined; codexSessionStoreDir?: string | undefined; providerEnv?: NativeProviderEnvOptions } = {},
 ): NativeAgentRuntime {
+  const { state = createAgentRuntimeState({}), acpModelProbe = state.acpModelProbe ?? nativeAcpModelProbe,
+    codex: codexOptions = codexDefOptionsFromEnv({ env }), pi = piDefOptionsFromEnv({ env }), appDataDir, codexSessionStoreDir,
+    providerEnv: providerOptions,
+  } = options;
   const { hostEnv, providerEnv } = runtimeHostEnv({ env, options: providerOptions });
+  const driver = hostDriver(hostEnv, options);
   /** Opted-in values under each agent's configured env; the caller's explicit entries win. */
   async function withProviderEnv(configured: Record<string, Record<string, string>> | undefined) {
     if (!providerEnv) return configured;
@@ -110,19 +121,26 @@ export function createNativeAgentRuntime(
     return result;
   }
   /** Streams refuse after disposal like {@link track}; their probes live in `state.detections`, which disposal drains. */
-  async function* trackStream<T>(open: () => AsyncGenerator<T>): AsyncGenerator<T> {
+  async function* trackStream(required: Parameters<typeof detectAgents>[0], open: () => ReturnType<typeof detectAgentsStream>): ReturnType<typeof detectAgentsStream> {
     if (disposal) throw new DOMException('Agent runtime is disposed', 'InvalidStateError');
-    yield* open();
+    const stream = open();
+    if (driver) yield* driverInventory(required);
+    yield* stream;
   }
   return {
     state, hostEnv, codex, pi, ...providerEnvField({ providerEnv }),
+    ...(driver ? { externalDriver: { run: (turn: Parameters<ExternalDriverPort['run']>[0]) => track(() => driver.run(turn)) } } : {}),
     detectAgents: (required, optional = {}) => track(async () => {
       const configuredEnvByAgent = await withProviderEnv(optional.configuredEnvByAgent);
-      return detectAgents(required, { ...optional, state, env: hostEnv, ...(configuredEnvByAgent ? { configuredEnvByAgent } : {}) });
+      const agents = await detectAgents(required, { ...optional, state, env: hostEnv, ...(configuredEnvByAgent ? { configuredEnvByAgent } : {}) });
+      return driver ? [...agents, ...driverInventory(required)] : agents;
     }),
-    detectAgentsStream: (required, optional = {}) => trackStream(async function* () {
-      const configuredEnvByAgent = await withProviderEnv(optional.configuredEnvByAgent);
-      yield* detectAgentsStream(required, { ...optional, state, env: hostEnv, ...(configuredEnvByAgent ? { configuredEnvByAgent } : {}) });
+    detectAgentsStream: (required, optional = {}) => trackStream(required, () => {
+      optional.signal?.throwIfAborted();
+      return (async function* () {
+        const configuredEnvByAgent = await withProviderEnv(optional.configuredEnvByAgent);
+        yield* detectAgentsStream(required, { ...optional, state, env: hostEnv, ...(configuredEnvByAgent ? { configuredEnvByAgent } : {}) });
+      })();
     }),
     probeAgentModels: (required, optional = {}) => track(async () => {
       const configured = await withProviderEnv(optional.configuredEnv ? { [required.def.id]: optional.configuredEnv } : undefined);
@@ -131,10 +149,12 @@ export function createNativeAgentRuntime(
     }),
     resolveAgentLaunch: (required, optional = {}) => resolveAgentLaunch(required, { ...optional, state, env: hostEnv }),
     getAgentDef: (required, optional = {}) => {
+      if (driver && required.id === 'external-driver') return driverDefinition();
       const def = getAgentDef(required);
       return def ? bindRuntimeAgentDef({ def, state }, { codex: optional.codex ?? codex }) : def;
     },
     dispose(_required, _optional = {}) {
+      driver?.dispose();
       disposal ??= (async () => {
         await Promise.allSettled([...pending, ...state.detections.values(), ...state.capabilityProbes.values(),
           ...[...state.modelCatalog.values()].flatMap(entry => entry.pending ? [entry.pending] : []),
@@ -148,7 +168,7 @@ export function createNativeAgentRuntime(
 }
 
 /** What the preset builds its native agent runtime from: an owned state and the Codex / Pi definition policies. The executor takes the bound runtime, never these. */
-export interface HostedAgentRuntimeOptions {
+export interface HostedAgentRuntimeOptions extends ExternalDriverOptions {
   readonly runtimeState?: AgentRuntimeState;
   readonly codexDisablePlugins?: boolean;
   readonly piGracefulShutdownMs?: number;
@@ -161,10 +181,11 @@ export function createHostedAgentRuntime<Options extends HostedAgentRuntimeOptio
   { env, hostOptions }: { env: RuntimeEnv; hostOptions: Options },
   { appDataDir }: { appDataDir?: string | undefined } = {},
 ) {
-  const { runtimeState, codexDisablePlugins, piGracefulShutdownMs, codexSessionStoreDir, ...executorOptions } = hostOptions;
+  const { runtimeState, codexDisablePlugins, piGracefulShutdownMs, codexSessionStoreDir,
+    allowExternalDriver, isPackaged, externalDriverTimeoutMs, ...executorOptions } = hostOptions;
   // Only absence inherits the native policy. Explicit false and zero are intentional overrides.
   const runtime = createNativeAgentRuntime({ env }, {
-    appDataDir, codexSessionStoreDir,
+    appDataDir, codexSessionStoreDir, allowExternalDriver, isPackaged, externalDriverTimeoutMs,
     ...(runtimeState ? { state: runtimeState } : {}),
     ...(codexDisablePlugins !== undefined ? { codex: { disablePlugins: codexDisablePlugins } } : {}),
     ...(piGracefulShutdownMs !== undefined ? { pi: { gracefulShutdownMs: piGracefulShutdownMs } } : {}),

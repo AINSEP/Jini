@@ -117,6 +117,9 @@ jobs:
       - name: api surface (removed exports need a major/minor changeset)
         run: pnpm api:check
 
+      - name: capability guard fixtures
+        run: pnpm exec vitest run scripts/__tests__/check-capabilities.test.ts
+
       - name: guard (strict)
         id: guard
         env:
@@ -125,6 +128,8 @@ jobs:
           INJECTION_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
           KYSELY_ISOLATION_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           KYSELY_ISOLATION_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
+          TOOL_DESCRIPTION_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          TOOL_DESCRIPTION_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
         run: pnpm guard
         continue-on-error: true
 
@@ -139,6 +144,9 @@ jobs:
 
       - name: integration workspace tests
         run: pnpm --filter @jini-ai/integration-tests run test
+
+      - name: File processor tests
+        run: pnpm --filter @jini-ai/file-processor run test
 
       - name: Canvas design and editor tests
         run: pnpm --filter @jini-ai/canvas run test

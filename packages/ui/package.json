@@ -51,6 +51,9 @@
       "./charts": "universal",
       "./charts/browser": "browser",
       "./charts/react": "browser",
+      "./diagrams": "universal",
+      "./diagrams/browser": "browser",
+      "./diagrams/react": "browser",
       "./mcp-ui/credential-card": "universal",
       "./react-kit": "browser",
       "./number-stepper": "browser",
@@ -75,6 +78,7 @@
         "src/features/a2ui/catalog-from-registry.ts",
         "src/react/kit.tsx",
         "src/features/charts",
+        "src/features/diagrams",
         "src/features/find/find-query-scheduler.ts",
         "src/features/interactive-ui/registry.ts",
         "src/features/interactive-ui/table-data.ts",
@@ -88,7 +92,7 @@
       ]
     },
     "optionalPeerEntries": {
-      "zod": ["./a2ui", "./charts", "./charts/browser", "./charts/react", "./interactive-ui", "./interactive-ui/manifests"],
+      "zod": ["./a2ui", "./charts", "./charts/browser", "./charts/react", "./diagrams", "./diagrams/browser", "./diagrams/react", "./interactive-ui", "./interactive-ui/manifests", "./renderers"],
       "@tanstack/react-query": ["./fetch-query/tanstack"],
       "@mcp-ui/client": ["./mcp-ui"],
       "shiki": ["./renderers"],
@@ -279,6 +283,21 @@
       "types": "./dist/features/charts/react.d.ts",
       "import": "./dist/features/charts/react.js",
       "default": "./dist/features/charts/react.js"
+    },
+    "./diagrams": {
+      "types": "./dist/features/diagrams/index.d.ts",
+      "import": "./dist/features/diagrams/index.js",
+      "default": "./dist/features/diagrams/index.js"
+    },
+    "./diagrams/browser": {
+      "types": "./dist/features/diagrams/browser.d.ts",
+      "import": "./dist/features/diagrams/browser.js",
+      "default": "./dist/features/diagrams/browser.js"
+    },
+    "./diagrams/react": {
+      "types": "./dist/features/diagrams/react.d.ts",
+      "import": "./dist/features/diagrams/react.js",
+      "default": "./dist/features/diagrams/react.js"
     },
     "./mcp-ui/credential-card": {
       "types": "./dist/features/mcp-ui/credential-card.d.ts",

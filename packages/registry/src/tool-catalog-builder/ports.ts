@@ -6,6 +6,7 @@ export interface ToolDescriptor {
   readonly readOnly?: boolean;
   readonly sideEffects?: AgentToolSideEffect;
   readonly id: string;
+  readonly purpose?: string;
   readonly description?: string | undefined;
   readonly inputSchema?: unknown;
 }
@@ -16,9 +17,10 @@ export interface ToolCatalogEntry {
   readonly id: string;
   readonly source: string;
   readonly description: string;
+  readonly purpose?: string;
   readonly inputSchema?: unknown;
 }
-export interface ToolCatalogHit extends Omit<ToolCatalogEntry, 'inputSchema'> {
+export interface ToolCatalogHit extends Omit<ToolCatalogEntry, 'inputSchema' | 'purpose'> {
   readonly score: number;
   /** Bounded one-line argument signature; describe_tool has the schema. */
   readonly inputSignature: string;
@@ -30,16 +32,18 @@ export interface ToolCatalogQuery {
   describe(required: { id: string }): ToolCatalogEntry | null;
 }
 /** A ranking backend is not itself the builder's public discovery projection. */
+interface CatalogStoreRow extends ToolCatalogEntry { readonly keywords?: string }
 interface CatalogStore {
   search(required: { query: string }, optional?: { limit?: number }): (Omit<ToolCatalogHit, 'inputSignature'> & {
     readonly inputSignature?: string;
     readonly inputSchema?: unknown;
+    readonly purpose?: string;
   })[];
-  describe(required: { id: string }): ToolCatalogEntry | null;
+  describe(required: { id: string }): CatalogStoreRow | null;
 }
 export interface CatalogStoreFactory {
   /** Owns backend resources. The host disposes them separately when a snapshot is retired. */
-  create(required: { entries: readonly ToolCatalogEntry[]; builtAtIso: string }): CatalogStore;
+  create(required: { entries: readonly CatalogStoreRow[]; builtAtIso: string }): CatalogStore;
 }
 export interface SearchEnricher {
   indexedDescription(required: { id: string; description: string; metadata?: ToolMetadata }, optional: { includeDoc2query: boolean }): string;

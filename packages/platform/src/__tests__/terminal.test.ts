@@ -180,6 +180,29 @@ function makeService(overrides: Partial<CreateTerminalServiceOptions> = {}) {
 }
 
 describe('@jini-ai/platform — terminal — createTerminalService lifecycle', () => {
+  it('uses only the host environment and preserves shell resolution and PTY controls', async () => {
+    vi.stubEnv('JINI_TEST_AMBIENT_CREDENTIAL', 'excluded');
+    try {
+      const env = { SHELL: '/bin/sh', ComSpec: 'cmd.exe', PATH: '/scoped/bin', TERM: 'xterm-color' };
+      const pty = new FakePty();
+      const spawn = vi.fn<PtySpawn>(() => pty);
+      const environmentForSession = vi.fn(() => env);
+      const { service } = makeService({ loadSpawnPty: async () => spawn, environmentForSession });
+      const options = { cwd: '/project', cols: 100, rows: 32 };
+      const session = await service.create(options);
+      expect(environmentForSession).toHaveBeenCalledWith(options);
+      expect(spawn.mock.calls).toEqual([[process.platform === 'win32' ? 'cmd.exe' : '/bin/sh', [], {
+        name: 'xterm-color', cols: 100, rows: 32, cwd: '/project', env,
+      }]]);
+      expect(service.write(session.id, 'hello')).toBe(true);
+      expect(service.resize(session.id, 90, 30)).toBe(true);
+      expect(pty.writeCalls).toEqual(['hello']);
+      expect(pty.resizeCalls).toEqual([[90, 30]]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('shares an in-flight loader across concurrent creates and caches its successful result', async () => {
     let resolveLoad!: (spawn: PtySpawn) => void;
     const loading = new Promise<PtySpawn>((resolve) => { resolveLoad = resolve; });

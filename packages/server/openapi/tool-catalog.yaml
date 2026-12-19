@@ -27,7 +27,7 @@ paths:
       x-jini-require-same-origin: true
       parameters:
         - { name: q, in: query, required: true, schema: { type: string, minLength: 1 }, description: Free-text search query. }
-        - { name: limit, in: query, required: false, schema: { type: string, pattern: '^[0-9]+$' }, description: 'Positive integer as a query string; silently clamped to 25 (`MAX_SEARCH_LIMIT`). Defaults to 10 when omitted.' }
+        - { name: limit, in: query, required: false, schema: { type: string, pattern: '^[0-9]+$' }, description: 'Positive integer as a query string capped at 25. Defaults to 5 when omitted.' }
       responses:
         '200': { description: Ranked search hits — id, description, source, and score only; no schema., content: { application/json: { schema: { $ref: '#/components/schemas/ToolCatalogSearchResponse' } } } }
         '400': { description: '`q` is missing/empty, or `limit` is supplied but is not a single positive-integer string.', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
@@ -65,7 +65,7 @@ components:
       required: [id, description, source, score]
       properties:
         id: { type: string }
-        description: { type: string }
+        description: { type: string, description: Authored purpose or the legacy description. }
         source: { type: string }
         score: { type: number }
     ToolCatalogSearchResponse:
@@ -78,5 +78,6 @@ components:
       properties:
         id: { type: string }
         description: { type: string }
+        purpose: { type: string, description: Short discovery text used for search hits. }
         inputSchema: { description: JSON Schema for the tool's input, when known. Omitted from search hits; present here. }
         source: { type: string }

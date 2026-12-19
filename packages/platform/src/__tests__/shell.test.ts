@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { execCommandViaLoginShell, execFileBuffered } from "../shell.js";
+import { execCommandViaLoginShell, execFileBuffered, execFileBufferedBytes } from "../shell.js";
 
 const isWin32 = process.platform === "win32";
 
@@ -9,6 +9,24 @@ describe("@jini-ai/platform — shell", () => {
     it("resolves ok:true with trimmed stdout on success", async () => {
       const result = await execFileBuffered(process.execPath, ["-e", "process.stdout.write('  hi  \\n')"]);
       expect(result).toEqual({ code: undefined, error: null, ok: true, stderr: "", stdout: "hi" });
+    });
+
+    it("preserves binary stdout, including whitespace and invalid UTF-8", async () => {
+      const result = await execFileBufferedBytes(process.execPath, [
+        "-e", "process.stdout.write(Buffer.from([32, 0, 255, 10])); process.stderr.write(' warning ')",
+      ]);
+      expect(result).toEqual({
+        code: undefined, error: null, ok: true, stderr: "warning", stdout: Buffer.from([32, 0, 255, 10]),
+      });
+    });
+
+    it("keeps the execFile output limit for binary stdout", async () => {
+      const result = await execFileBufferedBytes(process.execPath, [
+        "-e", "process.stdout.write(Buffer.alloc(100, 255))",
+      ], { maxBuffer: 8 });
+      expect(result.ok).toBe(false);
+      expect(result.code).toBe("ERR_CHILD_PROCESS_STDIO_MAXBUFFER");
+      expect(result.stdout).toEqual(Buffer.alloc(8, 255));
     });
 
     it("resolves ok:false with the error and trimmed stderr on failure", async () => {

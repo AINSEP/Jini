@@ -18,7 +18,7 @@ describe('registry-owned chart preference and browser fallback', () => {
   });
 
   it('uses capabilities rather than kinds for directly constructed runtime entries', () => {
-    const registry = createChartProviderRegistry({ providers: [provider('first'), provider('structural')] });
+    const registry = createChartProviderRegistry({ providers: [provider('first'), provider('structural', ['bar', 'pie'])] });
     const [first, structural] = registry.list();
     const direct = new InteractiveUiRegistry<RegisteredChartProvider>({ entries: [first!, { ...structural!, capabilities: ['pie-chart'] }] });
     expect(selectChartProviders({ registry: direct, spec: { ...spec, provider: 'structural' } })).toEqual([first]);
@@ -80,6 +80,8 @@ describe('registry-owned chart preference and browser fallback', () => {
 
 it('cleans up after a post-mount renderer error and advances to the next provider', async () => {
   let fail!: (error: unknown) => void;
+  let recover!: () => void;
+  const recovered = new Promise<void>(resolve => { recover = resolve; });
   const events: string[] = [];
   const registry = createChartProviderRegistry({ providers: [
     { ...provider('first'), load: async () => ({ mount: (_input, options) => {
@@ -87,13 +89,12 @@ it('cleans up after a post-mount renderer error and advances to the next provide
       return { update() {}, destroy() { events.push('first destroyed'); } };
     } }) },
     { ...provider('second'), load: async () => ({ mount: ({ element }) => {
-      element.textContent = 'Recovered'; events.push('second mounted'); return { update() {}, destroy() {} };
+      element.textContent = 'Recovered'; events.push('second mounted'); recover(); return { update() {}, destroy() {} };
     } }) },
   ] });
   const element = document.createElement('div'); const chart = mountChart({ element, spec, registry });
   await chart.ready; fail(new Error('late commit failure'));
-  // Flush the real promise/microtask lifecycle (no timers or module replacement).
-  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  await recovered;
   expect(events).toEqual(['first destroyed', 'second mounted']);
   expect(element.querySelector('[data-chart-renderer]')?.textContent).toBe('Recovered');
   chart.destroy({});
