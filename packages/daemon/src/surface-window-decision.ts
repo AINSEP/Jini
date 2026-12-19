@@ -1,9 +1,16 @@
-import type { SurfaceExchangeBinding, SurfaceExchangeStore } from '@jini-ai/core';
+import type { SurfaceExchangeBinding, SurfaceExchangeStore, SurfaceMessage } from '@jini-ai/core';
 
 export interface SurfaceWindowDecisionInput<Answer> {
   binding: SurfaceExchangeBinding;
   signal: AbortSignal;
   validate(answer: Answer): void;
+}
+
+export interface SurfaceWindowDecision<Answer> {
+  id: string;
+  signal: AbortSignal;
+  result: Promise<SurfaceMessage>;
+  answer(input: { exchangeId: string; ownerId: string; answer: Answer }): void;
 }
 
 /** Open one decision using the store's strict timed exchange and the initiating operation's signal.
@@ -12,7 +19,7 @@ export interface SurfaceWindowDecisionInput<Answer> {
 export function bindSurfaceWindowDecision<Answer>(
   store: Pick<SurfaceExchangeStore, 'open' | 'deliver'>,
   { binding, signal, validate }: SurfaceWindowDecisionInput<Answer>,
-) {
+): SurfaceWindowDecision<Answer> {
   signal.throwIfAborted();
   const target = { ...binding };
   const exchange = store.open({ binding: target, emit: async () => {} });
@@ -31,7 +38,7 @@ export function bindSurfaceWindowDecision<Answer>(
     id: exchange.id,
     signal: terminal.signal,
     result,
-    answer({ exchangeId, ownerId, answer }: { exchangeId: string; ownerId: string; answer: Answer }): void {
+    answer({ exchangeId, ownerId, answer }) {
       // Validation precedes consumption. The canonical exchange and authenticated owner must match.
       if (terminal.signal.aborted || exchangeId !== exchange.id || ownerId !== target.principalId) {
         throw new Error('Window decision unavailable');

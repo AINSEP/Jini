@@ -64,7 +64,7 @@ export type {
 } from '@jini-ai/core';
 import type { SchedulerPort } from './scheduler.js';
 import { createSurfaceRestoration } from './surface-restoration.js';
-import { bindSurfaceWindowDecision, type SurfaceWindowDecisionInput } from './surface-window-decision.js';
+import { bindSurfaceWindowDecision, type SurfaceWindowDecision, type SurfaceWindowDecisionInput } from './surface-window-decision.js';
 export type { SchedulerPort } from './scheduler.js';
 export * from './bound-confirmations.js';
 
@@ -332,7 +332,7 @@ export function createSurfaceExchangeStore(
   deps: { scheduler: SchedulerPort; clock: Clock; idGenerator: IdGenerator; defaultChannel: SurfaceAnswerChannel },
   { idleTtlMs = DEFAULT_SURFACE_IDLE_TTL_MS, maxLifetimeMs = DEFAULT_SURFACE_MAX_LIFETIME_MS }: { idleTtlMs?: number; maxLifetimeMs?: number } = {},
 ): SurfaceExchangeStore & {
-  openWindowDecision<Answer>(input: SurfaceWindowDecisionInput<Answer>): ReturnType<typeof bindSurfaceWindowDecision<Answer>>;
+  openWindowDecision<Answer>(input: SurfaceWindowDecisionInput<Answer>): SurfaceWindowDecision<Answer>;
 } {
   if (!Number.isFinite(idleTtlMs) || idleTtlMs <= 0 || !Number.isFinite(maxLifetimeMs) || maxLifetimeMs <= 0) throw new Error('surface deadlines must be finite and positive');
   const openExchanges = new Map<string, Registered>();
@@ -509,4 +509,4 @@ export async function resolveConfirmationDecision(
 
 export { createWindowExchangeDelivery } from './window-exchange-delivery.js';
 export type { OwnerSurface } from './window-exchange-delivery.js';
-export type { SurfaceWindowDecisionInput } from './surface-window-decision.js';
+export type { SurfaceWindowDecision, SurfaceWindowDecisionInput } from './surface-window-decision.js';
