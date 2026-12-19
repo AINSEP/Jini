@@ -1122,6 +1122,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/diagnostics` | Redact paths and text, select process descendants from a snapshot, summarize process memory, detect growth, and attribute event-loop stalls with a host clock. | `redactText`, `maskLocalPaths`, `selectProcessTree`, `aggregateProcessMemory`, `createMemoryGrowthDetector`, `createStallWatchdog` |
+| `@jini-ai/diagnostics/redaction/secrets-only` | Apply secret policy or mask bounded page messages in a host and nonce-approved page script. | `redactSecretShapes`, `redactPageMessage`, `pageMessageRedactorSource` |
 
 | Prefix | Subpaths |
 |---|---|
