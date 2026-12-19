@@ -1,0 +1,120 @@
+import { setTimeout as delay } from 'node:timers/promises';
+import { expect, test } from 'vitest';
+import { ProgramFailure, ProgramRefusal, runProgram, type ProgramInput, type ProgramRequest } from '../process.js';
+
+function run(script: string, options: Partial<ProgramRequest> = {}) {
+  return runProgram({
+    command: process.execPath,
+    args: ['-e', script],
+    signal: new AbortController().signal,
+    timeout: 10_000,
+    label: 'Test program',
+    maxStdout: 4096,
+    messages: { timeout: 'deadline', overflow: 'output limit', refused: 'invalid input' },
+    ...options,
+  });
+}
+
+test('passes literal arguments and uses only the supplied environment with an empty PATH', async () => {
+  const result = await run('', {
+    args: ['-e', 'console.log(JSON.stringify([process.argv.slice(1), process.env]))', 'a b', '$HOME', '*'],
+    env: { EXTRA: 'yes', Path: 'ignored', PATH: 'ignored' },
+  });
+  expect(JSON.parse(result)).toEqual([['a b', '$HOME', '*'], { EXTRA: 'yes', PATH: '', LANG: 'C', LC_ALL: 'C' }]);
+  await expect(run('', { command: 'node' })).rejects.toThrow('absolute');
+});
+
+test('streaming preserves UTF-8 split across pipe writes and returns no buffered stdout', async () => {
+  const chunks: string[] = [];
+  const result = await run('process.stdout.write(Buffer.from([0xe2])); setTimeout(() => process.stdout.write(Buffer.from([0x82,0xac])), 50)', {
+    output: part => chunks.push(part),
+  });
+  expect(chunks.join('')).toBe('€');
+  expect(result).toBe('');
+});
+
+test('caps byte output in both buffered and streamed mode', async () => {
+  const overflow = new ProgramRefusal('overflow', 'output limit');
+  await expect(run("process.stdout.write('€')", { maxStdout: 2 })).rejects.toEqual(overflow);
+  const chunks: string[] = [];
+  await expect(run("process.stdout.write('€')", { maxStdout: 2, output: part => chunks.push(part) })).rejects.toEqual(overflow);
+  expect(chunks).toEqual([]);
+});
+
+test('distinguishes input refusal, launch error, signal, and unexpected exit with bounded stderr', async () => {
+  await expect(run('process.exitCode = 3')).rejects.toMatchObject({ reason: 'refused', message: 'invalid input' });
+  await expect(run("process.exitCode = 3; process.stderr.write('0'.repeat(9000) + 'XYZ')", { refuses: () => false })).rejects.toEqual(
+    new ProgramFailure('Test program exited with code 3.', '0'.repeat(8189) + 'XYZ'),
+  );
+  await expect(run("process.kill(process.pid, 'SIGKILL')")).rejects.toMatchObject({ name: 'ProgramFailure', message: expect.stringContaining('SIGKILL') });
+  await expect(run('', { command: process.execPath + '-does-not-exist' })).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+test('times out a running process and rejects a pre-aborted launch with the reason', async () => {
+  await expect(run('setInterval(() => {}, 500)', { timeout: 100 })).rejects.toMatchObject({ reason: 'timeout', message: 'deadline' });
+  const reason = new Error('already aborted');
+  await expect(run('', { signal: AbortSignal.abort(reason), started: () => { throw new Error('spawned'); } })).rejects.toBe(reason);
+});
+
+test('interactive stdin receives data and safely discards writes after exit', async () => {
+  let writer: ProgramInput | undefined;
+  const result = await run('process.stdin.pipe(process.stdout)', {
+    input(stdin) {
+      writer = stdin;
+      stdin.write('hello');
+      stdin.end();
+    },
+  });
+  expect(result).toBe('hello');
+  expect(() => { writer!.write('late'); writer!.end(); }).not.toThrow();
+  await expect(run('process.stdin.pipe(process.stdout)')).resolves.toBe('');
+});
+
+test('aborts a detached launch and escalates when the leader ignores SIGTERM', async () => {
+  const abort = new AbortController();
+  const stopped = new Error('stopped');
+  const startedAt = Date.now();
+  await expect(run("process.on('SIGTERM', () => {}); process.stdout.write('ready'); setInterval(() => {}, 500)", {
+    signal: abort.signal,
+    output: () => abort.abort(stopped),
+  })).rejects.toBe(stopped);
+  expect(Date.now() - startedAt).toBeGreaterThanOrEqual(1400);
+});
+
+test('bounds pipe draining when a descendant keeps the descriptors open', async () => {
+  const startedAt = Date.now();
+  await expect(run(`
+    const {spawn} = require('node:child_process');
+    spawn(process.execPath, ['-e', 'setTimeout(() => {}, 4500)'], {stdio: 'inherit'}).unref();
+    process.stdout.write('done');
+  `)).resolves.toBe('done');
+  expect(Date.now() - startedAt).toBeLessThan(4200);
+});
+
+test('kills a group member after abort even when the leader exits first', async () => {
+  const abort = new AbortController();
+  const stopped = new Error('stopped with descendant');
+  let pid: number | undefined;
+  await expect(run(`
+    const { spawn } = require('node:child_process');
+    spawn(process.execPath, ['-e', "process.on('SIGTERM',()=>{}); console.log(process.pid); setInterval(()=>{},500)"], {stdio:'inherit'});
+    setInterval(()=>{},500);
+  `, {
+    signal: abort.signal,
+    output: text => {
+      pid = Number(text.trim());
+      abort.abort(stopped);
+    },
+  })).rejects.toBe(stopped);
+  // Linux may retain the killed member as a zombie if the container init has not reaped it.
+  if (process.platform === 'linux') {
+    const { readFile } = await import('node:fs/promises');
+    await expect.poll(async () => {
+      const stat = await readFile('/proc/' + pid + '/stat', 'utf8').catch(() => '');
+      return stat === '' || /\) Z /.test(stat);
+    }).toBe(true);
+  } else {
+    await delay(50);
+    expect(() => process.kill(pid!, 0)).toThrow();
+  }
+});
