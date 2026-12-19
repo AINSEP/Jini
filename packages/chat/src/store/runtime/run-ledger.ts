@@ -1,3 +1,4 @@
+import { assessClaimedSurface, CLAIMED_SURFACE_INCOMPLETE } from '../../core/claimed-surface.js';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { resetRecoveryProgress } from "./durable-run-queries.js";
 
@@ -301,10 +302,24 @@ async function settleRun({ kernel, settlement }: { kernel: LedgerKernel; settlem
     const saved = await kernel.run((db) => db.selectFrom("ai_chat_messages").select(["content", "events_json"])
       .where(activeRunPredicate({ run: settlement })).executeTakeFirst());
     if (!saved) return false;
-    if (!await writeTerminal({ kernel, settlement, projection: settledProjection({ saved, settlement }) })) return false;
+    const projection = settledProjection({ saved, settlement });
+    const terminal = verifyClaimedSurface(settlement, projection);
+    if (!await writeTerminal({ kernel, settlement: terminal, projection })) return false;
     await touchChat({ kernel, conversationId: settlement.conversationId, at: settlement.endedAt });
     return true;
   });
+}
+
+function verifyClaimedSurface(settlement: Settlement, { content, events }: { content: string; events: AgentEvent[] }): Settlement {
+  // A failed or canceled attempt already has an earlier authoritative outcome.
+  if (settlement.status !== 'succeeded') return settlement;
+  const outcome = assessClaimedSurface({
+    runId: settlement.runId, content, events: settlement.events,
+    placements: settlement.surfacePlacements, claimed: settlement.claimedSurface,
+  });
+  if (outcome !== 'incomplete') return settlement;
+  events.push({ kind: 'status', code: CLAIMED_SURFACE_INCOMPLETE, label: 'The assistant claimed a surface that was not confirmed on screen.' });
+  return { ...settlement, status: 'failed' };
 }
 
 async function selectStuckRuns({ kernel }: { kernel: LedgerKernel }) {

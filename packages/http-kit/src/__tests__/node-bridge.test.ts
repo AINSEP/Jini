@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import { createNodeDispatcher, nodeRequestHeaders, type NodeDispatcher } from '../node-bridge.js';
-import { jsonResponse, readJsonBody } from '@jini-ai/core/contracts/server';
+import { jsonErrorResponse, jsonResponse, readJsonBody } from '@jini-ai/core/contracts/server';
 
 let open: HttpServer | undefined;
 afterEach(async () => {
@@ -321,5 +321,36 @@ describe('nodeRequestHeaders', () => {
       req.on('error', reject); req.end();
     });
     expect(JSON.parse(answer)).toEqual({ cookie: 'a=1; b=2', custom: 'one, two' });
+  });
+});
+
+
+it('sends a typed 413 while a chunked upload is still open', async () => {
+  const dispatcher = createNodeDispatcher();
+  dispatcher.server.route({ method: 'POST', path: '/limited', handler: async ({ request }) => {
+    const body = await readJsonBody({ request }, { maxBytes: 4 });
+    return body.ok ? jsonResponse({ status: 200, body: body.value }) : jsonErrorResponse({ error: body.error });
+  } });
+  const base = await listen(createServer((incoming, out) => { void dispatcher.handle({ incoming, out }); }));
+  const response = await new Promise<{ status: number | undefined; connection: string | undefined; text: string }>((resolve, reject) => {
+    const req = httpRequest(base + '/limited', { method: 'POST', headers: { 'transfer-encoding': 'chunked' } }, res => {
+      res.setEncoding('utf8');
+      let text = '';
+      res.on('data', chunk => { text += chunk; });
+      res.on('error', reject);
+      res.on('end', () => {
+        resolve({ status: res.statusCode, connection: res.headers.connection, text });
+        req.destroy();
+      });
+    });
+    req.on('error', reject);
+    req.setTimeout(2_000, () => req.destroy(new Error('No refusal before upload ended')));
+    // Leave the request unfinished so responding cannot depend on draining the upload.
+    req.write('12345');
+  });
+  expect(response.status).toBe(413);
+  expect(response.connection).toBe('close');
+  expect(JSON.parse(response.text)).toEqual({
+    error: { code: 'PAYLOAD_TOO_LARGE', message: 'The request body is larger than the 4 bytes this address accepts. Send less data.' },
   });
 });

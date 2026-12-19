@@ -1,6 +1,6 @@
-import { writeNumericBinding, type ComponentInstance, type UpdateDataModelMessage } from '@jini-ai/protocol/a2ui';
+import { a2uiLayoutStyle, writeNumericBinding, type ComponentInstance, type UpdateDataModelMessage } from '@jini-ai/protocol/a2ui';
 import type { ChangeEvent } from 'react';
-import { createElement, type ComponentType, type CSSProperties, type ReactNode } from 'react';
+import { createElement, type ComponentType, type ReactNode } from 'react';
 import type { A2uiInterpreter } from '@jini-ai/protocol/a2ui';
 import type { NodeProps } from './renderer.js';
 
@@ -56,26 +56,12 @@ function renderNumericField({ component, interpreter, surfaceId, resolveText, on
   }));
 }
 
-function flexAlignment(value: unknown): CSSProperties['justifyContent'] {
-  switch (value) {
-    case 'start': return 'flex-start';
-    case 'end': return 'flex-end';
-    case 'center': return 'center';
-    case 'stretch': return 'stretch';
-    case 'spaceBetween': return 'space-between';
-    case 'spaceAround': return 'space-around';
-    case 'spaceEvenly': return 'space-evenly';
-    default: return undefined;
-  }
-}
-
 function renderLayout({ component, componentId, renderChildList }: PrimitiveProps): ReactNode {
   const isRow = component.component === 'Row';
   // Layout ships with the renderer. Hosts can bundle or server-render it without importing example CSS.
-  const style: CSSProperties = {
-    display: 'flex', flexDirection: isRow ? 'row' : 'column',
-    alignItems: flexAlignment(component.props.align), justifyContent: flexAlignment(component.props.justify),
-  };
+  const style = a2uiLayoutStyle({
+    direction: isRow ? 'row' : 'column', align: component.props.align, justify: component.props.justify,
+  });
   return createElement('div', {
     'data-a2ui-component-id': componentId, className: isRow ? 'a2ui-row' : 'a2ui-column', style,
   }, renderChildList(component.props.children));
