@@ -83,7 +83,7 @@ export function preserveAssistantContent({ saved, incoming }: { saved: string; i
 
 function lastTerminalNotice(events: ChatMessage['events']) {
   return events?.findLast((event) => event.kind === 'status' &&
-    (event.code === 'run_terminal' || /failed|stopped|restarted|could not|not logged in|cancell?ed/i.test(event.label)));
+    (/^run_terminal(?:_|$)/.test(event.code ?? '') || /failed|stopped|restarted|could not|not logged in|cancell?ed/i.test(event.label)));
 }
 
 function savedFailureReason(events: ChatMessage['events']): string | null {

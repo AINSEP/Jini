@@ -381,10 +381,11 @@ export function terminalFailureError({ raw }: { raw: string | undefined }, _opti
   if (!outcome || outcome.status !== "failed") return null;
   const failure = frameFailure(parseWirePayload(raw));
   if (failure) return frameError(failure);
-  if (neverStarted(outcome)) return new Error("The run failed before the agent started.");
-  return new Error(
+  // A launch refusal has no process exit to diagnose.
+  if (neverStarted(outcome)) return Object.assign(new Error("The run failed before the agent started."), { code: "CHAT_AGENT_NOT_STARTED" });
+  return Object.assign(new Error(
     `The agent process exited without answering (exit code ${outcome.code}, signal ${outcome.signal}, resumable ${outcome.resumable}).`,
-  );
+  ), { code: "CHAT_AGENT_PROCESS_EXITED" });
 }
 /** Reads a terminal frame's `reason` from either stream shape without letting a malformed or absent
  *  body prevent the turn from ending: the daemon path wraps it in a `RunProtocolEventWire.payload`,
