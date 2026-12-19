@@ -1,6 +1,7 @@
 ## 0.7.30
 
 - Rebase restored canvas state against the current snapshot and carry persistence acknowledgements through the view ports (#197).
+- Document Excalidraw host dependency resolutions (#195).
 
 ## Unreleased
 

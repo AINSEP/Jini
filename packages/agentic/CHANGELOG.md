@@ -1,7 +1,3 @@
-## 0.7.30
-
-- Enforce the host URL policy for WebMCP image rendering (#186).
-
 ## 0.7.20
 
 - Align the package version with the 0.7.20 release. No API changes.

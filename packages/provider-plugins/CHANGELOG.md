@@ -1,6 +1,6 @@
 ## 0.7.30
 
-- Scope SQLite trace session lookups and prune ended trace groups on a dedicated partition (#168).
+- Scope SQLite trace session lookups and prune ended trace groups on a dedicated partition with host-supplied byte sampling (#168).
 - Rebundle provider artifacts and set the core range to `^0.7.30` for the core changes (#178, #183, #186, #197).
 
 ## 0.7.29

@@ -1,6 +1,7 @@
 ## 0.7.30
 
 - Bound grant payload size, support host-approved saved stdio verification and opted-in credential-free LAN endpoints, and align exact lookup hints and delegated tool argument shapes (#188).
+- Resolve patched `cross-spawn` for the MCP SDK in the workspace (#195).
 
 ## 0.7.28
 

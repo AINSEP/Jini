@@ -1,6 +1,6 @@
 ## 0.7.30
 
-- Expose process-tree selection for memory sampling and a stall watchdog (#208).
+- Expose `selectProcessTree` for memory sampling and `createStallWatchdog` (#208).
 
 ## 0.7.29
 
