@@ -1,7 +1,8 @@
 import { orFallback } from '@jini-ai/core/errors/idioms';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { editCanvas, rebaseCanvas, validateCanvas, type CanvasCatalog, type CanvasDocument, type CanvasEdit } from './core/index.js';
-import type { CanvasPageRevision, CanvasPageStorePort, CanvasSaveResult } from './ports.js';
+import type { CanvasAppendOrder } from './core/rebase-canvas.js';
+import type { CanvasIncomingRevisionPort, CanvasPageRevision, CanvasPageStorePort, CanvasSaveResult } from './ports.js';
 
 interface Ready {
   readonly status: 'ready';
@@ -17,6 +18,8 @@ interface PageInput {
   readonly pageId: string;
   readonly store: CanvasPageStorePort;
   readonly catalog: CanvasCatalog;
+  readonly appendOrder?: CanvasAppendOrder | undefined;
+  readonly incomingRevision?: CanvasIncomingRevisionPort | undefined;
 }
 
 interface PageEditor {
@@ -32,12 +35,11 @@ function ready(page: CanvasPageRevision): Ready {
   return { status: 'ready', base: page, draft: page.document };
 }
 
-function saveResult({ result, state, catalog }: { result: CanvasSaveResult; state: Ready; catalog: CanvasCatalog }): Ready {
-  if (result.status === 'saved') return ready(result.page);
-  const { current } = result;
-  const rebased = rebaseCanvas({ base: state.base.document, local: state.draft, remote: current.document, catalog });
+function rebasePage({ current, state, catalog, appendOrder }: {
+  current: CanvasPageRevision; state: Ready; catalog: CanvasCatalog; appendOrder?: CanvasAppendOrder | undefined;
+}): Ready {
+  const rebased = rebaseCanvas({ base: state.base.document, local: state.draft, remote: current.document, catalog }, { appendOrder });
   if (!rebased.ok) return { ...state, conflict: current };
-  // A stale write never retries itself, even if the changes can be combined cleanly.
   return { ...ready(current), draft: rebased.document, rebased: true };
 }
 
@@ -59,13 +61,16 @@ function subscribeLoad({ pageId, store, catalog, signal, setPage }: PageInput & 
   });
 }
 
-function persistPage({ pageId, store, catalog, state, signal }: PageInput & { state: Ready; signal: AbortSignal }): Promise<Ready | null> {
+function persistPage({ pageId, store, catalog, appendOrder, state, signal }: PageInput & { state: Ready; signal: AbortSignal }): Promise<Ready | null> {
   return orFallback<Ready | null>({
     step: 'canvas-page-save',
     fallback: null,
     work: async () => {
       const result = await store.save({ pageId, expectedRevision: state.base.revision, document: state.draft });
-      return signal.aborted ? null : saveResult({ result, state, catalog });
+      // A stale write never retries itself, even if the changes can be combined cleanly.
+      if (signal.aborted) return null;
+      if (result.status === 'saved') return ready(result.page);
+      return rebasePage({ current: result.current, state, catalog, appendOrder });
     },
   });
 }
@@ -101,8 +106,29 @@ function usePageGeneration({ pageId, store, catalog }: PageInput) {
   return { state, setPage, error, setError, saving, setSaving, session };
 }
 
-export function useCanvasPage({ pageId, store, catalog }: PageInput): PageEditor {
+const unsubscribeEmpty = () => {};
+const serverSnapshot = () => undefined;
+
+function useIncomingRevision({ pageId, incomingRevision }: PageInput): CanvasPageRevision | undefined {
+  const subscribe = useCallback((listener: () => void) =>
+    incomingRevision?.subscribe({ pageId, listener }) ?? unsubscribeEmpty, [pageId, incomingRevision]);
+  const getSnapshot = useCallback(() => incomingRevision?.getSnapshot({ pageId }), [pageId, incomingRevision]);
+  return useSyncExternalStore(subscribe, getSnapshot, serverSnapshot);
+}
+
+export function useCanvasPage(input: PageInput): PageEditor {
+  const { pageId, store, catalog, incomingRevision, appendOrder } = input;
   const { state, setPage, error, setError, saving, setSaving, session } = usePageGeneration({ pageId, store, catalog });
+
+  const incoming = useIncomingRevision(input);
+  useEffect(() => {
+    // A save owns the current draft until its CAS result settles, then the latest notification is compared again.
+    if (saving || state.status !== 'ready' || !incoming || !incomingRevision) return;
+    const current = state.conflict?.revision ?? state.base.revision;
+    // Ignore repeated or delayed notifications without dropping an existing conflict.
+    if (!incomingRevision.isNewer({ incoming: incoming.revision, current })) return;
+    setPage(rebasePage({ current: incoming, state, catalog, appendOrder }));
+  }, [incoming, incomingRevision, state, saving, catalog, appendOrder, setPage]);
 
   function apply(edit: CanvasEdit): boolean {
     const current = session();
@@ -124,7 +150,7 @@ export function useCanvasPage({ pageId, store, catalog }: PageInput): PageEditor
     setSaving(true);
     setError('');
     try {
-      const next = await persistPage({ pageId, store, catalog, state, signal: attempt.signal });
+      const next = await persistPage({ pageId, store, catalog, appendOrder, state, signal: attempt.signal });
       if (attempt.signal.aborted) return;
       if (next) setPage(next);
       else setError('Could not save this page. Your draft is still open.');
