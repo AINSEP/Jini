@@ -2,6 +2,7 @@ import { ChildProcess, spawn, type SpawnOptions, type StdioOptions } from "node:
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createCommandInvocation } from "../command.js";
+import { readProcessEnvironment } from "../windows-system-tools.js";
 import { register, stopLaunchedChild, type StopOptions } from "./registry.js";
 import { killWindowsTree, type TreeStopOptions } from "./tree.js";
 
@@ -43,7 +44,7 @@ function withChannel(stdio: StdioOptions = "pipe"): StdioOptions {
   return streams;
 }
 
-function startSibling(pid: number, force: () => void, env = process.env): () => void {
+function startSibling(pid: number, force: () => void, env = readProcessEnvironment()): () => void {
   const guard = spawn(process.execPath, supervisorArgs(["guard", String(pid)]), {
     detached: true, windowsHide: true, stdio: ["ignore", "ignore", "inherit", "ipc"],
     env: { SystemRoot: env.SystemRoot, ELECTRON_RUN_AS_NODE: "1" },
@@ -134,7 +135,7 @@ function childSpawnOptions(
   };
 }
 
-function spawnCommand(spec: ChildSpec, options: LaunchOptions, env = process.env): ChildProcess {
+function spawnCommand(spec: ChildSpec, options: LaunchOptions, env = readProcessEnvironment()): ChildProcess {
   const user = options.detached === "user";
   const wrapped = !user && options.wrapper === true;
   const channel = !user && options.wrapper !== "sibling";
