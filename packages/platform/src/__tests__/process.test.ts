@@ -322,14 +322,32 @@ describe('@jini-ai/platform — process — stopProcesses', () => {
     }
   });
 
-  it('rethrows a non-ESRCH error from the initial SIGTERM (e.g. EPERM)', async () => {
-    const spy = vi.spyOn(process, 'kill').mockImplementation(() => {
-      throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+  it('reports signal failures and continues stopping other PIDs', async () => {
+    vi.useFakeTimers();
+    const denied = 555_556;
+    const stopped = 555_555;
+    const error = Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+    const spy = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      if (pid === denied) throw error;
+      if (signal === 0) throw Object.assign(new Error('no such process'), { code: 'ESRCH' });
+      return true;
     });
     try {
-      await expect(stopProcesses([555_555])).rejects.toThrow(/operation not permitted/);
+      const stopping = stopProcesses([denied, stopped], { gracePeriodMs: 25 });
+      await vi.advanceTimersByTimeAsync(24);
+      expect(spy).not.toHaveBeenCalledWith(denied, 'SIGKILL');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(spy).toHaveBeenCalledWith(stopped, 'SIGTERM');
+      expect(spy).toHaveBeenCalledWith(denied, 'SIGKILL');
+      await vi.advanceTimersByTimeAsync(5000);
+      await expect(stopping).resolves.toEqual({
+        alreadyStopped: false, forcedPids: [denied], matchedPids: [denied, stopped],
+        remainingPids: [denied], stoppedPids: [stopped],
+        signalFailures: [{ pid: denied, signal: 'SIGTERM', error }, { pid: denied, signal: 'SIGKILL', error }],
+      });
     } finally {
       spy.mockRestore();
+      vi.useRealTimers();
     }
   });
 
@@ -381,8 +399,8 @@ describe('@jini-ai/platform — process — stopProcesses', () => {
       expect(result.remainingPids).toEqual([]);
       expect(result.alreadyStopped).toBe(false);
     },
-    // The first SIGTERM-wait window is a real, hardcoded 5s poll inside
-    // stopProcesses (not parameterized), so this test genuinely takes that
+    // The first SIGTERM-wait window uses the default 5s poll inside
+    // stopProcesses, so this test genuinely takes that
     // long to reach the SIGKILL escalation branch.
     10_000,
   );
