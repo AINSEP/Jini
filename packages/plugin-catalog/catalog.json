@@ -613,6 +613,36 @@
     }
   },
   {
+    "kind": "provider",
+    "path": "plugins/diagram-dagre/0.7.23",
+    "pluginVersion": "0.7.23",
+    "contract": {
+      "id": "browser-provider:diagram",
+      "version": 1
+    },
+    "id": "diagram-dagre",
+    "publisherIdentity": "jini/diagram-dagre",
+    "packageName": "@jini-ai/provider-plugins",
+    "version": "0.7.23",
+    "description": "Layered diagrams",
+    "expectedDigests": null
+  },
+  {
+    "kind": "agent",
+    "path": "diagrams",
+    "pluginVersion": "0.1.0",
+    "contract": {
+      "id": "agent-plugins",
+      "version": "1.0.0"
+    },
+    "id": "diagrams",
+    "publisherIdentity": "jini/diagrams-agent",
+    "packageName": "@jini-ai/agent-plugins",
+    "version": "0.7.21",
+    "description": "Teaches the assistant to draw ER maps, flowcharts and customer journeys with the layered diagram provider: when to send a Diagram, the DiagramSpec props, how to keep labels short, and an ER example built from tables and foreign keys. Know-how only: no code, no MCP server; the diagram provider plugin (diagram-dagre) draws the diagrams and switches this plugin on and off.",
+    "expectedDigests": null
+  },
+  {
     "kind": "agent",
     "path": "expo-rn",
     "pluginVersion": "0.1.0",

@@ -59,12 +59,16 @@ import {
 } from './providers/shadcn/index.js';
 import { createChartProviderRegistry } from '../charts/registry.js';
 import { createChartInteractiveRegistry } from '../charts/react.js';
+import { createDiagramProviderRegistry } from '../diagrams/registry.js';
+import { createDiagramInteractiveRegistry } from '../diagrams/react.js';
 
 // Charts retain their wire IDs and validation while an unconfigured host renders the core table.
 // Runtime providers belong to the host's admitted boot snapshot, never to the default registry.
 // `chart.spec` is here too, so a saved multi-series chart still renders (as a table) in a host that
 // has no provider snapshot. It stays out of `ALL_MANIFESTS`: that list is the legacy wire set.
 const chartHosts = createChartInteractiveRegistry({ registry: new InteractiveUiRegistry({ entries: [] }), providers: createChartProviderRegistry({ providers: [] }) });
+// Same reasoning as charts: `Diagram` exists with zero providers and renders the list fallback.
+const diagramHosts = createDiagramInteractiveRegistry({ registry: new InteractiveUiRegistry({ entries: [] }), providers: createDiagramProviderRegistry({ providers: [] }) });
 
 /**
  * Every provider currently registered, shadcn preferred over the dependency-free native fallback
@@ -91,4 +95,5 @@ export const DEFAULT_INTERACTIVE_UI_REGISTRY = new InteractiveUiRegistry({ entri
   { ...shadcnSelectManifest, Component: SelectField as unknown as ComponentType<Record<string, unknown>> },
   { ...shadcnCardManifest, Component: ContentCard as unknown as ComponentType<Record<string, unknown>> },
   ...chartHosts.list(),
+  ...diagramHosts.list(),
 ] satisfies InteractiveComponentEntry[] });
