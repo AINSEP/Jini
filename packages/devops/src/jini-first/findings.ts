@@ -1,3 +1,4 @@
+import ts from 'typescript';
 import { basename } from 'node:path';
 import type { Capability, CapabilityMatcher } from './index.js';
 
@@ -65,8 +66,38 @@ function delegatesTo(capability: Capability, content: string, modules: string[])
       part.trim().replace(/^type\s+/, '').split(/\s+/)[0] === named));
 }
 
+function guardedToken(scanner: ts.Scanner, token: ts.SyntaxKind, signal: string): boolean {
+  // Identifier signals describe calls; URL signals describe embedded literals.
+  if (!signal.includes('://')) return token === ts.SyntaxKind.Identifier && scanner.getTokenText() === signal
+    && /^\s*\(/.test(scanner.getText().slice(scanner.getTextPos()));
+  return [ts.SyntaxKind.StringLiteral, ts.SyntaxKind.NoSubstitutionTemplateLiteral, ts.SyntaxKind.TemplateHead].includes(token)
+    && scanner.getTokenValue().startsWith(signal);
+}
+
+export function signalFindings(path: string, content: string, matcher: CapabilityMatcher, previous = ''): Finding[] {
+  if (isTestFile(path) || !SOURCE.test(path) || !matcher.signals?.size) return [];
+  const before = sourceSignals(previous, matcher.signals);
+  return [...sourceSignals(content, matcher.signals)].flatMap(([signal, count]) =>
+    count > (before.get(signal) ?? 0)
+      ? [finding(path, 'capability', 'new direct implementation of a guarded operation', matcher.signals!.get(signal)!)] : []);
+}
+
+function sourceSignals(content: string, signals: ReadonlyMap<string, Capability>): Map<string, number> {
+  const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, content);
+  const counts = new Map<string, number>();
+  // The scanner skips comments, so an example in a comment cannot trigger a finding.
+  for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scanner.scan()) {
+    for (const signal of signals.keys()) {
+      if (guardedToken(scanner, token, signal)) counts.set(signal, (counts.get(signal) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
 export function sourceFinding(path: string, content: string, matcher: CapabilityMatcher): Finding[] {
   if (isTestFile(path) || !SOURCE.test(path) || /\.d\.[cm]?ts$/.test(path)) return [];
+  const signals = signalFindings(path, content, matcher);
+  if (signals.length) return signals;
   const modules = importedModules(content);
   // A thin RPC entry that delegates transport to Jini is the intended use.
   if (isStdioServer(path, content)) {

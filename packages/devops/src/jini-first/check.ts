@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { applyAllowlist } from './allowlist.js';
-import { manifestFindings, sourceFinding, type Finding } from './findings.js';
+import { manifestFindings, signalFindings, sourceFinding, type Finding } from './findings.js';
 import type { CapabilityMatcher } from './index.js';
 
 function git(cwd: string, ...args: string[]): string {
@@ -24,6 +24,9 @@ function changedFindings(root: string, base: string, matcher: CapabilityMatcher)
       findings.push(...manifestFindings(path, status === 'A' ? '{}' : blob(root, base, path), blob(root, 'HEAD', path), matcher));
     } else if (status === 'A' && /\.[cm]?[jt]sx?$/.test(path)) {
       findings.push(...sourceFinding(path, blob(root, 'HEAD', path), matcher));
+    } else if (/\.[cm]?[jt]sx?$/.test(path)) {
+      // Existing raw operations are grandfathered; new calls and URLs are checked.
+      findings.push(...signalFindings(path, blob(root, 'HEAD', path), matcher, blob(root, base, path)));
     }
   }
   return findings;
