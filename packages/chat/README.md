@@ -249,7 +249,7 @@ resources in a sandboxed iframe. Chat declares `@mcp-ui/client@7.1.1` as an opti
 If your app installs `@mcp-ui/client`, add the override below to the root `package.json` and
 reinstall to update your lockfile. Package managers apply overrides from the consuming root.
 
-For pnpm:
+### pnpm
 
 ```json
 {
@@ -261,7 +261,7 @@ For pnpm:
 }
 ```
 
-For npm:
+### npm
 
 ```json
 {
