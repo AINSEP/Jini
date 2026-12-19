@@ -1047,7 +1047,8 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 
 | Entry point | What it does | Key exports |
 |---|---|---|
-| `@jini-ai/user-management` | Identity records, repositories, grants, permission vocabulary and domain errors. | `PrincipalRecord`, `SessionRecord`, `permissionCatalog` |
+| `@jini-ai/user-management` | Identity records, repositories, grants, permission vocabulary and domain errors. | `PrincipalRecord`, `SessionRecord`, `permissionCatalog`, `OwnerRecoveryStoreMissingError`, `OwnerRecoveryFailureError` |
+| `@jini-ai/user-management/server` | Issue recovery kits, redeem owner recovery codes and reset owner passwords transactionally. | `issueRecoveryCodes`, `recoverOwner`, `resetOwnerPassword` |
 
 | Prefix | Subpaths |
 |---|---|

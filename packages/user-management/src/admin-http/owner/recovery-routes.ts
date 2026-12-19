@@ -11,7 +11,7 @@ import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/repo
 import type { RateLimitResult, RawRouteInputContext } from '@jini-ai/core/contracts/server';
 import { bodyText } from '../body-text.js';
 import { acceptsOwnerRequest, jsonReply, OWNER_RESPONSE_HEADERS, type OwnerRawRoute } from './raw-route.js';
-import { IdentityValidationError, OwnerRequiredError } from '../../core/errors.js';
+import { IdentityValidationError, OwnerRecoveryFailureError, OwnerRecoveryStoreMissingError, OwnerRequiredError } from '../../core/errors.js';
 // Type-only: the `./server` service is node code, so the host injects it.
 import type {
   issueRecoveryCodes,
@@ -65,12 +65,14 @@ const ROOT = '/api/admin/v1/auth';
 function recoveryFailure({ error, action }: { error: unknown; action: Action }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): Response {
   const expected = error instanceof IdentityValidationError || error instanceof OwnerRequiredError;
   const status = error instanceof OwnerRequiredError ? 403 : expected ? 400 : 503;
-  // A typed refusal answers with its own message and records nothing; only the unexpected 503 gets fixed copy and an id.
+  // These classes carry safe, catalogued codes and copy. Other operational errors can contain secrets.
+  const recoveryError = error instanceof OwnerRecoveryStoreMissingError || error instanceof OwnerRecoveryFailureError ? error : undefined;
+  // Refusals record nothing. Operational failures still record an incident when a reporter is configured.
   const message = expected ? error.message : recordFailureCopy({ error, step: `Recover owner (${action})`, operation: "owner.recovery",
-    message: "Owner recovery could not be saved. Retry once, then ask the host operator to check the identity database." }, { reporter });
+    message: recoveryError?.message ?? "Owner recovery could not be saved. Retry once, then ask the host operator to check the identity database." }, { reporter });
   return jsonReply({ status, body: {
     error: message,
-    code: expected ? 'RECOVERY_REFUSED' : 'RECOVERY_UNAVAILABLE',
+    code: recoveryError?.code ?? (expected ? 'RECOVERY_REFUSED' : 'RECOVERY_UNAVAILABLE'),
     details: { operation: `owner-recovery-${action}` },
   } });
 }
