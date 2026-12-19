@@ -3,14 +3,15 @@ import {
   type Principal, type RunRef, type ToolDescriptor, type ToolExecutionContext, type ToolRegistration,
 } from '@jini-ai/core';
 import { orFallback } from '@jini-ai/core/errors/idioms';
-import type { AttachmentReader, FileOperationOptions, FileReader, FileReadRequest } from './contracts.js';
+import { csvDelimiters, isCsvDelimiter } from './csv.js';
+import type { AttachmentReader, CsvDelimiter, FileOperationOptions, FileReader, FileReadRequest } from './contracts.js';
 
 const idProperty = { type: 'string', minLength: 1 } as const;
-const propertyNames: ReadonlySet<string> = new Set(['root', 'path', 'attachmentId', 'cursor', 'sheet']);
+const propertyNames: ReadonlySet<string> = new Set(['root', 'path', 'attachmentId', 'cursor', 'sheet', 'delimiter']);
 
 export const fileReadToolDescriptor: ToolDescriptor = {
   id: 'read_file',
-  description: 'Read a conversation attachment by its id or a relative file under a host-approved root. Returns bounded text, table rows, document pages or image metadata. Use nextCursor with the same file and sheet; use the existing image prompt for visual content.',
+  description: 'Read a conversation attachment by its id or a relative file under a host-approved root. Returns bounded text, table rows, document pages or image metadata. Use nextCursor with the same file, sheet and delimiter; use the existing image prompt for visual content.',
   readOnly: true,
   sideEffects: 'none',
   metadata: {
@@ -28,6 +29,7 @@ export const fileReadToolDescriptor: ToolDescriptor = {
       root: idProperty, path: idProperty, attachmentId: idProperty,
       cursor: { type: 'string', pattern: '^(0|[1-9][0-9]*)$' },
       sheet: { type: 'integer', minimum: 0, description: 'Zero-based Excel sheet index.' },
+      delimiter: { type: 'string', enum: [...csvDelimiters], description: 'Override automatic CSV delimiter detection.' },
     },
   },
 };
@@ -41,21 +43,25 @@ type ToolDependencies = {
   attachmentsForRun?: RunAttachmentScope;
 };
 
-function readPageOptions(input: Record<string, unknown>): { cursor?: string; sheet?: number } {
-  const { cursor, sheet } = input;
+function readPageOptions(input: Record<string, unknown>): { cursor?: string; sheet?: number; delimiter?: CsvDelimiter } {
+  const { cursor, sheet, delimiter } = input;
   if (cursor !== undefined && typeof cursor !== 'string') {
     throw new ToolInputError({ message: 'Use nextCursor as a string from the preceding file page.' });
   }
   if (sheet !== undefined && !(typeof sheet === 'number' && Number.isSafeInteger(sheet) && sheet >= 0)) {
     throw new ToolInputError({ message: 'Use a non-negative Excel sheet index.' });
   }
-  return { ...(cursor === undefined ? {} : { cursor }), ...(sheet === undefined ? {} : { sheet }) };
+  if (delimiter !== undefined && !isCsvDelimiter(delimiter)) {
+    throw new ToolInputError({ message: 'Use a comma, semicolon, tab or pipe CSV delimiter.' });
+  }
+  return { ...(cursor === undefined ? {} : { cursor }), ...(sheet === undefined ? {} : { sheet }),
+    ...(delimiter === undefined ? {} : { delimiter }) };
 }
 
 function readRequest(raw: unknown): FileReadRequest {
   const input = requireInputRecord({ input: raw });
   for (const key of Object.keys(input)) {
-    if (!propertyNames.has(key)) throw new ToolInputError({ message: 'Only attachmentId, root, path, cursor and sheet are accepted. A conversationId selector is not allowed.' });
+    if (!propertyNames.has(key)) throw new ToolInputError({ message: 'Only attachmentId, root, path, cursor, sheet and delimiter are accepted. A conversationId selector is not allowed.' });
   }
   const options = readPageOptions(input);
   if (input.attachmentId === undefined) {
