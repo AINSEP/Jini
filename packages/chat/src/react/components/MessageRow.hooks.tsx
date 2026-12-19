@@ -211,5 +211,5 @@ function createSectionRenderer({
 // Invoke custom renderers inside the boundary so an eager callback throw stays in its transcript slot.
 function ExtensionContent({ renderNode, transcriptRow }: { renderNode: () => ReactNode; transcriptRow: boolean }): ReactNode {
   const node = renderNode();
-  return !node || transcriptRow ? node : <div>{node}</div>;
+  return !node || transcriptRow ? node : <div className="jini-message-extension">{node}</div>;
 }

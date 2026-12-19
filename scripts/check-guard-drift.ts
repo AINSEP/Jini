@@ -167,8 +167,8 @@ async function main(): Promise<void> {
   const baselinePath = path.join(__dirname, 'guard-baseline.json');
   const baselineFile = JSON.parse(readFileSync(baselinePath, 'utf8')) as GuardBaselineFile;
   const { added: drift, removed } = diffAgainstBaseline(baselineFile.violations, current);
-  // R16 and R17 share the trusted CI base but own separate shrink-only baselines.
-  // Neither can be waived through the general guard baseline.
+  // R16 has its own shrink-only debt file. The general baseline cannot grant a second allowance.
+  // R17 follows the same rule with a separate baseline and the same trusted CI base.
   const debtBase = {
     baseRef: process.env.KYSELY_ISOLATION_BASE_REF || 'HEAD',
     firstCommit: process.env.KYSELY_ISOLATION_FIRST_PUSH_COMMIT || '',

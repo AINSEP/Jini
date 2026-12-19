@@ -518,3 +518,36 @@ it('a same-length rewrite before a long identical suffix cannot pass the bounded
   expect(parse).toHaveBeenCalledTimes(1);
   expect(events()).toContainEqual({ ...tail, toolUseId: 'b' });
 });
+
+describe('settling a claimed rendered surface', () => {
+  const call: AgentEvent = {
+    kind: 'tool_use', id: 'render', name: 'mcp__jini__execute_delegated_tool',
+    input: { toolId: 'assistant_render_ui' },
+  };
+  const surface: AgentEvent = {
+    kind: 'ext', name: 'a2ui', data: { version: 'v1.0', createSurface: { surfaceId: 'chart' } },
+  };
+  const placement = { runId: run.runId, toolUseId: 'render', surfaceId: 'chart' };
+
+  it.each([
+    { evidence: 'no call', used: false, rendered: false, receipts: [placement], expected: 'failed' },
+    { evidence: 'render refused', used: true, rendered: false, receipts: [placement], expected: 'failed' },
+    { evidence: 'prior run placement', used: true, rendered: true, receipts: [{ ...placement, runId: 'previous' }], expected: 'failed' },
+    { evidence: 'no placement', used: true, rendered: true, receipts: [], expected: 'failed' },
+    { evidence: 'placed successful render', used: true, rendered: true, receipts: [placement], expected: 'succeeded' },
+  ] as const)('settles with $expected for $evidence', async ({ used, rendered, receipts, expected }) => {
+    const ledger = await setup();
+    const content = 'Here are the charts.';
+    const receipt: AgentEvent = { kind: 'tool_result', toolUseId: 'render', isError: false, content: JSON.stringify({ rendered }) };
+    const finalEvents: AgentEvent[] = used ? [call, surface, receipt] : [surface];
+    finalEvents.push({ kind: 'text', text: content });
+    expect(await ledger.settle({
+      ...progress({ content, events: finalEvents }), status: 'succeeded', endedAt: 73, surfacePlacements: receipts,
+    })).toBe(true);
+    expect(row()).toMatchObject({ run_status: expected, content, ended_at: 73 });
+    const failures = events().filter(event => event.kind === 'status' && event.code === 'claimed_surface_incomplete');
+    expect(failures).toEqual(expected === 'failed' ? [{
+      kind: 'status', code: 'claimed_surface_incomplete', label: 'The assistant claimed a surface that was not confirmed on screen.',
+    }] : []);
+  });
+});

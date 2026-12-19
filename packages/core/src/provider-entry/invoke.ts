@@ -36,6 +36,14 @@ function indeterminate(): ProviderResult<never> {
   return providerUnknown({ code: 'unexpected_response', message: 'Provider outcome unknown. Reconcile before retrying.' });
 }
 
+function invocationFailure(error: unknown, signal: AbortSignal | undefined, dispatched: boolean): ProviderResult<never> {
+  if (signal?.aborted) {
+    return dispatched ? indeterminate() : providerRejected({ code: 'invalid_request', message: 'Cancelled before dispatch.' });
+  }
+  // Even a hostile thrown proxy can throw during instanceof.
+  return orFallbackSync({ work: () => classify(error), fallback: indeterminate(), step: 'provider.classify' });
+}
+
 // Sortable local trace label for hosts without a parent trace. Never a credential or an idempotency key.
 function localTraceId(started: number): string {
   const hex = (value: number) => Math.floor(value).toString(16).padStart(12, '0');
@@ -73,12 +81,7 @@ export async function invokeProvider<Port, Value>(
       return fn(port, options);
     });
   } catch (error) {
-    if (signal?.aborted) {
-      result = dispatched ? indeterminate() : providerRejected({ code: 'invalid_request', message: 'Cancelled before dispatch.' });
-    } else {
-      // Even a hostile thrown proxy can throw during instanceof.
-      result = orFallbackSync({ work: () => classify(error), fallback: indeterminate(), step: 'provider.classify' });
-    }
+    result = invocationFailure(error, signal, dispatched);
   }
   // Third-party ports can return malformed values or throw from a status getter.
   const status = readTrackerValue({ read: () => result.status });

@@ -1,5 +1,9 @@
 # @jini-ai/http-kit
 
+## 0.7.29
+
+- Add opt-in `opaqueOrigin: "bearer-only"` to local-access for sandboxed previews that send `Origin: null`. These requests require a valid bearer token and still go through the Host, JSON and Sec-Fetch-Site checks. The default is `"refuse"` (#159).
+
 ## 0.7.20
 
 - Add `defineCloseLiveChatRoute` for closing an "Always on" chat.

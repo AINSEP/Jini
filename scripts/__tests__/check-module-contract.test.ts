@@ -101,3 +101,36 @@ test('rejects new, stale and inflated exceptions, including edits committed on t
     rmSync(repoRoot, { recursive: true, force: true });
   }
 }, 30_000);
+
+test('ignores generated plugin bundles while checking tracked source with the same content', () => {
+  const repoRoot = mkdtempSync(join(tmpdir(), 'module-contract-'));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repoRoot, stdio: 'pipe' });
+  function write(path: string, contents: string): void {
+    mkdirSync(dirname(join(repoRoot, path)), { recursive: true });
+    writeFileSync(join(repoRoot, path), contents);
+  }
+
+  const generated = 'packages/provider-plugins/plugins/observability-opentelemetry/0.7.28/server/index.mjs';
+  const tracked = 'packages/provider-plugins/src/index.mjs';
+  const source = 'class ObservableRegistry {}';
+  try {
+    git('init', '--quiet');
+    write('packages/provider-plugins/.gitignore', '/plugins/\n');
+    write('scripts/module-contract-baseline.json', '[]');
+    write(generated, source);
+    write(tracked, source);
+    git('add', '.');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgSign=false',
+      '-c', 'core.hooksPath=/dev/null', 'commit', '-m', 'Fixture');
+    git('check-ignore', generated);
+    git('ls-files', '--error-unmatch', tracked);
+
+    expect(checkModuleContract({ repoRoot }, { baseRef: 'HEAD', firstCommit: '' })).toEqual([{
+      rule: 'R17-module-contract',
+      file: tracked,
+      reason: 'Compose createProviderRegistry or move adapter imports out of tools: registry ObservableRegistry',
+    }]);
+  } finally {
+    rmSync(repoRoot, { recursive: true, force: true });
+  }
+});

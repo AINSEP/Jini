@@ -86,7 +86,7 @@ const refresher = createTokenRefresher({
 
 The example's `app*` values, provider descriptor, callback handler and connection identity belong to the consumer. A descriptor names endpoints, supported grants, default scopes, PKCE use and client authentication; it can come from discovery or `buildOperatorOAuthProvider({ providerId, label, tokenEndpoint, guard }, { authorizationEndpoint, scopes })`. Select the grant and verify a registration endpoint exists before using the example's registration branch. The registry does not discover or register clients automatically.
 
-The URL guard wraps a **required application policy**; it is not a built-in SSRF classifier. Pair it with a fetch port that checks/pins DNS at connection time. For example, an app can adapt its platform SSRF guard and validating lookup into these two ports. Every remote or derived endpoint is checked; requests refuse redirects and carry deadlines. `allowLoopbackHttp: true` only permits literal localhost, 127.0.0.1 and ::1 through the scheme gate; the supplied policy still runs. Device verification links also reject embedded credentials.
+The URL guard wraps a **required application policy**. The application supplies the SSRF checks. Pair it with a fetch port that checks/pins DNS at connection time. For example, an app can adapt its platform SSRF guard and validating lookup into these two ports. Every remote or derived endpoint is checked. Requests refuse redirects and carry deadlines. With `allowLoopbackHttp: true`, the built-in guard allows HTTP for localhost, IPv4 loopback, IPv4-mapped loopback and `::1`. The supplied policy still runs. Device verification links also reject embedded credentials.
 
 `resource` accepts one absolute fragment-free URI or an array, emitted as repeated form fields. The authorization-code flow saves this value in the pending record and replays it on exchange. A durable pending adapter **must preserve that field**. The device poller and refresh helper require the app to pass the same resource binding explicitly. Resource identifiers are not fetched.
 
@@ -156,13 +156,15 @@ The DNS-pinned transport requires `OAuthDispatcherPort.dispatcher` to match Node
 
 | Subpath | Exports |
 |---|---|
-| `./discovery-policy` | `createIssuerBoundDiscoveryPolicy` and its metadata-policy port |
+| `./discovery-policy` | `createIssuerBoundDiscoveryPolicy({}, { guard })` and `OAuthDiscoveryPolicy`. The second argument is optional. |
 | `./dns-pinned-transport` | `createDnsPinnedOAuthTransport`, transport result and DNS/address/dispatcher ports |
 | `./callback-page` | `renderOAuthCallbackPage`, `OAuthCallbackPageCopy`, `OAuthCallbackPageInput`: the popup landing page; the host supplies all copy |
 
 `startLoopbackAuthorizationReceiver`, its receiver/result/options/timer types and field limits are root exports.
 
-Discovery defaults to `createIssuerBoundDiscoveryPolicy({})`: advertised issuers must match exactly and supplied endpoints must use HTTPS on that origin. Hosts may inject a custom `metadataPolicy`. Policy failures terminate discovery. Supply DNS, address policy, dispatcher construction, HTTP and URL guard ports to `createDnsPinnedOAuthTransport`, and call `close({})` at shutdown. Request inputs retain method/body/headers/cancellation; the adapter checks IP literals before fetch (Node skips DNS lookup for them) and forces its dispatcher and redirect refusal. Hosts own their native DNS and Undici dependencies.
+Discovery defaults to `createIssuerBoundDiscoveryPolicy({})`, which requires HTTPS endpoints. For local development, pass `metadataPolicy: createIssuerBoundDiscoveryPolicy({}, { guard })` with the same guard used for discovery. The policy allows HTTP only for `localhost`, `127.0.0.0/8` or `[::1]` and only when the guard permits it. The built-in guard requires `allowLoopbackHttp: true` for this exception. In both modes, an advertised issuer must match exactly and endpoints must share its origin and contain no userinfo. Policy failures terminate discovery.
+
+Supply DNS, address policy, dispatcher construction, HTTP and URL guard ports to `createDnsPinnedOAuthTransport`, and call `close({})` at shutdown. Request inputs retain method/body/headers/cancellation; the adapter checks IP literals before fetch (Node skips DNS lookup for them) and forces its dispatcher and redirect refusal. Hosts own their native DNS and Undici dependencies.
 
 The provider primitives preserve the existing fixed-issuer raw token and error contracts. Their HTTP, entropy, clock and scheduler dependencies are required ports. Their synchronous pending cache is distinct from the owner-bound async pending-authorization store. The complete contracts and those distinctions are in [API.md](https://github.com/AINSEP/Jini/blob/main/packages/oauth/API.md).
 

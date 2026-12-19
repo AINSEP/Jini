@@ -148,6 +148,19 @@ test('a new connection may be saved without grants, but cannot carry unverified 
   expect(requireKnownMcpSave({ routeDeps, record: null, input: { ...httpSave, allowedToolNames: '' } })).toBeUndefined();
 });
 
+test('enabling a saved stdio command requires a listing for its current revision, even with zero grants', () => {
+  const record = { ...accessRecord(), transport: 'stdio', url: null, command: 'node',
+    args: '["docs.mjs"]', allowedToolNames: '[]', enabled: false };
+  const revision = hostedMcp.externalMcpAccessSnapshot({ record }).admissionRevision;
+  const known = vi.fn<NonNullable<ExternalMcpToolDeps['externalMcpKnownToolNames']>>().mockReturnValue(null);
+  const { routeDeps } = registrationsFixture(record, { externalMcpKnownToolNames: known });
+  const input = { ...httpSave, transport: 'stdio', command: 'node', args: 'docs.mjs', allowedToolNames: '' };
+  expect(() => requireKnownMcpSave({ routeDeps, record, input })).toThrow('Discover tools for server first.');
+  expect(known).toHaveBeenCalledExactlyOnceWith({ serverId: 'server', admissionRevision: revision });
+  known.mockReturnValue([]);
+  expect(() => requireKnownMcpSave({ routeDeps, record, input })).not.toThrow();
+});
+
 test.each([
   { kind: 'address', row: { url: 'https://docs.example/mcp' }, edit: { url: 'https://new-docs.example/mcp' },
     message: 'The connection address in this form differs from the saved one' },

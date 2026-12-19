@@ -50,6 +50,9 @@ export interface HostedMcpStorePorts extends HostedMcpVaultPorts {
     limit: number;
     InputError: HostedMcpCredentialInputError;
   };
+  /** Approves a credential-free plaintext endpoint managed by the host on its LAN.
+   * The host supplies the LAN allowlist and checks the exact URL at both save and resolution. */
+  allowLanHttp?: (required: { readonly url: string }) => boolean;
   settingsLink: string;
   reauthRequiredCode: string;
 }

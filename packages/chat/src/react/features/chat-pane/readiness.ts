@@ -10,7 +10,7 @@ export interface ChatPaneReadiness {
   readonly reason: ChatPaneReadinessReason | null;
 }
 export type ReadinessAgent = Pick<ChatPaneAgent, 'available' | 'discoveryPending' | 'modelCatalog'
-  | 'defaultModelResolution' | 'models' | 'reasoningOptions' | 'reasoningInModelId' | 'supportsConcreteModelSelection'>;
+  | 'defaultModelResolution' | 'requireExplicitModelChoice' | 'models' | 'reasoningOptions' | 'reasoningInModelId' | 'supportsConcreteModelSelection'>;
 
 /** Inventory refreshes invalidate readiness at restart, even when cached picker rows remain.
  * Legacy inventories without model metadata retain runtime-default selection. No I/O or timers.
@@ -58,7 +58,7 @@ export function agentAwaitsCatalog(agent: ReadinessAgent): boolean {
 }
 
 function requiresConcreteModel({ agent }: { agent: ReadinessAgent }, _options = {}): boolean {
-  return Boolean(agent.modelCatalog || agent.defaultModelResolution || agent.models?.length);
+  return Boolean(agent.requireExplicitModelChoice || agent.modelCatalog || agent.defaultModelResolution || agent.models?.length);
 }
 
 function catalogMismatch({ agent }: { agent: ReadinessAgent }, _options = {}): boolean {

@@ -1,611 +1,1150 @@
 # Jini capabilities — reuse before writing
 
-Checked 2026-10-07 against the working tree. Find the owning entry point here, then read its linked package docs and contracts before adding behavior. This is an index; [package metadata and runtime rules](packages/README.md) and package READMEs/source maps remain the detailed references.
+Search the task tables or the package sections below. The [full index](CAPABILITIES-INDEX.md) gives exact imports, exports, runtime and app references. Read the [runtime rules](packages/README.md) before adding behavior.
 
-## How Jini works: read this before you build anything
+## Before you build it — use this
 
-**Everything is passed in.** A Jini package never reaches into another package's internals or into your app. Each package defines small interfaces (ports) for what it needs, and your app passes in the implementation: storage and database, AI provider, server host, transport, theme, copy, the component library, the renderer. Stock third-party engines (Excalidraw, GrapesJS, dagre, Recharts and others) sit behind `adapters/*` subpaths, so even those are your choice.
+Check these exports first. If a capability is missing, ask the Jini steward to add it.
 
-**Why:** no tangles. Any piece can be swapped (database, host, UI library, AI provider) without touching the package or the rest of the app. Each package is tested alone against fakes. Your app ships only what it wires in.
-
-**What it means for your app:** you wire, you don't rebuild. For example, a canvas board that shows tables, charts and cards:
-- `@jini-ai/canvas` stores each item as data and handles position, connectors and layout. It draws items only through the ports you pass in (the board's `scene` and `documents` ports in `BoardCanvasProps`; `CanvasViewPorts.render` and `catalog` for A2UI pages).
-- Your app passes in the component library it wants: Jini's A2UI components from `@jini-ai/ui`, or its own, plus the catalog of components the AI may use.
-- Wrong: adding a table model to the canvas, copying a Jini component into your app, or importing one package's internals from another.
-
-**Before you write code:**
-1. Search this file for the need (start with [Looking for X?](#looking-for-x)) and read the package README it points to.
-2. If Jini has it, wire it through its ports. [Optional host bindings](#optional-host-bindings) and `site/*` entries wire the standard choice for you.
-3. If it's close but missing something, ask the Jini maintainers to extend the package. Don't build a parallel copy in your app: app-side copies drift, miss fixes, and are the most common mistake Jini consumers make.
-
-### Unreleased changes and host upgrades
-
-The index describes the checkout. A manifest version can already be on npm while the checkout contains later edits. Verify the export or declaration in the registry archive for the exact version a host pins. Before upgrading, check the package changelogs for migration notes and resolve the Jini dependency set together. In particular, an old MCP build can import a core export that a newer core has retired. Keep the tested versions together in the host lockfile.
-
-**Coverage:** 36 packages (35 top-level plus nested `packages/cms/forms`), 271 declared export entries; 120 entries have no direct production importer in the consumer scope below. Wildcard exports count as one declared entry.
-
-**Used by:** direct static/dynamic imports and re-exports found with `rg` in other Jini packages and `Tovu/apps`, including type-only contract users. Tests, fixtures, generated output, examples, scripts and same-package imports are excluded. `none yet` describes that entry point in this scope; its implementation may still be used internally or through a broader barrel. Commerce imports include retained, currently unmounted host adapters.
-
-**Runtime:** per-entry `jini.entries` first, otherwise package metadata; driver-free `db/core` is universal by source. `node (desktop)` maps the declared desktop runtime to its native host requirements. CSS/static assets use their declared runtime. `AVAILABLE, unused: keep (owner 10-07)` records the owner’s retention decision, not a deletion candidate.
+| I want to… | Entry point | Use |
+|---|---|---|
+| List the coding CLIs installed on this machine (Claude Code, Codex, Gemini CLI…) | `@jini-ai/agent-runtime` | `createNativeAgentRuntime()`, then `.detectAgents()` or `detectAgentsStream` for live results |
+| List the models each installed CLI offers | `@jini-ai/agent-runtime` | `createNativeAgentRuntime()`, then `.probeAgentModels(…)` |
+| Get the command, args and env to launch a CLI for a run | `@jini-ai/agent-runtime` | `resolveAgentLaunch`, `planRun` |
+| Check whether a CLI is signed in | `@jini-ai/agent-runtime` | `probeAgentAuthStatus` |
+| Plug agent detection and launch into the daemon's ports | `@jini-ai/agent-runtime` | `createAgentRuntimeBindings` |
+| Show a model picker with reasoning levels | `@jini-ai/agent-runtime/model-selection` | `concreteModelOptions`, `pickerReasoningLevels`, `defaultReasoningFor`, `validateRuntimeModelSelection` |
+| Fetch the live model list from a vendor API | `@jini-ai/agent-runtime/model-catalog/live-discovery` | `createLiveModelDiscovery`, `fetchLiveClaudeModels` |
+| Pick the model to launch, with an offline fallback | `@jini-ai/agent-runtime/model-discovery` | `createAgentModelDiscovery`, `resolveModelForLaunch` |
+| Cache and queue slow CLI probes | `@jini-ai/agent-runtime/cli-probe-cache` | `createCliProbeCache`, `createCliProbeQueue` |
+| Decide which native tools and permissions a CLI run gets | `@jini-ai/agent-runtime/native-tool-policy` | `resolveNativeToolPolicy`, `assessNativeToolPolicy` |
+| Run a chat turn with tools through a local daemon (CLI or API key) | `@jini-ai/server` | `createLocalNodeDaemon` |
+| Run one tool-calling turn on an API key, no CLI | `@jini-ai/agent-runtime/providers/tool-turn` | `runProviderToolTurn` |
+| Proxy a model request with a host-held key and record usage and cost | `@jini-ai/agent-runtime/providers/model-broker` | `createModelBroker` |
+| Use an API key the user typed for one request, or a stored key | `@jini-ai/agent-runtime/providers/credentials` | `createRequestSuppliedExecutionCredentialPort`, `createStoredExecutionCredentialPort` |
+| Ask for an API key inside the chat and save it | `@jini-ai/ui/mcp-ui/credential-card` | `buildPluginCredentialForm`, `applyPluginCredentialCard` |
+| Show a card only a human can type a secret into | `@jini-ai/ui/mcp-ui/secret-card` | `defineSecretCardTool` |
+| Encrypt stored secrets | `@jini-ai/platform/secrets` | `AesGcmSecretSealer`, `sealWithPassphrase` |
+| Let the agent search tools instead of loading every schema | `@jini-ai/mcp` | `createToolCatalogTools` |
+| Verify a saved local MCP command before granting access | `@jini-ai/mcp/federation/external-mcp-probe` | `createExternalMcpProbe` with host-bound stdio verification and the access review's workspace-scoped listing cache |
+| Permit an approved credential-free MCP endpoint on the LAN | `@jini-ai/mcp/federation/hosted` | Bind `HostedMcpStorePorts.allowLanHttp` for the exact endpoint at save and resolution |
+| Build and query the tool catalog index | `@jini-ai/registry/tool-catalog/sqlite` | `searchToolCatalog`, `reseedToolCatalog`, `ensureToolCatalogTables` |
+| Serve your tools to agents over MCP | `@jini-ai/mcp` | `startMcpHttpToolServer` |
+| Drop in a chat pane with an agent/model picker | `@jini-ai/chat/react/chat-pane` | `ChatPane`, `AgentRuntimePicker`, `useChatPane` |
+| Save chat conversations | `@jini-ai/chat/store/sqlite` | `createSqliteChatStore` |
+| Track runs and gate tool calls behind approval | `@jini-ai/daemon` | `createRunLifecycle`, `createToolExecutor` |
+| Keep owner chat sessions on a local host | `@jini-ai/daemon/host` | `createAssistantHost` |
+| Let outside agents drive your app, with approvals | `@jini-ai/agent-door` | `mountAgentDoor`, `createApprovalRegistry`, `createRunObserver` |
+| Expose page controls to an agent (WebMCP) | `@jini-ai/agentic` | `toWebMcpTools`, `executePageCapability` |
+| Install skills | `@jini-ai/agentic/skills/install` | `createSkillInstaller` |
+| Install, activate and remove plugins | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
+| Read PDF, Word or Excel files for the agent | `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool` |
+| Export a PDF | `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `mergePdfs` |
+| Keep agent notes and memory | `@jini-ai/memory` | `createNoteStore` |
+| Full-text search over app content | `@jini-ai/search` | `createSearchService`, `createSearchIndexer` |
+| Push-to-talk voice input | `@jini-ai/voice/react` | `PushToTalkMicButton`, `usePushToTalk`, `useComposerVoiceInput` |
+| Run untrusted code in a worker | `@jini-ai/sandbox/node-worker` | `runInWorkerSandbox` |
+| Sign in with OAuth and PKCE | `@jini-ai/oauth` | `createPkcePair` |
+| Read a run's trace timeline (SQLite trace plugin) | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | `readTraceTimeline` |
+| Theme tokens and a light/dark appearance setting | `@jini-ai/theming` | `themeTokens`, `defaultTheme`, `defaultAppearance` |
+| Spawn processes on Node | `@jini-ai/node-adapters/process` | `createSpawnPort`, `createProcessControlPort` |
+| Launch your server as a desktop sidecar | `@jini-ai/desktop-host` | `createNodeSidecarLauncher` |
+| Publish a deploy | `@jini-ai/devops/deploy` | `publishDeploy` |
+| Deliver webhooks with retries | `@jini-ai/integrations/webhooks` | `startWebhookDeliveryWorker` |
 
 ## Looking for X?
 
-| Need | Entry point to reuse | Start with |
+| Task | Entry point | Use |
 |---|---|---|
-| Public consent lifecycle with injected transport/storage/theme/diagnostics | `@jini-ai/cookie-consent/site/runtime` | `createSiteConsentRuntime` |
-| Human-only secret card | `@jini-ai/ui/mcp-ui/secret-card` | `defineSecretCardTool` |
-| Approval or confirmation card in chat | `@jini-ai/ui/mcp-ui/surfaces` | `buildConfirmationSurface` |
-| Local owner chat sessions | `@jini-ai/daemon/host` | `createAssistantHost`, `startTurn` with a conversation ID |
-| Local peer mailbox and stored exchanges | `@jini-ai/daemon/live-chat/node` | `createMailboxInbox`, `createSqlitePeerTurnStore`, `createLiveChatSettingsStore` |
-| Human answer lifecycle / exchange store | `@jini-ai/daemon/surface-exchanges` | `askThenReport`, `createSurfaceExchangeStore` |
-| Application confirm dialog | `@jini-ai/ui-kit/react` | `ConfirmDialog` |
-| Plan / approve / execute a mutation | `@jini-ai/core/gated-mutations` | `plan`, `confirm`, `execute` |
-| Collapsible file tree from paths | `@jini-ai/ui`, `@jini-ai/ui/styles/file-tree.css` | `FileTree` with `hooks={{ useFileTree }}`, optional host binding in `AdminKit.fileTree` |
-| Tab bar and scrolling | `@jini-ai/ui/tab-strip` | `TabBar`, `useScrollableTabStrip` |
-| Simple select control | `@jini-ai/ui-kit/react` | `Select` |
-| Searchable / custom rich select | `@jini-ai/ui/admin-widgets` | `Select` |
-| Buttons, inputs, checkbox and switch | `@jini-ai/ui-kit/react` | `Button`, `TextField`, `Checkbox`, `Switch` |
-| Menus and overlays | `@jini-ai/ui-kit/react` | `Menu`, `Dialog` |
-| Notices | `@jini-ai/ui-kit/react` | `Notice` |
-| Custom host component kit | `@jini-ai/ui-kit/react` | `KitProvider`, `createKit`, `createStrictKit`, `extendKit` |
-| Forms and anonymous submissions | `@jini-ai/cms-forms` | `submitForm`, `validateSubmissionPayload` |
-| Scoped settings store and revisions | `@jini-ai/cms/settings` | `getEffective`, `SettingsRepoPort` |
-| Settings HTTP / resumable feed | CMS admin HTTP settings routes | `settingsRegisterDefinitionsRoute`, `registerSettingsEventsRoute` |
-| Async query cache / mutation hooks | `@jini-ai/ui/fetch-query` | `FetchQueryProvider`, `useFetchQuery` |
-| Dirty guard / serialized writes | `@jini-ai/ui/panel-kit` | `useDirtyGuard`, `useSerialWrites` |
-| Theme and color scheme | `@jini-ai/ui/theme` | `applyAdminTheme`, `resolveColorScheme` |
-| Admin modules and required ports | `@jini-ai/admin/core/module` | `defineAdminModule`, `createAdmin` |
-| Posts list screen and controller | `@jini-ai/admin/posts/Posts`, `@jini-ai/admin/posts/hooks/use-posts.hooks` | `bindPosts`, `bindPostsHooks`; browser entries with host-injected ports, hooks, copy, paths, sorting, and component kit |
-| Admin shell and navigation | `@jini-ai/admin/react/shell` | `AdminShell` |
-| Outbox contracts / delivery worker | `@jini-ai/cms/core` | OutboxPort; worker exists in infra/src/events but has no public export: resolve publication with Coordinator |
-| Inbound SSE decoding | `@jini-ai/agent-runtime/providers/sse-decode` | `decodeSseStream`, `decodeSseFrames` |
-| HTTP route packs | `@jini-ai/http-kit` | `mountPackHttp`; SSE streams come from `@jini-ai/core/contracts/server` |
-| Streaming tool turns / provider adapters | `@jini-ai/agent-runtime/providers/tool-turn` | `runProviderToolTurn` |
-| OAuth + PKCE / device grants / refresh | `@jini-ai/oauth` | `createPkcePair`, `refreshAccessToken` |
-| MCP server federation and reload | `@jini-ai/mcp/federation` | `buildFederatedMcpRegistrations`, `createFederationReloadCoordinator` |
-| Agent Plugin install / activation / uninstall | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
-| Persistent plugin memory and data | `@jini-ai/agent-plugins/persistent-state` | `createPluginMemory`, `pluginStatePaths` |
-| Plugin memory host binding | `@jini-ai/agent-plugins/site/plugin-memory` | `bindAgentPluginMemoryHost`, `AgentPluginMemoryHostPorts` (node; injected file lock, redactor, workspace path and logger) |
-| Plugin UI styling (cascade layers, scoping, runtime looks) | `@jini-ai/agent-plugins/plugin-ui`, `@jini-ai/ui/styles/plugin-layers.css` | `scopePluginCss`, `createPluginUiLookController`, `PLUGIN_UI_LAYER_ORDER`; agent tool `plugin_ui_set_look` in `lifecycle/host-tools` |
-| Trusted plugin export catalog | `@jini-ai/agent-plugins/site/exports/source` | `createPluginExportSource` (universal; injected asset reader and optional host identity policy) |
-| Skills validation / installation | `@jini-ai/agentic/skills/install` | `createSkillInstaller` |
-| Users, roles, grants and sessions | `@jini-ai/user-management/server` | `login`, `validateSession`, `buildIdentityRegistrations` |
-| User/member/login screens | `@jini-ai/user-management/react` | `Users`, `Members`, `Login` |
-| Media generation provider gateway | `@jini-ai/integrations/media-providers` | `createMediaProviderRegistry`, `createMediaDispatchEngine` |
-| Media library and renditions | `@jini-ai/cms/media` | `MediaRecord`, `AssetBlobRecord` |
-| Media publish contributor with injected host policy | `@jini-ai/cms/media/site/publish-content` | `createBoundMediaPublishContributor`, `MediaPublishBindings` |
-| Credentialed HTTP and SSRF protection | `@jini-ai/integrations/credentialed-http` | makeCredentialedRequest; pair with platform/http/guarded |
-| Webhooks and delivery retries | `@jini-ai/integrations/webhooks` | `enqueueDelivery`, `processDueDeliveries`, `startWebhookDeliveryWorker` |
-| SQL kernels / migrations / store copy | `@jini-ai/db/kernel` | StorageKernel; use db/migrate and db/kernel/store-copy |
-| Owner-scoped chat persistence | `@jini-ai/chat/store` | ChatStore; use store/sqlite, store/pglite or store/postgres |
-| Run lifecycle / tool authorization gate | `@jini-ai/daemon` | `createRunLifecycle`, `createToolExecutor` |
-| Selected Library files, notes and draft citations in one chat | `@jini-ai/daemon/conversation-references` | `createConversationReferences`, `buildConversationReferenceTools`; injected host selection verification, source reader and revocable grant storage |
-| Boards / asset grids / tree browsers | `@jini-ai/ui` | ResourceBoard, AssetGrid, AssetTreeBrowser; retained families below |
-| Versions / revisions / iframe reuse | `@jini-ai/ui` | VersionManagerModal, RevisionDiffCard, IframeKeepAliveProvider; retained families below |
+| Read a plugin ZIP with an injected yauzl module | `@jini-ai/agent-plugins/lifecycle/yauzl` | `createYauzlAgentPluginArchiveReader` |
+| Read a bounded plugin archive and reject special entries | `@jini-ai/plugins/host/node/archive-reader` | `createPluginArchiveReader` |
+| Read a document ZIP | `@jini-ai/cms/media/site/document-archive` | `createDocumentArchiveReader` |
+| Exit a child process on parent death or reparenting | `@jini-ai/sidecar` | `startOwnParentWatchdog` |
+| Run graceful child shutdown on parent death, reparenting or lifetime-pipe EOF | `@jini-ai/sidecar` | `watchParentDeath` |
+| Route desktop quit signals and decide when to quit | `@jini-ai/desktop-host/shutdown` | `routeQuitSignals`, `decideBeforeQuit` |
+| Stop the supervised child process tree | `@jini-ai/sidecar/supervisor` | Call `createDaemonSupervisor(...).shutdown()` with the Node adapter’s `.terminateProcess` |
+| Supply tree teardown on Node | `@jini-ai/sidecar/supervisor/node` | `createNodeDaemonProcessAdapter` |
+| Decode inbound SSE with the canonical framing implementation | `@jini-ai/core/primitives` | `decodeSseFrames`, `decodeSseStream`, `parseSseRecord` |
+| Interpret provider SSE as JSON | `@jini-ai/agent-runtime/providers/sse-decode` | Re-exports core framing and adds `parseSseJsonRecord` |
+| Notifications inbox | `@jini-ai/rn-app-modules/notifications` | `NotificationsInboxView`. Only rn-app-modules has one. Web and desktop have none yet. |
+
+[More tasks](CAPABILITIES-INDEX.md#looking-for-x) · [All exports, runtimes and app imports](CAPABILITIES-INDEX.md)
+
+## How Jini works
+
+Jini defines ports for storage, AI providers, transport and rendering. Supply implementations in the host or use [standard bindings](#optional-host-bindings).
+
+### Unreleased changes and host upgrades
+
+This checkout may be ahead of npm. Check the package archive and changelog for your pinned release before upgrading related packages together.
+
+This guide lists 3,114 public entries in 46 packages. In compact rows, join the package, prefix and **one** space-separated subpath with `/`. A dot omits the prefix. For example, under `@jini-ai/core`, prefix `errors` and leaf `error-id` mean `@jini-ai/core/errors/error-id`. Wildcards denote file families. The guard checks paths here and export names across both files.
+
+**Static imports** in the [index](CAPABILITIES-INDEX.md) are a 2026-12-18 snapshot of direct source imports and re-exports, including types. A dash means no match in that scan. See the index for scope.
 
 ## engine · `@jini-ai/core`
 
-kernel · [README](packages/core/README.md)
+[README](packages/core/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aicore)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/core/contracts/site/site-serving-gate` | Mount recovery gating through host middleware and response ports. | `mountSiteServingGate`, `dispatchSiteServingGate` | universal | Tovu: website |
-| `@jini-ai/core` | Compose typed packs and register tools; shared auth, redaction and tool-registration rules. | `token`, `bindings`, `definePack`, `createDaemon`, `createToolRegistry` | universal | Tovu: desktop, website; Jini: agent-runtime, artifacts, capability-providers, cli, cms, commerce, daemon, db, desktop-host, devops, diagnostics, http-kit, integrations, mcp, server, sidecar, ui, user-management, vibecoding |
-| `@jini-ai/core/composition` | Internal authorization gate for daemon/server only; external hosts must use ToolExecutor. | `authorizeToolInvocation`, `RequiredTokenIds`, `MissingTokenIds` | universal | Jini: daemon, server |
-| `@jini-ai/core/gated-mutations` | Plan, confirm and execute mutations with bound, expiring, single-use approvals. | `authorizeForHooks`, `plan`, `confirm` | universal | Tovu: website |
-| `@jini-ai/core/goals` | Check a saved attempt, claim one follow-up and signal scoped changes. | `createGoalEngine`, `bindGoalSettlement`, `createFeatureChangeSignal` | universal | none yet |
-| `@jini-ai/core/approval-batch-chain` | Apply batch items that write the same target in order, each pinned to what the batch itself committed (never a re-read). | `createChainedBatchHandler` | universal | none yet |
-| `@jini-ai/core/model-facing-tool-errors` | Turn approved domain failures into safe errors a model can act on. | `forbiddenRule`, `reclassifyToolError`, `withModelFacingErrors` | universal | Tovu: website |
-| `@jini-ai/core/tool-call-text` | Plain-words sentences a model reads about how to call a tool (one builder per sentence). | `unknownToolSentence`, `toolFamilySentence`, `toolCallText` | universal | Jini: daemon, mcp |
-| `@jini-ai/core/tool-input-repairs` | Declared input repairs: `clamp: true` on a bounded numeric property moves an out-of-range number to the nearest bound with a note; `obtainFrom` on a required property names the tool that lists its valid values, so a call missing it is told where to look; a gate check for mistyped declarations. | `clampDeclaredBounds`, `assertRepairKeywords`, `missingArgumentGuidance` | universal | Jini: core, mcp; Tovu: website |
-| `@jini-ai/core/contribution-registry` | Own a contribution collection with replacement by key and detached snapshots. | `createContributionRegistry` | universal | none yet |
-| `@jini-ai/core/provider-registry` | One keyed provider registry per contract (core throws, plugin contributions become refusals) plus shared `ProviderResult`/`ProviderContext`/`DomainRequirement` types. Frozen contract: [docs](packages/core/docs/provider-registry.md). | `createProviderRegistry`, `PROVIDER_ID_PATTERN`, `ProviderResult`, `ProviderContext`, `DomainRequirement` | universal | none yet |
-| `@jini-ai/core/provider-entry` | Lazy operation and resource ports, read-side aliases, selection and traced invocation. [v1 module contract](packages/core/docs/provider-registry.md#v1-module-contract-additive) | `OperationPort`, `ResourcePort`, `defineProviderEntry`, `providerEntryValidator`, `selectProvider`, `createProviderIdAliases`, `invokeProvider` | universal | new provider seams |
-| `@jini-ai/core/provider-entry/testkit` | Provider conformance and rendering without adapter data. | `runProviderEntryConformance`, `assertSharedRender` | universal | adapter tests |
-| `@jini-ai/core/contracts/model` | Versioned shared models, adapter-owned JSON and required export loss reports. | `DomainModel`, `Doc`, `ExportResult` | universal | provider models |
-| `@jini-ai/core/contracts/table` | Normalize JSON results to rectangular rows with formula escaping and row and cell limits. | `TableData`, `toTableData` | universal | tabular tool results |
-| `@jini-ai/core/object-store` | The one object-storage contract (key → bytes, atomic create-only put, optional public-read access) and its keyed provider registry (default `local`). | `ObjectStore`, `ObjectStoreProvider`, `createObjectStoreRegistry`, `objectStoreProviderFault` | universal | Tovu media + shares |
-| `@jini-ai/core/naming` | Find collision-free names using the host's suffix and exhaustion policy. | `deriveAvailableName`, `deriveDuplicateName` | universal | Tovu: website |
-| `@jini-ai/core/extension-capability-vocabulary` | The capability strings a host's plugin runtime and site glue share, declared once and frozen. | `SHARED_EXTENSION_CAPABILITIES`, `SharedExtensionCapability` | universal | none yet |
-| `@jini-ai/core/primitives` | Canonical clocks, IDs, JSON, HTTP, inbound SSE framing, logging, Result and lexical path containment. | `Clock`, `IdGenerator`, `JsonValue`, `HttpClientPort`, `decodeSseFrames`, `parseSseRecord`, `pathContains` | universal | Tovu: website; Jini: agent-plugins, agent-runtime, agentic, analytics, chat, cms, cms-forms, commerce, daemon, db, desktop-host, devops, diagnostics, http-kit, infra, integrations, mcp, oauth, platform, protocol, registry, ui, user-management |
-| `@jini-ai/core/filesystem` | Shared guarded-reader contracts and path-refusal identity; native operations stay in platform. | `GuardedFileReader`, `FsFilePathError` | universal | Jini: platform, vibecoding |
-| `@jini-ai/core/fetch` | Framework-neutral query keys, transport callbacks, cache and host clock/scheduler/environment ports. | `FetchQueryCache`, `QueryKey`, `QueryResult`, `FetchQueryEnvironmentPort` | universal | Tovu: admin; Jini: ui |
-| `@jini-ai/core/text` | Strip terminal controls, mask secrets and bound untrusted display text. | `sanitizeUntrustedText`, `stripControlSequences` | universal | Jini: cli, mcp |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/core` | Compose packs, register tools and share authorization and redaction rules. | `token`, `bindings`, `definePack`, `createDaemon`, `createToolRegistry` |
+| `@jini-ai/core/errors/error-id` | Mint a portable ERR incident ID | `mintToolErrorId` |
+| `@jini-ai/core/contracts/server` | Read bounded raw or JSON request bodies, with typed 413 replies and optional stream cancellation. | `readBodyBytes`, `readJsonBody`, `payloadTooLargeError` |
+| `@jini-ai/core/object-store` | Storage contract and registry, default ID local. See `@jini-ai/platform/object-store` for the provider. | `createObjectStoreRegistry`, `DEFAULT_OBJECT_STORE_PROVIDER_ID` |
+| `@jini-ai/core/primitives` | Canonical clocks, IDs, JSON, HTTP, inbound SSE framing, logging, Result and lexical path containment. | `Clock`, `IdGenerator`, `JsonValue`, `HttpClientPort`, `decodeSseFrames`, `parseSseRecord`, `pathContains` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`admin-runtime` `agent-handles` `approval-batch-chain` `composition` `config/env-schema` `contribution-registry` `env/describe-env-for-diagnostics` `env/format-env-issue` `env/parse-env` `extension-capability-vocabulary`|
+|`.`|`fetch` `filesystem` `gated-mutations` `goals` `host-read-vocabulary` `keyset-cursor` `list-page` `model-facing-tool-errors` `naming` `native-approval-memory` `net` `net/public-dns-vocabulary` `operator-locale`|
+|`.`|`optimistic-concurrency` `optional-peer` `origin-validation` `plugin-directory` `primitives/trim-chars` `provider-entry` `provider-entry/testkit` `provider-registry` `records` `redaction` `registration-kit` `scheduled-publish` `settings` `text` `tool-access-change`|
+|`.`|`tool-call-text` `tool-catalog-memory` `tool-command-validation` `tool-exposure` `tool-input-errors` `tool-input-repairs` `tool-permissions`|
+|`contracts`|`admin-module` `agents` `agents/inventory` `agents/proxy-provider` `agents/proxy-provider-kit` `agents/reply-length` `ai-trace` `blob` `blob-gc` `capabilities` `cards` `charts` `content-types` `credentials` `desktop-zoom` `env`|
+|`contracts`|`events` `execution` `find-in-page` `forms` `hosted-mcp` `mail` `model` `oauth` `observability` `plugin-sdk` `run-attempt` `runtime` `server` `server/conformance` `server/security-headers` `server/testing` `server/verified-origin`|
+|`contracts`|`standing-draft` `storage` `table` `tool-result-block` `vault`|
+|`contracts/headless`|`chart-providers` `chat-attachment` `contracts` `form-delivery-status` `member-login` `operator-locale` `plugin-export-catalog` `plugin-host` `plugin-install-source` `site-cookie-consent`|
+|`contracts/runtime`|`command` `process` `startup-timing` `testing`|
+|`contracts/site`|`admin-sites` `admin-surfaces-connections` `agent-plugins-admin-surfaces` `agent-plugins-lifecycle` `agent-plugins-manifest` `agent-runtime` `agentic` `agentic-core` `agentic-dom` `analytics` `api-ai-assistant-api-types`|
+|`contracts/site`|`api-connections-hosted-mcp` `api-security-api-types` `approval-i18n` `asset-transfer-tool-ports` `assistant-host-ports` `assistant-mcp-services` `assistant-tool-contributions` `chat-core` `client-directives`|
+|`contracts/site`|`cms-admin-media` `cms-agent-plugins` `cms-assistant` `cms-core` `cms-external-mcp` `cms-forms` `cms-integrations` `cms-mail` `cms-media` `cms-menus` `cms-plugins` `cms-publish-content` `cms-recovery` `cms-seo` `cms-settings`|
+|`contracts/site`|`cms-sites` `cms-system-deploy` `cms-trash` `cms-workspace` `comments-providers` `commerce` `composition-provider-config-source` `content-editor-ports` `contracts-resources` `cookie-consent` `cookie-consent-react`|
+|`contracts/site`|`core-commands` `core-consent-refusal` `core-custom-credential-categories` `core-public-page-security-headers` `core-run-events` `core-runtime-mode` `core-theme-slots` `credential-project-half`|
+|`contracts/site`|`custom-credential-publish-compatibility` `daemon` `daemon-core-rpc` `daemon-http` `daemon-surface-exchanges` `daemon-tool-audit` `daemon-tool-recovery` `database-introspection` `db-data-modules` `deployment-admin`|
+|`contracts/site`|`dev-supervisor-dev-restart` `devops-deploy` `diagnostics-domain-dns` `diagnostics-observability` `events-outbox` `export-run` `external-mcp-tool-ports` `fs-durable-json` `gated-mutations-ports` `gated-results`|
+|`contracts/site`|`headless-assistant-permanent-deletes-policy` `host-node` `html-region-ports` `http-kit-rate-limit` `http-kit-settings` `human-confirm` `installed-skill` `integrations-api-connections` `integrations-credentialed-http`|
+|`contracts/site`|`legacy-owner-store` `lifecycle-boot-lifecycle` `lifecycle-host-tools` `media-provider-contribution` `media-providers-catalog` `media-tool-ports` `media-upload-limits` `nav` `oauth-callback-page` `packaging-electron`|
+|`contracts/site`|`page-html-store` `platform-mail` `platform-process` `platform-server-logs` `platform-site-dir` `plugins-host` `post-author` `post-kind` `post-revision-lock` `project-key-attachments` `protocol-mcp-ui` `public-origin`|
+|`contracts/site`|`publish-ports` `recovery-operation-lock` `recovery-reconcile-interrupted-migration` `request-facts` `routines` `search` `secrets-credential-sets` `secrets-credential-token` `seo-content-analysis`|
+|`contracts/site`|`site-assistant-visitor-tools-management` `site-import-history` `site-key` `site-serving-gate` `skill-install` `skills-install` `soft-delete` `source-control-credentials` `strict-base64` `tool-metadata-approval-policy`|
+|`contracts/site`|`user-management` `user-management-react` `user-management-server` `vault-context` `vendor-credentials` `web-evidence-capture-budget` `web-evidence-playwright` `web-screenshot` `widgets-html`|
+|`errors`|`approved-cause` `bindings` `catalog` `disclosure` `idioms` `reporter` `route-refusal` `sentences` `testing`|
+|`tool-metadata`|`agent-pause` `agent-plugins` `analytics` `change-sets` `comments` `commerce` `consent` `content-duplication` `content-types` `custom-credentials` `database` `database-transfer` `deploy-ops` `deployments` `domain-dns`|
+|`tool-metadata`|`email-templates` `entries` `external-mcp` `files-copy` `forms` `frontend-control` `fs-files` `identity` `image-transform` `mail-status` `media` `media-generation` `media-import` `media-video-conversion` `members` `navigation`|
+|`tool-metadata`|`newsletter` `observability` `pages` `permanent-delete` `plugin-runtime` `post` `recovery` `redirects` `routines` `search` `seo` `server-logs` `settings` `site-backup` `site-evidence` `site-guide` `site-inspection` `site-update` `sites`|
+|`tool-metadata`|`skills` `source-control` `trash` `visitor-tools` `web` `web-screenshot` `webhooks` `widgets` `workspace`|
 
 ## engine · `@jini-ai/protocol`
 
-contract · [README](packages/protocol/README.md)
+[README](packages/protocol/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiprotocol)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/protocol` | Shared run events, lifecycle states, registry schemas and wire errors. | `RunEvent`, `RunStatus`, `EventLog`, `createApiError` | universal | Tovu: desktop; Jini: agent-runtime, agentic, daemon, http-kit, registry |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/protocol` | Shared run events, lifecycle states, registry schemas and wire errors. | `RunEvent`, `RunStatus`, `EventLog`, `createApiError` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`a2ui` `mcp-ui`|
 
 ## agent · `@jini-ai/agent-runtime`
 
-runtime · [README](packages/agent-runtime/README.md)
+[README](packages/agent-runtime/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiagent-runtime)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/agent-runtime` | Detect, launch and stream coding CLIs; ACP/pi-rpc protocols and LLM provider adapters. | `RuntimeAgentDef`, `createClaudeStreamHandler`, `probeAcpModels`, `runProviderToolTurn` | node | Tovu: desktop, website; Jini: daemon, server |
-| `@jini-ai/agent-runtime/providers/tool-turn` | Run provider-neutral tool turns and normalize vendor schemas. | `providerTurnAdapters`, `runProviderToolTurn`, `googleParametersOf` | node | Tovu: website |
-| `@jini-ai/agent-runtime/providers/model-broker` | Pass through one native streaming request using a host-held key and record the usage estimate through a host ledger. | `createModelBroker`, `providerWire` | node | Host adoption pending |
-| `@jini-ai/agent-runtime/model-catalog/cache` | Cache discovered models per instance and merge model lists. | `ModelCatalogCache`, `unionModels` | universal | Tovu: website |
-| `@jini-ai/agent-runtime/providers/sse-decode` | Decode inbound byte/text SSE frames; used internally by provider runners. | `decodeSseStream`, `decodeSseFrames`, `parseSseRecord` | universal | Jini: chat, cli |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/agent-runtime` | Detect, probe and launch coding CLIs. Find `RuntimeAgentDef` in `@jini-ai/core/contracts/agents`. | `createNativeAgentRuntime`, `createAgentRuntimeBindings`, `detectAgents`, `probeAgentModels`, `resolveAgentLaunch`, `runProviderToolTurn` |
+| `@jini-ai/agent-runtime/cli-probe-cache` | Queue and cache CLI and model probes. | `createCliProbeQueue`, `createCliProbeCache`, `collectSettledAgents` |
+| `@jini-ai/agent-runtime/custom-instructions` | Resolve and cache user custom instructions and format them as a prompt overlay. | `resolveCustomInstructions`, `formatCustomInstructionsOverlay`, `createCustomInstructionsCache` |
+| `@jini-ai/agent-runtime/inventory` | Build a summarized inventory of detected agents. | `createAgentInventory`, `summarizeAgent` |
+| `@jini-ai/agent-runtime/model-catalog/cache` | Cache discovered models per instance and merge model lists. | `ModelCatalogCache`, `unionModels` |
+| `@jini-ai/agent-runtime/model-catalog/live-discovery` | Fetch live model lists from vendor APIs with a host-supplied key and merge them with probed lists. | `createLiveModelDiscovery`, `fetchLiveClaudeModels`, `unionModels` |
+| `@jini-ai/agent-runtime/model-discovery` | Pick a model with caching and an offline fallback. | `createAgentModelDiscovery`, `modelDiscoveryForDef`, `resolveModelForLaunch`, `offlineSnapshot` |
+| `@jini-ai/agent-runtime/model-selection` | Build picker options and validate model and reasoning choices. | `concreteModelOptions`, `pickerReasoningLevels`, `defaultReasoningFor`, `validateRuntimeModelSelection` |
+| `@jini-ai/agent-runtime/native-permissions` | Fill, validate, project and patch layered native permission snapshots. | `fillNativePermissions`, `validateNativePermissionSnapshot`, `projectNativePermissions`, `patchNativePermissionLayer` |
+| `@jini-ai/agent-runtime/native-tool-policy` | Plan native CLI tool access. | `resolveNativeToolPolicy`, `assessNativeToolPolicy`, `planRun` |
+| `@jini-ai/agent-runtime/provider-env` | Hold credential-shaped env names out of CLI children and forward only each CLI's owner-opted names (login shell first, then a boot-held map). | `createProviderEnvResolver`, `holdProviderEnvironment`, `createProviderEnvPolicy`, `withoutCredentialEnv` |
+| `@jini-ai/agent-runtime/providers/credentials` | Execution-credential ports for a request-supplied key or a stored credential. | `createRequestSuppliedExecutionCredentialPort`, `createStoredExecutionCredentialPort` |
+| `@jini-ai/agent-runtime/providers/model-broker` | Pass through one native streaming request using a host-held key and record the usage estimate through a host ledger. | `createModelBroker`, `providerWire` |
+| `@jini-ai/agent-runtime/providers/sse-decode` | Re-exports core framing and parses provider JSON objects | `parseSseJsonRecord`, `decodeSseStream` |
+| `@jini-ai/agent-runtime/providers/tool-turn` | Run provider-neutral tool turns and normalize vendor schemas. | `providerTurnAdapters`, `runProviderToolTurn`, `googleParametersOf` |
+| `@jini-ai/agent-runtime/stream-line-limit` | Split a byte stream into lines with a hard per-line cap. | `createBoundedLineStream`, `MAX_STREAM_LINE_CHARS` |
 
 ## agent · `@jini-ai/agentic`
 
-capability-surface · [README](packages/agentic/README.md)
+[README](packages/agentic/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiagentic)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/agentic` | Describe agent-addressable controls, page capabilities and WebMCP/AG-UI projections. | `PAGE_CAPABILITIES`, `agentHandle`, `executePageCapability`, `toWebMcpTools` | universal | Tovu: admin, website; Jini: admin, chat, commerce, ui, user-management |
-| `@jini-ai/agentic/core` | The same framework-free agent-control vocabulary as the root. | `PAGE_CAPABILITIES`, `agentHandle`, `executePageCapability`, `toWebMcpTools` | universal | none yet |
-| `@jini-ai/agentic/dom` | Execute allowlisted page actions against real DOM handles. | `createDomPageDriver`, `currentAgentPage`, `getAgentModelContext` | browser | Tovu: admin; Jini: chat |
-| `@jini-ai/agentic/a2ui` | Validate and interpret A2UI messages, bindings, catalogs and surface trees. | `createA2uiInterpreter`, `createLabCatalog`, `parseAgentToRendererMessage` | universal | Tovu: website; Jini: chat, ui |
-| `@jini-ai/agentic/skills/install` | Validate and install bounded skill bundles; [source injection](packages/agentic/README.md#skill-source-injection). | `decodeSkillBase64`, `validateSkillPath`, `validateSkillMarkdown` | node | none yet |
-| `@jini-ai/agentic/skills/install/node` | Native bounded, no-follow filesystem adapter for skill installation. | `createNodeSkillFilesystem` | node | none yet |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/agentic` | Describe agent-addressable controls, page capabilities and WebMCP/AG-UI projections. | `PAGE_CAPABILITIES`, `createNavigationTools`, `executePageCapability`, `toWebMcpTools` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`core` `dom` `dom/admin-page-tools` `render-surface`|
+|`react/skills`|`api` `use-skill-files.hooks` `use-skill-install.hooks` `use-skills.hooks`|
+|`skills`|`install` `install/node` `tools`|
+|`skills/site`|`install-service` `install-tool` `layout` `live-registration` `tool-registrations`|
 
 ## server · `@jini-ai/cli`
 
-cli · [README](packages/cli/README.md)
+[README](packages/cli/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aicli)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/cli` | Flag parsing, daemon discovery, bounded HTTP calls and command registration. | `CommandRegistry`, `parseFlags`, `resolveDaemonUrl` | node | none yet |
-| `@jini-ai/cli/introspection` | Derive CLI manifests and MCP tool schemas from the live command tree. | `introspectProgram`, `toMcpTools` | universal | Tovu: website |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/cli` | Flag parsing, daemon discovery, bounded HTTP calls and command registration. | `CommandRegistry`, `parseFlags`, `resolveDaemonUrl` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`introspection`|
 
 ## server · `@jini-ai/daemon`
 
-runtime · [README](packages/daemon/README.md)
+[README](packages/daemon/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aidaemon)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/daemon` | Own run lifecycle, event replay, tool execution, subprocesses and frontend/terminal bridges. | `createRunLifecycle`, `createInMemoryEventLog`, `createToolExecutor`, `createAgentExecutor` | node | Tovu: desktop, website; Jini: server |
-| `@jini-ai/daemon/store/event-log/sqlite` | Durable cursor/dedupe/replay log; borrow a handle or explicitly open an owned one. | `createSqliteEventLog`, `openSqliteEventLog` | node | Jini: server, sqlite |
-| `@jini-ai/daemon/store/agent-sessions` | Session-store contract and in-memory implementation. | `AgentSessionStore`, `createInMemoryAgentSessionStore` | universal | Tovu: website |
-| `@jini-ai/daemon/store/agent-sessions/kernel` | Persist session IDs through a borrowed SQLite, PGlite or Postgres kernel, validating its dialect and transport. | `createAgentSessionStoreForKernel`, `AgentSessionDatabase` | node | Tovu: website |
-| `@jini-ai/daemon/http` | Daemon route packs, attachments, frontend control and workspace-root policy. | `runRoutes`, `agentRoutes`, `frontendSessionRoutes` | node | Tovu: desktop, website; Jini: server |
-| `@jini-ai/daemon/read-only-tools` | Fail closed on writes, including nested recovery dispatches. | `defaultDaemonMessages`, `constrainPrincipalToReadOnlyTools`, `principalIsReadOnlyConstrained` | node | Tovu: website |
-| `@jini-ai/daemon/scheduler` | Inject scheduling without coupling session/run services to native timers. | `SchedulerPort` | universal | none yet |
-| `@jini-ai/daemon/tool-audit` | Record tool attempts and tool-catalog audit events through injected sinks. | `describeInput`, `withToolAttemptAudit`, `searchToolsAuditDetail` | universal | none yet |
-| `@jini-ai/daemon/surface-exchanges` | Bind human answers to actor/tool/channel; ask once or ask then report. | `createSurfaceExchangeStore`, `askOnce`, `askThenReport` | universal | none yet |
-| `@jini-ai/daemon/session-coordination` | Coordinate conversation starts, live runs, stopping runs and session resumption. | `createLiveRunTracker`, `createConversationStartLock`, `waitForStoppingRuns` | universal | none yet |
-| `@jini-ai/daemon/run-credentials` | Mint run-scoped credentials and enforce route/run ownership. | `createNodeCredentialCrypto`, `createRunScopedCredentials`, `ensureAgentDaemonToken` | node | Tovu: desktop |
-| `@jini-ai/daemon/store/agent-sessions/sqlite` | Borrowed-kernel session store plus separate rich legacy SQLite sessions. | `createSqliteAgentSessionStore`, `getAgentSession`, `LEGACY_AGENT_SESSIONS_DDL` | node | Tovu: website; Jini: server, sqlite |
-| `@jini-ai/daemon/store/agent-sessions/pglite` | Persist agent session IDs through a borrowed PGlite kernel. | `createPgliteAgentSessionStore` | node | Tovu: website |
-| `@jini-ai/daemon/store/agent-sessions/postgres` | Persist agent session IDs through a borrowed Postgres kernel. | `createPostgresAgentSessionStore` | node | Tovu: website |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/daemon` | Run lifecycle, tool execution and event replay | `createRunLifecycle`, `createToolExecutor`, `createInMemoryEventLog` |
+| `@jini-ai/daemon` | Retention, timeouts and slow-run alerts (run-lifecycle-timers) | `computeRetentionDelayMs`, `armWatchdogIfConfigured`, `armSlowRunWatchdogIfConfigured` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`byok-meta-tool-result` `chat-settings` `conversation-references` `core-rpc-schema` `daemon-call-context` `exclusive-run-lease` `host` `host/store/json` `host/store/sql` `host/store/sqlite` `http` `live-chat/node`|
+|`.`|`ports/agent-runtime` `ports/process` `ports/runtime` `read-only-tools` `routines/sql` `routines/sqlite` `run-credentials` `run-start-decisions` `scheduler` `session-coordination` `surface-exchanges` `tool-audit`|
+|`.`|`tool-recovery`|
+|`store`|`agent-sessions` `event-log/sql` `event-log/sqlite`|
+|`store/agent-sessions`|`kernel` `pglite` `postgres` `sql` `sqlite`|
+|`surface-exchanges`|`chat-delete-grant` `human-confirm` `site-assistant-confirm`|
 
 ## server · `@jini-ai/db`
 
-persistence-adapter · [README](packages/db/README.md)
+[README](packages/db/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aidb)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/db/core` | Driver-free DB operations, restore-point contracts, row parsing and SQL constants. | `DbOpsPort`, `restorePointFilename`, `parseInt8`, `row` | universal | Tovu: website; Jini: chat, daemon, server |
-| `@jini-ai/db/sqlite` | Inject/open SQLite handles; inspection, integrity and restore operations. | `openSqliteConnection`, `SqliteDbOpsAdapter`, `inspectSqliteDatabase` | node | Tovu: website; Jini: chat, daemon, registry, server |
-| `@jini-ai/db/pglite` | Manage an embedded Postgres owner, private socket and owner lock. | `startPgliteOwner`, `runningPgliteOwner`, `acquireOwnerLock` | node | Tovu: website |
-| `@jini-ai/db/kernel` | Kysely storage kernel, transactions, turn locks, introspection and storage operations. | `StorageKernel`, `buildKernel`, `TurnLock` | node | Tovu: website; Jini: chat, commerce, daemon |
-| `@jini-ai/db/kernel/sqlite` | Build or open SQLite kernels using host-owned drivers. | `sqliteKernel`, `openSqliteFileKernel`, `openMemorySqliteKernel` | node | Tovu: website; Jini: chat |
-| `@jini-ai/db/kernel/pglite` | Build embedded PGlite kernels and copy/restore storage. | `openPgliteKernel`, `pgliteOps`, `copyServedPgliteTo` | node | Tovu: website |
-| `@jini-ai/db/kernel/postgres` | Build Postgres or PGlite-socket kernels and storage operations. | `openPostgresKernel`, `openPgliteSocketKernel`, `postgresOps` | node | Tovu: website |
-| `@jini-ai/db/migrate` | Apply ordered, checksum-checked migrations to the host's ledger. | `assertValidSteps`, `hasLedger`, `runMigrations` | node | Tovu: website |
-| `@jini-ai/db/package.json` | Read published package metadata; static JSON, no callable exports. | `name`, `version`, `exports` metadata | node | none yet |
-| `@jini-ai/db/transfer` | Plan complete snapshots and transactional Postgres COPY using explicit host layouts. | `planTransfer`, `runCopy`, `createPsqlPostgresTarget` | node | Tovu: website |
-| `@jini-ai/db/recovery/tool-registrations` | Bind recovery tools to injected gateway, authorization, lock and confirmation ports. | `bindRecoveryTools`, `buildRecoveryRegistrations`, `contributeRecoveryTools`, `RecoveryToolBindingDeps` | node | Tovu: website |
-| `@jini-ai/db/tools` | Read/restore/transfer tool catalogs and handlers with injected authorization and surfaces. | `createDatabaseReadTools`, `createDatabaseTransferTools`, `createRestorePoint` | node | Tovu: website |
-| `@jini-ai/db/kernel/store-copy` | Copy selected schemas between borrowed Postgres kernels after comparing ledgers. | `readCatalog`, `nonEmptyTables`, `assertLedgersAgree` | node | Tovu: website |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/db/package.json` | Package metadata | JSON asset |
+| `@jini-ai/db/core` | Driver-free DB operations, restore-point contracts, row parsing and SQL constants. | `DbOpsPort`, `restorePointFilename`, `parseInt8`, `pgTypesFor` |
+| `@jini-ai/db/kernel` | Kysely kernel and turn locks | `buildKernel`, `withIdleTurn` |
+| `@jini-ai/db/kernel` | Independent transaction that refuses an ambient one (owned-transaction) | `withOwnedKernelTransaction` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`data-modules` `events` `gated-mutations` `migrate` `owner-store` `pglite` `postgres` `react/recovery/Recovery` `recovery` `recovery/*` `recovery/tool-registrations` `secrets-vault` `settings` `site/repo.memory`|
+|`.`|`site/tool-registrations` `sqlite` `testing/pg-fixture` `tools` `transfer` `transfer/confirmation-ui` `transfer/destination-store` `verified-origin` `watermark/kernel`|
+|`kernel`|`pglite` `postgres` `sqlite` `store-copy`|
 
 ## server · `@jini-ai/http-kit`
 
-transport · [README](packages/http-kit/README.md)
+[README](packages/http-kit/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aihttp-kit)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/http-kit` | Mount Express JSON route packs and guards; opens no listener. | `defineJsonRoute`, `mountJsonRoute`, `mountPackHttp` | node | Tovu: website; Jini: daemon, server |
-| `@jini-ai/http-kit/local-access` | Open-by-default HTTP, MCP and upgrade admission with approval-gated unlocking. | `decideLocalAccess`, `createLocalAccessMiddleware`, `createLocalAccessUpgradeGuard`, `createLocalAccessModeStore`, `createLocalAccessSecretStore`, `createLocalAccessPack`, [guide](packages/http-kit/docs/guides/local-access.md) | node | Host composition |
-| `@jini-ai/http-kit/rate-limit` | Async counters, bounded request windows and explicit proxy/client-IP policy. | `createMemoryCounterStore`, `createRateLimiter`, `resolveClientIp` | node | Tovu: website |
-| `@jini-ai/http-kit/middleware` | Refuse oversized parsed JSON with a host-owned error envelope. | `rejectOversizedJsonBody` | node | Tovu: website |
-| `@jini-ai/http-kit/observability` | Format request completion logs when the host enables logging. | `logCompletedRequest` | node | Tovu: website |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/http-kit` | Mount Express JSON routes and guards on an existing listener. | `defineJsonRoute`, `mountJsonRoute`, `mountPackHttp` |
+| `@jini-ai/http-kit/range` | Parse one HTTP byte range | `parseRangeHeader` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`admin/request-auth` `admin/request-ports` `dev-proxy` `health` `html-response` `local-access` `middleware` `node-bridge` `node-listener` `observability` `rate-limit` `request-id` `settings`|
 
 ## server · `@jini-ai/infra`
 
-persistence-adapter · [README](packages/infra/README.md)
+[README](packages/infra/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiinfra)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/infra/events/outbox` | Host-composed event outbox: delivery, retry policy and drain scheduling. | `processOutbox`, `startOutboxDrainer`, `createNodeOutboxScheduler` | node | Tovu: website |
-| `@jini-ai/infra/subject-erasure` | Ordered, replay-safe erasure coordination over a host-owned ledger and subject lane. | `createSubjectErasure`, `ErasureRepo`, `ErasureParticipant`, `ErasureReceipt` | universal | none yet |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/infra/events/outbox` | Schedule event delivery, retries and draining. | `processOutbox`, `startOutboxDrainer`, `createNodeOutboxScheduler` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`subject-erasure`|
+|`events`|`domain-outbox` `memory-bus` `outbox-trace-parent` `outbox/sql`|
 
 ## server · `@jini-ai/server`
 
-host · [README](packages/server/README.md)
+[README](packages/server/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiserver)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/server` | Compose a local daemon/listener with explicit security and memory or injected SQLite storage. | `createLocalNodeDaemon`, `composeJiniKernel` | node | none yet |
-| `@jini-ai/server/storage` | Resolve backend configuration; does not select or open a driver. | `resolveSqliteBackendConfig` | node | none yet |
-| `@jini-ai/server/store/projects/sqlite` | Legacy project CRUD and run/awaiting-input projections on a borrowed handle. | `listProjects`, `listLatestProjectRunStatuses`, `listLatestConversationRunStatuses` | node | none yet |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/server` | Compose a local daemon/listener with explicit security and memory or injected SQLite storage. | `createLocalNodeDaemon`, `composeJiniKernel` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`adapters/node-pty` `owner-store` `shutdown` `shutdown/boot-work` `shutdown/idle-park` `storage` `storage/legacy/sqlite` `store/projects/sqlite`|
 
 ## platform · `@jini-ai/desktop-host`
 
-host · [README](packages/desktop-host/README.md)
+[README](packages/desktop-host/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aidesktop-host)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/desktop-host` | Desktop shell ports, host bridge, paths, logging, single instance and sidecar launch. | `DesktopHostPorts`, `getJiniHost`, `createNodeSidecarLauncher` | node (desktop) | none yet |
-| `@jini-ai/desktop-host/electron` | Assemble injected Electron window, protocol, shell and render-service ports. | `createElectronDesktopHost`, `createElectronRenderService` | node (desktop) | none yet |
-| `@jini-ai/desktop-host/shutdown` | Track pending teardown, drain/quit decisions and shutdown signal routing. | `createShutdownTracker`, `decideBeforeQuit`, `routeQuitSignals` | node | Tovu: desktop |
-| `@jini-ai/desktop-host/electron/navigation-policy` | Admit navigation/popups only within the configured shell/guest origin policy. | `isSameOrigin`, `isExternalBrowserUrl`, `installAppWindowNavigationPolicy` | node (desktop) | Tovu: desktop |
-| `@jini-ai/desktop-host/electron/updates` | Coordinate updater checks, restart decisions and multi-instance presence. | `createElectronUpdaterAdapter`, `createNodeUpdateTimers` | node (desktop) | Tovu: desktop |
-| `@jini-ai/desktop-host/node-toolchain` | Build/write portable Node/npm/npx shims and host-named environments. | `assertCmdQuotable`, `buildNodeToolchainShims`, `writeNodeToolchain` | node | Tovu: desktop |
-| `@jini-ai/desktop-host/electron/usability` | Find-in-page, zoom, spelling menus and remembered window bounds. | `registerFindInPageIpc`, `relayFindResults`, `sendFindToggle` | node (desktop) | Tovu: desktop |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/desktop-host` | Desktop shell ports, host bridge, paths, logging with optional nonfatal renderer-exit handling, single instance and sidecar launch. | `DesktopHostPorts`, `getJiniHost`, `installFatalExceptionHandlers`, `createNodeSidecarLauncher` |
+| `@jini-ai/desktop-host/electron` | Electron host adapters, including a main-frame application-version bridge and optional native pre-close drain. | `registerAppVersionBridge`, `createElectronWindowLifecyclePort` |
+| `@jini-ai/desktop-host/electron/memory-sampler` | Batch process memory readings with RSS fallback | `readDesktopMemory`, `groupMemoryMetric` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`app-version` `bridge` `bridge-testing` `electron` `node-toolchain` `render-bridge` `shutdown` `tauri`|
+|`electron`|`handoff` `navigation-policy` `partitions` `preferences` `preload` `selftest` `session-bootstrap` `updates` `usability` `webview` `windows`|
+|`shell`|`auto-update-controller` `copied-site-databases` `find-in-page-verify` `find-menu` `guest-navigation` `instance-presence` `js-backslide-guard` `node-toolchain` `pty-helpers` `site-presence` `spellcheck-menu`|
+|`shell`|`supervised-site-url`|
 
 ## voice · `@jini-ai/voice`
 
-capability · [README](packages/voice/README.md)
+[README](packages/voice/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aivoice)
 
-| Import | Capability | Key exports | Runtime | Host callers |
-| --- | --- | --- | --- | --- |
-| `@jini-ai/voice` | Transcription and capture contracts, push-to-talk state, and Space-hold rules. | `SpeechBridge`, `VoiceInputSource`, `nextPushToTalkState` | universal | Voice-enabled hosts |
-| `@jini-ai/voice/react` | Host-bound mic and composer controls, with opt-in `/react/styles.css`. | `PushToTalkMicButton`, `useComposerVoiceInput` | browser | Voice-enabled hosts |
-| `@jini-ai/voice/browser` | Web Audio PCM capture or bounded MediaRecorder capture for an injected transcriber. | `createPcmVoiceSource`, `createMediaRecorderVoiceSource` | browser | Voice-enabled hosts |
-| `@jini-ai/voice/desktop`, `/desktop/preload` | Validated main-process IPC, PCM-to-WAV encoding, and narrow renderer bridge. | `registerNativeSpeechIpc`, `encodeMonoWav`, `createSpeechBridge` | desktop | Voice-enabled desktop hosts |
-| `@jini-ai/voice/macos`, `/macos/speech-helper.swift` | On-device recognition and packaged Swift source. | `buildDefaultTranscriptionPort`, `createMacOnDeviceTranscriptionPort` | node | Voice-enabled desktop hosts |
-| `@jini-ai/voice/providers/elevenlabs` | Voice catalog client, with injected transport and credentials. | `createElevenLabsVoiceClient` | node | Hosts listing provider voices |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/voice` | Transcription and capture contracts, push-to-talk state, and Space-hold rules. | `SpeechBridge`, `VoiceInputSource`, `nextPushToTalkState` |
+| `@jini-ai/voice/browser` | Web Audio PCM capture or bounded MediaRecorder capture for an injected transcriber. | `createPcmVoiceSource`, `createMediaRecorderVoiceSource` |
+| `@jini-ai/voice/desktop` | Main-process speech IPC and PCM-to-WAV encoding. | `registerNativeSpeechIpc`, `encodeMonoWav` |
+| `@jini-ai/voice/desktop/preload` | Expose the speech bridge | `createSpeechBridge`, `exposeSpeechBridge` |
+| `@jini-ai/voice/macos` | On-device speech recognition. | `buildDefaultTranscriptionPort`, `createMacOnDeviceTranscriptionPort` |
+| `@jini-ai/voice/providers/elevenlabs` | Voice catalog client, with injected transport and credentials. | `createElevenLabsVoiceClient` |
+| `@jini-ai/voice/react` | Host-bound mic and composer controls, with opt-in `/react/styles.css`. | `PushToTalkMicButton`, `useComposerVoiceInput` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`macos/speech-helper.swift` `react/styles.css`|
 
 ## platform · `@jini-ai/platform`
 
-abstraction · [README](packages/platform/README.md)
+[README](packages/platform/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiplatform)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/platform` | Process supervision, PTYs, readiness and public URL/DNS guards. | `spawnBackgroundProcess`, `createTerminalService`, `assertSafePublicUrl`, `createValidatingLookup` | node | Jini: agent-runtime, capability-providers, daemon, devops, sidecar |
-| `@jini-ai/platform/fetch-with-timeout` | Fetch with bounded deadlines and a recognizable timeout error. | `fetchWithTimeout` | node | Jini: agent-runtime, integrations, registry |
-| `@jini-ai/platform/secrets` | Seal secrets with AES-GCM and explicit keyrings, storage and key-rotation policy. | `AesGcmSecretSealer`, `EnvOrFileKeyring`, `FixedSiteKeyKeyring` | node | Tovu: website |
-| `@jini-ai/platform/secrets/credential-sets` | Secrets vault service, vault records and workspace-bound vault AAD; vendor credential contracts. | `SecretsVaultService`, `buildVaultAad`, `VendorCredentialSetRepoPort` | node | Tovu: website |
-| `@jini-ai/platform/secrets/root-key/site-keyring-copy` | Site-key rejection diagnostics and recovery advice with injected host wording. | `createSiteKeyringCopy` | node | Tovu: website |
-| `@jini-ai/platform/secrets/testing` | In-memory/fixed keyrings for fixtures. | `InMemoryKeyring`, `FixedRootKeyKeyring` | node | none yet |
-| `@jini-ai/platform/http/guarded` | Guard outbound requests, validate peers/redirects and pin vetted DNS addresses. | `createHttpClient`, `classifyAddress`, `createNodeGuardedHttpPorts` | node | Tovu: website; Jini: integrations |
-| `@jini-ai/platform/mail` | Mail templates, purpose/lane gates, sender identity, provider resolution, domain verification, delivery policy, feedback ingestion, activity and suppression operations. | `wrapMailerWithPurposeGate`, `createMailSenderIdentityResolver`, `createResolvedMailer`, `createSenderDomainVerification`, `createMailPolicyWrapper`, `createMailFeedbackIngest`, `listMailActivity` | node | Tovu: website |
-| `@jini-ai/platform/mail/smtp` | SMTP adapter over an injected native transport/module and clock. | `SmtpMailerAdapter`, `createNodemailerSmtpTransport` | node | Tovu: website |
-| `@jini-ai/file-processor` | Model-independent reads of approved paths and conversation attachments, plus opt-in document extraction and export. | `createFileReader`, `buildFileReadTool`, `FileExtractor`, `FileExporter` | node | Optional host binding for CMS raw text |
-| `@jini-ai/platform/fs/guarded-reader` | Bounded filesystem reads with roots, deny rules and traversal limits. | `createNodeGuardedReaderFilesystem`, `createGuardedFileReader` | node | Tovu: website |
-| `@jini-ai/platform/fs/durable-json` | Atomic JSON replacement, corruption/quarantine handling and coordinated updates. | `createNodeDurableJsonPorts`, `createDurableJsonFile`, `salvageJsonPrefix` | node | Tovu: desktop |
-| `@jini-ai/platform/fs` | Atomic file/JSON writes, path containment, env-line helpers and shared file locks. | `writeFileAtomic`, `writeJsonFileAtomicAsync`, `resolvePathWithin`, `upsertEnvLine` | node | Jini: mcp, sidecar |
-| `@jini-ai/platform/fs` | Configurable shared directory homes, atomic registries, PID running leases and verified moves; reuses durable JSON/file locks. | `resolveDirectoryHome`, `createNodeDirectoryWorkspace`, `createDirectoryRegistry`, `createDirectoryRunningLock`, `selectWorkspaceDirectory`, `moveDirectoryVerified` | node | Tovu: website, desktop, dev scripts |
-| `@jini-ai/platform/net` | Shared private-IP, IPv6, loopback and external-provider hostname policies. | `isPrivateAddress`, `expandIpv6`, `isLoopbackApiHost` | node | Tovu: website; Jini: agent-runtime, cli, http-kit, integrations, mcp |
-| `@jini-ai/platform/fs/file-lock` | Sync/async cross-process locks with ownership checks and stale-owner policy. | `isContendedLockError`, `isLockStale`, `withFileLockSync` | node | Tovu: website; Jini: agent-plugins |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/platform` | Process supervision, PTYs, readiness and public URL/DNS guards. | `spawnBackgroundProcess`, `createTerminalService`, `assertSafePublicUrl`, `createValidatingLookup` |
+| `@jini-ai/platform/fs` | Atomic file and JSON writes, path containment, env lines, file locks, directory registries, PID leases and verified moves. | `writeFileAtomic`, `writeJsonFileAtomicAsync`, `resolvePathWithin`, `upsertEnvLine`, `resolveDirectoryHome`, `createNodeDirectoryWorkspace`, `createDirectoryRegistry`, `createDirectoryRunningLock`, `selectWorkspaceDirectory`, `moveDirectoryVerified` |
+| `@jini-ai/platform/fs/durable-json` | Atomic JSON replacement, corruption/quarantine handling and coordinated updates. | `createNodeDurableJsonPorts`, `createDurableJsonFile`, `salvageJsonPrefix` |
+| `@jini-ai/platform/fs/guarded-reader` | Bounded filesystem reads with roots, deny rules and traversal limits. | `createNodeGuardedReaderFilesystem`, `createGuardedFileReader` |
+| `@jini-ai/platform/object-store` | Local filesystem provider for core’s object store | `createLocalFsObjectStoreProvider`, `createLocalFsObjectStore` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`asset-cache` `child-environment` `command` `fetch-with-timeout` `fs/file-lock` `http/guarded` `http/multipart` `image/png-encode` `mail` `net` `process` `proxy-env` `retention` `retention/routes` `secrets` `shell` `system` `toolchain`|
+|`.`|`web` `web/tool-registrations`|
+|`mail`|`email-template` `email-template-agent-tools` `email-template-operations` `email-template-tool-registrations` `feedback-setup` `senders` `smtp` `sql` `test-send` `use-readiness`|
+|`object-store`|`site/artifact-provider` `site/registry` `site/setting`|
+|`secrets`|`credential-sets` `credential-sets/contracts` `credential-token` `legacy-codecs` `legacy-owner` `root-key` `testing`|
+|`secrets/root-key`|`decide` `ensure` `files` `material` `ordered-keyring` `reconcile` `site-keyring-copy` `sources`|
+
+## platform · `@jini-ai/node-adapters`
+
+[README](packages/node-adapters/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-ainode-adapters)
+
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/node-adapters/agent-plugins` | Provide Node filesystem, process and locking effects for plugin lifecycle. | `createNodeAgentPluginEffects` |
+| `@jini-ai/node-adapters/fs` | Node file-lock and atomic-writer ports over `@jini-ai/platform` functions. | `createFileLockPort`, `createAtomicWriterPort` |
+| `@jini-ai/node-adapters/process` | Node process-control and spawn ports. | `createProcessControlPort`, `createSpawnPort`, `nodeSpawnPort`, `nodeCommandShell` |
+| `@jini-ai/node-adapters/revisions` | Inject clocks, UUIDs and hashing for revisions. | `createNodeRevisionRuntime`, `RevisionRuntime` |
+
+## capability · `@jini-ai/file-processor`
+
+[README](packages/file-processor/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aifile-processor)
+
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/file-processor` | Model-independent reads of approved paths and conversation attachments, plus opt-in document extraction and export. | `createFileReader`, `buildFileReadTool`, `FileExtractor`, `FileExporter` |
+| `@jini-ai/file-processor/captions` | Parse and write bounded SRT and WebVTT caption cues. | `parseCaptions`, `writeCaptions` |
+| `@jini-ai/file-processor/read/docx` | Opt-in Word (.docx) text extractor. | `docxExtractor` |
+| `@jini-ai/file-processor/read/pdf` | Opt-in PDF text extractor for the file reader. | `pdfExtractor` |
+| `@jini-ai/file-processor/read/xlsx` | Opt-in Excel (.xlsx) extractor. | `xlsxExtractor` |
+| `@jini-ai/file-processor/write/docx` | Export content to Word (.docx). | `docxExporter` |
+| `@jini-ai/file-processor/write/pdf` | Export content to PDF and merge PDFs. | `pdfExporter`, `mergePdfs` |
+| `@jini-ai/file-processor/write/pptx` | Export content to PowerPoint (.pptx). | `pptxExporter` |
 
 ## platform · `@jini-ai/sidecar`
 
-process-bridge · [README](packages/sidecar/README.md)
+[README](packages/sidecar/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aisidecar)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/sidecar` | Allocate ports, supervise child processes and discover live daemons. | `allocatePort`, `createDaemonSupervisor`, `readLiveDaemonRegistryRecord`, `publishDoor`, `discoverDoor` | node | Tovu: website; Jini: cli, server |
-| `@jini-ai/sidecar/respawn-policy` | Decide bounded backoff, restart or refusal after a helper-process failure. | `createRespawnPolicy` | universal | Tovu: website |
-| `@jini-ai/sidecar/supervisor` | Supervise a daemon via explicit process, clock, scheduler and reporting ports. | `createDaemonSupervisor` | universal | Tovu: website |
-| `@jini-ai/sidecar/supervisor/node` | Native process, registry and scheduler adapters for the supervisor. | `createSupervisorRegistry`, `createNodeDaemonProcessAdapter`, `createNodeSupervisorScheduler` | node | Tovu: website |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/sidecar` | Ports, daemon discovery and parent-death monitoring | `allocatePort`, `discoverDoor`, `startOwnParentWatchdog`, `watchParentDeath` |
+| `@jini-ai/sidecar/respawn-policy` | Decide bounded backoff, restart or refusal after a helper-process failure. | `createRespawnPolicy` |
+| `@jini-ai/sidecar/supervisor` | Supervise a daemon via explicit process, clock, scheduler and reporting ports. | `createDaemonSupervisor` |
+| `@jini-ai/sidecar/supervisor/node` | Native process, registry and scheduler adapters for the supervisor. | `createSupervisorRegistry`, `createNodeDaemonProcessAdapter`, `createNodeSupervisorScheduler` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`daemon-connection` `daemon-origin` `daemon-park-recovery`|
 
 ## chat · `@jini-ai/chat`
 
-state · [README](packages/chat/README.md)
+[README](packages/chat/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aichat)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/chat` | Framework-free chat contracts, transcript projection and streaming parsers; same owner as core. | `ChatTransport`, `buildTranscript`, `parsePartialJson`, `parseQuestionForm` | universal | none yet |
-| `@jini-ai/chat/testing` | Synthetic long transcripts for explicit local/staging checks. | `createLongTranscriptFixture` | universal | none yet |
-| `@jini-ai/chat/core` | Message/transport contracts, transcripts, partial JSON, question forms and tool/artifact parsing. | `ChatTransport`, `buildTranscript`, `parsePartialJson`, `parseQuestionForm` | universal | Tovu: admin, desktop, site-chat, website |
-| `@jini-ai/chat/react` | Chat hooks, composer/pane components and agentic surface cards over injected transport. | `ChatPane`, `useRunStream`, `registerToolRenderer` | browser | Tovu: admin, desktop, site-chat |
-| `@jini-ai/chat/react/styles/reference.css` | Optional reference chat stylesheet; no JavaScript exports. | stylesheet | browser | none yet |
-| `@jini-ai/chat/store` | Async owner-scoped conversation/message store contracts and paging errors. | `ChatStore`, `ChatOwnerScope`, `ChatStoreError` | universal | Tovu: website |
-| `@jini-ai/chat/store/sqlite` | Borrowed-kernel scoped chat store/maintenance; explicit legacy history DDL helper. | `createSqliteChatStore`, `createSqliteChatMaintenance`, `createChatHistoryStore` | node | Tovu: website; Jini: sqlite |
-| `@jini-ai/chat/store/pglite` | Borrowed PGlite chat store and bounded maintenance. | `createPgliteChatStore`, `createPgliteChatMaintenance` | node | Tovu: website |
-| `@jini-ai/chat/store/postgres` | Borrowed Postgres chat store and bounded maintenance. | `createPostgresChatStore`, `createPostgresChatMaintenance` | node | Tovu: website |
-| `@jini-ai/chat/core/run-events` | Translate daemon wire events to chat events and terminal notices. | `asString`, `parseUsageEvent`, `translateRunAgentPayload` | universal | none yet |
-| `@jini-ai/chat/core/ag-ui` | Project chat/run events into AG-UI and close interrupted message boundaries. | `createAgUiTranslationState`, `translateAgentEventToAgUi`, `closeAgUiRun` | universal | none yet |
-| `@jini-ai/chat/server/ag-ui/run-input` | Parse and bound an inbound AG-UI run request: history, ids, forwarded agent and tab binding. | `resolveAgUiRunInput`, `resolveAgUiMessages` | universal | none yet |
-| `@jini-ai/chat/core/ag-ui/reduction` | Reduce AG-UI events back into chat events, accumulating tool-call arguments per run. | `createAgUiToAgentTranslationState`, `translateAgUiEventToAgentEvent` | universal | none yet |
-| `@jini-ai/chat/server/turn-dedupe` | Bound process-local admission by scope, user turn and provider attempt; release unspent failures and acknowledge repeated delivery. | `createTurnDedupe`, `TurnDedupePort`, `TurnAdmission` | universal | V2: pending adoption |
-| `@jini-ai/chat/react/embed` | Mount an embeddable chat widget with host copy and header. | `EmbedChatWidget`, `mountEmbedChat` | browser | none yet |
-| `@jini-ai/chat/browser/session-store` | Persist embed/session state through browser storage ports. | `createBrowserSessionStore` | browser | none yet |
-| `@jini-ai/chat/browser/frontend-session-bridge` | Framework-free, scoped page-control transport shared by React and vanilla hosts. | `createFrontendSessionBridge`, `openFetchFrontendStream` | browser | Tovu: site-chat |
-| `@jini-ai/chat/store/legacy` | Local-project chat session-mode vocabulary. | `ChatSessionMode` | universal | Jini: sqlite |
-| `@jini-ai/chat/store/legacy/sqlite` | Synchronous legacy conversation/message CRUD and unchanged DDL. | `listConversations`, `upsertMessage`, `LEGACY_CHAT_DDL` | node | Jini: server, sqlite |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/chat` | Chat contracts, transcript projection and streaming parsers. | `ChatTransport`, `buildTranscript`, `parsePartialJson`, `splitOnQuestionForms` |
+| `@jini-ai/chat/browser/frontend-session-bridge` | Framework-free, scoped page-control transport shared by React and vanilla hosts. | `createFrontendSessionBridge`, `openFetchFrontendStream` |
+| `@jini-ai/chat/browser/session-store` | Persist embed/session state through browser storage ports. | `createBrowserSessionStore` |
+| `@jini-ai/chat/core` | Message/transport contracts, transcripts, partial JSON, question forms and tool/artifact parsing. | `ChatTransport`, `buildTranscript`, `parsePartialJson`, `splitOnQuestionForms` |
+| `@jini-ai/chat/core/ag-ui` | Project chat/run events into AG-UI and close interrupted message boundaries. | `createAgUiTranslationState`, `translateAgentEventToAgUi`, `closeAgUiRun` |
+| `@jini-ai/chat/core/ag-ui/reduction` | Reduce AG-UI events back into chat events, accumulating tool-call arguments per run. | `createAgUiToAgentTranslationState`, `translateAgUiEventToAgentEvent` |
+| `@jini-ai/chat/core/run-events` | Translate daemon wire events to chat events and terminal notices. | `asString`, `parseUsageEvent`, `translateRunAgentPayload` |
+| `@jini-ai/chat/react` | Chat hooks, composer/pane components and agentic surface cards over injected transport. | `ChatPane`, `useRunStream`, `registerToolRenderer` |
+| `@jini-ai/chat/react` | Require an explicit composer model choice for a runtime with no concrete default. | `ChatPaneAgent.requireExplicitModelChoice` |
+| `@jini-ai/chat/react` | Admit a resolved A2UI image URL before chat loads it. | `ChatSurfaces.a2ui.allowImageUrl` |
+| `@jini-ai/chat/react/conversations` | Restore or create a stored conversation at startup and serialize edits with partial batch-delete results. | `createConversationController` (its initialize, removeMany and serializeEdits methods), `ConversationBatchDeleteResult` |
+| `@jini-ai/chat/core` | Verify that a claimed rendered surface has both a successful tool result and a placement acknowledged for the same run. | `assessClaimedSurface`, `CLAIMED_SURFACE_INCOMPLETE`, `ClaimedSurfaceOutcome` (reads a run settlement's surfacePlacements) |
+| `@jini-ai/chat/react/conversations` | Store, select and delete conversations | `createConversationController`, `useStoredConversations`, `useConversationDeleteConfirmation` |
+| `@jini-ai/chat/react/embed` | Mount an embeddable chat widget with host copy and header. | `EmbedChatWidget`, `mountEmbedChat` |
+| `@jini-ai/chat/react/styles/reference.css` | Optional reference stylesheet. | stylesheet |
+| `@jini-ai/chat/server/ag-ui/run-input` | Bound AG-UI history, IDs, forwarded agent and tab binding. | `resolveAgUiRunInput`, `resolveAgUiMessages` |
+| `@jini-ai/chat/server/turn-dedupe` | Deduplicate turns per scope, user turn and provider attempt. | `createTurnDedupe`, `TurnDedupePort`, `TurnAdmission` |
+| `@jini-ai/chat/store` | Async owner-scoped conversation/message store contracts and paging errors. | `ChatStore`, `ChatOwnerScope`, `ChatStoreError` |
+| `@jini-ai/chat/store/legacy` | Local-project chat session-mode vocabulary. | `ChatSessionMode` |
+| `@jini-ai/chat/store/legacy/sqlite` | Synchronous legacy conversation/message CRUD and unchanged DDL. | `listConversations`, `upsertMessage`, `LEGACY_CHAT_DDL` |
+| `@jini-ai/chat/store/pglite` | Borrowed PGlite chat store and bounded maintenance. | `createPgliteChatStore`, `createPgliteChatMaintenance` |
+| `@jini-ai/chat/store/postgres` | Borrowed Postgres chat store and bounded maintenance. | `createPostgresChatStore`, `createPostgresChatMaintenance` |
+| `@jini-ai/chat/store/sqlite` | SQLite chat storage, maintenance and legacy history DDL. | `createSqliteChatStore`, `createSqliteChatMaintenance`, `createChatHistoryStore` |
+| `@jini-ai/chat/testing` | Synthetic long transcripts for explicit local/staging checks. | `createLongTranscriptFixture` |
+| `@jini-ai/chat/transports/fetch-sse` | Stream a chat POST. **Known bug** — `onDone` can fire after `onError` because the pump always finishes in `finally`. | `createFetchSseTransport`, `buildJsonChatRequest`, `mapJsonChatSseFrame` |
+| `@jini-ai/admin/shell/components/AssistantDock/hooks/use-chat-display-preferences.hooks` | Chat display preferences in AssistantDock | `useChatDisplayPreferences` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`core/assistant-client/ag-ui-approval-relay` `core/assistant-tool-metadata` `core/durable-runs/run-finalizer` `i18n/dictionaries` `store/attempt-base-retention` `store/runtime` `transports/ag-ui` `transports/http`|
+|`.`|`vanilla` `vanilla/style.css`|
+|`browser`|`agent-inventory` `embed-send-bridge` `lazy-loader`|
+|`react`|`admin-execution/ai-agent-presentation` `admin-execution/hooks/use-ai-agent-presentation.hooks` `bridged-chat` `chat-cleanup/ChatCleanupPanel` `chat-cleanup/chat-cleanup.hooks` `chat-pane`|
+|`react`|`components/RoutedA2uiSurfaceCard` `conversation-chat-pane` `styles/chat-settings.css`|
+|`server`|`ag-ui` `ag-ui/resume` `chat-cleanup-routes` `durable-runs`|
 
 ## admin · `@jini-ai/admin`
 
-state · [README](packages/admin/README.md)
+[README](packages/admin/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiadmin)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/admin/shell/lib/durable-run-subscription` | Bind an injected durable follower and host notices to shared run bindings with page activity tracking. | `bindDurableRunSubscription` | browser | Tovu: admin |
-| `@jini-ai/admin/screens/plugins/agent-plugins-binding` | Assemble existing admin screen pieces with host-injected ports, UI and copy. | `createAgentPluginsBinding`, `AgentPluginsBinding` | browser | Tovu: admin |
-| `@jini-ai/admin/screens/plugins/plugins-binding` | Assemble existing admin screen pieces with host-injected ports, UI and copy. | `createPluginsBinding`, `PluginsBinding` | browser | Tovu: admin |
-| `@jini-ai/admin/screens/providers/providers-binding` | Assemble existing admin screen pieces with host-injected ports, UI and copy. | `createProvidersBinding`, `ProvidersBinding` | browser | Tovu: admin |
-| `@jini-ai/admin/screens/settings/external-mcp-settings-binding` | Assemble existing admin screen pieces with host-injected ports, UI and copy. | `createExternalMcpSettingsHooks`, `createExternalMcpSettingsKit`, `createExternalMcpSettingsDeps` | browser | Tovu: admin |
-| `@jini-ai/admin/shell/components/AssistantDock/AssistantDock.binding` | Composes the admin dock with package defaults and injected host ports; preserves all hook overrides. | `bindAssistantDockShell`, `AssistantDockBinding`, `AssistantDockBindingOptions` | browser | Tovu: admin |
-| `@jini-ai/admin/shell/components/AssistantDock/hooks/execution-config-ledger.hooks` | Injected dock execution/discovery behavior. | `EXECUTION_CONFIG_MAX_AGE_MS`, `useExecutionConfigLedger` | browser | none yet |
-| `@jini-ai/admin/shell/components/AssistantDock/hooks/execution-config.hooks` | Injected dock execution/discovery behavior. | `UseExecutionConfig`, `DockExecutionConfigPort`, `ExecutionWrite`, `bindExecutionConfig`, `useStoredAdminKey`, `useExecutionConfig` | browser | Tovu: admin |
-| `@jini-ai/admin/shell/components/AssistantDock/hooks/byok-runtime.hooks` | Injected dock execution/discovery behavior. | `UseByokRuntime`, `useByokModels`, `useByokRuntime` | browser | none yet |
-| `@jini-ai/admin/shell/components/AssistantDock/hooks/local-cli-selection.hooks` | Injected dock execution/discovery behavior. | `UseLocalCliSelection`, `useLocalCliSelection` | browser | none yet |
-| `@jini-ai/admin/shell/components/AssistantDock/hooks/composer-discovery.hooks` | Injected dock execution/discovery behavior. | `UseComposerCapabilities`, `useComposerCapabilities`, `useComposerDiscoverySelect` | browser | none yet |
-| `@jini-ai/admin/shell/components/AssistantDock/hooks/composer-files.hooks` | Injected dock execution/discovery behavior. | `withSizeRefusalCopy` | browser | none yet |
-| `@jini-ai/admin` | Framework-free admin panel/route/transport contracts; same owner as core. | `AdminPanel`, `resolvePanels`, `buildNav` | universal | none yet |
-| `@jini-ai/admin/core` | Panel registry, navigation, route matching, permission display rules and HTTP transport. | `AdminPanel`, `resolvePanels`, `buildNav`, `createHttpTransport` | universal | Tovu: admin |
-| `@jini-ai/admin/browser` | Browser navigation, internal-link interception and shell History API wiring. | `installInternalLinkInterceptor`, `navigate`, `readRoutePath` | browser | none yet |
-| `@jini-ai/admin/pages/page-editor-host` | Assemble page editor chrome and rules with injected UI/CMS, theme and host hooks. | `bindPageEditorHost`, `PageEditorHostBinding` | browser | Tovu: admin |
-| `@jini-ai/admin/pages/hooks/page-editor-host.hooks` | Bind page editor shell hooks and rules with injected API, theme, locale, browser and navigation ports. | `bindPageEditorHostHooks`, `PageEditorHostHooksBinding` | browser | Tovu: admin |
-| `@jini-ai/admin/react` | Admin React hooks, primitives and screens; shared controls use ui-kit. | `AdminShell`, `Sidebar`, `ConfirmButton` | browser | Tovu: admin; Jini: user-management |
-| `@jini-ai/admin/react/shell` | Session-gated admin shell with derived panels, navigation and assistant slot. | `AdminShell`, `useAdminShellSession` | browser | none yet |
-| `@jini-ai/admin/react/shell/appearance` | Bind injected settings and theme hooks to a shared appearance draft store and refresh scope. | `bindAdminAppearance`, `createAppearanceDraftStore`, `useAdminAppearance`, `useSettingsAppearance` | browser | Tovu: admin |
-| `@jini-ai/admin/shell/lib/paint-admin-accent` | Paint or clear accent tokens using an injected contrast resolver; bind the appearance hook painter contract. | `paintAdminAccent`, `createAdminAccentPainter` | browser | Tovu: admin |
-| `@jini-ai/admin/react/entities` | Schema-driven entity list/detail/create/edit panels with injected registries. | `EntityList`, `EntityEdit`, `createEntityPanel` | browser | none yet |
-| `@jini-ai/admin/browser/shell-navigation` | Query-preserving browser navigation for the admin shell. | `createAdminShellNavigation` | browser | Tovu: admin |
-| `@jini-ai/admin/core/module` | Declare composable modules, required ports, routes and controller ownership. | `adminPort`, `defineAdminModule`, `createAdmin` | universal | Tovu: admin; Jini: user-management |
-| `@jini-ai/admin/core/settings-tabs` | Injected ledger codecs for instructions, notifications, consent, appearance, locale and interface preferences; consent event adapter with injected browser access. | `createSettingsTabs`, `createPrivacyConsentBrowserAdapter`, `DEFAULT_INSTRUCTIONS`, `DEFAULT_PRIVACY`, `AppearanceConfig`, `InterfaceConfig` | universal | Tovu: admin |
-| `@jini-ai/admin/react/bind-react` | Bind module pages/tab views to a React renderer. | `bindReact` | browser | Tovu: admin |
-| `@jini-ai/admin/react/use-controller` | Subscribe React to a module controller without reimplementing its state. | `useController` | browser | none yet |
-| `@jini-ai/admin/react/overlays` | Owned overlay controller and portal host. | `createOverlayController`, `OverlayHost` | browser | Tovu: admin |
-| `@jini-ai/admin/media` | Media library module, controllers and injected asset/provider ports. | `mediaModule`, `mediaApiToken`, `mediaProvidersToken` | universal | Tovu: admin |
-| `@jini-ai/admin/media/react` | React media library page bound to the media module. | `media`, `useMediaPorts` | browser | Tovu: admin |
-| `@jini-ai/admin/media/adapters/http` | Adapt host HTTP transport to the media API. | `createHttpMediaApi` | universal | Tovu: admin |
-| `@jini-ai/admin/media/adapters/memory` | In-memory media assets/providers for fixtures and previews. | `createMemoryMediaApi`, `createMemoryMediaProviders` | universal | none yet |
-| `@jini-ai/admin/media/conformance` | Media API conformance scenarios; explicit validation helper. | `runMediaApiConformance` | universal | none yet |
-| `@jini-ai/admin/screens/settings/settings-ui-bindings` | Adapt injected settings kit components and render a version-only About panel with host copy. | `createSettingsUiKitAdapters`, `bindSettingsAboutPanel` | browser | Tovu: admin |
-| `@jini-ai/admin/shell/hooks/use-conversation-deep-link` | Build encoded conversation links and admit only owner-visible conversations. | `createConversationLinkBuilder`, `createOwnedConversationLookup`, `useApplyConversationDeepLink` | browser | Tovu: admin |
-| `@jini-ai/admin/screens/storage/storage-screen-bindings` | Bind storage screens, safe error reporting and page-title restoration through ports. | `bindStorageScreen`, `createStorageReporter`, `createStorageDocumentTitle` | browser | Tovu: admin |
-| `@jini-ai/admin/contracts/*` | Focused framework-free editor/menu/domain contracts; wildcard import family. | `credentialManagementToken`, `mediaPickerToken`, `playgroundRenderTargetToken` | universal | Tovu: admin |
-| `@jini-ai/admin/security` | Credential/access-token/root-key module and controllers; host owns secure operations. | `securityModule`, `securityMessagesEn`, `createAccessTokensController` | universal | none yet |
-| `@jini-ai/admin/security/react` | React security panels over injected security ports. | `security`, `useSecurityPorts` | browser | none yet |
-| `@jini-ai/admin/security/react/live/security-panel-bindings` | Assemble injected credential, site-key and owner-auth panels; hosts supply all components, hooks, ports and product copy. | `createSecurityPanelFactory` | browser | Tovu: admin |
-| `@jini-ai/integrations/react/credentials/OtherCredentialsSection` | Credential rows with injected locale, removal dialog and host copy; bind once for stable component identity. | `OtherCredentialEntry`, `bindOtherCredentialEntry` | browser | Tovu: admin |
-| `@jini-ai/admin/security/adapters/http` | HTTP adapters for tokens, other credentials and root keys. | `createHttpSecurityApi`, `createHttpOtherCredentials`, `createHttpRootKey` | universal | none yet |
-| `@jini-ai/admin/security/adapters/memory` | In-memory security APIs for fixtures and previews. | `createMemorySecurityApi`, `createMemoryOtherCredentials`, `createMemoryRootKey` | universal | none yet |
-| `@jini-ai/admin/security/conformance` | Security API conformance scenarios; explicit validation helper. | `runSecurityApiConformance` | universal | none yet |
-| `@jini-ai/admin/agent-plugins` | Agent-plugin administration module, state and activation contracts. | `agentPluginsModule`, `createAgentPluginsController`, `AgentPluginsState` | universal | none yet |
-| `@jini-ai/admin/agent-plugins/react` | React plugin list/details/activation views. | `agentPlugins`, `useAgentPluginsPorts` | browser | none yet |
-| `@jini-ai/admin/agent-plugins/adapters/http` | HTTP adapter for plugin administration. | `createHttpAgentPluginsApi` | universal | none yet |
-| `@jini-ai/admin/agent-plugins/adapters/memory` | In-memory plugin administration adapter. | `createMemoryAgentPluginsApi` | universal | none yet |
-| `@jini-ai/admin/agent-plugins/conformance` | Agent-plugin API conformance scenarios; explicit validation helper. | `runAgentPluginsApiConformance` | universal | none yet |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/admin` | Framework-free panel, route and transport contracts. | `AdminPanel`, `resolvePanels`, `buildNav` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`agent-plugins` `browser` `comments` `contracts/*` `core` `forms` `media` `playground` `react` `redirects` `security` `seo` `seo/adapters/http` `seo/adapters/memory` `seo/conformance` `seo/react`|
+|`.`|`sites/transfer/use-export-password.hooks` `source-control` `users/users-i18n` `widgets`|
+|`agent-plugins`|`adapters/http` `adapters/memory` `conformance` `models` `react`|
+|`browser`|`server-reconnect` `settings-events` `shell-navigation`|
+|`comments`|`adapters/http` `adapters/memory` `conformance` `react`|
+|`comments/react/comments-i18n`|`comments-hooks-i18n` `comments-queue-i18n` `comments-row-menu-i18n` `comments-settings-i18n` `create-comments-dictionary`|
+|`core`|`bind-dictionary-names` `i18n-common` `module` `react` `settings-tabs`|
+|`deployment`|`Deployment.hooks` `api/deployment-api` `api/deployment-api.types` `deployment-i18n` `host/hooks/deployment-overview-port.hooks` `host/hooks/dockerfile-source-port.hooks` `host/hooks/publish-credentials-port.hooks`|
+|`forms`|`adapters/http` `adapters/memory` `conformance` `react`|
+|`media`|`adapters/http` `adapters/memory` `conformance` `react`|
+|`pages`|`PageEditor` `PageEditorPreview` `Pages` `Pages.hooks` `ThemePageDetailsModal.hooks` `api/pages-api` `api/pages-api.types` `lib/embed-placeholder` `lib/page-preview-youtube` `lib/prettify-html` `page-editor-host`|
+|`pages`|`page-editor-i18n` `page-editor-rules` `page-route-rules` `pages-i18n` `pages-list-rules`|
+|`pages/hooks`|`page-editor-host.hooks` `pages-port.hooks` `pages-tab-url.hooks` `theme-canvas-port.hooks` `theme-canvas-wrapper` `theme-pages-fake-port` `theme-pages-port.hooks` `use-editor-html-jump.hooks`|
+|`pages/hooks`|`use-interactive-flush.hooks` `use-page-editor.hooks` `use-pages.hooks` `use-theme-pages.hooks`|
+|`playground`|`adapters/http` `adapters/memory` `conformance` `react`|
+|`posts`|`PostAuthorFields` `PostPublishingFields` `PostSettingsDialog` `PostUrlDialog` `Posts` `Posts.hooks` `api/posts-api` `api/posts-api.types` `hooks/posts-list-port.hooks` `hooks/use-post-editor-ui.hooks`|
+|`posts`|`hooks/use-posts.hooks` `post-editor-route-key` `post-url-dialog.css` `view-tabs`|
+|`posts/editor`|`PostDeleteConfirmDialog` `notices/PostAutosaveRecoveryBanner` `notices/PostAutosaveStaleBanner` `notices/PostVersionConflictBanner` `template/PostEditorTemplateModalGate` `template/PostEditorTemplatePicker`|
+|`posts/editor`|`toolbar/ToolbarCharacterCount` `toolbar/ToolbarOverflowMenu`|
+|`posts/posts-i18n`|`create-posts-dictionary` `posts-editor-header-i18n` `posts-errors-i18n` `posts-list-i18n` `posts-list-sort-i18n` `posts-save-feedback-i18n` `posts-settings-dialog-i18n` `posts-slug-collision-i18n`|
+|`posts/posts-i18n`|`posts-template-preview-i18n` `posts-toolbar-blocks-i18n` `posts-toolbar-marks-i18n` `posts-toolbar-style-i18n` `posts-trash-dialog-i18n` `posts-url-dialog-i18n`|
+|`publish-content`|`screen/hooks/publish-availability.store` `screen/hooks/publish-request.store` `screen/hooks/use-publish-section-button.hooks` `screen/publish-scope`|
+|`react`|`entities` `kit` `overlays` `settings/SettingsPageLayout` `shell` `shell/Placeholder` `shell/appearance` `sidebar-customization` `testing-kit`|
+|`recovery`|`api/recovery-api` `recovery-i18n` `rules`|
+|`recovery/hooks`|`recovery-port.hooks` `restore-flow-port.hooks` `use-recovery-navigation.hooks` `use-recovery.hooks` `use-restore-flow.hooks`|
+|`redirects`|`adapters/http` `adapters/memory` `conformance` `react`|
+|`roles`|`PolicyRow` `Roles` `Roles.hooks` `RolesSection` `hooks/use-roles.hooks` `i18n/roles-sentence-parts` `roles-i18n` `rules`|
+|`screens`|`analytics` `comments` `comments/api/comments-api` `comments/api/comments-api.types` `forms` `redirects` `redirects/redirects-i18n` `seo` `seo/seo-i18n` `webmcp/BrowserAgentSettingsPanel`|
+|`screens`|`webmcp/browser-agent-settings.hooks` `webmcp/webmcp-i18n` `widgets` `widgets/api/widgets-api` `widgets/api/widgets-api.types`|
+|`screens/analytics`|`analytics-i18n` `api/analytics-api` `api/analytics-api.types` `hooks/analytics-dependencies.hooks` `hooks/analytics-port.hooks` `hooks/use-analytics.hooks`|
+|`screens/assistant-settings`|`AdminAssistantSwitch` `AdminPermanentDeletes` `AdminSubagents` `AssistantDaemonRestart` `AssistantToggleRow` `OwnerGrantStatus` `VisitorAssistantPanel` `VisitorAssistantTabs` `VisitorToolsPanel` `admin-subagents.types`|
+|`screens/assistant-settings`|`use-admin-assistant-switch.hooks` `use-admin-permanent-deletes.hooks` `use-ai-assistant-locale-sync.hooks` `use-ai-assistant.hooks` `use-assistant-owner-grant.hooks` `use-visitor-assistant-panel.hooks`|
+|`screens/assistant-settings`|`use-visitor-assistant-tabs.hooks` `use-visitor-credential-form.hooks` `use-visitor-tools.hooks` `visitor-credential-form-actions` `visitor-credential-form-port` `visitor-credential-form.rules`|
+|`screens/auth`|`Login` `Login.hooks` `OwnerRecoverySignIn` `OwnerRecoverySignIn.hooks` `api/auth-api` `auth-host-slots` `hooks/login-port.hooks` `hooks/use-login.hooks`|
+|`screens/authentication`|`Authentication` `authentication-host-slots` `authentication.css` `model/provider-schemas`|
+|`screens/collections`|`CollectionEntries` `Collections` `EditFieldsDialog` `LifecycleConfirmDialog` `NewContentTypeDialog` `api/collections-api` `api/collections-api.types` `collections-host-kit` `rules`|
+|`screens/collections/collections-i18n`|`collections-audit-embed-i18n` `collections-dialogs-i18n` `collections-entries-i18n` `collections-hooks-i18n` `collections-lifecycle-i18n` `collections-list-i18n` `create-collections-dictionary`|
+|`screens/collections/hooks`|`collection-entries-dependencies.hooks` `collection-entry-editor-dependencies.hooks` `collections-dependencies.hooks` `edit-fields-dialog-dependencies.hooks` `edit-fields-dialog-port.hooks`|
+|`screens/collections/hooks`|`new-content-type-dialog-dependencies.hooks` `new-content-type-dialog-port.hooks` `use-collection-entries.hooks` `use-collection-entry-editor.hooks` `use-collections.hooks` `use-edit-fields-dialog.hooks`|
+|`screens/collections/hooks`|`use-json-field-control.hooks` `use-lifecycle-confirm-dialog.hooks` `use-new-content-type-dialog.hooks`|
+|`screens/consent`|`ConsentOverviewTab` `CookieConsent` `consent-autosave` `consent-dictionary` `consent-i18n` `consent-settings.css` `rules` `settings.hooks` `use-consent-page.hooks`|
+|`screens/content-analysis`|`ContentAnalysisCard` `content-analysis-i18n` `hooks/content-analysis-dependencies.hooks` `hooks/content-analysis-port.hooks` `hooks/use-content-analysis.hooks` `rules`|
+|`screens/dashboard`|`Dashboard` `dashboard-i18n` `dashboard-view.types` `dashboard.css` `hooks/dashboard-port.hooks` `hooks/fake-dashboard-port` `hooks/use-dashboard.hooks` `rules`|
+|`screens/database`|`Database` `Database.hooks` `api/database-api` `database-i18n` `rules`|
+|`screens/database/hooks`|`migrate-forward-section-port.hooks` `schema-state-section-port.hooks` `timeline-section-port.hooks` `use-migrate-forward-section.hooks` `use-schema-state-section.hooks` `use-timeline-section.hooks`|
+|`screens/email`|`Email.hooks` `EmailActivityTab` `EmailOverviewTab` `EmailParts` `EmailProviderTab.hooks` `EmailSegments` `EmailSenderTab` `EmailTemplateEditor` `EmailTemplateEditor.hooks` `EmailTemplatesTab` `api/mail-status-api`|
+|`screens/email`|`api/mail-status-api.types` `email-api` `email-api.types` `email-i18n` `email.css`|
+|`screens/email/hooks`|`email-load.hooks` `use-email-activity.hooks` `use-email-overview.hooks` `use-email-provider.hooks` `use-email-sender.hooks` `use-email-template-editor.hooks` `use-email-template-view.hooks`|
+|`screens/email/hooks`|`use-email-templates.hooks` `use-email.hooks`|
+|`screens/forms`|`api/forms-api` `api/forms-api.types` `create-forms-dictionary` `forms-attributes-explainer-i18n` `forms-editor-chrome-i18n` `forms-editor-i18n` `forms-field-editor-i18n` `forms-field-settings-i18n`|
+|`screens/forms`|`forms-leave-guard-i18n` `forms-list-i18n` `forms-submissions-i18n` `index-aligned-translations`|
+|`screens/fs-files`|`folder-drop-port` `folder-drop.rules` `use-folder-drop.hooks` `use-native-folder-picker.hooks`|
+|`screens/import-export`|`GitBackupCard` `ImportExport` `api/import-export-api` `git-backup-rules` `hooks/git-backup-port.hooks` `hooks/use-git-backup.hooks` `hooks/use-import-export.hooks` `import-export-i18n` `import-export-links`|
+|`screens/integrations`|`IntegrationsRedirect` `agent-plugin-ports` `api/integrations-api` `hooks/use-integrations-redirect.hooks` `integrations-i18n`|
+|`screens/library`|`Library` `Library.hooks` `hooks/library-api-port.hooks` `hooks/library-port.hooks` `hooks/use-library.hooks` `library-i18n/create-library-dictionary` `library-i18n/library-i18n-data` `rules`|
+|`screens/media`|`Media` `api/media-api` `grid-size` `media-providers-port` `media-tabs.hooks` `pinned-media-providers` `rules`|
+|`screens/media/hooks`|`fake-media-port` `media-port.hooks` `use-edit-media-modal.hooks` `use-edit-media-panel.hooks` `use-media-card-details.hooks` `use-media-card-metadata.hooks` `use-media-grid-size.hooks` `use-media-item-link.hooks`|
+|`screens/media/hooks`|`use-media-preview.hooks` `use-media-tabs.hooks` `use-media.hooks`|
+|`screens/media/media-i18n`|`create-media-dictionary` `media-addons-i18n` `media-dialogs-i18n` `media-edit-panel-i18n` `media-hooks-i18n` `media-html-attributes-i18n` `media-library-i18n` `media-toolbar-i18n`|
+|`screens/menus`|`MenuEditor` `MenuEditor.hooks` `MenuPageLinkFields` `MenuPageLinkFields.hooks` `Menus` `api/menus-api` `api/menus-api.types` `html-rules` `menus-host-kit` `page-link-rules`|
+|`screens/menus/hooks`|`menus-dependencies.hooks` `use-menu-editor-state.hooks` `use-menu-editor-writes.hooks` `use-menu-editor.hooks` `use-menus.hooks` `use-route-guarded-menu-editor.hooks`|
+|`screens/menus/menus-i18n`|`create-menus-dictionary` `menus-editor-i18n` `menus-item-advanced-i18n` `menus-item-fields-i18n` `menus-list-i18n` `menus-page-link-i18n`|
+|`screens/observability`|`Observability` `api/observability-api` `api/observability-api.types` `observability-i18n` `observability-visuals` `observability.css` `queries-panel` `recent-errors-panel` `recent-errors-rules` `recent-errors.css`|
+|`screens/observability`|`tool-gaps-panel`|
+|`screens/observability/hooks`|`observability-status-dependencies.hooks` `recent-server-errors-dependencies.hooks` `use-observability-status.hooks` `use-observability-tab.hooks` `use-queries-tab.hooks` `use-recent-error-item.hooks`|
+|`screens/observability/hooks`|`use-recent-server-errors.hooks`|
+|`screens/plugins`|`AddAgentPluginPanel` `AddPluginPanel` `AgentPluginDisableConfirmDialog` `AgentPluginLinkedLock` `AgentPluginManageButton` `AgentPluginMaturity` `AgentPluginMemoryPanel` `AgentPluginRow` `AgentPluginSurfaceFrame`|
+|`screens/plugins`|`AgentPluginUpdateControl` `AgentPlugins` `AgentPlugins.hooks` `PackageFilesModal` `PluginPackageFilesModal` `PluginProviderSettingField` `PluginProviderSettingField.hooks` `PluginRemoveConfirmDialog` `PluginRow`|
+|`screens/plugins`|`Plugins` `add-plugin-tab-soon` `admin-surface-theme` `agent-plugins-binding` `agent-plugins-visuals` `api/plugins-api` `api/plugins-api.types` `composer-capabilities` `composer-skills.hooks` `plugins-binding`|
+|`screens/plugins`|`plugins-i18n` `plugins-memory-i18n` `plugins-visuals` `provider-settings-dialog.css` `resolve-composer-discovery-outcome` `rules` `rules-context` `selected-skills`|
+|`screens/plugins/hooks`|`agent-plugin-memory-port.hooks` `agent-plugin-surfaces-port.hooks` `plugin-install-port.hooks` `plugins-port.hooks` `use-admin-surface-frame.hooks` `use-agent-plugin-details-modal.hooks`|
+|`screens/plugins/hooks`|`use-agent-plugin-disable-confirm.hooks` `use-agent-plugin-install.hooks` `use-agent-plugin-memory.hooks` `use-agent-plugin-surfaces.hooks` `use-agent-plugin-tab.hooks` `use-agent-plugin-update.hooks`|
+|`screens/plugins/hooks`|`use-linked-lock-tip.hooks` `use-plugin-install.hooks` `use-plugin-package-files.hooks` `use-plugin-provider-settings.hooks` `use-plugin-remove-confirm.hooks` `use-plugin-row-focus.hooks` `use-plugins.hooks`|
+|`screens/providers`|`AlwaysAllowPanel` `Providers` `Providers.hooks` `always-allow-ports` `always-allow-rules` `always-allow.css` `api/providers-api` `hooks/use-always-allow.hooks` `hooks/use-providers.hooks` `providers-binding`|
+|`screens/providers`|`providers-i18n`|
+|`screens/routines`|`RoutineForm` `Routines` `Routines.hooks` `RoutinesMount` `project-routine-row` `routines-api`|
+|`screens/settings`|`ExternalMcpRemoveConfirmDialog` `ExternalMcpSharedChoice` `ExternalMcpSharedChoice.hooks` `ExternalMcpToolPicker` `ExternalMcpToolPicker.hooks` `ExternalMcpToolsModal` `ExternalMcpToolsModal.hooks` `SettingsUi`|
+|`screens/settings`|`SettingsUi.hooks` `UserInterfaceSettingsPanel` `UserInterfaceSettingsPanel.hooks` `external-mcp-connection-drift` `external-mcp-drift-copy` `external-mcp-drift-types` `external-mcp-i18n`|
+|`screens/settings`|`external-mcp-settings-binding` `external-mcp-tool-drift` `external-mcp-tool-picker-rules` `hooks/use-external-mcp-oauth-connect.hooks` `hooks/use-external-mcp-remove-confirm.hooks`|
+|`screens/settings`|`hooks/use-external-mcp-tool-picker.hooks` `hooks/use-settings-active-tab-scroll.hooks` `hooks/use-settings-locale-sync.hooks` `rules` `settings-capabilities-i18n` `settings-execution-i18n` `settings-i18n`|
+|`screens/settings`|`settings-interface-i18n` `settings-memory-i18n` `settings-ui-bindings` `user-interface-settings.css`|
+|`screens/sites`|`AllSitesTab` `LocalSiteConfirmDialog` `SiteCardView` `SiteTrashTab` `sites-list-rules` `sites-port.hooks` `sites-screen-ports` `use-local-sites.hooks` `use-site-confirm.hooks` `use-sites-config.hooks`|
+|`screens/sites`|`use-sites-snapshot.hooks`|
+|`screens/skills`|`SkillInstallConfirmation` `SkillRemoveConfirmDialog` `SkillRow` `Skills` `Skills.hooks` `skill-drop` `skill-failure` `skill-upload` `skills-i18n` `skills-screen.types` `skills-visuals` `skills.css`|
+|`screens/skills`|`use-skill-confirmation.hooks` `use-skills-tabs.hooks`|
+|`screens/storage`|`StoragePanel` `StorageScreen` `api/screenshot-cleanup-api` `api/storage-api` `hooks/use-screenshot-cleanup.hooks` `hooks/use-storage.hooks` `storage-screen-bindings`|
+|`screens/taxonomy`|`Taxonomy` `TaxonomyRowMenu` `TaxonomyRowMenu.hooks` `TermPicker` `api/taxonomy-api` `api/taxonomy-api.types` `html-rules` `rules` `taxonomy-host-kit`|
+|`screens/taxonomy/hooks`|`merge-term-section-dependencies.hooks` `merge-term-section-port.hooks` `new-taxonomy-form-dependencies.hooks` `new-taxonomy-form-port.hooks` `new-term-form-dependencies.hooks` `new-term-form-port.hooks`|
+|`screens/taxonomy/hooks`|`taxonomy-dependencies.hooks` `taxonomy-port.hooks` `term-picker-dependencies.hooks` `term-picker-port.hooks` `use-merge-term-section.hooks` `use-new-taxonomy-form.hooks` `use-new-term-form.hooks`|
+|`screens/taxonomy/hooks`|`use-taxonomy-html-embed.hooks` `use-taxonomy.hooks` `use-term-detail-panel.hooks` `use-term-list-reveal.hooks` `use-term-picker.hooks`|
+|`screens/taxonomy/taxonomy-i18n`|`create-taxonomy-dictionary` `taxonomy-detail-i18n` `taxonomy-hooks-i18n` `taxonomy-merge-i18n` `taxonomy-screen-i18n` `taxonomy-term-picker-i18n`|
+|`screens/trash`|`Trash` `api/trash-api` `hooks/trash-port.hooks` `hooks/use-trash.hooks` `rules` `trash-i18n/create-trash-dictionary`|
+|`screens/workspace`|`Workspace` `hooks/use-workspace.hooks` `hooks/workspace-port.hooks` `rules`|
+|`security`|`access-token-categories` `access-token-providers` `access-token-rows` `adapters/http` `adapters/memory` `api/security-api` `api/security-api.types` `conformance` `custom-credential-forms` `react` `react/live/Security`|
+|`security`|`react/live/security-panel-bindings` `security-i18n`|
+|`security/host`|`AccessTokensTab` `AccessTokensTab.hooks` `CopyKeysDialog` `Security.hooks` `SiteKeyTab.hooks` `copy-keys-dialog.css`|
+|`security/host/hooks`|`access-tokens-port.hooks` `other-credentials-port.hooks` `security-permissions-port.hooks` `site-key-status.rules` `use-access-tokens.hooks` `use-copy-keys.hooks` `use-other-credentials.hooks`|
+|`security/host/hooks`|`use-security-permissions.hooks`|
+|`shell/components`|`AdminByokKeyPanel.hooks` `AdminFailureNotice/AdminFailureNotice` `AdminFailureNotice/admin-failure-notice.css` `ChatFab/ChatFab` `ChatFab/ChatFab.hooks` `CodeView/preview-modal-icons` `ConfirmActionDialog`|
+|`shell/components`|`DevicePreview/DevicePreview.hooks` `DevicePreview/DevicePreviewFrame` `DevicePreview/DevicePreviewToggle` `MailStatusBanner/MailStatusBanner` `MailStatusBanner/mail-status-banner.css`|
+|`shell/components`|`MediaEditDialog/MediaEditDialog.hooks` `MediaPickerDialog/JiniMediaPicker.hooks` `MediaPickerDialog/media-picker-port.hooks` `PlainTextBlocks` `SecretInput/SecretInput` `Select/Select.hooks` `SitesSidebarNav`|
+|`shell/components`|`TemplateSource/ViewTemplateButton` `TemplateSource/template-source-port.hooks` `WidgetPickerDialog/widget-picker-port.hooks` `line-icon` `shared-components-i18n`|
+|`shell/components/AssistantDock`|`AgentFailureCard` `AgentFailureCard.hooks` `AssistantDock` `AssistantDock.binding` `AssistantDock.state.hooks` `DockChatPane` `DockCleanupHeader` `DockHeader` `DockHeaderTip` `DockHeaderTip.hooks` `DockLeadingAccessory`|
+|`shell/components/AssistantDock`|`DockSettingsMenu` `FolderDropConfirmation` `FolderDropError` `FolderDropNotice` `FolderDropPathHint` `FolderPathButton` `MessageOverflowModal` `MessageOverflowModal.hooks` `OverflowAwareMcpUiSurfaceCard`|
+|`shell/components/AssistantDock`|`SelectedAgentPluginTray` `SlowRunNoticeCard` `SlowRunNoticeCard.hooks` `SubagentsIndicator` `agent-failure` `agent-failure-hints` `agent-failure-scanners` `assistant-dock-i18n` `assistant-dock-props`|
+|`shell/components/AssistantDock`|`assistant-runtime-preferences` `chat-agent-plugin-preferences` `chat-display-preferences` `dock-header-rules` `dock.css` `local-cli-selection-echo`|
+|`shell/components/AssistantDock/hooks`|`agents-inventory.hooks` `assistant-mcp-ui` `assistant-transport.hooks` `byok-runtime.hooks` `chat-package-kind` `composer-discovery.hooks` `composer-files.hooks` `conversation-refresh.hooks`|
+|`shell/components/AssistantDock/hooks`|`execution-config-ledger.hooks` `execution-config-refresh` `execution-config.hooks` `local-cli-selection.hooks` `messages-change.hooks` `open-mcp-ui-link` `run-context.hooks` `runtime-access.hooks`|
+|`shell/components/AssistantDock/hooks`|`selected-agent-plugins.hooks` `use-assistant-empty-state.hooks` `use-assistant-runtime-preferences.hooks` `use-chat-agent-plugins.hooks` `use-chat-display-preferences.hooks` `use-composer-send-stop-guard.hooks`|
+|`shell/components/AssistantDock/hooks`|`use-routed-a2ui-surface-card.hooks` `use-selected-agent-auth-warning.hooks` `useOverflowDetection.hooks`|
+|`shell/components/InstallTabCard`|`InstallTabCard` `install-tab-card.css` `use-folder-upload.hooks` `use-zip-drop.hooks`|
+|`shell/components/ServerRestartingBanner`|`ServerRestartingBanner` `hooks/use-server-connection-status.hooks` `server-restarting-banner.css`|
+|`shell/components/WidgetConfigFields`|`HtmlAttributeRows.hooks` `PlacementContentFields` `WidgetConfigFields.hooks` `media-content-rules` `widget-config-fields-port.hooks`|
+|`shell/hooks`|`admin-execution-credential-port.hooks` `admin-locale-port.hooks` `assistant-chats-port.hooks` `use-admin-appearance-snapshot.hooks` `use-admin-document-locale.hooks` `use-admin-locale.hooks`|
+|`shell/hooks`|`use-agent-screen-context.hooks` `use-assistant-chats.hooks` `use-cms-sidebar-label-tooltips.hooks` `use-content-refresh-subscription.hooks` `use-conversation-deep-link` `use-credential-hint.hooks`|
+|`shell/hooks`|`use-desktop-view-release.hooks` `use-dock-auto-rail.hooks` `use-drawer-active-item-centring.hooks` `use-external-entry-refresh.hooks` `use-interface-preferences.hooks` `use-list-table-cell-labels.hooks`|
+|`shell/hooks`|`use-sidebar-empty-click-toggle.hooks` `use-sites-sidebar-nav.hooks`|
+|`shell/lib`|`acceptance-cancellation` `addons-routes` `admin-boot-scope` `admin-draft-identity` `admin-failure-reporter` `admin-frontend-session` `admin-nav-i18n` `admin-post-list-sort` `agent-screen-context` `agent-screenshot`|
+|`shell/lib`|`agent-screenshot-bus` `ascii-slug` `assistant-agents-snapshot` `assistant-daemon-activation` `assistant-dock-bus` `assistant-permanent-deletes` `assistant-prompt-bus` `assistant-subagents` `boot-token-fragment`|
+|`shell/lib`|`browser-stream` `browser-working-directory-access` `content-refresh-bus` `credential-card-guidance` `credential-submit-error` `descriptor-i18n` `durable-run-subscription` `editor-failure-i18n`|
+|`shell/lib`|`editor-template-options.rules` `escape-owned-by-inner-layer` `execution-settings-ledger` `external-entry-refresh` `fetch-query/adapter-context` `i18n-common` `import-export-routes` `live-tiptap-editor`|
+|`shell/lib`|`media-embed-extension.hooks` `media-image-extension.hooks` `page-lifecycle` `paint-admin-accent` `plain-text-blocks` `playground-render-target-bus` `queued-daemon-start` `router` `server-failure`|
+|`shell/lib`|`settings-effective-reads` `settings-refresh-bus` `shell-failure-log` `slug-redirect-path` `status-labels` `stored-credential-endpoint` `stream-activity` `tab-event-source` `translation-entry` `unchanged-save-warning`|
+|`shell/lib`|`unique-id` `version-conflict` `viewer-time-zone` `visitor-tools` `widget-embed-placement-content`|
+|`shell/lib/admin-http`|`config` `request` `settings-api` `settings-api.types` `urls`|
+|`source-control`|`adapters/http` `adapters/memory` `api/source-control-api` `api/source-control-api.types` `conformance` `host/SourceControl.hooks` `host/hooks/source-control-credentials-port.hooks` `react` `source-control-i18n`|
+|`themes`|`default/admin.css` `default/chat.css` `default/manifest.json`|
+|`widgets`|`adapters/http` `adapters/memory` `conformance` `react`|
+|`widgets/react/widgets-i18n`|`create-widgets-dictionary` `widgets-editors-i18n` `widgets-hooks-i18n` `widgets-library-i18n` `widgets-preview-i18n` `widgets-regions-i18n`|
 
 ## canvas · `@jini-ai/canvas`
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/canvas` | Authorize design commands, revision writes, restore, prototype flow, linked content, tokens and artifact output. | `createDesignCanvas`, `stepFlow`, `createCanvasHtmlPort` | universal | host app |
-| `@jini-ai/canvas/board` | Project editable screens, layout, free drawing, selection and offline document cards. | `BoardCanvas`, `ScreenFrame`, `BoardStorePort` | browser | host app |
-| `@jini-ai/canvas/sql` | Persist board snapshots and checkpoints on a host-injected database kernel. | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` | node | host app |
-| `@jini-ai/canvas/adapters/browser-capture` | Capture authorized offline pages with bounded CSS-pixel geometry. | `createBrowserCapture`, `createBrowserCaptureScreenshot` | browser | host app |
-| `@jini-ai/canvas/sketch-editor` | Sketch scene rendering and save/export, with an injected engine. | `SketchEditor`, `SketchEditorEnginePort` | browser | host app |
-| `@jini-ai/canvas/annotation-canvas` | Mark and annotate host content; inject capture and submission. | `AnnotationCanvas`, `AnnotationCanvasPort` | browser | host app |
-| `@jini-ai/canvas/views/core` | Versioned A2UI pages, validation, ordered edits, merge and discovery wiring. | `compileCanvas`, `editCanvas`, `rebaseCanvas`, `createCanvasCatalog` | universal | host supplies a catalog builder |
-| `@jini-ai/canvas/views` | Live page, inert preview, palette/settings and revisioned page editing. | `ViewCanvas`, `CanvasEditor`, `CanvasPageStorePort` | browser | host supplies renderer and storage ports |
-| `@jini-ai/canvas/html-editor` | Interactive HTML editing with injected engine and source-range parser. | `InteractiveHtmlEditor`, `HtmlEditorDependencies` | browser | Admin tests |
-| `@jini-ai/canvas/adapters/excalidraw` | Bind the stock sketch and board engines and their CSS. | `realSketchEditorEngine`, `excalidrawBoardScene`, `SketchEditor` | browser | host app |
-| `@jini-ai/canvas/adapters/grapesjs` | Bind the stock HTML editor, source parser and editor CSS. | `InteractiveHtmlEditor`, `findEditorBlockOpening` | browser | Jini: admin tests; host app |
+[README](packages/canvas/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aicanvas)
+
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/canvas` | Authorize design commands, revision writes, restore, prototype flow, linked content, tokens and artifact output. | `createDesignCanvas`, `stepFlow`, `createCanvasHtmlPort` |
+| `@jini-ai/canvas/views` | Edit Canvas pages with incoming revision rebases. | `CanvasEditor`, `CanvasIncomingRevisionPort` |
+| `@jini-ai/canvas/views/core` | Rebase Canvas documents with configurable order for concurrent child appends. | `rebaseCanvas` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`annotation-canvas` `board` `html-editor` `sketch-editor` `sql` `views` `views/core`|
+|`adapters`|`browser-capture` `excalidraw` `grapesjs`|
 
 ## ui · `@jini-ai/ui`
 
-react-library · [README](packages/ui/README.md)
+[README](packages/ui/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiui)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/ui` | Reusable React features: boards, versions, dialogs, menus, dropzones and i18n. | `ResourceBoard`, `TabbedDialog`, `CommandPalette` | browser | Tovu: admin; Jini: admin, chat |
-| `@jini-ai/ui/core` | Framework-free feature rules/ports for settings, agents, connectors, media and memory. | `ExecutionPort`, `DetectedAgent`, `resolveInitialActiveTabId` | universal | Tovu: admin |
-| `@jini-ai/ui/mcp-ui` | Host official MCP-UI iframes with lifecycle, messaging and tool-call coordination. | `McpUiHost`, `useMcpUiHost` | browser | Jini: chat |
-| `@jini-ai/ui/mcp-ui/surfaces` | Build forms and approval cards without React. | `buildFormSurface`, `buildConfirmationSurface`, `buildOutcomeSurface` | universal | Tovu: admin, website |
-| `@jini-ai/ui/mcp-ui/secret-card` | One shared prepare/form/save/report lifecycle for human-only secret cards. | `defineSecretCardTool` | universal | none yet |
-| `@jini-ai/ui/interactive-ui` | Render registered interactive component families with optional Radix/chart peers. | `DEFAULT_INTERACTIVE_UI_REGISTRY`, `NativeDataTable`, `ShadcnDataTable` | browser | Jini: chat |
-| `@jini-ai/ui/interactive-ui/manifests` | Framework-free component manifests and prop schemas for tool builders. | `ALL_MANIFESTS`, `InteractiveComponentManifest` | universal | Tovu: website |
-| `@jini-ai/ui/a2ui` | Build a catalog from registered UI components. | `buildA2uiCatalogFromRegistry` | browser | Jini: chat |
-| `@jini-ai/ui/renderers` | Artifact renderer registry, Markdown/media/code and sandboxed HTML previews. | `RendererRegistry`, `createDefaultRendererRegistry`, `renderMarkdownToSafeHtml` | browser | Tovu: admin |
-| `@jini-ai/ui/interactive-ui.css` | Interactive surface styling; no JavaScript exports. | stylesheet | browser | none yet |
-| `@jini-ai/ui/settings-dialog.css` | Settings-dialog shell/tab styling; no JavaScript exports. | stylesheet | browser | Tovu: admin |
-| `@jini-ai/ui/tabbed-dialog.css` | Generic tabbed-dialog styling; no JavaScript exports. | stylesheet | browser | none yet |
-| `@jini-ai/ui/remixicon.css` | Remix icon styling; no JavaScript exports. | stylesheet | browser | none yet |
-| `@jini-ai/ui/admin-widgets` | Rich select, info tips, expandable content, image previews and coming-soon widgets. | `Select`, `InfoTip`, `SeeMore`, `ImagePreviewModal` | browser | Tovu: admin; Jini: admin, user-management |
-| `@jini-ai/ui/panel-kit` | Focus/dirty/async/serial-write helpers, timestamp formatting and panel infrastructure. | `useFocusTrap`, `useDirtyGuard`, `useSerialWrites`, `formatTimestamp` | browser | Tovu: admin; Jini: commerce, user-management |
-| `@jini-ai/ui/fetch-query` | React provider, cached loaders, mutations and invalidation hooks over core/fetch; deprecated neutral type re-exports. | `FetchQueryProvider`, `useFetchQuery`, `useFetchMutation`, `useCachedLoader` | browser | Tovu: admin |
-| `@jini-ai/ui/tab-strip` | Controlled tab bar, keyboard navigation and horizontal scrolling. | `TabBar`, `useTabBarKeyboard`, `useScrollableTabStrip` | browser | Tovu: admin |
-| `@jini-ai/ui/sortable` | Versioned navigation order, stable handles and replayable move commands. | `parseSortableOrder`, `applySortableCommand`, `describeSortable` | universal | none yet |
-| `@jini-ai/ui/sortable/react` | Host-rendered reorderable groups and rows with keyboard, touch and mouse sensors. | `SortableGroups`, `SortableGroup`, `SortableItem`, `useSortableOrder` | browser | none yet |
-| `@jini-ai/ui/sortable/style.css` | Optional base styles for hosts that do not supply their own. | stylesheet | browser | none yet |
-| `@jini-ai/ui/admin-widgets.css` | Admin widget styling; no JavaScript exports. | stylesheet | browser | Tovu: admin |
-| `@jini-ai/ui/theme` | Validate/apply palettes, fonts and density; resolve user/system color scheme. | `AdminTheme`, `validateAdminTheme`, `applyAdminTheme`, `resolveColorScheme` | browser | Jini: admin |
-| `@jini-ai/ui/styles/*` | Shared style assets including variables.css and admin.css; wildcard family. | `variables.css`, `admin.css` | browser | none yet |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/ui` | React boards, versions, dialogs, menus, dropzones and i18n. | `ResourceBoard`, `AssetGrid`, `AssetTreeBrowser`, `VersionManagerModal`, `RevisionDiffCard`, `IframeKeepAliveProvider`, `TabbedDialog`, `CommandPalette` |
+| `@jini-ai/ui/app-shell` | Expanded mode, deletion prompts and stored preferences | `useExpandedMode`, `useDeleteConfirmation`, `readStoredPreference` |
+| `@jini-ai/ui/tab-strip` | Controlled tabs with horizontal or vertical keyboard navigation, groups, and panel associations. | `TabBar` |
 
-Retained families exported from `@jini-ai/ui` (root); these are features, not additional package export subpaths.
-
-| Family / source | What it does | Key exports | Runtime | Used by |
-|---|---|---|---|---|
+| Prefix | Subpaths |
+|---|---|
+|`.`|`a2ui` `admin-widgets` `admin-widgets.css` `app-version` `browser` `canvas-support` `charts` `charts/browser` `charts/react` `core` `fetch-query` `fetch-query/tanstack` `find` `find-bar` `import-handoff` `interactive-ui`|
+|`.`|`interactive-ui.css` `interactive-ui/manifests` `live-views` `mcp-ui` `number-stepper` `panel-kit` `preview-modal-shell` `react-kit` `react/testing` `remixicon.css` `renderers` `resource-monitor` `settings-dialog.css`|
+|`.`|`site-card` `site-card.css` `sortable` `sortable/react` `sortable/style.css` `styles/*` `tab-strip` `tabbed-dialog.css` `theme` `visible-interval` `zoom`|
+|`mcp-ui`|`cards` `credential-card` `secret-card` `sign-in-card` `surfaces`|
 
 ## ui · `@jini-ai/ui-kit`
 
-state · [README](packages/ui-kit/README.md)
+[README](packages/ui-kit/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiui-kit)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/ui-kit` | Framework-free component contract, agent attrs, guarded confirmation controller. | `KIT_CONTRACT`, `createConfirmController`, `needs` | universal | Jini: user-management |
-| `@jini-ai/ui-kit/react` | Injectable component facades, provider, overlays, guarded confirmation. | `KitProvider`, `Button`, `Select`, `ConfirmDialog`, `Tabs`, `Menu` | browser | Tovu: admin; Jini: admin, user-management |
-| `@jini-ai/ui-kit/react/native` | Native default implementations of the 16 implemented kit controls. | `nativeKit` | browser | none yet |
-| `@jini-ai/ui-kit/react/native/styles.css` | Optional native kit stylesheet in jini.kit layer; no JavaScript exports. | stylesheet | browser | none yet |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/ui-kit` | Framework-free component contract, agent attrs, guarded confirmation controller. | `KIT_CONTRACT`, `createConfirmController`, `needs` |
+| `@jini-ai/ui-kit/react` | Injectable component facades, provider, overlays, guarded confirmation. | `KitProvider`, `Button`, `Select`, `ConfirmDialog`, `Tabs`, `Menu` |
+
+| Prefix | Subpaths |
+|---|---|
+|`react`|`native` `native/styles.css` `testing` `ui-binding`|
 
 ## capability · `@jini-ai/analytics`
 
-analytics · [README](packages/analytics/README.md)
+[README](packages/analytics/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aianalytics)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/analytics` | Privacy-bounded visitor-hit normalization/ingestion, daily salts and storage ports. | `ingestHit`, `normalizeIngestContext`, `deriveDailySalt`, `LocalBufferSink` | node | Tovu: website |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/analytics` | Privacy-bounded visitor-hit normalization/ingestion, daily salts and storage ports. | `ingestHit`, `normalizeIngestContext`, `deriveDailySalt`, `LocalBufferSink` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`admin-http/routes/recent-hits` `product` `public-http/routes/analytics-ingest`|
+|`site`|`agent-tools` `config.settings` `contracts` `forwarding` `jini-adapters` `ports` `salt` `tool-registrations` `visitor-analytics`|
 
 ## capability · `@jini-ai/artifacts`
 
-artifact-store · [README](packages/artifacts/README.md)
+[README](packages/artifacts/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiartifacts)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/artifacts` | Artifact-store port, manifests, publication/regression guards and streaming text suppression. | `ArtifactStore`, `createInMemoryArtifactStore`, `assertArtifactPublicationAllowed`, `createTaggedTextSuppressor` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/artifacts` | Artifact-store port, manifests, publication/regression guards and streaming text suppression. **Keep by owner request (10-07).** | `ArtifactStore`, `createInMemoryArtifactStore`, `assertArtifactPublicationAllowed`, `createTaggedTextSuppressor` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`node`|
 
 ## capability · `@jini-ai/capability-providers`
 
-provider-adapters · [README](packages/capability-providers/README.md)
+[README](packages/capability-providers/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aicapability-providers)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/capability-providers` | Tokens for auth, storage and payments | `AuthProviderToken`, `StorageProviderToken`, `PaymentsProviderToken` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`comments` `unsafe-reference` `visitor-auth`|
+|`adapters`|`blob-storage` `jwt-auth` `sqlite` `ws`|
 
 ## capability · `@jini-ai/cms`
 
-content-model · [README](packages/cms/README.md)
+[README](packages/cms/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aicms)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/cms/react/widgets/WidgetConfigFields/MediaContentEditor` | Structured media and HTML editor with injected preview, media library, components and hooks. | `bindMediaContentEditor`, `MediaContentEditor`, `MediaContentEditorProps` | browser | Tovu: admin |
-| `@jini-ai/cms/admin-http/routes/external-mcp/oauth` | Mount external MCP sign-in, saved selections and device polling through injected admission ports. | `registerExternalMcpOAuthConnectRoutes`, `registerExternalMcpOAuthPollRoute` | universal | Tovu: website |
-| `@jini-ai/cms/admin-http/routes/plugins/install` | Authorize folder/ZIP preview and install before consuming upload bytes. | `registerPluginInstallRoutes`, `readZipUpload` | universal | Tovu: website |
-| `@jini-ai/cms/admin-http/routes/posts/template-preview-render` | Preview authorized content through injected bare-page and theme renderers. | `createPostPreviewRenderer`, `TemplatePreviewRenderError` | universal | Tovu: website |
-| `@jini-ai/cms/admin-http/routes/publish-content/peer-transport` | Resolve per-request peer calls and mount plan, confirm and execute with live-site preflight. | `createPeerCallResolver`, `registerPublishContentPeerPushRoutes`, `respondWithPeerActionError` | universal | Tovu: website |
-| `@jini-ai/cms/admin-http/routes/system/publish-site/trigger` | Gate publish config, consent, domain changes and the shared run slot. | `registerPublishTriggerRoute` | universal | Tovu: website |
-| `@jini-ai/cms/admin-http/routes/system/publish-site/destinations` | List destinations with request-scoped publishing-trust authorization. | `registerPublishDestinationsRoute` | universal | Tovu: website |
-| `@jini-ai/cms/public-http/routes/members/route-binding` | Bind host registration and request preflight without a server framework dependency. | `memberPreflightApp` | universal | Tovu: website |
-| `@jini-ai/cms/public-http/routes/site/media-serving-binding` | Bind live media repositories, access evidence and hashing to the shared public media handlers. | `createPublicMediaRouteBinding`, `PublicMediaBindingDeps` | node | Tovu: website |
-| `@jini-ai/cms/react/widgets/WidgetConfigFields/WidgetConfigFields` | Injected widget/entry editor view. | `WidgetConfigFieldsProps`, `WidgetConfigFields` | browser | none yet |
-| `@jini-ai/cms/react/collections/CollectionEntryEditor` | Injected widget/entry editor view. | `CollectionEntryEditorProps`, `CollectionEntryViewController`, `CollectionEntryEditor` | browser | none yet |
-| `@jini-ai/cms` | Content kernel contracts and services; same framework-free owner as core. | `executeCommand`, `EventBusPort`, `OutboxPort` | universal | none yet |
-| `@jini-ai/cms/public-http/routes/site/pages/response-markup` | Partial placement and ordered link/form-feedback finalization with injected validation, slot defaults, hostname and copy. | `createPublicPageWidgetRenderer`, `finishPublicPageFormResult` | universal | Tovu: website |
-| `@jini-ai/cms/core` | Content events/outbox contracts, audited commands, registries and domain ports. | `executeCommand`, `EventBusPort`, `OutboxPort` | universal | Tovu: website; Jini: cms-forms, commerce |
-| `@jini-ai/cms/forms` | Forms definitions, submissions and delivery planning. | `createFormDefinition`, `planFormDeliveries` | universal | Tovu: website |
-| `@jini-ai/cms/navigation` | Navigation trees, target validation and audited navigation mutations. | `createNavMenuReadModel`, `menuVersionConflictError`, `createMenu` | universal | Tovu: website |
-| `@jini-ai/cms/media` | Media/rendition services, blob storage, transforms and journaled garbage collection. | `MediaRecord`, `AssetBlobRecord`, `computeBlobStorageKey` | node | Tovu: website |
-| `@jini-ai/cms/workspace` | Workspace validation, creation and lifecycle through host repositories. | `createWorkspace`, `validateWorkspaceNameAndSlug`, `updateWorkspace` | universal | Tovu: website |
-| `@jini-ai/cms/entries` | Validate and author/update content entries with explicit content-type/actor context. | `listEntries`, `validateFieldsAgainstSchema`, `selectVisibleEntryFields` | universal | Tovu: website |
-| `@jini-ai/cms/content-types` | Define fields, storage/index policy and content-type schema transitions. | `isContentTypeFieldKind`, `isIndexableFieldKind`, `listContentTypes` | universal | Tovu: website |
-| `@jini-ai/cms/taxonomy` | Terms, hierarchies and content associations with cycle/scope checks. | `wouldCreateCycle`, `validateContentJoin`, `validateHierarchyAssignment` | universal | Tovu: website |
-| `@jini-ai/cms/presentation` | Presentation/theme selection through host settings repositories. | `getPresentationSettings`, `setActiveTheme` | universal | Tovu: website |
-| `@jini-ai/cms/media/import` | Bound and validate outbound image downloads and sniffed content. | `parseImportUrl`, `buildImportFilename`, `validateImageBytes` | universal | Tovu: website |
-| `@jini-ai/cms/media/site-generation/tool-registrations` | Media generation tools over injected vendor, credential, HTTP and storage ports. | `bindMediaGenerationTools`, `buildMediaGenerationRegistrations`, `contributeMediaGenerationTools` | node | Tovu: website |
-| `@jini-ai/cms/media/site-generation/bindings-contracts` | Shared host dependency contract for media generation; contains no vendor implementation. | `MediaGenerationHostToolDeps` | universal | Tovu: website |
-| `@jini-ai/cms/media/site-import/bindings` | Bind guarded remote, local and staged imports with host limits and filesystem policy. | `bindMediaImportTools`, `MediaImportToolDeps` | universal | Tovu: website |
-| `@jini-ai/cms/media/site/import-video-conversion` | Keep originals and bind buffered/staged web copies to injected converter ports and host link copy. | `bindVideoImportUploaders`, `VideoImportHostOptions`, `withVideoConversionOnImport` | node | Tovu: website |
-| `@jini-ai/cms/media/site/publish-content` | Media publish planning, validation, application and undo with injected hash/blob bindings. | `bindMediaPublishContributor`, `contributeMediaPublish` | node | Tovu: website |
-| `@jini-ai/cms/http/settings` | Mount settings routes and resumable change feed with host paths/security. | `resolveTargetWorkspaceId`, `resolveUserLayerReadTarget`, `respondToSettingsError` | node | Tovu: website |
-| `@jini-ai/cms/posts/tool-registrations` | Bind post tool contributors to injected host policy, catalogs and runtime ports. | `bindPostTools`, `buildPostRegistrations` | universal | Tovu: website |
-| `@jini-ai/cms/posts/post-tool-deps` | Shared host/runtime dependency contracts for post tool bindings. | `PostToolHost`, `PostToolRuntimeDeps` | universal | Tovu: website |
-| `@jini-ai/cms/trash` | Soft delete, restore and leased purge/sweep using host entity adapters. | `computePurgeAfter`, `createTrashService`, `bindForgetRemovedEntity`, `bindTrashItemTool`, `TrashItemHostDeps`, `TrashItemHostDelegate` | universal | Tovu: website |
-| `@jini-ai/cms/trash/permanent/tool-registrations` | Bind permanent-delete contributors to injected confirmation, catalog and preparation ports. | `bindPermanentDeleteTools`, `PermanentDeleteToolHost`, `PermanentDeleteRuntimeDeps` | universal | Tovu: website |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/cms` | Content services and contracts. | `executeCommand`, `assertEntityLive`, `requireToolPermission` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`change-sets/agent-tools` `change-sets/tool-registrations` `comments` `content-types` `core` `entries` `forms` `listing` `listing/request-state` `media` `navigation` `presentation` `redirects` `routing` `routing/public-path`|
+|`.`|`routing/site/reserved-paths` `seo` `settings` `site/keep-off-content-store` `taxonomy` `trash` `webmcp/settings` `webmcp/webmcp-i18n` `widgets` `workspace`|
+|`admin-http`|`limits` `sea-runtime`|
+|`admin-http/http`|`agent-plugins` `change-sets` `entity-not-live` `forms` `forms-write-error` `integrations` `media` `members` `menus` `newsletter` `plugin-hook-error` `posts` `presentation` `publish-content` `redirects` `trash` `widgets` `workspace`|
+|`admin-http/routes`|`change-sets/get` `change-sets/list` `change-sets/revert` `commerce/status` `consent/routes` `database/migrate-forward` `database/restore-points` `database/schema-state` `database/timeline` `entries/create`|
+|`admin-http/routes`|`entries/lifecycle` `entries/list` `entries/update` `fs-files/custom-root` `fs-files/folder-picker` `presentation/get` `presentation/patch` `presentation/rescan-themes` `seo/get-entry` `seo/get-entry-analyze`|
+|`admin-http/routes`|`seo/get-settings` `seo/post-sitemap-regenerate` `seo/put-entry` `seo/put-settings` `site/profile` `sites/local-sites` `sites/site-previews` `sites/sites-home` `trash/items` `trash/list` `trash/purge` `trash/restore`|
+|`admin-http/routes`|`trash/shared`|
+|`admin-http/routes/agent-plugins`|`admin-surfaces` `connection-sign-in` `files` `install` `install-response` `list` `memory` `set-enabled`|
+|`admin-http/routes/assistant`|`delete-execution-credential` `delete-site-credential` `detect-agents` `execution-request-fields` `execution-shared` `get-chat-attachment` `get-execution-credential` `get-settings` `get-site-credential` `list-models`|
+|`admin-http/routes/assistant`|`put-execution-credential` `put-settings` `put-site-credential` `shared` `stored-credential-probe` `test-agent` `test-connection` `visitor-tools`|
+|`admin-http/routes/comments`|`get-settings` `moderate` `moderation-queue` `put-settings` `shared`|
+|`admin-http/routes/content-types`|`lifecycle` `list` `register` `update-fields`|
+|`admin-http/routes/email-templates`|`create` `edit-html` `get` `list` `preview` `rename` `render`|
+|`admin-http/routes/external-mcp`|`admissions` `delete` `list` `oauth` `oauth-disconnect` `probe` `provider-refusal` `put` `route-helpers` `tool-approvals`|
+|`admin-http/routes/forms`|`authoring` `create` `delete-submission` `get-by-id` `get-submission` `list` `list-submissions` `providers` `pull-submissions` `resolve-definition` `update` `write-error`|
+|`admin-http/routes/integrations`|`create` `delete` `deliveries` `list` `pause` `shared`|
+|`admin-http/routes/media`|`batch-providers` `byte-size` `delete` `delete-provider` `get-providers` `grid` `import-url` `list` `patch-provider` `provider-catalog` `put-providers` `replace` `shared` `stored-media-response` `text` `trash` `update` `upload`|
+|`admin-http/routes/media`|`where-used`|
+|`admin-http/routes/members`|`delete` `disable` `get-by-id` `list` `request-magic-link` `shared`|
+|`admin-http/routes/menus`|`assign-location` `create` `delete` `get-by-id` `list` `shared` `update-tree`|
+|`admin-http/routes/newsletter`|`archive-list` `cancel-campaign` `create-campaign` `create-list` `create-subscription` `get-campaign` `import-subscriptions` `list-campaigns` `list-lists` `list-send-log` `list-subscriptions` `pause-campaign`|
+|`admin-http/routes/newsletter`|`remove-subscription` `resend-confirmation` `resume-campaign` `schedule-campaign` `send-campaign` `send-test-campaign` `update-campaign`|
+|`admin-http/routes/pages`|`create` `delete` `get-by-id` `list` `update` `update-html`|
+|`admin-http/routes/plugins`|`chart-providers` `files` `install` `list` `preview` `project-key-use` `provider-settings` `set-enabled` `uninstall`|
+|`admin-http/routes/posts`|`autosave` `create` `delete` `get-by-id` `list` `revision-thinning` `template-preview` `template-preview-embeds` `template-preview-render` `update`|
+|`admin-http/routes/publish-content`|`backstop` `blob-get` `blob-put` `blobs-probe` `bundle-create` `capabilities` `destination` `export` `import` `import-errors` `peer-transport` `peers` `route-helpers` `transport-shared`|
+|`admin-http/routes/recovery`|`deep-link` `disclosure` `restore` `restore-points` `status`|
+|`admin-http/routes/redirects`|`create` `get-by-id` `hits` `import` `list` `shared` `tombstone` `update`|
+|`admin-http/routes/settings`|`clear` `events` `get-effective` `get-raw` `list-definitions` `preview-feed-access` `protected-namespaces` `register-definitions` `reset` `set` `shared`|
+|`admin-http/routes/skills`|`files` `guidance` `install` `list` `set-enabled` `uninstall`|
+|`admin-http/routes/system`|`assistant-daemon` `assistant-owner-grant` `assistant-permanent-deletes` `assistant-subagents` `browser-telemetry` `credential-copy` `custom-credentials` `deployment-overview` `dockerfile-source` `export-site`|
+|`admin-http/routes/system`|`mail-activity` `mail-dns` `mail-providers` `mail-status` `mail-test-send` `module-status` `observability-status` `server-logs` `site-backups` `site-imports` `site-share-password` `site-shares` `sites`|
+|`admin-http/routes/system`|`source-control-credentials` `tool-gaps`|
+|`admin-http/routes/system/publish-credentials`|`create` `delete` `list` `shared` `update` `verify`|
+|`admin-http/routes/system/publish-site`|`destinations` `preview` `status` `targets` `trigger`|
+|`admin-http/routes/taxonomy`|`assign-terms` `create-taxonomy` `create-term` `delete-taxonomy` `delete-term` `list` `merge-confirm` `merge-execute` `merge-plan` `rename-term`|
+|`admin-http/routes/themes`|`duplicate` `explore-detail` `explore-file-copy` `explore-file-delete` `explore-file-get` `explore-file-put` `explore-file-rename` `explore-file-reset` `explore-page-publish` `explore-save-original` `explore-shared`|
+|`admin-http/routes/themes`|`held-back` `list` `preview`|
+|`admin-http/routes/widgets`|`agent-tools-create` `agent-tools-diagnose` `agent-tools-place` `agent-tools-remove` `create` `embed-insert` `embed-remove` `embed-reorder` `get-by-id` `list` `preview` `region-bind` `region-get` `region-mutate-placements`|
+|`admin-http/routes/widgets`|`regions-list` `trash` `update`|
+|`admin-http/routes/workspace`|`create` `delete` `deps` `get` `list` `update`|
+|`asset-transfer`|`asset-destinations` `copy-tool`|
+|`comments`|`express` `sql`|
+|`comments/site`|`builtin-provider` `comment-targets` `data-module-install` `ip-hash-salt` `provider-selection` `public-markers` `settings` `types`|
+|`content-duplication`|`agent-tools` `derive-available-name` `tool-registrations`|
+|`content-types`|`site/publish-content` `sql`|
+|`core`|`commands` `days-remaining` `tools` `value-readers`|
+|`entries`|`publish-ports` `sql`|
+|`entries/site`|`contracts` `public-list` `publish-content` `system-content-types` `tool-registrations` `unreadable-owner-entries-repair`|
+|`forms`|`capability-card` `email-sender` `express` `field-length-caps` `form-controls` `html` `html-render` `portable-validation` `result-flash` `result-html` `result-query` `sql` `submission-attempts` `validation-messages`|
+|`forms/destinations`|`connection-port` `deliver` `key-store` `port` `pull` `rewrite-actions` `select`|
+|`forms/site`|`analytics-provenance` `form-destination-manifest` `form-file-storage` `import-remote-submissions` `mail-outbox-readiness` `protect-existing-files` `publish-content` `rate-limit-profile` `submission-ip-expiry-sweep`|
+|`fs-files`|`agent-tools` `custom-root-permission` `custom-root-store` `native-folder-picker` `tool-registrations` `write-files`|
+|`html`|`document-marks` `site/export-html-policy` `site/safe-url` `site/slug` `site/source-edits` `style-values` `text-layout`|
+|`media`|`cover-image` `import` `node` `plugins/document-text/mammoth` `plugins/document-text/unpdf` `publish-ports` `site-transform/image-ops` `site-transform/tool` `slug`|
+|`media/site`|`access-evidence` `analytics` `blob-write-bindings` `bootstrap` `chat-preview` `content-type-resolution` `content-type-store` `contracts` `derived-media-link` `document-archive` `duplicate-asset`|
+|`media/site`|`hydrate-blob-store-from-seed` `import-media-entity` `import-video-conversion` `large-upload-routing` `library-save-attachment` `list-pending-chat-attachments` `original-bytes` `promote-chat-attachment`|
+|`media/site`|`provider-credential-batch` `provider-credential-contracts` `provider-credential-store` `provider-credential-store.memory` `provider-credential-vault` `public-path` `public-urls` `publish-content` `purge-media`|
+|`media/site`|`rendition-access` `upload-content-type` `verify-published-media` `view-image-tool` `view-video-tool` `where-used`|
+|`media/site-generation`|`agent-tools` `bindings-contracts` `generation-credentials` `media-provider-registry` `provider-credential-save` `providers-tools` `tool-registrations`|
+|`media/site-import`|`agent-tools` `bindings` `tool-registrations`|
+|`navigation`|`dropdown` `href` `menu-render` `node` `publish-ports` `sql` `types`|
+|`navigation/site`|`import-menu` `menu-html-permission` `menu-trash-follow-ups` `publish-content` `repoint-menu-refs` `reverters` `trash-aware-memory-menu-repo` `trash-menu`|
+|`pages`|`agent-tools` `authoring-html` `hidden-until-script` `html-change-recording` `html-document-store` `html-document-store.memory` `html-inverse` `html-reverter` `tool-registrations`|
+|`posts`|`agent-hold` `agent-tools` `capability-card` `content-stats-tool` `email-template-store` `expected-version` `featured-image` `go-live-sweep` `post` `post-before-save` `post-create` `post-import` `post-publish-ports` `post-read`|
+|`posts`|`post-retire` `post-slugs` `post-tool-delete` `post-tool-deps` `post-tool-duplicate` `post-tool-errors` `post-tool-input` `post-tool-list` `post-tool-policy` `post-tool-schemas` `post-tool-update` `post-tool-views`|
+|`posts`|`post-trash` `post-update` `post-write-effects` `post-write-fields` `preview-tool` `publish-content` `repo.memory` `reverters` `revision-thinning` `search` `search-index.memory` `slug` `sql` `sql/repo` `sql/repo.rows`|
+|`posts`|`sql/revision-refs` `sql/revision-thinning` `tiptap-block-schema` `tiptap-text-schema` `tool-registrations`|
+|`presentation`|`document-shell` `html` `page-head` `site/active-theme-id` `sql`|
+|`public-http/http`|`content/posts` `shared/post`|
+|`public-http/http/site`|`bare-page` `form-label-inspection` `form-presentation-assets` `form-validation-i18n` `member-auth-script` `render-context` `render-site`|
+|`public-http/http/site/render`|`blocks` `components/entry-lists` `components/layout` `components/marketing` `contact-form-widget` `content-html` `doc/doc-nodes` `doc/doc-render-contract` `doc/media-ref` `doc/nodes-media` `media-placeholder`|
+|`public-http/http/site/render`|`media-playback-copy` `page-body` `post-body` `template-render-data` `value-readers` `widgets/media` `widgets/placeholder` `widgets/post-content` `widgets/social-entries` `widgets/widget-render-contract`|
+|`public-http/middleware`|`canonical-site-host` `public-page-security-headers` `render-theme-override` `theme-asset-dirs` `theme-content-security-headers` `theme-page-preview` `theme-preview-refresh` `theme-static-assets`|
+|`public-http/routes`|`agent-plugin-surfaces/export-files` `agent-plugin-surfaces/files` `api-connections/oauth-callback` `content/posts/get-by-slug` `external-mcp/oauth-callback` `external-mcp/oauth-callback-url` `ops/health`|
+|`public-http/routes`|`plugin-contributions` `publish-trust/handshake`|
+|`public-http/routes/members`|`complete-sign-in` `forgot-password` `login-providers` `me` `oidc-callback` `oidc-start` `oidc-verify-email` `password-sign-in` `reset-password` `route-binding` `set-password` `shared` `sign-in` `sign-out` `unlink-identity`|
+|`public-http/routes/site`|`comments-submit` `feed` `llms` `media-rendition` `media-serving-binding` `member-pages` `product-checkout` `products` `robots` `seo-route-shared` `sitemap`|
+|`public-http/routes/site/pages`|`extra-head` `listing/listing-state` `redirect-phase` `response` `response-markup` `static-tier` `template-render`|
+|`public-http/routes/site/pages/handlers`|`home` `marketing` `post` `post-not-found` `slug-routes` `virtual-page`|
+|`public-http/routes/site/pages/render-context`|`collection-lists` `media-metadata` `post-previews` `static-menus` `taxonomy`|
+|`publish`|`transfer` `transfer/blob-staging` `transfer/sql/backstop-audit-repo` `transfer/sql/bundle-repo`|
+|`publish/content`|`agent-tools` `apply-failure` `apply-report` `apply-retire` `apply-row` `apply-run` `backstop-preview` `backstop-refusal` `backstop-service` `baseline-repo` `composite-blob-source` `connect-destination` `content-hash`|
+|`publish/content`|`content-references` `destination-credential` `disconnect-tool` `execute-import` `export-bundle` `file-tree-policy` `gated-hooks` `idempotency` `live-site-policy` `media-references` `peer-registry` `peer-transport`|
+|`publish/content`|`peer-transport-error` `peer-url` `peers` `permissions` `plan-rows` `planner` `precheck-reasons` `publish-backstop-file` `publish-ports` `publish-readiness` `publish-tool` `pull` `push-plan` `raw-file-contributor`|
+|`publish/content`|`raw-row-contributor` `repo-handler` `report-labels` `run-repo` `seed-hash` `sql/baseline-repo` `sql/raw-row-sqlite` `tool-bindings` `tool-helpers` `tool-metadata` `tool-registrations` `type-registry` `ui`|
+|`publish/content`|`ui/PublishContentReportRow`|
+|`publish/trust`|`challenge` `connect` `grant` `handshake-client` `handshake-error` `keys` `provisioning` `provisioning-status` `provisioning.node-io` `revocations` `revocations.sql` `session`|
+|`react`|`collections/CollectionEntryEditor` `fs-files/fs-files-api` `media`|
+|`react/media`|`ExternalProvidersPanel` `MediaEditDialog/MediaEditDialog` `MediaLoadMore` `MediaPickerDialog/MediaPickerDialog` `MediaPickerDialog/MediaPickerDialog.hooks` `chrome-playback-note` `hooks/use-grid-pages.hooks`|
+|`react/media`|`hooks/use-media-writes.hooks` `media-icons` `use-media-provider-catalog.hooks`|
+|`react/pages`|`PageExternalChangeBanner` `hooks/page-editor-save` `hooks/use-preview-embed-ids.hooks` `page-editor-rules`|
+|`react/posts`|`PostCoverImage` `post-editor-input.rules` `post-editor-rules` `posts-list-rules`|
+|`react/posts/editor`|`header/PostEditorActions` `header/PostEditorHeader` `notices/PostEditorNotices` `notices/PostEditorSlugCollisionWarning` `preview/PostPreview` `preview/PostPreviewFrame` `view-bar/PostEditorViewBar`|
+|`react/posts/hooks`|`post-editor-messages` `post-editor-save.rules` `post-editor-state.rules` `use-post-featured-image.hooks` `use-post-url-dialog.hooks`|
+|`react/publish-content`|`PublishContentDialog` `PublishSectionButton` `api/publish-content-api` `criteria-publish-result` `hooks/publish-content-confirm.rules` `hooks/publish-content-port.hooks` `hooks/use-publish-content-confirm.hooks`|
+|`react/publish-content`|`publish-criteria-deep-link`|
+|`react/widgets`|`EmbedInsertControl/EmbedInsertControl` `EmbedInsertControl/EmbedInsertControl.hooks` `WidgetPickerDialog/WidgetPickerDialog` `WidgetPickerDialog/WidgetPickerDialog.hooks`|
+|`react/widgets/WidgetConfigFields`|`HtmlAttributeRows` `MediaContentEditor` `MediaContentEditor.hooks` `WidgetConfigFields` `media-content-rules`|
+|`redirects`|`express` `host-config` `publish-ports` `site/phase-handler` `site/publish-content` `site/tool-registrations` `spa` `sql`|
+|`seo`|`content-analysis` `content-analyzer-plugin/plugin` `cover-image` `dom` `site/capability-card` `site/page-head-contributor` `site/settings` `site/tool-registrations`|
+|`settings`|`publish-ports`|
+|`settings/site`|`admin-interface` `chart-provider` `chat-execution-write` `form-delivery` `form-delivery-write` `form-destination` `mail-provider` `mail-sender` `publish-content` `settings-confirm-write` `site-timezone`|
+|`settings/site`|`site-timezone-fallback` `site-title` `site-title-preservation` `site-title-reporter` `site-title-write` `tool-deps` `ui-locales-tool` `visitor-tools-configure` `visitor-tools-contract` `visitor-tools-registrations`|
+|`settings/site`|`visitor-tools-service` `visitor-tools-write`|
+|`site-inspection`|`agent-tools` `section-collector` `site-capabilities` `site-profile` `tool-bindings` `tool-registrations`|
+|`taxonomy`|`publish-ports` `render-entry` `site/content-targets` `site/publish-content` `site/publish-term-ids` `site/tool-metadata` `sql`|
+|`themes`|`layout` `manifest-v2` `preview/refresh` `preview/roster` `preview/watcher` `template-applicability` `theme-slots` `token-aliases`|
+|`themes/files`|`atomic-write` `moves` `original-source` `originals` `read-content` `reviewed-write` `trash`|
+|`trash`|`adapters/directory` `permanent/agent-tools` `permanent/tool-registrations` `sql` `visibility`|
+|`trash/site`|`directory-rollback-log` `move-to-trash` `ports` `remove-without-blocker` `scheduler.node` `widget-removal`|
+|`trash/site/adapters`|`marker-sql` `media` `member` `member-credential-sql` `plugin` `post` `redirect` `theme`|
+|`widgets`|`capability-card` `content-markers` `date-label` `document-markers` `html` `html/gallery-render` `html/html-embeds` `html/media-html` `markers` `media-attributes` `media-tags` `page-embed-types` `publish-ports` `resolvers`|
+|`widgets`|`site/declared-content-type-owners` `site/preview-render` `site/publish-content` `sql`|
+|`workspace`|`site/repo.sqlite` `site/tool-registrations` `sql`|
 
 ## capability · `@jini-ai/cms-forms`
 
-content-model · [README](packages/cms/forms/README.md)
+[README](packages/cms/forms/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aicms-forms)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/cms-forms` | Validate forms and submissions | `validateFieldDescriptors`, `validateSubmissionPayload`, `buildFormsRateLimitKey` |
 
 ## capability · `@jini-ai/commerce`
 
-commerce · [README](packages/commerce/README.md) · [source map](packages/commerce/source-map.md)
+[README](packages/commerce/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aicommerce)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/commerce` | Catalog/checkout/webhook inbox/status mapping; commerce remains off in production composition. | `checkout`, `ingestProviderEvent`, `toSiteProducts`, `readCommerceStatus` | universal | Tovu: website |
-| `@jini-ai/commerce/repo` | Borrowed Kysely catalog repositories; host owns unchanged commerce tables. | `commerceProductRepoFor`, `commercePriceRepoFor`, `commerceOrderRepoFor` | node | Tovu: website |
-| `@jini-ai/commerce/http` | Mount explicitly opted-in raw-byte signed payment webhooks before JSON parsing. | `registerPaymentsWebhookRoute` | node | none yet |
-| `@jini-ai/commerce/react` | Unregistered read-only Payments overview with host-injected locale. | `Payments` | browser | none yet |
-| `@jini-ai/commerce/tools` | Explicit opt-in read-only commerce status tool contributor. | `contributeCommerceGetStatusTools` | universal | none yet |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/commerce` | Catalog, checkout and webhooks. Disabled in production composition. | `checkout`, `payOrder`, `toSiteProducts`, `readCommerceStatus` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`catalog/sql` `checkout-browser` `http` `http/purchase` `money` `react` `repo` `tools`|
+|`payments`|`client` `kernel` `ledger/sql` `testkit` `tools`|
 
 ## capability · `@jini-ai/cookie-consent`
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/cookie-consent/site/runtime` | Shared publication, document assets, public consent routes, receipts and collectors through injected host ports. | `createSiteConsentRuntime` | universal | Tovu: website |
+[README](packages/cookie-consent/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aicookie-consent)
+
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/cookie-consent` | Consent cookies, region and state events | `CONSENT_COOKIE`, `REGION_COOKIE`, `STATE_EVENT` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`banner.css` `client` `client.min.js` `contract` `extensions.min.js` `node` `plugins` `policy` `react` `render` `server`|
+|`site`|`config` `cookie-consent` `document-assets` `document-state` `ensure-privacy-defaults` `http` `pre-consent-cache` `privacy-page-template` `readiness` `region-plugins` `request` `revisions` `revisions.repo` `runtime` `service`|
+|`site`|`settings` `tool-registrations` `validation`|
 
 ## capability · `@jini-ai/devops`
 
-devops · [README](packages/devops/README.md)
+[README](packages/devops/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aidevops)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/devops/deploy/site/static-publish/admin-publish-read` | Bind target/config reads and credential readiness previews to host registry and inspection ports. | `createAdminPublishRead`, `publishTargetsFor`, `credentialChoice` | universal | Tovu: website |
-| `@jini-ai/devops/deploy/site/static-publish/publish-run` | Bind admin publish inputs to an injected run owner; share job snapshots and durable history with tools. | `createAdminPublishStart`, `startPublishRun`, `getPublishRunSnapshot` | node | Tovu: website |
-| `@jini-ai/devops/source-control` | Trusted provider catalog, repository validation, export preview and commit orchestration. | `repositoryTargetError`, `validateCommitTarget`, `createSourceControlProviderKit` | node | none yet |
-| `@jini-ai/devops/static-export` | Export routes/assets through manifest/app/writer ports with bounded failure reports. | `firstExportFailure`, `createExportFetchAdapter` | node | none yet |
-| `@jini-ai/devops/static-export/node` | Native loopback-app, artifact-writer and theme-asset inventory adapters. | `createNodeArtifactWriter`, `createNodeAppFactory`, `createNodeAssetSource` | node | none yet |
-| `@jini-ai/devops/packaging/electron` | Stage/verify desktop dependencies, reachable imports, archive bytes and freshness. | `treeQuietProblems`, `isBundleInput`, `shellStalenessFailure` | node | none yet |
-| `@jini-ai/devops/packaging/electron/typescript` | Parse imports with a host-supplied TypeScript AST module. | `createTypeScriptImportReader` | node | none yet |
-| `@jini-ai/devops/agent-jobs` | Run bounded CLI jobs with resume, stdin prompts, raw logs and streamed completion. | `parseCodexRun`, `buildCodexInvocation`, `runAgentJobs` | node | none yet |
-| `@jini-ai/devops` | Domain marker only; import the implemented capability subpaths. | none (domain marker) | node | none yet |
-| `@jini-ai/devops/backup/site/service-bindings` | Compose standard backup jobs, uploads, scope and size helpers through host-injected credential/archive policy. | `createSiteBackupServiceBindings`, `SiteBackupServiceBindings` | node | Tovu: website |
-| `@jini-ai/devops/backup/site/tool-registrations` | Build the backup/share/import catalog, handlers and injected safe-error allowlist. | `bindSiteBackupTools`, `createSiteBackupModelFacingErrors`, `siteBackupDerivedRisk` | universal | Tovu: website |
-| `@jini-ai/devops/deploy` | DeployTarget seam, guarded publish tool and host-owned hosting modules; no vendor. | `DeployTarget`, `DeployTargetToken`, `publishDeploy`, `createDeployPublishToolRegistration` | node | Tovu: website |
-| `@jini-ai/devops/deploy/react/StaticSiteTab` | Static-site screen and composition of export, publish and credential controllers; the host injects hooks, ports, timers, UI kit and product policy. | `StaticSiteTab`, `StaticSiteTabProps`, `StaticSiteTabBinding`, `bindStaticSiteTab`, `createStaticSiteTabProps` | browser | Tovu: admin |
-| `@jini-ai/devops/checks/published-types` | Check published type surfaces, registry drift, links and captured compiler logs. | `registryDependencies`, `parseDiagnosticBlocks`, `check` | node | none yet |
-| `@jini-ai/devops/checks/package-lock` | Gate npm v2/v3 lockfile publication against injected registry origins and path prefixes. | `verifyPackageLock`, `jini-check-package-lock` (Node CLI) | universal | none yet |
-| `@jini-ai/devops/checks/coverage` | Parse LCOV and assess floors, diffs, inventory and baseline contamination. | `pct`, `toRepoRelative`, `isIntegrationTestFile` | node | none yet |
-| `@jini-ai/devops/checks/node` | Explicit filesystem/process/environment/installer adapters for checks. | `createNodeFilesystem`, `createNodeEnvLoader`, `createNodeProcessRunner` | node | none yet |
-| `@jini-ai/devops/local-dev` | Load host env files, inspect listeners, and bind preview ports with bounded collision retries and shutdown leases. | `loadRepoRootEnvFile`, `parseLsofListeners`, `listenersOn`, `createPreviewPortPicker` | node | Tovu: website |
-| `@jini-ai/devops/deploy/node` | Native guarded, DNS-pinned reachability adapters for deployment. | `createNodeReachabilityPorts` | node | Tovu: website |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/devops` | Domain marker. Import the subpaths below. | none (domain marker) |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`agent-jobs` `deploy` `dns` `local-dev` `local-dev/dev-proxy-upstream` `react/site-share-expiry` `source-control` `static-export`|
+|`backup`|`plan-store` `push-jobs` `upload`|
+|`backup/site`|`archive-extensions` `archive-manifest` `archive-media` `backup-service` `bundled-export-file-policy` `credential-warnings` `import-backend` `import-backend-steps` `import-database` `import-keep-off` `import-plugin-state`|
+|`backup/site`|`import-registry` `import-restore` `import-restore-placement` `import-verifier` `import-verifier-inventory` `import-verifier-projection` `owned-temp-root` `package-file-inventory` `push-content` `react/ShowMoreImports`|
+|`backup/site`|`saved-keys` `saved-keys-port` `service-bindings` `share-backend` `share-database/projection` `share-expiry` `share-export-failure` `share-file-policy` `share-hosting` `share-preparation` `share-preparation-steps`|
+|`backup/site`|`share-refusal` `share-registry` `share-retention` `share-service` `share-zip` `sources` `static-copy` `static-download-html` `static-download-landing` `static-download-layout` `static-export-selection`|
+|`backup/site`|`static-site-packager` `tool-registrations`|
+|`backup/site/import-index`|`admission` `backfill` `errors` `mode` `open` `paging` `payload-namespace` `rows` `store` `sweep`|
+|`checks`|`complexity-debt` `coverage` `env-access` `live-verify-checks` `memory-soak` `node` `package-lock` `published-types` `quality-gates`|
+|`deploy`|`admin-http/site-update-status` `node` `react`|
+|`deploy/react`|`Deployment` `DockerfileTab` `OverviewTab` `StaticSiteTab` `deployment-visuals` `download-dockerfile` `hooks/use-dockerfile-source.hooks` `hooks/use-publish-credentials.hooks` `hooks/use-static-export.hooks`|
+|`deploy/react`|`hooks/use-static-publish.hooks` `rules` `site-update-notice`|
+|`deploy/site`|`agent-tools` `deploy-config` `deploy-config-registry` `dockerfile` `export-run` `publish-agent-tools` `publish-candidate` `publish-tool-deps` `publish-tool-schema` `tool-registrations`|
+|`deploy/site/deploy-ops`|`agent-tools` `registry` `run-ops` `secret-confirm`|
+|`deploy/site/deploy-targets`|`host-kit` `registry` `types`|
+|`deploy/site/publish-credentials`|`account-label-heal-scheduler` `compatibility-port` `execution-mode` `store` `store-resolution` `store-validation` `types`|
+|`deploy/site/static-publish`|`adapter` `admin-publish-read` `credentials` `domain-publish-rows` `domain-publish-tool` `inspection` `publish-history` `publish-run` `types` `verify`|
+|`dns`|`node`|
+|`dns/site`|`binding.repo` `dns-changes` `dns-tools` `mail-dns-status` `mail-dns-tools` `mail-requirements` `tool-deps` `tools`|
+|`packaging`|`electron` `electron/move-to-applications` `electron/typescript`|
+|`source-control`|`react` `react/ProvidersTab` `react/hooks/use-source-control-credentials.hooks` `react/rules` `react/source-control-visuals`|
+|`source-control/site`|`agent-tools` `bundled-provider-registry` `commit-schema` `commit-target` `credential-bindings` `credential-form` `credential-setup` `provider-kit` `provider-module` `saved-key-bindings` `static-site-packager-port` `store`|
+|`source-control/site`|`store.validation` `tool-registrations`|
+|`static-export`|`failure-summary` `node`|
+|`static-export/site`|`export-preflight` `media-original-urls` `ports` `public-origin-policy` `route-manifest` `site-exporter` `static-security-headers` `theme-preview-manifest`|
 
 ## capability · `@jini-ai/memory`
 
-memory-store · [README](packages/memory/README.md)
+[README](packages/memory/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aimemory)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/memory` | Durable indexed Markdown notes, extraction-attempt logs, verification scorecards and verification logs. | `createNoteStore`, `createExtractionLog`, `enforceVerify`, `createVerifyLog` | node | none yet |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/memory` | Durable indexed Markdown notes, extraction-attempt logs, verification scorecards and verification logs. | `createNoteStore`, `createExtractionLog`, `enforceVerify`, `createVerifyLog` |
 
 ## capability · `@jini-ai/registry`
 
-registry · [README](packages/registry/README.md)
+[README](packages/registry/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-airegistry)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/registry/tool-catalog/sqlite` | Atomic tool catalog reseeding and FTS5/BM25 search on a borrowed handle. | `ensureToolCatalogTables`, `reseedToolCatalog`, `getToolCatalogEntry` | node | Jini: server, sqlite |
-| `@jini-ai/registry/tool-catalog-builder` | Build/search a catalog using host sources, storage and enrichment policy. | `createRefreshingToolCatalogQuery`, `listToolCatalogEntries` | universal | Tovu: website |
-| `@jini-ai/registry/tool-catalog-builder/sqlite` | Borrowed SQLite storage factory for the catalog builder. | `createSqliteCatalogStoreFactory` | node | Tovu: website |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/registry` | Resolve versioned registry entries and initialize tables | `parseRegistrySpecifier`, `resolveRegistryEntryVersion`, `ensureRegistryTables` |
+| `@jini-ai/registry/tool-catalog-builder` | Catalog snapshots that refresh on a registry or host composite revision. | `buildToolCatalogQuery`, `createRefreshingToolCatalogQuery` |
+| `@jini-ai/registry/tool-catalog-builder/sqlite` | SQLite catalog snapshots that share a connection and activate on search and describe. | `createSqliteCatalogStoreFactory` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`tool-catalog-builder` `tool-catalog-builder/sqlite` `tool-catalog/sqlite`|
 
 ## capability · `@jini-ai/sandbox`
 
-execution-adapter · [README](packages/sandbox/README.md)
+[README](packages/sandbox/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aisandbox)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/sandbox/node-worker` | Bounded per-call worker execution with entry paths, codecs, clocks and resource budgets. | `runInWorkerSandbox`, `renderInWorkerSandbox`, `createNodeWorkerFactory` | node | Tovu: website |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/sandbox/node-worker` | Bounded per-call worker execution with entry paths, codecs, clocks and resource budgets. | `runInWorkerSandbox`, `renderInWorkerSandbox`, `createNodeWorkerFactory` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`browser-worker` `core` `e2b` `node-worker/per-call-runner`|
 
 ## capability · `@jini-ai/search`
 
-search · [README](packages/search/README.md)
+[README](packages/search/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aisearch)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/search` | Site-search provider contract, registry, single-writer indexer and fail-closed query service. | `SearchProvider`, `createSearchProviderRegistry`, `createSearchIndexer`, `createSearchService`, `searchIndexName` | universal | Tovu: website |
-| `@jini-ai/search/contribution` | Plugin-contributed search providers (vendors public-only). | `defineSearchProviderContribution` | node | Tovu: website |
-| `@jini-ai/search/tools` | `search_query`, `search_status`, `search_reindex`, `search_set_provider` agent tools. | `buildSearchToolRegistrations`, `catalog` | universal | Tovu: website |
-| `@jini-ai/search/testkit` | Provider conformance kit, in-memory reference provider and fakes. | `runSearchProviderConformance`, `createInMemorySearchProvider` | universal | Tovu: tests |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/search` | Site-search provider contract, registry, single-writer indexer and fail-closed query service. | `SearchProvider`, `createSearchProviderRegistry`, `createSearchIndexer`, `createSearchService`, `searchIndexName` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`contribution` `http-query` `public-http/routes/site/search` `testkit` `tools`|
+|`site`|`access` `cms-document-source` `index-state-store` `media-search-source` `settings`|
 
 ## capability · `@jini-ai/user-management`
 
-user-management · [README](packages/user-management/README.md)
+[README](packages/user-management/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiuser-management)
 
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/user-management/admin-http/owner/passkey-routes` | Bind owner passkey enrollment/login/status to host transport, store, MFA and WebAuthn ports. | `bindOwnerPasskeyRoutes`, `registerOwnerPasskeyRoutes` | universal | Tovu: website |
-| `@jini-ai/user-management/member-login/oidc-request` | Complete callback/email-proof requests with deferred host session cookies and analytics. | `completeMemberOidcCallbackRequest`, `verifyMemberOidcEmailRequest`, `MemberOidcRequestPorts` | node | Tovu: website |
-| `@jini-ai/user-management/member-login/unlink-identity` | Bind live session readers to identity unlink, locked revalidation and session reissue. | `createMemberIdentityUnlinkRequests`, `unlinkMemberIdentity` | node | Tovu: website |
-| `@jini-ai/user-management` | Identity records, repositories, grants, permission vocabulary and domain errors. | `PrincipalRecord`, `SessionRecord`, `permissionCatalog` | universal | Tovu: website |
-| `@jini-ai/user-management/newsletter/delivery/tool-bindings` | Bind newsletter delivery adapters, product copy and an exchange-store factory to the existing delivery registrations. | `bindNewsletterDeliveryTools`, `BoundNewsletterDeliveryToolDeps`, `NewsletterDeliveryHostBindings`, `NewsletterDeliveryBindingPorts` | universal | Tovu: website |
-| `@jini-ai/user-management/server` | Authentication, sessions, authorization, administration, hashing, seeding and tool registrations. | `login`, `validateSession`, `buildIdentityRegistrations`, `Argon2PasswordHasher` | node | Tovu: website |
-| `@jini-ai/user-management/mail/status/tool-registrations` | Mail status and approval-gated test-send tools over host mail and confirmation ports. | `buildMailStatusRegistrations`, `contributeMailStatusTools` | universal | Tovu: website |
-| `@jini-ai/user-management/mail/status/provider-operations` | Plan and save provider credentials without activation, and recheck explicit provider changes. | `planMailProviderCredential`, `saveMailProviderCredential`, `activateMailProvider` | universal | Tovu: website |
-| `@jini-ai/user-management/mail/status/provider-tool-registrations` | Discover provider/plugin metadata and hand credential setup to the host's secure form. | `buildMailProviderRegistrations`, `contributeMailProviderTools` | universal | Tovu: website |
-| `@jini-ai/user-management/mail/status/delivery-tool-registrations` | Mail readiness, activity, suppressions and approval-gated capture removal. | `buildMailDeliveryRegistrations`, `contributeMailDeliveryTools` | universal | Tovu: website |
-| `@jini-ai/user-management/members/tool-registrations` | Members tools using injected host read vocabulary and mail transport. | `buildMembersRegistrations`, `contributeMembersTools` | universal | Tovu: website |
-| `@jini-ai/user-management/newsletter/tool-registrations` | Newsletter tools with host read vocabulary and service dependency builders. | `buildNewsletterRegistrations`, `contributeNewsletterTools` | universal | Tovu: website |
-| `@jini-ai/user-management/newsletter/tool-registrations.deps` | Assemble the send pipeline with the bound launch setting, defaulting to disabled. | `toNewsletterSendPipelineDeps` | universal | Tovu: website |
-| `@jini-ai/user-management/newsletter/delivery/tool-registrations` | Owner test sends and approval-gated campaign delivery with injected confirmation, copy and diagnostics. | `buildNewsletterDeliveryRegistrations`, `contributeNewsletterDeliveryTools` | universal | Tovu: website |
-| `@jini-ai/user-management/identity/sql/kernel-user-trash-adapter` | User trash adapter over an injected kernel, account guard, event serializer and purge port; optional entity namespace. | `createUserTrashAdapter`, `USER_ENTITY_TYPE`, `UserTrashAdapterDeps` | universal | Tovu: website |
-| `@jini-ai/user-management/react` | Login/Users/Members screens and hooks with host session/workspace/API ports. | `Login`, `Users`, `Members`, `useUsers` | browser | Tovu: admin |
-| `@jini-ai/user-management/react/testing` | Fake login/users/roles/members ports for fixtures. | `createFakeLoginPort`, `createFakeUsersPort`, `createFakeRolesPort` | browser | none yet |
-| `@jini-ai/user-management/mail/status/host-bindings` | Bind mail tool contributors and provider credentials to injected host operations, category and stores. | `bindMailStatusTools`, `bindMailDeliveryTools`, `bindMailProviderCredentials` | universal | Tovu: website |
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/user-management` | Identity records, repositories, grants, permission vocabulary and domain errors. | `PrincipalRecord`, `SessionRecord`, `permissionCatalog` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`admin` `react` `server` `server/sql` `session-bootstrap`|
+|`admin`|`adapters/http` `adapters/memory` `conformance` `react`|
+|`admin-http`|`auth` `http/api-keys` `http/users`|
+|`admin-http/owner`|`mfa-deps` `mfa-routes` `passkey-route-deps` `passkey-routes` `recovery-routes`|
+|`admin-http/routes`|`api-keys/create-principal` `api-keys/issue` `api-keys/revoke` `api-keys/shared`|
+|`admin-http/routes/users`|`assign-role` `attach-policy` `create` `create-policy` `create-role` `delete` `delete-policy` `delete-role` `disable` `enable` `list` `list-policies` `list-policy-permissions` `list-roles` `remove-policy-permission` `reset-password`|
+|`admin-http/routes/users`|`update` `update-policy` `update-role` `write-policy-permission`|
+|`identity`|`api-key-secret` `api-key-service` `api-key-types` `boot-session-token` `builtin-role-grants` `delete-user-service` `owner-reset-env` `permission-grants` `permission-list-tool` `repo` `repo.authentication`|
+|`identity`|`repo.authorization` `repo.memory` `role-manage-permission` `site-key-permission` `sql/kernel-user-purge` `sql/kernel-user-trash-adapter` `sql/kernel-user-trash-store` `sql/user-trash-adapter` `tool-registrations`|
+|`identity`|`user-manage-permission` `user-purge` `user-purge-types` `username-change-ports`|
+|`mail`|`site/capture-clear`|
+|`mail/status`|`agent-tools` `delivery-agent-tools` `delivery-tool-registrations` `domain-deps` `host-bindings` `permissions` `provider-agent-tools` `provider-operations` `provider-tool-registrations` `tool-registrations`|
+|`member-login`|`credentials` `link-service` `oidc-login` `oidc-request` `providers` `ready-providers` `unlink-identity`|
+|`members`|`access-resolver` `agent-tools` `auth-mail` `capability-card` `consent-service` `member-admin-writes` `member-challenge` `member-challenge-request` `member-credentials` `member-sign-in` `member-validation` `password-auth`|
+|`members`|`ports` `public-member-auth-response` `public-member-response` `repo` `repo.memory` `repo.sessions` `subscriber-directory` `tool-registrations` `trash-member` `types` `write-service`|
+|`newsletter`|`agent-tools` `campaign` `campaign-write-service` `confirmation` `data-module-manifest` `delivery/tool-bindings` `delivery/tool-registrations` `errors` `hooks` `http-error-responses` `launch-gate` `lists` `ports` `repo`|
+|`newsletter`|`repo-sends` `repo-subscribers` `repo.memory` `repo.rows` `send-pipeline` `subscriptions` `tool-registrations` `tool-registrations.deps` `types` `unsubscribe`|
+|`project-keys`|`attached-vault` `create-vault` `service` `site-references` `site-sealer` `sql/attachments` `tools`|
+|`public-http`|`routes/mail/feedback` `routes/newsletter/confirm` `routes/newsletter/unsubscribe`|
+|`react`|`kit` `mail/Email` `mail/EmailProviderTab` `mail/EmailTemplateEditor` `mail/email-view.types` `members/api/members-api` `members/members-i18n` `roles/api/roles-api` `testing` `users/api/users-api`|
+|`react/auth`|`RecoveryCodesCard` `local-owner-signin` `owner-mfa-api` `owner-passkey-api` `owner-recovery-api`|
+
+## capability · `@jini-ai/theming`
+
+[README](packages/theming/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aitheming)
+
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/theming` | Theme token vocabulary, the default theme and the default appearance setting. | `themeTokens`, `requiredTokens`, `defaultTheme`, `defaultAppearance` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`fallback` `react` `react.css` `server`|
+
+## capability · `@jini-ai/rn-app-modules`
+
+[README](packages/rn-app-modules/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-airn-app-modules)
+
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/rn-app-modules/notifications` | Native notifications inbox view. | `NotificationsInboxView` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`settings/core` `settings/testing` `sync/core` `sync/testing`|
+|`notifications`|`core` `testing`|
+
+## tooling · `@jini-ai/plugin-catalog`
+
+[README](packages/plugin-catalog/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiplugin-catalog)
+
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/plugin-catalog/package.json` | Package metadata | JSON asset |
+| `@jini-ai/plugin-catalog/catalog` | Static catalog of installable Jini plugins. | `catalog.json` asset |
+
+## capability · `@jini-ai/vibecoding`
+
+[README](packages/vibecoding/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aivibecoding)
+
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/vibecoding` | Validate conversational edits and undo snapshots. **Keep by owner request (10-07).** | `EditTarget`, `applyEdits`, `createEditHistory` |
+| `@jini-ai/vibecoding/core` | Revert verified per-turn content changes atomically and require a separate approval to restore deletions. | `createTurnChangeReceipt`, `undoTurnChangeReceipt`, `createTurnDeleteUndoApproval` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`core` `html` `html/node` `node` `react` `session`|
+
+## integration · `@jini-ai/agent-door`
+
+[README](packages/agent-door/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiagent-door)
+
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/agent-door` | Mount authenticated MCP chat and approvals over existing host or renderer sessions. | `mountAgentDoor`, `mergeApprovalSources`, `createRunObserver`, `fromAssistantHost`, `fromChatTransport` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`browser` `contracts` `phone`|
+
+## integration · `@jini-ai/integrations`
+
+[README](packages/integrations/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiintegrations)
+
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/integrations/api-connections` | Vault-backed OAuth tokens with refresh leases and owner checks (vault-token-store) | `createVaultOAuthTokenStore`, `createApiConnectionService` |
+| `@jini-ai/integrations/api-connections/vault-stores` | Vault records and tokens for API connections | `createApiConnectionVaultRecordStore`, `createApiConnectionVaultTokenStore` |
+| `@jini-ai/integrations/credentialed-http` | Bind credentials to permitted origins and send audited/redacted guarded requests. | `makeCredentialedRequest`, `buildAuthorizationHeader`, `resolveRequestTarget` |
+| `@jini-ai/integrations/media-providers` | Generate images/video/audio through vendor dispatch and durable task storage. | `createMediaDispatchEngine`, `createMediaProviderRegistry`, `createSqliteMediaTaskStore` |
+| `@jini-ai/integrations/media-providers/catalog` | Browser-safe provider/model capability catalog with no vendor dispatch. | `findProvider`, `findMediaModel`, `modelsForSurface` |
+| `@jini-ai/integrations/react/credentials/OtherCredentialsSection` | Bind credential rows and removal dialogs | `OtherCredentialEntry`, `bindOtherCredentialEntry` |
+| `@jini-ai/integrations/webhooks` | Manage subscriptions, signed deliveries, independent retries, claim leases, the cancellable delivery loop and envelope storage ports. | `createSubscription`, `enqueueDelivery`, `processDueDeliveries`, `startWebhookDeliveryWorker`, `signPayload` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`saved-requests` `secrets`|
+|`api-connections`|`bundled-client-namespace` `contribution` `form-delivery-connection` `hosted-mcp` `shared-api` `shared-oauth-disconnect` `shared-owner`|
+|`credentialed-http`|`sets` `tools`|
+|`custom-credentials`|`agent-tools` `card-token` `credential-ports` `credential-recovery` `credentialed-request` `custom-credential-create-ui` `custom-credential-set-token-ui` `delete-request-confirmation-ui` `provider-settings-card`|
+|`custom-credentials`|`write-files-validation`|
+|`media-providers`|`catalog-projection` `node`|
+|`react/admin-credentials`|`AdminByokKeyPanel` `byok-footer-status`|
+|`react/credentials`|`OtherCredentialsSection.hooks` `access-token-forms` `credential-copy` `other-credential-stores`|
+|`react/site-key`|`SiteKeyRecoveryCard` `SiteKeyTab` `hooks/use-site-key-recovery.hooks` `hooks/use-site-key.hooks`|
+|`react/webhooks`|`IntegrationDeliveries` `Integrations` `hooks/use-integration-deliveries.hooks` `hooks/use-integrations.hooks` `rules`|
+|`vendor-credentials`|`abort-guarded-repo` `project-scope` `vault-adapter`|
+|`web-screenshot`|`capture-files` `capture-retention` `capture-root-file-lock` `desktop-page-capture` `own-site-opener` `screenshot-image` `web-screenshot`|
+|`webhooks`|`sql` `tools`|
+|`webhooks/site`|`delivery` `http.memory` `repo.memory` `seal-aad-invariant` `seal-aad-invariant.node` `signing` `signing.keyring` `subscriptions`|
+
+## integration · `@jini-ai/mcp`
+
+[README](packages/mcp/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aimcp)
+
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/mcp` | Serve MCP tools and resources, discover browsers and delegate runs. | `createMcpToolServer`, `RUN_TOOLS`, `bindBrowserBridgeTools`, `readMcpConfig`, `planAgentInstall` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`bin` `federation` `testing` `tools/ask-choice` `zod`|
+|`external`|`agent-tools` `built-in-connections` `external-mcp-host-copy` `operations-tools` `save-form` `tool-registrations`|
+|`federation`|`approvals` `external-mcp-admissions` `external-mcp-probe` `hosted` `hosted/external-mcp-repo` `stdio` `testing`|
+|`react/external-mcp`|`ExternalMcpAdmissionsBanner` `ExternalMcpSettingsPanel` `ExternalMcpSettingsPanel.hooks` `hooks/external-mcp-source-actions` `hooks/use-external-mcp-admissions.hooks` `hooks/use-external-mcp.hooks`|
+
+## integration · `@jini-ai/oauth`
+
+[README](packages/oauth/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aioauth)
+
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/oauth` | OAuth discovery/registration, code+PKCE/device grants, refresh and token/cache orchestration. | `createPkcePair`, `beginAuthorizationCode`, `refreshAccessToken`, `discoverAuthorizationServer` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`callback-page` `discovery-policy` `dns-pinned-transport` `testing`|
+
+## tooling · `@jini-ai/agent-plugins`
+
+[README](packages/agent-plugins/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiagent-plugins)
+
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/agent-plugins` | Validate portable Agent Plugins manifests and expose standard path/schema constants. | `isMcpManifest`, `isPluginManifest`, `validatePluginManifest` |
+| `@jini-ai/agent-plugins/ffmpeg-transcode/adapter` | Run the local FFmpeg adapter | `createFfmpegMediaTranscoder` |
+| `@jini-ai/agent-plugins/lifecycle` | Install, activate and remove plugins. Register contributed providers. | `createAgentPluginLifecycle`, `createAgentPluginActivations`, `createAgentPluginLayout`, `defineProviderContribution`, `contributeProviders` |
+| `@jini-ai/agent-plugins/lifecycle/yauzl` | ZIP archive reader over a host-supplied optional yauzl module. | `createYauzlAgentPluginArchiveReader` |
+| `@jini-ai/agent-plugins/manifest` | Strict plugin/MCP manifest parsing and namespace metadata readers. | `parseAgentPluginManifest`, `parseAgentPluginMcpConfig`, `readAgentPluginExtension` |
+| `@jini-ai/agent-plugins/persistent-state` | Lock plugin data and migrate layouts. State survives uninstall by default. | `pluginStatePaths`, `createPluginMemory`, `migratePluginLayout` |
+| `@jini-ai/agent-plugins/ui-ux-design/*` | Plugin manifests and skill files. | `plugin.json`, `mcp.json`, `skills/*/SKILL.md` |
+
+### Agent plugin IDs
+
+Entry points load manifests. Append a file path for bundled content. “Soon” follows the manifest. This checkout has no `meetings` plugin. For booking, see Calendly.
+
+| Plugin ID | What it does | Entry point |
+|---|---|---|
+| `jini/ai-engineering` | Retrieval, model controls and evals | `@jini-ai/agent-plugins/ai-engineering` |
+| `jini/ainsep-browser` | Inspect and operate shared Chrome or Firefox tabs through AINSEP | `@jini-ai/agent-plugins/ainsep-browser` |
+| `jini/calendar` | Store workspace events, expand recurrences, and restore SQLite tombstones by revision | `@jini-ai/agent-plugins/calendar` |
+| `jini/calendly` | Embed Calendly booking | `@jini-ai/agent-plugins/calendly` |
+| `jini/charts-echarts-agent` | Draw multi-series charts in chat with ECharts | `@jini-ai/agent-plugins/charts-echarts` |
+| `jini/charts-recharts-agent` | Draw bar, line and pie charts in chat with Recharts | `@jini-ai/agent-plugins/charts-recharts` |
+| `jini/cloudflare` | Publish to Workers or Pages and review DNS changes | `@jini-ai/agent-plugins/cloudflare` |
+| `jini/commerce` | Manage products and take one-time payments | `@jini-ai/agent-plugins/commerce` |
+| `jini/composio` | Connect external apps via Composio (soon) | `@jini-ai/agent-plugins/composio` |
+| `jini/database` | Plan SQL schemas and migrations | `@jini-ai/agent-plugins/database` |
+| `jini/design-taste` | Apply a requested visual style | `@jini-ai/agent-plugins/design-taste` |
+| `jini/expo-rn` | Build and test Expo apps | `@jini-ai/agent-plugins/expo-rn` |
+| `jini/ffmpeg-transcode` | Convert video to MP4 with host-installed FFmpeg | `@jini-ai/agent-plugins/ffmpeg-transcode` |
+| `jini/fly` | Deploy the server to Fly.io | `@jini-ai/agent-plugins/fly` |
+| `jini/formspree-agent` | Submit forms directly to Formspree | `@jini-ai/agent-plugins/formspree` |
+| `jini/github` | Save files, run builds and back up sites | `@jini-ai/agent-plugins/github` |
+| `jini/github-pages` | Preview and publish to GitHub Pages | `@jini-ai/agent-plugins/github-pages` |
+| `jini/google-forms-agent` | Collect responses through a public Google Form | `@jini-ai/agent-plugins/google-forms` |
+| `jini/google-login` | Google sign-in for members or Supabase Auth (soon) | `@jini-ai/agent-plugins/google-login` |
+| `jini/google-workspace` | Google Sheets only (soon). Chat tools and form row delivery for selected or app-created spreadsheets | `@jini-ai/agent-plugins/google-workspace` |
+| `jini/higgsfield-media` | Generate images and save them in Media | `@jini-ai/agent-plugins/higgsfield-media` |
+| `jini/jev` | Build sorting and scoring features using Jev | `@jini-ai/agent-plugins/jev` |
+| `jini/kuinetic` | Apply kUInetic animation effects | `@jini-ai/agent-plugins/kuinetic` |
+| `jini/langfuse` | Connect the Langfuse tracing provider | `@jini-ai/agent-plugins/langfuse` |
+| `jini/meilisearch` | Index public content for search (soon) | `@jini-ai/agent-plugins/meilisearch` |
+| `jini/netlify` | Preview and publish to Netlify (soon) | `@jini-ai/agent-plugins/netlify` |
+| `jini/opentelemetry` | Export traces to an OpenTelemetry backend | `@jini-ai/agent-plugins/opentelemetry` |
+| `jini/operations` | Deploy, monitor and recover services | `@jini-ai/agent-plugins/operations` |
+| `jini/posthog` | Send product analytics to PostHog | `@jini-ai/agent-plugins/posthog` |
+| `jini/railway` | Stage variables and deploy a Railway service (soon) | `@jini-ai/agent-plugins/railway` |
+| `jini/react` | Build, theme and review React apps | `@jini-ai/agent-plugins/react` |
+| `jini/render` | Deploy and inspect a Render service (soon) | `@jini-ai/agent-plugins/render` |
+| `jini/resend` | Send mail and manage domains, broadcasts and contacts | `@jini-ai/agent-plugins/resend` |
+| `jini/s3-compatible` | Publish a site to object storage (soon) | `@jini-ai/agent-plugins/s3-compatible` |
+| `jini/sentry` | Report site errors | `@jini-ai/agent-plugins/sentry` |
+| `jini/shadcn-ui` | Build React interfaces with shadcn/ui and Tailwind | `@jini-ai/agent-plugins/shadcn-ui` |
+| `jini/shopify` | Display products with Shopify checkout (soon) | `@jini-ai/agent-plugins/shopify` |
+| `jini/site-compliance` | Flag privacy, cookie and accessibility risks (soon) | `@jini-ai/agent-plugins/site-compliance` |
+| `jini/site-import` | Stage a website as drafts for preview | `@jini-ai/agent-plugins/site-import` |
+| `jini/slide-design` | Plan and design slide decks | `@jini-ai/agent-plugins/slide-design` |
+| `jini/software-engineering` | Guide software development and verification | `@jini-ai/agent-plugins/software-engineering` |
+| `jini/stripe` | Connect the Stripe payments provider | `@jini-ai/agent-plugins/stripe` |
+| `jini/supabase` | Set up storage for sign-ups and form entries (soon) | `@jini-ai/agent-plugins/supabase` |
+| `jini/ui-ux-design` | Design accessible interfaces | `@jini-ai/agent-plugins/ui-ux-design` |
+| `jini/vercel` | Preview and publish to Vercel | `@jini-ai/agent-plugins/vercel` |
+| `jini/wordpress` | Connect a domain or plan a WordPress.com redirect (soon) | `@jini-ai/agent-plugins/wordpress` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`admin-surfaces` `ai-engineering/*` `ainsep-browser/*` `calendar/*` `calendly/*` `charts-echarts/*` `charts-recharts/*` `cloudflare/*` `commerce/*` `composio/*` `connect` `core/export-props` `core/folder-zip-error`|
+|`.`|`core/provider-plugin-link` `database/*` `design-taste/*` `expo-rn/*` `ffmpeg-transcode/*` `fly/*` `folder-zip` `folder-zip/node` `formspree/*` `github-pages/*` `github/*` `google-forms/*` `google-login/*` `google-workspace/*`|
+|`.`|`higgsfield-media/*` `html-fragment` `jev/*` `kuinetic/*` `langfuse/*` `meilisearch/*` `netlify/*` `opentelemetry/*` `operations/*` `plugin-ui` `posthog/*` `railway/*` `render/*` `resend/*` `s3-compatible/*` `sentry/*` `shadcn-ui/*`|
+|`.`|`shopify/*` `site-compliance/*` `site-import/*` `slide-design/*` `software-engineering/*` `stripe/*` `supabase/*` `vercel/*` `wordpress/*`|
+|`admin-surfaces`|`client` `connections` `node`|
+|`connect`|`executable` `host-deps` `installed-plugin` `new-site-agent-plugin-tokens` `plugin-host`|
+|`lifecycle`|`host-tools` `mail` `tools`|
+|`react`|`*` `AgentPluginDetailsModal` `agent-plugin-install-port` `installed-skills-composer-source` `use-agent-plugins.hooks`|
+|`site`|`activation-effects` `analytics-provider-registry` `auth-schemes` `automatic-agent-plugins` `bundled-contribution-sources` `bundled-id-upgrade` `customize-tool` `deploy-split-activation` `exports/diagnostics`|
+|`site`|`exports/runtime` `exports/source` `host-plugin-guidance` `host-signals` `install-tool` `install-upload` `memory` `memory-i18n` `plugin-memory` `provider-plugin-link` `retired-plugin-tool-aliases` `service-ports` `set-enabled`|
+|`site`|`soon-lock` `supersession` `tool-catalog` `uninstall-tool` `update-effects`|
+|`site/admin-surfaces`|`capabilities` `delivery-bindings` `forms` `handlers` `public-config`|
+
+## tooling · `@jini-ai/provider-plugins`
+
+[README](packages/provider-plugins/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiprovider-plugins)
+
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/provider-plugins/package.json` | Package metadata | JSON asset |
+| `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Read one failing conversation by incident, run, or trace ID, including resumed segments. | `readTraceTimeline` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`ai-trace-langfuse` `ai-trace-langfuse/*` `analytics-posthog` `analytics-posthog/*` `catalog` `charts-echarts/*` `charts-recharts/*` `formspree` `formspree/*` `google-forms` `google-forms/*` `model-proxy-*`|
+|`.`|`observability-opentelemetry` `observability-sentry` `observability-sentry/*` `observability-sqlite-trace` `observability-sqlite-trace/*` `payments-stripe` `payments-stripe/*` `plugins/*` `xai`|
+|`observability-opentelemetry`|`*` `port`|
+|`xai`|`*` `media` `oauth-port` `preset` `routes`|
+
+## tooling · `@jini-ai/diagnostics`
+
+[README](packages/diagnostics/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aidiagnostics)
+
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/diagnostics` | Redact paths and text, summarize process memory and detect growth. | `redactText`, `maskLocalPaths`, `aggregateProcessMemory`, `createMemoryGrowthDetector` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`browser-diagnostics` `console-tee` `domain-dns` `local-text` `log-file` `observability` `web-evidence`|
+|`observability`|`node` `tool-registrations`|
+|`redaction`|`repo-secret-scan` `repo-secret-scan.node` `secrets-only`|
+|`server-logs`|`agent-tools` `read-server-logs` `tool-registrations`|
+|`tool-audit`|`repo` `repo.memory` `tool-gaps.repo`|
+|`web-evidence`|`agent-tools` `capture-budget` `capture-clock` `live-url` `page-body` `playwright` `playwright-page-capture` `published-page` `site-path-policy` `testing` `web-screenshot/agent-tools` `web-screenshot/tool-registrations`|
+
+## tooling · `@jini-ai/plugins`
+
+[README](packages/plugins/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiplugins)
+
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/plugins/glue` | Validate and route host attachments. Hosts supply the loader. | `validateGlueManifest`, `resolveCallSiteDispatch`, `buildGlueCapabilityGate` |
+| `@jini-ai/plugins/host/node/archive-reader` | Bind bounded in-memory ZIP policy and special-entry refusals to an injected streaming reader. | `createPluginArchiveReader`, `PluginArchiveReadPort`, `CreatePluginArchiveReaderRequired` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`host` `react/PluginProviderSettingsDialog` `react/plugin-install-port` `site/lipay/manifest` `site/store/manifest`|
+|`host`|`hook-refusals` `node` `sql` `tools` `worker`|
+|`runtime`|`agent-tools` `built-ins/word-count/count-words` `built-ins/word-count/plugin` `capability-card` `enable-confirmation-ui` `install-consent` `install-source` `install-tool-catalog` `lower-tool-access` `plugin-export`|
+|`runtime`|`plugin-host-copy` `plugin-tool-ids` `plugin-tool-messages` `sdk-resolver` `service-ports` `source-tool-catalog` `uninstall-confirmation-ui` `widget-partials`|
 
 ## Optional host bindings
 
@@ -613,140 +1152,3 @@ user-management · [README](packages/user-management/README.md)
 - **Media folders** — `@jini-ai/cms/media` supplies paged folder reads and tools over a host repository. The repository owns scope and permissions, and folder moves must validate the tree and write in one transaction. The Admin library enables its folder bar only with the optional binding.
 - **Saved visualizations** — `@jini-ai/agentic/core` stores chart and table snapshots via an injected `ChartStore` and renders the stored data when reopened. Scope and revision checks stay in the store. Optional `folderId` is an opaque host identifier, not a second folder system.
 - **Download saves** — `@jini-ai/cms/media` can save a guarded URL or an existing browser capture/blob after approval. Use the optional sink `contentScan` for additional checks. JSON and archives must be named in the destination MIME allowlist. Folder sinks must anchor paths to the approved directory, refuse symlink traversal, and publish atomically without clobbering an existing file.
-
-## capability · `@jini-ai/vibecoding`
-
-authoring · [README](packages/vibecoding/README.md)
-
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/vibecoding` | Validated conversational edits, whole-artifact checks and undo snapshots; same owner as core. | `EditTarget`, `applyEdits`, `createEditHistory` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/vibecoding/core` | EditTarget port, edit application, bounded edit history and per-turn text receipts with conditional Undo. | `EditTarget`, `applyEdits`, `createEditHistory`, `createTurnChangeReceipt`, `undoTurnChangeReceipt` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/vibecoding/html` | Address tagged regions of one HTML document with an injected parser/store. | `createHtmlRegionTarget`, `isValidRegionHandle` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/vibecoding/html/node` | parse5-backed region parser and whole-document validation for Node hosts. | `createParse5RegionParser`, `isValidRegionHandle` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/vibecoding/react` | Subscribable edit sessions, tool registrations and parts/preview/workbench components. | `createVibecodingSession`, `createVibecodingToolRegistrations`, `PartsViewer`, `VibecodingWorkbench` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-
-## integration · `@jini-ai/agent-door`
-
-runtime-adapter · [README](packages/agent-door/README.md)
-
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/agent-door` | Mount authenticated MCP chat and approvals over existing host or renderer sessions. | `mountAgentDoor`, `mergeApprovalSources`, `createRunObserver`, `fromAssistantHost`, `fromChatTransport` | node | none yet |
-| `@jini-ai/agent-door/phone` | Drive iOS simulators and Android devices through the development door. | `PhoneBackend`, `createPhoneBackend`, `createPhoneSession` | node | none yet |
-| `@jini-ai/agent-door/browser` | Observe mounted chat panes, send guarded prompts and register pending cards. | `observeChatPanes`, `serveDoorChat`, `createApprovalRegistry` | browser | none yet |
-| `@jini-ai/agent-door/contracts` | Describe tool calls and replies across the renderer channel. | Channel message types | universal | none yet |
-
-## integration · `@jini-ai/integrations`
-
-vendor-integration-gateway · [README](packages/integrations/README.md)
-
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/integrations/media-providers` | Generate images/video/audio through vendor dispatch and durable task storage. | `createMediaDispatchEngine`, `createMediaProviderRegistry`, `createSqliteMediaTaskStore` | node | Tovu: website |
-| `@jini-ai/integrations/media-providers/catalog` | Browser-safe provider/model capability catalog with no vendor dispatch. | `findProvider`, `findMediaModel`, `modelsForSurface` | universal | Tovu: admin, website |
-| `@jini-ai/integrations/credentialed-http` | Bind credentials to permitted origins and send audited/redacted guarded requests. | `makeCredentialedRequest`, `buildAuthorizationHeader`, `resolveRequestTarget` | node | Tovu: website |
-| `@jini-ai/integrations/webhooks` | Manage subscriptions, signed deliveries, independent retries, claim leases, the cancellable delivery loop and envelope storage ports. | `createSubscription`, `enqueueDelivery`, `processDueDeliveries`, `startWebhookDeliveryWorker`, `signPayload` | node | Tovu: website |
-
-## integration · `@jini-ai/mcp`
-
-protocol-adapter · [README](packages/mcp/README.md)
-
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/mcp/react/external-mcp/ExternalMcpAdmissionsBanner` | Injected external MCP admissions/form behavior. | `ExternalMcpAdmissionsBannerProps`, `ExternalMcpAdmissionsBanner` | browser | none yet |
-| `@jini-ai/mcp/react/external-mcp/ExternalMcpSettingsPanel.hooks` | Injected external MCP admissions/form behavior. | `resolveExternalMcpCardHandles`, `useSavedAllowedToolNamesById`, `useExternalMcpDriftCopy`, `buildAllowWritePatch`, `ExternalMcpAddFormController`, `useExternalMcpAddForm` | browser | none yet |
-| `@jini-ai/mcp` | Serve MCP tools/resources; bind run-scoped browser discovery and delegated execution; config/token storage and external-agent install planning. | `createMcpToolServer`, `RUN_TOOLS`, `bindBrowserBridgeTools`, `readMcpConfig`, `planAgentInstall` | node | Tovu: desktop, website |
-| `@jini-ai/mcp/tools/ask-choice` | Ask human choices with schema, select/question builders and bound answer tickets. | `createAskChoiceTool`, `createAskChoiceAnswerTicketStore` | universal | Tovu: website |
-| `@jini-ai/mcp/federation` | Admit federated servers; sessions, trust, fingerprints, reload and call orchestration. | `connectMcpHttpSession`, `buildFederatedMcpRegistrations` | node | Tovu: website |
-| `@jini-ai/mcp/federation/approvals` | Human confirmation, remembered approvals and safe destructive-call rules. | `buildFederatedCallConfirmSpec`, `createFederatedCallConfirmer` | node | Tovu: website |
-| `@jini-ai/mcp/federation/stdio` | Launch stdio sessions with child environment, CWD and trusted toolchain resolution. | `resolveStdioChildCwd`, `keepStderrTail`, `createStderrTail` | node | Tovu: website |
-| `@jini-ai/mcp/federation/testing` | In-memory approvals/sessions and scripted transports; some production hosts use memory repos. | `InMemoryMcpSession`, `InMemoryExternalMcpToolApprovalRepo`, `createInMemoryConversationToolApprovalStore` | universal | Tovu: website |
-| `@jini-ai/mcp/bin` | Serve one run or connect stdio to a running agent door. | `serve`, `jini-mcp door --app <id>` | node | none yet |
-
-## integration · `@jini-ai/oauth`
-
-protocol-client · [README](packages/oauth/README.md)
-
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/oauth` | OAuth discovery/registration, code+PKCE/device grants, refresh and token/cache orchestration. | `createPkcePair`, `beginAuthorizationCode`, `refreshAccessToken`, `discoverAuthorizationServer` | node | Tovu: website; Jini: agent-runtime |
-| `@jini-ai/oauth/testing` | Single-process memory token, registration, and pending-authorization stores. | `createMemoryTokenStore`, `createMemoryClientRegistrationCache`, `createPendingAuthorizationStore` | node | none yet |
-| `@jini-ai/oauth/discovery-policy` | Enforce exact issuer/origin binding on advertised OAuth endpoints. | `createIssuerBoundDiscoveryPolicy` | node | none yet |
-| `@jini-ai/oauth/dns-pinned-transport` | Validate resolved/literal IPs and pin guarded OAuth connections through host dispatcher ports. | `createDnsPinnedOAuthTransport` | node | none yet |
-
-## tooling · `@jini-ai/agent-plugins`
-
-plugin-packaging · [README](packages/agent-plugins/README.md)
-
-All agent plugins ship as `@jini-ai/agent-plugins/<id>` and `/<id>/*` subpaths, including
-langfuse, stripe and ui-ux-design. Provider runtime artifacts belong to
-`@jini-ai/provider-plugins/<provider-id>/*`. Standalone plugin wrappers are retired.
-
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/agent-plugins` | Validate portable Agent Plugins manifests and expose standard path/schema constants. | `isMcpManifest`, `isPluginManifest`, `validatePluginManifest` | universal | none yet |
-| `@jini-ai/agent-plugins/ui-ux-design/*` | Bundled installable plugin JSON/Markdown/static skill assets; no callable exports. | `plugin.json`, `mcp.json`, `skills/*/SKILL.md` | universal | none yet |
-| `@jini-ai/agent-plugins/lifecycle` | Install/activate/uninstall plugins with locks, bundles, digests, trust and MCP provisioning ports; plugin-contributed providers for core's provider registry. | `createAgentPluginLifecycle`, `createAgentPluginActivations`, `createAgentPluginLayout`, `defineProviderContribution`, `contributeProviders` | node | Tovu: website; Jini: admin |
-| `@jini-ai/node-adapters/agent-plugins` | Native filesystem/process/file-lock/atomic-writer effects for plugin lifecycle (moved from `@jini-ai/agent-plugins/lifecycle/node`, R11a). | `createNodeAgentPluginEffects` | node | Tovu: website |
-| `@jini-ai/node-adapters/revisions` | Host-clock revision runtime with native UUIDs and exact UTF-8 SHA-256 digests; ID and hashing effects can be injected. | `createNodeRevisionRuntime`, `RevisionRuntime` | node | Tovu: website |
-| `@jini-ai/agent-plugins/lifecycle/yauzl` | ZIP archive reader over a host-supplied optional yauzl module. | `createYauzlAgentPluginArchiveReader` | node | Tovu: website |
-| `@jini-ai/agent-plugins/manifest` | Strict plugin/MCP manifest parsing and namespace metadata readers. | `parseAgentPluginManifest`, `parseAgentPluginMcpConfig`, `readAgentPluginExtension` | universal | none yet |
-| `@jini-ai/agent-plugins/persistent-state` | Locked plugin-owned memory/data paths and Layout B migration; state survives uninstall by default. | `pluginStatePaths`, `createPluginMemory`, `migratePluginLayout` | node | Tovu: website |
-
-## tooling · `@jini-ai/provider-plugins`
-
-plugin-packaging · [README](packages/provider-plugins/README.md)
-
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Read one failing conversation by incident, run, or trace ID, including resumed segments. | `readTraceTimeline` | node | none yet |
-
-## tooling · `@jini-ai/diagnostics`
-
-diagnostics · [README](packages/diagnostics/README.md) · [On-demand UI performance recipe](packages/diagnostics/docs/ui-performance-check.md)
-
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/diagnostics` | Redact local text and paths; summarize process memory and detect growth. | `redactText`, `maskLocalPaths`, `aggregateProcessMemory`, `createMemoryGrowthDetector` | node | none yet |
-| `@jini-ai/diagnostics/redaction/secrets-only` | Apply secret-only telemetry policy over core's canonical secret shapes. | `redactSecretShapes`, `SECRET_PATTERNS` | universal | Tovu: website; Jini: chat |
-| `@jini-ai/diagnostics/observability` | Resolve runtime telemetry configuration and track requests/spans through ports. | `createObservabilityPort`, `resolveObservabilityConfig`, `createNoopObservabilityPort` | universal | Tovu: website |
-| `@jini-ai/diagnostics/observability/node` | AsyncLocalStorage span scope for Node request tracing. | `createAsyncLocalSpanScope` | node | none yet |
-| `@jini-ai/diagnostics/web-evidence` | Capture bounded page structure, network/storage/cookie evidence with trusted host URLs. | `collectPageStructure`, `collectPageEvidence`, `normalizeSitePath` | universal | Tovu: website |
-| `@jini-ai/diagnostics/web-evidence/playwright` | Adapt injected Playwright browser operations to web evidence capture. | `openPlaywrightSiteEvidenceBrowser` | node | Tovu: website |
-| `@jini-ai/diagnostics/domain-dns` | Bounded public DNS/TLS/domain diagnostics over explicit resolver/network ports. | `readPublicDomain`, `readPublicDnsName`, `createDomainDnsChecks` | node | Tovu: website |
-| `@jini-ai/diagnostics/local-text` | Redact credentials and mask the literal home directory in local child, native and gate output. | `redactLocalText` | node | Tovu: desktop, website |
-| `@jini-ai/diagnostics/console-tee` | Redact then capture console output and child-process streams without ever breaking the original output. | `installConsoleTee`, `createRedactedOutputSink` | node | Tovu: desktop, website |
-
-## tooling · `@jini-ai/plugins`
-
-plugin-packaging · [README](packages/plugins/README.md)
-
-| Entry point | What it does | Key exports / assets | Runtime | Used by |
-|---|---|---|---|---|
-| `@jini-ai/plugins/glue` | Validate host attachment vocabulary and gate/dispatch contributed capabilities; host loader is not implemented. | `validateGlueManifest`, `resolveCallSiteDispatch`, `buildGlueCapabilityGate` | universal | none yet |
-| `@jini-ai/plugins/host/node/archive-reader` | Bind bounded in-memory ZIP policy and special-entry refusals to an injected streaming reader. | `createPluginArchiveReader`, `PluginArchiveReadPort`, `CreatePluginArchiveReaderRequired` | node | Tovu: website |
-
-The worker-only `@jini-ai/cms/seo/content-analyzer-plugin/plugin` factory accepts the host's literal
-before-save hook and minimal SDK through `ContentAnalyzerPluginBinding` / `ContentAnalyzerPluginSdk`;
-its `createContentAnalyzerPlugin` return type preserves the host's plugin wrapper (node runtime).
-
-Legacy owner credentials: `@jini-ai/server/owner-store` reads an old owner store, read-only, for a host to
-import (`countLegacyOwnerStore`, `readLegacyOwnerStore`: file wiring only). `@jini-ai/platform/secrets/legacy-owner`
-decodes the encrypted backup (`readLegacyOwnerBackup`) and holds the legacy keyring and authorization policy.
-`@jini-ai/db/owner-store` owns the pinned SQL history and its row queries.
-
-## Admin HTTP host policy
-
-| Entry | Runtime | Capability |
-|---|---|---|
-| `@jini-ai/http-kit/admin/request-ports` | universal | `bindAdminRequestPorts`: framework-neutral workspace/auth order, request-local grants, phased failures and forwarding; all host services injected. |
-| `@jini-ai/http-kit/admin/request-auth` | universal | `bindAdminRequestAuth`: authenticated principal and credential-kind readers over injected request storage. |
-
-## Site operations host bindings
-
-| Need | Entry point | Host supplies |
-|---|---|---|
-| Publish-content tools and lazy contributors | `@jini-ai/cms/publish/content/tool-bindings` (`bindPublishContentTools`) | Route projection, gateway, trust protocol, content ports, readiness copy and optional HTTP importer projection. |
-| Inspection tools and lazy contributors | `@jini-ai/cms/site-inspection/tool-bindings` (`bindSiteInspectionTools`) | Inspection projection and optional guarded live-client/origin projection; origins stay fresh for each call. |
-| Source-control credential writes and setup | `@jini-ai/devops/source-control/site/credential-bindings` (`bindSourceControlCredentials`) | Credential validation/scoping, provider builder, secure-card transport, product URI and copy; repository/key/caller dependencies arrive per request. |

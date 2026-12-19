@@ -50,26 +50,34 @@ function sameMethods(actual: readonly string[], expected: readonly string[]): bo
   return actual.length === expected.length && expected.every(name => actual.includes(name));
 }
 
-// The registry checks the definition id for both core and plugin registrations.
-function validate(entry: ProviderEntry<unknown>): void {
-  function invalid(field: string): never {
-    throw new ProviderRegistryError({ code: 'invalid_provider', message: `Invalid provider entry ${field}.` });
-  }
-  if (typeof entry?.contract !== 'string' || !entry.contract.trim()) invalid('contract');
-  const port = entry.port;
+function invalid(field: string): never {
+  throw new ProviderRegistryError({ code: 'invalid_provider', message: `Invalid provider entry ${field}.` });
+}
+
+function validatePort(port: PortDescriptor): void {
   if (port?.kind !== 'operation' && port?.kind !== 'resource') invalid('port');
   if (!validNames(port.methods) || !port.methods.length) invalid('port.methods');
   if (port.kind === 'resource' && !sameMethods(port.methods, resourcePort.methods)) invalid('port.methods');
-  if (!Number.isSafeInteger(entry.version) || entry.version < 1) invalid('version');
-  if (!validNames(entry.capabilities)) invalid('capabilities');
-  if (!validNames(entry.credentialKeys)) invalid('credentialKeys');
-  if (typeof entry.load !== 'function') invalid('load');
+}
+
+function validateOptionalFields(entry: ProviderEntry<unknown>): void {
   for (const field of ['supports', 'isAvailable', 'dispose'] as const) {
     if (entry[field] !== undefined && typeof entry[field] !== 'function') invalid(field);
   }
   for (const field of ['remote', 'paid'] as const) {
     if (entry[field] !== undefined && typeof entry[field] !== 'boolean') invalid(field);
   }
+}
+
+// The registry checks the definition id for both core and plugin registrations.
+function validate(entry: ProviderEntry<unknown>): void {
+  if (typeof entry?.contract !== 'string' || !entry.contract.trim()) invalid('contract');
+  validatePort(entry.port);
+  if (!Number.isSafeInteger(entry.version) || entry.version < 1) invalid('version');
+  if (!validNames(entry.capabilities)) invalid('capabilities');
+  if (!validNames(entry.credentialKeys)) invalid('credentialKeys');
+  if (typeof entry.load !== 'function') invalid('load');
+  validateOptionalFields(entry);
 }
 
 function snapshot(port: PortDescriptor): PortDescriptor {

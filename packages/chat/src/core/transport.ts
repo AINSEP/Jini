@@ -38,6 +38,8 @@ export interface DuplicateRunSettlement {
 export interface TurnTerminalEvent {
   readonly status: Extract<ChatRunStatus, 'succeeded' | 'failed' | 'canceled'>;
   readonly events: AgentEvent[];
+  /** Completion timestamp from the durable run when available. */
+  readonly endedAt?: number | undefined;
   readonly runId?: string;
   readonly error?: Error;
 }

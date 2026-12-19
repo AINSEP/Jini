@@ -2,6 +2,7 @@
  * Inspect syntax only, including JS, tests, type imports and lazy imports. Keep debt per
  * declaration/specifier so removing one violation cannot pay for another in the same file.
  */
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import ts from 'typescript';
@@ -76,9 +77,15 @@ export function inspectModuleContract({ file, source }: { file: string; source: 
 }
 
 function inventory(repoRoot: string): string[] {
+  // Git's ignore rules exclude versioned bundles such as provider-plugins/plugins/ while
+  // keeping tracked files and new source that developers have yet to stage.
+  const sourceFiles = new Set(execFileSync('git', [
+    'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', 'packages',
+  ], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }).split('\0'));
   const hits: string[] = [];
   for (const path of listSourceFiles({ dir: join(repoRoot, 'packages') }, { includeJavaScript: true })) {
     const file = relative(repoRoot, path).split('\\').join('/');
+    if (!sourceFiles.has(file)) continue;
     hits.push(...inspectModuleContract({ file, source: readFileSync(path, 'utf8') }));
   }
   return hits.sort();

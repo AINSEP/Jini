@@ -499,12 +499,15 @@ function ResultBadge({ result, runStreaming, runSucceeded, useTHook = useT }: { 
         <Icon name="spinner" size={14} />
       </span>
     );
-  if (!result && !runSucceeded)
+  // A successful run does not establish a result for each individual call.
+  if (!result || result.outcome === 'unknown') {
+    const title = !result && !runSucceeded ? t('Interrupted') : t('Outcome unknown');
     return (
-      <span className="jini-op-status op-status-error" title={t('Error')}>
+      <span className="jini-op-status op-status-error" title={title}>
         <Icon name="close" size={14} />
       </span>
     );
+  }
   if (result?.isError) return <ErrorBadge result={result} />;
   return (
     <span className="jini-op-status jini-op-status-ok" title={t('Done')}>
