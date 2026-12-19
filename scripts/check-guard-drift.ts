@@ -39,6 +39,7 @@ import { checkKyselyIsolation } from './check-kysely-isolation.js';
 import { checkModelFallbackFreshness } from './check-model-fallback-freshness.js';
 import { checkProtocolPurity } from './check-protocol-purity.js';
 import { checkRuntimeCycles } from './check-runtime-cycles.js';
+import { checkToolDescriptions } from './check-tool-descriptions.js';
 import { checkSourceNeutrality } from './lib/source-neutrality.js';
 import { checkPackageLayers } from './check-package-layers.js';
 import { checkPluginPackages } from './check-plugin-packages.js';
@@ -171,7 +172,11 @@ async function main(): Promise<void> {
     baseRef: process.env.KYSELY_ISOLATION_BASE_REF || 'HEAD',
     firstCommit: process.env.KYSELY_ISOLATION_FIRST_PUSH_COMMIT || '',
   });
-  const added = [...drift, ...isolation];
+  const descriptions = checkToolDescriptions({ repoRoot: REPO_ROOT }, {
+    baseRef: process.env.TOOL_DESCRIPTION_BASE_REF || 'HEAD',
+    firstCommit: process.env.TOOL_DESCRIPTION_FIRST_PUSH_COMMIT || '',
+  });
+  const added = [...drift, ...isolation, ...descriptions];
 
   if (removed.length > 0) {
     console.log(
