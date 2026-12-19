@@ -4,14 +4,7 @@
 # product-neutrality strings, DOM/universal split purity, driver isolation), `pnpm typecheck`, and
 # `pnpm complexity`. See the 2026-08-16 Jini failure-mode audit for the full context.
 #
-# `pnpm guard` itself found 25 pre-existing violations, accumulated since 2026-08-03 with nothing
-# enforcing it. Rather than block adoption on fixing all 25 first (real application-code changes
-# across 5+ feature packages — someone else's call, not this workflow's) or shipping a gate that is
-# red from its first run (which tends to get ignored or disabled within days), CI runs
-# `pnpm guard:drift` instead of raw `pnpm guard`: the same checks, ratcheted against
-# `scripts/guard-baseline.json`'s snapshot of the 25 known violations, so it fails ONLY on a NEW
-# one. See that script's own module doc for the diff mechanics and `scripts/guard-baseline.json`'s
-# `_comment` for how the baseline is meant to shrink over time.
+# Use the same strict guard locally and in CI so every new rule runs in both.
 #
 # `pnpm typecheck` needed no such ratchet — its one failure (`examples/reference-web`, a real
 # interface-shape mismatch after `DomPageDriverPage` gained a `label` field) was small and
@@ -111,7 +104,7 @@ jobs:
       - name: api surface (removed exports need a major/minor changeset)
         run: pnpm api:check
 
-      - name: guard (ratcheted against scripts/guard-baseline.json — see that file and check-guard-drift.ts)
+      - name: guard (strict)
         id: guard
         env:
           # The injection debt (scripts/injection-debt.json) may only shrink against this base.
@@ -119,7 +112,7 @@ jobs:
           INJECTION_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
           KYSELY_ISOLATION_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
           KYSELY_ISOLATION_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
-        run: pnpm guard:drift
+        run: pnpm guard
         continue-on-error: true
 
       - name: typecheck
