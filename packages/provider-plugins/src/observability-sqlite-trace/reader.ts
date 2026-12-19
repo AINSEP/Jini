@@ -384,8 +384,10 @@ async function deleteStandalone({ db, scope, children }: Batch, rows: readonly S
 async function deleteBatch(input: Batch) {
   const rows = await retentionCandidates(input);
   const expired = rows.filter(row => Number(row.ended_at) < input.cutoff);
-  // Start with a single pressure deletion so one oversized row does not evict younger evidence.
-  const selected = expired.length ? expired : rows.slice(0, input.pressureBatchSize);
+  // Take a fraction of the tail so an imprecise byte estimate does not clear all recent evidence.
+  const limit = input.includeStandalone && rows.length < BATCH_SIZE
+    ? Math.min(input.pressureBatchSize, Math.ceil(rows.length / 4)) : input.pressureBatchSize;
+  const selected = expired.length ? expired : rows.slice(0, limit);
   await deleteRuns(input, selected);
   await deleteStandalone(input, selected);
   return { removed: selected.length, pressure: !expired.length };
