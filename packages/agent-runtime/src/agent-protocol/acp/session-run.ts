@@ -1,4 +1,5 @@
 import type { RunProcessExitCause } from '@jini-ai/protocol';
+import { fromChildExit, fromThrown } from '@jini-ai/core/redaction';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ArtifactTextSuppressor } from '@jini-ai/core/text';
 /** @module agent-protocol/acp/session-run
@@ -55,6 +56,7 @@ export interface AcpRun {
   rawAcpShapeDiagnosticCount: number;
   artifactSuppressionDiagnosticCount: number;
   amrStderrRetryTail: string;
+  failedExit?: { exitCode: number | null; signal: string | null };
   finished: boolean;
   fatal: boolean;
   aborted: boolean;
@@ -158,6 +160,11 @@ function isModelUnavailableError(message: string): boolean {
  */
 function sendFailure(run: AcpRun, payload: UnknownRecord): void {
   const { send } = run.options;
+  const cause = fromThrown({ error: payload.error ?? payload }, { code: 'AGENT_EXECUTION_FAILED' });
+  const evidence = fromChildExit({ ...run.failedExit, stderrTail: run.amrStderrRetryTail }, { code: cause.code });
+  const failure = { ...cause, ...evidence };
+  const message = fromThrown({ error: payload.message }).vendorMessage ?? failure.code;
+  payload = run.failedExit || run.amrStderrRetryTail ? { ...payload, message, failure } : { ...payload, message };
   const { resumeSessionId } = run.state;
   if (!resumeSessionId || run.state.sessionId) {
     send({ event: 'error', payload });
@@ -493,10 +500,11 @@ export function buildAcpEffects({ run }: { run: AcpRun }, _optional: Record<stri
 type JsonLineParser = ReturnType<typeof createJsonLineStream>;
 
 function handleStderrChunk(run: AcpRun, { chunk }: { chunk: string }): void {
-  if (!run.options.modelUnavailableErrorCode || run.finished) return;
+  if (run.finished) return;
   run.amrStderrRetryTail = `${run.amrStderrRetryTail}${String(chunk)}`.slice(
     -AMR_STDERR_RETRY_TAIL_LIMIT,
   );
+  if (!run.options.modelUnavailableErrorCode) return;
   const promotedPayload = promotedAmrStderrPayload({ chunk: run.amrStderrRetryTail }, { classifier: run.resolved.accountFailureClassifier });
   if (promotedPayload) failWithPayload({ run, payload: promotedPayload });
 }
@@ -508,6 +516,7 @@ function handleChildClose(run: AcpRun, { parser, exit }: {
   clearStageTimer({ run });
   parser.flush();
   if (!run.finished && !run.aborted && !run.fatal) {
+    run.failedExit = { exitCode: exit.code, signal: exit.signal };
     const cause: RunProcessExitCause = { kind: 'process_exit', stage: 'child_close', ...exit };
     const message = `ACP session exited before completion (code=${exit.code ?? 'null'}, signal=${exit.signal ?? 'none'})`;
     failWithPayload({ run, payload: { message, cause, error: { code: 'AGENT_EXECUTION_FAILED', message, retryable: false } } });

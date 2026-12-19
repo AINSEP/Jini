@@ -7,6 +7,10 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
+import { tsImport } from 'tsx/esm/api';
+const { functionRanges } = await tsImport('../packages/devops/src/host-checks/analyzer.ts', import.meta.url);
+const { complexityScore } = await tsImport('../packages/devops/src/host-checks/complexity.ts', import.meta.url);
+export { functionRanges };
 import { debtAtBase } from './lib/debt-base.mjs';
 import { complexityExcludedFiles, complexitySourceFiles } from '../eslint.config.mjs';
 
@@ -15,60 +19,6 @@ const debtFile = 'scripts/complexity-debt.json';
 const rules = ['complexity', 'sonarjs/cognitive-complexity'];
 const threshold = 10;
 const limits = Object.fromEntries(rules.map(rule => [rule, threshold]));
-
-function functionLabel(node, source) {
-  if (ts.isConstructorDeclaration(node)) return 'constructor';
-  if (node.name) return node.name.getText(source);
-  const parent = node.parent;
-  if (ts.isVariableDeclaration(parent) || ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent)) {
-    return parent.name.getText(source);
-  }
-  if (ts.isBinaryExpression(parent) && parent.right === node) return parent.left.getText(source);
-  if (ts.isCallExpression(parent)) return `${parent.expression.getText(source)} callback`;
-  return '<anonymous>';
-}
-
-/** Index function ranges and their lexical names once per file, in O(nodes) time and space. */
-export function functionRanges(source) {
-  const ranges = [];
-  const counts = new Map();
-  function visit(node, parents) {
-    let childParents = parents;
-    if (ts.isFunctionLike(node) && node.body) {
-      const label = functionLabel(node, source);
-      const base = [...parents, label].join('.');
-      const count = (counts.get(base) ?? 0) + 1;
-      counts.set(base, count);
-      const name = count === 1 ? base : `${base}#${count}`;
-      const parent = node.parent;
-      const startsAtParent = ts.isArrowFunction(node) || ts.isFunctionExpression(node);
-      const hasNamedParent = ts.isVariableDeclaration(parent) || ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent);
-      const start = startsAtParent && hasNamedParent ? parent.getStart(source) : node.getStart(source);
-      ranges.push({ start, end: node.end, name });
-      childParents = [name];
-    } else if ((ts.isClassDeclaration(node) || ts.isClassExpression(node)) && node.name) {
-      childParents = [...parents, node.name.getText(source)];
-    } else if ((ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node)) && node.initializer && ts.isObjectLiteralExpression(node.initializer)) {
-      childParents = [...parents, node.name.getText(source)];
-    } else if (ts.isClassStaticBlockDeclaration(node)) {
-      const name = [...parents, '<static block>'].join('.');
-      ranges.push({ start: node.getStart(source), end: node.end, name });
-      childParents = [name];
-    } else if (ts.isPropertyDeclaration(node) && node.initializer) {
-      ranges.push({ start: node.getStart(source), end: node.end, name: [...parents, node.name.getText(source), '<initializer>'].join('.') });
-    }
-    ts.forEachChild(node, child => visit(child, childParents));
-  }
-  visit(source, []);
-  return ranges;
-}
-
-function parseValue(message) {
-  const pattern = message.ruleId === 'complexity' ? /complexity of (\d+)/ : /Complexity from (\d+) to/;
-  const match = pattern.exec(message.message);
-  if (!match) throw new Error(`Unrecognized ${message.ruleId} report: ${message.message}`);
-  return Number(match[1]);
-}
 
 /** Convert ESLint's JSON to deterministic debt records, rejecting parse/tool errors. */
 function recordsFromResults(results) {
@@ -84,7 +34,7 @@ function recordsFromResults(results) {
       const matching = ranges.filter(range => range.start <= position && position < range.end)
         .sort((a, b) => (a.end - a.start) - (b.end - b.start));
       if (!matching.length) throw new Error(`Cannot identify function at ${file}:${message.line}:${message.column}`);
-      violations.push({ file, function: matching[0].name, line: message.line, rule: message.ruleId, value: parseValue(message) });
+      violations.push({ file, function: matching[0].name, line: message.line, rule: message.ruleId, value: complexityScore(message.ruleId, message.message).value });
     }
   }
   return violations.sort((a, b) => a.file.localeCompare(b.file, 'en') || a.line - b.line || a.rule.localeCompare(b.rule, 'en'));

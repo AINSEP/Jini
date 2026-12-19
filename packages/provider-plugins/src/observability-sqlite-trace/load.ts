@@ -1,0 +1,132 @@
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import type { PluginProviderResource } from '@jini-ai/core/contracts/plugin-sdk';
+import type { OpenSqliteTraceDatabase } from './contract.js';
+
+const require = createRequire(import.meta.url);
+const manifestEntry = '@jini-ai/provider-plugins/observability-sqlite-trace';
+
+export interface OpenSqliteTraceSettings {
+  path: string;
+  app?: string;
+  scenario?: string;
+  commit?: string;
+  capture?: 'off' | 'metadata' | 'full';
+  maxAgeMs?: number;
+  maxBytes?: number;
+}
+
+export interface OpenSqliteTraceOptions {
+  /** A trusted provider artifact. Defaults to the manifest shipped with this package. */
+  manifestPath?: string;
+  exactSecrets?: readonly string[];
+  onFailure?(error: unknown): void;
+}
+
+export type SqliteTraceProviderLoader = (
+  required: {
+    manifestPath: string;
+    hostSdkVersion: string;
+    contract: 'ai_trace' | 'observability';
+    id: string;
+    settings: Readonly<Record<string, unknown>>;
+  },
+  options: {
+    factoryOptions: Readonly<Record<string, unknown>>;
+    validate(required: { provider: unknown }): string | undefined;
+  },
+) => Promise<PluginProviderResource>;
+
+export interface SqliteTraceHandle {
+  aiTrace: AiTraceSink;
+  observability: ObservabilityPort;
+  close(): Promise<void>;
+}
+
+async function transaction<T>(db: DatabaseSync, work: () => T | Promise<T>): Promise<T> {
+  // Take the write lock before starting work so another process can wait on busy_timeout.
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const value = await work();
+    db.exec('COMMIT');
+    return value;
+  } catch (error) {
+    // Some SQLite errors already roll back the transaction.
+    if (db.isTransaction) {
+      try { db.exec('ROLLBACK'); }
+      catch (rollback) { throw new AggregateError([error, rollback], 'Could not roll back SQLite tracing.'); }
+    }
+    throw error;
+  }
+}
+
+const open: OpenSqliteTraceDatabase = ({ path }) => {
+  const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(path, { timeout: 5000 });
+  try {
+    db.exec('PRAGMA journal_mode = WAL');
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  return {
+    exec: ({ sql }) => db.exec(sql),
+    run: ({ sql, params = [] }) => Number(db.prepare(sql).run(...params).changes),
+    query: ({ sql, params = [] }) => db.prepare(sql).all(...params),
+    transaction: ({ work }) => transaction(db, work),
+    close: () => { if (db.isOpen) db.close(); },
+  };
+};
+
+function hasMethods(required: { provider: unknown }, methods: readonly string[]): string | undefined {
+  const { provider } = required;
+  return typeof provider === 'object' && provider !== null
+    && methods.every(name => typeof Reflect.get(provider, name) === 'function')
+    ? undefined : 'Trace provider is missing required methods.';
+}
+
+async function closeProviders(providers: readonly PluginProviderResource[]): Promise<void> {
+  const failures: unknown[] = [];
+  // Drain each provider before starting the next flush because both handles share the SQLite file.
+  for (const provider of providers) {
+    try { await provider.dispose({}); }
+    catch (error) { failures.push(error); }
+  }
+  if (failures.length > 0) throw new AggregateError(failures, 'Could not close SQLite tracing.');
+}
+
+/** Open both ports from the integrity-checked SQLite trace plugin without a site or daemon. */
+export async function openSqliteTrace(
+  { settings, loadProvider }: { settings: OpenSqliteTraceSettings; loadProvider: SqliteTraceProviderLoader },
+  options: OpenSqliteTraceOptions = {},
+): Promise<SqliteTraceHandle> {
+  const required = {
+    manifestPath: options.manifestPath ?? require.resolve(manifestEntry), hostSdkVersion: '1.0.0',
+    id: 'sqlite_trace', settings: { ...settings },
+  };
+  const factoryOptions = { open, exactSecrets: options.exactSecrets ?? [], onFailure: ({ error }: { error: unknown }) => options.onFailure?.(error) };
+  const ai = await loadProvider({ ...required, contract: 'ai_trace' }, {
+    factoryOptions, validate: provider => hasMethods(provider, ['record']),
+  });
+  let telemetry: PluginProviderResource;
+  try {
+    telemetry = await loadProvider({ ...required, contract: 'observability' }, {
+      factoryOptions,
+      validate: provider => hasMethods(provider, ['trackRequest', 'trackDbQuery', 'trackOutboundCall',
+        'trackAgentRun', 'trackOperation', 'reportError', 'metric']),
+    });
+  } catch (error) {
+    await closeProviders([ai]).catch(cleanup => { throw new AggregateError([error, cleanup], 'Could not start SQLite tracing.'); });
+    throw error;
+  }
+  let closing: Promise<void> | undefined;
+  return {
+    aiTrace: ai.port as AiTraceSink, observability: telemetry.port as ObservabilityPort,
+    close: () => closing ??= closeProviders([ai, telemetry]),
+  };
+}

@@ -39,6 +39,18 @@ export interface ConversationState<TSummary extends ConversationSummaryLike = Co
   initialMessages: ChatMessage[];
 }
 
+export interface ConversationStartup {
+  /** Restore this conversation when it is present in the fresh list. */
+  readonly restoreId?: string;
+  /** Choose a startup fallback after a successful list read. Defaults to a draft pane. */
+  readonly whenMissing?: 'draft' | 'restore-latest' | 'create';
+}
+
+export interface ConversationBatchDeleteResult {
+  readonly deleted: readonly string[];
+  readonly failed: readonly { id: string; error: unknown }[];
+}
+
 export interface ConversationController<TSummary extends ConversationSummaryLike = ConversationSummaryLike> {
   /** The current state. Same object identity until something changes (`useSyncExternalStore`). */
   getState: () => ConversationState<TSummary>;
@@ -46,6 +58,10 @@ export interface ConversationController<TSummary extends ConversationSummaryLike
   subscribe: (input: { listener: () => void }) => () => void;
   /** Re-reads the list; on failure (or with no store) resolves to the list already published. */
   refresh: () => Promise<readonly TSummary[]>;
+  /** Opt-in startup. A failed list read leaves the current selection and transcript intact. */
+  initialize?: (startup: ConversationStartup) => Promise<void>;
+  /** Removes selected conversations in order and returns the outcome for each id. */
+  removeMany?: (input: { ids: readonly string[] }) => Promise<ConversationBatchDeleteResult>;
   select: (input: { id: string }) => void;
   create: () => Promise<void>;
   remove: (input: { id: string }) => Promise<void>;

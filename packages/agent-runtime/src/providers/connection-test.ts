@@ -1,3 +1,4 @@
+import type { Dispatcher } from 'undici-types';
 import { createProviderDeadline, providerStatusKind, providerNetworkErrorKind, extractParsedProviderErrorDetail } from './response-text.js';
 import { redactSecrets } from '@jini-ai/core';
 /**
@@ -20,7 +21,6 @@ import { redactSecrets } from '@jini-ai/core';
  * directory.
  */
 
-import type { RequestInit as UndiciRequestInit } from 'undici-types';
 import type { DnsLookupFn, ConnectionTestKind, ConnectionTestProtocol } from '@jini-ai/core/contracts/agents';
 import { defaultDnsLookup, validateBaseUrlResolved } from './connection-guard.js';
 import { appendVersionedApiPath } from './provider-url.js';
@@ -44,8 +44,8 @@ export interface ProviderConnectionTestRequest {
 
 export type ProviderConnectionTestInput = ProviderConnectionTestRequest & {
   signal?: AbortSignal;
-  // The DOM RequestInit excludes the Node transport dispatcher.
-  requestInit?: Pick<UndiciRequestInit, 'dispatcher'>;
+  /** Preserve the host's exact dispatcher type when its fetch API provides that extension. */
+  requestInit?: { dispatcher?: Dispatcher | undefined };
   /** Injectable DNS resolver for the base-URL SSRF guard; defaults to `node:dns`. */
   dnsLookup?: DnsLookupFn;
   /** Injectable HTTP transport (same port `listProviderModels` takes); defaults to the global `fetch`. */
@@ -431,8 +431,11 @@ async function performProviderCall(
 
   let result: ConnectionTestResponse;
   try {
+    const { dispatcher, ...requestInit } = input.requestInit ?? {};
     const response = await (input.fetchFn ?? fetch)(call.url, {
-      ...input.requestInit,
+      ...requestInit,
+      // Undici accepts an absent dispatcher, but rejects explicit undefined in its fetch type.
+      ...(dispatcher === undefined ? {} : { dispatcher }),
       method: 'POST',
       headers: call.headers,
       body: JSON.stringify(call.body),

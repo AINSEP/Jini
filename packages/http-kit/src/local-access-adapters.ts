@@ -11,21 +11,27 @@ export interface LocalAccessModeStore {
 export interface LocalAccessOptions extends Omit<LocalAccessPolicy, 'mode'> {
   readonly modes: LocalAccessModeStore;
   /** Classify by the host's route table before reading the body. */
+  readonly credentialForRequest?: (request: IncomingMessage) => LocalAccessPolicy['credential'];
   readonly isUpload?: (request: IncomingMessage) => boolean;
 }
 
 function admit({ request, options, upload }: {
   request: IncomingMessage; options: LocalAccessOptions; upload: boolean;
 }) {
-  const { origin, secret, modes } = options;
+  const { modes, credentialForRequest, ...policy } = options;
+  const credential = credentialForRequest?.(request);
   return decideLocalAccess({
     rawHeaders: request.rawHeaders,
     method: request.method ?? '',
     route: upload ? 'upload' : 'json',
-  }, { origin, secret, mode: modes.get() });
+  }, { ...policy, mode: modes.get(), ...(credential !== undefined && { credential }) });
 }
 
-/** Mount before CORS and body parsers. The local surface needs no CORS grants. */
+/**
+ * Mount before CORS and body parsers. The local surface needs no CORS grants.
+ * The one exception is opt-in `opaqueOrigin: 'bearer-only'` access: a host that supports browser previews
+ * handles their CORS preflights separately.
+ */
 export function createLocalAccessMiddleware(options: LocalAccessOptions) {
   return (request: IncomingMessage, response: ServerResponse, next: () => void): void => {
     const result = admit({ request, options, upload: options.isUpload?.(request) === true });

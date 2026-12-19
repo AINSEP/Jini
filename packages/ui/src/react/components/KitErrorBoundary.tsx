@@ -63,6 +63,8 @@ export function ownsKitRenderFailure({ errorBoundary }: { errorBoundary?: unknow
   return errorBoundary instanceof ErrorBoundary && errorBoundary.props.incident?.reporter !== undefined;
 }
 
+type RecoveryFallback = (incidentRef: string | undefined, reset: () => void) => ReactNode;
+
 export type KitErrorBoundaryProps = {
   children: ReactNode;
   /**
@@ -72,6 +74,8 @@ export type KitErrorBoundaryProps = {
    */
   onError?: (error: unknown) => void;
   retryLabel?: string;
+  /** Host-owned recovery UI, called again if an incident reference becomes available. */
+  fallback?: RecoveryFallback | undefined;
   /** Use when the owner needs to recreate resources or reload the page. */
   onRetry?: (() => void) | undefined;
   useUiFailureReporterHook?: typeof useUiFailureReporter;
@@ -87,6 +91,7 @@ export function KitErrorBoundary({
   incident,
   title = 'Something went wrong loading this view.',
   retryLabel = 'Try again',
+  fallback,
   onRetry,
   useUiFailureReporterHook = useUiFailureReporter,
 }: KitErrorBoundaryProps): ReactElement {
@@ -95,15 +100,20 @@ export function KitErrorBoundary({
     <ErrorBoundary
       onError={onError}
       incident={incident && { ...incident, reporter: incident.reporter ?? reporter }}
-      fallback={(retry, reference) => (
-        <div className="jini-kit-error" role="alert" data-testid="kit-error-boundary" data-kit-render-recovery="">
-          <p className="jini-kit-error-text">{title}</p>
-          {reference && <p>Error reference: {reference}</p>}
-          <button type="button" className="jini-kit-error-retry" onClick={() => { onRetry?.(); retry(); }}>
-            {retryLabel}
-          </button>
-        </div>
-      )}
+      fallback={(retry, reference) => {
+        const reset = () => { onRetry?.(); retry(); };
+        // A host fallback may intentionally return null for a failed optional subtree.
+        if (fallback) return fallback(reference, reset);
+        return (
+          <div className="jini-kit-error" role="alert" data-testid="kit-error-boundary" data-kit-render-recovery="">
+            <p className="jini-kit-error-text">{title}</p>
+            {reference && <p>Error reference: {reference}</p>}
+            <button type="button" className="jini-kit-error-retry" onClick={reset}>
+              {retryLabel}
+            </button>
+          </div>
+        );
+      }}
     >
       {children}
     </ErrorBoundary>

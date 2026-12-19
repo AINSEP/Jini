@@ -2,6 +2,7 @@ import { PGLITE_SOCKET_FILE } from "../core/index.js";
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -104,6 +105,28 @@ test("@electric-sql/pglite is pinned to exactly 0.5.8 (the ReadyForQuery filter 
   assert.equal(installed.version, "0.5.8");
 });
 
+function startLockRacer(dir: string) {
+  const child = spawn(process.execPath, ["--import", "tsx", join(here, "fixtures/owner-lock-race-child.ts"), dir], {
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  const messages = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const closed = once(child, "close");
+  return { child, messages, closed };
+}
+
+async function collectLockRaceResults(racers: ReturnType<typeof startLockRacer>[]): Promise<boolean[]> {
+  await Promise.all(racers.map(async ({ messages }) => {
+    assert.equal((await messages.next()).value, "ready");
+  }));
+  // Starting together still races the real files, and the winner keeps its lock until every attempt reports.
+  for (const { child } of racers) child.stdin.write("start\n");
+  return Promise.all(racers.map(async ({ messages }) => {
+    const result = JSON.parse((await messages.next()).value ?? "null") as { owner: boolean } | null;
+    assert.equal(typeof result?.owner, "boolean");
+    return result!.owner;
+  }));
+}
+
 describe("owner lock", () => {
   test("a live owner (this process or another) refuses; a dead pid's lock is taken over", () => {
     const dir = mkdtempSync(join(scratch, "lock-"));
@@ -139,19 +162,18 @@ describe("owner lock", () => {
   test("starters racing for one data dir (over a dead pid's lock): exactly one becomes owner", async () => {
     const dir = mkdtempSync(join(scratch, "lock-"));
     writeFileSync(join(dir, LOCK_FILE), `${deadPid()}\n`);
-    const startAt = Date.now() + 4_000;
-    const results = await Promise.all(
-      Array.from({ length: 8 }, async () => {
-        const child = spawn(process.execPath, ["--import", "tsx", join(here, "fixtures/owner-lock-race-child.ts"), dir, String(startAt)], {
-          stdio: ["ignore", "pipe", "inherit"],
-        });
-        let out = "";
-        child.stdout!.on("data", (chunk: Buffer) => (out += chunk.toString()));
-        const code = await new Promise<number | null>((resolve) => child.once("exit", resolve));
-        assert.equal(code, 0, `child output: ${out}`);
-        return (JSON.parse(out.trim()) as { owner: boolean }).owner;
-      })
-    );
+    const racers = Array.from({ length: 8 }, () => startLockRacer(dir));
+    const closed = Promise.all(racers.map(({ closed }) => closed));
+    // Race child failures against the barrier so a failed spawn can never strand the other racers.
+    const results = await Promise.race([closed.then(() => {
+      throw new Error("owner-lock racers exited before reporting their attempts");
+    }), collectLockRaceResults(racers)]).finally(async () => {
+      for (const { child } of racers) child.stdin.end();
+      const exits = await closed;
+      for (const [code, signal] of exits) {
+        assert.equal(code, 0, `owner-lock racer exited with signal ${signal}`);
+      }
+    });
     assert.equal(results.filter(Boolean).length, 1, `owners: ${JSON.stringify(results)}`);
     assert.equal(existsSync(join(dir, LOCK_FILE)), false, "the owner released on exit");
     assert.deepEqual(readdirSync(dir), [], "no temp or stale-aside files are left behind");

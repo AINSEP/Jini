@@ -47,3 +47,26 @@ describe('SQLite run evidence', () => {
     expect(JSON.stringify(timeline)).not.toContain('private');
   });
 });
+
+it.each(['full', 'metadata', 'off'] as const)('writes one correlated failure incident under %s capture', async capture => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  const store = createSqliteTraceStore({ tags, open: () => db, path: ':memory:', capture, exactSecrets: ['secret-value'] });
+  const recorder = createAiTraceRecorder({ sink: createSqliteAiTraceSink({ store }), runId: 'run', agentId: 'agent' });
+  recorder.start({});
+  recorder.finish({ outcome: 'failed' }, { failure: { code: 'DENIED', status: 403, vendorMessage: 'Refused secret-value',
+    stderrTail: 'stderr from process', exitCode: 17 } });
+  await store.flush({});
+  const timeline = await readTraceTimeline({ db, by: { runId: 'run' } });
+  const errors = timeline.events.filter(event => event.kind === 'error');
+  expect(JSON.stringify(timeline)).not.toContain('secret-value');
+  if (capture !== 'full') {
+    expect(errors).toEqual([]);
+    expect(JSON.stringify(timeline)).not.toContain('stderr from process');
+    return;
+  }
+  expect(errors).toHaveLength(1);
+  expect(errors[0]?.operation).toBe('run.failure');
+  expect(JSON.parse(String(errors[0]?.attributes))).toEqual({ code: 'DENIED', runId: 'run', status: 403,
+    vendorMessage: 'Refused [REDACTED:exact_secret]', stderrTail: 'stderr from process', exitCode: 17 });
+});

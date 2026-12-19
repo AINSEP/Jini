@@ -123,6 +123,7 @@ export interface ComposeJiniKernelConfig {
   /** The port the listener bound; the host updates `current` after binding, and features and the origin middleware read it per call. */
   readonly resolvedPortRef: { readonly current: number };
   readonly storage: JiniKernelStorage;
+  readonly aiTrace?: Parameters<typeof createJiniKernelBase>[0]['aiTrace'];
   readonly lifecycle?: Parameters<typeof createJiniKernelBase>[0]['lifecycle'];
   /** @default 'agent-core-v1' — the conservative embedding posture. */
   readonly profile?: JiniProfileId;
@@ -387,6 +388,10 @@ function mountAppPhases(
   mountPhase('status', app, composed, featureDaemon);
 }
 
+function lifecycleOptions({ aiTrace, lifecycle }: ComposeJiniKernelConfig) {
+  return { ...(aiTrace && { aiTrace }), ...(lifecycle && { lifecycle }) };
+}
+
 /**
  * Composes the kernel, the selected feature set, and the caller's own packs onto `config.app`.
  *
@@ -400,8 +405,8 @@ export async function composeJiniKernel(config: ComposeJiniKernelConfig): Promis
 
   const base = await createJiniKernelBase({
     storage: config.storage,
+    ...lifecycleOptions(config),
     ...(config.adapter.errors ? { errors: config.adapter.errors } : {}),
-    ...(config.lifecycle ? { lifecycle: config.lifecycle } : {}),
     osPorts: config.osPorts,
     agentExecutor: { ...config.agentExecutor, hostEnv: config.agentExecutor?.hostEnv ?? env,
       ...lockMailbox({ security, liveChats: config.agentExecutor?.liveChats }) },

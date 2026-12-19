@@ -6,6 +6,7 @@ import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ProcessSpawnPort } from '../ports/process.js';
 import type { FailBeforeSpawn, McpBridgeDelivery, SpawnAgentChildProcessResult } from './contracts.js';
 import type { ExecutorScope, NoOptions, StagedLaunch } from './launch.js';
+import { rememberChildStop } from './managed-child-stop.js';
 import { armHandoffWatcher } from './handoff.js';
 import { dispatchPrompt, wireRunInput } from './launch-dispatch.js';
 import { privateBridgeConfigPath } from './launch-mcp.js';
@@ -57,15 +58,16 @@ export function spawnAgentChildProcess({ input, deps }: { readonly input: {
   }; readonly deps: { readonly spawn: ProcessSpawnPort } }
 ): SpawnAgentChildProcessResult {
   try {
-    return {
-      kind: 'ok',
-      child: deps.spawn({ command: input.invocation.command, args: input.invocation.args }, {
-        cwd: input.cwd,
-        env: input.childEnv,
-        stdio: ['pipe', 'pipe', 'pipe'],
-        windowsVerbatimArguments: input.invocation.windowsVerbatimArguments,
-      }),
-    };
+    const { command, args, windowsVerbatimArguments } = input.invocation;
+    let stop: (() => Promise<void>) | undefined;
+    // Keep native CLI argv, PID, stdio and spawn/error events. A sibling watches the
+    // daemon's IPC channel because an opaque agent cannot run watchParentAndExit.
+    const child = deps.spawn({ command, args }, {
+      cwd: input.cwd, env: input.childEnv, detached: process.platform !== 'win32',
+      stdio: ['pipe', 'pipe', 'pipe'], windowsVerbatimArguments,
+    }, { onStop: managedStop => { stop = managedStop; } });
+    if (stop) rememberChildStop(child, stop);
+    return { kind: 'ok', child };
   } catch (error) {
     return { kind: 'error', error };
   }
@@ -86,7 +88,7 @@ export async function confirmChildSpawned({ input, deps }: { readonly input: { r
 
 function bridgeProbeEntryForRun({ scope, mcpBridge }: { scope: ExecutorScope; mcpBridge: McpBridgeDelivery | null }, _options = {}) {
   // probeMcpBridge itself strips the run credential and swaps in a diagnostic run id.
-  return mcpBridge?.kind === 'claude-mcp-json' && scope.options.mcpJsonInjection?.probeOnFailure !== false
+  return mcpBridge && 'mcpJsonPath' in mcpBridge && scope.options.mcpJsonInjection?.probeOnFailure !== false
     ? mcpBridge.serverEntry
     : undefined;
 }

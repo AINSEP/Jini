@@ -1,3 +1,4 @@
+import type { ValidatingArchiveReader } from '../lifecycle/yauzl-archive-reader.js';
 import { toObjectArgArchiveReader, toZeroArgArchiveReader } from './archive-reader-abi.js';
 export { toObjectArgArchiveReader, toZeroArgArchiveReader } from './archive-reader-abi.js';
 import type { AgentPluginMcpProvisioningPort } from "@jini-ai/agent-plugins/lifecycle";
@@ -106,15 +107,19 @@ async function locatePackage(reader: AgentPluginArchiveReaderPort, archive: Uint
   if (prefix === null || raw === undefined) {
     throw new AgentPluginInstallError({ code: "MANIFEST_MISSING", message: "the archive does not contain a plugin.json at its root or inside one top-level folder" });
   }
+  return { prefix, pluginId: parseUploadManifest(raw.toString("utf8"), parseManifest) };
+}
+
+function parseUploadManifest(text: string, parseManifest: typeof parseAgentPluginManifest): string {
   let value: unknown;
   try {
-    value = JSON.parse(raw.toString("utf8"));
+    value = JSON.parse(text);
   } catch (error) {
     throw new AgentPluginInstallError({ code: "MANIFEST_INVALID", message: "plugin.json is not valid JSON" }, { cause: error });
   }
   const parsed = parseManifest({ value });
   if (!parsed.ok) throw new AgentPluginInstallError({ code: "MANIFEST_INVALID", message: `plugin.json failed validation: ${parsed.errors.join("; ")}` });
-  return { prefix, pluginId: parsed.manifest.name };
+  return parsed.manifest.name;
 }
 
 export interface InstallUploadedAgentPluginRequired {
@@ -143,6 +148,8 @@ export interface InstallUploadedAgentPluginOptional {
   readonly readInstallIdentity: typeof readInstalledAgentPluginIdentity;
   readonly sha256: (archive: Uint8Array) => string;
   readonly archiveReader: AgentPluginArchiveReaderPort;
+  /** Opt into exact-root ZIP admission before any manifest content is consumed. */
+  readonly archiveAdmission?: ValidatingArchiveReader;
   readonly lifecycle: Pick<EngineLifecycle, 'listInstalledPlugins' | 'stageForRemoval' | 'restoreStagedTrees' | 'removeFrozenPackageTree' | 'setAgentPluginActivation' | 'isAgentPluginRecordedAsBundled' | 'resolveAgentPluginActivation'> & {
     installAgentPlugin(input: WithHostLayout<Parameters<EngineLifecycle['installAgentPlugin']>[0]>, ...rest: TailParams<EngineLifecycle['installAgentPlugin']>): ReturnType<EngineLifecycle['installAgentPlugin']>;
   };
@@ -189,23 +196,54 @@ export async function installUploadedAgentPlugin(
   required: InstallUploadedAgentPluginRequired,
   optional: InstallUploadedAgentPluginOptional,
 ): Promise<InstalledUploadedAgentPlugin> {
-  const { archive, expectedSha256, workspaceId, actor } = required;
+  return withUploadSource(required, optional, (source, digest) => publishUpload(required, optional, source, digest));
+}
+
+interface UploadSource {
+  archive: Uint8Array;
+  archiveReader: AgentPluginArchiveReaderPort;
+  pluginId: string;
+}
+
+async function withUploadSource<Result>(
+  required: InstallUploadedAgentPluginRequired,
+  optional: InstallUploadedAgentPluginOptional,
+  use: (source: UploadSource, digest: string) => Promise<Result>,
+): Promise<Result> {
+  const digest = validateUploadedBytes({ ...required, maxAgentPluginInstallArchiveBytes: optional.maxAgentPluginInstallArchiveBytes, sha256: optional.sha256 });
+  const reader = optional.archiveReader;
+  // Preserve the wrapping-folder upload path for hosts that have not opted in to strict admission.
+  if (!optional.archiveAdmission) {
+    const { prefix, pluginId } = await locatePackage(reader, required.archive, optional.parseManifest);
+    return use({ archive: required.archive, archiveReader: withinPrefix({ reader, prefix }), pluginId }, digest);
+  }
+  const admitted = await optional.archiveAdmission.open({ archive: required.archive });
+  try {
+    const pluginId = parseUploadManifest(await admitted.readRootManifest(), optional.parseManifest);
+    return await use({ ...admitted.installSource(), pluginId }, digest);
+  } finally {
+    admitted.close();
+  }
+}
+
+async function publishUpload(
+  required: InstallUploadedAgentPluginRequired,
+  optional: InstallUploadedAgentPluginOptional,
+  { archive, archiveReader, pluginId }: UploadSource,
+  digest: string,
+): Promise<InstalledUploadedAgentPlugin> {
+  const { workspaceId, actor } = required;
   const { installAgentPlugin, stageForRemoval, restoreStagedTrees, setAgentPluginActivation } = optional.lifecycle;
   const { assertOwnedPluginPath, contain: containAgentPluginStatePath } = optional;
   const layout = optional.layout;
-  const reader = optional.archiveReader;
-
-  const digest = validateUploadedBytes({ archive, expectedSha256, maxAgentPluginInstallArchiveBytes: optional.maxAgentPluginInstallArchiveBytes, sha256: optional.sha256 });
-
-  const { prefix, pluginId } = await locatePackage(reader, archive, optional.parseManifest);
   if (required.update) {
-    return updateUploadedAgentPlugin({ ...required, update: required.update, expectedSha256: digest, archiveReader: withinPrefix({ reader, prefix }), candidateId: pluginId }, optional);
+    return updateUploadedAgentPlugin({ ...required, archive, update: required.update, expectedSha256: digest, archiveReader, candidateId: pluginId }, optional);
   }
   const workspaceLayout = layout.forWorkspace({ workspaceId });
   let alreadyInstalled = false;
   let upgradeFrom: string[] = [];
   const plugin = await installAgentPlugin({ archive, expectedSha256: digest,
-    archiveReader: withinPrefix({ reader, prefix }), layout, workspaceId }, {
+    archiveReader, layout, workspaceId }, {
     // The lock belongs to installAgentPlugin. Doing an id check outside it lets two uploads
     // both pass and publish ambiguous digests. Keep check, disabled activation, and swap together.
     publishGuard: async ({ plugin: indexed, publish }) => {
@@ -285,13 +323,18 @@ export interface AgentPluginUploadPreview {
 /** Extracts through the real install validator in staging; preview never publishes code or memory.
  * Host paths from that ephemeral extraction are deliberately absent from this projection. */
 export async function previewUploadedAgentPlugin(required: InstallUploadedAgentPluginRequired, optional: InstallUploadedAgentPluginOptional): Promise<AgentPluginUploadPreview> {
-  validateUploadedBytes({ ...required, maxAgentPluginInstallArchiveBytes: optional.maxAgentPluginInstallArchiveBytes, sha256: optional.sha256 });
-  const reader = optional.archiveReader;
-  const layout = optional.layout;
-  const { installAgentPlugin } = optional.lifecycle;
-  const { prefix, pluginId } = await locatePackage(reader, required.archive, optional.parseManifest);
-  const plugin = await installAgentPlugin({ archive: required.archive, expectedSha256: required.expectedSha256,
-    archiveReader: withinPrefix({ reader, prefix }), layout, workspaceId: required.workspaceId }, { previewOnly: true });
+  return withUploadSource(required, optional, (source, digest) => previewUpload(required, optional, source, digest));
+}
+
+async function previewUpload(
+  required: InstallUploadedAgentPluginRequired,
+  optional: InstallUploadedAgentPluginOptional,
+  { archive, archiveReader, pluginId }: UploadSource,
+  digest: string,
+): Promise<AgentPluginUploadPreview> {
+  const { layout, lifecycle } = optional;
+  const plugin = await lifecycle.installAgentPlugin({ archive, expectedSha256: digest,
+    archiveReader, layout, workspaceId: required.workspaceId }, { previewOnly: true });
   const existing = await checkExisting({ workspaceRoot: layout.forWorkspace({ workspaceId: required.workspaceId }).root, pluginId, digest: plugin.archiveDigest, replace: required.replace === true, candidate: plugin, lifecycle: optional.lifecycle });
   const upgradeFrom = existing.filter(entry => entry.archiveDigest !== plugin.archiveDigest).flatMap(entry => entry.version ? [entry.version] : []);
   return { pluginId, ...(plugin.version ? { version: plugin.version } : {}), digest: plugin.archiveDigest,

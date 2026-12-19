@@ -4,7 +4,7 @@ import Database from "better-sqlite3";
 import { PGlite } from "@electric-sql/pglite";
 import { sql, type Kysely } from "kysely";
 import { InMemoryVaultRepo, SecretsVaultService, createVaultMetaParsers } from "@jini-ai/platform/secrets/credential-sets";
-import { type VaultPutRecord } from "@jini-ai/core/contracts/vault";
+import { type VaultPutRecord, type VaultRepoPort } from "@jini-ai/core/contracts/vault";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { InMemoryKeyring } from "@jini-ai/platform/secrets/testing";
 import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "../secrets-vault/repo.sql.js";
@@ -27,6 +27,16 @@ const query = { workspaceId: "ws", kind: "vendor" as const, ownerKey: "deploy", 
 
 for (const { name, kernel } of cases) describe(`secrets vault contract [${name}]`, () => {
   const repo = new SqlSecretsVaultRepo({ kernel });
+  async function seedGroupRecord(adapter: VaultRepoPort, record: VaultPutRecord) {
+    if (adapter !== repo || record.provider !== "") {
+      return adapter.put({ record, expectedRevision: null });
+    }
+    // SQL vaults can still read and group legacy empty IDs already on disk.
+    const saved = await repo.put({ record: { ...record, provider: "legacy_empty" }, expectedRevision: null });
+    await kernel.run(db => db.updateTable("secrets_vault").set({ provider: "" })
+      .where("workspace_id", "=", record.workspaceId).where("id", "=", record.id).execute());
+    return { ...saved, provider: "" };
+  }
   beforeEach(async () => {
     await kernel.run(db => db.schema.dropTable("secrets_vault").ifExists().execute());
     await kernel.run(db => db.schema.createTable("secrets_vault")
@@ -99,7 +109,7 @@ for (const { name, kernel } of cases) describe(`secrets vault contract [${name}]
       for (const record of [row("a"), row("other", { workspaceId: "other" }), row("owner", { ownerKey: "other" }),
         row("principal", { principalId: "p" }), row("kind", { kind: "source-control" }),
         row("null", { provider: null }), row("empty", { provider: "" })]) {
-        await adapter.put({ record, expectedRevision: null });
+        await seedGroupRecord(adapter, record);
         assert.deepEqual(await adapter.findDefault({ ...record, provider: record.provider }), { ...record, isDefault: true });
       }
       const found = (await adapter.findDefault(query))!;
@@ -186,7 +196,7 @@ for (const { name, kernel } of cases) describe(`secrets vault contract [${name}]
     for (const record of [row("a", { workspaceId: "other" }), row("owner", { ownerKey: "other" }),
       row("principal", { principalId: "p" }), row("kind", { kind: "source-control" }),
       row("null", { provider: null }), row("empty", { provider: "" })]) {
-      assert.equal((await repo.put({ record, expectedRevision: null })).isDefault, true);
+      assert.equal((await seedGroupRecord(repo, record)).isDefault, true);
     }
     assert.equal((await repo.list(query)).length, 1);
     assert.equal((await repo.list({ ...query, provider: null }))[0]?.id, "null");

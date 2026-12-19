@@ -140,7 +140,7 @@ function createPluginErrorRules({ productName, describeApiError: describeApiErro
     ["PLUGIN_NOT_UNINSTALLABLE", `This plugin ships with ${productName} and cannot be removed.`],
     ["PLUGIN_ENABLED", "This plugin is enabled and must be disabled everywhere before it can be removed."],
     ["PLUGIN_IN_TRASH", "This plugin is already in the Trash. Restore or delete it there first."],
-    ["PLUGIN_ID_INVALID", "This plugin's id is invalid."],
+    ["PLUGIN_ID_INVALID", "This plugin ID is invalid. Refresh the Plugins list and select the plugin again."],
     // 2026-10-04: `PLUGIN_SET_ENABLED`'s 409 when the plugin claims a name core or an earlier-enabled
     // plugin holds. The server's own message names each clash in English; the row's detail panel
     // already lists them translated (`pluginConflictLines`), so this points there instead.

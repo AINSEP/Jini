@@ -54,7 +54,11 @@ describe('createVersionedToolCatalog', () => {
 
   it('refuses a nonsensical scope bound', () => {
     const { source } = memorySource({});
-    expect(() => createVersionedToolCatalog({ source, build: () => ({}), maxScopes: -1 })).toThrow(RangeError);
+    const build = () => createVersionedToolCatalog({ source, build: () => ({}), maxScopes: -1 });
+    expect(build).toThrow(RangeError);
+    expect(build).toThrow(expect.objectContaining({
+      message: 'maxScopes must be a non-negative safe integer', code: 'TOOL_CATALOG_INVALID_MAX_SCOPES',
+    }));
   });
 });
 

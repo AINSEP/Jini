@@ -14,6 +14,7 @@ import type { MediaModel, MediaProvider } from '@jini-ai/core/contracts/site/med
 const CUSTOM_IMAGE_PROVIDER_ID = 'custom-image';
 
 export const VENDOR_API_BASE_URLS = {
+  deepinfra: 'https://api.deepinfra.com/v1/openai',
   anthropic: 'https://api.anthropic.com', openai: 'https://api.openai.com/v1', azure: '',
   google: 'https://generativelanguage.googleapis.com', openrouter: 'https://openrouter.ai/api/v1',
   ollama: 'http://localhost:11434/v1', volcengine: 'https://ark.cn-beijing.volces.com/api/v3',
@@ -48,6 +49,7 @@ export function normalizeMediaProviderMap<T>({ providers }: { providers: Readonl
 export const mediaProviderCatalogPolicy = { canonicalMediaProviderId, normalizeMediaProviderMap };
 
 export const MEDIA_PROVIDERS: readonly MediaProvider[] = [
+  { id: 'deepinfra', label: 'DeepInfra', hint: 'FLUX, Qwen and Pruna', integrated: true, defaultBaseUrl: VENDOR_API_BASE_URLS.deepinfra },
   { id: 'openai', label: 'OpenAI', hint: 'gpt-image-2 / dall-e-3', integrated: true, defaultBaseUrl: VENDOR_API_BASE_URLS.openai },
   { id: 'volcengine', label: 'Volcengine Ark (Doubao)', hint: 'Seedance 2.0 / Seedream', integrated: true, defaultBaseUrl: VENDOR_API_BASE_URLS.volcengine },
   { id: 'hyperframes', label: 'HyperFrames', hint: 'Local HTML -> MP4 renderer', integrated: false, credentialsRequired: false, settingsVisible: false },
@@ -84,6 +86,8 @@ export const MEDIA_PROVIDERS: readonly MediaProvider[] = [
 ] as const;
 
 export const IMAGE_MODELS: readonly MediaModel[] = [
+  { id: 'black-forest-labs/FLUX-2-pro', label: 'FLUX 2 Pro', hint: 'DeepInfra', provider: 'deepinfra', caps: ['t2i', 'i2i'] },
+  { id: 'Qwen/Qwen-Image-3.0-Pro', label: 'Qwen Image 3.0 Pro', hint: 'DeepInfra', provider: 'deepinfra', caps: ['t2i', 'i2i'] },
   { id: 'gpt-image-2', label: 'gpt-image-2', hint: 'OpenAI · 4K, native multimodal', provider: 'openai', caps: ['t2i', 'i2i', 'inpaint'], default: true },
   { id: 'gpt-image-1.5', label: 'gpt-image-1.5', hint: 'OpenAI · 4× faster than gpt-image-1', provider: 'openai', caps: ['t2i', 'i2i', 'inpaint'] },
   { id: 'gpt-image-1', label: 'gpt-image-1', hint: 'OpenAI · ChatGPT native', provider: 'openai', caps: ['t2i', 'i2i', 'inpaint'] },
@@ -130,6 +134,7 @@ export const IMAGE_MODELS: readonly MediaModel[] = [
 ] as const;
 
 export const VIDEO_MODELS: readonly MediaModel[] = [
+  { id: 'PrunaAI/p-video', label: 'Pruna p-video', hint: 'DeepInfra', provider: 'deepinfra', caps: ['t2v', 'i2v'], videoLengthRange: [1, 10] },
   { id: 'doubao-seedance-2-0-260128', label: 'seedance-2.0', hint: 'ByteDance · t2v + i2v + audio', provider: 'volcengine', caps: ['t2v', 'i2v', 'audio'], default: true },
   { id: 'doubao-seedance-2-0-fast-260128', label: 'seedance-2.0-fast', hint: 'ByteDance · faster, cheaper', provider: 'volcengine', caps: ['t2v', 'i2v', 'audio'] },
   { id: 'doubao-seedance-1-0-pro-250528', label: 'seedance-1.0-pro', hint: 'ByteDance · 1.0', provider: 'volcengine', caps: ['t2v', 'i2v'] },
@@ -227,6 +232,7 @@ export function modelsForSurface({ surface }: { surface: MediaSurface }, { audio
  */
 export const PROVIDER_CREDENTIAL_ENV_VARS: Readonly<Record<string, readonly string[]>> = {
   openai: ['OPENAI_API_KEY'],
+  deepinfra: ['DEEPINFRA_API_KEY'],
   volcengine: ['ARK_API_KEY', 'VOLCENGINE_API_KEY'],
   nanobanana: ['GOOGLE_API_KEY', 'GEMINI_API_KEY'],
   imagerouter: ['IMAGEROUTER_API_KEY'],

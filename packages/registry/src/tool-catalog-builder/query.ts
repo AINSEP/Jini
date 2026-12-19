@@ -1,7 +1,8 @@
+import { toolSearchDescriptionLead } from '@jini-ai/core/tool-search-ranker';
 import { toolDiscoveryMetadata, toolRegistryRevision } from '@jini-ai/core';
 import { nowIso } from '@jini-ai/core/primitives';
-import type { CatalogBuilderArgs, CatalogStoreFactory, ToolCatalogEntry, ToolCatalogQuery } from './ports.js';
-import { discoveryInputSignature, inputSignature } from '@jini-ai/core/tool-call-text';
+import type { CatalogBuilderArgs, CatalogStoreFactory, ToolCatalogEntry, ToolCatalogQuery, ToolDescriptor } from './ports.js';
+import { DEFAULT_TOOL_SEARCH_LIMIT, discoveryInputSignature, inputSignature, toolSearchHitText } from '@jini-ai/core/tool-call-text';
 
 type SearchNameIndex = Map<string, ToolCatalogEntry[]>;
 type StoreHits = ReturnType<ReturnType<CatalogStoreFactory['create']>['search']>;
@@ -48,10 +49,28 @@ export function listToolCatalogEntries(
   }));
 }
 
+function indexedCopy({ descriptor, enricher, includeSearchKeywords, includeDoc2query }: {
+  descriptor: ToolDescriptor;
+  enricher: CatalogBuilderArgs['enricher'];
+  includeSearchKeywords: boolean;
+  includeDoc2query: boolean;
+}): { description: string; keywords?: string } {
+  const { id, description = '', metadata } = descriptor;
+  // The host can disable all enrichment, even when the descriptor declares vocabulary.
+  if (!includeSearchKeywords) return { description };
+  const input = { id, ...(metadata === undefined ? {} : { metadata }) };
+  const options = { includeDoc2query };
+  // The ranker skips structured sections, so put vocabulary in its own field for those rows.
+  if (toolSearchDescriptionLead({ description }) !== description) {
+    return { description, keywords: enricher.indexedDescription({ ...input, description: '' }, options) };
+  }
+  return { description: enricher.indexedDescription({ ...input, description }, options) };
+}
+
 /** Disposable discovery snapshot; no SQLite construction or provider import in this builder.
  * Descriptor, enrichment, source-classification and backend construction are host ports; this
  * assembly does not import the storage catalog or a concrete ranking provider. Search defaults
- * to ten hits while ranking belongs to the backend. Authored descriptions stay in the snapshot,
+ * to five hits while ranking belongs to the backend. Authored descriptions stay in the snapshot,
  * so keyword-only indexed text never leaks as a human description, including empty authored text.
  * Duplicate IDs reject before backend allocation and invalid limits before backend queries.
  * Input-schema references are immutable by host/backend agreement. Enrichment marker/dictionaries
@@ -62,11 +81,14 @@ export function buildToolCatalogQuery(
   required: CatalogBuilderArgs,
   optional: { includeSearchKeywords?: boolean; includeDoc2query?: boolean } = {},
 ): ToolCatalogQuery {
+  const { includeSearchKeywords = true, includeDoc2query = true } = optional;
   const descriptors = [...required.source.list()];
   if (new Set(descriptors.map(descriptor => descriptor.id)).size !== descriptors.length) {
-    throw new Error('catalog tool IDs must be unique');
+    throw Object.assign(new Error('catalog tool IDs must be unique'), {
+      code: 'TOOL_CATALOG_DUPLICATE_ID' as const,
+    });
   }
-  const authored = new Map<string, string>();
+  const authored = new Map<string, { description: string; purpose: string | null }>();
   const names: SearchNameIndex = new Map();
   // Hits carry a compact signature, never the schema (PROP §6.1): every hit's first call needs the
   // required names and types, while full schemas on every hit doubled each search's output.
@@ -74,62 +96,88 @@ export function buildToolCatalogQuery(
   const effects = new Map(descriptors.map(descriptor => [descriptor.id, toolDiscoveryMetadata({ descriptor })]));
   const entries = descriptors.map(descriptor => {
     const description = descriptor.description ?? '';
-    authored.set(descriptor.id, required.enricher.authoredDescription({ description }));
+    const authoredDescription = required.enricher.authoredDescription({ description });
+    authored.set(descriptor.id, { description: authoredDescription, purpose: descriptor.purpose ?? null });
     const entry = {
       id: descriptor.id,
+      ...(descriptor.purpose === undefined ? {} : { purpose: descriptor.purpose }),
       source: required.classifier.classify({ id: descriptor.id }),
-      description: (optional.includeSearchKeywords ?? true)
-        ? required.enricher.indexedDescription({ id: descriptor.id, description,
-          ...(descriptor.metadata ? { metadata: descriptor.metadata } : {}),
-        }, {
-          includeDoc2query: optional.includeDoc2query ?? true,
-        }) : description,
+      ...indexedCopy({ descriptor, enricher: required.enricher, includeSearchKeywords, includeDoc2query }),
       ...(descriptor.inputSchema === undefined ? {} : { inputSchema: descriptor.inputSchema }),
     };
-    indexSearchNames({ index: names, names: descriptor.metadata?.search?.names, entry });
+    // Named hits bypass the backing store, so give them only public catalog fields.
+    const { keywords: _keywords, ...namedEntry } = entry;
+    indexSearchNames({ index: names, names: descriptor.metadata?.search?.names, entry: namedEntry });
     return entry;
   });
   const store = required.storeFactory.create({ entries, builtAtIso: nowIso({ clock: required.clock }) });
-  const descriptionFor = (entry: ToolCatalogEntry): string => authored.get(entry.id)
+  const descriptionFor = (entry: ToolCatalogEntry): string => authored.get(entry.id)?.description
     ?? required.enricher.authoredDescription({ description: entry.description });
   return {
-    search({ query }, { limit = 10 } = {}) {
-      if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError('catalog limit must be a nonnegative integer');
+    search({ query }, { limit = DEFAULT_TOOL_SEARCH_LIMIT } = {}) {
+      // Validate at the query boundary so storage backends receive the same valid limits.
+      if (!Number.isSafeInteger(limit) || limit < 0) {
+        throw Object.assign(new RangeError('catalog limit must be a nonnegative integer'), {
+          code: 'TOOL_CATALOG_INVALID_LIMIT' as const,
+        });
+      }
       const ranked = store.search({ query }, { limit });
-      return includeNamedHits({ query, limit, ranked, index: names }).map(({ inputSchema: _schema, inputSignature: _inputSignature, signature: _signature, ...hit }) => {
+      return includeNamedHits({ query, limit, ranked, index: names }).map(({ inputSchema: _schema, inputSignature: _inputSignature, signature: _signature, purpose: _purpose, ...hit }) => {
         const signature = signatures.get(hit.id);
+        const copy = authored.get(hit.id);
         return { ...hit, ...effects.get(hit.id), inputSignature: signature ?? discoveryInputSignature({ inputSchema: undefined }),
-          ...(signature === undefined ? {} : { signature }), description: descriptionFor(hit) };
+          ...(signature === undefined ? {} : { signature }), description: copy ? toolSearchHitText(copy) : descriptionFor(hit) };
       });
     },
     describe({ id }) {
       const entry = store.describe({ id });
-      return entry === null ? null : { ...entry, ...effects.get(entry.id), description: descriptionFor(entry) };
+      // The store can return search-only vocabulary alongside its authored fields.
+      if (entry === null) return null;
+      const { keywords: _keywords, ...visible } = entry;
+      return { ...visible, ...effects.get(id), description: descriptionFor(entry) };
     },
   };
 }
 
 export interface RefreshingToolCatalogQuery<S extends { readonly query: ToolCatalogQuery }> extends ToolCatalogQuery {
-  /** The snapshot current requests must use, reseeded first if the registry revision advanced.
+  /** The snapshot current requests must use, reseeded first if either revision changed.
    * Hosts that answer from more than `query` (a namespace overview built from the same entries)
    * read it here so both halves come from one seed and cannot disagree. */
   current(): S;
 }
 
 /** Revocable host scopes advance a registry revision (`@jini-ai/core`'s `toolRegistryRevision`);
- * every search/describe compares it and reseeds through the host's `seed` only when it changed.
+ * every read compares it and the optional host revision, then reseeds if either changed.
  * The host's seed decides what a reseed reuses: reseeding the SAME backend connection keeps one
  * snapshot owner and avoids leaking a replacement connection per revision. A static registry
- * without a revision (`undefined`) never reseeds, so it stays a plain snapshot.
- * @complexity O(1) per request when the revision is unchanged; one `seed()` when it moved. */
+ * without a revision stays a plain snapshot unless the host supplies a changing revision.
+ * The host callback should be cheap and return a stable value until its seed inputs change.
+ * @complexity O(1) per request when both revisions are unchanged; one `seed()` when either moves. */
 export function createRefreshingToolCatalogQuery<S extends { readonly query: ToolCatalogQuery }>(
-  required: { seed: () => S; registry: object }, _optional: Record<string, never> = {},
+  required: { seed: () => S } & (
+    | { registry: object; revision?: () => string | number | undefined }
+    | { getRevision: () => string | number | undefined }
+  ),
+  _optional: Record<string, never> = {},
 ): RefreshingToolCatalogQuery<S> {
+  // A host aggregating several registries owns the revision of the composite view.
+  const readRegistryRevision = 'getRevision' in required
+    ? required.getRevision
+    : () => toolRegistryRevision({ registry: required.registry });
+  const readHostRevision = 'registry' in required ? required.revision : undefined;
+  // Capture before seeding so a revision advanced during seed is checked on the next request.
+  let revision = readRegistryRevision();
+  let hostRevision = readHostRevision?.();
   let snapshot = required.seed();
-  let revision = toolRegistryRevision({ registry: required.registry });
   const current = (): S => {
-    const next = toolRegistryRevision({ registry: required.registry });
-    if (next !== revision) { snapshot = required.seed(); revision = next; }
+    const next = readRegistryRevision();
+    const nextHost = readHostRevision?.();
+    // Sample before seeding and publish revisions only after success so a failed seed is retried.
+    if (next !== revision || !Object.is(nextHost, hostRevision)) {
+      snapshot = required.seed();
+      revision = next;
+      hostRevision = nextHost;
+    }
     return snapshot;
   };
   return {

@@ -102,14 +102,13 @@
 import { open, rm, type FileHandle } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { basename, extname, resolve } from 'node:path';
-import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { createApiError, createApiErrorResponse, type ApiError } from '@jini-ai/protocol';
 import { jsonResponse, readJsonBody, readQuery, statusForError } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
 import { AttachmentRejectedError, type AttachmentRejectionReason } from './attachment-types.js';
 import type { StoredAttachment, AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
 import { detectAttachmentKind } from './attachment-signatures.js';
-import { writeBoundedAttachmentBody } from './attachment-body.js';
+import { attachmentBodyChunks, writeBoundedAttachmentBody } from './attachment-body.js';
 
 /** The subset of `AttachmentRejectionReason` a caller is allowed to see a real message for. */
 const REJECTION_STATUS: Readonly<Record<AttachmentRejectionReason, number>> = {
@@ -303,9 +302,7 @@ async function storeAttachmentUpload(
   const { path, handle } = await openAttachmentUpload({ store: deps.store, batchId, name });
   // Acquire the reader inside the writer's try so even a locked body closes/removes the file.
   // Early exit releases the lock without cancelling the host's request stream.
-  // Node's Request body has stream iteration even when the ambient DOM types omit it.
-  const body = request.body as NodeReadableStream<Uint8Array>;
-  const chunks = { [Symbol.asyncIterator]: () => body.values({ preventCancel: true }) };
+  const chunks = attachmentBodyChunks({ body: request.body });
   const upload = await writeBoundedAttachmentBody({ request: chunks, filePath: path, maxBytes: maxAttachmentBytes }, { handle });
   if (upload.size === 0) {
     await rm(path, { force: true });

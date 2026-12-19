@@ -74,6 +74,7 @@ export function toItem({ server, deps }: { server: AdminExternalMcpServer; deps:
       id: server.serverId,
       transport: server.transport,
       command: server.command,
+      ...(server.cwd == null ? {} : { cwd: server.cwd }),
       url: server.url ?? "",
       args: joinArgs({ args: server.args }),
       allowedToolNames: server.allowedToolNames.join(", "),
@@ -194,6 +195,7 @@ export function toWriteBody({ fields, enabled, deps }: { fields: Record<string, 
     command: fieldOrEmpty({ fields, key: "command" }),
     url: fieldOrEmpty({ fields, key: "url" }),
     args: fieldOrEmpty({ fields, key: "args" }),
+    ...("cwd" in fields ? { cwd: fieldOrEmpty({ fields, key: "cwd" }) } : {}),
     allowedToolNames: fieldOrEmpty({ fields, key: "allowedToolNames" }),
     // Resent in full on every save, same as `allowedToolNames` just above — NOT tri-state like
     // `env` below, because the store always returns this list in the clear and the tab can always

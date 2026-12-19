@@ -1,3 +1,4 @@
+import { legacyWarmOption, type LegacyWarmOptions } from '@jini-ai/core/contracts/agents/live-chat-session';
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Logger } from "@jini-ai/core/primitives";
 import type { RunHomeSeams } from '../ports/agent-runtime.js';
@@ -86,7 +87,7 @@ export type AgentExecutorCompatibility =
 /**
  * Result of translating one parsed stream event into this engine's
  * vocabulary. `'agent'` is the common case (forward as a `RunAgentPayload`
- * via the `'agent'` run event); `'error'` and `'turn-end'` are the two
+ * via the `'agent'` run event); `'error'`, `'turn-end'` and `'run-end'` are the
  * type values `run()` handles specially rather than passing through (see
  * index.ts module doc); `'ignored'` covers anything the 4 parsers never actually
  * produce plus defensively malformed/non-record input.
@@ -96,13 +97,12 @@ export type AgentExecutorCompatibility =
  * side channel for lifecycle wiring to capture the locator and thread it into
  * its terminal `finish()` call. The `'status'` wire payload also carries
  * `sessionId` so durable hosts can persist it immediately, before a process
- * crash can prevent the terminal `end` event from arriving. OpenCode's
- * `sessionID`/Codex's `thread_id`/Qoder's and Claude's `session_id` are normalized
- * by their stream parsers into this shared locator.
+ * crash can prevent the terminal `end` event from arriving. Runtime stream parsers normalize
+ * the provider's session or thread identifier into this shared locator.
  *
  * `'turn-end'`'s optional `stopReason` (gap 3, capability-routed
  * continuation transport) is the same kind of internal side channel: the
- * claude-stream parser deliberately emits `stopReason` *after* every
+ * stream parser emits `stopReason` after every
  * `tool_use` block in the same assistant message has already been
  * translated (so a caller can decide whether to keep stdin open before
  * closing it), but v1 (pre-gap-3) discarded it and closed stdin
@@ -116,6 +116,12 @@ export type AgentRuntimeEventTranslation =
   | { readonly kind: 'agent'; readonly payload: RunAgentPayload; readonly sessionId?: string }
   | { readonly kind: 'error'; readonly payload: RunErrorPayload }
   | { readonly kind: 'turn-end'; readonly stopReason?: string }
+  /**
+   * The parser's own terminal `end` event, mirroring the direct-provider loops' `{type:'end',
+   * reason}`. `reason` is a terminal vocabulary the daemon forwards verbatim onto the run's end
+   * payload (`max_tool_turns` today) rather than interpreting.
+   */
+  | { readonly kind: 'run-end'; readonly reason?: string }
   | { readonly kind: 'ignored' };
 
 /** Machine-readable failure reasons `run()` can reject with — every one is preceded by a `lifecycle.finish({status:'failed'})` call (see index.ts module doc's Invariant section). */
@@ -125,6 +131,7 @@ export type AgentExecutorErrorCode =
   | 'NATIVE_TOOL_POLICY_UNSUPPORTED'
   | 'AGENT_MODEL_UNRESOLVED'
   | 'AGENT_PERMISSION_MODE_INVALID'
+  | 'EXTERNAL_DRIVER_DISABLED'
   | 'AGENT_NOT_FOUND'
   | 'AGENT_RUNTIME_UNSUPPORTED'
   | 'AGENT_BINARY_NOT_RESOLVED'
@@ -177,7 +184,7 @@ export interface AgentExecutorRunInput {
   readonly cwd: string;
   /** Trusted host instructions for this run. Omission uses the prompt augmenter; an empty string disables that fallback. */
   readonly systemPromptOverlay?: string;
-  /** Reply length for a native Claude or Codex run with an explicit systemPromptOverlay. Defaults to Short. */
+  /** Reply length for supported native runs with an explicit system prompt overlay. Defaults to Short. */
   readonly replyLength?: ReplyLength;
   /** Optional host-selected model id, forwarded to every runtime transport. */
   readonly model?: string;
@@ -608,7 +615,7 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
   /** Keep each chat's agent up between turns ("Always on") and relay the local peer mailbox. */
   readonly liveChats?: import('./live-chat/options.js').LiveChatsOptions;
   /** @deprecated One-release alias of `liveChats` (one-hour idle, legacy `persist` record shape). Ignored when `liveChats` is set. */
-  readonly warmClaude?: import('./live-chat/options.js').WarmClaudeOptions;
+  readonly [legacyWarmOption]?: LegacyWarmOptions;
   /** Negotiated v1 only; share with bridge/lifecycle. Absent preserves legacy diagnostics/echoes. */
   readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
   /** Required with correlation + byte journal: exact stdout blobs and durable reference records. */

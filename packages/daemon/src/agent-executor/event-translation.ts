@@ -1,6 +1,7 @@
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { observeStartupPayload } from './startup-timing.js';
 import { constants } from 'node:os';
+import { fromThrown } from '@jini-ai/core/redaction';
 import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
 import type {
    RunAgentPayload,
@@ -18,6 +19,12 @@ import {
   asString,
   asOptionalString,
 } from './values.js';
+
+function streamFailure(event: Record<string, unknown>): Pick<RunErrorPayload, 'failure'> {
+  const fields = ['failure', 'status', 'stderrTail', 'vendorMessage', 'exitCode', 'signal'];
+  if (!fields.some(key => event[key] != null)) return {};
+  return { failure: fromThrown({ error: event }, { code: 'AGENT_EXECUTION_FAILED' }) };
+}
 
 function asOptionalNumber(value: unknown): number | undefined {
   return typeof value === 'number' ? value : undefined;
@@ -174,8 +181,18 @@ export function translateErrorEvent({ rawEvent }: { readonly rawEvent: Record<st
   const message = asString({ value: rawEvent.message }, { fallback: 'Unknown agent error' });
   return {
     kind: 'error',
-    payload: { message, ...(code !== undefined ? { error: { code, message, ...noReplyDetails({ code, reason: rawEvent.reason }) } } : {}) },
+    payload: { message, ...streamFailure(rawEvent), ...(code !== undefined ? { error: { code, message, ...noReplyDetails({ code, reason: rawEvent.reason }) } } : {}) },
   };
+}
+
+/**
+ * The parser's terminal `end`, the CLI-side mirror of the direct-provider loops' end event. The
+ * reason is kept as opaque terminal vocabulary (undefined when the parser named none) and is
+ * forwarded onto the run's end payload by the lifecycle wiring, never interpreted here.
+ */
+export function translateEndEvent({ rawEvent }: { readonly rawEvent: Record<string, unknown> }): AgentRuntimeEventTranslation {
+  const reason = asOptionalString({ value: rawEvent.reason });
+  return { kind: 'run-end', ...(reason !== undefined ? { reason } : {}) };
 }
 
 export function translateTurnEndEvent({ rawEvent }: { readonly rawEvent: Record<string, unknown> }): AgentRuntimeEventTranslation {
@@ -206,6 +223,7 @@ const EVENT_TYPE_TRANSLATORS: Readonly<Record<string, (rawEvent: Record<string, 
   raw: translateRawEvent,
   error: rawEvent => translateErrorEvent({ rawEvent }),
   turn_end: rawEvent => translateTurnEndEvent({ rawEvent }),
+  end: rawEvent => translateEndEvent({ rawEvent }),
 };
 
 /**
@@ -259,19 +277,24 @@ export function translateAcpError({ payload }: { payload: unknown }, _optional: 
   const candidate = { value: payload };
   if (!isRecord(candidate)) return { message: asString({ value: payload }, { fallback: 'ACP agent failed' }) };
   const message = asString({ value: candidate.value.message }, { fallback: 'ACP agent failed' });
-  const error = acpErrorDetail({ value: candidate.value.error, message });
+  const error = isRecord({ value: candidate.value.error }) ? candidate.value.error as Record<string, unknown> : null;
+  const code = error ? asOptionalString({ value: error.code }) : undefined;
+  const retryable = error && typeof error.retryable === 'boolean' ? error.retryable : undefined;
   const cause = processExitCause(candidate.value.cause);
-  return { message, ...(cause ? { cause } : {}), ...(error ? { error } : {}) };
-}
-
-function acpErrorDetail({ value, message }: { value: unknown; message: string }): RunErrorPayload['error'] {
-  // Only the shared code, message, and retryability cross the ACP adapter boundary.
-  if (!isRecord({ value })) return undefined;
-  const error = value as Record<string, unknown>;
-  const code = asOptionalString({ value: error.code });
-  if (code === undefined) return undefined;
-  return { code, message: asString({ value: error.message }, { fallback: message }),
-    ...(typeof error.retryable === 'boolean' ? { retryable: error.retryable } : {}) };
+  return {
+    message,
+    ...(cause ? { cause } : {}),
+    ...streamFailure({ ...candidate.value, ...error }),
+    ...(code !== undefined
+      ? {
+          error: {
+            code,
+            message: asString({ value: error?.message }, { fallback: message }),
+            ...(retryable !== undefined ? { retryable } : {}),
+          },
+        }
+      : {}),
+  };
 }
 
 /** The side-effect signals {@link applyAgentTranslationSideEffects} reports through, one callback per signal so a caller only wires the ones it actually tracks. */
@@ -309,13 +332,15 @@ export function applyAgentTranslationSideEffects({ payload, sessionId, sink }: {
  */
 export function createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit, startupTrace }: {
   runId: string; lifecycle: RunLifecycle;
-  state: { capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean };
+  state: { capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean; terminalReason?: string | undefined };
   modelReceipt: ReturnType<typeof createModelReceiptTracker>;
   enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
   startupTrace?: StartupTrace | undefined;
 }, _options = {}): (required: { payload: unknown }) => void {
   return ({ payload }) => {
     const translation = translateAgentRuntimeEvent({ rawEvent: payload });
+    // Remember the parser's terminal reason; the close handler carries it onto `finish()`.
+    if (translation.kind === 'run-end' && translation.reason !== undefined) state.terminalReason = translation.reason;
     if (translation.kind === 'agent') {
       observeStartupPayload({ trace: startupTrace, payload: translation.payload });
       const receipt = modelReceipt(translation.payload);

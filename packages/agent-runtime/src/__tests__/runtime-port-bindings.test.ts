@@ -228,11 +228,15 @@ describe('forwarders bound to the one runtime', () => {
     utimesSync(launchPath, pinned, pinned);
     const env = process.env;
     expect(await port.filesystem.assertSupport({ agentId: 'codex', launchPath, env })).toBe(false);
+    expect(await port.filesystem.localFullSupport({ agentId: 'codex', launchPath, env })).toBe('unsupported');
     expect(await port.filesystem.assertSupport({ agentId: 'claude', launchPath, env })).toBe(true);
+    expect(await port.filesystem.localFullSupport({ agentId: 'claude', launchPath, env })).toBe('protected');
     script(dir, 'claude', '2.0.0 (Claude Code)');
     utimesSync(launchPath, pinned, pinned);
     expect(await port.filesystem.assertSupport({ agentId: 'claude', launchPath, env })).toBe(true);
+    expect(await port.filesystem.localFullSupport({ agentId: 'claude', launchPath, env })).toBe('protected');
     expect(await port.filesystem.createSupportProbe()({ agentId: 'claude', launchPath, env })).toBe(false);
+    expect(await port.filesystem.localFullSupport({ agentId: 'claude', launchPath: join(dir, 'missing'), env })).toBe('unknown');
   });
 
   it('selects strategies from what a definition declares', () => {

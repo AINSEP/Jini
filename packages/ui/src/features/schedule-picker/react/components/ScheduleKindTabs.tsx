@@ -8,7 +8,7 @@ export interface ScheduleKindTabsProps {
   useTHook?: typeof useT;
 }
 
-/** The kind-selector tab row (Hourly / Daily / Weekdays / Weekly by default). */
+/** The kind-selector tab row (Hourly / Daily / Weekdays / Weekly / Once / Cron by default). */
 export function ScheduleKindTabs({ kinds, active, onChange, useTHook = useT }: ScheduleKindTabsProps) {
   const t = useTHook();
   return (

@@ -1,3 +1,4 @@
+import type { Dispatcher } from 'undici-types';
 import { createProviderDeadline, providerStatusKind, providerNetworkErrorKind, extractParsedProviderErrorDetail } from './response-text.js';
 import { redactSecrets } from '@jini-ai/core';
 /**
@@ -16,7 +17,6 @@ import { redactSecrets } from '@jini-ai/core';
  * no OD-branded strings).
  */
 
-import type { RequestInit as UndiciRequestInit } from 'undici-types';
 import type { ConnectionTestProtocol, ProviderModelOption, ProviderModelsQuery, ProviderModelsResponse } from '@jini-ai/core/contracts/agents';
 import { defaultDnsLookup, validateBaseUrl, validateBaseUrlResolved } from './connection-guard.js';
 import { aihubmixCatalogUrl, aihubmixHeaders, parseAIHubMixCatalog } from './aihubmix.js';
@@ -25,8 +25,7 @@ import { googleProviderModelsUrl, normalizeGoogleModelId } from './google.js';
 
 /** The core query plus this runtime's transport-only field (an undici dispatcher), which a universal contract cannot name. */
 export interface ProviderModelsInput extends ProviderModelsQuery {
-  // The DOM RequestInit excludes the Node transport dispatcher.
-  requestInit?: Pick<UndiciRequestInit, 'dispatcher'>;
+  requestInit?: { dispatcher?: Dispatcher | undefined };
 }
 
 const PROVIDER_MODELS_TIMEOUT_MS = 12_000;
@@ -349,10 +348,13 @@ async function fetchCatalogPage(
   { input, start, url, signal }: { input: ProviderModelsInput; start: number; url: string; signal: AbortSignal },
   _options = {},
 ): Promise<CatalogPageResult> {
+  const { dispatcher, ...requestInit } = input.requestInit ?? {};
   const response = await (input.fetchFn ?? fetch)(url, {
     method: 'GET',
     headers: providerModelsHeaders(input.protocol, input.apiKey),
-    ...input.requestInit,
+    ...requestInit,
+    // Undici accepts an absent dispatcher, but rejects explicit undefined in its fetch type.
+    ...(dispatcher === undefined ? {} : { dispatcher }),
     signal,
     redirect: 'error',
   });

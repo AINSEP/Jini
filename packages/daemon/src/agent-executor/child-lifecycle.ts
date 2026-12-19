@@ -2,14 +2,13 @@ import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { observeRunOutput } from './run-output.js';
 import { classifyRunCloseStatus } from '../close-status.js';
-import { createRunEventQueue, createRawChannelListener } from './event-io.js';
+import { childFinishOptions, createRunEventQueue, createRawChannelListener } from './event-io.js';
 import { reportPostCloseFailure, cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort, observeChildIo, type bindChildIoReporter } from './event-cleanup.js';
 import { createStdoutDiagnostics, createChildStdout } from './child-stdout.js';
 import { createChildInput } from './child-input.js';
 import { createChildStreamHandler } from './child-stream-events.js';
 import type { ChildProcess } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
-import { debuglog } from 'node:util';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import type { RuntimeAgentDef, ModelCatalogSnapshot } from '@jini-ai/core/contracts/agents';
 import type { DelegatedResultCorrelation } from '../delegated-result-correlation.js';
@@ -41,14 +40,8 @@ export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
   readonly onCleanupFailure: (context: AgentCleanupFailureContext) => void;
   readonly reportIo?: ReturnType<typeof bindChildIoReporter>;
   /**
-   * Removes every temp file `run()` staged for this run — a `promptViaFile`
-   * def's prompt file (grok-build) and a `needsAgentLogFile` def's log file
-   * (antigravity) — after the child exits. Deliberately one composed closure
-   * rather than one field per file: the two are staged at the same point and
-   * must be released on the same set of paths, and a second parallel field
-   * is exactly how one of them ends up forgotten on a path the other covers.
-   * A no-op default when neither was staged — see `run()`'s
-   * `preparePromptFileForAgent`/`prepareAgentLogFile` call sites.
+   * Removes both staged prompt and agent log files after the child exits. A single cleanup
+   * keeps the files on the same release path even when an agent needs only one of them.
    */
   readonly cleanupStagedFiles: () => Promise<void>;
   /** Gap 1's byte-journal (see `continuation/journal.ts`). `undefined` when a caller configured none — every journal call site below is then a no-op. */
@@ -60,7 +53,7 @@ export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
   /** Ceiling on the `'until-close'` stdout accumulator — see {@link DEFAULT_BUFFERED_STDOUT_MAX_BYTES}. Always resolved by `run()`, never left to this function to default. */
   readonly bufferedStdoutMaxBytes: number;
   /**
-   * True when this run's CLI was handed the `jini` bridge (`'claude-mcp-json'` delivery). The first
+   * True when this run's CLI was handed the file-based `jini` bridge. The first
    * init frame's MCP report is then checked, and a bridge that is not connected stops the run with
    * {@link MCP_BRIDGE_UNAVAILABLE} instead of letting it continue without the host's tools.
    */
@@ -80,6 +73,9 @@ export interface ChildRunSignals {
   // fields aren't tracked here at all.
   userVisibleOutputSeen: boolean;
   toolCallSeen: boolean;
+  // The parser's terminal reason (e.g. `max_tool_turns`), carried onto `finish()`'s end payload.
+  // Undefined for an ordinary ending.
+  terminalReason?: string | undefined;
 }
 
 export interface ChildBridgeState {
@@ -87,23 +83,23 @@ export interface ChildBridgeState {
   bridgeUnavailable: boolean;
 }
 
-const codexTiming = debuglog('jini-codex');
-
 /** Time the actual spawn event, not bridge or filesystem staging. Ignore the parser's raw fallback. */
-function timeFirstCodexEvent({ child, runId }: Pick<WireChildLifecycleContext, 'child' | 'runId'>): (event: Record<string, unknown>) => void {
+function timeFirstEvent({ child, report }: { child: ChildProcess; report(elapsedMs: number): void }): (event: Record<string, unknown>) => void {
   let spawnedAt: number | undefined;
   child.once('spawn', () => { spawnedAt = performance.now(); });
   return event => {
     if (spawnedAt === undefined || event.type === 'raw' || event.raw === '') return;
     const elapsedMs = Math.round(performance.now() - spawnedAt);
     spawnedAt = undefined;
-    codexTiming('runId=%s spawnToFirstEventMs=%d', runId, elapsedMs);
+    report(elapsedMs);
   };
 }
 
-function withCodexTiming({ ctx }: { ctx: WireChildLifecycleContext }): WireChildLifecycleContext {
-  if (ctx.def.eventParser !== 'codex' || ctx.streamFormat !== 'json-event-stream' || !codexTiming.enabled) return ctx;
-  const observe = timeFirstCodexEvent(ctx);
+function withFirstEventTiming({ ctx }: { ctx: WireChildLifecycleContext }): WireChildLifecycleContext {
+  const timing = ctx.strategies.for({ def: ctx.def }).firstEventTiming;
+  // Only a structured stream can distinguish the first parsed event from raw fallback output.
+  if (ctx.streamFormat !== 'json-event-stream' || !timing?.enabled) return ctx;
+  const observe = timeFirstEvent({ child: ctx.child, report: elapsedMs => timing.report({ runId: ctx.runId, elapsedMs }) });
   return { ...ctx, streams: { ...ctx.streams, jsonEvents: ({ kind, onEvent }, optional) => ctx.streams.jsonEvents({
     kind, onEvent: event => { observe(event); onEvent(event); },
   }, optional) } };
@@ -193,7 +189,7 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
     scanControlLines: text => input.scanControlLines(text), getParser: () => streamHandler });
   if (ctx.startingModel) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'starting_model', model: ctx.startingModel! } } }));
   const input = createChildInput({ ctx, enqueueEmit, parserFeed: chunk => streamHandler!.feed({ chunk }) });
-  const streamHandler = createChildStreamHandler({ ctx: withCodexTiming({ ctx }), signals, bridge, enqueueEmit, input, modelReceipt });
+  const streamHandler = createChildStreamHandler({ ctx: withFirstEventTiming({ ctx }), signals, bridge, enqueueEmit, input, modelReceipt });
   const stderr = createRawChannelListener({ runId, lifecycle, journal: ctx.journal, enqueueEmit, channel: 'stderr' });
   const unsubscribeCancel = registerChildLifecycle({ ctx, signals, stderr });
   const finish = (code: number | null, signal: NodeJS.Signals | null) => {
@@ -315,7 +311,7 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   const status = await output.settle({ status: bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }, { signal }) });
   const resumable = await resolveChildResumable({ ctx, signals, bridge, status, code, signal }, {});
   ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
-  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, { ...(signals.capturedSessionId !== undefined ? { sessionRef: signals.capturedSessionId } : {}) });
+  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, childFinishOptions(signals.capturedSessionId, signals.terminalReason));
 }
 
 async function resolveChildResumable(

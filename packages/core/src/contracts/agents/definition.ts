@@ -344,6 +344,8 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string; readonly isolatedArgs: (args: readonly string[]) => boolean };
   /** A fresh host-owned config home can enforce both MCP isolation and native capabilities for this definition. */
   supportsIsolatedNativeToolAccess?: boolean;
+  /** The CLI protects explicit local access at or above this version. Absent means unsupported. */
+  readonly localAccessProtection?: { readonly displayName: string; readonly minimumVersion: string };
   /** Native tools cannot be limited per run; the host must obtain explicit consent. */
   fullCliAccessOnly?: boolean;
   /** Translation key explaining this runtime’s full-access requirement to the user. */
@@ -551,6 +553,7 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // Leave undefined for adapters that have no native MCP transport wired
   // yet.
   externalMcpInjection?:
+    | 'external-driver' // Test-only in-process client of the run's authenticated bridge routes.
     | 'claude-mcp-json'
     | 'acp-merge'
     | 'opencode-env-content'
