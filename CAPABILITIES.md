@@ -1519,3 +1519,15 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 - **Media folders** — `@jini-ai/cms/media` supplies paged folder reads and tools over a host repository. The repository owns scope and permissions, and folder moves must validate the tree and write in one transaction. The Admin library enables its folder bar only with the optional binding.
 - **Saved visualizations** — `@jini-ai/agentic/core` stores chart and table snapshots via an injected `ChartStore` and renders the stored data when reopened. Scope and revision checks stay in the store. Optional `folderId` is an opaque host identifier, not a second folder system.
 - **Download saves** — `@jini-ai/cms/media` can save a guarded URL or an existing browser capture/blob after approval. Use the optional sink `contentScan` for additional checks. JSON and archives must be named in the destination MIME allowlist. Folder sinks must anchor paths to the approved directory, refuse symlink traversal, and publish atomically without clobbering an existing file.
+
+### Scoped settings, records and integration behavior
+
+| Capability | Entry point | Use |
+|---|---|---|
+| Read a complete empty HTTP 204 as JSON null | `@jini-ai/integrations/credentialed-http` | `makeCredentialedRequest` in JSON mode |
+| Sort JSON keys in RFC 8785 order or reproduce legacy bytes | `@jini-ai/core/records` | `canonicalJson` with the optional key-order setting |
+| Track each erasure participant’s status, removal count and retained evidence | `@jini-ai/infra/subject-erasure` | `createSubjectErasure` with a progress-capable repository |
+| Store durable settings per owner, workspace and key in SQLite | `@jini-ai/core/settings/sqlite` | `createSqliteOwnerSettings` |
+| Switch browser backends atomically while preserving the stop-all latch | `@jini-ai/core/settings/browser-settings` | `createBrowserSettings` with fail-closed reads |
+| Read the installed core package version | `@jini-ai/core/package.json` | Package metadata JSON asset |
+| Use a shared fallback for empty list slugs and suffix collisions | `@jini-ai/core/agent-handles` | `buildAgentListHandles` with the empty-slug fallback option |

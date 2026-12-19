@@ -61,7 +61,7 @@ export function federatedToolApprovalFingerprint({ identity, fingerprintDomain }
         identity.declaredAnnotations ?? null,
         identity.description,
         identity.inputSchema,
-      ] }),
+      ] }, { keyOrder: 'legacy-code-point' }),
     )
     .digest("hex");
 }

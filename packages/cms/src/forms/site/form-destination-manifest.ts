@@ -25,7 +25,7 @@ export interface FormDestinationManifestForm {
 export function buildFormDestinationManifest({ definitions }: { definitions: readonly HtmlFormDefinitionRecord[] }, _optional = {}): FormDestinationManifestForm[] {
   return definitions.filter((definition) => definition.status === "active" && (!definition.provider || definition.provider.id === "builtin")).map((definition) => {
     const schema = submissionEvidenceSchema({ definition });
-    const evidence = { version: 1 as const, ...schema, schemaHash: createHash("sha256").update(canonicalJson({ value: schema })).digest("hex") };
+    const evidence = { version: 1 as const, ...schema, schemaHash: createHash("sha256").update(canonicalJson({ value: schema }, { keyOrder: 'legacy-code-point' })).digest("hex") };
     return { slug: definition.slug, evidence, fields: definition.fields.map((field) => ({ ...manifestField(field), ...submitCap(field), ...receiverValidation(field) })) };
   });
 }
