@@ -45,7 +45,9 @@ describe('component properties', () => {
       '<section data-agent-element="card"><h2 data-prop="title">Again &amp; again</h2><p data-prop="body">Changed body</p><span data-prop="badge" hidden>Badge</span></section>',
     );
 
-    await call('design.component.detach', { screenId: 'start', handle: 'card', expectedRevision: 4 });
+    await call('design.component.resetProps', { screenId: 'start', handle: 'card', names: ['badge'], expectedRevision: 4 });
+    expect((await store.read({ boardId: seed.id }))?.instances[0]?.props).toEqual({ title: 'Again & again' });
+    await call('design.component.detach', { screenId: 'start', handle: 'card', expectedRevision: 5 });
     const detached = await store.read({ boardId: seed.id });
     expect(detached?.instances).toEqual([]);
     expect(detached?.screens[0]?.html).toContain('data-prop="title">Again &amp; again</h2>');
@@ -83,25 +85,28 @@ describe('component properties', () => {
     expect(await store.read({ boardId: seed.id })).toEqual(before);
   });
 
-  it.each(['hotspot', 'instance'])('protects a descendant with a %s reference during replacement', async reference => {
+  it('protects a referenced hotspot and rejects nested bindings', async () => {
     const { call, store, seed } = htmlFixture();
     const card = { componentId: 'card', text: 'Card' };
     const child = { screenId: 'start', handle: 'child', expectedRevision: 1 };
     await call('design.component.create', {
       ...card, html: '<span data-agent-element="child">Child</span>', screenId: 'start', handle: 'title', expectedRevision: 0,
     });
-    if (reference === 'hotspot') {
-      await call('design.flow.link', { ...child, hotspotId: 'open', action: 'navigate', targetId: 'detail' });
-    } else {
-      await call('design.component.create', { ...child, componentId: 'label', text: 'Child' });
-    }
+    await expect(call('design.component.create', { ...child, componentId: 'label', text: 'Child' }))
+      .rejects.toMatchObject({ code: 'canvas.component.owned' });
+    await call('design.flow.link', { ...child, hotspotId: 'open', action: 'navigate', targetId: 'detail' });
     const before = await store.read({ boardId: seed.id });
     await expect(call('design.component.update', { ...card, html: '<b>Gone</b>', expectedRevision: 2 }))
       .rejects.toThrow('referenced-handle');
     expect(await store.read({ boardId: seed.id })).toEqual(before);
+    await expect(call('design.component.update', { ...card, html: '</h1><b data-agent-element="child">Child</b>', expectedRevision: 2 }))
+      .rejects.toMatchObject({ code: 'canvas.component.context' });
+    expect(await store.read({ boardId: seed.id })).toEqual(before);
     const html = '<b data-agent-element="child">Child</b>';
     await call('design.component.update', { ...card, html, expectedRevision: 2 });
-    expect((await store.read({ boardId: seed.id }))?.screens[0]?.html).toContain(html);
+    const saved = await store.read({ boardId: seed.id });
+    expect(saved?.screens[0]?.html).toContain(html);
+    expect(saved?.hotspots).toEqual(before?.hotspots);
   });
 
   it('refuses component HTML that injects an element handle already on the screen', async () => {
@@ -335,4 +340,20 @@ it('fails closed on rich writes with scan alone and still creates, updates and d
   expect(after?.revision).toBe(3);
   expect(after?.instances).toEqual([]);
   expect(after?.screens[0]?.html).toBe('<h1 data-agent-element="title">Updated &lt;text&gt;</h1><!-- keep -->');
+});
+
+
+it('rolls back all linked screens when the last screen exceeds the UTF-8 expansion limit', async () => {
+  const { call, store, seed, dependencies } = htmlFixture();
+  const last = '<section data-agent-element="last">Old</section>' + '界'.repeat(87_350);
+  await store.commit({ boardId: seed.id, principal: dependencies.principal, run: { id: 'seed' }, expectedRevision: 0,
+    next: { ...seed, revision: 1, screens: [seed.screens[0]!, { ...seed.screens[1]!, html: last }] } });
+  await call('design.component.create', { ...initial, ...target, html: '<b>Short</b>', expectedRevision: 1 });
+  await call('design.component.bind', { componentId: initial.componentId, screenId: 'detail', handle: 'last', expectedRevision: 2 });
+  const before = await store.read({ boardId: seed.id });
+  const checkpoints = await store.checkpoints({ boardId: seed.id });
+  await expect(call('design.component.update', { ...initial, html: '<b>' + '界'.repeat(100) + '</b>', expectedRevision: 3 }))
+    .rejects.toMatchObject({ code: 'canvas.component.limit', message: 'Expansion exceeds 262144 bytes. Details: canvas.component.limit' });
+  expect(await store.read({ boardId: seed.id })).toEqual(before);
+  expect(await store.checkpoints({ boardId: seed.id })).toEqual(checkpoints);
 });

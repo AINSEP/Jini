@@ -26,6 +26,7 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.component.bind': 'Attach an existing board-local component to an element with optional text override and property values.',
   'design.component.detach': 'Materialize an existing linked instance and unlink it from its definition.',
   'design.component.setProps': 'Set the property values of one instance and materialize them into its element.',
+  'design.component.resetProps': 'Clear selected instance property overrides so those slots use their component defaults.',
   'design.component.list': 'List board-local component definitions, instances and explicit overrides.',
   'design.token.list': 'List board-local typed CSS variable tokens.',
   'design.token.set': 'Set a named board-local CSS variable with a color, length or number value.',

@@ -97,7 +97,7 @@ function collectSlots(nodes: readonly CanvasSourceNode[], properties: CanvasComp
 /** Locates and validates every `data-prop` slot in a definition's HTML. */
 function componentSlots({ source, properties, analyze, contextTag }: {
   source: string; properties: CanvasComponent['properties']; analyze: CanvasSourceAnalyzer; contextTag?: string;
-}): readonly Slot[] {
+}): { slots: readonly Slot[]; nodes: readonly CanvasSourceNode[] } {
   // Skips comments, declarations and raw text while respecting quoted attribute values.
   const { nodes, problems } = analyze({ html: source, ...(contextTag && { contextTag }) });
   checkSyntax(source, problems);
@@ -108,16 +108,16 @@ function componentSlots({ source, properties, analyze, contextTag }: {
   }
   const unused = Object.keys(properties ?? {}).find(name => !slots.has(name));
   if (unused) rejectInput('canvas.component.unused-property', 'The component declares the property "' + diagnosticLabel(unused) + '" but its HTML has no matching data-prop element.');
-  return [...slots.values()];
+  return { slots: [...slots.values()], nodes };
 }
 
 /** Rejects a definition whose declared properties and HTML slots do not agree. */
-export function validateComponent(definition: CanvasComponent, port: CanvasHtmlPort): void {
+export function validateComponent(definition: CanvasComponent, port: CanvasHtmlPort): readonly CanvasSourceNode[] {
   if (definition.html !== undefined) {
-    componentSlots({ source: definition.html, properties: definition.properties, analyze: requireAnalysis(port) });
-    return;
+    return componentSlots({ source: definition.html, properties: definition.properties, analyze: requireAnalysis(port) }).nodes;
   }
   if (definition.properties !== undefined) rejectInput('canvas.component.properties-without-html', 'A component declares properties only when it has HTML.');
+  return [];
 }
 
 interface Edit extends CanvasSourceRange {
@@ -184,7 +184,7 @@ export function renderComponentHtml({ source, properties, props, analyze, contex
   analyze: CanvasSourceAnalyzer; contextTag: string;
 }): string {
   const edits: Edit[] = [];
-  for (const slot of componentSlots({ source, properties, analyze, contextTag })) {
+  for (const slot of componentSlots({ source, properties, analyze, contextTag }).slots) {
     const value = props && Object.hasOwn(props, slot.name) ? props[slot.name] : undefined;
     const edit = slotEdit(source, slot, value);
     if (edit) edits.push(edit);
