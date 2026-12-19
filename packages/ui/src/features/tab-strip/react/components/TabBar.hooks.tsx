@@ -116,6 +116,12 @@ export function useTabBarKeyboard({ tabs, activeId, onChange }: { tabs: readonly
   function onKeyDown(e: ReactKeyboardEvent<HTMLDivElement>): void {
     // Leave shortcuts and keys owned by nested controls or tablists with their origin.
     if (e.defaultPrevented || [e.altKey, e.ctrlKey, e.metaKey, e.shiftKey].some(Boolean)) return;
+    // A tablist may legitimately hold a control that is NOT a tab — `AccessTokensTab.tsx`'s
+    // "+ Add custom provider" button sits inside its `role="tablist"` div and is Tab-reachable.
+    // React's onKeyDown here fires for keydowns anywhere in the subtree, so without this origin
+    // check an arrow press on that button would change the selection and pull focus onto a tab,
+    // silently moving the operator off the control they were standing on.
+    // Controls inside the strip that are not tabs keep their own navigation keys.
     if (!isOwnedTabEvent(e)) return;
     const target = resolveTabBarKeyTarget({ tabs, activeId, key: e.key }, { orientation });
     if (target === null) return;
