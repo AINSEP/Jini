@@ -1160,6 +1160,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/ui-ux-design` | Design accessible interfaces | `@jini-ai/agent-plugins/ui-ux-design` |
 | `jini/vercel` | Preview and publish to Vercel | `@jini-ai/agent-plugins/vercel` |
 | `jini/notion` | Search connected pages and create a child page after approval. | `@jini-ai/agent-plugins/notion` |
+| `jini/security-guidance` | Scan supplied text for common security risks and provide remediation guidance. | `@jini-ai/agent-plugins/security-guidance` |
 | `jini/weather` | Get a US city forecast with daily highs, lows, and precipitation | `@jini-ai/agent-plugins/weather` |
 | `jini/wordpress` | Connect a domain or plan a WordPress.com redirect (soon) | `@jini-ai/agent-plugins/wordpress` |
 

@@ -5,3 +5,5 @@
 Add the optional US weather forecast plugin.
 
 Add optional page search and approval-gated child page creation.
+
+Add optional read-only security inspection for supplied text.
