@@ -1,4 +1,4 @@
-import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
+import { defineTool, type AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
 import type { AgentToolSideEffect } from "@jini-ai/core";
 
 /**
@@ -80,14 +80,20 @@ const generateSchema = (imageModelIds: readonly string[]) => ({
  */
 export function buildMediaGenerationAgentToolCatalog({ imageModelIds, mediaAssetReadToolId }: { imageModelIds: readonly string[]; /** The host's read tool id for one media asset, named in the result description. */ mediaAssetReadToolId: string }, _optional: Record<string, never> = {}): AgentToolDefinition[] {
   return [
-    {
+    defineTool({
       name: "media_generate_asset",
       inputExample: { prompt: "A sunlit fern on a white windowsill, landscape photograph" },
-      description:
-        "THIS IS HOW TO GENERATE A NEW IMAGE FROM A TEXT PROMPT — the assistant's own image generator, not a saved custom credential and not a raw API call. Call this whenever asked to create, generate, draw, design, or make an image (a logo, a hero banner, an illustration, a placeholder photo, ...) rather than uploading an existing file. Generates one image from `prompt` using whichever vendor the `model` field selects (see that field's own description — every registered vendor is supported, not just OpenAI), then uploads the result into the media library exactly like media_upload_asset would — the returned `media` object (id, title, alt, caption, credit, sha256, status, version, publicUrl, placeholder) is the SAME shape media_upload_asset/" + mediaAssetReadToolId + " return plus one extra field: `placeholder` is true only on the rare deterministic-stub fallback (see the `allowStubFallback` field), false for a real generation. Beside `media` the result carries `model` (the exact image model id used) and `provider` (the vendor id that actually ran it, e.g. openai) — always tell the user which model and vendor made the image (or, when `placeholder` is true, that no model drew it and it is a stand-in). The same `id` can immediately be used with media_update_metadata/media_trash_asset, and `publicUrl` (when present) is a real URL usable to embed the image in a post/page right away. Credentials are resolved per-vendor: a saved one from Admin -> Media -> 'Media providers' first, an environment variable second. A vendor with neither configured fails with a clear message pointing at the Media providers tab rather than a raw API error — Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker. If the picker tool is unavailable, use kind media-provider with credential_save. Then retry the original generation exactly once after the key is saved. Costs real money per call for a real (non-placeholder) generation — do not call speculatively or in a loop; generate once per request unless explicitly asked to try again.",
+      purpose: "Generate a new image from a text prompt and save it to the media library.",
+      description: `Generate a new image from a text prompt and save it to the media library.
+Use when: The user wants a new logo, illustration, photograph, or banner.
+Don't use when: You already have an existing image or link to save. Use media_upload_asset or media_import_from_url.
+Arguments: Describe the image you want and optionally choose the model. The saved provider key is tried before a key configured on the server.
+Returns: Read media for the new id and publicUrl, like ${mediaAssetReadToolId}. Tell the user the returned model and provider, or identify the image as a stand-in when placeholder is true.
+Side effects: Saves the asset. A real generation costs money. Generate once per request unless the user asks to try again.
+Fails when: The provider is unavailable or has no working key. Open credential_copy_from_project first so the user can select a saved key or enter a new one. If the picker is unavailable, use credential_save with kind media-provider. After saving the key, retry the original request once.`,
       sideEffects: "mutates-durable-state",
       authorization: { permission: "media.upload" },
       inputSchema: generateSchema(imageModelIds),
-    },
+    }),
   ];
 }

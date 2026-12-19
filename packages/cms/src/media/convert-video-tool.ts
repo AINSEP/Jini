@@ -9,7 +9,7 @@
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { Clock, IdGenerator } from "@jini-ai/core/primitives";
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString } from "@jini-ai/core/registration-kit";
-import type { AgentToolDefinition, AgentToolSideEffect, ToolRegistration } from "@jini-ai/core";
+import { defineTool, type AgentToolDefinition, type AgentToolSideEffect, type ToolRegistration } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import type { AssetBlobRepoPort, AssetRenditionRepoPort, BlobStorePort, MediaRepoPort } from "./ports.js";
 import { VIDEO_CONVERSION_MESSAGES, VideoConversionError, convertMediaVideo, type DerivedMediaLinkPort } from "./video-transcode.js";
@@ -17,27 +17,29 @@ import type { MediaTranscoderPort } from "@jini-ai/core/contracts/site/cms-media
 import { toolMetadata } from "@jini-ai/core/tool-metadata/media-video-conversion";
 
 export const CONVERT_VIDEO_TOOL_ID = "media_convert_video";
-const { title, actionVerb, summary, approval } = toolMetadata.media_convert_video;
 
-export const convertVideoToolDefinition: AgentToolDefinition = {
+export const convertVideoToolDefinition: AgentToolDefinition = defineTool({
   name: CONVERT_VIDEO_TOOL_ID,
-  description:
-    "Makes a copy of a video that plays in every web browser (MP4, H.264 video, AAC sound, at most 1920 pixels wide). " +
-    "The original video is kept unchanged; the copy is saved as a new library item titled \"<original title> (web)\". " +
-    "Use it when a video (often an iPhone .mov) does not play on the site. Only videos can be converted. " +
-    "Converting can take several minutes, and the owner must approve each conversion.",
+  purpose: "Make a browser-playable MP4 copy of a saved video.",
+  description: `Make a browser-playable MP4 copy of a saved video.
+Use when: A clip such as a phone’s MOV file will not play on your site and needs a web version.
+Don't use when: You want to inspect what a clip shows. Use media_view_video.
+Arguments: Get the original video’s asset id from media_list_assets.
+Returns: Read converted, originalId, convertedId, and media for the outcome and new library item.
+Side effects: After approval, creates a separate MP4 copy titled with (web). It uses H.264 video and AAC sound, up to 1920 pixels wide. The original is kept unchanged.
+Fails when: The asset is unavailable or not a video, the file cannot be converted within the size limits, or the conversion is declined. Conversion can take several minutes.`,
   sideEffects: "mutates-durable-state",
   authorization: { permission: "media.upload" },
   inputExample: { mediaId: "example-video" },
   usageNotes: "Use a video asset ID from media_list_assets.",
-  metadata: { title, actionVerb, summary, approval },
+  metadata: toolMetadata.media_convert_video,
   inputSchema: {
     type: "object",
     additionalProperties: false,
     required: ["mediaId"],
     properties: { mediaId: { type: "string", minLength: 1, description: "Id of the video to convert (from media_list_assets)." } },
   },
-};
+});
 
 const CATALOG = indexCatalogById({ catalog: [convertVideoToolDefinition] });
 // -> convertMediaVideo: blob/media/rendition writes plus a provenance link; never a delete.

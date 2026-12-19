@@ -90,6 +90,7 @@ export class CanonicalJsonError extends TypeError {
  * @complexity O(l) time and space for the combined key length l.
  */
 function compareJsonKeys(left: string, right: string): number {
+  // Object keys are unique, so comparing their code points gives a total order here.
   const a = Array.from(left);
   const b = Array.from(right);
   for (let index = 0; index < Math.min(a.length, b.length); index++) {
@@ -120,7 +121,7 @@ function canonicalScalar(value: unknown): string {
  * @throws CanonicalJsonError for non-JSON objects or enumerable symbol keys.
  * @complexity O(k log k * l + s) time and O(s + k * l) space, plus recursive children.
  */
-function canonicalObject(value: object, ancestors: Set<object>): string {
+function canonicalObject(value: object, ancestors: Set<object>, keyComparator?: typeof compareJsonKeys): string {
   const prototype = Object.getPrototypeOf(value);
   if (prototype !== Object.prototype && prototype !== null) {
     throw new CanonicalJsonError({ message: 'Canonical JSON requires plain objects or arrays.' });
@@ -129,11 +130,11 @@ function canonicalObject(value: object, ancestors: Set<object>): string {
     throw new CanonicalJsonError({ message: 'Canonical JSON requires string object keys.' });
   }
   const record = value as Record<string, unknown>;
-  // Object keys are unique, so comparing their code points gives a total order here.
-  const members = Object.keys(record).sort(compareJsonKeys).flatMap(key => {
+  // JavaScript default sort compares UTF-16 code units, as required by RFC 8785.
+  const members = Object.keys(record).sort(keyComparator).flatMap(key => {
     const child = record[key];
     if (child === undefined) return [];
-    return [`${JSON.stringify(key)}:${canonicalValue(child, ancestors)}`];
+    return [`${JSON.stringify(key)}:${canonicalValue(child, ancestors, keyComparator)}`];
   });
   return `{${members.join(',')}}`;
 }
@@ -142,16 +143,16 @@ function canonicalObject(value: object, ancestors: Set<object>): string {
  * @throws CanonicalJsonError for cycles or non-JSON children.
  * @complexity O(s + sum(k log k * l)) time; O(s * d) worst-case space for depth d.
  */
-function canonicalValue(value: unknown, ancestors: Set<object>): string {
+function canonicalValue(value: unknown, ancestors: Set<object>, keyComparator?: typeof compareJsonKeys): string {
   if (value === null) return 'null';
   if (typeof value !== 'object') return canonicalScalar(value);
   if (ancestors.has(value)) throw new CanonicalJsonError({ message: 'Canonical JSON does not support cycles.' });
   ancestors.add(value);
   try {
-    if (!Array.isArray(value)) return canonicalObject(value, ancestors);
+    if (!Array.isArray(value)) return canonicalObject(value, ancestors, keyComparator);
     // Read every index: holes must fail, and a custom iterator must not change the argument order.
     const children: string[] = [];
-    for (let index = 0; index < value.length; index++) children.push(canonicalValue(value[index], ancestors));
+    for (let index = 0; index < value.length; index++) children.push(canonicalValue(value[index], ancestors, keyComparator));
     return `[${children.join(',')}]`;
   } finally {
     ancestors.delete(value);
@@ -159,16 +160,19 @@ function canonicalValue(value: unknown, ancestors: Set<object>): string {
 }
 
 /**
- * Canonical JSON: recursively sort object keys by Unicode code point, omit undefined object
+ * Canonical JSON: recursively sort object keys by RFC 8785 UTF-16 code unit order, omit undefined object
  * properties, and preserve array order. Uses JSON scalar escaping without invoking toJSON hooks.
  * @param required.value JSON input; shared references are allowed. Does not mutate input.
+ * @param optional.keyOrder Select legacy code-point order for persisted artifacts.
  * @throws CanonicalJsonError for non-JSON values (including array holes) and cycles.
  * @complexity O(s + sum(k log k * l)) time for s output bytes, k keys per object and key length l;
  * O(s * d) worst-case space for nesting depth d, including intermediate strings and recursion.
  * @example canonicalJson({ value: { b: 1, a: 2 } }); // '{"a":2,"b":1}'
  */
-export function canonicalJson(required: { readonly value: unknown }, _optional: Record<string, never> = {}): string {
-  return canonicalValue(required.value, new Set());
+export function canonicalJson(required: { readonly value: unknown }, optional: { readonly keyOrder?: 'utf16' | 'legacy-code-point' } = {}): string {
+  // Existing artifacts can opt into the original ordering when they need byte-for-byte replay.
+  const comparator = optional.keyOrder === 'legacy-code-point' ? compareJsonKeys : undefined;
+  return canonicalValue(required.value, new Set(), comparator);
 }
 
 /** The slice of WebCrypto the argument digest needs. */
@@ -186,7 +190,8 @@ export async function canonicalArgumentDigest(
   { args, crypto }: { readonly args: unknown; readonly crypto: DigestCryptoPort },
   _optional: Record<string, never> = {},
 ): Promise<string> {
-  const json = canonicalJson({ value: args });
+  // This helper already has persisted consumers. Keep the bytes they originally hashed.
+  const json = canonicalJson({ value: args }, { keyOrder: 'legacy-code-point' });
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json));
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }

@@ -5,7 +5,7 @@ import { arrangeBoard } from './commands/board.js';
 import { assertRevision, readBoard } from './commands/export.js';
 import { choice, id, invalid, number, only, record, rejectInput, revision, string, type Input } from './commands/input.js';
 import { screenById } from './commands/screen.js';
-import { asScreen, planAddScreen, planDuplicateScreen, planRemoveScreen, planUpdateScreen, position, reserveCanvasId } from './commands/screen-plans.js';
+import { asScreen, planAddScreen, planDuplicateScreen, planRemoveScreen, planUpdateScreen, position, prepareDuplicateScreen, reserveCanvasId } from './commands/screen-plans.js';
 
 export interface ScreenFields {
   title: string;
@@ -33,14 +33,24 @@ export interface CanvasDesignCommands {
     Promise<{ boardRevision: number; value: CommandValue }>;
 }
 
+export interface CanvasDesignCommandPolicy {
+  duplicateTitle?: (sourceTitle: string) => string;
+  /** Initial revision of both added and duplicated screens. */
+  startingRevision?: number;
+  /** Horizontal distance from the source, in canvas pixels. A function can account for frame and scale. */
+  duplicateOffsetPx?: number | ((source: Readonly<Screen>) => number);
+  bumpRevisionOnNoOpPatch?: boolean;
+}
+
 export interface CanvasDesignCommandPorts {
+  policy?: CanvasDesignCommandPolicy;
   ids: IdGenerator;
   /** Authenticate and authorize the app/board pair, then return its canonical store turn. */
   authorize(input: BoardRef & { operation: 'read' | DesignMutation['command'] }, options: Options): Promise<CanvasTurn>;
 }
 
 type Change = { board: CanvasSnapshot; value: CommandValue };
-type MutationContext = { board: CanvasSnapshot; input: Input; ids: IdGenerator; now: () => number };
+type MutationContext = { board: CanvasSnapshot; input: Input; ids: IdGenerator; now: () => number; policy: CanvasDesignCommandPolicy };
 
 function addSketch({ board, input, ids }: MutationContext): Change {
   only(input, ['command', 'kind', 'x', 'y', 'text']);
@@ -69,16 +79,31 @@ function arrange({ board, input }: MutationContext): Change {
   return { board: changed === board ? board : { ...changed, screens }, value: { moved } };
 }
 
+function duplicate({ board, input, ids, policy }: MutationContext): Change {
+  const screen = prepareDuplicateScreen({ board, input });
+  const screenId = reserveCanvasId(board, ids.newId());
+  const sourceTitle = screen.title ?? 'Screen';
+  const title = policy.duplicateTitle?.(sourceTitle) ?? `${sourceTitle} copy`;
+  const { duplicateOffsetPx = screen.width + 32 } = policy;
+  // Hosts may calculate the offset from the selected frame and its scale.
+  const offset = typeof duplicateOffsetPx === 'function' ? duplicateOffsetPx(screen) : duplicateOffsetPx;
+  return planDuplicateScreen({ board, screen, screenId, title, offset, startingRevision: policy.startingRevision ?? 0 });
+}
+
 const mutations = {
-  'screen.add': ({ board, input, ids }: MutationContext) => planAddScreen({ board, input })(ids.newId()),
-  'screen.update': planUpdateScreen,
-  'screen.duplicate': ({ board, input, ids }: MutationContext) => planDuplicateScreen({ board, input })(ids.newId()),
+  'screen.add': ({ board, input, ids, policy }: MutationContext) =>
+    planAddScreen({ board, input })(ids.newId(), policy.startingRevision ?? 0),
+  'screen.update': ({ board, input, policy }: MutationContext) => planUpdateScreen({ board, input }, policy.bumpRevisionOnNoOpPatch),
+  'screen.duplicate': duplicate,
   'screen.remove': ({ board, input, now }: MutationContext) => planRemoveScreen({ board, input })(now()),
   'sketch.add': addSketch,
   'board.arrange': arrange,
 };
 
 export function bindCanvasDesignCommands(dependencies: DesignCanvasDependencies, ports: CanvasDesignCommandPorts): CanvasDesignCommands {
+  const policy = { ...ports.policy };
+  revision({ expectedRevision: policy.startingRevision ?? 0 });
+
   async function load(input: BoardRef, operation: Parameters<typeof ports.authorize>[0]['operation'], options: Options) {
     options.signal?.throwIfAborted();
     const turn = await ports.authorize({ appId: id(record(input), 'appId'), boardId: id(record(input), 'boardId'), operation }, options);
@@ -97,7 +122,7 @@ export function bindCanvasDesignCommands(dependencies: DesignCanvasDependencies,
       const { board, turn } = await load(input, command, options);
       const expectedRevision = revision({ expectedRevision: input.expectedBoardRevision ?? board.revision });
       assertRevision({ board, expected: expectedRevision });
-      const change = mutations[command]({ board, input: record(input.mutation), ids: ports.ids, now: dependencies.now ?? Date.now });
+      const change = mutations[command]({ board, input: record(input.mutation), ids: ports.ids, now: dependencies.now ?? Date.now, policy });
       if (change.board === board) return { boardRevision: board.revision, value: change.value };
       const next = { ...change.board, revision: board.revision + 1 };
       // The store accepts this revision atomically or rejects it. Never replay a command on a miss.

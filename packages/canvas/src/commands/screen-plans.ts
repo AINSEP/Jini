@@ -64,7 +64,7 @@ function screenRoom(board: CanvasSnapshot): void {
 }
 
 // Validate before the host consumes an ID. Applying the plan uses only the supplied candidate.
-export function planAddScreen({ board, input }: ScreenInput): (candidate: string) => ScreenPlan {
+export function planAddScreen({ board, input }: ScreenInput): (candidate: string, startingRevision: number) => ScreenPlan {
   screenRoom(board);
   only(input, ['command', ...screenKeys]);
   const value = {
@@ -72,32 +72,39 @@ export function planAddScreen({ board, input }: ScreenInput): (candidate: string
     x: input.x === undefined ? 0 : number(input, 'x', position),
     y: input.y === undefined ? 0 : number(input, 'y', position),
   };
-  return candidate => appendScreen(board, { ...value, id: reserveCanvasId(board, candidate), revision: 0 });
+  return (candidate, startingRevision) => appendScreen(board, { ...value, id: reserveCanvasId(board, candidate), revision: startingRevision });
 }
 
-export function planUpdateScreen({ board, input }: ScreenInput): ScreenPlan {
+export function planUpdateScreen({ board, input }: ScreenInput, bumpRevisionOnNoOpPatch = false): ScreenPlan {
   only(input, ['command', 'screenId', 'revision', 'patch']);
   const screen = selectScreen(board, input);
   // TODO(row 04): Guard referenced handles and linked content on host HTML patches.
   const patch = patchFields(record(input.patch, 'patch'));
+  const unchanged = Object.entries(patch).every(([key, value]) => record(screen)[key] === value);
   // Empty or identical patches leave both revision counters unchanged.
-  if (Object.entries(patch).every(([key, value]) => record(screen)[key] === value)) return { board, value: screen };
+  // Hosts can opt into treating every patch as a revision event.
+  if (unchanged && !bumpRevisionOnNoOpPatch) return { board, value: screen };
   const updated = { ...screen, ...patch, revision: screen.revision + 1 };
   return { board: replaceScreen({ board, replacement: updated }), value: updated };
 }
 
-export function planDuplicateScreen({ board, input }: ScreenInput): (candidate: string) => ScreenPlan {
+export function prepareDuplicateScreen({ board, input }: ScreenInput): RevisionedScreen {
   screenRoom(board);
   only(input, ['command', 'screenId', 'revision']);
-  const screen = selectScreen(board, input);
+  return selectScreen(board, input);
+}
+
+export function planDuplicateScreen({ board, screen, screenId, title, offset, startingRevision }: {
+  board: CanvasSnapshot; screen: RevisionedScreen; screenId: string; title: string; offset: number; startingRevision: number;
+}): ScreenPlan {
   // TODO(row 09): Tool copies need scaled, collision-aware placement, handle checks, and link modes.
-  const right = screen.x + screen.width + 32;
-  const left = screen.x - screen.width - 32;
-  // Fall back to the left near the board boundary.
-  const x = right <= position.max ? right : Math.max(position.min, left);
-  return candidate => appendScreen(board, {
-    ...screen, id: reserveCanvasId(board, candidate), revision: 0, title: `${screen.title ?? 'Screen'} copy`, x,
-  });
+  // Host callbacks also have to return a persistable coordinate.
+  if (!Number.isFinite(offset)) rejectInput('canvas.input.field', 'The duplicate offset must be finite.');
+  const right = screen.x + offset;
+  // Prefer the right side, then the left, while preserving position bounds for signed gaps.
+  const target = right <= position.max ? right : screen.x - offset;
+  const x = Math.min(position.max, Math.max(position.min, target));
+  return appendScreen(board, { ...screen, id: screenId, revision: startingRevision, title, x });
 }
 
 export function planRemoveScreen({ board, input }: ScreenInput): (deletedAt: number) => ScreenPlan {

@@ -8,21 +8,21 @@ import type { Clock, Result } from "@jini-ai/core/primitives";
  * which domain function each tool id runs, and therefore what it actually costs — lives next to
  * those functions. `assistant/tool-registrations.ts` only assembles what every domain returns.
  *
- * Scope: 6 of 7 entries are wired — the 5 non-cleanup mutations plus the read-only
+ * Scope: the collection mutations, their compatibility names, and the read-only
  * `collections_content_type_list`. `collections_plan_cleanup`/`collections_execute_cleanup` are
  * declared unwired — the destructive token-gated ceremony, whose mapping is deferred per this
  * catalog's own deferred list. `ToolRegistry.list()` will not show them, which is intentional: no silent stub
  * registrations that could look like a bug if ever actually invoked.
  *
  * `ToolPolicy.authorize` is a pass-through for every entry here (see `buildDomainRegistrations`).
- * For the five mutations, that is the "one evaluator" rule: each domain entrypoint —
+ * For mutations, that is the "one evaluator" rule: each domain entrypoint —
  * `registerContentType`, `updateContentTypeFields` (`write-service.ts`), `deprecateContentType`,
  * `reactivateContentType`, `tombstoneContentType` (`lifecycle.ts`) — first calls the shared
  * `admin.collections.manage` authorization helper, which returns `ForbiddenError` before any
  * repo read, repo write, or index-provisioner call, and
- * `admin.collections.manage` is exactly what each of their five catalog entries declares under
+ * `admin.collections.manage` is exactly what each of the mutation catalog entries declares under
  * `authorization.permission`. `assistant/__tests__/tool-registrations.authorization.test.ts` drives
- * all five through a denying `authorize` and asserts each refuses and writes nothing, deriving its
+ * all mutations through a denying `authorize` and asserts each refuses and writes nothing, deriving its
  * expectations from the catalog itself — so a future tool wired here whose handler does NOT
  * self-enforce fails rather than silently inheriting the pass-through.
  *
@@ -30,10 +30,10 @@ import type { Clock, Result } from "@jini-ai/core/primitives";
  * matching the HTTP listing route's authorization order.
  */
 import type { AuthorizeFn, OutboxPort } from "@jini-ai/core/contracts/events";
-import { AGENT_TOOL_PRINCIPAL_KIND, buildDomainRegistrations, decorateWithSchema, fromResult, indexCatalogById, requireInputRecord, requireNoInput, requireNumber, requireString } from "@jini-ai/core/registration-kit";
-import type { AgentToolSideEffect, DerivedRiskByToolId, ToolHandler, ToolRegistration } from "@jini-ai/core";
+import { AGENT_TOOL_PRINCIPAL_KIND, buildDomainRegistrations, decorateWithSchema, fromResult, indexCatalogById, optionalOneOf, requireInputRecord, requireNoInput, requireNumber, requireString } from "@jini-ai/core/registration-kit";
+import { ToolInputError, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
-import { contentTypesAgentToolCatalog } from "./agent-tools.js";
+import { contentTypesAgentToolCatalog, collectionAvailabilityActions } from "./agent-tools.js";
 import { parseContentTypeFieldDefs } from "./field-defs.js";
 import { listContentTypes, type ContentTypeListPort } from "./list.js";
 import { deprecateContentType, reactivateContentType, tombstoneContentType, type LifecycleTransitionInput, type TeardownIndexProvisionerPort } from "./lifecycle.js";
@@ -83,6 +83,8 @@ export const contentTypesDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> =
   ["collections_content_type_deprecate", MUTATES_DURABLE_STATE],
   // -> reactivateContentType (lifecycle.ts): status flip + revision.
   ["collections_content_type_reactivate", MUTATES_DURABLE_STATE],
+  // Dispatches one of the two reversible lifecycle transitions above.
+  ["collection_type_set_availability", MUTATES_DURABLE_STATE],
   // -> tombstoneContentType (lifecycle.ts): one-way terminal transition that tears down every
   //    provisioned index BEFORE persisting the flip. The heaviest of the five.
   ["collections_content_type_tombstone", MUTATES_DURABLE_STATE],
@@ -186,6 +188,23 @@ function contentTypeLifecycleHandler(
   };
 }
 
+function collectionAvailabilityHandlers(routeDeps: ContentTypesToolDeps): Record<string, ToolHandler> {
+  const transitions = {
+    deprecate: contentTypeLifecycleHandler({ routeDeps, transition: deprecateContentType }),
+    reactivate: contentTypeLifecycleHandler({ routeDeps, transition: reactivateContentType }),
+  };
+  return {
+    collections_content_type_deprecate: transitions.deprecate,
+    collections_content_type_reactivate: transitions.reactivate,
+    collection_type_set_availability: async ctx => {
+      const action = optionalOneOf({ input: requireInputRecord({ input: ctx.input }), key: "action", values: collectionAvailabilityActions });
+      // A direct caller can bypass schema validation, and this operation has no safe default.
+      if (action === undefined) throw new ToolInputError({ message: "Choose deprecate or reactivate for action." });
+      return transitions[action](ctx);
+    },
+  };
+}
+
 function createContentTypeDefinitionHandler(routeDeps: ContentTypesToolDeps): ToolHandler {
   return async (ctx) => {
       const input = requireInputRecord({ input: ctx.input });
@@ -230,8 +249,7 @@ export function buildContentTypesRegistrations(routeDeps: ContentTypesToolDeps):
         }, { signal: ctx.signal }),
       );
     },
-    collections_content_type_deprecate: contentTypeLifecycleHandler({ routeDeps, transition: deprecateContentType }),
-    collections_content_type_reactivate: contentTypeLifecycleHandler({ routeDeps, transition: reactivateContentType }),
+    ...collectionAvailabilityHandlers(routeDeps),
     collections_content_type_tombstone: contentTypeLifecycleHandler({ routeDeps, transition: tombstoneContentType }),
   };
 

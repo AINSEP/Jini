@@ -19,7 +19,7 @@ export const mailDnsAgentToolCatalog = [
   defineTool({
     name: "mail_dns_status",
     purpose: "Check sender-domain DNS and mail-provider verification without saving tracking state.",
-    description: `Inspect the site's sender-domain DNS records and the provider's verification verdict.
+    description: `Check the DNS records and provider verification for the site's email sending domain.
 Use when: The user wants to diagnose missing SPF, DKIM, DMARC or other provider records, or needs rows to enter at the DNS host.
 Don't use when: The user wants ongoing propagation tracking after entering those records. Use mail_dns_verify.
 Arguments: The site supplies its sender domain and active mail provider. Pass an empty input.
@@ -31,7 +31,7 @@ Fails when: Missing sender or provider setup and unavailable requirements appear
   defineTool({
     name: "mail_dns_verify",
     purpose: "Verify the configured mail sender's DNS records and save propagation tracking.",
-    description: `Start or continue DNS propagation tracking for the site's configured mail sender.
+    description: `Verify and track DNS changes for the site's email sending domain.
 Use when: The user entered the mail records and wants the site to check them now and track propagation.
 Don't use when: The user only wants the current DNS status or the rows to enter. Use mail_dns_status.
 Arguments: The site supplies its sender domain and active mail provider. Pass an empty input.
