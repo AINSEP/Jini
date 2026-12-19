@@ -7,6 +7,7 @@ import { assertRevision, exportArtifact, exportSvg } from './commands/export.js'
 import { id, invalid, rejectInput, revision, type Input } from './commands/input.js';
 import { setGrid, setGuides } from './commands/guides.js';
 import { inspectScreen } from './commands/inspect.js';
+import { readLayout, setLayout } from './commands/layout.js';
 import { captureMarkup } from './commands/markup.js';
 import {
   applyComponentBind, applyComponentDetach, applyComponentResetProps, applyComponentSetProps, applyComponentUpdate, applyToken,
@@ -94,6 +95,8 @@ export const commands: Record<DesignCommandId, Command> = {
     return { revision: board.revision, elements: elementsFor({ screen, html: dependencies.html }).map(element => ({ handle: element.handle, textEditable: element.text !== undefined })) };
   },
   'design.screen.inspect': inspectScreen,
+  'design.screen.layout': readLayout,
+  'design.screen.setLayout': mutation(setLayout),
   'design.screen.patchElement': mutation(patchScreenElement),
   'design.screen.setViewport': mutation(setViewport),
   'design.screen.setGrid': mutation(setGrid),

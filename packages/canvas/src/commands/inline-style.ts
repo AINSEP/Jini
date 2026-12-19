@@ -98,7 +98,7 @@ function trailingSyntax(body: string): string {
 }
 
 function replaced({ declaration, updates, seen }: {
-  declaration: string; updates: ReadonlyMap<string, string>; seen: Set<string>;
+  declaration: string; updates: ReadonlyMap<string, string | null>; seen: Set<string>;
 }): string {
   const match = property.exec(declaration);
   if (!match) return declaration;
@@ -106,6 +106,8 @@ function replaced({ declaration, updates, seen }: {
   const next = updates.get(key);
   if (next === undefined) return declaration;
   seen.add(key);
+  // Remove every obsolete declaration, including duplicates with a higher priority.
+  if (next === null) return match[0].replace(/([\w\u0080-\uFFFF-]+)(?:\s|\/\*[\s\S]*?\*\/)*:\s*$/u, '');
   const end = declaration.endsWith(';') ? ';' : '';
   const body = declaration.slice(match[0].length, declaration.length - end.length);
   // Keep the old priority, including a duplicate declaration that wins via !important.
@@ -113,12 +115,27 @@ function replaced({ declaration, updates, seen }: {
 }
 
 export function patchInlineStyle({ source, updates }: {
-  source: string; updates: ReadonlyMap<string, string>;
+  source: string; updates: ReadonlyMap<string, string | null>;
 }): string {
   const seen = new Set<string>();
   const preserved = declarations(source, rawTokens).map(declaration => replaced({ declaration, updates, seen })).join('');
-  const append = [...updates].filter(([key]) => !seen.has(key)).map(([key, value]) => key + ':' + value).join(';');
+  const append = [...updates].filter(([key, value]) => value !== null && !seen.has(key)).map(([key, value]) => key + ':' + value).join(';');
   if (!append) return preserved;
   const delimiter = preserved && !preserved.trimEnd().endsWith(';') ? ';' : '';
   return preserved + delimiter + append;
+}
+
+const attributeEntities = new Map([
+  ['quot', '"'], ['apos', "'"], ['amp', '&'], ['lt', '<'], ['gt', '>'],
+  ['semi', ';'], ['colon', ':'], ['lpar', '('], ['rpar', ')'], ['Tab', '\t'], ['NewLine', '\n'],
+]);
+
+export function decodeStyleAttribute(source: string): string {
+  return source.replace(/&(#(?:x[\da-f]+|\d+)|[a-z]+);/giu, (original, entity: string) => {
+    if (!entity.startsWith('#')) return attributeEntities.get(entity) ?? original;
+    const hex = entity[1]?.toLowerCase() === 'x';
+    const point = Number.parseInt(entity.slice(hex ? 2 : 1), hex ? 16 : 10);
+    // Reject code points HTML cannot decode as themselves.
+    return point > 0 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff) ? String.fromCodePoint(point) : '\ufffd';
+  });
 }
