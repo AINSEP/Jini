@@ -1,4 +1,4 @@
-import { SURFACE_EXCHANGE_ID_PARAM, SURFACE_DISMISSED_PARAM, SURFACE_TYPED_ANSWER_PARAM } from '@jini-ai/core';
+import { defineTool, SURFACE_EXCHANGE_ID_PARAM, SURFACE_DISMISSED_PARAM, SURFACE_TYPED_ANSWER_PARAM } from '@jini-ai/core';
 import { matchesOptions, parseQuestion, QuestionShapeError } from './question.js';
 import { ASK_CHOICE_ANSWER_TICKET_PARAM, ASK_CHOICE_INPUT_SCHEMA, ASK_CHOICE_INVOCATION_SCHEMA } from './schema.js';
 import type {
@@ -94,6 +94,41 @@ export async function askChoice(
   return waitForAnswer({ exchange, ui, signal, messages, question });
 }
 
+const choicePurpose = 'Ask the user a question and give them options to choose from.';
+
+function choiceDescriptor({ toolId, description, permission }: { toolId: string; description: string; permission: string }) {
+  return defineTool({
+    id: toolId,
+    name: toolId,
+    purpose: choicePurpose,
+    description: [
+      choicePurpose,
+      'Use when: The user needs to pick a preference or decide how work should proceed.',
+      "Don't use when: You only need to show information, or the next action needs separate permission.",
+      `Arguments: Give the user enough context to compare the choices. Follow the host's guidance: ${description.trim().replace(/\s+/g, ' ')}`,
+      'Returns: Read choice, selections, or freeText when submitted is true. Otherwise, the result reports why there is no answer or contains a form awaiting a reply.',
+      'Side effects: Displays a question. It does not perform the action the user chooses.',
+      'Fails when: Asking is not permitted, the question lacks valid choices, or the form cannot be shown.',
+    ].join('\n'),
+    sideEffects: 'none' as const,
+    authorization: { permission },
+    inputSchema: ASK_CHOICE_INPUT_SCHEMA,
+    usageNotes: description,
+    inputExample: { question: 'Which format should I use?', options: [{ label: 'PDF' }, { label: 'Word' }] },
+    metadata: {
+      title: 'Ask the user to choose',
+      search: {
+        keywords: 'ask user question choose pick select options preference decision clarification multiple choice',
+        queries: [
+          'Ask me to choose between the two layouts.',
+          'Let me pick which options to include.',
+          'Show me the available formats so I can select one.',
+        ],
+      },
+    },
+  });
+}
+
 /** Creates a choice tool without a CMS, renderer, permission system, clock, or global store.
  * The host composes this descriptor/handler into its registry and mounts callbacks against the
  * same exchange and pending stores. Policy and presentation are required, with no product defaults.
@@ -108,13 +143,8 @@ export function createAskChoiceTool({ toolId, description, permission, policy, p
   surfaceExchanges: AskChoiceExchangeStore;
   messages: AskChoiceMessages;
 }) {
-  const descriptor = {
-    id: toolId, name: toolId, description, sideEffects: 'none' as const,
-    authorization: { permission }, inputSchema: ASK_CHOICE_INPUT_SCHEMA,
-    inputExample: { question: 'Which option should I use?', options: [{ label: 'First option' }, { label: 'Second option' }] },
-  };
   return {
-    descriptor,
+    descriptor: choiceDescriptor({ toolId, description, permission }),
     invocationSchema: ASK_CHOICE_INVOCATION_SCHEMA,
     async handler({ ctx }: { ctx: AskChoiceCall }): Promise<Record<string, unknown>> {
       await policy.authorize({ ctx, toolId });

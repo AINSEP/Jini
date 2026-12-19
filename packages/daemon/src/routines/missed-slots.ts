@@ -5,6 +5,9 @@
 import { nextRunAtForSchedule } from './schedule.js';
 import type { RoutineSchedule } from './types.js';
 
+/** Small timer delays count as an ordinary fire. */
+export const DEFAULT_ROUTINE_GRACE_MS = 60_000;
+
 /**
  * Counting stops here. A minute cron that slept for a month has 43,200 missed slots, and each
  * next-slot step of a cron or a daily schedule costs about a millisecond, so walking them all

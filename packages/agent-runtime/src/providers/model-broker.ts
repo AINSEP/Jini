@@ -12,6 +12,7 @@ import type {
 } from './model-broker-types.js';
 
 export type { NativeModelProtocol, ProviderWire, ModelBrokerPorts, ModelBinding, ModelPricing, ModelLedgerRow } from './model-broker-types.js';
+export { parseModelBrokerRequest, type ParsedModelBrokerRequest } from './model-broker-validate.js';
 export const providerWire: Readonly<Record<NativeModelProtocol, ProviderWire>> = Object.freeze(nativeWire);
 
 const defaultLimits: BrokerLimits = {
@@ -117,7 +118,7 @@ async function dispatch({ grant, runtime, binding, wire, body }: DispatchInput):
   const upstream = await grant.lifetime.run(() => runtime.transport(request));
   if (!isEventStream(upstream)) throw new BrokerRefusal({ reason: 'transport' });
   return new Response(brokerStream({
-    body: upstream.body, lifetime: grant.lifetime, limits: runtime, wire,
+    body: upstream.body, lifetime: grant.lifetime, limits: runtime, wire, requireUsageEvidence: binding.requireUsageEvidence,
     secrets: redactionSecrets({ request: grant.input.request, upstreamKey: secret }),
     complete: usage => completeRow({ grant, intent, usage }),
   }), {

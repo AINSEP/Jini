@@ -8,6 +8,15 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 
 | I want to… | Entry point | Use |
 |---|---|---|
+| Send a stored media operation to a strict legacy validator | `@jini-ai/integrations/media-providers` | `projectAsyncOperationRecord` keeps the original error shape for validation |
+| Close waiting plugin decisions when their activation is revoked | `@jini-ai/daemon/surface-exchanges` | `createSurfaceExchangeStore` with the approval activation passed to open |
+| Preview a command against its captured target revision | `@jini-ai/core` | `applyApprovalPolicy`, `ApprovalPreconditionPort` |
+| Save bounded undo and redo history in a revision transaction | `@jini-ai/core` | `createCommandHistoryRecorder`, `commandHistorySizeBytes` |
+| Bind approvals to exact inputs and revoke plugin grants on uninstall | `@jini-ai/core/gated-mutations` and `@jini-ai/agent-plugins/lifecycle` | `createApprovalScopes`, `plan`, `confirm`, `execute` |
+| Bind approvals to exact inputs and revoke plugin grants on uninstall | `@jini-ai/core/gated-mutations` and `@jini-ai/agent-plugins/lifecycle` | `createApprovalScopes`, `plan`, `confirm`, `execute` |
+| Check generated applications for local types, lint, export signatures and dependency cycles | `@jini-ai/devops/generated-app-checks` | `checkGeneratedApp` |
+| Run the additional correctness rules on generated app source in a temporary directory | `@jini-ai/devops/generated-app-checks/oxlint` | `checkGeneratedAppWithOxlint` |
+| Record source asset IDs and operation settings when uploading derived media | `@jini-ai/cms/media` | `uploadMedia` |
 | Measure process CPU or memory for a process tree | `@jini-ai/platform/process` | `listProcessUsage` returns cumulative CPU and RSS by PID and parent PID. Follow parent IDs from the root to aggregate descendants and compare CPU readings across samples for utilization. Search for process metrics, CPU percent, RSS, PPID, child processes. |
 | Run something later with a cancellable timer | `@jini-ai/daemon/scheduler` | `createTimeoutScheduler`, `SchedulerPort`. Search for delay, timeout, timer, deferred callback. |
 | Schedule a daily job, run every N minutes, or run weekly | `@jini-ai/daemon` | `RoutineService`, `nextRunAtForSchedule`, `validateSchedule`. Use a cron expression for minute intervals or a wall-clock schedule for daily, weekday and weekly jobs. Search for recurring jobs, timezone, DST, cron, automation. |
@@ -21,6 +30,8 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Register DeepInfra image and video dispatch as a standalone provider contribution | `@jini-ai/integrations/media-providers/deepinfra` | `createDeepInfraMediaProviderContribution` |
 | List the coding CLIs installed on this machine (Claude Code, Codex, Gemini CLI…) | `@jini-ai/agent-runtime` | `createNativeAgentRuntime()`, then `.detectAgents()` or `detectAgentsStream` for live results |
 | List the models each installed CLI offers | `@jini-ai/agent-runtime` | `createNativeAgentRuntime()`, then `.probeAgentModels(…)` |
+| Verify OpenCode provider IDs and distinguish recent-model history | `@jini-ai/agent-runtime` | `probeAgentModels(…)` or `detectAgents()`. Read configured providers and recent model history from the returned catalog. |
+| Compare cold and warm OpenCode startup | `@jini-ai/daemon` + `@jini-ai/agent-runtime` | Run log `startup-timing` events, optional `startupSpanSink`, or `packages/agent-runtime/scripts/time-opencode.mjs` for bare CLI runs |
 | Stage private images for a CLI run | `@jini-ai/agent-runtime` | `stageCliImages`, `CliImage` |
 | Get the command, args and env to launch a CLI for a run | `@jini-ai/agent-runtime` | `resolveAgentLaunch`, `planRun` |
 | Check whether a CLI is signed in | `@jini-ai/agent-runtime` | `probeAgentAuthStatus` |
@@ -28,8 +39,17 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Resolve host-supplied native runtime policies before binding the executor | `@jini-ai/agent-runtime` | `createHostedAgentRuntime`, `HostedAgentRuntimeOptions` |
 | Show a model picker with reasoning levels | `@jini-ai/agent-runtime/model-selection` | `concreteModelOptions`, `pickerReasoningLevels`, `defaultReasoningFor`, `validateRuntimeModelSelection` |
 | Fetch the live model list from a vendor API | `@jini-ai/agent-runtime/model-catalog/live-discovery` | `createLiveModelDiscovery`, `fetchLiveClaudeModels` |
+| Preserve an admitted model alias or pick the first concrete catalog model for a new launch | `@jini-ai/agent-runtime/model-discovery` | `resolveModelForLaunch` with `context.launchPolicy: "preserve-or-first-concrete"` |
 | Pick the model to launch, with an offline fallback | `@jini-ai/agent-runtime/model-discovery` | `createAgentModelDiscovery`, `resolveModelForLaunch` |
 | Cache and queue slow CLI probes | `@jini-ai/agent-runtime/cli-probe-cache` | `createCliProbeCache`, `createCliProbeQueue` |
+| Review all delete targets in one assistant message | `@jini-ai/agent-runtime` | `runProviderToolTurn`, `prepareDeleteMessage`, `DeleteApprovalPort`, `readDeleteRevision`, `createNativeDeleteHook`, `createMcpDeleteHook` |
+| Check shell and native file deletes before launch | `@jini-ai/agent-runtime/native-tool-policy` | `executeNativeWithPolicy`, `classifyDeleteShell` |
+| Gate direct and delegated MCP deletes before dispatch | `@jini-ai/mcp` | `createMcpToolServer`, `assembleRunToolHost` |
+| Start a restricted OpenCode run with a fresh config home and an admitted provider map | `@jini-ai/daemon` | `openCodeIsolatedProviders` |
+| Disable all Claude Code built-ins for an MCP-only run | `@jini-ai/daemon`, `@jini-ai/agent-runtime` | `disableNativeBuiltins: true` |
+| Let an agent manage routines through the host scheduler and approval policy | `@jini-ai/daemon/http` | `createRoutineToolRegistrations` |
+| Mount a native agent’s run-scoped command surface | `@jini-ai/daemon/host` | `createAssistantHost` with `mcp.mountCommandSurface` |
+| Offer tools supported by a run’s live frontend session | `@jini-ai/daemon/http` | `createFrontendControl().advertisesTool` |
 | Decide which native tools and permissions a CLI run gets | `@jini-ai/agent-runtime/native-tool-policy` | `resolveNativeToolPolicy`, `assessNativeToolPolicy` |
 | Run a chat turn with tools through a local daemon (CLI or API key) | `@jini-ai/server` | `createLocalNodeDaemon` |
 | Drive a test chat from Codex Cloud without a model key | `@jini-ai/agent-runtime` | `createNativeAgentRuntime`, `createAgentRuntimeBindings` and the [external driver](packages/agent-runtime/README.md#running-ai-tests-in-codex-cloud) |
@@ -40,7 +60,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Show a card only a human can type a secret into | `@jini-ai/ui/mcp-ui/secret-card` | `defineSecretCardTool` |
 | Encrypt stored secrets | `@jini-ai/platform/secrets` | `AesGcmSecretSealer`, `sealWithPassphrase` |
 | Let the agent search tools instead of loading every schema | `@jini-ai/mcp` | `createToolCatalogTools` |
-| Verify a saved local MCP command before granting access | `@jini-ai/mcp/federation/external-mcp-probe` | `createExternalMcpProbe` with host-bound stdio verification and the access review's workspace-scoped listing cache |
+| Verify a saved local MCP command before granting access | `@jini-ai/mcp/federation/external-mcp-probe` | `createExternalMcpProbe` with `createExternalMcpStdioVerification` for host approval, saved credentials, local launch, and the access review cache |
 | Resolve run-granted chat attachments for plugin MCP calls | `@jini-ai/mcp/federation` | `resolvePluginChatAttachment`, `FederationChatAttachmentPorts` |
 | Permit an approved credential-free MCP endpoint on the LAN | `@jini-ai/mcp/federation/hosted` | Bind `HostedMcpStorePorts.allowLanHttp` for the exact endpoint at save and resolution |
 | Build and query the tool catalog index | `@jini-ai/registry/tool-catalog/sqlite` | `searchToolCatalog`, `reseedToolCatalog`, `ensureToolCatalogTables` |
@@ -49,12 +69,32 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Save chat conversations | `@jini-ai/chat/store/sqlite` | `createSqliteChatStore` |
 | Track runs and gate tool calls behind approval | `@jini-ai/daemon` | `createRunLifecycle`, `createToolExecutor` |
 | Format single-line run and bridge diagnostics | `@jini-ai/daemon` | `formatRunLogLine` |
+| Let the owner list redacted native tool use and tool gaps through the shared audit reader. | `@jini-ai/diagnostics/tool-audit/tool-registrations` | `buildToolGapsRegistrations`, `toolGapsAgentToolCatalog`, `toolGapsDerivedRisk` |
+| Keep saving and finalize an assistant run after the client disconnects. | `@jini-ai/chat/server/run-finalizer` | `createAssistantRunFinalizer`, `assistantRunFinalizerFor` |
+| Start the scripted MCP fixture as a Node subprocess. | `@jini-ai/agent-runtime/eval/fake-mcp-cli` | Resolve this entry and pass it to Node to start the stdio fixture. |
+| Run a scripted stdio MCP fixture and read its tool-call log. | `@jini-ai/agent-runtime/eval/fake-mcp` | `runFakeMcpServer`, `fakeMcpCalls` |
+| Generate or inspect GenerateContent fixture responses. | `@jini-ai/agent-runtime/eval/fake-model/generate-content` | `googleTurnSse`, `generateContentWire` |
+| Generate or inspect Messages API fixture responses. | `@jini-ai/agent-runtime/eval/fake-model/messages` | `anthropicTurnSse`, `messagesWire` |
+| Serve scripted model turns on loopback and inspect returned tool results. | `@jini-ai/agent-runtime/eval/fake-model` | `startFakeModelServer`, `toolResultsIn` |
+| Run an agent eval scenario, handle approval cards, and collect evidence. | `@jini-ai/agent-runtime/eval` | `scenario`, `ask`, `dumpEvidence`, `summarizeEvalReport` |
+| Coordinate SQLite copy publication and readers, count sidecar bytes, and prune after verifying the newest copy. | `@jini-ai/db/sqlite` | `createCopyCoordinator`, `listMigrationCopies`, `pruneMigrationCopies`, `quickCheckSqliteCopy` |
 | Keep owner chat sessions on a local host | `@jini-ai/daemon/host` | `createAssistantHost` |
 | Let outside agents drive your app, with approvals | `@jini-ai/agent-door` | `mountAgentDoor`, `createApprovalRegistry`, `createRunObserver` |
 | Expose page controls to an agent (WebMCP) | `@jini-ai/agentic` | `toWebMcpTools`, `executePageCapability` |
-| Install skills | `@jini-ai/agentic/skills/install` | `createSkillInstaller` |
+| Translate copy outside React | `@jini-ai/core/text` | `createStandaloneTranslate` reads the current locale, falls back per key and interpolates values |
+| Install skills into a workspace or publish them to a host registry | `@jini-ai/agentic/skills/install` | `createSkillInstaller` with optional registry publishing, source catalog and compatibility policy |
 | Install, activate and remove plugins | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
 | Serve an agent plugin over stdio | `@jini-ai/agent-plugins/lifecycle` | `servePluginStdio` |
+| Queue a fenced delivery in a synchronous SQLite transaction | `@jini-ai/infra/events/outbox/sql` | `createSyncSqliteFencedEnqueue` writes to the same table as the fenced worker. |
+| Keep a desktop notification inbox and route clicks | `@jini-ai/infra/notifications` | `createDesktopNotifications` and `createSqliteNotificationStore` preserve read state, honor quiet hours, and resolve stable delivery IDs. |
+| Keep legacy plugin stdio error responses | `@jini-ai/agent-plugins/lifecycle` | Pass `legacyErrors: true` to `servePluginStdio`. |
+| Render a page heading with optional context, description and actions | `@jini-ai/admin/react/shell` | `PageHeader`, `PageHeaderProps` |
+| Discover browser drivers by their declared plugin capability | `@jini-ai/agent-plugins/lifecycle` | `providesBrowserDriver` |
+| Read bounded resources from an installed agent plugin | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
+| Read chart labels and preferred defaults declared in plugin manifests | `@jini-ai/plugins/host/node`, `@jini-ai/ui/charts` | `admitBrowserProviderAssets`, `selectChartProviders` |
+| Align before-and-after file lines for side-by-side display | `@jini-ai/ui/file-diff` | `fileDiff`, `DiffRow`, `FileDiffResult` |
+| Read original CSV and workbook cells for trusted imports | `@jini-ai/file-processor` | `createFileReader` |
+| Keep original text in owner-selected metadata files | `@jini-ai/file-processor` | `createFileReader` |
 | Serve local plugin tool handlers through the MCP SDK | `@jini-ai/mcp/plugin-stdio` | `servePluginStdio` |
 | Read PDF, Word or Excel files for the agent | `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool` |
 | Export a PDF | `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `mergePdfs` |
@@ -75,6 +115,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Launch your server as a desktop sidecar | `@jini-ai/desktop-host` | `createNodeSidecarLauncher` |
 | Publish a deploy | `@jini-ai/devops/deploy` | `publishDeploy` |
 | Deliver webhooks with retries | `@jini-ai/integrations/webhooks` | `startWebhookDeliveryWorker` |
+| Send a plain-text message to an allowlisted incoming webhook | `@jini-ai/integrations/webhooks` | `sendTextNotification` |
 | Send a Slack message from an agent with an authorized connection | `@jini-ai/agent-plugins/composio` | The exported `jini/composio` manifest is marked “soon.” In hosts that enable it, connect Slack and approve the post through Composio. Search for Slack posting, chat integrations, connected apps. |
 | Build an admin shell and side navigation | `@jini-ai/admin/react/shell` | `AdminShell`, `useAdminShellSession`. Search for dashboard layout, admin navigation, sidebar. |
 | Collect privacy-aware web analytics or record a page view | `@jini-ai/analytics` | `ingestHit`, `AnalyticsPrivacyPolicy`. Search for analytics beacon, traffic, pageview, UTM. |
@@ -101,6 +142,75 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | List installable Jini plugins in a marketplace | `@jini-ai/plugin-catalog/catalog` | The catalog JSON asset lists independently installed plugins. Search for plugin discovery, extension catalog, marketplace metadata. |
 | Consume run events and decode API errors | `@jini-ai/protocol` | `RunEvent`, `EventLog`, `decodeApiError`. Search for wire contract, run status, error envelope. |
 | Find and install an app connector | `@jini-ai/connectors/tools` | `getConnectorsAgentToolCatalog`, `createConnectorToolHandlers` wire the find_connector and connect_connector tools. Search for MCP registry, connector discovery, install, approval. |
+
+## Jini first
+
+Run `jini-first search "<words>"` before planning reusable app code. Install the
+guard from `@jini-ai/devops/jini-first` to catch duplicate capabilities in PRs
+and Claude Code. For a real gap, link it in the app allowlist and send the Jini
+steward a one-line spec.
+
+| I want to… | Entry point | Use | Guard keywords |
+|---|---|---|---|
+| Parse CSV lead imports and other delimited tables | `@jini-ai/file-processor` | `createFileReader` | csv parser, lead import |
+| Read spreadsheet tables from Excel workbooks | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor` | spreadsheets plugin, spreadsheet parser, arquero, duckdb |
+| Serve an MCP tool over stdio JSON-RPC | `@jini-ai/mcp` | `createMcpToolServer` | stdio jsonrpc, mcp tool server |
+| Schedule and persist cron routines | `@jini-ai/daemon` | `RoutineService` | scheduler, croner, node cron |
+| Persist and search agent notes and memory | `@jini-ai/memory` | `createNoteStore` | packages memory, agent memory, note store |
+| Capture push-to-talk microphone input | `@jini-ai/voice/react` | `usePushToTalk` | push to talk |
+| Stream job events using server-sent events (SSE) | `@jini-ai/http-kit` | `createSseChannel` | job events, server sent events, sse channel |
+| Record command execution history | `@jini-ai/core` | `CommandHistoryRecorder` | command history, history recorder, history actions, stored history |
+| Store and refresh OAuth tokens in a vault | `@jini-ai/integrations/api-connections` | `createVaultOAuthTokenStore` | oauth token store, oauth store |
+| Load Jini's Recharts chart provider | `@jini-ai/agent-plugins/charts-recharts` | | charts recharts, recharts source |
+| Load Jini's ECharts chart provider | `@jini-ai/agent-plugins/charts-echarts` | | charts echarts |
+| Check app changes for reusable Jini capabilities | `@jini-ai/devops/jini-first` | `loadCapabilities`, `createCapabilityMatcher` | jini first guard |
+
+## Jini first
+
+Run `jini-first search "<words>"` before planning reusable app code. Install the
+guard from `@jini-ai/devops/jini-first` to catch duplicate capabilities in PRs
+and Claude Code. Ask the Jini steward to register a genuine gap on the app base
+branch and approve the PR with the gap label.
+
+| I want to… | Entry point | Use | Guard keywords | Guard dependencies | Guard signals |
+|---|---|---|---|---|---|
+| Parse CSV lead imports and other delimited tables | `@jini-ai/file-processor` | `createFileReader` | csv parser, lead import | papaparse | |
+| Read spreadsheet tables from Excel workbooks | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor` | spreadsheets plugin, spreadsheet parser, arquero, duckdb |
+| Serve an MCP tool over stdio JSON-RPC | `@jini-ai/mcp` | `createMcpToolServer` | stdio jsonrpc, mcp tool server |
+| Schedule and persist cron routines | `@jini-ai/daemon` | `RoutineService` | scheduler, croner, node cron | node-cron, croner | setInterval |
+| Deliver webhooks through a stored destination | `@jini-ai/integrations/webhooks` | `startWebhookDeliveryWorker` | webhook delivery | @slack/webhook | https://hooks.slack.com/services/, https://discord.com/api/webhooks/, https://discordapp.com/api/webhooks/ |
+| Persist and search agent notes and memory | `@jini-ai/memory` | `createNoteStore` | packages memory, agent memory, note store |
+| Capture push-to-talk microphone input | `@jini-ai/voice/react` | `usePushToTalk` | push to talk |
+| Stream job events using server-sent events (SSE) | `@jini-ai/http-kit` | `createSseChannel` | job events, server sent events, sse channel |
+| Record command execution history | `@jini-ai/core` | `CommandHistoryRecorder` | command history, history recorder, history actions, stored history |
+| Store and refresh OAuth tokens in a vault | `@jini-ai/integrations/api-connections` | `createVaultOAuthTokenStore` | oauth token store, oauth store |
+| Load Jini's Recharts chart provider | `@jini-ai/agent-plugins/charts-recharts` | | charts recharts, recharts source |
+| Load Jini's ECharts chart provider | `@jini-ai/agent-plugins/charts-echarts` | | charts echarts |
+| Check app changes for reusable Jini capabilities | `@jini-ai/devops/jini-first` | `loadCapabilities`, `createCapabilityMatcher` | jini first guard |
+| Check copied source for new generic exports and verify owner-approved gaps and import claims | `@jini-ai/devops/jini-first` | `jini-first check --base <ref>` |
+| Warn before an agent writes a file matching a shared capability | `@jini-ai/devops/jini-first` | `jini-first hook --warn` |
+
+## Jini first
+
+Run `jini-first search "<words>"` before planning reusable app code. Install the
+guard from `@jini-ai/devops/jini-first` to catch duplicate capabilities in PRs
+and Claude Code. For a real gap, link it in the app allowlist and send the Jini
+steward a one-line spec.
+
+| I want to… | Entry point | Use | Guard keywords |
+|---|---|---|---|
+| Parse CSV lead imports and other delimited tables | `@jini-ai/file-processor` | `createFileReader` | csv parser, lead import |
+| Read spreadsheet tables from Excel workbooks | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor` | spreadsheets plugin, spreadsheet parser, arquero, duckdb |
+| Serve an MCP tool over stdio JSON-RPC | `@jini-ai/mcp` | `createMcpToolServer` | stdio jsonrpc, mcp tool server |
+| Schedule and persist cron routines | `@jini-ai/daemon` | `RoutineService` | scheduler, croner, node cron |
+| Persist and search agent notes and memory | `@jini-ai/memory` | `createNoteStore` | packages memory, agent memory, note store |
+| Capture push-to-talk microphone input | `@jini-ai/voice/react` | `usePushToTalk` | push to talk |
+| Stream job events using server-sent events (SSE) | `@jini-ai/http-kit` | `createSseChannel` | job events, server sent events, sse channel |
+| Record command execution history | `@jini-ai/core` | `CommandHistoryRecorder` | command history, history recorder, history actions, stored history |
+| Store and refresh OAuth tokens in a vault | `@jini-ai/integrations/api-connections` | `createVaultOAuthTokenStore` | oauth token store, oauth store |
+| Load Jini's Recharts chart provider | `@jini-ai/agent-plugins/charts-recharts` | | charts recharts, recharts source |
+| Load Jini's ECharts chart provider | `@jini-ai/agent-plugins/charts-echarts` | | charts echarts |
+| Check app changes for reusable Jini capabilities | `@jini-ai/devops/jini-first` | `loadCapabilities`, `createCapabilityMatcher` | jini first guard |
 
 ## Looking for X?
 
@@ -144,11 +254,14 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/core/contracts/site/routines` | Store routine schedules with optional extended cron syntax. | `RoutineSchedule` |
 | `@jini-ai/core` | Compose packs, register tools and share authorization and redaction rules. | `token`, `bindings`, `definePack`, `createDaemon`, `createToolRegistry` |
+| `@jini-ai/core/package.json` | Read the installed Jini core version from its published package metadata. | JSON asset |
 | `@jini-ai/core/contracts/runtime` | Opt-in ports for single-send pinned HTTP with exact upload bytes and separate encoded and decoded response limits. | `WireLimits`, `WireMessage`, `StrictSend`, `WireReply`, `StrictPinnedTransport`, `StrictGuard` |
 | `@jini-ai/core/contracts/agents/legacy-warm-chat` | Retain the warm-chat pool and option aliases for existing hosts. | `createWarmClaudePool`, `WarmClaudeOptions` |
 | `@jini-ai/core/contracts/agents/live-chat-session` | Bind live runtime wire sessions and warm-chat compatibility to a process host. | `RuntimeLiveChatWire`, `RuntimeLiveSessionFactory`, `LiveChatLaunchError`, `createLiveChatPool` |
 | `@jini-ai/core/redaction` | Scrub secrets and bound failure evidence for apps and traces. | `redactSecrets`, `FailureRecord`, `fromHttpResponse`, `fromChildExit`, `fromThrown`, `failureReason`, `failureError` |
+| `@jini-ai/core/redaction` | Redact environment values, paths and opaque credentials before returning a bounded diagnostic line. | `redactDiagnosticDetail` |
 | `@jini-ai/core/errors/error-id` | Mint a portable ERR incident ID | `mintToolErrorId` |
 | `@jini-ai/core/contracts/diagrams` | Diagram provider resource port and referential validation shared across hosts. | `diagramPort`, `validateDiagramSpec`, `DiagramSpec`, `DiagramProvider` |
 | `@jini-ai/core/contracts/server` | Read bounded raw or JSON request bodies, with typed 413 replies and optional stream cancellation. | `readBodyBytes`, `readJsonBody`, `payloadTooLargeError` |
@@ -160,6 +273,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/core/primitives` | Read PNG and JPEG dimensions from bounded header bytes. | `readPngDimensions`, `readJpegDimensions` | universal | none yet |
 | `@jini-ai/core/text` | Fill template tokens from optional variables and preserve unresolved placeholders. | `interpolate` |
 | `@jini-ai/core/text` | Escape HTML and XML with text or double-quoted attribute context and named or decimal entities. | `escapeHtml`, `escapeXml`, `EscapeMarkupOptions` |
+| `@jini-ai/core` | Show command previews based on the captured target revision and pass it to the host's atomic apply check. | `applyApprovalPolicy`, `ApprovalPreconditionPort` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -170,6 +284,8 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 |`.`|`tool-call-text` `tool-catalog-memory` `tool-command-validation` `tool-exposure` `tool-input-errors` `tool-input-repairs` `tool-permissions` `tool-search-ranker`|
 |`.`|`optimistic-concurrency` `optional-peer` `origin-validation` `plugin-directory` `primitives/trim-chars` `provider-registry` `records` `registration-kit` `scheduled-publish` `settings` `text` `tool-access-change`|
 |`contracts`|`admin-module` `agents` `agents/inventory` `agents/proxy-provider` `agents/proxy-provider-kit` `agents/reply-length` `ai-trace` `blob` `blob-gc` `capabilities` `cards` `charts` `content-types` `credentials` `desktop-zoom` `env`|
+|`contracts`|`events` `execution` `find-in-page` `forms` `hosted-mcp` `mail` `model` `oauth` `observability` `plugin-sdk` `run-attempt` `runtime` `server` `server/conformance` `server/security-headers` `server/testing` `server/verified-origin`|
+|`contracts`|`standing-draft` `storage` `table` `tool-result-block` `vault` `web-search`|
 |`contracts`|`diagrams` `events` `execution` `find-in-page` `forms` `hosted-mcp` `mail` `model` `oauth` `observability` `plugin-sdk` `run-attempt` `runtime` `server` `server/conformance` `server/security-headers` `server/testing` `server/verified-origin`|
 |`contracts`|`standing-draft` `storage` `table` `tool-result-block` `vault`|
 |`contracts/headless`|`chart-providers` `chat-attachment` `contracts` `form-delivery-status` `member-login` `operator-locale` `plugin-export-catalog` `plugin-host` `plugin-install-source` `site-cookie-consent`|
@@ -212,20 +328,27 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/agent-runtime` | Detect, probe and launch coding CLIs. Find `RuntimeAgentDef` in `@jini-ai/core/contracts/agents`. | `createNativeAgentRuntime`, `createAgentRuntimeBindings`, `detectAgents`, `probeAgentModels`, `resolveAgentLaunch`, `runProviderToolTurn` |
+| `@jini-ai/agent-runtime` | Restrict executable lookup to absolute PATH directories, including quoted directories. | `resolveOnPath` |
 | `@jini-ai/agent-runtime` | Gate native inventory admission and version, help, auth and model subprocesses for opt-in scans. | `detectAgentsStream`, `NativeDiscoveryPolicy`, `DiscoveryStage` |
 | `@jini-ai/agent-runtime` | Reuse admitted agent discovery and model catalogs for equivalent scans until a forced refresh. | `detectAgentsStream` |
 | `@jini-ai/agent-runtime/cli-probe-cache` | Queue and cache CLI and model probes. | `createCliProbeQueue`, `createCliProbeCache`, `collectSettledAgents` |
+| `@jini-ai/agent-runtime/cli-probe-cache` | Await one shared CLI probe for cold or forced reads and receive its result or failure. | `createCliProbeCache` |
 | `@jini-ai/agent-runtime/custom-instructions` | Resolve and cache user custom instructions and format them as a prompt overlay. | `resolveCustomInstructions`, `formatCustomInstructionsOverlay`, `createCustomInstructionsCache` |
 | `@jini-ai/agent-runtime/inventory` | Build a summarized inventory of detected agents. | `createAgentInventory`, `summarizeAgent` |
+| `@jini-ai/agent-runtime/inventory` | Distinguish subscription sign-in from API keys and classify stored credentials apart from environment listings. | `classifyCliAuth` |
 | `@jini-ai/agent-runtime/model-catalog/cache` | Cache discovered models per instance and merge model lists. | `ModelCatalogCache`, `unionModels` |
 | `@jini-ai/agent-runtime/model-catalog/live-discovery` | Fetch live model lists from vendor APIs with a host-supplied key and merge them with probed lists. | `createLiveModelDiscovery`, `fetchLiveClaudeModels`, `unionModels` |
 | `@jini-ai/agent-runtime/model-discovery` | Pick a model with caching and an offline fallback. | `createAgentModelDiscovery`, `modelDiscoveryForDef`, `resolveModelForLaunch`, `offlineSnapshot` |
+| `@jini-ai/agent-runtime/model-discovery` | Keep a listed model alias, fall back to the first concrete model, or require an exact catalog match. | `resolveModelForLaunch`, `selectCatalogLaunchModel`, `CatalogModelUnavailableError` |
 | `@jini-ai/agent-runtime/model-selection` | Build picker options and validate model and reasoning choices. | `concreteModelOptions`, `pickerReasoningLevels`, `defaultReasoningFor`, `validateRuntimeModelSelection` |
 | `@jini-ai/agent-runtime/native-permissions` | Fill, validate, project and patch layered native permission snapshots. | `fillNativePermissions`, `validateNativePermissionSnapshot`, `projectNativePermissions`, `patchNativePermissionLayer` |
 | `@jini-ai/agent-runtime/native-tool-policy` | Plan native CLI tool access. | `resolveNativeToolPolicy`, `assessNativeToolPolicy`, `planRun` |
+| `@jini-ai/agent-runtime/native-tool-policy` | Configure an MCP-only run with native tools and user configuration disabled. | `createMcpOnlyToolPolicy` or `resolveNativeToolPolicy` with `preset: "mcp-only"` |
+| `@jini-ai/agent-runtime/native-tool-policy` | Configure an MCP-only run with native tools and user configuration disabled. | `createMcpOnlyToolPolicy` |
 | `@jini-ai/agent-runtime/provider-env` | Hold credential-shaped env names out of CLI children and forward only each CLI's owner-opted names (login shell first, then a boot-held map). | `createProviderEnvResolver`, `holdProviderEnvironment`, `createProviderEnvPolicy`, `withoutCredentialEnv` |
+| `@jini-ai/agent-runtime/provider-env` | Build a launch environment from an exact case-sensitive allowlist. | `withoutCredentialEnv` |
 | `@jini-ai/agent-runtime/providers/credentials` | Execution-credential ports for a request-supplied key or a stored credential. | `createRequestSuppliedExecutionCredentialPort`, `createStoredExecutionCredentialPort` |
-| `@jini-ai/agent-runtime/providers/model-broker` | Pass through one native streaming request using a host-held key and record the usage estimate through a host ledger. | `createModelBroker`, `providerWire` |
+| `@jini-ai/agent-runtime/providers/model-broker` | Pass through one native streaming request using a host-held key, an optional admitted same-origin endpoint, and an optional strict usage evidence requirement. | `createModelBroker`, `providerWire`, `parseModelBrokerRequest` |
 | `@jini-ai/agent-runtime/providers/sse-decode` | Re-exports core framing and parses provider JSON objects | `parseSseJsonRecord`, `decodeSseStream` |
 | `@jini-ai/agent-runtime/providers/tool-turn` | Run provider-neutral tool turns and normalize vendor schemas. | `providerTurnAdapters`, `runProviderToolTurn`, `googleParametersOf` |
 | `@jini-ai/agent-runtime/stream-line-limit` | Split a byte stream into lines with a hard per-line cap. | `createBoundedLineStream`, `MAX_STREAM_LINE_CHARS` |
@@ -263,9 +386,19 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/daemon` | Project approval receipts onto the matching routine run, with ordered writes and expiry. | `classifyApprovalEvent`, `createRoutineApprovalObserver`, `ApprovalEvent`, `ApprovalProjection`, `TrackedRoutineRun`, `RoutineApprovalObserver` |
+| `@jini-ai/daemon` | Open and migrate a routine sidecar, bound shutdown to two seconds and handle wake notifications. | `openRoutineSidecar`, `drainRoutineHost`, `installRoutineWakeReceiver`, `OpenRoutineSidecarRequired`, `OpenRoutineSidecarResult`, `DrainRoutineHostRequired`, `RoutineTimers`, `RoutineWakeChannel` |
+| `@jini-ai/daemon/scheduler` | Run a daily task at local time and catch up one missed run using a host-owned slot store. | `createDailyJob`, `DailyJob`, `DailyJobRequired`, `DailyJobSlotStore` |
+| `@jini-ai/daemon` | Schedule local-time jobs with missed-run catch-up and optional extended cron syntax, or schedule a single run. | `RoutineService`, `nextRunAtForSchedule`, `validateSchedule` |
+| `@jini-ai/daemon` | Register the owner’s list, create, pause, resume and delete routine tools with fresh confirmation for writes. | `contributeRoutineTools`, `createRoutineToolDiscovery`, `ROUTINE_TOOL_COPY`, `ROUTINE_LIST_TOOL_ID`, `ROUTINE_CREATE_TOOL_ID`, `ROUTINE_SET_ENABLED_TOOL_ID`, `ROUTINE_DELETE_TOOL_ID`, `RoutineToolHost`, `RoutineToolsRequired`, `RoutineToolDeps`, `RoutineCopy`, `RoutineCopyKey` |
+| `@jini-ai/daemon` | Launch claimed routine runs as durable owner chat turns and record their outcomes. | `createRoutineRunHandler`, `RoutineRunStarter`, `RoutineRunHandlerRequired`, `collapseSummary` |
+| `@jini-ai/daemon` | Authorize routine commands, project public results and adjust schedules after a committed change. | `createRoutineCommands`, `toRunSummary`, `RoutineCommands`, `RoutineActor`, `RoutineCommandAvailability`, `RoutineRefusal`, `RoutineCommandsRequired`, `RoutineCommandsOptions` |
 | `@jini-ai/daemon` | Run lifecycle, tool execution and event replay | `createRunLifecycle`, `createToolExecutor`, `createInMemoryEventLog` |
+| `@jini-ai/daemon` | Launch agent CLI processes with a configurable supervisor path or an explicit guard opt-out for bundled hosts. | `createAgentExecutor` |
 | `@jini-ai/daemon` | Retention, timeouts and slow-run alerts (run-lifecycle-timers) | `computeRetentionDelayMs`, `armWatchdogIfConfigured`, `armSlowRunWatchdogIfConfigured` |
+| `@jini-ai/daemon/http` | Deliver surface answers on the store's default or a host-selected channel, with an optional delayed retry. | `deliverSurfaceCallback`, `SurfaceCallbackOptions`, `InvalidSurfaceCallbackBackoffError` |
 | `@jini-ai/daemon/store/agent-sessions` | Fence native resume by launch identity over host-locked storage. | `createFencedAgentSessionStore`, `ResumeBindingPort` |
+| `@jini-ai/daemon/surface-exchanges/window-binding` | Register a window for a same-origin owner session and verify its expiring credential before routing an exchange. | `createWindowExchangeBinding` |
 | `@jini-ai/daemon/surface-exchanges` | Bind one decision through the store’s openWindowDecision method and deliver it across authorized owner windows. | `createWindowExchangeDelivery`, `createSurfaceExchangeStore`, `SurfaceWindowDecision`, `OwnerSurface` |
 
 | Prefix | Subpaths |
@@ -288,6 +421,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/db/sqlite` | Open a full synchronous SQLite driver using Node, with transactions, backups and exclusive locks. | `openNodeSqlite`, `acquireSqliteLock` |
 | `@jini-ai/db/kernel` | Kysely kernel and turn locks | `buildKernel`, `withIdleTurn` |
 | `@jini-ai/db/kernel` | Independent transaction that refuses an ambient one (owned-transaction) | `withOwnedKernelTransaction` |
+| `@jini-ai/db/secrets-vault` | Install the vault schema, migrate legacy SQLite provider checks, attach host-owned foreign keys on fresh installs, and store credentials through the vault repository. | `secretsVaultMigrations`, `createSecretsVaultMigrations`, `SqlSecretsVaultRepo`, `VAULT_PROVIDER_ID_PATTERN` |
 | `@jini-ai/db/kernel/sqlite` | Run synchronous SQLite writes and roll back nested work independently | `withSyncSqliteTransaction` |
 | `@jini-ai/db/secrets-vault` | Install the vault schema, migrate legacy SQLite provider checks, and store credentials through the vault repository. | `secretsVaultMigrations`, `SqlSecretsVaultRepo`, `VAULT_PROVIDER_ID_PATTERN` |
 
@@ -377,7 +511,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/voice/macos` | On-device speech recognition with the macOS Swift helper. | `buildDefaultTranscriptionPort`, `createNativeMacTranscriptionPort` |
 | `@jini-ai/voice/providers/deepgram` | Transcribe host-authorized recordings into timestamped speaker segments. | `createDeepgramTranscriptionProvider` |
 | `@jini-ai/voice/providers/elevenlabs` | Voice catalog client, with injected transport and credentials. | `createElevenLabsVoiceClient` |
-| `@jini-ai/voice/react` | Host-bound mic and composer controls, with opt-in `/react/styles.css`. | `PushToTalkMicButton`, `useComposerVoiceInput` |
+| `@jini-ai/voice/react` | Host-bound mic and composer controls with immediate hold acceptance, bounded transcription, incident references, and an IME-aware Space hold that follows textarea replacements. Includes opt-in `/react/styles.css`. | `PushToTalkMicButton`, `useComposerVoiceInput` |
 | `@jini-ai/voice/testing` | Check a provider against a WAV and known transcript without a microphone. | `assertTranscriptionFixture` |
 | `@jini-ai/voice/android` | Report Android transcription as unsupported while the native adapter is pending. | `createAndroidTranscriptionPort` |
 | `@jini-ai/voice/ios` | Report iOS transcription as unsupported while the native adapter is pending. | `createIosTranscriptionPort` |
@@ -406,8 +540,9 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/platform/shell` | Run direct executable arguments with a caller-supplied environment and bounded raw output, or buffer text commands. | `execFileBytes`, `execFileBuffered` |
 | `@jini-ai/platform` | Process supervision, PTYs, readiness and public URL/DNS guards. | `spawnBackgroundProcess`, `createTerminalService`, `assertSafePublicUrl`, `createValidatingLookup`, `spawnPipedProcess` |
 | `@jini-ai/platform/process` | Launch a child with immediately available stdout and stderr pipes for readiness checks. | `spawnPipedProcess` |
+| `@jini-ai/platform/process/supervisor` | Run the supervisor as a separate Node script for bundled hosts. | Side-effect module |
 | `@jini-ai/platform` | Poll a fixed discovery endpoint and return the first bounded response body that satisfies caller readiness. | `waitForHttpText` |
-| `@jini-ai/platform/process` | Launch managed process groups, watch parent identity, and stop detached children and process trees on shutdown. | `launchChild`, `watchParentAndExit`, `watchParentDeath`, `stopAll`, `stopLaunchedChild`, `QUIT_SIGNALS`, `startOwnParentWatchdog`, `stopProcessTree`, `stopDetachedProcessTree`, `stopSpawnedChild` |
+| `@jini-ai/platform/process` | Launch managed process groups with an optional supervisor script path, watch parent identity, and stop detached children and process trees on shutdown. | `launchChild`, `SupervisorStartupError`, `watchParentAndExit`, `watchParentDeath`, `stopAll`, `stopLaunchedChild`, `QUIT_SIGNALS`, `startOwnParentWatchdog`, `stopProcessTree`, `stopDetachedProcessTree`, `stopSpawnedChild` |
 | `@jini-ai/platform/fs` | Atomic file and JSON writes, path containment, env lines, file locks, directory registries, PID leases and verified moves. | `writeFileAtomic`, `writeJsonFileAtomicAsync`, `resolvePathWithin`, `upsertEnvLine`, `resolveDirectoryHome`, `createNodeDirectoryWorkspace`, `createDirectoryRegistry`, `createDirectoryRunningLock`, `selectWorkspaceDirectory`, `moveDirectoryVerified` |
 | `@jini-ai/platform/fs/durable-json` | Atomic JSON replacement, corruption/quarantine handling and coordinated updates. | `createNodeDurableJsonPorts`, `createDurableJsonFile`, `salvageJsonPrefix` |
 | `@jini-ai/platform/fs` | Reserve durable directory aliases and move marker-backed directories by same-filesystem rename. | `openDirectoryAliasIndex`, `createMarkedDirectoryStore`, `AppTrashMarker` |
@@ -443,7 +578,10 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 |---|---|---|
 | `@jini-ai/file-processor` | Model-independent file reads with CSV delimiter detection and override, shared Office ZIP validation, and formula-safe CSV export. | `createFileReader`, `buildFileReadTool`, `guardOfficeArchive`, `csvExporter`, `FileExtractor`, `FileExporter` |
 | `@jini-ai/file-processor/captions` | Parse and write bounded SRT and WebVTT caption cues. | `parseCaptions`, `writeCaptions` |
+| `@jini-ai/file-processor/captions` | Accept arrows in WebVTT title text when requested and distinguish size limits (RangeError) from malformed captions (TypeError). | `parseCaptions`, `ParseCaptionsOptions` |
 | `@jini-ai/file-processor/isolated` | Extract host-approved attachments in queued Node child processes with timeouts and heap limits. | `createIsolatedFileReader`, `IsolatedFileReaderError` |
+| `@jini-ai/file-processor/metadata/image` | Strip raster image metadata and preserve visual orientation. | `stripImageMetadata` |
+| `@jini-ai/file-processor/metadata/pdf` | Remove PDF document information and XMP metadata. | `stripPdfMetadata` |
 | `@jini-ai/file-processor/read/docx` | Opt-in Word (.docx) text extractor. | `docxExtractor` |
 | `@jini-ai/file-processor/read/pdf` | Extract PDF text with page selection, viewer-space text boxes and scanned-page detection. | `pdfExtractor` |
 | `@jini-ai/file-processor/read/xlsx` | Opt-in Excel (.xlsx) extractor. | `xlsxExtractor` |
@@ -451,12 +589,25 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/file-processor/write/pdf` | Export PDF graphics and selectable Unicode text, flatten forms, and merge selected, scaled pages with title metadata. | `pdfExporter`, `flattenPdf`, `mergePdfs` |
 | `@jini-ai/file-processor/write/pptx` | Export PowerPoint decks with styled, editable graphics, notes, and image alt text. | `pptxExporter` |
 | `@jini-ai/file-processor/read/docx` | Read bounded whole Word bodies (.docx and .doc) and import rich DOCX as sanitized HTML. | `docxExtractor`, `readWordText`, `readDocxHtml` |
+| `@jini-ai/file-processor/read/docx` | Check a DOCX ZIP directory against caller-defined part and expanded-byte limits before decompressing it. | `preflightDocxArchive` |
+| `@jini-ai/file-processor/write/docx` | Export rich Word documents with paper size, orientation, margins, breaks, headers, and footers. | `docxExporter` |
+| `@jini-ai/file-processor/write/pdf/html` | Lay out rich HTML in PDF with paper size, orientation, margins, breaks, headers, and footers. | `pdfHtmlExporter` |
+| `@jini-ai/file-processor/read/docx` | Import editable DOCX HTML with caller-set editor size limits and optional browser raster decoding. | `readDocxHtml` |
+| `@jini-ai/file-processor/write/pptx` | Write slides with embedded images in a browser and choose the slide canvas dimensions. | `pptxExporter` |
+| `@jini-ai/file-processor/write/pdf/browser` | Write PDF pages with embedded images in a browser. | `pdfExporter` |
+| `@jini-ai/file-processor/read/docx` | Read whole DOCX text in a time- and heap-limited worker with optional WordExtractor paragraph spacing. | `readWordText` |
 | `@jini-ai/file-processor/read/pdf` | Opt-in PDF text extractor for the file reader. | `pdfExtractor` |
 | `@jini-ai/file-processor/read/xlsx` | Read paged Excel display values or a typed workbook with formulas and cached results. | `xlsxExtractor`, `readXlsx` |
 | `@jini-ai/file-processor/write/docx` | Export Word (.docx) with styles, lists, tables, and images from blocks or sanitized HTML. | `docxExporter`, `DocxHtmlDocument` |
 | `@jini-ai/file-processor/write/pdf` | Export content to PDF and merge PDFs. | `pdfExporter`, `mergePdfs` |
 | `@jini-ai/file-processor/write/pptx` | Export PowerPoint (.pptx) with deck metadata, image alt text, editable styled text and shapes. | `pptxExporter`, `PptxDeck`
 | `@jini-ai/file-processor/write/xlsx` | Write typed Excel workbooks with formulas and cached results. | `xlsxExporter` |
+| `@jini-ai/file-processor/write/xlsx` | Update an original Excel workbook with typed cells, retaining supported number formats and cached formula values. | `xlsxExporter` |
+| `@jini-ai/file-processor/read/xlsx` | Keep worksheet dimensions contributed by merged ranges while exposing only the cells that own values. | `readXlsx` |
+| `@jini-ai/file-processor/read/xlsx` | Read highly compressible Excel workbooks under explicit input and expanded byte caps. | `readXlsx` |
+| `@jini-ai/file-processor/write/xlsx` | Choose how Excel displays dates while preserving the full cell timestamp. | `xlsxExporter` |
+| `@jini-ai/file-processor/write/xlsx` | Compress Excel exports with deflate under source and output byte limits. | `xlsxExporter` |
+| `@jini-ai/file-processor` | Import bounded CSV records with original field values and configurable handling of empty lines. | `createFileReader` |
 
 ## platform · `@jini-ai/sidecar`
 
@@ -486,6 +637,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/chat/core/ag-ui` | Project chat/run events into AG-UI and close interrupted message boundaries. | `createAgUiTranslationState`, `translateAgentEventToAgUi`, `closeAgUiRun` |
 | `@jini-ai/chat/core/ag-ui/reduction` | Reduce AG-UI events back into chat events, accumulating tool-call arguments per run. | `createAgUiToAgentTranslationState`, `translateAgUiEventToAgentEvent` |
 | `@jini-ai/chat/core/run-events` | Translate daemon wire events to chat events and terminal notices. | `asString`, `parseUsageEvent`, `translateRunAgentPayload` |
+| `@jini-ai/chat/react` | Chat hooks, composer/pane components and agentic surface cards over injected transport. MCP UI hosts need the [Zod override](packages/chat/README.md#mcp-ui-renderer). | `ChatPane`, `useRunStream`, `registerToolRenderer` |
 | `@jini-ai/chat/react` | Chat hooks, composer/pane components, safe streamed Markdown, explicit tool-retry projection and agentic surface cards over injected transport. | `ChatPane`, `Markdown`, `useRunStream`, `registerToolRenderer` |
 | `@jini-ai/chat/react` | Require an explicit composer model choice for a runtime with no concrete default. | `ChatPaneAgent.requireExplicitModelChoice` |
 | `@jini-ai/chat/react` | Admit a resolved A2UI image URL before chat loads it. | `ChatSurfaces.a2ui.allowImageUrl` |
@@ -504,7 +656,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/chat/store/postgres` | Borrowed Postgres chat store and bounded maintenance. | `createPostgresChatStore`, `createPostgresChatMaintenance` |
 | `@jini-ai/chat/store/sqlite` | SQLite chat storage, maintenance and legacy history DDL. | `createSqliteChatStore`, `createSqliteChatMaintenance`, `createChatHistoryStore` |
 | `@jini-ai/chat/testing` | Synthetic long transcripts for explicit local/staging checks. | `createLongTranscriptFixture` |
-| `@jini-ai/chat/transports/fetch-sse` | Stream a chat POST. **Known bug** — `onDone` can fire after `onError` because the pump always finishes in `finally`. | `createFetchSseTransport`, `buildJsonChatRequest`, `mapJsonChatSseFrame` |
+| `@jini-ai/chat/transports/fetch-sse` | Stream a chat POST. **Known bug** — `onDone` can fire after `onError` because the pump always finishes in `finally`. | `createFetchSseTransport`, `buildJsonChatRequest`, `mapJsonChatSseFrame`, `resolveChatEndError` |
 | `@jini-ai/admin/screens/storage/storage-screen-bindings` | Report storage failures with an incident reference and a safe diagnostic class in the log. | `createStorageReporter` |
 | `@jini-ai/admin/shell/components/AssistantDock/hooks/use-chat-display-preferences.hooks` | Chat display preferences in AssistantDock | `useChatDisplayPreferences` |
 
@@ -523,6 +675,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/admin/screens/routines/Routines` | Edit recurring routine schedules with the host picker while preserving saved one-time and cron schedules. | `bindRoutineSchedulePicker`, `isPickerSchedule`, `isPickerKind`, `toPickerSchedule`, `PickerSchedule` |
 | `@jini-ai/admin` | Framework-free panel, route and transport contracts. | `AdminPanel`, `resolvePanels`, `buildNav` |
 | `@jini-ai/admin/screens/settings/settings-ui-bindings` | Adapt host UI kit components and bind the version-only Settings About panel. | `createSettingsUiKitAdapters`, `bindSettingsAboutPanel` |
 | `@jini-ai/admin/agent-plugins` | Run operator installs, uninstalls and activation through host-authorized mutation ports. | `createAgentPluginsController`, `AgentPluginAdminMutationPort`, `OperatorInstallSource` |
@@ -662,11 +815,16 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 
 ## canvas · `@jini-ai/canvas`
 
+Board, screen and input guards report specific error codes through `ToolExecutor`.
+
 [README](packages/canvas/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aicanvas)
 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/canvas` | Authorize design commands, revision writes, restore, prototype flow, linked content, tokens and artifact output. | `createDesignCanvas`, `CanvasDesignCommands`, `stepFlow`, `createCanvasHtmlPort` |
+| `@jini-ai/canvas` | Let hosts choose the duplicate title, starting screen revision, duplicate spacing and scale, and whether unchanged patches advance revisions. | `bindCanvasDesignCommands`, `CanvasDesignCommandPolicy` |
+| `@jini-ai/canvas/document-editor` | Edit Markdown and paged rich text with formatting, source mode, host-resolved images and revision-checked HTML updates. | `RichTextEditor`, `RichTextEditorProps`, `EditorImage`, `EditorImageSource`, `EditorIcon`, `EditorTranslate`, `WordProcessor`, `WordProcessorHandle`, `ToolMenu`, `MenuAction` |
+| `@jini-ai/canvas/document-editor/style.css` | Style the editor toolbar and document content. | |
 | `@jini-ai/canvas/views` | Edit Canvas pages with incoming revision rebases. | `CanvasEditor`, `CanvasIncomingRevisionPort` |
 | `@jini-ai/canvas/views/core` | Rebase Canvas documents with configurable order for concurrent child appends. | `rebaseCanvas` |
 
@@ -681,6 +839,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/ui` | Search a command palette by accent-folded text, multiple terms or abbreviations. | `CommandPalette` |
 | `@jini-ai/ui` | React boards, versions, dialogs, menus, dropzones and i18n. | `ResourceBoard`, `AssetGrid`, `AssetTreeBrowser`, `VersionManagerModal`, `RevisionDiffCard`, `IframeKeepAliveProvider`, `TabbedDialog`, `CommandPalette` |
 | `@jini-ai/ui/app-shell` | Expanded mode, deletion prompts and stored preferences | `useExpandedMode`, `useDeleteConfirmation`, `readStoredPreference` |
 | `@jini-ai/ui/browser` | Browser interaction hooks, including disableable file drops with directory expansion or native files. | `useFileDropTarget` |
@@ -917,6 +1076,11 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 |---|---|---|
 | `@jini-ai/devops` | Domain marker. Import the subpaths below. | none (domain marker) |
 | `@jini-ai/devops/host-checks` | Run opt-in complexity and why-comment ratchets against pinned Git commits using a versioned host profile. Also available as `jini-host-checks`. | `parseHostProfile`, `runHostChecks` |
+| `@jini-ai/devops/host-checks` | Find removed rationale comments and verify their exact text survives in maintained source. | `scanRationale`, `scanGitRationale`, `classifyBlock`, `extractComments`, `blockId`, `normalizeText`, `commentLines` |
+| `@jini-ai/devops/host-checks/ast` | Find React components that call custom hooks without receiving them from the host. | `scanHookSource` |
+| `@jini-ai/devops/host-checks/ast` | Check catch handlers and error copy against host policy, with adoption and committed allowance ceilings. | `scanErrorSource`, `defaultErrorCopyPolicy`, `checkErrorRatchet`, `parseErrorBaseline` |
+| `@jini-ai/devops/host-checks` | Read debt from a trusted Git commit and derive first-time allowances from that same commit. | `debtAtBase`, `resolveDebtBase`, `resolveTrustedDebtBase` |
+| `@jini-ai/devops/host-checks` | Compare weighted findings with saved allowances and carry debt across exact Git renames. | `compareDebt`, `parseFindingBaseline`, `findingBaseline`, `readFindingRows`, `findingRows`, `exactRenames` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -961,6 +1125,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/registry` | Resolve versioned registry entries and initialize tables. | `parseRegistrySpecifier`, `resolveRegistryEntryVersion`, `ensureRegistryTables` |
+| `@jini-ai/registry/tool-catalog-builder` | Build/search catalog snapshots with host sources, storage and enrichment. Refresh on registry or host revision changes. Rank separate action entries under one tool while keeping existing action names callable. Verify declared queries rank their tool in the top three. | `buildToolCatalogQuery`, `createRefreshingToolCatalogQuery`, `listToolCatalogEntries`, `assertToolCatalogFindability`, `checkToolCatalogFindability` |
 | `@jini-ai/registry/tool-catalog-builder` | Build/search catalog snapshots with host sources, storage and enrichment. Refresh on registry or host revision changes. Verify declared queries rank their tool in the top three. | `buildToolCatalogQuery`, `createRefreshingToolCatalogQuery`, `listToolCatalogEntries`, `assertToolCatalogFindability`, `checkToolCatalogFindability` |
 | `@jini-ai/registry/tool-catalog-builder/sqlite` | SQLite catalog snapshots that reactivate on search and describe using a shared connection. | `createSqliteCatalogStoreFactory` |
 | `@jini-ai/registry/tool-catalog/sqlite` | Atomic reseeding on a borrowed handle and search through the shared ranker. | `ensureToolCatalogTables`, `reseedToolCatalog`, `getToolCatalogEntry`, `searchToolCatalog` |
@@ -1073,6 +1238,8 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/vibecoding` | Validate conversational edits and undo snapshots. **Keep by owner request (10-07).** | `EditTarget`, `applyEdits`, `createEditHistory` |
+| `@jini-ai/vibecoding/node` | Apply atomic text and binary file changes with per-kind byte limits, journal recovery, and bounded durable restore points. | `openFileTreeProject` |
+| `@jini-ai/vibecoding/node` | Open a local file tree with atomic revision updates and restore recent revisions across project sessions. | `openFileTreeProject`, `FileTreeProject` |
 | `@jini-ai/vibecoding` | Capture native turn evidence at revision checkpoints and plan conditional restores with deferred deletions. | `createNativeTurnCapture`, `planTurnUndo`, `NativeEvidence`, `TurnTreeRevision`, `TurnUndoPlan` |
 | `@jini-ai/vibecoding/core` | Capture native turn evidence at revision checkpoints and plan conditional restores with deferred deletions. | `createNativeTurnCapture`, `planTurnUndo`, `NativeEvidence`, `TurnTreeRevision`, `TurnUndoPlan` |
 | `@jini-ai/vibecoding/core` | Advance a native turn baseline across host saves and keep the author’s captured bytes when a later read disagrees. | `createNativeTurnCapture`, `NativeTurnCommit` |
@@ -1115,13 +1282,15 @@ connector-catalog · [README](packages/connectors/README.md)
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/integrations/api-connections/hosted-mcp/sql` | Persist pending device sign-ins across processes with a sealed device code. | `createSqlDeviceAuthorizationStore`, `deviceAad`, `SqlDeviceAuthorizationStoreRequired` |
 | `@jini-ai/integrations/api-connections` | Vault-backed OAuth tokens with refresh leases and owner checks (vault-token-store) | `createVaultOAuthTokenStore`, `createApiConnectionService` |
 | `@jini-ai/integrations/api-connections/vault-stores` | Vault records and tokens for API connections | `createApiConnectionVaultRecordStore`, `createApiConnectionVaultTokenStore` |
+| `@jini-ai/integrations/credentialed-http` | Bind credentials to permitted origins, send audited guarded requests, and verify against an endpoint that requires authentication. | `makeCredentialedRequest`, `verifyCustomCredential`, `buildAuthorizationHeader`, `resolveRequestTarget` |
 | `@jini-ai/integrations/credentialed-http` | Bind credentials to permitted origins, send audited/redacted guarded requests and bounded signed uploads, and verify against an endpoint that requires authentication. | `makeCredentialedRequest`, `sendCredentialedOnce`, `verifyCustomCredential`, `buildAuthorizationHeader`, `resolveRequestTarget` |
 | `@jini-ai/integrations/media-providers` | Generate images/video/audio through vendor dispatch and durable task storage. | `createMediaDispatchEngine`, `createMediaProviderRegistry`, `createSqliteMediaTaskStore` |
 | `@jini-ai/integrations/media-providers/catalog` | Browser-safe provider/model capability catalog with no vendor dispatch. | `findProvider`, `findMediaModel`, `modelsForSurface` |
 | `@jini-ai/integrations/react/credentials/OtherCredentialsSection` | Bind credential rows and removal dialogs | `OtherCredentialEntry`, `bindOtherCredentialEntry` |
-| `@jini-ai/integrations/webhooks` | Manage subscriptions, signed deliveries, independent retries, claim leases, the cancellable delivery loop and envelope storage ports. | `createSubscription`, `enqueueDelivery`, `processDueDeliveries`, `startWebhookDeliveryWorker`, `signPayload` |
+| `@jini-ai/integrations/webhooks` | Manage subscriptions, signed deliveries, independent retries, claim leases, the cancellable delivery loop and envelope storage ports. Post a plain-text notification to supported incoming webhooks. | `createSubscription`, `enqueueDelivery`, `processDueDeliveries`, `startWebhookDeliveryWorker`, `signPayload`, `sendTextNotification` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -1146,6 +1315,9 @@ connector-catalog · [README](packages/connectors/README.md)
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/mcp` | Serve MCP tools and resources, discover browsers and delegate runs. | `createMcpToolServer`, `RUN_TOOLS`, `bindBrowserBridgeTools`, `readMcpConfig`, `planAgentInstall` |
+| `@jini-ai/mcp/federation` | Cancel federated HTTP requests through response-body completion. | `createFetchMcpHttpExchange` |
+| `@jini-ai/mcp/federation` | Lease a federated MCP session while in use and close it after idleness. | `createIdleMcpSession`, `IdleMcpSession` |
 | `@jini-ai/mcp` | Serve MCP tools and resources, discover browsers and delegate runs. Saved stdio servers support argv, sealed env, an optional working directory, and a host-enabled tool-list probe. Saved tool grants have no count limit. Delegated publication defaults to 64 tools and 256 KiB of schemas, is configurable via `delegatedTools`, and warns on startup omissions. | `createMcpToolServer`, `RUN_TOOLS`, `bindBrowserBridgeTools`, `readMcpConfig`, `planAgentInstall` |
 | `@jini-ai/mcp` | Bound JSON POST bodies at the Node listener and format typed malformed or oversized refusals. | `createNodeMcpHttpHandler`, `NodeMcpHttpHandlerOptions` |
 
@@ -1202,6 +1374,14 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/ai-engineering` | Retrieval, model controls and evals | `@jini-ai/agent-plugins/ai-engineering` |
 | `jini/ainsep-browser` | Inspect and operate shared Chrome or Firefox tabs through AINSEP | `@jini-ai/agent-plugins/ainsep-browser` |
 | `jini/calendar` | Store workspace events, expand recurrences, and restore SQLite tombstones by revision | `@jini-ai/agent-plugins/calendar` |
+| `jini/email` | Read authenticated IMAP messages and send approved threaded replies through SMTP | `@jini-ai/agent-plugins/email` |
+| `jini/slack` | Receive direct and allowed channel messages over Socket Mode and send approved threaded replies | `@jini-ai/agent-plugins/slack` |
+| `jini/whatsapp` | Receive signed message and receipt webhooks, read voice notes, and send approved text or attachments | `@jini-ai/agent-plugins/whatsapp` |
+| `jini/discord` | Read direct and allowed server-channel messages over a persistent gateway and send approved replies | `@jini-ai/agent-plugins/discord` |
+| `jini/telegram` | Poll private bot messages, read voice notes, and send approved protected text or attachments | `@jini-ai/agent-plugins/telegram` |
+| `jini/gmail` | Search and read mail threads, list unread messages, and prepare, revise or send approved drafts | `@jini-ai/agent-plugins/gmail` |
+| Remote calendar | List remote events, find common free time, and draft, create or update events with host approval | `@jini-ai/agent-plugins/calendar/mcp.json` |
+| `jini/signal` | Read private messages and send approved replies through a linked bridge | `@jini-ai/agent-plugins/signal` |
 | `jini/calendly` | Embed Calendly booking | `@jini-ai/agent-plugins/calendly` |
 | `jini/charts-echarts-agent` | Draw multi-series charts in chat with ECharts | `@jini-ai/agent-plugins/charts-echarts` |
 | `jini/charts-recharts-agent` | Draw bar, line and pie charts in chat with Recharts | `@jini-ai/agent-plugins/charts-recharts` |
@@ -1241,6 +1421,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/site-import` | Stage a website as drafts for preview | `@jini-ai/agent-plugins/site-import` |
 | `jini/slide-design` | Plan and design slide decks | `@jini-ai/agent-plugins/slide-design` |
 | `jini/software-engineering` | Guide software development and verification | `@jini-ai/agent-plugins/software-engineering` |
+| `jini/spreadsheets` | Analyze granted CSV, TSV, XLSX and JSON attachments with Arquero, export results, and serve a workspace spreadsheet page | `@jini-ai/agent-plugins/spreadsheets` |
 | `jini/stripe` | Connect the Stripe payments provider | `@jini-ai/agent-plugins/stripe` |
 | `jini/supabase` | Set up storage for sign-ups and form entries (soon) | `@jini-ai/agent-plugins/supabase` |
 | `jini/ui-ux-design` | Design accessible interfaces | `@jini-ai/agent-plugins/ui-ux-design` |
@@ -1260,6 +1441,9 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 |`.`|`admin-surfaces` `ai-engineering/*` `ainsep-browser/*` `calendar/*` `calendly/*` `charts-echarts/*` `charts-recharts/*` `cloudflare/*` `commerce/*` `composio/*` `connect` `core/export-props` `core/folder-zip-error`|
 |`.`|`core/provider-plugin-link` `database/*` `design-taste/*` `expo-rn/*` `ffmpeg-transcode/*` `fly/*` `folder-zip` `folder-zip/node` `formspree/*` `github-pages/*` `github/*` `google-forms/*` `google-login/*` `google-workspace/*`|
 |`.`|`higgsfield-media/*` `html-fragment` `jev/*` `kuinetic/*` `langfuse/*` `meilisearch/*` `netlify/*` `opentelemetry/*` `operations/*` `plugin-ui` `posthog/*` `railway/*` `render/*` `resend/*` `s3-compatible/*` `sentry/*` `shadcn-ui/*`|
+|`.`|`shopify/*` `site-compliance/*` `site-import/*` `slide-design/*` `software-engineering/*` `stripe/*` `supabase/*` `vercel/*` `wordpress/*`|
+|`.`|`discord/*` `email/*` `gmail/*` `signal/*` `slack/*` `telegram/*` `whatsapp/*`|
+|`.`|`shopify/*` `site-compliance/*` `site-import/*` `slide-design/*` `software-engineering/*` `spreadsheets/*` `stripe/*` `supabase/*` `vercel/*` `wordpress/*`|
 |`.`|`shopify/*` `site-compliance/*` `site-import/*` `slide-design/*` `software-engineering/*` `stripe/*` `supabase/*` `vercel/*` `wordpress/*` `diagrams` `diagrams/*`|
 |`admin-surfaces`|`client` `connections` `node`|
 |`connect`|`executable` `host-deps` `installed-plugin` `new-site-agent-plugin-tokens` `plugin-host`|
@@ -1281,6 +1465,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Open AI tracing and operational telemetry together in a SQLite file from a packaged provider. | `openSqliteTrace` |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Read a stored incident cause from an archived trace database through a read-only connection. | `readTraceTimeline` |
 | `@jini-ai/provider-plugins/observability-sqlite-trace` | Retain local trace data by age and live SQLite bytes, and report bounded writer drops. | `sqlite_trace` provider settings `maxAgeMs`, `maxBytes` and factory result `droppedWrites` |
+| `@jini-ai/provider-plugins/charts-recharts/runtime` | Supply a built-in Recharts source from a reviewed release with staged package resolution and table fallback when unavailable. | `createRechartsRuntimeSource`, `RECHARTS_DEFAULT_PROVIDER` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -1296,6 +1481,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/diagnostics` | Redact paths and text, select process descendants from a snapshot, summarize process memory, detect growth, and attribute event-loop stalls with a host clock. | `redactText`, `maskLocalPaths`, `selectProcessTree`, `aggregateProcessMemory`, `createMemoryGrowthDetector`, `createStallWatchdog` |
+| `@jini-ai/diagnostics/redaction/secrets-only` | Apply secret policy or mask bounded page messages in a host and nonce-approved page script. | `redactSecretShapes`, `redactPageMessage`, `pageMessageRedactorSource` |
 | `@jini-ai/diagnostics/observability` | Relay renderer faults to a host-admitted versioned ingress and return receipts for accepted incidents. | `createRendererFaultRelay`, `acceptRendererFault`, `handleRendererFaultV1`, `RendererFault`, `IngressReceipt`, `InvalidRendererFaultError`, `RendererFaultIngressPorts` |
 | `@jini-ai/diagnostics/observability` | Correlate renderer faults to an operation within the admitted owner and window, then acknowledge the stored incident. | `createRendererFaultRelay`, `handleRendererFaultV1`, `RendererOperationContext`, `RendererFaultScope`, `RendererFaultHandlerPorts` |
 | `@jini-ai/diagnostics/log-file` | Flush rotating incident records before acknowledging writes and report storage failures to the caller. | `createDurableIncidentFileSink`, `DurableIncidentFileSink`, `IncidentLogMetadata`, `IncidentWriteError` |
@@ -1307,7 +1493,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 |`observability`|`node` `tool-registrations`|
 |`redaction`|`repo-secret-scan` `repo-secret-scan.node` `secrets-only`|
 |`server-logs`|`agent-tools` `read-server-logs` `tool-registrations`|
-|`tool-audit`|`repo` `repo.memory` `tool-gaps.repo`|
+|`tool-audit`|`repo` `repo.memory` `tool-gaps.repo` `tool-registrations`|
 |`web-evidence`|`agent-tools` `capture-budget` `capture-clock` `live-url` `page-body` `playwright` `playwright-page-capture` `published-page` `site-path-policy` `testing` `web-screenshot/agent-tools` `web-screenshot/tool-registrations`|
 
 ## tooling · `@jini-ai/plugins`
@@ -1318,6 +1504,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 |---|---|---|
 | `@jini-ai/plugins/glue` | Validate and route host attachments. Hosts supply the loader. | `validateGlueManifest`, `resolveCallSiteDispatch`, `buildGlueCapabilityGate` |
 | `@jini-ai/plugins/host/node/archive-reader` | Bind bounded in-memory ZIP policy and special-entry refusals to an injected streaming reader. | `createPluginArchiveReader`, `PluginArchiveReadPort`, `CreatePluginArchiveReaderRequired` |
+| `@jini-ai/plugins/host/node/archive-reader` | List ZIP metadata and stream selected entries from a path or open handle under caller limits. | `openLazyZip`, `ZipLimitError` |
 
 | Prefix | Subpaths |
 |---|---|

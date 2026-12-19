@@ -310,6 +310,15 @@ test.each([false, true])('flat model questions preserve the answer contract (mul
     .toEqual({ submitted: true, ...answer, note: messages.submitted });
 });
 
+test('keeps host guidance with the choice instructions and describes the submitted answer', () => {
+  const { deps } = setup();
+  const guidance = 'Use the preview to explain each option.\nReturns: Keep the answer for the next step.';
+  const { descriptor } = createAskChoiceTool({ ...deps, description: guidance });
+  expect(descriptor.usageNotes).toBe(guidance);
+  expect(descriptor.description).toContain('Use the preview to explain each option. Returns: Keep the answer for the next step.');
+  expect(descriptor.description).toContain('\nReturns: Read choice, selections, or freeText when submitted is true.');
+});
+
 test('model schema advertises flat questions and nested aliases without form-generated answers', () => {
   const { deps } = setup();
   const schema = createAskChoiceTool(deps).descriptor.inputSchema;

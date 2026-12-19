@@ -1,3 +1,4 @@
+import { pluginFailureStep } from "../boot-failure.js";
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
 /**
@@ -42,7 +43,9 @@ export function warnPluginRuntimeFailure(
   { state, failure, step, message }: { state: Pick<RuntimeState<unknown, unknown>, "logger"> & { optional: { reporter?: Pick<ErrorReporter, "record"> } }; failure: unknown; step: string; message: string },
   _optional: Record<string, never> = {},
 ): void {
-  const copy = recordFailureCopy({ error: failure, step, operation: "plugin.runtime", message }, { reporter: state.optional.reporter });
+  const phase = pluginFailureStep(failure, step);
+  const copy = recordFailureCopy({ error: failure, step: phase, operation: "plugin.runtime",
+    message: phase === step ? message : `${message} (${phase})` }, { reporter: state.optional.reporter });
   try { state.logger.warn({ message: copy }); } catch { /* Activation and rollback own their outcomes. */ }
 }
 

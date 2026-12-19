@@ -3,7 +3,7 @@ import { ToolInputError } from '@jini-ai/core';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { observeNativeSqlite, type NativeSqliteObservability, type SqliteDb } from '@jini-ai/core/contracts/storage';
 import type { RoutineStore, RoutineCreateInput, RoutineUpdateInput } from '../routine-store.js';
-import { summarizeLastRun } from '../routine-store.js';
+import { assertRoutineRevision, summarizeLastRun } from '../routine-store.js';
 import type { ClaimResult, DurableRoutine, DurableRoutineRun, RoutineDurablePersistence, RoutineRun } from '../types.js';
 import { nextRunAtForSchedule } from '../schedule.js';
 import { JINI_ROUTINES_LEDGER_TABLE, JINI_ROUTINES_MIGRATIONS } from './migrations/index.js';
@@ -18,11 +18,6 @@ function assertMigrationHistory({ db, schemaSetup }: { db: SqliteDb; schemaSetup
     row.id !== JINI_ROUTINES_MIGRATIONS[index]?.id || row.checksum !== JINI_ROUTINES_MIGRATIONS[index]?.checksum)) {
     throw new Error('Routine migration history mismatch');
   }
-}
-
-function assertRevision(row: DurableRoutine, expectedRevision: number | undefined): void {
-  if (expectedRevision !== undefined && row.revision !== expectedRevision) throw new ClientFacingError({ apiError:
-    { code: 'CONFLICT', message: 'Routine changed', details: { reason: 'ROUTINE_CHANGED' } } });
 }
 
 const pick = <T>(patched: T | undefined, current: T): T => (patched === undefined ? current : patched);
@@ -167,7 +162,7 @@ function prepareRoutineUpdate({ db, scope, list, now }: { db: SqliteDb; scope: s
   return db.transaction(({ id, patch }: { id: string; patch: RoutineUpdateInput }, { expectedRevision }: { expectedRevision?: number }) => {
     const row = list().find((r) => r.id === id);
     if (!row) return null;
-    assertRevision(row, expectedRevision);
+    assertRoutineRevision(row, expectedRevision);
     const schedule = patch.schedule ?? row.schedule;
     const enabled = patch.enabled ?? row.enabled;
     const next = updatedNextRunAt(row, patch, now);
@@ -203,7 +198,7 @@ function createRoutineMutationMethods({ db, scope, list, now, newId, update }: {
       return db.transaction(() => {
         const row = list().find((r) => r.id === id);
         if (!row) return false;
-        assertRevision(row, expectedRevision);
+        assertRoutineRevision(row, expectedRevision);
         db.prepare('UPDATE jini_routines SET deleted_at=?,enabled=0,next_run_at=NULL,revision=revision+1,updated_at=? WHERE scope=? AND id=?').run(now(), now(), scope, id);
         return true;
       }).immediate();

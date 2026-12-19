@@ -28,9 +28,6 @@
     ["AGENT_PLUGINS_INSTALL_TOOL_ID",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
     ["AGENT_PLUGINS_UPDATE_TOOL_ID",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
   ],
-  "packages/agentic/src/core/saved-charts.ts": [
-    ["id",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
   "packages/agentic/src/skills/site/install-tool.ts": [
     ["SKILLS_INSTALL_TOOL_ID",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
   ],
@@ -43,218 +40,13 @@
   "packages/canvas/src/registrations.ts": [
     ["toolId",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
   ],
-  "packages/chat/src/store/runtime/history-tools.ts": [
-    ["assistant_chats_list",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["assistant_chat_read",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/asset-transfer/copy-tool.ts": [
-    ["files_copy",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/change-sets/agent-tools.ts": [
-    ["change_sets_list",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["change_sets_revert",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/comments/agent-tools.ts": [
-    ["comments_get_provider",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["comments_set_provider",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["comments_get_comment",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["comments_list_moderation_queue",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["comments_get_settings",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["comments_update_settings",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["comments_approve_comment",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["comments_mark_comment_spam",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["comments_trash_comment",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["comments_restore_comment",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/content-duplication/agent-tools.ts": [
-    ["content_duplicate",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
   "packages/cms/src/content-types/agent-tools.ts": [
-    ["collections_content_type_list",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
     ["collections_plan_cleanup",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["collections_execute_cleanup",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["collections_content_type_define",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["collections_content_type_update_fields",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["collections_content_type_deprecate",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["collections_content_type_reactivate",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["collections_content_type_tombstone",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/entries/agent-tools.ts": [
-    ["collections_entry_list",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["collections_entry_create",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["collections_entry_update",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["collections_entry_publish",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["collections_entry_unpublish",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/forms/agent-tools.ts": [
-    ["forms_list_providers",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["forms_list_definitions",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["forms_create_definition",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["forms_update_definition",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["forms_set_definition_status",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["forms_list_submissions",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["forms_get_submission",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["forms_pull_submissions",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["forms_delivery_status",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/fs-files/agent-tools.ts": [
-    ["FS_LIST_FILES_TOOL_ID",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["FS_READ_FILE_TOOL_ID",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["FS_WRITE_FILES_TOOL_ID",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/media/agent-tools.ts": [
-    ["library_list",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["library_read",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["media_list_assets",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["media_upload_asset",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["media_update_metadata",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["media_trash_asset",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/media/convert-video-tool.ts": [
-    ["CONVERT_VIDEO_TOOL_ID",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/media/folders.ts": [
-    ["id",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/media/site-generation/agent-tools.ts": [
-    ["media_generate_asset",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/media/site-generation/providers-tools.ts": [
-    ["media_list_providers",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/media/site-import/agent-tools.ts": [
-    ["media_replace_file",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["media_import_local_file",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["media_import_from_url",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/media/site-import/download-tools.ts": [
-    ["download.destinations",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["download.get",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/media/site-transform/tool.ts": [
-    ["IMAGE_TRANSFORM_TOOL_ID",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/media/site/library-save-attachment.ts": [
-    ["library_save_attachment",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/media/site/list-pending-chat-attachments.ts": [
-    ["CHAT_LIST_PENDING_ATTACHMENTS_TOOL_ID",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/media/site/promote-chat-attachment.ts": [
-    ["MEDIA_PROMOTE_CHAT_ATTACHMENT_TOOL_ID",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/media/site/view-image-tool.ts": [
-    ["MEDIA_VIEW_IMAGE_TOOL_ID",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/media/site/view-video-tool.ts": [
-    ["MEDIA_VIEW_VIDEO_TOOL_ID",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/navigation/agent-tools.ts": [
-    ["menus_list_menus",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["menus_get_menu",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["menus_create_menu",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["menus_update_menu_tree",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["menus_assign_location",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/pages/agent-tools.ts": [
-    ["pages_read_html",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["pages_write_html",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["pages_write_region",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["pages_move_region",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/posts/agent-tools.ts": [
-    ["content_post_search",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["content_post_list",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["content_post_get",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["content_post_create",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["content_post_update",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["content_post_delete",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/posts/content-stats-tool.ts": [
-    ["content_stats",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/posts/preview-tool.ts": [
-    ["content_post_preview",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/publish/content/agent-tools.ts": [
-    ["PUBLISH_CONTENT_PUBLISH_TOOL_ID",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["PUBLISH_BACKSTOP_GAPS_TOOL_ID",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["PUBLISH_CONTENT_PLAN_PULL_TOOL_ID",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["PUBLISH_CONTENT_EXECUTE_PULL_TOOL_ID",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["PUBLISH_CONTENT_STATUS_TOOL_ID",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["PUBLISH_CONTENT_CONNECT_TOOL_ID",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/publish/content/disconnect-tool.ts": [
-    ["publish_content_disconnect",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/redirects/agent-tools.ts": [
-    ["redirects_list",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["redirects_get",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["redirects_get_hits",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["redirects_create",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["redirects_update",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["redirects_tombstone",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["redirects_import",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/seo/agent-tools.ts": [
-    ["seo_get_entry_meta",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["seo_analyze_entry",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["seo_set_entry_overrides",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["seo_get_settings",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["seo_set_settings",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["seo_regenerate_sitemap",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/settings/site/ui-locales-tool.ts": [
-    ["settings_list_ui_locales",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/site-inspection/agent-tools.ts": [
-    ["site_get_profile",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["site_describe_capabilities",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["fetch_live_url",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["fetch_published_page",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/taxonomy/agent-tools.ts": [
-    ["taxonomy_list",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["taxonomy_create_taxonomy",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["taxonomy_create_term",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["taxonomy_rename_term",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["taxonomy_assign_terms",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["taxonomy_unassign_terms",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["taxonomy_plan_merge_term",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["taxonomy_execute_merge_term",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["taxonomy_get_term",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["taxonomy_get_assigned_terms",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/trash/agent-tools.ts": [
-    ["trash_list_items",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["trash_restore_item",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/trash/permanent/agent-tools.ts": [
-    ["spec.name",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/trash/trash-item-tool.ts": [
-    ["TRASH_ITEM_TOOL_ID",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/cms/src/widgets/agent-tools.ts": [
-    ["widgets_list_instances",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["widgets_get_instance",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["widgets_list_regions",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["widgets_get_region",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["widgets_create_instance",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["widgets_update_instance",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["widgets_trash_instance",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["widgets_bind_region",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["widgets_set_region_placements",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["widgets_insert_embed",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["widgets_remove_embed",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["widgets_reorder_embeds",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
+    ["collections_execute_cleanup",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
   ],
   "packages/cms/src/workspace/agent-tools.ts": [
-    ["workspace_get",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["workspace_update",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
     ["workspace_create",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["workspace_delete",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
-    ["workspace_list",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
+    ["workspace_delete",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
   ],
   "packages/commerce/src/catalog-tools.ts": [
     ["commerce_create_product",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
@@ -309,9 +101,6 @@
   ],
   "packages/daemon/src/host/review-queue.ts": [
     ["ports.toolId",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/daemon/src/host/tool-gaps.ts": [
-    ["tool_gaps_list",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
   ],
   "packages/daemon/src/http/db-ops.ts": [
     ["DB_INSPECT_TOOL_ID",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
@@ -387,9 +176,6 @@
   "packages/diagnostics/src/web-evidence/web-screenshot/agent-tools.ts": [
     ["web_screenshot_page",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
   ],
-  "packages/file-processor/src/base/tool.ts": [
-    ["read_file",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
   "packages/http-kit/src/local-access-settings.ts": [
     ["settings.local_access.get",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
     ["settings.local_access.set",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
@@ -419,9 +205,6 @@
   "packages/mcp/src/external/operations-tools.ts": [
     ["external_mcp_probe_connection",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
     ["external_mcp_get_admissions",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/mcp/src/tools/ask-choice/index.ts": [
-    ["toolId",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
   ],
   "packages/platform/src/mail/email-template-agent-tools.ts": [
     ["email_template_list",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],

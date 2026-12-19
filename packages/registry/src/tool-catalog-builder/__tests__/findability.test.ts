@@ -60,3 +60,20 @@ test('fails for a tool outside the top three and shows the competing hits', () =
     'target for "quokka": quokka_alpha, quokka_beta, quokka_gamma',
   );
 });
+
+test('ranks each compatibility action under the combined tool and keeps exact descriptions callable', () => {
+  const args = fixture([
+    { id: 'review', description: 'Review a comment.', metadata: { search: { aliases: ['approve', 'restore'] } } },
+    { id: 'approve', description: 'Accept a comment.', metadata: { search: { queries: ['approve a pending comment'] } } },
+    { id: 'restore', description: 'Recover a comment.', metadata: { search: { queries: ['restore a hidden comment'] } } },
+    { id: 'history', description: 'Show comment history.' },
+  ]);
+  const catalog = buildToolCatalogQuery(args);
+  expect(assertToolCatalogFindability(args)).toEqual({ queriesChecked: 2, misses: [], confusablePairs: [] });
+  expect(catalog.describe({ id: 'restore' })).toMatchObject({ id: 'restore', description: 'Recover a comment.' });
+  const hits = catalog.search({ query: 'restore a hidden comment' }, { limit: 3 });
+  expect(hits.map(hit => hit.id)).toEqual(['review', 'history']);
+  expect(hits[0]?.description).toBe('Review a comment.');
+  const scoped = buildToolCatalogQuery({ ...args, source: { list: () => args.source.list().slice(1) } });
+  expect(scoped.search({ query: 'restore a hidden comment' })[0]?.id).toBe('restore');
+});

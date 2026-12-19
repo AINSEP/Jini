@@ -1,7 +1,7 @@
 import { toolMetadata } from '@jini-ai/core/tool-metadata/media';
 import { adaptLegacyAuthorize, requireToolPermission } from '../../core/index.js';
 import { isFiniteNumber, VIDEO_MAX_FRAMES, VIDEO_MAX_FRAME_BYTES, VIDEO_MAX_INPUT_BYTES, VIDEO_MAX_OUTPUT_BYTES, VIDEO_MAX_SHEET_BYTES, VIDEO_MAX_SHEETS, type VideoFrameExtractor } from '../video-frames.js';
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError, type AgentToolSideEffect, type ToolRegistration } from '@jini-ai/core';
+import { arg, defineTool, buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError, type AgentToolSideEffect, type ToolRegistration } from '@jini-ai/core';
 import type { ToolContributor } from '@jini-ai/core';
 import type { AuthorizeFn } from '@jini-ai/core/contracts/events';
 import { sniffContentType } from '../content-type-sniffer.js';
@@ -28,9 +28,16 @@ export interface MediaViewVideoToolDeps extends MediaVideoToolPorts {
 }
 const VIDEO_INPUT_EXAMPLE = { attachmentRef: 'attachment:example-video', at: [0, 1.5] };
 export function createMediaViewVideoCatalog({ mediaAssetReadToolId }: { mediaAssetReadToolId: string }, _optional = {}) {
-  return [{
+  return [defineTool({
   name: MEDIA_VIEW_VIDEO_TOOL_ID,
-  description: 'LOOK AT / SEE / VIEW A VIDEO from your media library or chat attachment. Use before describing a clip, answering what is in it, or finding which video shows something. Pass mediaId or slug for a library asset, OR attachmentRef (attachment:<uuid>); never a filesystem path. If mediaId and slug are both supplied they must resolve to the same asset. Default 16 evenly spaced still frames; up to 64 samples. Separate JPEG frames stay at max 768px long edge up to 16 samples and shrink automatically beyond 16 (64 samples: 384px), keeping estimated image tokens bounded. Use layout: sheet to skim long clips cheaply in up to four grids of sixteen tiles; a text map gives each one-based row/column and timestamp in seconds, with no drawn labels. Then use start/every and layout: frames to zoom in on a section. Same frames/every/start/at sampling args work in both layouts. Separate images max 512KiB each, sheets max 2 MiB each, 8 MiB total JPEG bytes. Returns actual JPEG images plus duration, source width/height, codec/container, sizeBytes, hasAudio and timestamps. Use every: 0.5 to see motion, with start in seconds (default 0) and optional frames to control count; omit frames with every to take only fitting samples, up to 64. Requested times clamp to the last seekable time, so an explicit count can repeat end frames. at chooses up to 64 explicit nonnegative finite seconds and overrides frames/start; every with at is refused. Events between samples and audio content are not analyzed. Read-only and owner-scoped. If host codec tools are missing it returns video preview unavailable on this host.',
+  purpose: "Inspect a video using still frames sampled from the clip.",
+  description: `Inspect a video using still frames sampled from the clip.
+Use when: You need to describe visible details, locate a moment in a clip, or inspect a video attached to this conversation.
+Don't use when: You need a still image. Use media_view_image. This preview does not analyze audio or show events between samples.
+Arguments: Choose a library asset using ${mediaAssetReadToolId}, or provide a conversation attachment reference. Start with a contact sheet for a long clip. Use separate frames and timestamps to inspect a smaller section. The default is 16 evenly spaced frames, with up to 64 samples.
+Returns: JPEG frames or a contact sheet plus duration, source dimensions, file type and size, audio presence, and sampled timestamps. A contact sheet includes the row and column of each timestamp. The total output is capped at 8 MiB and frames may shrink for larger samples.
+Side effects: Reads the selected video and prepares preview images without changing the stored file.
+Fails when: The source is unavailable, timestamps conflict, or the host cannot decode the video. Decode failures return available false and a reason.`,
   sideEffects: 'none' as AgentToolSideEffect,
   inputExample: VIDEO_INPUT_EXAMPLE,
   usageNotes: 'Replace the sample attachment ref with one from the current message, or use a media-library ID instead. Do not combine at and every.',
@@ -45,12 +52,12 @@ export function createMediaViewVideoCatalog({ mediaAssetReadToolId }: { mediaAss
     attachmentRef: { type: 'string', pattern: '^attachment:[A-Za-z0-9-]{8,80}$', description: 'One owned chat attachment ref, attachment:<uuid>. Supply this OR mediaId/slug. Paths are refused.' },
     layout: { type: 'string', enum: ['frames', 'sheet'], default: 'frames', description: 'Separate frames by default. Use sheet for a cheap skim of a long clip: up to four grids of sixteen tiles, with a text map of tile positions to timestamps. Then use start/every with separate frames to zoom in on a section.' },
     frames: { type: 'integer', minimum: 1, maximum: VIDEO_MAX_FRAMES, description: 'Frame count (default 16 without every, clamped to 1–64; samples beyond 16 shrink automatically). Without every, evenly spaced near start and end. With every, request this many samples, clamping beyond the clip to its last seekable time (possibly repeated). Omit with every to take only samples that fit, up to 64. Ignored when at is supplied.' },
-    at: { type: 'array', minItems: 1, maxItems: VIDEO_MAX_FRAMES, items: { type: 'number', minimum: 0 }, description: 'Explicit nonnegative finite timestamps in seconds, overriding frames and start. Up to 64, clamped to the clip bounds; returned in the same order. Cannot be combined with every.' },
+    at: { type: 'array', minItems: 1, maxItems: VIDEO_MAX_FRAMES, items: arg.number({ description: 'A timestamp in seconds.' }, { minimum: 0 }), description: 'Explicit nonnegative finite timestamps in seconds, overriding frames and start. Up to 64, clamped to the clip bounds; returned in the same order. Cannot be combined with every.' },
     every: { type: 'number', exclusiveMinimum: 0, description: 'Positive finite gap in seconds: every: 0.5 to see motion across a short clip. Samples start, start+every, start+2*every, etc. With frames omitted, take as many as fit up to 64. Cannot be combined with at.' },
     start: { type: 'number', minimum: 0, default: 0, description: 'Nonnegative finite starting time in seconds for every (default 0), clamped to the clip. Ignored without every or when at is supplied.' },
   },
 },
-}] as const;
+})] as const;
 }
 export const mediaViewVideoDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([[MEDIA_VIEW_VIDEO_TOOL_ID, 'none']]);
 

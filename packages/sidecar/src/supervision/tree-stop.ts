@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 // The child supervisor imports this module at startup, so load only the process contracts.
 import { collectProcessTreePids, type ProcessControlPort, type StopProcessesResult } from "@jini-ai/core/contracts/runtime/process";
 import { win32 } from "node:path";
+import { readProcessEnvironment } from "../bootstrap.js";
 
 export interface TreeStopOptions {
   platform?: NodeJS.Platform;
@@ -9,7 +10,7 @@ export interface TreeStopOptions {
   execFileSync?: (file: string, args: readonly string[], options: { stdio: "ignore" }) => unknown;
 }
 
-function killWindowsTree(pid: number, run: TreeStopOptions["execFileSync"] = execFileSync, env = process.env): void {
+function killWindowsTree(pid: number, run: TreeStopOptions["execFileSync"] = execFileSync, env = readProcessEnvironment()): void {
   // Resolve the OS copy directly so a same-named file in cwd cannot be executed.
   const tool = win32.join(env.SystemRoot ?? env.windir ?? "C:\\Windows", "System32", "taskkill.exe");
   run(tool, ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" });

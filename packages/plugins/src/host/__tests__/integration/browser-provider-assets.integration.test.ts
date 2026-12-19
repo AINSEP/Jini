@@ -95,3 +95,21 @@ describe('bundled browser-provider asset admission', () => {
       .toEqual({ admitted: false, reason: 'INTEGRITY_FAILED' });
   }));
 });
+
+it('reads chart presentation metadata from the manifest and pins it with the rest of the declaration', async () => fixture(async ({ root, manifest, approval }) => {
+  const declaration = { ...manifest.browserProviders![0]!, label: 'Chart renderer', default: true };
+  const candidate = { ...manifest, browserProviders: [declaration] };
+  const record = required(root, candidate, []).record;
+  const admit = (manifest: PluginManifest, approvals: readonly BundledBrowserProviderApproval[]) =>
+    admitBrowserProviderAssets({ record, manifest, pluginRoot: root, approvals });
+  expect(await admit(candidate, [approval])).toEqual({ admitted: false, reason: 'BROWSER_PROVIDER_FORBIDDEN' });
+  const pinned = { ...approval, browserProviders: [declaration] };
+  const accepted = await admit(candidate, [pinned]);
+  if (!accepted.admitted) throw new Error(accepted.reason);
+  expect(accepted.providers[0]!.declaration).toEqual(declaration);
+  for (const invalid of [{ label: ' ' }, { default: 'true' }]) {
+    const malformed = { ...declaration, ...invalid } as typeof declaration;
+    expect(await admit({ ...candidate, browserProviders: [malformed] }, [pinned]))
+      .toEqual({ admitted: false, reason: 'BROWSER_PROVIDER_INVALID' });
+  }
+}));

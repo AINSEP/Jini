@@ -1,0 +1,35 @@
+// Synthetic fragments deliberately shorter than production keys exercise the cut-off case.
+export const pageCases: [string, number, string][] = [
+  ['  Render failed\r\nat\u0000line\u0085two\u2028again\u2029 ', 500, 'Render failed at line two again'],
+  ['relative/path.js:10:2', 500, 'relative/path.js:10:2'],
+  ['failed', 0, ''],
+  ['a😀b', 2, 'a'],
+  ['a😀b', 3, 'a😀'],
+  ['a'.repeat(4095) + '😀b', 5000, 'a'.repeat(4095)],
+  ['x'.repeat(9000), 9000, 'x'.repeat(4096)],
+  ['password="two words" ok', 500, '[REDACTED] ok'],
+  ["'api_key': 'two \\' more' ok", 500, '[REDACTED] ok'],
+  ['token=short ok', 500, '[REDACTED] ok'],
+  ['open "/some private/file" failed', 500, 'open [REDACTED] failed'],
+  ['token="first ' + 'x'.repeat(5000) + '" ok', 4096, '[REDACTED]'],
+  ['token="first\r\nsecond', 500, '[REDACTED]'],
+  ['secret=medium', 5, '[REDA'],
+  ['a'.repeat(4090) + ' ghp_abcdef', 4096, 'a'.repeat(4090) + ' [REDA'],
+];
+
+export const sensitiveCases = [
+  'https://example.invalid/a?q=hidden', 'blob:https://example.invalid/hidden',
+  'data:text/plain,hidden', 'file:///home/hidden', '/home/hidden',
+  String.raw`C:\home\hidden`, String.raw`\\server\hidden`, "'C:\\private dir\\hidden'",
+  'Authorization: Digest name="a", response="hidden"', 'Proxy-Authorization: Basic hidden',
+  'Bearer hidden', 'sk-ant-hidden', 'ghp_hidden', 'github_pat_hidden', 'xoxb-hidden',
+  'npm_hidden', 'AKIAhidden', 'AIzaHidden', 'eyJhidden.abc.xyz',
+  '"clientSecret": "two hidden words"', 'ACCESS_TOKEN=hidden', 'password = hidden',
+  'token=a,password= "two hidden words"', 'token=a&secret = hidden',
+  'token=a,Authorization: Digest name="a", response="hidden"',
+  'https://example.invalid/a,apiKey: hidden', 'token=a,token= Bearer hidden',
+  'token=Bearer hidden', 'api-key=,hidden', 'password="a",token="b hidden"',
+  'token="cut off\\', 'token="a\\" hidden"', 'secret=\x60two hidden words\x60',
+  'data:text/plain,two hidden words', 'file:/hidden', 'ftp://example.invalid/hidden',
+  'token=\u0000hidden', 'token="hidden', 'token=\'two hidden words',
+];

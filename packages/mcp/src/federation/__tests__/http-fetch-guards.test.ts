@@ -14,7 +14,11 @@ it.each([
     "content-type": contentType, "mcp-session-id": "session", "www-authenticate": "Bearer",
   } });
   const fetch = vi.fn<typeof globalThis.fetch>(async () => response);
-  const readResponseText = vi.fn<HttpFetchPort['readResponseText']>(async () => text);
+  const readResponseText = vi.fn<HttpFetchPort['readResponseText']>(async ({ response: readable }) => {
+    expect(readable.status).toBe(response.status);
+    expect([...readable.headers]).toEqual([...response.headers]);
+    return readable.text();
+  });
   const maxResponseBytes = new TextEncoder().encode(text).byteLength;
   const exchange = createFetchMcpHttpExchange({ fetch }, { maxResponseBytes, strictUtf8: true, readResponseText });
   const controller = new AbortController();
@@ -22,7 +26,9 @@ it.each([
     status: 201, contentType: contentType.toLowerCase(), sessionId: "session", wwwAuthenticate: "Bearer", text,
   });
   expect(fetch).toHaveBeenCalledWith(request.url, { method: "POST", headers: request.headers, redirect: "error", body: "input", signal: controller.signal });
-  expect(readResponseText.mock.calls).toEqual([[{ response, signal: controller.signal }, { maxResponseBytes, strictUtf8: true }]]);
+  const readable = readResponseText.mock.calls[0]?.[0].response;
+  expect(readResponseText.mock.calls).toEqual([[{ response: readable, signal: controller.signal }, { maxResponseBytes, strictUtf8: true }]]);
+  expect(response.bodyUsed).toBe(true);
 });
 
 it.each<TextReadOptions>([{ maxResponseBytes: 0 }, { maxResponseBytes: 1 }, { strictUtf8: true }, { maxResponseBytes: 0, strictUtf8: false }, { maxResponseBytes: 1, strictUtf8: true }])(
@@ -54,7 +60,69 @@ it.each<TextReadOptions>([{}, { strictUtf8: false }])("keeps uncapped responses 
   expect(readResponseText).not.toHaveBeenCalled();
 });
 
-it("lets the injected reader reject when the request is aborted after headers", async () => {
+
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+const abortError = new McpProtocolError({ message: "mcp-federation: the request was aborted" });
+
+it.each([false, true])("cancels a stalled body reader (guarded: %s)", async guarded => {
+  const controller = new AbortController();
+  const reading = deferred();
+  const cancel = vi.fn();
+  const response = new Response(new ReadableStream<Uint8Array>({
+    pull() {
+      reading.resolve();
+      return new Promise<void>(() => {});
+    },
+    cancel,
+  }, { highWaterMark: 0 }));
+  const readResponseText: HttpFetchPort["readResponseText"] = ({ response }) => response.text();
+  const exchange = createFetchMcpHttpExchange({ fetch: async () => response },
+    guarded ? { strictUtf8: true, readResponseText } : {});
+  const result = exchange.send(request, { signal: controller.signal });
+  const rejected = expect(result).rejects.toThrow(abortError);
+  await reading.promise;
+  controller.abort();
+  await rejected;
+  expect(cancel.mock.calls).toEqual([[controller.signal.reason]]);
+});
+
+it("reports a typed abort before headers arrive", async () => {
+  const controller = new AbortController();
+  const started = deferred();
+  const fetch: typeof globalThis.fetch = async (_url, init) => new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+    started.resolve();
+  });
+  const result = createFetchMcpHttpExchange({ fetch }).send(request, { signal: controller.signal });
+  const rejected = expect(result).rejects.toThrow(abortError);
+  await started.promise;
+  controller.abort();
+  await rejected;
+});
+
+it("does not cancel a body after a completed exchange", async () => {
+  const controller = new AbortController();
+  const cancel = vi.fn();
+  const body = new ReadableStream<Uint8Array>({
+    start(stream) {
+      stream.enqueue(new TextEncoder().encode("complete"));
+      stream.close();
+    },
+    cancel,
+  });
+  const exchange = createFetchMcpHttpExchange({ fetch: async () => new Response(body) });
+  await expect(exchange.send(request, { signal: controller.signal })).resolves.toMatchObject({ text: "complete" });
+  controller.abort();
+  expect(cancel).not.toHaveBeenCalled();
+  expect(body.locked).toBe(false);
+});
+
+it("passes the abort signal to the injected reader and normalizes its rejection", async () => {
   const controller = new AbortController();
   const reason = new Error("cancelled");
   let started!: () => void;
@@ -69,7 +137,7 @@ it("lets the injected reader reject when the request is aborted after headers", 
       });
     },
   });
-  const pending = expect(exchange.send(request, { signal: controller.signal })).rejects.toBe(reason);
+  const pending = expect(exchange.send(request, { signal: controller.signal })).rejects.toThrow(abortError);
   await readStarted;
   controller.abort(reason);
   await pending;
