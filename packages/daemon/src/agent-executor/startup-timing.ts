@@ -20,6 +20,7 @@ export function traceAgentLaunch<T>({ runId, options, work }: {
 }
 
 const RESPONSE_POINTS = new Set(['stream.first-tool', 'stream.first-text', 'stream.turn-completed']);
+// An async spawn error can reject launch and subsequently close the child.
 const ONE_SHOT_POINTS = new Set([...RESPONSE_POINTS, 'stream.first-stdout', 'run.complete']);
 
 function onceComplete({ emit }: { emit: StartupTrace }, _optional: Record<string, never> = {}): StartupTrace {
