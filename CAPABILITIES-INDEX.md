@@ -3516,7 +3516,7 @@ For PDF forms, `@jini-ai/file-processor/write/pdf` provides `flattenPdf` to make
 | `@jini-ai/platform/net` | Private-address checks and loopback HTTP probes; the pure IPv6/loopback hostname rules are in `@jini-ai/core/net`. |
 | `@jini-ai/platform/object-store` | Local filesystem provider for core’s object store |
 | `@jini-ai/platform/secrets` | Seal secrets with AES-GCM and explicit keyrings, storage and key-rotation policy. |
-| `@jini-ai/platform/secrets/credential-sets` | Secrets vault service, vault records and workspace-bound vault AAD; vendor credential contracts are in `@jini-ai/core/contracts/vault`. |
+| `@jini-ai/platform/secrets/credential-sets` | Save all credential fields in one sealed payload with `SecretsVaultService.put`. Secrets vault service, vault records and workspace-bound vault AAD; vendor credential contracts are in `@jini-ai/core/contracts/vault`. |
 | `@jini-ai/platform/secrets/root-key/site-keyring-copy` | Site-key rejection diagnostics and recovery advice with injected host wording. |
 | `@jini-ai/platform/secrets/testing` | In-memory/fixed keyrings for fixtures. |
 
