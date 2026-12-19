@@ -8,7 +8,7 @@ import type { Kysely } from 'kysely';
 import type { EventLogAppendInput, EventLogAppendOptions, EventLogEntry, EventLogReplayResult } from '@jini-ai/protocol';
 import {
   SQLITE_EVENT_LOG_SCHEMA, resolveMaxEntriesPerRun, assertValidReplayCursor,
-  existingAppendResult, replayResult, rowToEntry,
+  existingAppendResult, replayResult, rowToEntry, replayLimit, type SqliteEventLogReplayOptions,
   type SqliteEventLogDatabase, type SqliteEventLogOptions, type SqliteEventLogWithReceipts,
   type SqliteEventLogAppendOptions, type SqliteEventLogAppendResult,
 } from './sqlite-policy.js';
@@ -50,13 +50,22 @@ export async function createKernelSqliteEventLog<DB extends SqliteEventLogDataba
       const result = await appendWithResult(input, options.dedupeKey === undefined ? {} : { dedupeKey: options.dedupeKey }) as { entry: EventLogEntry<P> };
       return result.entry;
     },
-    async replay({ runId, afterCursor }: { runId: string; afterCursor: string | null }): Promise<EventLogReplayResult> {
+    async replay({ runId, afterCursor }: { runId: string; afterCursor: string | null }, options: SqliteEventLogReplayOptions = {}): Promise<EventLogReplayResult> {
       // Validate even when the run is unknown, matching the synchronous adapter.
       assertValidReplayCursor({ afterCursor });
       // One statement for all three reads: another process cannot evict between the gap check
       // and the entry read, which would otherwise return a gap reported as ok. A statement, not a
       // transaction, so replay works on read-only kernels and inside a host's run() body.
-      return run(db => replayInKernel({ db, runId, afterCursor }));
+      const limit = replayLimit(options);
+      return run(db => replayInKernel({ db, runId, afterCursor, limit }));
+    },
+    async getEvent({ runId, eventId }, { by = 'cursor' } = {}) {
+      const lookup = eventLookup({ eventId, by });
+      return run(async db => {
+        const row = await db.selectFrom('jini_event_log_entries').selectAll()
+          .where('run_id', '=', runId).where(lookup.column, '=', lookup.value).executeTakeFirst();
+        return row && rowToEntry(row);
+      });
     },
     listRunIds(_args: Record<string, never>): Promise<readonly string[]> {
       return run(async db => (await db.selectFrom('jini_event_log_runs').select('run_id')
@@ -134,8 +143,8 @@ async function appendInKernel<P>(
  * A gap loads payloads it then discards; the price of needing no transaction.
  * @complexity One statement; O(n) in retained entries after the cursor.
  */
-async function replayInKernel({ db, runId, afterCursor }: {
-  db: EventDatabase; runId: string; afterCursor: string | null;
+async function replayInKernel({ db, runId, afterCursor, limit }: {
+  db: EventDatabase; runId: string; afterCursor: string | null; limit: number;
 }): Promise<EventLogReplayResult> {
   // Cursors start at 1, so "after 0" is every retained entry.
   const after = afterCursor === null ? 0 : Number(afterCursor);
@@ -146,7 +155,7 @@ async function replayInKernel({ db, runId, afterCursor }: {
       eb.selectFrom('jini_event_log_entries').select(eb.fn.min<number>('cursor').as('m'))
         .where('run_id', '=', runId).as('oldest_cursor'),
     ])
-    .where('r.run_id', '=', runId).orderBy('e.cursor').execute();
+    .where('r.run_id', '=', runId).orderBy('e.cursor').limit(limit).execute();
   const [first] = rows;
   if (!first) return { kind: 'unknown-run' };
   const oldest = first.oldest_cursor === null ? undefined : { cursor: first.oldest_cursor };
@@ -158,4 +167,11 @@ async function replayInKernel({ db, runId, afterCursor }: {
     return missing || data === null || recorded_at === null ? [] : [rowToEntry({ cursor, event, data, recorded_at })];
   });
   return { ...result, entries };
+}
+
+function eventLookup({ eventId, by }: { eventId: string; by: 'cursor' | 'dedupe-key' }) {
+  // A host-assigned id may be opaque. Only the generated cursor has numeric validation.
+  if (by === 'dedupe-key') return { column: 'dedupe_key' as const, value: eventId };
+  assertValidReplayCursor({ afterCursor: eventId });
+  return { column: 'cursor' as const, value: Number(eventId) };
 }

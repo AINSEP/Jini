@@ -1,4 +1,4 @@
-import type { NativeCapabilities, NativeToolPolicyInput, RunConsentKey, RunPlan, RunPlanHost } from '@jini-ai/core/contracts/agents';
+import type { NativeCapabilities, NativeToolPolicyInput, RuntimeBuildOptions, RunConsentKey, RunPlan, RunPlanHost } from '@jini-ai/core/contracts/agents';
 import { personalMcpExplicitlyOff } from '@jini-ai/core/contracts/agents';
 /** Native fallback tools, independent of a host's catalog and identity policy. */
 export const NATIVE_FALLBACK_TOOLS: readonly string[] = Object.freeze([
@@ -41,13 +41,27 @@ export function resolveNativeToolDenies(required: {
 }
 
 
-/** Resolve without granting authority: runtimes requiring full access need explicit host consent.
- * Pure O(1); a definition is never an authorization decision.
- */
-export function resolveNativeToolPolicy({ policy }: {
-  def: { name?: string; fullCliAccessOnly?: boolean }; policy: NativeToolPolicyInput;
-}, _options: Record<string, never> = {}): NativeToolPolicyInput {
-  return policy;
+/** Apply a host-selected launch preset. Omitted preserves the caller's existing policy. */
+export function resolveNativeToolPolicy({ def, policy }: {
+  def: { id?: string; name?: string; fullCliAccessOnly?: boolean }; policy: RuntimeBuildOptions;
+}, { preset }: { preset?: 'mcp-only' } = {}): RuntimeBuildOptions {
+  if (!preset) return policy;
+  // Refuse a preset the selected runtime cannot enforce.
+  if (def.id !== 'claude') throw new TypeError('This runtime does not support the MCP-only preset');
+  return {
+    ...policy,
+    ...createMcpOnlyToolPolicy({ allowedTools: policy.allowedTools ?? [] }, {
+      disallowedTools: policy.disallowedTools ?? [],
+    }),
+    settings: JSON.stringify({
+      disableAllHooks: true,
+      disableClaudeAiConnectors: true,
+      disableSkillShellExecution: true,
+      disableBundledSkills: true,
+      autoMemoryEnabled: false,
+      permissions: { defaultMode: 'dontAsk' },
+    }),
+  };
 }
 
 /** Switch names a person sees for each native capability (the host's settings use the same words). */
@@ -143,4 +157,46 @@ export const LOCAL_HOST_DEFAULT_PERMISSIONS = Object.freeze({
   capabilities: Object.freeze({ shell: true, fileWrite: true, userMcp: true, subagents: true,
     userSettings: true, web: true, workflows: true, loginEnvironment: true }),
 });
+
+const MCP_ONLY_NATIVE_DENIES = [
+  'Read', 'Glob', 'Grep', 'LS', 'NotebookRead', 'LSP', 'PowerShell', 'Monitor', 'REPL', 'Skill',
+  'TaskOutput', 'TaskStop', 'TaskCreate', 'TaskGet', 'TaskList', 'TaskUpdate', 'TodoWrite',
+  'EnterPlanMode', 'ExitPlanMode', 'AskUserQuestion', 'ScheduleWakeup', 'SendMessage', 'ListAgents',
+  'TeamCreate', 'TeamDelete', 'SubagentHandback', 'Artifact', 'CodeHost', 'PushNotification',
+  'SendFeedback', 'SendUserFile', 'ShareOnboardingGuide', 'ReportFindings', 'ListPlugins', 'ListSkills',
+  'SearchPlugins', 'SearchSkills', 'SuggestPluginInstall', 'SuggestSkills', 'propose_skills',
+  'ListMcpResourcesTool', 'ReadMcpResourceTool', 'McpEvents', 'ToolSearch', 'WaitForMcpServers',
+] as const;
+
+function validMcpSelector(tool: string): boolean {
+  // The first separator ends the server name. Inspect each segment without backtracking.
+  const separator = tool.indexOf('__', 'mcp__'.length);
+  if (!tool.startsWith('mcp__') || separator < 0) return false;
+  return /^[\w-]+$/u.test(tool.slice('mcp__'.length, separator)) && /^[\w*-]+$/u.test(tool.slice(separator + 2));
+}
+
+/** Build restricted launch options for a runtime that supports native tool deny selectors.
+ * The host supplies the explicit MCP bridge config and enforces its own tool authorization. */
+export function createMcpOnlyToolPolicy(
+  { allowedTools }: { allowedTools: readonly string[] },
+  { disallowedTools = [] }: { disallowedTools?: readonly string[] } = {},
+) {
+  // Only bridge selectors belong on the preapproval list.
+  if (!allowedTools.every(tool => validMcpSelector(tool))) {
+    throw new TypeError('Expected MCP tool selectors');
+  }
+  return {
+    permissionMode: 'restricted',
+    cliParity: false,
+    nativeToolAccess: false,
+    nativeCapabilities: {
+      shell: false, fileWrite: false, web: false, workflows: false, subagents: false,
+      userMcp: false, userSettings: false, loginEnvironment: false,
+    } satisfies NativeCapabilities,
+    allowedTools: [...allowedTools],
+    disallowedTools: [...new Set([...MCP_ONLY_NATIVE_DENIES, ...disallowedTools])],
+    chromeIntegration: false,
+    settingSources: [],
+  } as const;
+}
 export * from './native-delete-policy.js';

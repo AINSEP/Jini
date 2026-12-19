@@ -1,0 +1,66 @@
+import ts from 'typescript';
+
+function moduleLiteral(node: ts.Node): ts.Node | undefined {
+  if (ts.isImportDeclaration(node)) return node.moduleSpecifier;
+  if (ts.isExternalModuleReference(node)) return node.expression;
+  if (!ts.isCallExpression(node)) return undefined;
+  const callee = node.expression;
+  // Dynamic import and CommonJS require are imports too. Other calls and strings are not.
+  const loadsModule = callee.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(callee) && callee.text === 'require');
+  return loadsModule ? node.arguments[0] : undefined;
+}
+
+export function actualImports(path: string, content: string): Set<string> {
+  const imports = new Set<string>();
+  function visit(node: ts.Node): void {
+    const module = moduleLiteral(node);
+    if (module && ts.isStringLiteralLike(module)) imports.add(module.text);
+    ts.forEachChild(node, visit);
+  }
+  visit(ts.createSourceFile(path, content, ts.ScriptTarget.Latest));
+  return imports;
+}
+
+
+function bindingNames(name: ts.BindingName): string[] {
+  if (ts.isIdentifier(name)) return [name.text];
+  // Exported destructuring declares each leaf binding.
+  return name.elements.flatMap(element => ts.isBindingElement(element) ? bindingNames(element.name) : []);
+}
+
+function declaredExports(node: ts.Statement): string[] {
+  const modifiers = ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined;
+  if (!modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword)) return [];
+  if (ts.isVariableStatement(node)) {
+    return node.declarationList.declarations.flatMap(declaration => bindingNames(declaration.name));
+  }
+  const name = (node as ts.DeclarationStatement).name;
+  return name && ts.isIdentifier(name) ? [name.text] : [];
+}
+
+function statementExports(node: ts.Statement): string[] {
+  if (ts.isExportDeclaration(node)) {
+    const clause = node.exportClause;
+    if (!clause) return [];
+    return ts.isNamedExports(clause) ? clause.elements.map(element => element.name.text) : [clause.name.text];
+  }
+  if (ts.isExportAssignment(node) && ts.isIdentifier(node.expression)) return [node.expression.text];
+  return declaredExports(node);
+}
+
+function commonJsExports(node: ts.Statement): string[] {
+  if (!ts.isExpressionStatement(node) || !ts.isBinaryExpression(node.expression)) return [];
+  const { left, operatorToken, right } = node.expression;
+  if (operatorToken.kind !== ts.SyntaxKind.EqualsToken) return [];
+  const target = left.getText();
+  const property = /^(?:module\.)?exports\.([\w$]+)$/.exec(target)?.[1];
+  if (property) return [property];
+  // CommonJS can publish all named members by assigning an object at once.
+  if (target !== 'module.exports' || !ts.isObjectLiteralExpression(right)) return [];
+  return right.properties.flatMap(({ name }) => name && ts.isIdentifier(name) ? [name.text] : []);
+}
+
+export function actualExports(path: string, content: string): string[] {
+  const source = ts.createSourceFile(path, content, ts.ScriptTarget.Latest, true);
+  return source.statements.flatMap(statement => [...statementExports(statement), ...commonJsExports(statement)]);
+}

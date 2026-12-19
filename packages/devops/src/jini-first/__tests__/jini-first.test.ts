@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -11,7 +12,7 @@ import { createCapabilityMatcher, loadCapabilities } from '../index.js';
 import { appSources, auditSources } from './audit-cases.js';
 
 const matcher = createCapabilityMatcher(loadCapabilities());
-const guide = 'If Jini lacks this, add an allowlist entry with a jiniGap link and send the Jini steward a one-line spec.';
+const guide = 'If the capability is missing, ask the Jini steward to register a gap and approve it with the jini-gap-approved PR label.';
 const GAP = { reason: 'Needs write support', jiniGap: 'https://github.com/AINSEP/Jini/issues/123', expires: '2027-01-01' };
 let root: string;
 
@@ -122,6 +123,22 @@ describe('pull request and hook inputs', () => {
 
   it('ignores shell text that is an argument to another command', () => {
     expect(hook({ tool_name: 'Bash', tool_input: { command: 'echo "npm add papaparse"' } }, root, matcher)).toEqual([]);
+  });
+
+  it('warns before a new file with a matching export and allows the write', () => {
+    const payload = { tool_name: 'Write', tool_input: {
+      file_path: 'src/capture.ts', content: 'export function usePushToTalk() {}',
+    } };
+    const output = execFileSync(process.execPath, [
+      '--import', createRequire(import.meta.url).resolve('tsx'), new URL('../cli.ts', import.meta.url).pathname, 'hook', '--warn',
+    ], { cwd: root, encoding: 'utf8', input: JSON.stringify(payload) });
+    const warning = JSON.parse(output).hookSpecificOutput;
+    expect(warning).toEqual({
+      hookEventName: 'PreToolUse',
+      additionalContext: expect.stringContaining("import { usePushToTalk } from '@jini-ai/voice/react'"),
+    });
+    write('src/capture.ts', '');
+    expect(hook(payload, root, matcher)).toEqual([]);
   });
 
   it.each(['Edit', 'MultiEdit', 'MultiWrite', 'NotebookEdit'])('checks %s new files and exempts existing files', tool => {

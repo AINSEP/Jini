@@ -6,7 +6,7 @@ import { requireWithin, resolveLimits } from './limits.js';
 type Zip = Awaited<ReturnType<typeof yauzl.fromBufferPromise>>;
 type Entry = Parameters<Zip['openReadStreamPromise']>[0];
 const mainParts = { docx: 'word/document.xml', xlsx: 'xl/workbook.xml', pptx: 'ppt/presentation.xml' };
-type OfficeInput = { bytes: Uint8Array; limits?: Partial<FileReadLimits>; format?: keyof typeof mainParts };
+type OfficeInput = { bytes: Uint8Array; limits?: Partial<FileReadLimits>; format?: keyof typeof mainParts; xlsxByteBudget?: boolean | undefined };
 
 function deny(message: string): never {
   throw new FileProcessingError({ code: 'denied', message });
@@ -24,7 +24,6 @@ function checkEntry(entry: Entry, names: Set<string>): void {
   const key = path.toLowerCase();
   if (names.has(key)) deny('The Office archive contains duplicate parts.');
   names.add(key);
-  requireWithin({ count: entry.uncompressedSize, max: entry.compressedSize * 100, message: 'An Office part exceeds the 100:1 expansion ratio.' });
 }
 
 async function verifyStream({ zip, entry }: { zip: Zip; entry: Entry }, { signal }: FileOperationOptions): Promise<Buffer> {
@@ -42,17 +41,24 @@ async function verifyStream({ zip, entry }: { zip: Zip; entry: Entry }, { signal
   return Buffer.concat(chunks);
 }
 
+function checkExpansionRatio({ entry, expanded, inputBytes }: { entry: Entry; expanded: number; inputBytes: number }): void {
+  requireWithin({ count: entry.uncompressedSize, max: entry.compressedSize * 100, message: 'An Office part exceeds the 100:1 expansion ratio.' });
+  // Overlapping compressed ranges can defeat a per-entry ratio alone.
+  requireWithin({ count: expanded, max: inputBytes * 100, message: 'The Office archive exceeds the 100:1 expansion ratio.' });
+}
+
 async function scan(zip: Zip, input: OfficeInput, limits: FileReadLimits, options: FileOperationOptions): Promise<Buffer> {
   requireWithin({ count: zip.entryCount, max: 2048, message: 'The Office archive has too many parts.' });
   const names = new Set<string>();
   const clean = new JSZip();
   let expanded = 0;
+  const enforceRatio = input.format !== 'xlsx' || !input.xlsxByteBudget;
   for await (const entry of zip.eachEntry()) {
     checkEntry(entry, names);
     expanded += entry.uncompressedSize;
     requireWithin({ count: expanded, max: limits.maxExpandedBytes, message: 'The Office archive exceeds the expanded byte limit.' });
-    // Overlapping compressed ranges can defeat a per-entry ratio alone.
-    requireWithin({ count: expanded, max: input.bytes.length * 100, message: 'The Office archive exceeds the 100:1 expansion ratio.' });
+    // Explicit XLSX byte budgets still bound total verified expansion even for overlapping ranges.
+    if (enforceRatio) checkExpansionRatio({ entry, expanded, inputBytes: input.bytes.length });
     const data = await verifyStream({ zip, entry }, options);
     clean.file(entry.fileName, data, { createFolders: false });
   }
@@ -75,20 +81,49 @@ function archiveErrorMessage(cause: unknown): string {
   return 'The Office ZIP directory or compressed data is corrupt.';
 }
 
+export type OfficeArchiveMetadata = { entryCount: number; expandedBytes: number };
+
+async function inspectDirectory(zip: Zip, limits: { maxEntries: number; maxExpandedBytes: number }, signal?: AbortSignal): Promise<OfficeArchiveMetadata> {
+  requireWithin({ count: zip.entryCount, max: limits.maxEntries, message: 'The Office archive has too many parts.' });
+  let expandedBytes = 0;
+  for await (const entry of zip.eachEntry()) {
+    signal?.throwIfAborted();
+    expandedBytes += entry.uncompressedSize;
+    requireWithin({ count: expandedBytes, max: limits.maxExpandedBytes, message: 'The Office archive exceeds the expanded byte limit.' });
+  }
+  signal?.throwIfAborted();
+  return { entryCount: zip.entryCount, expandedBytes };
+}
+
+export async function inspectOfficeArchive(
+  { bytes, maxEntries, maxExpandedBytes }: { bytes: Uint8Array; maxEntries: number; maxExpandedBytes: number },
+  { signal }: FileOperationOptions = {},
+): Promise<OfficeArchiveMetadata> {
+  signal?.throwIfAborted();
+  resolveLimits({ maxExpandedBytes });
+  // Validate the caller's entry cap before relying on it to bound the scan.
+  if (!Number.isSafeInteger(maxEntries) || maxEntries < 1) deny('The entry limit must be a positive integer.');
+  return withArchive(bytes, signal, zip => inspectDirectory(zip, { maxEntries, maxExpandedBytes }, signal));
+}
+
 /** Return a verified copy for parsing. Supply format to enforce its required package parts. */
 export async function guardOfficeArchive(input: OfficeInput, options: FileOperationOptions = {}): Promise<Buffer> {
   const limits = resolveLimits(input.limits ?? {});
   options.signal?.throwIfAborted();
   requireWithin({ count: input.bytes.byteLength, max: limits.maxInputBytes, message: 'The Office file exceeds the input byte limit.' });
+  return withArchive(Buffer.from(input.bytes), options.signal, zip => scan(zip, input, limits, options));
+}
+
+async function withArchive<T>(bytes: Uint8Array, signal: AbortSignal | undefined, read: (zip: Zip) => Promise<T>): Promise<T> {
   try {
-    const zip = await yauzl.fromBufferPromise(Buffer.from(input.bytes), { lazyEntries: true, validateEntrySizes: true, strictFileNames: true });
+    const zip = await yauzl.fromBufferPromise(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), { lazyEntries: true, validateEntrySizes: true, strictFileNames: true });
     try {
-      return await scan(zip, input, limits, options);
+      return await read(zip);
     } finally {
       zip.close();
     }
   } catch (cause) {
-    options.signal?.throwIfAborted();
+    signal?.throwIfAborted();
     if (cause instanceof FileProcessingError) throw cause;
     // yauzl rejects some traversal attempts before yielding an entry.
     if (/invalid relative path|absolute path|invalid characters in fileName/.test(String(cause))) deny('The Office archive contains an unsafe path.');

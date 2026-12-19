@@ -70,7 +70,7 @@ export function usePushToTalk(
     };
   }, [source]);
 
-  const startHold = useCallback(() => active.current?.startHold(), []);
+  const startHold = useCallback(() => active.current?.startHold() ?? false, []);
   const endHold = useCallback(() => active.current?.endHold(), []);
   const cancelHold = useCallback(() => active.current?.cancelHold(), []);
   const visible = snapshot.source === source ? snapshot : initialPushToTalkSnapshot(source);

@@ -13,10 +13,10 @@ const taxonomyAgentToolCatalog = createTaxonomyAgentToolCatalog({ termListToolId
 type Schema = { type: string; additionalProperties: boolean; required: string[]; properties: Record<string, { type?: string; enum?: unknown }> };
 const byName = new Map(taxonomyAgentToolCatalog.map((tool) => [tool.name, tool]));
 
-test("the catalog publishes exactly the list, four ordinary writes, the merge plan and the confirm-gated merge", () => {
+test("the catalog publishes exactly the reads, direct mutations and confirm-gated merge", () => {
   assert.deepEqual([...byName.keys()], [
     "taxonomy_list", "taxonomy_create_taxonomy", "taxonomy_create_term", "taxonomy_rename_term",
-    "taxonomy_assign_terms", "taxonomy_unassign_terms", "taxonomy_plan_merge_term", "taxonomy_execute_merge_term",
+    "taxonomy_assign_terms", "taxonomy_unassign_terms", "taxonomy_plan_merge_term", "taxonomy_execute_merge_term", "taxonomy_set_term_assignments",
   ]);
   assert.equal(byName.has("taxonomy_confirm_merge_term"), false, "an agent can never confirm a gated mutation itself");
 });
@@ -65,7 +65,7 @@ test("the full catalog appends both reads without changing the base catalog", ()
   const full = createTaxonomyAgentToolCatalog({ termListToolId: "content_read.taxonomy" });
   assert.deepEqual(full.slice(0, -2), taxonomyAgentToolCatalog);
   assert.deepEqual(full.slice(-2).map(tool => tool.name), ["taxonomy_get_term", "taxonomy_get_assigned_terms"]);
-  assert.equal(taxonomyAgentToolCatalog.length, 8);
+  assert.equal(taxonomyAgentToolCatalog.length, 9);
   const assignment = full.find(tool => tool.name === "taxonomy_assign_terms")!.inputSchema as Schema;
   const read = full.find(tool => tool.name === "taxonomy_get_assigned_terms")!.inputSchema as Schema;
   assert.deepEqual(read.properties.contentType, assignment.properties.contentType);
@@ -73,7 +73,19 @@ test("the full catalog appends both reads without changing the base catalog", ()
 
 test("read descriptions preserve the host copy and inject only the term discovery ID", () => {
   const reads = createTaxonomyAgentToolCatalog({ termListToolId: "content_read.taxonomy" }).slice(-2);
-  assert.equal(reads[0]!.description, "Reads one live term by termId, including its taxonomyId, parentId, name, status and version. Use for a tag or category's details before renaming or assigning it. Returns {term}; missing or trashed terms are refused. Requires admin.taxonomy.manage. Use content_read.taxonomy to list available terms.");
-  assert.equal(reads[1]!.description, "Reads which tags, categories or taxonomy terms are assigned to a post, page or live collection entry. Use to show the tags on this post or categories on this page before changing them. Returns {contentType, contentId, terms:[{termId,name,slug,taxonomyId,taxonomyName}]} sorted by taxonomy then term name; untagged content returns an empty terms array. Slugs are derived from term names, since terms have no stored slug. Does not change assignments. Requires admin.taxonomy.manage and the content's edit permission; unknown content types are refused. Use taxonomy_list for all available terms, taxonomy_assign_terms to add them.");
+  assert.equal(reads[0]!.description, `Read the details of one tag or category.
+Use when: You have a term id and want to see its name, parent, or status.
+Don't use when: You need all available terms. Use content_read.taxonomy.
+Arguments: Get the term id from the list of terms.
+Returns: Read term for the name, taxonomy id, parent id, status, and version.
+Side effects: Reads one term without changing it.
+Fails when: The term is missing or in the Trash, or you lack permission.`);
+  assert.equal(reads[1]!.description, `Read the tags and categories attached to one item.
+Use when: You want to see how a post, page, or collection entry is currently labeled.
+Don't use when: You want available labels across the site. Use taxonomy_list.
+Arguments: Use the item’s type and id from its content read tool.
+Returns: Read terms for the assigned names, ids, URL names, and groups, sorted by group and term. An item with no labels has an empty list.
+Side effects: Reads assignments without changing them.
+Fails when: The content type is unknown or you lack permission to manage terms and edit the content.`);
   assert.equal(createTaxonomyAgentToolCatalog({ termListToolId: "terms_read" }).at(-2)!.description, reads[0]!.description.replace("content_read.taxonomy", "terms_read"));
 });

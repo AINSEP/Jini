@@ -1,4 +1,4 @@
-import type { AgentToolDefinition } from "@jini-ai/core";
+import { defineTool, type AgentToolDefinition } from "@jini-ai/core";
 
 import { FS_FILES_CUSTOM_ROOT_MANAGE_PERMISSION } from "./custom-root-permission.js";
 
@@ -69,7 +69,9 @@ const WRITE_FILES_SCHEMA = {
       type: "array",
       minItems: 1,
       maxItems: FS_WRITE_LIMITS.maxFiles,
+      description: "All files in the change to approve together.",
       items: {
+        description: "One file to create or replace.",
         type: "object",
         additionalProperties: false,
         required: ["path", "content"],
@@ -83,8 +85,9 @@ const WRITE_FILES_SCHEMA = {
   },
 } as const;
 
-const LIST_FILES_DESCRIPTION =
-  "Lists immediate files and directories under one allowed root or path, relative to the requested directory; directories end in '/'. Read-only. Defaults to depth 1, at most 100 entries and an 8KB output budget. Use path to browse a directory, depth to expand, or recursive:true for a recursive listing (up to depth 12), always with paging. Partial results carry truncated:true and a 'truncated: N more entries' message; send nextCursor as cursor with the same root/path/depth/recursive to continue. If the traversal budget is reached the remainder is unknown: narrow path to inspect unscanned directories. A filename absent from a partial or shallow listing is not evidence that it is missing or empty. An empty complete result means no visible entries, or the requested directory does not exist yet. Secrets folders, denied filenames (databases, .env, private keys/certs), symlinks, node_modules, .git and dist are excluded. Use this to discover shipped files before fs_read_file rather than guessing filenames.";
+const listPurpose = "List the files and folders inside an approved directory.";
+const readPurpose = "Open one known text file in an approved directory and read its full contents.";
+const writePurpose = "Create or replace files in the folder the user picked.";
 
 const MIB = 1024 * 1024;
 
@@ -122,27 +125,54 @@ export function getFsFilesAgentToolCatalog({ rootIds, rootDescriptors, maxFileBy
   const schemas = rootSchemas({ rootIds, rootDescriptors });
   const [exampleRoot] = rootIds;
   return [
-    {
+    defineTool({
       name: FS_LIST_FILES_TOOL_ID,
       ...(exampleRoot === undefined ? {} : { inputExample: { root: exampleRoot } }),
-      description: LIST_FILES_DESCRIPTION,
+      purpose: listPurpose,
+      description: [
+        listPurpose,
+        "Use when: You need to browse a folder or find a file path before opening it.",
+        "Don't use when: You already know the path and need the text inside. Use fs_read_file.",
+        "Arguments: Choose an allowed root and optionally a folder within it. The default depth is one level. Continue with nextCursor and the same root, path and depth settings.",
+        "Returns: Relative paths, with '/' after folder names. Pages contain up to 100 entries within 8 KB. Partial results report truncation. If scanning stops early, narrow the path to inspect the rest. An empty complete result can also mean the folder does not exist.",
+        "Side effects: Reads directory entries without changing files. It excludes protected filenames, secrets folders, symbolic links, node_modules, .git, and dist.",
+        "Fails when: The path is outside the chosen folder, access is denied, or the folder cannot be read.",
+      ].join("\n"),
       sideEffects: "none", authorization: { permission: FS_FILES_READ_PERMISSION }, inputSchema: schemas.list,
-    },
-    {
+    }),
+    defineTool({
       name: FS_READ_FILE_TOOL_ID,
       ...(exampleRoot === undefined ? {} : { inputExample: { root: exampleRoot, path: "README.md" } }),
-      description: `Reads one file's raw text content from inside an allowed directory root. Read-only. Refused for: a path escaping the root (including through a symbolic link), a path with a 'secrets' folder anywhere in it, a path matching a denied filename pattern (databases, .env files, private keys/certs), a file larger than ${maxFileBytes} bytes, or a file that sniffs as binary (this tool reads text only).`,
+      purpose: readPurpose,
+      description: [
+        readPurpose,
+        "Use when: You have a path to a text, HTML, or source file and need its contents.",
+        "Don't use when: You need to read an uploaded document or spreadsheet. Use read_file.",
+        "Arguments: Choose an approved folder and give the file path. Use fs_list_files to find a path if needed.",
+        "Returns: The root, relative path, raw text content, and byte count.",
+        "Side effects: Reads the file without modifying it.",
+        `Fails when: The path escapes the folder, passes through a secrets folder, names a database, .env file, private key or certificate, or points to a binary file or a file larger than ${maxFileBytes} bytes.`,
+      ].join("\n"),
       sideEffects: "none",
       authorization: { permission: FS_FILES_READ_PERMISSION },
       inputSchema: schemas.read,
-    },
-    {
+    }),
+    defineTool({
       name: FS_WRITE_FILES_TOOL_ID,
       inputExample: { files: [{ path: "notes.md", content: "# Project notes\n" }] },
-      description: `Creates or replaces files in the folder the user picked (the 'custom' root, outside the site) — the only way to write there. Put every file of one change in ONE call: the user approves the whole batch on one card listing each file, and nothing is written if they decline. At most ${FS_WRITE_LIMITS.maxFiles} files, ${FS_WRITE_LIMITS.maxFileBytes / MIB} MiB each, ${FS_WRITE_LIMITS.maxTotalBytes / MIB} MiB per call. Refused for the same paths fs_read_file refuses (secrets, .env, keys, databases) and for any path through a symbolic link. The result lists written, failed and notWritten files; on a failure it stops, and files already written stay.`,
+      purpose: writePurpose,
+      description: [
+        writePurpose,
+        "Use when: You have complete file contents ready to save to the selected local folder.",
+        "Don't use when: You only want to inspect a file. Use fs_read_file.",
+        `Arguments: Include every file in the change in one call. Give a relative path and the entire new contents for each. At most ${FS_WRITE_LIMITS.maxFiles} files, ${FS_WRITE_LIMITS.maxFileBytes / MIB} MiB each, ${FS_WRITE_LIMITS.maxTotalBytes / MIB} MiB per call.`,
+        "Returns: Which files were written, which file failed, and which were left unwritten. A failure stops the batch and preserves files already written.",
+        "Side effects: Creates or replaces files outside the site after the user approves the batch on one card.",
+        "Fails when: Approval is declined, a path is protected or crosses a symbolic link, the size limits are exceeded, or a file cannot be written.",
+      ].join("\n"),
       sideEffects: "mutates-durable-state",
       authorization: { permission: FS_FILES_CUSTOM_ROOT_MANAGE_PERMISSION },
       inputSchema: WRITE_FILES_SCHEMA,
-    },
+    }),
   ];
 }

@@ -25,7 +25,7 @@ import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { forbiddenRule, withModelFacingErrors, type ModelFacingErrorRule } from "@jini-ai/core/model-facing-tool-errors";
 import { ForbiddenError } from "../core/commands/command.js";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
-import { commentsAgentToolCatalog } from "./agent-tools.js";
+import { COMMENT_MODERATION_ACTIONS, COMMENT_MODERATION_TOOL, commentsAgentToolCatalog } from "./agent-tools.js";
 import { CommentNotFoundError, CommentsSettingsValidationError, CommentVersionConflictError } from "./errors.js";
 import type { CommentRepoPort } from "./ports.js";
 import { COMMENT_STATUSES, type CommentsSettings, type CommentStatus, type ModerationAction } from "./types.js";
@@ -58,6 +58,7 @@ export const commentsDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new
   // -> setCommentsSettings (settings.ts): N ledger set() calls, one per changed field.
   ["comments_update_settings", MUTATES_DURABLE_STATE],
   // -> commentWriteService.applyModeration: status flip + moderation_log append + outbox/hooks.
+  [COMMENT_MODERATION_TOOL, MUTATES_DURABLE_STATE],
   ["comments_approve_comment", MUTATES_DURABLE_STATE],
   ["comments_mark_comment_spam", MUTATES_DURABLE_STATE],
   ["comments_trash_comment", MUTATES_DURABLE_STATE],
@@ -396,6 +397,10 @@ export function buildCommentsToolRegistrations(
   { hostReads }: { hostReads?: HostReadVocabulary | undefined } = {},
 ): ToolRegistration[] {
   const args: CommentsHandlerArgs = { deps, surfaces };
+  const approve = buildCommentsModerationHandler({ routeDeps: deps, action: "approve", toStatus: "approved" });
+  const markSpam = buildCommentsModerationHandler({ routeDeps: deps, action: "mark_spam", toStatus: "spam" });
+  const restore = buildCommentsModerationHandler({ routeDeps: deps, action: "restore", toStatus: "approved" });
+  const moderationHandlers = { approve, mark_spam: markSpam, restore };
   const handlers: Record<string, ToolHandler> = {
     comments_get_provider: commentsGetProviderHandler(args),
     comments_set_provider: commentsSetProviderHandler(args),
@@ -403,10 +408,17 @@ export function buildCommentsToolRegistrations(
     comments_list_moderation_queue: commentsListModerationQueueHandler(args),
     comments_get_settings: commentsGetSettingsHandler(args),
     comments_update_settings: commentsUpdateSettingsHandler(args),
-    comments_approve_comment: buildCommentsModerationHandler({ routeDeps: deps, action: "approve", toStatus: "approved" }),
-    comments_mark_comment_spam: buildCommentsModerationHandler({ routeDeps: deps, action: "mark_spam", toStatus: "spam" }),
+    [COMMENT_MODERATION_TOOL]: async (ctx, options) => {
+      const input = requireInputRecord({ input: ctx.input });
+      const action = optionalOneOf({ input, key: "action", values: COMMENT_MODERATION_ACTIONS });
+      // Direct registry callers may bypass schema validation and still must pick an explicit action.
+      if (!action) throw new ToolInputError({ message: "Choose an action: approve, mark_spam, or restore." });
+      return moderationHandlers[action](ctx, options);
+    },
+    comments_approve_comment: approve,
+    comments_mark_comment_spam: markSpam,
     comments_trash_comment: commentsTrashCommentHandler(args),
-    comments_restore_comment: buildCommentsModerationHandler({ routeDeps: deps, action: "restore", toStatus: "approved" }),
+    comments_restore_comment: restore,
   };
 
   // No `unwiredToolIds`: Comments wires its ENTIRE catalog, same tripwire discipline as Forms.

@@ -1,4 +1,4 @@
-import type { AgentToolDefinition } from "@jini-ai/core";
+import { defineTool, type AgentToolDefinition } from "@jini-ai/core";
 
 /**
  * @file The Pages domain's agent-tool catalog — how the assistant authors a bespoke HTML Page.
@@ -40,17 +40,7 @@ const EXPECTED_VERSION_SCHEMA = {
 export function createPagesAgentToolCatalog({ editHtmlPermission, authoringContract, editGuidance }: {
   editHtmlPermission: string; authoringContract: string; editGuidance: string;
 }, _optional = {}): AgentToolDefinition[] {
-  /** Appended to both writers' descriptions so the conflict protocol is stated where it is used. */
-  const VERSION_CONFLICT_GUIDANCE =
-    "\n\n" + editGuidance +
-    "\n\nCONCURRENCY: read with pages_read_html and pass its version as expectedVersion before " +
-    "editing it. On VERSION_CONFLICT nothing was written — read again and retry only if the affected content is unchanged. " +
-    "If it changed, show the overlap and ask which edit to keep." +
-    // Only a committed change-set record earns an Undo claim (P1-T2.T): the handler adds
-    // `changeSetId` after the record commits, and an unchanged write records nothing.
-    "\n\nUNDO: a result with changeSetId can be undone with change_sets_revert. No changeSetId means no recorded Undo " +
-    "(for example, nothing changed).";
-  const writeCopy = { editHtmlPermission, authoringContract, versionConflictGuidance: VERSION_CONFLICT_GUIDANCE };
+  const writeCopy = { editHtmlPermission, authoringContract: authoringContract.replace(/\s+/g, " ").trim(), editGuidance: editGuidance.replace(/\s+/g, " ").trim() };
   return [
     readPageHtmlDefinition(),
     writePageHtmlDefinition(writeCopy),
@@ -59,26 +49,20 @@ export function createPagesAgentToolCatalog({ editHtmlPermission, authoringContr
   ];
 }
 
-type PageHtmlWriteCopy = { editHtmlPermission: string; authoringContract: string; versionConflictGuidance: string };
+type PageHtmlWriteCopy = { editHtmlPermission: string; authoringContract: string; editGuidance: string };
 
 function readPageHtmlDefinition(): AgentToolDefinition {
-  return {
+  return defineTool({
     name: "pages_read_html",
     inputExample: { slug: "about" },
-    description:
-      "Reads the bespoke HTML body of a page by id OR slug (including '/'). Send exactly one target. " +
-      "Optional regionId returns only that region's HTML, including its outer element; omit it for the full body. " +
-      "Also returns the list of editable region handles currently " +
-      "present in it, the page's current version, and `theme`: the resolved active theme's id, tokens " +
-      "and tokensLight overrides (null when unstyled). Call this before authoring ANY page, including " +
-      "a new empty page, to get the site's actual token vocabulary instead of guessing names.\n\n" +
-      "The 'regions' it returns are the addresses pages_write_region takes: if the section you need to " +
-      "change is listed there, edit THAT region rather than rewriting the whole page with " +
-      "pages_write_html. Pass the returned 'version' back as expectedVersion on whichever write you " +
-      "make.\n\n" +
-      "Without regionId, a page that has never been given HTML reads back as an empty string with no regions " +
-      "and its current version. An empty HTML read can be a rich-text page. Check its format before choosing a writer. " +
-      "An absent, duplicate or unclosed region is refused. Example: {slug:'/',regionId:'page-hero'}.",
+    purpose: "Read a page’s HTML, editable sections, and version.",
+    description: `Read a page’s HTML, editable sections, and version.
+Use when: You need to inspect the current source or get the page version, section handles, and theme settings before writing. Read before editing even an empty page.
+Don't use when: You want the rich-text body of a post. Use the content read tool.
+Arguments: Send the page id or slug. Use a section handle for just that element and its contents.
+Returns: Read html, regions, version, and theme. The theme contains the styling values when available. An empty HTML result may mean this is a rich-text page. Check the page’s format before writing.
+Side effects: Reads the page without changing it.
+Fails when: The target cannot be found or the requested section is absent, duplicated, or unclosed.`,
     sideEffects: "none",
     authorization: { permission: "content.read" },
     inputSchema: {
@@ -91,27 +75,21 @@ function readPageHtmlDefinition(): AgentToolDefinition {
         regionId: { type: "string", minLength: 1, description: "Optional data-agent-element handle. Returns this region's outer HTML; version, theme and regions still describe the page." },
       },
     },
-  };
+  });
 }
 
-function writePageHtmlDefinition({ editHtmlPermission, authoringContract, versionConflictGuidance }: PageHtmlWriteCopy): AgentToolDefinition {
-  return {
+function writePageHtmlDefinition({ editHtmlPermission, authoringContract, editGuidance }: PageHtmlWriteCopy): AgentToolDefinition {
+  return defineTool({
     name: "pages_write_html",
     inputExample: { id: "example-page", expectedVersion: 1, html: '<section data-agent-element="intro"><h1>About us</h1></section>' },
-    description:
-      "Replaces a page's ENTIRE HTML body with the markup you supply, and converts the page to " +
-      "HTML format if it is not one already. This is the tool for 'build me a landing page' and for " +
-      "any rewrite substantial enough that patching would be worse than starting over.\n\n" +
-      "It overwrites everything — there is no merge. To change ONE section of an existing page, do " +
-      "not use this tool: call pages_read_html, find the section's handle in the 'regions' it " +
-      "returns, and call pages_write_region. A real page is tens of kilobytes; re-emitting all of it " +
-      "to change a headline puts every other section at risk on every turn.\n\n" +
-      "REFUSED, not warned: a top-level element with no data-agent-element handle is rejected and " +
-      "NOTHING is written. Untagged markup produces a page no later turn can edit a piece of, so it " +
-      "is treated as malformed input rather than accepted with a note. Only <style> (and other " +
-      "metadata elements) may sit at the top level untagged.\n\n" +
-      authoringContract +
-      versionConflictGuidance,
+    purpose: "Replace a page’s entire HTML body.",
+    description: `Replace a page’s entire HTML body.
+Use when: You want to build a landing page from scratch, redesign the whole page, or add or remove sections.
+Don't use when: Only one existing section needs new contents. Read it with pages_read_html, then use pages_write_region.
+Arguments: Read the current version with pages_read_html. Give each top-level content element a unique data-agent-element handle. Style and other metadata elements can be untagged. ${authoringContract} ${editGuidance}
+Returns: Read the new version and section list. A changeSetId can be undone with change_sets_revert.
+Side effects: Replaces all existing body HTML and switches the page to HTML format when needed.
+Fails when: Invalid markup, missing top-level handles, or insufficient permission prevent saving. On VERSION_CONFLICT, read again and retry only if the affected content is unchanged. If it changed, show the overlap and ask which edit to keep.`,
     sideEffects: "mutates-durable-state",
     // Declaration only — `buildDomainRegistrations` sets every registration's `policy.authorize` to a
     // pass-through so each permission is evaluated exactly once, by the handler's own
@@ -132,31 +110,21 @@ function writePageHtmlDefinition({ editHtmlPermission, authoringContract, versio
         expectedVersion: EXPECTED_VERSION_SCHEMA,
       },
     },
-  };
+  });
 }
 
-function writePageRegionDefinition({ editHtmlPermission, authoringContract, versionConflictGuidance }: PageHtmlWriteCopy): AgentToolDefinition {
-  return {
+function writePageRegionDefinition({ editHtmlPermission, authoringContract, editGuidance }: PageHtmlWriteCopy): AgentToolDefinition {
+  return defineTool({
     name: "pages_write_region",
     inputExample: { id: "example-page", expectedVersion: 1, regionId: "intro", html: "<h1>Meet the team</h1>" },
-    description:
-      "Edit or update one section of a page — a hero headline, pricing block, or call to action — " +
-      "without rewriting it. Replaces that editable region's CONTENTS, leaving the rest of the page " +
-      "alone and every other byte exactly as it was.\n\n" +
-      "Send regionId with the handle from pages_read_html's 'regions' list (the value of that " +
-      "section's data-agent-element attribute). A handle that is not in the page, or that two " +
-      "elements both carry, is REJECTED rather than guessed at — nothing is written and the error " +
-      "tells you which handles the page actually has.\n\n" +
-      "INNER CONTENT ONLY. The html you send replaces what is INSIDE the region element; the element " +
-      "itself — its tag, its data-agent-element handle, its class — is kept for you and must NOT be " +
-      "re-emitted. Sending `<section data-agent-element=\"page-hero\">…</section>` would nest a second " +
-      "section inside the first, not replace it. Send only what goes inside: `<h1>New headline</h1>`.\n\n" +
-      "Editing a region that CONTAINS other regions replaces those too — the result reports the " +
-      "handles that still exist afterwards, so check them before targeting one again.\n\n" +
-      "To reorder sections, use pages_move_region. To add a section or remove one, use pages_write_html " +
-      "instead: this tool cannot change a region's own tag or attributes, and cannot create or delete a region.\n\n" +
-      authoringContract +
-      versionConflictGuidance,
+    purpose: "Change the contents of one editable page section.",
+    description: `Change the contents of one editable page section.
+Use when: You want to revise a hero headline, pricing block, or other existing section while keeping the rest of the page.
+Don't use when: You need to move a section or add a new one. Use pages_move_region or pages_write_html.
+Arguments: Read the current version and the handle from pages_read_html. Send only the inside of the section, such as <h1>New headline</h1>. Do not send its outer element. ${authoringContract} ${editGuidance}
+Returns: Read the new version and remaining section handles. A changeSetId can be undone with change_sets_revert.
+Side effects: Keeps the section’s own tag and attributes. Replaces its contents, including any sections nested inside it.
+Fails when: A missing, duplicate, or unclosed section is refused. On VERSION_CONFLICT, read again and retry only if the affected content is unchanged. If it changed, ask which edit to keep.`,
     sideEffects: "mutates-durable-state",
     // Same declaration-only note as `pages_write_html` above: writing part of a page stores exactly
     // the same unsanitized markup into exactly the same public surface as writing all of it, so it
@@ -184,24 +152,21 @@ function writePageRegionDefinition({ editHtmlPermission, authoringContract, vers
         expectedVersion: EXPECTED_VERSION_SCHEMA,
       },
     },
-  };
+  });
 }
 
-function movePageRegionDefinition({ editHtmlPermission, versionConflictGuidance }: Omit<PageHtmlWriteCopy, "authoringContract">): AgentToolDefinition {
-  return {
+function movePageRegionDefinition({ editHtmlPermission, editGuidance }: Omit<PageHtmlWriteCopy, "authoringContract">): AgentToolDefinition {
+  return defineTool({
     name: "pages_move_region",
     inputExample: { id: "example-page", expectedVersion: 1, regionId: "contact", after: "intro" },
-    description:
-      "Moves one whole section (region) of a page to sit immediately before or after another section — " +
-      "reorder, swap, or rearrange the page's sections in place. The section moves as one " +
-      "piece: its tag, handle, contents and any regions nested inside it all travel together, and every other " +
-      "byte of the page stays exactly as it was.\n\n" +
-      "Send regionId for the section to move, and before or after for its destination, using the handles in pages_read_html's 'regions' list (in page order). Send " +
-      "exactly one of 'before' or 'after'. To swap two adjacent sections, move the second one before the " +
-      "first. The result lists the handles in their new order.\n\n" +
-      "This only reorders; to change what a section says use pages_write_region, and to add or remove a " +
-      "section use pages_write_html." +
-      versionConflictGuidance,
+    purpose: "Move an existing page section before or after another section.",
+    description: `Move an existing page section before or after another section.
+Use when: You want to rearrange the order of sections on a page.
+Don't use when: You want to change what a section says. Use pages_write_region.
+Arguments: Read the current version and both handles from pages_read_html. Give exactly one destination, before or after. ${editGuidance}
+Returns: Read regions for the new order. A changeSetId can be undone with change_sets_revert.
+Side effects: Moves the whole section, including its attributes and nested sections. Other page content stays as it was.
+Fails when: An invalid section, invalid destination, or stale version prevents the move. For a version conflict, read again and ask which edit to keep if the affected section changed.`,
     sideEffects: "mutates-durable-state",
     // Same gate as the other two writers: it rewrites the same `body_html` of the same public page.
     authorization: { permission: editHtmlPermission },
@@ -229,6 +194,6 @@ function movePageRegionDefinition({ editHtmlPermission, versionConflictGuidance 
         expectedVersion: EXPECTED_VERSION_SCHEMA,
       },
     },
-  };
+  });
 }
 

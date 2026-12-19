@@ -4,6 +4,7 @@ import { test } from "vitest";
 
 import { AGENT_TOOL_PRINCIPAL_KIND, ToolInputError, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
 
+import { collectionAvailabilityCoverage } from "../agent-tools.js";
 import { ContentTypeLifecycleError, ForbiddenError, ReservedContentTypeKeyError, VersionConflictError } from "../errors.js";
 import { InMemoryContentTypeRepo } from "../repo.memory.js";
 import { buildContentTypesRegistrations, contentTypesDerivedRisk, type ContentTypesToolDeps } from "../tool-registrations.js";
@@ -56,10 +57,36 @@ async function defineRecipe(h: ReturnType<typeof harness>) {
   return h.tool("collections_content_type_define").handler(ctx({ key: "recipe", label: "Recipe", fields: [TITLE_FIELD] }));
 }
 
-test("exactly the six classified tools are wired; the two cleanup tools are withheld", () => {
+test("exactly the classified tools are wired; the two cleanup tools are withheld", () => {
   const h = harness();
   assert.deepEqual(h.registrations.map((r) => r.descriptor.id).sort(), [...contentTypesDerivedRisk.keys()].sort());
   assert.equal(h.registrations.some((r) => r.descriptor.id.includes("cleanup")), false);
+});
+
+test("the combined collection availability tool retains both old ids and dispatches both actions", async () => {
+  const h = harness();
+  await defineRecipe(h);
+  const tool = h.tool("collection_type_set_availability");
+  const schema = tool.descriptor.inputSchema as { required: string[]; properties: { action: { enum: string[] } } };
+  assert.deepEqual(schema.required, ["key", "expectedVersion", "action"]);
+  assert.deepEqual(schema.properties.action.enum, ["deprecate", "reactivate"]);
+  assert.deepEqual(tool.descriptor.metadata?.search?.aliases, Object.keys(collectionAvailabilityCoverage));
+  assert.deepEqual(collectionAvailabilityCoverage, {
+    collections_content_type_deprecate: { tool: "collection_type_set_availability", args: { action: "deprecate" } },
+    collections_content_type_reactivate: { tool: "collection_type_set_availability", args: { action: "reactivate" } },
+  });
+
+  const basis = { key: "recipe", expectedVersion: 1 };
+  await assert.rejects(() => tool.handler(ctx(basis)), ToolInputError);
+  await assert.rejects(() => tool.handler(ctx({ ...basis, action: "tombstone" })), ToolInputError);
+  for (const [legacyId, { tool: targetId, args }] of Object.entries(collectionAvailabilityCoverage)) {
+    assert.equal(h.tool(legacyId).descriptor.id, legacyId);
+    const result = await h.tool(targetId).handler(ctx({ ...basis, ...args })) as { contentType: { status: string; version: number } };
+    assert.equal(result.contentType.status, args.action === "deprecate" ? "deprecated" : "active");
+    assert.equal(result.contentType.version, basis.expectedVersion + 1);
+    basis.expectedVersion = result.contentType.version;
+  }
+  assert.deepEqual(h.events.map(({ name }) => name), ["content_type.deprecated"]);
 });
 
 test("collections_content_type_define returns the workspace-free view and records agent provenance", async () => {

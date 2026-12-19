@@ -180,7 +180,10 @@
       ".": "node",
       "./agent-jobs": "node",
       "./source-control/site/credential-bindings": "universal",
-      "./host-checks": "node"
+      "./host-checks": "node",
+      "./generated-app-checks": "node",
+      "./generated-app-checks/oxlint": "node",
+      "./host-checks/ast": "node"
     },
     "isolation": {
       "shared": [
@@ -189,6 +192,8 @@
       ]
     },
     "optionalPeerEntries": {
+      "typescript": ["./host-checks", "./host-checks/ast"],
+      "oxlint": ["./generated-app-checks/oxlint"],
       "undici": ["./deploy/node"],
       "electron": ["./local-dev"],
       "react": [
@@ -210,7 +215,8 @@
       ]
     },
     "optionalPeers": {
-      "typescript": "opt-in: typescript source analysis; import @jini-ai/devops/host-checks — TypeScript source analysis could not load typescript. Install typescript to enable this feature, or check its installed version and native binaries.",
+      "oxlint": "opt-in: additional generated source lint; import @jini-ai/devops/generated-app-checks/oxlint — Generated source lint could not load oxlint. Install oxlint to enable this feature.",
+      "typescript": "opt-in: typescript source analysis; import @jini-ai/devops/host-checks, import @jini-ai/devops/host-checks/ast — TypeScript source analysis could not load typescript. Install typescript to enable this feature, or check its installed version and native binaries.",
       "undici": "opt-in: custom http dispatchers; import @jini-ai/devops/deploy/node — Custom HTTP dispatchers could not load undici. Install undici to enable this feature, or check its installed version and native binaries.",
       "electron": "opt-in: desktop runtime selection; import @jini-ai/devops/local-dev — Desktop runtime selection could not load electron. Install electron to run the dev server on Electron-as-node, or use stock Node.",
       "react": "opt-in: react publish result view, ShowMoreImports and share expiry controls; import @jini-ai/devops/backup/site/react/ShowMoreImports, import @jini-ai/devops/deploy/react, import @jini-ai/devops/deploy/react/Deployment, import @jini-ai/devops/deploy/react/DockerfileTab, import @jini-ai/devops/deploy/react/OverviewTab, import @jini-ai/devops/deploy/react/StaticSiteTab, import @jini-ai/devops/deploy/react/deployment-visuals, import @jini-ai/devops/deploy/react/hooks/*, import @jini-ai/devops/deploy/react/site-update-notice, import @jini-ai/devops/react/site-share-expiry, import @jini-ai/devops/source-control/react, import @jini-ai/devops/source-control/react/ProvidersTab, import @jini-ai/devops/source-control/react/hooks/use-source-control-credentials.hooks, import @jini-ai/devops/source-control/react/source-control-visuals, import @jini-ai/devops/deploy/react/hooks/use-static-publish.hooks — The publish result view, ShowMoreImports or share expiry controls could not load react. Install react to enable this feature, or check its installed version."
@@ -1047,6 +1053,19 @@
       "import": "./dist/source-control/site/credential-bindings.js",
       "default": "./dist/source-control/site/credential-bindings.js"
     },
+    "./generated-app-checks": {
+      "types": "./dist/generated-app-checks/index.d.ts",
+      "node": "./dist/generated-app-checks/index.js"
+    },
+    "./generated-app-checks/oxlint": {
+      "types": "./dist/generated-app-checks/oxlint.d.ts",
+      "node": "./dist/generated-app-checks/oxlint.js"
+    },
+    "./host-checks/ast": {
+      "types": "./dist/host-checks/ast.d.ts",
+      "import": "./dist/host-checks/ast.js",
+      "default": "./dist/host-checks/ast.js"
+    },
     "./host-checks": {
       "types": "./dist/host-checks/index.d.ts",
       "import": "./dist/host-checks/index.js",
@@ -1131,6 +1150,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
+    "oxlint": "1.95.0",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/diagnostics": "workspace:^",
     "@types/better-sqlite3": "7.6.13",
@@ -1152,18 +1172,20 @@
   "dependencies": {
     "@jini-ai/core": "workspace:^",
     "parse5": "7.3.0",
-    "@typescript-eslint/parser": "8.65.0",
-    "eslint": "10.8.0",
-    "eslint-plugin-sonarjs": "4.2.0",
+    "@typescript-eslint/parser": "8.73.0",
+    "eslint": "10.15.0",
+    "eslint-plugin-sonarjs": "4.2.3",
     "typescript": "5.9.3"
   },
   "peerDependencies": {
+    "oxlint": "^1.95.0",
     "typescript": "^5.6.0",
     "undici": "^7.25.0",
     "electron": ">=43.8.1",
     "react": "^18.3.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {
+    "oxlint": { "optional": true },
     "typescript": {
       "optional": true
     },
