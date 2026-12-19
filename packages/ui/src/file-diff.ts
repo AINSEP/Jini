@@ -23,7 +23,7 @@ function numberedLines(source: string | null): Line[] {
 function commonEdges(left: Line[], right: Line[]) {
   const limit = Math.min(left.length, right.length);
   let prefix = 0;
-  while (prefix < limit && left[prefix].text === right[prefix].text) prefix++;
+  while (prefix < limit && left[prefix]!.text === right[prefix]!.text) prefix++;
   let suffix = 0;
   // Limit the suffix to the unmatched lines so equal files are emitted only once.
   while (suffix < limit - prefix && left.at(-1 - suffix)?.text === right.at(-1 - suffix)?.text) suffix++;
@@ -35,9 +35,9 @@ function subsequenceLengths(left: Line[], right: Line[], width: number): Uint16A
   for (let i = left.length - 1; i >= 0; i--) {
     for (let j = right.length - 1; j >= 0; j--) {
       const cell = i * width + j;
-      lengths[cell] = left[i].text === right[j].text
-        ? 1 + lengths[cell + width + 1]
-        : Math.max(lengths[cell + width], lengths[cell + 1]);
+      lengths[cell] = left[i]!.text === right[j]!.text
+        ? 1 + lengths[cell + width + 1]!
+        : Math.max(lengths[cell + width]!, lengths[cell + 1]!);
     }
   }
   return lengths;
@@ -59,13 +59,13 @@ function alignEdits(left: Line[], right: Line[]): DiffRow[] {
   let j = 0;
   while (i < left.length && j < right.length) {
     const cell = i * width + j;
-    if (left[i].text === right[j].text) {
+    if (left[i]!.text === right[j]!.text) {
       // A matching line anchors the preceding edit block on both sides.
       appendEdits(rows, left.slice(leftStart, i), right.slice(rightStart, j));
       rows.push({ left: left[i], right: right[j], changed: false });
       leftStart = ++i;
       rightStart = ++j;
-    } else if (lengths[cell + width] >= lengths[cell + 1]) {
+    } else if (lengths[cell + width]! >= lengths[cell + 1]!) {
       // Prefer advancing the left side on ties for deterministic alignment.
       i++;
     } else {
