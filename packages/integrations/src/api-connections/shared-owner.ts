@@ -3,10 +3,10 @@ import { ApiConnectionError } from './errors.js';
 import type { ApiConnectionClientKind } from './deps.js';
 import type { ApiConnectionDescriptor } from './types.js';
 import type { SharedOAuthConnection } from './shared.js';
-import type { OAuthClient } from "@jini-ai/core/contracts/oauth";
-import type { KeyringPort, SecretSealerPort, VaultRepoPort, VaultMeta, VaultContext } from '@jini-ai/core/contracts/vault';
+import type { OAuthClient, OAuthTokenSet } from "@jini-ai/core/contracts/oauth";
+import type { KeyringPort, SealedSecret, SecretSealerPort, VaultRepoPort, VaultMeta, VaultContext } from '@jini-ai/core/contracts/vault';
 import type { SecretsVaultService } from '@jini-ai/core/contracts/site/secrets-credential-sets';
-import { matchesIssuance, type GrantKey } from './issuance.js';
+import { matchesIssuance, type GrantFence, type GrantKey, type GrantRead, type GrantVersion, type IssuanceV2 } from './issuance.js';
 import type { ApiConnectionRecordStore, ApiConnectionTokenStore } from './ports.js';
 
 /** Issuing configuration is sealed in the owner store; a consuming site's client cannot replace it. */
@@ -115,4 +115,67 @@ export function createSharedOAuthLabels(required: Parameters<typeof createShared
     if (!context || !connection) return required.unavailableLabel;
     return required.accountLabel({ context, connection });
   };
+}
+
+export interface SealedGrantRefreshDeps {
+  store: GrantFence;
+  /** Authenticate the v2 envelope against the whole key before returning issuance or tokens. */
+  open(key: GrantKey, prior: GrantVersion): Promise<{ issuance: unknown; tokens: OAuthTokenSet } | null>;
+  /** Evaluate freshness on the token reloaded under the grant lease. */
+  isDue(tokens: OAuthTokenSet): boolean;
+  /** Recheck current egress policy for the authenticated grant before recording the send. */
+  checkEgress(issuance: IssuanceV2): Promise<void>;
+  redeem(input: { issuance: IssuanceV2; refreshToken: string }): Promise<OAuthTokenSet>;
+  /** Preserve the original issuance and unrelated sealed members when writing rotated tokens. */
+  reseal(prior: GrantVersion, tokens: OAuthTokenSet): Promise<SealedSecret>;
+}
+
+function refreshConflict(): ApiConnectionError {
+  return new ApiConnectionError({ code: 'storage-conflict', message: 'The sealed OAuth grant changed during refresh.' });
+}
+
+function refreshUnavailable(): ApiConnectionError {
+  return new ApiConnectionError({ code: 'reconnect-required', message: 'The sealed OAuth grant needs a new sign-in or reconciliation.' });
+}
+
+/** Make one refresh attempt using the sealed issuing identity and an exclusive durable grant fence. */
+export function refreshSealedOAuthGrant(key: GrantKey, deps: SealedGrantRefreshDeps): Promise<OAuthTokenSet> {
+  const { store } = deps;
+  return store.exclusive(key, async epoch => {
+    const current = await store.read(key);
+    // Storage failure provides no evidence that it is safe to contact the provider.
+    if (current.kind === 'unavailable') throw refreshConflict();
+    // A marker survives ambiguous outcomes. Never send the same rotating token again.
+    if (current.kind !== 'sealed' || current.schema !== 2 || current.state !== 'usable') throw refreshUnavailable();
+    const prior = { ...current.revision, sealedOAuth: current.envelope };
+    const opened = await deps.open(key, prior);
+    // The exact immutable issuing context must agree before its client or endpoints are used.
+    if (!opened || !matchesIssuance(opened.issuance, key)) throw refreshUnavailable();
+    return refreshVerifiedGrant({ key, epoch, current, prior, issuance: opened.issuance, tokens: opened.tokens, deps });
+  });
+}
+
+async function refreshVerifiedGrant({ key, epoch, current, prior, issuance, tokens, deps }: {
+  key: GrantKey;
+  epoch: number;
+  current: Extract<GrantRead, { kind: 'sealed' }>;
+  prior: GrantVersion;
+  issuance: IssuanceV2;
+  tokens: OAuthTokenSet;
+  deps: SealedGrantRefreshDeps;
+}): Promise<OAuthTokenSet> {
+  const { store } = deps;
+  // A different worker may have already rotated the token before this lease was acquired.
+  if (!deps.isDue(tokens)) return tokens;
+  // Only a due token needs a reusable refresh credential.
+  if (tokens.refreshToken === null) throw refreshUnavailable();
+  await deps.checkEgress(issuance);
+  // Never send unless the live epoch committed the pending rotation first.
+  if (!await store.replace(key, epoch, current, { inFlight: true })) throw refreshConflict();
+  const pending = { ...current, state: 'in-flight', revision: { ...current.revision, grantRevision: current.revision.grantRevision + 1 } } as const;
+  const rotated = await deps.redeem({ issuance, refreshToken: tokens.refreshToken });
+  const sealedOAuth = await deps.reseal(prior, rotated);
+  // Return rotated tokens only after the same epoch durably clears its send marker.
+  if (!await store.replace(key, epoch, pending, { sealedOAuth, schema: 2 })) throw refreshConflict();
+  return rotated;
 }

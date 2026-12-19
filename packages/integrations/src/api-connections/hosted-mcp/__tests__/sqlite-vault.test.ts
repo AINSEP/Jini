@@ -19,7 +19,7 @@ function fixture() {
   const db = new DatabaseSync(':memory:');
   onTestFinished(() => db.close());
   db.exec('CREATE TABLE credential_rows (binding TEXT PRIMARY KEY, envelope TEXT NOT NULL, revision INTEGER NOT NULL CHECK (revision > 0)) STRICT');
-  const options = { db, table: 'credential_rows', keyring, sealer, ...identity };
+  const options = { db, table: 'credential_rows', buildAad: buildVaultAad, keyring, sealer, ...identity };
   return { db, options, vault: createSqliteMcpOAuthVault(options) };
 }
 

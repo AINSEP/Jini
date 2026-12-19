@@ -71,6 +71,7 @@
    "GrantCutover": "type:f524723050",
    "GrantFence": "interface:4b590bd5a9",
    "GrantKey": "type:29bd1cb279",
+   "GrantMigrationDeps": "interface:17ccad2932",
    "GrantRead": "type:3c14cd6e91",
    "GrantReadDiagnostic": "type:0b1f59c84c",
    "GrantRevision": "type:6052fded07",
@@ -78,10 +79,13 @@
    "GrantVersion": "type:6046d7cca6",
    "GrantWrite": "type:430cfed367",
    "HOST_BUDGET_MAXIMUM": "variable:0015161289",
+   "HostedGrantSnapshot": "interface:259c32c960",
+   "HostedGrantTransactions": "interface:727a6035df",
    "HostedGrantWriter": "interface:9dfb927b42",
    "IssuanceSource": "interface:928a285b79",
    "IssuanceV2": "type:c113e26016",
    "PluginHttp": "interface:de24add2e7",
+   "SealedGrantRefreshDeps": "interface:8f054ca440",
    "SharedOAuthConnection": "interface:9c42aad9c9",
    "SharedOAuthConsumerDeps": "interface:43d2aac18d",
    "SharedOAuthConsumerTarget": "interface:8a3124aa73",
@@ -102,14 +106,17 @@
    "createHostedGrantFence": "function:ce993626c6",
    "createSharedOAuthConsumer": "function:c8ba4265dd",
    "createSignInHandoffs": "function:434719bb49",
+   "createTransactionalHostedGrantWriter": "function:930811cb64",
    "createVaultOAuthTokenStore": "function:7d9a251e3d",
    "deriveApiConnectionKey": "function:14e56cac74",
    "disconnectApiConnection": "function:09dd474526",
+   "migrateGrant": "function:b2dda85384",
    "parseApiConnectionDescriptor": "function:40acefccd9",
    "parseApiConnectionsFile": "function:6153e4428b",
    "parseConnectionBudgets": "function:9ef1ff4eb1",
    "parseOAuthTokenVaultMeta": "function:6a459061a3",
    "parseTokenPayload": "function:dfc54b1b8d",
+   "refreshSealedOAuthGrant": "function:48236b5953",
    "resolveByoClient": "function:b1e044fa94",
    "runApiConnectionConnect": "function:12606f0f38",
    "startApiConnectionSignIn": "function:45ddb2c7cf",
@@ -146,11 +153,19 @@
    "SharedSignInAttachments": "interface:2f45904e29",
    "SharedSignInBindings": "interface:bf5092b339",
    "SharedSignInIssuingContext": "interface:92d9923c6f",
-   "SharedSignInOwner": "interface:0bf936924b",
+   "SharedSignInOwner": "interface:144e2bad85",
    "SharedSignInTransaction": "type:63b8ccfadc",
    "createDeviceAuthorizationStore": "function:379f0fd6de",
    "createHostedMcpSignInService": "function:9c8ff751ca",
-   "createSharedExternalMcpOAuth": "function:3b7881a53b"
+   "createSharedExternalMcpOAuth": "function:26d7a354fc"
+  }
+ },
+ "./api-connections/hosted-mcp/sqlite-vault": {
+  "types": "./dist/api-connections/hosted-mcp/sqlite-vault.d.ts",
+  "symbols": {
+   "McpOAuthCredentials": "interface:cdf1bd1439",
+   "McpOAuthVault": "interface:819375fab9",
+   "createSqliteMcpOAuthVault": "function:f35c83cf55"
   }
  },
  "./api-connections/shared-api": {
@@ -179,12 +194,14 @@
  "./api-connections/shared-owner": {
   "types": "./dist/api-connections/shared-owner.d.ts",
   "symbols": {
+   "SealedGrantRefreshDeps": "interface:8f054ca440",
    "SharedOAuthIssuingContext": "interface:2d4dd505d7",
    "SharedOAuthOwnerScope": "interface:59916c4c00",
    "SharedOAuthOwnerStorage": "type:8710bc5348",
    "createSharedOAuthLabels": "function:832316bc9b",
    "createSharedOAuthOwnerStorage": "function:7709259099",
-   "readSharedOAuthContext": "function:78df51c806"
+   "readSharedOAuthContext": "function:78df51c806",
+   "refreshSealedOAuthGrant": "function:48236b5953"
   }
  },
  "./api-connections/vault-stores": {

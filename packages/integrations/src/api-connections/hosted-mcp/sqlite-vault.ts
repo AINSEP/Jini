@@ -1,8 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { OAuthClient, OAuthTokenSet } from '@jini-ai/core/contracts/oauth';
-import type { KeyringPort, SecretSealerPort } from '@jini-ai/core/contracts/vault';
-import { buildVaultAad } from '@jini-ai/platform/secrets/credential-sets';
-import { z } from 'zod';
+import type { KeyringPort, SealedSecret, SecretSealerPort, VaultIdentity } from '@jini-ai/core/contracts/vault';
+import { Validator } from '@cfworker/json-schema';
 
 export interface McpOAuthCredentials {
   client: OAuthClient;
@@ -21,31 +20,62 @@ export interface McpOAuthVault {
   clear(input: Binding): void;
 }
 
-const clientSchema = z.object({
-  clientId: z.string(),
-  clientSecret: z.string().optional(),
-  authMethod: z.enum(['none', 'client_secret_basic', 'client_secret_post']),
-});
-const tokenSchema = z.object({
-  accessToken: z.string(),
-  expiresAt: z.iso.datetime({ offset: true }).nullable(),
-  refreshToken: z.string().nullable(),
-  scopes: z.array(z.string()),
-  tokenType: z.string(),
-});
-const credentialsSchema = z.object({
-  client: clientSchema,
-  tokens: tokenSchema,
-  tokenEndpoint: z.url(),
-  resource: z.url().optional(),
-});
-const sealedSchema = z.object({ keyId: z.string(), alg: z.string(), nonce: z.string(), ciphertext: z.string() });
+const text = { type: 'string' } as const;
+const nullableText = { type: ['string', 'null'] } satisfies ConstructorParameters<typeof Validator>[0];
+const credentialsSchema = new Validator({
+  type: 'object',
+  required: ['client', 'tokenEndpoint', 'tokens'],
+  properties: {
+    client: {
+      type: 'object',
+      required: ['clientId', 'authMethod'],
+      properties: { clientId: text, clientSecret: text, authMethod: { enum: ['none', 'client_secret_basic', 'client_secret_post'] } },
+    },
+    tokenEndpoint: text,
+    resource: text,
+    tokens: {
+      type: 'object',
+      required: ['accessToken', 'expiresAt', 'refreshToken', 'scopes', 'tokenType'],
+      properties: { accessToken: text, expiresAt: nullableText, refreshToken: nullableText, scopes: { type: 'array', items: text }, tokenType: text },
+    },
+  },
+}, '2020-12', true);
+const sealedSchema = new Validator({
+  type: 'object',
+  required: ['keyId', 'alg', 'nonce', 'ciphertext'],
+  properties: { keyId: text, alg: text, nonce: text, ciphertext: text },
+}, '2020-12', true);
+
+function parseEnvelope(value: unknown): SealedSecret {
+  // Validate the descriptor before giving its contents to a host keyring or sealer.
+  if (!sealedSchema.validate(value).valid) throw new Error('Invalid sealed OAuth envelope.');
+  return value as SealedSecret;
+}
+
+function validExpiry(expiry: string | null): boolean {
+  // The legacy store accepts both minute- and second-precision timestamps with an explicit offset.
+  if (expiry === null) return true;
+  const secondsIncluded = expiry.replace(/(T[0-9]{2}:[0-9]{2})(Z|[+-][0-9]{2}:[0-9]{2})$/u, '$1:00$2');
+  return expirySchema.validate(secondsIncluded).valid;
+}
+
+const expirySchema = new Validator({ type: 'string', format: 'date-time' }, '2020-12', true);
 
 function parseCredentials(value: unknown): McpOAuthCredentials {
-  const { client, ...credentials } = credentialsSchema.parse(value);
-  const { clientSecret, ...publicClient } = client;
-  // Omit a missing secret to honor the OAuthClient contract's optional field.
-  return { ...credentials, client: clientSecret === undefined ? publicClient : { ...publicClient, clientSecret } };
+  // Project only the fields in the legacy payload. Extra properties never reach callers or writes.
+  if (!credentialsSchema.validate(value).valid) throw new Error('Invalid MCP OAuth credentials.');
+  const { client, tokens, tokenEndpoint, resource } = value as McpOAuthCredentials;
+  const validResource = resource === undefined || URL.canParse(resource);
+  // Runtime-valid OAuth URLs and a usable timestamp are required before returning credentials.
+  if (!URL.canParse(tokenEndpoint) || !validResource || !validExpiry(tokens.expiresAt)) throw new Error('Invalid MCP OAuth credentials.');
+  const { clientId, authMethod, clientSecret } = client;
+  const { accessToken, expiresAt, refreshToken, scopes, tokenType } = tokens;
+  return {
+    client: { clientId, authMethod, ...(clientSecret === undefined ? {} : { clientSecret }) },
+    tokenEndpoint,
+    ...(resource === undefined ? {} : { resource }),
+    tokens: { accessToken, expiresAt, refreshToken, scopes, tokenType },
+  };
 }
 
 function tableName(table: string): string {
@@ -60,17 +90,18 @@ export function createSqliteMcpOAuthVault(options: {
   table: string;
   workspaceId: string;
   ownerKey: string;
+  buildAad(identity: VaultIdentity): string;
   keyring: Pick<KeyringPort, 'activeKey'>;
   sealer: SecretSealerPort;
 }): McpOAuthVault {
-  const { db, workspaceId, ownerKey, keyring, sealer } = options;
+  const { db, workspaceId, ownerKey, buildAad, keyring, sealer } = options;
   const table = tableName(options.table);
   const exists = db.prepare('SELECT 1 FROM ' + table + ' WHERE binding = ?');
   const select = db.prepare('SELECT envelope, revision FROM ' + table + ' WHERE binding = ?');
   const create = db.prepare('INSERT INTO ' + table + ' (binding, envelope, revision) VALUES (?, ?, 1) ON CONFLICT(binding) DO NOTHING');
   const update = db.prepare('UPDATE ' + table + ' SET envelope = ?, revision = revision + 1 WHERE binding = ? AND revision = ?');
   const remove = db.prepare('DELETE FROM ' + table + ' WHERE binding = ?');
-  const aad = (binding: string) => buildVaultAad({ workspaceId, ownerKey, kind: 'mcp-auth', principalId: null, id: binding, binding });
+  const aad = (binding: string) => buildAad({ workspaceId, ownerKey, kind: 'mcp-auth', principalId: null, id: binding, binding });
 
   return {
     configured: ({ binding }) => exists.get(binding) !== undefined,
@@ -79,7 +110,7 @@ export function createSqliteMcpOAuthVault(options: {
       // An absent row is the only condition that represents an unconfigured binding.
       if (row === undefined) return undefined;
       try {
-        const sealed = sealedSchema.parse(JSON.parse(row.envelope));
+        const sealed = parseEnvelope(JSON.parse(row.envelope));
         const plaintext = await sealer.open({ sealed }, { aad: aad(binding) });
         return { revision: row.revision, credentials: parseCredentials(JSON.parse(plaintext)) };
       } catch {

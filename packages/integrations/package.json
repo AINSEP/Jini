@@ -655,8 +655,7 @@
   "dependencies": {
     "@cfworker/json-schema": "^4.1.1",
     "@jini-ai/core": "workspace:^",
-    "@jini-ai/platform": "workspace:^",
-    "zod": "^4.6.7"
+    "@jini-ai/platform": "workspace:^"
   },
   "peerDependencies": {
     "better-sqlite3": "^13.0.0",

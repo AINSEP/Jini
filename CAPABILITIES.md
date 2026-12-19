@@ -1042,6 +1042,8 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/integrations/api-connections` | Opt-in grant identity, authenticated OAuth issuance evidence and fenced cutover contracts | `GrantKey`, `IssuanceV2`, `GrantVersion`, `GrantCutover`, `IssuanceSource`, `GrantFence`, `GrantRevision`, `GrantState`, `GrantRead`, `GrantWrite`, `createHostedGrantFence`, `HostedGrantWriter`, `StoredGrant`, `GrantReadDiagnostic` |
 | `@jini-ai/integrations/api-connections` | Run hosted OAuth lease and grant writes in the host transaction once the host has excluded legacy writers | `createTransactionalHostedGrantWriter`, `HostedGrantSnapshot`, `HostedGrantTransactions` |
 | `@jini-ai/integrations/api-connections` | Migrate one OAuth grant from authenticated issuance evidence or block it for reconnection | `migrateGrant`, `GrantMigrationDeps` |
+| `@jini-ai/integrations/api-connections` | Refresh a sealed OAuth grant with its original issuing identity and record rotation before contacting the provider | `refreshSealedOAuthGrant`, `SealedGrantRefreshDeps` |
+| `@jini-ai/integrations/api-connections/hosted-mcp` | Route opted-in shared MCP credentials through the sealed grant fence | `SharedSignInOwner.fencedGrantForRefresh` |
 | `@jini-ai/integrations/api-connections/hosted-mcp/sqlite-vault` | Read existing sealed MCP OAuth credentials in a host SQLite table and save them with revision checks | `createSqliteMcpOAuthVault`, `McpOAuthCredentials`, `McpOAuthVault` |
 | `@jini-ai/integrations/api-connections/vault-stores` | Vault records and tokens for API connections | `createApiConnectionVaultRecordStore`, `createApiConnectionVaultTokenStore` |
 | `@jini-ai/integrations/credentialed-http` | Bind credentials to permitted origins and send audited/redacted guarded requests. | `makeCredentialedRequest`, `buildAuthorizationHeader`, `resolveRequestTarget` |
@@ -1053,7 +1055,7 @@ connector-catalog · [README](packages/connectors/README.md)
 | Prefix | Subpaths |
 |---|---|
 |`.`|`saved-requests` `secrets`|
-|`api-connections`|`bundled-client-namespace` `contribution` `form-delivery-connection` `hosted-mcp` `shared-api` `shared-oauth-disconnect` `shared-owner`|
+|`api-connections`|`bundled-client-namespace` `contribution` `form-delivery-connection` `hosted-mcp` `hosted-mcp/sqlite-vault` `shared-api` `shared-oauth-disconnect` `shared-owner`|
 |`credentialed-http`|`sets` `tools`|
 |`custom-credentials`|`agent-tools` `card-token` `credential-ports` `credential-recovery` `credentialed-request` `custom-credential-create-ui` `custom-credential-set-token-ui` `delete-request-confirmation-ui` `provider-settings-card`|
 |`custom-credentials`|`write-files-validation`|

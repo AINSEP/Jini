@@ -1,6 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
+import { createOAuthUrlGuard, isTokenDueForRefresh, refreshAccessToken } from '@jini-ai/oauth';
+import type { OAuthFetch, OAuthTokenSet } from '@jini-ai/core/contracts/oauth';
 import { expect, it, onTestFinished, vi } from 'vitest';
-import type { GrantKey } from '../../issuance.js';
+import type { GrantKey, IssuanceV2 } from '../../issuance.js';
+import { refreshSealedOAuthGrant, type SealedGrantRefreshDeps } from '../../shared-owner.js';
 import { createHostedGrantFence } from '../oauth-row-writes.js';
 import { createTransactionalHostedGrantWriter, type HostedGrantSnapshot, type HostedGrantTransactions } from '../transactional-grant-writer.js';
 
@@ -127,4 +130,88 @@ it('renews the active epoch and refuses later writes when exclusion is withdrawn
     expect(read()?.leaseUntilMs).toBe(40_001);
   });
   expect(read()?.grant).toEqual(sealed);
+});
+
+const issuance: IssuanceV2 = {
+  key, schema: 2, issuer: 'https://issuing.example',
+  client: { clientId: 'issued-client', authMethod: 'none' },
+  registration: { kind: 'static', revision: 'issued-config' },
+  tokenEndpoint: 'https://issuing.example/token', resource: null, scopes: ['read'],
+};
+const expiring: OAuthTokenSet = {
+  accessToken: 'current', refreshToken: 'one-use', scopes: ['read'],
+  tokenType: 'Bearer', expiresAt: '2026-04-01T00:00:00.000Z',
+};
+const clock = { nowMs: () => Date.parse('2026-04-01T00:00:00.000Z') };
+
+function refreshFixture() {
+  const db = fixture();
+  let savedTokens = expiring;
+  const guard = createOAuthUrlGuard({ assertAllowed({ url }) {
+    expect(url.origin).toBe('https://issuing.example');
+  } });
+  const respond = vi.fn<() => Promise<Response>>(async () =>
+    Response.json({ access_token: 'rotated-access', refresh_token: 'rotated-refresh', token_type: 'Bearer', expires_in: 3600 }));
+  const fetchFn = vi.fn<OAuthFetch>(async ({ url }, init) => {
+    expect(url).toBe(issuance.tokenEndpoint);
+    const form = new URLSearchParams(String(init?.body));
+    expect(form.get('refresh_token')).toBe(expiring.refreshToken);
+    expect(form.get('client_id')).toBe(issuance.client.clientId);
+    expect(form.has('resource')).toBe(false);
+    expect(db.read()?.grant).toEqual({ ...sealed, state: 'in-flight', revision: { ...revision, grantRevision: 1 } });
+    return respond();
+  });
+  const deps: SealedGrantRefreshDeps = {
+    store: db.fence(),
+    open: async () => ({ issuance, tokens: savedTokens }),
+    isDue: tokens => isTokenDueForRefresh({ tokens, nowIso: new Date(clock.nowMs()).toISOString(), skewMs: 120_000 }),
+    checkEgress: async context => { expect(context).toEqual(issuance); },
+    redeem: ({ issuance: context, refreshToken }) => refreshAccessToken(
+      { clock, guard, fetchFn, client: context.client, tokenEndpoint: context.tokenEndpoint, refreshToken },
+      { scopes: context.scopes, ...(context.resource === null ? {} : { resource: context.resource }) },
+    ),
+    async reseal(_prior, tokens) {
+      savedTokens = tokens;
+      return replacement.sealedOAuth;
+    },
+  };
+  return { ...db, deps, respond, fetchFn };
+}
+
+it('uses the real OAuth request path and returns only after the rotation is committed', async () => {
+  const { deps, fetchFn, read } = refreshFixture();
+  const rotated = await refreshSealedOAuthGrant(key, deps);
+  expect(rotated).toMatchObject({ accessToken: 'rotated-access', refreshToken: 'rotated-refresh' });
+  expect(read()?.grant).toEqual({ ...sealed, envelope: replacement.sealedOAuth, revision: { ...revision, grantRevision: 2 } });
+  await expect(refreshSealedOAuthGrant(key, deps)).resolves.toEqual(rotated);
+  expect(fetchFn).toHaveBeenCalledTimes(1);
+});
+
+it('does not redeem if egress policy rejects the sealed token endpoint', async () => {
+  const { deps, fetchFn, read } = refreshFixture();
+  const denied = new Error('egress denied');
+  deps.checkEgress = async () => { throw denied; };
+  await expect(refreshSealedOAuthGrant(key, deps)).rejects.toBe(denied);
+  expect(fetchFn).not.toHaveBeenCalled();
+  expect(read()?.grant).toEqual(sealed);
+});
+
+it('leaves a durable marker when redemption has an unknown outcome and refuses another send', async () => {
+  const { deps, fetchFn, respond, read, fence } = refreshFixture();
+  respond.mockRejectedValueOnce(new Error('connection lost after sending'));
+  await expect(refreshSealedOAuthGrant(key, deps)).rejects.toThrow();
+  await expect(refreshSealedOAuthGrant(key, { ...deps, store: fence() })).rejects.toMatchObject({ code: 'reconnect-required' });
+  expect(read()?.grant).toEqual({ ...sealed, state: 'in-flight', revision: { ...revision, grantRevision: 1 } });
+  expect(fetchFn).toHaveBeenCalledTimes(1);
+});
+
+it('does not return the redeemed access token if the epoch expires during redemption', async () => {
+  const { deps, fetchFn, respond, read, advance } = refreshFixture();
+  respond.mockImplementationOnce(async () => {
+    advance(30_000);
+    return Response.json({ access_token: 'resealed-access', refresh_token: 'resealed-refresh', token_type: 'Bearer' });
+  });
+  await expect(refreshSealedOAuthGrant(key, deps)).rejects.toMatchObject({ code: 'storage-conflict' });
+  expect(read()?.grant).toEqual({ ...sealed, state: 'in-flight', revision: { ...revision, grantRevision: 1 } });
+  expect(fetchFn).toHaveBeenCalledTimes(1);
 });
