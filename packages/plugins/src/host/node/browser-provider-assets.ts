@@ -15,7 +15,7 @@ export type BrowserProviderAdmissionResult =
  * significant (capability preference); object key order is not. No self-declared trust field exists.
  */
 /** Scalar fields an approval pins exactly; `kinds` is compared by value. */
-const PINNED_PROVIDER_FIELDS = ['id', 'kind', 'contractVersion', 'javascript', 'stylesheet'] as const;
+const PINNED_PROVIDER_FIELDS = ['id', 'kind', 'contractVersion', 'javascript', 'stylesheet', 'label', 'default'] as const;
 
 function matchesDeclaration(manifest: PluginManifest, approval: BundledBrowserProviderApproval): boolean {
   const requested = manifest.browserProviders ?? [];

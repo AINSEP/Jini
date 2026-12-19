@@ -130,6 +130,35 @@ describe("createTransport", () => {
     transport = createTransport();
   });
 
+  it.each([
+    [{ status: "failed", message: "run failed" }, "run failed"],
+    [{ reason: "cancelled" }, "chat error"],
+    [{ status: "canceled" }, "chat error"],
+  ])("reports an unsuccessful terminal frame before finishing: %j", async (end, message) => {
+    fetchPort = async () => streamResponse([sseFrame("end", end), sseFrame("text", { delta: "late" })]);
+    const calls: string[] = [];
+    const { handlers, donePromise, events } = makeHandlers();
+    await transport.startRun(baseInput([userMessage("hello")]), {
+      ...handlers,
+      onError: error => calls.push(error.message),
+      onDone: finalEvents => { calls.push("done"); handlers.onDone(finalEvents); },
+    });
+    await donePromise;
+    assert.deepEqual(calls, [message, "done"]);
+    assert.deepEqual(events, []);
+  });
+
+  it("keeps the explicit error when a failed end frame follows it", async () => {
+    fetchPort = async () => streamResponse([
+      sseFrame("error", { message: "specific failure" }), sseFrame("end", { status: "failed" }),
+    ]);
+    const { handlers, donePromise, errors, doneCount } = makeHandlers();
+    await transport.startRun(baseInput([userMessage("hello")]), handlers);
+    await donePromise;
+    assert.deepEqual(errors.map(error => error.message), ["specific failure"]);
+    assert.equal(doneCount(), 1);
+  });
+
   afterEach(() => {
     fetchPort = savedFetch;
   });

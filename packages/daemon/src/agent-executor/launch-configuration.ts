@@ -37,7 +37,7 @@ async function stageFilesystemRuntimeTemp({ scope, input, filesystemRoot, spawnE
   scope.agentRuntime.filesystem.validateLaunch({ filesystemRoot, cwd: input.cwd, extraAllowedDirs: [runtimeDir] });
   const tempDir = await fs.realpath(await fs.mkdtemp(join(runtimeDir, 'tmp-')));
   input.filesystemTempDir = tempDir;
-  const runtimeTemps = [tempDir];
+  const runtimeTemps = [...(scope.filesystemTemps.get(input.runId) ?? []), tempDir];
   scope.filesystemTemps.set(input.runId, runtimeTemps);
   // Recheck after creation too: swapping the runtime symlink must never grant outside temp access.
   scope.agentRuntime.filesystem.validateLaunch({ filesystemRoot, cwd: input.cwd, extraAllowedDirs: [tempDir] });

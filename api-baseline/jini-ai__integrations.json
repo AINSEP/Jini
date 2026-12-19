@@ -210,7 +210,10 @@
    "parseCredentialSchemesFile": "function:ed83bce307",
    "probeCredentialConnection": "function:02e6f6e054",
    "resolveRequestTarget": "function:883e9c3874",
-   "verifyCustomCredential": "function:c6d09ba2ae"
+   "verifyCustomCredential": "function:c6d09ba2ae",
+   "Upload": "type:239e233068",
+   "StrictCredentialDeps": "type:6be97575ef",
+   "sendCredentialedOnce": "function:c5a4a6721c"
   }
  },
  "./credentialed-http/sets": {
@@ -503,6 +506,12 @@
    "mediaProviderCatalogPolicy": "variable:6e1118f63d",
    "modelsForSurface": "function:8163a427a6",
    "normalizeMediaProviderMap": "function:b09b333757"
+  }
+ },
+ "./media-providers/deepinfra": {
+  "types": "./dist/media-providers/deepinfra.d.ts",
+  "symbols": {
+   "createDeepInfraMediaProviderContribution": "function:8c577fbb19"
   }
  },
  "./media-providers/node": {

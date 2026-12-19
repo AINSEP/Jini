@@ -16,7 +16,7 @@ const URL = "https://api.example/v1/user";
 const INPUT = { connection: { token: TOKEN }, url: URL, schemes: [] };
 
 /** Capture the complete request and redirect policy while returning a scripted provider outcome. */
-function clientFor(outcome: HttpResponse | Error = { status: 200, headers: {}, bodyText: "" }) {
+function clientFor(outcome: HttpResponse | Error = { status: 200, headers: {}, bodyText: "" }, anonymousStatus = 401) {
   const requests: HttpRequest[] = [];
   const redirects: (RequestRedirect | undefined)[] = [];
   const httpClient: HttpClientPort = {
@@ -24,7 +24,7 @@ function clientFor(outcome: HttpResponse | Error = { status: 200, headers: {}, b
       requests.push(request);
       redirects.push(optional?.redirect);
       if (outcome instanceof Error) throw outcome;
-      return outcome;
+      return Object.hasOwn(request.headers ?? {}, "Authorization") ? outcome : { status: anonymousStatus, headers: {}, bodyText: "" };
     },
   };
   return { httpClient, requests, redirects };
@@ -109,13 +109,13 @@ test.each([`${TOKEN} invalid URL`, `https://account:${TOKEN}@api.example/`, `fil
 );
 
 /** Use the real resolver fixture to exercise verification's path binding and audit boundary. */
-async function verificationRig(outcome?: HttpResponse | Error) {
+async function verificationRig(outcome?: HttpResponse | Error, anonymousStatus?: number) {
   const base = makeWriteDeps();
   await createCustomCredential(base, {
     workspaceId: "workspace", label: "endpoint", category: "general",
     baseUrl: "https://api.example/v1/", additionalHosts: ["https://other.example"], connection: INPUT.connection,
   });
-  const client = clientFor(outcome);
+  const client = clientFor(outcome, anonymousStatus);
   const audit = new InMemoryCredentialedRequestAuditLog();
   const deps: CredentialedRequestDeps = {
     resolver: base.repo, clock: base.clock, audit, httpClient: client.httpClient,
@@ -131,15 +131,37 @@ test.each([[undefined, "https://api.example/"], ["user", URL], ["/owners", "http
     assert.equal(result.status, "valid");
     assert.equal(rig.client.requests[0]?.url, expectedUrl);
     assert.equal(rig.client.requests[0]?.method, "GET");
-    // Verification keeps its pre-probe transport policy: default redirects, idle timeout only.
-    assert.deepEqual(rig.client.redirects, [undefined]);
-    assert.equal(Object.hasOwn(rig.client.requests[0]!, "totalDeadlineMs"), false);
+    assert.deepEqual(rig.client.requests[1], {
+      method: "GET", url: expectedUrl, headers: {}, timeoutMs: 10_000, totalDeadlineMs: 10_000,
+    });
+    // Neither GET may follow a public redirect and accidentally validate an unprotected endpoint.
+    assert.deepEqual(rig.client.redirects, ["error", "error"]);
+    assert.equal(rig.client.requests[0]?.totalDeadlineMs, 10_000);
     assert.deepEqual(rig.audit.entries, [{
       label: "endpoint", host: "api.example", method: "GET", status: 200,
       bodyBytes: 0, at: "2026-08-31T00:00:00.000Z",
     }]);
   },
 );
+
+test.each([200, 302, 500])("verification is inconclusive when the anonymous endpoint returns %i", async status => {
+  const rig = await verificationRig(undefined, status);
+  const result = await verifyCustomCredential(rig, { path: "/user" });
+  assert.deepEqual(result, {
+    status: "unreachable",
+    message: "Could not get a clear accept or reject from 'endpoint' (HTTP 200) — this does not necessarily mean the credential is bad.",
+    checkedAt: "2026-08-31T00:00:00.000Z",
+  });
+  assert.equal(rig.client.requests.length, 2);
+});
+
+test("verification is inconclusive on an authenticated redirect and sends no follow-up", async () => {
+  const rig = await verificationRig({ status: 302, headers: { location: "https://api.example/login" }, bodyText: "" });
+  const result = await verifyCustomCredential(rig, { path: "/user" });
+  assert.equal(result.status, "unreachable");
+  assert.deepEqual(rig.client.redirects, ["error"]);
+  assert.equal(rig.audit.entries[0]?.status, 302);
+});
 
 test.each([
   "https://api.example/user", "https://other.example/user", "//api.example/user", "//other.example/user",

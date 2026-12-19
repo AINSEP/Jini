@@ -1,3 +1,4 @@
+import { formatIncidentCopy, UNAVAILABLE_ERROR_ID } from "@jini-ai/core/errors/reporter";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import type { PushToTalkCapture, VoiceInputSource } from "../contracts/capture.js";
@@ -18,7 +19,7 @@ export interface PushToTalkSnapshot {
 }
 
 export interface HoldActions {
-  startHold(): void;
+  startHold(): boolean;
   endHold(): void;
   cancelHold(): void;
 }
@@ -31,6 +32,7 @@ interface Session extends HoldActions {
 interface Attempt {
   capture: PushToTalkCapture;
   cancelled: boolean;
+  stopWaiting?: () => void;
 }
 
 const logger = createConsoleLogger({ prefix: "[voice]" });
@@ -73,6 +75,7 @@ async function checkAvailability(source: VoiceInputSource): Promise<Transcriptio
 async function discard(attempt: Attempt): Promise<void> {
   if (attempt.cancelled) return;
   attempt.cancelled = true;
+  attempt.stopWaiting?.();
   try {
     await attempt.capture.cancel();
   } catch (error) {
@@ -95,12 +98,40 @@ type FinishOutcome =
   | { event: { type: "transcript-ready" }; text: string }
   | { event: { type: "transcribe-failed"; reason: string } };
 
-async function finishCapture(capture: PushToTalkCapture): Promise<FinishOutcome> {
+const TRANSCRIPTION_TIMEOUT_MS = 30_000;
+
+function transcriptionFailure(error: unknown): string {
+  const captureCopy = voiceCaptureFailureCopy(error);
+  if (captureCopy !== undefined) return captureCopy;
+  // Wrapped transport failures can contain sensitive details. Extract only the incident ID.
+  const reference = error instanceof Error
+    ? error.message.match(/(?<![\w-])ERR-[A-F0-9]{4}(?:-[A-F0-9]{4}){3}(?![\w-])/i)?.[0]?.toUpperCase()
+    : undefined;
+  return formatIncidentCopy({ message: TRANSCRIPTION_FAILED, reference: reference === UNAVAILABLE_ERROR_ID ? undefined : reference });
+}
+
+async function transcribe(capture: PushToTalkCapture): Promise<FinishOutcome> {
   try {
     return { event: { type: "transcript-ready" }, text: (await capture.stopAndTranscribe()).text };
   } catch (error) {
     logVoiceFailure({ message: "Could not transcribe voice recording", error });
-    return { event: { type: "transcribe-failed", reason: voiceCaptureFailureCopy(error) ?? TRANSCRIPTION_FAILED } };
+    return { event: { type: "transcribe-failed", reason: transcriptionFailure(error) } };
+  }
+}
+
+async function finishCapture(attempt: Attempt): Promise<FinishOutcome> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<FinishOutcome>(resolve => {
+    const stopWaiting = () => resolve({ event: { type: "transcribe-failed", reason: "Transcription timed out. Try again." } });
+    timeout = setTimeout(stopWaiting, TRANSCRIPTION_TIMEOUT_MS);
+    // Cancellation retires the attempt and releases the timer even if the provider never replies.
+    attempt.stopWaiting = stopWaiting;
+  });
+  try {
+    return await Promise.race([transcribe(attempt.capture), deadline]);
+  } finally {
+    clearTimeout(timeout);
+    delete attempt.stopWaiting;
   }
 }
 
@@ -155,7 +186,7 @@ interface SessionInputForStart {
   endHold: HoldActions["endHold"];
 }
 
-function createStarter({ memory, source, endHold }: SessionInputForStart): () => void {
+function createStarter({ memory, source, endHold }: SessionInputForStart): () => boolean {
   const { getSnapshot, transition, getAttempt, setAttempt } = memory;
 
   async function settleStart(attempt: Attempt): Promise<void> {
@@ -174,10 +205,12 @@ function createStarter({ memory, source, endHold }: SessionInputForStart): () =>
     }
   }
 
-  function startHold(): void {
+  function startHold(): boolean {
     const { availability, state } = getSnapshot();
-    if (source === null || availability?.available !== true) return;
-    if (state.status !== "idle" && state.status !== "error") return;
+    if (source === null || availability?.available !== true) return false;
+    // A released permission attempt no longer owns the next gesture.
+    if (!["idle", "error", "cancelling"].includes(state.status)) return false;
+    setAttempt(null);
     transition({ type: "start" });
     try {
       const attempt = { capture: source.createCapture(), cancelled: false };
@@ -186,6 +219,7 @@ function createStarter({ memory, source, endHold }: SessionInputForStart): () =>
     } catch (error) {
       transition({ type: "mic-denied", reason: microphoneFailure(error) });
     }
+    return true;
   }
 
   return startHold;
@@ -195,7 +229,7 @@ function createReleaser({ memory, deliver }: { memory: SessionMemory; deliver: S
   const { getSnapshot, transition, getAttempt, setAttempt } = memory;
 
   async function finish(attempt: Attempt): Promise<void> {
-    const outcome = await finishCapture(attempt.capture);
+    const outcome = await finishCapture(attempt);
     if (getAttempt() !== attempt) return;
     setAttempt(null);
     transition(outcome.event);
@@ -207,8 +241,7 @@ function createReleaser({ memory, deliver }: { memory: SessionMemory; deliver: S
     const attempt = getAttempt();
     if (!attempt) return;
     transition({ type: "cancel" });
-    // Pending permission must settle before another prompt can open. Other cancellations can
-    // retire the attempt immediately, so any in-flight transcript can no longer be inserted.
+    // A pending grant can settle the resting indicator until a new hold takes ownership.
     if (getSnapshot().state.status !== "cancelling") setAttempt(null);
     void discard(attempt);
   }

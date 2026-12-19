@@ -36,11 +36,11 @@ export function createExternalMcpOperationsToolCatalog({ copy }: { copy: Externa
   return [
   {
     name: "external_mcp_probe_connection",
-    description: "Tests a saved, enabled hosted external MCP connection (needs the full gateway: it can store data) by connecting once, listing advertised tools and closing, just like the admin External MCP page's probe. Call to check live reachability and see which remote tools would be allowed or refused. Returns { tools, probedAt }; does not invoke remote tools or change the assistant's live roster. May refresh and persist an OAuth grant. Refuses unknown, disabled or local-command servers, expired authorization, unreachable endpoints and excessive attempts. Use external_mcp_get_admissions for the actual live roster.",
+    description: "Tests a saved external MCP connection (needs the full gateway: it can store data) by connecting once, listing advertised tools and closing, just like the admin External MCP page's probe. Call to check live reachability and see which remote tools would be allowed or refused. Returns { tools, probedAt }; does not invoke remote tools or change the assistant's live roster. May refresh and persist an OAuth grant. Local commands require the host to approve the exact saved launch. Hosted servers must be enabled. Refuses unknown servers, expired authorization, unreachable endpoints and excessive attempts. Use external_mcp_get_admissions for the actual live roster.",
     sideEffects: "mutates-durable-state",
     authorization: { permission: EXTERNAL_MCP_MANAGE_PERMISSION },
-    inputExample: { id: "example-server" }, usageNotes: `Use a hosted server ID from ${copy.listToolName}.`,
-    inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string", minLength: 1, maxLength: 64, description: `A saved hosted server id from ${copy.listToolName}.` } } },
+    inputExample: { id: "example-server" }, usageNotes: `Use a saved server ID from ${copy.listToolName}.`,
+    inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string", minLength: 1, maxLength: 64, description: `A saved server id from ${copy.listToolName}.` } } },
   },
   {
     name: "external_mcp_get_admissions",

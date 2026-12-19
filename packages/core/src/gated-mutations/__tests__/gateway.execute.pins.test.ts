@@ -1,3 +1,5 @@
+import { createApprovalScopes } from '../approval-scopes.js';
+import { InMemoryTokenStore } from '../token.js';
 import { describe, expect, it } from 'vitest';
 
 import { ForbiddenError, PlanStaleError, execute, plan, confirm, type GatedMutationHooks, type GatewayDeps } from '../gateway.js';
@@ -154,5 +156,63 @@ describe('shared authorization refusal pins', () => {
   it('confirm() names the mutate permission in its NOT_AUTHORIZED message', async () => {
     await expect(confirm({ deps: deps(fakeStore(null), deny), principalId: 'u-1', principalKind: 'user', hooks: hooks(), planId: 'plan-1', planHash: HASH }))
       .rejects.toMatchObject({ reasonCode: 'NOT_AUTHORIZED', message: "principal 'u-1' is not authorized for 'db.migrate' (no_grant)" });
+  });
+});
+
+describe('input-bound activation approvals', () => {
+  const actor = { principalId: 'u-1', principalKind: 'user' } as const;
+
+  it('requires the same input at confirmation and execution even when plan details are identical', async () => {
+    const store = new InMemoryTokenStore({});
+    const d = deps(store);
+    const original = hooks({ approvalBinding: { inputDigest: 'one' } });
+    const changed = hooks({ approvalBinding: { inputDigest: 'two' } });
+    const displayed = await plan({ ...actor, deps: d, hooks: original });
+    const approval = { ...actor, deps: d, planId: displayed.planId, planHash: displayed.planHash };
+    await expect(confirm({ ...approval, hooks: changed })).rejects.toBeInstanceOf(PlanStaleError);
+    expect(await store.count({})).toBe(0);
+    await confirm({ ...approval, hooks: original });
+    await expect(run(d, changed)).rejects.toBeInstanceOf(PlanStaleError);
+    expect(changed.mutations).toEqual([]);
+    await expect(run(d, original)).resolves.toBe('done');
+  });
+
+  it('refuses confirmation when uninstall revokes the activation during token persistence', async () => {
+    const scopes = createApprovalScopes({ ids: { newId: () => 'activation' } });
+    const scope = { workspaceId: 'ws-1', pluginId: 'actions' };
+    const original = hooks({ approvalBinding: { inputDigest: 'one', activation: scopes.activate(scope) } });
+    const store = new InMemoryTokenStore({});
+    const d = deps({
+      save: async input => {
+        await store.save(input);
+        scopes.revoke(scope);
+      },
+      findByToken: input => store.findByToken(input),
+      tryRedeem: input => store.tryRedeem(input),
+      expire: input => store.expire(input),
+    });
+    const displayed = await plan({ ...actor, deps: d, hooks: original });
+    await expect(confirm({ ...actor, deps: d, hooks: original, planId: displayed.planId, planHash: displayed.planHash }))
+      .rejects.toThrow('The plugin activation was revoked');
+    await expect(run(d, original)).rejects.toThrow('The plugin activation was revoked');
+    expect(original.mutations).toEqual([]);
+  });
+
+  it('revokes the old activation without revoking another plugin or authorizing the replacement', async () => {
+    let id = 0;
+    const scopes = createApprovalScopes({ ids: { newId: () => String(++id) } });
+    const scope = { workspaceId: 'ws-1', pluginId: 'actions' };
+    const other = scopes.activate({ ...scope, pluginId: 'other' });
+    const old = scopes.activate(scope);
+    const original = hooks({ approvalBinding: { inputDigest: 'one', activation: old } });
+    const d = deps(new InMemoryTokenStore({}));
+    const displayed = await plan({ ...actor, deps: d, hooks: original });
+    await confirm({ ...actor, deps: d, hooks: original, planId: displayed.planId, planHash: displayed.planHash });
+    scopes.revoke(scope);
+    expect(other.signal.aborted).toBe(false);
+    await expect(run(d, original)).rejects.toThrow('The plugin activation was revoked');
+    const replacement = hooks({ approvalBinding: { inputDigest: 'one', activation: scopes.activate(scope) } });
+    await expect(run(d, replacement)).rejects.toBeInstanceOf(PlanStaleError);
+    expect(replacement.mutations).toEqual([]);
   });
 });

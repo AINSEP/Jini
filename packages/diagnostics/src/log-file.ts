@@ -2,7 +2,10 @@ import { Buffer } from "node:buffer";
 import {
   appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, unlinkSync,
 } from "node:fs";
+import { appendFile, mkdir, open } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
+import type { ServerLogMetadata } from "@jini-ai/core/contracts/site/platform-server-logs";
+import type { IngressReceipt } from "./observability/renderer-fault.js";
 import { installConsoleTee, type InstallConsoleTeeOptional } from "./console-tee.js";
 import {
   createLogBufferCapture, encodeLogEntry, redactLogInput, redactLogText, validateLogLimit,
@@ -116,11 +119,7 @@ function createLogFileCapture(
   }
 
   const sink: LogFileSink = {
-    write: ({ entry }) => writeRedacted(encodeLogEntry({
-      seq: entry.seq,
-      at: redactLogText(entry.at),
-      ...redactLogInput(entry),
-    })),
+    write: ({ entry }) => writeRedacted(encodeRedactedEntry(entry)),
     isHealthy: () => healthy,
   };
   return { sink, writeRedacted };
@@ -131,6 +130,93 @@ function createLogFileCapture(
  */
 export function createRotatingLogFileSink(required: { filePath: string }, options: LogFileOptions = {}): LogFileSink {
   return createLogFileCapture(required, options).sink;
+}
+
+function encodeRedactedEntry(entry: LogEntry): EncodedLogEntry {
+  return encodeLogEntry({ seq: entry.seq, at: redactLogText(entry.at), ...redactLogInput(entry) });
+}
+
+export class IncidentWriteError extends Error {
+  constructor(readonly reason: "record-too-large" | "storage-failure", options?: ErrorOptions) {
+    super("Could not persist incident record", options);
+    this.name = "IncidentWriteError";
+  }
+}
+
+/** Structured correlation fields supplied by the host that issued the incident. */
+export type IncidentLogMetadata = ServerLogMetadata & Partial<IngressReceipt>;
+
+function encodeIncidentEntry(entry: LogEntry, metadata?: IncidentLogMetadata): EncodedLogEntry {
+  const { ingressId, errorId, traceId, spanId, release, environment } = metadata ?? {};
+  const record = {
+    seq: entry.seq, at: redactLogText(entry.at), ...redactLogInput(entry),
+    ingressId, errorId, traceId, spanId,
+    release: release === undefined ? undefined : redactLogText(release),
+    environment: environment === undefined ? undefined : redactLogText(environment),
+  };
+  return encodeLogEntry(record);
+}
+
+export interface DurableIncidentFileSink {
+  /** Resolves only after the record has been flushed. Rejects with IncidentWriteError on failure. */
+  write(input: { entry: LogEntry; metadata?: IncidentLogMetadata }): Promise<void>;
+}
+
+async function syncIncidentDirectories(directory: string, firstCreated: string | undefined): Promise<void> {
+  // Windows does not expose directory handles that Node can fsync.
+  if (process.platform === "win32") return;
+  const last = firstCreated === undefined ? directory : dirname(firstCreated);
+  for (let path = directory; ; path = dirname(path)) {
+    const handle = await open(path, "r");
+    try { await handle.sync(); } finally { await handle.close(); }
+    // A newly created directory's parent must also persist its directory entry.
+    if (path === last) return;
+  }
+}
+
+/** Creates an acknowledged, rotating JSONL writer. Give each path a single sink. */
+export function createDurableIncidentFileSink(
+  { filePath }: { filePath: string },
+  { maxBytes = DEFAULT_MAX_BYTES, keepFiles = DEFAULT_KEEP_FILES }: LogFileOptions = {},
+): DurableIncidentFileSink {
+  validateLogLimit("maxBytes", maxBytes);
+  validateLogLimit("keepFiles", keepFiles);
+  const activePath = resolve(filePath);
+  const directory = dirname(activePath);
+  let state: ReturnType<typeof prepareLog> | undefined;
+  let queue = Promise.resolve();
+  let failed: IncidentWriteError | undefined;
+
+  async function persist(entry: EncodedLogEntry): Promise<void> {
+    // A storage failure can leave a partial append or rotation. Restart from disk with a new sink.
+    if (failed) throw failed;
+    if (entry.bytes > maxBytes) throw new IncidentWriteError("record-too-large");
+    try {
+      const firstCreated = await mkdir(directory, { recursive: true, mode: 0o700 });
+      state ??= prepareLog(activePath, keepFiles);
+      // Separate a partial record left by a previous failure from the next acknowledged record.
+      if (state.partialLine || state.size + entry.bytes > maxBytes) {
+        rotateLog(activePath, keepFiles);
+        state = { size: 0, partialLine: false };
+      }
+      await appendFile(activePath, entry.line, { mode: 0o600, flush: true });
+      await syncIncidentDirectories(directory, firstCreated);
+      state.size += entry.bytes;
+    } catch (cause) {
+      failed = new IncidentWriteError("storage-failure", { cause });
+      throw failed;
+    }
+  }
+
+  return {
+    async write({ entry, metadata }) {
+      const encoded = encodeIncidentEntry(entry, metadata);
+      const result = queue.then(() => persist(encoded));
+      // The caller receives the rejection, while subsequent queued writes still settle.
+      queue = result.catch(() => {});
+      return result;
+    },
+  };
 }
 
 interface TailLines {

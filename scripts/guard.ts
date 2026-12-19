@@ -61,6 +61,7 @@
  */
 import { checkAgenticDomPurity } from './check-agentic-dom-purity.js';
 import { checkCapabilities } from './check-capabilities.js';
+import { checkCapabilityManifest } from './generate-capabilities.js';
 import { checkChatPanePublicSurface } from './check-chatpane-public-surface.js';
 import { checkDriverIsolation } from './check-driver-isolation.js';
 import { checkHardwiring } from './check-hardwiring.js';
@@ -73,6 +74,7 @@ import { checkKyselyIsolation } from './check-kysely-isolation.js';
 import { checkModelFallbackFreshness } from './check-model-fallback-freshness.js';
 import { checkProtocolPurity } from './check-protocol-purity.js';
 import { checkRuntimeCycles } from './check-runtime-cycles.js';
+import { checkToolDescriptions } from './check-tool-descriptions.js';
 import { checkVendorNeutral } from './check-vendor-neutral.js';
 import { checkSourceNeutrality } from './lib/source-neutrality.js';
 import { checkPackageLayers } from './check-package-layers.js';
@@ -131,11 +133,16 @@ async function main() {
       firstCommit: process.env.KYSELY_ISOLATION_FIRST_PUSH_COMMIT || '',
     }),
     checkModuleContract({ repoRoot: REPO_ROOT }),
+    checkToolDescriptions({ repoRoot: REPO_ROOT }, {
+      baseRef: process.env.TOOL_DESCRIPTION_BASE_REF,
+      firstCommit: process.env.TOOL_DESCRIPTION_FIRST_PUSH_COMMIT,
+    }),
     // R14: reviewed callers of `tracker: 'skip'` (see the check's module doc).
     // Proven on known-bad files in scripts/__tests__/check-error-disclosure-callers.test.ts, not in runGuardSelfTest.
     checkErrorDisclosureCallers(),
     // CAPABILITIES.md names every public export and nothing else; proven in scripts/__tests__/check-capabilities.test.ts.
     checkCapabilities({ repoRoot: REPO_ROOT }),
+    checkCapabilityManifest(REPO_ROOT),
     // TODO: vocabulary-firewall check (foundry/automation/** must not import engine domain types) —
     // genuinely unimplemented, not covered by either check above (both are scoped to packages/).
     // TODO: residual-JS allowlist — genuinely unimplemented; scope not yet specified precisely

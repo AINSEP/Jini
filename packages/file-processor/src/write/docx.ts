@@ -1,10 +1,13 @@
 import { Document, HeadingLevel, ImageRun, Packer, Paragraph, Table, TableCell, TableRow } from 'docx';
 import htmlToDocx from 'html-to-docx';
 import JSZip from 'jszip';
-import { cleanDocxHtml } from '../read/docx-html.js';
 import { FileProcessingError, type FileExporter, type FileOperationOptions, type WrittenFile } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
 import { checkInputs, writeBounded, writeBudget, type EmbeddedImage, type InputBlock } from './limits.js';
+
+import { preparePagedHtml, type RichPageSetup } from './page-setup.js';
+
+export type { RichPageSetup } from './page-setup.js';
 
 export type DocxBlock =
   | { readonly kind: 'heading'; readonly text: string; readonly level?: 1 | 2 | 3 }
@@ -16,6 +19,7 @@ export type DocxBlock =
 export interface DocxHtmlDocument {
   readonly html: string;
   readonly title?: string;
+  readonly page?: RichPageSetup;
 }
 
 const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -82,17 +86,30 @@ async function preserveImageDescriptions(bytes: Uint8Array): Promise<Uint8Array>
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
 
+function wordPageOptions(page: ReturnType<typeof preparePagedHtml>) {
+  // Keep the underlying converter's defaults for HTML without page setup.
+  if (!page.configured) return {};
+  const [left, top, right, bottom] = page.margins;
+  return {
+    orientation: page.orientation,
+    pageSize: { width: Math.round(page.width * 20), height: Math.round(page.height * 20) },
+    margins: { left: left * 20, top: top * 20, right: right * 20, bottom: bottom * 20 },
+    header: Boolean(page.header),
+    footer: Boolean(page.footer),
+  };
+}
+
 async function encodeHtmlDocx({ document, budget }: { document: DocxHtmlDocument; budget: ReturnType<typeof writeBudget> }): Promise<Uint8Array> {
-  const { html, title } = document;
-  requireWithin({ count: Buffer.byteLength(html) + Buffer.byteLength(title ?? ''), max: budget.maxInputBytes,
-    message: 'The Word HTML source exceeds the input byte limit.' });
-  // Conversion can fetch images. Allow only verified inline raster data, and strip active HTML and CSS.
-  const source = cleanDocxHtml({ source: html, maxBlocks: budget.maxBlocks });
+  const { title } = document;
+  const page = preparePagedHtml({ document, budget, format: 'docx' });
   // The converter interpolates metadata into XML, so escape literal text before passing it through.
   const metadataTitle = (title ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-  const output = await htmlToDocx(source || '<p></p>', null, { title: metadataTitle });
+  const output = await htmlToDocx(page.body || '<p></p>', page.header || null, {
+    title: metadataTitle,
+    ...wordPageOptions(page),
+  }, page.footer || null);
   const bytes = Buffer.isBuffer(output) ? output : new Uint8Array(await output.arrayBuffer());
-  return source.includes('<img ') ? preserveImageDescriptions(bytes) : bytes;
+  return page.body.includes('<img ') ? preserveImageDescriptions(bytes) : bytes;
 }
 
 export const docxExporter: FileExporter<readonly DocxBlock[] | DocxHtmlDocument> = {
