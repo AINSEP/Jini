@@ -268,6 +268,9 @@ function webMcpExecution(
  * @param capability - The capability to expose.
  * @param execute - Runs the capability. Receives `{ id, args }`, with args already checked against
  * `capability.inputSchema` — a caller-supplied value that fails validation never reaches this.
+ * WebMCP receives a named argument object. Root `anyOf` and `oneOf` can describe alternatives
+ * between object shapes. Wrap a scalar, array, or mixed-root payload in a named object property
+ * and validate any nested schema in its owning executor.
  * @param options - Optional confirmation handler, title/annotations, and registration options
  * (`signal`/`exposedTo`); required in practice for any capability declaring `requiresConfirmation`.
  * @returns The registration object to hand to `registerTool`.

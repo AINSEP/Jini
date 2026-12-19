@@ -559,3 +559,10 @@ permission settings. The installed CLI's current policy must already permit the 
 headless mode. This check is outside the default suite. Remove the canary with
 `agy mcp remove jini_smoke` after use if you do not need to keep it. See the
 [Antigravity MCP CLI reference](https://antigravity.google/docs/mcp/) for registration details.
+
+## Dependency security
+
+The MCP SDK's `cross-spawn` range permits 7.1.2, which fresh installs resolve.
+For an existing host lockfile, update the SDK's `cross-spawn` resolution to
+7.1.2 or newer within major version 7. The SDK still permits affected 7.0.x
+releases, so an existing lockfile can retain them.

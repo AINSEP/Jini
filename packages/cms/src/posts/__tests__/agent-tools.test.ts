@@ -21,6 +21,10 @@ it("catalog preserves ordered IDs and uses the supplied authoring vocabulary and
   }
   expect(catalog[2]?.inputExample).toEqual({ id: "host-id" });
   expect(catalog[5]?.inputExample).toEqual({ id: "host-id" });
+  // Approval copy comes from the effective host policy, which can vary by caller.
+  expect(catalog[5]?.description).toContain("Moves one post or page to Trash with {id}.");
+  expect(catalog[5]?.description).toContain("can be restored through trash.restore");
+  expect(catalog[5]?.description).not.toMatch(/approval/i);
   expect(update?.inputExample).toMatchObject({ id: "host-id", expectedVersion: 1 });
 });
 

@@ -1,7 +1,7 @@
 /**
  * @file Probe one saved hosted MCP server: resolve its credentials through the host's bound store read,
- * connect once, list and describe its tools, close. Never spawns a local command and never invokes a
- * remote tool. OAuth resolution inside the store read can refresh and persist a grant, so a probe is
+ * connect once, list and describe its tools, close. Local commands require an explicit host verification port.
+ * Neither probe invokes a tool. OAuth resolution inside the store read can refresh and persist a grant, so a probe is
  * not read-only. Failures are typed kinds; the host owns statuses, response bodies, copy and links.
  */
 import type { ExternalMcpConfigFailure, ExternalMcpServerConfig, ExternalMcpServerRecord, ExternalMcpServerRepoPort } from "@jini-ai/core/contracts/hosted-mcp";
@@ -11,6 +11,8 @@ import type { FederatedMcpConnectionConfig, McpHttpLaunchSpec, McpSessionPort } 
 import { describeRemoteToolSurface } from "../trust.js";
 import { listToolsWithin } from "../list-tools-deadline.js";
 import { resolveExternalMcpAuthMode, resolveExternalMcpOAuthStatus } from "./auth.js";
+import { verifySavedStdio, type ExternalMcpStdioVerification } from "./probe-stdio.js";
+export type { ExternalMcpStdioVerification } from "./probe-stdio.js";
 import { toResolvedFederatedConnections } from "./store-config.js";
 
 /** Injectable session factory — the seam a test scripts instead of opening a real socket, so the
@@ -30,6 +32,7 @@ export interface ExternalMcpProbePorts {
   }>;
   /** One handshake bounded by the connection's own `connectTimeoutMs` (the session is closed right after one `listTools`). */
   readonly connect: ExternalMcpProbeSessionFactory;
+  readonly stdio?: ExternalMcpStdioVerification;
 }
 
 /** Why a probe did not list tools. `stage` separates the record-level refusal from the defensive launch-shape check. */
@@ -83,11 +86,10 @@ function resolutionFailure({ failure }: { failure: ExternalMcpConfigFailure | un
  *  never a second, parallel reading of the row.
  *  @complexity O(n) in the workspace's configured server count (bounded by the store's per-workspace cap). */
 async function resolveProbeTarget(
-  { ports, workspaceId, serverId }: { ports: ExternalMcpProbePorts; workspaceId: UUID; serverId: string },
+  { ports, record }: { ports: ExternalMcpProbePorts; record: ExternalMcpServerRecord },
   _optional = {},
 ): Promise<ProbeTargetResolution> {
-  const record = await ports.repo.findByServerId({ workspaceId, serverId });
-  if (!record) return { ok: false, failure: { kind: "unknown_server" } };
+  const { workspaceId, serverId } = record;
   const earlyRefusal = refuseBeforeResolving({ record });
   if (earlyRefusal) return { ok: false, failure: earlyRefusal };
 
@@ -148,7 +150,11 @@ export async function probeExternalMcpServer(
   { ports, workspaceId, serverId }: { readonly ports: ExternalMcpProbePorts; readonly workspaceId: UUID; readonly serverId: string },
   _optional: Record<string, never> = {},
 ): Promise<ExternalMcpProbeResult> {
-  const resolution = await resolveProbeTarget({ ports, workspaceId, serverId });
+  const record = await ports.repo.findByServerId({ workspaceId, serverId });
+  if (!record) return { ok: false, failure: { kind: "unknown_server" } };
+  // Route local commands only to the explicit host port. The remote path rejects them independently.
+  if (record.transport === "stdio" && ports.stdio) return verifySavedStdio({ record, ports, stdio: ports.stdio });
+  const resolution = await resolveProbeTarget({ ports, record });
   if (!resolution.ok) return resolution;
   return runProbe({ connect: ports.connect, target: resolution.target });
 }

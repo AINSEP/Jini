@@ -74,3 +74,4 @@ function createAgentInventory(ports: AgentRuntimePorts, _optional = {}): (requir
 }
 
 export { createAgentInventory, summarizeAgent };
+export { classifyCliAuth, type CliAuthKind } from './auth-kind.js';

@@ -32,7 +32,7 @@ describe('integrated runtime contracts', () => {
       protocol: 'openai', adapters: { ...providerTurnAdapters, openai }, apiKey: 'fixture-key', model: 'model',
       system: 'Brief', messages: [{ role: 'user', content: 'Hello' }], tools: [{ id: 'lookup' }],
       executeTool, onEvent: event => events.push(event),
-    }, { baseUrl: 'https://provider.example', maxTokens: 77, maxToolTurns: 2 });
+    }, { baseUrl: 'https://provider.example', maxTokens: 77, maxToolTurns: 2, datePrompt: false });
     expect(executeTool).toHaveBeenCalledTimes(1);
     expect(executeTool).toHaveBeenCalledWith({ id: 'call-1', name: 'lookup', input: { query: 'x' } });
     expect(result).toEqual({ stopReason: 'max_tool_turns', toolTurns: 2 });
