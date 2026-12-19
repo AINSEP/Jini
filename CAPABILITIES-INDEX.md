@@ -3334,8 +3334,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/integrations/media-providers` | Generate images/video/audio through vendor dispatch and durable task storage. |
 | `@jini-ai/integrations/media-providers/catalog` | Browser-safe provider/model capability catalog with no vendor dispatch. |
 | `@jini-ai/integrations/react/credentials/OtherCredentialsSection` | Credential rows with injected locale, removal dialog and host copy; bind once for stable component identity. |
-| `@jini-ai/integrations/webhooks` | Manage subscriptions, signed deliveries, independent retries, claim leases, the cancellable delivery loop and envelope storage ports. |
-, `sendTextNotification`
+| `@jini-ai/integrations/webhooks` | Manage subscriptions, signed deliveries, independent retries, claim leases, the cancellable delivery loop and envelope storage ports. Post a plain-text notification to supported incoming webhooks. |
+
 ## `@jini-ai/mcp`
 
 <details><summary>Show entries</summary>
@@ -4229,6 +4229,7 @@ decodes the encrypted backup (`readLegacyOwnerBackup`) and holds the legacy keyr
 | Media publish contributor with injected host policy | `@jini-ai/cms/media/site/publish-content` | `createBoundMediaPublishContributor`, `MediaPublishBindings` |
 | Credentialed HTTP and SSRF protection | `@jini-ai/integrations/credentialed-http` | makeCredentialedRequest; pair with platform/http/guarded |
 | Webhooks and delivery retries | `@jini-ai/integrations/webhooks` | `enqueueDelivery`, `processDueDeliveries`, `startWebhookDeliveryWorker` |
+| Send a plain-text message to an allowlisted incoming webhook | `@jini-ai/integrations/webhooks` | `sendTextNotification` |
 | SQL kernels / migrations / store copy | `@jini-ai/db/kernel` | `buildKernel` (contract `StorageKernel` in `@jini-ai/core/contracts/storage`); use db/migrate and db/kernel/store-copy |
 | Owner-scoped chat persistence | `@jini-ai/chat/store` | ChatStore; use store/sqlite, store/pglite or store/postgres |
 | Run lifecycle / tool authorization gate | `@jini-ai/daemon` | `createRunLifecycle`, `createToolExecutor` |
