@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { checkModuleContract, inspectModuleContract } from '../check-module-contract.js';
 
 const file = 'packages/demo/src/registry.ts';
@@ -63,12 +63,21 @@ test('rejects new, stale and inflated exceptions, including edits committed on t
   const added = `${file}#registry NewRegistry`;
   const debt = (rows: string[]) => write('scripts/module-contract-baseline.json', JSON.stringify(rows));
   const check = (baseRef = 'HEAD') => checkModuleContract({ repoRoot }, { baseRef });
+  const report = vi.spyOn(console, 'info').mockImplementation(() => {});
   try {
     git('init', '--quiet');
     write(file, old);
     commit();
     debt([row]);
     expect(check()).toEqual([]);
+    expect(report).toHaveBeenCalledExactlyOnceWith(
+      `[guard] R17-module-contract existing (1) from scripts/module-contract-baseline.json:\n  ${row}`,
+    );
+    write(file, old + ' function nested() { class OldRegistry {} }');
+    expect(check().map(v => v.reason)).toEqual(['Compose createProviderRegistry or move adapter imports out of tools: registry OldRegistry']);
+    debt([row, row]);
+    expect(check().map(v => v.reason)).toEqual(['Cannot grow scripts/module-contract-baseline.json against the trusted base: registry OldRegistry']);
+    debt([row]);
     write(file, old + ' class NewRegistry {}');
     expect(check().map(v => v.reason)).toEqual(['Compose createProviderRegistry or move adapter imports out of tools: registry NewRegistry']);
     debt([row, added]);
@@ -88,6 +97,7 @@ test('rejects new, stale and inflated exceptions, including edits committed on t
     expect(check()).toEqual([{ rule: 'R17-module-contract', file: tool,
       reason: 'Compose createProviderRegistry or move adapter imports out of tools: adapter ../../adapters/new.js' }]);
   } finally {
+    report.mockRestore();
     rmSync(repoRoot, { recursive: true, force: true });
   }
 }, 30_000);

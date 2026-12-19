@@ -92,16 +92,25 @@ function baseline(value: unknown): string[] {
 }
 
 /** Multiset subtraction also catches duplicate declarations of a previously exempt name. */
-function excess(rows: string[], allowed: string[], message: string): Violation[] {
+function compare(rows: string[], allowed: string[]): { matched: string[]; extra: string[] } {
   const remaining = new Map<string, number>();
   for (const key of allowed) remaining.set(key, (remaining.get(key) ?? 0) + 1);
-  const violations: Violation[] = [];
+  const matched: string[] = [];
+  const extra: string[] = [];
   for (const key of rows) {
     const count = remaining.get(key) ?? 0;
-    if (count > 0) remaining.set(key, count - 1);
-    else violations.push({ rule: RULE, file: key.slice(0, key.indexOf('#')), reason: `${message} ${key.slice(key.indexOf('#') + 1)}` });
+    if (count > 0) {
+      remaining.set(key, count - 1);
+      matched.push(key);
+    } else extra.push(key);
   }
-  return violations;
+  return { matched, extra };
+}
+
+function violations(rows: string[], message: string): Violation[] {
+  return rows.map(key => ({
+    rule: RULE, file: key.slice(0, key.indexOf('#')), reason: `${message} ${key.slice(key.indexOf('#') + 1)}`,
+  }));
 }
 
 export function checkModuleContract(
@@ -110,16 +119,21 @@ export function checkModuleContract(
 ): Violation[] {
   const debt = baseline(JSON.parse(readFileSync(join(repoRoot, BASELINE), 'utf8')));
   const base = baseline(debtAtBase({ root: repoRoot, file: BASELINE }, {
+    baseRef: process.env.KYSELY_ISOLATION_BASE_REF || 'HEAD',
+    firstCommit: process.env.KYSELY_ISOLATION_FIRST_PUSH_COMMIT || '',
     ...options,
     // For first adoption, check each proposed exception against the original source.
     whenMissing: read => [...new Set(debt.map(row => row.slice(0, row.indexOf('#'))))]
       .flatMap(file => inspectModuleContract({ file, source: read(file) ?? '' })),
   }));
   const current = inventory(repoRoot);
+  const { matched, extra: added } = compare(current, debt);
+  const { matched: reported } = compare(matched, base);
+  if (reported.length) console.info(`[guard] ${RULE} existing (${reported.length}) from ${BASELINE}:\n  ${reported.join('\n  ')}`);
   return [
-    ...excess(current, debt, 'Compose createProviderRegistry or move adapter imports out of tools:'),
-    ...excess(debt, current, `Remove stale row from ${BASELINE}:`),
-    ...excess(debt, base, `Cannot grow ${BASELINE} against the trusted base:`),
+    ...violations(added, 'Compose createProviderRegistry or move adapter imports out of tools:'),
+    ...violations(compare(debt, current).extra, `Remove stale row from ${BASELINE}:`),
+    ...violations(compare(debt, base).extra, `Cannot grow ${BASELINE} against the trusted base:`),
   ];
 }
 
