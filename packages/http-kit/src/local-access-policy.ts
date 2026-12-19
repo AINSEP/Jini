@@ -17,6 +17,8 @@ export interface LocalAccessSecretStore {
 export interface LocalAccessPolicy {
   readonly origin: string;
   readonly mode?: LocalAccessMode;
+  /** Set in trusted host configuration if any local agent processes can run. */
+  readonly localAgentsEnabled?: boolean;
   readonly secret: LocalAccessSecretStore;
 }
 
@@ -125,7 +127,7 @@ function checkSecret({ headers, url, secret }: { headers: Headers; url: URL; sec
 /** O(header bytes). No ambient config, proxy identity, response side effects or allowlist fallback. */
 export function decideLocalAccess(request: LocalAccessRequest, policy: LocalAccessPolicy): LocalAccessOutcome {
   const url = boundOrigin(policy);
-  const mode = localAccessMode.default('open').safeParse(policy.mode);
+  const mode = localAccessMode.default('locked').safeParse(policy.mode);
   if (!url || !mode.success) return refuse({ code: 'INVALID_POLICY' });
   const parsed = requestSchema.safeParse(request);
   if (!parsed.success) return refuse({ code: 'INVALID_REQUEST' });
@@ -133,7 +135,9 @@ export function decideLocalAccess(request: LocalAccessRequest, policy: LocalAcce
   const browser = checkBrowser({ headers, url });
   if (browser) return refuse({ code: browser });
   if (requiresJson(parsed.data) && !isJson({ headers })) return refuse({ code: 'JSON_REQUIRED' });
-  const code = mode.data === 'locked' && checkSecret({ headers, url, secret: policy.secret });
+  // A host that can run agents must require a credential even if settings request open mode.
+  const requiresCredential = policy.localAgentsEnabled === true || mode.data === 'locked';
+  const code = requiresCredential && checkSecret({ headers, url, secret: policy.secret });
   return code ? refuse({ code }) : { ok: true };
 }
 

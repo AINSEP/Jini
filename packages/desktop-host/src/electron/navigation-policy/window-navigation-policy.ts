@@ -53,8 +53,14 @@ function registerWindowOpen({ contents, handler }: { contents: WindowOpenContent
   contents.setWindowOpenHandler(Object.assign(handler, { handler }));
 }
 
-interface AppWindowPolicyOptions {
+interface WindowNavigationRestrictions {
+  /** Explicit origin of an Electron-registered custom standard scheme, e.g. app://shell. */
+  trustedCustomSchemeOrigin?: string;
+  /** Deny all popups without handing them to the operating system. */
+  popupPolicy?: "deny";
+}
 
+interface AppWindowPolicyOptions extends WindowNavigationRestrictions {
   appOrigin: string;
 
   openExternal: (args: { url: string }) => void;
@@ -98,6 +104,25 @@ function isExternalBrowserUrl({ raw }: { raw: string }): boolean {
   return protocol === "http:" || protocol === "https:";
 }
 
+function customSchemeOrigin(raw: string): string | null {
+  try {
+    const url = new URL(raw);
+    // Opaque URLs share "null". Only a hierarchical custom scheme with a host is eligible.
+    if (url.origin !== "null" || !url.host || url.username || url.password) return null;
+    if (["file:", "data:", "javascript:", "blob:", "about:"].includes(url.protocol)) return null;
+    return `${url.protocol}//${url.host}`;
+  } catch {
+    return null;
+  }
+}
+
+function trustedCustomOrigin(raw: string | undefined): string | null {
+  if (raw === undefined) return null;
+  const origin = customSchemeOrigin(raw);
+  // Configuration describes an origin, so paths, queries and fragments are refused.
+  return raw === origin || raw === origin + "/" ? origin : null;
+}
+
 /**
  * Pin checks to the window creation origin, never its current location. Server-side 30x
  * redirects do not emit will-navigate, so will-redirect closes that bypass too. Only main
@@ -106,9 +131,14 @@ function isExternalBrowserUrl({ raw }: { raw: string }): boolean {
 /** Register popup, navigation and main-frame redirect boundaries against the initial app origin. @complexity O(1) registration; O(n) per URL. */
 function installAppWindowNavigationPolicy({ contents, ...options }: AppWindowPolicyOptions & { contents: NavigableContents }): void {
   const { isExternalSignInUrl } = options;
+  const customOrigin = trustedCustomOrigin(options.trustedCustomSchemeOrigin);
   installNavigationBoundary({
     contents,
-    isInApp: (url) => isExternalSignInUrl?.({ url }) !== true && isSameOrigin({ candidate: url, reference: options.appOrigin }),
+    isInApp: (url) => isExternalSignInUrl?.({ url }) !== true && (
+      isSameOrigin({ candidate: url, reference: options.appOrigin }) ||
+      (customOrigin !== null && customSchemeOrigin(url) === customOrigin)
+    ),
+    popupPolicy: options.popupPolicy,
     openExternal: options.openExternal,
   });
 }
@@ -119,17 +149,31 @@ function installAppWindowNavigationPolicy({ contents, ...options }: AppWindowPol
  * are opaque, so this boundary compares the complete renderer URL rather than its origin.
  */
 /** Allow only the renderer file itself, ignoring query and fragment. Foreign web URLs open externally. @complexity O(1) registration; O(n) per URL. */
-function installRendererNavigationPolicy({ contents, ...options }: { contents: NavigableContents; rendererFileUrl: string; openExternal: (args: { url: string }) => void }): void {
+function installRendererNavigationPolicy({ contents, ...options }: WindowNavigationRestrictions & {
+  contents: NavigableContents; rendererFileUrl: string; openExternal: (args: { url: string }) => void;
+}): void {
   const renderer = withoutQueryOrHash(options.rendererFileUrl);
-  installNavigationBoundary({ contents, isInApp: (url) => renderer !== null && withoutQueryOrHash(url) === renderer, openExternal: options.openExternal });
+  const customOrigin = trustedCustomOrigin(options.trustedCustomSchemeOrigin);
+  installNavigationBoundary({
+    contents,
+    isInApp: (url) => (renderer !== null && withoutQueryOrHash(url) === renderer) ||
+      (customOrigin !== null && customSchemeOrigin(url) === customOrigin),
+    openExternal: options.openExternal,
+    popupPolicy: options.popupPolicy,
+  });
 }
 
-function installNavigationBoundary({ contents, isInApp, openExternal }: { contents: NavigableContents; isInApp: (url: string) => boolean; openExternal: (args: { url: string }) => void }): void {
+function installNavigationBoundary({ contents, isInApp, openExternal, popupPolicy }: {
+  contents: NavigableContents; isInApp: (url: string) => boolean; openExternal: (args: { url: string }) => void;
+  popupPolicy?: "deny" | undefined;
+}): void {
   const handOff = (url: string) => {
     if (isExternalBrowserUrl({ raw: url })) openExternal({ url });
   };
 
   registerWindowOpen({ contents, handler: ({ url }) => {
+    // Deny before origin admission and before any external handoff.
+    if (popupPolicy === "deny") return { action: "deny" };
     if (isInApp(url)) return { action: "allow" };
     handOff(url);
     return { action: "deny" };
