@@ -1,9 +1,9 @@
 import type { CanvasComponent, CanvasComponentPropertyType, CanvasHotspot, CanvasInstance, CanvasSnapshot } from '../contracts.js';
 import type { CanvasHtmlPort } from '../ports.js';
-import { bindComponent, defineComponent, detachComponent, patchLinkedOverride, setComponentProps, updateComponent } from './component.js';
+import { bindComponent, defineComponent, detachComponent, patchLinkedOverride, resetComponentProps, setComponentProps, updateComponent } from './component.js';
 import { flowOptions, replaceHotspot } from './flow.js';
-import { choice, diagnosticLabel, id, invalid, number, record, rejectInput, string, type Input } from './input.js';
-import { elementByHandle, patchElement, replaceScreen, screenById } from './screen.js';
+import { choice, diagnosticLabel, fieldError, id, invalid, number, record, rejectInput, string, type Input } from './input.js';
+import { assertComponentEdit, elementByHandle, elementsFor, patchElement, replaceScreen, screenById } from './screen.js';
 import { setToken } from './token.js';
 
 export interface Mutation {
@@ -55,10 +55,12 @@ export function setViewport({ board, input }: Mutation): CanvasSnapshot {
 export function patchScreenElement({ board, input, html }: Mutation): CanvasSnapshot {
   const address = target(input);
   const screen = screenById({ board, screenId: address.screenId });
-  const element = elementByHandle({ screen, html, handle: address.handle });
+  const elements = elementsFor({ screen, html });
+  const element = elementByHandle({ screen, html, handle: address.handle, elements });
   const text = input.text === undefined ? undefined : string(input, 'text');
   const style = input.style;
   if (text === undefined && style === undefined) invalid('Supply text or an allowlisted layout edit.');
+  assertComponentEdit({ board, screen, elements, element, includeDescendants: text !== undefined });
   const next = text === undefined ? board : patchLinkedOverride({ board, target: address, text });
   return replaceScreen({ board: next, replacement: patchElement({ screen, element, text, style }) });
 }
@@ -113,12 +115,22 @@ export function applyComponentBind({ board, input, html }: Mutation): CanvasSnap
   return bindComponent({ board, html, instance: instance(input) });
 }
 
-export function applyComponentDetach({ board, input, html }: Mutation): CanvasSnapshot {
-  return detachComponent({ board, html, target: target(input) });
+export function applyComponentDetach({ board, input }: Mutation): CanvasSnapshot {
+  return detachComponent({ board, target: target(input) });
 }
 
 export function applyComponentSetProps({ board, input, html }: Mutation): CanvasSnapshot {
   return setComponentProps({ board, html, target: target(input), props: input.props });
+}
+
+export function applyComponentResetProps({ board, input, html }: Mutation): CanvasSnapshot {
+  const { names } = input;
+  // The runtime check also covers hosts invoking a registration without JSON Schema validation.
+  if (!Array.isArray(names) || names.length < 1 || names.length > 64) fieldError('names', 'an array of 1–64 identifiers', 'Choose properties to reset.');
+  const checked = Array.from(names, (name, index) => id({ [`names[${index}]`]: name }, `names[${index}]`));
+  // Repeated names usually indicate an incorrectly constructed patch.
+  if (new Set(checked).size !== checked.length) fieldError('names', 'unique identifiers', 'Choose each property only once.');
+  return resetComponentProps({ board, html, target: target(input), names: checked });
 }
 
 export function applyToken({ board, input }: Mutation): CanvasSnapshot {
