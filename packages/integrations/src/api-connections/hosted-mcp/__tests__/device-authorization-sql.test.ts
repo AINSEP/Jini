@@ -60,3 +60,18 @@ it('stores only the sealed code and rejects opening a record under a different o
   source.exec(`UPDATE ${table} SET server_id = 'different'`);
   await expect(store.get('different')).rejects.toMatchObject({ code: 'SECRET_OPEN_FAILED' });
 });
+
+it('opens an existing row and preserves a null verification URL', async () => {
+  const saved = { ...AUTHORIZATION, verificationUriComplete: null };
+  const sealed = await sealer.seal({
+    plaintext: saved.deviceCode, key: await keyring.activeKey({}), aad: 'first:legacy',
+  });
+  source.prepare(`INSERT INTO ${table} (
+    workspace_id, server_id, sealed_key_id, sealed_ciphertext, sealed_nonce, sealed_alg,
+    user_code, verification_uri, verification_uri_complete, expires_at, interval_seconds, created_at
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    workspaceId, 'legacy', sealed.keyId, sealed.ciphertext, sealed.nonce, sealed.alg,
+    saved.userCode, saved.verificationUri, null, saved.expiresAt, saved.intervalSeconds, new Date(now).toISOString(),
+  );
+  expect(await open(workspaceId).get('legacy')).toEqual(saved);
+});
