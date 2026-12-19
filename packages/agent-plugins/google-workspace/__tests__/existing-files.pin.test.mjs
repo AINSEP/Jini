@@ -47,7 +47,7 @@ test('jini-agent-tools.json: account_info remains first and keeps its read-only 
   assert.deepEqual(file.tools[0], {
     "name": "account_info",
     "purpose": "See which Google account is connected to this workspace.",
-    "description": "See which Google account is connected to this workspace.\nUse when: You need to check whose account a connection uses before opening or changing a spreadsheet.\nDon't use when: You want to open a specific spreadsheet. Use Open an existing spreadsheet.\nArguments: Use the connection reference shown in connection status. Show which Google account a Google Workspace connection is signed in as. Pass the connectionRef from the connection status. Returns the account label only, never a token.\nReturns: The connected account label.\nSide effects: Reads information without editing the spreadsheet.\nFails when: The connection is unavailable, the connected account lacks access, or Google refuses the request.",
+    "description": "See which Google account is connected to this workspace.\nUse when: You need to check whose account a connection uses before opening or changing a spreadsheet.\nDon't use when: You want to open a specific spreadsheet. Use Open an existing spreadsheet.\nArguments: Use the connection reference from Google Workspace connection status.\nReturns: The connected account label.\nSide effects: The result contains only the account label and carries no sign-in credentials.\nFails when: The connection is missing (not-connected) or needs to be signed in again (reconnect-required).",
     "metadata": {
       "title": "Check the Google account",
       "search": {
