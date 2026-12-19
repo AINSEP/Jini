@@ -43,6 +43,8 @@ your own ports. The Canvas root does not load any editor peers.
 | `checkpoint.list/diff/restore` | Report status/revisions and stable-ID additions, removals, and changes. Restore is a new compare-and-swap write after the executor's scoped, time-limited human confirmation. |
 | `flow.link/unlink/setStart/read` | An identified hotspot points to a handled source element. Navigate, back and one overlay are pure state transitions. |
 | `screen.inspect` | Read authored inline CSS and linked instance values by handle at the returned board revision. |
+| `screen.layout` | Read authored inline layout of all handled elements or one specified handle. |
+| `screen.setLayout` | Set a handled element’s container layout, child sizing, or both in one revision-checked write. |
 | `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
 | `screen.setGrid/setGuides` | Revision-fenced replacement of optional screen alignment metadata. An empty array clears the corresponding list. |
 | `component.create/update/bind/detach/list` | Board-local linked text definitions. Text instances may override their text. Detach preserves the current saved HTML. |
@@ -222,6 +224,32 @@ fallbacks, and include a `value` only for an exact board-token name match. Match
 associations between a whole literal and a compatible token type. All matching token names are
 returned. Parser ancestry follows the recovered HTML tree. Scan-only ancestry includes confirmed
 enclosing handled ranges and is marked incomplete. The command creates no checkpoint.
+
+### Authored screen layout
+
+`design.screen.layout` accepts `boardId`, `screenId` and optional `handle`. It returns the
+board `revision` and ordered `entries` with each element’s `handle`, `mode`, `sizing`,
+`position` and authored `declarations`. Unrecognized patterns report `unknown`.
+Declarations include authored direction, wrapping, gap, padding and tracks when present.
+The read creates no checkpoint.
+
+`design.screen.setLayout` also requires `expectedRevision` and `handle`. Supply a
+`container`, a `child`, or both. Container options are:
+
+- `{ mode: 'stack', direction?, wrap? }` defaults to a row without wrapping.
+- `{ mode: 'grid', columns, rows? }` creates 1–24 equal tracks on either explicit axis.
+  Omit `rows` for automatic rows.
+- `{ mode: 'none' }` resets the managed container layout to block.
+
+Stack and grid accept optional `gap`, `padding`, `align` and `justify`. Their defaults
+are zero gap and padding, stretch alignment and start justification. The values for
+`align` are `start`, `center`, `end` and `stretch`. The values for `justify` are
+`start`, `center`, `end` and `space-between`.
+
+For child sizing, use `{ sizing: 'hug' }` to fit content, `{ sizing: 'fill' }`
+to stretch into the available space, or `{ sizing: 'fixed', width, height }` to
+set both dimensions. Child-only sizing preserves the element’s display. Numeric lengths
+use integer CSS pixels from 0 to 9999. A successful write returns the new `revision`.
 
 ### Board snap math
 

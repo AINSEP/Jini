@@ -28,3 +28,18 @@ export async function captureSample(): Promise<{
   const { bytes, width, height, geometry } = await capture({ source, fullPage: true, scale: 2 });
   return { width, height, geometry, belowFoldPixel: await belowFoldPixel(bytes), signature: bytes.subarray(0, 8).join(',') };
 }
+
+export async function measureGridTracks(html: string): Promise<number[]> {
+  const frame = document.createElement('iframe');
+  // Measure the fixture as an isolated document and keep its scripts disabled.
+  frame.sandbox.add('allow-same-origin');
+  const loaded = new Promise<void>(resolve => frame.addEventListener('load', () => resolve(), { once: true }));
+  frame.srcdoc = html;
+  document.body.append(frame);
+  try {
+    await loaded;
+    return [...frame.contentDocument!.querySelectorAll('main > div')].map(node => node.getBoundingClientRect().width);
+  } finally {
+    frame.remove();
+  }
+}
