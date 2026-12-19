@@ -47,13 +47,12 @@ export function stopDetachedProcessTree({ pid, processes, closeStdin, kill }: {
       catch { kill(); }
       return;
     }
-    // Windows has no group signal, so taskkill supplies the tree-stop escalation.
     // Windows has no POSIX group signal. Killing only the immediate launcher would
     // orphan its daemon; taskkill /T walks the entire descendant tree instead.
     if (closeStdin) {
       try {
         closeStdin();
-        // Reuse platform's existing 5s grace before any forced Windows termination.
+        // Reuse the process port's existing 5s grace before any forced Windows termination.
         if (await processes.waitForProcessExit({ pid })) return;
       } catch { /* A broken pipe cannot request shutdown; escalate to the whole tree. */ }
     }

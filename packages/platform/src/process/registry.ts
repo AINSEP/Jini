@@ -1,5 +1,6 @@
 import { constants } from "node:os";
 import type { ChildProcess } from "node:child_process";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { createProviderRegistry } from "@jini-ai/core/provider-registry";
 
 export const QUIT_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
@@ -65,7 +66,7 @@ export async function stopAll(options: StopOptions = {}): Promise<void> {
   const live = host[key]?.live;
   if (!live) return;
   await Promise.all(Array.from(live.values(), lifetime => lifetime.stop(options).catch(error => {
-    process.emitWarning(String(error));
+    createConsoleLogger({ prefix: "" }).warn({ message: "Could not stop a registered child" }, { error });
   })));
 }
 
