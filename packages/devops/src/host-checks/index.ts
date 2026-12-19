@@ -112,3 +112,4 @@ export async function runHostChecks(input: Input): Promise<CheckResult> {
 }
 
 export { debtAtBase, resolveDebtBase, resolveTrustedDebtBase, type DebtBaseOptions } from './debt-base.js'
+export { compareDebt, exactRenames, findingRows, readFindingRows, type FindingRow, type GuardFinding } from './finding-ratchet.js'
