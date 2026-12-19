@@ -160,11 +160,12 @@ export function createRefreshingToolCatalogQuery<S extends { readonly query: Too
   ),
   _optional: Record<string, never> = {},
 ): RefreshingToolCatalogQuery<S> {
-  // Hosts aggregating multiple scopes own the composite revision of their view.
+  // A host aggregating several registries owns the revision of the composite view.
   const readRegistryRevision = 'getRevision' in required
     ? required.getRevision
     : () => toolRegistryRevision({ registry: required.registry });
   const readHostRevision = 'registry' in required ? required.revision : undefined;
+  // Capture before seeding so a revision advanced during seed is checked on the next request.
   let revision = readRegistryRevision();
   let hostRevision = readHostRevision?.();
   let snapshot = required.seed();

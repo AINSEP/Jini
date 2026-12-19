@@ -32,6 +32,10 @@ Arguments: Use a providerId with commitSupported from source_control_get_capabil
 Returns: A preview reports fileCount, totalBytes, paths and entryPath with committed: false. On success report commitSha, commitUrl, entryPath, filesDeleted and divergedPaths.
 Side effects: A dry run packages files locally. A real commit writes generated files and can remove unchanged stale paths previously managed there. It preserves unrelated files, edited stale files and paths outside the selected folder. Credentials stay private.
 Fails when: Invalid targets or unknown hosts raise ToolInputError. Unsupported folders, missing credentials or providers, and commit failures return committed: false with the reason or provider outcome.`,
+      // Genuinely consequential (pushes a real commit into someone's actual git history using a
+      // write-scoped external credential) — classified accordingly, cross-checked against
+      // `sourceControlDerivedRisk` below at build time. Deliberately carries NO `actorClassRule` — see
+      // this file's header for why the MCP-UI held-open exchange gate needs none.
       sideEffects: "mutates-durable-state",
       authorization: { permission: "source-control.commit" },
       inputSchema: executeCommitSchema,

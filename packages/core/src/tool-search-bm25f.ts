@@ -53,6 +53,7 @@ function weightedFrequency(corpus: Corpus, fields: readonly CountedField[], term
   }, 0);
 }
 
+/** BM25 inverse document frequency; always positive, so a term in every row still counts a little. */
 function inverseDocumentFrequency(total: number, containing: number): number {
   return Math.log(1 + (total - containing + 0.5) / (containing + 0.5));
 }

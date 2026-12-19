@@ -2420,6 +2420,58 @@
     {
       "id": "e07bc7cfb4fb",
       "reason": "The one-database-per-snapshot requirement is obsolete because each snapshot now activates its rows before reading. The replacement module comment retains the ownership, ranking parity, and Node subpath rationale."
+    },
+    {
+      "id": "3f837aa8a335",
+      "reason": "The test-local simplified IDF helper was replaced by shared-ranker parity and independent exact scores in the registry tests."
+    },
+    {
+      "id": "980ec0e5dc68",
+      "reason": "The simplified scorer assertion helper was replaced by exact shared-ranker parity for whole hits."
+    },
+    {
+      "id": "f5f81285cea6",
+      "reason": "The ScoredRow type was used only by the retired simplified scorer assertion helper."
+    },
+    {
+      "id": "67ecc9ee031d",
+      "reason": "The replacement case uses the whole word alphabet and separately asserts that alpha has no prefix match."
+    },
+    {
+      "id": "8a0bff7f9888",
+      "reason": "Legacy scoring was replaced by shared BM25F. The replacement test still pins the blank-query score and registration order."
+    },
+    {
+      "id": "a7ce1bcbb6f8",
+      "reason": "The whole-word analyzer replaces word-prefix matching so the example filler no longer matches letters.alpha."
+    },
+    {
+      "id": "e5ab012205be",
+      "reason": "Legacy substring matching was replaced by the same whole-word analyzer for all rows."
+    },
+    {
+      "id": "9c37e0c8053e",
+      "reason": "The whole-word analyzer treats punctuation as separators, so the replacement case pins both C and C++ at equal scores."
+    },
+    {
+      "id": "17b86ebb6ddd",
+      "reason": "The memory catalog uses the shared BM25F index, and its replacement doc comment explains the indexed fields, tie order and query cost."
+    },
+    {
+      "id": "22adb6eeecf9",
+      "reason": "The per-term text scan was replaced by a postings index. The IDF calculation is now alongside the BM25F scorer."
+    },
+    {
+      "id": "43501cb196a8",
+      "reason": "An adjacent assertion comment pins the updated BM25F score, including the usage-notes weight and saturation."
+    },
+    {
+      "id": "33e95985f90a",
+      "reason": "The rewritten doc comment explains both registry and host revisions, preserving the borrowed connection and cache-hit rationale."
+    },
+    {
+      "id": "bfa7bd5e7991",
+      "reason": "The rewritten module header retains host ownership and the Node subpath rationale and describes the shared ranker and snapshot activation."
     }
   ]
 }

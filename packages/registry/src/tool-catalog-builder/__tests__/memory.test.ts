@@ -21,6 +21,7 @@ test('ranks case-insensitive whole-word matches by field weight, keeping registr
     { id: 'tool_gaps_list' },
   ] });
   const ranked = query.search({ query: '  WEBSITE\ttool ' });
+  // Each term matches two of the three rows.
   // Both words beat one; an id word (weight 6) beats a description word (weight 1).
   expect(ranked.map(({ id }) => id)).toEqual(['site.call_tool', 'tool_gaps_list', 'desktop.list_sites']);
   expect(ranked[0]!.score).toBeGreaterThan(ranked[1]!.score);

@@ -12,6 +12,7 @@ import type { ToolSearchEngine } from '@jini-ai/core/tool-search-ranker';
 import { ensureToolCatalogTables, getToolCatalogEntry, reseedToolCatalog, searchToolCatalog, type ToolCatalogSqliteDb } from '../tool-catalog/sqlite.js';
 import type { CatalogStoreFactory } from './ports.js';
 
+// Track the active snapshot across factories borrowing the same connection.
 // A host rollback can restore an older token while the ranker still caches newer rows.
 const activeSnapshots = new WeakMap<ToolCatalogSqliteDb, string>();
 
@@ -28,7 +29,7 @@ export function createSqliteCatalogStoreFactory(
         });
       }
       ensureToolCatalogTables({ db });
-      // Keep the seed's rows for future switches, even if the caller later edits its input list.
+      // Callers can reuse their input array to build another scope between activations.
       const snapshotEntries = entries.map(entry => ({ ...entry }));
       const snapshotToken = randomUUID();
       const reseed = () => {
@@ -50,6 +51,7 @@ export function createSqliteCatalogStoreFactory(
         if (stored?.token !== snapshotToken || activeSnapshots.get(db) !== snapshotToken) reseed();
       };
       reseed();
+      // Index switching and reads are synchronous on the borrowed connection.
       return {
         search: ({ query }, optional) => {
           activate();
