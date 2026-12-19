@@ -4,13 +4,16 @@ import { createSyncSqliteFencedEnqueue } from '@jini-ai/infra/events/outbox/sql'
 import type { FencedOutboxPort, FencedOutboxStatus } from '@jini-ai/infra/events/outbox';
 import { notificationOutboxTable as table } from './migrations.js';
 
+export const notificationSeverities = ['critical', 'high', 'normal', 'low'] as const;
+export type NotificationSeverity = typeof notificationSeverities[number];
+
 export interface NotificationEvent {
   id: string;
   name: string;
   at: number;
   title: string;
   body: string;
-  severity: 'critical' | 'high' | 'normal' | 'low';
+  severity: NotificationSeverity;
 }
 
 export interface QuietHours { start: string; end: string }
@@ -20,7 +23,8 @@ export interface NotificationPreferences<T extends string> {
   quietHours: QuietHours | null;
 }
 
-type Entry<E> = { event: E; readAt: number | null; status: FencedOutboxStatus; attempts: number };
+export type DeliveryStatus = FencedOutboxStatus;
+export type NotificationEntry<E> = { event: E; readAt: number | null; status: DeliveryStatus; attempts: number };
 type Scope = { channel: string };
 type Page = Scope & { limit: number };
 
@@ -29,7 +33,7 @@ export interface NotificationStore<E extends NotificationEvent> {
   record(input: { event: E; channels: readonly string[]; now: number }): boolean;
   getPreferences(): NotificationPreferences<E['name']> | undefined;
   putPreferences(input: { preferences: NotificationPreferences<E['name']> }): void;
-  list(input: Page): Entry<E>[];
+  list(input: Page): NotificationEntry<E>[];
   find(input: Scope & { id: string }): E | undefined;
   urgent(input: Page): { critical: number; high: number; events: E[] };
   unreadCount(input: Scope): number;
@@ -65,7 +69,7 @@ function bindInbox<E extends NotificationEvent>(db: DatabaseSync) {
   const markRead = db.prepare(`UPDATE notifications_events SET read_at = ? WHERE read_at IS NULL
     AND id IN (SELECT idempotency_key FROM ${table} WHERE scope = ? AND idempotency_key = coalesce(?, idempotency_key))`);
   return {
-    list: ({ channel, limit }: Page) => (entries.all(channel, limit) as Entry<string>[]).map(({ event, ...entry }) =>
+    list: ({ channel, limit }: Page) => (entries.all(channel, limit) as NotificationEntry<string>[]).map(({ event, ...entry }) =>
       ({ ...entry, event: JSON.parse(event) as E })),
     unreadCount: ({ channel }: Scope) => Number(count.get(channel)?.unread),
     find: ({ channel, id }: Scope & { id: string }) => decode<E>(byEvent.get(channel, id)),

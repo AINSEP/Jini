@@ -2,14 +2,18 @@ import { processFencedOutbox, type DispatchResult, type OutboxWorkerArgs } from 
 import type { NotificationEvent, NotificationPreferences, NotificationStore, QuietHours } from './sqlite.js';
 
 export { createNotificationMigrations, notificationOutboxTable } from './migrations.js';
-export { createSqliteNotificationStore, type NotificationEvent, type NotificationPreferences,
-  type NotificationStore, type QuietHours } from './sqlite.js';
+export { createSqliteNotificationStore, notificationSeverities, type DeliveryStatus, type NotificationEntry,
+  type NotificationEvent, type NotificationPreferences, type NotificationSeverity, type NotificationStore, type QuietHours } from './sqlite.js';
 
 type Services<E extends NotificationEvent> = Pick<OutboxWorkerArgs<E>, 'clock' | 'scheduler' | 'random' | 'logger'>;
+export interface NotificationChannel<E> {
+  send(input: { deliveryId: string; event: E }): Promise<DispatchResult>;
+}
+
 type Ports<E extends NotificationEvent> = Services<E> & {
   store: NotificationStore<E>;
   defaults: NotificationPreferences<E['name']>;
-  channels: ReadonlyMap<string, { send(input: { deliveryId: string; event: E }): Promise<DispatchResult> }>;
+  channels: ReadonlyMap<string, NotificationChannel<E>>;
   localMinute(input: { at: number }): number;
   explicit?(event: E): boolean;
   eligible(input: { event: E; channel: string; at: number }): boolean;
