@@ -8,6 +8,20 @@ Full capture by default. Captured content and observability text pass through
 Never point `path` at the application database. The plugin opens its own file on first
 write, runs `PRAGMA user_version` migrations, and closes it once on dispose.
 
+## Open both trace ports from Node
+
+Install the optional `@jini-ai/plugins` peer when using the one-call loader. It loads the installed
+trace artifact with integrity checks and opens a separate SQLite trace file using Node's built-in
+driver. The returned close function drains both providers and releases their handles.
+
+```ts
+import { openSqliteTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
+
+const { aiTrace, observability, close } = await openSqliteTrace({
+  settings: { path: '/var/state/trace.sqlite', capture: 'metadata' },
+});
+```
+
 ## Failed runs
 
 Full capture writes a `run.failure` incident for each failed trace carrying a

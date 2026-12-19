@@ -148,7 +148,7 @@
     "@jini-ai/plugins": { "optional": true }
   },
   "peerDependencies": {
-    "@jini-ai/plugins": "^0.7.31",
+    "@jini-ai/plugins": "^0.7.30",
     "@jini-ai/core": "^0.7.29",
     "@jini-ai/protocol": "^0.7.20"
   },
