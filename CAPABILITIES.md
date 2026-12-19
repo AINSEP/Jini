@@ -114,6 +114,28 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Consume run events and decode API errors | `@jini-ai/protocol` | `RunEvent`, `EventLog`, `decodeApiError`. Search for wire contract, run status, error envelope. |
 | Find and install an app connector | `@jini-ai/connectors/tools` | `getConnectorsAgentToolCatalog`, `createConnectorToolHandlers` wire the find_connector and connect_connector tools. Search for MCP registry, connector discovery, install, approval. |
 
+## Jini first
+
+Run `jini-first search "<words>"` before planning reusable app code. Install the
+guard from `@jini-ai/devops/jini-first` to catch duplicate capabilities in PRs
+and Claude Code. For a real gap, link it in the app allowlist and send the Jini
+steward a one-line spec.
+
+| I want to… | Entry point | Use | Guard keywords |
+|---|---|---|---|
+| Parse CSV lead imports and other delimited tables | `@jini-ai/file-processor` | `createFileReader` | csv parser, lead import |
+| Read spreadsheet tables from Excel workbooks | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor` | spreadsheets plugin, spreadsheet parser, arquero, duckdb |
+| Serve an MCP tool over stdio JSON-RPC | `@jini-ai/mcp` | `createMcpToolServer` | stdio jsonrpc, mcp tool server |
+| Schedule and persist cron routines | `@jini-ai/daemon` | `RoutineService` | scheduler, croner, node cron |
+| Persist and search agent notes and memory | `@jini-ai/memory` | `createNoteStore` | packages memory, agent memory, note store |
+| Capture push-to-talk microphone input | `@jini-ai/voice/react` | `usePushToTalk` | push to talk |
+| Stream job events using server-sent events (SSE) | `@jini-ai/http-kit` | `createSseChannel` | job events, server sent events, sse channel |
+| Record command execution history | `@jini-ai/core` | `CommandHistoryRecorder` | command history, history recorder, history actions, stored history |
+| Store and refresh OAuth tokens in a vault | `@jini-ai/integrations/api-connections` | `createVaultOAuthTokenStore` | oauth token store, oauth store |
+| Load Jini's Recharts chart provider | `@jini-ai/agent-plugins/charts-recharts` | | charts recharts, recharts source |
+| Load Jini's ECharts chart provider | `@jini-ai/agent-plugins/charts-echarts` | | charts echarts |
+| Check app changes for reusable Jini capabilities | `@jini-ai/devops/jini-first` | `loadCapabilities`, `createCapabilityMatcher` | jini first guard |
+
 ## Looking for X?
 
 | Task | Entry point | Use |
@@ -151,6 +173,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/core` | Compose packs, register tools and share authorization and redaction rules. | `token`, `bindings`, `definePack`, `createDaemon`, `createToolRegistry` |
+| `@jini-ai/core/package.json` | Read the installed Jini core version from its published package metadata. | JSON asset |
 | `@jini-ai/core/contracts/runtime` | Opt-in ports for single-send pinned HTTP with exact upload bytes and separate encoded and decoded response limits. | `WireLimits`, `WireMessage`, `StrictSend`, `WireReply`, `StrictPinnedTransport`, `StrictGuard` |
 | `@jini-ai/core/contracts/agents/legacy-warm-chat` | Retain the warm-chat pool and option aliases for existing hosts. | `createWarmClaudePool`, `WarmClaudeOptions` |
 | `@jini-ai/core/contracts/agents/live-chat-session` | Bind live runtime wire sessions and warm-chat compatibility to a process host. | `RuntimeLiveChatWire`, `RuntimeLiveSessionFactory`, `LiveChatLaunchError`, `createLiveChatPool` |
