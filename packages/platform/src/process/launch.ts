@@ -114,23 +114,40 @@ function manageGroup(child: ChildProcess, pid: number, options: LaunchOptions, n
   };
 }
 
+function resolveCommandInvocation(spec: ChildSpec) {
+  return spec.windowsVerbatimArguments === undefined
+    ? createCommandInvocation({ command: spec.command, args: [...(spec.args ?? [])], env: spec.env ?? process.env })
+    : { command: spec.command, args: [...(spec.args ?? [])], windowsVerbatimArguments: spec.windowsVerbatimArguments };
+}
+
+function childSpawnOptions(
+  spec: ChildSpec,
+  options: LaunchOptions,
+  { user, channel, windowsVerbatimArguments }: { user: boolean; channel: boolean; windowsVerbatimArguments: boolean | undefined },
+): SpawnOptions {
+  return {
+    cwd: spec.cwd, detached: user || (options.platform ?? process.platform) !== "win32",
+    env: channel ? { ...(spec.env ?? process.env), JINI_WATCH_PARENT: "1" } : spec.env,
+    stdio: channel ? withChannel(spec.stdio) : spec.stdio ?? (user ? "ignore" : "pipe"),
+    windowsVerbatimArguments,
+  };
+}
+
 function spawnCommand(spec: ChildSpec, options: LaunchOptions): ChildProcess {
   const user = options.detached === "user";
   const wrapped = !user && options.wrapper === true;
   const channel = !user && options.wrapper !== "sibling";
-  const invocation = spec.windowsVerbatimArguments === undefined
-    ? createCommandInvocation({ command: spec.command, args: [...(spec.args ?? [])], env: spec.env ?? process.env })
-    : { command: spec.command, args: [...(spec.args ?? [])], windowsVerbatimArguments: spec.windowsVerbatimArguments };
+  const invocation = resolveCommandInvocation(spec);
   const verbatim = spec.windowsVerbatimArguments ?? invocation.windowsVerbatimArguments;
   const command = wrapped ? process.execPath : invocation.command;
   const args = wrapped ? supervisorArgs([verbatim ? "verbatim" : "wrap", invocation.command, ...invocation.args]) : invocation.args;
-  const settings: SpawnOptions = {
-    cwd: spec.cwd, detached: user || (options.platform ?? process.platform) !== "win32",
-    env: channel ? { ...(spec.env ?? process.env), JINI_WATCH_PARENT: "1" } : spec.env,
-    stdio: channel ? withChannel(spec.stdio) : spec.stdio ?? (user ? "ignore" : "pipe"),
-    windowsVerbatimArguments: wrapped ? false : verbatim,
-  };
+  const settings = childSpawnOptions(spec, options, { user, channel, windowsVerbatimArguments: wrapped ? false : verbatim });
   return options.spawn ? options.spawn({ command, args }, settings) : spawn(command, args, settings);
+}
+
+function isNativeChild(child: ChildProcess): boolean {
+  // Never apply native signals to arbitrary synthetic PIDs returned by an injected port.
+  return child instanceof ChildProcess && !!child.spawnfile;
 }
 
 /** Synchronous spawn: listeners may be installed before the first Node error microtask. */
@@ -139,8 +156,7 @@ export function launchChild(spec: ChildSpec, options: LaunchOptions = {}): Launc
   const { pid } = child;
   const user = options.detached === "user";
   if (user) child.unref();
-  // Never apply native signals to arbitrary synthetic PIDs returned by an injected port.
-  const native = child instanceof ChildProcess && !!child.spawnfile;
+  const native = isNativeChild(child);
   const killPort = (options.platform ?? process.platform) === "win32" ? options.execFileSync : options.signalProcess;
   const managed = !user && pid !== undefined && pid > 1 && (native || killPort !== undefined);
   const release = managed ? manageGroup(child, pid, options, native) : undefined;
