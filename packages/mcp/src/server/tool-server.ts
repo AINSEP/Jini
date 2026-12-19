@@ -451,7 +451,7 @@ function createCallToolHandler(cfg: HostConfig, { toolIndex, ctx, resultPages }:
     const checkedMessages = effectiveName === 'check_messages';
     // A delegated check must keep its trusted nonce and claim only once, just like a direct check.
     const readableResult = renderNormalizationNotes(checkedMessages ? result : (resultPages?.project({
-      result, oversize: isCatalogRead(effectiveName) ? 'catalog' : 'refuse',
+      result, ctx: callContext, oversize: isCatalogRead(effectiveName) ? 'catalog' : 'refuse',
     }) ?? result));
     if (!options.messageRelay || checkedMessages) return readableResult;
     return prependRunUserMessages({ result: readableResult, relay: options.messageRelay, ctx: callContext });

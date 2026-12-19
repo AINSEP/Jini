@@ -95,8 +95,9 @@ export function createToolResultPages(_required: Record<string, never>, {
     project({ result, ctx, oversize = 'refuse' }: {
       result: CallToolResult; ctx?: McpToolContext; oversize?: 'refuse' | 'catalog';
     }) {
-      // An in-flight call may finish after the transport has released its page stores.
-      if (closed) return pageFailure('TOOL_RESULT_UNAVAILABLE', 'The run closed before its tool result could be delivered.');
+      // Late calls must not refill a closed store. Keep any specific failure already returned by the tool.
+      if (closed) return result.isError === true ? result : pageFailure(
+        'TOOL_RESULT_UNAVAILABLE', `The run closed before its tool result could be delivered. ${READ_INSTEAD}`);
       const scope = callerScope(ctx);
       // Unbound callers have no authorized continuation channel.
       if (scope === undefined) return result;
