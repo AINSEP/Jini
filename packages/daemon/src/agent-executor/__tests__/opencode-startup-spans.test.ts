@@ -70,9 +70,11 @@ it('records skipped discovery for CLI parity and no provider output for a sessio
   advance(15);
   child.stdout.write('{"type":"step_start","sessionID":"fixture-session"}\n');
   child.emit('close', 0, null);
-  expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('succeeded');
+  expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('failed');
   const replay = await eventLog.replay({ runId: run.id, afterCursor: null });
   if (replay.kind !== 'ok') throw new Error('Expected startup timings in run replay');
+  expect(replay.entries.filter(entry => entry.event === 'error').map(entry => entry.data))
+    .toMatchObject([{ message: 'OpenCode returned no assistant text or tool activity. Please retry.' }]);
   expect(replay.entries.filter(entry => entry.event === 'startup-timing').map(entry => entry.data)).toEqual([
     { name: 'run.start', phase: 'point', elapsedMs: 0 },
     { name: 'model.discovery-skipped', phase: 'point', elapsedMs: 0 },
