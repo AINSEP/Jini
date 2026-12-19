@@ -149,7 +149,7 @@ function contextChanged(): ConnectorError {
 }
 
 interface InstallerState {
-  readonly installer: ConnectorInstaller;
+  readonly generation: InstallerGeneration;
   readonly installed: readonly InstalledConnector[];
   readonly pending: ReadonlyMap<string, symbol>;
   readonly results: ReadonlyMap<string, ConnectResult>;
@@ -160,8 +160,8 @@ interface InstallerState {
   readonly urlConnect?: LastConnect | undefined;
 }
 
-function emptyInstaller(installer: ConnectorInstaller): InstallerState {
-  return { installer, installed: [], pending: new Map(), results: new Map(), connectionIds: new Map() };
+function emptyInstaller(generation: InstallerGeneration): InstallerState {
+  return { generation, installed: [], pending: new Map(), results: new Map(), connectionIds: new Map() };
 }
 
 function reconcileInstalled(state: InstallerState, rows: InstalledConnector[], clearFailure: boolean): InstallerState {
@@ -218,12 +218,16 @@ export function useConnectorInstaller(props: UseConnectorInstallerProps = {}): U
 }
 
 function useWorkspaceInstaller(installer: ConnectorInstaller): UseConnectorInstallerResult {
-  const [state, setState] = useState(() => emptyInstaller(installer));
-  const [reloadToken, setReloadToken] = useState(0);
   const generation = useMemo(() => ({ installer, actionRevision: 0 }), [installer]);
+  const [state, setState] = useState(() => emptyInstaller(generation));
+  const [reloadToken, setReloadToken] = useState(0);
   const activeGeneration = useRef<typeof generation | undefined>(undefined);
   // Reset before children can render with the replacement workspace's ports.
-  if (state.installer !== installer) setState(emptyInstaller(installer));
+  if (state.generation !== generation) setState(emptyInstaller(generation));
+  const update = useCallback((apply: (previous: InstallerState) => InstallerState) => {
+    // A queued update can be applied after React has committed a new workspace.
+    setState((previous) => previous.generation === generation ? apply(previous) : previous);
+  }, [generation]);
 
   useLayoutEffect(() => {
     activeGeneration.current = generation;
@@ -237,20 +241,20 @@ function useWorkspaceInstaller(installer: ConnectorInstaller): UseConnectorInsta
       (rows) => {
         // A newer refresh or workspace change supersedes this read.
         if (active && generation === activeGeneration.current) {
-          setState((previous) => reconcileInstalled(previous, rows, actionRevision === generation.actionRevision));
+          update((previous) => reconcileInstalled(previous, rows, actionRevision === generation.actionRevision));
         }
       },
       (caught: unknown) => {
         if (active && generation === activeGeneration.current) {
-          setState((previous) => ({ ...previous, error: asError({ caught }), failure: actionFailure('list', caught) }));
+          update((previous) => ({ ...previous, error: asError({ caught }), failure: actionFailure('list', caught) }));
         }
       },
     );
     return () => { active = false; };
-  }, [generation, installer, reloadToken]);
+  }, [generation, installer, reloadToken, update]);
 
   const refresh = useCallback(() => setReloadToken((token) => token + 1), []);
-  const act = installerActions(generation, activeGeneration, setState, refresh);
+  const act = installerActions(generation, activeGeneration, update, refresh);
 
   return {
     installed: state.installed,
