@@ -52,3 +52,31 @@ Negotiate v1 with inventory and run-bind capabilities. Serialize bounded (64 KiB
 **Rejected alternatives and failure behavior.** Polling the file cannot prove liveness. Extra stdio frames corrupt MCP. Preserve legacy launch and return unsupported for explicit binding on legacy peers. Never fall back to the active tab. Failed staging releases only the candidate. On success abort old calls and retire their handle before exposing the replacement. Revoke on run end, expiry, disconnect or generation change. Abort, malformed frames, replay or a lost bind reply close the channel and invalidate its leases. Release is idempotent. Reconnect requires a fresh list and explicit bind without replaying actions.
 
 **Tests.** Race two owners, spoof replies, reuse tool IDs across sessions and change generation during bind. Verify failed switches preserve the original handle, stale calls cannot dispatch, dropped replies release leases and legacy stdio stays byte-identical.
+
+## DIFM 11 · Sealed OAuth registration migration
+
+An editable provider record cannot prove where a legacy grant was issued.<br>
+A guessed audience can expose tokens, and a concurrent migration can overwrite a rotation.
+
+**Evidence.** `packages/integrations/src/api-connections/hosted-mcp/sign-in.ts:89` uses the provider endpoint and `packages/integrations/src/api-connections/hosted-mcp/sign-in.ts:129` has a URL fallback. `packages/integrations/src/api-connections/hosted-mcp/oauth-row-writes.ts:42` compares prior ciphertext. #217 (`8afc48e99`) defines evidence and fencing in `packages/integrations/src/api-connections/issuance.ts:35`. Its O2 store enforcement remains incomplete. #216 (`544176c97`, `feat/credentialed-http-201-10`) defines StrictGuard in `packages/core/src/contracts/runtime/http.ts:56`.
+
+**Decision.** Adopt #217's IssuanceSource and GrantFence in `@jini-ai/integrations/api-connections`. The host supplies authenticated historical records, keyring, fenced store and #216's guarded transport. Resolve evidence once per GrantKey (owner, server, incarnation, grant) and exact prior sealed version, including for shared owners.
+
+```ts
+interface IssuanceSource {
+  verified(key: GrantKey, prior: GrantVersion): Promise<IssuanceV2 | null>
+}
+```
+
+| Field | Required evidence from the original sealed owner payload or immutable authenticated issuance record |
+| --- | --- |
+| Static registration | Exact client and issuing configuration revision |
+| Dynamic registration | Original registration endpoint and returned client registration |
+| Issuer and token endpoint | Provider snapshot used for that grant |
+| Resource and scopes | Actual request audience or proven omission (`null`), plus recorded grant scopes |
+
+**Rejected alternatives and failure behavior.** Current discovery, cache entries and server URLs prove no historical binding. Blanket reconnect discards provable grants. Missing or conflicting evidence returns null and durably blocks use pending reauthorization. Outages throw and leave the grant unusable until reread. Never downgrade corrupt v2 or log secrets.
+
+Deploy dual readers, drain old writers and enforce exclusion in storage before enabling migration. Under a live exclusive epoch reread and authenticate. Skip verified current grants. Compare identity, edit version, grant revision and ciphertext on replace. Reseal tokens with issuance and authenticated identity, preserving unrelated fields and advancing only grant revision. On conflict reread. Fence callback, rotation, rekey, revoke and erasure too. Persist in-flight before refresh, authorize the exact destination through #216 and refuse redirects. A lost epoch or uncertain redemption blocks resends until reconciliation. Publish tokens only after fenced persistence. Keep migration disabled until all writers conform.
+
+**Tests.** Run static, dynamic, shared and omitted-resource fixtures twice. Swap ciphertext, change editable URLs, omit proof and corrupt v2. Assert no unsafe sends. Race legacy writes and refresh against migration, interrupt after redemption and verify restart cannot reuse a token or lose a newer grant.
