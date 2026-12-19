@@ -5,7 +5,7 @@ import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { CommandInvocation } from '@jini-ai/core/contracts/runtime';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ProcessSpawnPort } from '../ports/process.js';
-import type { FailBeforeSpawn, McpBridgeDelivery, SpawnAgentChildProcessResult } from './contracts.js';
+import type { CreateAgentExecutorOptions, FailBeforeSpawn, McpBridgeDelivery, SpawnAgentChildProcessResult } from './contracts.js';
 import type { ExecutorScope, NoOptions, StagedLaunch } from './launch.js';
 import { armHandoffWatcher } from './handoff.js';
 import { dispatchPrompt, wireRunInput } from './launch-dispatch.js';
@@ -55,7 +55,7 @@ export function spawnAgentChildProcess({ input, deps }: { readonly input: {
     readonly cwd: string;
     readonly childEnv: NodeJS.ProcessEnv;
     readonly invocation: CommandInvocation;
-  }; readonly deps: { readonly spawn: ProcessSpawnPort } }
+  }; readonly deps: { readonly spawn: ProcessSpawnPort; readonly processSupervisor?: CreateAgentExecutorOptions['processSupervisor'] } }
 ): SpawnAgentChildProcessResult {
   try {
     return {
@@ -68,7 +68,7 @@ export function spawnAgentChildProcess({ input, deps }: { readonly input: {
         env: input.childEnv,
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsVerbatimArguments: input.invocation.windowsVerbatimArguments,
-      }, { spawn: deps.spawn, wrapper: 'sibling' }).child,
+      }, { spawn: deps.spawn, wrapper: 'sibling', ...deps.processSupervisor }).child,
     };
   } catch (error) {
     return { kind: 'error', error };
@@ -134,7 +134,7 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   // the microtask-timing race this avoids. The error branch's own cleanup/failBeforeSpawn calls are
   // async, which is fine: no child exists yet on that path, so nothing is racing a listener.
   const spawn = (command: CommandInvocation) => measureChildSpawn({ trace: scope.startupTrace,
-    spawn: () => spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv, invocation: command }, deps: { spawn: scope.runtime.spawn } }),
+    spawn: () => spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv, invocation: command }, deps: { spawn: scope.runtime.spawn, processSupervisor: scope.options.processSupervisor } }),
   });
   let warm;
   if (scope.warm && (input.liveChat || input.warmChat)) {
