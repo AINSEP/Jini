@@ -59,7 +59,7 @@ export async function createKernelSqliteEventLog<DB extends SqliteEventLogDataba
       const limit = replayLimit(options);
       return run(db => replayInKernel({ db, runId, afterCursor, limit }));
     },
-    getEvent({ runId, eventId }, { by = 'cursor' } = {}) {
+    async getEvent({ runId, eventId }, { by = 'cursor' } = {}) {
       const lookup = eventLookup({ eventId, by });
       return run(async db => {
         const row = await db.selectFrom('jini_event_log_entries').selectAll()

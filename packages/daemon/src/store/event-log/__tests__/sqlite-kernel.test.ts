@@ -222,5 +222,6 @@ it.each(['kernel', 'synchronous'])('pages retained events and looks up run-scope
     expect(await log.getEvent({ runId: 'r', eventId: '1' })).toBeUndefined();
     expect(await log.getEvent({ runId: 'r', eventId: 'host-3' }, { by: 'dedupe-key' })).toEqual(entries[2]);
     expect(await log.getEvent({ runId: 'r', eventId: 'host-1' }, { by: 'dedupe-key' })).toBeUndefined();
+    await expect(log.getEvent({ runId: 'r', eventId: 'host-3' })).rejects.toThrow('invalid replay cursor');
   } finally { db.close(); }
 });
