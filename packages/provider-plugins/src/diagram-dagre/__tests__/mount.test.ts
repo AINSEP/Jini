@@ -126,11 +126,11 @@ describe('diagram vanilla lifecycle', () => {
   });
 });
 
-it('reads row geometry inputs once per layout on the first draw', () => {
+it('lays out the diagram only once on the first draw', () => {
   const element = host();
   let layoutCalls = 0;
   const next: DiagramSpec = {
-    get direction() { layoutCalls++; return 'right'; },
+    get direction(): 'right' { layoutCalls++; return 'right'; },
     nodes: spec.nodes,
     edges: spec.edges,
   };
@@ -144,7 +144,7 @@ it('can discard a scheduled first draw when the diagram is destroyed', async () 
   const element = host();
   let layouts = 0;
   const next: DiagramSpec = {
-    get direction() { layouts++; return 'right'; },
+    get direction(): 'right' { layouts++; return 'right'; },
     nodes: Array.from({ length: 1025 }, (_, index) => ({ id: String(index), title: 'Table' })),
     edges: [],
   };
@@ -169,7 +169,7 @@ it('keeps the newest draw when an update supersedes scheduled work', async () =>
   const element = host();
   let layouts = 0;
   const next: DiagramSpec = {
-    get direction() { layouts++; return 'right'; },
+    get direction(): 'right' { layouts++; return 'right'; },
     nodes: Array.from({ length: 1025 }, (_, index) => ({ id: String(index), title: 'Table' })),
     edges: [],
   };

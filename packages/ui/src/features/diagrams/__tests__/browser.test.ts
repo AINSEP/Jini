@@ -173,6 +173,7 @@ it('recovers from a late provider callback, ignoring further callbacks from its 
   notify!(cause);
   await nextMounted.promise;
   notify!(new Error('Obsolete callback'));
+  await Promise.resolve();
   expect(destroy).toHaveBeenCalledTimes(1);
   expect(onProviderError).toHaveBeenCalledTimes(1);
   expect(onProviderError).toHaveBeenCalledWith({
