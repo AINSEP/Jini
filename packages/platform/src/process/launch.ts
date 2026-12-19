@@ -195,6 +195,7 @@ export function launchChild(spec: ChildSpec, options: LaunchOptions = {}): Launc
     const settle = (code: number | null, signal: NodeJS.Signals | null, error?: Error) => {
       if (done) return;
       done = true;
+      // A completed child can be collected even when a caller never requests cancellation.
       release?.();
       resolve(error ? { code, signal, error } : { code, signal });
     };

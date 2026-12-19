@@ -6,7 +6,9 @@ const mocks = vi.hoisted(() => ({
   read: vi.fn(), write: vi.fn(), remove: vi.fn(),
 }));
 vi.mock("node:child_process", async (importOriginal) => ({ ...await importOriginal<object>(), spawn: mocks.spawn }));
-// planCommandInvocation is recorded the same way: the planner the adapter calls with the host's command shell.
+// collectProcessTreePids is a pure helper owned by core's runtime contract; the rest of that entry stays real.
+// planCommandInvocation is recorded at import: the planner the adapter calls with the host's command shell.
+// The collector is recorded through the injected process port.
 vi.mock("@jini-ai/core/contracts/runtime", async (importOriginal) => ({ ...await importOriginal<object>(), planCommandInvocation: mocks.invocation }));
 vi.mock("../../daemon-registry.js", () => ({ readLiveDaemonRegistryRecord: mocks.read, writeDaemonRegistryRecord: mocks.write, removeDaemonRegistryRecordIfCurrent: mocks.remove }));
 

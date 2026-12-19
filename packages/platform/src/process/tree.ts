@@ -10,6 +10,7 @@ export interface TreeStopOptions {
 }
 
 export function killWindowsTree(pid: number, run: TreeStopOptions["execFileSync"] = execFileSync): void {
+  // Resolve the OS copy directly so a same-named file in cwd cannot be executed.
   run(windowsSystemTool({ relativePath: ["taskkill.exe"] }), ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" });
 }
 
@@ -26,6 +27,7 @@ export async function stopProcessTree({ pid, processes, requestStop }: {
   requestStop: () => void | Promise<void>;
 }): Promise<readonly number[]> {
   if (!Number.isSafeInteger(pid) || pid <= 1 || pid === process.pid) throw new RangeError("Invalid child pid");
+  // Snapshot first, then stop the group before waiting for enumeration.
   const snapshots = processes.listProcessSnapshots({}, {});
   // Request stop before the first await: even a parent exiting immediately starts tree teardown.
   const [, table] = await Promise.all([requestStop(), snapshots]);
@@ -47,6 +49,7 @@ export function stopDetachedProcessTree({ pid, processes, closeStdin, kill }: {
       catch { kill(); }
       return;
     }
+    // Windows has no group signal, so taskkill supplies the tree-stop escalation.
     // Windows has no POSIX group signal. Killing only the immediate launcher would
     // orphan its daemon; taskkill /T walks the entire descendant tree instead.
     if (closeStdin) {

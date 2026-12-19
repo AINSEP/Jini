@@ -65,8 +65,9 @@ export function spawnAgentChildProcess({ input, deps }: { readonly input: {
     if (deps.processSupervisor?.wrapper === 'none') {
       return { kind: 'ok', child: deps.spawn({ command, args }, { ...settings, detached: process.platform !== 'win32' }) };
     }
-    // Keep native CLI argv, PID, stdio and spawn/error events. A sibling watches the
-    // daemon's IPC channel because an opaque agent cannot run watchParentAndExit.
+    // Platform helpers register managed group shutdown for agent launches. A bundled host can name its own sibling guard script.
+    // The shared launcher can supervise the group without replacing the agent's argv, pid or streams.
+    // A sibling watches the daemon's IPC channel because an opaque agent cannot run watchParentAndExit.
     const { child } = launchChild({ command, args, ...settings }, {
       spawn: deps.spawn, wrapper: 'sibling', supervisorPath: deps.processSupervisor?.supervisorPath,
     });
