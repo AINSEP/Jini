@@ -3366,6 +3366,12 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 |---|---|
 | `@jini-ai/memory` | Durable indexed Markdown notes, extraction-attempt logs, verification scorecards and verification logs. |
 
+## `@jini-ai/messaging`
+
+| Entry point | Key exports / assets | Runtime | Static imports |
+|---|---|---|---|
+| `@jini-ai/messaging` | `createMessagingPort`, `MessagingPort`, `SendOptions`, `SendResult`, `Transport`, `createTelegramTransport`, `notifyOwnerTool` | universal | — |
+
 ## `@jini-ai/node-adapters`
 
 <details><summary>Show entries</summary>

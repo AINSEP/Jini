@@ -75,7 +75,7 @@ Jini defines ports for storage, AI providers, transport and rendering. Supply im
 
 This checkout may be ahead of npm. Check the package archive and changelog for your pinned release before upgrading related packages together.
 
-This guide lists 3,114 public entries in 46 packages. In compact rows, join the package, prefix and **one** space-separated subpath with `/`. A dot omits the prefix. For example, under `@jini-ai/core`, prefix `errors` and leaf `error-id` mean `@jini-ai/core/errors/error-id`. Wildcards denote file families. The guard checks paths here and export names across both files.
+This guide lists 3,115 public entries in 47 packages. In compact rows, join the package, prefix and **one** space-separated subpath with `/`. A dot omits the prefix. For example, under `@jini-ai/core`, prefix `errors` and leaf `error-id` mean `@jini-ai/core/errors/error-id`. Wildcards denote file families. The guard checks paths here and export names across both files.
 
 **Static imports** in the [index](CAPABILITIES-INDEX.md) are a 2026-12-18 snapshot of direct source imports and re-exports, including types. A dash means no match in that scan. See the index for scope.
 
@@ -812,6 +812,14 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/memory` | Durable indexed Markdown notes, extraction-attempt logs, verification scorecards and verification logs. | `createNoteStore`, `createExtractionLog`, `enforceVerify`, `createVerifyLog` |
+
+## capability · `@jini-ai/messaging`
+
+[README](packages/messaging/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aimessaging)
+
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/messaging` | Define outbound agent notifications, a Telegram stub, and disabled owner tool metadata. | `MessagingPort`, `Transport`, `createMessagingPort`, `createTelegramTransport`, `notifyOwnerTool` |
 
 ## capability · `@jini-ai/registry`
 
