@@ -90,7 +90,9 @@ function bindFilesystem(_required: Record<string, never> = {}, _optional: Record
       // The Claude definition can select this fallback, whose version cannot establish protection.
       if (required.agentId === 'claude' && isOpenClaudeExecutable(required)) return 'unsupported-implementation';
       const support = await assertFilesystemSupport(required);
-      return support === true ? 'protected' : support === false ? 'unsupported' : 'unknown';
+      // Unknown versions have no evidence of incompatibility.
+      if (support === undefined) return 'unknown';
+      return support ? 'protected' : 'unsupported';
     },
     createSupportProbe: () => {
       const probe = createClaudeFilesystemSupportProbe({});

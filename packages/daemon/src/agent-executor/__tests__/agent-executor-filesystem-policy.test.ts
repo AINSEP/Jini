@@ -4,7 +4,7 @@ import { PassThrough } from 'node:stream';
 import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { ChildProcess, spawn } from 'node:child_process';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type MockInstance } from 'vitest';
 import { getAgentDef } from '@jini-ai/agent-runtime';
 import {
   type AgentLaunchResolution,
@@ -61,14 +61,14 @@ describe('executor filesystem policy (owner 2026-10-23)', () => {
   });
 
   it.each([
-    { name: 'missing root', filesystemRoot: false, agentId: 'claude', support: true, probes: 0,
+    { name: 'missing root', filesystemRoot: false, agentId: 'claude', status: 'protected' as const, probes: 0,
       code: 'FILESYSTEM_POLICY_INVALID', message: 'Local access needs a workspace folder to protect your settings. Open a folder and try again.' },
-    { name: 'unsupported agent', filesystemRoot: true, agentId: 'codex', support: false, probes: 1,
+    { name: 'unsupported agent', filesystemRoot: true, agentId: 'codex', status: 'unsupported' as const, probes: 1,
       code: 'FILESYSTEM_POLICY_UNSUPPORTED', message: unsupportedAgentMessage },
-    { name: 'unsupported agent with positive probe', filesystemRoot: true, agentId: 'codex', support: true, probes: 1,
+    { name: 'unsupported agent with positive probe', filesystemRoot: true, agentId: 'codex', status: 'protected' as const, probes: 1,
       code: 'FILESYSTEM_POLICY_UNSUPPORTED', message: unsupportedAgentMessage },
-  ])('refuses local-full for $name', async ({ filesystemRoot, agentId, support, probes, code, message }) => {
-    const probe = vi.fn(async () => support);
+  ])('refuses local-full for $name', async ({ filesystemRoot, agentId, status, probes, code, message }) => {
+    const probe = vi.fn(async () => status);
     await withLocalFullFixture({ probe }, async h => {
       const root = filesystemRoot ? { filesystemRoot: h.site } : {};
       await h.expectRefusal({ agentId, root, code, message });
@@ -110,7 +110,7 @@ describe('executor filesystem policy (owner 2026-10-23)', () => {
     { name: 'null', slot: null },
     { name: 'unusable', slot: {} },
   ])('refuses local-full for a $name filesystem slot', async ({ slot }) => {
-    const probe = vi.fn(async () => true);
+    const probe = vi.fn(async () => 'protected' as const);
     await withLocalFullFixture({ probe, override: { slot } }, async h => {
       await h.expectRefusal({ agentId: 'claude', root: { filesystemRoot: h.site }, code: 'FILESYSTEM_POLICY_UNSUPPORTED',
         message: 'Local access is not available for Claude Code: its agent runtime has no filesystem policy. [FILESYSTEM_POLICY_UNSUPPORTED:NO_FILESYSTEM_SLOT]' });
@@ -120,7 +120,7 @@ describe('executor filesystem policy (owner 2026-10-23)', () => {
   });
 
   it('refuses local-full when private scratch staging fails', async () => {
-    const probe = vi.fn(async () => true);
+    const probe = vi.fn(async () => 'protected' as const);
     await withLocalFullFixture({ probe }, async h => {
       writeFileSync(h.runtimeDir, 'fixture, not a directory');
       await h.expectRefusal({ agentId: 'claude', root: { filesystemRoot: h.site }, code: 'FILESYSTEM_POLICY_UNSUPPORTED',
@@ -255,7 +255,7 @@ function captureRuntimeScratch(env: NodeJS.ProcessEnv, id: string) {
   return { mode: statSync(path).mode & 0o777, canonical: realpathSync(path) };
 }
 
-function policyFixture(paths: PolicyPaths, { id = 'claude', runtimeTempBase, ...scenario }: PolicyScenario) {
+function policyFixture(paths: PolicyPaths, { id = 'claude', runtimeTempBase, ...scenario }: PolicyScenario, warnings: MockInstance<typeof console.warn>) {
   const { base, site } = paths;
   const executable = join(base, id);
   writeFileSync(executable, 'fixture, never executed');
@@ -274,7 +274,6 @@ function policyFixture(paths: PolicyPaths, { id = 'claude', runtimeTempBase, ...
     throw new Error('stop after policy capture');
   });
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
-  const warnings = vi.fn();
   // The daemon's ambient CLAUDE_CODE_TMPDIR must not reach the child or widen its policy.
   const executor = createAgentExecutor({ lifecycle, hostEnv: { ...childEnv, CLAUDE_CODE_TMPDIR: '/ambient/claude-temp' },
     runtime: runtimeFixture({ spawn: spawnChild }),
@@ -282,7 +281,7 @@ function policyFixture(paths: PolicyPaths, { id = 'claude', runtimeTempBase, ...
       resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
         launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
       applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: verify }),
-  }, { logger: { warn: warnings } });
+  });
   let runId: string | undefined;
   return { ...paths, id, runtimeTempBase, verify, spawnChild, captures, warnings, get buildOptions() { return buildOptions; },
     run: async ({ cwd = site, ...input }: PolicyRunInput) => {
@@ -308,14 +307,16 @@ async function withPolicyFixture(scenario: PolicyScenario, check: (h: PolicyFixt
   const base = mkdtempSync(join(tmpdir(), 'executor-filesystem-'));
   const site = join(base, 'site');
   const image = join(base, 'outside-image.png');
+  const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
   let h: PolicyFixture | undefined;
   try {
     mkdirSync(site);
     writeFileSync(image, 'OUTSIDE_CANARY');
-    h = policyFixture({ base, site, image }, scenario);
+    h = policyFixture({ base, site, image }, scenario, warnings);
     await check(h);
     expect((await h.terminal())?.state).toBe('failed');
   } finally {
+    warnings.mockRestore();
     // Remove only scratch positively identified by this fixture even if an assertion failed.
     for (const { runtimeScratch } of h?.captures ?? []) {
       if (runtimeScratch.canonical?.match(/^\/(?:private\/)?var\/tmp\/jini-[A-Za-z0-9]{6}$/)) {
@@ -398,7 +399,7 @@ function expectStagedClaudePolicy(h: PolicyFixture) {
 
 type LocalFullFixtureOptions = {
   binary?: string;
-  probe?: AgentRuntimePort['filesystem']['assertSupport'];
+  probe?: AgentRuntimePort['filesystem']['localFullSupport'];
   override?: { slot: unknown };
 };
 
@@ -412,17 +413,18 @@ function localFullFixture(site: string, { binary = 'claude', probe, override }: 
     resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
       launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
     applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {},
-    ...(probe ? { assertClaudeFilesystemSupport: probe } : {}),
   });
   const { localAccessProtection } = runtime.strategies.for({ def: claudeAgentDef });
   // Force malformed host bindings at the boundary to exercise fail-closed admission.
   const strategies = override ? { for: () => ({ localAccessProtection, filesystem: override.slot }) as AgentRuntimeStrategies } : runtime.strategies;
   const spawnChild = vi.fn(() => { throw new Error('unexpected spawn'); });
+  // Script preflight evidence only for cases that do not depend on version I/O.
+  const filesystem = { ...runtime.filesystem, localFullSupport: probe ?? runtime.filesystem.localFullSupport };
   const executor = createAgentExecutor({ lifecycle, hostEnv: env, runtime: runtimeFixture({ spawn: spawnChild }),
-    agentRuntime: { ...runtime, strategies } });
+    agentRuntime: { ...runtime, strategies, filesystem } });
   return {
     site, executable, runtimeDir: join(site, '.agent-runtime'),
-    preflight: () => runtime.filesystem.localFullSupport({ agentId: 'claude', launchPath: executable, env }),
+    preflight: () => filesystem.localFullSupport({ agentId: 'claude', launchPath: executable, env }),
     expectRefusal: async ({ agentId, root, code, message }: {
       agentId: string; root: { filesystemRoot?: string }; code: string; message: string;
     }) => {
