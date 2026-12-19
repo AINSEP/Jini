@@ -70,11 +70,15 @@ it('clears observers on deadline and detaches failed subscriptions separately', 
   const modalSnapshots: (readonly string[])[] = [];
   const observing = new AbortController();
   let failedSends = 0;
+  let rejectedSends = 0;
   delivery.watch({ surface: observer, signal: observing.signal, send() { failedSends++; throw new Error('disconnected'); } });
+  delivery.watch({ surface: observer, signal: observing.signal, async send() { rejectedSends++; throw new Error('transport rejected'); } });
+  await Promise.resolve();
   delivery.watch({ surface: observer, signal: observing.signal, send: cards => snapshots.push(cards) });
   delivery.watch({ surface: owner, signal: observing.signal, send: cards => modalSnapshots.push(cards) });
   delivery.offer({ exchangeId: decision.id, initiator: owner, direct: true, signal: decision.signal, render: window => window });
   expect(failedSends).toBe(1);
+  expect(rejectedSends).toBe(1);
   expect(snapshots).toEqual([[], ['observer']]);
   expect(modalSnapshots).toEqual([[], []]);
   expect(store.size()).toBe(1);
@@ -84,4 +88,5 @@ it('clears observers on deadline and detaches failed subscriptions separately', 
   expect(snapshots).toEqual([[], ['observer'], []]);
   expect(modalSnapshots).toEqual([[], [], []]);
   expect(failedSends).toBe(1);
+  expect(rejectedSends).toBe(1);
 });

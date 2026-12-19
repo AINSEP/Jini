@@ -64,10 +64,13 @@ export function createWindowExchangeDelivery<Card, Answer>(ports: WindowExchange
     function notify(): void {
       // A previous subscriber may synchronously disconnect this one during publication.
       if (!watchers.has(notify)) return;
-      if (!ports.isActive(surface)) { detach(); return; }
-      try { send(snapshot(surface)); }
+      try {
+        if (!ports.isActive(surface)) { detach(); return; }
+        const completion: unknown = send(snapshot(surface));
+        // An async transport can be assigned to the void callback contract.
+        if (completion instanceof Promise) void completion.catch(detach);
       // Failed rendering or transport cannot affect the underlying exchange.
-      catch { detach(); }
+      } catch { detach(); }
     }
     if (signal.aborted || !ports.isActive(surface)) return () => {};
     const removeAbort = onAbort(signal, detach);
