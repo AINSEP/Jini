@@ -1,3 +1,4 @@
+import { fromThrown, failureReason, type FailureRecord } from '@jini-ai/core/redaction';
 /** Compatibility copy of the proposed @jini-ai/chat/core failure API; see the Jini patch. */
 import type { AgentEvent, ChatMessage, ChatTransport, RunHandlers, StartRunInput } from "../../../react/kit.js";
 
@@ -23,6 +24,7 @@ export interface FailureAgent {
 }
 
 export interface AgentFailure {
+  readonly failure?: FailureRecord;
   readonly reason: string;
   readonly details: string;
   readonly agentId?: string;
@@ -87,6 +89,13 @@ function isMeaningfulLine(line: string): boolean {
 export function extractAgentFailure(
   { events, agentId }: { events: readonly AgentEvent[] | undefined; agentId?: string }, _optional = {},
 ): AgentFailure | null {
+  const evidence = events?.findLast(event => event.kind === 'status' && event.failure);
+  if (evidence?.kind === 'status' && evidence.failure) {
+    const failure = fromThrown({ error: evidence.failure });
+    const details = redactAgentFailure({ text: failureReason({ failure }) });
+    const reason = redactAgentFailure({ text: failure.vendorMessage || failure.stderrTail || failure.code });
+    return { failure, reason: reason.slice(0, 600), details, ...agentIdField({ agentId }) };
+  }
   const sources = (events ?? []).flatMap(eventFailureSources);
   const details = redactAgentFailure({ text: sources.join("\n") }, {}).trim();
   const lines = details.split(/\r?\n/).map(line => line.trim()).filter(line => !NOISE.test(line)).filter(isMeaningfulLine);
@@ -110,7 +119,7 @@ export function suggestedFailureAgent(
 
 function safeEvent(event: AgentEvent): AgentEvent {
   if (event.kind === "raw") return { ...event, line: redactAgentFailure({ text: event.line }, {}) };
-  if (event.kind === "status") return { ...event, label: redactAgentFailure({ text: event.label }, {}),
+  if (event.kind === "status") return { ...event, ...(event.failure && { failure: fromThrown({ error: event.failure }) }), label: redactAgentFailure({ text: event.label }, {}),
     ...(event.detail === undefined ? {} : { detail: redactAgentFailure({ text: event.detail }, {}) }) };
   return event;
 }
@@ -145,7 +154,9 @@ function stoppedStart({ error, input, isAbortError }: { error: unknown; input: S
 const NO_RUN_ID = "";
 
 function redactedError({ error }: { error: unknown }, _options: Record<string, never> = {}): Error {
-  return new Error(redactAgentFailure({ text: error instanceof Error ? error.message : String(error) }, {}));
+  const failure = fromThrown({ error });
+  const safe = new Error(redactAgentFailure({ text: failure.vendorMessage ?? failure.code }, {}));
+  return failure.code === 'UNKNOWN_ERROR' ? safe : Object.assign(safe, { code: failure.code, failure });
 }
 
 function wrapFailureHandlers({ handlers }: { handlers: RunHandlers }, { agentId }: { agentId?: string | undefined } = {}): RunHandlers {
@@ -164,7 +175,9 @@ function wrapFailureHandlers({ handlers }: { handlers: RunHandlers }, { agentId 
     } } : {}),
     onError(error) {
       failed = true;
-      errorEvent = { kind: "status", code: "agent_error", label: error.message };
+      const cause = fromThrown({ error });
+      errorEvent = { kind: "status", code: "agent_error", label: error.message,
+        ...(cause.code !== 'UNKNOWN_ERROR' && { failure: cause }) };
       events.push(errorEvent);
       const failure = extractAgentFailure({ events, ...agentIdField({ agentId }) }, {});
       if (failure) handlers.onEvent(failureEvent(failure));

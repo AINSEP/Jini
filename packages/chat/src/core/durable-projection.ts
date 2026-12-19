@@ -1,3 +1,4 @@
+import { failureReason, fromThrown } from '@jini-ai/core/redaction';
 import { CONTINUATION_DIVIDER } from "./durable-runs/continuation.js";
 
 import type { ChatMessage } from './messages.js';
@@ -84,6 +85,10 @@ export function preserveAssistantContent({ saved, incoming }: { saved: string; i
  * changing this copy must never execute or reopen an old terminal run. */
 export function terminalMessageNotice({ message }: { message: ChatMessage }, _optional = {}): string | null {
   if (message.runStatus !== 'failed' && message.runStatus !== 'canceled') return null;
+  const evidence = message.events?.findLast(event => event.kind === 'status' && event.failure);
+  if (message.runStatus === 'failed' && evidence?.kind === 'status') {
+    return failureReason({ failure: fromThrown({ error: evidence.failure }) });
+  }
   const notice = message.events?.filter((event) => event.kind === 'status' &&
     (event.code === 'run_terminal' || /failed|stopped|restarted|could not|not logged in|cancell?ed/i.test(event.label))).at(-1);
   if (notice?.kind === 'status') return terminalStatusText({ notice, canceled: message.runStatus === 'canceled' });
