@@ -172,3 +172,30 @@ Attach error, exit, close and drain handlers before returning. Freeze the first 
 **Rejected alternatives and failure behavior.** A second registry could double-signal. PID snapshots cannot establish ownership. Require a private POSIX group and a launcher-controlled anchor with launch-specific OS identity that keeps group identity stable through signaling. Verify before TERM and again before KILL after grace. Never signal the parent group or an ambiguous target. Loss of proof returns unverified. Confirm group absence independently and drain pipes before reporting empty. Bound both waits and report timeout for survivors or stuck pipes. Reject unsupported containment before spawn, including escaping descendants and Windows until native Job Object support exists.
 
 **Tests.** Cover immediate failure, exit before subscription, repeated stop during shutdown, IPC failure and independent output drains. Run a TERM-resistant grandchild and kill its parent on POSIX. Exercise identity reuse, permission loss, anchor loss and stuck pipes. Assert one exit, no speculative signal and no false empty.
+
+## Open Marketing 15 · Per-CLI stream parity
+
+A passing byte counter does not prove that a CLI launch uses the intended limit.<br>
+Arguments, negotiated session options and resumed defaults can diverge from the local parser.
+
+**Evidence.** `packages/agent-runtime/src/core/bounded-line-stream.ts:2` sets the character fallback. #201 (`e4567007d`, change `f463f21d0`) already accepts both byte budgets at `packages/agent-runtime/src/core/bounded-line-stream.ts:40`. `packages/agent-runtime/src/registry.ts:50` enumerates AGENT_DEFS. `packages/agent-runtime/src/defs/codebuddy/index.ts:67` declares capability flags and `packages/agent-runtime/src/agent-protocol/acp/session.ts:139` describes session negotiation.
+
+**Decision.** Keep #201's framer. In `@jini-ai/agent-runtime/stream-line-limit` resolve one immutable plan per launch and require an independent parity fixture for every registered CLI. Hosts supply policy ceilings, defaults, authenticated session storage and trusted executable/version probes. Adapter definitions declare the native route for each field.
+
+```ts
+type StreamBudget = Readonly<{ maxLineBytes?: number; maxTotalBytes?: number }>
+type BudgetRoute = { kind: "local" } | { kind: "argv"; flag: string }
+  | { kind: "acp"; configId: string }
+interface BudgetPlan {
+  readonly effective: StreamBudget
+  readonly argv: readonly string[]
+  readonly acp: readonly { configId: string; value: string }[]
+  readonly localOnly: readonly (keyof StreamBudget)[]
+}
+```
+
+Resolve each field from override, saved default, then host default, bounded by the ceiling (also used alone). Zero is literal. Reject unsafe, fractional or negative values. Omission preserves legacy behavior. Save only explicit default edits with revision checks keyed by scope, principal, agent and session. Never persist run overrides or reuse old capability evidence.
+
+**Rejected alternatives and failure behavior.** Universal flags break unsupported versions. Native-only settings leave local buffering exposed. Install local limits before output. Emit one flag/value pair only for confirmed byte semantics. Reject conflicting raw flags. On ACP new/load/resume verify advertised IDs and exact decimal acknowledgements before prompting. Unknown support stays local unless native enforcement is mandatory, in which case refuse. Close on partial writes, rejection or timeout without prompting or saving.
+
+**Tests.** Assert exact set equality between fixture IDs and AGENT_DEFS with no duplicates. For each definition compare independently expected values to actual parser options and captured final argv or ACP traffic, including absence on local-only routes. Exercise supported and stale probes, new and resumed sessions, conflicting defaults, zero, omitted and clamped budgets. Feed split UTF-8 scalars and CRLF at and above the boundary. Verify line recovery after LF and one terminal cumulative overflow including discarded bytes. Preserve #184's completed effects and redacted exit reason.
