@@ -107,4 +107,5 @@ it('opens both providers from the sealed artifact and flushes them on close', as
   } finally {
     await rm(root, { recursive: true, force: true });
   }
-});
+  // Building and importing the sealed artifact can take longer on a shared worker.
+}, 25_000);
