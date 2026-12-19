@@ -62,7 +62,7 @@ export interface ProtocolProxyPolicy {
   origin?: { scheme: string; authority: string };
   refuse?: (input: { request: Request; url: URL }) => Response | undefined;
   forwardHeaders?: readonly string[];
-  injectHeaders?: (input: { request: Request; target: URL }) => HeadersInit;
+  injectHeaders?: (input: { request: Request; target: URL }) => NonNullable<RequestInit['headers']>;
   rejectRedirects?: boolean;
   badGateway?: (input: { error: unknown }) => Response;
 }
