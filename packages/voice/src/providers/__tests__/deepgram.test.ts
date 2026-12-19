@@ -20,7 +20,7 @@ describe('prerecorded transcription provider', () => {
       { startMs: 50, endMs: 1260, text: 'Speaker 1: Hello' }, { startMs: 1300, endMs: 1301, text: 'Bye' },
     ] });
     expect(provider.resolveToken).toHaveBeenCalledExactlyOnceWith({ connectionRef: 'recording-workspace' });
-    const [[url, options]] = provider.fetch.mock.calls;
+    const [url, options] = provider.fetch.mock.calls[0]!;
     expect(new URL(String(url)).searchParams.get('diarize')).toBe('true');
     expect(options?.redirect).toBe('error');
     expect(options?.headers).toEqual({ Authorization: 'Token scoped-fixture-token', 'Content-Type': 'audio/wav' });
