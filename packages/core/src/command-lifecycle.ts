@@ -171,5 +171,9 @@ export interface CommandInvocationJournal {
   retire(key: InvocationKey, reason: InvocationRetirement): Promise<void>;
 }
 
-/** A host implements both interfaces over the same transaction boundary. */
+/** A host implements both interfaces over the same transaction boundary.
+ * Commit rechecks the approved binding, policy, active run, versions and registered schemas.
+ * It atomically stores the canonical result, receipt and audit outbox with the effects.
+ * The outbox is dispatched through the host EventLog. Inverses stay in private storage.
+ */
 export type DurableCommandJournal = CommandJournal & CommandInvocationJournal;

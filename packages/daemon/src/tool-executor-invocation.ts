@@ -49,6 +49,8 @@ function retirement(result: ToolExecutionResult): InvocationRetirement {
 
 function completedCommand(result: Readonly<CommandCommit>, executionId: string, appendEvent: ReturnType<typeof createExecutionAppendEvent>): ToolExecutionResult {
   const output: unknown = JSON.parse(result.resultJson);
+  // The transaction owns schema validation. Refuse a result the adapter failed to encode canonically.
+  if (canonicalCommandInput(output) !== result.resultJson) throw new TypeError('Invalid command result.');
   appendEvent(executionId, 'completed');
   return { executionId, status: 'completed', output, ...(result.receiptId === undefined ? {} : { receiptId: result.receiptId }) };
 }
@@ -90,7 +92,9 @@ async function settleCommand(args: Parameters<typeof confirmCommand>[0], cleanup
       args.appendEvent(executionId, 'failed', error.code);
       throw error;
     }
-    return failureResult({ executionId, err: error, timedOut: false, aborted: false });
+    // Storage errors can contain private transaction data. Keep it out of tool audit and reporting.
+    const err = new Error('Command journal operation failed.');
+    return failureResult({ executionId, err, timedOut: false, aborted: false });
   } finally {
     cleanup();
   }
