@@ -94,3 +94,9 @@ it('omits transport and response-read failure details', async () => {
     start(controller) { controller.error(new Error('private@example.test')); },
   })) })).rejects.toThrow(/^openai response could not be read$/);
 });
+
+it('retains the status and vendor reason with the actual configured key removed', async () => {
+  const fetchFn: typeof fetch = async () => Response.json({ error: { code: 'limit', message: 'Quota for opaque-value exhausted' } }, { status: 429 });
+  await expect(callLlmProvider({ config: { ...config, apiKey: 'opaque-value' }, systemPrompt: '', userPrompt: '' }, { fetchFn }))
+    .rejects.toMatchObject({ failure: { code: 'limit', status: 429, vendorMessage: 'Quota for [REDACTED:exact_secret] exhausted' } });
+});

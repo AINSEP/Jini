@@ -1493,6 +1493,10 @@ importers:
         version: zod@3.25.76
 
   packages/memory:
+    dependencies:
+      '@jini-ai/core':
+        specifier: workspace:^
+        version: link:../core
     devDependencies:
       '@vitest/coverage-v8':
         specifier: ^3.2.6
