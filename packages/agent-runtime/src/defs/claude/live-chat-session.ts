@@ -1,17 +1,8 @@
 import type { ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
-import type { AgentExecutorRunInput } from '../../contracts.js';
-import { createControlScanner } from '../../child-input.js';
-import { bindChildIoReporter, observeChildIo, terminateChildTreeBestEffort } from '../../event-cleanup.js';
-import type { ExecutorScope, StagedLaunch } from '../../launch.js';
-import { defaultReadMcpJsonFile, JINI_MCP_SERVER_KEY } from '../../mcp-json-file.js';
-import { LiveChatLaunchError } from '../errors.js';
-import { chatPeerIdentity, type LiveChatIdentity } from '../identity.js';
-import { policyDigest } from '../policy-digest.js';
-import type {
-  BoundLiveTurn, Frame, LiveBinding, LiveChatAdapter, LiveLaunch, LiveSession, LiveSessionPorts, LiveTurnSink,
-} from '../session.js';
+import { LiveChatLaunchError } from '../../live-chat-errors.js';
+import type { BoundLiveTurn, Frame, LiveBinding, LiveTurnSink, RuntimeLiveSession, RuntimeLiveSessionPorts } from '../../live-chat-session.js';
 
 type Peer = { id: string; uuid: string; sender: string; text: string };
 
@@ -44,55 +35,9 @@ function serverErrors(value: unknown): Record<string, string> {
 }
 
 /** How long an owner turn waits for an interrupted peer turn to end before the process is replaced. */
-export const PEER_INTERRUPT_BARRIER_MS = 2_000;
+const PEER_INTERRUPT_BARRIER_MS = 2_000;
 
-function canReuseProcess({ scope, staged }: { scope: ExecutorScope; staged: StagedLaunch }) {
-  const { prepared: { resources, admitted: { input, def, streamFormat }, lock, mcpBridge }, invocation } = staged;
-  return streamFormat === 'claude-stream-json' && def.promptInputFormat === 'stream-json'
-    && !invocation.windowsVerbatimArguments && !resources.preparedClaudeConfigDir && !resources.preparedRunHome
-    && !lock.hold && (!mcpBridge || 'mcpJsonPath' in mcpBridge) && !scope.options.continuation
-    && !!input.filesystemRuntimeTempBase;
-}
-
-function liveMcpPath(staged: StagedLaunch): { bridgeRequired: boolean; path: string | undefined } {
-  const { resources } = staged.prepared;
-  const http = resources.preparedHttpMcp;
-  return {
-    bridgeRequired: Boolean(http || staged.prepared.mcpBridge),
-    path: http?.mcpJsonPath ?? resources.preparedPersonalMcp?.path ?? resources.writtenMcpJsonPath,
-  };
-}
-
-/** Compare the actual command and policy, replacing only daemon-owned ephemeral paths.
- * Credentials stay out of both the registry and argv. */
-async function claudeLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope; staged: StagedLaunch; chat: LiveChatIdentity }): Promise<LiveLaunch | undefined> {
-  const { prepared: { admitted: { input, def, overlay } }, invocation, childEnv } = staged;
-  const strategies = scope.agentRuntime.strategies.for({ def });
-  const prepare = strategies.liveChatLaunch ?? strategies.warmClaudeLaunch;
-  if (!prepare || !canReuseProcess({ scope, staged })) return;
-  const { bridgeRequired, path } = liveMcpPath(staged);
-  if (bridgeRequired && !path) return;
-  const { key, name } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id });
-  const warm = prepare({ command: invocation.command, argv: invocation.args, name,
-    runtimeTemp: input.filesystemRuntimeTempBase, capabilities: scope.agentRuntime.defs.capabilities({ defId: def.id }), mcpPath: path });
-  if (!warm) return;
-  const { servers, bridge, personal } = await readLiveServers({ path, required: bridgeRequired });
-  const config = JSON.stringify([invocation.command, warm.comparable, childEnv, input.cwd, input.nativeCapabilities,
-    input.model, input.reasoning, input.extraAllowedDirs, input.readOnlyExtraDirs, input.permissionMode,
-    input.filesystemAccess, input.subagentStartContext, overlay.systemPromptOverlay, Boolean(bridge), personal]);
-  const paths = [input.filesystemTempDir, input.filesystemRuntimeTempBase, path];
-  return { key, name, config: policyDigest({ config, paths }), invocation: { ...invocation, args: warm.args }, servers, setOwner: warm.setOwner };
-}
-
-/** The run's MCP servers, split into the jini bridge and the owner's own. `required`: the bridge must be there. */
-async function readLiveServers({ path, required }: { path: string | undefined; required: boolean }) {
-  const servers: Frame = path ? JSON.parse(await defaultReadMcpJsonFile({ path })).mcpServers : {};
-  const { [JINI_MCP_SERVER_KEY]: bridge, ...personal } = servers;
-  if (required && !bridge) throw new LiveChatLaunchError('The private tool configuration is missing. Reopen the chat and try again.', 'LIVE_CHAT_CONFIG_MISSING');
-  return { servers, bridge, personal };
-}
-
-function ownerGate({ setOwner }: Pick<LiveLaunch, 'setOwner'>) {
+function ownerGate({ setOwner }: Pick<RuntimeLiveSessionPorts, 'setOwner'>) {
   let active = false;
   return (next: boolean) => {
     if (next === active) return;
@@ -101,14 +46,12 @@ function ownerGate({ setOwner }: Pick<LiveLaunch, 'setOwner'>) {
   };
 }
 
-/** Claude Code's stream-json control protocol: one process per chat, tools gated to owner turns. */
-export const claudeStreamJsonAdapter: LiveChatAdapter = {
-  launch: claudeLiveLaunch,
-  createSession: ports => new ClaudeStreamJsonSession(ports),
-};
+export function createClaudeLiveSession(ports: RuntimeLiveSessionPorts): RuntimeLiveSession {
+  return new ClaudeStreamJsonSession(ports);
+}
 
 // The pool keys LRU order by identity, so the session must be the very object it reserved.
-class ClaudeStreamJsonSession implements LiveSession {
+class ClaudeStreamJsonSession implements RuntimeLiveSession {
   private readonly setOwner: ReturnType<typeof ownerGate>;
   private child!: ChildProcess;
   private sessionId: string | undefined;
@@ -142,11 +85,12 @@ class ClaudeStreamJsonSession implements LiveSession {
   private writes = Promise.resolve();
   private readonly seen = new Set<string>();
   private readonly decoder = new StringDecoder('utf8');
-  private readonly scanner = createControlScanner({ feed: line => this.feed(line) });
+  private readonly scanner: ReturnType<RuntimeLiveSessionPorts['scanControl']>;
   private parser: ReturnType<ClaudeStreamJsonSession['idleParser']>;
 
-  constructor(private readonly ports: LiveSessionPorts) {
+  constructor(private readonly ports: RuntimeLiveSessionPorts) {
     this.setOwner = ownerGate(ports);
+    this.scanner = ports.scanControl({ feed: line => this.feed(line) });
     this.parser = this.idleParser();
   }
 
@@ -187,7 +131,7 @@ class ClaudeStreamJsonSession implements LiveSession {
       plane: 'native' as const, mode: 'gated' as const, messageId: event.uuid, sender: event.sender, text: event.text,
       status, ...(answer ? { reply: answer } : {}), ownerRunId, at: Date.now() };
     this.writes = this.writes.then(() => this.ports.live.record(record)).catch(() => {
-      this.ports.scope.logger.warn({ message: 'The peer message could not be saved. Check the site connection and ask the sender to resend.' });
+      this.ports.warn({ message: 'The peer message could not be saved. Check the site connection and ask the sender to resend.' });
     });
   }
 
@@ -206,7 +150,7 @@ class ClaudeStreamJsonSession implements LiveSession {
   }
 
   private idleParser() {
-    return this.ports.scope.agentRuntime.streams.claude({ onEvent: event => {
+    return this.ports.streams.claude({ onEvent: event => {
       if (event.type === 'peer_message') this.peer(event);
       if (this.peerTurn && event.type === 'text_delta' && typeof event.delta === 'string') this.reply += event.delta;
     } });
@@ -347,20 +291,14 @@ class ClaudeStreamJsonSession implements LiveSession {
   private readonly stderr = (data: Buffer) => this.sink?.stderr(data);
 
   start({ child, runId, release }: { child: ChildProcess; runId: string; release(): void }) {
-    const { scope } = this.ports;
     this.child = child;
     this.runId = runId;
     this.release = release;
-    this.releaseIo = observeChildIo({ child, runId, reportIo: bindChildIoReporter({ logger: scope.logger, reporter: scope.options.reporter }) });
+    this.releaseIo = this.ports.observeChild({ child, runId });
     child.stdout?.on('data', this.stdout);
     child.stderr?.on('data', this.stderr);
     child.once('close', this.exitedListener);
-    const temps = scope.filesystemTemps.get(runId);
-    if (temps) {
-      this.scratchKey = randomUUID();
-      scope.filesystemTemps.set(this.scratchKey, temps);
-      scope.filesystemTemps.delete(runId);
-    }
+    this.scratchKey = this.ports.adoptScratch({ runId });
   }
 
   private takeSink() {
@@ -371,8 +309,7 @@ class ClaudeStreamJsonSession implements LiveSession {
     if (current) this.ports.live.revoke?.({ runId: this.runId });
     this.denied = true;
     this.owner = false;
-    this.ports.scope.liveRunInputs.delete(this.runId);
-    this.ports.scope.liveRunRelays.delete(this.runId);
+    this.ports.clearRun({ runId: this.runId });
     return current;
   }
 
@@ -390,27 +327,25 @@ class ClaudeStreamJsonSession implements LiveSession {
       this.scanner.scanControlLines(this.decoder.end());
       this.scanner.flushControlTail();
     } catch {
-      this.ports.scope.logger.warn({ message: 'Claude exited with an unreadable last message. Check the chat before retrying.' });
+      this.ports.warn({ message: 'Claude exited with an unreadable last message. Check the chat before retrying.' });
     } finally { void this.stop(true); }
   };
 
   private async detachChild(exited: boolean) {
-    const { scope } = this.ports;
     const { child, runId } = this;
     try { this.setOwner(false); } catch {
-      scope.logger.warn({ message: 'Claude’s tool gate did not close. Stopping the process and removing its private folder.' });
+      this.ports.warn({ message: 'Claude’s tool gate did not close. Stopping the process and removing its private folder.' });
     }
     child.off('close', this.exitedListener);
     child.stdout?.off('data', this.stdout);
     child.stderr?.off('data', this.stderr);
     if (!exited) {
       child.stdin?.end();
-      await terminateChildTreeBestEffort({ deps: scope.processTree, child, runId, phase: 'cancel', onCleanupFailure: scope.onCleanupFailure });
+      await this.ports.terminateChild({ child, runId });
     }
   }
 
   private async dispose(exited: boolean) {
-    const { scope } = this.ports;
     this.cancelTimer?.();
     this.barrier?.cancel();
     this.barrier = undefined;
@@ -420,12 +355,12 @@ class ClaudeStreamJsonSession implements LiveSession {
     this.releaseIo?.();
     if (current) {
       if (exited) current.fail('Claude Code stopped unexpectedly. Your conversation is saved. Send another message to reconnect.');
-      await current.finish(1, null).catch(() => scope.logger.warn({ message: 'Claude stopped before the answer could be saved. Reopen the chat to retry.' }));
+      await current.finish(1, null).catch(() => this.ports.warn({ message: 'Claude stopped before the answer could be saved. Reopen the chat to retry.' }));
     }
     if (this.peerTurn) this.finishPeer();
     await this.settling;
     await this.writes;
-    if (this.scratchKey) await scope.cleanupFilesystemTemp({ runId: this.scratchKey });
+    if (this.scratchKey) await this.ports.cleanupScratch({ runId: this.scratchKey });
   }
 
   stop(exited = false): Promise<void> {
@@ -439,7 +374,7 @@ class ClaudeStreamJsonSession implements LiveSession {
     return this.closing;
   }
 
-  private canRetryWithFreshChild(reuse: boolean, input: AgentExecutorRunInput) {
+  private canRetryWithFreshChild(reuse: boolean, input: LiveBinding['input']) {
     return reuse && !this.closing && !!input.resumeSessionId;
   }
 
@@ -448,7 +383,7 @@ class ClaudeStreamJsonSession implements LiveSession {
    * required: another server that fails to load is reported to the owner and left out.
    * @returns true when accepted, or the refusal to report (the caller may retry with a fresh child).
    */
-  private async acceptPolicy({ servers }: LiveLaunch, runId: string): Promise<true | LiveChatLaunchError> {
+  private async acceptPolicy({ servers }: LiveBinding['launch'], runId: string): Promise<true | LiveChatLaunchError> {
     if (!this.initialized && !this.closing) {
       const reply = await this.control({ subtype: 'initialize', hooks: { PreToolUse: [{ hookCallbackIds: ['owner-turn'] }] } });
       this.initialized = reply.ok;
@@ -458,14 +393,14 @@ class ClaudeStreamJsonSession implements LiveSession {
     if (!Object.keys(servers).length) return true;
     const reply = await this.control({ subtype: 'mcp_set_servers', servers: normalizeMcpServers(servers) });
     if (!reply.ok) return refused('the tool servers', reply);
-    const { [JINI_MCP_SERVER_KEY]: required, ...optional } = reply.errors;
+    const { [this.ports.requiredServerName]: required, ...optional } = reply.errors;
     if (required !== undefined) {
-      return new LiveChatLaunchError(`Claude Code could not load the "${JINI_MCP_SERVER_KEY}" tool server this chat needs: ${required}. Send your message again; if it keeps failing, report this message with your Claude Code version.`, 'LIVE_CHAT_TOOL_SERVER_FAILED');
+      return new LiveChatLaunchError(`Claude Code could not load the "${this.ports.requiredServerName}" tool server this chat needs: ${required}. Send your message again; if it keeps failing, report this message with your Claude Code version.`, 'LIVE_CHAT_TOOL_SERVER_FAILED');
     }
     for (const [name, error] of Object.entries(optional)) {
       const detail = `The "${name}" tool server did not load, so its tools are not available in this chat: ${error}. Check that server's settings.`;
-      this.ports.scope.logger.warn({ message: detail });
-      await this.ports.scope.lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'mcp_server_unavailable', detail } } });
+      this.ports.warn({ message: detail });
+      await this.ports.reportUnavailableServer({ runId, detail });
     }
     return true;
   }
@@ -473,11 +408,11 @@ class ClaudeStreamJsonSession implements LiveSession {
   private openTurn({ input, staged, reuse }: Pick<LiveBinding, 'input' | 'staged'> & { reuse: boolean }): BoundLiveTurn {
     if (this.closing || this.peerTurn) throw new LiveChatLaunchError('Claude is handling a peer reply. Send your message again when it finishes.', 'LIVE_CHAT_PEER_ACTIVE');
     this.sessionId ??= input.resumeSessionId ?? input.newSessionId ?? undefined;
-    const http = staged.prepared.resources.preparedHttpMcp;
+    const closeToolConnection = staged.closeToolConnection;
     // Stop accepting calls synchronously at the result boundary. The normal staged
     // cleanup awaits this same close promise before publishing the terminal event.
-    if (http) this.abortEndpoint = () => {
-      void http.cleanup().catch(() => this.ports.scope.logger.warn({ message: 'The tool connection did not close cleanly. Restart the site daemon.' }));
+    if (closeToolConnection) this.abortEndpoint = () => {
+      void closeToolConnection().catch(() => this.ports.warn({ message: 'The tool connection did not close cleanly. Restart the site daemon.' }));
     };
     return { child: this.child, turn: {
       ownerMessageId: this.ownerMessageId, sessionId: reuse ? this.sessionId : undefined,
@@ -502,7 +437,7 @@ class ClaudeStreamJsonSession implements LiveSession {
     this.runId = input.runId;
     this.ownerMessageId = randomUUID();
     this.failed = false;
-    const unsubscribe = this.ports.scope.lifecycle.onCancelRequested({ runId: this.runId, listener: () => { void this.stop(); } });
+    const unsubscribe = this.ports.onCancelRequested({ runId: this.runId, listener: () => { void this.stop(); } });
     try {
       if (this.settling) await this.settling;
       if (this.peerDone) await this.peerDone;

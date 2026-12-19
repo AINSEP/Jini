@@ -1,3 +1,4 @@
+import { legacyWarmOption, type LegacyWarmOptions } from '@jini-ai/agent-runtime/live-chat';
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Logger } from "@jini-ai/core/primitives";
 import type { RunHomeSeams } from '../ports/agent-runtime.js';
@@ -96,13 +97,12 @@ export type AgentExecutorCompatibility =
  * side channel for lifecycle wiring to capture the locator and thread it into
  * its terminal `finish()` call. The `'status'` wire payload also carries
  * `sessionId` so durable hosts can persist it immediately, before a process
- * crash can prevent the terminal `end` event from arriving. OpenCode's
- * `sessionID`/Codex's `thread_id`/Qoder's and Claude's `session_id` are normalized
- * by their stream parsers into this shared locator.
+ * crash can prevent the terminal `end` event from arriving. Runtime stream parsers normalize
+ * the provider's session or thread identifier into this shared locator.
  *
  * `'turn-end'`'s optional `stopReason` (gap 3, capability-routed
  * continuation transport) is the same kind of internal side channel: the
- * claude-stream parser deliberately emits `stopReason` *after* every
+ * stream parser emits `stopReason` after every
  * `tool_use` block in the same assistant message has already been
  * translated (so a caller can decide whether to keep stdin open before
  * closing it), but v1 (pre-gap-3) discarded it and closed stdin
@@ -604,7 +604,7 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
   /** Keep each chat's agent up between turns ("Always on") and relay the local peer mailbox. */
   readonly liveChats?: import('./live-chat/options.js').LiveChatsOptions;
   /** @deprecated One-release alias of `liveChats` (one-hour idle, legacy `persist` record shape). Ignored when `liveChats` is set. */
-  readonly warmClaude?: import('./live-chat/options.js').WarmClaudeOptions;
+  readonly [legacyWarmOption]?: LegacyWarmOptions;
   /** Negotiated v1 only; share with bridge/lifecycle. Absent preserves legacy diagnostics/echoes. */
   readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
   /** Required with correlation + byte journal: exact stdout blobs and durable reference records. */

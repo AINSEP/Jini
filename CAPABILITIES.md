@@ -143,6 +143,8 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/agent-runtime/cli-probe-cache` | Queue and cache CLI and model probes. | `createCliProbeQueue`, `createCliProbeCache`, `collectSettledAgents` |
 | `@jini-ai/agent-runtime/custom-instructions` | Resolve and cache user custom instructions and format them as a prompt overlay. | `resolveCustomInstructions`, `formatCustomInstructionsOverlay`, `createCustomInstructionsCache` |
 | `@jini-ai/agent-runtime/inventory` | Build a summarized inventory of detected agents. | `createAgentInventory`, `summarizeAgent` |
+| `@jini-ai/agent-runtime/legacy-warm-chat` | Retain the warm-chat pool and option aliases for existing hosts. | `createWarmClaudePool`, `WarmClaudeOptions` |
+| `@jini-ai/agent-runtime/live-chat` | Bind live runtime wire sessions and warm-chat compatibility to a process host. | `RuntimeLiveSessionFactory`, `runtimeLiveSessionFor`, `LiveChatLaunchError`, `createLiveChatPool` |
 | `@jini-ai/agent-runtime/model-catalog/cache` | Cache discovered models per instance and merge model lists. | `ModelCatalogCache`, `unionModels` |
 | `@jini-ai/agent-runtime/model-catalog/live-discovery` | Fetch live model lists from vendor APIs with a host-supplied key and merge them with probed lists. | `createLiveModelDiscovery`, `fetchLiveClaudeModels`, `unionModels` |
 | `@jini-ai/agent-runtime/model-discovery` | Pick a model with caching and an offline fallback. | `createAgentModelDiscovery`, `modelDiscoveryForDef`, `resolveModelForLaunch`, `offlineSnapshot` |

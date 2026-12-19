@@ -10,6 +10,7 @@ import { buildCodexMcpDelivery } from './defs/codex/mcp-delivery.js';
 import { CODEX_HOME_ENV, codexTurnsOffPersonalConfig, stageCodexHome, withStagedCodexHome } from './defs/codex/home-staging.js';
 import { CLAUDE_CONFIG_DIR_ENV, stageClaudeConfigDir } from './defs/claude/config-dir.js';
 import { warmClaudeLaunch } from './defs/claude/warm-launch.js';
+import { createClaudeLiveSession } from './defs/claude/live-chat-session.js';
 import { claudeFilesystemAdapter } from './defs/claude/filesystem.js';
 import { prepareClaudeHttpMcpConfig, prepareClaudePersonalMcpConfig, readClaudePersonalMcp } from './defs/claude/mcp-config.js';
 import { buildClaudeMcpDelivery, writeMcpJsonForRun } from './defs/claude/mcp-delivery.js';
@@ -175,7 +176,7 @@ function mcpConfigFileForDef({ def }: { def: StrategyDef }) {
 
 /** The live-chat launch slot (and its one-release `warmClaudeLaunch` alias) for a stream-json live transport. */
 function liveChatSlots({ def }: { def: StrategyDef }) {
-  return def.liveChat?.transport === 'claude-stream-json' ? { liveChatLaunch: warmClaudeLaunch, warmClaudeLaunch } : {};
+  return def.liveChat?.transport === 'claude-stream-json' ? { liveChatLaunch: warmClaudeLaunch, warmClaudeLaunch, createLiveSession: createClaudeLiveSession } : {};
 }
 
 /** The claude-shaped staging slots a definition is bound to; each key is present only when bound. */

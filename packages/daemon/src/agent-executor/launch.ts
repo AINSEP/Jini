@@ -1,3 +1,4 @@
+import { legacyWarmOption } from '@jini-ai/agent-runtime/live-chat';
 import { replyLengthGuidance } from '@jini-ai/core/contracts/agents/reply-length';
 import { redactSecrets } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
@@ -489,10 +490,10 @@ function createLaunchFailure({ lifecycle, cleanupFilesystemTemp }: Pick<Executor
 /** Apply host defaults once at binding, preserving legacy-only bindings and their idle policy. */
 export function liveChatBinding(options: NonNullable<Parameters<typeof createAgentExecutor>[1]>,
   revoke?: (input: { runId: string }) => void, peerTurns?: import('./live-chat/ports.js').PeerTurnStore) {
-  const { liveChats, warmClaude } = options;
-  const onRevoke = liveChats ? liveChats.revoke : warmClaude?.revoke;
+  const { liveChats, [legacyWarmOption]: legacyWarm } = options;
+  const onRevoke = liveChats ? liveChats.revoke : legacyWarm?.revoke;
   const hooks = revoke ? { revoke(input: { runId: string }) { revoke(input); onRevoke?.(input); } } : {};
-  if (warmClaude && !liveChats) return { warmClaude: { ...warmClaude, ...hooks } };
+  if (legacyWarm && !liveChats) return { [legacyWarmOption]: { ...legacyWarm, ...hooks } };
   return { liveChats: defaultLiveChats({ ...liveChats, peerTurns: liveChats?.peerTurns ?? peerTurns, ...hooks }) };
 }
 
@@ -508,7 +509,7 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
   const configDirIsolationEnabled = options.claudeConfigDirIsolationEnabled ?? false;
   const filesystemTemps = new Map<string, string[]>();
   const logger = options.logger ?? createConsoleLogger({ prefix: '[agent-executor]' });
-  const liveChats = resolveLiveChatsOptions({ liveChats: options.liveChats, warmClaude: options.warmClaude });
+  const liveChats = resolveLiveChatsOptions({ liveChats: options.liveChats, [legacyWarmOption]: options[legacyWarmOption] });
   const cleanupFilesystemTemp = createFilesystemCleanup({ filesystemTemps, logger, reporter: options.reporter });
   const failBeforeSpawn = createLaunchFailure({ lifecycle, cleanupFilesystemTemp });
   /**
@@ -568,7 +569,7 @@ function createExecutorMessaging({ scope }: { scope: ExecutorScope }, _optional 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "liveChats" | "warmClaude" | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const scope = createExecutorScope({ options });
   const messaging = createExecutorMessaging({ scope });

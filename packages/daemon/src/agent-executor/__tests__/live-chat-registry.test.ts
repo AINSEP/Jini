@@ -70,7 +70,7 @@ function harness({ limit = 4, inbox, allow = true, legacy = false, multiPrincipa
   const spawn = vi.fn(() => ({ child: {} as ChildProcess, ready: Promise.resolve() }));
   const registry = createLiveChatRegistry(live, { adapters: { 'claude-stream-json': adapter }, logger: { warn: ({ message }) => { warnings.push(message); } }, now: () => clock });
   const staged = ({ runId, chat, def = LIVE_DEF }: { runId: string; chat: LiveChatRunInput; def?: object }) =>
-    ({ prepared: { admitted: { input: { runId, cwd: '/w', agentId: 'claude', prompt: 'hi', liveChat: chat }, def } } }) as unknown as StagedLaunch;
+    ({ prepared: { resources: {}, admitted: { input: { runId, cwd: '/w', agentId: 'claude', prompt: 'hi', liveChat: chat }, def } } }) as unknown as StagedLaunch;
   const acquire = (runId: string, chat: LiveChatRunInput, def?: object) => registry.acquire({ scope, staged: staged({ runId, chat, ...(def ? { def } : {}) }), spawn });
   const statuses = (runId: string) => events.filter(event => event.runId === runId).map(event => event.data);
   return { registry, acquire, sessions, spawn, statuses, cancels, warnings, advance: (ms: number) => { clock += ms; } };

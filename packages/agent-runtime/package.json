@@ -26,6 +26,8 @@
       "./cli-probe-cache": "node",
       "./custom-instructions": "universal",
       "./inventory": "universal",
+      "./live-chat": "node",
+      "./legacy-warm-chat": "node",
       "./providers/sse-decode": "universal",
       "./stream-line-limit": "universal"
     },
@@ -51,6 +53,16 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
+    "./live-chat": {
+      "types": "./dist/live-chat.d.ts",
+      "import": "./dist/live-chat.js",
+      "default": "./dist/live-chat.js"
+    },
+    "./legacy-warm-chat": {
+      "types": "./dist/legacy-warm-chat.d.ts",
+      "import": "./dist/legacy-warm-chat.js",
+      "default": "./dist/legacy-warm-chat.js"
+    },
     "./native-permissions": {
       "types": "./dist/native-permissions.d.ts",
       "import": "./dist/native-permissions.js",
