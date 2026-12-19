@@ -931,6 +931,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/cms` | Content services and contracts. | `executeCommand`, `assertEntityLive`, `requireToolPermission` |
+| `@jini-ai/cms/admin-http/routes/themes/duplicate` | Duplicate themes with scalar input validation and explicit host opt-in for structure-only copies. | `themeDuplicateRoute`, `ThemeDuplicateRouteDeps` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -1188,7 +1189,8 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 
 | Entry point | What it does | Key exports |
 |---|---|---|
-| `@jini-ai/user-management` | Identity records, repositories, grants, permission vocabulary and domain errors. | `PrincipalRecord`, `SessionRecord`, `permissionCatalog` |
+| `@jini-ai/user-management` | Identity records, repositories, grants, permission vocabulary and domain errors. | `PrincipalRecord`, `SessionRecord`, `permissionCatalog`, `OwnerRecoveryStoreMissingError`, `OwnerRecoveryFailureError` |
+| `@jini-ai/user-management/server` | Issue recovery kits, redeem owner recovery codes and reset owner passwords transactionally. | `issueRecoveryCodes`, `recoverOwner`, `resetOwnerPassword` |
 
 | Prefix | Subpaths |
 |---|---|
