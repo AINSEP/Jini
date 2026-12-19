@@ -17,14 +17,15 @@ describe('metadata removal', () => {
 
     const output = await stripPdfMetadata({ bytes: original });
     const parsed = await PDFDocument.load(output, { updateMetadata: false });
-    // The library creates an empty information dictionary when accessing the title.
     expect(parsed.context.trailerInfo.Info).toBeUndefined();
-    expect(parsed.getTitle()).toBeUndefined();
     expect(parsed.catalog.get(PDFName.of('Metadata'))).toBeUndefined();
     expect(parsed.context.lookup(ref)).toBeUndefined();
     expect(Buffer.from(output).includes('private XMP payload')).toBe(false);
     expect(parsed.getPage(0).getSize()).toEqual({ width: 200, height: 300 });
     expect(parsed.getPage(0).node.Contents()).toBeTruthy();
+    // Accessing the title creates an empty dictionary and can reuse an unoccupied reference.
+    const titleReader = await PDFDocument.load(output, { updateMetadata: false });
+    expect(titleReader.getTitle()).toBeUndefined();
     expect((await PDFDocument.load(original)).getTitle()).toBe('private document title');
   });
 

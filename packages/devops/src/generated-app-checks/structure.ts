@@ -15,9 +15,10 @@ function functionDeclaration(checker: ts.TypeChecker, exported: ts.Symbol) {
   let node: ts.Node | undefined = symbol.valueDeclaration;
   if (node && ts.isVariableDeclaration(node)) node = node.initializer;
   if (node && ts.isExportAssignment(node)) node = node.expression;
-  if (!node) return;
+  if (!node) return undefined;
   node = ts.skipOuterExpressions(node);
   if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node)) return node;
+  return undefined;
 }
 
 function validParameters(checker: ts.TypeChecker, parameters: readonly ts.ParameterDeclaration[]): boolean {
@@ -26,28 +27,28 @@ function validParameters(checker: ts.TypeChecker, parameters: readonly ts.Parame
     (!optional || Boolean(optional.initializer ?? optional.questionToken));
 }
 
+function signatureFinding(fn: ts.FunctionLikeDeclaration): GeneratedAppFinding {
+  const source = fn.getSourceFile();
+  return {
+    path: source.fileName.slice(projectRoot.length), line: source.getLineAndCharacterOfPosition(fn.getStart()).line + 1,
+    rule: 'function-shape', severity: 'error',
+  };
+}
+
+function exportedFunctions(checker: ts.TypeChecker, file: ts.SourceFile): ts.FunctionLikeDeclaration[] {
+  const namespace = checker.getSymbolAtLocation(file);
+  if (!namespace) return [];
+  return checker.getExportsOfModule(namespace).flatMap(symbol => {
+    const fn = functionDeclaration(checker, symbol);
+    return fn ? [fn] : [];
+  });
+}
+
 export function signatureFindings(program: ts.Program, files: readonly ts.SourceFile[]): GeneratedAppFinding[] {
   const checker = program.getTypeChecker();
-  const findings: GeneratedAppFinding[] = [];
-  const seen = new Set<ts.Node>();
-  for (const file of files) {
-    const namespace = checker.getSymbolAtLocation(file);
-    if (!namespace) continue;
-    for (const symbol of checker.getExportsOfModule(namespace)) {
-      const fn = functionDeclaration(checker, symbol);
-      // Re-exports share the same function and should only be reported at its declaration.
-      if (!fn || seen.has(fn)) continue;
-      seen.add(fn);
-      if (!validParameters(checker, fn.parameters)) {
-        const source = fn.getSourceFile();
-        findings.push({
-          path: source.fileName.slice(projectRoot.length), line: source.getLineAndCharacterOfPosition(fn.getStart()).line + 1,
-          rule: 'function-shape', severity: 'error',
-        });
-      }
-    }
-  }
-  return findings;
+  // Re-exports share the same function and should only be reported at its declaration.
+  const functions = new Set(files.flatMap(file => exportedFunctions(checker, file)));
+  return [...functions].filter(fn => !validParameters(checker, fn.parameters)).map(signatureFinding);
 }
 
 function localEdges(file: ts.SourceFile, checker: ts.TypeChecker): string[] {
@@ -61,7 +62,7 @@ function localEdges(file: ts.SourceFile, checker: ts.TypeChecker): string[] {
 
 function nodeAt(node: ts.Node, position: number): ts.Node | undefined {
   return ts.forEachChild(node, child => {
-    if (child.getStart() > position || child.end <= position) return;
+    if (child.getStart() > position || child.end <= position) return undefined;
     return ts.isStringLiteralLike(child) ? child : nodeAt(child, position);
   });
 }

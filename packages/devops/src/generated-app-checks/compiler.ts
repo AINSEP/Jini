@@ -39,7 +39,7 @@ export function createSourceProgram(sources: ReadonlyMap<string, string>, browse
     getSourceFile(path, version) {
       const text = files.get(path);
       // The compiler reads from this closed map, including for reference directives.
-      if (text === undefined) return;
+      if (text === undefined) return undefined;
       const source = ts.createSourceFile(path, text, version, true);
       // Suppression directives cannot waive checks on generated source.
       if (path.startsWith(projectRoot)) Object.assign(source, { checkJsDirective: undefined, commentDirectives: undefined });
@@ -51,7 +51,7 @@ export function createSourceProgram(sources: ReadonlyMap<string, string>, browse
 
 function resolveLocal(name: string, from: string, options: ts.CompilerOptions, files: ReadonlyMap<string, string>) {
   // Avoid loading external packages or resolving paths outside the selected source set.
-  if (!/^\.{1,2}\//u.test(name) || !posix.resolve(posix.dirname(from), name).startsWith(projectRoot)) return;
+  if (!/^\.{1,2}\//u.test(name) || !posix.resolve(posix.dirname(from), name).startsWith(projectRoot)) return undefined;
   return ts.resolveModuleName(name, from, options, {
     fileExists: path => files.has(path), readFile: path => files.get(path),
   }).resolvedModule;

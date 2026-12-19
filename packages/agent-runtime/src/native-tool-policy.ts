@@ -141,6 +141,13 @@ const MCP_ONLY_NATIVE_DENIES = [
   'ListMcpResourcesTool', 'ReadMcpResourceTool', 'McpEvents', 'ToolSearch', 'WaitForMcpServers',
 ] as const;
 
+function validMcpSelector(tool: string): boolean {
+  // The first separator ends the server name. Inspect each segment without backtracking.
+  const separator = tool.indexOf('__', 'mcp__'.length);
+  if (!tool.startsWith('mcp__') || separator < 0) return false;
+  return /^[\w-]+$/u.test(tool.slice('mcp__'.length, separator)) && /^[\w*-]+$/u.test(tool.slice(separator + 2));
+}
+
 /** Build restricted launch options for a runtime that supports native tool deny selectors.
  * The host supplies the explicit MCP bridge config and enforces its own tool authorization. */
 export function createMcpOnlyToolPolicy(
@@ -148,7 +155,7 @@ export function createMcpOnlyToolPolicy(
   { disallowedTools = [] }: { disallowedTools?: readonly string[] } = {},
 ) {
   // Only bridge selectors belong on the preapproval list.
-  if (!allowedTools.every(tool => /^mcp__[\w-]+__[\w*-]+$/u.test(tool))) {
+  if (!allowedTools.every(tool => validMcpSelector(tool))) {
     throw new TypeError('Expected MCP tool selectors');
   }
   return {
