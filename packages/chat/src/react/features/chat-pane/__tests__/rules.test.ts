@@ -17,6 +17,7 @@ import {
   chatPaneSendBlockerNeedsNotice,
   describeAttachmentError,
 } from '../rules.js';
+import { resolveChatPaneReadiness } from '../readiness.js';
 import type { ChatPaneSendability, ChatPaneSendBlocker } from '../rules.js';
 import type { ByokRuntimeSummary, ChatPaneAgent, ChatPaneAgentSelection } from '../types.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
@@ -65,6 +66,29 @@ describe('chat-pane selection rules', () => {
     models: claudeCatalog.models, modelCatalog: claudeCatalog,
     defaultModelResolution: { status: 'unresolved', selectionId: 'opus[1m]', reason: 'The configured selection has no concrete model evidence.' },
   };
+
+  it('keeps model selection empty until an opted-in agent gets an explicit choice', () => {
+    const agent = { ...claude, requireExplicitModelChoice: true };
+    const initial = resolveChatPaneSelection({ agents: [agent], requested: { agentId: agent.id } });
+    expect(initial.model).toBeUndefined();
+    const readiness = resolveChatPaneReadiness({ agent, selection: initial });
+    expect(readiness.reason).toBe('model-unresolved');
+    expect(describeChatPaneSendBlocker("model-unresolved")).toBe('Choose a model to send.');
+
+    const chosen = resolveChatPaneSelection({
+      agents: [agent], requested: { agentId: agent.id, model: 'claude-sonnet-5-5' },
+    });
+    expect(chosen.model).toBe('claude-sonnet-5-5');
+    expect(resolveChatPaneReadiness({ agent, selection: chosen }).status).toBe('ready');
+
+    const defaulted = {
+      ...agent, defaultModelResolution: {
+        status: 'resolved' as const, id: 'claude-opus-5-5', source: 'rpc',
+        resolvedAt: claudeCatalog.fetchedAt, launchFingerprint: claudeCatalog.launchFingerprint,
+      },
+    };
+    expect(defaultChatPaneSelection({ agent: defaulted }).model).toBe('claude-opus-5-5');
+  });
 
   it.each<ChatPaneAgentSelection>([
     { agentId: 'claude' },

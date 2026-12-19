@@ -1,4 +1,6 @@
-## Unreleased
+## 0.7.29
+
+- Fix S3 request body typing for DOM and Node `RequestInit` with `exactOptionalPropertyTypes`. Assign the body only when present, preserving the request behavior (#117).
 
 - Publish authored examples for email template commands and the web page reader.
 

@@ -108,6 +108,7 @@ async function commitFinish({ record, finishInput, eventLog, trackTerminalRun, s
       signal: finishInput.signal,
       status: TERMINAL_OUTCOME_TO_END_STATUS[finishInput.status],
       resumable: finishInput.resumable,
+      ...(finishInput.reason !== undefined ? { reason: finishInput.reason } : {}),
       ...(finishInput.sessionRef !== undefined ? { sessionRef: finishInput.sessionRef } : {}),
     };
     const endEntry = await eventLog.append({ runId: finishInput.runId, event: 'end', data: endPayload });
@@ -134,7 +135,7 @@ async function commitFinish({ record, finishInput, eventLog, trackTerminalRun, s
 }
 
 export function createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, sealEmits }: { requireRun: ReturnType<typeof createRunLookup>; eventLog: EventLog; trackTerminalRun: ReturnType<typeof createTerminalRunTracker>; sealEmits?: (record: RunRecord) => Promise<() => void> }): RunLifecycle["finish"] {
-  return async function finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs: Pick<FinishRunInput, "sessionRef"> = {}): Promise<RunStatus> {
+  return async function finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs: Pick<FinishRunInput, "sessionRef" | "reason"> = {}): Promise<RunStatus> {
     const finishInput: FinishRunInput = { ...requiredArgs, ...optionalArgs };
     const record = requireRun(finishInput.runId);
     await record.startPromise;

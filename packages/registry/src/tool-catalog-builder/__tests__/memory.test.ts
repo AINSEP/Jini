@@ -21,8 +21,10 @@ test('ranks case-insensitive substring matches, keeping registration order for t
     { id: 'tool_gaps_list' },
   ] });
   const ranked = query.search({ query: '  WEBSITE\ttool ' });
+  // Each term matches two of the three rows.
+  const sharedTermScore = Math.log(1.6);
   expect(ranked.map(({ id, score }) => [id, score])).toEqual([
-    ['site.call_tool', 2], ['desktop.list_sites', 1], ['tool_gaps_list', 1],
+    ['site.call_tool', 2 * sharedTermScore], ['desktop.list_sites', sharedTermScore], ['tool_gaps_list', sharedTermScore],
   ]);
   expect(query.search({ query: 'website' }, { limit: 1 }).map(({ id }) => id)).toEqual(['desktop.list_sites']);
   expect(query.search({ query: '  ' }).map(({ id, score }) => [id, score])).toEqual([
@@ -32,7 +34,7 @@ test('ranks case-insensitive substring matches, keeping registration order for t
   expect(query.search({ query: 'nothing-matches' })).toEqual([]);
   expect(query.search({ query: 'enriched-token' })).toEqual([]);
   expect(query.search({ query: 'gaps' })).toEqual([
-    { id: 'tool_gaps_list', description: '', source: 'desktop', score: 1, readOnly: false, sideEffects: 'unknown',
+    { id: 'tool_gaps_list', description: '', source: 'desktop', score: Math.log(1 + 2.5 / 1.5), readOnly: false, sideEffects: 'unknown',
       inputSignature: 'call describe_tool for the arguments' },
   ]);
 });
@@ -46,7 +48,7 @@ test('uses the injected source and authored text, with the full schema on descri
     id: 'without', description: '', source: 'profile', readOnly: false, sideEffects: 'unknown',
   });
   expect(query.describe({ id: 'missing' })).toBeNull();
-  expect(query.search({ query: 'schema' })).toEqual([{ ...described, score: 1, inputSignature: 'name: string', signature: 'name: string' }]);
+  expect(query.search({ query: 'schema' })).toEqual([{ ...described, score: Math.log(2), inputSignature: 'name: string', signature: 'name: string' }]);
 });
 
 test('finds a declared skill by name with keyword enrichment disabled, without ranking on name fragments', () => {
@@ -78,5 +80,5 @@ test('the backing store keeps builds independent and does not return schemas on 
   expect(first.describe({ id: 'second' })).toBeNull();
   expect(second.describe({ id: 'second' })?.source).toBe('two');
   expect(first.describe({ id: 'first' })).toEqual({ ...entry, inputSchema });
-  expect(first.search({ query: 'snapshot snapshot' })).toEqual([{ ...entry, score: 2 }]);
+  expect(first.search({ query: 'snapshot snapshot' })).toEqual([{ ...entry, score: Math.log(4 / 3) }]);
 });

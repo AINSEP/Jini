@@ -32,11 +32,33 @@ function renderMarkdownLink(source: string, key: number): ReactNode {
   return <MarkdownLink key={key} href={href!}>{renderInline(label!)}</MarkdownLink>;
 }
 
-// Keep nested parentheses in the URL, stopping at an enclosing sentence's closing parenthesis.
+const BARE_LINK_PUNCTUATION = /[.,;:!?'“”‘’"]/u;
+
+function trimBareLink(text: string, start: number, end: number, unmatchedBrackets: Set<number>): number {
+  // Peel the suffix one character at a time because sentence marks can follow a closing delimiter.
+  while (end > start && (BARE_LINK_PUNCTUATION.test(text.charAt(end - 1)) || unmatchedBrackets.has(end - 1))) {
+    end -= 1;
+  }
+  return end;
+}
+
+function unmatchedBracketIndexes(url: string, start: number): Set<number> {
+  let openBrackets = 0;
+  const unmatched = new Set<number>();
+  for (const match of url.matchAll(/[\[\]]/gu)) {
+    // Keep matched brackets, including the ones around an IPv6 host.
+    if (match[0] === '[') openBrackets += 1;
+    else if (openBrackets > 0) openBrackets -= 1;
+    else unmatched.add(start + match.index);
+  }
+  return unmatched;
+}
+
 function scanBareLink(text: string, start: number): number {
   let openParens = 0;
   for (let end = start; end < text.length; end += 1) {
     const char = text.charAt(end);
+    // Whitespace and an enclosing sentence's closing paren end the bare-link token.
     if (/\s/u.test(char) || (char === ')' && openParens === 0)) return end;
     if (char === '(') openParens += 1;
     if (char === ')') openParens -= 1;
@@ -44,10 +66,19 @@ function scanBareLink(text: string, start: number): number {
   return text.length;
 }
 
-function bareLinkEnd(text: string, start: number): number {
-  let end = scanBareLink(text, start);
-  while (end > start && '.,;:!?'.includes(text.charAt(end - 1))) end -= 1;
-  return end;
+function renderBareLink(text: string, regex: RegExp, match: RegExpExecArray, key: number): ReactNode {
+  const whole = match[0];
+  // `whole` is `match[0]` — a successful `RegExpExecArray` always has a
+  // defined (if possibly empty) full-match string at index 0, so this
+  // fallback is unreachable (same dead-fallback reasoning as above).
+  const start = match.index + whole!.length;
+  const end = scanBareLink(text, start);
+  const unmatchedBrackets = unmatchedBracketIndexes(text.slice(start, end), start);
+  regex.lastIndex = trimBareLink(text, start, end, unmatchedBrackets);
+  const href = text.slice(match.index, regex.lastIndex);
+  // The regex consumes the scheme even when trimming leaves no URL after it.
+  if (regex.lastIndex === start) return href;
+  return <MarkdownLink key={key} href={href}>{href}</MarkdownLink>;
 }
 
 export function renderInline(text: string): ReactNode {
@@ -60,19 +91,9 @@ export function renderInline(text: string): ReactNode {
   let match: RegExpExecArray | null = inlineRe.exec(text);
   while (match !== null) {
     if (match.index > lastIndex) nodes.push(text.slice(lastIndex, match.index));
-    if (match[5]) {
-      const start = inlineRe.lastIndex;
-      const end = bareLinkEnd(text, start);
-      const href = text.slice(match.index, end);
-      nodes.push(end === start ? href : <MarkdownLink key={key} href={href}>{href}</MarkdownLink>);
-      inlineRe.lastIndex = end;
-    } else {
-      nodes.push(renderInlineToken({ match, key }));
-    }
+    // A bare link starts at the matched scheme and can extend beyond the regex match.
+    nodes.push(match[5] ? renderBareLink(text, inlineRe, match, key) : renderInlineToken({ match, key }));
     key += 1;
-    // A global regex leaves `lastIndex` just past the full match (index 0 of a successful
-    // `RegExpExecArray` is always defined), and the bare-link branch moves it to the trimmed
-    // URL end, so `lastIndex` needs no `match[0]` length fallback.
     lastIndex = inlineRe.lastIndex;
     match = inlineRe.exec(text);
   }

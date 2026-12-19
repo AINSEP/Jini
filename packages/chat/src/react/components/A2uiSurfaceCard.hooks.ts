@@ -13,6 +13,7 @@ import type { A2uiAgentActionOutcome, A2uiSurfaceCardProps } from './A2uiSurface
 import { useChatExtensionReporter, type ChatExtensionReporter } from './ExtEventErrorBoundary.js';
 
 export interface RenderComponentProps {
+  allowImageUrl?: ChatSurfaces['a2ui']['allowImageUrl'];
   onDataModelChange?: (message: import('@jini-ai/protocol/a2ui').UpdateDataModelMessage) => void;
   interpreter: A2uiInterpreter;
   surfaceId: string;

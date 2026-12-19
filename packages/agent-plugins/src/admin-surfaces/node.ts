@@ -45,3 +45,4 @@ export function createIssuedSignInCollector(
     },
   };
 }
+export { readInstalledAdminSurfaceFile } from './installed-file.js';

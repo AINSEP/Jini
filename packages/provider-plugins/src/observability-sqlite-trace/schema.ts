@@ -1,6 +1,6 @@
 import type { SqliteTraceDatabase } from './contract.js';
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 /** Five tables, one per trace concept; every one carries the tag columns. */
 const SCHEMA_V1: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS runs (app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NOT NULL, trace_id TEXT NOT NULL,
@@ -35,24 +35,59 @@ const SCHEMA_V1: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS errors_by_time ON errors (app, scenario, "commit", occurred_at)`,
 ];
 
-async function needsMigration({ db }: { db: SqliteTraceDatabase }): Promise<boolean> {
+/** v2: memory and payload observability (owner ask 2026-12-15, after the 1.5 GB chat incident).
+ * `resource_samples` is the RSS/heap timeline; the added columns make a cut payload visible on the
+ * row that carried it, and `errors.code`/`details` hold a guard's own evidence. */
+const SCHEMA_V2: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS resource_samples (app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NOT NULL,
+    ts INTEGER NOT NULL, role TEXT NOT NULL, pid INTEGER NOT NULL,
+    rss INTEGER, heap_used INTEGER, external INTEGER, array_buffers INTEGER,
+    sqlite_memory_used INTEGER, event_log_retained_bytes INTEGER,
+    trace_id TEXT, run_id TEXT, turn_id TEXT)`,
+  // A process reading can belong to several traces. Normalize NULL for idle and between-turn upserts.
+  `CREATE UNIQUE INDEX IF NOT EXISTS resource_samples_by_context ON resource_samples
+    (app, scenario, "commit", ts, role, pid, ifnull(trace_id, ''), ifnull(run_id, ''), ifnull(turn_id, ''))`,
+  `CREATE INDEX IF NOT EXISTS resource_samples_by_trace ON resource_samples (app, scenario, "commit", trace_id, ts)`,
+  `ALTER TABLE tool_calls ADD COLUMN input_bytes INTEGER`,
+  `ALTER TABLE tool_calls ADD COLUMN output_bytes INTEGER`,
+  `ALTER TABLE tool_calls ADD COLUMN image_count INTEGER`,
+  `ALTER TABLE tool_calls ADD COLUMN image_bytes INTEGER`,
+  `ALTER TABLE turns ADD COLUMN raw_frames INTEGER`,
+  `ALTER TABLE turns ADD COLUMN raw_bytes INTEGER`,
+  `ALTER TABLE turns ADD COLUMN events_json_bytes INTEGER`,
+  `ALTER TABLE errors ADD COLUMN code TEXT`,
+  `ALTER TABLE errors ADD COLUMN details TEXT`,
+];
+
+/** Every schema version's statements, applied in order from the file's stored `user_version`. */
+const MIGRATIONS: Readonly<Record<number, readonly string[]>> = { 1: SCHEMA_V1, 2: SCHEMA_V2 };
+
+/** The file's schema version; a version this build does not know is refused, never guessed at. */
+async function storedVersion({ db }: { db: SqliteTraceDatabase }): Promise<number> {
   const rows = await db.query({ sql: 'PRAGMA user_version' });
   const version = Number(rows[0]?.user_version ?? 0);
-  if (version === SCHEMA_VERSION) return false;
-  if (version !== 0) throw new RangeError(`Unsupported SQLite trace schema version: ${version}`);
-  return true;
+  if (!Number.isInteger(version) || version < 0 || version > SCHEMA_VERSION) {
+    throw new RangeError(`Unsupported SQLite trace schema version: ${version}`);
+  }
+  return version;
 }
 
 /** Runs the versioned migrations once per file, inside one transaction. */
 export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void> {
   // Per-connection, not stored: two provider instances may open the same file.
   await db.exec({ sql: 'PRAGMA busy_timeout = 5000' });
-  if (!(await needsMigration({ db }))) return;
-  await db.transaction({ work: async () => {
+  if ((await storedVersion({ db })) < SCHEMA_VERSION) await db.transaction({ work: async () => {
     // A different process may have migrated the file while we acquired the write lock.
-    if (!(await needsMigration({ db }))) return;
-    for (const statement of SCHEMA_V1) await db.exec({ sql: statement });
+    const from = await storedVersion({ db });
+    if (from === SCHEMA_VERSION) return;
+    for (let version = from + 1; version <= SCHEMA_VERSION; version += 1) {
+      for (const statement of MIGRATIONS[version] ?? []) await db.exec({ sql: statement });
+    }
     // A PRAGMA takes no parameters; the value is this module's own integer constant.
     await db.exec({ sql: `PRAGMA user_version = ${SCHEMA_VERSION}` });
   } });
+  // Additive and idempotent for files already on v1 as well as fresh installs.
+  // Also repairs the index on a v2 file created before the session lookup was added.
+  await db.exec({ sql: `CREATE INDEX IF NOT EXISTS runs_by_session
+    ON runs (app, scenario, "commit", session_id, started_at DESC, trace_id)` });
 }

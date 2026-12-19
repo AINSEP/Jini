@@ -83,7 +83,7 @@ function EditorBody(props: EditorProps): ReactNode {
 }
 
 function EditorPage({ pageId, ports, usePageHook = useCanvasPage }: CanvasEditorProps & { usePageHook?: typeof useCanvasPage }): ReactNode {
-  const editor = usePageHook({ pageId, store: ports.store, catalog: ports.catalog });
+  const editor = usePageHook({ pageId, store: ports.store, catalog: ports.catalog, incomingRevision: ports.incomingRevision, appendOrder: ports.appendOrder });
   const t = ports.translate ?? plainText;
   if (editor.state.status === 'loading') return <p role="status">{t('Loading page…')}</p>;
   if (editor.state.status !== 'ready') return <p role="alert">{t('Could not load a valid page for this catalog.')}</p>;
