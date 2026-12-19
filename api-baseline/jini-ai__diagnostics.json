@@ -14,6 +14,7 @@
    "RedactionOptions": "interface:9e3b671634",
    "aggregateProcessMemory": "function:fceb8a8eb7",
    "createMemoryGrowthDetector": "function:ff5e4692d5",
+   "createStallWatchdog": "function:86d2528365",
    "maskLocalPaths": "function:42a15d9cb3",
    "redactText": "function:22d890307e",
    "selectProcessTree": "function:f4f04d7432"
