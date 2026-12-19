@@ -57,13 +57,61 @@ export function buildProtocolProxyTargetUrl({ targetBaseUrl, requestUrl }: { tar
 
 export type ProtocolFetch = (args: { request: Request }) => Promise<Response>;
 
-export async function handleProtocolProxyRequest({ request, targetBaseUrl }: { request: Request; targetBaseUrl: string }, { nativeFetch = globalThis.fetch, fetchImpl = ({ request }) => nativeFetch(request), reporter }: { nativeFetch?: typeof globalThis.fetch; fetchImpl?: ProtocolFetch; reporter?: Pick<ErrorReporter, 'record'> } = {}
+export interface ProtocolProxyPolicy {
+  /** Validate an exact custom scheme authority, including the absence of user info and a port. */
+  origin?: { scheme: string; authority: string };
+  refuse?: (input: { request: Request; url: URL }) => Response | undefined;
+  forwardHeaders?: readonly string[];
+  injectHeaders?: (input: { request: Request; target: URL }) => HeadersInit;
+  rejectRedirects?: boolean;
+  badGateway?: () => Response;
+}
+
+function matchesAuthority(url: URL, { scheme, authority }: NonNullable<ProtocolProxyPolicy['origin']>): boolean {
+  return url.protocol === scheme + ':' && url.host === authority &&
+    url.username === '' && url.password === '' && url.port === '';
+}
+
+function forwardedRequest(request: Request, target: string, policy: ProtocolProxyPolicy): Request {
+  const outbound = new Request(target, request);
+  const headers = new Headers(outbound.headers);
+  // An allowlist starts with an empty header set and copies only explicitly admitted fields.
+  if (policy.forwardHeaders !== undefined) {
+    for (const name of [...headers.keys()]) {
+      if (!policy.forwardHeaders.some(allowed => allowed.toLowerCase() === name)) headers.delete(name);
+    }
+  }
+  const injected = new Headers(policy.injectHeaders?.({ request, target: new URL(target) }));
+  injected.forEach((value, name) => headers.set(name, value));
+  return new Request(outbound, { headers, redirect: policy.rejectRedirects ? 'error' : outbound.redirect });
+}
+
+export async function handleProtocolProxyRequest(
+  { request, targetBaseUrl }: { request: Request; targetBaseUrl: string },
+  { nativeFetch = globalThis.fetch, fetchImpl = ({ request }) => nativeFetch(request), reporter, policy }: {
+    nativeFetch?: typeof globalThis.fetch;
+    fetchImpl?: ProtocolFetch;
+    reporter?: Pick<ErrorReporter, 'record'>;
+    policy?: ProtocolProxyPolicy;
+  } = {},
 ): Promise<Response> {
   try {
-    const target = buildProtocolProxyTargetUrl({ targetBaseUrl, requestUrl: request.url });
-    return await fetchImpl({ request: new Request(target, request) });
+    const url = new URL(request.url);
+    // Reject untrusted authority and routes before creating any upstream credentials.
+    if (policy?.origin && !matchesAuthority(url, policy.origin)) return new Response(null, { status: 404 });
+    const refused = policy?.refuse?.({ request, url });
+    if (refused) return refused;
+    const target = buildProtocolProxyTargetUrl({ targetBaseUrl, requestUrl: url.href });
+    const outbound = policy ? forwardedRequest(request, target, policy) : new Request(target, request);
+    const response = await fetchImpl({ request: outbound });
+    // A custom fetch port can return redirects even with Request.redirect set to error.
+    if (policy?.rejectRedirects && [301, 302, 303, 307, 308].includes(response.status)) {
+      await response.body?.cancel();
+      throw new Error('Local service returned a redirect');
+    }
+    return response;
   } catch (error) {
-    return buildProxyErrorResponse({ error, reporter });
+    return policy?.badGateway?.() ?? buildProxyErrorResponse({ error, reporter });
   }
 }
 
@@ -72,10 +120,17 @@ export interface ProtocolSchemeRegistration {
   entryUrl: string;
 }
 
-export interface ProtocolHandlerPort {
-  registerSchemeProxy({ scheme, targetBaseUrl }: { scheme: string; targetBaseUrl: string }): ProtocolSchemeRegistration;
+export interface ProtocolSchemeInput {
+  scheme: string;
+  targetBaseUrl: string;
+  authority?: string;
+  policy?: Omit<ProtocolProxyPolicy, 'origin'>;
 }
 
-export function schemeEntryUrl({ scheme }: { scheme: string }): string {
-  return `${scheme}://app/`;
+export interface ProtocolHandlerPort {
+  registerSchemeProxy(input: ProtocolSchemeInput): ProtocolSchemeRegistration;
+}
+
+export function schemeEntryUrl({ scheme, authority = 'app' }: { scheme: string; authority?: string }): string {
+  return `${scheme}://${authority}/`;
 }
