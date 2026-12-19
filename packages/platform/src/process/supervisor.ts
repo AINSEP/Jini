@@ -4,6 +4,7 @@
  */
 import { spawn } from "node:child_process";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { readProcessEnvironment } from "../windows-system-tools.js";
 import { killWindowsTree } from "./tree.js";
 
 const [mode, target, ...args] = process.argv.slice(2);
@@ -22,7 +23,7 @@ function parentGone(): void {
   process.exit(1);
 }
 
-function supervise(env = process.env): void {
+function supervise(env = readProcessEnvironment()): void {
   if (!target) process.exit(1);
   if (!process.connected) parentGone();
   process.once("disconnect", parentGone);
