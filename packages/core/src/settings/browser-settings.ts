@@ -80,34 +80,38 @@ function parseSelectionId(value: unknown): string | null {
 }
 
 function parseSites(value: unknown): BrowserSettings['sites'] {
-  if (!isNonArrayRecord({ value })) throw new TypeError('Invalid browser site settings.');
-  const entries = Object.entries(value);
+  const input = { value };
+  if (!isNonArrayRecord(input)) throw new TypeError('Invalid browser site settings.');
+  const entries = Object.entries(input.value);
   // Bound the site rules and validate them before they can be mistaken for an allowed origin.
-  if (entries.length > 500 || !entries.every(([origin, mode]) => validSiteRule(origin, mode))) {
+  if (entries.length > 500 || !entries.every(validSiteRule)) {
     throw new TypeError('Invalid browser site settings.');
   }
   return Object.fromEntries(entries);
 }
 
-function validSiteRule(origin: string, mode: unknown): boolean {
+function validSiteRule(entry: [string, unknown]): entry is [string, 'read' | 'block'] {
+  const [origin, mode] = entry;
   return origin.length > 0 && origin.length <= 512 && (mode === 'read' || mode === 'block');
 }
 
 function parseBrowserSettings(value: unknown): BrowserSettings {
-  if (!isNonArrayRecord({ value })) throw new TypeError('Invalid browser settings.');
-  const { backendPluginId, sites, stopped } = value;
+  const input = { value };
+  if (!isNonArrayRecord(input)) throw new TypeError('Invalid browser settings.');
+  const { backendPluginId, sites, stopped } = input.value;
   // Require the full shape, including an explicit boolean latch, before returning stored settings.
-  if (Object.keys(value).length !== 3 || (backendPluginId !== null && !isBackendId(backendPluginId)) || typeof stopped !== 'boolean') {
+  if (Object.keys(input.value).length !== 3 || (backendPluginId !== null && !isBackendId(backendPluginId)) || typeof stopped !== 'boolean') {
     throw new TypeError('Invalid browser settings.');
   }
   return { backendPluginId, sites: parseSites(sites), stopped };
 }
 
 function parseBackendValues(value: unknown): Record<string, string> {
-  if (!isNonArrayRecord({ value })) throw new TypeError('Invalid backend values.');
-  const entries = Object.entries(value);
+  const input = { value };
+  if (!isNonArrayRecord(input)) throw new TypeError('Invalid backend values.');
+  const entries = Object.entries(input.value);
   // Options are text and remain bounded even when read from persisted host data.
-  if (!entries.every(([, entry]) => typeof entry === 'string' && entry.length <= 1024)) {
+  if (!entries.every((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length <= 1024)) {
     throw new TypeError('Invalid backend values.');
   }
   return Object.fromEntries(entries);
