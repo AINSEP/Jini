@@ -1105,6 +1105,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/diagnostics` | Redact paths and text, summarize process memory and detect growth. | `redactText`, `maskLocalPaths`, `aggregateProcessMemory`, `createMemoryGrowthDetector` |
+| `@jini-ai/diagnostics/redaction/secrets-only` | Apply the strict secret redaction policy inside a page with JSON-safe rule data. | `pageSecretRedactionRules`, `redactPageSecretText` |
 
 | Prefix | Subpaths |
 |---|---|
