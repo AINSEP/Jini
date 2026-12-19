@@ -117,15 +117,19 @@ function callTool(call: { id: RequestId; params: Fields; reply: Reply; active: A
   void runTool({ id, tool, args, reply, active });
 }
 
+function handleNotification(method: unknown, params: Fields, active: ActiveCalls): void {
+  // A notification can interrupt an in-flight call without blocking the line reader.
+  if (method === 'notifications/cancelled' && requestId(params.requestId)) active.get(params.requestId)?.abort();
+}
+
 function dispatchRequest(request: Fields, context: {
   reply: Reply; active: ActiveCalls; serverInfo: PluginStdioServerRequired['serverInfo']; tools: ReadonlyMap<string, PluginStdioTool>;
 }): void {
   const { id, method } = request;
   const { reply, active, serverInfo, tools } = context;
   const params = fields(request.params) ? request.params : {};
-  // Notifications have no response. Handle cancellation independently of in-flight calls.
   if (id === undefined) {
-    if (method === 'notifications/cancelled' && requestId(params.requestId)) active.get(params.requestId)?.abort();
+    handleNotification(method, params, active);
     return;
   }
   if (!requestId(id)) {
@@ -161,14 +165,23 @@ export function servePluginStdio(required: PluginStdioServerRequired, options: P
   const tools = new Map(Object.entries(required.tools));
   const active: ActiveCalls = new Map();
   const input = createInterface({ input: stdin, crlfDelay: Infinity, terminal: false });
-  const done = Promise.withResolvers<void>();
+  const pendingWrites = new Set<Promise<void>>();
   let closed = false;
   let streamFailure: PluginStdioServerError | undefined;
 
   const reply: Reply = (id, body) => {
     // A handler can settle after EOF even if it ignores cancellation.
     if (closed) return;
-    stdout.write(JSON.stringify({ jsonrpc: '2.0', id, ...body }) + '\n');
+    const frame = JSON.stringify({ jsonrpc: '2.0', id, ...body }) + '\n';
+    const pending = new Promise<void>(resolve => {
+      stdout.write(frame, error => {
+        // A failed write callback precedes the stream's error event. Keep the listener through it.
+        if (error) setImmediate(resolve);
+        else resolve();
+      });
+    });
+    pendingWrites.add(pending);
+    void pending.then(() => pendingWrites.delete(pending));
   };
   const inputFailed = (cause: unknown) => {
     streamFailure = new PluginStdioServerError('STDIN_FAILED', 'Reading plugin requests from stdin failed.', cause);
@@ -186,20 +199,25 @@ export function servePluginStdio(required: PluginStdioServerRequired, options: P
     const request = parseRequest(line, reply);
     if (request) dispatchRequest(request, { reply, active, serverInfo, tools });
   });
-  input.once('close', async () => {
-    closed = true;
-    for (const controller of active.values()) controller.abort();
-    active.clear();
-    try {
-      await onClose?.();
-      if (streamFailure) done.reject(streamFailure);
-      else done.resolve();
-    } catch (cause) {
-      done.reject(streamFailure ?? new PluginStdioServerError('SHUTDOWN_FAILED', 'The plugin shutdown hook failed.', cause));
-    } finally {
-      input.off('error', inputFailed);
-      stdout.off('error', outputFailed);
-    }
+  const done = new Promise<void>((resolve, reject) => {
+    input.once('close', async () => {
+      closed = true;
+      for (const controller of active.values()) controller.abort();
+      active.clear();
+      try {
+        await onClose?.();
+        await Promise.all(pendingWrites);
+        if (streamFailure) reject(streamFailure);
+        else resolve();
+      } catch (cause) {
+        // Keep stream error handlers attached until writes already accepted by stdout settle.
+        await Promise.all(pendingWrites);
+        reject(streamFailure ?? new PluginStdioServerError('SHUTDOWN_FAILED', 'The plugin shutdown hook failed.', cause));
+      } finally {
+        input.off('error', inputFailed);
+        stdout.off('error', outputFailed);
+      }
+    });
   });
-  return { close: () => input.close(), done: done.promise };
+  return { close: () => input.close(), done };
 }
