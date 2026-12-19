@@ -1298,6 +1298,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | Entry point | Capability |
 |---|---|
 | `@jini-ai/canvas` | Authorize design commands, revision writes, restore, prototype flow, linked content, tokens and artifact output. |
+| `@jini-ai/canvas` | Export a revision-pinned screen snapshot SVG when the host binds SVG rendering and artifact output. |
 | `@jini-ai/canvas` | Let hosts choose the duplicate title, starting screen revision, duplicate spacing and scale, and whether unchanged patches advance revisions with `bindCanvasDesignCommands`. |
 | `@jini-ai/canvas/adapters/browser-capture` | Capture authorized offline pages with bounded CSS-pixel geometry. |
 | `@jini-ai/canvas/adapters/excalidraw` | Bind the stock sketch and board engines and their CSS. |

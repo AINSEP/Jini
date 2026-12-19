@@ -23,5 +23,7 @@ For `canvas.input.field`, correct the named field. Do not resend a stale write w
 revision. To restore, list and diff the checkpoint, then request approval for the exact board,
 checkpoint and revision. Do not report a restore before the confirmed tool returns success.
 
-Exports return an opaque artifact reference. For markup, use full-page CSS coordinates and the
+Exports return an opaque artifact reference. Use `design.export.svg` when advertised and
+provide the screen ID and current board revision. Label the result **Screen snapshot SVG**.
+Use **Drawing SVG** for a separate sketch export. For markup, use full-page CSS coordinates and the
 returned scale. A truncated capture does not cover the page beyond its reported height.
