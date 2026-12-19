@@ -1,8 +1,7 @@
-import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
-
-// Resolve the MCP runtime installed by the host, including detached plugin archives.
-const { createMcpToolServer } = await import(pathToFileURL(createRequire(import.meta.url).resolve('@jini-ai/mcp')).href);
+// Only the host can select the runtime used by a detached connector archive.
+const moduleUrl = process.env.JINI_PLUGIN_MCP_MODULE;
+if (!moduleUrl?.startsWith('file:')) throw new Error('The host must supply the MCP runtime file URL.');
+const { createMcpToolServer } = await import(moduleUrl);
 
 const identifier = { type: 'string', minLength: 1, maxLength: 128 };
 const object = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });

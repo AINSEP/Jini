@@ -1,10 +1,10 @@
-import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
 import manifest from './plugin.json' with { type: 'json' };
 import { createMailboxTools } from './tools.mjs';
 
-// Resolve the MCP runtime installed by the host, including detached plugin archives.
-const { createMcpToolServer } = await import(pathToFileURL(createRequire(import.meta.url).resolve('@jini-ai/mcp')).href);
+// Only the host can select the runtime used by a detached connector archive.
+const moduleUrl = process.env.JINI_PLUGIN_MCP_MODULE;
+if (!moduleUrl?.startsWith('file:')) throw new Error('The host must supply the MCP runtime file URL.');
+const { createMcpToolServer } = await import(moduleUrl);
 
 const accessToken = process.env.JINI_GMAIL_ACCESS_TOKEN;
 let approvedTool = process.env.JINI_GMAIL_APPROVED_TOOL;
