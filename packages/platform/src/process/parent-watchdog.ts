@@ -108,3 +108,14 @@ export function startOwnParentWatchdog(ports: ParentWatchdogPorts, _options: Rec
   // Keep watching even when no other event-loop work remains.
   ports.setInterval(() => pollParents({ ports, bootPpid, devSupervisorPid }), POLL_INTERVAL_MS);
 }
+
+/** Arm the launchChild IPC channel without keeping an otherwise idle Node program alive.
+ * Consume the marker before this process can pass its environment to another generation.
+ */
+export function watchParentAndExit(): void {
+  if (process.env.JINI_WATCH_PARENT !== "1") return;
+  delete process.env.JINI_WATCH_PARENT;
+  if (!process.connected) process.exit(1);
+  process.once("disconnect", () => process.exit(1));
+  process.channel?.unref();
+}

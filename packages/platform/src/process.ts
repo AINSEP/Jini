@@ -440,3 +440,6 @@ export function installProcessFatalHandlers(
 export { startOwnParentWatchdog, type ParentWatchdogEvent, type ParentWatchdogPorts } from "./process/parent-watchdog.js";
 export { stopSpawnedChild, type StoppableChild, type ChildStopFailure, type ChildStopRequired, type ChildStopOptions } from "./process/child-stop.js";
 export { stopDetachedProcessTree, stopProcessTree, type TreeStopOptions } from "./process/tree.js";
+export { launchChild, type LaunchedChild, type LaunchOptions, type ChildSpec } from "./process/launch.js";
+export { watchParentAndExit } from "./process/parent-watchdog.js";
+export { QUIT_SIGNALS, stopAll, stopLaunchedChild, type StopOptions } from "./process/registry.js";
