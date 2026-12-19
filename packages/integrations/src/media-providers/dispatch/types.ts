@@ -88,6 +88,9 @@ export interface MediaGenerationRequest {
   readonly speechFormat?: MediaSpeechFormat;
   readonly requestInit?: MediaGenerationRequestInit;
   readonly onProgress?: (message: string) => void;
+  readonly count?: number;
+  readonly size?: string;
+  readonly seed?: number;
 }
 
 export interface MediaGenerationResult extends RenderResult {
@@ -160,10 +163,15 @@ export interface RenderContext extends MediaOutboundOptions, MediaRenderContext 
   readonly requestInit: MediaGenerationRequestInit;
   readonly speechFormat: MediaSpeechFormat;
   readonly onProgress?: ((message: string) => void) | undefined;
+  readonly count?: number | undefined;
+  readonly size?: string | undefined;
+  readonly seed?: number | undefined;
+  readonly signal?: AbortSignal;
 }
 
 /** Dispatch supplies the guarded client and vendor-specific request fields to built-ins. */
 export interface VendorAdapter<Meta = undefined> extends MediaVendorAdapter<Meta, RenderContext, ProviderCredentials> {
+  readonly transportError?: (cause: unknown, ctx: RenderContext) => Error;
   readonly buildRequest: VendorRequestBuilder<Meta>;
   readonly parseResponse: VendorResponseParser<Meta>;
 }
