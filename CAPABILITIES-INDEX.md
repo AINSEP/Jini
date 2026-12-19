@@ -3606,6 +3606,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/provider-plugins/analytics-posthog/*` | files under this path | node | — |
 | `@jini-ai/provider-plugins/catalog` | asset | node | — |
 | `@jini-ai/provider-plugins/charts-echarts/*` | files under this path | node | — |
+| `@jini-ai/provider-plugins/charts-recharts/runtime` | `createRechartsRuntimeSource`, `RECHARTS_DEFAULT_PROVIDER` | node | — |
 | `@jini-ai/provider-plugins/charts-recharts/*` | files under this path | node | — |
 | `@jini-ai/provider-plugins/formspree` | asset | node | — |
 | `@jini-ai/provider-plugins/formspree/*` | files under this path | node | — |

@@ -17,6 +17,7 @@
       "./package.json": "node",
       "./catalog": "node",
       "./charts-recharts/*": "node",
+      "./charts-recharts/runtime": "node",
       "./plugins/*": "node",
       "./ai-trace-langfuse": "node",
       "./ai-trace-langfuse/*": "node",
@@ -50,6 +51,10 @@
     "./package.json": "./package.json",
     "./catalog": "./catalog.json",
     "./charts-recharts/*": "./plugins/charts-recharts/*",
+    "./charts-recharts/runtime": {
+      "types": "./dist/charts-recharts-runtime/index.d.ts",
+      "import": "./dist/charts-recharts-runtime/index.js"
+    },
     "./plugins/*": "./plugins/*",
     "./ai-trace-langfuse": "./plugins/ai-trace-langfuse/0.7.29/jini.plugin.json",
     "./ai-trace-langfuse/*": "./plugins/ai-trace-langfuse/*",
@@ -105,6 +110,7 @@
     "NOTICE",
     "README.md",
     "catalog.json",
+    "dist/charts-recharts-runtime",
     "dist/observability-opentelemetry",
     "dist/observability-sqlite-trace",
     "dist/xai",
