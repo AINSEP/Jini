@@ -27,16 +27,38 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "library_save_attachment": {
-    search: { keywords: "library document save attachment attached file persist keep permanent markdown pdf docx generated text content write brand notes private",
-      queries: ["Save this generated Markdown document to the private Library.", "Save the BRAND.md text you wrote to the Library."] },
+    title: "Save a private document",
+    search: {
+      keywords: "library document save attachment generated text markdown notes private PDF keep file",
+      queries: [
+        "Save this generated Markdown document to the private Library.",
+        "Save the BRAND.md text you wrote to the Library.",
+        "Keep the PDF I just attached as a private Library document.",
+      ],
+    },
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "chat_list_pending_attachments": {
+    title: "List current chat attachments",
+    search: {
+      keywords: "chat conversation message list attached attachments uploads current file names ids references",
+      queries: [
+        "Which files did I attach to this message?",
+        "Get the reference for the photo I just uploaded in chat.",
+        "List the attachments on my current message.",
+      ],
+    },
     approval: { class: 'read', confirmation: 'direct' },
   },
   "media_promote_chat_attachment": {
+    title: "Save attached media to library",
     search: {
-      keywords: "image images photo attachment attachments attached uploaded chat file files add save promote this the one I sent library gallery",
+      keywords: "image video photo attachment attached uploaded chat file save permanent media library",
+      queries: [
+        "Save the photo I attached in this chat to my media library.",
+        "Keep my attached video in the media library so we can embed it later.",
+        "Add the picture I just sent to the site’s media assets.",
+      ],
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },
@@ -98,8 +120,9 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "media_view_image": {
+    title: "Look at a saved image",
     search: {
-      keywords: "look at see view open show display inspect describe image images picture pictures photo photos media alt text alt-text caption what does it show contain vision visual",
+      keywords: "look see view open inspect describe still image picture photo media alt text caption visual",
       queries: [
         "Write alt text for this image.",
         "Can you look at this picture and tell me what it shows?",
@@ -111,8 +134,15 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "media_view_video": {
+    title: "Inspect sampled video frames",
     search: {
-      keywords: "video videos clip clips movie movies watch see view look describe cat content frames stills screenshot timestamps duration audio attachment attached media library motion movement sequence interval intervals spacing gap gaps every seconds start count sampling sheet sheets grid tiles contact skim overview zoom",
+      keywords: "video clip movie watch see view inspect frames stills timestamps contact sheet duration motion interval samples",
+      queries: [
+        "Look at the video I attached and tell me what happens in it.",
+        "Show sampled frames from this clip every half second.",
+        "Make a contact sheet so I can skim this long video.",
+        "Inspect this video at 12 and 24 seconds.",
+      ],
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
