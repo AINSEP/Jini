@@ -30,6 +30,13 @@ function onceComplete({ emit }: { emit: StartupTrace }, _optional: Record<string
     waiting = false;
     emit({ name: 'stream.provider-wait', phase: 'end' });
   };
+  const markCompletion = () => {
+    stopWait();
+    // Emit terminal absence once, only for protocols that promised terminal evidence.
+    if (seen.has('stream.terminal-expected') && !seen.has('stream.turn-completed')) {
+      emit({ name: 'stream.terminal-missing', phase: 'point' });
+    }
+  };
   return mark => {
     // The expected marker is internal metadata. Emit only when the child closes without its terminal event.
     if (mark.name === 'stream.terminal-expected') { seen.add(mark.name); return; }
@@ -38,12 +45,7 @@ function onceComplete({ emit }: { emit: StartupTrace }, _optional: Record<string
       if (seen.has(mark.name)) return;
       seen.add(mark.name);
     }
-    if (mark.name === 'run.complete') {
-      stopWait();
-      if (seen.has('stream.terminal-expected') && !seen.has('stream.turn-completed')) {
-        emit({ name: 'stream.terminal-missing', phase: 'point' });
-      }
-    }
+    if (mark.name === 'run.complete') markCompletion();
     emit(mark);
     if (RESPONSE_POINTS.has(mark.name)) stopWait();
   };

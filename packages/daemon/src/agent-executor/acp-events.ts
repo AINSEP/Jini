@@ -143,6 +143,14 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
   return controller;
 }
 
+function acpCloseStatus({ cancelRequested, getController }: {
+  cancelRequested: boolean; getController: () => ReturnType<WireAcpLifecycleContext['attachAcpSession']> | null;
+}): 'cancelled' | 'succeeded' | 'failed' {
+  // An explicit cancellation takes precedence over the observed session outcome.
+  if (cancelRequested) return 'cancelled';
+  return getController()?.completedSuccessfully() ? 'succeeded' : 'failed';
+}
+
 async function finishAcpOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal, getController }: {
   ctx: WireAcpLifecycleContext;
   state: { cancelRequested: boolean; capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean; descendantPids: number[] };
@@ -151,6 +159,7 @@ async function finishAcpOnClose({ ctx, state, getTail, unsubscribeCancel, output
   getController: () => ReturnType<WireAcpLifecycleContext['attachAcpSession']> | null;
 }, _options = {}): Promise<void> {
   const { runId, agentId, lifecycle, classifyFailure } = ctx;
+  const observedSignal = signal ?? null;
   // The ACP close listener can flush a final unterminated frame and enqueue the failure in this same turn.
   await Promise.resolve();
   await getTail();
@@ -158,8 +167,7 @@ async function finishAcpOnClose({ ctx, state, getTail, unsubscribeCancel, output
   await stopRecordedDescendants({ ctx, state });
   // Guarded for the same reasons as the child-driven handler above.
   await cleanupStagedFilesSafely(ctx);
-  let finalStatus: 'cancelled' | 'succeeded' | 'failed' = 'cancelled';
-  if (!state.cancelRequested) finalStatus = getController()?.completedSuccessfully() ? 'succeeded' : 'failed';
+  const finalStatus = acpCloseStatus({ cancelRequested: state.cancelRequested, getController });
   if (finalStatus === 'succeeded') ctx.startupTrace?.({ name: 'stream.turn-completed', phase: 'point' });
   ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
   const status = await output.settle({ status: finalStatus });
@@ -169,12 +177,12 @@ async function finishAcpOnClose({ ctx, state, getTail, unsubscribeCancel, output
           runId,
           agentId,
           code,
-          signal: signal ?? null,
+          signal: observedSignal,
           sideEffects: { userVisibleOutputSeen: state.userVisibleOutputSeen, toolCallSeen: state.toolCallSeen },
         } })
       : false;
   const sessionRef = acpSessionRef({ ctx, state, controller: getController() });
-  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, { ...(sessionRef !== undefined ? { sessionRef } : {}) });
+  await lifecycle.finish({ runId, status, code, signal: observedSignal, resumable }, { ...(sessionRef !== undefined ? { sessionRef } : {}) });
 }
 
 async function recordDescendants({ ctx, state }: { ctx: WireAcpLifecycleContext; state: { descendantPids: number[] } }): Promise<void> {
