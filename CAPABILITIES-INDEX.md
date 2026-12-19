@@ -2734,6 +2734,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/core/extension-capability-vocabulary` | The capability strings a host's plugin runtime and site glue share, declared once and frozen. |
 | `@jini-ai/core/fetch` | Framework-neutral query keys, transport callbacks, cache and host clock/scheduler/environment ports. |
 | `@jini-ai/core/filesystem` | Shared guarded-reader contracts and path-refusal identity; native operations stay in platform. |
+| `@jini-ai/core` | Show the command target revision in approval previews and carry it into the host's atomic apply check. |
 | `@jini-ai/core/gated-mutations` | Plan, confirm and execute mutations with bound, expiring, single-use approvals. |
 | `@jini-ai/core/goals` | Check a saved attempt, claim one follow-up and signal scoped changes. |
 | `@jini-ai/core/model-facing-tool-errors` | Turn approved domain failures into safe errors a model can act on. |
