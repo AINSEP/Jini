@@ -61,6 +61,8 @@ export interface RunChunkPayload {
 }
 
 export interface RunEndPayload {
+  failure?: NonNullable<RunErrorPayload['failure']>;
+  reason?: string;
   code: number | null;
   signal?: string | null;
   status?: 'succeeded' | 'failed' | 'canceled';

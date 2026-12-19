@@ -1,3 +1,4 @@
+import { vendorHttpError, vendorBodyError } from '../vendor-failure.js';
 /**
  * Shared plumbing for the AIHubMix aggregator gateway (an OpenAI-wire-
  * compatible aggregator: one API key fronts OpenAI/Anthropic/Gemini
@@ -120,14 +121,13 @@ export async function aihubmixGeminiImageBytes({ req, doFetch }: { req: AIHubMix
     }),
   });
   if (!resp.ok) {
-    const text = await resp.text().catch(() => '');
-    throw new Error(`aihubmix image (gemini) ${resp.status}: ${text.slice(0, 240)}`);
+    throw await vendorHttpError(resp, `aihubmix image (gemini)`);
   }
   const data = (await resp.json()) as { candidates?: ReadonlyArray<{ content?: { parts?: ReadonlyArray<{ inlineData?: { data?: unknown }; inline_data?: { data?: unknown } }> } }> };
   const parts = data.candidates?.[0]?.content?.parts ?? [];
   const b64 = parts.map((p) => p.inlineData?.data ?? p.inline_data?.data).find((d): d is string => typeof d === 'string' && d.length > 0);
   if (!b64) {
-    throw new Error(`aihubmix gemini image response had no inline image data: ${JSON.stringify(data).slice(0, 200)}`);
+    throw vendorBodyError('aihubmix gemini image response had no inline image data', JSON.stringify(data));
   }
   return Buffer.from(b64, 'base64');
 }

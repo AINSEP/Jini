@@ -7,7 +7,7 @@ import { appendSerialTask } from '@jini-ai/core/primitives';
 import { serializeTraceAccess } from './contract.js';
 import type { AiContentCapture, AiTraceEvent, AiTracePayloadSizes } from '@jini-ai/core/contracts/ai-trace';
 import type { OpenSqliteTraceDatabase, ResourceSampleRecord, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
-import { aiTraceStatement, fillRunModel, turnPayloadStatement } from './ai-trace-rows.js';
+import { aiTraceStatement, failureStatement, fillRunModel, turnPayloadStatement } from './ai-trace-rows.js';
 import { errorStatement, resourceSampleStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
 import { createResourceSampler, type ResourceSampler, type ResourceSamplerOptions } from './resource-sampler.js';
 import { migrate } from './schema.js';
@@ -118,6 +118,10 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     tags: settings.tags,
     recordAiTrace({ event }) {
       queue.write({ create: () => aiTraceStatement({ event, settings }) });
+      if (event.kind === 'run_finished' && event.outcome === 'failed' && settings.capture === 'full') {
+        const failure = event.error?.failure;
+        if (failure) queue.write({ create: () => failureStatement({ event, failure, settings }) });
+      }
       if (event.kind === 'model_turn' && typeof event.model === 'string' && event.model.trim()) {
         queue.write({ create: () => fillRunModel({ event, settings }) });
       }

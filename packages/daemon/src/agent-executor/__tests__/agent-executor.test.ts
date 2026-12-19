@@ -781,6 +781,7 @@ describe('AgentExecutor — pre-spawn failure paths never bare-throw', () => {
     expect(kinds.slice(-2)).toEqual(['error', 'end']);
     expect(events.find((event) => event.kind === 'error')?.payload).toEqual({
       message: 'The assistant could not start: unknown agentId "nope"',
+      failure: { code: 'AGENT_NOT_FOUND', vendorMessage: 'AgentExecutor: unknown agentId "nope"', runId: run.id },
       error: { code: 'AGENT_NOT_FOUND', message: 'AgentExecutor: unknown agentId "nope"' },
     });
   });
@@ -1048,7 +1049,7 @@ describe('AgentExecutor — a parsed error-typed stream event routes to the erro
 
     const events = await collectEvents(lifecycle, run.id);
     const errorEvent = events.find((e) => e.kind === 'error');
-    expect(errorEvent?.payload).toEqual({ message: 'boom' });
+    expect(errorEvent?.payload).toEqual({ message: 'boom', failure: { code: 'AGENT_EXECUTION_FAILED', vendorMessage: 'boom', runId: run.id } });
     expect(events.some((e) => e.kind === 'agent')).toBe(false);
   });
 });
@@ -2040,7 +2041,7 @@ describe('AgentExecutor — ACP dispatch (fake attachAcpSession)', () => {
 
     const events = await collectEvents(lifecycle, run.id);
     const errorEvent = events.find((e) => e.kind === 'error');
-    expect(errorEvent?.payload).toEqual({ message: 'agent-shaped failure' });
+    expect(errorEvent?.payload).toEqual({ message: 'agent-shaped failure', failure: { code: 'AGENT_EXECUTION_FAILED', vendorMessage: 'agent-shaped failure', runId: run.id } });
     expect(events.some((e) => e.kind === 'agent')).toBe(false);
   });
 
@@ -2120,7 +2121,7 @@ describe('AgentExecutor — ACP dispatch (fake attachAcpSession)', () => {
 
       const events = await collectEvents(lifecycle, run.id);
       const errorEvent = events.find((e) => e.kind === 'error');
-      expect(errorEvent?.payload).toEqual({ message: 'ACP agent failed' });
+      expect(errorEvent?.payload).toEqual({ message: 'ACP agent failed', failure: { code: 'AGENT_EXECUTION_FAILED', vendorMessage: 'ACP agent failed', runId: run.id } });
     });
 
     it('a record payload with no error field omits the structured error member', async () => {
@@ -2136,7 +2137,7 @@ describe('AgentExecutor — ACP dispatch (fake attachAcpSession)', () => {
 
       const events = await collectEvents(lifecycle, run.id);
       const errorEvent = events.find((e) => e.kind === 'error');
-      expect(errorEvent?.payload).toEqual({ message: 'plain failure, no structured error' });
+      expect(errorEvent?.payload).toEqual({ message: 'plain failure, no structured error', failure: { code: 'AGENT_EXECUTION_FAILED', vendorMessage: 'plain failure, no structured error', runId: run.id } });
     });
 
     it('a fully-populated error object (code, message, retryable) is carried through as the structured error', async () => {
@@ -2156,6 +2157,7 @@ describe('AgentExecutor — ACP dispatch (fake attachAcpSession)', () => {
       const events = await collectEvents(lifecycle, run.id);
       const errorEvent = events.find((e) => e.kind === 'error');
       expect(errorEvent?.payload).toEqual({
+        failure: { code: 'ACP_TRANSPORT', vendorMessage: 'socket closed', runId: run.id },
         message: 'transport dropped',
         error: { code: 'ACP_TRANSPORT', message: 'socket closed', retryable: true },
       });
@@ -2176,7 +2178,8 @@ describe('AgentExecutor — ACP dispatch (fake attachAcpSession)', () => {
       const errorEvent = events.find((e) => e.kind === 'error');
       expect(errorEvent?.payload).toEqual({
         message: 'auth required',
-        error: { code: 'AUTH_REQUIRED', message: 'auth required' },
+        failure: { code: 'AUTH_REQUIRED', vendorMessage: 'auth required', runId: run.id },
+      error: { code: 'AUTH_REQUIRED', message: 'auth required' },
       });
     });
   });
@@ -2451,7 +2454,7 @@ describe('AgentExecutor — pi-rpc dispatch (fake attachPiRpcSession)', () => {
 
     const events = await collectEvents(lifecycle, run.id);
     const errorEvent = events.find((e) => e.kind === 'error');
-    expect(errorEvent?.payload).toEqual({ message: 'pi-shaped failure' });
+    expect(errorEvent?.payload).toEqual({ message: 'pi-shaped failure', failure: { code: 'AGENT_EXECUTION_FAILED', vendorMessage: 'pi-shaped failure', runId: run.id } });
     expect(events.some((e) => e.kind === 'agent')).toBe(false);
   });
 
@@ -7637,7 +7640,7 @@ describe('W5 stream and ACP lifecycle characterization', () => {
     await lifecycle.waitForTerminal({ runId: run.id });
     expect(classifyFailure.mock.calls[0]![0]).toMatchObject({ code: 1, signal: 'SIGTERM', sideEffects: { userVisibleOutputSeen: false, toolCallSeen: true } });
     const events = await collectEvents(lifecycle, run.id);
-    expect(events).toContainEqual(expect.objectContaining({ kind: 'error', payload: { message: 'fixture failure' } }));
+    expect(events).toContainEqual(expect.objectContaining({ kind: 'error', payload: { message: 'fixture failure', failure: { code: 'AGENT_EXECUTION_FAILED', vendorMessage: 'fixture failure', runId: run.id } } }));
     expect(events.at(-1)).toMatchObject({ kind: 'end', payload: { sessionRef: 'thread-w5', resumable: false } });
   });
 

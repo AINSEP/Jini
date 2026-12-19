@@ -78,3 +78,13 @@ it.each([
   });
   expect(JSON.stringify(sink.events)).not.toContain('SIGPRIVATE');
 });
+
+it('records a local failure without host tracing and passes evidence only to a full sink', async () => {
+  const { traced, sink } = tracedLifecycle('full');
+  const { run: { id: runId } } = await traced.start({ contextRef: 'chat' });
+  await traced.emit({ runId, input: { event: 'stderr', data: { chunk: 'Budget exhausted' } } });
+  await traced.finish({ runId, status: 'failed', code: 17, signal: null, resumable: false });
+  const failure = { code: 'AGENT_EXIT_17', runId, exitCode: 17, stderrTail: 'Budget exhausted' };
+  expect(traced.readFailureTrace?.({ runId })?.error?.failure).toEqual(failure);
+  expect(sink.events.at(-1)).toMatchObject({ kind: 'run_finished', error: { failure } });
+});
