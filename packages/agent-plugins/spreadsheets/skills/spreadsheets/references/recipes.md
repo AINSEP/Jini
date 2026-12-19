@@ -14,4 +14,3 @@ Each recipe entry has one key. Column names come from `spreadsheet_describe`.
 | Select | `{"select":["Channel","Orders"]}` |
 
 Filters support `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `in`, `notin`, `contains`, `isnull`, and `notnull`. Conditions are combined with AND. Derive supports JSON expressions with `add`, `sub`, `mul`, `div`, `pct`, and `prev`, date parts (`year`, `month`, `day`, `week_start`), and `baseline` using a `value` column and a `where` match. Missing values and division by zero produce blanks. Aggregate supports `sum`, `mean`, `median`, `min`, `max`, `distinct`, and `count`. An empty `by` rolls up the whole table. Joins support `inner` (default) and `left`; repeated headers receive suffixes and blank keys do not match. Pivots sum duplicate cells and cap the spread at 30 columns.
-

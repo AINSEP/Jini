@@ -2046,7 +2046,7 @@
       "runtime/THIRD-PARTY.txt": "sha256-87df2ee38ef2f4002cc37ee21cb86b2e407c6a462d9b063534b692bb76597012",
       "runtime/server.cjs": "sha256-89ec523adeddaf11fb6e589f5dc61d8e097d4366b2fbdd61e6843a0d4655a37e",
       "skills/spreadsheets/SKILL.md": "sha256-5f3310a2584e172386bdd6ebb9da200b32b442e98fbfe21c1b2e22dca358c7c3",
-      "skills/spreadsheets/references/recipes.md": "sha256-5f8a8cac13eb53b49d4d144f84f3cb6232e577c7fe43c41bffa430c245221a23",
+      "skills/spreadsheets/references/recipes.md": "sha256-4872424ff83b798488d46c4893c76d5f7f12c1701d562ee60407f61682ba88a7",
       "tsconfig.json": "sha256-50591dff3fd163da3f5ea3834274b035a04faf3310b12c02065d22df752dbdea",
       "ui/spreadsheets.css": "sha256-3deafd713c2a6e2ffc85401f9f30dcba99dae493718b1bc266407fcd8a53e05a",
       "ui/spreadsheets.html": "sha256-6bfa7fc35af95c217272fd0c75f4b270d020ffe675b783a2ef5596c8586e88bd",
