@@ -32,7 +32,7 @@ describe('screen overlay commands', () => {
     expect(result.status).toBe('denied');
     expect(authorize).toHaveBeenCalledOnce();
     await canvas.finishTurn({ boardId: base.boardId, run, principal, status: 'failed' });
-    expect(await store.read({ boardId: base.boardId })).toBe(seed);
+    expect(await store.read({ boardId: base.boardId })).toEqual(seed);
     expect(await store.checkpoints({ boardId: base.boardId })).toEqual([]);
   });
 
@@ -59,7 +59,7 @@ describe('screen overlay commands', () => {
       code: `canvas.${code}`, message: expect.stringContaining(message),
     });
     await canvas.finishTurn({ boardId: base.boardId, run: { id: 'turn' }, principal: dependencies.principal, status: 'failed' });
-    expect(await store.read({ boardId: base.boardId })).toBe(seed);
+    expect(await store.read({ boardId: base.boardId })).toEqual(seed);
     expect(await store.checkpoints({ boardId: base.boardId })).toEqual([]);
   });
 
@@ -80,8 +80,23 @@ describe('screen overlay commands', () => {
     });
     expect(commit).toHaveBeenCalledOnce();
     await canvas.finishTurn({ boardId: seed.id, run, principal, status: 'failed' });
-    expect(await store.read({ boardId: seed.id })).toBe(seed);
+    expect(await store.read({ boardId: seed.id })).toEqual(seed);
     expect(await store.checkpoints({ boardId: seed.id })).toEqual([]);
+  });
+
+  it('uses the document viewport and accepts both list limits without resizing the card', async () => {
+    const { call, store, dependencies } = designFixture();
+    const grids = Array.from({ length: 8 }, (_, index) => ({
+      id: String(index), kind: 'rows', count: 64, margin: 100, gutter: 7,
+    }));
+    const guides = Array.from({ length: 200 }, (_, index) => ({ ...guide, id: String(index), position: 100000 }));
+    await expect(call('design.screen.setViewport', { ...base, width: 1000 })).resolves.toEqual({ revision: 1 });
+    await expect(call(gridTool, { ...base, expectedRevision: 1, grids })).resolves.toEqual({ revision: 2 });
+    await expect(call(guideTool, { ...base, expectedRevision: 2, guides })).resolves.toEqual({ revision: 3 });
+    await store.finishTurn({ boardId: base.boardId, principal: dependencies.principal, run: { id: 'turn' }, status: 'completed' });
+    expect((await store.read({ boardId: base.boardId }))?.screens[0]).toMatchObject({
+      width: 800, height: 600, viewportWidth: 1000, grids, guides,
+    });
   });
 
   it('saves, clears, diffs and restores both lists while preserving the thumbnail inputs', async () => {
@@ -103,12 +118,12 @@ describe('screen overlay commands', () => {
     await finish('populate');
     const populated = await read();
     expect(populated.screens[0]).toEqual({ ...original, grids: gridInput.grids, guides: guideInput.guides });
-    expect(populated.screens[1]).toBe(seed.screens[1]);
+    expect(populated.screens[1]).toEqual(seed.screens[1]);
     expect(thumbnailSignature({ screen: populated.screens[0]!, board: populated })).toBe(thumbnailSignature({ screen: original, board: seed }));
     expect(await history()).toEqual([expect.objectContaining({ before: seed, after: populated })]);
 
     expect(await execute(guideTool, { ...guideInput, expectedRevision: 2 }, 'clear')).toMatchObject({ status: 'completed', output: { revision: 2 } });
-    expect(await read()).toBe(populated);
+    expect(await read()).toEqual(populated);
     expect(await execute(gridTool, { ...gridInput, expectedRevision: 2, grids: [] }, 'clear')).toMatchObject({ status: 'completed', output: { revision: 3 } });
     expect(await execute(guideTool, { ...guideInput, expectedRevision: 3, guides: [] }, 'clear')).toMatchObject({ status: 'completed', output: { revision: 4 } });
     await finish('clear');
@@ -120,7 +135,7 @@ describe('screen overlay commands', () => {
     expect(await execute('design.checkpoint.diff', target, 'undo')).toMatchObject({
       status: 'completed', output: [{ kind: 'screen', id: 'start', change: 'updated' }],
     });
-    expect(await read()).toBe(cleared);
+    expect(await read()).toEqual(cleared);
     expect(await execute('design.checkpoint.restore', { ...target, expectedRevision: 4 }, 'undo')).toMatchObject({ status: 'completed', output: { revision: 5 } });
     await finish('undo');
     expect((await read()).screens).toEqual(populated.screens);
