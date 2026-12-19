@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 import type { KyselyKernel } from '@jini-ai/db/kernel';
 import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import {
-  createKernelSqliteEventLog, SQLITE_EVENT_LOG_SCHEMA,
+  createKernelSqliteEventLog, createSqliteEventLog, SQLITE_EVENT_LOG_SCHEMA,
   type SqliteEventLogDatabase,
 } from '../sql/sqlite.js';
 
@@ -197,5 +197,28 @@ it('host schema mode only validates columns and never executes local DDL', async
       'select "run_id", "cursor", "event", "data", "recorded_at", "dedupe_key" from "jini_event_log_entries" limit ?',
     ]);
     expect(await log.listRunIds({})).toEqual([]);
+  } finally { db.close(); }
+});
+
+it.each(['kernel', 'synchronous'])('pages retained events and looks up run-scoped ids (%s)', async adapter => {
+  const db = new Database(':memory:');
+  const clock = { nowMs: () => 91 };
+  try {
+    const options = { maxEntriesPerRun: 3 };
+    const log = adapter === 'kernel'
+      ? await createKernelSqliteEventLog({ kernel: sqliteKernel<SqliteEventLogDatabase>({ source: db }), clock }, options)
+      : createSqliteEventLog({ db, clock }, options);
+    const entries = [];
+    for (const n of [1, 2, 3, 4]) entries.push(await log.append({ runId: 'r', event: 'test', data: n }));
+    const page = { runId: 'r', afterCursor: null };
+    expect(await log.replay(page, { limit: 2 })).toEqual({ kind: 'ok', truncated: true, entries: entries.slice(1, 3) });
+    expect(await log.replay({ ...page, afterCursor: '3' }, { limit: 2 })).toEqual({ kind: 'ok', entries: entries.slice(3) });
+    expect(await log.replay({ ...page, afterCursor: '0' }, { limit: 1 }))
+      .toEqual({ kind: 'replay-gap', requestedCursor: '0', oldestAvailableCursor: '2' });
+    expect(await log.replay(page)).toEqual({ kind: 'ok', truncated: true, entries: entries.slice(1) });
+    await expect(log.replay(page, { limit: 0 })).rejects.toThrow(RangeError);
+    expect(await log.getEvent({ runId: 'r', eventId: '3' })).toEqual(entries[2]);
+    expect(await log.getEvent({ runId: 's', eventId: '3' })).toBeUndefined();
+    expect(await log.getEvent({ runId: 'r', eventId: '1' })).toBeUndefined();
   } finally { db.close(); }
 });

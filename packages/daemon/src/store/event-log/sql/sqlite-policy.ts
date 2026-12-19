@@ -48,8 +48,22 @@ export function assertValidReplayCursor({ afterCursor }: { afterCursor: string |
   }
 }
 
+/** Opt in to a positive, SQL-enforced page size; omission reads all retained entries. */
+export type SqliteEventLogReplayOptions = { readonly limit?: number };
+
+export function replayLimit({ limit }: SqliteEventLogReplayOptions): number {
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) {
+    throw new RangeError('SQLite event-log replay limit must be a positive safe integer');
+  }
+  // SQLite uses -1 for no limit; only the omitted option selects that mode.
+  return limit ?? -1;
+}
+
 /** A `@jini-ai/daemon` `EventLog` backed by a `better-sqlite3` database, plus a `close()` to release the file handle. */
 export interface SqliteEventLog extends EventLog {
+  replay(input: { runId: string; afterCursor: string | null }, options?: SqliteEventLogReplayOptions): Promise<EventLogReplayResult>;
+  /** Event ids are cursors scoped to the run. Evicted or unknown entries return undefined. */
+  getEvent(input: { runId: string; eventId: string }): Promise<EventLogEntry | undefined>;
   close(_args: Record<string, never>): Promise<void>;
 }
 
