@@ -20,18 +20,26 @@ function launchModelContext({ input, launch, spawnEnv }: { input: AgentExecutorR
 
 type LaunchSelectionInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] };
 
+function usesCliModel({ input, agentId, trace }: {
+  input: LaunchSelectionInput;
+  agentId: string;
+  trace: ExecutorScope['startupTrace'];
+}): boolean {
+  // Locked runs pin the picker's concrete ID. CLI parity keeps the native default unless
+  // explicit effort needs the same advertised-choice validation.
+  if (!input.cliParity) return false;
+  if (input.model === 'default') delete input.model;
+  if (input.reasoning) return false;
+  // CLI parity delegates selection to OpenCode, so there is no discovery interval to time.
+  if (agentId === 'opencode') trace?.({ name: 'model.discovery-skipped', phase: 'point' });
+  return true;
+}
+
 export async function selectRunModel({ scope, input, def, launch, spawnEnv }: {
   scope: Pick<ExecutorScope, 'agentRuntime' | 'failBeforeSpawn' | 'startupTrace'>; input: LaunchSelectionInput;
   def: RuntimeAgentDef; launch: ConfirmedAgentLaunchResolution; spawnEnv: NodeJS.ProcessEnv;
 }, _optional: Record<string, never> = {}): Promise<ModelCatalogSnapshot | undefined> {
-  // Locked runs pin the picker's concrete ID before any prompt is sent. Trusted parity keeps
-  // the CLI's configured default unless an explicit effort needs the same advertised-choice check.
-  if (input.cliParity && input.model === 'default') delete input.model;
-  if (input.cliParity && !input.reasoning) {
-    // CLI parity delegates model selection to OpenCode, so there is no discovery interval to time.
-    if (def.id === 'opencode') scope.startupTrace?.({ name: 'model.discovery-skipped', phase: 'point' });
-    return undefined;
-  }
+  if (usesCliModel({ input, agentId: def.id, trace: scope.startupTrace })) return undefined;
   try {
     const trace = scope.startupTrace;
     const required = { def, context: launchModelContext({ input, launch, spawnEnv }), ...(input.reasoning === undefined ? {} : { effort: input.reasoning }) };
