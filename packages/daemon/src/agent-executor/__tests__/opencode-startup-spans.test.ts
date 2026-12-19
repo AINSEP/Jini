@@ -60,3 +60,24 @@ it.each([['text', text], ['tool call', tool]] as const)('records ordered, once-o
     { name: 'stream.first-provider-output', phase: 'point', elapsedMs: 70 },
   ]);
 });
+
+it('records skipped discovery for CLI parity and no provider output for a session-only stream', async () => {
+  const { lifecycle, executor, eventLog, child, advance } = setup();
+  const { run } = await lifecycle.start({ contextRef: 'startup' });
+  await executor.run({ runId: run.id, agentId: 'opencode', cwd: '/fixture', prompt: 'hello', model: 'default' }, {
+    cliParity: true,
+  });
+  advance(15);
+  child.stdout.write('{"type":"step_start","sessionID":"fixture-session"}\n');
+  child.emit('close', 0, null);
+  expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('succeeded');
+  const replay = await eventLog.replay({ runId: run.id, afterCursor: null });
+  if (replay.kind !== 'ok') throw new Error('Expected startup timings in run replay');
+  expect(replay.entries.filter(entry => entry.event === 'startup-timing').map(entry => entry.data)).toEqual([
+    { name: 'run.start', phase: 'point', elapsedMs: 0 },
+    { name: 'model.discovery-skipped', phase: 'point', elapsedMs: 0 },
+    { name: 'process.spawn', phase: 'start', elapsedMs: 0 },
+    { name: 'process.spawn', phase: 'end', elapsedMs: 5 },
+    { name: 'stream.first-stdout', phase: 'point', elapsedMs: 20 },
+  ]);
+});

@@ -25,8 +25,8 @@ function usesCliModel({ input, agentId, trace }: {
   agentId: string;
   trace: ExecutorScope['startupTrace'];
 }): boolean {
-  // Locked runs pin the picker's concrete ID. CLI parity keeps the native default unless
-  // explicit effort needs the same advertised-choice validation.
+  // Locked runs pin the picker's concrete ID before any prompt is sent. Trusted parity keeps
+  // the CLI's configured default unless an explicit effort needs the same advertised-choice check.
   if (!input.cliParity) return false;
   if (input.model === 'default') delete input.model;
   if (input.reasoning) return false;
