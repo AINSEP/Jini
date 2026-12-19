@@ -12,6 +12,7 @@ const move = {
   properties: { id: identifier, x: { type: 'number' }, y: { type: 'number' }, scale: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } },
 } as const;
 const items = { type: 'array', maxItems: 100, items: move } as const;
+const point = { x: { type: 'number' }, y: { type: 'number' }, scale: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } } as const;
 
 function schema<const T extends Readonly<Record<string, unknown>>, const K extends readonly (keyof T & string)[]>(
   properties: T, required: K,
@@ -36,6 +37,10 @@ export const designCommandSchemas = {
   'design.screen.elements': schema({ screenId: identifier }, ['screenId']),
   'design.screen.patchElement': write({ ...element, text, style: { type: 'object', additionalProperties: { type: 'string' } } }, ['screenId', 'handle']),
   'design.screen.setViewport': write({ screenId: identifier, width: { type: 'integer', description: 'CSS pixels from 240 to 4096, independent of frame size.' } }, ['screenId', 'width']),
+  'design.screen.create': write({ html: text, css: text, title: text, viewportWidth: { type: 'integer', description: 'CSS pixels from 240 to 4096.' }, ...point }, ['html', 'x', 'y']),
+  'design.screen.duplicate': write({ screenId: identifier, title: text, ...point, retargetHotspots: { type: 'boolean' } }, ['screenId']),
+  'design.screen.remove': write({ screenId: identifier }, ['screenId']),
+  'design.screen.explore': write({ screenId: identifier, count: { type: 'integer', minimum: 1, maximum: 6 } }, ['screenId', 'count']),
   'design.component.create': write({ ...binding, ...component }, ['componentId', 'text']),
   'design.component.update': write(component, ['componentId', 'text']),
   'design.component.bind': write(binding, ['componentId', 'screenId', 'handle']),
@@ -54,6 +59,7 @@ export type DesignCommandId = keyof typeof designCommandSchemas;
 
 type Value<Field> = Field extends { readonly enum: readonly (infer Literal)[] } ? Literal
   : Field extends { readonly type: 'string' } ? string
+  : Field extends { readonly type: 'boolean' } ? boolean
   : Field extends { readonly type: 'integer' | 'number' } ? number
   : Field extends typeof items ? readonly BoardArrangement[]
   : Field extends { readonly type: 'array' } ? readonly CanvasDrawingElement[]

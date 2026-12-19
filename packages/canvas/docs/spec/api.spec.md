@@ -41,7 +41,7 @@ your own ports. The Canvas root does not load any editor peers.
 |---|---|
 | `checkpoint.list/diff/restore` | Report status/revisions and stable-ID additions, removals, and changes. Restore is a new compare-and-swap write after the executor's scoped, time-limited human confirmation. |
 | `flow.link/unlink/setStart/read` | An identified hotspot points to a handled source element. Navigate, back and one overlay are state transitions, not script execution. |
-| `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
+| `screen.elements/patchElement/setViewport/create/duplicate/remove/explore` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. Create validates the supplied HTML and places the frame with board geometry. Duplicate deep-copies under a new stable ID, keeps element handles and copies hotspots, optionally re-targeting self-links. Remove also drops its hotspots and instances and reassigns or clears the start screen. Explore makes one to six side-by-side copies in a single revision. |
 | `component.create/update/bind/detach/list` | Board-local linked text definitions. Attached elements may override their text, and detach materializes the current value. |
 | `token.list/set` | Typed board-local CSS variables. The host injects them into screen and board rendering. |
 | `board.arrange/saveLayout` | Arrange stable IDs using board-space coordinates, scale, or explicit base dimensions. The UI uses the same revision fence and injects its drawing save port. Host policy must restrict direct layout saves to human editor sessions. |
@@ -49,8 +49,9 @@ your own ports. The Canvas root does not load any editor peers.
 
 The host injects audit and confirmation through the existing executor. The host owns board isolation,
 storage provisioning, run IDs, snapshot publication, offline asset resolution and artifact retention.
-Restore approval is bound to the executor's principal and normalized command object, and still fails
-if another writer advances the board before it commits. An expired confirmation is not reusable.
+Restore and screen-removal approval is bound to the executor's principal and normalized command
+object, and still fails if another writer advances the board before it commits. An expired
+confirmation is not reusable.
 
 `BoardStorePort.saveLayout` receives the current revision and must return success only after its
 authorized commit. `subscribe` publishes complete snapshots, including remote edits. Thumbnail

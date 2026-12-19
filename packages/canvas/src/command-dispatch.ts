@@ -11,6 +11,7 @@ import {
   patchScreenElement, setStart, setViewport, unlink, type Mutation,
 } from './commands/mutations.js';
 import { elementsFor, screenById } from './commands/screen.js';
+import { createScreen, duplicateScreen, exploreScreen, removeScreen, type ScreenEdit } from './commands/screen-create.js';
 import type { DesignCommandId } from './schemas.js';
 
 export interface Invocation {
@@ -62,6 +63,14 @@ function mutation(apply: (mutation: Mutation) => CanvasSnapshot): Command {
   };
 }
 
+async function screenEdit(invocation: Invocation, apply: (mutation: Mutation) => ScreenEdit): Promise<Readonly<Record<string, unknown>>> {
+  const { board, input, dependencies } = invocation;
+  assertRevision({ board, expected: revision(input) });
+  const edit = apply({ board, input, html: dependencies.html });
+  const committed = await commit({ invocation, changed: edit.board });
+  return { ...committed, ...edit.output };
+}
+
 async function restore(invocation: Invocation): Promise<{ revision: number }> {
   const selected = await checkpoint(invocation);
   return commit({ invocation, changed: selected.before, restoreExecutionId: invocation.context.executionId });
@@ -81,6 +90,10 @@ export const commands: Record<DesignCommandId, Command> = {
   },
   'design.screen.patchElement': mutation(patchScreenElement),
   'design.screen.setViewport': mutation(setViewport),
+  'design.screen.create': invocation => screenEdit(invocation, createScreen),
+  'design.screen.duplicate': invocation => screenEdit(invocation, duplicateScreen),
+  'design.screen.remove': invocation => screenEdit(invocation, removeScreen),
+  'design.screen.explore': invocation => screenEdit(invocation, exploreScreen),
   'design.component.create': mutation(createComponent),
   'design.component.update': mutation(applyComponentUpdate),
   'design.component.bind': mutation(applyComponentBind),
