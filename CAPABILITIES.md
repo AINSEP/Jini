@@ -211,6 +211,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/daemon` | Launch claimed routine runs as durable owner chat turns and record their outcomes. | `createRoutineRunHandler`, `RoutineRunStarter`, `RoutineRunHandlerRequired`, `collapseSummary` |
 | `@jini-ai/daemon` | Authorize routine commands, project public results and adjust schedules after a committed change. | `createRoutineCommands`, `toRunSummary`, `RoutineCommands`, `RoutineActor`, `RoutineCommandAvailability`, `RoutineRefusal`, `RoutineCommandsRequired`, `RoutineCommandsOptions` |
 | `@jini-ai/daemon` | Run lifecycle, tool execution and event replay | `createRunLifecycle`, `createToolExecutor`, `createInMemoryEventLog` |
 | `@jini-ai/daemon` | Retention, timeouts and slow-run alerts (run-lifecycle-timers) | `computeRetentionDelayMs`, `armWatchdogIfConfigured`, `armSlowRunWatchdogIfConfigured` |

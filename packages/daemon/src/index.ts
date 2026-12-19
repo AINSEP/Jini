@@ -143,6 +143,7 @@ export * from './routines/scheduler.js';
 export * from './routines/routine-errors.js';
 export * from './routines/routine-store.js';
 export * from './routines/commands.js';
+export * from './routines/run-handler.js';
 
 export * from './attachment-content.js';
 
