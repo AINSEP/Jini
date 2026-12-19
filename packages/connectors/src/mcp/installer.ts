@@ -52,7 +52,7 @@ export interface McpFederationInstallerDeps {
   readonly allowLocal?: boolean;
   /** Launch command for an allowed local listing. Without one the listing is refused. */
   readonly localLaunch?: (input: { listing: ConnectorListing }) => LocalConnectorLaunch | undefined;
-  /** Bearer token for Authorization on a header-authenticated remote. */
+  /** Token for a header-authenticated remote, stored as the row's static credential. */
   readonly headerToken?: (input: { listing: ConnectorListing }) => string | undefined;
   /** Remote tool names admitted for a newly saved connection. Empty keeps the default deny. */
   readonly allowedToolNames?: readonly string[];
@@ -108,6 +108,8 @@ function connectionStatus(row: ExternalMcpServerRecord): InstalledConnector['sta
   if (!row.enabled) return 'disabled';
   const mode = resolveExternalMcpAuthMode(row);
   if (mode === 'oauth') return resolveExternalMcpOAuthStatus(row) === 'connected' ? 'connected' : 'needs_auth';
+  // A header-authenticated row saved before the host could supply a token is
+  // stored but not usable; do not report it as connected.
   if (mode === 'static_env') return externalMcpRecordHasStaticAccessToken(row) ? 'connected' : 'needs_auth';
   return 'connected';
 }

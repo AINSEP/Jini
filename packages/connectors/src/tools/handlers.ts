@@ -14,6 +14,8 @@ import {
   requireString,
   ToolInputError,
   type ApprovalSteps,
+  type ToolExecutionContext,
+  type ToolExecutionOptions,
   type ToolHandler,
 } from '@jini-ai/core';
 import { ConnectorError } from '../core/errors.js';
@@ -27,7 +29,9 @@ export interface ConnectorToolDeps {
   readonly catalog: ConnectorCatalogPort;
   readonly installer: ConnectorInstaller;
   /** Host-owned human confirmation transport for the prepared connector. */
-  readonly askHuman?: ApprovalSteps<ApprovedConnectorTarget, ConnectorApprovalPreview>['askHuman'];
+  readonly askHuman?: ApprovalSteps<unknown, ConnectorApprovalPreview>['askHuman'];
+  /** Deliver a private sign-in link directly to the human through the host UI. */
+  readonly deliverAuthUrl?: (required: { ctx: ToolExecutionContext; serverId: string; authUrl: string }, options: ToolExecutionOptions) => Promise<void>;
 }
 
 /** The model-safe projection of a listing: header NAMES only, no values, no credentials. */
@@ -82,12 +86,25 @@ export function findConnectorHandler({ catalog }: ConnectorToolDeps, _optional =
   };
 }
 
-function connectResult({ result }: { result: ConnectResult }): Record<string, unknown> {
-  // The host-facing installer owns actionable sign-in links with private parameters.
-  if (result.status === 'needs_auth' && result.authUrl !== undefined && result.authUrl === displayConnectorEndpoint({ url: result.authUrl })) {
-    return { status: result.status, serverId: result.serverId, authUrl: result.authUrl };
-  }
-  return { status: result.status, serverId: result.serverId };
+function publicAuthUrl(authUrl: string): boolean {
+  if (!URL.canParse(authUrl)) return false;
+  const parsed = new URL(authUrl);
+  return parsed.protocol === 'https:' && !parsed.username && !parsed.password && !parsed.search && !parsed.hash;
+}
+
+async function connectResult({ result, ctx, options, deliverAuthUrl }: {
+  result: ConnectResult;
+  ctx: ToolExecutionContext;
+  options: ToolExecutionOptions;
+  deliverAuthUrl: ConnectorToolDeps['deliverAuthUrl'];
+}): Promise<Record<string, unknown>> {
+  const response = { status: result.status, serverId: result.serverId };
+  if (result.status !== 'needs_auth' || result.authUrl === undefined) return response;
+  const { authUrl, serverId } = result;
+  if (publicAuthUrl(authUrl)) return { ...response, authUrl };
+  // Parameterized sign-in links still reach the human through the host's private delivery port.
+  await deliverAuthUrl?.({ ctx, serverId, authUrl }, options);
+  return response;
 }
 
 type ApprovedConnectorTarget =
@@ -145,8 +162,14 @@ const APPROVAL_REFUSAL_CODES = {
   abandoned: 'CONNECTOR_APPROVAL_ABANDONED',
 } as const;
 
-/** Resolve, confirm and revalidate one target before invoking the installer. */
-export function connectConnectorHandler({ catalog, installer, askHuman }: ConnectorToolDeps, _optional = {}): ToolHandler {
+/**
+ * `connect_connector` — one install, by listing id or URL.
+ *
+ * @throws {ToolInputError} When both or neither of `id`/`url` is given.
+ * @throws {ConnectorError} `CONNECTOR_NOT_FOUND` when the id is not in the catalog.
+ * @complexity O(catalog lookup) plus the installer's own work.
+ */
+export function connectConnectorHandler({ catalog, installer, askHuman, deliverAuthUrl }: ConnectorToolDeps, _optional = {}): ToolHandler {
   return createApprovalHandler<ApprovedConnectorTarget, ConnectorApprovalPreview>({
     prepare: ({ ctx }) => prepareTarget(catalog, ctx.input),
     describe: ({ prepared }) => ({ ask: true, description: describeConnectorTarget(prepared.listing) }),
@@ -156,12 +179,12 @@ export function connectConnectorHandler({ catalog, installer, askHuman }: Connec
         message: 'the host has no connector confirmation transport',
       });
     }),
-    async run({ ctx, prepared }) {
+    async run({ ctx, prepared }, options) {
       const request = 'url' in prepared ? { url: prepared.url } : { listing: prepared.listing };
       // Pasted endpoints are already fixed by the prepared input. Only catalog IDs are mutable.
       if ('catalogId' in prepared) await revalidateTarget(catalog, prepared.catalogId, prepared.listing);
       ctx.signal.throwIfAborted();
-      return connectResult({ result: await installer.connect(request) });
+      return connectResult({ result: await installer.connect(request), ctx, options, deliverAuthUrl });
     },
     notConfirmed({ reason }) {
       throw new ConnectorError({

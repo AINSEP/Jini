@@ -187,6 +187,26 @@ it('keeps sign-in parameters out of tool results', async () => {
   const installer = fakeInstaller({
     connect: async () => ({ status: 'needs_auth', serverId: 'docs-server', authUrl: 'https://auth.example/start?state=fixture-secret' }),
   });
-  const handler = connectConnectorHandler({ catalog: fakeCatalog(), installer, askHuman: approve });
+  const deliverAuthUrl = vi.fn(async () => undefined);
+  const handler = connectConnectorHandler({ catalog: fakeCatalog(), installer, askHuman: approve, deliverAuthUrl });
   expect(await handler(context({ id: 'com.acme/docs' }))).toEqual({ status: 'needs_auth', serverId: 'docs-server' });
+  expect(deliverAuthUrl).toHaveBeenCalledWith(expect.objectContaining({
+    serverId: 'docs-server', authUrl: 'https://auth.example/start?state=fixture-secret',
+  }), {});
+});
+
+it('requires renewed approval when the listing is removed', async () => {
+  const find = vi.fn<ConnectorCatalogPort['find']>().mockResolvedValueOnce(listing()).mockResolvedValueOnce(undefined);
+  const installer = fakeInstaller();
+  const handler = connectConnectorHandler({ catalog: fakeCatalog({ find }), installer, askHuman: approve });
+  await expect(handler(context({ id: 'com.acme/docs' }))).rejects.toMatchObject({ code: 'CONNECTOR_APPROVAL_STALE' });
+  expect(installer.connect).not.toHaveBeenCalled();
+});
+
+it('does not install when the human declines', async () => {
+  const installer = fakeInstaller();
+  const askHuman = async () => ({ confirmed: false as const, reason: 'declined' as const });
+  const handler = connectConnectorHandler({ catalog: fakeCatalog(), installer, askHuman });
+  await expect(handler(context({ id: 'com.acme/docs' }))).rejects.toMatchObject({ code: 'CONNECTOR_APPROVAL_DECLINED' });
+  expect(installer.connect).not.toHaveBeenCalled();
 });
