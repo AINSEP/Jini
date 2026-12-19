@@ -140,8 +140,7 @@ const searchPresentation = defineTool({
   purpose: searchPurpose,
   description: searchDescription('before calling execute_delegated_tool'),
   inputExample: { query: 'retrieve site traffic and visitor analytics counts for a date range' },
-  metadata: { search: {
-    names: ['Find tools by task'],
+  metadata: { title: 'Find tools by task', search: {
     keywords: 'find search discover available tools capability directory catalog lookup task action',
     queries: [
       'Which tools can help me with this task?',
@@ -293,8 +292,7 @@ const describePresentation = defineTool({
   purpose: describePurpose,
   description: describeDescription(' Use execute_readonly_delegated_tool only when readOnly is true.'),
   inputExample: { id: 'page.read' },
-  metadata: { search: {
-    names: ['Read tool calling instructions'],
+  metadata: { title: 'Read tool calling instructions', search: {
     keywords: 'describe inspect documentation arguments parameters required schema example instructions tool id',
     queries: [
       'What arguments does this tool require?',
