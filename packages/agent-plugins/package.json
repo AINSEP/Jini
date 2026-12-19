@@ -210,18 +210,10 @@
       ]
     },
     "optionalPeerEntries": {
-      "react": [
-        "./react/*",
-        "./react/use-agent-plugins.hooks"
-      ],
-      "@jini-ai/mcp": [
-        "./signal/rpc.mjs",
-        "./signal/server.mjs"
-      ]
+      "react": ["./react/*", "./react/use-agent-plugins.hooks"]
     },
     "optionalPeers": {
-      "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
-      "@jini-ai/mcp": "opt-in: connector MCP servers; install @jini-ai/mcp when starting an optional connector server."
+      "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version."
     }
   },
   "type": "module",
@@ -736,14 +728,10 @@
   },
   "peerDependencies": {
     "@jini-ai/core": "^0.7.12",
-    "react": "^18.3.0 || ^19.0.0",
-    "@jini-ai/mcp": "^0.7.31"
+    "react": "^18.3.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {
     "react": {
-      "optional": true
-    },
-    "@jini-ai/mcp": {
       "optional": true
     }
   }
