@@ -4,8 +4,7 @@ import type { SurfaceCardDetail } from '@jini-ai/core/contracts/cards';
 import type { HttpClientPort } from '@jini-ai/core/primitives';
 import type { AgentPluginLimitResult, AgentPluginStateReader, IssuedTokenMemories } from '../../lifecycle/tools/capabilities.js';
 import type { defineAgentPluginToolContribution, LoadedAgentPluginTool } from '../../lifecycle/tools/definition.js';
-import type { AgentPluginAdditionalTool, AgentPluginToolProjectionPorts } from '../../lifecycle/tools/projection.js';
-import type { AgentPluginToolEffect } from '../../lifecycle/tools/manifest.js';
+import type { AgentPluginAdditionalTool, AgentPluginContractTool, AgentPluginToolProjectionPorts } from '../../lifecycle/tools/projection.js';
 
 /** Which connection a call asks for. `connectionRef` is opaque and comes from plugin input. */
 export interface AgentPluginConnectionTarget {
@@ -49,7 +48,7 @@ export interface FrozenConnectionAccounts {
 
 export type AgentPluginProjectionRegistry = AgentPluginToolProjectionPorts['registry'];
 export interface AgentPluginExecutableContributionRegistry extends AgentPluginProjectionRegistry {
-  list(required: Record<string, never>, optional?: Record<string, never>): readonly { readonly pluginId: string; readonly tools: readonly { readonly name: string; readonly effect?: AgentPluginToolEffect }[] }[];
+  list(required: Record<string, never>, optional?: Record<string, never>): readonly { readonly pluginId: string; readonly tools: readonly Pick<AgentPluginContractTool, "name" | "effect" | "purpose" | "metadata">[] }[];
   subscribe(required: { readonly onChanged: () => void }, optional?: Record<string, never>): () => void;
 }
 export interface AgentPluginExecutableContributions<Registry extends AgentPluginExecutableContributionRegistry> {

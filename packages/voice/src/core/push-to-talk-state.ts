@@ -10,12 +10,7 @@
  * The separate, opt-in Space gesture now preserves this behavior by arming only on empty drafts.
  */
 
-/** `"cancelling"`: the hold ended (key released, or the button lost the pointer) while still
- *  waiting on the permission prompt (`"requesting-mic"`). There is no capture to stop yet at that
- *  point — `usePushToTalk`'s own `startHold().then()` is what actually releases the microphone,
- *  once permission resolves, by checking whether the machine landed here instead of `"recording"`.
- *  The current controller requests a cleanup-only cancellation immediately, and this state
- *  continues to guard against a late permission result starting an abandoned recording. */
+/** A released pending permission request may settle or be superseded by a fresh hold. */
 export type PushToTalkStatus = "idle" | "requesting-mic" | "recording" | "transcribing" | "error" | "cancelling";
 
 export interface PushToTalkState {
@@ -59,10 +54,7 @@ const TRANSITIONS: Partial<Record<TransitionKey, (event: PushToTalkEvent) => Pus
   "idle:start": () => ({ status: "requesting-mic" }),
   "requesting-mic:mic-granted": () => ({ status: "recording" }),
   "requesting-mic:mic-denied": errorState,
-  // The hold ended before the permission prompt resolved — see `PushToTalkStatus`'s own doc on
-  // `"cancelling"` for why this can't go straight to `"idle"`: `mic-granted`/`mic-denied` are
-  // still coming, asynchronously, and the machine has to be somewhere that tells `usePushToTalk`
-  // to release the mic instead of starting to record it.
+  // Pending permission can settle the abandoned hold unless a new hold supersedes it.
   "requesting-mic:stop": () => ({ status: "cancelling" }),
   "requesting-mic:cancel": () => ({ status: "cancelling" }),
   "recording:cancel": () => ({ status: "idle" }),
@@ -74,6 +66,7 @@ const TRANSITIONS: Partial<Record<TransitionKey, (event: PushToTalkEvent) => Pus
   "error:start": () => ({ status: "requesting-mic" }),
   // Permission finally settled after the hold already ended. Neither outcome starts a recording
   // nor shows an error — nobody is watching this prompt anymore.
+  "cancelling:start": () => ({ status: "requesting-mic" }),
   "cancelling:mic-granted": () => ({ status: "idle" }),
   "cancelling:mic-denied": () => ({ status: "idle" }),
 };

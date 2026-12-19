@@ -13,8 +13,9 @@ import type { RoutineProjectTarget, RoutineSchedule, Weekday } from './types.js'
 
 // The helpers live in ./timezone.js (a leaf cron.ts can import); re-exported here unchanged.
 export { partsInTimezone, tzWallToUtcCandidates, tzWallToUtcGapFallback, tzWallToUtcGapTransition } from './timezone.js';
-import { partsInTimezone, tzWallToUtcCandidates, tzWallToUtcGapTransition } from './timezone.js';
+import { fixedWallTime, partsInTimezone, tzWallToUtcCandidates } from './timezone.js';
 import { nextCronRunAt, parseCron } from './cron.js';
+import { Cron } from 'croner';
 import { RoutineScheduleError } from './routine-errors.js';
 
 type LocalDate = Pick<ReturnType<typeof partsInTimezone>, 'year' | 'month' | 'day'>;
@@ -98,14 +99,7 @@ function resolveDayFireInstant(
   minute: number,
   now: Date,
 ): DayResolution {
-  const candidates = tzWallToUtcCandidates({ timezone: timezone, year: date.year, month: date.month, day: date.day, hour: hour, minute: minute });
-  // The cron DST rule (design §5 item 1), so `daily 01:30` and `30 1 * * *` fire at the same
-  // instants. Spring-forward gap: the wall time does not exist today, so fire at the transition
-  // instant, the first valid wall time after the gap (02:30 → 03:00 in Los Angeles). Fall-back
-  // fold: the wall time happens twice, so fire once, at the first occurrence.
-  const at = candidates.length === 0
-    ? tzWallToUtcGapTransition({ timezone: timezone, year: date.year, month: date.month, day: date.day, hour: hour, minute: minute })
-    : candidates[0]!;
+  const at = fixedWallTime({ timezone, ...date, hour, minute });
   if (!at) return { kind: 'abandon' };
   return at.getTime() > now.getTime() ? { kind: 'fire', at } : { kind: 'next-day' };
 }
@@ -159,7 +153,7 @@ export function nextRunAtForSchedule({ schedule }: { readonly schedule: RoutineS
     return schedule.at > now.getTime() ? new Date(schedule.at) : null;
   }
   if (schedule.kind === 'cron') {
-    return nextCronRunAt({ rule: parseCron(schedule.expression), timezone: schedule.timezone, now });
+    return nextScheduledCron(schedule, now);
   }
   return null;
 }
@@ -228,11 +222,33 @@ function validateOnceSchedule(schedule: Extract<RoutineSchedule, { kind: 'once' 
   }
 }
 
+function nextScheduledCron(schedule: Extract<RoutineSchedule, { kind: 'cron' }>, now: Date): Date | null {
+  // Stored schedules without a dialect keep their existing wall-clock and DST rules.
+  if (schedule.dialect === undefined) {
+    return nextCronRunAt({ rule: parseCron(schedule.expression), timezone: schedule.timezone, now });
+  }
+  if (schedule.dialect !== 'extended') {
+    throw new RoutineScheduleError({ code: 'ROUTINE_CRON_INVALID', detail: 'Unknown cron dialect' });
+  }
+  // Bound expression parsing before handing input to the extended grammar.
+  if (typeof schedule.expression !== 'string' || schedule.expression.length > 1_024) {
+    throw new RoutineScheduleError({ code: 'ROUTINE_CRON_INVALID', detail: 'Expected a cron expression of at most 1024 characters' });
+  }
+  try {
+    // With no callback the parser only calculates dates and owns no timer.
+    return new Cron(schedule.expression, { timezone: schedule.timezone }).nextRun(now);
+  } catch (error) {
+    throw new RoutineScheduleError({
+      code: 'ROUTINE_CRON_INVALID', detail: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 function validateCronSchedule(schedule: Extract<RoutineSchedule, { kind: 'cron' }>, now: Date | undefined): void {
-  const rule = parseCron(schedule.expression);
   validateTimezone(schedule.timezone);
-  if (nextCronRunAt({ rule, timezone: schedule.timezone, now: now ?? new Date() }) === null) {
-    throw new RoutineScheduleError({ code: 'ROUTINE_CRON_NEVER_FIRES', detail: `"${rule.expression}" never matches a real date` });
+  // A syntactically valid expression can still describe no reachable calendar date.
+  if (nextScheduledCron(schedule, now ?? new Date()) === null) {
+    throw new RoutineScheduleError({ code: 'ROUTINE_CRON_NEVER_FIRES', detail: `"${schedule.expression}" never matches a real date` });
   }
 }
 

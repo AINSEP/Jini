@@ -18,6 +18,7 @@
       "./api-connections/shared-oauth-disconnect": "node",
       "./media-providers": "node",
       "./media-providers/catalog": "universal",
+      "./media-providers/deepinfra": "node",
       "./web-screenshot/web-screenshot": "node",
       "./web-screenshot/capture-files": "node",
       "./web-screenshot/capture-retention": "node",
@@ -29,6 +30,7 @@
       "./webhooks": "node",
       "./api-connections": "node",
       "./api-connections/hosted-mcp": "node",
+      "./api-connections/hosted-mcp/sql": "node",
       "./media-providers/node": "node",
       "./credentialed-http/tools": "node",
       "./webhooks/tools": "node",
@@ -152,6 +154,11 @@
       "import": "./dist/media-providers/index.js",
       "default": "./dist/media-providers/index.js"
     },
+    "./media-providers/deepinfra": {
+      "types": "./dist/media-providers/deepinfra.d.ts",
+      "import": "./dist/media-providers/deepinfra.js",
+      "default": "./dist/media-providers/deepinfra.js"
+    },
     "./media-providers/catalog": {
       "types": "./dist/media-providers/catalog.d.ts",
       "import": "./dist/media-providers/catalog.js",
@@ -206,6 +213,11 @@
       "types": "./dist/api-connections/index.d.ts",
       "import": "./dist/api-connections/index.js",
       "default": "./dist/api-connections/index.js"
+    },
+    "./api-connections/hosted-mcp/sql": {
+      "types": "./dist/api-connections/hosted-mcp/sql/index.d.ts",
+      "import": "./dist/api-connections/hosted-mcp/sql/index.js",
+      "default": "./dist/api-connections/hosted-mcp/sql/index.js"
     },
     "./api-connections/hosted-mcp": {
       "types": "./dist/api-connections/hosted-mcp/index.d.ts",
@@ -465,6 +477,9 @@
       ],
       "media-providers": [
         "./dist/media-providers/index.d.ts"
+      ],
+      "media-providers/deepinfra": [
+        "./dist/media-providers/deepinfra.d.ts"
       ],
       "media-providers/catalog": [
         "./dist/media-providers/catalog.d.ts"

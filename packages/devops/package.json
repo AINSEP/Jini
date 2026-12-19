@@ -180,7 +180,9 @@
       ".": "node",
       "./agent-jobs": "node",
       "./source-control/site/credential-bindings": "universal",
-      "./host-checks": "node"
+      "./host-checks": "node",
+      "./generated-app-checks": "node",
+      "./generated-app-checks/oxlint": "node"
     },
     "isolation": {
       "shared": [
@@ -189,6 +191,7 @@
       ]
     },
     "optionalPeerEntries": {
+      "oxlint": ["./generated-app-checks/oxlint"],
       "undici": ["./deploy/node"],
       "electron": ["./local-dev"],
       "react": [
@@ -210,6 +213,7 @@
       ]
     },
     "optionalPeers": {
+      "oxlint": "opt-in: additional generated source lint; import @jini-ai/devops/generated-app-checks/oxlint — Generated source lint could not load oxlint. Install oxlint to enable this feature.",
       "typescript": "opt-in: typescript source analysis; import @jini-ai/devops/host-checks — TypeScript source analysis could not load typescript. Install typescript to enable this feature, or check its installed version and native binaries.",
       "undici": "opt-in: custom http dispatchers; import @jini-ai/devops/deploy/node — Custom HTTP dispatchers could not load undici. Install undici to enable this feature, or check its installed version and native binaries.",
       "electron": "opt-in: desktop runtime selection; import @jini-ai/devops/local-dev — Desktop runtime selection could not load electron. Install electron to run the dev server on Electron-as-node, or use stock Node.",
@@ -1047,6 +1051,14 @@
       "import": "./dist/source-control/site/credential-bindings.js",
       "default": "./dist/source-control/site/credential-bindings.js"
     },
+    "./generated-app-checks": {
+      "types": "./dist/generated-app-checks/index.d.ts",
+      "node": "./dist/generated-app-checks/index.js"
+    },
+    "./generated-app-checks/oxlint": {
+      "types": "./dist/generated-app-checks/oxlint.d.ts",
+      "node": "./dist/generated-app-checks/oxlint.js"
+    },
     "./host-checks": {
       "types": "./dist/host-checks/index.d.ts",
       "import": "./dist/host-checks/index.js",
@@ -1131,6 +1143,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
+    "oxlint": "1.95.0",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/diagnostics": "workspace:^",
     "@types/better-sqlite3": "7.6.13",
@@ -1158,12 +1171,14 @@
     "typescript": "5.9.3"
   },
   "peerDependencies": {
+    "oxlint": "^1.95.0",
     "typescript": "^5.6.0",
     "undici": "^7.25.0",
     "electron": ">=43.8.1",
     "react": "^18.3.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {
+    "oxlint": { "optional": true },
     "typescript": {
       "optional": true
     },

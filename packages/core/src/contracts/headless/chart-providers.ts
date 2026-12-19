@@ -2,5 +2,5 @@
 export interface AdminChartProviderSnapshot {
   readonly generation: string;
   readonly siteProvider: string;
-  readonly providers: readonly { id: string; kinds: readonly string[]; javascript: string; stylesheet?: string }[];
+  readonly providers: readonly { id: string; label?: string; default?: boolean; kinds: readonly string[]; javascript: string; stylesheet?: string }[];
 }

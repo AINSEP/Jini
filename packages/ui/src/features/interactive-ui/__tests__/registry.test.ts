@@ -45,9 +45,18 @@ describe('InteractiveUiRegistry', () => {
     expect(updated.list().map((item) => item.id)).toEqual(['a', 'b']);
   });
 
-  it('register replaces an existing entry with the same id', () => {
+  it('refuses duplicate ids on construction and registration without changing the original', () => {
+    const table = entry('a', ['table']);
+    const form = entry('a', ['form']);
+    const original = new InteractiveUiRegistry({ entries: [table] });
+    expect(() => new InteractiveUiRegistry({ entries: [table, form] })).toThrow('Duplicate interactive component id: a');
+    expect(() => original.register({ entry: form })).toThrow('Duplicate interactive component id: a');
+    expect(original.resolveById({ id: 'a' })).toBe(table);
+  });
+
+  it('register replaces an existing entry only when explicitly requested', () => {
     const original = new InteractiveUiRegistry({ entries: [entry('a', ['table'])] });
-    const updated = original.register({ entry: entry('a', ['form']) });
+    const updated = original.register({ entry: entry('a', ['form']) }, { replace: true });
     expect(updated.list()).toHaveLength(1);
     expect(updated.resolveByCapability({ capability: 'form' })).toHaveLength(1);
     expect(updated.resolveByCapability({ capability: 'table' })).toHaveLength(0);
