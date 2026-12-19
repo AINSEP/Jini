@@ -1,0 +1,5 @@
+---
+"@jini-ai/daemon": minor
+---
+
+Share owner-authorized routine commands with revision checks, public projections and post-commit scheduling.

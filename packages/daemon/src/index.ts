@@ -142,6 +142,7 @@ export * from './routines/cron.js';
 export * from './routines/scheduler.js';
 export * from './routines/routine-errors.js';
 export * from './routines/routine-store.js';
+export * from './routines/commands.js';
 
 export * from './attachment-content.js';
 
