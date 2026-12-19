@@ -1,13 +1,16 @@
 /**
  * Connect the provider-free snapshot builder to the existing SQLite catalog.
  * The host owns the connection: retiring a live binding does not close shared resources.
- * Use one connection/database per independent snapshot; reusing one deliberately
- * replaces its shared catalog, matching the storage adapter's reseed semantics.
+ * Factories borrowing the same connection share a single active index. Use the factory
+ * for catalog writes on that connection so requests can track the active snapshot.
  * Reseeding, tokenization, BM25 weights and score inversion remain in the storage adapter.
  * Keep this on a separate Node subpath so browser consumers never load storage imports.
  */
 import { ensureToolCatalogTables, getToolCatalogEntry, reseedToolCatalog, searchToolCatalog, type ToolCatalogSqliteDb } from '../tool-catalog/sqlite.js';
 import type { CatalogStoreFactory } from './ports.js';
+
+// Track the active snapshot across factories borrowing the same connection.
+const activeSnapshots = new WeakMap<ToolCatalogSqliteDb, symbol>();
 
 export function createSqliteCatalogStoreFactory({ db }: { db: ToolCatalogSqliteDb }, _optional: Record<string, never> = {}): CatalogStoreFactory {
   return {
@@ -15,10 +18,23 @@ export function createSqliteCatalogStoreFactory({ db }: { db: ToolCatalogSqliteD
       const now = Date.parse(builtAtIso);
       if (!Number.isFinite(now)) throw new RangeError('catalog build timestamp must be valid');
       ensureToolCatalogTables({ db });
-      reseedToolCatalog({ db, entries }, { now });
+      const snapshot = Symbol();
+      const activate = () => {
+        // Index switching and reads are synchronous on the borrowed connection.
+        if (activeSnapshots.get(db) === snapshot) return;
+        reseedToolCatalog({ db, entries }, { now });
+        activeSnapshots.set(db, snapshot);
+      };
+      activate();
       return {
-        search: (required, optional) => [...searchToolCatalog({ db, query: required.query }, optional)],
-        describe: ({ id }) => getToolCatalogEntry({ db, id }),
+        search: (required, optional) => {
+          activate();
+          return [...searchToolCatalog({ db, query: required.query }, optional)];
+        },
+        describe: ({ id }) => {
+          activate();
+          return getToolCatalogEntry({ db, id });
+        },
       };
     },
   };
