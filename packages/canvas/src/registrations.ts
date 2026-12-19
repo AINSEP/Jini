@@ -40,6 +40,7 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.screen.explore': 'Duplicate a screen into one to six side-by-side design directions and return the new screen IDs.',
   'design.screen.setGrid': "Replace a screen's layout grids: column, row or combined tracks with gutters, margins and optional colors.",
   'design.screen.setGuides': "Replace a screen's ruler guides with stable IDs, axes and screen-pixel positions.",
+  'design.export.svg': 'Render a pinned screen or host-composed board to a vector SVG artifact reference.',
 };
 
 const readOnly: ReadonlySet<DesignCommandId> = new Set([

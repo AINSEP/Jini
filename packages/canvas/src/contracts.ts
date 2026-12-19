@@ -236,7 +236,7 @@ export interface CanvasLayoutReport {
   readonly handles: readonly CanvasLayoutEntry[];
 }
 
-export type CanvasMime = 'image/png' | 'application/pdf';
+export type CanvasMime = 'image/png' | 'application/pdf' | 'image/svg+xml';
 export interface CanvasArtifact {
   readonly ref: string;
   readonly revision: number;

@@ -117,5 +117,6 @@ export const commands: Record<DesignCommandId, Command> = {
   'design.board.saveLayout': mutation(saveBoardLayout),
   'design.export.png': invocation => exportArtifact({ ...invocation, signal: invocation.context.signal, format: 'png', fullPage: false }),
   'design.export.pdf': invocation => exportArtifact({ ...invocation, signal: invocation.context.signal, format: 'pdf', fullPage: false }),
+  'design.export.svg': invocation => exportArtifact({ ...invocation, signal: invocation.context.signal, format: 'svg', fullPage: false }),
   'design.markup.capture': invocation => captureMarkup({ ...invocation, signal: invocation.context.signal }),
 };

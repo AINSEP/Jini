@@ -113,6 +113,7 @@ export const designCommandSchemas = {
   'design.screen.explore': write({ screenId: identifier, count: { type: 'integer', minimum: 1, maximum: 6 } }, ['screenId', 'count']),
   'design.screen.setGrid': write({ screenId: identifier, grids }, ['screenId', 'grids']),
   'design.screen.setGuides': write({ screenId: identifier, guides }, ['screenId', 'guides']),
+  'design.export.svg': write({ screenId: identifier }, []),
 } as const;
 
 export type DesignCommandId = keyof typeof designCommandSchemas;

@@ -106,6 +106,38 @@ describe('design commands', () => {
     await expect(call('design.export.png', { screenId: 'start', expectedRevision: 0, outputPath: '/tmp/direct' }, canvas)).rejects.toThrow();
   });
 
+  it('exports a pinned screen as a vector SVG artifact', async () => {
+    const { call, dependencies, store } = designFixture();
+    const render = async (request: Parameters<NonNullable<import('../index.js').DesignCanvasDependencies['render']>['render']>[0]) => {
+      expect(request).toMatchObject({ format: 'svg', fullPage: false, screenId: 'start', principal: { id: 'owner' } });
+      expect(request.board.revision).toBe(0);
+      return { bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'), mime: 'image/svg+xml' as const };
+    };
+    const canvas = createDesignCanvas({ ...dependencies, render: { render } });
+    await expect(call('design.export.svg', { screenId: 'start', expectedRevision: 0 }, canvas)).resolves.toEqual({
+      ref: 'artifact-1', revision: 0, mime: 'image/svg+xml',
+    });
+    expect(await store.read({ boardId: 'demo' })).toMatchObject({ revision: 0 });
+  });
+
+  it('names the requested format when the host returns the wrong SVG artifact', async () => {
+    const { call, dependencies } = designFixture();
+    const canvas = createDesignCanvas({
+      ...dependencies,
+      render: { render: async () => ({ bytes: Uint8Array.of(1), mime: 'image/png' as const }) },
+    });
+    await expect(call('design.export.svg', { expectedRevision: 0 }, canvas)).rejects.toThrow('image/svg+xml');
+    expect(dependencies.output.put).not.toHaveBeenCalled();
+  });
+
+  it('registers export commands only when the host supplies render and output', () => {
+    const { dependencies } = designFixture();
+    const without = createDesignCanvas({ store: dependencies.store, policy: dependencies.policy, html: dependencies.html });
+    const ids = without.registrations.map(({ descriptor }) => descriptor.id);
+    expect(ids).not.toContain('design.export.svg');
+    expect(ids).toContain('design.screen.elements');
+  });
+
   it('routes arrangement and drawing through the same fence and keeps stable IDs', async () => {
     const { call, store } = designFixture();
     const items = [{ id: 'start', x: 30, y: 10, scale: 1.25 }];

@@ -5,6 +5,7 @@ import { captureDeadline, type CaptureDeadline } from './deadline.js';
 import { keepEmbeddedCloneImages, keepEmbeddedImageSources } from './embedded-images.js';
 import { createCaptureFrame, loadCaptureFrame, type CaptureViewport } from './frame.js';
 import { captureGeometry, type BrowserCaptureGeometry } from './geometry.js';
+import { serializeCaptureSvg, type SerializeCaptureSvgInput } from './svg.js';
 
 export type { BrowserCaptureGeometry } from './geometry.js';
 export {
@@ -15,6 +16,7 @@ export {
   createBrowserLayout,
   type BrowserLayoutEnvironment, type BrowserLayoutLimits, type BrowserLayoutSource,
 } from './layout.js';
+export { serializeCaptureSvg, type SerializeCaptureSvgInput };
 
 interface CaptureOptions {
   readonly signal?: AbortSignal;
@@ -57,6 +59,16 @@ export interface BrowserCaptureResult {
 }
 
 export type BrowserCapture = (required: BrowserCaptureRequest, optional?: CaptureOptions) => Promise<BrowserCaptureResult>;
+
+export interface BrowserCaptureSvgResult {
+  readonly bytes: Uint8Array;
+  readonly mime: 'image/svg+xml';
+  readonly width: number;
+  readonly height: number;
+  readonly geometry: BrowserCaptureGeometry;
+}
+
+export type BrowserCaptureSvg = (required: BrowserCaptureRequest, optional?: CaptureOptions) => Promise<BrowserCaptureSvgResult>;
 
 const MAX_SOURCE_LENGTH = 4_000_000;
 const MAX_VIEWPORT_DIMENSION = 4096;
@@ -164,6 +176,47 @@ export function createBrowserCapture({ document }: BrowserCaptureEnvironment, op
   return async (request, optional = {}) => {
     const deadline = captureDeadline(budgets.timeoutMs, optional);
     try { return await capturePinned({ document, request, deadline, budgets, allowTruncation: true }); }
+    finally { deadline.dispose(); }
+  };
+}
+
+async function captureSvgPinned({ document, request, deadline, budgets }: BrowserCaptureEnvironment & {
+  request: BrowserCaptureRequest;
+  deadline: CaptureDeadline;
+  budgets: Required<BrowserCaptureLimits>;
+}): Promise<BrowserCaptureSvgResult> {
+  validateRequest(request);
+  if (request.scale !== undefined && request.scale !== 1) {
+    throw new ToolInputError({ message: 'SVG capture is resolution independent. Omit the raster scale.' });
+  }
+  const { source } = request;
+  const { viewport, html } = source;
+  await assertCurrent(source, deadline);
+  const frame = createCaptureFrame({ document, viewport, html });
+  try {
+    const doc = await loadCaptureFrame({ body: document.body, frame, deadline });
+    await deadline.wait(doc.fonts?.ready ?? Promise.resolve());
+    // The clone keeps its inline images but loses every remote source and computed image URL.
+    keepEmbeddedCloneImages(doc);
+    const geometry = captureGeometry({ doc, viewport, request, scale: 1, ...budgets });
+    deadline.check();
+    const bytes = serializeCaptureSvg({ doc, viewport, geometry });
+    if (bytes.length < 1 || bytes.length > budgets.maxBytes) {
+      throw new ToolInputError({ message: 'The SVG did not fit the byte budget. Capture a smaller region.' });
+    }
+    await assertCurrent(source, deadline);
+    return { bytes, mime: 'image/svg+xml', width: geometry.width, height: geometry.height, geometry };
+  } finally {
+    frame.remove();
+  }
+}
+
+/** Render an authorized revision to a vector SVG document with the same CSS-pixel geometry as PNG capture. */
+export function createBrowserCaptureSvg({ document }: BrowserCaptureEnvironment, options: BrowserCaptureLimits = {}): BrowserCaptureSvg {
+  const budgets = captureLimits(options);
+  return async (request, optional = {}) => {
+    const deadline = captureDeadline(budgets.timeoutMs, optional);
+    try { return await captureSvgPinned({ document, request, deadline, budgets }); }
     finally { deadline.dispose(); }
   };
 }
