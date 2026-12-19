@@ -23,7 +23,7 @@ export interface ToolDisplayRow {
   readonly id: string;
   readonly name: string;
   readonly status: ToolStatus;
-  readonly use?: { readonly input: unknown };
+  readonly use?: { readonly input: unknown; readonly retryOf?: string };
 }
 
 /**
@@ -73,7 +73,8 @@ function toolIdentity({ row }: { row: ToolDisplayRow }): string {
 }
 
 /**
- * Ids of failed rows that a LATER successful call of the same tool and target retried (owner, 2026-10-31: a
+ * Ids of failed rows retried by a later success. An explicit predecessor ID takes precedence
+ * over matching the tool and target (owner, 2026-10-31: a
  * red "HTTP 400 … page was NOT written" row and "· 2 failed" stayed on screen after the immediate
  * retry wrote the page). Those rows render as a neutral "Retried" and are not counted as failed;
  * a failure nothing later succeeded at stays red. Inputs without target coordinates match by
@@ -82,12 +83,18 @@ function toolIdentity({ row }: { row: ToolDisplayRow }): string {
  */
 export function retriedToolRowIds({ rows }: { rows: readonly ToolDisplayRow[] }, _options = {}): ReadonlySet<string> {
   const succeededLater = new Set<string>();
+  const replacedLater = new Set<string>();
   const retried = new Set<string>();
   for (let i = rows.length - 1; i >= 0; i -= 1) {
     const row = rows[i]!;
-    const tool = retryIdentity({ row });
-    if (row.status === 'complete') succeededLater.add(tool);
-    else if (isFailedToolRow({ row }) && succeededLater.has(tool)) retried.add(row.id);
+    const retryOf = row.use?.retryOf;
+    // An explicit success can clear only its named predecessor, even if another call shares its target.
+    if (row.status === 'complete') {
+      if (retryOf) replacedLater.add(retryOf);
+      else succeededLater.add(retryIdentity({ row }));
+    } else if (isFailedToolRow({ row }) && (replacedLater.has(row.id) || succeededLater.has(retryIdentity({ row })))) {
+      retried.add(row.id);
+    }
   }
   return retried;
 }
@@ -127,22 +134,22 @@ function hideToolCalls<Row extends ToolDisplayRow>({ blocks, runFailed }: {
   blocks: readonly MessageBlock<Row>[]; runFailed: boolean;
 }): MessageBlock<Row>[] {
   const out: MessageBlock<Row>[] = [];
-  let recovered = false;
+  const recovery = { recovered: false, replacedLater: new Set<string>() };
   let failedReply = runFailed;
   for (let i = blocks.length - 1; i >= 0; i -= 1) {
     const block = blocks[i]!;
     if (block.kind === 'reply-end') {
-      recovered = false;
+      recovery.recovered = false;
+      recovery.replacedLater.clear();
       failedReply = false;
     }
-    if (block.kind === 'text' && block.text.trim()) recovered = true;
+    if (block.kind === 'text' && block.text.trim()) recovery.recovered = true;
     if (block.kind !== 'tools') {
       out.push(block);
       continue;
     }
-    const rows = toolRowsForDisplay({ rows: block.rows, mode: 'hidden' }, { recovered, runFailed: failedReply });
+    const rows = unrecoveredRows({ rows: block.rows, recovery, runFailed: failedReply });
     if (rows.length > 0) out.push({ ...block, rows });
-    recovered = block.rows.some((row) => row.status === 'complete') || recovered;
   }
   return collapseToolCalls({ blocks: out.reverse() });
 }
@@ -184,21 +191,40 @@ export function toolRowsForDisplay<Row extends ToolDisplayRow>(
   { rows, mode }: { rows: readonly Row[]; mode: ToolCallDisplay },
   { groupConsecutive = false, recovered = false, runFailed = false }: ToolDisplayOptions & { groupConsecutive?: boolean } = {},
 ): readonly Row[] | readonly (readonly Row[])[] {
-  const visible = mode === 'hidden' ? unrecoveredRows({ rows }, { recovered, runFailed }) : rows;
+  const visible = mode === 'hidden'
+    ? unrecoveredRows({ rows, recovery: { recovered, replacedLater: new Set<string>() }, runFailed })
+    : rows;
   return groupConsecutive ? groupToolRowsForDisplay({ rows: visible }) : visible;
 }
 
-function unrecoveredRows<Row extends ToolDisplayRow>(
-  { rows }: { rows: readonly Row[] },
-  { recovered = false, runFailed = false }: ToolDisplayOptions = {},
-): readonly Row[] {
+type ToolRecovery = { recovered: boolean; replacedLater: Set<string> };
+
+function unrecoveredRows<Row extends ToolDisplayRow>({ rows, recovery, runFailed }: {
+  rows: readonly Row[];
+  recovery: ToolRecovery;
+  runFailed: boolean;
+}): readonly Row[] {
   const failed: Row[] = [];
   for (let i = rows.length - 1; i >= 0; i -= 1) {
     const row = rows[i]!;
-    if (isFailedToolRow({ row }) && (runFailed || !recovered)) failed.push(row);
-    if (row.status === 'complete') recovered = true;
+    if (isFailedToolRow({ row }) && keepFailure({ row, recovery, runFailed })) failed.push(row);
+    if (row.status === 'complete') recordSuccess({ row, recovery });
   }
   return failed.reverse();
+}
+
+function keepFailure({ row, recovery, runFailed }: {
+  row: ToolDisplayRow; recovery: ToolRecovery; runFailed: boolean;
+}): boolean {
+  // Explicit recovery is conclusive for that call, even when the reply later fails elsewhere.
+  return !recovery.replacedLater.has(row.id) && (runFailed || !recovery.recovered);
+}
+
+function recordSuccess({ row, recovery }: { row: ToolDisplayRow; recovery: ToolRecovery }): void {
+  const retryOf = row.use?.retryOf;
+  // Preserve broad recovery for legacy successes that did not name a predecessor.
+  if (retryOf) recovery.replacedLater.add(retryOf);
+  else recovery.recovered = true;
 }
 
 /** Group neighboring calls by tool, keeping all original rows for inspection. */

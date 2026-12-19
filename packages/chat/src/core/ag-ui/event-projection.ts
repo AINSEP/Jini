@@ -116,6 +116,8 @@ function handleToolUseAgentEvent(event: Extract<AgentEvent, { kind: "tool_use" }
     // without these two a client on this wire cannot tell a duplicate from a second call.
     ...(event.toolOrigin !== undefined ? { toolOrigin: event.toolOrigin } : {}),
     ...(event.bridgeCall !== undefined ? { bridgeCall: event.bridgeCall } : {}),
+    // Older AG-UI events have no replacement link.
+    ...(event.retryOf !== undefined ? { retryOf: event.retryOf } : {}),
   });
   events.push({ type: EventType.TOOL_CALL_ARGS, toolCallId: event.id, delta: JSON.stringify(event.input ?? {}) });
   events.push({ type: EventType.TOOL_CALL_END, toolCallId: event.id });

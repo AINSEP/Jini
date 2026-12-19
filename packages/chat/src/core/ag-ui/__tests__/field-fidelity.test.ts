@@ -7,6 +7,7 @@ import { EventSchemas } from '@ag-ui/core/schemas';
 import { describe, expect, it } from 'vitest';
 import { createAgUiTranslationState, translateAgentEventToAgUi, type AgUiEvent } from '../event-projection.js';
 import { createAgUiToAgentTranslationState, translateAgUiEventToAgentEvent } from '../event-reduction.js';
+import { translateRunAgentPayload } from '../../run-events/entry.js';
 import { IDS, NAMES } from './wire-fixture.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
@@ -83,6 +84,20 @@ describe('AG-UI field fidelity: reduction', () => {
       { kind: 'tool_use', id: 'c', name: 'ping', input: {} },
       { kind: 'tool_result', toolUseId: 'c', content: 'pong', isError: false },
     ]);
+  });
+
+  it('carries an explicit retry link through the daemon and AG-UI reducers', () => {
+    const expected = { kind: 'tool_use', id: 'replacement', name: 'write', input: { id: 'corrected' }, retryOf: 'source' } satisfies AgentEvent;
+    const event = translateRunAgentPayload({ payload: { ...expected, type: 'tool_use' } });
+    expect(event).toStrictEqual(expected);
+    expect(reduce(overTheWire(project([event!])))).toStrictEqual([expected]);
+  });
+
+  it.each(['', 42])('ignores an invalid retry link (%s) on the wire', (retryOf) => {
+    const payload = { type: 'tool_use', id: 'replacement', name: 'write', input: {}, retryOf };
+    expect(translateRunAgentPayload({ payload })).toStrictEqual({
+      kind: 'tool_use', id: 'replacement', name: 'write', input: {},
+    });
   });
 
   it('keeps a bridge call without the buffered flag as it was sent', () => {
