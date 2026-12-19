@@ -53,6 +53,34 @@ describe('board snap math', () => {
     snap.mockRestore();
   });
 
+  it('retains coincident anchors as hits even though the correction is zero', () => {
+    expect(snapAxis(port, { axis: 'x', moving: [10], targets: [10, 12], zoom: 1 })).toEqual({
+      delta: 0, hits: [{ movingIndex: 0, targetIndex: 0 }],
+    });
+  });
+
+  it('rejects invalid zoom before asking the provider to snap', () => {
+    const snap = vi.fn(port.snap);
+    expect(() => snapAxis({ ...port, snap }, { axis: 'x', moving: [0], targets: [2], zoom: 0 })).toThrow(
+      expect.objectContaining({ code: 'canvas.input.field', message: expect.stringContaining('Snap zoom') }),
+    );
+    expect(snap).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { delta: Number.NaN, hits: [], field: 'delta' },
+    { delta: 6, hits: [], field: 'delta' },
+    { delta: 2, hits: [], field: 'hits' },
+  ])('rejects invalid adapter corrections %o', ({ field, ...result }) => {
+    const broken: CanvasSnapPort = { ...port, snap: () => result };
+    expect(() => snapAxis(broken, { axis: 'x', moving: [0], targets: [2], zoom: 1 })).toThrow(
+      expect.objectContaining({
+        code: 'canvas.port.invalid',
+        message: `CanvasSnapPort returned invalid snap ${field}. Details: canvas.port.invalid`,
+      }),
+    );
+  });
+
   it('balances the gaps to neighboring edges without changing the moving width', () => {
     expect(equalGap({
       before: { start: 0, end: 10 },

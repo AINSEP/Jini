@@ -839,13 +839,15 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas` | Let hosts choose the duplicate title, starting screen revision, duplicate spacing and scale, and whether unchanged patches advance revisions. | `bindCanvasDesignCommands`, `CanvasDesignCommandPolicy` |
 | `@jini-ai/canvas/document-editor` | Edit Markdown and paged rich text with formatting, source mode, host-resolved images and revision-checked HTML updates. | `RichTextEditor`, `RichTextEditorProps`, `EditorImage`, `EditorImageSource`, `EditorIcon`, `EditorTranslate`, `WordProcessor`, `WordProcessorHandle`, `ToolMenu`, `MenuAction` |
 | `@jini-ai/canvas/document-editor/style.css` | Style the editor toolbar and document content. | |
+| `@jini-ai/canvas/board` | Calculate one-axis snaps, project screen guides and balance adjacent gaps in board units. | `CanvasSnapPort`, `snapAxis`, `projectGuideAnchors`, `equalGap` |
+| `@jini-ai/canvas/adapters/grida-snap` | Bind optional Grida snap and distance math. | `createGridaSnap` |
 | `@jini-ai/canvas/views` | Edit Canvas pages with incoming revision rebases. | `CanvasEditor`, `CanvasIncomingRevisionPort` |
 | `@jini-ai/canvas/views/core` | Rebase Canvas documents with configurable order for concurrent child appends. | `rebaseCanvas` |
 
 | Prefix | Subpaths |
 |---|---|
 |`.`|`annotation-canvas` `board` `html-editor` `sketch-editor` `sql` `views` `views/core`|
-|`adapters`|`browser-capture` `excalidraw` `grapesjs`|
+|`adapters`|`browser-capture` `excalidraw` `grapesjs` `grida-snap`|
 
 ## ui · `@jini-ai/ui`
 

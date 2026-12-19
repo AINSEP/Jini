@@ -162,3 +162,19 @@ and avoid side effects in preview.
 | `DRAW_DOCK_GAP`, `DRAW_DOCK_MARGIN`, `DRAW_DOCK_MIN_HEIGHT`, `DRAW_DOCK_MIN_WIDTH`, `MARK_TOOL_OPTION_RULES` | const; [rules.ts](../../src/annotation-canvas/rules.ts) |
 | `DockPlacementInput`, `MarkToolOptionRule`, `SubmitOptionRule` | type; [rules.ts](../../src/annotation-canvas/rules.ts) |
 | `STROKE_COLOR`, `STROKE_WIDTH`, `TARGET_COLOR` | const; [drawing.ts](../../src/annotation-canvas/drawing.ts) |
+
+### Board snap math
+
+`CanvasSnapPort.snap({ axis, moving, targets, threshold })` receives scalar board coordinates on
+one axis and returns `{ delta, hits }`, with `{ movingIndex, targetIndex }` for each aligned pair.
+Ties prefer the earliest moving anchor, then the earliest target. A miss returns zero delta and
+empty hits. `snapAxis(port, { axis, moving, targets, zoom })` uses the inclusive threshold
+`5 / zoom` and rejects invalid port results with `canvas.port.invalid`.
+
+`projectGuideAnchors(frame, guides, axis)` clips document guides to the projected frame and
+returns board-unit targets. The host applies viewport zoom and pan for display.
+`equalGap({ before, moving, after })` takes three axis ranges and reports the correction and
+resulting equal gap when the moving range lies between its neighbors.
+`measure({ from, to })` returns signed `dx`, `dy` and Euclidean `distance`.
+The universal `/adapters/grida-snap` entry offers `createGridaSnap()` using the optional
+`@grida/cmath` peer. These helpers calculate geometry without scene writes.

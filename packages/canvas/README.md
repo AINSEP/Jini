@@ -68,6 +68,12 @@ An overlapping move or concurrent drawing replacement requires conflict handling
 `renderLayoutConflict` for a custom notice. Call `discardConflict()` only when the user elects
 to discard the local draft. A host handling `onSaveFailure` can offer the same action via `layoutRef`.
 
+Hosts with custom scene drivers can opt into snap math by installing `@grida/cmath@0.2.4` and importing
+`createGridaSnap` from `@jini-ai/canvas/adapters/grida-snap`. Call `snapAxis` from
+`@jini-ai/canvas/board` with the port, one axis, board-unit anchors and the current zoom.
+The helper uses a five-screen-pixel radius and returns a board-unit correction and paired anchor indices.
+The port also measures signed offsets and straight-line distances in board units.
+
 For a narrow editor, pass `createExcalidrawBoardScene({ UIOptions: { tools: { image: false } },
 minFitZoom: 0.5, overlayCards: true })`. Overlay cards use draggable rectangles without link badges.
 The factory accepts `initialAppState` and `detectScroll`. Set `autoFit={false}` to keep a supplied

@@ -29,9 +29,7 @@
       "./adapters/grida-snap": "universal"
     },
     "optionalPeerEntries": {
-      "@excalidraw/excalidraw": [
-        "./adapters/excalidraw"
-      ],
+      "@excalidraw/excalidraw": ["./adapters/excalidraw"],
       "@jini-ai/ui": [
         "./adapters/excalidraw",
         "./adapters/grapesjs",
@@ -39,9 +37,7 @@
         "./html-editor",
         "./annotation-canvas"
       ],
-      "grapesjs": [
-        "./adapters/grapesjs"
-      ],
+      "grapesjs": ["./adapters/grapesjs"],
       "react": [
         "./adapters/excalidraw",
         "./adapters/grapesjs",
@@ -57,39 +53,17 @@
         "./annotation-canvas",
         "./document-editor"
       ],
-      "html2canvas-pro": [
-        "./adapters/browser-capture"
-      ],
-      "kysely": [
-        "./sql"
-      ],
-      "@tiptap/core": [
-        "./document-editor"
-      ],
-      "@tiptap/pm": [
-        "./document-editor"
-      ],
-      "@tiptap/react": [
-        "./document-editor"
-      ],
-      "@tiptap/starter-kit": [
-        "./document-editor"
-      ],
-      "@tiptap/extension-table": [
-        "./document-editor"
-      ],
-      "@tiptap/extension-image": [
-        "./document-editor"
-      ],
-      "@tiptap/extension-list": [
-        "./document-editor"
-      ],
-      "@tiptap/markdown": [
-        "./document-editor"
-      ],
-      "@grida/cmath": [
-        "./adapters/grida-snap"
-      ]
+      "html2canvas-pro": ["./adapters/browser-capture"],
+      "kysely": ["./sql"],
+      "@tiptap/core": ["./document-editor"],
+      "@tiptap/pm": ["./document-editor"],
+      "@tiptap/react": ["./document-editor"],
+      "@tiptap/starter-kit": ["./document-editor"],
+      "@tiptap/extension-table": ["./document-editor"],
+      "@tiptap/extension-image": ["./document-editor"],
+      "@tiptap/extension-list": ["./document-editor"],
+      "@tiptap/markdown": ["./document-editor"],
+      "@grida/cmath": ["./adapters/grida-snap"]
     },
     "optionalPeers": {
       "@excalidraw/excalidraw": "opt-in: sketch engine; import @jini-ai/canvas/adapters/excalidraw — Sketch engine could not load @excalidraw/excalidraw. Install @excalidraw/excalidraw to enable this entry.",
@@ -119,7 +93,7 @@
       "entries": {
         "./adapters/excalidraw": "sketch-editor",
         "./adapters/grapesjs": "html-editor",
-        "./adapters/grida-snap": "board-snap"
+        "./adapters/grida-snap": "board"
       },
       "forbidden": {
         ".": [
