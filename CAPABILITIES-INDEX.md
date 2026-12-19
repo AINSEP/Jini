@@ -6,7 +6,7 @@ The **Static imports** column records direct TypeScript and JavaScript import an
 
 **Runtime** follows `jini.entries` and package defaults. Driver-free db/core is universal by source. Desktop denotes native host bindings.
 
-Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx scripts/check-capabilities.ts --suggest` before adding a new path for a suggested index row. Replace “unscanned” after inspecting the apps. Add any missing names to the matching entry here. The guard checks names in both files.
+Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx scripts/check-capabilities.ts --suggest` before adding a new path for a suggested index row. Replace “unscanned” after inspecting the apps. Add any missing names to the matching entry here. The guard requires a row for every public entry in both files and checks documented export names against source.
 
 ## `@jini-ai/admin`
 
@@ -4193,6 +4193,13 @@ decodes the encrypted backup (`readLegacyOwnerBackup`) and holds the legacy keyr
 
 | Need | Entry point | Start with |
 |---|---|---|
+| Process CPU and RSS by PID and parent PID | `@jini-ai/platform/process` | `listProcessUsage` |
+| Cancellable callback after a delay | `@jini-ai/daemon/scheduler` | `createTimeoutScheduler` |
+| Recurring job, cron, daily or weekly schedule | `@jini-ai/daemon` | `RoutineService`, `nextRunAtForSchedule`, `validateSchedule` |
+| Persist routine definitions and run history | `@jini-ai/daemon/routines/sqlite` | `createSqliteRoutineStore`, `migrateJiniRoutines` |
+| Poll the event outbox and retry deliveries | `@jini-ai/infra/events/outbox` | `startOutboxDrainer`, `processOutbox`, `createNodeOutboxScheduler` |
+| Read comma-separated CSV as paged headers and rows | `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool` |
+| Import .xlsx worksheets with typed cells and cached formula results | `@jini-ai/file-processor/read/xlsx` | `readXlsx`, `xlsxExtractor` |
 | Read a plugin ZIP with an injected yauzl module | `@jini-ai/agent-plugins/lifecycle/yauzl` | `createYauzlAgentPluginArchiveReader` |
 | Read a bounded plugin archive and reject special entries | `@jini-ai/plugins/host/node/archive-reader` | `createPluginArchiveReader` |
 | Read a document ZIP | `@jini-ai/cms/media/site/document-archive` | `createDocumentArchiveReader` |
