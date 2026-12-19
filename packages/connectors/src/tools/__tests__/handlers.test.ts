@@ -138,3 +138,16 @@ describe('createConnectorToolHandlers', () => {
     ]);
   });
 });
+
+it('cancels a catalog lookup before dispatching the install', async () => {
+  const controller = new AbortController();
+  const lookup = Promise.withResolvers<ConnectorListing>();
+  const catalog = fakeCatalog({ find: vi.fn(() => lookup.promise) });
+  const installer = fakeInstaller();
+  const result = connectConnectorHandler({ catalog, installer })(context({ id: 'com.acme/docs' }, controller.signal));
+  expect(catalog.find).toHaveBeenCalledWith({ id: 'com.acme/docs' });
+  controller.abort();
+  lookup.resolve(listing());
+  await expect(result).rejects.toMatchObject({ code: 'CONNECTOR_INSTALL_CANCELLED' });
+  expect(installer.connect).not.toHaveBeenCalled();
+});

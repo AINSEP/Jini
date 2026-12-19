@@ -82,18 +82,33 @@ function connectResult({ result }: { result: ConnectResult }): Record<string, un
   return { status: result.status, serverId: result.serverId };
 }
 
-async function install({
-  catalog,
-  installer,
-  id,
-  url,
-}: {
-  catalog: ConnectorCatalogPort;
-  installer: ConnectorInstaller;
-  id: string | undefined;
-  url: string | undefined;
-}): Promise<ConnectResult> {
-  if (id !== undefined) return installer.connect({ listing: await findListing({ catalog, id }) });
+function checkInstallCancellation(signal: AbortSignal): void {
+  if (signal.aborted) {
+    throw new ConnectorError({
+      code: 'CONNECTOR_INSTALL_CANCELLED',
+      message: 'Connector installation was cancelled before dispatch',
+      cause: signal.reason,
+    });
+  }
+}
+
+async function install(
+  { catalog, installer, id, url }: ConnectorToolDeps & { id: string | undefined; url: string | undefined },
+  signal: AbortSignal,
+): Promise<ConnectResult> {
+  checkInstallCancellation(signal);
+  if (id !== undefined) {
+    const listing = await catalog.find({ id });
+    // The catalog read can outlive the caller's cancellation.
+    checkInstallCancellation(signal);
+    if (listing === undefined) {
+      throw new ConnectorError({
+        code: 'CONNECTOR_NOT_FOUND',
+        message: `connector '${id}' was not found in the catalog`,
+      });
+    }
+    return installer.connect({ listing });
+  }
   if (url !== undefined) return installer.connect({ url });
   throw new ToolInputError({ message: "connect_connector takes exactly one of 'id' or 'url'." });
 }
@@ -113,20 +128,8 @@ export function connectConnectorHandler({ catalog, installer }: ConnectorToolDep
     if (id !== undefined && url !== undefined) {
       throw new ToolInputError({ message: "connect_connector takes exactly one of 'id' or 'url'." });
     }
-    ctx.signal.throwIfAborted();
-    return connectResult({ result: await install({ catalog, installer, id, url }) });
+    return connectResult({ result: await install({ catalog, installer, id, url }, ctx.signal) });
   };
-}
-
-async function findListing({ catalog, id }: { catalog: ConnectorCatalogPort; id: string }): Promise<ConnectorListing> {
-  const listing = await catalog.find({ id });
-  if (listing === undefined) {
-    throw new ConnectorError({
-      code: 'CONNECTOR_NOT_FOUND',
-      message: `connector '${id}' was not found in the catalog`,
-    });
-  }
-  return listing;
 }
 
 /**

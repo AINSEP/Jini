@@ -9,7 +9,6 @@
 
 import { useId, useState, type FormEvent } from 'react';
 import { connectorServerId } from '../core/server-id.js';
-import { ConnectorError } from '../core/errors.js';
 import type {
   ConnectResult,
   ConnectorCatalogPort,
@@ -23,7 +22,6 @@ import { useOptionalConnectorUiPorts } from './context.js';
 import {
   useConnectorCatalog,
   useConnectorInstaller,
-  type LastConnect,
   type UseConnectorCatalogResult,
   type UseConnectorInstallerResult,
 } from './hooks.js';
@@ -51,33 +49,14 @@ interface CardResolution {
   readonly authUrl?: string;
 }
 
-function isPending({ listing, pendingId }: { listing: ConnectorListing; pendingId: string | null }): boolean {
-  return pendingId === listing.id || (listing.remoteUrl !== undefined && pendingId === listing.remoteUrl);
-}
-
-function findInstalled({
-  listing,
-  installed,
-  serverId,
-}: {
-  listing: ConnectorListing;
-  installed: readonly InstalledConnector[];
-  serverId: string | undefined;
-}): InstalledConnector | undefined {
-  const expectedId = serverId ?? connectorServerId({ listingId: listing.id });
-  const url = listing.remoteUrl;
-  const endpoint = url !== undefined && URL.canParse(url) ? new URL(url).href : undefined;
-  const matches = installed.filter((item) => {
-    if (item.transport !== listing.transport) return false;
-    if (listing.transport === 'local') return item.id === listing.id || item.id === expectedId;
-    return endpoint !== undefined && (item.url === url || item.url === endpoint);
+function findInstalled(listing: ConnectorListing, rows: readonly InstalledConnector[], serverId: string | undefined): InstalledConnector | undefined {
+  const expectedId = connectorServerId({
+    listingId: listing.id,
+    ...(listing.source === 'url' && listing.remoteUrl !== undefined ? { endpoint: listing.remoteUrl } : {}),
   });
-  return matches.find((item) => item.id === expectedId) ?? matches.find((item) => item.id === listing.id)
-    ?? (matches.length === 1 ? matches[0] : undefined);
-}
-
-function matchesLastConnect({ listing, lastConnect }: { listing: ConnectorListing; lastConnect: LastConnect | undefined }): boolean {
-  return lastConnect !== undefined && (lastConnect.targetId === listing.id || lastConnect.targetId === listing.remoteUrl);
+  return rows.find((row) => row.transport === listing.transport && (
+    row.id === serverId || row.listingId === listing.id || row.id === expectedId || row.id === listing.id
+  ));
 }
 
 // A sign-in URL belongs only to the request that created or resumed the matching connection.
@@ -100,27 +79,14 @@ export function settledConnectorCard(match: InstalledConnector | undefined, resu
   return connectorAuthCard(match, result);
 }
 
-/**
- * Which row (if any) an installed connector or the last connect belongs to.
- * A stored connection is matched by endpoint or local connection id; the last
- * result by the id or URL the call was made with.
- *
- * @complexity O(installed) per card.
- */
-function resolveCard({
-  listing,
-  installed,
-  pendingId,
-  lastConnect,
-}: {
-  listing: ConnectorListing;
-  installed: readonly InstalledConnector[];
-  pendingId: string | null;
-  lastConnect: LastConnect | undefined;
-}): CardResolution {
-  if (isPending({ listing, pendingId })) return { state: 'connecting' };
-  const result = matchesLastConnect({ listing, lastConnect }) ? lastConnect?.result : undefined;
-  const match = findInstalled({ listing, installed, serverId: result?.serverId });
+function resolveCard(listing: ConnectorListing, installer: UseConnectorInstallerResult): CardResolution {
+  const result = installer.connectResults?.get(listing.id)
+    ?? (installer.lastConnect?.targetId === listing.id ? installer.lastConnect.result : undefined);
+  const serverId = result?.serverId ?? installer.connectionIds?.get(listing.id);
+  const match = findInstalled(listing, installer.installed, serverId);
+  const pending = installer.pendingIds ?? new Set([installer.pendingId]);
+  // Disconnect is keyed by the installed connection, while connect is keyed by the listing.
+  if (pending.has(listing.id) || (match !== undefined && pending.has(match.id))) return { state: 'connecting' };
   return settledConnectorCard(match, result);
 }
 
@@ -159,13 +125,11 @@ function ConnectorsControls({ catalog, copy }: { catalog: UseConnectorCatalogRes
 function ConnectorsUrlForm({
   copy,
   url,
-  urlError,
   onChange,
   onSubmit,
 }: {
   copy: ConnectorsCopy;
   url: string;
-  urlError: string | undefined;
   onChange: (url: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
@@ -183,7 +147,6 @@ function ConnectorsUrlForm({
         />
         <button type="submit" className="jini-connectors-page__url-submit">{copy.connectAction}</button>
       </form>
-      {urlError === undefined ? null : <p className="jini-connectors-page__error" role="alert">{urlError}</p>}
     </>
   );
 }
@@ -203,12 +166,7 @@ function ConnectorsGrid({
   return (
     <div className="jini-connectors-grid">
       {catalog.listings.map((listing) => {
-        const card = resolveCard({
-          listing,
-          installed: installer.installed,
-          pendingId: installer.pendingId,
-          lastConnect: installer.lastConnect,
-        });
+        const card = resolveCard(listing, installer);
         return (
           <ConnectorCard
             key={listing.id}
@@ -218,14 +176,27 @@ function ConnectorsGrid({
             installedId={card.installedId}
             authUrl={card.authUrl}
             onConnect={(item) => {
-              void installer.connect({ listing: item });
+              void installer.connect({ listing: item }).catch(() => undefined);
             }}
             onDisconnect={(id) => {
-              void installer.disconnect(id);
+              void installer.disconnect(id).catch(() => undefined);
             }}
           />
         );
       })}
+    </div>
+  );
+}
+
+function InstallerAlert({ installer, copy }: { installer: UseConnectorInstallerResult; copy: ConnectorsCopy }) {
+  const failure = installer.failure;
+  if (failure === undefined) return null;
+  const message = failure.code === 'CONNECTOR_INVALID_URL' ? copy.invalidUrl : failure.message;
+  return (
+    <div className="jini-connectors-page__error" role="alert">
+      <span>{message}</span>{' '}
+      <code>{failure.code}</code>{' '}
+      <button type="button" onClick={installer.refresh}>{copy.retryAction ?? 'Retry'}</button>
     </div>
   );
 }
@@ -248,18 +219,14 @@ export function ConnectorsPage({
   const catalog = useCatalogHook({ catalog: props.catalog });
   const installer = useInstallerHook({ installer: props.installer });
   const [url, setUrl] = useState('');
-  const [urlError, setUrlError] = useState<string | undefined>(undefined);
 
   const submitUrl = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const trimmed = url.trim();
     if (trimmed === '') return;
-    setUrlError(undefined);
     void installer.connect({ url: trimmed }).then(
       () => setUrl(''),
-      (caught: unknown) => {
-        setUrlError(caught instanceof ConnectorError && caught.code === 'CONNECTOR_INVALID_URL' ? copy.invalidUrl : copy.errorState);
-      },
+      () => undefined,
     );
   };
 
@@ -267,7 +234,8 @@ export function ConnectorsPage({
     <section className="jini-connectors-page">
       <ConnectorsHeader copy={copy} />
       <ConnectorsControls catalog={catalog} copy={copy} />
-      <ConnectorsUrlForm copy={copy} url={url} urlError={urlError} onChange={setUrl} onSubmit={submitUrl} />
+      <ConnectorsUrlForm copy={copy} url={url} onChange={setUrl} onSubmit={submitUrl} />
+      <InstallerAlert installer={installer} copy={copy} />
       <ConnectorsGrid catalog={catalog} installer={installer} copy={copy} />
     </section>
   );

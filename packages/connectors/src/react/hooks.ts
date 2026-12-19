@@ -6,7 +6,8 @@
  * their pending state so a card can tell which row is busy.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ConnectorError } from '../core/errors.js';
 import type {
   ConnectResult,
   ConnectorCatalogPort,
@@ -109,6 +110,10 @@ export interface LastConnect {
 export interface UseConnectorInstallerResult {
   readonly installed: readonly InstalledConnector[];
   readonly pendingId: string | null;
+  readonly pendingIds?: ReadonlySet<string>;
+  readonly connectResults?: ReadonlyMap<string, ConnectResult>;
+  readonly connectionIds?: ReadonlyMap<string, string>;
+  readonly failure?: ConnectorError;
   readonly lastConnect: LastConnect | undefined;
   readonly error: Error | undefined;
   connect(request: { readonly listing: ConnectorListing } | { readonly url: string }): Promise<ConnectResult>;
@@ -116,12 +121,71 @@ export interface UseConnectorInstallerResult {
   refresh(): void;
 }
 
+type InstallerAction = 'list' | 'connect' | 'disconnect';
+
+const ACTION_FAILURES = {
+  list: ['CONNECTOR_LIST_FAILED', 'Could not load installed connectors.'],
+  connect: ['CONNECTOR_CONNECT_FAILED', 'Could not connect this connector.'],
+  disconnect: ['CONNECTOR_DISCONNECT_FAILED', 'Could not disconnect this connector.'],
+} as const;
+
+function actionFailure(action: InstallerAction, cause: unknown): ConnectorError {
+  const [fallbackCode, message] = ACTION_FAILURES[action];
+  // Port messages can contain credentials or workspace data. Preserve their stable codes for the UI.
+  const code = cause instanceof ConnectorError ? cause.code : fallbackCode;
+  return new ConnectorError({ code, message, cause });
+}
+
+function contextChanged(): ConnectorError {
+  return new ConnectorError({ code: 'CONNECTOR_CONTEXT_CHANGED', message: 'The connector workspace changed during the operation.' });
+}
+
+interface InstallerState {
+  readonly installer: ConnectorInstaller;
+  readonly installed: readonly InstalledConnector[];
+  readonly pending: ReadonlyMap<string, symbol>;
+  readonly results: ReadonlyMap<string, ConnectResult>;
+  readonly connectionIds: ReadonlyMap<string, string>;
+  readonly error?: Error | undefined;
+  readonly failure?: ConnectorError | undefined;
+  readonly lastConnect?: LastConnect | undefined;
+}
+
+function emptyInstaller(installer: ConnectorInstaller): InstallerState {
+  return { installer, installed: [], pending: new Map(), results: new Map(), connectionIds: new Map() };
+}
+
+function reconcileInstalled(state: InstallerState, rows: InstalledConnector[], clearFailure: boolean): InstallerState {
+  const saved = new Map(rows.map((row) => [row.id, row]));
+  const results = new Map(state.results);
+  for (const [target, result] of results) {
+    const row = saved.get(result.serverId);
+    // Only a persisted connected row supersedes an optimistic result or its sign-in link.
+    if (row?.status === 'connected') results.delete(target);
+  }
+  const latest = state.lastConnect;
+  return {
+    ...state, installed: rows, results,
+    ...(clearFailure ? { error: undefined, failure: undefined } : {}),
+    lastConnect: latest && results.has(latest.targetId) ? latest : undefined,
+  };
+}
+
+function withoutConnection(state: InstallerState, id: string): InstallerState {
+  return {
+    ...state,
+    installed: state.installed.filter((row) => row.id !== id),
+    results: new Map([...state.results].filter(([, result]) => result.serverId !== id)),
+    connectionIds: new Map([...state.connectionIds].filter(([, serverId]) => serverId !== id)),
+    lastConnect: state.lastConnect?.result.serverId === id ? undefined : state.lastConnect,
+  };
+}
+
 /**
- * Lists installed connectors and runs connect/disconnect through the installer
- * port, refreshing the list after every successful change.
+ * Lists installed connectors and refreshes after a successful mutation.
  *
  * @throws {Error} When no installer port is supplied and no provider is mounted.
- * @complexity O(installed) per refresh.
+ * @complexity O(installed + outstanding actions) per refresh.
  */
 export function useConnectorInstaller(props: UseConnectorInstallerProps = {}): UseConnectorInstallerResult {
   const context = useOptionalConnectorUiPorts();
@@ -129,71 +193,122 @@ export function useConnectorInstaller(props: UseConnectorInstallerProps = {}): U
   if (installer === undefined) {
     throw new Error('useConnectorInstaller: pass an installer port or render inside ConnectorUiProvider.');
   }
-  const [installed, setInstalled] = useState<readonly InstalledConnector[]>([]);
-  const [pendingId, setPendingId] = useState<string | null>(null);
-  const [lastConnect, setLastConnect] = useState<LastConnect | undefined>(undefined);
-  const [error, setError] = useState<Error | undefined>(undefined);
+  return useWorkspaceInstaller(installer);
+}
+
+function useWorkspaceInstaller(installer: ConnectorInstaller): UseConnectorInstallerResult {
+  const [state, setState] = useState(() => emptyInstaller(installer));
   const [reloadToken, setReloadToken] = useState(0);
+  const generation = useMemo(() => ({ installer, actionRevision: 0 }), [installer]);
+  const activeGeneration = useRef<typeof generation | undefined>(undefined);
+  // Reset before children can render with the replacement workspace's ports.
+  if (state.installer !== installer) setState(emptyInstaller(installer));
+
+  useLayoutEffect(() => {
+    activeGeneration.current = generation;
+    return () => { activeGeneration.current = undefined; };
+  }, [generation]);
 
   useEffect(() => {
     let active = true;
-    installer.list().then(
+    const actionRevision = generation.actionRevision;
+    void Promise.resolve().then(() => installer.list()).then(
       (rows) => {
-        if (active) setInstalled(rows);
+        // A newer refresh or workspace change supersedes this read.
+        if (active && generation === activeGeneration.current) {
+          setState((previous) => reconcileInstalled(previous, rows, actionRevision === generation.actionRevision));
+        }
       },
       (caught: unknown) => {
-        if (active) setError(asError({ caught }));
+        if (active && generation === activeGeneration.current) {
+          setState((previous) => ({ ...previous, error: asError({ caught }), failure: actionFailure('list', caught) }));
+        }
       },
     );
-    return () => {
-      active = false;
-    };
-  }, [installer, reloadToken]);
+    return () => { active = false; };
+  }, [generation, installer, reloadToken]);
 
-  const connect = useCallback(
-    async (request: { readonly listing: ConnectorListing } | { readonly url: string }): Promise<ConnectResult> => {
-      const targetId = 'listing' in request ? request.listing.id : request.url;
-      setPendingId(targetId);
-      try {
-        const result = await installer.connect(request);
-        setLastConnect({ targetId, result });
-        setError(undefined);
-        setReloadToken((token) => token + 1);
-        return result;
-      } catch (caught) {
-        setError(asError({ caught }));
-        throw caught;
-      } finally {
-        setPendingId(null);
-      }
-    },
-    [installer],
-  );
-
-  const disconnect = useCallback(
-    async (id: string): Promise<void> => {
-      setPendingId(id);
-      try {
-        await installer.disconnect(id);
-        setError(undefined);
-        setReloadToken((token) => token + 1);
-      } catch (caught) {
-        setError(asError({ caught }));
-        throw caught;
-      } finally {
-        setPendingId(null);
-      }
-    },
-    [installer],
-  );
+  const refresh = useCallback(() => setReloadToken((token) => token + 1), []);
+  const act = installerActions(generation, activeGeneration, setState, refresh);
 
   return {
-    installed,
-    pendingId,
-    lastConnect,
-    error,
-    connect,
-    disconnect,
-    refresh: useCallback(() => setReloadToken((token) => token + 1), []),
+    installed: state.installed,
+    pendingId: [...state.pending.keys()].at(-1) ?? null,
+    pendingIds: new Set(state.pending.keys()),
+    lastConnect: state.lastConnect,
+    connectResults: state.results,
+    connectionIds: state.connectionIds,
+    error: state.error,
+    ...(state.failure === undefined ? {} : { failure: state.failure }),
+    ...act,
+    refresh,
   };
+}
+
+interface InstallerGeneration {
+  readonly installer: ConnectorInstaller;
+  actionRevision: number;
+}
+
+function installerActions(
+  generation: InstallerGeneration,
+  activeGeneration: { readonly current: InstallerGeneration | undefined },
+  setState: (update: (state: InstallerState) => InstallerState) => void,
+  refresh: () => void,
+): Pick<UseConnectorInstallerResult, 'connect' | 'disconnect'> {
+  const { installer } = generation;
+
+  async function run<T>(
+    action: 'connect' | 'disconnect',
+    target: string,
+    perform: () => Promise<T>,
+    apply: (state: InstallerState, result: T) => InstallerState,
+  ): Promise<T> {
+    const isCurrent = () => generation === activeGeneration.current;
+    // A handler retained from another workspace cannot dispatch against its old port.
+    if (!isCurrent()) throw contextChanged();
+    generation.actionRevision += 1;
+    const token = Symbol();
+    setState((state) => ({ ...state, pending: new Map(state.pending).set(target, token) }));
+    try {
+      const result = await perform();
+      if (!isCurrent()) throw contextChanged();
+      setState((state) => updateAction(state, target, token, () => apply(state, result)));
+      refresh();
+      return result;
+    } catch (caught) {
+      if (!isCurrent()) throw contextChanged();
+      setState((state) => updateAction(state, target, token, () => ({
+        ...state, error: asError({ caught }), failure: actionFailure(action, caught),
+      })));
+      throw caught;
+    }
+  }
+
+  return {
+    connect(request) {
+      const targetId = 'listing' in request ? request.listing.id : request.url;
+      return run('connect', targetId, () => installer.connect(request), (state, result) => ({
+        ...state,
+        results: new Map(state.results).set(targetId, result),
+        connectionIds: new Map(state.connectionIds).set(targetId, result.serverId),
+        lastConnect: { targetId, result },
+        error: undefined,
+        failure: undefined,
+      }));
+    },
+    disconnect(id) {
+      return run('disconnect', id, () => installer.disconnect(id), (state) => ({
+        ...withoutConnection(state, id), error: undefined, failure: undefined,
+      }));
+    },
+  };
+}
+
+function updateAction(state: InstallerState, target: string, token: symbol, update: () => InstallerState): InstallerState {
+  // An older attempt for the same target cannot settle its replacement's UI.
+  if (state.pending.get(target) !== token) return state;
+  const pending = new Map(state.pending);
+  pending.delete(target);
+  return { ...update(), pending };
 }

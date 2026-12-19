@@ -98,7 +98,7 @@ describe('ConnectorsPage', () => {
     expect(await screen.findByText(copy.invalidUrl)).toBeDefined();
   });
 
-  it('shows the generic error copy for any other connect failure', async () => {
+  it('shows a coded, action-specific error for any other connect failure', async () => {
     const installer = fakeInstaller({
       connect: vi.fn(async () => {
         throw new Error('boom');
@@ -109,13 +109,14 @@ describe('ConnectorsPage', () => {
     const input = screen.getByLabelText(copy.pasteUrlLabel);
     fireEvent.change(input, { target: { value: 'https://mcp.example' } });
     fireEvent.submit(input.closest('form')!);
-    expect(await screen.findByText(copy.errorState)).toBeDefined();
+    expect(await screen.findByText('Could not connect this connector.')).toBeDefined();
+    expect(screen.getByText('CONNECTOR_CONNECT_FAILED')).toBeDefined();
   });
 
   it('renders a connected card from the installed list and disconnects by stored id', async () => {
     const installer = fakeInstaller({
       list: vi.fn(async () => [
-        { id: 'docs-server', title: 'Docs', transport: 'remote' as const, url: 'https://mcp.example/sse', auth: 'none' as const, status: 'connected' as const },
+        { id: 'docs-server', listingId: listing().id, title: 'Docs', transport: 'remote' as const, url: 'https://mcp.example/sse', auth: 'none' as const, status: 'connected' as const },
       ]),
     });
     page({ installer });
@@ -224,5 +225,107 @@ describe('connector card resolution', () => {
     expect(settledConnectorCard(undefined, undefined)).toStrictEqual({ state: 'idle' });
     expect(settledConnectorCard(undefined, { status: 'connected', serverId: 'saved' })).toStrictEqual({ state: 'connected' });
     expect(settledConnectorCard(row, undefined)).toStrictEqual({ state: 'needs_auth', installedId: 'saved' });
+  });
+});
+
+describe('workspace and action lifecycle', () => {
+  const docs = listing();
+  const other = listing({ id: 'com.acme/other', title: 'Other' });
+  const catalog = fakeCatalog({ list: async () => ({ listings: [docs, other], nextCursor: null, dropped: 0, stale: false }) });
+  const row: InstalledConnector = {
+    id: docs.id, title: 'Docs', transport: 'remote', url: 'https://mcp.example/sse', auth: 'none', status: 'connected',
+  };
+
+  it.each([docs, other])('assigns disconnect only to the installed identity $id', async (item) => {
+    const installer = fakeInstaller({ list: async () => [{ ...row, id: item.id }] });
+    page({ catalog, installer });
+    const owner = await cardFor(item);
+    const neighbor = await cardFor(item === docs ? other : docs);
+    fireEvent.click(await within(owner).findByRole('button', { name: copy.disconnectAction }));
+    expect(installer.disconnect).toHaveBeenCalledExactlyOnceWith(item.id);
+    expect(within(neighbor).queryByRole('button', { name: copy.disconnectAction })).toBeNull();
+  });
+
+  it('retires optimistic connected state after a refresh and disconnect', async () => {
+    let rows: InstalledConnector[] = [];
+    const installer = fakeInstaller({
+      list: async () => rows,
+      connect: async () => {
+        rows = [row];
+        return { status: 'connected', serverId: row.id };
+      },
+      disconnect: async () => { rows = []; },
+    });
+    page({ installer });
+    const card = await cardFor(docs);
+    fireEvent.click(within(card).getByRole('button', { name: copy.connectAction }));
+    fireEvent.click(await within(card).findByRole('button', { name: copy.disconnectAction }));
+    await within(card).findByRole('button', { name: copy.connectAction });
+    expect(within(card).queryByText(copy.connectedStatus)).toBeNull();
+  });
+
+  it('keeps the other card pending when two actions finish in reverse order', async () => {
+    const first = Promise.withResolvers<{ status: 'connected'; serverId: string }>();
+    const second = Promise.withResolvers<{ status: 'connected'; serverId: string }>();
+    const installer = fakeInstaller({ connect: vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise) });
+    page({ catalog, installer });
+    const a = await cardFor(docs);
+    const b = await cardFor(other);
+    fireEvent.click(within(a).getByRole('button', { name: copy.connectAction }));
+    fireEvent.click(within(b).getByRole('button', { name: copy.connectAction }));
+    await act(async () => second.resolve({ status: 'connected', serverId: other.id }));
+    expect(within(a).getByRole('button', { name: copy.connectingAction })).toHaveProperty('disabled', true);
+    await act(async () => first.resolve({ status: 'connected', serverId: docs.id }));
+    expect(within(a).queryByRole('button', { name: copy.connectingAction })).toBeNull();
+    expect(within(b).queryByRole('button', { name: copy.connectingAction })).toBeNull();
+  });
+
+  it('clears workspace rows and ignores late results when the installer changes', async () => {
+    const oldConnect = Promise.withResolvers<{ status: 'needs_auth'; serverId: string; authUrl: string }>();
+    const oldDisconnect = Promise.withResolvers<void>();
+    const replacement = Promise.withResolvers<InstalledConnector[]>();
+    const old = fakeInstaller({ list: async () => [row], connect: () => oldConnect.promise, disconnect: () => oldDisconnect.promise });
+    const next = fakeInstaller({ list: vi.fn(() => replacement.promise) });
+    const rendered = render(<ConnectorsPage catalog={catalog} installer={old} copy={copy} />);
+    const a = await cardFor(docs);
+    const b = await cardFor(other);
+    fireEvent.click(within(b).getByRole('button', { name: copy.connectAction }));
+    fireEvent.click(within(a).getByRole('button', { name: copy.disconnectAction }));
+    rendered.rerender(<ConnectorsPage catalog={catalog} installer={next} copy={copy} />);
+    expect(screen.queryByText(copy.connectedStatus)).toBeNull();
+    expect(screen.queryByRole('button', { name: copy.connectingAction })).toBeNull();
+    await act(async () => {
+      oldConnect.resolve({ status: 'needs_auth', serverId: other.id, authUrl: 'https://auth.example/old-workspace' });
+      oldDisconnect.reject(new Error('old workspace'));
+      replacement.resolve([]);
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('link', { name: copy.needsAuthStatus })).toBeNull();
+    expect(next.list).toHaveBeenCalledOnce();
+  });
+
+  it.each(['list', 'connect', 'disconnect'] as const)('shows a coded %s error and clears it on retry', async (operation) => {
+    const unhandled = vi.fn();
+    window.addEventListener('unhandledrejection', unhandled);
+    try {
+      const list = vi.fn().mockResolvedValue([row]);
+      const error = new Error('private failure');
+      const installer = fakeInstaller(operation === 'list'
+        ? { list: list.mockRejectedValueOnce(error) }
+        : { list: operation === 'connect' ? async () => [] : list, [operation]: vi.fn().mockRejectedValue(error) });
+      page({ installer });
+      const card = await cardFor(docs);
+      if (operation !== 'list') {
+        fireEvent.click(await within(card).findByRole('button', { name: operation === 'connect' ? copy.connectAction : copy.disconnectAction }));
+      }
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toContain(`CONNECTOR_${operation.toUpperCase()}_FAILED`);
+      expect(alert.textContent).not.toContain('private failure');
+      fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('unhandledrejection', unhandled);
+    }
   });
 });
