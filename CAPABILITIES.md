@@ -924,6 +924,8 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/vibecoding` | Validate conversational edits and undo snapshots. **Keep by owner request (10-07).** | `EditTarget`, `applyEdits`, `createEditHistory` |
+| `@jini-ai/vibecoding/core` | Capture native turn evidence at revision checkpoints and plan conditional restores with deferred deletions. | `createNativeTurnCapture`, `planTurnUndo` | universal | none yet |
+| `@jini-ai/vibecoding/node` | Read bounded, stable native write evidence from physically contained regular UTF-8 files. | `readNativeWriteEvidence` | node | none yet |
 
 | Prefix | Subpaths |
 |---|---|
