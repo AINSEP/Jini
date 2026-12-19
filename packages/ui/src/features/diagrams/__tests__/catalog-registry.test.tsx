@@ -1,5 +1,5 @@
 /** The browser registry is the headless catalog plus a component: same id, schema and provider. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import { z } from 'zod/v3';
@@ -9,7 +9,7 @@ import { buildA2uiCatalogFromRegistry } from '../../a2ui/catalog-from-registry.j
 import { DEFAULT_INTERACTIVE_UI_REGISTRY } from '../../interactive-ui/index.js';
 import { InteractiveUiRegistry, type InteractiveComponentEntry } from '../../interactive-ui/registry.js';
 import type { DiagramProviderEntry, DiagramSpec } from '@jini-ai/core/contracts/diagrams';
-import { createDiagramProviderRegistry } from '../registry.js';
+import { createDiagramProviderRegistry, selectDiagramProviders } from '../registry.js';
 import { createDiagramInteractiveRegistry, DiagramHost } from '../react.js';
 import { DIAGRAM_COMPONENT_ID, diagramCatalogManifests } from '../catalog-manifests.js';
 
@@ -73,6 +73,35 @@ describe('createDiagramInteractiveRegistry attaches a component to the catalog m
     const result = propsSchema.safeParse({ ...er, edges: [{ id: 'bad', from: 'orders', to: 'ghost' }] });
     expect(result.success).toBe(false);
     expect(result.error!.issues[0]!.message).toBe('Edge "bad" references unknown node "ghost".');
+  });
+});
+
+describe('diagram provider entries', () => {
+  it('shares a lazy resource across loads and retries a rejected initialization', async () => {
+    const resource = { mount: () => ({ update() {}, destroy() {} }) };
+    const failure = new Error('Temporary diagram initialization failure');
+    const load = vi.fn<DiagramProviderEntry<HTMLElement>['load']>()
+      .mockRejectedValueOnce(failure).mockResolvedValue(resource);
+    const registry = createDiagramProviderRegistry({ providers: [{ id: 'plugin.dagre', kinds: ['diagram'], enabled: true, load }] });
+    const entry = registry.resolveById({ id: 'plugin.dagre' })!;
+    expect(entry.definition.id).toBe('plugin_dagre');
+    expect(load).toHaveBeenCalledTimes(0);
+    const first = entry.load({});
+    expect(entry.load({})).toBe(first);
+    await expect(first).rejects.toBe(failure);
+    const retry = entry.load({});
+    expect(entry.load({})).toBe(retry);
+    await expect(retry).resolves.toBe(resource);
+    expect(load.mock.calls).toEqual([[{}], [{}]]);
+  });
+
+  it('takes the last registration of a wire id and rejects canonical collisions', () => {
+    const registry = createDiagramProviderRegistry({
+      providers: [recorder('plugin.dagre', [], false), recorder('plugin.other', []), recorder('plugin.dagre', [])],
+    });
+    expect(selectDiagramProviders({ registry, spec: er }).map(({ id }) => id)).toEqual(['plugin.other', 'plugin.dagre']);
+    expect(() => createDiagramProviderRegistry({ providers: [recorder('plugin.dagre', []), recorder('plugin-dagre', [])] }))
+      .toThrow("diagrams provider 'plugin_dagre' is already registered");
   });
 });
 

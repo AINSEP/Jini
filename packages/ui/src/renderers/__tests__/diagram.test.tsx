@@ -5,7 +5,8 @@ import { z } from 'zod/v3';
 import type { DiagramSpec } from '@jini-ai/core/contracts/diagrams';
 import { ArtifactView } from '../react/components/ArtifactView.js';
 import { RendererRegistry } from '../registry.js';
-import { createDiagramArtifactRenderer, diagramArtifactRenderer, diagramArtifactSchemaMessage, parseDiagramArtifact } from '../diagram.js';
+import { diagramArtifactSchemaMessage } from '../../features/diagrams/contract.js';
+import { createDiagramArtifactRenderer, diagramArtifactRenderer, parseDiagramArtifact } from '../diagram.js';
 import type { ArtifactFile, ArtifactManifest } from '../types.js';
 import { InteractiveUiRegistry } from '../../features/interactive-ui/registry.js';
 

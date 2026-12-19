@@ -1,6 +1,7 @@
 /** The only React adapter for the vanilla diagram lifecycle; providers own any internal roots. */
 import { useEffect, useRef, type ComponentType, type ReactElement } from 'react';
 import { InteractiveUiRegistry, type InteractiveComponentEntry } from '../interactive-ui/registry.js';
+import { createProviderRegistry } from '@jini-ai/core/provider-registry';
 import type { DiagramSpec, DiagramTheme } from '@jini-ai/core/contracts/diagrams';
 import { DEFAULT_DIAGRAM_THEME } from './theme.js';
 import { mountDiagram, type MountedDiagram, type MountDiagramOptions } from './browser.js';
@@ -59,6 +60,7 @@ function diagramComponent({ providers, ...options }: { providers: DiagramProvide
 
 /** Create a snapshot for validation AND rendering. The entries are exactly the headless catalog
  * manifests (same id, schema and provider), each with a component.
+ * A registry with no admitted provider still resolves `Diagram`; it draws the list fallback.
  * @example createDiagramInteractiveRegistry({ registry: base, providers }, { siteProvider: 'plugin.dagre' })
  */
 export function createDiagramInteractiveRegistry(
@@ -67,7 +69,10 @@ export function createDiagramInteractiveRegistry(
 ): InteractiveUiRegistry {
   const admitted = providers.list().filter(({ enabled }) => enabled).map(({ id }) => ({ id }));
   const manifests = diagramCatalogManifests({ providers: admitted }, { siteProvider: options.siteProvider });
-  const entries: InteractiveComponentEntry[] = manifests.map((manifest) => ({ ...manifest, Component: diagramComponent({ providers, ...options }) }));
+  const Component = diagramComponent({ providers, ...options });
+  const components = createProviderRegistry<InteractiveComponentEntry>({ contract: 'diagram-components' }, {
+    seed: manifests.map(manifest => ({ id: manifest.id.toLowerCase(), provider: { ...manifest, Component } })),
+  });
   const existing = registry.list().filter(({ capabilities }) => !capabilities.includes('diagram'));
-  return new InteractiveUiRegistry({ entries: [...entries, ...existing] });
+  return new InteractiveUiRegistry({ entries: [...components.list().map(({ provider }) => provider), ...existing] });
 }

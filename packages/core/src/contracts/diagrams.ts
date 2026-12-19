@@ -1,5 +1,7 @@
 /** @agent-note Types, one validator and the provider ABI. What diagram providers implement; generic
  * over the host element type so this entry carries no DOM lib. */
+import type { ResourceHandle, ResourceMountOptions, ResourcePort } from '../provider-entry.js';
+export { resourcePort as diagramPort } from '../provider-entry.js';
 
 /** Rank direction: `right` reads left-to-right, `down` top-to-bottom. */
 export type DiagramDirection = 'right' | 'down';
@@ -65,20 +67,22 @@ export interface DiagramTheme {
   readonly tokens?: Readonly<Record<string, string>> | undefined;
 }
 export interface DiagramRenderInput { readonly spec: DiagramSpec; readonly theme: DiagramTheme }
-export interface DiagramMountOptions {
-  /** Reports errors occurring after mount returns (for example an asynchronous paint failure). */
-  readonly onError?: (error: unknown) => void;
-}
-export interface DiagramInstance {
+/** Reports errors occurring after mount returns (for example an asynchronous paint failure). */
+export type DiagramMountOptions = Partial<ResourceMountOptions>;
+export interface DiagramInstance extends ResourceHandle<DiagramRenderInput> {
   /** Hosts retain the fallback until an asynchronous first render completes. */
   readonly ready?: Promise<void>;
   update(input: DiagramRenderInput, options?: Record<string, never>): void | Promise<void>;
-  destroy(input: Record<string, never>, options?: Record<string, never>): void;
+  destroy(input?: Record<string, never>, options?: Record<string, never>): void;
 }
 /** Applies the theme's tokens to the element a provider draws into; the host supplies it at mount. */
 export type DiagramThemeApplier<E = unknown> = (input: { element: E; theme: DiagramTheme }, options?: Record<string, never>) => void;
-export interface DiagramProvider<E = unknown> {
-  mount(input: DiagramRenderInput & { readonly element: E; readonly applyTheme: DiagramThemeApplier<E> }, options?: DiagramMountOptions): DiagramInstance;
+interface DiagramMountInput<E> extends DiagramRenderInput {
+  readonly element: E;
+  readonly applyTheme: DiagramThemeApplier<E>;
+}
+export interface DiagramProvider<E = unknown> extends ResourcePort<DiagramMountInput<E>, DiagramRenderInput> {
+  mount(input: DiagramMountInput<E>, options?: DiagramMountOptions): DiagramInstance;
 }
 export interface DiagramProviderEntry<E = unknown> {
   readonly id: string;

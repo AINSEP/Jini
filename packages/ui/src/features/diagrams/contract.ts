@@ -45,3 +45,9 @@ export const diagramComponentPropsSchema = diagramSpecSchema.superRefine((spec, 
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: issue.path.split('.'), message: issue.message });
   }
 });
+
+// Keep the first schema issue's location and explanation in the artifact diagnostic.
+export function diagramArtifactSchemaMessage(issue: { path: readonly (string | number)[]; message?: string } | undefined): string {
+  const path = issue?.path.join('.') ?? '';
+  return `The diagram artifact does not match a DiagramSpec${path ? ` at "${path}"` : ''}: ${issue?.message ?? 'invalid'}`;
+}
