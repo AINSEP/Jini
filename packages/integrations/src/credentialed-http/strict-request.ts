@@ -26,7 +26,7 @@ type StrictRequestOptions = {
   signal: AbortSignal;
 };
 
-const FRAMING_HEADERS = new Set([
+const FRAMING_HEADERS = Object.freeze([
   "host", "content-length", "transfer-encoding", "connection", "trailer",
   "te", "upgrade", "expect", "keep-alive", "proxy-connection", "content-encoding",
 ]);
@@ -58,7 +58,7 @@ function validatedHeader(headers: Record<string, string>, name: string, value: s
     throw invalid("Invalid strict HTTP caller header.");
   }
   // Refuse case-folding collisions and caller-supplied framing before starting the upload.
-  if (name in headers || FRAMING_HEADERS.has(name) || /[\x00-\x1f\x7f]/.test(value)) {
+  if (name in headers || FRAMING_HEADERS.includes(name) || /[\x00-\x1f\x7f]/.test(value)) {
     throw invalid("Invalid strict HTTP caller header.");
   }
   return value;

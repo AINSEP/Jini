@@ -332,11 +332,11 @@ type StrictGuardDeps = Omit<GuardedHttpRequired, "transport"> & {
   authHeaderNames?: readonly string[];
 };
 
-const STRICT_FRAMING_HEADERS = new Set([
+const STRICT_FRAMING_HEADERS = Object.freeze([
   "host", "content-length", "transfer-encoding", "connection", "trailer",
   "te", "upgrade", "expect", "keep-alive", "proxy-connection", "content-encoding",
 ]);
-const STRICT_CALLER_CREDENTIALS = new Set(["authorization", "cookie", "proxy-authorization"]);
+const STRICT_CALLER_CREDENTIALS = Object.freeze(["authorization", "cookie", "proxy-authorization"]);
 
 function strictRefusal(message: string): EgressRefusedError {
   return new EgressRefusedError({ message }, { callerSafeMessage: message });
@@ -348,7 +348,7 @@ function strictAuthNames(names: readonly string[]): Set<string> {
     const name = raw.toLowerCase();
     validateHeaderName(name);
     // Authorization cannot gain control of framing or match headers by wildcard.
-    if (name.includes("*") || STRICT_FRAMING_HEADERS.has(name) || name === "user-agent") {
+    if (name.includes("*") || STRICT_FRAMING_HEADERS.includes(name) || name === "user-agent") {
       throw strictRefusal("Invalid strict authentication header configuration.");
     }
     normalized.add(name);
@@ -376,7 +376,7 @@ function strictCallerHeaders(request: StrictSend, url: URL, authNames: Set<strin
   for (const [raw, value] of Object.entries(request.headers)) {
     const name = raw.toLowerCase();
     // Reject collisions before folding names or generating the signed framing fields.
-    if (name in headers || authNames.has(name) || STRICT_FRAMING_HEADERS.has(name) || STRICT_CALLER_CREDENTIALS.has(name)) {
+    if (name in headers || authNames.has(name) || STRICT_FRAMING_HEADERS.includes(name) || STRICT_CALLER_CREDENTIALS.includes(name)) {
       throw strictRefusal("Caller header refused by strict HTTP policy.");
     }
     headers[name] = checkedStrictHeader(name, value);
