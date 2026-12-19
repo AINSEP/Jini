@@ -809,6 +809,7 @@
     "@jini-ai/platform": "workspace:^",
     "@jini-ai/cms": "workspace:^",
     "@jini-ai/plugins": "workspace:^",
+    "@jini-ai/registry": "workspace:^",
     "@types/semver": "^7.5.8",
     "@jini-ai/oauth": "workspace:^",
     "fast-check": "4.3.0",
