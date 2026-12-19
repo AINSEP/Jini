@@ -5,7 +5,7 @@ export const toolMetadata = {
   "forms_list_providers": {
     search: {
       keywords: "forms collection provider providers settings external embedded public answers validation",
-      queries: ["Which form providers can I use?", "What public settings does this form provider need?"],
+      queries: ["Which form providers can I use?", "What public settings does this form provider need?", "Where does each form service store submitted answers?"],
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
@@ -24,7 +24,7 @@ export const toolMetadata = {
   },
   "forms_create_definition": {
     search: {
-      keywords: "form contact form build create new fields",
+      keywords: "form contact survey signup build create new questions fields dropdown",
       queries: [
         "How do I build a new contact form?",
         "Can you set up a new form with a specific URL slug?",
@@ -50,7 +50,7 @@ export const toolMetadata = {
   },
   "forms_list_definitions": {
     search: {
-      keywords: "forms contact form list existing built",
+      keywords: "forms contact signup survey list existing browse id name slug",
       queries: [
         "What forms do we have set up on the site?",
         "I need the id for our contact form before I can edit it.",
