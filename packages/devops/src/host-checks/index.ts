@@ -110,3 +110,5 @@ export async function runHostChecks(input: Input): Promise<CheckResult> {
     return error(sourceFailure(cause) ? 'source' : 'analyzer')
   }
 }
+
+export { debtAtBase, resolveDebtBase, resolveTrustedDebtBase, type DebtBaseOptions } from './debt-base.js'
