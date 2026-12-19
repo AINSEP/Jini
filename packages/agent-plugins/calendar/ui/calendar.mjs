@@ -4,8 +4,8 @@ import { bindDrag } from './drag.mjs';
 import { renderCalendarFragment } from './fragment.mjs';
 import { visibleRange, wallClock } from './pickers.mjs';
 
-export function mountCalendar({ root, invoke }, {
-  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone, locale,
+export function mountCalendar({ root, invoke, page }, {
+  timeZone = page?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, locale,
 } = {}) {
   const today = root.dataset.today || wallClock({ timeZone })(Date.now()).slice(0, 10);
   const view = ['day', 'week', 'month', 'list'].includes(root.dataset.view) ? root.dataset.view : 'month';
