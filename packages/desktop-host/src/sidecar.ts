@@ -175,7 +175,7 @@ export interface SidecarIpcOptions<T> extends SidecarLaunchOptions {
 export interface SidecarIpcHandle<T> extends SidecarHandle {
   readonly ready: Promise<T>;
   readonly isRunning: boolean;
-  /** Settles on native close, after the child's stdio has closed. */
+  /** Settles when the child has stopped and its IPC channel has closed. */
   readonly closed: Promise<SidecarExit>;
 }
 
@@ -183,7 +183,7 @@ function waitForIpcReady<T>(child: ChildProcess, { parseReady, readyTimeoutMs = 
   let accept!: (value: T) => void;
   let fail!: (error: unknown) => void;
   const promise = new Promise<T>((resolve, reject) => { accept = resolve; fail = reject; });
-  const closed = () => fail(new Error('Sidecar closed before reporting IPC readiness'));
+  const exited = () => fail(new Error('Sidecar exited before reporting IPC readiness'));
   const message = (value: unknown) => {
     try {
       const ready = parseReady(value);
@@ -195,12 +195,12 @@ function waitForIpcReady<T>(child: ChildProcess, { parseReady, readyTimeoutMs = 
   };
   const timer = setTimeout(() => fail(new Error('Timed out waiting for sidecar IPC readiness')), readyTimeoutMs);
   child.on('message', message);
-  child.once('close', closed);
+  child.once('exit', exited);
   child.once('error', fail);
   return promise.finally(() => {
     clearTimeout(timer);
     child.off('message', message);
-    child.off('close', closed);
+    child.off('exit', exited);
     child.off('error', fail);
   });
 }
@@ -242,6 +242,36 @@ function requestIpcShutdown(child: ChildProcess): Promise<void> {
   return Promise.resolve();
 }
 
+function waitForIpcClose(child: ChildProcess): Promise<SidecarExit> {
+  return new Promise(resolve => {
+    let disconnected = false;
+    let exit: SidecarExit | undefined;
+    const onClose = (code: number | null, signal: NodeJS.Signals | null) => {
+      child.off('close', onClose);
+      child.off('exit', onExit);
+      child.off('disconnect', onDisconnect);
+      resolve({ code, signal });
+    };
+    const finish = () => {
+      // On Node 24 a parent-initiated disconnect can suppress 'close'. There
+      // are no parent-owned stdio pipes in this launch mode, so both events
+      // together also establish that the process and its channel are closed.
+      if (disconnected && exit) onClose(exit.code, exit.signal);
+    };
+    const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
+      exit = { code, signal };
+      finish();
+    };
+    const onDisconnect = () => {
+      disconnected = true;
+      finish();
+    };
+    child.once('close', onClose);
+    child.once('exit', onExit);
+    child.once('disconnect', onDisconnect);
+  });
+}
+
 function startIpcSidecar<T>(options: SidecarIpcOptions<T>, logHandle: FileHandle | null) {
   const output = logHandle?.fd ?? 'ignore';
   const child = spawn(options.command, options.args ?? [], {
@@ -250,7 +280,7 @@ function startIpcSidecar<T>(options: SidecarIpcOptions<T>, logHandle: FileHandle
     windowsHide: true,
     stdio: ['ignore', output, options.inheritStderr ? 'inherit' : output, 'ipc'],
   });
-  const closed = new Promise<SidecarExit>(resolve => child.once('close', (code, signal) => resolve({ code, signal })));
+  const closed = waitForIpcClose(child);
   const ready = waitForIpcReady(child, options);
   // The public ready promise may reject before launch or before the host starts awaiting it.
   void ready.catch(() => undefined);

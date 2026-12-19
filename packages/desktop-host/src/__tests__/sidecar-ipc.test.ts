@@ -45,7 +45,7 @@ it('rejects when a quiet child misses its readiness deadline and kills a child t
 
 it('reports early native close when a child exits without a handoff', async () => {
   const handle = await launch('process.exit(7)');
-  await expect(handle.ready).rejects.toThrow('Sidecar closed before reporting IPC readiness');
+  await expect(handle.ready).rejects.toThrow('Sidecar exited before reporting IPC readiness');
   expect(await handle.closed).toEqual({ code: 7, signal: null });
   await handle.shutdown({});
 }, processTestBudgetMs);
