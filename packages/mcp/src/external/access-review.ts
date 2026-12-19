@@ -73,9 +73,14 @@ function requireKnownMcpAccess({ routeDeps, record, previous, access }: {
   const verifyLaunch = enabling && record.transport === 'stdio';
   if (newNames.length === 0 && !verifyLaunch) return;
   const known = routeDeps.externalMcpKnownToolNames?.({ serverId: record.serverId, admissionRevision: routeDeps.externalMcpAccessSnapshot({ record }).admissionRevision });
-  const names = new Set(known ?? []);
+  if (!listingCoversGrants(known, newNames)) throw new ToolInputError({ message: refusal ?? routeDeps.unverifiedAccessMessage({ serverId: record.serverId }) });
+}
+
+function listingCoversGrants(known: readonly string[] | null | undefined, requested: readonly string[]): boolean {
   // An empty verified listing is different from a missing listing.
-  if (known == null || !newNames.every(name => names.has(name))) throw new ToolInputError({ message: refusal ?? routeDeps.unverifiedAccessMessage({ serverId: record.serverId }) });
+  if (known == null) return false;
+  const names = new Set(known);
+  return requested.every(name => names.has(name));
 }
 
 /** Configuration cards carry the same fresh person and management checks as access cards.

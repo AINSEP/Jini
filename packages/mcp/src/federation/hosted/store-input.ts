@@ -239,7 +239,17 @@ function isApprovedLanHttp(url: URL, authMode: ExternalMcpAuthMode, policy: Host
   return policy?.({ url: url.href }) === true;
 }
 
-/** Applies the same transport rule before saving and before resolving a persisted target. */
+/**
+ * Validates a remote MCP server URL.
+ *
+ * The default is the same rule the OAuth endpoints follow (`oauth/endpoint-safety.ts`): https,
+ * or http only for loopback. A remote MCP endpoint carries the bearer token this whole subsystem
+ * exists to obtain, so a plaintext one to anywhere but a developer's own machine is a credential
+ * on the wire. The host can explicitly approve credential-free LAN HTTP at save and resolution.
+ *
+ * @throws {ExternalMcpValidationError} On an unapproved plaintext-non-loopback URL.
+ * @complexity O(n) in the URL length, plus the host policy check.
+ */
 export function assertRemoteMcpUrlPolicy(url: string, authMode: ExternalMcpAuthMode, ports: Pick<HostedMcpStorePorts, "allowLanHttp">): void {
   const parsed = new URL(url);
   if (parsed.protocol === "https:") return;
