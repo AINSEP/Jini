@@ -5,7 +5,7 @@ import { FileProcessingError, type FileOperationOptions, type FileWriteLimits, t
 import { requireWithin } from '../base/limits.js';
 import { checkInputs, writeBounded, writeBudget } from './limits.js';
 
-import { createPdfExporter, embedTextFont, mime, savePdf } from './pdf-export.js';
+import { createPdfExporter, embedTextFont, mime, savePdf, type PdfFrame } from './pdf-export.js';
 
 export type { PdfExportDocument, PdfGraphic, PdfPage, PdfText } from './pdf-export.js';
 

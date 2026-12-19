@@ -13,7 +13,7 @@ export interface PdfText {
   readonly color?: string;
 }
 
-type PdfFrame = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+export type PdfFrame = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 export type PdfGraphic = ({ readonly kind: 'text' } & PdfText)
   | ({ readonly kind: 'image' } & PdfFrame & EmbeddedImage)
   | ({ readonly kind: 'rectangle'; readonly color: string } & PdfFrame);
