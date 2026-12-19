@@ -40,13 +40,25 @@ your own ports. The Canvas root does not load any editor peers.
 | IDs under `design.` | Rules |
 |---|---|
 | `checkpoint.list/diff/restore` | Report status/revisions and stable-ID additions, removals, and changes. Restore is a new compare-and-swap write after the executor's scoped, time-limited human confirmation. |
-| `flow.link/unlink/setStart/read` | An identified hotspot points to a handled source element. Navigate, back and one overlay are state transitions, not script execution. |
+| `flow.link/unlink/setStart/read` | An identified hotspot points to a handled source element. Navigate, back and one overlay are pure state transitions. |
 | `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
 | `component.create/update/bind/detach/list` | Board-local linked text definitions. Attached elements may override their text, and detach materializes the current value. |
 | `component.setProps` | Components may also define HTML with typed `data-prop` slots. Each call updates only the supplied instance values. Text is escaped and boolean values toggle `hidden` (true shows). Definition updates must accept all stored values. Replacing inner HTML must preserve handles referenced by instances and hotspots and cannot introduce duplicate handles. Detach keeps the rendered HTML. |
 | `token.list/set` | Typed board-local CSS variables. The host injects them into screen and board rendering. |
 | `board.arrange/saveLayout` | Arrange stable IDs using board-space coordinates, scale, or explicit base dimensions. The UI uses the same revision fence and injects its drawing save port. Host policy must restrict direct layout saves to human editor sessions. |
 | `export.png/pdf`, `markup.capture` | Pin by board, principal and expected revision. Return opaque references only. Markup geometry is CSS pixels from the origin, with scale and an explicit truncation flag. |
+
+`design.flow.link` takes the board revision, source screen and handle, and a stable hotspot ID.
+Navigate and overlay require `targetId`. Back forbids it. The default trigger is click. Hover
+is per handle, like click, while after-delay is unique per source screen and requires an integer
+`delayMs` from 100 to 60000. Reusing the same ID replaces the previous record in place.
+The default transition is instant. Dissolve, slide, push and smart require integer `durationMs`
+from 1 to 2000 and easing from linear, ease-in, ease-out or ease-in-out. Slide and push also
+require a left, right, up or down direction. Instant accepts only its kind. Flow reads preserve
+optional fields as stored. The player resolves legacy duplicate triggers in stored order.
+`stepFlow` applies a selected hotspot synchronously, including overlay back and missing-target
+no-ops. Invalid trigger reuse, targets and directions report `canvas.flow.trigger`,
+`canvas.flow.target` and `canvas.flow.transition` respectively.
 
 The host injects audit and confirmation through the existing executor. The host owns board isolation,
 storage provisioning, run IDs, snapshot publication, offline asset resolution and artifact retention.

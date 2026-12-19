@@ -61,11 +61,10 @@ export function flowOptions(input: Input): Pick<CanvasHotspot, 'trigger' | 'dela
   if (trigger !== 'after-delay' && input.delayMs !== undefined) {
     fieldError('delayMs', 'omitted unless trigger is after-delay', 'Unexpected delay.');
   }
-  return {
-    ...(trigger === undefined ? {} : { trigger }),
-    ...(trigger === 'after-delay' ? { delayMs: number(input, 'delayMs', { min: 100, max: 60000, integer: true }) } : {}),
-    ...(input.transition === undefined ? {} : { transition: readTransition(input.transition) }),
-  };
+  const delay = trigger === 'after-delay' ? { delayMs: number(input, 'delayMs', { min: 100, max: 60000, integer: true }) } : {};
+  const transition = input.transition === undefined ? {} : { transition: readTransition(input.transition) };
+  // Preserve the absent defaults in snapshots so existing click records need no migration.
+  return trigger === undefined ? transition : { trigger, ...delay, ...transition };
 }
 
 function sharesTrigger(row: CanvasHotspot, link: CanvasHotspot, trigger: CanvasFlowTrigger): boolean {

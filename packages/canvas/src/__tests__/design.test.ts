@@ -277,7 +277,7 @@ describe('flow link options', () => {
     const descriptor = canvas.registrations.find(entry => entry.descriptor.id === 'design.flow.link')?.descriptor;
     expect(descriptor).toMatchObject({ readOnly: false, sideEffects: 'mutates-durable-state' });
     expect(descriptor?.inputSchema).toBe(designCommandSchemas['design.flow.link']);
-    const validator = new Validator(designCommandSchemas['design.flow.link']);
+    const validator = new Validator(JSON.parse(JSON.stringify(designCommandSchemas['design.flow.link'])));
     for (const input of [legacy, timed, { ...timed, delayMs: 60000 }]) {
       expect(validator.validate(input).valid).toBe(true);
     }
@@ -401,9 +401,11 @@ describe('flow link options', () => {
     const opening = '<button data-agent-element="second">';
     const first = seed.screens[0]!;
     const screens = [{ ...first, html: first.html + opening + 'Open</button>' }, seed.screens[1]!];
+    const title = dependencies.html.elements({ html: first.html })[0]!;
+    const secondContent = first.html.length + opening.length;
     vi.spyOn(dependencies.html, 'elements').mockReturnValue([
-      { handle: 'title', start: 0, openEnd: first.html.indexOf('>') + 1 },
-      { handle: 'second', start: first.html.length, openEnd: first.html.length + opening.length },
+      title,
+      { handle: 'second', start: first.html.length, openEnd: secondContent, text: { start: secondContent, end: secondContent + 'Open'.length } },
     ]);
     await store.commit({ ...turn, expectedRevision: 0, next: { ...seed, screens, revision: 1 } });
     expect(await execute('design.flow.link', timed)).toMatchObject({ status: 'completed', output: { revision: 2 } });
