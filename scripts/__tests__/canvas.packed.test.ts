@@ -36,11 +36,24 @@ function expectDomFreeTypes(dir: string): void {
   const workspaceRoot = fileURLToPath(new URL('../../', import.meta.url));
   copyRuntimeTree(dir, '@types/node', join(workspaceRoot, 'node_modules', '@types', 'node'));
   writeFileSync(join(dir, 'consumer.ts'), `
-    import { createDesignCanvas, type CanvasStore } from '@jini-ai/canvas';
+    import { createDesignCanvas, type CanvasBoardItem, type CanvasPathOpsPort, type CanvasStore } from '@jini-ai/canvas';
     const store: CanvasStore = {
       read: async () => undefined, checkpoints: async () => [], commit: async () => false, finishTurn: async () => {},
     };
-    void createDesignCanvas({ store, html: { elements: () => [] }, policy: { authorize: () => 'deny' } });
+    function pathOf(item: CanvasBoardItem) {
+      return item.kind === 'vector' ? item.path.d : undefined;
+    }
+    const vector: CanvasBoardItem = {
+      kind: 'vector', id: 'shape', x: 0, y: 0, width: 10, height: 10,
+      fill: '#000000', stroke: 'none',
+      path: { d: 'M 0 0 L 10 0 L 10 10 Z', fillRule: 'nonzero', viewWidth: 10, viewHeight: 10 },
+    };
+    void pathOf(vector);
+    const pathOps: CanvasPathOpsPort = {
+      normalize: async () => ({ path: vector.path, bounds: { x: 0, y: 0, width: 10, height: 10 } }),
+      combine: async ({ operands }) => ({ path: operands[0]!.path, bounds: operands[0]!.frame }),
+    };
+    void createDesignCanvas({ store, pathOps, html: { elements: () => [] }, policy: { authorize: () => 'deny' } });
   `);
   const tsc = run(workspaceRoot, "process.stdout.write(import.meta.resolve('typescript/bin/tsc'));");
   expect(tsc.status, tsc.stderr).toBe(0);

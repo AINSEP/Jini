@@ -38,6 +38,18 @@ describe('vector item admission', () => {
       .toThrow(expect.objectContaining({ code: 'canvas.input.field', message: expect.stringContaining('512 segments') }));
   });
 
+  it.each([
+    [{ width: 0 }, 'width'],
+    [{ path: { ...path, viewHeight: Infinity } }, 'viewHeight'],
+    [{ path: { ...path, fillRule: 'alternate' } }, 'fillRule'],
+    [{ path: { ...path, extra: true } }, 'extra'],
+    [{ path: undefined }, 'path must be an object'],
+  ])('rejects an invalid vector item (%j)', (patch, field) => {
+    const { seed } = designFixture();
+    expect(() => appendVectorItem({ board: seed, item: { ...vector, ...patch } }))
+      .toThrow(expect.objectContaining({ code: 'canvas.input.field', message: expect.stringContaining(field) }));
+  });
+
   it('keeps the exact compound path and the existing item identity used by checkpoints', () => {
     const { seed } = designFixture();
     const after = appendVectorItem({ board: seed, item: vector });
@@ -60,7 +72,9 @@ describe('vector item admission', () => {
 
   it('allows 250 vectors beside 250 marks and rejects the next vector', () => {
     const { seed } = designFixture();
-    const marks = Array.from({ length: 250 }, (_, i) => ({ ...vector, id: `mark-${i}`, kind: 'note' as const }));
+    const marks = Array.from({ length: 250 }, (_, i) => ({
+      id: `mark-${i}`, kind: 'note' as const, x: 0, y: 0, width: 10, height: 10,
+    }));
     const vectors = Array.from({ length: 249 }, (_, i) => ({ ...vector, id: `vector-${i}` }));
     const full = appendVectorItem({ board: { ...seed, items: [...marks, ...vectors] }, item: vector });
     expect(full.items).toHaveLength(500);

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createDesignCanvas } from '../index.js';
+import { createDesignCanvas, type CanvasVectorItem } from '../index.js';
 import { designFixture } from './design-fixture.js';
 
 it('rejects stale screen edits while retaining independent sketch changes', async () => {
@@ -65,8 +65,8 @@ it('admits the 250th sketch mark with a full vector budget', async () => {
   const turn = { boardId: seed.id, principal: dependencies.principal, run: { id: 'mark-budget' } };
   const frame = { x: 0, y: 0, width: 10, height: 10 };
   const marks = Array.from({ length: 249 }, (_, i) => ({ ...frame, id: `mark-${i}`, kind: 'note' as const }));
-  const vectors = Array.from({ length: 250 }, (_, i) => ({ ...frame, id: `vector-${i}`, kind: 'vector' as const,
-    path: { d: 'M 0 0 L 10 0 L 10 10 Z', fillRule: 'nonzero' as const, viewWidth: 10, viewHeight: 10 },
+  const vectors = Array.from({ length: 250 }, (_, i): CanvasVectorItem => ({ ...frame, id: `vector-${i}`, kind: 'vector',
+    path: { d: 'M 0 0 L 10 0 L 10 10 Z', fillRule: 'nonzero', viewWidth: 10, viewHeight: 10 },
     fill: '#000000', stroke: 'none' }));
   expect(await store.commit({ ...turn, expectedRevision: 0,
     next: { ...seed, revision: 1, items: [...vectors, ...marks] } })).toBe(true);
@@ -77,7 +77,7 @@ it('admits the 250th sketch mark with a full vector budget', async () => {
   } });
   const input = { appId: 'app', boardId: seed.id, mutation: { command: 'sketch.add', kind: 'box', x: 0, y: 0 } } as const;
   await expect(commands.mutate(input)).resolves.toMatchObject({ boardRevision: 2, value: { id: 'last-mark' } });
-  await expect(commands.mutate(input)).rejects.toThrow('This board already has 250 marks.');
+  await expect(commands.mutate(input)).rejects.toMatchObject({ code: 'canvas.input.field', message: expect.stringContaining('This board already has 250 marks.') });
   expect((await store.read({ boardId: seed.id }))?.items).toEqual([
     ...vectors, ...marks, { id: 'last-mark', kind: 'box', x: 0, y: 0, width: 160, height: 96 },
   ]);

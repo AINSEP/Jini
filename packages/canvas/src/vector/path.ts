@@ -10,6 +10,8 @@ const MAX_SEGMENTS = 512;
 const coordinate = String.raw`[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?`;
 const separator = String.raw`(?:[ \t\r\n]*,[ \t\r\n]*|[ \t\r\n]+)`;
 const arity = { M: 2, L: 2, C: 6, Z: 0 };
+// Closing draws a segment. Moving the pen leaves it unchanged.
+const segmentCost = { M: 0, L: 1, C: 1, Z: 1 };
 
 function pathError(itemId: string): never {
   return rejectInput('canvas.vector.path', `${diagnosticLabel(itemId)} must contain a bounded closed M/L/C/Z path.`);
@@ -50,14 +52,16 @@ function validatePath(d: string, itemId: string): void {
     whitespace.exec(d);
     offset = whitespace.lastIndex;
     if (offset === d.length) break;
-    const command = d[offset++] as keyof typeof arity;
+    const command = d[offset] as keyof typeof arity;
+    offset++;
     // Reject implicit repeated commands and any syntax outside the canonical subset.
     if (!Object.hasOwn(arity, command)) pathError(itemId);
     contour = nextContour(contour, command, itemId);
     const count = arity[command];
     if (count) offset = coordinates(d, offset, count, itemId);
-    // A close draws a segment, while moving the pen does not.
-    if (command !== 'M' && ++segments > MAX_SEGMENTS) {
+    // Bound the work of every subsequent geometry operation on this record.
+    segments += segmentCost[command];
+    if (segments > MAX_SEGMENTS) {
       fieldError('path.d', 'at most 512 segments', 'Vector path exceeds the segment limit.');
     }
   }

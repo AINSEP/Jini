@@ -30,10 +30,22 @@ your own ports. The Canvas root does not load any editor peers.
 | `CanvasStore` | Immutable asynchronous snapshots, compare-and-swap writes, and atomic before/after checkpoint records. |
 | `CanvasHtmlPort` | Stable outer, inner and text ranges from the host's source parser. Bind the Vibecoding Node parser at composition. |
 | `CanvasRenderPort` | Resolve a pinned screen or host-composed board to PNG or PDF without accepting a caller URL. |
+| `CanvasPathOpsPort` | Optional path normalization and boolean geometry contract. Returns a local path and its bounds before rebasing. Combine takes ordered operands in scaled board-space frames. |
 | `CanvasOutputPort` | Store authorized bytes by board and revision, returning only an opaque reference. |
 | `BoardStorePort` | Snapshot subscription, authorized revision-fenced layout and thumbnail persistence. |
 | `BoardScenePort`, `BoardDocumentPort` | Editor surface, non-undoable reconciliation and isolated host-owned screen/asset rendering. |
 | `CapturePageScreenshot` | Resolve an authorized offline page and verify its revision before returning bounded PNG bytes. |
+
+### Vector records
+
+`CanvasBoardItem` discriminates `kind: 'vector'` from existing items. A vector requires
+`path: { d, fillRule, viewWidth, viewHeight }`, `fill`, and `stroke`. Paint is six-digit hex
+or `none`. The path uses explicit absolute M/L/C/Z commands with finite coordinates and every
+contour closes with Z. The bounds are 16,000 characters and 512 segments, including closing segments.
+The fill rule is `nonzero` or `evenodd`. The canonical port result uses a zero local origin.
+Each board can hold 250 vectors independently of its 250 sketch marks. Vector IDs share the
+board's item, drawing, screen and Trash namespaces. Vector records use existing snapshot and
+checkpoint JSON storage.
 
 ## Design commands
 
