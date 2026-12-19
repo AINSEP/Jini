@@ -118,6 +118,11 @@ function readJpegSegmentMarker(header: DataView, offset: number): number {
   return offset;
 }
 
+function isJpegHeaderMarker(marker: number): boolean {
+  // Skip standalone markers and stop before start-of-scan or end-of-image.
+  return marker >= 0xc0 && (marker < 0xd0 || marker > 0xda);
+}
+
 /** Reads a JPEG frame header within the first 256 KiB without decoding the image. */
 export function readJpegDimensions({ body }: { readonly body: Uint8Array }): { width: number; height: number } | undefined {
   if (!hasJpegSignature({ body })) return undefined;
@@ -129,7 +134,7 @@ export function readJpegDimensions({ body }: { readonly body: Uint8Array }): { w
     if (markerOffset + 3 > header.byteLength) break;
     const marker = header.getUint8(markerOffset);
     // Only length-bearing pre-scan segments are relevant.
-    if (marker < 0xc0 || (marker >= 0xd0 && marker <= 0xda)) break;
+    if (!isJpegHeaderMarker(marker)) break;
     offset = markerOffset + 1;
     const length = header.getUint16(offset);
     if (length < 2 || offset + length > header.byteLength) break;
