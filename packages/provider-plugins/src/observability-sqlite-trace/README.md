@@ -54,6 +54,26 @@ port, make a separate call with `contract: 'observability'` and a validator for 
 port. Dispose each resource when its work finishes. Supply `exactSecrets` and
 `onFailure` alongside `open` to configure redaction and report write failures.
 
+### Hosts that import the server module directly
+
+Use the unversioned server export when your host needs a literal import for its bundler.
+Keep checking that the resolved module is the one beside the manifest. Verify the
+`server/index.mjs` integrity digest before importing, as with any direct plugin load.
+
+```ts
+const manifestUrl = import.meta.resolve('@jini-ai/provider-plugins/observability-sqlite-trace');
+const expectedEntry = new URL('server/index.mjs', manifestUrl).href;
+const resolvedEntry = import.meta.resolve('@jini-ai/provider-plugins/observability-sqlite-trace/server');
+if (resolvedEntry !== expectedEntry) {
+  throw new Error(
+    `SQLite trace plugin entry mismatch. Manifest entry: ${expectedEntry}. Resolved entry: ${resolvedEntry}. ` +
+    'Use @jini-ai/provider-plugins/observability-sqlite-trace/server from the same installed package as the manifest. Reinstall the package if the paths still differ.',
+  );
+}
+// Verify the manifest's server/index.mjs digest against the file at expectedEntry here.
+const { default: plugin } = await import('@jini-ai/provider-plugins/observability-sqlite-trace/server');
+```
+
 ## Site host
 
 Resolve `@jini-ai/provider-plugins/package.json` with Node's package resolver.
