@@ -73,6 +73,10 @@ function bindFilesystem(_required: Record<string, never> = {}, _optional: Record
     validateLaunch: (required: Parameters<typeof validateFilesystemLaunch>[0]) => validateFilesystemLaunch(required),
     validateReadOnlyExtraDirs: (required: { filesystemRoot: string; dirs: readonly string[] }, optional: { homeDir?: string } = {}) => validateReadOnlyExtraDirs(required, optional),
     assertSupport: (required: LaunchProbe) => assertFilesystemSupport(required),
+    localFullSupport: async (required: LaunchProbe): Promise<'protected' | 'unsupported' | 'unknown'> => {
+      const support = await assertFilesystemSupport(required);
+      return support === true ? 'protected' : support === false ? 'unsupported' : 'unknown';
+    },
     createSupportProbe: () => {
       const probe = createClaudeFilesystemSupportProbe({});
       return (required: LaunchProbe) => probe(required);
