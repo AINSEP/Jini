@@ -32,6 +32,9 @@ async function startFixture(
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const child = new FakeChild();
   const calls: { args: readonly string[]; env: NodeJS.ProcessEnv | undefined }[] = [];
+  // Before the production Codex claim, this fixture supplied its own:
+  // Claude carries its own verified claim; Codex stands in for a host-verified one.
+  // Both runtimes now use their production claims so launch also tests their verifiers.
   const def: RuntimeAgentDef = { ...getAgentDef({ id: agentId })!, ...fixtureModelDiscovery };
   const executor = createAgentExecutor({ lifecycle, hostEnv: hostEnv, runtime: runtimeFixture({ spawn: ((_command: string, args: readonly string[], options: { env?: NodeJS.ProcessEnv }) => {
       calls.push({ args, env: options.env });
