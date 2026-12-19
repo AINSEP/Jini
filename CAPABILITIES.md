@@ -1114,6 +1114,7 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/weather/*` | Bundled tool contributions and optional MCP embedding. | `jini-agent-tools.json`, `rpc.mjs` |
 | `@jini-ai/agent-plugins/home-assistant/*` | Connect to saved automation endpoints through host credentials, WebSocket and approval ports. | `connection.mjs`, `rpc.mjs` |
 | `@jini-ai/agent-plugins/meetings/*` | Capture private microphone recordings and approve transcript sharing with a conversation. | `recorder.mjs`, `rpc.mjs` |
+| `@jini-ai/agent-plugins/computer-use/*` | Inspect a host-authorized desktop window and approve native input. | `desktop.mjs`, `rpc.mjs` |
 
 ### Agent plugin IDs
 
@@ -1173,6 +1174,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/apply-to-jobs` | Read public job feeds and parse application trackers for review. | `@jini-ai/agent-plugins/apply-to-jobs` |
 | `jini/home-assistant` | List home automation rooms, devices, and states, and approve exact device controls. | `@jini-ai/agent-plugins/home-assistant` |
 | `jini/meetings` | Record private microphone audio and approve transcript access for meeting notes. | `@jini-ai/agent-plugins/meetings` |
+| `jini/computer-use` | Inspect and operate one authorized desktop window with explicit approval for input. | `@jini-ai/agent-plugins/computer-use` |
 | `jini/weather` | Get a US city forecast with daily highs, lows, and precipitation | `@jini-ai/agent-plugins/weather` |
 | `jini/wordpress` | Connect a domain or plan a WordPress.com redirect (soon) | `@jini-ai/agent-plugins/wordpress` |
 
