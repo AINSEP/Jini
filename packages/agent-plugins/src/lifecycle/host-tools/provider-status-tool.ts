@@ -1,3 +1,4 @@
+import { hostToolDiscovery } from './discovery-metadata.js';
 import { defineTool } from "@jini-ai/core";
 import type { ProviderSettingFieldProjection, ProviderStatusRow, ProviderStatusPorts } from "@jini-ai/core/contracts/site/lifecycle-host-tools";
 export type { ProviderSettingFieldProjection, ProviderStatusRow, ProviderStatusPorts };
@@ -28,7 +29,7 @@ const providerStatusAgentToolCatalog: AgentToolDefinition[] = [defineTool({
   name: PROVIDER_STATUS_TOOL_ID,
   purpose: "Check which installed providers are configured and ready to use.",
     description: "Check which installed providers are configured and ready to use.\n" + messages.description + "\nUse when: You want to see whether a provider is configured.\nDon't use when: You need to change a provider’s settings. Open its setup controls.\nArguments: Omit the plugin ID to see all providers.\nReturns: Provider setup and availability details.\nSide effects: Reads settings without changing them.\nFails when: The provider is unknown, permission is denied, or the request has unexpected fields.",
-    metadata: { title: "Check provider setup", search: { keywords: "provider status setup configured connection ready settings missing availability", queries: ["Is my installed provider configured yet?", "Which providers are ready to use?", "Check whether setup for this provider is still missing anything."] } },
+    metadata: hostToolDiscovery(PROVIDER_STATUS_TOOL_ID, { title: "Check provider setup", search: { keywords: "provider status setup configured connection ready settings missing availability", queries: ["Is my installed provider configured yet?", "Which providers are ready to use?", "Check whether setup for this provider is still missing anything."] } }, toolMetadata),
   inputExample: {},
   sideEffects: "none",
   authorization: { permission: authorization.permission },

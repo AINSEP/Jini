@@ -1,4 +1,5 @@
-import { defineTool, buildDomainRegistrations, indexCatalogById, optionalNumber, optionalString, requireInputRecord, ToolInputError, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration, type AgentToolDefinition } from "@jini-ai/core";
+import { hostToolDiscovery } from './discovery-metadata.js';
+import { defineTool, buildDomainRegistrations, indexCatalogById, optionalNumber, optionalString, requireInputRecord, ToolInputError, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration, type AgentToolDefinition, type ToolMetadataById } from "@jini-ai/core";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { describeAgentPluginCompatibility, agentPluginDependentWarnings } from "../compatibility.js";
 import { projectAgentPluginSearchPage } from "../search-projection.js";
@@ -144,15 +145,15 @@ const SEARCH_AGENT_PLUGIN_LOCAL_SCHEMA = {
  *  so `assistant/__tests__/tool-registrations.contracts.test.ts`'s `CATALOGS_BY_DOMAIN` — which
  *  cross-checks every wired domain's published schema/risk/actor-class contract against this SAME
  *  source of truth — can import it the same way it imports every sibling domain's `<domain>AgentToolCatalog`. */
-export function agentPluginSearchToolCatalog(required: { readonly permission: string }, optional: { readonly messages?: HostToolMessages | undefined } = {}): AgentToolDefinition[] {
+export function agentPluginSearchToolCatalog(required: { readonly permission: string }, optional: { readonly messages?: HostToolMessages | undefined; readonly metadata?: ToolMetadataById | undefined } = {}): AgentToolDefinition[] {
   return [
     defineTool({
       name: SEARCH_AGENT_PLUGIN_LOCAL_TOOL_ID,
       purpose: "Find installed plugins by task, skill, or capability.",
-      metadata: { title: "Find installed plugins", search: {
+      metadata: hostToolDiscovery(SEARCH_AGENT_PLUGIN_LOCAL_TOOL_ID, { title: "Find installed plugins", search: {
         keywords: "find search installed plugins extensions capability skill integration list local",
         queries: ["Which installed plugin can help deploy a web app?", "Find a local plugin for accessibility guidance.", "Show me the plugins already installed here."],
-      } },
+      } }, optional.metadata),
       inputExample: { query: "deploy a web app" },
       description: searchAgentPluginLocalDescription(optional.messages?.searchHostTools),
       sideEffects: "none",
@@ -333,7 +334,7 @@ export function buildAgentPluginSearchRegistrations(routeDeps: AgentPluginSearch
   return buildDomainRegistrations({ ...(routeDeps.ports.metadata ? { metadata: routeDeps.ports.metadata } : {}),
     domain: "agent-plugin-search",
     catalogModule: "lifecycle/host-tools/search-tool.ts",
-    catalog: indexCatalogById({ catalog: agentPluginSearchToolCatalog({ permission: routeDeps.ports.permissions.use }, { messages: routeDeps.ports.messages }) }),
+    catalog: indexCatalogById({ catalog: agentPluginSearchToolCatalog({ permission: routeDeps.ports.permissions.use }, { messages: routeDeps.ports.messages, metadata: routeDeps.ports.metadata }) }),
     handlers,
     derivedRisk: agentPluginSearchDerivedRisk,
   });

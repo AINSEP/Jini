@@ -1,5 +1,6 @@
+import { hostToolDiscovery } from './discovery-metadata.js';
 import { arg, defineTool, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString,
-  type AgentToolDefinition, type AgentToolSideEffect, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+  type AgentToolDefinition, type AgentToolSideEffect, type ToolHandler, type ToolMetadataById, type ToolRegistration } from "@jini-ai/core";
 import type { PluginMemory } from "../../../core/persistent-state.js";
 import type { AgentPluginHostToolPorts, ApplyHostToolApprovalPolicy } from "./ports.js";
 
@@ -35,7 +36,7 @@ export function buildPluginMemoryRegistrations(required: {
     for (const operation of ["read", "write"] as const) {
       const id = `${source.id}__memory_${operation}`;
       const sideEffects = operation === "read" ? "none" : "mutates-durable-state";
-      catalog.push(memoryToolDefinition({ id, source, operation, sideEffects, permission: required.ports.permissions.use }));
+      catalog.push(memoryToolDefinition({ id, source, operation, sideEffects, permission: required.ports.permissions.use, metadata: required.ports.metadata }));
       owners.set(id, source); risk.set(id, sideEffects);
       approvalFamilies.set(id, operation === "read" ? 'plugin-memory-read' : 'plugin-memory-write');
       handlers[id] = async ctx => {
@@ -60,7 +61,7 @@ export function buildPluginMemoryRegistrations(required: {
 }
 
 function memoryToolDefinition(
-  { id, source, operation, sideEffects, permission }: { id: string; source: Identity; operation: "read" | "write"; sideEffects: AgentToolSideEffect; permission: string },
+  { id, source, operation, sideEffects, permission, metadata }: { id: string; source: Identity; operation: "read" | "write"; sideEffects: AgentToolSideEffect; permission: string; metadata: ToolMetadataById | undefined },
   _optional: Record<string, never> = {},
 ): AgentToolDefinition {
   const plugin = source.pluginId.split('/').at(-1)!.replaceAll('-', ' ');
@@ -80,10 +81,10 @@ function memoryToolDefinition(
         "Side effects: Reads learned account knowledge without changing it.",
         "Fails when: The plugin is no longer available, or the path is invalid.",
       ].join("\n"),
-      metadata: { title: "Read learned account facts", search: {
+      metadata: hostToolDiscovery(id, { title: "Read learned account facts", search: {
         keywords: `${plugin} recall read learned account knowledge memory facts entries`,
         queries: [`What account facts did ${plugin} learn?`, `List the account entries saved by ${plugin}.`, `Read the saved account knowledge for ${plugin}.`],
-      } },
+      } }, metadata),
       inputExample: {},
       inputSchema: { ...schema, required: [], properties: { entryPath } },
     });
@@ -100,10 +101,10 @@ function memoryToolDefinition(
       "Side effects: Writes or refreshes learned account knowledge.",
       "Fails when: The plugin is no longer available, the entry path is invalid, or storage refuses the write.",
     ].join("\n"),
-    metadata: { title: "Save learned account facts", search: {
+    metadata: hostToolDiscovery(id, { title: "Save learned account facts", search: {
       keywords: `${plugin} refresh save learned account knowledge memory facts write`,
       queries: [`Save the account facts ${plugin} just learned.`, `Refresh the learned account knowledge for ${plugin}.`, `Write this discovered account detail to ${plugin}'s memory.`],
-    } },
+    } }, metadata),
     inputExample: { entryPath: "account.md", text: "The account uses metric units." },
     inputSchema: { ...schema, required: ["entryPath", "text"], properties: { entryPath, text: arg.string({ description: "Learned account facts in plain text." }) } },
   });

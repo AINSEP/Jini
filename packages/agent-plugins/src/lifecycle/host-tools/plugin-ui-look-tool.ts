@@ -1,4 +1,5 @@
-import { defineTool, arg } from '@jini-ai/core';
+import { hostToolDiscovery } from './discovery-metadata.js';
+import { defineTool, arg, type ToolMetadataById } from '@jini-ai/core';
 /**
  * @file `plugin_ui_set_look`: lets the agent switch how a plugin's UI looks in the host page.
  *
@@ -24,12 +25,20 @@ export type { PluginLookPort };
 
 /** The look tool's catalog entry; the host names the permission a look change needs.
  * @complexity O(1). */
-export function pluginUiLookToolCatalog(required: { readonly permission: string }, _optional: Record<string, never> = {}): AgentToolDefinition[] {
+export function pluginUiLookToolCatalog(required: { readonly permission: string }, optional: { readonly metadata?: ToolMetadataById } = {}): AgentToolDefinition[] {
   return [defineTool({
     name: PLUGIN_UI_SET_LOOK,
   purpose: "Change how an installed plugin looks in the app.",
-    description: "Change how an installed plugin looks in the app.\nUse when: You want the plugin’s screens to use a different visual style.\nDon't use when: You want to edit the custom design itself. This tool chooses an existing style.\nArguments: Use the plugin ID and select its own look, the app’s look, its own look with saved tweaks, or the saved custom look.\nReturns: A changed flag and the chosen style.\nSide effects: Saves the appearance choice.\nFails when: The plugin ID or appearance choice is invalid, or the host refuses the change.",
-    metadata: { title: "Change plugin appearance", search: { keywords: "theme look appearance design style colors fonts match app plugin", queries: ["Make the calendar match the app’s theme.", "Switch this plugin back to its original style.", "Use my saved custom look for this plugin."] } },
+    description: [
+      "Change how an installed plugin looks in the app.",
+      "Use when: You want the plugin’s screens to use a different visual style.",
+      "Don't use when: You want to edit the custom design itself. This tool chooses an existing style.",
+      "Arguments: Use the plugin ID and select its own look, the app’s look, its own look with saved tweaks, or the saved custom look.",
+      "Returns: A changed flag and the chosen style.",
+      "Side effects: Saves the appearance choice.",
+      "Fails when: The plugin ID or appearance choice is invalid, or the host refuses the change.",
+    ].join("\n"),
+    metadata: hostToolDiscovery(PLUGIN_UI_SET_LOOK, { title: "Change plugin appearance", search: { keywords: "theme look appearance design style colors fonts match app plugin", queries: ["Make the calendar match the app’s theme.", "Switch this plugin back to its original style.", "Use my saved custom look for this plugin."] } }, optional.metadata),
     sideEffects: 'mutates-durable-state',
     authorization: { permission: required.permission },
     inputExample: { pluginId: 'calendar', look: 'match-host' },
