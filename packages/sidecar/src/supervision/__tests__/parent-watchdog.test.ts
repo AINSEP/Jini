@@ -190,8 +190,8 @@ test("manual disposal cancels the clock and removes the EOF listener", async () 
   const eof = once(stdin, "end");
   stdin.resume().end();
   await eof;
-  f.state.ppid = 1;
   f.tick();
+  expect(f.signalZero.mock.calls).toEqual([[42]]);
   expect(f.onParentDeath).not.toHaveBeenCalled();
   expect(f.cancel).toHaveBeenCalledTimes(1);
 });

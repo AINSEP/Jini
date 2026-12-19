@@ -173,6 +173,8 @@ export function watchParentDeath(
   }
 
   function poll(): void {
+    // A clock callback queued before disposal should not probe the old PID.
+    if (disposed) return;
     // POSIX reparents orphans. Windows can retain the original PPID, so also probe the PID.
     // Skip the probe for a system-reported PID of zero to avoid probing a process group.
     if (stdin?.readableEnded || ports.ppid() !== expectedPid || (expectedPid > 0 && isPidGone(ports.signalZero, expectedPid))) {
