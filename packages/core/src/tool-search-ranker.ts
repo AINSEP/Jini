@@ -26,7 +26,7 @@ export type {
   ToolSearchEngine, ToolSearchEngineDocument, ToolSearchEngineField, ToolSearchEngineHit, ToolSearchEngineIndex,
 } from './tool-search-engine.js';
 
-/** One searchable field of a catalog row. Later fields (`title`, `purpose`, authored `queries`) add here. */
+/** One searchable field of a catalog row. */
 export interface ToolSearchField {
   /** Property read from each row. A missing or non-string value indexes as empty text. */
   readonly key: string;
@@ -35,9 +35,10 @@ export interface ToolSearchField {
   readonly exactToken?: boolean;
 }
 
-/** Id matches weigh most; authored keywords outweigh prose; usage-note boilerplate weighs least. */
+/** Purpose outweighs long prose; legacy rows still match on their description and vocabulary. */
 export const TOOL_SEARCH_FIELDS: readonly ToolSearchField[] = [
   { key: 'id', weight: 6, exactToken: true },
+  { key: 'purpose', weight: 3 },
   { key: 'description', weight: 1 },
   { key: 'keywords', weight: 4 },
   { key: 'usageNotes', weight: 0.5 },

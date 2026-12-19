@@ -3,7 +3,7 @@ import { createMemoryCatalog } from '@jini-ai/core/tool-catalog-memory';
 import type { ToolSearchEngine } from '@jini-ai/core/tool-search-ranker';
 import { openSqliteConnection } from '@jini-ai/db/sqlite';
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
-import { ensureToolCatalogTables, reseedToolCatalog, searchToolCatalog } from '../sqlite.js';
+import { ensureToolCatalogTables, getToolCatalogEntry, reseedToolCatalog, searchToolCatalog } from '../sqlite.js';
 import { CAMPAIGN_CATALOG, FIRST_PARTY_CAMPAIGN_ID } from './fixtures/tool-search-catalog.js';
 import { EVAL_CATALOG, EVAL_QUERIES } from './fixtures/tool-search-eval.js';
 
@@ -79,5 +79,34 @@ describe.each(drivers)('memory and SQLite catalogs rank identically with $name',
     expect(everything).toEqual(searchToolCatalog({ db, query: 'ad' }, ALL));
     reseedToolCatalog({ db, entries: entriesOf([{ id: 'only.tool', description: 'One ad tool' }]) });
     expect(searchToolCatalog({ db, query: 'ad' }, { limit: -1 }).map(hit => hit.id)).toEqual(['only.tool']);
+  });
+
+  it('indexes purpose, shows it in hits, and preserves legacy descriptions and full detail', () => {
+    const authored = { id: 'open_item', purpose: 'Retrieve the bibliography', description: 'Open the edition.', source: 'first-party' };
+    const legacy = { id: 'open_archive', description: 'Retrieve the bibliography from the old archive.', source: 'plugin' };
+    const entries = [authored, legacy];
+    reseedToolCatalog({ db, entries });
+    const query = 'bibliography';
+    const sqlite = searchToolCatalog({ db, query });
+    const memory = createMemoryCatalog(entries).search({ query });
+    expect(pairs(sqlite)).toEqual(pairs(memory));
+    for (const hits of [sqlite, memory]) {
+      expect(hits.map(({ id, description }) => [id, description])).toEqual([
+        [authored.id, authored.purpose],
+        [legacy.id, legacy.description],
+      ]);
+    }
+    expect(getToolCatalogEntry({ db, id: authored.id })).toEqual(authored);
+    expect(createMemoryCatalog(entries).describe({ id: authored.id })).toEqual(authored);
+  });
+
+  it('returns five hits by default and honors a larger explicit limit', () => {
+    const entries = entriesOf(Array.from({ length: 6 }, (_, i) => ({ id: `tool_${i}`, description: 'Retrieve the bibliography' })));
+    reseedToolCatalog({ db, entries });
+    const memory = createMemoryCatalog(entries);
+    const query = 'bibliography';
+    expect(pairs(searchToolCatalog({ db, query }))).toEqual(pairs(memory.search({ query })));
+    expect(searchToolCatalog({ db, query }).map(hit => hit.id)).toEqual(entries.slice(0, 5).map(entry => entry.id));
+    expect(searchToolCatalog({ db, query }, { limit: 6 }).map(hit => hit.id)).toEqual(entries.map(entry => entry.id));
   });
 });

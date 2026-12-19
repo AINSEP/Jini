@@ -20,9 +20,9 @@ export function isStaticSource(source: Source): source is readonly SurfaceComman
 }
 
 function descriptorOf(command: CommandDefinition, schema: CommandSchema): ToolDescriptor {
-  const { id, description, input, readOnly, usageNotes } = command;
+  const { id, description, purpose, input, readOnly, usageNotes } = command;
   const descriptor = { id, description, inputSchema: schema(input), ...(readOnly === undefined ? {} : { readOnly }),
-    ...(usageNotes === undefined ? {} : { usageNotes }) };
+    ...(usageNotes === undefined ? {} : { usageNotes }), ...(purpose === undefined ? {} : { purpose }) };
   // Read optional metadata inside core's example check, never inside schema conversion.
   return Object.defineProperty(descriptor, 'inputExample', { get: () => command.example, enumerable: true });
 }
@@ -39,11 +39,11 @@ function prepareCommand(original: SurfaceCommand, schema: CommandSchema) {
 }
 
 function indexedRow({ original, descriptor }: { original: SurfaceCommand; descriptor: ToolDescriptor }) {
-  const { id, description = id, inputSchema } = descriptor;
+  const { id, description = id, purpose, inputSchema } = descriptor;
   const keywords = isStructuralCommand(original) ? original.keywords?.join(' ') : original.metadata?.search?.keywords;
   // Every row carries keywords and usage notes, even empty, so all rows index the same fields.
   return { id, inputSchema, inputSignature: discoveryInputSignature({ inputSchema }), source: 'command',
-    description, keywords: keywords ?? '', usageNotes: original.usageNotes ?? '' };
+    description, ...(purpose === undefined ? {} : { purpose }), keywords: keywords ?? '', usageNotes: original.usageNotes ?? '' };
 }
 
 function createDefaultIndex(rows: readonly ReturnType<typeof indexedRow>[], engine: ToolSearchEngine | undefined) {

@@ -1,7 +1,7 @@
 import { toolDiscoveryMetadata, toolRegistryRevision } from '@jini-ai/core';
 import { nowIso } from '@jini-ai/core/primitives';
 import type { CatalogBuilderArgs, CatalogStoreFactory, ToolCatalogEntry, ToolCatalogQuery } from './ports.js';
-import { discoveryInputSignature, inputSignature } from '@jini-ai/core/tool-call-text';
+import { DEFAULT_TOOL_SEARCH_LIMIT, discoveryInputSignature, inputSignature, toolSearchHitText } from '@jini-ai/core/tool-call-text';
 
 type SearchNameIndex = Map<string, ToolCatalogEntry[]>;
 type StoreHits = ReturnType<ReturnType<CatalogStoreFactory['create']>['search']>;
@@ -51,7 +51,7 @@ export function listToolCatalogEntries(
 /** Disposable discovery snapshot; no SQLite construction or provider import in this builder.
  * Descriptor, enrichment, source-classification and backend construction are host ports; this
  * assembly does not import the storage catalog or a concrete ranking provider. Search defaults
- * to ten hits while ranking belongs to the backend. Authored descriptions stay in the snapshot,
+ * to five hits while ranking belongs to the backend. Authored descriptions stay in the snapshot,
  * so keyword-only indexed text never leaks as a human description, including empty authored text.
  * Duplicate IDs reject before backend allocation and invalid limits before backend queries.
  * Input-schema references are immutable by host/backend agreement. Enrichment marker/dictionaries
@@ -66,7 +66,7 @@ export function buildToolCatalogQuery(
   if (new Set(descriptors.map(descriptor => descriptor.id)).size !== descriptors.length) {
     throw new Error('catalog tool IDs must be unique');
   }
-  const authored = new Map<string, string>();
+  const authored = new Map<string, { description: string; purpose: string | null }>();
   const names: SearchNameIndex = new Map();
   // Hits carry a compact signature, never the schema (PROP §6.1): every hit's first call needs the
   // required names and types, while full schemas on every hit doubled each search's output.
@@ -74,9 +74,11 @@ export function buildToolCatalogQuery(
   const effects = new Map(descriptors.map(descriptor => [descriptor.id, toolDiscoveryMetadata({ descriptor })]));
   const entries = descriptors.map(descriptor => {
     const description = descriptor.description ?? '';
-    authored.set(descriptor.id, required.enricher.authoredDescription({ description }));
+    const authoredDescription = required.enricher.authoredDescription({ description });
+    authored.set(descriptor.id, { description: authoredDescription, purpose: descriptor.purpose ?? null });
     const entry = {
       id: descriptor.id,
+      ...(descriptor.purpose === undefined ? {} : { purpose: descriptor.purpose }),
       source: required.classifier.classify({ id: descriptor.id }),
       description: (optional.includeSearchKeywords ?? true)
         ? required.enricher.indexedDescription({ id: descriptor.id, description,
@@ -90,16 +92,17 @@ export function buildToolCatalogQuery(
     return entry;
   });
   const store = required.storeFactory.create({ entries, builtAtIso: nowIso({ clock: required.clock }) });
-  const descriptionFor = (entry: ToolCatalogEntry): string => authored.get(entry.id)
+  const descriptionFor = (entry: ToolCatalogEntry): string => authored.get(entry.id)?.description
     ?? required.enricher.authoredDescription({ description: entry.description });
   return {
-    search({ query }, { limit = 10 } = {}) {
+    search({ query }, { limit = DEFAULT_TOOL_SEARCH_LIMIT } = {}) {
       if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError('catalog limit must be a nonnegative integer');
       const ranked = store.search({ query }, { limit });
-      return includeNamedHits({ query, limit, ranked, index: names }).map(({ inputSchema: _schema, inputSignature: _inputSignature, signature: _signature, ...hit }) => {
+      return includeNamedHits({ query, limit, ranked, index: names }).map(({ inputSchema: _schema, inputSignature: _inputSignature, signature: _signature, purpose: _purpose, ...hit }) => {
         const signature = signatures.get(hit.id);
+        const copy = authored.get(hit.id);
         return { ...hit, ...effects.get(hit.id), inputSignature: signature ?? discoveryInputSignature({ inputSchema: undefined }),
-          ...(signature === undefined ? {} : { signature }), description: descriptionFor(hit) };
+          ...(signature === undefined ? {} : { signature }), description: copy ? toolSearchHitText(copy) : descriptionFor(hit) };
       });
     },
     describe({ id }) {

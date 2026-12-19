@@ -6,6 +6,7 @@ export interface ToolDescriptor {
   readonly readOnly?: boolean;
   readonly sideEffects?: AgentToolSideEffect;
   readonly id: string;
+  readonly purpose?: string;
   readonly description?: string | undefined;
   readonly inputSchema?: unknown;
 }
@@ -16,9 +17,10 @@ export interface ToolCatalogEntry {
   readonly id: string;
   readonly source: string;
   readonly description: string;
+  readonly purpose?: string;
   readonly inputSchema?: unknown;
 }
-export interface ToolCatalogHit extends Omit<ToolCatalogEntry, 'inputSchema'> {
+export interface ToolCatalogHit extends Omit<ToolCatalogEntry, 'inputSchema' | 'purpose'> {
   readonly score: number;
   /** Bounded one-line argument signature; describe_tool has the schema. */
   readonly inputSignature: string;
@@ -34,6 +36,7 @@ interface CatalogStore {
   search(required: { query: string }, optional?: { limit?: number }): (Omit<ToolCatalogHit, 'inputSignature'> & {
     readonly inputSignature?: string;
     readonly inputSchema?: unknown;
+    readonly purpose?: string;
   })[];
   describe(required: { id: string }): ToolCatalogEntry | null;
 }

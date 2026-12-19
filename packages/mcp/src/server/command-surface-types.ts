@@ -20,7 +20,7 @@ export interface ToolCatalogSearchResponse {
 
 export type ToolCatalogHit = ToolCatalogSearchResponse['hits'][number];
 type CatalogRead<T> = T | null | undefined | Promise<T | null | undefined>;
-export type ToolCatalogDescriptor = Pick<ToolDescriptor, 'id' | 'description' | 'readOnly' | 'inputSchema' | 'inputExample' | 'usageNotes' | 'unavailableReason'> & {
+export type ToolCatalogDescriptor = Pick<ToolDescriptor, 'id' | 'description' | 'purpose' | 'readOnly' | 'inputSchema' | 'inputExample' | 'usageNotes' | 'unavailableReason'> & {
   readonly sideEffects?: NonNullable<ToolDescriptor['sideEffects']> | 'unknown';
 };
 
@@ -33,6 +33,7 @@ export interface ToolCatalogBinding {
 export interface CommandDefinition<Input = unknown> {
   readonly id: string;
   readonly description: string;
+  readonly purpose?: string;
   readonly input: Input;
   readonly example?: NonNullable<ToolDescriptor['inputExample']>;
   readonly readOnly?: boolean;

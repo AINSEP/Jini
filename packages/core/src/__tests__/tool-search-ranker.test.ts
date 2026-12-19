@@ -213,11 +213,11 @@ describe('the swappable engine port', () => {
   it('hands the engine analyzed terms per field, with the exact id token last, and the field weights', () => {
     let captured: Parameters<ToolSearchEngine['build']>[0] | undefined;
     const spy: ToolSearchEngine = { name: 'spy', build: input => { captured = input; return countingEngine.build(input); } };
-    const index = createToolSearchIndex({ rows: [{ id: 'canvas.resizeCopy', description: 'Copies the board' }] }, { engine: spy });
+    const index = createToolSearchIndex({ rows: [{ id: 'canvas.resizeCopy', purpose: 'Resize canvas', description: 'Copies the board' }] }, { engine: spy });
     expect(index.engine).toBe('spy');
     expect(captured).toEqual({
-      fields: [{ name: 'id', weight: 6 }, { name: 'description', weight: 1 }, { name: 'keywords', weight: 4 }, { name: 'usageNotes', weight: 0.5 }],
-      documents: [{ id: 0, fields: [['canva', 'resiz', 'copi', '=canvas.resizecopy'], ['copi', 'the', 'board'], [], []] }],
+      fields: [{ name: 'id', weight: 6 }, { name: 'purpose', weight: 3 }, { name: 'description', weight: 1 }, { name: 'keywords', weight: 4 }, { name: 'usageNotes', weight: 0.5 }],
+      documents: [{ id: 0, fields: [['canva', 'resiz', 'copi', '=canvas.resizecopy'], ['resiz', 'canva'], ['copi', 'the', 'board'], [], []] }],
     });
   });
 
