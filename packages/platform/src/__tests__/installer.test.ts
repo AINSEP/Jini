@@ -31,7 +31,13 @@ function release(bytes: Buffer) {
 }
 
 function transport(bytes: Buffer): typeof fetch {
-  return async () => new Response(ReadableStream.from([bytes.subarray(0, 12), bytes.subarray(12)]));
+  return async () => new Response(new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes.subarray(0, 12));
+      controller.enqueue(bytes.subarray(12));
+      controller.close();
+    },
+  }));
 }
 
 async function withInstall(run: (parent: string, target: string) => Promise<void>): Promise<void> {

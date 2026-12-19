@@ -42,7 +42,10 @@ async function transaction<T>(db: DatabaseSync, work: () => T | Promise<T>): Pro
     return value;
   } catch (error) {
     // Some SQLite errors already roll back the transaction.
-    if (db.isTransaction) db.exec('ROLLBACK');
+    if (db.isTransaction) {
+      try { db.exec('ROLLBACK'); }
+      catch (rollback) { throw new AggregateError([error, rollback], 'Could not roll back SQLite tracing.'); }
+    }
     throw error;
   }
 }
@@ -74,9 +77,13 @@ function hasMethods(required: { provider: unknown }, methods: readonly string[])
 }
 
 async function closeProviders(providers: readonly PluginProviderResource[]): Promise<void> {
-  const results = await Promise.allSettled(providers.map(async provider => provider.dispose({})));
-  const failures = results.filter(result => result.status === 'rejected');
-  if (failures.length > 0) throw new AggregateError(failures.map(result => result.reason), 'Could not close SQLite tracing.');
+  const failures: unknown[] = [];
+  // Drain each provider before starting the next flush because both handles share the SQLite file.
+  for (const provider of providers) {
+    try { await provider.dispose({}); }
+    catch (error) { failures.push(error); }
+  }
+  if (failures.length > 0) throw new AggregateError(failures, 'Could not close SQLite tracing.');
 }
 
 /** Open both ports from the integrity-checked SQLite trace plugin without a site or daemon. */
