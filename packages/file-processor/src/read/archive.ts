@@ -31,7 +31,7 @@ async function verifyStream({ zip, entry }: { zip: Zip; entry: Entry }, { signal
   const stream = await zip.openReadStreamPromise(entry);
   const chunks: Buffer[] = [];
   let bytes = 0;
-  // Verify actual inflation before handing any content to a format parser.
+  // This verifies actual inflate size, not just the attacker-controlled central directory.
   for await (const chunk of stream) {
     signal?.throwIfAborted();
     bytes += chunk.byteLength;
