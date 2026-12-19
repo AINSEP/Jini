@@ -1,3 +1,5 @@
+import { fromThrown, type FailureRecord } from '@jini-ai/core/redaction';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import type { RequiredArgs, OptionalArgs } from '../../args.js';
 import { partitionArgs } from '../../args.js';
 /**
@@ -59,6 +61,8 @@ export interface OperationRuntimeDeps extends MediaOutboundOptions {
   readonly signer: RequestSigner;
   readonly clock?: () => number;
   readonly newId?: () => string;
+  /** Called even when the grace window closed before persistence failed. */
+  readonly onPersistenceFailure?: (info: { operationId: string; failure: FailureRecord }) => void;
   /** Overrides `DEFAULT_PERSIST_RETRY_DELAYS_MS`. Tests pass a short/empty array to avoid real delays. */
   readonly persistRetryDelaysMs?: readonly number[];
 }
@@ -76,7 +80,7 @@ export interface StartOperationParams<Meta> {
 
 export type StartOperationOutcome =
   | { readonly done: true; readonly operationId: string; readonly result: RenderResult }
-  | { readonly done: false; readonly operationId: string };
+  | { readonly done: false; readonly operationId: string; readonly failure?: FailureRecord };
 
 function resultToPayload(result: RenderResult) {
   return {
@@ -86,8 +90,11 @@ function resultToPayload(result: RenderResult) {
   };
 }
 
-function toOperationError(error: unknown): AsyncOperationError {
-  return { message: error instanceof Error ? error.message : String(error) };
+function toOperationError(error: unknown): AsyncOperationError & { failure: FailureRecord } {
+  const failure = fromThrown({ error }, { code: 'MEDIA_OPERATION_FAILED' });
+  const message = failure.vendorMessage ?? failure.code;
+  return { message, failure, ...(failure.status && { status: failure.status }),
+    ...(failure.code !== 'MEDIA_OPERATION_FAILED' && { code: failure.code }) };
 }
 
 async function performSigned(
@@ -156,6 +163,14 @@ async function persistWithRetry(
   return false;
 }
 
+function reportPersistenceFailure(deps: OperationRuntimeDeps, operationId: string, failure: FailureRecord): void {
+  if (deps.onPersistenceFailure) {
+    try { deps.onPersistenceFailure({ operationId, failure }); return; }
+    catch { /* Retain the original diagnostic if the host reporter fails. */ }
+  }
+  createConsoleLogger({ prefix: '' }).error({ message: 'Could not persist media operation failure' }, { meta: { operationId, failure } });
+}
+
 /**
  * Persists the operation row, issues the submit, and races it against the grace window.
  *
@@ -186,11 +201,13 @@ export async function startOperation<Meta>(required: RequiredArgs<OperationRunti
   const settle = (async (): Promise<StartOperationOutcome> => {
     const submitted = await submitAndParse(deps, params);
     if (!submitted.ok) {
-        // A terminal submit failure has no job handle to preserve. Retry its durable verdict
-        // through transient store errors, without sending the submit again.
-        const patch: AsyncOperationPatch = { status: 'failed', error: toOperationError(submitted.error) };
-        await persistWithRetry(deps.store, operationId, patch, deps.persistRetryDelaysMs ?? DEFAULT_PERSIST_RETRY_DELAYS_MS);
-        return { done: false, operationId };
+        const error = toOperationError(submitted.error);
+        // Retry the store write only. Never resubmit a possibly billable request.
+        const saved = await persistWithRetry(deps.store, operationId, { status: 'failed', error },
+          deps.persistRetryDelaysMs ?? DEFAULT_PERSIST_RETRY_DELAYS_MS);
+        const failure = error.failure;
+        if (!saved) reportPersistenceFailure(deps, operationId, failure);
+        return { done: false, operationId, failure };
     }
     const { outcome } = submitted;
     // Past this point a vendor job handle exists (or the job already finished) — losing either
@@ -391,7 +408,7 @@ function pollOutcomeVerdict({ outcome, attempts, at }: { outcome: PollOutcome; a
       patch: {
         status: 'failed',
         attempts,
-        error: { message: outcome.message, ...(outcome.code !== undefined ? { code: outcome.code } : {}) },
+        error: toOperationError(outcome),
       },
     };
   }

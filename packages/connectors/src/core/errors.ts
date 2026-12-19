@@ -1,0 +1,34 @@
+/**
+ * @file The connector domain's one typed error.
+ *
+ * A connector call fails for a small, closed set of reasons and every caller
+ * (agent tool, React card, MCP adapter) branches on the same vocabulary. Each
+ * message names the listing id or URL it is about, so an operator can act on it
+ * without reading a log line; the code is the stable part a caller matches on.
+ */
+
+export const CONNECTOR_ERROR_CODES = [
+  'CONNECTOR_REGISTRY_UNAVAILABLE',
+  'CONNECTOR_INVALID_URL',
+  'CONNECTOR_LOCAL_NOT_ALLOWED',
+  'CONNECTOR_ID_CONFLICT',
+  'CONNECTOR_NOT_FOUND',
+] as const;
+
+export type ConnectorErrorCode = (typeof CONNECTOR_ERROR_CODES)[number];
+
+export interface ConnectorErrorInput {
+  readonly code: ConnectorErrorCode;
+  readonly message: string;
+  readonly cause?: unknown;
+}
+
+export class ConnectorError extends Error {
+  readonly code: ConnectorErrorCode;
+
+  constructor({ code, message, cause }: ConnectorErrorInput) {
+    super(message, cause === undefined ? undefined : { cause });
+    this.name = 'ConnectorError';
+    this.code = code;
+  }
+}

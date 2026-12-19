@@ -1,3 +1,4 @@
+import { vendorHttpError, vendorBodyError } from '../vendor-failure.js';
 /**
  * Provider: SenseAudio — `senseaudio-tts-1.5` text-to-speech
  * (`renderSenseAudioTTS`, `POST /v1/t2a_v2`) and text-to-image
@@ -43,7 +44,7 @@
  * `PROVIDER_CREDENTIAL_ENV_VARS.senseaudio` already de-branded this to
  * plain `SENSEAUDIO_API_KEY`.
  */
-import { truncate, withRequestInit, jsonPostInit } from '../openai-compatible.js';
+import { withRequestInit, jsonPostInit } from '../openai-compatible.js';
 import type { HexEnvelopeAudioMeta } from '../response-parsers.js';
 import { createHexEnvelopeAudioParser } from '../response-parsers.js';
 import { assertAndFetchExternalAsset } from '../ssrf-guard.js';
@@ -162,10 +163,10 @@ const senseAudioImageAdapter: VendorAdapter<SenseAudioImageMeta> = {
   },
 
   async parseResponse({ resp, ctx, request }: { resp: Response; ctx: RenderContext; request: VendorRequest<SenseAudioImageMeta> }): Promise<RenderResult> {
-    const respText = await resp.text();
     if (!resp.ok) {
-      throw new Error(`senseaudio image ${resp.status}: ${truncate({ s: respText, n: 240 })}`);
+      throw await vendorHttpError(resp, `senseaudio image`);
     }
+    const respText = await resp.text();
     const url = extractSenseAudioImageUrl({ respText });
     const bytes = await downloadSenseAudioImage({ url, ctx });
 
@@ -188,13 +189,13 @@ function extractSenseAudioImageUrl({ respText }: { respText: string }): string {
   try {
     data = JSON.parse(respText);
   } catch {
-    throw new Error(`senseaudio image non-JSON: ${truncate({ s: respText, n: 200 })}`);
+    throw vendorBodyError(`senseaudio image non-JSON`, respText);
   }
   if (data.base_resp && data.base_resp.status_code !== 0) {
-    throw new Error(`senseaudio image api error ${data.base_resp.status_code}: ${data.base_resp.status_msg || 'unknown'}`);
+    throw vendorBodyError(`senseaudio image api error ${data.base_resp.status_code}`, data.base_resp.status_msg || 'unknown', String(data.base_resp.status_code));
   }
   if (typeof data.error_message === 'string' && data.error_message) {
-    throw new Error(`senseaudio image api error: ${data.error_message}`);
+    throw vendorBodyError('senseaudio image api error', data.error_message);
   }
   if (typeof data.url !== 'string' || !data.url) {
     throw new Error('senseaudio image response missing url');
@@ -211,7 +212,7 @@ function extractSenseAudioImageUrl({ respText }: { respText: string }): string {
 async function downloadSenseAudioImage({ url, ctx }: { url: string; ctx: RenderContext }): Promise<Buffer> {
   const imgResp = await assertAndFetchExternalAsset({ url }, { ...ctx, init: withRequestInit(ctx) });
   if (!imgResp.ok) {
-    throw new Error(`senseaudio image fetch ${imgResp.status}`);
+    throw await vendorHttpError(imgResp, `senseaudio image fetch`);
   }
   const bytes = Buffer.from(await imgResp.arrayBuffer());
   if (bytes.length === 0) {

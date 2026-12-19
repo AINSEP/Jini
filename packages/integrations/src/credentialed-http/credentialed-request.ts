@@ -24,7 +24,7 @@ import { redactJsonResponseBody, redactResponseHeaders, resolveRedactedResponseB
 export class CredentialNotFoundError extends IntegrationError {}
 // Multiple saved origins support providers with separate API hosts. A single absolute URL keeps
 // host/path fields from drifting; compare parsed origins exactly, never prefixes or substrings.
-function allowedOriginsFor(record: CredentialTarget): readonly string[] {
+export function allowedOriginsFor(record: CredentialTarget): readonly string[] {
   return [...new Set([new URL(record.baseUrl).origin, ...record.additionalHosts])];
 }
 
@@ -46,14 +46,14 @@ const FORBIDDEN_REQUEST_HEADER_NAMES: ReadonlySet<string> = new Set(["authorizat
 const SUPPORTED_METHODS: ReadonlySet<string> = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 type SupportedMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
-function requireLabel(raw: unknown): string {
+export function requireLabel(raw: unknown): string {
   if (typeof raw !== "string" || raw.trim() === "") {
     throw new CredentialedRequestValidationError({ message: "label must be a non-empty string" });
   }
   return raw;
 }
 
-function validateMethod(raw: unknown): SupportedMethod {
+export function validateMethod(raw: unknown): SupportedMethod {
   if (typeof raw !== "string" || !SUPPORTED_METHODS.has(raw)) {
     throw new CredentialedRequestValidationError({ message: "method must be one of GET, POST, PUT, PATCH, DELETE" });
   }
@@ -63,7 +63,7 @@ function validateMethod(raw: unknown): SupportedMethod {
 /** Parse an absolute HTTP(S) request URL without userinfo; no I/O or credential-origin decision.
  * @throws CredentialedRequestValidationError for malformed input.
  * @complexity O(n) parsing for n URL characters. */
-function parseRequestUrl(candidate: unknown): URL {
+export function parseRequestUrl(candidate: unknown): URL {
   if (typeof candidate !== "string" || candidate.trim() === "") {
     throw new CredentialedRequestValidationError({ message: "url must be a non-empty string" });
   }
@@ -94,7 +94,7 @@ function resolveAllowedRequestUrl(candidate: unknown, allowedOrigins: readonly s
 }
 
 // Keep one entry's rejection logic separate so the collection validator has a single per-entry call.
-function validateHeaderEntry(key: string, value: unknown): string {
+export function validateHeaderEntry(key: string, value: unknown): string {
   if (typeof value !== "string") {
     throw new CredentialedRequestValidationError({ message: `header '${key}' must be a string value` });
   }
@@ -104,7 +104,7 @@ function validateHeaderEntry(key: string, value: unknown): string {
   return value;
 }
 
-function validateExtraHeaders(raw: unknown): Record<string, string> {
+export function validateExtraHeaders(raw: unknown): Record<string, string> {
   if (raw === undefined) return {};
   const candidate = { value: raw };
   if (!isNonArrayRecord(candidate)) {
@@ -216,10 +216,10 @@ export interface CredentialedRequestAuditPort {
 }
 
 // Per-request audit fields fixed before the send; the status (and any refusal) is added per outcome.
-type AuditBase = Omit<CredentialedRequestAuditEntry, "status" | "egressRefusal">;
+export type AuditBase = Omit<CredentialedRequestAuditEntry, "status" | "egressRefusal">;
 
 // Keep the entry's field order identical for every outcome so serialized audit lines stay stable.
-function auditEntry(base: AuditBase, status: number): CredentialedRequestAuditEntry {
+export function auditEntry(base: AuditBase, status: number): CredentialedRequestAuditEntry {
   return { label: base.label, host: base.host, method: base.method, status, bodyBytes: base.bodyBytes, at: base.at };
 }
 
@@ -453,7 +453,7 @@ export interface MakeCredentialedRequestInput {
 // resolved scheme as header building: a leftover username must not invent a Basic payload never sent.
 // Keep an explicit three-way match: grouping self-describing with "not Basic" once silently used
 // Bearer's incomplete two-secret list and leaked a reflected bare value.
-function buildResponseSecrets(connection: CredentialConnection, authorizationHeader: string, schemes: readonly CredentialSchemeRule[]): readonly string[] {
+export function buildResponseSecrets(connection: CredentialConnection, authorizationHeader: string, schemes: readonly CredentialSchemeRule[]): readonly string[] {
   const resolvedScheme = resolveAuthorizationScheme(connection, schemes);
   if (resolvedScheme.kind === "self-describing") return [authorizationHeader, connection.token, resolvedScheme.value];
   if (resolvedScheme.kind === "basic") return [authorizationHeader, connection.token, buildBasicAuthPayload(resolvedScheme.username, resolvedScheme.token)];
@@ -501,7 +501,7 @@ export async function makeCredentialedRequest(required: { deps: CredentialedRequ
 }
 
 // What redaction and diagnostics need from the resolved credential; never leaves this module.
-interface ResponseRedaction {
+export interface ResponseRedaction {
   readonly connection: CredentialConnection;
   readonly schemes: readonly CredentialSchemeRule[];
   readonly secrets: readonly string[];
@@ -529,7 +529,7 @@ function describeEgressRefusal(err: unknown, policy: CredentialedRequestErrorPol
 
 // Redact before returning: headers and body may reflect the injected secrets. A 401/403 adds the
 // auth diagnostic alongside the provider's own answer, never in place of it.
-function buildExecutedResult(
+export function buildExecutedResult(
   required: { response: HttpResponse; redaction: ResponseRedaction },
   optional: Pick<CredentialedRequestOptions, "diagnosticMapper" | "responseFormat">,
 ): CredentialedRequestExecutedResult {

@@ -12,7 +12,7 @@ entry points do not require a Zod peer.
 
 ## Sortable navigation
 
-Use `@jini-ai/ui/sortable` in persistence or command handlers to parse versioned order, merge it
+Use `@jini-ai/core/sortable` in persistence or command handlers to parse versioned order, merge it
 with the current layout, and apply `move-group`, `move-item` or `reset`. Apply commands against
 current defaults. The saved order retains unknown ids unless you opt into pruning.
 
@@ -20,7 +20,8 @@ Wrap existing headings and rows in `SortableGroups`, `SortableGroup` and `Sortab
 `@jini-ai/ui/sortable/react`. Pass the saved order and an `onOrderChange(next, { command })`
 callback. `useSortableOrder` can bind that callback to your own `load`, `save` and optional
 `subscribe` port. The React adapter uses optional peers `@dnd-kit/core@^6.3.1`,
-`@dnd-kit/sortable@^10.0.0` and `@dnd-kit/utilities@^3.2.2`. The core does not import React or dnd-kit.
+`@dnd-kit/sortable@^10.0.0` and `@dnd-kit/utilities@^3.2.2`. For an install without React, React DOM, or Radix, install `@jini-ai/core` alone.
+`@jini-ai/ui/sortable` re-exports the same API for existing UI consumers and retains the UI package's dependencies.
 
 Style the wrappers through `jini-sortable-*` classes and `data-part` / `data-handle` attributes,
 or import `@jini-ai/ui/sortable/style.css` for a baseline. Set `--jini-ui-sortable-*` theme properties
@@ -571,3 +572,23 @@ gallery layout and selection treatment. Supply decorative, noninteractive
 previews and apply the selected theme from `onSelect`.
 
 Sketch, annotation and interactive HTML editing live in [Canvas](../canvas/README.md). To add an overlay to an artifact, pass a `wrapContent` callback in `ArtifactView`'s slots. UI's sandboxed document renderer still uses its optional HTML parser.
+
+### Bind an MCP-UI confirmation
+
+Build the document with `buildConfirmationSurface` on the server and pass its resource HTML to
+`McpUiHost`. In the browser, construct `sandboxProxyUrl` with
+`new URL(buildSandboxProxyDataUrl({ hostOrigin: window.location.origin }))`. This gives the view an
+opaque origin while allowing its proxy to receive the document from the embedding app. Use a
+resource URI or exchange identifier as the host's `sessionKey`. Hosts that disallow `data:`
+frames can serve `buildIsolatedSandboxProxyHtml({ hostOrigin })` from a separate, cookieless
+origin and pass its HTTPS URL instead. Keep that origin dedicated to sandbox content.
+
+Bind `onToolCall` to the pending exchange for that resource. Validate the tool name, decision,
+principal, scope, token, and expiry on the server and consume the token atomically. Return the
+typed answer to the iframe. The rendered confirmation controls require a trusted click and the
+affirmative dwell. Keep those controls outside agent discovery and keep the exchange handler
+separate from general tool dispatch.
+
+The [confirmation host fixture](src/react/mcp-ui/__tests__/confirmation-host.fixture.tsx)
+shows the resource, isolated sandbox binding, and one-time answer handler together. It uses an
+in-memory exchange for the test.

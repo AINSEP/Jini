@@ -1,23 +1,28 @@
 # @jini-ai/voice
 
-Voice owns the push-to-talk state machine, microphone capture, and desktop speech IPC. Hosts choose
-whether voice input is available and where transcription runs. Nothing in the browser entries
-selects a provider or sends audio over the network on its own.
+Voice owns the push-to-talk state machine and browser microphone capture. Hosts choose
+whether voice input is available and where transcription runs. Web Audio and MediaRecorder hand audio to the host-selected transcriber. The opt-in Web Speech adapter uses the browser-selected speech service, which may process audio remotely.
 
 | Import | Purpose |
 | --- | --- |
 | `@jini-ai/voice` | Framework-free capture and transcription contracts, `voiceCaptureFailureCopy`, push-to-talk state and indicators, and Space-hold rules (450 ms by default). |
 | `@jini-ai/voice/react` | Mic control, `microphoneFailure`, and hooks for capture, composer insertion, and Space-hold. Supply a `VoiceInputSource` or `null`. |
 | `@jini-ai/voice/react/styles.css` | Opt-in mic styles, including live recording and reduced-motion presentation. |
-| `@jini-ai/voice/browser` | Web Audio mono PCM capture for a `SpeechBridge`, or bounded MediaRecorder capture for a host-provided encoded-audio transcriber. |
+| `@jini-ai/voice/browser` | Web Audio mono PCM capture for a `SpeechBridge`, or bounded MediaRecorder capture for a host-provided encoded-audio transcriber. Use `createWebSpeechVoiceSource()` to opt in to browser-managed recognition. |
 | `@jini-ai/voice/desktop` | Channel names, trusted-sender IPC registration, the positional main-process adapter, and PCM-to-WAV encoding. This entry can be imported in plain Node. |
 | `@jini-ai/voice/desktop/preload` | Channel names and a narrow preload bridge. Bundle the host's preload, keep `electron` external, and run it in Electron rather than standalone Node. |
 | `@jini-ai/voice/macos` | Lazy macOS-only port selection and the on-device recognizer. Availability probes do not request speech authorization. |
 | `@jini-ai/voice/macos/speech-helper.swift` | Runtime Swift source. The Node binding stages ASAR-contained source in the writable, source-hashed helper cache before invoking `swiftc`. |
+| `@jini-ai/voice/macos/desktop` | Canonical main-process speech IPC and PCM-to-WAV encoding. |
+| `@jini-ai/voice/macos/desktop/preload` | Canonical Electron preload bridge. |
+| `@jini-ai/voice/whisper` | Local WAV transcription through a host-installed whisper.cpp CLI and model. |
+| `@jini-ai/voice/android` | Typed unsupported Android transcription adapter. |
+| `@jini-ai/voice/ios` | Typed unsupported iOS transcription adapter. |
+| `@jini-ai/voice/windows` | Typed unsupported Windows transcription adapter. |
 | `@jini-ai/voice/providers/elevenlabs` | Node-only catalog listing with injected HTTP, credentials and time. It does not transcribe or synthesize. |
 
 React and Electron are optional peers. Only the React entry needs React, and only the native preload
-binding needs Electron. The preload export retains the standard import fallback for bundlers that do
+binding needs Electron (43.8.1 or newer). The preload export retains the standard import fallback for bundlers that do
 not set the `electron` condition. The host owns its public bridge name, namespace, sender policy, strings,
 and rollout flags. Pair a desktop `SpeechBridge` with `createPcmVoiceSource`; pair an explicit
 browser transcription port with `createMediaRecorderVoiceSource`. The browser adapter sends the
@@ -45,10 +50,43 @@ a nonempty draft or during IME composition.
 - Import the speech bridge contract from the Voice root. Bind `/browser` capture to an existing
   desktop bridge or an explicit browser transcription port. Pass `null` and show the disabled
   reason when neither is configured.
-- In desktop main, use `/desktop` for speech IPC and `/macos` for the on-device port and helper
-  asset. Use `/desktop/preload` for the bridge in each preload. Keep the sender policy, bridge name,
+- In desktop main, use `@jini-ai/voice/macos/desktop` for speech IPC and `@jini-ai/voice/macos` for the on-device port. Use the `/macos/speech-helper.swift` asset and `/macos/desktop/preload` bridge. Keep the sender policy, bridge name,
   and other preload capabilities in the host.
 
-These moves have no compatibility shims. Publish and verify the matching Jini release set before
-updating host pins and imports together. OpenAI speech synthesis and ElevenLabs TTS/SFX remain
-in Integrations' guarded media dispatch.
+The existing `/desktop` and `/desktop/preload` imports remain compatible aliases for `/macos/desktop` and `/macos/desktop/preload`. OpenAI speech synthesis and ElevenLabs TTS/SFX remain in Integrations' guarded media dispatch.
+
+## Platform and provider subpaths
+
+Install `@jini-ai/voice` and import the subpath that matches the host. The `/android`, `/ios`,
+and `/windows` entries expose placeholder adapters with a typed unsupported error.
+
+### Whisper
+
+Local speech-to-text for Jini voice using the [whisper.cpp CLI](https://github.com/ggml-org/whisper.cpp).
+Supply absolute or
+working-directory-relative paths to a compatible `whisper-cli` executable
+and model file. The app manages installation, model selection and distribution.
+The provider processes complete WAV files locally and performs no downloads.
+
+```ts
+import { createWhisperTranscriptionPort } from "@jini-ai/voice/whisper";
+
+const port = createWhisperTranscriptionPort({
+  executablePath: "/app/bin/whisper-cli",
+  modelPath: "/app/models/ggml-base.en.bin",
+});
+```
+
+Supply WAV audio in the format your CLI build accepts, typically 16-bit mono PCM
+at 16 kHz. Use `@jini-ai/voice/testing` with a known speech clip to verify the
+configured executable and model in your app or CI.
+
+## Provider conformance
+
+Import `assertTranscriptionFixture` from `@jini-ai/voice/testing`. Pass your
+`TranscriptionPort` and `{ wavBuffer, expectedText }`, with bytes read from a WAV
+and an exact expected transcript. The helper rejects on unavailability, a
+transcript mismatch, or invalid timing. It can run in an app test or CI without
+opening a microphone. The repository suite uses a 100 ms, 440 Hz mono PCM tone
+and a byte-checking fake provider to verify the pipeline. Use a speech fixture
+with your real provider to check recognition.

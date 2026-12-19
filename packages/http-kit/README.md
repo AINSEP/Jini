@@ -67,7 +67,7 @@ const pack = createLocalAccessPack({ ...access, policy, tokenLocation, deliverTo
   upgrade listener and pass the WebSocket handler as `accept`. Classify uploads
   from trusted route definitions. Other writes default to JSON.
 - `decideLocalAccess(request, policy)` accepts `LocalAccessRequest` (method, rawHeaders,
-  optional route) and `LocalAccessPolicy` (origin, secret, optional mode).
+  optional route) and `LocalAccessPolicy` (origin, secret, optional mode and opaqueOrigin).
   `LocalAccessOutcome` has either `ok: true` or `ok: false` with status, code and message.
   Use raw pairs to preserve duplicate Host fields.
 - Share one `LocalAccessSecretStore` per launch. Deliver `secret.cookie({ origin })`
@@ -84,6 +84,25 @@ const pack = createLocalAccessPack({ ...access, policy, tokenLocation, deliverTo
   Only mode and tokenLocation reach the agent. The host's `confirmUnlock`
   must obtain a fresh authenticated human decision via the supplied execution
   options. Missing confirmation denies unlock.
+
+### Opaque previews
+
+By default, `opaqueOrigin: 'refuse'` rejects `Origin: null` with HTTP 403
+(`ORIGIN_NULL`), even with a valid bearer. For a trusted sandboxed preview,
+set `opaqueOrigin: 'bearer-only'` on the policy or adapter options. In both
+open and locked modes, send `Authorization: Bearer <token>` with the current
+launch token. A missing or invalid bearer returns HTTP 401
+(`ORIGIN_NULL_TOKEN_REQUIRED`), even with a valid shell cookie.
+
+Browsers can mark opaque frames as `Sec-Fetch-Site: cross-site`. Only a
+bearer-authenticated `Origin: null` request gets this exception. Host and
+JSON checks still apply. The option grants no CORS permissions. A browser
+fetch with Authorization needs separate host handling for the CORS preflight,
+which carries no bearer.
+
+**Risk** — Unrelated sandboxed documents can also send `Origin: null`.
+Anyone who obtains the token can reuse it for the rest of the launch.
+Keep it out of untrusted preview code.
 
 ## Raw Node listener
 
@@ -200,3 +219,19 @@ from `parse` ahead of its missing-session failure (`adapter-ports.test.ts` pins 
 
 - [Reject ambiguous redirect URLs before normalization](docs/decisions/DR-001-redirect-normalization.md).
 - [Background error reporting must contain its own storage failures](docs/decisions/DR-002-background-failure-containment.md).
+
+### Agent plugin pages
+
+Mount `registerAgentPluginPageRoutes` from `@jini-ai/http-kit/agent-plugin-pages`
+once. Supply the host's workspace authorization, the lifecycle's
+`findTrustedPluginPackages`, and the two readers from
+`@jini-ai/agent-plugins/html-fragment`. Every active trusted plugin can declare a
+fragment via `extensions.jini.page.html` in `plugin.json`. Fetch
+`/api/agent-plugins/pages/<encoded-workspace-plugin-id>` for wrapped HTML and asset URLs.
+The registrar rechecks authorization and activation for each asset request.
+`PLUGIN_PAGE_FORBIDDEN` indicates absent workspace authorization.
+`PLUGIN_PAGE_NOT_FOUND` covers unavailable pages and undeclared assets.
+
+Native HTTP hosts can use `createAgentPluginPageHandler` from the same entry.
+It returns a Web `Response` for the plugin ID and optional asset path in a
+workspace the host has already authorized.

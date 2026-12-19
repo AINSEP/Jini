@@ -165,3 +165,12 @@ describe('ACP resume failure discriminator', () => {
     expect(resumed.controller.hasFatalError()).toBe(false);
   });
 });
+
+it('retains redacted stderr and exit detail without enabling model-specific promotion', () => {
+  const f = createFixture();
+  f.child.stderr.write('Bearer sensitive-token\nUsage limit reached');
+  expect(f.errorPayloads()).toEqual([]);
+  f.child.emit('close', 23, null);
+  expect(f.errorPayloads()[0].failure).toMatchObject({ exitCode: 23, stderrTail: expect.stringContaining('Usage limit reached') });
+  expect(JSON.stringify(f.errorPayloads())).not.toContain('sensitive-token');
+});

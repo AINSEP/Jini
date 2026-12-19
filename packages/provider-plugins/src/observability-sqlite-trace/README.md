@@ -8,6 +8,29 @@ Full capture by default. Captured content and observability text pass through
 Never point `path` at the application database. The plugin opens its own file on first
 write, runs `PRAGMA user_version` migrations, and closes it once on dispose.
 
+## Open both trace ports from Node
+
+Supply the host's `loadPackagedProviderPlugin` from `@jini-ai/plugins/host/node` to load the installed
+trace artifact with integrity checks. The adapter opens a separate SQLite trace file using Node's built-in
+driver. The returned close function drains both providers and releases their handles.
+
+```ts
+import { loadPackagedProviderPlugin } from '@jini-ai/plugins/host/node';
+import { openSqliteTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
+
+const { aiTrace, observability, close } = await openSqliteTrace({
+  settings: { path: '/var/state/trace.sqlite', capture: 'metadata' },
+  loadProvider: loadPackagedProviderPlugin,
+});
+```
+
+## Failed runs
+
+Full capture writes a `run.failure` incident for each failed trace carrying a
+[shared failure record](../../../../docs/failure-record.md). Find it by run ID in
+`readTraceTimeline` and parse the error event’s `attributes` JSON. Metadata and off
+modes omit this incident. The daemon’s local failure trace works without this plugin.
+
 ## Headless Node host
 
 Install `@jini-ai/plugins` and `@jini-ai/provider-plugins`. Resolve the manifest from the
@@ -198,9 +221,80 @@ unknown.
 
 ## Schema
 
-Five tables: `runs`, `turns`, `tool_calls`, `spans`, `errors`, each carrying `app`,
-`scenario` and `commit`. AI trace events fill the first three and the run half of `runs`;
-observability signals fill `spans`, `errors` and correlation columns.
+Six tables: `runs`, `turns`, `tool_calls`, `spans`, `errors`, `resource_samples`, each
+carrying `app`, `scenario` and `commit`. AI trace events fill the first three and the run
+half of `runs`; observability signals fill `spans`, `errors` and correlation columns;
+`resource_samples` holds the memory timeline. `user_version` versions the file: v1 is the
+five-table layout, v2 adds `resource_samples`, the payload-size columns, and
+`errors.code`/`errors.details`. v3 rebuilds the trace tables as `STRICT`, adds the incident placeholder flag and
+stores the writer's overload count in `trace_counters`. Earlier schemas migrate
+in a transaction on first write. A repeated incident keeps its first cause.
+The producer can mark its placeholder with `reportError.context.synthetic`;
+a real cause can replace that placeholder once.
+
+The writer defers work and commits up to 128 queued entries per transaction.
+Its 2,048-entry buffer reserves 128 entries for incident causes. The factory
+result's `droppedWrites({})` counts overload losses and rolled-back entries for
+that writer. The database counter is updated on successful batch commits.
+SQLite I/O executes where the host's injected driver runs.
+
+Set `maxAgeMs` or `maxBytes` in provider settings to enable retention. An omitted
+age limit defaults to seven days and an omitted byte limit to 50 MiB. Retention
+runs after the first committed batch and hourly while the connection is open.
+Under sustained byte pressure, it continues in bounded passes while it can remove eligible rows.
+Within the provider's tag partition it prunes expired completed work first,
+then the oldest eligible rows under pressure. It measures live SQLite pages
+plus the WAL, allowing SQLite to reuse free pages. Active traces and the
+database's minimum footprint can keep it above the configured budget.
+
+For an archived `traces.db`, open the file read-only and use
+`readTraceTimeline({ db, by: { incidentId } })` without a tag filter. The
+result contains the stored incident cause.
+
+## Memory and payload observability
+
+A memory incident is read back from the same file as a failing run.
+
+- **`resource_samples`** — one row per reading: `ts`, `role` (`site-server`, `daemon`,
+  `renderer`, `main`, `cli-child`), `pid`, `rss`, `heap_used`, `external`, `array_buffers`,
+  `sqlite_memory_used`, `event_log_retained_bytes`, and `trace_id`/`run_id`/`turn_id` while a
+  run is active. Pass `resourceSampling` to the provider options to sample every 10 s during
+  a run, every 60 s idle, and at each run/turn boundary:
+
+  ```ts
+  const factoryOptions = {
+    open,
+    resourceSampling: {
+      role: 'daemon',
+      readEventLogRetainedBytes: () => eventLog.retainedBytes(), // the host's own meter
+      readSqliteMemory: () => sqlite3MemoryUsed(),               // the host's own meter
+    },
+  };
+  ```
+
+  `readMemory` defaults to `process.memoryUsage()` where a Node process exists; a renderer
+  injects its own. `schedule` is a timer port for tests. Enable it on one provider per
+  process, or samples double. When runs overlap, each active trace gets a row from
+  the same timer reading. A completed turn clears only its own trace's turn ID.
+
+- **Payload sizes** — `tool_calls.input_bytes`/`output_bytes` come from the captured text's
+  UTF-8 size (kept even in `metadata` capture), and `image_count`/`image_bytes` summarize
+  image media on the result. Inline images contribute their encoded size and offloaded
+  images contribute the saved file's `byteLength`. `turns.raw_frames`, `raw_bytes` and `events_json_bytes` are
+  host-measured: call `sink.recordPayload({ traceId, turnId, rawFrames, rawBytes, eventsJsonBytes })`
+  after a checkpoint. Unknown columns stay null.
+
+- **Budget events** — `port.recordBudget({ budget, originalBytes, keptBytes })` writes a
+  `budget.<budget>` span with `budget.original_bytes`/`budget.kept_bytes`. Wire every cap
+  that cuts data to it: for the in-memory event log, pass `onBudget` when creating it and
+  forward the report. A cut is then a span, never an invisible trim.
+
+- **Guard incidents** — `port.recordGuardIncident({ code, message, samples, holders })`
+  writes one `errors` row (`operation = 'memory.guard'`) with the code, the specific
+  message, the bounded last samples in `details`, and the top holders
+  (`guard.open_chat_id`, `guard.largest_message_bytes`, `guard.event_log_bytes`) in
+  `attributes`. Omit `message` to get a specific line built from the samples and holders.
+  "Why did it restart" is one query: `SELECT * FROM errors WHERE code = 'rss_guard_restart'`.
 
 ## Reading a failing run back (5 Whys)
 
@@ -213,6 +307,7 @@ plugin_dir='node_modules/@jini-ai/provider-plugins/plugins/observability-sqlite-
 node "$plugin_dir/trace-run.mjs" trace.sqlite --incident ERR-0123-4567-89AB-CDEF
 node "$plugin_dir/trace-run.mjs" trace.sqlite --run run-id
 node "$plugin_dir/trace-run.mjs" trace.sqlite --trace trace-id --json
+node "$plugin_dir/trace-run.mjs" trace.sqlite --run run-id --memory
 ```
 
 Replace `<version>` with the installed package version. The default output has one
@@ -226,10 +321,15 @@ narrow the lookup by any of `app`, `scenario`, or `commit`. It can disambiguate 
 reused across tag sets.
 
 ```ts
-import { readTraceTimeline } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
+import { readTraceMemory, readTraceTimeline } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
 
 const timeline = await readTraceTimeline({ db, by: { incidentId } }, { app: 'jini', scenario: 'dev', commit });
+const memory = await readTraceMemory({ db, by: { runId } }, { app: 'jini', scenario: 'dev', commit });
 ```
+
+`--memory` (or `readTraceMemory`) prints one clock for the run: RSS/heap samples,
+turn payload sizes, tool input/output and image bytes, `budget.*` cuts and guard rows, so
+a peak lines up with the tool call that caused it. `--json` returns the raw rows.
 
 Events carry their original row fields. A span's stored kind is `span_kind` so
 `kind` can identify the event as a span. Equal timestamps sort by turn, tool call,

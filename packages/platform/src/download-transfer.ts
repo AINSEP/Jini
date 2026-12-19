@@ -1,3 +1,4 @@
+import { failureError, fromHttpResponse, fromThrown } from '@jini-ai/core/redaction';
 import { createWriteStream } from "node:fs";
 import { rm } from "node:fs/promises";
 import { Readable, Transform } from "node:stream";
@@ -153,7 +154,11 @@ async function downloadFromZero(
   const response = await fetchImpl(target.url, {
     ...(requestHeaders == null ? {} : { headers: requestHeaders }),
   });
-  if (!response.ok) throw new Error(`download request returned HTTP ${response.status}`);
+  if (!response.ok) {
+    const exactSecrets = Object.values(requestHeaders ?? {}).map(value => value.replace(/^Bearer /i, ''));
+    const failure = await fromHttpResponse({ response }, { exactSecrets });
+    throw failureError({ failure, message: `download request returned HTTP ${response.status}` });
+  }
   const totalBytes = contentLength(response);
   const validators = validatorsFromResponse(response);
   await writeJson({
@@ -190,10 +195,10 @@ export async function downloadWithRetries({ target, manifest, options }: { targe
       nextManifest = await manifestAfterFailedAttempt({ manifest: nextManifest, target });
     }
   }
-  throw new ManagedDownloadError(
-    MANAGED_DOWNLOAD_ERROR_CODES.NETWORK_EXHAUSTED,
-    `download failed after ${options.maxAttempts} attempts: ${errorMessage({ error: lastError })}`,
-  );
+  const code = MANAGED_DOWNLOAD_ERROR_CODES.NETWORK_EXHAUSTED;
+  const failure = fromThrown({ error: lastError }, { code });
+  const detail = fromThrown({ error: errorMessage({ error: lastError }) }).vendorMessage ?? failure.code;
+  throw Object.assign(new ManagedDownloadError(code, `download failed after ${options.maxAttempts} attempts: ${detail}`), { failure });
 }
 
 /** After a failed attempt, mark any bytes already on disk as a resumable partial (best-effort persisted). */

@@ -15,10 +15,10 @@
  */
 import { getDaemonJson, postDaemonJson, safeDiagnostic } from '../daemon-client.js';
 import { isNonArrayRecord, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
-import { discoveryInputSignature, inputSignature, MAX_SIGNATURE_BYTES, toolCallText } from '@jini-ai/core/tool-call-text';
+import { DEFAULT_TOOL_SEARCH_LIMIT, discoveryInputSignature, inputSignature, MAX_SIGNATURE_BYTES, toolCallText } from '@jini-ai/core/tool-call-text';
 import type { CallToolResult } from '../adapters/sdk-wire.js';
 import { META_TOOLS } from '../command-meta.js';
-import type { SurfaceCommand, ToolCatalogBinding, ToolCatalogDescriptor, ToolCatalogHit, ToolCatalogSearchResponse, UnavailableTool } from '../command-surface-types.js';
+import type { SurfaceCommand, ToolCatalogBinding, ToolCatalogHit, ToolCatalogSearchResponse, UnavailableTool } from '../command-surface-types.js';
 import { inspectCommand } from '../command-validation.js';
 import { daemonCallOptions, READ_ONLY_ANNOTATIONS, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 
@@ -95,7 +95,8 @@ export interface ToolCatalogOptions {
   readonly hints?: { readonly sources?: readonly string[]; readonly keywords?: readonly string[] };
 }
 
-// FTS5 floors common-term IDF at 1e-6 and caps each term's multiplier at 2.2.
+// A host-supplied FTS5 catalog floors common-term IDF at 1e-6 and caps each term's multiplier at 2.2
+// (the shared BM25F ranker's IDF never falls that low).
 // Below 1e-5 a few ubiquitous terms can explain the entire score. Memory scores start at
 // 1, and a complete lexical match still counts (the run catalog can give those score 0).
 const MIN_CATALOG_MATCH_SCORE = 1e-5;
@@ -150,15 +151,15 @@ const daemonSearchTool: McpToolDef = {
         description:
           'Describe what the tool you need DOES, the way its own documentation would describe it — a full phrase, not a keyword bag. Name the thing being acted on and the action, and include likely synonyms for both. Example: for a request like "how many people visited last week", write "retrieve site traffic and visitor analytics counts for a date range" rather than "visitors last week". Descriptive phrasing retrieves substantially better than terse keywords, because the catalog is matched on tool descriptions. Required.',
       },
-      // Bounds mirror `packages/daemon/src/http/tool-catalog.ts`'s `parseSearchInput`
-      // exactly (`MAX_SEARCH_LIMIT = 25`, `DEFAULT_SEARCH_LIMIT = 10`, integers only,
+      // Bounds mirror the daemon's `parseCatalogSearchInput`
+      // (`MAX_SEARCH_LIMIT = 25`, integers only,
       // `>= 1`). Declared rather than left as a bare `number` so MCP validation and the
       // route agree: otherwise `0`/`1.5` pass here and are refused downstream, and `26`
       // passes here and is silently clamped — the caller is told one contract and given
       // another.
       // The escalation clause is the cheap half of a measured ceiling. On the same n=130 blind set,
       // with the host's operator-vocabulary + doc2query index folded in, the right tool is in the
-      // default top 10 for 98% of cases and in the top 20 for 100% — so the residual misses are
+      // top 10 for 98% of cases and in the top 20 for 100% — so the residual misses are
       // ranked just below the cutoff, never absent. Raising the DEFAULT to 20 would buy those 2
       // cases at ~900 extra tokens on every single call; telling the caller to escalate on demand
       // buys the same ceiling only when it is needed. Same lever as the descriptive-phrasing fix
@@ -171,7 +172,7 @@ const daemonSearchTool: McpToolDef = {
         maximum: 25,
         clamp: true,
         description:
-          'Max hits to return (1-25). Optional, defaults to 10. If the result says matched is false, stop and follow the hint. Otherwise, if none of the candidates fit, a HIGHER limit (try 25) or different phrasing may find a tool below the default cutoff.',
+          `Max hits to return (1-25). Optional, defaults to ${DEFAULT_TOOL_SEARCH_LIMIT}. If the result says matched is false, stop and follow the hint. Otherwise, if none of the candidates fit, a HIGHER limit (try 25) or different phrasing may find a tool below the default cutoff.`,
       },
       max_results: {
         type: 'integer',
@@ -217,7 +218,7 @@ async function callInstructions({ descriptor, ctx, mode }: { descriptor: ToolDes
 }
 
 function describeDescription(fallback = ''): string {
-  return `Get the full descriptor for one tool id found via search_tools — description, input schema, readOnly and sideEffects. Schema-less descriptors are information only. The result's callAs and call fields say exactly how to call it.${fallback} Supply id (aliases: toolId or name). Paid for only on the candidates that survive search, per the tool catalog's staged-discovery design.`;
+  return `Get the full descriptor for one tool id found via search_tools — description, input schema, readOnly and sideEffects. Schema-less descriptors are information only. The result's callAs and call fields say exactly how to call it.${fallback} Supply id (aliases: toolId, tool_id, or name). Paid for only on the candidates that survive search, per the tool catalog's staged-discovery design.`;
 }
 
 /** Retain an owner-visible reason without exposing a rejected schema or example. */
@@ -259,14 +260,15 @@ const daemonDescribeTool: McpToolDef = {
   inputSchema: {
     type: 'object',
     properties: {
-      id: { type: 'string', description: 'Tool id returned by search_tools. Supply id, toolId, or name.' },
+      id: { type: 'string', description: 'Tool id returned by search_tools. Supply id, toolId, tool_id, or name.' },
       toolId: { type: 'string', description: 'Alias of id, matching the delegated-execute wrappers.' },
+      tool_id: { type: 'string', description: 'Alias of id in snake case.' },
       name: { type: 'string', description: 'Alias of id.' },
     },
-    anyOf: [{ required: ['id'] }, { required: ['toolId'] }, { required: ['name'] }],
+    anyOf: [{ required: ['id'] }, { required: ['toolId'] }, { required: ['tool_id'] }, { required: ['name'] }],
     additionalProperties: false,
   },
-  argumentNormalization: { aliases: { toolId: 'id', name: 'id' } },
+  argumentNormalization: { aliases: { toolId: 'id', tool_id: 'id', name: 'id' } },
   annotations: { ...READ_ONLY_ANNOTATIONS, title: 'Describe a tool' },
   handler: async ({ args, ctx }) => {
     const id = requireString({ value: args.id, name: 'id' });
@@ -304,7 +306,7 @@ function createBoundSearch({ bindingFor, options }: { bindingFor: BindingFor; op
     async handler({ args, ctx }) {
       const binding = bindingFor(ctx);
       const query = requireString({ value: args.query, name: 'query' });
-      const hits = await binding.search({ query }, typeof args.limit === 'number' ? { limit: args.limit } : {});
+      const hits = await binding.search({ query }, { limit: typeof args.limit === 'number' ? args.limit : DEFAULT_TOOL_SEARCH_LIMIT });
       if (hits == null) throw new ToolInputError({ message: options.unavailableReason ?? 'The caller has no available tool catalog.' });
       return searchResult({ query, hits, previews: await Promise.all(hits.map(async hit => projectCatalogHit({ hit,
         inputSchema: hit.inputSchema ?? (boundedSignature(hit) === undefined ? (await binding.describe({ id: hit.id }))?.inputSchema : undefined),

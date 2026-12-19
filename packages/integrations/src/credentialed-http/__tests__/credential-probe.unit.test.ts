@@ -134,6 +134,7 @@ test.each([[undefined, "https://api.example/"], ["user", URL], ["/owners", "http
     assert.deepEqual(rig.client.requests[1], {
       method: "GET", url: expectedUrl, headers: {}, timeoutMs: 10_000, totalDeadlineMs: 10_000,
     });
+    // Neither GET may follow a public redirect and accidentally validate an unprotected endpoint.
     assert.deepEqual(rig.client.redirects, ["error", "error"]);
     assert.equal(rig.client.requests[0]?.totalDeadlineMs, 10_000);
     assert.deepEqual(rig.audit.entries, [{

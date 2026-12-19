@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "computer-use",
+  "version": "0.1.0",
+  "description": "Inspect and operate one authorized desktop window with explicit approval for input.",
+  "license": "Apache-2.0",
+  "extensions": {
+    "jini": {
+      "id": "jini/computer-use",
+      "displayName": "Computer use",
+      "provides": [
+        "computer-use"
+      ]
+    }
+  }
+}

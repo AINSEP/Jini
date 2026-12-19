@@ -60,3 +60,15 @@ for Error causes; message text is preserved.
 Audit adapters implement `record({ entry })`; the entry DTO keeps its optional egress-refusal
 field. `ConsoleCredentialedRequestAuditLog` requires `{ prefix, log }`, and calls `log({ line })`.
 The line format and in-memory entry shape remain unchanged.
+
+### Bounded signed uploads
+
+`sendCredentialedOnce` uses an injected strict HTTPS guard and explicit byte
+limits, deadline, and abort signal. Pass a string for UTF-8 or supply bytes as a
+`Uint8Array` or a single-use async iterable of byte chunks. The request checks
+the saved target before reading the source, then resolves the credential only
+after the guard pins the peer. Custom signers receive a copy of the canonical
+message and return only headers approved by the guard's `authHeaderNames`.
+
+The upload is sent once. A failed connection can leave the remote outcome
+unknown. A deliberate resubmission requires a fresh source and authorization.

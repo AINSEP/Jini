@@ -48,6 +48,20 @@ describe('Markdown', () => {
     expect(screen.getByText('italic', { selector: 'em' })).toBeInTheDocument();
   });
 
+  it.each([4, 5, 6])('recognizes an H%i immediately after a paragraph', (level) => {
+    const marker = '#'.repeat(level);
+    render(<Markdown>{['Intro', marker + ' Details', '', marker + 'Literal'].join('\n')}</Markdown>);
+    expect(screen.getByText('Intro', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading')).toEqual([screen.getByRole('heading', { level, name: 'Details' })]);
+    expect(screen.getByText(marker + 'Literal', { selector: 'p' })).toBeInTheDocument();
+  });
+
+  it('keeps lower-level heading markers verbatim inside a code fence', () => {
+    const { container } = render(<Markdown>{['```', '###### Inside', '```'].join('\n')}</Markdown>);
+    expect(container.querySelector('pre code')?.textContent).toBe('###### Inside');
+    expect(screen.queryByRole('heading')).toBeNull();
+  });
+
   // Regression: `_[^_]+_` matched intraword, so a secrets table row `ANALYTICS_ROOT_KEY_SEED`
   // rendered as `ANALYTICS<em>ROOT</em>KEY_SEED` — underscores eaten, name unreadable. CommonMark
   // forbids an intraword `_` from opening or closing emphasis; only `*` may.
@@ -84,6 +98,76 @@ describe('Markdown', () => {
     expect(link).toHaveAttribute('href', 'https://example.com/docs');
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it.each(['.', ',', ';', ':', '!', '?', ')', ']', '"', "'", '”', '’', ']).?!'])(
+    'renders trailing %s as plain text after a bare autolink',
+    (suffix) => {
+      const href = 'https://example.com/docs';
+      const text = `see ${href}${suffix}`;
+      const { container } = render(<Markdown>{text}</Markdown>);
+      const link = screen.getByRole('link', { name: href });
+      expect(link).toHaveAttribute('href', href);
+      expect(link.nextSibling?.nodeType).toBe(Node.TEXT_NODE);
+      expect(link.nextSibling?.textContent).toBe(suffix);
+      expect(container.textContent).toBe(text);
+    },
+  );
+
+  it.each([
+    ['See (', 'https://en.wikipedia.org/wiki/Foo_(bar)', ').'],
+    ['See ', 'https://example.com/Foo_(bar_(baz))', '.'],
+    ['See [', 'http://[::1]', '].'],
+    ['See ', 'https://example.com/docs', ', then continue.'],
+    ['See "', 'https://example.com/search?q=one,two&next=a:b', '!"'],
+  ])('preserves the full URL and surrounding prose in %s%s%s', (prefix, href, suffix) => {
+    const text = prefix + href + suffix;
+    const { container } = render(<Markdown>{text}</Markdown>);
+    const link = screen.getByRole('link', { name: href });
+    expect(link).toHaveAttribute('href', href);
+    expect(link.nextSibling?.textContent).toBe(suffix);
+    expect(container.textContent).toBe(text);
+  });
+
+  it('renders a bare scheme followed by punctuation as plain text', () => {
+    const text = 'Example: https://.';
+    const { container } = render(<Markdown>{text}</Markdown>);
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(container.textContent).toBe(text);
+  });
+
+  it.each(['.', ',', ';', ':', '!', '?', ')', '?!', ').'])(
+    'leaves trailing %s outside a bare autolink',
+    (suffix) => {
+      const href = 'https://example.com/docs';
+      const text = `See ${href}${suffix} Then continue.`;
+      const { container } = render(<Markdown>{text}</Markdown>);
+      expect(screen.getByRole('link', { name: href })).toHaveAttribute('href', href);
+      expect(container.textContent).toBe(text);
+    },
+  );
+
+  it('keeps the balanced parentheses of a bare Wikipedia URL inside an enclosing sentence', () => {
+    const href = 'https://en.wikipedia.org/wiki/Mercury_(planet)';
+    const text = `Read the article (${href}).`;
+    const { container } = render(<Markdown>{text}</Markdown>);
+    expect(screen.getByRole('link', { name: href })).toHaveAttribute('href', href);
+    expect(container.textContent).toBe(text);
+  });
+
+  it('keeps nested parentheses and interior query punctuation in a bare URL', () => {
+    const href = 'https://example.com/item_(part_(2))?q=hello,world&next=a:b';
+    const text = `See ${href}!`;
+    const { container } = render(<Markdown>{text}</Markdown>);
+    expect(screen.getByRole('link', { name: href })).toHaveAttribute('href', href);
+    expect(container.textContent).toBe(text);
+  });
+
+  it('leaves a bare scheme with only sentence punctuation as text', () => {
+    const text = 'Example: https://.';
+    const { container } = render(<Markdown>{text}</Markdown>);
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(container.textContent).toBe(text);
   });
 
   it('gives another website no new-tab icon: the link itself already opens a new tab', () => {

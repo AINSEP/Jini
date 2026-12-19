@@ -1,72 +1,400 @@
-import { PDFDocument } from 'pdf-lib';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { EncryptedPDFError, PDFDict, PDFDocument, PDFDropdown, PDFForm, PDFName, PDFOptionList, PDFTextField, StandardFonts, rgb, type PDFField, type PDFFont, type PDFObject, type PDFPage } from 'pdf-lib';
 import { FileProcessingError, type FileExporter, type FileOperationOptions, type FileWriteLimits, type WrittenFile } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
 import { checkInputs, writeBounded, writeBudget, type EmbeddedImage } from './limits.js';
+
+export interface PdfText {
+  readonly text: string;
+  readonly x: number;
+  /** Baseline in points from the bottom edge. */
+  readonly y: number;
+  readonly size?: number;
+  readonly maxWidth?: number;
+  readonly color?: string;
+}
+
+type PdfFrame = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+export type PdfGraphic = ({ readonly kind: 'text' } & PdfText)
+  | ({ readonly kind: 'image' } & PdfFrame & EmbeddedImage)
+  | ({ readonly kind: 'rectangle'; readonly color: string } & PdfFrame);
 
 export interface PdfPage {
   readonly width: number;
   readonly height: number;
   readonly image?: EmbeddedImage;
+  readonly text?: readonly PdfText[];
+  readonly background?: string;
+  /** Graphics in back-to-front order, in points from the bottom-left corner. */
+  readonly graphics?: readonly PdfGraphic[];
+}
+
+export interface PdfExportDocument {
+  readonly pages: readonly PdfPage[];
+  readonly title?: string;
+  /** Optional TrueType or OpenType font for scripts outside the default font. */
+  readonly font?: Uint8Array;
 }
 
 const mime = 'application/pdf';
 
 function savePdf({ pdf, emptyMessage }: { pdf: PDFDocument; emptyMessage: string }): Promise<Uint8Array> {
   if (pdf.getPageCount() === 0) throw new FileProcessingError({ code: 'denied', message: emptyMessage });
-  return pdf.save({ addDefaultPage: false });
+  return pdf.save({ addDefaultPage: false, updateFieldAppearances: false });
 }
 
-async function addPage({ pdf, model }: { pdf: PDFDocument; model: PdfPage }): Promise<void> {
-  const { width, height, image } = model;
-  if (![width, height].every(value => Number.isFinite(value) && value > 0 && value <= 14400)) {
-    throw new FileProcessingError({ code: 'denied', message: 'PDF page dimensions must be positive and at most 14,400 points.' });
+function pdfColor(value: string) {
+  if (!/^#?[\da-f]{6}$/iu.test(value)) {
+    throw new FileProcessingError({ code: 'denied', message: 'PDF colors must use six hexadecimal digits.' });
   }
-  const page = pdf.addPage([width, height]);
-  if (image === undefined) return;
-  const embedded = image.type === 'png' ? await pdf.embedPng(image.bytes) : await pdf.embedJpg(image.bytes);
+  const number = Number.parseInt(value.replace(/^#/u, ''), 16);
+  return rgb((number >> 16) / 255, ((number >> 8) & 255) / 255, (number & 255) / 255);
+}
+
+async function embedTextFont(pdf: PDFDocument, bytes?: Uint8Array): Promise<PDFFont> {
+  try {
+    const { default: fontkit } = await import('@pdf-lib/fontkit');
+    const require = createRequire(import.meta.url);
+    const fontBytes = bytes ?? await readFile(require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf'));
+    pdf.registerFontkit(fontkit);
+    return await pdf.embedFont(fontBytes, { subset: true });
+  } catch (cause) {
+    throw new FileProcessingError({ code: 'denied', message: 'The PDF text font could not be embedded.', cause });
+  }
+}
+
+function splitLongWord(word: string, width: number, measure: (text: string) => number): string[] {
+  const lines: string[] = [];
+  let current = '';
+  for (const char of word) {
+    if (current && measure(current + char) > width) {
+      lines.push(current);
+      current = '';
+    }
+    current += char;
+  }
+  return [...lines, current];
+}
+
+function wrapLine(line: string, width: number, measure: (text: string) => number): string[] {
+  const lines: string[] = [];
+  let current = '';
+  for (const word of line.split(/(\s+)/u)) {
+    if (measure(current + word) <= width) {
+      current += word;
+      continue;
+    }
+    // Split overlong tokens at Unicode code point boundaries.
+    if (current.trimEnd()) lines.push(current.trimEnd());
+    const pieces = splitLongWord(word.trimStart(), width, measure);
+    current = pieces.pop() ?? '';
+    lines.push(...pieces);
+  }
+  lines.push(current);
+  return lines;
+}
+
+function drawText(page: PDFPage, block: PdfText, font: PDFFont, codes: ReadonlySet<number>): void {
+  const { text, x, y, size = 11, maxWidth = page.getWidth() - x, color = '000000' } = block;
+  if (![x, y, size, maxWidth].every(Number.isFinite) || size <= 0 || maxWidth <= 0) {
+    throw new FileProcessingError({ code: 'denied', message: 'PDF text requires finite coordinates and positive size and width.' });
+  }
+  const normalized = text.replace(/\t/gu, '    ');
+  for (const char of normalized.replace(/[\r\n]/gu, '')) {
+    if (!codes.has(char.codePointAt(0)!)) {
+      throw new FileProcessingError({ code: 'denied', message: `The PDF font does not cover U+${char.codePointAt(0)!.toString(16).toUpperCase()}.` });
+    }
+  }
+  const lines = normalized.split(/\r\n?|\n/u).flatMap(line => wrapLine(line, maxWidth, value => font.widthOfTextAtSize(value, size)));
+  const fill = pdfColor(color);
+  for (const [index, line] of lines.entries()) page.drawText(line, { x, y: y - index * size * 1.45, size, font, color: fill });
+}
+
+function embedImage(pdf: PDFDocument, image: EmbeddedImage) {
+  return image.type === 'png' ? pdf.embedPng(image.bytes) : pdf.embedJpg(image.bytes);
+}
+
+async function drawPageImage(pdf: PDFDocument, page: PDFPage, image: EmbeddedImage): Promise<void> {
+  const { width, height } = page.getSize();
+  const embedded = await embedImage(pdf, image);
   const size = embedded.scaleToFit(width, height);
   page.drawImage(embedded, { ...size, x: (width - size.width) / 2, y: (height - size.height) / 2 });
 }
 
-async function encodePdf({ document }: { document: readonly PdfPage[] }, { signal }: FileOperationOptions = {}): Promise<Uint8Array> {
+type TextFont = { face: PDFFont; codes: ReadonlySet<number> };
+
+function graphicFrame({ x, y, width, height }: PdfFrame): PdfFrame {
+  // A negative or non-finite frame can mirror the element or corrupt the PDF operators.
+  if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
+    throw new FileProcessingError({ code: 'denied', message: 'PDF graphics require finite coordinates and positive dimensions.' });
+  }
+  return { x, y, width, height };
+}
+
+async function drawGraphic(pdf: PDFDocument, page: PDFPage, graphic: PdfGraphic, font?: TextFont): Promise<void> {
+  switch (graphic.kind) {
+    case 'text':
+      // The font is prepared once only when the document contains text blocks.
+      if (font) drawText(page, graphic, font.face, font.codes);
+      break;
+    case 'rectangle':
+      page.drawRectangle({ ...graphicFrame(graphic), color: pdfColor(graphic.color) });
+      break;
+    case 'image':
+      page.drawImage(await embedImage(pdf, graphic), graphicFrame(graphic));
+      break;
+  }
+}
+
+async function addPage(pdf: PDFDocument, model: PdfPage, font?: TextFont): Promise<void> {
+  const { width, height, image, background } = model;
+  if (![width, height].every(value => Number.isFinite(value) && value > 0 && value <= 14400)) {
+    throw new FileProcessingError({ code: 'denied', message: 'PDF page dimensions must be positive and at most 14,400 points.' });
+  }
+  const page = pdf.addPage([width, height]);
+  if (background !== undefined) page.drawRectangle({ width, height, color: pdfColor(background) });
+  if (image !== undefined) await drawPageImage(pdf, page, image);
+  if (font) {
+    for (const block of model.text ?? []) drawText(page, block, font.face, font.codes);
+  }
+  for (const graphic of model.graphics ?? []) await drawGraphic(pdf, page, graphic, font);
+}
+
+function hasText(page: PdfPage): boolean {
+  return Boolean(page.text?.length || page.graphics?.some(graphic => graphic.kind === 'text'));
+}
+
+async function encodePdf(document: PdfExportDocument, { signal }: FileOperationOptions): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
-  for (const model of document) {
+  if (document.title !== undefined) pdf.setTitle(document.title);
+  const face = document.pages.some(hasText) ? await embedTextFont(pdf, document.font) : undefined;
+  const font = face ? { face, codes: new Set(face.getCharacterSet()) } : undefined;
+  for (const model of document.pages) {
     signal?.throwIfAborted();
-    await addPage({ pdf, model });
+    await addPage(pdf, model, font);
   }
   return savePdf({ pdf, emptyMessage: 'The PDF must contain at least one page.' });
 }
 
-export const pdfExporter: FileExporter<readonly PdfPage[]> = {
+function isPageList(document: readonly PdfPage[] | PdfExportDocument): document is readonly PdfPage[] {
+  return Array.isArray(document);
+}
+
+function graphicInput(graphic: PdfGraphic): string | Uint8Array {
+  switch (graphic.kind) {
+    case 'text': return graphic.text;
+    case 'image': return graphic.bytes;
+    case 'rectangle': return graphic.color;
+    // JavaScript callers can supply a kind outside the TypeScript union.
+    default: throw new FileProcessingError({ code: 'denied', message: 'The PDF graphic kind must be text, image, or rectangle.' });
+  }
+}
+
+function* pdfInputs({ pages, title, font }: PdfExportDocument): Iterable<string | Uint8Array> {
+  if (title !== undefined) yield title;
+  if (font !== undefined) yield font;
+  for (const page of pages) {
+    if (page.image) yield page.image.bytes;
+    for (const block of page.text ?? []) yield block.text;
+    for (const graphic of page.graphics ?? []) yield graphicInput(graphic);
+  }
+}
+
+export const pdfExporter: FileExporter<readonly PdfPage[] | PdfExportDocument> = {
   types: [mime],
   async write({ document, limits }, options = {}): Promise<WrittenFile> {
+    const model = isPageList(document) ? { pages: document } : document;
     const budget = writeBudget(limits);
-    requireWithin({ count: document.length, max: budget.maxPages, message: 'The PDF contains too many pages.' });
-    checkInputs({ inputs: document.flatMap(page => page.image ? [page.image.bytes] : []), budget });
-    return writeBounded({ mime, format: 'PDF', budget,
-      encode: () => encodePdf({ document }, options) }, options);
+    requireWithin({ count: model.pages.length, max: budget.maxPages, message: 'The PDF contains too many pages.' });
+    checkInputs({ inputs: pdfInputs(model), budget });
+    return writeBounded({ mime, format: 'PDF', budget, encode: () => encodePdf(model, options) }, options);
   },
 };
 
+export interface PdfMergeInput {
+  readonly bytes: Uint8Array;
+  /** One-based page numbers in output order. */
+  readonly pages?: readonly number[];
+  /** Uniform scale for both content and page geometry. */
+  readonly scale?: number;
+}
+
+async function loadEditablePdf(bytes: Uint8Array): Promise<PDFDocument> {
+  let pdf: PDFDocument;
+  try {
+    pdf = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: true });
+  } catch (cause) {
+    // The published downlevel Error subclass loses its prototype in Node.
+    if (cause instanceof Error && cause.message === new EncryptedPDFError().message) {
+      throw new FileProcessingError({ code: 'denied', message: 'Encrypted PDFs cannot be edited or merged.', cause });
+    }
+    throw new FileProcessingError({ code: 'denied', message: 'The input PDF is malformed and could not be opened.', cause });
+  }
+  const permissions = pdf.catalog.lookup(PDFName.of('Perms'));
+  if (permissions instanceof PDFDict && permissions.has(PDFName.of('DocMDP'))) {
+    throw new FileProcessingError({ code: 'denied', message: 'A certified PDF with document modification restrictions cannot be edited or merged.' });
+  }
+  // Rewriting a signed PDF invalidates the signature byte ranges.
+  if (pdf.context.enumerateIndirectObjects().some(([, object]) => object instanceof PDFDict
+    && object.has(PDFName.of('ByteRange')) && object.has(PDFName.of('Contents')))) {
+    throw new FileProcessingError({ code: 'denied', message: 'Digitally signed PDFs cannot be edited or merged.' });
+  }
+  return pdf;
+}
+
+function fieldWidgets(pdf: PDFDocument, form: PDFForm): Set<PDFObject> {
+  const widgets = new Set<PDFObject>();
+  for (const field of form.getFields()) {
+    for (const { dict } of field.acroField.getWidgets()) {
+      widgets.add(dict);
+      const ref = pdf.context.getObjectRef(dict);
+      if (ref) widgets.add(ref);
+    }
+  }
+  return widgets;
+}
+
+function removeFlattenedWidgets(pdf: PDFDocument, widgets: Set<PDFObject>): void {
+  for (const { node } of pdf.getPages()) {
+    const annotations = node.Annots();
+    if (!annotations) continue;
+    // Separate widget refs can survive pdf-lib flattening. Keep unrelated annotations intact.
+    for (let index = annotations.size() - 1; index >= 0; index--) {
+      if (widgets.has(annotations.get(index))) annotations.remove(index);
+    }
+  }
+}
+
+function appearanceText(field: PDFField): readonly string[] {
+  if (field instanceof PDFTextField) return [field.getText() ?? ''];
+  if (field instanceof PDFDropdown) return field.getSelected();
+  if (field instanceof PDFOptionList) return field.getOptions();
+  return [];
+}
+
+function fontCovers(font: PDFFont, values: readonly string[]): boolean {
+  const codes = new Set(font.getCharacterSet());
+  return values.every(value => Array.from(value.replace(/[\r\n\t]/gu, '')).every(char => codes.has(char.codePointAt(0)!)));
+}
+
+async function updateFormAppearances(pdf: PDFDocument, form: PDFForm): Promise<void> {
+  const fields = form.getFields().filter(field => field.needsAppearancesUpdate());
+  if (!fields.length) return;
+  const values = fields.flatMap(appearanceText);
+  const standard = await pdf.embedFont(StandardFonts.Helvetica);
+  // Preserve existing appearances and embed the Unicode font only when a dirty field needs it.
+  const font = fontCovers(standard, values) ? standard : await embedTextFont(pdf);
+  if (!fontCovers(font, values)) {
+    throw new FileProcessingError({ code: 'denied', message: 'The PDF form contains text outside the available appearance font.' });
+  }
+  form.updateFieldAppearances(font);
+}
+
+async function flattenForm(pdf: PDFDocument): Promise<void> {
+  const acroForm = pdf.catalog.getAcroForm();
+  if (!acroForm) return;
+  const form = PDFForm.of(acroForm, pdf);
+  if (form.hasXFA()) {
+    throw new FileProcessingError({ code: 'denied', message: 'XFA PDF forms cannot be flattened.' });
+  }
+  const widgets = fieldWidgets(pdf, form);
+  try {
+    await updateFormAppearances(pdf, form);
+    form.flatten({ updateFieldAppearances: false });
+  } catch (cause) {
+    if (cause instanceof FileProcessingError) throw cause;
+    throw new FileProcessingError({ code: 'denied', message: 'The PDF form field appearances could not be flattened.', cause });
+  }
+  removeFlattenedWidgets(pdf, widgets);
+}
+
+export async function flattenPdf(
+  { bytes }: { bytes: Uint8Array }, { limits = {}, ...options }: FileOperationOptions & { limits?: FileWriteLimits } = {},
+): Promise<WrittenFile> {
+  const budget = writeBudget(limits);
+  checkInputs({ inputs: [bytes], budget });
+  return writeBounded({ mime, format: 'flattened PDF', budget, encode: async () => {
+    const pdf = await loadEditablePdf(bytes);
+    requireWithin({ count: pdf.getPageCount(), max: budget.maxPages, message: 'The PDF contains too many pages to flatten.' });
+    options.signal?.throwIfAborted();
+    await flattenForm(pdf);
+    return savePdf({ pdf, emptyMessage: 'The PDF to flatten must contain at least one page.' });
+  } }, options);
+}
+
+function selectedIndices(source: PDFDocument, pages: PdfMergeInput['pages'], available: number): number[] {
+  const total = source.getPageCount();
+  const count = pages?.length ?? total;
+  requireWithin({ count, max: available, message: 'The merged PDF would contain too many pages.' });
+  if (!count) throw new FileProcessingError({ code: 'denied', message: 'Each merge input must select at least one PDF page.' });
+  if (pages === undefined) return source.getPageIndices();
+  if (pages.some(page => !Number.isSafeInteger(page) || page < 1 || page > total)) {
+    throw new FileProcessingError({ code: 'denied', message: `Merge page numbers must be between 1 and ${total}.` });
+  }
+  if (new Set(pages).size !== pages.length) {
+    throw new FileProcessingError({ code: 'denied', message: 'Merge page numbers must be unique within each input.' });
+  }
+  return pages.map(page => page - 1);
+}
+
+function scalePage(page: PDFPage, scale: number): void {
+  const { width, height } = page.getSize();
+  if (![width * scale, height * scale].every(size => Number.isFinite(size) && size > 0 && size <= 14400)) {
+    throw new FileProcessingError({ code: 'denied', message: 'Scaled PDF page dimensions must be positive and at most 14,400 points.' });
+  }
+  // PDF-lib scales content and annotations, but setSize preserves custom box origins
+  // and dimensions. Scale every page box in the same coordinate system as the artwork.
+  const scaleBox = ({ x, y, width, height }: PdfFrame) => [x * scale, y * scale, width * scale, height * scale] as const;
+  const media = scaleBox(page.getMediaBox());
+  const crop = scaleBox(page.getCropBox());
+  const bleed = scaleBox(page.getBleedBox());
+  const trim = scaleBox(page.getTrimBox());
+  const art = scaleBox(page.getArtBox());
+  page.scaleContent(scale, scale);
+  page.scaleAnnotations(scale, scale);
+  page.setMediaBox(...media);
+  page.setCropBox(...crop);
+  page.setBleedBox(...bleed);
+  page.setTrimBox(...trim);
+  page.setArtBox(...art);
+}
+
+async function appendInput(merged: PDFDocument, input: PdfMergeInput, maxPages: number): Promise<void> {
+  const { scale = 1, bytes, pages } = input;
+  if (!Number.isFinite(scale) || scale <= 0) {
+    throw new FileProcessingError({ code: 'denied', message: 'PDF merge scale must be a positive finite number.' });
+  }
+  const source = await loadEditablePdf(bytes);
+  const indices = selectedIndices(source, pages, maxPages - merged.getPageCount());
+  await flattenForm(source);
+  for (const page of await merged.copyPages(source, indices)) {
+    // Preserve the original page dictionaries and annotations for an unscaled copy.
+    if (scale !== 1) scalePage(page, scale);
+    merged.addPage(page);
+  }
+}
+
 async function encodeMerge(
-  { inputs, maxPages }: { inputs: readonly Uint8Array[]; maxPages: number }, { signal }: FileOperationOptions = {},
+  { inputs, title, maxPages }: { inputs: readonly PdfMergeInput[]; title?: string; maxPages: number },
+  { signal }: FileOperationOptions,
 ): Promise<Uint8Array> {
   const merged = await PDFDocument.create();
-  for (const bytes of inputs) {
+  if (title !== undefined) merged.setTitle(title);
+  for (const input of inputs) {
     signal?.throwIfAborted();
-    const source = await PDFDocument.load(bytes, { updateMetadata: false });
-    requireWithin({ count: merged.getPageCount() + source.getPageCount(), max: maxPages, message: 'The merged PDF would contain too many pages.' });
-    const pages = await merged.copyPages(source, source.getPageIndices());
-    for (const page of pages) merged.addPage(page);
+    await appendInput(merged, input, maxPages);
   }
   return savePdf({ pdf: merged, emptyMessage: 'The merged PDF must contain at least one page.' });
 }
 
 export async function mergePdfs(
-  { inputs }: { inputs: readonly Uint8Array[] }, { limits = {}, ...options }: FileOperationOptions & { limits?: FileWriteLimits } = {},
+  { inputs, title }: { inputs: readonly (Uint8Array | PdfMergeInput)[]; title?: string },
+  { limits = {}, ...options }: FileOperationOptions & { limits?: FileWriteLimits } = {},
 ): Promise<WrittenFile> {
   const budget = writeBudget(limits);
-  checkInputs({ inputs, budget });
+  const sources = inputs.map(input => input instanceof Uint8Array ? { bytes: input } : input);
+  checkInputs({ inputs: [...sources.map(input => input.bytes), ...(title === undefined ? [] : [title])], budget });
   return writeBounded({ mime, format: 'merged PDF', budget,
-    encode: () => encodeMerge({ inputs, maxPages: budget.maxPages }, options) }, options);
+    encode: () => encodeMerge({ inputs: sources, maxPages: budget.maxPages, ...(title === undefined ? {} : { title }) }, options) }, options);
 }

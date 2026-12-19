@@ -39,7 +39,7 @@ describe('capture modes and redaction', () => {
 
   it('off sends nothing, metadata sends only the length, full sends redacted text', () => {
     expect(capturedInput('off')).toBeNull();
-    expect(capturedInput('metadata')).toEqual({ chars: secretPrompt.length });
+    expect(capturedInput('metadata')).toEqual({ chars: secretPrompt.length, bytes: secretPrompt.length });
     const full = capturedInput('full')!;
     expect(full.text).not.toContain('ana@example.com');
     expect(full.text).not.toContain('notarealkey123');
@@ -48,7 +48,7 @@ describe('capture modes and redaction', () => {
   });
 
   it('defaults to metadata so prompts never leave the process unless a host opts in', () => {
-    expect(captureText({ text: 'hello' })).toEqual({ chars: 5 });
+    expect(captureText({ text: 'hello' })).toEqual({ chars: 5, bytes: 5 });
   });
 
   it('masks host-known exact secrets and truncates long text', () => {
@@ -216,4 +216,21 @@ it('keeps missing cost null and labels reported provider cost', () => {
   recorder.finish({ outcome: 'succeeded' });
   const turns = sink.events.filter((e) => e.kind === 'model_turn');
   expect(turns.map((t) => [t.costUsd, t.costSource])).toEqual([[null, null], [0.5, 'provider']]);
+});
+
+it('keeps OpenCode model requests and linked tool executions distinct in the trace', () => {
+  const sink = createRecordingAiTraceSink();
+  const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'opencode' }, { now: steppingClock() });
+  recorder.start({});
+  recorder.observe({ type: 'status', label: 'starting_model', model: 'provider/requested' });
+  recorder.observe({ type: 'tool_use', id: 'bridge-1', name: 'write', toolOrigin: 'bridge' });
+  recorder.observe({ type: 'tool_result', toolUseId: 'bridge-1', content: 'saved' });
+  recorder.observe({ type: 'tool_use', id: 'wrapper-1', name: 'write', delegatedToolUseId: 'bridge-1' });
+  recorder.observe({ type: 'tool_result', toolUseId: 'wrapper-1', content: 'saved' });
+  recorder.finish({ outcome: 'succeeded' });
+  expect(sink.events.filter(event => event.kind === 'tool_call')).toMatchObject([
+    { toolCallId: 'r:turn:0:tool:bridge-1', bridgeToolUseId: 'bridge-1' },
+    { toolCallId: 'r:turn:0:tool:wrapper-1', delegatedToolUseId: 'bridge-1' },
+  ]);
+  expect(sink.events.filter(event => event.kind === 'model_turn')).toMatchObject([{ model: null }]);
 });

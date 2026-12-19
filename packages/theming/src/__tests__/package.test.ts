@@ -1,6 +1,19 @@
+import { isThemeFont, isThemeFontPath, isWoff2, maxPackageTotalFontBytes } from '../index.js';
 import { describe, expect, it } from 'vitest';
-import { checkThemePackage, composeThemeCss, effectiveTokens, exportPackage, maxPackageFontBytes, maxThemeCssBytes, resolveToken, splitThemeCss, validateThemeCss } from '../index.js';
+import { checkThemePackage, composeThemeCss, effectiveTokens, exportPackage, maxPackageFontBytes, maxThemeCssBytes, resolveToken, splitThemeCss, toBase64, validateThemeCss } from '../index.js';
 import { css, fontBytes, fontPath, themeOptions } from './fixtures.js';
+
+it('round trips binary data across the Base64 encoder chunk boundary', () => {
+  const bytes = Uint8Array.from({ length: 0x8000 + 1 }, (_, index) => (index + 255) % 256);
+  const expected = Buffer.from(bytes);
+  const encoded = toBase64(bytes);
+  expect(encoded).toBe(expected.toString('base64'));
+  expect(Buffer.from(encoded, 'base64')).toEqual(expected);
+});
+
+it('encodes empty bytes as an empty Base64 string', () => {
+  expect(toBase64(new Uint8Array())).toBe('');
+});
 
 describe('theme CSS', () => {
   it.each([
@@ -127,4 +140,21 @@ it('layers an imported root token above the base dark block, but honors its own 
   const composed = composeThemeCss(sheets, { font: 'theme', accent: null }, options);
   expect(effectiveTokens([composed], 'dark', options).get('--surface')).toBe('#ffffff');
   expect(effectiveTokens([composed], 'light', options).get('--surface')).toBe('#abcdef');
+});
+
+it.each([[16, 0], [20, 0], [20, 3], [28, 51], [36, 1], [44, 1]])(
+  'rejects an incoherent WOFF2 envelope field at byte %i with value %i',
+  (offset, value) => {
+    const data = fontBytes();
+    new DataView(data.buffer).setUint32(offset, value);
+    expect(isWoff2(data)).toBe(false);
+  },
+);
+
+it('exports the shared font rules and preserves the existing full-package font allowance', () => {
+  expect(isThemeFontPath(fontPath)).toBe(true);
+  expect(isThemeFontPath('fonts/../brand.woff2')).toBe(false);
+  expect(isThemeFont({ file: fontPath, family: 'Brand', weight: '400', style: 'normal' })).toBe(true);
+  expect(isWoff2(fontBytes())).toBe(true);
+  expect(maxPackageTotalFontBytes).toBe(2_400_000);
 });

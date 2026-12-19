@@ -1,8 +1,15 @@
 # Local access
 
-**Open** is the default. Local HTTP, MCP and WebSocket clients can connect without
-a cookie or token. Any program or agent running on this computer can act as you.
-This is intentional. Choose **Locked** when you want to restrict those clients.
+**Locked** is the default. Hosts that can start local agent processes must set
+`localAgentsEnabled: true` on their owner API and upgrade admission policy. That
+policy requires a credential even if a saved setting requests Open. Keep the
+owner credential in the trusted host and supply agent children a complete scoped
+environment. Use separate, least-privilege credentials for agent-facing routes.
+
+Agent-free hosts can explicitly set `initialMode: 'open'` on the mode store for
+compatibility, or pass `mode: 'open'` to the standalone policy.
+
+**Locked** when you want to restrict those clients.
 
 **Locked** requires a credential for this launch. The shell receives a private
 cookie automatically. An external MCP client needs the current token in its
@@ -13,6 +20,12 @@ Both modes block requests from foreign web pages and reject DNS rebinding by
 checking the local address and browser headers. A different port counts as a
 different origin. JSON writes need an application/json content type. Uploads
 still pass the same browser checks.
+
+By default, both modes refuse `Origin: null`. A host can opt in to trusted
+opaque previews with `opaqueOrigin: 'bearer-only'`. These requests always
+require `Authorization: Bearer <token>`, even in Open mode or with a shell
+cookie. Any sandboxed page can have an opaque origin. Only share the launch
+token with code you trust to use the local service.
 
 ## Where hosts should check local access
 

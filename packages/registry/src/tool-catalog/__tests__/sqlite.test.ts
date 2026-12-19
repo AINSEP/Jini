@@ -133,6 +133,19 @@ describe.each(drivers)('tool-catalog with $name', ({ open }) => {
     expect(builder.search({ query: 'navigate' })[0]).toMatchObject({ inputSignature: expected, signature: expected });
   });
 
+  it('activates the requesting snapshot across factories sharing one connection', () => {
+    const builtAtIso = '2026-01-01T00:00:00.000Z';
+    const entries = [{ id: 'left', description: 'Shared query', source: 'plugin' }];
+    const left = createSqliteCatalogStoreFactory({ db }).create({ builtAtIso, entries });
+    entries[0]!.id = 'right';
+    const right = createSqliteCatalogStoreFactory({ db }).create({ builtAtIso, entries });
+    expect(left.search({ query: 'shared' }).map(hit => hit.id)).toEqual(['left']);
+    expect(right.describe({ id: 'left' })).toBeNull();
+    expect(right.describe({ id: 'right' })?.id).toBe('right');
+    expect(left.describe({ id: 'right' })).toBeNull();
+    expect(right.search({ query: 'shared' }).map(hit => hit.id)).toEqual(['right']);
+  });
+
   it('search terms are OR-ed — a query matching only one word still surfaces a hit', () => {
     reseedToolCatalog({ db, entries: ENTRIES });
     const hits = searchToolCatalog({ db, query: 'navigate nonexistentword' });
@@ -229,7 +242,8 @@ describe.each(drivers)('tool-catalog with $name', ({ open }) => {
     expect(near!.score / far!.score).toBeCloseTo(1.35);
     expect(searchToolCatalog({ db, query: 'mango lime' }, { limit: 1 })).toEqual([phrase]);
     const single = searchToolCatalog({ db, query: 'mango' });
-    expect(single.map(({ id }) => id)).toEqual(['a.tool', 'b.tool', 'c.tool']);
+    // Ties keep registration (reseed) order, as the in-memory catalog does; FTS5 broke them by id.
+    expect(single.map(({ id }) => id)).toEqual(['c.tool', 'b.tool', 'a.tool']);
     expect(new Set(single.map(({ score }) => score)).size).toBe(1);
     expect(single[0]!.score).toBeCloseTo(far!.score / 2, 12);
   });

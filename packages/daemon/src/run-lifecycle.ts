@@ -1,3 +1,4 @@
+import { createRunFailureTrace } from './run-failure-trace.js';
 import type { DelegatedResultCorrelation } from './delegated-result-correlation.js';
 /**
  * `RunLifecycle` — start/stream/cancel/resume a run keyed on an opaque
@@ -100,6 +101,8 @@ export interface FinishRunInput {
   readonly resumable: boolean;
   /** Gap 5 (session resume) — see `RunEndPayload.sessionRef`'s doc in `@jini-ai/protocol`. Threaded straight through to the durable `'end'` entry; this module has no opinion on what it means. */
   readonly sessionRef?: string;
+  /** Specific terminal reason carried onto the durable end entry, e.g. `max_tool_turns`. */
+  readonly reason?: string;
 }
 
 export interface ResumeRunResult {
@@ -124,6 +127,8 @@ export interface StreamOptions {
 export type StreamSubscribeResult = { readonly kind: 'ok'; readonly unsubscribe: Unsubscribe } | Exclude<EventLogReplayResult, { kind: 'ok' }>;
 
 export interface RunLifecycle {
+  /** The local failure-only trace of a retained run. Optional on custom lifecycle implementations. */
+  readFailureTrace?: ReturnType<typeof createRunFailureTrace>['readFailureTrace'];
   /** Rebuilds the in-memory run index from durable EventLog records. Hosts must await this once during boot before accepting run requests. */
   rehydrate(_args: Record<string, never>): Promise<void>;
   start(requiredArgs: Pick<StartRunInput, "contextRef">, optionalArgs?: Pick<StartRunInput, "agentId" | "idempotencyKey" | "runId" | "inactivityTimeoutMs">): Promise<StartRunResult>;
@@ -149,7 +154,7 @@ export interface RunLifecycle {
    * With the tool-result media offload on, it first waits (at most the put timeout) for emits called
    * before it, so their results are logged ahead of 'end'; one still saving after that is refused.
    */
-  finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs?: Pick<FinishRunInput, "sessionRef">): Promise<RunStatus>;
+  finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs?: Pick<FinishRunInput, "sessionRef" | "reason">): Promise<RunStatus>;
   resume(args: { readonly runId: string }): Promise<ResumeRunResult>;
   /**
    * Suspends the slow-run watchdog for `runId` while a daemon-managed operation of legitimately
@@ -227,7 +232,7 @@ export interface CreateRunLifecycleInput {
 }
 
 export interface RunLifecycleInternalErrorContext {
-  readonly source: 'inactivity-timeout' | 'slow-run-notice' | 'event-log-drop' | 'tool-result-media';
+  readonly source: 'failure-trace' | 'inactivity-timeout' | 'slow-run-notice' | 'event-log-drop' | 'tool-result-media';
   readonly runId: string;
   readonly error: unknown;
 }
@@ -294,7 +299,13 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
   const dropEvictedRunEvents = createEvictedRunEventDropper({ eventLog, reportInternalError });
   const evictTerminalRun = createTerminalRunEvictor({ removeFromTerminalOrder, runs, input, idempotencyIndex, dropEvictedRunEvents });
   const enforceTerminalCap = createTerminalCapEnforcer({ terminalRunOrder, maxTerminalRuns, evictTerminalRun });
-  const trackTerminalRun = createTerminalRunTracker({ terminalRunOrder, terminalRetentionMs, evictTerminalRun, enforceTerminalCap });
+  const { recordFailure, readFailureTrace } = createRunFailureTrace(runs);
+  const retain = createTerminalRunTracker({ terminalRunOrder, terminalRetentionMs, evictTerminalRun, enforceTerminalCap });
+  function trackTerminalRun(runId: string, record: RunRecord, at: number): void {
+    retain(runId, record, at);
+    try { recordFailure(record, at); }
+    catch (error) { reportInternalError({ source: 'failure-trace', runId, error }); }
+  }
   const untrackTerminalRun = createTerminalRunUntracker({ removeFromTerminalOrder });
   const handleInactivityTimeout = createInactivityTimeoutHandler({ reportInternalError, getLifecycle: () => lifecycle });
   const handleSlowRunNotice = createSlowRunNoticeHandler({ reportInternalError, getLifecycle: () => lifecycle });
@@ -302,6 +313,7 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
   const prepared = mediaPreparer({ input, reportInternalError });
   const { sealEmits, settleEmits } = queueHooks({ queue: prepared.prepared?.queue, requireRun });
   const lifecycle: RunLifecycle = {
+    readFailureTrace,
     rehydrate: createRunRehydrateMethod({ eventLog, rehydrateOne, getLifecycle: () => lifecycle }),
     start: createRunStartMethod({ idempotencyIndex, requireRun, runs, appendStartOrRollback, handleInactivityTimeout, slowRunThresholdMs, handleSlowRunNotice }),
     get: createRunGetMethod({ runs }),

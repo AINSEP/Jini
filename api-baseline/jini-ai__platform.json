@@ -298,7 +298,9 @@
    "createHttpClient": "function:08063454f1",
    "createNodeGuardedHttpPorts": "function:19371b77e9",
    "defaultPlatformMessages": "variable:bb80290d13",
-   "guardedFetch": "function:1f4bc4b176"
+   "guardedFetch": "function:1f4bc4b176",
+   "createStrictPinnedTransport": "function:da347b09fb",
+   "createStrictGuard": "function:16b24a90f0"
   }
  },
  "./http/multipart": {
@@ -987,9 +989,11 @@
  "./shell": {
   "types": "./dist/shell.d.ts",
   "symbols": {
+   "BinaryCommandResult": "type:9092f5b584",
    "BufferedCommandResult": "type:0191b219ed",
    "execCommandViaLoginShell": "function:ca49b3ad1e",
-   "execFileBuffered": "function:ff5032b740"
+   "execFileBuffered": "function:ff5032b740",
+   "execFileBytes": "function:75bbaf92d2"
   }
  },
  "./system": {

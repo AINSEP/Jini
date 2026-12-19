@@ -46,6 +46,8 @@ export interface RunPlanHost {
   auth?: 'ok' | 'missing' | 'unknown';
   locked?: string;
   isolationBlocked?: boolean;
+  /** The executor owns the fresh per-run config home and enforces this run’s tool policy in it. */
+  isolatedConfigHome?: boolean;
 }
 
 /** True when the host turned personal MCP off for this run: the master switch is off, or `userMcp` is

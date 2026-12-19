@@ -46,6 +46,33 @@ describe('MessageRow', () => {
     expect(screen.getByText('bold', { selector: 'strong' })).toBeInTheDocument();
   });
 
+  it('renders all Markdown heading levels and escapes raw HTML throughout streaming', () => {
+    const message: ChatMessage = { id: 'stream', role: 'assistant', content: '', runStatus: 'running' };
+    const headings = [1, 2, 3, 4, 5, 6].map(level => `${'#'.repeat(level)} Level ${level}`).join('\n');
+    const partial = '<img src=x';
+    const html = partial + ' onerror="alert(1)"><script>alert(1)</script><h2>Raw heading</h2>';
+    const view = render(<MessageRow message={{ ...message, content: headings + '\n\n' + partial }} runStreaming />);
+
+    for (const [index, heading] of screen.getAllByRole('heading').entries()) {
+      expect(heading.tagName).toBe(`H${index + 1}`);
+      expect(heading).toHaveTextContent(`Level ${index + 1}`);
+    }
+    expect(screen.getAllByRole('heading')).toHaveLength(6);
+    expect(screen.getByText(partial).innerHTML).toBe('&lt;img src=x');
+    expect(view.container.querySelector('img[src="x"], script, [onerror]')).toBeNull();
+
+    const content = headings + '\n\n' + html;
+    view.rerender(<MessageRow message={{ ...message, content }} runStreaming />);
+    expect(screen.getByText(html).textContent).toBe(html);
+    expect(view.container.querySelector('img[src="x"], script, [onerror]')).toBeNull();
+    expect(screen.getAllByRole('heading')).toHaveLength(6);
+
+    view.rerender(<MessageRow message={{ ...message, content, runStatus: 'succeeded' }} />);
+    expect(screen.getByText(html).textContent).toBe(html);
+    expect(view.container.querySelector('img[src="x"], script, [onerror]')).toBeNull();
+    expect(screen.getAllByRole('heading')).toHaveLength(6);
+  });
+
   it('renders a tool timeline for events on the message', () => {
     const message: ChatMessage = {
       id: 'a2',
@@ -97,6 +124,33 @@ describe('MessageRow', () => {
     expect(screen.getByText('Running Content Post List… 0 s')).toBeInTheDocument();
     rerender(<MessageRow message={{ ...running, runStatus: 'succeeded' }} />);
     expect(screen.queryByText(/Running Content Post List/)).not.toBeInTheDocument();
+  });
+
+  it('uses admitted tool titles and keeps elapsed time across delegated discovery', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(10_000);
+      const discovery = {
+        kind: 'tool_use', id: 'discovery', name: 'mcp__jini__execute_readonly_delegated_tool',
+        input: { toolId: 'search_tools' },
+      } as const;
+      const message: ChatMessage = {
+        id: 'elapsed', role: 'assistant', content: '', runStatus: 'running', startedAt: 5_000,
+        events: [discovery],
+      };
+      const { rerender, container } = render(<MessageRow message={message} runStreaming />);
+      expect(screen.getByText('Finding the right tool… 5 s')).toBeInTheDocument();
+      expect(container.querySelector('[data-agent-element="tool-call-discovery"]')).toBeNull();
+      act(() => { vi.advanceTimersByTime(2_000); });
+      rerender(<MessageRow message={{ ...message, events: [
+        discovery,
+        { kind: 'tool_result', toolUseId: discovery.id, content: 'found', isError: false },
+        { kind: 'tool_use', id: 'fill', name: 'page.fill', title: 'Fill out form', input: {} },
+      ] }} runStreaming />);
+      expect(screen.getByText('Running Fill out form… 7 s')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('ticks the activity clock once a second', () => {

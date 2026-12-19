@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 import { openFileTreeProject } from './filesystem.js';
+import type { Current } from '../store.js';
 import { createVibecodingSession } from '../../session.js';
 
 const roots: string[] = [];
@@ -113,4 +114,95 @@ test('injected session shares pointer history and invalidates caches across dele
   await fs.writeFile(join(input.root, 'index.ts'), 'editor');
   expect(await session.readPart({ id: 'index.ts' })).toBe('editor');
   expect(session.getSnapshot().canUndo).toBe(true);
+});
+
+test('reopening retains the bounded set of prior revisions for snapshot restore', async () => {
+  const { input, project: initial } = await fixture();
+  await initial.close();
+  const project = await openFileTreeProject(input, { historyLimit: 2 });
+  const snapshots = [];
+  for (const content of ['B', 'C', 'D']) {
+    snapshots.push(await project.snapshot());
+    await project.applyTurn({ expectedRevision: await project.getRevision(),
+      changes: [{ op: 'replace', id: 'index.ts', content }] });
+  }
+  await project.close();
+
+  const reopened = await openFileTreeProject(input, { historyLimit: 2 });
+  await expect(reopened.restore({ snapshot: snapshots[0]! })).rejects.toMatchObject({ code: 'SNAPSHOT_EXPIRED' });
+  expect(reopened.history.entries()).toEqual([]);
+  expect((await reopened.restore({ snapshot: snapshots[1]! })).revisionId).toBe(snapshots[1]!.revisionId);
+  expect(await fs.readFile(join(input.root, 'index.ts'), 'utf8')).toBe('B');
+  await reopened.close();
+});
+
+async function journalFixture() {
+  const { input, project } = await fixture();
+  const first = await project.snapshot();
+  await project.applyTurn({ expectedRevision: await project.getRevision(),
+    changes: [{ op: 'replace', id: 'index.ts', content: 'B' }] });
+  const second = await project.snapshot();
+  await project.applyTurn({ expectedRevision: await project.getRevision(),
+    changes: [{ op: 'replace', id: 'index.ts', content: 'C' }] });
+  await project.close();
+  const path = join(input.stateDir, 'current.json');
+  const { priorRevisions, ...journal } = JSON.parse(await fs.readFile(path, 'utf8')) as Current;
+  return { input, path, journal, first, second };
+}
+
+test('v1 legacy restore points survive reopen GC and are canonicalized on the next journal write', async () => {
+  const { input, path, journal, first, second } = await journalFixture();
+  const prior = [second.revisionId, first.revisionId];
+  const legacy = { ...journal, version: 1, prior };
+  await fs.writeFile(path, JSON.stringify(legacy));
+
+  const reopened = await openFileTreeProject(input);
+  expect(reopened.history.entries()).toEqual([]);
+  expect(JSON.parse(await fs.readFile(path, 'utf8'))).toEqual(legacy);
+  expect((await fs.readdir(join(input.stateDir, 'manifests'))).sort()).toEqual(
+    [journal.revision, ...prior].map(id => `${id}.json`).sort(),
+  );
+
+  // A same-content fingerprint change writes the journal without selecting a new revision.
+  const timestamp = new Date(0);
+  await fs.utimes(join(input.root, 'index.ts'), timestamp, timestamp);
+  await reopened.capture();
+  const migrated = JSON.parse(await fs.readFile(path, 'utf8'));
+  expect(migrated).toMatchObject({ version: 1, revision: journal.revision, priorRevisions: prior });
+  expect(migrated).not.toHaveProperty('prior');
+  await reopened.restore({ snapshot: first });
+  expect(await fs.readFile(join(input.root, 'index.ts'), 'utf8')).toBe('A');
+  await reopened.restore({ snapshot: second });
+  expect(await fs.readFile(join(input.root, 'index.ts'), 'utf8')).toBe('B');
+  await reopened.close();
+});
+
+test.each([
+  { invalid: null, message: 'invalid prior revisions' },
+  { invalid: ['invalid'], message: 'invalid content identifier' },
+])('refuses invalid legacy and canonical prior revisions with $message', async ({ invalid, message }) => {
+  const { input, path, journal, first } = await journalFixture();
+  const error = { code: 'CORRUPT', message };
+  await fs.writeFile(path, JSON.stringify({ ...journal, prior: invalid }));
+  await expect(openFileTreeProject(input)).rejects.toMatchObject(error);
+  await fs.writeFile(path, JSON.stringify({ ...journal, prior: [first.revisionId], priorRevisions: invalid }));
+  await expect(openFileTreeProject(input)).rejects.toMatchObject(error);
+});
+
+test('canonical prior revisions win over legacy pins and the next write drops the alias', async () => {
+  const { input, path, journal, first, second } = await journalFixture();
+  const priorRevisions = [second.revisionId];
+  await fs.writeFile(path, JSON.stringify({ ...journal, prior: [first.revisionId], priorRevisions }));
+
+  const reopened = await openFileTreeProject(input);
+  await expect(reopened.restore({ snapshot: first })).rejects.toMatchObject({ code: 'SNAPSHOT_EXPIRED' });
+  const timestamp = new Date(0);
+  await fs.utimes(join(input.root, 'index.ts'), timestamp, timestamp);
+  await reopened.capture();
+  const migrated = JSON.parse(await fs.readFile(path, 'utf8'));
+  expect(migrated.priorRevisions).toEqual(priorRevisions);
+  expect(migrated).not.toHaveProperty('prior');
+  await reopened.restore({ snapshot: second });
+  expect(await fs.readFile(join(input.root, 'index.ts'), 'utf8')).toBe('B');
+  await reopened.close();
 });

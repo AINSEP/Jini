@@ -50,9 +50,12 @@ describe('llm-provider L088 characterization', () => {
     expect(f.timeoutSignal).toHaveBeenCalledWith({ timeoutMs: 12 });
   });
 
-  it('omits provider error bodies', async () => {
+  it('removes credential assignments from both the provider message and attached record', async () => {
     const fetchFn: typeof fetch = async () => new Response('credential=secret-value', { status: 401 });
-    await expect(callLlmProvider({ config, systemPrompt: '', userPrompt: '' }, { fetchFn })).rejects.toThrow('openai 401: request rejected');
+    const call = callLlmProvider({ config, systemPrompt: '', userPrompt: '' }, { fetchFn });
+    await expect(call).rejects.toThrow('openai 401: request rejected');
+    await expect(call).rejects.not.toThrow('secret-value');
+    await expect(call).rejects.toMatchObject({ failure: { status: 401, vendorMessage: '[REDACTED:credential]' } });
   });
 
   it('keeps a redacted vendor request ID in the diagnostic cause', async () => {
@@ -103,4 +106,10 @@ it('omits transport and response-read failure details', async () => {
   await expect(callLlmProvider(input, { fetchFn: async () => new Response(new ReadableStream({
     start(controller) { controller.error(new Error('private@example.test')); },
   })) })).rejects.toThrow(/^openai response could not be read$/);
+});
+
+it('retains the status and vendor reason with the actual configured key removed', async () => {
+  const fetchFn: typeof fetch = async () => Response.json({ error: { code: 'limit', message: 'Quota for opaque-value exhausted' } }, { status: 429 });
+  await expect(callLlmProvider({ config: { ...config, apiKey: 'opaque-value' }, systemPrompt: '', userPrompt: '' }, { fetchFn }))
+    .rejects.toMatchObject({ failure: { code: 'limit', status: 429, vendorMessage: 'Quota for [REDACTED:exact_secret] exhausted' } });
 });

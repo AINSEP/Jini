@@ -1,3 +1,4 @@
+import { terminalMessageNotice } from '../durable-projection.js';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import { isTerminalRunStatus, type ChatMessage } from "../messages.js";
 import type { RunHandlers } from "../transport.js";
@@ -64,8 +65,13 @@ function notifyTerminal({ ctx, message, status, handlers }: {
   ctx: FollowCtx; message: ChatMessage; status: ChatMessage['runStatus']; handlers: FollowCtx['env']['handlers'];
 }, _optional = {}): void {
   if (status === 'succeeded' || status === 'failed' || status === 'canceled') {
-    handlers.onTerminal?.({ status, runId: message.runId ?? ctx.s.runId, events: message.events ?? [] });
+    handlers.onTerminal?.({ status, runId: message.runId ?? ctx.s.runId, events: message.events ?? [], ...(message.endedAt === undefined ? {} : { endedAt: message.endedAt }) });
   }
+}
+
+function savedFailure(message: ChatMessage): string {
+  const reason = terminalMessageNotice({ message });
+  return reason && reason !== 'This turn failed.' ? reason : 'The assistant could not finish this answer. Saved work is above.';
 }
 
 function finish(ctx: FollowCtx, message: ChatMessage) {
@@ -76,7 +82,7 @@ function finish(ctx: FollowCtx, message: ChatMessage) {
     handlers.onCheckpoint?.(message);
     notifyTerminal({ ctx, message, status, handlers });
   } finally { stopFollowing(ctx); }
-  if (status === 'failed' && !handlers.onCheckpoint) handlers.onError(new Error('The assistant could not finish this answer. Saved work is above.'));
+  if (status === 'failed' && !handlers.onCheckpoint) handlers.onError(new Error(savedFailure(message)));
   handlers.onDone(message.events ?? []);
 }
 

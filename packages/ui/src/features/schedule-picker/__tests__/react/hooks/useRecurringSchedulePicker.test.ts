@@ -1,6 +1,6 @@
 import { detectLocalTimezone } from '../../../../../utils/timezone.js';
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRecurringSchedulePicker } from '../../../react/hooks/useRecurringSchedulePicker.js';
 import type { UseRecurringSchedulePickerResult } from '../../../react/hooks/useRecurringSchedulePicker.js';
 import type { ScheduleValue } from '../../../types.js';
@@ -124,5 +124,75 @@ describe('useRecurringSchedulePicker', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     expect(result.current.open).toBe(false);
+  });
+});
+
+describe('useRecurringSchedulePicker once and cron modes', () => {
+  beforeEach(() => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-01-01T00:00:00Z'));
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  const onceAt = Date.parse('2026-08-01T10:30:00Z');
+
+  it('initializes once and cron editor state from the value', () => {
+    const once = renderHook(() => useRecurringSchedulePicker({ value: { kind: 'once', at: onceAt, timezone: 'Europe/Paris' }, onChange: vi.fn() }));
+    expect(once.result.current.state).toMatchObject({ kind: 'once', onceAt, timezone: 'Europe/Paris' });
+
+    const cron = renderHook(() => useRecurringSchedulePicker({ value: { kind: 'cron', expression: '0 9 * * *', timezone: 'UTC' }, onChange: vi.fn() }));
+    expect(cron.result.current.state).toMatchObject({ kind: 'cron', cronExpression: '0 9 * * *', timezone: 'UTC' });
+  });
+
+  it('commit() emits an edited once schedule and closes', () => {
+    const onChange = vi.fn();
+    const { result } = renderHook(() => useRecurringSchedulePicker({ value: { kind: 'daily', time: '09:00', timezone: 'UTC' }, onChange }));
+    act(() => result.current.toggleOpen());
+    act(() => result.current.setKind('once'));
+    act(() => result.current.setOnceAt(onceAt));
+    act(() => result.current.commit());
+    expect(onChange).toHaveBeenCalledWith({ kind: 'once', at: onceAt, timezone: 'UTC' });
+    expect(result.current.open).toBe(false);
+  });
+
+  it('keeps the editor open if the selected instant passes before commit', () => {
+    const onChange = vi.fn();
+    const value = { kind: 'once' as const, at: onceAt, timezone: 'UTC' };
+    const { result } = renderHook(() => useRecurringSchedulePicker({ value, onChange }));
+    act(() => result.current.toggleOpen());
+    vi.mocked(Date.now).mockReturnValue(onceAt + 1);
+    act(() => result.current.commit());
+    expect(onChange).not.toHaveBeenCalled();
+    expect(result.current.open).toBe(true);
+  });
+
+  it('commit() emits nothing while the once date-time is empty', () => {
+    const onChange = vi.fn();
+    const { result } = renderHook(() => useRecurringSchedulePicker({ value: { kind: 'daily', time: '09:00', timezone: 'UTC' }, onChange }));
+    act(() => result.current.toggleOpen());
+    act(() => result.current.setKind('once'));
+    act(() => result.current.commit());
+    expect(onChange).not.toHaveBeenCalled();
+    expect(result.current.open).toBe(true);
+  });
+
+  it('commit() emits a valid cron expression', () => {
+    const onChange = vi.fn();
+    const { result } = renderHook(() => useRecurringSchedulePicker({ value: { kind: 'daily', time: '09:00', timezone: 'UTC' }, onChange }));
+    act(() => result.current.toggleOpen());
+    act(() => result.current.setKind('cron'));
+    act(() => result.current.setCronExpression('30 9 * * MON-FRI'));
+    act(() => result.current.commit());
+    expect(onChange).toHaveBeenCalledWith({ kind: 'cron', expression: '30 9 * * MON-FRI', timezone: 'UTC' });
+    expect(result.current.open).toBe(false);
+  });
+
+  it('commit() keeps the last valid value for an invalid cron expression', () => {
+    const onChange = vi.fn();
+    const { result } = renderHook(() => useRecurringSchedulePicker({ value: { kind: 'cron', expression: '0 9 * * *', timezone: 'UTC' }, onChange }));
+    act(() => result.current.toggleOpen());
+    act(() => result.current.setCronExpression('every morning'));
+    act(() => result.current.commit());
+    expect(onChange).not.toHaveBeenCalled();
+    expect(result.current.open).toBe(true);
   });
 });

@@ -46,6 +46,7 @@ exclude explicitly assigned `undefined`. Model parsers accept `{ stdout }`.
 | `@jini-ai/agent-runtime/model-catalog/cache` | Universal | Instance-owned discovery cache and model union |
 | `@jini-ai/agent-runtime/providers/sse-decode` | Universal | Inbound SSE frame decoder over an async iterable |
 | `@jini-ai/agent-runtime/providers/credentials` | Universal | Bring-your-own-key credential resolution: request-supplied first, then a host-stored row through an injected `readStored` |
+| `@jini-ai/agent-runtime/provider-env` | Node | Per-CLI provider keys: hold credential-shaped env names out of CLI children and forward only each CLI's opted-in names |
 
 Browser consumers import the universal subpaths directly. The package root and
 provider adapters load Node modules. Provider PKCE adapters delegate protocol
@@ -86,6 +87,10 @@ PKCE providers pass `{ verifierBytes: 64 }` to the main OAuth API. Fixed-issuer 
   visitor `maxTokens` cap, a stored-credential `baseUrl`) and may replace any entry of `adapters`
   (tests inject a fake adapter here instead of mocking the module). A stored free-form provider
   string is narrowed with `resolveProviderProtocol({ provider })` (null when no adapter matches).
+  The OpenAI chat-completions adapter (`providers/openai-chat.ts`) sends `max_tokens` for every
+  model except the gpt-5, o1, o3 and o4 families, which get `max_completion_tokens` instead
+  (`usesMaxCompletionTokens` in `src/providers/token-params.ts`). A host proxy or gateway with a
+  strict request schema must therefore accept `max_tokens`.
 
 - **Stored-credential live Claude models** (`@jini-ai/agent-runtime/model-catalog/live-discovery`):
   the host creates ONE instance per app lifetime with
@@ -160,6 +165,55 @@ After installing the candidate tarball in a host fixture, run the
 [separate host smoke](../../examples/minimal-host/smoke/model-broker.mjs) with Node. It resolves the
 published subpath and verifies independent session auth and ledger wiring without vendor calls.
 
+## Provider keys for CLIs
+
+By default a CLI child inherits whatever the host passes it. Hosts that keep provider keys
+(`EXAMPLE_API_KEY`, `…_TOKEN`, `…_SECRET`) in their own environment should instead hand each CLI
+only the names its owner opted in. `@jini-ai/agent-runtime/provider-env` does that:
+
+```ts
+import { holdProviderEnvironment, createProviderEnvPolicy, loginShellEnvReader } from '@jini-ai/agent-runtime/provider-env';
+import { readLoginShellEnvironment } from '@jini-ai/platform/child-environment';
+
+// At boot, before spawning anything: move allowed credential names out of process.env.
+const policy = createProviderEnvPolicy({ deniedPrefixes: ['ACME_'] }); // add the host's own namespace
+const source = holdProviderEnvironment({ env: process.env }, { policy });
+
+const runtime = createNativeAgentRuntime({ env: process.env }, {
+  providerEnv: {
+    cliProviderKeys: () => settings.cliProviderKeys, // e.g. { opencode: ['EXAMPLE_API_KEY'] }
+    loginShell: loginShellEnvReader({ read: readLoginShellEnvironment }), // or null: no login-shell read
+    policy, source,
+  },
+});
+// Per run: only this CLI's names, for the executor's credentialEnv. strict throws on any diagnostic.
+const { env, diagnostics } = await runtime.providerEnv!.credentialEnv({ agentId: 'opencode' });
+```
+
+- **Policy.** A name is a credential when it matches a pattern (defaults: `_API_KEY`, `_TOKEN`,
+  `_SECRET`, compared upper-cased; hosts add patterns or replace the defaults). Only upper-case,
+  at most 128-character credential names can be opted in, and never `JINI_`, `NODE_`, `LD_`,
+  `DYLD_` or `…_PROXY` names, plus whatever the host denies. Each CLI gets at most 16 names
+  (`maxNamesPerAgent`).
+- **Values.** The login shell is read first, so `~/.zshrc` / `~/.bash_profile` exports work for a
+  GUI-launched host and a rotated key applies on the next call. Names it lacks come from the
+  boot-held `source`. Nothing is cached. A blank value, a value over 4096 characters, or one with
+  a line break or NUL is treated as unset. The login shell is not started when nothing is selected.
+  `loginShell` is required: a Node host adapts `readLoginShellEnvironment` from
+  `@jini-ai/platform/child-environment` with `loginShellEnvReader`, and tests or shell-less hosts
+  pass a fake or `null`. agent-runtime cannot import platform itself (engine layering allows only
+  core and protocol), and a required port means no host loses `~/.zshrc` exports by omission.
+- **Children.** With the `providerEnv` option, `runtime.hostEnv` has every credential-shaped name
+  removed, so detection, model probes and launches never inherit one. Detection and probes get
+  each CLI's opted-in values merged under their `configuredEnv` (a caller's explicit entry wins).
+  `childEnv({ agentId, hostEnv })` returns a complete child env for hosts that spawn directly.
+- **Diagnostics.** Every opted-in name that does not reach its CLI yields a diagnostic with a
+  stable code (`PROVIDER_ENV_UNSET`, `PROVIDER_ENV_INVALID_VALUE`, `PROVIDER_ENV_NAME_NOT_ALLOWED`,
+  `PROVIDER_ENV_TOO_MANY_NAMES`, `PROVIDER_ENV_UNKNOWN_AGENT`) and a message that names the
+  variable and the fix. Values are never logged, thrown or echoed; an entry that is not shaped like
+  a variable name or agent id is not echoed either, in case a value was pasted there. A failing
+  login shell or source reads as unset and its error text is dropped.
+
 ## Filesystem access levels
 
 `RuntimeBuildOptions.filesystemAccess` selects how much of the machine a Claude Code run with a `filesystemRoot` can touch.
@@ -170,3 +224,134 @@ published subpath and verifies independent session auth and ledger wiring withou
 For `local-full`, supply the workspace root and a supported Claude Code installation on macOS or Linux.
 The daemon refuses launch if it cannot confirm support or apply the policy. Host sandbox read and write
 denials are retained independently. An omitted access level keeps the existing provider fallback.
+
+### Native tool consent in headless hosts
+
+Call `planRun` before preparing credentials, MCP mounts, or a child process. An
+`ASK` verdict means the run needs explicit consent for the returned capability
+keys. A host with a consent UI can display those keys to an authorized user and
+then replan with the approved policy. If consent is declined or unavailable,
+return a refusal and stop the launch.
+
+A host without a consent UI can bind the same planner with a host lock:
+
+```ts
+import { planRun } from '@jini-ai/agent-runtime/native-tool-policy';
+
+function planHeadlessRun(input: Parameters<typeof planRun>[0]) {
+  return planRun({
+    ...input,
+    host: { ...input.host, locked: input.host?.locked ?? 'approval_prompt_unavailable' },
+  });
+}
+```
+
+Start the child only on `RUN`. When consent would have been needed, this binding
+returns `SETUP` with `reason: 'host_locked'` and the affected keys.
+
+## Running AI tests in Codex Cloud
+
+The Codex agent in the task supplies the assistant replies. The application still owns the
+conversation, tools, approvals and run trace. Use an isolated, unpackaged Node test host
+in the same task container as the shell. No model key or local model CLI login is needed.
+
+1. Install the matching Jini packages, including `@jini-ai/agent-runtime` directly for its
+   `jini-driver` bin. Run `export JINI_EXTERNAL_DRIVER=1 JINI_DRIVER_DIR="$(mktemp -d)"`
+   in the shell that starts the test app. Keep that directory setting for the driver commands.
+2. In the **test host only**, add `allowExternalDriver: true` to the server's
+   `agentExecutor` config. Keep the existing `mcpJsonInjection` settings, including
+   the run credential and visible tool IDs. Hosts that supply their own runtime to
+   `createAssistantHost` can use the binding below. That host sets up its own bridge.
+3. Start a normal chat with agent ID `external-driver` and the default model. Leave the
+   app running. Read the actual prompt and tool descriptions with `pnpm exec jini-driver next`.
+   Use the returned step ID for each command. After a tool request, handle approvals in
+   the app and read the result before deciding what to do next.
+4. Send the final answer, then assert the app's terminal run state, transcript and tool
+   effects. A CLI acknowledgement only confirms acceptance. Shut down the test host
+   and discard its private directory. Use a fresh directory after an unclean exit.
+
+```ts
+import { createNativeAgentRuntime, createAgentRuntimeBindings } from '@jini-ai/agent-runtime'
+
+const runtime = createNativeAgentRuntime({ env: process.env }, {
+  allowExternalDriver: true,
+  isPackaged: false, // Only for this unpackaged fixture. Desktop hosts pass app.isPackaged.
+  externalDriverTimeoutMs: 300_000,
+})
+const agentRuntime = createAgentRuntimeBindings({ runtime }) // run.agentRuntime
+// Call await runtime.dispose({}) during test teardown.
+```
+
+For example, in a host using discovery, replace each step variable with the ID
+returned by the previous read. Use the tool IDs and arguments from your app.
+
+```sh
+pnpm exec jini-driver next
+pnpm exec jini-driver tool "$STEP" search_tools '{"query":"list projects"}'
+pnpm exec jini-driver result "$STEP"
+pnpm exec jini-driver tool "$STEP2" describe_tool '{"id":"projects.list"}'
+pnpm exec jini-driver result "$STEP2"
+pnpm exec jini-driver tool "$STEP3" projects.list '{}' 'I’ll check the project list.'
+pnpm exec jini-driver result "$STEP3"
+pnpm exec jini-driver reply "$STEP4" "$FINAL_ANSWER"
+```
+
+## External driver protocol
+
+The runtime is absent from the global CLI registry. The host flag and the host
+environment value `JINI_EXTERNAL_DRIVER=1` are both required. An attempted launch
+without them fails with `EXTERNAL_DRIVER_DISABLED`. Enabling it in production
+(`NODE_ENV=production`) or a packaged host throws `ExternalDriverDisabledError`
+with the same code. Pass the actual `isPackaged` flag for custom packaging.
+The runtime also checks `JINI_PACKAGED=1`, pkg and packaged Electron. Never accept
+these switches from a chat request. Use test data only. Processes running as the
+same OS user can read the private directory.
+
+Each run binds an ephemeral port on `127.0.0.1` and publishes a mode-0600 JSON file
+with `{runId, port, token}` in the owner-only directory. The filename is the hexadecimal
+SHA-256 of the UTF-8 run ID plus `.json`. The default directory is `jini-driver-<uid>`
+under the OS temp directory. The CLI reads the ticket internally. Set
+`JINI_DRIVER_RUN_ID` to choose between concurrent runs. Never print the ticket.
+HTTP clients send `Authorization: Bearer <token>` on every request. This random
+256-bit token belongs only to this run and cannot authenticate daemon callbacks.
+
+| Command | Request | Response |
+| --- | --- | --- |
+| `next` | `GET /next` | Current step or a long poll until one is ready |
+| `tool STEP NAME JSON [TEXT]` | `POST /reply` with one call and optional assistant text | HTTP 202 with `{accepted:true, step}` |
+| `result STEP` | `GET /result/<submitted-step>` | Next step with the previous batch's results |
+| `reply STEP TEXT` | `POST /reply` with text alone | HTTP 202, then the run finishes |
+
+A step contains `{runId, step, messages, tools, results}`. The initial messages are
+the optional system overlay and the host-composed user prompt, including any history
+the app placed there. Subsequent reads include assistant messages and ordered tool
+results. The transport supports text and JSON tool calls. It does not launch a CLI,
+resume a vendor session, or send native image attachments.
+
+The host's `startupToolIds({ runId })` selects descriptors resolved through
+`GET /api/tools/:id`. With no startup descriptors the driver sees only
+`search_tools` and can look up a hit with `describe_tool`. These read the same
+scoped catalog as the MCP server. Without a configured bridge the tool list is empty.
+A bridge must use a loopback HTTP daemon URL. The runtime keeps any callback
+credential private and posts registered calls to `/api/delegated-tool-calls`.
+The host resolves the principal and executes each call through its delegated bridge,
+ToolExecutor and approval policy. Text emits `text_delta` and the bridge emits
+the correlated `tool_use` and `tool_result` events on the normal lifecycle.
+
+JSON clients can submit multiple calls in one step, for example
+
+```json
+{"step":"<current-step>","text":"Checking both records.","calls":[{"name":"lookup","input":{"id":"a"}},{"name":"lookup","input":{"id":"b"}}]}
+```
+
+Calls run sequentially. Each result has `{role:"tool", name, content}` where
+`content` holds the route response or an error with `isError:true`. Check the
+returned status before assuming a write succeeded. Send nonblank text with no
+`calls` to finish. Reads are repeatable. A stale or duplicate submission returns
+409 and invalid input returns 400. The limit is 32 calls and 1 MiB per submission.
+Polls return `{"pending":true}` after 20 seconds. Repeat the read with the same
+arguments. CLI requests have a 30-second deadline including ticket discovery.
+The whole turn has a five-minute deadline by default, including approvals.
+Expiry emits `EXTERNAL_DRIVER_TIMEOUT` and fails the run. Other session failures
+emit `EXTERNAL_DRIVER_FAILED`. Completion, cancellation, disposal and timeout
+close the listener and remove the ticket.

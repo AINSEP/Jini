@@ -8,6 +8,7 @@ import * as observabilityNode from "../observability/node.js";
 import * as evidence from "../web-evidence/index.js";
 import * as browser from "../web-evidence/playwright-browser.js";
 import * as dns from "../domain-dns/index.js";
+import * as logFile from "../log-file.js";
 import * as serverLogs from "../server-logs/read-server-logs.js";
 
 vi.mock("parse5", () => {
@@ -27,6 +28,7 @@ const entries = {
   "./domain-dns": ["domain-dns/index", "node"],
   "./local-text": ["local-text", "node"],
   "./console-tee": ["console-tee", "node"],
+  "./log-file": ["log-file", "node"],
   "./server-logs/read-server-logs": ["server-logs/read-server-logs", "universal"],
   "./server-logs/tool-registrations": ["server-logs/tool-registrations", "universal"],
   "./observability/tool-registrations": ["observability/tool-registrations", "universal"],
@@ -59,6 +61,7 @@ describe("published diagnostics surface", () => {
       [evidence, ["collectPageEvidence", "collectPageStructure", "normalizeSitePath", "verifiedOriginToBaseUrl", "resolveSameOriginUrl", "isSameOriginUrl"]],
       [browser, ["openPlaywrightSiteEvidenceBrowser"]],
       [dns, ["readPublicDomain", "readPublicDnsName", "createDomainDnsChecks"]],
+      [logFile, ["createLogBuffer", "createRotatingLogFileSink", "readLogFileTail", "installConsoleLogFile"]],
       [serverLogs, ["parseServerLogFilters", "readServerLogs", "ServerLogFilterError"]],
     ] as const;
     for (const [surface, names] of surfaces) {

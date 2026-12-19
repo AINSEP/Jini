@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { createLocalAccessPairing, createLocalAccessSecretStore, decideLocalAccess, type LocalAccessPolicy } from '../local-access.js';
+
+const origin = 'http://127.0.0.1:19385';
+
+describe('local access host options', () => {
+  it('separates shell cookies from MCP bearer credentials and applies host refusal statuses', () => {
+    const secret = createLocalAccessSecretStore({ separateShellToken: true, bearerToken: 'host-credential' });
+    const cookie = secret.cookie({ origin }).split(';')[0]!;
+    const policy = { origin, secret, mode: 'locked', refusalStatuses: { SECRET_INVALID: 403 } } as const;
+    const check = (credential: LocalAccessPolicy['credential'], labels: string[]) =>
+      decideLocalAccess({ method: 'GET', rawHeaders: ['Host', new URL(origin).host, ...labels] }, { ...policy, credential: credential! });
+    const bearer = ['Authorization', 'Bearer host-credential'];
+    expect(cookie).not.toContain('host-credential');
+    expect(check('shell-cookie', ['Cookie', cookie])).toEqual({ ok: true });
+    expect(check('shell-cookie', [...bearer, 'Cookie', cookie])).toMatchObject({ code: 'SECRET_INVALID', status: 403 });
+    expect(check('mcp-bearer', ['Cookie', cookie])).toMatchObject({ code: 'SECRET_INVALID', status: 403 });
+    expect(check('mcp-bearer', ['Authorization', 'Bearer ' + secret.shellToken!()])).toMatchObject({ code: 'SECRET_INVALID' });
+    expect(check('mcp-bearer', bearer)).toEqual({ ok: true });
+  });
+
+  it('refuses duplicate security headers in open mode and keeps the host-selected status', () => {
+    const policy = { origin, secret: createLocalAccessSecretStore(), rejectDuplicateHeaders: true,
+      refusalStatuses: { HEADER_DUPLICATE: 403, HOST_DUPLICATE: 403 } };
+    const host = new URL(origin).host;
+    for (const name of ['authorization', 'cookie', 'origin', 'sec-fetch-site', 'content-type']) {
+      expect(decideLocalAccess({ method: 'GET', rawHeaders: ['Host', host, name, 'x', name.toUpperCase(), 'x'] }, policy))
+        .toMatchObject({ code: 'HEADER_DUPLICATE', status: 403 });
+    }
+    expect(decideLocalAccess({ method: 'GET', rawHeaders: ['Host', host, 'Host', host] }, policy))
+      .toMatchObject({ code: 'HOST_DUPLICATE', status: 403 });
+  });
+
+  it('expires codes at the deadline, replaces old links and redeems a fresh code once', () => {
+    let time = 100;
+    const secret = createLocalAccessSecretStore();
+    const pairing = createLocalAccessPairing({ origin, path: '/pair', secret }, { now: () => time, lifetimeMs: 10 });
+    const issue = () => new URL(pairing.link()).searchParams.get('code')!;
+    const expired = issue();
+    time += 10;
+    expect(pairing.redeem({ code: expired })).toBeUndefined();
+    const replaced = issue();
+    const code = issue();
+    expect(pairing.redeem({ code: replaced })).toBeUndefined();
+    expect(pairing.redeem({ code })).toBe(secret.cookie({ origin }));
+    expect(pairing.redeem({ code })).toBeUndefined();
+  });
+});

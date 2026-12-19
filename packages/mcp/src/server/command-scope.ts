@@ -1,5 +1,6 @@
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { ToolDescriptor } from '@jini-ai/core';
+import { DEFAULT_TOOL_SEARCH_LIMIT, toolSearchHitText } from '@jini-ai/core/tool-call-text';
 import type { ToolCatalogBinding, ToolCatalogDescriptor } from './command-surface-types.js';
 import type { CommandAdmission, CommandSurfaceHost } from './command-surface-types.js';
 import type { PreparedSnapshot } from './command-surface-snapshot.js';
@@ -7,9 +8,9 @@ import type { PreparedSnapshot } from './command-surface-snapshot.js';
 type Hits = NonNullable<Awaited<ReturnType<ToolCatalogBinding['search']>>>;
 type Entry = NonNullable<ReturnType<PreparedSnapshot['byId']['get']>>;
 
-export const UNAVAILABLE_COMMAND = 'This command is unavailable for this caller.';
+export const UNAVAILABLE_COMMAND = 'This command is unavailable for this caller. Use search_tools to find a command you can access.';
 
-const DISCOVERY_FIELDS = ['description', 'readOnly', 'inputSchema', 'usageNotes', 'unavailableReason'] as const;
+const DISCOVERY_FIELDS = ['description', 'purpose', 'readOnly', 'inputSchema', 'usageNotes', 'unavailableReason'] as const;
 
 function publicDescriptor(descriptor: ToolCatalogDescriptor, { checkedExample = false } = {}): ToolDescriptor {
   const fields = DISCOVERY_FIELDS.flatMap(key => descriptor[key] === undefined ? [] : [[key, descriptor[key]]]);
@@ -59,7 +60,7 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal, legac
     // The registration's own refusal wins. Otherwise the caller-scoped catalog row may refuse it.
     return withAuthoredReason({ ...publicDescriptor(bound), ...descriptor, ...(bound.readOnly === false ? { readOnly: false } : {}) });
   }
-  async function search({ query }: { query: string }, { limit = 10 } = {}): Promise<Hits> {
+  async function search({ query }: { query: string }, { limit = DEFAULT_TOOL_SEARCH_LIMIT } = {}): Promise<Hits> {
     // Rank before projecting so denied high-ranked rows cannot consume the visible limit.
     // Search text, vendor metadata and injected descriptions stay private.
     return collectRankedHits({ catalog: host.catalog ?? snapshot.index, query, limit, project: async ({ id, score, source }) => {
@@ -70,8 +71,8 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal, legac
       // restore a revoked descriptor. Structural hosts use their catalog for ranking only.
       // Search lists only commands the caller can run. An unavailable command stays describable.
       if (legacy && !isCallable(await describe({ id }))) return undefined;
-      const { description = id, readOnly } = entry.availability.descriptor;
-      return { id, description, score, source, inputSignature: indexed.inputSignature,
+      const { readOnly } = entry.availability.descriptor;
+      return { id, description: toolSearchHitText(indexed), score, source, inputSignature: indexed.inputSignature,
         ...(readOnly === undefined ? {} : { readOnly }) };
     } });
   }

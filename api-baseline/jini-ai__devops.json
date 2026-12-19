@@ -1474,6 +1474,17 @@
    "toolInputPublicNames": "function:b44b4fb661"
   }
  },
+ "./host-checks": {
+  "types": "./dist/host-checks/index.d.ts",
+  "symbols": {
+   "CheckId": "type:42f8710dce",
+   "CheckResult": "type:0c6f1bdb71",
+   "Finding": "type:ce0ad352df",
+   "HostProfile": "type:2b954dc233",
+   "parseHostProfile": "function:5e3ddfa3f2",
+   "runHostChecks": "function:391976b9c7"
+  }
+ },
  "./local-dev": {
   "types": "./dist/local-dev/index.d.ts",
   "symbols": {
