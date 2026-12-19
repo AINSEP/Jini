@@ -55,3 +55,19 @@ describe('ScheduleSummary', () => {
     expect(screen.getByText('«Hourly»')).toBeInTheDocument();
   });
 });
+
+describe('ScheduleSummary once and cron', () => {
+  it('renders a once summary with its date-time and timezone', () => {
+    render(<ScheduleSummary schedule={{ kind: 'once', at: Date.parse('2026-01-15T14:30:00Z'), timezone: 'UTC' }} />);
+    expect(screen.getByText('Once')).toBeInTheDocument();
+    expect(screen.getByText('Jan 15, 2:30 PM')).toBeInTheDocument();
+    expect(screen.getByText('UTC')).toBeInTheDocument();
+  });
+
+  it('renders a cron summary with its expression and timezone', () => {
+    render(<ScheduleSummary schedule={{ kind: 'cron', expression: '30 9 * * MON-FRI', timezone: 'Europe/Berlin' }} />);
+    expect(screen.getByText('Cron')).toBeInTheDocument();
+    expect(screen.getByText('30 9 * * MON-FRI')).toBeInTheDocument();
+    expect(screen.getByText('Europe/Berlin')).toBeInTheDocument();
+  });
+});

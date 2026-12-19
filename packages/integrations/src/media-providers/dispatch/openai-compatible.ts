@@ -1,3 +1,4 @@
+import { vendorHttpError, vendorBodyError } from './vendor-failure.js';
 /**
  * Shared plumbing for every OpenAI-wire-compatible vendor (OpenAI itself,
  * ImageRouter, custom-image, and — in a later pass — AIHubMix): URL
@@ -80,7 +81,7 @@ interface ImageSignature {
 }
 
 // PNG (`89 50 4E 47`, min 8 bytes) has no entry: it is also the default, so
-// matching it explicitly could never change the result.
+// matching it explicitly could never change the result of the fallback sniffer.
 const IMAGE_SIGNATURES: readonly ImageSignature[] = [
   { ext: '.jpg', runs: [[0, [0xff, 0xd8, 0xff]]] },
   {
@@ -101,7 +102,15 @@ export function sniffImageExt(
   { bytes }: { bytes: Buffer },
   _optional: Record<string, never> = {},
 ): string {
-  return IMAGE_SIGNATURES.find((signature) => matchesSignature(bytes, signature))?.ext ?? '.png';
+  return knownImageExt(bytes) ?? '.png';
+}
+
+const PNG_SIGNATURE: ImageSignature = { ext: '.png', runs: [[0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]]] };
+
+/** Identify a known image signature for providers that require verified asset formats. */
+export function knownImageExt(bytes: Buffer): string | undefined {
+  if (matchesSignature(bytes, PNG_SIGNATURE)) return PNG_SIGNATURE.ext;
+  return IMAGE_SIGNATURES.find((signature) => matchesSignature(bytes, signature))?.ext;
 }
 
 export const AZURE_DEFAULT_API_VERSION = '2024-02-01';
@@ -167,8 +176,8 @@ export function buildOpenAICompatibleGenerationUrl({ baseUrl, endpoint }: { base
 }
 
 /** Builds the `/images/generations` URL, appending the default Azure `api-version` when the caller didn't supply one. */
-export function buildOpenAIImageUrl({ baseUrl, isAzure }: { baseUrl: string; isAzure: boolean }, _optional: Record<string, never> = {}): string {
-  const url = buildOpenAICompatibleGenerationUrl({ baseUrl, endpoint: 'images' });
+export function buildOpenAIImageUrl({ baseUrl, isAzure }: { baseUrl: string; isAzure: boolean }, { edit = false }: { edit?: boolean } = {}): string {
+  const url = buildOpenAICompatibleUrl(baseUrl, 'images', edit ? 'edits' : 'generations');
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -234,14 +243,14 @@ export function buildOpenAISpeechUrl({ baseUrl, isAzure }: { baseUrl: string; is
 
 /** Parses an OpenAI-compatible JSON response, throwing a clear, provider-tagged error on a non-OK status or non-JSON body. */
 export async function parseOpenAICompatibleJson({ resp, providerTag }: { resp: Response; providerTag: string }, { statusTag = providerTag }: { statusTag?: string } = {}): Promise<unknown> {
-  const text = await resp.text();
   if (!resp.ok) {
-    throw new Error(`${statusTag} ${resp.status}: ${truncate({ s: text, n: 240 })}`);
+    throw await vendorHttpError(resp, `${statusTag}`);
   }
+  const text = await resp.text();
   try {
     return JSON.parse(text);
   } catch {
-    throw new Error(`${providerTag} non-JSON response: ${truncate({ s: text, n: 200 })}`);
+    throw vendorBodyError(`${providerTag} non-JSON response`, text);
   }
 }
 
@@ -268,7 +277,7 @@ export async function bytesFromOpenAICompatibleData(
     // — UPLOAD-class (2min), not GENERATE-class (10min): see FETCH_TIMEOUT_MS's own doc.
     const mediaResp = await assertAndFetchExternalAsset({ url }, { ...outbound, init: requestInit });
     if (!mediaResp.ok) {
-      throw new Error(`${providerTag} media fetch ${mediaResp.status}`);
+      throw await vendorHttpError(mediaResp, `${providerTag} media fetch`);
     }
     return Buffer.from(await mediaResp.arrayBuffer());
   }

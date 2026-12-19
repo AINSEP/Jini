@@ -88,14 +88,14 @@ async function callSurface<Ctx>({ surface, context, required, reporter }: {
   }
 }
 
-type ParsedRequestBody = { parsedBody: unknown };
+type ParsedRequestBody = { parsedBody: unknown; text: string };
 
 async function parseRequestBody(request: Request, limitBytes: number): Promise<ParsedRequestBody | McpHttpBodyRejection> {
   // A stream failure belongs to the transport reporter. Only a complete body can be invalid JSON.
   const body = await readRequestBody(request, limitBytes);
   if (body.tooLarge) return { reason: 'too_large', limitBytes };
   try {
-    return { parsedBody: JSON.parse(body.text) as unknown };
+    return { parsedBody: JSON.parse(body.text) as unknown, text: body.text };
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
     return { reason: 'invalid_json' };
@@ -209,21 +209,57 @@ function handleNodeFailure(res: ServerResponse, error: unknown, reporter: HttpRe
   res.end(formatIncidentCopy({ message: failures.node.message, reference }));
 }
 
+export interface NodeMcpHttpHandlerOptions extends Pick<McpHttpHandlerOptions<unknown>, 'reporter'> {
+  /** Opt in to bounded JSON POST validation at the listener. Mount after Node-level auth. */
+  readonly bodyLimit?: number;
+  /** Format a listener-level malformed or oversized refusal. */
+  readonly rejectRequestBody?: McpHttpHandlerOptions<unknown>['rejectRequestBody'];
+}
+
+function defaultNodeBodyRejection(rejection: McpHttpBodyRejection): Response {
+  return Response.json(rejection, { status: rejection.reason === 'too_large' ? 413 : 400 });
+}
+
+async function handleNodeRequest(
+  request: Request, handler: (request: Request) => Response | Promise<Response>, options: NodeMcpHttpHandlerOptions,
+): Promise<Response> {
+  const { bodyLimit, reporter, rejectRequestBody = defaultNodeBodyRejection } = options;
+  // Without an explicit limit, keep the original stream and let the Fetch handler apply its own policy.
+  if (bodyLimit === undefined || request.method !== 'POST') return handler(request);
+  const parsed = await parseRequestBody(request, bodyLimit);
+  if ('reason' in parsed) return rejectBody({ rejectRequestBody, rejection: parsed, reporter });
+  const headers = new Headers(request.headers);
+  // The replay body is UTF-8 text. Its encoded length can differ from incoming framing.
+  headers.delete('transfer-encoding');
+  headers.set('content-length', String(Buffer.byteLength(parsed.text)));
+  return handler(new Request(request, { body: parsed.text, headers }));
+}
+
+function closeAfterUnreadPost(req: IncomingMessage, res: ServerResponse, bodyLimit: number | undefined): void {
+  // An early refusal can leave upload bytes unread, so this connection cannot be reused.
+  if (bodyLimit !== undefined && req.method === 'POST' && !req.readableEnded) res.setHeader('Connection', 'close');
+}
+
 /** Mount the Fetch MCP handler in a native Node HTTP server. The host still owns routing and auth. */
-export function createNodeMcpHttpHandler(handler: (request: Request) => Response | Promise<Response>, {
-  reporter,
-}: Pick<McpHttpHandlerOptions<unknown>, 'reporter'> = {}): RequestListener {
+export function createNodeMcpHttpHandler(handler: (request: Request) => Response | Promise<Response>,
+  options: NodeMcpHttpHandlerOptions = {},
+): RequestListener {
+  const { bodyLimit, reporter } = options;
+  if (bodyLimit !== undefined && (!Number.isSafeInteger(bodyLimit) || bodyLimit <= 0)) {
+    throw new RangeError('bodyLimit must be a positive safe integer.');
+  }
   return async (req, res) => {
     const abort = new AbortController();
     const close = () => { if (!res.writableFinished) abort.abort(); };
     res.once('close', close);
     try {
-      const response = await handler(nodeRequest(req, abort.signal));
+      const response = await handleNodeRequest(nodeRequest(req, abort.signal), handler, options);
       if (res.destroyed) return;
       res.statusCode = response.status;
       response.headers.forEach((value, name) => { if (name !== 'set-cookie') res.setHeader(name, value); });
       const cookies = response.headers.getSetCookie();
       if (cookies.length > 0) res.setHeader('set-cookie', cookies);
+      closeAfterUnreadPost(req, res, bodyLimit);
       if (response.body === null) res.end();
       else await pipeline(Readable.fromWeb(response.body as NodeReadableStream), res, { signal: abort.signal });
     } catch (error) {

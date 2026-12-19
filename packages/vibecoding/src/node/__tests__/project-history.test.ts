@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 import { openFileTreeProject } from './filesystem.js';
+import type { Current } from '../store.js';
 import { createVibecodingSession } from '../../session.js';
 
 const roots: string[] = [];
@@ -90,7 +91,7 @@ test('a snapshot restores the exact older tree after the project is closed and r
   const pointerPath = join(input.stateDir, 'current.json');
   const snapshot = await project.snapshot();
   // A v1 pointer written before durable pins has no retained revisions field.
-  const { retained: _retained, ...oldPointer } = JSON.parse(await fs.readFile(pointerPath, 'utf8'));
+  const { priorRevisions: _priorRevisions, ...oldPointer } = JSON.parse(await fs.readFile(pointerPath, 'utf8'));
   await fs.writeFile(pointerPath, JSON.stringify(oldPointer));
   await project.applyTurn({ expectedRevision: await project.getRevision(), changes: [
     { op: 'delete', id: 'index.ts' }, { op: 'create', relativePath: 'new.ts', content: 'B' },
@@ -185,7 +186,7 @@ test('reopening retains the bounded set of prior revisions for snapshot restore'
   await reopened.close();
 });
 
-test('reopening preserves main-format pins within a smaller retention limit', async () => {
+test('reopening with a smaller retention limit keeps only the newest durable pins', async () => {
   const { input, project } = await fixture();
   const oldest = await project.snapshot();
   await project.applyTurn({ expectedRevision: await project.getRevision(),
@@ -195,14 +196,79 @@ test('reopening preserves main-format pins within a smaller retention limit', as
     changes: [{ op: 'replace', id: 'index.ts', content: 'C' }] });
   await project.close();
 
-  // Main wrote the same pins under a different key.
-  const pointerPath = join(input.stateDir, 'current.json');
-  const { retained, ...pointer } = JSON.parse(await fs.readFile(pointerPath, 'utf8'));
-  await fs.writeFile(pointerPath, JSON.stringify({ ...pointer, priorRevisions: retained }, null, 2));
-
   const reopened = await openFileTreeProject(input, { historyLimit: 1 });
   await expect(reopened.restore({ snapshot: oldest })).rejects.toMatchObject({ code: 'SNAPSHOT_EXPIRED' });
   expect((await reopened.restore({ snapshot: recent })).revisionId).toBe(recent.revisionId);
+  await reopened.close();
+});
+
+async function journalFixture() {
+  const { input, project } = await fixture();
+  const first = await project.snapshot();
+  await project.applyTurn({ expectedRevision: await project.getRevision(),
+    changes: [{ op: 'replace', id: 'index.ts', content: 'B' }] });
+  const second = await project.snapshot();
+  await project.applyTurn({ expectedRevision: await project.getRevision(),
+    changes: [{ op: 'replace', id: 'index.ts', content: 'C' }] });
+  await project.close();
+  const path = join(input.stateDir, 'current.json');
+  const { priorRevisions, ...journal } = JSON.parse(await fs.readFile(path, 'utf8')) as Current;
+  return { input, path, journal, first, second };
+}
+
+test('v1 legacy restore points survive reopen GC and are canonicalized on the next journal write', async () => {
+  const { input, path, journal, first, second } = await journalFixture();
+  const prior = [second.revisionId, first.revisionId];
+  const legacy = { ...journal, version: 1, prior };
+  await fs.writeFile(path, JSON.stringify(legacy));
+
+  const reopened = await openFileTreeProject(input);
+  expect(reopened.history.entries()).toEqual([]);
+  expect(JSON.parse(await fs.readFile(path, 'utf8'))).toEqual(legacy);
+  expect((await fs.readdir(join(input.stateDir, 'manifests'))).sort()).toEqual(
+    [journal.revision, ...prior].map(id => `${id}.json`).sort(),
+  );
+
+  // A same-content fingerprint change writes the journal without selecting a new revision.
+  const timestamp = new Date(0);
+  await fs.utimes(join(input.root, 'index.ts'), timestamp, timestamp);
+  await reopened.capture();
+  const migrated = JSON.parse(await fs.readFile(path, 'utf8'));
+  expect(migrated).toMatchObject({ version: 1, revision: journal.revision, priorRevisions: prior });
+  expect(migrated).not.toHaveProperty('prior');
+  await reopened.restore({ snapshot: first });
+  expect(await fs.readFile(join(input.root, 'index.ts'), 'utf8')).toBe('A');
+  await reopened.restore({ snapshot: second });
+  expect(await fs.readFile(join(input.root, 'index.ts'), 'utf8')).toBe('B');
+  await reopened.close();
+});
+
+test.each([
+  { invalid: null, message: 'invalid prior revisions' },
+  { invalid: ['invalid'], message: 'invalid content identifier' },
+])('refuses invalid legacy and canonical prior revisions with $message', async ({ invalid, message }) => {
+  const { input, path, journal, first } = await journalFixture();
+  const error = { code: 'CORRUPT', message };
+  await fs.writeFile(path, JSON.stringify({ ...journal, prior: invalid }));
+  await expect(openFileTreeProject(input)).rejects.toMatchObject(error);
+  await fs.writeFile(path, JSON.stringify({ ...journal, prior: [first.revisionId], priorRevisions: invalid }));
+  await expect(openFileTreeProject(input)).rejects.toMatchObject(error);
+});
+
+test('canonical prior revisions win over legacy pins and the next write drops the alias', async () => {
+  const { input, path, journal, first, second } = await journalFixture();
+  const priorRevisions = [second.revisionId];
+  await fs.writeFile(path, JSON.stringify({ ...journal, prior: [first.revisionId], priorRevisions }));
+
+  const reopened = await openFileTreeProject(input);
+  await expect(reopened.restore({ snapshot: first })).rejects.toMatchObject({ code: 'SNAPSHOT_EXPIRED' });
+  const timestamp = new Date(0);
+  await fs.utimes(join(input.root, 'index.ts'), timestamp, timestamp);
+  await reopened.capture();
+  const migrated = JSON.parse(await fs.readFile(path, 'utf8'));
+  expect(migrated.priorRevisions).toEqual(priorRevisions);
+  expect(migrated).not.toHaveProperty('prior');
+  await reopened.restore({ snapshot: second });
   expect(await fs.readFile(join(input.root, 'index.ts'), 'utf8')).toBe('B');
   await reopened.close();
 });

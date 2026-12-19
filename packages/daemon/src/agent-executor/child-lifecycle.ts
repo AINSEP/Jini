@@ -169,9 +169,13 @@ function withFirstEventTiming({ ctx }: { ctx: WireChildLifecycleContext }): Wire
  */
 export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHandle {
   const { runId, def, streamFormat, child, lifecycle } = ctx;
+  // These two JSON dialects have an explicit normal-completion frame.
+  if (def.id === 'opencode' || def.eventParser === 'codex') ctx.startupTrace?.({ name: 'stream.terminal-expected', phase: 'point' });
   const stdoutDiagnostics = createStdoutDiagnostics({ ctx, enqueueEmit: task => queue.enqueueEmit(task) });
   const output = observeRunOutput({ lifecycle, runId, agentName: def.name }, { plainStdout: streamFormat === 'plain' });
-  const modelReceipt = createModelReceiptTracker({ identityKind: ctx.identityKind, startingModel: ctx.startingModel }, { models: ctx.modelCatalog?.models });
+  // OpenCode's launch argument is a request. Only its assistant metadata establishes the first observed model.
+  const observedBaseline = def.id === 'opencode' ? undefined : ctx.startingModel;
+  const modelReceipt = createModelReceiptTracker({ identityKind: ctx.identityKind, startingModel: observedBaseline }, { models: ctx.modelCatalog?.models });
   const queue = createRunEventQueue({});
   const { enqueueEmit } = queue;
   const signals: ChildRunSignals = {

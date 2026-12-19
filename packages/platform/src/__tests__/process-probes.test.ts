@@ -1,6 +1,6 @@
 import { mockState, withPlatformAsync } from './process-fixtures.js';
 import { describe, expect, it, vi } from 'vitest';
-import { listProcessSnapshots, listProcessUsage, parseProcessFootprint, sampleProcessPrivateMemory } from '../process.js';
+import { readProcessCensus, listProcessSnapshots, listProcessUsage, parseProcessFootprint, sampleProcessPrivateMemory } from '../process.js';
 
 const POWERSHELL_PATH = /^[A-Za-z]:\\.*\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$/i;
 
@@ -336,5 +336,20 @@ it('rejects invalid Windows sample limits before a probe and keeps a valid bound
   expect(run.mock.calls).toEqual([]);
   await expect(sampleProcessPrivateMemory({ pids: [89], platform: 'win32', run }, { maxPids: 1 })).resolves.toEqual({
     metric: 'private-working-set', readings: [{ pid: 89, bytes: 2048 }],
+  });
+});
+
+describe('readProcessCensus', () => {
+  it('distinguishes a failed process probe from a successful empty census', async () => {
+    const failed = async () => ({ ok: false, code: 1, error: new Error('ps failed'), stderr: 'unavailable', stdout: '' });
+    const empty = async () => ({ ok: true, code: undefined, error: null, stderr: '', stdout: '' });
+    await expect(readProcessCensus({ platform: 'linux', run: failed })).resolves.toEqual({ ok: false, reason: 'probe-failed' });
+    await expect(readProcessCensus({ platform: 'linux', run: empty })).resolves.toEqual({ ok: true, snapshots: [] });
+    await expect(listProcessSnapshots({ platform: 'linux', run: failed })).resolves.toEqual([]);
+  });
+
+  it('reports an invalid Windows census without exposing the command output', async () => {
+    const run = async () => ({ ok: true, code: undefined, error: null, stderr: '', stdout: 'invalid JSON' });
+    await expect(readProcessCensus({ platform: 'win32', run })).resolves.toEqual({ ok: false, reason: 'invalid-output' });
   });
 });

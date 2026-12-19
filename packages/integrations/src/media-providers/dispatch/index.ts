@@ -108,3 +108,5 @@ export type { HexEnvelopeAudioMeta, HexEnvelopeAudioParserOptions, RawBytesParse
 
 export { defaultMediaOutboundMessages } from './outbound.js';
 export type { MediaOutboundOptions } from './outbound.js';
+
+export { MediaProviderError, type MediaProviderErrorCode } from './provider-error.js';

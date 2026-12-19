@@ -101,7 +101,7 @@ test('a directory blocking a journaled file removal stops replay until the obstr
 
   // A collector without local history must preserve both endpoints even for an older journal.
   await store.locked(async () => {
-    const { retained: _retained, ...legacyJournal } = (await store.readCurrent())!;
+    const { priorRevisions: _priorRevisions, ...legacyJournal } = (await store.readCurrent())!;
     await fs.writeFile(join(stateDir, 'current.json'), JSON.stringify(legacyJournal));
     await store.collect({ revisions: new Set() });
   });

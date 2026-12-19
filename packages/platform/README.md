@@ -60,6 +60,44 @@ const proc = spawnBackgroundProcess({ command: 'node', args: ['server.js'] });
 
 ```
 
+## Starting child processes that never outlive you
+
+In an app's Node dev launcher, give each server its own group. Use the wrapper for
+tools you cannot edit, including Vite, Electron and FFmpeg.
+
+```js
+import { launchChild, stopAll } from '@jini-ai/platform/process';
+
+try {
+  const server = launchChild({ command: process.execPath, args: ['server.mjs'], stdio: 'inherit' });
+  const web = launchChild({ command: 'pnpm', args: ['exec', 'vite'], stdio: 'inherit' }, { wrapper: true });
+  const result = await Promise.race([server.exited, web.exited]);
+  if (result.error) throw result.error;
+  process.exitCode = result.code ?? 1;
+} finally {
+  await stopAll({ graceMs: 2000 });
+}
+```
+
+At the start of `server.mjs`, arm the inherited IPC channel. Its disconnection
+detects even a parent killed with SIGKILL. Without the launch marker this is a no-op.
+
+```js
+import { watchParentAndExit } from '@jini-ai/platform/process';
+watchParentAndExit();
+```
+
+`launchChild` returns immediately. Use `handle.child` for streams, `handle.pid` for
+the direct child (the supervisor in wrapper mode), and `await handle.stop({ graceMs: 500 })`
+to stop one group. For native CLI PID and spawn errors, `wrapper: 'sibling'` runs the
+watchdog alongside the command. Keep descendants in the same POSIX group.
+
+SIGINT, SIGTERM and SIGHUP start a group SIGTERM followed by SIGKILL after
+two seconds by default. Synchronous exit forces cleanup immediately. Windows
+uses `taskkill /T /F`. A kill-on-close Job Object remains a follow-up for
+stronger Windows guarantees. Reserve `detached: 'user'` for independent apps
+such as an editor. They get no registry, parent watch or group kill.
+
 ## What's swappable
 
 `PtySpawn`/`PtyProcess` are ports: `createTerminalService` takes a `loadSpawnPty: () => Promise<PtySpawn>` factory
@@ -274,3 +312,12 @@ have been removed.
 - `@jini-ai/platform/image/png-encode` (node): `renderSolidColorPng({ width, height, color })` returns a real,
   decodable 8-bit truecolor PNG `Buffer` of one solid color (dependency-free, `node:zlib` only). Hosts use it for
   deterministic typed-image fixtures; it validates dimensions and channels and throws with the exact field named.
+
+### Confined native programs
+
+Use `runProgram` from `@jini-ai/platform/process` to run an absolute executable with literal arguments and an empty PATH. It bounds stdout and runtime, retains only a stderr tail for unexpected failures, and signals the whole process group on POSIX.
+
+Use `createConfinement` and `runConfined` from `@jini-ai/platform/sandbox` to apply OS isolation and sample memory and files under writable directories. Create job directories under the configured work root and pass their paths in the launch scope. The host controls the executable, installer, staging directories, and sandbox options. Resource watches sample usage and do not enforce hard quotas.
+
+- macOS uses `/usr/bin/sandbox-exec`. The `@jini-ai/platform/sandbox/macos` entry also exposes the Seatbelt profile builder.
+- Linux x86-64 uses Bubblewrap and a lockdown helper. Compile the source file located at `lockdownSource` from `@jini-ai/platform/sandbox/linux` on the deployment target, for example with `cc -std=c11 -O2 -Wall -Wextra -Werror -fstack-protector-strong -fPIE -pie -Wl,-z,relro,-z,now,-z,noexecstack "$source" -o "$helper"`. Pass the absolute path of the resulting trusted executable as the `helper` option. The helper requires a compatible glibc loader and Linux 5.12+ with user namespaces and seccomp user notification. The readiness probe exercises the actual sandbox and fails closed if the host cannot provide it.

@@ -23,7 +23,7 @@ export function assertExternalMcpPlainField(required: { value: string; field: st
 }
 
 export function assertExternalMcpPlainInput({ input, ports }: { input: SaveExternalMcpServerInput; ports: CredentialPorts }, _options = {}): void {
-  for (const field of ["serverId", "label", "command", "args", "url", "transport", "authMode", "accessTokenEnvName"] as const) {
+  for (const field of ["serverId", "label", "command", "cwd", "args", "url", "transport", "authMode", "accessTokenEnvName"] as const) {
     assertExternalMcpPlainField({ value: input[field] ?? "", field }, ports);
   }
   for (const [field, value] of Object.entries(input.oauth ?? {})) {

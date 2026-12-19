@@ -1,5 +1,8 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fixtureDef, fixtureLaunch, streamedText } from './acp-subprocess-fixture.js';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle, type RunLifecycle } from '../../run-lifecycle.js';
 import { createAgentExecutor } from '../../index.js';
@@ -15,6 +18,31 @@ function echoedMcpServers(text: string): unknown[] {
 }
 
 describe('AgentExecutor — ACP subprocess integration', () => {
+  it('retains a completed write before the redacted child-exit failure and terminal outcome', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'jini-acp-write-'));
+    onTestFinished(() => rm(cwd, { recursive: true, force: true }));
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+    const def = fixtureDef({}, { failAfterWrite: true });
+    const executor = createAgentExecutor({
+      lifecycle, hostEnv: process.env, runtime: nodeRuntime(),
+      agentRuntime: agentRuntimeFixture({ getAgentDef: () => def, resolveAgentLaunch: fixtureLaunch,
+        applyAgentLaunchEnv: ({ env }) => env }, { env: process.env }),
+    }, { acpPermissionHandler: async () => ({ outcome: 'selected', optionId: 'allow' }) });
+    const { run } = await lifecycle.start({ contextRef: 'acp-write-exit' });
+    await executor.run({ runId: run.id, agentId: def.id, prompt: 'write fixture output', cwd });
+    expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('failed');
+    expect(await readFile(join(cwd, 'fixture-output.txt'), 'utf8')).toBe('write succeeded');
+    const events: RunProtocolEvent[] = [];
+    await lifecycle.stream({ runId: run.id, onEvent: event => { events.push(event); } });
+    const relevant = events.filter(event => event.kind === 'end' || (event.kind === 'error' && event.payload.cause)
+      || (event.kind === 'agent' && event.payload.type === 'tool_result' && event.payload.toolUseId === 'fixture-call'));
+    expect(relevant).toMatchObject([
+      { kind: 'agent', payload: { type: 'tool_result', toolUseId: 'fixture-call', isError: false } },
+      { kind: 'error', payload: { cause: { kind: 'process_exit', stage: 'child_close', code: 23, signal: null } } },
+      { kind: 'end', payload: { status: 'failed', code: 23, signal: null } },
+    ]);
+  });
+
   it('warns once per durable ACP session, not on every turn', async () => {
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
     const def = fixtureDef({ resumesSessionViaAcpLoad: true }, { supportsLoad: true });

@@ -92,7 +92,7 @@ function createCapture(Constructor: Recognizer | undefined, language: string | u
   let stopping = false;
 
   return {
-    async start({ onDurationLimit } = {}) {
+    async start({ onDurationLimit }: Parameters<PushToTalkCapture["start"]>[0] = {}) {
       // A hold owns one recognizer instance for its entire lifetime.
       if (session || cancelled) throw new VoiceCaptureError("capture-already-started");
       // Browser support can disappear between the availability probe and the hold.

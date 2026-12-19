@@ -28,3 +28,4 @@ export * from './project.js';
 export type { ProjectFilesystemPort } from './project-filesystem.js';
 export { createCommandHistory, createHistoryToolRegistrations, type CommandHistory, type CommandHistoryPorts, type CommandHistoryState } from './command-history.js';
 export { captureTurnSnapshot, receiptFromSnapshots, type TurnSnapshot } from './turn-snapshot.js';
+export { createNativeTurnCapture, planTurnUndo, type NativeEvidence, type NativeTurnCommit, type TurnTreeRevision, type TurnUndoPlan } from './native-turn-capture.js';

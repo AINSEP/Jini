@@ -38,6 +38,8 @@ export interface ExternalMcpServerRecord {
   authMode: string;
   enabled: boolean;
   command: string | null;
+  /** Local working directory. Legacy records omit this field. */
+  cwd?: string | null | undefined;
   /** Endpoint for a remote transport. NULL for `stdio`, where `command` is used instead. */
   url: string | null;
   /** JSON array of argv strings, as stored. */

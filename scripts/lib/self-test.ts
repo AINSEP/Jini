@@ -18,6 +18,7 @@ import { checkDriverIsolation } from '../check-driver-isolation.js';
 import { checkEngineBoundaries } from '../check-engine-boundaries.js';
 import { checkExtensionlessImports } from '../check-extensionless-imports.js';
 import { checkModelFallbackFreshness, type LiveProbe } from '../check-model-fallback-freshness.js';
+import { checkPackageVariants } from '../check-package-variants.js';
 import { checkProtocolPurity } from '../check-protocol-purity.js';
 
 function write(root: string, relPath: string, content: string): void {
@@ -125,6 +126,8 @@ export async function runGuardSelfTest(): Promise<SelfTestFailure[]> {
     const fallbackFreshnessViolations = await checkFallbackFreshnessFixtures(root);
     const expectations = guardExpectations({ ...checked, fallbackFreshnessViolations, dbPublicEntries, daemonPublicEntries });
 
+    expectations.push(...packageVariantExpectations(root));
+
     for (const [holds, expectation] of expectations) {
       if (!holds) {
         failures.push({ expectation, detail: 'fixture-based assertion failed — see scripts/lib/self-test.ts' });
@@ -135,6 +138,25 @@ export async function runGuardSelfTest(): Promise<SelfTestFailure[]> {
   }
 
   return failures;
+}
+
+function packageVariantExpectations(root: string): Array<[boolean, string]> {
+  const suffixes = ['android', 'ios', 'macos', 'windows', 'linux', 'whisper', 'web', 'electron', 'node'];
+  writePackage(root, 'voice');
+  writePackage(root, 'standalone-web');
+  write(root, 'packages/docs/README.md', 'A directory without a base manifest.');
+  writePackage(root, 'docs-node');
+  for (const suffix of suffixes) writePackage(root, `voice-${suffix}`);
+
+  const violations = checkPackageVariants({ repoRoot: root });
+  return [
+    [violations.length === suffixes.length, 'R18 must only flag variant packages with a base package'],
+    ...suffixes.map((suffix): [boolean, string] => [
+      violations.some(violation => violation.file === `packages/voice-${suffix}/package.json`
+        && violation.reason.includes(`./${suffix}`)),
+      `R18 must direct voice-${suffix} to the ./${suffix} subpath`,
+    ]),
+  ];
 }
 
 function writeGuardFixtures(root: string) {

@@ -44,8 +44,8 @@ it.each([
 
 it.each([1024, 10_000])('reads a pin list of %i even with the smallest file budget', async count => {
   const { store, current, stateDir } = await fixture(1);
-  const retained = Array.from({ length: count }, (_, index) => index.toString(16).padStart(64, '0'));
-  const pointer = { ...current, retained };
+  const priorRevisions = Array.from({ length: count }, (_, index) => index.toString(16).padStart(64, '0'));
+  const pointer = { ...current, priorRevisions };
   await fs.writeFile(join(stateDir, 'current.json'), JSON.stringify(pointer, null, 2));
   expect(await store.readCurrent()).toEqual(pointer);
 });

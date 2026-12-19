@@ -29,7 +29,7 @@ export interface Current {
   readonly revision: string;
   readonly generation: number;
   /** Previously selected revisions, newest first. Legacy v1 pointers omit this field. */
-  readonly retained?: readonly string[];
+  readonly priorRevisions?: readonly string[];
   readonly pending: { readonly from: string | null } | null;
   readonly observed: Readonly<Record<string, Fingerprint>>;
 }
@@ -142,30 +142,24 @@ function checkManifestFile({ file, paths, limits }: { file: ManifestFile; paths:
   if (!isByteCount(file.size, limits.maxFileBytes)) corrupt('invalid manifest size');
 }
 function checkCurrent({ value, root }: { value: unknown; root: string }): Current {
-  const current = value as Current | null;
+  const current = value as (Current & { readonly prior?: readonly string[] }) | null;
   if (current?.version !== 1 || current.root !== root) corrupt('stateDir belongs to another root or schema');
   assertHash(current.revision);
   if (!Number.isSafeInteger(current.generation) || current.generation < 1) corrupt('invalid generation');
   checkPending(current.pending);
   checkObserved(current.observed);
-  return normalizeRetention(current);
-}
-function normalizeRetention(current: Current & { priorRevisions?: readonly string[] }): Current {
-  const { priorRevisions, ...pointer } = current;
-  checkRetained(pointer.retained);
-  // Main previously wrote this field as priorRevisions. Keep those pins when reading its pointers.
-  if (priorRevisions === undefined) return pointer;
-  checkRetained(priorRevisions);
-  return { ...pointer, retained: pointer.retained ?? priorRevisions };
-}
-function checkRetained(retained: unknown): void {
+  const { prior, priorRevisions: canonical, ...journal } = current;
+  // Jenzi wrote durable restore points as `prior` in version 1 journals.
+  const priorRevisions = canonical === undefined ? prior : canonical;
   // Version 1 pointers written before durable retention have no prior revisions.
-  if (retained === undefined) return;
-  if (!Array.isArray(retained) || retained.length > MAX_RETAINED_REVISIONS) corrupt('invalid retained revisions');
-  for (const revisionId of retained) {
-    // Only content IDs may be followed as manifest names.
-    if (typeof revisionId !== 'string' || !HASH.test(revisionId)) corrupt('invalid retained revision identifier');
-  }
+  if (priorRevisions === undefined) return journal;
+  checkPriorRevisions(priorRevisions);
+  return { ...journal, priorRevisions };
+}
+function checkPriorRevisions(revisions: readonly string[]): void {
+  if (!Array.isArray(revisions) || revisions.length > MAX_RETAINED_REVISIONS) corrupt('invalid prior revisions');
+  // Only content IDs may be followed as manifest names.
+  for (const revision of revisions) assertHash(revision);
 }
 function checkObserved(observed: Current['observed']): void {
   if (!observed || typeof observed !== 'object' || Array.isArray(observed)) corrupt('invalid observed file metadata');
@@ -474,7 +468,7 @@ async function select(context: StoreContext, { current, revisionId, captured }: 
   await manifest(context, { revisionId });
   if (current?.generation === Number.MAX_SAFE_INTEGER) throw new ProjectError({ code: 'LIMIT', message: 'generation exhausted' });
   const next: Current = { version: 1, root, revision: revisionId, generation: (current?.generation ?? 0) + 1,
-    retained: retainedRevisions(current, revisionId, context.retainLimit),
+    priorRevisions: retainedRevisions(current, revisionId, context.retainLimit),
     pending: captured ? null : { from: current?.revision ?? null }, observed: captured ?? {} };
   await filesystem.writeJsonFileAtomicAsync({ filePath: currentPath, data: next });
   await checkpoint('journal');
@@ -484,7 +478,7 @@ async function select(context: StoreContext, { current, revisionId, captured }: 
 function retainedRevisions(current: Current | null, revisionId: string, limit: number): string[] {
   // The first selection has no predecessor.
   if (!current) return [];
-  const previous = new Set([current.revision, ...(current.retained ?? [])]);
+  const previous = new Set([current.revision, ...(current.priorRevisions ?? [])]);
   // The selected revision already has its own root.
   previous.delete(revisionId);
   return [...previous].slice(0, limit);
@@ -492,11 +486,11 @@ function retainedRevisions(current: Current | null, revisionId: string, limit: n
 /** Refresh a same-content capture's fingerprints without inventing a new revision/generation. */
 async function observe(context: StoreContext, { current, observed }: { current: Current; observed: Current['observed'] }): Promise<Current> {
   const { filesystem, currentPath } = context;
-  const retained = current.retained?.slice(0, context.retainLimit) ?? [];
+  const priorRevisions = current.priorRevisions?.slice(0, context.retainLimit) ?? [];
   // Reopening with a smaller limit must update the durable pins before collection.
-  if (retained.length === (current.retained?.length ?? 0)
+  if (priorRevisions.length === (current.priorRevisions?.length ?? 0)
     && JSON.stringify(current.observed) === JSON.stringify(observed)) return current;
-  const next = { ...current, observed, retained };
+  const next = { ...current, observed, priorRevisions };
   await filesystem.writeJsonFileAtomicAsync({ filePath: currentPath, data: next });
   return next;
 }
@@ -505,7 +499,7 @@ function reachableRevisions(current: Current | null, history: ReadonlySet<string
   // Before the first selection there is no durable root, even if preparation left orphans.
   if (!current) return revisions;
   revisions.add(current.revision);
-  for (const revisionId of current.retained ?? []) revisions.add(revisionId);
+  for (const revisionId of current.priorRevisions ?? []) revisions.add(revisionId);
   const from = current.pending?.from;
   // An unfinished journal still needs its source manifest to finish removals and writes.
   if (from) revisions.add(from);

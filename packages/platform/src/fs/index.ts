@@ -28,3 +28,6 @@ export * from "./owned-temp-root.js";
 export * from "./staged-file.js";
 
 export * from "../fs.js";
+
+export { openDirectoryAliasIndex } from './directory-alias-index.js';
+export { createMarkedDirectoryStore, type AppTrashMarker } from './marked-directory-store.js';
