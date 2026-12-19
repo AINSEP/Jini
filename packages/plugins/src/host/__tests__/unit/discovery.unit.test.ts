@@ -98,7 +98,10 @@ describe('site discovery edges', () => {
     await put(dir, 'demo', '1.0.0'); await put(dir, 'demo', '2.0.0');
     expect((await discover(dir, new Map([['demo', '1.0.0']])))[0]!.version).toBe('1.0.0');
     await expect(discover(dir, new Map([['demo', 'nope']]))).rejects.toBeInstanceOf(PluginDiscoveryVersionError);
-    await expect(discover(dir, new Map([['demo', '=1.0.0']]))).rejects.toMatchObject({ name: 'PluginDiscoveryVersionError' });
+    await expect(discover(dir, new Map([['demo', '=1.0.0']]))).rejects.toMatchObject({
+      name: 'PluginDiscoveryVersionError', phase: 'Resolve plugin activation version', pluginId: 'demo',
+      message: 'The requested plugin activation version is not a safe semantic version.',
+    });
   });
 
   it('falls back to the folder name for a non-object manifest and rethrows non-ENOENT read faults', async () => {

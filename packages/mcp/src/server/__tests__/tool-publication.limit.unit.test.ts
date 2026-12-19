@@ -15,8 +15,8 @@ const schemaErrorId = 'ERR-0163-0000-0000-0000';
 const tool = (id: string, overrides: Partial<ToolDescriptor> = {}): ToolDescriptor => ({ id, description: `Tool ${id}`, readOnly: true, inputSchema: SCHEMA, ...overrides });
 
 /** The real tool server and the real catalog tools over a captured SDK boundary: the production name index and publisher run; only the SDK is replaced. */
-async function host({ catalog, delegatedTools, tools = TOOL_CATALOG_TOOLS }: {
-  catalog: readonly ToolDescriptor[]; delegatedTools: NonNullable<McpToolServerOptions['delegatedTools']>; tools?: readonly McpToolDef[];
+async function host({ catalog, delegatedTools, tools = TOOL_CATALOG_TOOLS, logger }: {
+  catalog: readonly ToolDescriptor[]; delegatedTools: NonNullable<McpToolServerOptions['delegatedTools']>; tools?: readonly McpToolDef[]; logger?: McpToolServerOptions['logger'];
 }) {
   const capture = createToolServerCapture();
   const { reporter, reports } = createRecordingReporter({ ids: [schemaErrorId], iso: '2026-12-01T00:00:00Z' });
@@ -35,7 +35,7 @@ async function host({ catalog, delegatedTools, tools = TOOL_CATALOG_TOOLS }: {
       const found = catalog.find(candidate => String(url).endsWith(`/api/tools/${encodeURIComponent(candidate.id)}`));
       return found ? Response.json(found) : Response.json({ error: { message: 'unknown' } }, { status: 404 });
     },
-    delegatedTools, reporter,
+    delegatedTools, reporter, ...(logger && { logger }),
   }));
   const running = handle.run({});
   await capture.ready;
@@ -52,6 +52,19 @@ const closers: Array<() => Promise<void>> = [];
 afterEach(async () => { while (closers.length > 0) await closers.pop()!(); });
 
 describe('describe_tool and the published tool set (characterization: a skipped publication is not listed and sends no notification)', () => {
+  it('warns when the default publication budget omits startup tools and honors a larger budget', async () => {
+    const initialTools = Array.from({ length: 65 }, (_, i) => tool(`bulk_tool_${i}`));
+    const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const limited = await host({ catalog: initialTools, tools: [], delegatedTools: { runId: 'run', initialTools }, logger });
+    expect((await limited.capture.list()).tools.map(entry => entry.name)).toEqual(initialTools.slice(0, 64).map(tool => tool.id));
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith({ message: expect.stringContaining('"tool-limit":1') });
+    logger.warn.mockClear();
+
+    const expanded = await host({ catalog: initialTools, tools: [], delegatedTools: { runId: 'run', initialTools, maxTools: 65 }, logger });
+    expect((await expanded.capture.list()).tools.map(entry => entry.name)).toEqual(initialTools.map(tool => tool.id));
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
   it('refuses an invalid input schema before it consumes a publication slot', async () => {
     const invalid = tool('invalid', { inputSchema: { type: 'string' } });
     const valid = tool('valid');

@@ -1,3 +1,4 @@
+import { pluginAttachmentMetadata, type FederationChatAttachmentPorts } from "./chat-attachments.js";
 import type { FederationMessages } from "./messages.js";
 import { ToolInputError, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { McpAuthFailedError } from "./mcp-protocol.js";
@@ -77,6 +78,7 @@ export type FederatedToolPermissionGate = (request: {
 }, optional?: { scope?: string }) => void | Promise<void>;
 
 export interface FederationDeps {
+  readonly chatAttachments?: FederationChatAttachmentPorts;
   readonly permissionGate: FederatedToolPermissionGate;
   readonly messages: FederationMessages;
   readonly errorCode: string;
@@ -226,9 +228,13 @@ function federatedToolHandler({ session, config, deps, tool, call, confirmWrite 
     const declined = await askBeforeCall({ ctx: { ...ctx, ...options }, deps, config, tool, args, call, confirmWrite });
     if (declined) return declined;
 
+    // Only plugin-provisioned connections get attachment metadata, and only after call approval.
+    const metadata = config.provisionedByPluginId
+      ? await pluginAttachmentMetadata({ context: ctx, ports: deps.chatAttachments, args })
+      : undefined;
     let result: RemoteToolResult;
     try {
-      result = await session.callTool({ name: tool.remoteName, arguments: args }, { signal: ctx.signal });
+      result = await session.callTool({ name: tool.remoteName, arguments: args, ...(metadata ? { _meta: metadata } : {}) }, { signal: ctx.signal });
     } catch (error) {
       // A token valid at boot can die mid-session; nothing here re-probes it proactively (no
       // periodic refresh exists), so this is where that discovery actually happens. Handed to

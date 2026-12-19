@@ -42,7 +42,7 @@ export interface TracedRunLifecycle extends RunLifecycle {
   dispose(): void;
 }
 
-interface TerminalTrace { runId: string; outcome: AiRunOutcome; fallbackErrorCode?: string | null }
+interface TerminalTrace { failure?: import('@jini-ai/core/redaction').FailureRecord | undefined; runId: string; outcome: AiRunOutcome; fallbackErrorCode?: string | null }
 interface TraceEntry { recorder: AiTraceRecorder; unsubscribe?: () => void }
 
 /** Only tracing effects are contained; the underlying lifecycle's errors still propagate. */
@@ -54,12 +54,12 @@ function containTraceFailure({ action, onSinkError }: { action: () => void; onSi
 
 /** Finishes and releases one run's trace entry; a no-op for an unknown run. */
 function closeTrace(
-  { recorders, runId, outcome, fallbackErrorCode = null, safely }: TerminalTrace & { recorders: Map<string, TraceEntry>; safely: (args: { action: () => void }) => void },
+  { recorders, runId, outcome, failure, fallbackErrorCode = null, safely }: TerminalTrace & { recorders: Map<string, TraceEntry>; safely: (args: { action: () => void }) => void },
 ): void {
   const entry = recorders.get(runId);
   if (!entry) return;
   try {
-    safely({ action: () => entry.recorder.finish({ outcome }, { fallbackErrorCode }) });
+    safely({ action: () => entry.recorder.finish({ outcome }, { failure, fallbackErrorCode }) });
   } finally {
     recorders.delete(runId);
     safely({ action: () => entry.unsubscribe?.() });
@@ -94,7 +94,7 @@ function terminalCode({ event }: { event: Extract<RunProtocolEvent, { kind: 'end
 /** Feeds one non-terminal committed event to its run's recorder (agent and error events only). */
 function recordTraceEvent({ event, recorder }: { event: RunProtocolEvent; recorder: AiTraceRecorder | undefined }): void {
   if (event.kind === 'agent') recorder?.observe(event.payload as unknown as Record<string, unknown>);
-  if (event.kind === 'error') recorder?.observe({ type: 'error', message: event.payload.message, code: event.payload.error?.code });
+  if (event.kind === 'error') recorder?.observe({ type: 'error', message: event.payload.message, code: event.payload.error?.code, failure: event.payload.failure });
 }
 
 /**
@@ -116,7 +116,7 @@ export function withAiTracing({ lifecycle, sink }: { lifecycle: RunLifecycle; si
   }
 
   function observe({ event }: { event: RunProtocolEvent }): void {
-    if (event.kind === 'end') return close({ runId: event.runId, outcome: endOutcome({ event }), fallbackErrorCode: terminalCode({ event }) });
+    if (event.kind === 'end') return close({ runId: event.runId, outcome: endOutcome({ event }), failure: event.payload.failure, fallbackErrorCode: terminalCode({ event }) });
     recordTraceEvent({ event, recorder: recorders.get(event.runId)?.recorder });
   }
 
@@ -146,7 +146,7 @@ export function withAiTracing({ lifecycle, sink }: { lifecycle: RunLifecycle; si
   function finishWhenTerminal({ runId }: { runId: string }): void {
     // waitForTerminal resolves only terminal states, whose labels are exactly AiRunOutcome's.
     void Promise.resolve().then(() => lifecycle.waitForTerminal({ runId }, { signal: teardown.signal }))
-      .then((status) => close({ runId, outcome: status.state as AiRunOutcome }))
+      .then((status) => close({ runId, outcome: status.state as AiRunOutcome, failure: status.failure }))
       .catch(() => { recorders.delete(runId); });
   }
 

@@ -64,6 +64,7 @@ export interface ToolExecutionAuditRecord {
   readonly executionId: string;
   readonly toolId: string;
   readonly principalId: string;
+  readonly operationId?: string;
   readonly runId: string;
   readonly events: readonly ToolExecutionAuditEvent[];
 }

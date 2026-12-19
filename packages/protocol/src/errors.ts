@@ -43,9 +43,28 @@ export interface ApiErrorResponse {
   error: ApiError;
 }
 
+/** Process exit observed by the run driver before the agent completed its turn. */
+export interface RunProcessExitCause {
+  readonly kind: 'process_exit';
+  readonly stage: 'child_close';
+  readonly code: number | null;
+  readonly signal: string | null;
+}
+
 /** Transport-neutral error payload carried on a run's `error` event. */
 export interface RunErrorPayload {
+  /** Structural wire view of core's FailureRecord. Protocol cannot import other packages. */
+  failure?: {
+    readonly code: string;
+    readonly status?: number;
+    readonly vendorMessage?: string;
+    readonly stderrTail?: string;
+    readonly exitCode?: number;
+    readonly signal?: string;
+    readonly runId?: string;
+  };
   message: string;
+  cause?: RunProcessExitCause;
   error?: ApiError;
 }
 

@@ -12,7 +12,7 @@ entry points do not require a Zod peer.
 
 ## Sortable navigation
 
-Use `@jini-ai/ui/sortable` in persistence or command handlers to parse versioned order, merge it
+Use `@jini-ai/core/sortable` in persistence or command handlers to parse versioned order, merge it
 with the current layout, and apply `move-group`, `move-item` or `reset`. Apply commands against
 current defaults. The saved order retains unknown ids unless you opt into pruning.
 
@@ -20,7 +20,8 @@ Wrap existing headings and rows in `SortableGroups`, `SortableGroup` and `Sortab
 `@jini-ai/ui/sortable/react`. Pass the saved order and an `onOrderChange(next, { command })`
 callback. `useSortableOrder` can bind that callback to your own `load`, `save` and optional
 `subscribe` port. The React adapter uses optional peers `@dnd-kit/core@^6.3.1`,
-`@dnd-kit/sortable@^10.0.0` and `@dnd-kit/utilities@^3.2.2`. The core does not import React or dnd-kit.
+`@dnd-kit/sortable@^10.0.0` and `@dnd-kit/utilities@^3.2.2`. For an install without React, React DOM, or Radix, install `@jini-ai/core` alone.
+`@jini-ai/ui/sortable` re-exports the same API for existing UI consumers and retains the UI package's dependencies.
 
 Style the wrappers through `jini-sortable-*` classes and `data-part` / `data-handle` attributes,
 or import `@jini-ai/ui/sortable/style.css` for a baseline. Set `--jini-ui-sortable-*` theme properties

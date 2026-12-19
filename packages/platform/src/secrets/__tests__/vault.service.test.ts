@@ -537,3 +537,17 @@ test("rotation of a row with no payload never opens anything", async () => {
   assert.equal((await service.rotate({ ...context, expectedRevision: 1 })).configured, false);
   assert.equal(open.mock.calls.length, 0);
 });
+
+test("a sealed credential set replaces all fields in one revision and a stale write changes none", async () => {
+  const { service, input, repo } = fixture();
+  const original = { token: "original-token", fields: { clientId: "original-id", clientSecret: "original-secret" } };
+  const replacement = { token: "new-token", fields: { clientId: "new-id", clientSecret: "new-secret" } };
+  const created = await service.put({ ...input, payload: original });
+  const saved = await service.put({ ...input, expectedRevision: created.revision, payload: replacement });
+  assert.equal(saved.revision, 2);
+  assert.deepEqual((await service.get(context))?.payload, replacement);
+  const envelope = await repo.find(context);
+  await assert.rejects(service.put({ ...input, expectedRevision: created.revision, payload: original }), { code: "conflict" });
+  assert.deepEqual(await repo.find(context), envelope);
+  assert.deepEqual((await service.get(context))?.payload, replacement);
+});
