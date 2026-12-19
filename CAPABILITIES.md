@@ -860,6 +860,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/ui/browser` | Browser interaction hooks, including disableable file drops with directory expansion or native files. | `useFileDropTarget` |
 | `@jini-ai/ui/browser` | Await one native file drop at a time and expose busy state while the host validates and uploads it. | `useFileDropTarget` with `mode: 'native-files'` |
 | `@jini-ai/ui/sortable` | Re-export of `@jini-ai/core/sortable` for UI consumers. | `parseSortableOrder`, `mergeSortableOrder`, `applySortableCommand` |
+| `@jini-ai/ui/sortable/react` | Reorder host-rendered groups and items with mouse, touch, or keyboard. Pointer releases outside every drop target restore the original order silently. | `SortableGroups`, `SortableGroup`, `SortableItem`, `useSortableOrder` |
 | `@jini-ai/ui/tab-strip` | Controlled tabs with horizontal or vertical keyboard navigation, groups, mounted panels, and host-defined layout. | `TabBar`, `resolveTabBarKeyTarget` |
 | `@jini-ai/ui` | Trace render failures with an incident reference, host-rendered or hidden recovery, and route retry. | `TracedErrorBoundary` |
 | `@jini-ai/ui/tab-strip` | Controlled tabs with horizontal or vertical keyboard navigation, groups, mounted panels, caller-supplied ARIA associations, and host-defined layout. | `TabBar`, `resolveTabBarKeyTarget` |

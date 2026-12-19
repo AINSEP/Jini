@@ -3,9 +3,9 @@
  * `<SortableGroup>` and `<SortableItem>` children in their default order; this shows them in the
  * saved `order` and reports every change as the new order plus the one command that made it.
  */
-import { DndContext, DragOverlay, MeasuringStrategy, type DragStartEvent, type SensorDescriptor } from '@dnd-kit/core';
+import { DndContext, DragOverlay, MeasuringStrategy, type DragEndEvent, type DragStartEvent, type SensorDescriptor } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import {
   applySortableCommand, mergeSortableOrder, SortableCommandError, sortableHandle,
@@ -112,6 +112,36 @@ function useSortableGroups(props: SortableGroupsProps, root: RefObject<HTMLDivEl
   return { collected, nav, drag, status, menu: props.disabled ? undefined : menu, closeMenu };
 }
 
+/** Read release coordinates before the dnd-kit sensor dispatches its end event. */
+function useDropRelease(collision: ReturnType<typeof createSortableCollision>) {
+  const listener = useRef<AbortController>(undefined);
+  const missed = useRef(false);
+  useEffect(() => () => listener.current?.abort(), []);
+  const stop = () => listener.current?.abort();
+  const start = ({ activatorEvent }: DragStartEvent) => {
+    stop();
+    missed.current = false;
+    const target = activatorEvent.target;
+    // Keyboard drags have no release point and continue using the sensor's target.
+    if (!(target instanceof Element)) return;
+    const controller = new AbortController();
+    listener.current = controller;
+    const options = { capture: true, once: true, signal: controller.signal };
+    const check = (point: { clientX: number; clientY: number }) => {
+      missed.current = collision.misses({ x: point.clientX, y: point.clientY });
+    };
+    // The mouse sensor listens on the document; touch stays on its original target.
+    if (activatorEvent.type === 'mousedown') target.ownerDocument.addEventListener('mouseup', check, options);
+    if (activatorEvent.type === 'touchstart') target.addEventListener('touchend', (event) => {
+      const point = (event as TouchEvent).changedTouches[0];
+      // Ignore a malformed end event with no released touch and keep the sensor's last target.
+      if (point) check(point);
+    }, options);
+  };
+  const missedDrop = ({ over }: Pick<DragEndEvent, 'over'>) => missed.current || over === null;
+  return { start, stop, missedDrop };
+}
+
 /**
  * Reorderable groups of items, headless: the host's heading and row elements are rendered as they
  * are, wrapped in `data-part` hooks. Mouse drags start after 5 px, touch drags after a 250 ms
@@ -124,8 +154,18 @@ export function SortableGroups(props: SortableGroupsProps): ReactNode {
   const sensors = (props.useSensorsHook ?? useSortableSensors)();
   const { collected, nav, drag, status, menu, closeMenu } = useSortableGroupsHook(props, root);
   const [collision] = useState(createSortableCollision);
-  const handlers = { ...drag.handlers, onDragStart: (event: DragStartEvent) => { collision.reset(); drag.handlers.onDragStart(event); } };
-  const accessibility = { announcements: dragAnnouncements(collected, nav.translate), screenReaderInstructions: dragInstructions(nav.translate) };
+  const release = useDropRelease(collision);
+  const handlers = {
+    ...drag.handlers,
+    onDragStart: (event: DragStartEvent) => { collision.reset(); release.start(event); drag.handlers.onDragStart(event); },
+    onDragEnd: (event: DragEndEvent) => {
+      release.stop();
+      // Treat a missed release as having no target before the drag turns it into a command.
+      drag.handlers.onDragEnd(release.missedDrop(event) ? { ...event, over: null } : event);
+    },
+    onDragCancel: () => { release.stop(); drag.handlers.onDragCancel(); },
+  };
+  const accessibility = { announcements: dragAnnouncements(collected, nav.translate, release.missedDrop), screenReaderInstructions: dragInstructions(nav.translate) };
   return <SortableNavContext.Provider value={nav}>
     <div ref={root} role="group" aria-label={props.label} className={['jini-sortable', props.className].filter(Boolean).join(' ')} data-part="root"
       data-dragging={drag.active ? drag.active.kind : undefined} data-disabled={props.disabled || undefined} onDragStart={preventNativeDrag}>

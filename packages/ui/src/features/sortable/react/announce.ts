@@ -2,7 +2,7 @@
  * @file What screen readers hear: dnd-kit's live announcements during a drag, and a polite status
  * after every committed move (drop, menu, Alt+Arrow), all through the host's `translate`.
  */
-import type { Announcements, ScreenReaderInstructions } from '@dnd-kit/core';
+import type { Announcements, DragEndEvent, ScreenReaderInstructions } from '@dnd-kit/core';
 import { useState } from 'react';
 import { parseSortableHandle, type SortableCommand, type SortableGroupOrder, type SortableTarget } from '../index.js';
 import { labelOf, type SortableNavValue } from './context.js';
@@ -15,13 +15,14 @@ function nameOf(labels: Labels, id: string | number) {
   return target ? labelOf(labels, target) : String(id);
 }
 
-export function dragAnnouncements(labels: Labels, t: SortableTranslate): Announcements {
+export function dragAnnouncements(labels: Labels, t: SortableTranslate, missedDrop: (event: Pick<DragEndEvent, 'over'>) => boolean): Announcements {
   return {
     onDragStart: ({ active }) => t('Picked up {name}.', { name: nameOf(labels, active.id) }),
     onDragOver: ({ active, over }) => (over
       ? t('{name} is over {target}.', { name: nameOf(labels, active.id), target: nameOf(labels, over.id) })
-      : t('{name} is no longer over a drop target.', { name: nameOf(labels, active.id) })),
-    onDragEnd: ({ active }) => t('Dropped {name}.', { name: nameOf(labels, active.id) }),
+      : ''),
+    // Clear the previous drag announcement without speaking a drop that never happened.
+    onDragEnd: ({ active, over }) => missedDrop({ over }) ? '' : t('Dropped {name}.', { name: nameOf(labels, active.id) }),
     onDragCancel: ({ active }) => t('Stopped moving {name}.', { name: nameOf(labels, active.id) }),
   };
 }
