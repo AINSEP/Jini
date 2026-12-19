@@ -201,7 +201,7 @@ describe('screen inspection through ToolExecutor', () => {
       properties: { handle: { minLength: 1, maxLength: 300, pattern: '^[^\\u0000-\\u001f\\u007f]+$' } },
     } });
     const declarations = [
-      ['content', '"a;b var(--Fake)"'], ['--Size', '8px'], ['width', '8px', true], ['padding', '8px'],
+      ['content', '"a;b var(--Fake)"'], ['--Size', '8px'], ['width', '8px /* keep */', true], ['padding', '8px'],
       ['opacity', '0'], ['margin', 'var(--Size, var(/* note */ --size, var(--unknown)))'],
       ['height', 'myvar(--Fake)'], ['top', 'v/**/ar(--Fake)'], ['color', 'red /* var(--Fake) */'], ['width', '4px'], ['border-width', '0'],
     ].map(([property, value, important]) => ({ property, value, important: important ?? false }));

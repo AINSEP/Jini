@@ -15,7 +15,7 @@ function declarations(source: string, lexer: RegExp): string[] {
     if ('([{'.includes(token)) depth++;
     else if (')]}'.includes(token)) depth = Math.max(0, depth - 1);
     else if (token === ';' && depth === 0) {
-      // Only a top-level semicolon ends an authored declaration.
+      // Semicolons in quoted strings, functions, custom-property blocks or comments are not delimiters.
       result.push(source.slice(start, index + 1));
       start = index + 1;
     }
@@ -38,14 +38,22 @@ function priorityAt(parts: readonly RegExpMatchArray[]): number | undefined {
   return name?.toLowerCase() === 'important' && marker?.[0] === '!' ? marker.index : undefined;
 }
 
+function authoredValue(body: string, priority: number | undefined, keyword: RegExpMatchArray | undefined): string {
+  if (priority === undefined || !keyword) return body.trim();
+  // Strip the priority tokens while retaining comments surrounding and between them.
+  const start = keyword.index!;
+  return (body.slice(0, priority) + body.slice(priority + 1, start).trim() + body.slice(start + keyword[0].length)).trim();
+}
+
 export function readInlineStyle(source: string): readonly CanvasInlineDeclaration[] {
   return declarations(source, tokens).flatMap(declaration => {
     const match = property.exec(declaration);
     if (!match) return [];
     const end = declaration.endsWith(';') ? -1 : declaration.length;
     const body = declaration.slice(match[0].length, end);
-    const priority = priorityAt(styleTokens(body, tokens));
-    return [{ property: propertyName(match[2]!), value: body.slice(0, priority).trim(), important: priority !== undefined }];
+    const parts = styleTokens(body, tokens);
+    const priority = priorityAt(parts);
+    return [{ property: propertyName(match[2]!), value: authoredValue(body, priority, parts.at(-1)), important: priority !== undefined }];
   });
 }
 
