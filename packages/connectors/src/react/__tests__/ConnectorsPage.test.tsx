@@ -287,28 +287,45 @@ describe('workspace and action lifecycle', () => {
     expect(within(b).queryByRole('button', { name: copy.connectingAction })).toBeNull();
   });
 
-  it('clears workspace rows and ignores late results when the installer changes', async () => {
+  it('clears workspace rows and sign-in links and ignores late results while the replacement loads', async () => {
+    const third = listing({ id: 'com.acme/third', title: 'Third' });
+    const fourth = listing({ id: 'com.acme/fourth', title: 'Fourth' });
+    const workspaceCatalog = fakeCatalog({
+      list: async () => ({ listings: [docs, other, third, fourth], nextCursor: null, dropped: 0, stale: false }),
+    });
     const oldConnect = deferred<{ status: 'needs_auth'; serverId: string; authUrl: string }>();
     const oldDisconnect = deferred<void>();
     const replacement = deferred<InstalledConnector[]>();
-    const old = fakeInstaller({ list: async () => [row], connect: () => oldConnect.promise, disconnect: () => oldDisconnect.promise });
+    const old = fakeInstaller({
+      list: async () => [row, { ...row, id: fourth.id, title: fourth.title }],
+      connect: vi.fn()
+        .mockResolvedValueOnce({ status: 'needs_auth', serverId: other.id, authUrl: 'https://auth.example/settled' })
+        .mockReturnValueOnce(oldConnect.promise),
+      disconnect: () => oldDisconnect.promise,
+    });
     const next = fakeInstaller({ list: vi.fn(() => replacement.promise) });
-    const rendered = render(<ConnectorsPage catalog={catalog} installer={old} copy={copy} />);
+    const rendered = render(<ConnectorsPage catalog={workspaceCatalog} installer={old} copy={copy} />);
     const a = await cardFor(docs);
     const b = await cardFor(other);
+    const c = await cardFor(third);
     fireEvent.click(within(b).getByRole('button', { name: copy.connectAction }));
+    expect((await within(b).findByRole('link', { name: copy.needsAuthStatus })).getAttribute('href')).toBe('https://auth.example/settled');
+    fireEvent.click(within(c).getByRole('button', { name: copy.connectAction }));
     fireEvent.click(within(a).getByRole('button', { name: copy.disconnectAction }));
-    rendered.rerender(<ConnectorsPage catalog={catalog} installer={next} copy={copy} />);
+    expect(screen.getAllByText(copy.connectedStatus)).toHaveLength(1);
+
+    rendered.rerender(<ConnectorsPage catalog={workspaceCatalog} installer={next} copy={copy} />);
     expect(screen.queryByText(copy.connectedStatus)).toBeNull();
+    expect(screen.queryByRole('link', { name: copy.needsAuthStatus })).toBeNull();
     expect(screen.queryByRole('button', { name: copy.connectingAction })).toBeNull();
     await act(async () => {
-      oldConnect.resolve({ status: 'needs_auth', serverId: other.id, authUrl: 'https://auth.example/old-workspace' });
+      oldConnect.resolve({ status: 'needs_auth', serverId: third.id, authUrl: 'https://auth.example/late' });
       oldDisconnect.reject(new Error('old workspace'));
-      replacement.resolve([]);
     });
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('link', { name: copy.needsAuthStatus })).toBeNull();
     expect(next.list).toHaveBeenCalledOnce();
+    await act(async () => replacement.resolve([]));
   });
 
   it.each(['list', 'connect', 'disconnect'] as const)('shows a coded %s error and clears it on retry', async (operation) => {
