@@ -116,3 +116,4 @@ export { compareDebt, exactRenames, findingRows, readFindingRows, type FindingRo
 export { blockId, classifyBlock, commentLines, normalizeText } from './why-comments.js'
 export { extractComments } from './why-comments-lexer.js'
 export { scanGitRationale, scanRationale, type GitRationaleOptions, type RationaleSources } from './rationale.js'
+export { scanHookSource } from './hook-injection.js'
