@@ -36,6 +36,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main, general-work]
+    types: [opened, synchronize, reopened, ready_for_review]
   # Lanes dispatch CI on their branch with `-f base=<main sha>` to check the ratchets
   # before fast-forwarding main.
   workflow_dispatch:
@@ -46,14 +47,15 @@ on:
         type: string
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
 
 jobs:
   quality-gates:
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -204,6 +206,7 @@ jobs:
           exit 1
 
   packed-install:
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -230,6 +233,7 @@ jobs:
   # synthetic screen from the INSTALLED tarball in the pinned Expo consumer and asserts Metro
   # resolved the native entry to that installed dist target for Android and iOS.
   metro-smoke:
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -264,7 +268,7 @@ jobs:
         run: node packages/rn-app-modules/scripts/metro-smoke.mjs
 
   secrets-report:
-    if: github.event_name != 'workflow_dispatch'
+    if: (github.event_name != 'workflow_dispatch') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
@@ -319,7 +323,7 @@ jobs:
 
   # Rule regressions block; application findings and scanner/network failures only report.
   semgrep:
-    if: github.event_name != 'workflow_dispatch'
+    if: (github.event_name != 'workflow_dispatch') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container:
