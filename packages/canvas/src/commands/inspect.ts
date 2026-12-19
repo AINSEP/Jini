@@ -88,8 +88,10 @@ function scannedElement(elements: readonly CanvasElement[], address: Address, so
   };
 }
 
-function authoredInspection({ board, dependencies, input, context }: Invocation): Omit<CanvasScreenInspection, 'computed' | 'measurementCoverage'> {
+function authoredInspection({ board, dependencies, input, context, turn }: Invocation): Omit<CanvasScreenInspection, 'computed' | 'measurementCoverage'> {
   context.signal.throwIfAborted();
+  // A store lookup must return the same board the executor authorized.
+  assertBoardIdentity(board.id, turn.boardId);
   const screenId = id(input, 'screenId');
   const handle = id(input, 'handle');
   const address = { screenId, handle };
@@ -145,10 +147,14 @@ function validateMeasurement(rows: unknown, handle: string): CanvasMeasurement {
   return { handle, box: { x, y, width, height }, styles: { ...row.styles } };
 }
 
+function assertBoardIdentity(actual: string, expected: string): void {
+  // A revision can also exist on a different board.
+  if (actual !== expected) rejectInput('canvas.revision.stale', `Board ${diagnosticLabel(expected)} changed. Read its revision again.`);
+}
+
 async function assertPinned({ board, dependencies, context: { signal } }: Invocation): Promise<void> {
   const current = await readBoard({ dependencies, boardId: board.id, signal });
-  // An incorrect store result can have the expected revision on a different board.
-  if (current.id !== board.id) rejectInput('canvas.revision.stale', `Board ${diagnosticLabel(board.id)} changed. Read its revision again.`);
+  assertBoardIdentity(current.id, board.id);
   assertRevision({ board: current, expected: board.revision });
 }
 

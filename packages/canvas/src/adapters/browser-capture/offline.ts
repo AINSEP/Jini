@@ -84,6 +84,7 @@ async function inspectFrame<T>(document: Document, source: BrowserOfflineSource,
   }
 }
 
+// TODO(job 16): Use this offline document lifecycle for contrast readback.
 export async function withOfflineDocument<T>({ document, resolveDocument }: BrowserMeasureEnvironment,
   request: Omit<CanvasMeasureRequest, 'handles'>, signal: CanvasSignal, timeoutMs: number,
   read: (doc: Document) => T): Promise<T> {

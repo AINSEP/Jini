@@ -7,7 +7,7 @@ import {
 } from '@jini-ai/canvas/adapters/excalidraw';
 import type { CanvasDrawingElement, CanvasSnapshot } from '@jini-ai/canvas';
 import sample from '../examples/event-schedule.json';
-import { captureSample } from './capture-fixture.js';
+import { captureSample, measureSample } from './capture-fixture.js';
 
 const narrow = new URLSearchParams(location.search).has('narrow');
 const key = narrow ? 'canvas-browser-host-board' : 'canvas-browser-regression-board';
@@ -67,6 +67,7 @@ Object.assign(window, { canvasSmoke: {
   liveDrawing: () => liveDrawing,
   savedDrawing: () => board.drawing,
   capture: captureSample,
+  measure: measureSample,
   zoom: () => zoom,
   fit: () => layoutRef.current?.fit(),
   changeZoom: (to: number) => layoutRef.current?.zoom({ to }),
