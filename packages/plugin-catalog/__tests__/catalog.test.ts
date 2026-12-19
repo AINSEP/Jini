@@ -105,7 +105,8 @@ describe('standalone plugin catalog', () => {
     expect(pkg.scripts.prepack).toBe('node --import tsx scripts/generate.ts');
   });
 
-  it('packs only metadata and documentation into the actual npm tarball', async () => {
+  // This case starts npm and tar, so it needs a separate budget from in-process catalog checks.
+  it('packs only metadata and documentation into the actual npm tarball', { timeout: 30_000 }, async () => {
     const temporary = await mkdtemp(path.join(tmpdir(), 'jini-catalog-pack-'));
     try {
       // Packing with hooks disabled isolates the file-list gate from artifact generation.
