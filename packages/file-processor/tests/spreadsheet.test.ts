@@ -285,6 +285,32 @@ describe('formula-safe CSV export', () => {
   });
 });
 
+it('updates an original workbook while retaining cell formats and formula results', async () => {
+  const original = await fixture((sheet, workbook) => {
+    workbook.addWorksheet('Removed');
+    sheet.getColumn(1).width = 24;
+    sheet.getCell('A1').value = 0.35;
+    sheet.getCell('A1').numFmt = '0.0%';
+    sheet.getCell('B1').value = 'erase this';
+    sheet.getCell('A2').value = 9;
+    sheet.getCell('A2').numFmt = '0.0%';
+  });
+  const { bytes } = await xlsxExporter.write({ limits: {}, document: { original, sheets: [{
+    name: 'Data', rows: 2, columns: 2, cells: [
+      { row: 0, column: 0, value: 0.5 },
+      { row: 1, column: 0, formula: '=A1*2', value: 1, numberFormat: '0.00' },
+    ],
+  }] } });
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(new Uint8Array(bytes).buffer);
+  expect(workbook.worksheets.map(sheet => sheet.name)).toEqual(['Data']);
+  const sheet = workbook.getWorksheet('Data')!;
+  expect(sheet.getColumn(1).width).toBe(24);
+  expect([sheet.getCell('A1').value, sheet.getCell('A1').numFmt]).toEqual([0.5, '0.0%']);
+  expect(sheet.getCell('B1').value).toBeNull();
+  expect([sheet.getCell('A2').value, sheet.getCell('A2').numFmt]).toEqual([{ formula: 'A1*2', result: 1 }, '0.00']);
+});
+
 it('preserves workbook cells for trusted imports through the file reader', async () => {
   const bytes = await fixture(sheet => {
     sheet.addRow(['Contact']);
