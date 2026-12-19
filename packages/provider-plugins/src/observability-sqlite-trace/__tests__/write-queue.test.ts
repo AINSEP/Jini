@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { migrate } from '../schema.js';
 import { createSqliteTraceStore } from '../store.js';
+import { createFlushWaiter } from '../write-queue.js';
 import { openTestTraceDatabase } from './trace-database.js';
 
 const tags = { app: 'test', scenario: 'queue', commit: 'one' };
@@ -50,8 +51,8 @@ it('flush waits for the writes already admitted without waiting for all later ba
   using database = openTestTraceDatabase();
   const { db } = database;
   await migrate({ db });
-  const enteredLaterBatch = Promise.withResolvers<void>();
-  const releaseLaterBatch = Promise.withResolvers<void>();
+  const enteredLaterBatch = createFlushWaiter();
+  const releaseLaterBatch = createFlushWaiter();
   const store = createSqliteTraceStore({
     tags, path: ':memory:', open: () => ({
       ...db,

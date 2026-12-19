@@ -39,6 +39,12 @@ async function commitBatch(db: SqliteTraceDatabase, batch: readonly CreateStatem
   } }));
 }
 
+export function createFlushWaiter() {
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
 function createFlushBarrier() {
   let admitted = 0;
   let completed = 0;
@@ -61,7 +67,7 @@ function createFlushBarrier() {
     },
     flush() {
       if (completed === admitted) return Promise.resolve();
-      const waiter = waiters.get(admitted) ?? Promise.withResolvers<void>();
+      const waiter = waiters.get(admitted) ?? createFlushWaiter();
       waiters.set(admitted, waiter);
       return waiter.promise;
     },
