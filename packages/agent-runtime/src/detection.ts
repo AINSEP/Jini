@@ -529,7 +529,8 @@ function selectedDefs(agentIds?: readonly string[]): RuntimeAgentDef[] {
 /** Cancellation detaches this observer; a coalesced probe still serves other callers and the cache. */
 async function observeDetection<T>(pending: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return pending;
-  signal.throwIfAborted();
+  // Observe the pending work even if the signal was aborted while constructing the jobs.
+  if (signal.aborted) return Promise.race([Promise.reject(signal.reason), pending]);
   let abort!: () => void;
   const stopped = new Promise<never>((_resolve, reject) => {
     abort = () => reject(signal.reason);
@@ -572,7 +573,12 @@ function policyJobs(defs: RuntimeAgentDef[], options: DetectAgentsOptions, base:
   Object.assign(state.executable.envNames, base.state.executable.envNames);
   // Host effect ports still apply, but their detection caches cannot be safely shared across policies.
   const deps = { ...base.deps, cache: state.modelCatalog };
-  return defs.filter(def => policy.admitAgent({ def })).map(def => {
+  const admitted = defs.filter(def => {
+    signal?.throwIfAborted();
+    return policy.admitAgent({ def });
+  });
+  signal?.throwIfAborted();
+  return admitted.map(def => {
     const configuredEnv = options.configuredEnvByAgent?.[def.id] ?? {};
     const context = options.modelContextByAgent?.[def.id];
     return safeProbe({ def, configuredEnv }, { ...base, state, deps, discoveryPolicy: policy, signal, ...(context && { context }) });

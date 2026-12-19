@@ -80,3 +80,24 @@ it.skipIf(process.platform === 'win32')('uses only the explicit discovery enviro
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it('closes an aborted scan without resolving or probing later agents', async () => {
+  const controller = new AbortController();
+  const reason = new Error('scan replaced');
+  const seen: string[] = [];
+  const stream = detectAgentsStream({ agentIds: ['opencode', 'crush'] }, {
+    signal: controller.signal,
+    discoveryPolicy: {
+      admitAgent({ def }) {
+        seen.push(def.id);
+        controller.abort(reason);
+        return true;
+      },
+      allowProbe() { throw new Error('an aborted scan cannot probe'); },
+      missingVersion: () => 'unavailable',
+    },
+  });
+  await expect(stream.next()).rejects.toBe(reason);
+  expect(seen).toHaveLength(1);
+  expect(await stream.next()).toEqual({ value: undefined, done: true });
+});
