@@ -1,6 +1,5 @@
 import cmath from '@grida/cmath';
-import { sameSnapDelta } from '../../board/snap.js';
-import type { CanvasSnapPort, CanvasSnapRequest, CanvasSnapResult } from '../../board/ports.js';
+import { sameSnapDelta, type CanvasSnapPort, type CanvasSnapRequest, type CanvasSnapResult } from '../../board/snap.js';
 
 function snap({ moving, targets, threshold }: CanvasSnapRequest): CanvasSnapResult {
   const { distance } = cmath.ext.snap.snap1D([...moving], [...targets], threshold);

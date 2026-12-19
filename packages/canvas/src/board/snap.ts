@@ -1,6 +1,30 @@
 import { rejectInput } from '../commands/input.js';
 import type { CanvasGuide } from '../contracts.js';
-import type { CanvasSnapAxis, CanvasSnapPort, CanvasSnapRequest, CanvasSnapResult } from './ports.js';
+
+export type CanvasSnapAxis = 'x' | 'y';
+
+export interface CanvasSnapRequest {
+  readonly axis: CanvasSnapAxis;
+  readonly moving: readonly number[];
+  readonly targets: readonly number[];
+  /** Maximum correction in board units. */
+  readonly threshold: number;
+}
+
+export interface CanvasSnapResult {
+  readonly delta: number;
+  readonly hits: readonly { readonly movingIndex: number; readonly targetIndex: number }[];
+}
+
+export interface CanvasSnapPort {
+  /** Return zero delta and empty hits on a miss. Ties prefer moving order, then target order. */
+  snap(request: CanvasSnapRequest): CanvasSnapResult;
+  /** Signed offsets from the first point to the second and Euclidean distance, in board units. */
+  measure(request: {
+    readonly from: { readonly x: number; readonly y: number };
+    readonly to: { readonly x: number; readonly y: number };
+  }): { readonly dx: number; readonly dy: number; readonly distance: number };
+}
 
 // Subtraction can give geometrically equal fractional displacements different last bits.
 export function sameSnapDelta(a: number, b: number): boolean {

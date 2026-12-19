@@ -50,10 +50,14 @@ function expectDomFreeTypes(dir: string): void {
     };
     void createDesignCanvas({ store, html: { elements: () => [] }, policy: { authorize: () => 'deny' } });
   `);
+  expectHeadlessTypecheck(dir, workspaceRoot);
+}
+
+function expectHeadlessTypecheck(dir: string, workspaceRoot: string, file = 'consumer.ts'): void {
   const tsc = run(workspaceRoot, "process.stdout.write(import.meta.resolve('typescript/bin/tsc'));");
   expect(tsc.status, tsc.stderr).toBe(0);
   const result = spawnSync(process.execPath, [fileURLToPath(tsc.stdout), '--noEmit', '--strict',
-    '--lib', 'ES2023', '--types', 'node', '--module', 'NodeNext', 'consumer.ts'], { cwd: dir, encoding: 'utf8' });
+    '--lib', 'ES2023', '--types', 'node', '--module', 'NodeNext', file], { cwd: dir, encoding: 'utf8' });
   expect(result.status, result.stderr || result.stdout).toBe(0);
 }
 
@@ -117,6 +121,12 @@ describe('packed Canvas consumers', () => {
         });
       `);
       expect(snap.status, snap.stderr || snap.stdout).toBe(0);
+      writeFileSync(join(dir, 'snap-consumer.ts'), `
+        import { createGridaSnap } from '@jini-ai/canvas/adapters/grida-snap';
+        const delta: number = createGridaSnap().snap({ axis: 'x', moving: [0], targets: [2], threshold: 2.5 }).delta;
+        void delta;
+      `);
+      expectHeadlessTypecheck(dir, fileURLToPath(new URL('../../', import.meta.url)), 'snap-consumer.ts');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
