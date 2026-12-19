@@ -1866,6 +1866,9 @@ importers:
       '@jini-ai/chat':
         specifier: workspace:^
         version: link:../chat
+      '@jini-ai/mcp':
+        specifier: workspace:^
+        version: link:../mcp
       '@jini-ai/protocol':
         specifier: workspace:*
         version: link:../protocol
