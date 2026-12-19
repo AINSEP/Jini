@@ -45,6 +45,11 @@ function createFlushBarrier() {
   const waiters = new Map<number, { promise: Promise<void>; resolve: () => void }>();
   return {
     admit() { admitted += 1; },
+    batchSize() {
+      // Keep later arrivals out of an explicit flush's transaction.
+      const next = waiters.keys().next().value ?? Infinity;
+      return Math.min(BATCH_SIZE, next - completed);
+    },
     complete(count: number) {
       completed += count;
       for (const [target, waiter] of waiters) {
@@ -74,7 +79,7 @@ export function createWriteQueue(options: WriterOptions) {
   let persisted = 0;
 
   async function writeBatch() {
-    const batch = pending.splice(0, BATCH_SIZE);
+    const batch = pending.splice(0, barrier.batchSize());
     inFlight = batch.length;
     const reportedDrops = dropped;
     try {

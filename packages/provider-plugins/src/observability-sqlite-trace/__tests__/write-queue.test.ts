@@ -65,12 +65,12 @@ it('flush waits for the writes already admitted without waiting for all later ba
     }),
   });
   try {
-    for (let i = 0; i < 128; i++) store.recordResourceSample(sample(i));
+    store.recordResourceSample(sample(1));
     const firstFlush = store.flush({});
     for (let i = 200; i < 203; i++) store.recordResourceSample(sample(i));
     await enteredLaterBatch.promise;
     await firstFlush;
-    expect(await db.query({ sql: 'SELECT count(*) AS count FROM resource_samples' })).toEqual([{ count: 128 }]);
+    expect(await db.query({ sql: 'SELECT ts FROM resource_samples' })).toEqual([{ ts: 1 }]);
   } finally {
     releaseLaterBatch.resolve();
     await store.close({});
