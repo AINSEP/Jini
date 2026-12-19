@@ -31,14 +31,41 @@ export const toolMetadata = {
     mcpUi: { redeemable: true },
   },
   "assistant_demo_a2ui": {
+    title: 'Try an interactive display',
+    search: {
+      keywords: 'demo sample example interactive display chat preview test visual controls',
+      queries: [
+        'Show me an example of an interactive display in chat.',
+        'Test whether this chat can show an interactive sample.',
+        'Open the demonstration of chat display controls.',
+      ],
+    },
     approval: { class: 'read', confirmation: 'direct' },
   },
   // Pure form readback needs no confirmation token: submitting cannot mutate state.
   "assistant_demo_choices": {
+    title: 'Try a choice form',
+    search: {
+      keywords: 'demo sample example choice form select checkbox radio test answers',
+      queries: [
+        'Show me a sample choice form.',
+        'Test whether submitting a choice works in this chat.',
+        'Open the demo with example answers I can select.',
+      ],
+    },
     approval: { class: 'read', confirmation: 'direct' },
     mcpUi: { redeemable: true },
   },
   "assistant_demo_image": {
+    title: 'Show a sample image',
+    search: {
+      keywords: 'demo sample example image picture preview render display test chat',
+      queries: [
+        'Show an example image to test the display.',
+        'Run the sample image preview in chat.',
+        'Check that the assistant can receive a picture from a tool.',
+      ],
+    },
     approval: { class: 'read', confirmation: 'direct' },
   },
   "assistant_render_ui": {
