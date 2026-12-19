@@ -2,6 +2,7 @@ import { imageCount, imageMultipart, imageSize, MAX_IMAGE_RESPONSE_BYTES, readIm
 import { buildOpenAICompatibleGenerationUrl, buildOpenAIImageEditUrl, openaiSizeFor, sniffImageExt, withRequestInit } from '../openai-compatible.js';
 import { MediaProviderError, mediaTransportError } from '../provider-error.js';
 import type { VendorAdapter } from '../types.js';
+import { deepInfraSeed, requireDeepInfraCredential } from './deepinfra-shared.js';
 import { VENDOR_API_BASE_URLS } from '../../providers.js';
 
 const IMAGE_HOSTS = new Set(['api.deepinfra.com', 'images.deepinfra.com', 'shared.deepinfra.com', 'cdn.deepinfra.com']);
@@ -11,20 +12,6 @@ function assertImageUrl(raw: string): void {
   // The service returns assets from these public hosts. Never forward the bearer token to them.
   if (!url || url.protocol !== 'https:' || url.port || url.username || url.password || !IMAGE_HOSTS.has(url.hostname)) {
     throw new MediaProviderError('invalid_download_url', 'DeepInfra returned an unsupported image download address.');
-  }
-}
-
-export function deepInfraSeed(seed: number | undefined): number | undefined {
-  // Keep zero and omit an unspecified seed so the provider can choose its own.
-  if (seed !== undefined && (!Number.isInteger(seed) || seed < 0 || seed > 2147483647)) {
-    throw new MediaProviderError('invalid_request', 'DeepInfra seed must be an integer from 0 to 2147483647.');
-  }
-  return seed;
-}
-
-export function requireDeepInfraCredential({ credentials }: { credentials: { apiKey?: string } }): void {
-  if (!credentials.apiKey) {
-    throw new MediaProviderError('missing_credential', 'DeepInfra requires an API key. Configure the credential or set DEEPINFRA_API_KEY.');
   }
 }
 

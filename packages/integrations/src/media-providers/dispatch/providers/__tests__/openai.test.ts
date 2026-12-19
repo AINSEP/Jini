@@ -315,7 +315,7 @@ describe('OpenAI image batches and edits', () => {
             expect(url).toBe('https://api.openai.com/v1/images/edits');
             expect(init.redirect).toBe('error');
             expect(new Headers(init.headers).get('authorization')).toBe('Bearer sk-test');
-            const form = await new Response(init.body, { headers: init.headers }).formData();
+            const form = await new Response(init.body, { headers: new Headers(init.headers) }).formData();
             expect(Object.fromEntries([...form].filter(([key]) => key !== 'image'))).toEqual({
                 model: 'gpt-image-2', prompt: 'a red bicycle', n: '1', size: '1024x1536', quality: 'medium',
             });

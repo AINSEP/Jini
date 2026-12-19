@@ -134,6 +134,7 @@ export const IMAGE_MODELS: readonly MediaModel[] = [
 ] as const;
 
 export const VIDEO_MODELS: readonly MediaModel[] = [
+  { id: 'PrunaAI/p-video', label: 'Pruna p-video', hint: 'DeepInfra', provider: 'deepinfra', caps: ['t2v', 'i2v'], videoLengthRange: [1, 10] },
   { id: 'doubao-seedance-2-0-260128', label: 'seedance-2.0', hint: 'ByteDance · t2v + i2v + audio', provider: 'volcengine', caps: ['t2v', 'i2v', 'audio'], default: true },
   { id: 'doubao-seedance-2-0-fast-260128', label: 'seedance-2.0-fast', hint: 'ByteDance · faster, cheaper', provider: 'volcengine', caps: ['t2v', 'i2v', 'audio'] },
   { id: 'doubao-seedance-1-0-pro-250528', label: 'seedance-1.0-pro', hint: 'ByteDance · 1.0', provider: 'volcengine', caps: ['t2v', 'i2v'] },

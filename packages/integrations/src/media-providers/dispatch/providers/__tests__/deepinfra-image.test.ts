@@ -2,14 +2,14 @@ import { expect, it, vi } from 'vitest';
 import type { HttpClientPort } from '@jini-ai/core/primitives';
 import { createMediaDispatchEngine } from '../../engine.js';
 import { nodeMediaGuardedFetch } from '../../node.js';
-import { createVendorAdapterRegistry } from '../../vendor-registry.js';
+import { createBuiltinVendorAdapterRegistry } from '../../vendor-registry.js';
 
 const model = 'black-forest-labs/FLUX-2-pro';
 const png = Buffer.from('89504e470d0a1a0a01020304', 'hex');
 
 function setup(send: HttpClientPort['send']) {
   return createMediaDispatchEngine({
-    registry: createVendorAdapterRegistry(), httpClient: { send }, guardedFetch: nodeMediaGuardedFetch,
+    registry: createBuiltinVendorAdapterRegistry(), httpClient: { send }, guardedFetch: nodeMediaGuardedFetch,
   }, { credentials: { deepinfra: { apiKey: 'secret' } } });
 }
 
