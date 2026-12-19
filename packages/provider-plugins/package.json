@@ -32,11 +32,7 @@
       "./observability-sqlite-trace": "node",
       "./observability-sqlite-trace/reader": "node",
       "./observability-sqlite-trace/server": "node",
-      "./observability-sqlite-trace/server": {
-      "types": "./dist/observability-sqlite-trace/index.d.ts",
-      "import": "./plugins/observability-sqlite-trace/0.7.29/server/index.mjs"
-    },
-    "./observability-sqlite-trace/*": "node",
+      "./observability-sqlite-trace/*": "node",
       "./payments-stripe": "node",
       "./payments-stripe/*": "node",
       "./formspree": "node",
