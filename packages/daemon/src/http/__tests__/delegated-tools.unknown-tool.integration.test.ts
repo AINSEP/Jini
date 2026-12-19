@@ -41,12 +41,14 @@ function buildHarness(options: { withRegistryDep?: boolean; registry?: ToolRegis
   return { deps, registry, lifecycle, principalCalls, executorCalls };
 }
 
-async function call(harness: Harness, request: { toolId: string; runId?: string; requireReadOnly?: boolean }) {
+async function call(harness: Harness, request: { toolId: string; runId?: string; requireReadOnly?: boolean; familyCursor?: number | undefined; input?: unknown }) {
   const { run } = await harness.lifecycle.start({ contextRef: 'ctx-1' });
-  return delegatedToolExecuteRoute.handle({
-    input: { runId: request.runId ?? run.id, toolUseId: 'tu-1', toolId: request.toolId, ...(request.requireReadOnly ? { requireReadOnly: true } : {}) },
-    deps: harness.deps,
+  const parsed = delegatedToolExecuteRoute.parse({
+    body: { ...request, runId: request.runId ?? run.id, toolUseId: 'tu-1' },
+    query: {}, params: {},
   });
+  if (!parsed.ok) return parsed;
+  return delegatedToolExecuteRoute.handle({ input: parsed.value, deps: harness.deps });
 }
 
 describe('delegated tool route: a made-up tool id answers 404 UNKNOWN_TOOL on both gateways', () => {
@@ -131,6 +133,68 @@ describe('delegated tool route: a tool family answers as a group on both gateway
       expect(harness.principalCalls).toEqual([]);
       expect(harness.executorCalls).toEqual([]);
     });
+
+  it('returns complete family discovery in bounded pages and recommends a selected member past page one', async () => {
+    const members = Array.from({ length: 140 }, (_, index) => `content_read.item_${index}`);
+    const byValue = Object.fromEntries(members.map((id, index) => [`item_${index}`, id]));
+    const toolFamilies: ToolFamilyPort = {
+      describeFamily: () => ({ members: [...members, 'content_read.hidden'], selector: { keys: ['kind'], byValue } }),
+    };
+    const harness = buildHarness({ toolFamilies });
+    for (const id of members) {
+      harness.registry.register({ descriptor: { id, readOnly: true }, policy: { authorize: () => 'allow' }, handler: async () => id });
+    }
+    const seenMembers: string[] = [];
+    const seenValues: [string, string][] = [];
+    let familyCursor: number | undefined;
+    for (let index = 0; index < 3; index += 1) {
+      const result = await call(harness, { toolId: 'content_read', familyCursor, input: { kind: 'item_130' }, requireReadOnly: true });
+      expect(result).toMatchObject({ ok: false, error: { code: 'UNKNOWN_TOOL', message: expect.stringContaining('content_read.item_130') } });
+      expect(JSON.stringify(result).length).toBeLessThan(5_000);
+      if (result.ok) throw new Error('expected family discovery');
+      const family = result.error.details?.family as { members: string[]; selector?: { byValue: Record<string, string> }; nextCursor?: number };
+      expect(family.members.length).toBeLessThanOrEqual(64);
+      seenMembers.push(...family.members);
+      seenValues.push(...Object.entries(family.selector?.byValue ?? {}));
+      familyCursor = family.nextCursor;
+      expect(familyCursor).toBe(index < 2 ? (index + 1) * 64 : undefined);
+    }
+    expect(seenMembers).toEqual(members);
+    expect(seenValues).toEqual(Object.entries(byValue));
+    expect(harness.executorCalls).toEqual([]);
+    expect(harness.principalCalls).toEqual([]);
+  });
+
+  it('continues selector discovery after the last page of members', async () => {
+    const member = 'content_read.menu';
+    const aliases = Array.from({ length: 70 }, (_, index) => [`alias_${index}`, member] as const);
+    const toolFamilies: ToolFamilyPort = {
+      describeFamily: () => ({ members: [member], selector: { keys: ['kind'], byValue: Object.fromEntries(aliases) } }),
+    };
+    const harness = buildHarness({ toolFamilies });
+    const first = await call(harness, { toolId: 'content_read' });
+    expect(first).toMatchObject({ ok: false, error: { details: { family: {
+      members: [member], nextCursor: 64, selector: { byValue: Object.fromEntries(aliases.slice(0, 64)) },
+    } } } });
+    const second = await call(harness, { toolId: 'content_read', familyCursor: 64 });
+    expect(second).toMatchObject({ ok: false, error: { details: { family: {
+      members: [], selector: { byValue: Object.fromEntries(aliases.slice(64)) },
+    } } } });
+    if (second.ok) throw new Error('expected family discovery');
+    expect(second.error.details?.family).not.toHaveProperty('nextCursor');
+  });
+
+  it.each([
+    { familyCursor: -1, message: 'familyCursor must be a positive safe integer' },
+    { familyCursor: 64, message: 'familyCursor requires a visible tool group id' },
+  ])('refuses a continuation on a registered tool ($familyCursor)', async ({ familyCursor, message }) => {
+    const harness = buildHarness({ toolFamilies });
+    expect(await call(harness, { toolId: 'content_read.menu', familyCursor })).toMatchObject({
+      ok: false, error: { code: 'BAD_REQUEST', message },
+    });
+    expect(harness.principalCalls).toEqual([]);
+    expect(harness.executorCalls).toEqual([]);
+  });
 
   it('a route with no toolFamilies keeps the plain unknown-tool answer', async () => {
     const result = await call(buildHarness(), { toolId: 'content_read' });
