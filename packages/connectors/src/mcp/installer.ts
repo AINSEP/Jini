@@ -183,6 +183,23 @@ export function connectorStoreInput({ listing, serverId, launch, headerToken, de
   };
 }
 
+function assertResumable(existing: ExternalMcpServerRecord, { serverId, listing, launch }: InstallTarget): void {
+  if (!matchesConnectorTarget({ existing, listing, launch })) {
+    throw new ConnectorError({
+      code: 'CONNECTOR_ID_CONFLICT',
+      message: "connector '" + listing.id + "' conflicts with a different target stored as '" + serverId + "'",
+    });
+  }
+  const mode = resolveExternalMcpAuthMode(existing);
+  // Credentials already stored for a connection are bound to its configured mode.
+  if (mode !== STORE_AUTH_MODE[listing.auth]) {
+    throw new ConnectorError({
+      code: 'CONNECTOR_AUTH_MODE_CONFLICT',
+      message: "connector '" + serverId + "' uses " + mode + ' authentication in settings; the listing requires ' + STORE_AUTH_MODE[listing.auth],
+    });
+  }
+}
+
 /**
  * Creates the installer.
  *
@@ -203,23 +220,11 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
     return { status: 'needs_auth', serverId, authUrl: authUrlOf({ start }) };
   }
 
-  function resume(existing: ExternalMcpServerRecord, { serverId, listing, launch }: InstallTarget): Promise<ConnectResult> {
-    if (!matchesConnectorTarget({ existing, listing, launch })) {
-      throw new ConnectorError({
-        code: 'CONNECTOR_ID_CONFLICT',
-        message: "connector '" + listing.id + "' conflicts with a different target stored as '" + serverId + "'",
-      });
-    }
-    const mode = resolveExternalMcpAuthMode(existing);
-    // Credentials already stored for a connection are bound to its configured mode.
-    if (mode !== STORE_AUTH_MODE[listing.auth]) {
-      throw new ConnectorError({
-        code: 'CONNECTOR_AUTH_MODE_CONFLICT',
-        message: "connector '" + serverId + "' uses " + mode + ' authentication in settings; the listing requires ' + STORE_AUTH_MODE[listing.auth],
-      });
-    }
+  function resume(existing: ExternalMcpServerRecord, target: InstallTarget): Promise<ConnectResult> {
+    assertResumable(existing, target);
+    const { listing, serverId } = target;
     const status = connectionStatus(existing);
-    if (status === 'needs_auth' && mode === 'oauth') return beginOAuth({ serverId });
+    if (status === 'needs_auth' && listing.auth === 'oauth') return beginOAuth({ serverId });
     return Promise.resolve({ status, serverId });
   }
 
