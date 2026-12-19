@@ -94,7 +94,7 @@ describe('document editor', () => {
       const fetch = vi.fn();
       render(<WordProcessor html="<p>Draft</p>" label="Draft" Glyph={() => null}
         fetchImage={fetch} onChange={vi.fn()} onSelection={vi.fn()} />);
-      fireEvent.click(await screen.findByRole('button', { name: 'Image', exact: true }));
+      fireEvent.click(await screen.findByRole('button', { name: /^Image$/ }));
       fireEvent.change(screen.getByRole('textbox', { name: 'Image URL' }), { target: { value: url } });
       fireEvent.submit(screen.getByRole('button', { name: 'Fetch and insert image' }).closest('form')!);
       expect(await screen.findByText('Choose a public HTTPS image URL.')).toBeVisible();
