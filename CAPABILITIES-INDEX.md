@@ -3463,7 +3463,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/platform/secrets/root-key/site-keyring-copy` | `createSiteKeyringCopy` | node | Tovu |
 | `@jini-ai/platform/secrets/root-key/sources` | `createSiteKeySources`, `isSafeSiteKeyId`, `isSiteIdToken` | node | Tovu |
 | `@jini-ai/platform/secrets/testing` | `InMemoryKeyring`, `FixedRootKeyKeyring`, `secretSealerContractViolations`, `SecretSealerContractRule`, `SecretSealerContractSubject` | node | Tovu |
-| `@jini-ai/platform/shell` | `execFileBuffered`, `execCommandViaLoginShell`, `BufferedCommandResult` | node | Tovu, Jenzi |
+| `@jini-ai/platform/shell` | `execFileBytes`, `BinaryCommandResult`, `execFileBuffered`, `execCommandViaLoginShell`, `BufferedCommandResult` | node | Tovu, Jenzi |
 | `@jini-ai/platform/system` | `createRandomUuidGenerator`, `createSystemClock` | universal | Tovu, DIFM, Jenzi |
 | `@jini-ai/platform/toolchain` | `wellKnownUserToolchainBins`, `WellKnownUserToolchainOptions` | node | — |
 | `@jini-ai/platform/web` | `readWebFetchInput`, `readHtmlDocument`, `isAllowedContentType`, `WEB_FETCH_FORMATS`, `WebFetchFormat`, `DEFAULT_MAX_CHARS`, `MAX_MAX_CHARS`, `MAX_URL_LENGTH`, `WEB_FETCH_USER_AGENT`, `UNTRUSTED_NOTICE`, `WebFetchInput`, `RenderedWebPage`, `WebFetchResult`, `WebFetchEvent`, `WebFetchPorts`, `fetchWebPage`, `PageLink`, `PageImage`, `HtmlDocumentFacts`, `MAX_LINKS`, `MAX_IMAGES`, `LINK_PROTOCOLS`, `ASSET_PROTOCOLS`, `attr`, `absolute`, `imageSource`, `htmlToText`, `stripActiveHtml`, `htmlToMarkdown`, `stripHtmlPresentation`, `webFetchPageToolDefinition` | node | Tovu |
