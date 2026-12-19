@@ -313,7 +313,8 @@ async function resolveRunLaunch({ scope, input, def }: { scope: ExecutorScope; i
   const launch = await resolveLaunch({ input: { runId: input.runId, def, resolvedEnv }, deps: { resolveAgentLaunch: (required, optional) => scope.agentRuntime.launch.resolve(required, optional), failBeforeSpawn: scope.failBeforeSpawn } }
   );
 
-  const openCodeIsolation = await stageOpenCodeConfigHome({ scope, input, def });
+  // The protected Windows directory comes from the host, never the run-supplied child environment.
+  const openCodeIsolation = await stageOpenCodeConfigHome({ scope, input, def, programData: scope.options.hostEnv.ProgramData });
   try {
     const spawnEnv = scope.agentRuntime.launch.applyEnv({
       env: { ...resolvedEnv }, launch, agentId: def.id, ...(openCodeIsolation ? { openCodeIsolation: { ...openCodeIsolation, policy: input } } : {}),

@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { ExecutorScope, MutableRunInput } from './launch.js';
 
-function managedConfigExists(): boolean {
+function managedConfigExists(programData: string | undefined): boolean {
   const base = process.platform === 'darwin' ? '/Library/Application Support/opencode'
-    : process.platform === 'win32' ? join(process.env.ProgramData || 'C:\\ProgramData', 'opencode') : '/etc/opencode';
+    : process.platform === 'win32' ? join(programData || 'C:\\ProgramData', 'opencode') : '/etc/opencode';
   // Managed config takes precedence over inline config, so it cannot be safely combined with this mode.
   if (['opencode.json', 'opencode.jsonc'].some(file => existsSync(join(base, file)))) return true;
   if (process.platform !== 'darwin') return false;
@@ -15,8 +15,8 @@ function managedConfigExists(): boolean {
   return [preferences, join(preferences, userInfo().username)].some(path => existsSync(join(path, 'ai.opencode.managed.plist')));
 }
 
-export async function stageOpenCodeConfigHome({ scope, input, def }: {
-  scope: Pick<ExecutorScope, 'filesystemTemps' | 'failBeforeSpawn'>; input: MutableRunInput; def: RuntimeAgentDef;
+export async function stageOpenCodeConfigHome({ scope, input, def, programData }: {
+  scope: Pick<ExecutorScope, 'filesystemTemps' | 'failBeforeSpawn'>; input: MutableRunInput; def: RuntimeAgentDef; programData: string | undefined;
 }, _options = {}): Promise<{ home: string; providers: Readonly<Record<string, unknown>> } | undefined> {
   const providers = input.openCodeIsolatedProviders;
   // An explicit host provider map opts in. Existing runs retain access to their configured login and sessions.
@@ -29,7 +29,7 @@ export async function stageOpenCodeConfigHome({ scope, input, def }: {
 
   let home: string;
   try {
-    if (managedConfigExists()) throw new Error('Managed configuration is present');
+    if (managedConfigExists(programData)) throw new Error('Managed configuration is present');
     home = await mkdtemp(join(tmpdir(), 'jini-opencode-'));
   } catch {
     return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED',
