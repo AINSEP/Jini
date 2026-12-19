@@ -66,7 +66,9 @@ registered value is a lazy `ProviderEntry<Port, Capability>`.
 
 1. **Define the fixed model and port** in `@jini-ai/core/contracts/<domain>`.
    Give requests and responses concrete domain types. Keep vendor SDK types inside
-   the adapter. Every operation returns `Promise<ProviderResult<Value>>`.
+   the adapter. Export the required method names alongside the interface.
+   An `OperationPort` has async methods returning `ProviderResult`. A `ResourcePort`
+   mounts synchronously after load. Both use the same provider entry and registry.
 2. **Publish each vendor at `./adapters/<vendor>`** in the domain package.
    Declare its SDK as an optional peer. Resolve credentials in the host and close
    over them in the adapter. List only credential key names in the entry.
@@ -74,7 +76,7 @@ registered value is a lazy `ProviderEntry<Port, Capability>`.
    Use `createProviderIdAliases` on reads for persisted hyphenated ids. Store new
    settings and registry definitions under canonical ids.
 4. **Write tools once per port** in `./tools`. Pass in the registry. Select, invoke
-   once, then present the result. Only the composition root imports vendor entries.
+   once or mount, then present the result. Only the composition root imports vendor entries.
 5. **Run the shared conformance kit for every adapter**, then run the domain kit
    against its operations. Include unsupported requests and ambiguous writes.
 
@@ -84,10 +86,14 @@ The adapter's local `client.js` is the only module that imports its optional SDK
 ```ts
 // @jini-ai/core/contracts/catalog
 import type { ProviderResult } from '../provider-registry.js';
+import type { OperationPort } from '../provider-entry.js';
+import type { DomainModel } from './model.js';
 
 export interface Lookup { key: string }
-export interface Item { name: string }
-export interface CatalogPort {
+export interface Item extends DomainModel { schemaVersion: 1; name: string }
+export const catalogMethods = ['lookup'] as const;
+export const catalogPort = { kind: 'operation', methods: catalogMethods } as const;
+export interface CatalogPort extends OperationPort<typeof catalogMethods[number]> {
   lookup(input: Lookup, opts: { signal?: AbortSignal }): Promise<ProviderResult<Item>>;
 }
 ```
@@ -95,13 +101,13 @@ export interface CatalogPort {
 ```ts
 // ./adapters/example
 import { defineProviderEntry } from '@jini-ai/core/provider-entry';
-import type { CatalogPort } from '@jini-ai/core/contracts/catalog';
+import { catalogPort, type CatalogPort } from '@jini-ai/core/contracts/catalog';
 
 export function makeExample(token: string) {
   return {
     id: 'example_catalog',
     provider: defineProviderEntry<CatalogPort, 'lookup'>({
-      contract: 'catalog', version: 1, capabilities: ['lookup'],
+      contract: 'catalog', port: catalogPort, version: 1, capabilities: ['lookup'],
       credentialKeys: ['catalog_token'], remote: true,
       supports: input => typeof input === 'object' && input !== null
         && 'key' in input && typeof input.key === 'string',
@@ -115,8 +121,14 @@ export function makeExample(token: string) {
 }
 ```
 
-`defineProviderEntry` validates metadata at construction. Concurrent loads share
-one promise. The first caller's signal controls initialization. A failed or
+`defineProviderEntry` snapshots the descriptor, capability flags and credential
+names. The registry checks the id. Pass `providerEntryValidator` to check the
+entry metadata and match contributions to the host's port. The first load
+checks for callable methods using the exported list. Keep additional checks
+for safety or cross-field rules, such as a capability requiring an optional
+method. Test behavior in the domain kit.
+
+Concurrent loads share one promise. The first caller's signal controls initialization. A failed or
 cancelled initialization releases the cache. Missing package imports raise
 `MissingProviderPeerError` with the package to install. The host calls
 `dispose?.()` when retiring the entry.
@@ -124,10 +136,12 @@ cancelled initialization releases the cache. Missing package imports raise
 ```ts
 // Composition root
 import { createProviderRegistry } from '@jini-ai/core/provider-registry';
-import { createProviderIdAliases } from '@jini-ai/core/provider-entry';
+import { createProviderIdAliases, providerEntryValidator, type ProviderEntry } from '@jini-ai/core/provider-entry';
+import { catalogPort, type CatalogPort } from '@jini-ai/core/contracts/catalog';
 
 const aliases = createProviderIdAliases({ 'example-catalog': 'example_catalog' });
-const registry = createProviderRegistry({ contract: 'catalog' }, {
+const registry = createProviderRegistry<ProviderEntry<CatalogPort>>({ contract: 'catalog' }, {
+  validate: providerEntryValidator({ contract: 'catalog', port: catalogPort }),
   seed: [makeExample(token)],
 });
 const legacy = aliases.get(registry, 'example-catalog');
@@ -148,7 +162,9 @@ return invokeProvider(selected.value, 'lookup',
 An explicit id overrides a workspace setting. Either choice is binding. A missing
 or unavailable choice returns a rejection. Otherwise selection checks the configured
 default and then registration order. Supply a set of available credential names or
-a predicate `(key, providerId) => boolean`. Every declared key must be present.
+a predicate `(key, providerId) => boolean`. A binding choice missing credentials
+returns `not_configured` naming every missing key. A false `supports` returns
+`unsupported`. An unusable default falls through to the first usable entry.
 `supports` receives the request, which can be undefined. For availability checks,
 pass a `ProviderContext` as `probe` to run `isAvailable`, or pass a host probe
 that accepts the registration and returns `Promise<ProviderResult<true>>`.
@@ -164,6 +180,38 @@ reconcile the operation before considering a retry. Hooks receive only
 fixed operation name and an opaque trace id. `onStart` opens the span,
 `onError` reports a non-ok result and `onEnd` closes every span.
 
+### Resources
+
+A concrete resource interface extends `ResourcePort<MountInput, UpdateInput>`.
+Its contract re-exports `resourceMethods` and `resourcePort` from
+`@jini-ai/core/provider-entry`. Pass `port: resourcePort` to the same entry
+factory and registration validator. After selection, await the lazy load.
+Mount returns the handle immediately. Send later failures to `onError` and
+destroy the handle when the host releases the resource.
+
+```ts
+const renderer = await selected.value.provider.load({ signal });
+const handle = renderer.mount(input, { onError });
+try {
+  await handle.update(next);
+} finally {
+  handle.destroy();
+}
+```
+
+### Shared models and exports
+
+Extend `DomainModel` from `@jini-ai/core/contracts/model` and pin the model's
+`schemaVersion` separately from the entry version. `Doc` and `TableData` use
+version 1. The optional `native` object carries JSON values keyed by adapter
+namespace. Only the writing adapter may read its namespace, for example
+`native.tiptap`. Core, shared tools and other adapters pass it through opaquely.
+Keep capabilities on the entry so hosts can inspect them before load.
+
+Every export operation returns `Promise<ProviderResult<ExportResult<Output>>>`.
+Include `dropped: []` for lossless exports. Otherwise name each omitted feature
+in `dropped` and show the list on the result card.
+
 Reuse the host's `ObjectStore` or `BlobStorage` for bytes, the card contracts in
 `core/contracts/cards` and `ToolResultContentBlock` for tool output. For tabular
 output, `toTableData(value, { maxRows, maxCells, sourceRef })` in
@@ -175,12 +223,16 @@ and strings, keeps numeric negatives numeric, and marks clipped data as
 ```ts
 // Adapter conformance test with a working test credential
 import { test } from 'vitest';
-import { runProviderEntryConformance } from '@jini-ai/core/provider-entry/testkit';
+import { assertSharedRender, runProviderEntryConformance } from '@jini-ai/core/provider-entry/testkit';
 
 runProviderEntryConformance(test, {
   makeEntry: () => makeExample(testToken),
   sampleRequest: capability => ({ key: capability }),
 });
+
+// Use a fixture containing adapter data and check the actual rendered content.
+test('renders without adapter data', () =>
+  assertSharedRender(doc, async shared => (await renderText(shared)) === 'Hello'));
 ```
 
 The registrar is a test function such as Vitest's `test`. Each case gets a
@@ -190,5 +242,6 @@ declared capability. The domain suite owns the meaning of each capability.
 
 The module guard checks registry composition and imports from `adapters/` in
 `tools/`. Remove matching rows from `scripts/module-contract-baseline.json`
-as existing debt is cleared. The guard compares each exception against the
-trusted base commit and rejects additions.
+as existing debt is cleared. The guard reports matching rows and rejects new
+violations, stale entries and any increase against the trusted base commit,
+including duplicate rows and same-size substitutions.
