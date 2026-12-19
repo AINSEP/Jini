@@ -140,10 +140,30 @@ async function readCancelable(
   signal?.addEventListener('abort', abort, { once: true });
   try {
     signal?.throwIfAborted();
+    // An encrypted PDF may open without a password but still declare usage restrictions.
+    if (await pdf.getPermissions() !== null) {
+      throw new FileProcessingError({ code: 'denied', message: 'Encrypted or permission-restricted PDFs cannot be read.' });
+    }
     return await readPages(required, options);
   } finally {
     signal?.removeEventListener('abort', abort);
     await destroy();
+  }
+}
+
+async function openPdf(bytes: Uint8Array, layout: boolean): Promise<Pdf> {
+  try {
+    // PDF.js can transfer its input. Disable XFA and external font/Wasm fetches.
+    return await getDocumentProxy(Uint8Array.from(bytes), {
+      enableXfa: false, verbosity: 0, useSystemFonts: false, disableFontFace: true, useWorkerFetch: false, useWasm: false,
+      // Layout inspects bounded image operators, while ordinary text extraction skips images.
+      maxImageSize: layout ? 4_000_000 : 0,
+    });
+  } catch (cause) {
+    if (cause instanceof Error && cause.name === 'PasswordException') {
+      throw new FileProcessingError({ code: 'denied', message: 'Encrypted PDFs cannot be read.', cause });
+    }
+    throw new FileProcessingError({ code: 'denied', message: 'The input PDF is malformed and could not be opened.', cause });
   }
 }
 
@@ -153,10 +173,13 @@ export const pdfExtractor = {
     const { signal } = options;
     signal?.throwIfAborted();
     requireWithin({ count: bytes.byteLength, max: limits.maxInputBytes, message: 'The PDF exceeds the input byte limit.' });
-    // PDF.js can transfer its input. Disable XFA and external font/Wasm fetches.
-    const pdf = await getDocumentProxy(Uint8Array.from(bytes), {
-      enableXfa: false, isEvalSupported: false, verbosity: 0, useSystemFonts: false, disableFontFace: true, useWorkerFetch: false, useWasm: false, maxImageSize: options.layout ? 4_000_000 : 0,
-    });
-    return readCancelable({ pdf, limits }, options);
+    const pdf = await openPdf(bytes, options.layout ?? false);
+    try {
+      return await readCancelable({ pdf, limits }, options);
+    } catch (cause) {
+      signal?.throwIfAborted();
+      if (cause instanceof FileProcessingError) throw cause;
+      throw new FileProcessingError({ code: 'denied', message: 'The PDF page text or layout could not be extracted.', cause });
+    }
   },
 } satisfies FileExtractor;
