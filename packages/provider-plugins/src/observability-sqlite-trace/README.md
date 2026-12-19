@@ -345,11 +345,23 @@ reused across tag sets.
 ```ts
 import { readTraceMemory, readTraceTimeline } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
 
-const timeline = await readTraceTimeline({ db, by: { incidentId } }, { app: 'jini', scenario: 'dev', commit });
-const memory = await readTraceMemory({ db, by: { runId } }, { app: 'jini', scenario: 'dev', commit });
+const input = { db, by: { incidentId } };
+const tags = { app: 'jini', scenario: 'dev', commit };
+let timeline = await readTraceTimeline(input, tags);
+for (;;) {
+  for (const event of timeline.events) processEvent(event);
+  if (!timeline.continuation) break;
+  timeline = await readTraceTimeline(input, tags, { continuation: timeline.continuation });
+}
 ```
 
-`--memory` (or `readTraceMemory`) prints one clock for the run: RSS/heap samples,
+Both reader functions return up to 100 rows per collection. A continuation resumes
+the collections that still have rows. Use the same selector and tags on each call.
+Supply a snapshot-backed query adapter when the file can change between pages.
+The CLI reads every page in one read-only snapshot and streams text or one JSON
+document to stdout.
+
+`readTraceMemory` returns memory evidence collections. The CLI's `--memory` view prints them on one clock for the run: RSS/heap samples,
 turn payload sizes, tool input/output and image bytes, `budget.*` cuts and guard rows, so
 a peak lines up with the tool call that caused it. `--json` returns the raw rows.
 
