@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { handleToolCall, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 
-const inputSchema = { type: 'object', required: ['path'], properties: { path: { type: 'string' } } } as const;
+const inputSchema: McpToolDef['inputSchema'] = { type: 'object', required: ['path'], properties: { path: { type: 'string' } } };
 
 function fixture(deleteApproval: NonNullable<McpToolContext['deleteApproval']>) {
   const seen: unknown[] = [];
