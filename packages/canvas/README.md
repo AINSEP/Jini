@@ -227,3 +227,11 @@ paths are no longer UI exports.
 > Heavy editors use dedicated @jini-ai/ui/sketch-editor and
 > @jini-ai/ui/html-editor entries so ordinary root imports do not
 > load their editor dependencies. See packages/ui/README.md for package scope.
+
+## Screen alignment metadata
+
+Use the authorized `design.screen.setGrid` and `design.screen.setGuides` tools to save
+screen-specific alignment settings in document CSS pixels. Each tool takes the current
+board revision and replaces its list. Send an empty list to clear it. Older snapshots can
+omit either field. Alignment edits participate in checkpoint history and preserve the
+render inputs used for stored thumbnails.
