@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createIssuerBoundDiscoveryPolicy } from '../../src/discovery-policy.js';
 
+import { createOAuthUrlGuard } from '../../src/endpoint-safety.js';
+import { OAuthError } from '../../src/errors.js';
+
 const issuer = 'https://auth.example/tenant';
 const keys = ['authorization_endpoint', 'token_endpoint', 'registration_endpoint', 'device_authorization_endpoint'];
 
@@ -41,5 +44,29 @@ describe('issuer-bound metadata characterization', () => {
 
   it('preserves native URL errors for an invalid requested issuer', () => {
     expect(() => createIssuerBoundDiscoveryPolicy({}).assertMetadata({ issuer: '/relative', document: {} })).toThrow(TypeError);
+  });
+});
+
+describe('host-guarded metadata', () => {
+  it.each(['127.0.0.1', '[::1]', 'localhost', '[::ffff:127.0.0.1]', 'localhost.'])(
+    'binds explicitly permitted loopback endpoints on %s', host => {
+      const labels: string[] = [];
+      const guard = createOAuthUrlGuard({ assertAllowed: ({ label }) => labels.push(label) }, { allowLoopbackHttp: true });
+      const origin = `http://${host}:8080`;
+      createIssuerBoundDiscoveryPolicy({}, { guard }).assertMetadata({
+        issuer: `${origin}/issuer`, document: { device_authorization_endpoint: `${origin}/device` },
+      });
+      expect(labels).toEqual(['authorization server issuer', 'discovered device authorization endpoint']);
+    },
+  );
+
+  it('preserves the requested issuer guard error even for an empty document', () => {
+    const denial = new OAuthError({
+      code: 'OAUTH_UNSAFE_ENDPOINT', message: 'authorization server issuer: blocked', operatorAction: 'Use a public issuer.',
+    });
+    const guard = createOAuthUrlGuard({ assertAllowed: () => { throw denial; } });
+    expect(() => createIssuerBoundDiscoveryPolicy({}, { guard }).assertMetadata({
+      issuer: 'https://10.0.0.1/issuer', document: {},
+    })).toThrow(denial);
   });
 });

@@ -64,3 +64,25 @@ describe('safe media origin metadata', () => {
       .toThrow('unknown source kind');
   });
 });
+
+describe('derived media lineage', () => {
+  it('detaches ordered source IDs and nested operation settings', () => {
+    const sourceIds = ['second', 'first'];
+    const params = { crop: { width: 50 } };
+    const provenance = safeMediaProvenance({ source: { kind: 'derived', operation: 'image.crop', sourceIds, params } });
+    sourceIds.reverse();
+    params.crop.width = 100;
+    expect(provenance).toEqual({
+      kind: 'derived', operation: 'image.crop', sourceIds: ['second', 'first'], params: { crop: { width: 50 } },
+    });
+  });
+
+  it('rejects path-shaped source IDs and oversized settings', () => {
+    expect(() => safeMediaProvenance({ source: {
+      kind: 'derived', operation: 'image.crop', sourceIds: ['../parent'], params: null,
+    } })).toThrow('stable asset identifiers');
+    expect(() => safeMediaProvenance({ source: {
+      kind: 'derived', operation: 'image.crop', sourceIds: [], params: 'x'.repeat(16_384),
+    } })).toThrow('bounded JSON');
+  });
+});

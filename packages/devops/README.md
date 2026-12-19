@@ -154,20 +154,26 @@ and their imports from the capability manifest shipped with this package.
 Run `jini-first check --base origin/main` locally against committed changes.
 The check compares HEAD with the merge base, reports findings with the Jini
 imports to use, and returns 1 on findings or errors. Add `--json` to emit an
-array of findings on stdout. The check reads added dependencies and new JS/TS
-files. Run it from the app checkout.
+array of findings on stdout. The check reads added dependencies, new JS/TS files, and newly introduced raw
+timer calls and hard-coded webhook URLs. It also checks new generic exports in
+files listed in the base branch's baseline or copy list. A `Jini-Check:
+@jini-ai/<package>` commit trailer requires an added import of the named
+package in the PR's source diff. A trailer naming a specific subpath requires
+that exact import. A trailer never suppresses a finding.
 
-In the app workflow, install dev dependencies using the app's pinned package
-manager. A full checkout makes the PR base and merge base available. Below,
-replace `<release-commit>` with the pinned Jini commit that ships the action.
+Use a trusted workflow and install a pinned published guard outside the PR
+checkout. Fetch full history so the guard can inspect the base SHA and compute
+the merge base. Replace `<published-version>` and `<release-commit>` with the
+release that ships the guard and its action.
 
 ```yaml
 name: Jini first
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
 permissions:
   contents: read
+  pull-requests: read
 jobs:
   jini-first:
     if: ${{ !github.event.pull_request.draft }}
@@ -176,13 +182,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci
+      - run: npm install --prefix "$RUNNER_TEMP/jini-first" --ignore-scripts "@jini-ai/devops@<published-version>"
       - uses: AINSEP/Jini/packages/devops/jini-first-action@<release-commit>
         with:
           base: ${{ github.event.pull_request.base.sha }}
+          executable: ${{ runner.temp }}/jini-first/node_modules/.bin/jini-first
 ```
 
 Apps can also run `./node_modules/.bin/jini-first check --base "$PR_BASE"` as
@@ -205,37 +213,39 @@ Add this to the app's `.claude/settings.json`.
 
 The hook uses the installed manifest offline. For a direct invocation that
 avoids the extra npm process, use `./node_modules/.bin/jini-first hook`.
-It checks new files and package-manager add commands. Existing file edits and
+Use `jini-first hook --warn` to add a PreToolUse advisory with the suggested
+import and leave tool permissions unchanged. The hook checks new files and
+package-manager add commands. Existing file edits and
 test files are exempt from the write hook.
 
 For Codex, add this app `AGENTS.md` rule and enable the PR check above. Codex
 Cloud does not run the local Claude hook.
 
 > Before planning a reusable capability, run `jini-first search "<words>"`.
-> Use the matching Jini import. If Jini lacks the capability, add a temporary
-> allowlist entry and send the Jini steward a one-line spec.
+> Use the matching Jini import. If the capability is missing, send the Jini
+> steward a one-line spec and request a registered gap.
 
 ### Temporary gaps
 
-Put the exception in the app root. A path names one repo-relative file or
-directory. Use an issue, PR, or inbox link for the gap. Expiry uses UTC
-calendar dates and expired entries fail CI even when the file is untouched.
+Keep `jini-first.guard.json`, `jini-first.allow.json`, and `jini-gaps.json` in
+the app root. Policy comes from the exact PR base SHA. In
+`jini-first.guard.json`, use `baseline` and `copies` arrays of repository-relative
+source paths and `ownerIds` containing the numeric GitHub account IDs of
+repository owners authorized to apply the `jini-gap-approved` label. The action uses
+GitHub label events to verify who most recently applied or removed the label.
+Local CLI checks without that history evaluate findings without waivers.
 
-```json
-[
-  {
-    "path": "src/import/workbook.ts",
-    "reason": "Needs workbook write support for the app's import workflow",
-    "jiniGap": "https://github.com/AINSEP/Jini/issues/123",
-    "expires": "2027-01-31"
-  }
-]
-```
+An allowlist entry uses a path, reason, issue or inbox link (`jiniGap`), and
+UTC expiry date. A matching entry in `jini-gaps.json` has the same fields
+plus the specific Jini `entryPoint` whose capability is missing. Owners must
+land both records on the app's base branch and apply `jini-gap-approved` to the PR
+before a finding can be waived. Approval of new app-local exceptions does not
+make head-branch entries usable in the same PR. An uninstalled dependency,
+a code comment, and a self-written trailer provide no waiver.
 
-Use a path-specific exception for optional peers that the app needs to install
-to activate a Jini adapter. Regenerate the published catalog from the Jini
-checkout with `node --import tsx scripts/generate-capabilities.ts`. The Jini
-guard checks that the checked-in manifest matches the generated one.
+Regenerate the catalog with `node --import tsx scripts/generate-capabilities.ts`.
+The capability tables declare equivalent dependencies and source signals, and
+the Jini guard verifies the checked-in manifest against the generator.
 
 ### Host guard building blocks
 

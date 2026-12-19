@@ -1,3 +1,5 @@
+import { hostToolDiscovery } from './discovery-metadata.js';
+import { defineTool, arg, type ToolMetadataById } from '@jini-ai/core';
 /**
  * @file `plugin_ui_set_look`: lets the agent switch how a plugin's UI looks in the host page.
  *
@@ -23,19 +25,29 @@ export type { PluginLookPort };
 
 /** The look tool's catalog entry; the host names the permission a look change needs.
  * @complexity O(1). */
-export function pluginUiLookToolCatalog(required: { readonly permission: string }, _optional: Record<string, never> = {}): AgentToolDefinition[] {
-  return [{
+export function pluginUiLookToolCatalog(required: { readonly permission: string }, optional: { readonly metadata?: ToolMetadataById } = {}): AgentToolDefinition[] {
+  return [defineTool({
     name: PLUGIN_UI_SET_LOOK,
-    description: 'Change how an installed Agent Plugin\'s UI looks in this app: its own look, matching the app, its own look with the saved tweaks, or the saved custom look.',
+  purpose: "Change how an installed plugin looks in the app.",
+    description: [
+      "Change how an installed plugin looks in the app.",
+      "Use when: You want the plugin’s screens to use a different visual style.",
+      "Don't use when: You want to edit the custom design itself. This tool chooses an existing style.",
+      "Arguments: Use the plugin ID and select its own look, the app’s look, its own look with saved tweaks, or the saved custom look.",
+      "Returns: A changed flag and the chosen style.",
+      "Side effects: Saves the appearance choice.",
+      "Fails when: The plugin ID or appearance choice is invalid, or the host refuses the change.",
+    ].join("\n"),
+    metadata: hostToolDiscovery(PLUGIN_UI_SET_LOOK, { title: "Change plugin appearance", search: { keywords: "theme look appearance design style colors fonts match app plugin", queries: ["Make the calendar match the app’s theme.", "Switch this plugin back to its original style.", "Use my saved custom look for this plugin."] } }, optional.metadata),
     sideEffects: 'mutates-durable-state',
     authorization: { permission: required.permission },
     inputExample: { pluginId: 'calendar', look: 'match-host' },
     usageNotes: 'Use own for the plugin\'s design, match-host for the app\'s colours, fonts and controls, own+overrides for the plugin\'s design with saved tweaks, or custom for the saved custom design.',
     inputSchema: {
       type: 'object', additionalProperties: false, required: ['pluginId', 'look'],
-      properties: { pluginId: { type: 'string', minLength: 1, maxLength: 128 }, look: { type: 'string', enum: [...PLUGIN_UI_LOOKS] } },
+      properties: { pluginId: arg.string({ description: 'ID of the installed plugin.' }, { minLength: 1, maxLength: 128 }), look: arg.enum({ description: 'Choose its own style, the app’s style, its own style with saved tweaks, or the saved custom style.', values: PLUGIN_UI_LOOKS }) },
     },
-  }];
+  })];
 }
 
 export const pluginUiLookRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([[PLUGIN_UI_SET_LOOK, 'mutates-durable-state']]);

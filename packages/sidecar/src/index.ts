@@ -29,7 +29,7 @@ export {
   type WatchParentDeathOptions,
 } from "./supervision/parent-watchdog.js";
 
-export * from './bootstrap.js';
+export { bootstrapSidecarRuntime, createSidecarLaunchEnv } from './bootstrap.js';
 export * from './ipc-path.js';
 export * from './json-ipc.js';
 export * from './paths.js';

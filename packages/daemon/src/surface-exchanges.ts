@@ -161,7 +161,7 @@ function exchangeDeadlines({ leased, nowMs, maxLifetimeMs, idleTtlMs }: {
 }
 
 function createSurfaceConversationState(context: SurfaceStoreContext, { binding, emit }: Parameters<SurfaceExchangeStore['open']>[0],
-  { onApprovalReceipt }: { onApprovalReceipt?: ApprovalReceiptObserver } = {}) {
+  { onApprovalReceipt, approvalActivation }: NonNullable<Parameters<SurfaceExchangeStore['open']>[1]> = {}) {
   const { deps, openExchanges, restoration, idleTtlMs, maxLifetimeMs } = context;
   // Waiting without a live emitter is a deadlock; reject before allocating any timers or ID.
   if (typeof emit !== 'function') throw new Error('surface exchange requires an emitter');
@@ -181,7 +181,7 @@ function createSurfaceConversationState(context: SurfaceStoreContext, { binding,
   const nowMs = deps.clock.nowMs();
   // Run-bound cards end with cancellation; plain emitters retain both timed budgets.
   const { lifetimeDeadline, idleDeadline } = exchangeDeadlines({ leased, nowMs, maxLifetimeMs, idleTtlMs });
-  return { id, lifetime, leased, recovery, receipts, inbox, waiters, terminal: undefined as SurfaceMessage | undefined,
+  return { id, lifetime, leased, recovery, receipts, inbox, waiters, approvalActivation, terminal: undefined as SurfaceMessage | undefined,
     cancelIdle: undefined as (() => void) | undefined, cancelLifetime: undefined as (() => void) | undefined,
     lifetimeDeadline, idleDeadline, binding, emit };
 }
@@ -190,6 +190,11 @@ function createSurfaceConversationLifecycle(context: SurfaceStoreContext, state:
   const { deps, openExchanges, idleTtlMs, maxLifetimeMs } = context;
   const { id, lifetime, recovery, waiters, leased, lifetimeDeadline } = state;
   const closeOnAbort = () => end({ status: 'abandoned' });
+  function closeOnRevoke(): void {
+    // A buffered answer is still outstanding if the plugin has not consumed it.
+    state.inbox.length = 0;
+    end({ status: 'abandoned' });
+  }
   function end(reason: SurfaceMessage): void {
     if (state.terminal) return;
     state.terminal = reason;
@@ -197,6 +202,7 @@ function createSurfaceConversationLifecycle(context: SurfaceStoreContext, state:
     state.cancelLifetime?.();
     openExchanges.delete(id);
     lifetime?.signal.removeEventListener('abort', closeOnAbort);
+    state.approvalActivation?.signal.removeEventListener('abort', closeOnRevoke);
     recovery?.end();
     state.receipts.ended(reason);
     while (waiters.length > 0) waiters.shift()!(reason);
@@ -223,7 +229,13 @@ function createSurfaceConversationLifecycle(context: SurfaceStoreContext, state:
       throw error;
     }
   }
-  return { end, expireIfDue, armIdle, installTimers, closeOnAbort };
+  function bindActivation(): void {
+    const signal = state.approvalActivation?.signal;
+    // A stale activation can reach open after its abort event has already fired.
+    if (signal?.aborted) closeOnRevoke();
+    else if (!state.terminal) signal?.addEventListener('abort', closeOnRevoke, { once: true });
+  }
+  return { end, expireIfDue, armIdle, installTimers, closeOnAbort, bindActivation };
 }
 
 function createSurfaceConversation(state: ReturnType<typeof createSurfaceConversationState>, lifecycle: ReturnType<typeof createSurfaceConversationLifecycle>): ReturnType<SurfaceExchangeStore['open']> {
@@ -243,6 +255,8 @@ function createSurfaceConversation(state: ReturnType<typeof createSurfaceConvers
       state.receipts.open();
     },
     async receive(_args: Record<string, never>, _optional = {}) {
+      // A closed exchange may still have buffered answers after its listener was removed.
+      if (state.approvalActivation?.signal.aborted) return { status: 'abandoned' };
       expireIfDue();
       // Preserve the original FIFO contract: already delivered answers precede terminal status.
       const buffered = inbox.shift();
@@ -284,6 +298,7 @@ function createSurfaceExchangeOpener(context: SurfaceStoreContext, windowDecisio
       lifetime!.signal.addEventListener('abort', lifecycle.closeOnAbort, { once: true });
       if (lifetime!.signal.aborted) lifecycle.closeOnAbort();
     }
+    lifecycle.bindActivation();
     return createSurfaceConversation(state, lifecycle);
   };
 }

@@ -1,0 +1,72 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { check } from '../check.js';
+import { createCapabilityMatcher, loadCapabilities } from '../index.js';
+
+const matcher = createCapabilityMatcher(loadCapabilities());
+const entryPoint = '@jini-ai/voice/react';
+const source = 'export function usePushToTalk() {}';
+const exception = { path: 'capture.ts', reason: 'Needs background capture', jiniGap: 'https://example.test/issues/1', expires: '2099-01-01' };
+const labelEvents = [{ event: 'labeled', actor: { login: 'steward', id: 42 }, label: { name: 'jini-gap-approved' } }];
+let root: string;
+
+function git(...args: string[]): string {
+  return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+function write(path: string, text: string): void {
+  writeFileSync(join(root, path), text);
+}
+
+function commit(message: string): string {
+  git('add', '.');
+  git('-c', 'user.name=Guard Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-m', message);
+  return git('rev-parse', 'HEAD');
+}
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'jini-first-blind-'));
+  git('init', '-b', 'main');
+  write('package.json', '{}');
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+it('requires a base-registered gap and a label applied by an owner', () => {
+  write('jini-first.guard.json', JSON.stringify({ ownerIds: [42] }));
+  write('jini-first.allow.json', JSON.stringify([exception]));
+  const base = commit('allowlist exists');
+  write('jini-gaps.json', JSON.stringify([{ ...exception, entryPoint }]));
+  write('capture.ts', '// jini-gap: approved\n' + source);
+  commit('feature\n\nJini-Gap: approved');
+  expect(check(root, base, matcher).map(item => item.rule)).toEqual(['allowlist', 'capability']);
+  expect(check(root, base, matcher, labelEvents).map(item => item.rule)).toEqual(['capability']);
+
+  // Approve the gap independently of the feature commit.
+  git('checkout', '--detach', base);
+  write('jini-gaps.json', JSON.stringify([{ ...exception, entryPoint }]));
+  const approvedBase = commit('register missing feature');
+  git('checkout', 'main');
+  expect(check(root, approvedBase, matcher).map(item => item.rule)).toEqual(['capability']);
+  expect(check(root, approvedBase, matcher, [{ ...labelEvents[0]!, actor: { id: 7 } }]).map(item => item.rule))
+    .toEqual(['capability']);
+  expect(check(root, approvedBase, matcher, labelEvents)).toEqual([]);
+  expect(check(root, approvedBase, matcher, [...labelEvents, { ...labelEvents[0]!, event: 'unlabeled' }])
+    .map(item => item.rule)).toEqual(['capability']);
+});
+
+it('uses base guard data and requires real added imports for trailers', () => {
+  write('jini-first.guard.json', JSON.stringify({ baseline: ['capture.ts'], ownerIds: [42] }));
+  write('capture.ts', 'export const local = 1;');
+  const base = commit('policy');
+  write('jini-first.guard.json', JSON.stringify({ baseline: [], ownerIds: [7] }));
+  write('jini-first.allow.json', JSON.stringify([exception]));
+  write('capture.ts', "// import { usePushToTalk } from '@jini-ai/voice/react'\n" + source);
+  commit('feature\n\nJini-Check: @jini-ai/voice/react');
+  expect(check(root, base, matcher).map(item => item.rule)).toEqual(['allowlist', 'trailer', 'baseline']);
+  write('consumer.ts', "import { usePushToTalk } from '@jini-ai/voice/react';\nusePushToTalk();");
+  commit('use the shared capability');
+  expect(check(root, base, matcher, labelEvents).map(item => item.rule)).toEqual(['baseline']);
+});

@@ -180,6 +180,7 @@
    "FederationReloadResult": "interface:f14353a0f4",
    "FederationRuntime": "interface:be3da4be47",
    "FederationRuntimeReloader": "interface:82b1ef12a5",
+   "IdleMcpSession": "interface:855dff95bf",
    "JsonRpcResponse": "interface:1b13b41856",
    "MAX_LIST_TOOLS_PAGES": "variable:f4ed0f8ad1",
    "McpAuthFailedError": "class:8b1b10ff70",
@@ -230,6 +231,7 @@
    "createFederationReloadCoordinator": "function:a629ab8054",
    "createFederationRuntime": "function:19569594a7",
    "createFetchMcpHttpExchange": "function:c1ec822b13",
+   "createIdleMcpSession": "function:b243f9c2f6",
    "createMcpRosterChangeBus": "function:1f6ab83d25",
    "defaultFederatedMcpPresetRegistry": "variable:755663ca7a",
    "defaultFederationMessages": "variable:30dc94d2e5",
@@ -435,6 +437,14 @@
    "ScriptedMcpHttpExchange": "class:94e45ed3c3",
    "ScriptedMcpStdioChannel": "class:9a09b13454",
    "createInMemoryConversationToolApprovalStore": "function:a110afe621"
+  }
+ },
+ "./plugin-stdio": {
+  "types": "./dist/server/plugin-stdio.d.ts",
+  "symbols": {
+   "StdioPluginOptions": "interface:d0172a8a56",
+   "StdioPluginTool": "interface:e898063d7a",
+   "servePluginStdio": "function:19333692ba"
   }
  },
  "./react/external-mcp/ExternalMcpAdmissionsBanner": {

@@ -81,12 +81,15 @@ function capabilityEntry(entry: PublicEntry, context: GenerationContext): Capabi
   const named = preferred?.names.find(name => names.some(item => item.name === name));
   const name = named ?? keyExportNames(names, 1)[0];
   const manifest = context.manifests.get(entry.manifestFile)!;
+  const guardSignals = [...new Set(rows.flatMap(row => row.guardSignals))];
   const keywords = [...new Set([entry.specifier.replace('@jini-ai/', ''), ...rows.flatMap(row => row.text ? [row.text, ...row.names] : []), ...keyExportNames(names)])];
   return {
     entryPoint: entry.specifier,
     capability: preferred?.text ?? `${manifest.description ?? manifest.name} (${entry.key})`,
     keywords,
-    wraps: wraps(entry, manifest, context.imports, context.providers),
+    wraps: [...new Set([...wraps(entry, manifest, context.imports, context.providers),
+      ...rows.flatMap(row => row.guardDependencies)])].sort(),
+    ...(guardSignals.length ? { guardSignals } : {}),
     importLine: importLine(entry.specifier, entry.sourceFile, name, names.find(item => item.name === name)?.typeOnly ?? false),
     guardKeywords: reviewed?.guardKeywords ?? [],
     guardPhrases: [],

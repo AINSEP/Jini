@@ -68,7 +68,12 @@ export interface AttachmentReader {
 type RootSource = { readonly root: string; readonly path: string; readonly attachmentId?: never };
 type AttachmentSource = { readonly attachmentId: string; readonly root?: never; readonly path?: never };
 
-export type FileReadRequest = (RootSource | AttachmentSource) & { readonly cursor?: string; readonly sheet?: number };
+export type CsvDelimiter = ',' | ';' | '\t' | '|';
+export type FileReadRequest = (RootSource | AttachmentSource) & {
+  readonly cursor?: string;
+  readonly sheet?: number;
+  readonly delimiter?: CsvDelimiter;
+};
 export type FileReadRefusal = { readonly ok: false; readonly code: FileRefusalCode; readonly message: string };
 export type FileReadResult = FileReadRefusal
   | { readonly ok: true; readonly name: string; readonly mime: string; readonly size: number; readonly content: FileContent };

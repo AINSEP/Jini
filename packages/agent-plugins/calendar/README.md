@@ -80,3 +80,21 @@ Only dates, start times and titles are published.
 The bundled manifest declares `ui/calendar.html` for the generic
 `@jini-ai/http-kit/agent-plugin-pages` registrar. The default Calendar fragment
 URL is `/api/agent-plugins/pages/calendar`.
+
+## Optional remote calendar
+
+The `remote-calendar` MCP server lists events, finds common free time, drafts an
+event for review, and creates or edits the selected remote event. It uses the
+provider's Calendar API v3. A host can continue using the workspace calendar
+without connecting a provider.
+
+Run the server with a host-controlled plug-in stdio caller. The host resolves an
+OAuth access token with the provider's event and free/busy scopes from its
+credential store and supplies it as `JINI_CALENDAR_ACCESS_TOKEN` via
+`credentialEnv`. Drafting requires no token. For a create or update, the host
+must first complete its native approval for the exact arguments, then issue a
+scoped, single-use credential grant that also supplies
+`JINI_CALENDAR_APPROVED_TOOL` set to the approved tool name. Scope that grant to
+`jini/calendar`, the selected archive revision, `remote-calendar`, and the
+approved tool. The server accepts no credentials or approval flags in tool
+arguments. An update also requires the current ETag from a list result.
