@@ -1,8 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
-import type { LiveChatLaunchError } from '../../live-chat-errors.js';
-import type { BoundLiveTurn, Frame, LiveBinding, LiveTurnSink, RuntimeLiveSession, RuntimeLiveSessionPorts } from '../../live-chat-session.js';
+import type { BoundLiveTurn, Frame, LiveBinding, LiveChatLaunchError, LiveTurnSink, RuntimeLiveSession, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
 
 type Peer = { id: string; uuid: string; sender: string; text: string };
 

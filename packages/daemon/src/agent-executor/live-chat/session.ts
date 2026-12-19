@@ -3,8 +3,8 @@ import type { ExecutorScope, StagedLaunch } from '../launch.js';
 import type { LiveChatIdentity } from './identity.js';
 import type { ResolvedLiveChats } from './options.js';
 
-export type { BoundLiveTurn, Frame } from '@jini-ai/agent-runtime/live-chat';
-import type { Frame, RuntimeLiveSession, RuntimeLiveSessionFactory } from '@jini-ai/agent-runtime/live-chat';
+export type { BoundLiveTurn, Frame } from '@jini-ai/core/contracts/agents/live-chat-session';
+import type { Frame, RuntimeLiveSession, RuntimeLiveSessionFactory } from '@jini-ai/core/contracts/agents/live-chat-session';
 
 /** What an adapter's launch resolution yields: the comparable policy and the command to spawn. */
 export interface LiveLaunch {

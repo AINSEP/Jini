@@ -1,1 +1,1 @@
-export * from '@jini-ai/agent-runtime/legacy-warm-chat';
+export * from '@jini-ai/core/contracts/agents/legacy-warm-chat';

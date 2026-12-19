@@ -119,7 +119,7 @@ export * from './frontend-capability-tools.js';
 export * from './page-approval-context.js';
 export * from './agent-executor/index.js';
 export { chatPeerIdentity } from './agent-executor/live-chat/identity.js';
-export * from '@jini-ai/agent-runtime/legacy-warm-chat';
+export * from '@jini-ai/core/contracts/agents/legacy-warm-chat';
 export { createLiveChatPool, liveChatPoolFullDetail, DEFAULT_LIVE_CHAT_LIMIT, type LiveChatPool, type LiveChatSlot } from './agent-executor/live-chat/pool.js';
 export { LiveChatLaunchError, type LiveChatErrorCode } from './agent-executor/live-chat/errors.js';
 export { DEFAULT_LIVE_CHAT_IDLE_MS, DEFAULT_DORMANT_LEASE_MS, DEFAULT_PEER_POLL_MS, type LiveChatsOptions } from './agent-executor/live-chat/options.js';

@@ -1,4 +1,4 @@
-import { legacyWarmOption } from '@jini-ai/agent-runtime/live-chat';
+import { legacyWarmOption } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { replyLengthGuidance } from '@jini-ai/core/contracts/agents/reply-length';
 import { redactSecrets } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
@@ -524,7 +524,9 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
   const warnedAcpSessions = new Set<string>();
   return {
     options, logger, lifecycle, agentRuntime, runtime, hostEnv, failBeforeSpawn, cleanupFilesystemTemp,
-    ...(liveChats ? { warm: createLiveChatRegistry(liveChats, { logger }) } : {}),
+    ...(liveChats ? { warm: createLiveChatRegistry(liveChats, {
+      logger, supportsLiveWire: def => Boolean(agentRuntime.strategies.for({ def }).liveChatWire),
+    }) } : {}),
     filesystemTemps, liveRunInputs, liveRunRelays,
     shouldWarnAcpModelControl: (agentId, sessionId) => {
       const key = JSON.stringify([agentId, sessionId]);

@@ -1,4 +1,4 @@
-import { legacyWarmOption, type LegacyWarmOptions } from '@jini-ai/agent-runtime/live-chat';
+import { legacyWarmOption, type LegacyWarmOptions } from '@jini-ai/core/contracts/agents/live-chat-session';
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Logger } from "@jini-ai/core/primitives";
 import type { RunHomeSeams } from '../ports/agent-runtime.js';

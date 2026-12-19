@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { legacyWarmLaunchSlot, runtimeLiveSessionFor, runtimeLiveStreamMatches, type RuntimeLiveSessionPorts } from '@jini-ai/agent-runtime/live-chat';
-import { resolveLiveChatCapability } from '@jini-ai/core/contracts/agents';
+import { legacyWarmLaunchSlot, type RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createControlScanner } from '../../child-input.js';
 import { bindChildIoReporter, observeChildIo, terminateChildTreeBestEffort } from '../../event-cleanup.js';
 import type { ExecutorScope, StagedLaunch } from '../../launch.js';
@@ -11,9 +10,8 @@ import { policyDigest } from '../policy-digest.js';
 import type { Frame, LiveChatAdapter, LiveLaunch, LiveSessionPorts } from '../session.js';
 
 function canReuseProcess({ scope, staged }: { scope: ExecutorScope; staged: StagedLaunch }) {
-  const { prepared: { resources, admitted: { input, def, streamFormat }, lock, mcpBridge }, invocation } = staged;
-  return runtimeLiveStreamMatches({ transport: resolveLiveChatCapability({ def }).transport, format: streamFormat, prompt: def.promptInputFormat })
-    && !invocation.windowsVerbatimArguments && !resources.preparedConfigDir && !resources.preparedRunHome
+  const { prepared: { resources, admitted: { input }, lock, mcpBridge }, invocation } = staged;
+  return !invocation.windowsVerbatimArguments && !resources.preparedConfigDir && !resources.preparedRunHome
     && !lock.hold && (!mcpBridge || 'mcpJsonPath' in mcpBridge) && !scope.options.continuation
     && !!input.filesystemRuntimeTempBase;
 }
@@ -30,12 +28,12 @@ function liveMcpPath(staged: StagedLaunch): { bridgeRequired: boolean; path: str
 /** Compare the actual command and policy, replacing only daemon-owned ephemeral paths.
  * Credentials stay out of both the registry and argv. */
 async function streamLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope; staged: StagedLaunch; chat: LiveChatIdentity }): Promise<LiveLaunch | undefined> {
-  const { prepared: { admitted: { input, def, overlay } }, invocation, childEnv } = staged;
+  const { prepared: { admitted: { input, def, overlay, streamFormat } }, invocation, childEnv } = staged;
   const strategies = scope.agentRuntime.strategies.for({ def });
   const prepare = strategies.liveChatLaunch ?? strategies[legacyWarmLaunchSlot];
-  const createSession = strategies.createLiveSession ?? runtimeLiveSessionFor(resolveLiveChatCapability({ def }).transport);
-  // Older runtime bindings provide a launch strategy but leave session construction to the adapter.
-  if (!prepare || !createSession || !canReuseProcess({ scope, staged })) return;
+  const wire = strategies.liveChatWire;
+  // A definition can use a different resolved format for a particular run; the adapter must accept it.
+  if (!prepare || !wire?.accepts({ format: streamFormat, prompt: def.promptInputFormat }) || !canReuseProcess({ scope, staged })) return;
   const { bridgeRequired, path } = liveMcpPath(staged);
   if (bridgeRequired && !path) return;
   const { key, name } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id });
@@ -47,7 +45,7 @@ async function streamLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope;
     input.model, input.reasoning, input.extraAllowedDirs, input.readOnlyExtraDirs, input.permissionMode,
     input.filesystemAccess, input.subagentStartContext, overlay.systemPromptOverlay, Boolean(bridge), personal]);
   const paths = [input.filesystemTempDir, input.filesystemRuntimeTempBase, path];
-  return { key, name, config: policyDigest({ config, paths }), invocation: { ...invocation, args: warm.args }, servers, setOwner: warm.setOwner, createSession };
+  return { key, name, config: policyDigest({ config, paths }), invocation: { ...invocation, args: warm.args }, servers, setOwner: warm.setOwner, createSession: wire.createSession };
 }
 
 /** The run's MCP servers, split into the jini bridge and the owner's own. `required`: the bridge must be there. */

@@ -1,10 +1,9 @@
 import type { ChildProcess } from 'node:child_process';
 import { describeErrorForLog } from '@jini-ai/core';
-import { resolveLiveChatCapability, type LiveChatCapability, type LiveChatTransport } from '@jini-ai/core/contracts/agents';
+import { resolveLiveChatCapability, type LiveChatCapability, type LiveChatTransport, type RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { RunAgentPayload } from '@jini-ai/protocol';
 import type { AgentExecutorRunInput } from '../contracts.js';
 import type { ExecutorScope, StagedLaunch } from '../launch.js';
-import { runtimeLiveSessionFor } from '@jini-ai/agent-runtime/live-chat';
 import { streamSessionAdapter } from './adapters/stream-session.js';
 import { legacyLiveChatBusyMessage, LiveChatLaunchError, toWarmChatError } from './errors.js';
 import { chatPeerIdentity, legacyPeerName, type LiveChatIdentity } from './identity.js';
@@ -23,10 +22,10 @@ export interface LiveChatRunInput extends LiveChatIdentity {
 export const LIVE_CHAT_CRASH_LIMIT = 3;
 export const LIVE_CHAT_CRASH_WINDOW_MS = 10 * 60_000;
 
-function adapterFor(adapters: Partial<Record<LiveChatTransport, LiveChatAdapter>> | undefined, transport: LiveChatTransport) {
+function adapterFor(state: RegistryState, def: RuntimeAgentDef, transport: LiveChatTransport) {
   // Explicit adapters define the full registry, including transports the host chooses to leave disabled.
-  if (adapters) return adapters[transport];
-  return runtimeLiveSessionFor(transport) && streamSessionAdapter;
+  if (state.adapters) return state.adapters[transport];
+  return state.supportsLiveWire?.(def) ? streamSessionAdapter : undefined;
 }
 
 type Spawn = (invocation: StagedLaunch['invocation']) => { child: ChildProcess; ready: Promise<void> };
@@ -49,6 +48,7 @@ function matches(chat: LiveChatIdentity, { chatId, principalId }: { chatId?: str
 interface RegistryState {
   readonly live: ResolvedLiveChats;
   readonly adapters: Partial<Record<LiveChatTransport, LiveChatAdapter>> | undefined;
+  readonly supportsLiveWire: ((def: RuntimeAgentDef) => boolean) | undefined;
   readonly logger: { warn(input: { message: string }): void };
   readonly now: () => number;
   readonly entries: Map<string, LiveSession>;
@@ -246,7 +246,7 @@ async function acquire(state: RegistryState, { scope, staged, spawn }: Admission
     return;
   }
   const capability = resolveLiveChatCapability({ def });
-  const adapter = adapterFor(state.adapters, capability.transport);
+  const adapter = adapterFor(state, def, capability.transport);
   if (!adapter) {
     if (state.relay) await emitStatus({ scope, runId: input.runId, status: { state: 'asleep', peerTurns: capability.peerTurns,
       address: chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id }).name,
@@ -261,7 +261,7 @@ async function acquire(state: RegistryState, { scope, staged, spawn }: Admission
  * prepend any saved peer messages, fenced as untrusted, to the prompt.
  */
 async function preparePrompt(state: RegistryState, { input, def }: {
-  def: Parameters<typeof resolveLiveChatCapability>[0]['def'];
+  def: RuntimeAgentDef;
   input: Pick<AgentExecutorRunInput, 'runId' | 'agentId' | 'cwd' | 'prompt' | 'liveChat' | 'warmChat'>;
 }): Promise<string> {
   const { relay } = state;
@@ -275,7 +275,7 @@ async function preparePrompt(state: RegistryState, { input, def }: {
   const identity = chatPeerIdentity({ cwd: input.cwd, chat, agentId: input.agentId });
   const address = identity.name;
   try {
-    if (!isOn(state, chat) || !adapterFor(state.adapters, resolveLiveChatCapability({ def }).transport)) {
+    if (!isOn(state, chat) || !adapterFor(state, def, resolveLiveChatCapability({ def }).transport)) {
       await relay.release({ address });
       return input.prompt;
     }
@@ -301,10 +301,10 @@ function notePrincipal(state: RegistryState, chat: LiveChatRunInput) {
  * Keeps each chat's agent process up between owner turns, for runtimes with a live transport, and
  * relays the local peer mailbox into each eligible chat's next owner turn. One registry per executor.
  */
-export function createLiveChatRegistry(live: ResolvedLiveChats, { adapters, logger, now = Date.now }: {
-  adapters?: Partial<Record<LiveChatTransport, LiveChatAdapter>>; logger: { warn(input: { message: string }): void }; now?: () => number;
+export function createLiveChatRegistry(live: ResolvedLiveChats, { adapters, supportsLiveWire, logger, now = Date.now }: {
+  adapters?: Partial<Record<LiveChatTransport, LiveChatAdapter>>; supportsLiveWire?: (def: RuntimeAgentDef) => boolean; logger: { warn(input: { message: string }): void }; now?: () => number;
 }) {
-  const state: RegistryState = { live, adapters, logger, now, entries: new Map(), turns: new Map(), crashes: new Map(), disposed: false,
+  const state: RegistryState = { live, adapters, supportsLiveWire, logger, now, entries: new Map(), turns: new Map(), crashes: new Map(), disposed: false,
     relay: live.allow && !live.multiPrincipal && live.inbox ? createPeerRelay({ live, inbox: live.inbox, logger, now }) : undefined };
   return {
     enabled: (chat: LiveChatRunInput) => !state.disposed && isOn(state, chat),

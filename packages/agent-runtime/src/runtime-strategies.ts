@@ -176,7 +176,12 @@ function mcpConfigFileForDef({ def }: { def: StrategyDef }) {
 
 /** The live-chat launch slot (and its one-release `warmClaudeLaunch` alias) for a stream-json live transport. */
 function liveChatSlots({ def }: { def: StrategyDef }) {
-  return def.liveChat?.transport === 'claude-stream-json' ? { liveChatLaunch: warmClaudeLaunch, warmClaudeLaunch, createLiveSession: createClaudeLiveSession } : {};
+  // Only definitions declaring this wire protocol can complete the owner-turn permission handshake.
+  if (def.liveChat?.transport !== 'claude-stream-json') return {};
+  return { liveChatLaunch: warmClaudeLaunch, warmClaudeLaunch, liveChatWire: {
+    accepts: ({ format, prompt }: { format: string; prompt: string | undefined }) => format === 'claude-stream-json' && prompt === 'stream-json',
+    createSession: createClaudeLiveSession,
+  } };
 }
 
 /** The claude-shaped staging slots a definition is bound to; each key is present only when bound. */

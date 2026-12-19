@@ -99,3 +99,9 @@ export interface RuntimeLiveSession {
 }
 
 export type RuntimeLiveSessionFactory = (ports: RuntimeLiveSessionPorts) => RuntimeLiveSession;
+
+/** A runtime-selected live session transport that can inspect the resolved launch format. */
+export interface RuntimeLiveChatWire {
+  readonly accepts: (input: { format: string; prompt: string | undefined }) => boolean;
+  readonly createSession: RuntimeLiveSessionFactory;
+}

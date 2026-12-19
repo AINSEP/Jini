@@ -1,3 +1,4 @@
+import { getAgentDef } from '@jini-ai/agent-runtime';
 import type { ChildProcess } from 'node:child_process';
 import { describe, expect, it, vi } from 'vitest';
 import type { ExecutorScope, StagedLaunch } from '../launch.js';
@@ -9,7 +10,7 @@ import type { PeerInboxMessage, PeerInboxPort } from '../live-chat/ports.js';
 import { createLiveChatRegistry, LIVE_CHAT_CRASH_LIMIT, LIVE_CHAT_CRASH_WINDOW_MS, type LiveChatRunInput } from '../live-chat/registry.js';
 import type { LiveChatAdapter, LiveSession, LiveSessionPorts } from '../live-chat/session.js';
 
-const LIVE_DEF = { id: 'claude', liveChat: { transport: 'claude-stream-json', peerTurns: 'gated' } } as const;
+const LIVE_DEF = getAgentDef({ id: 'claude' })!;
 
 /** A session double whose owner turn stays active until the test finishes it. */
 function fakeSession(ports: LiveSessionPorts) {
@@ -276,7 +277,7 @@ describe('live chat peer mail', () => {
   it('never registers a one-shot agent and releases an existing lease on an agent switch', async () => {
     const box = mailInbox();
     const h = harness({ inbox: box.inbox });
-    const def = { id: 'gemini', resumesSessionViaCli: true };
+    const def = getAgentDef({ id: 'gemini' })!;
     const input = { runId: 'other', agentId: def.id, cwd: '/w', prompt: 'owner', liveChat: chatA };
     expect(await h.registry.preparePrompt({ input, def })).toBe('owner');
     expect(box.held).toEqual([]);

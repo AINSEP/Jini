@@ -1,4 +1,4 @@
-import { legacyWarmIdleMs, legacyWarmOption, type LegacyWarmOptions, type LegacyWarmPeerRecord } from '@jini-ai/agent-runtime/live-chat';
+import { legacyWarmIdleMs, legacyWarmOption, type LegacyWarmOptions, type LegacyWarmPeerRecord } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createMailboxInbox } from './mailbox.js';
 import { createTimeoutScheduler, type SchedulerPort } from '../../scheduler.js';
 import { createLiveChatPool, type LiveChatPool } from './pool.js';
