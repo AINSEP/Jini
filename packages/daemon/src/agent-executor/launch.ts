@@ -11,6 +11,7 @@ import {
   type RuntimeAgentDef,
 } from '@jini-ai/core/contracts/agents';
 import type { CommandInvocation, StartupTrace } from '@jini-ai/core/contracts/runtime';
+import { dispatchExternalDriver } from './external-driver.js';
 import { traceAgentLaunch } from './startup-timing.js';
 import { selectRunModel } from './launch-model.js';
 import type { ImagePromptDelivery } from '../image-prompt-delivery.js';
@@ -301,7 +302,7 @@ async function resolveRunLaunch({ scope, input, def }: { scope: ExecutorScope; i
   return { launch, spawnEnv };
 }
 
-async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope; requiredArgs: RunRequired; optionalArgs: RunOptions }, _optional: NoOptions = {}): Promise<AdmittedLaunch> {
+async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope; requiredArgs: RunRequired; optionalArgs: RunOptions }, _optional: NoOptions = {}): Promise<AdmittedLaunch | undefined> {
   const { input, def, streamFormat } = await prepareRunContext({ scope, requiredArgs, optionalArgs }, {});
 
   if (scope.warm) input.prompt = await scope.warm.preparePrompt({ input, def });
@@ -321,6 +322,11 @@ async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: Execu
   );
   await enforceFilesystemPaths({ scope, input, imageDelivery }, {});
 
+  if (def.externalMcpInjection === 'external-driver') {
+    const { systemPromptOverlay } = resolveRunOverlay({ scope, input, def, imageDelivery });
+    await dispatchExternalDriver({ scope, input, system: systemPromptOverlay });
+    return;
+  }
   const { launch, spawnEnv } = await resolveRunLaunch({ scope, input, def }, {});
   await enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv });
   const modelCatalog = await selectRunModel({ scope, input, def, launch, spawnEnv }, {});
@@ -585,6 +591,7 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
       const runScope = startupTrace ? { ...scope, startupTrace } : scope;
       try {
         const admitted = await admitLaunch({ scope: runScope, requiredArgs, optionalArgs });
+        if (!admitted) return;
         const prepared = await prepareLaunchInputs({ scope: runScope, admitted });
         const configuration = await stageLaunchConfiguration({ scope: runScope, prepared });
         const staged = await prepareLaunchInvocation({ scope: runScope, prepared, ...configuration });

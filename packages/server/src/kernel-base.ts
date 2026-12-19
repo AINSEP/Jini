@@ -17,7 +17,7 @@ import { createSqlitePeerTurnStore } from '@jini-ai/daemon/live-chat/node';
 import { openSqliteConnection } from '@jini-ai/db/sqlite';
 import { observeNativeSqlite, type NativeSqliteObservability, type SqliteClient, type SqliteDb, type SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
 import { join } from 'node:path';
-import { createAgentRuntimeBindings, createNativeAgentRuntime, type AgentRuntimeState, type NativeAgentRuntime } from '@jini-ai/agent-runtime';
+import { createAgentRuntimeBindings, createNativeAgentRuntime, type AgentRuntimeState, type ExternalDriverOptions, type NativeAgentRuntime } from '@jini-ai/agent-runtime';
 import type { AgentRuntimePort } from '@jini-ai/daemon/ports/agent-runtime';
 import { type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 
@@ -88,7 +88,7 @@ export interface JiniKernelBase {
 }
 
 /** What the preset builds its native agent runtime from: an owned state and the Codex / Pi definition policies. The executor takes the bound runtime, never these. */
-export interface KernelAgentRuntimeOptions {
+export interface KernelAgentRuntimeOptions extends ExternalDriverOptions {
   readonly runtimeState?: AgentRuntimeState;
   readonly codexDisablePlugins?: boolean;
   readonly piGracefulShutdownMs?: number;
@@ -177,6 +177,9 @@ function createKernelAgentRuntime(
     // Memory-only composition has no persistent directory to delegate unless the host supplies one.
     appDataDir: options.storage.kind === 'sqlite' ? options.storage.dataDir : undefined,
     codexSessionStoreDir: options.agentExecutor?.codexSessionStoreDir,
+    allowExternalDriver: options.agentExecutor?.allowExternalDriver,
+    isPackaged: options.agentExecutor?.isPackaged,
+    externalDriverTimeoutMs: options.agentExecutor?.externalDriverTimeoutMs,
     ...kernelRuntimeOverrides(options),
   });
 }
@@ -293,6 +296,7 @@ function bindKernelExecutor(
   const {
     runtime = hostAgentExecutorRuntime({ hostEnv: agentRuntime.hostEnv, osPorts: options.osPorts }),
     runtimeState: _state, codexDisablePlugins: _codex, piGracefulShutdownMs: _pi, codexSessionStoreDir: _store,
+    allowExternalDriver: _allowDriver, isPackaged: _packaged, externalDriverTimeoutMs: _driverTimeout,
     bindAgentRuntime, ...executorOptions
   } = options.agentExecutor ?? {};
   const binding: AgentRuntimePort = createAgentRuntimeBindings({ runtime: agentRuntime });
