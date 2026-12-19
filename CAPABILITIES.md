@@ -1223,6 +1223,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 |---|---|---|
 | `@jini-ai/plugins/glue` | Validate and route host attachments. Hosts supply the loader. | `validateGlueManifest`, `resolveCallSiteDispatch`, `buildGlueCapabilityGate` |
 | `@jini-ai/plugins/host/node/archive-reader` | Bind bounded in-memory ZIP policy and special-entry refusals to an injected streaming reader. | `createPluginArchiveReader`, `PluginArchiveReadPort`, `CreatePluginArchiveReaderRequired` |
+| `@jini-ai/plugins/host/node/archive-reader` | List ZIP metadata and stream selected entries from a path or open handle under caller limits. | `openLazyZip`, `ZipLimitError` |
 
 | Prefix | Subpaths |
 |---|---|
