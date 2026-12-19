@@ -6,10 +6,13 @@ import { expect, it } from 'vitest';
 import { createNodeSidecarLauncher } from '../sidecar.js';
 
 const launcher = createNodeSidecarLauncher({});
-const launch = (script: string, readyTimeoutMs = 3000) => launcher.launchIpc({
+// Startup of a real Node process can be delayed by the Cloud scheduler. The deadline
+// regression supplies its own short readiness limit and kill grace period.
+const processTestBudgetMs = 30_000;
+const launch = (script: string, readyTimeoutMs = 15_000) => launcher.launchIpc({
   command: process.execPath, args: ['-e', script], readyTimeoutMs,
   parseReady: message => message === 'ready' ? message : undefined,
-});
+}, processTestBudgetMs);
 
 it('ignores unrelated IPC messages and reports native close after disconnect-first shutdown', async () => {
   const handle = await launch(`
@@ -20,14 +23,14 @@ it('ignores unrelated IPC messages and reports native close after disconnect-fir
   try {
     expect(await handle.ready).toBe('ready');
     expect(handle.isRunning).toBe(true);
-    const shutdown = handle.shutdown({}, { gracefulTimeoutMs: 1000 });
+    const shutdown = handle.shutdown({}, { gracefulTimeoutMs: 10_000 });
     expect(handle.shutdown({})).toBe(shutdown);
     await shutdown;
     expect(await handle.closed).toEqual({ code: 42, signal: null });
   } finally {
     await handle.shutdown({});
   }
-});
+}, processTestBudgetMs);
 
 it('rejects when a quiet child misses its readiness deadline and kills a child that ignores disconnect', async () => {
   const handle = await launch('setInterval(() => {}, 1000)', 300);
@@ -38,14 +41,14 @@ it('rejects when a quiet child misses its readiness deadline and kills a child t
   }
   expect(await handle.closed).toEqual({ code: null, signal: 'SIGKILL' });
   expect(handle.isRunning).toBe(false);
-});
+}, processTestBudgetMs);
 
 it('reports early native close when a child exits without a handoff', async () => {
   const handle = await launch('process.exit(7)');
   await expect(handle.ready).rejects.toThrow('Sidecar closed before reporting IPC readiness');
   expect(await handle.closed).toEqual({ code: 7, signal: null });
   await handle.shutdown({});
-});
+}, processTestBudgetMs);
 
 it('relays child stderr through its parent process', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'desktop-ipc-'));
@@ -73,4 +76,4 @@ it('relays child stderr through its parent process', async () => {
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
-});
+}, processTestBudgetMs);
