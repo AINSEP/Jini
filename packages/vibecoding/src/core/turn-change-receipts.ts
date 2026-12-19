@@ -216,7 +216,10 @@ async function replay(
   return applyReplay(port, inverseWrites(receipt), readOptions);
 }
 
-/** Verify evidence before replay. Restoring a deletion requires a separate approval for the batch. */
+/**
+ * Check all current values before calling the host's conditional, all-or-nothing apply port.
+ * Restoring a deletion requires a separate approval for the batch.
+ */
 export function undoTurnChangeReceipt(
   { receipt, port }: ReplayInput,
   options: TurnChangeUndoOptions = {},
