@@ -1,7 +1,9 @@
+import { constants } from 'node:os';
 import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
 import type {
    RunAgentPayload,
    RunErrorPayload,
+   RunProcessExitCause,
 } from '@jini-ai/protocol';
 import { normalizeAiUsage } from '@jini-ai/core/contracts/ai-trace';
 import type { RunLifecycle } from '../run-lifecycle.js';
@@ -235,6 +237,17 @@ export function translateAgentRuntimeEvent({ rawEvent }: { readonly rawEvent: un
   return translator ? translator(event.value) : { kind: 'ignored' };
 }
 
+function processExitCause(value: unknown): RunProcessExitCause | undefined {
+  const candidate = { value };
+  if (!isRecord(candidate)) return undefined;
+  const { kind, stage, code, signal } = candidate.value;
+  if (kind !== 'process_exit' || stage !== 'child_close') return undefined;
+  // Copy only validated process evidence. Raw provider error fields can contain secrets.
+  if (code !== null && (typeof code !== 'number' || !Number.isSafeInteger(code))) return undefined;
+  if (signal !== null && (typeof signal !== 'string' || !Object.hasOwn(constants.signals, signal))) return undefined;
+  return { kind, stage, code, signal };
+}
+
 /**
  * Maps an ACP session's transport error into the canonical run-error shape.
  * ACP adapters may add a structured `error` member, but a daemon driver must
@@ -247,8 +260,10 @@ export function translateAcpError({ payload }: { payload: unknown }, _optional: 
   const error = isRecord({ value: candidate.value.error }) ? candidate.value.error as Record<string, unknown> : null;
   const code = error ? asOptionalString({ value: error.code }) : undefined;
   const retryable = error && typeof error.retryable === 'boolean' ? error.retryable : undefined;
+  const cause = processExitCause(candidate.value.cause);
   return {
     message,
+    ...(cause ? { cause } : {}),
     ...(code !== undefined
       ? {
           error: {

@@ -1,3 +1,4 @@
+import type { RunProcessExitCause } from '@jini-ai/protocol';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ArtifactTextSuppressor } from '@jini-ai/core/text';
 /** @module agent-protocol/acp/session-run
@@ -507,10 +508,9 @@ function handleChildClose(run: AcpRun, { parser, exit }: {
   clearStageTimer({ run });
   parser.flush();
   if (!run.finished && !run.aborted && !run.fatal) {
-    failRun({
-      run,
-      message: `ACP session exited before completion (code=${exit.code ?? 'null'}, signal=${exit.signal ?? 'none'})`,
-    });
+    const cause: RunProcessExitCause = { kind: 'process_exit', stage: 'child_close', ...exit };
+    const message = `ACP session exited before completion (code=${exit.code ?? 'null'}, signal=${exit.signal ?? 'none'})`;
+    failWithPayload({ run, payload: { message, cause, error: { code: 'AGENT_EXECUTION_FAILED', message, retryable: false } } });
   }
 }
 

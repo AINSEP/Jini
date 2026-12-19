@@ -145,6 +145,8 @@ async function finishAcpOnClose({ ctx, state, getTail, unsubscribeCancel, output
   getController: () => ReturnType<WireAcpLifecycleContext['attachAcpSession']> | null;
 }, _options = {}): Promise<void> {
   const { runId, agentId, lifecycle, classifyFailure } = ctx;
+  // The ACP close listener can flush a final unterminated frame and enqueue the failure in this same turn.
+  await Promise.resolve();
   await getTail();
   unsubscribeCancel();
   await stopRecordedDescendants({ ctx, state });
