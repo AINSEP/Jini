@@ -1,0 +1,126 @@
+/** Authenticated command identity. Undo may use a different run for the same owner. */
+export type Actor = Readonly<{ scope: string; principal: string; run: string }>;
+export type Target = Readonly<{ kind: string; id: string; version: string }>;
+export type Preview = Readonly<{
+  actor: Actor;
+  operation: string;
+  tool: string;
+  definitionVersion: string;
+  action: 'apply' | 'undo';
+  inputJson: string;
+  targets: readonly Target[];
+  expiresAtMs: number;
+}>;
+export type CommandCommit = { resultJson: string; receiptId?: string };
+
+/** Host-owned transaction boundary. Inverse data stays in the host journal. */
+export interface CommandJournal {
+  prepare(p: Preview): Promise<Preview>;
+  previewUndo(actor: Actor, operation: string, receiptId: string): Promise<Preview>;
+  commit(approved: Preview): Promise<CommandCommit>;
+}
+
+export interface ReversibleCommand {
+  definitionVersion: string;
+  resolve(actor: Actor, inputJson: string): Promise<readonly Target[]>;
+}
+export type LifecycleTools = ReadonlyMap<string, ReversibleCommand>;
+
+function invalidPreview(): never {
+  // Validation errors cross dispatch boundaries, so exclude raw inputs and target identifiers.
+  throw new TypeError('Invalid command preview.');
+}
+
+function validString(value: string): string {
+  // RFC 8785 rejects unpaired surrogates, even when represented with JSON escapes.
+  if (typeof value !== 'string' || !value.isWellFormed()) invalidPreview();
+  return value;
+}
+
+function serializeParsedJson(value: unknown): string {
+  if (typeof value === 'string') return JSON.stringify(validString(value));
+  // JSON.parse accepts numbers outside the finite IEEE 754 range.
+  if (typeof value === 'number' && !Number.isFinite(value)) invalidPreview();
+  if (Array.isArray(value)) return `[${value.map(serializeParsedJson).join(',')}]`;
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  const record = value as Record<string, unknown>;
+  // JCS sorts raw property names by UTF-16 code units before escaping them.
+  const members = Object.keys(record).sort().map(key =>
+    `${JSON.stringify(validString(key))}:${serializeParsedJson(record[key])}`);
+  return `{${members.join(',')}}`;
+}
+
+function parseCanonicalInput(inputJson: string): unknown {
+  let value: unknown;
+  try {
+    value = JSON.parse(validString(inputJson));
+    // Equality also rejects duplicate properties, alternate encodings and lossy number input.
+    if (serializeParsedJson(value) !== inputJson) invalidPreview();
+  } catch {
+    // Native parser diagnostics can include fragments of private input.
+    invalidPreview();
+  }
+  return value;
+}
+
+function validateUndoInput(value: unknown): void {
+  const input = value as { receiptId?: unknown } | null;
+  // The receipt is the sole undo input. The inverse is never part of a preview.
+  if (typeof input?.receiptId !== 'string' || input.receiptId.length === 0 || Object.keys(input).length !== 1) {
+    invalidPreview();
+  }
+}
+
+function compareText(left: string, right: string): number {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+}
+
+function freezeTargets(targets: readonly Target[]): readonly Target[] {
+  // An empty or sparse set cannot identify all writes the operator would approve.
+  if (!Array.isArray(targets) || targets.length === 0) invalidPreview();
+  const ordered = Array.from({ length: targets.length }, (_, index) => {
+    const target = targets[index];
+    // Missing elements must fail through the same caller-safe validation path.
+    if (!target) invalidPreview();
+    return Object.freeze({
+      kind: validString(target.kind),
+      id: validString(target.id),
+      version: validString(target.version),
+    });
+  });
+  ordered.sort((a, b) => compareText(a.kind, b.kind) || compareText(a.id, b.id));
+  for (let index = 1; index < ordered.length; index++) {
+    const previous = ordered[index - 1]!;
+    const current = ordered[index]!;
+    // Multiple versions of the same target are an ambiguous approval binding.
+    if (previous.kind === current.kind && previous.id === current.id) invalidPreview();
+  }
+  return Object.freeze(ordered);
+}
+
+/** Validate the canonical preview envelope and snapshot its approval binding.
+ * The registered tool schema must validate input before preview construction.
+ */
+export function validateCommandPreview(preview: Preview): Preview {
+  const { actor, operation, tool, definitionVersion, action, inputJson, targets, expiresAtMs } = preview;
+  // Unexpected action or an unrepresentable deadline has no safe approval semantics.
+  if ((action !== 'apply' && action !== 'undo') || !Number.isSafeInteger(expiresAtMs)) invalidPreview();
+  const input = parseCanonicalInput(inputJson);
+  // Apply input belongs to the registered schema. Undo always uses the shared receipt shape.
+  if (action === 'undo') validateUndoInput(input);
+  return Object.freeze({
+    actor: Object.freeze({
+      scope: validString(actor.scope),
+      principal: validString(actor.principal),
+      run: validString(actor.run),
+    }),
+    operation: validString(operation),
+    tool: validString(tool),
+    definitionVersion: validString(definitionVersion),
+    action,
+    inputJson,
+    targets: freezeTargets(targets),
+    expiresAtMs,
+  });
+}

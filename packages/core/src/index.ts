@@ -1,4 +1,14 @@
 export * from './token.js';
+export {
+  validateCommandPreview,
+  type Actor,
+  type Target,
+  type Preview,
+  type CommandCommit,
+  type CommandJournal,
+  type ReversibleCommand,
+  type LifecycleTools,
+} from './command-lifecycle.js';
 export * from './tool-metadata.js';
 export type { ApprovalPrecondition, ApprovalPreconditionPort } from './approval-precondition.js';
 export { commandInputIssue, commandInputRecovery, commandRecoveryText, commandValueAt, describeCommandInput, readCommandInputRecovery,
