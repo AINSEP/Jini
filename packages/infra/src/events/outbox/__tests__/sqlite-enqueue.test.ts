@@ -10,7 +10,11 @@ test('sync fenced enqueue shares the caller transaction and the async worker sch
   const kernel = sqliteKernel({ source: db });
   try {
     await migrate({ kernel, ledgerTable: 'outbox_test_migrations', steps: sqlMigrations('outbox') });
-    const enqueue = createSyncSqliteFencedEnqueue({ db, table: 'outbox', createId: () => 'delivery' });
+    const connection = {
+      get inTransaction() { return db.inTransaction; },
+      prepare: (sql: string) => db.prepare<(string | number)[]>(sql),
+    };
+    const enqueue = createSyncSqliteFencedEnqueue({ db: connection, table: 'outbox', createId: () => 'delivery' });
     const input = { intent: { scope: 'desktop', idempotencyKey: 'key', event: { name: 'notice', count: 1 } } };
     expect(() => enqueue(input)).toThrow('requires an active SQLite transaction');
     const failure = new Error('undo producer writes');
