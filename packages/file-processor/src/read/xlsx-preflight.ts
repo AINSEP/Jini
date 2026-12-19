@@ -69,7 +69,9 @@ function scanWorksheet(
         requireWithin({ count: budget.cells, max: spreadsheetLimits.maxCells, message: 'The Excel worksheets contain too many cells.' });
         break;
       case 'mergeCell':
-        // ExcelJS materializes followers and checks overlaps pairwise. Bound both costs before loading.
+        // The paged display adapter materializes merge followers. Bound both allocation
+        // and the number of pairwise overlap checks ExcelJS performs.
+        // The typed reader uses the same bounded allocation to retain merge dimensions.
         mergedRanges++;
         requireWithin({ count: mergedRanges, max: maxMergedRanges, message: 'An Excel worksheet contains too many merged ranges.' });
         budget.mergedCells += mergeSize(attributes.ref);

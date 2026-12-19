@@ -126,8 +126,10 @@ async function encodeXlsx(sheets: readonly XlsxSheet[], { signal, dateFormat = '
       putCell(worksheet, source, dateFormat);
     }
   }
-  // Keep STORE as the default for readers that enforce the 100:1 expansion ratio.
-  const zip = compression === 'deflate' ? { compression: 'DEFLATE', compressionOptions: { level: 3 } } : { compression: 'STORE' };
+  // Stored parts keep highly repetitive legitimate sheets within the Office reader's expansion ratio.
+  const zip = compression === 'deflate'
+    ? { compression: 'DEFLATE' as const, compressionOptions: { level: 3 } }
+    : { compression: 'STORE' as const };
   return new Uint8Array(await workbook.xlsx.writeBuffer({ zip }));
 }
 

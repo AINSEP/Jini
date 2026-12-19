@@ -102,7 +102,7 @@ function typedSheets(
     sheet.eachRow((row, rowNumber) => {
       signal?.throwIfAborted();
       row.eachCell((cell, column) => {
-        // ExcelJS includes bounded merge followers in the dimensions. Only the master owns a value.
+        // The typed model needs original cells only. The paged display keeps bounded merged-cell followers.
         if (cell.type === ExcelJS.ValueType.Merge) return;
         const value = typedCell({ cell, row: rowNumber - 1, column: column - 1 });
         bytes += jsonByteLength(value) + 1;
