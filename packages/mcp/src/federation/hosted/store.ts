@@ -64,7 +64,7 @@ const MAX_SERVERS_PER_WORKSPACE = 32;
 
 /** Validate exact approved access, then conditionally replace only the access columns.
  * @throws ExternalMcpValidationError for invalid names/subsets; ToolInputError if the source changed.
- * @complexity O(a+w) in at most 64 tool names per list, one conditional repository operation.
+ * @complexity O(a+w) in the bounded grant payloads, one conditional repository operation.
  */
 export async function applyExternalMcpAccess(
   { repo, clock, workspaceId, serverId, expected, access, principalId }: ExternalMcpApprovedAccess & {

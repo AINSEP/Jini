@@ -23,7 +23,7 @@ interface ExternalMcpAdmissionSource {
 
 type ExternalMcpAccessRecord = ExternalMcpAdmissionSource & Omit<ExternalMcpAccessSnapshot, "admissionRevision">;
 
-const MAX_ALLOWED_TOOLS = 64;
+const MAX_GRANT_LIST_BYTES = 64 * 1024;
 /** Decode stored list columns; strict grant readers refuse malformed state. O(n) JSON bytes. */
 /** @agent-note Pure decode of a saved JSON list column. Strict mode throws `ToolInputError` (model-facing, neutral wording); non-strict fails closed to `[]`. */
 export function parseExternalMcpJsonArray({ raw }: { raw: string | null }, { strict = false }: { strict?: boolean | undefined } = {}): string[] {
@@ -118,18 +118,26 @@ export function readExternalMcpToolGrants(
   };
 }
 
-/** Validate already-decoded names using the save path's charset, cap and dedup rule.
+function assertGrantListSize(bytes: number, field: string): void {
+  // Bound grant payloads independently of the number of names in a verified catalog.
+  if (bytes > MAX_GRANT_LIST_BYTES) {
+    throw new ExternalMcpValidationError(`tool grants may be at most ${MAX_GRANT_LIST_BYTES} bytes`, field);
+  }
+}
+
+/** Validate already-decoded names using the save path's charset, size bound and dedup rule.
  * @agent-note What this throws, the paired `classifyError` must call 'validation'; its message is the
  * model-facing repair reason, so it must stay public-safe (consumers still pass it through core redaction).
- * @throws ExternalMcpValidationError for a refused name or more than 64 tools.
+ * @throws ExternalMcpValidationError for a refused name or an oversized grant list.
  * @complexity O(names), no I/O.
  */
 /** @agent-note Pure. Throws only the canonical `ExternalMcpValidationError`, which plugin `classifyError` and sign-in refusal recognize. */
 export function validateExternalMcpToolNames({ names, field }: { names: readonly string[]; field: string }, _options = {}): string[] {
-  if (names.length > MAX_ALLOWED_TOOLS) {
-    throw new ExternalMcpValidationError(`at most ${MAX_ALLOWED_TOOLS} tools are supported`, field);
-  }
+  let bytes = 2; // JSON array brackets. Valid names are ASCII and require no escaping.
   for (const name of names) {
+    bytes += name.length + 3; // Two quotes and a separator, including a spare byte for the last name.
+    // Bound the submitted payload before deduplication so repetition cannot bypass the limit.
+    assertGrantListSize(bytes, field);
     if (!REMOTE_TOOL_NAME_PATTERN.test(name)) {
       throw new ExternalMcpValidationError(
         `'${name}' is not a valid MCP tool name, so the trust tier would refuse it on connect`,
@@ -143,7 +151,7 @@ export function validateExternalMcpToolNames({ names, field }: { names: readonly
 /**
  * Splits an operator's comma-separated list of remote tool names, shared by {@link
  * parseAllowedToolNames} and {@link parseWriteAllowedToolNames} — the two lists use the identical
- * charset, cap and dedup rule, and differ only in which field a rejection names.
+ * charset, size bound and dedup rule, and differ only in which field a rejection names.
  *
  * An empty result is a legitimate, meaningful value on either list — it yields a server that
  * contributes (or write-authorizes) zero tools — so it is returned rather than rejected. That is the
@@ -154,6 +162,7 @@ export function validateExternalMcpToolNames({ names, field }: { names: readonly
  * @complexity O(n) in the number of names.
  */
 function parseToolNameList(raw: string, field: string): string[] {
+  assertGrantListSize(Buffer.byteLength(raw), field);
   const names = raw
     .split(",")
     .map((part) => part.trim())
