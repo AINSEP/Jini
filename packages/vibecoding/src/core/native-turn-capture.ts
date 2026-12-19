@@ -43,6 +43,7 @@ export function createNativeTurnCapture({ turnId, initial }: { turnId: string; i
   const seen = new Set<string>();
   const pending = new Map<string, NamedEvidence[]>();
   const changes: TurnContentChange[] = [];
+  const recordedPaths = new Set<string>();
   const foreign = new Set<string>();
   let receipt: TurnChangeReceipt | undefined;
 
@@ -76,9 +77,16 @@ export function createNativeTurnCapture({ turnId, initial }: { turnId: string; i
     if (!evidence.length) {
       // A competing read can flag a collision but supplies no authoring evidence.
       if (before === readValue(input.source.files, path)) return;
-      if (!input.canAttribute) { foreign.add(path); return; }
+      // Changing an already recorded path requires fresh authoring evidence.
+      // A later snapshot alone cannot supersede the captured after-state.
+      if (!input.canAttribute || recordedPaths.has(path)) { foreign.add(path); return; }
     }
-    changes.push(reconcile(path, input, before, evidence));
+    recordChange(reconcile(path, input, before, evidence));
+  }
+
+  function recordChange(change: TurnContentChange) {
+    changes.push(change);
+    recordedPaths.add(change.id);
   }
 
   function advance(source: TurnTreeRevision) {
@@ -97,7 +105,7 @@ export function createNativeTurnCapture({ turnId, initial }: { turnId: string; i
       const after = readValue(source.files, path);
       // Unchanged paths cannot establish a write or a collision.
       if (previous === after) continue;
-      if (authored) changes.push({ id: path, before: previous, after });
+      if (authored) recordChange({ id: path, before: previous, after });
       else foreign.add(path);
     }
     advance(source);

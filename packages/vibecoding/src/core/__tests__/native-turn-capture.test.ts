@@ -79,3 +79,16 @@ it('retains unverified tool bytes across a competing final read', () => {
   });
   expect(receipt.changes).toEqual([{ id: 'edit', before: 'old', after: 'patch', unverified: true, interleaved: true }]);
 });
+
+it('does not replace a checkpointed after-state with bytes from a later read alone', () => {
+  const { capture, source } = captureTurn();
+  const later = { generation: 3, files: { ...source.files, 'edit.txt': 'replacement' } };
+  const receipt = capture.finish({ source: later });
+  expect(receipt.changes).toEqual([
+    { id: 'created.txt', before: null, after: 'created' },
+    { id: 'edit.txt', before: 'old', after: 'new', interleaved: true },
+  ]);
+  expect(planTurnUndo({ receipt, current: new Map(Object.entries(later.files)) })).toEqual({
+    status: 'blocked', conflicts: ['edit.txt'],
+  });
+});
