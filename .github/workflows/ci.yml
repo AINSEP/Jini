@@ -189,6 +189,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm exec vitest run scripts/__tests__/check-error-gate.test.ts scripts/__tests__/check-error-disclosure-callers.test.ts
 
+      - name: tool-search benchmark runner on its synthetic fixture
+        if: ${{ !cancelled() }}
+        run: |
+          pnpm exec vitest run scripts/__tests__/tool-search-eval.test.ts
+          pnpm exec tsx scripts/tool-search-eval/run.ts --fixture --out "$RUNNER_TEMP/tool-search-eval.json"
+
       - name: fail if a blocking gate failed
         if: steps.guard.outcome == 'failure' || steps.typecheck.outcome == 'failure' || steps.agent_plugin_content.outcome == 'failure'
         run: |
