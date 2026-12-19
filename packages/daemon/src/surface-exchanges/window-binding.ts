@@ -37,7 +37,8 @@ export function createWindowExchangeBinding<Request>(
       const session = await resolveSameOriginOwnerSession(request);
       // Registration is available only to authenticated same-origin owner sessions.
       if (!session) return null;
-      const surface: OwnerSurface = { ownerId: session.ownerId, windowId: mintToken({}), appId };
+      const scope = appId === undefined ? {} : { appId };
+      const surface: OwnerSurface = { ownerId: session.ownerId, windowId: mintToken({}), ...scope };
       const expiresAt = now() + lifetimeMs;
       const windowToken = mint({ ...surface, sessionDigest: digest({ token: session.sessionId }), expires: expiresAt });
       // Enforce the existing codec's size/expiry limits before returning an unusable credential.
@@ -62,8 +63,8 @@ export function createWindowExchangeBinding<Request>(
       const verifiedWindowId = claims.windowId;
       // A window claim can constrain the verified result, but cannot override it.
       if (typeof verifiedWindowId !== 'string' || (windowId !== undefined && windowId !== verifiedWindowId)) return null;
-      const appId = typeof claims.appId === 'string' ? claims.appId : undefined;
-      return { ownerId: session.ownerId, windowId: verifiedWindowId, appId };
+      const scope = typeof claims.appId === 'string' ? { appId: claims.appId } : {};
+      return { ownerId: session.ownerId, windowId: verifiedWindowId, ...scope };
     },
   };
 }
