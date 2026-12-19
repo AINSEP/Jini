@@ -3173,12 +3173,12 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/file-processor/captions` | `parseCaptions`, `writeCaptions`, `CaptionFormat`, `CaptionCue` | universal | — |
 | `@jini-ai/file-processor/isolated` | `createIsolatedFileReader`, `IsolatedFileReaderError`, `IsolatedFileResult`, `IsolatedFileReaderOptions`, `IsolatedFileReader` | node | unscanned |
 | `@jini-ai/file-processor/read/docx` | `docxExtractor`, `readWordText`, `readDocxHtml` | node | — |
-| `@jini-ai/file-processor/read/pdf` | `pdfExtractor`, `openPdfViewer`, `findPdfSignatureLines`, `PdfTextRun`, `PdfPageLayout` | node | OM |
-| `@jini-ai/file-processor/read/pdf/browser` | `createPdfViewerReader`, `readPdfViewerLayout`, `findPdfSignatureLines` and viewer types | browser | — |
+| `@jini-ai/file-processor/read/pdf` | `pdfExtractor`, `openPdfViewer`, `findPdfSignatureLines`, `PdfTextRun`, `PdfPageLayout`, `PdfSigningSuggestion` | node | OM |
+| `@jini-ai/file-processor/read/pdf/browser` | `createPdfViewerReader`, `readPdfViewerLayout`, `findPdfSignatureLines`, `viewerPdfText`, `pdfViewerFailure`, `PdfSigningSuggestion`, `PdfViewerDocument`, `PdfViewerFailure`, `PdfViewerBounds`, `PdfViewerLine`, `PdfViewerPathOperators`, `PdfViewerLoader` | browser | — |
 | `@jini-ai/file-processor/read/pdf-raster` | `openPdfRaster`, `PdfRasterOptions` | node | — |
 | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor`, `readXlsx`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet` | node | OM |
 | `@jini-ai/file-processor/write/docx` | `docxExporter`, `DocxBlock`, `DocxHtmlDocument` | node | — |
-| `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `flattenPdf`, `mergePdfs`, `createTextPdf`, `editPdfPages`, `inspectPdfForm`, `fillPdfForm`, `splitPdf`, `findPdfSignatureWidgets`, `signPdfCopy`, `PdfText`, `PdfGraphic`, `PdfPage`, `PdfExportDocument`, `PdfMergeInput`, `TextPdfInput`, `PdfPageChange`, `PdfFormValue`, `PdfPageRange`, `PdfSignInput`, `PdfSignatureAppearance`, `PdfSigningField` | node | — |
+| `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `flattenPdf`, `mergePdfs`, `createTextPdf`, `editPdfPages`, `inspectPdfForm`, `fillPdfForm`, `splitPdf`, `findPdfSignatureWidgets`, `signPdfCopy`, `PdfText`, `PdfGraphic`, `PdfPage`, `PdfExportDocument`, `PdfMergeInput`, `TextPdfInput`, `PdfPageChange`, `PdfFormValue`, `PdfPageRange`, `PdfEditError`, `PdfSignInput`, `PdfSignatureAppearance`, `PdfSigningField` | node | — |
 | `@jini-ai/file-processor/write/pptx` | `pptxExporter`, `PptxGraphic`, `PptxSlide`, `PptxDocument`, `PptxDeck` | node | — |
 | `@jini-ai/file-processor/write/xlsx` | `xlsxExporter`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet` | node | — |
 
