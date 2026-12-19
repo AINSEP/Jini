@@ -26,6 +26,19 @@ function endlessSession() {
 }
 
 describe("listToolsWithin", () => {
+  it("aborts the outstanding list request at the deadline", async () => {
+    vi.useFakeTimers();
+    const abort = vi.fn();
+    const session = { listTools: ({ signal }: { signal?: AbortSignal } = {}) => {
+      signal?.addEventListener("abort", abort, { once: true });
+      return new Promise<never>(() => undefined);
+    } } as unknown as McpSessionPort;
+    const result = expect(listToolsWithin({ session, timeoutMs: 25 })).rejects.toMatchObject({ code: "MCP_TOOLS_LIST_TIMEOUT" });
+    await vi.advanceTimersByTimeAsync(25);
+    await result;
+    expect(abort).toHaveBeenCalledTimes(1);
+  });
+
   it("ends a remote that hands out fresh cursors forever, which the repeated-cursor check cannot see", async () => {
     const { session, pages } = endlessSession();
     const error = await listToolsWithin({ session, timeoutMs: 40 }).catch((caught: unknown) => caught);

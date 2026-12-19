@@ -153,28 +153,42 @@ export function parseToolsListPage({ result }: { result: unknown }): { readonly 
   return { tools, nextCursor: typeof next === "string" && next.length > 0 ? next : undefined };
 }
 
-/**
- * Drains a paginated `tools/list` for one session, whatever the transport.
- *
- * There is no page-count limit: a real provider may page a large catalog for many pages. A cursor
- * the server has already handed out is the loop signal instead — following it again can only
- * revisit a page, so the loop stops there. A server that hands out a FRESH cursor forever is not
- * caught here; the caller bounds the whole drain in time (`list-tools-deadline.ts`, which applies
- * the connection's `connectTimeoutMs`).
- *
- * @param requestPage - Issues one `tools/list` request and returns its raw result.
- * @throws {McpProtocolError} When the remote repeats a `tools/list` nextCursor.
- * @complexity O(p) in pages, plus O(1) cursor bookkeeping per page.
- */
-export async function drainToolsList({ requestPage }: { requestPage: (required: { params: Record<string, unknown> }) => Promise<unknown> }): Promise<RemoteToolDescriptor[]> {
+/** Includes an allowance for the retained descriptor and cursor bookkeeping. */
+const CATALOG_BUDGET_BYTES = 128 * 1024 * 1024;
+
+function retainedPageBytes(tools: RemoteToolDescriptor[], nextCursor: string | undefined): number {
+  return Buffer.byteLength(JSON.stringify(tools)) + tools.length * 96
+    + (nextCursor === undefined ? 0 : 64 + nextCursor.length * 2);
+}
+
+/** Collects complete catalogs in order within the aggregate descriptor and cursor budget. */
+export async function drainToolsList({
+  requestPage, signal, maxRetainedBytes = CATALOG_BUDGET_BYTES,
+}: {
+  requestPage: (required: { params: Record<string, unknown> }) => Promise<unknown>;
+  signal?: AbortSignal | undefined;
+  maxRetainedBytes?: number;
+}): Promise<RemoteToolDescriptor[]> {
   const collected: RemoteToolDescriptor[] = [];
   const seenCursors = new Set<string>();
   let cursor: string | undefined;
+  let retainedBytes = 0;
 
   for (;;) {
+    signal?.throwIfAborted();
     const result = await requestPage({ params: cursor === undefined ? {} : { cursor } });
-    const { tools, nextCursor } = parseToolsListPage({ result: result });
-    collected.push(...tools);
+    // A transport may finish while its caller cancels the listing.
+    signal?.throwIfAborted();
+    const { tools, nextCursor } = parseToolsListPage({ result });
+    retainedBytes += retainedPageBytes(tools, nextCursor);
+    // Charge the page before retaining its objects or advancing the cursor.
+    if (retainedBytes > maxRetainedBytes) {
+      throw new McpProtocolError({
+        message: `mcp-federation: tools/list exceeded the catalog budget of ${maxRetainedBytes} bytes`,
+        code: "MCP_TOOLS_LIST_BUDGET_EXCEEDED",
+      });
+    }
+    for (const tool of tools) collected.push(tool);
     if (nextCursor === undefined) return collected;
     if (seenCursors.has(nextCursor)) {
       throw new McpProtocolError(
