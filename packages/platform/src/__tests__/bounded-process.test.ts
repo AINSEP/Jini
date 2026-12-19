@@ -68,7 +68,8 @@ test('interactive stdin receives data and safely discards writes after exit', as
   expect(result).toBe('hello');
   expect(() => { writer!.write('late'); writer!.end(); }).not.toThrow();
   await expect(run('process.stdin.pipe(process.stdout)')).resolves.toBe('');
-});
+  // Each of the two real child launches keeps its own 10-second deadline.
+}, 25_000);
 
 test('aborts a detached launch and escalates when the leader ignores SIGTERM', async () => {
   const abort = new AbortController();
