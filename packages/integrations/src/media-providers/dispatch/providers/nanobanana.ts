@@ -1,3 +1,4 @@
+import { vendorHttpError, vendorBodyError } from '../vendor-failure.js';
 /**
  * Provider: Nano Banana (Google Gemini image generation) —
  * `POST /v1beta/models/{model}:generateContent`. Ported near-verbatim from
@@ -25,7 +26,7 @@
  * `aihubmix.ts`'s own Gemini-native branch, which throws differently-
  * tagged errors), so it correctly stays a bespoke `parseResponse`.
  */
-import { sniffImageExt, standardImageAspectFor, truncate, withRequestInit } from '../openai-compatible.js';
+import { sniffImageExt, standardImageAspectFor, withRequestInit } from '../openai-compatible.js';
 import type { ProviderCredentials, RenderContext, RenderResult } from '../types.js';
 import { dispatchVendorRequest, requireApiKey } from '../vendor-adapter.js';
 import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
@@ -111,15 +112,15 @@ const nanoBananaImageAdapter: VendorAdapter<NanoBananaImageMeta> = {
   },
 
   async parseResponse({ resp, ctx: _ctx, request }: { resp: Response; ctx: RenderContext; request: VendorRequest<NanoBananaImageMeta> }): Promise<RenderResult> {
-    const text = await resp.text();
     if (!resp.ok) {
-      throw new Error(`nano-banana image ${resp.status}: ${truncate({ s: text, n: 240 })}`);
+      throw await vendorHttpError(resp, `nano-banana image`);
     }
+    const text = await resp.text();
     let data: unknown;
     try {
       data = JSON.parse(text);
     } catch {
-      throw new Error(`nano-banana image non-JSON response: ${truncate({ s: text, n: 200 })}`);
+      throw vendorBodyError(`nano-banana image non-JSON response`, text);
     }
     const bytes = inlineImageBytesFromGenerateContent(data);
     return {

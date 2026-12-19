@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createFanOutAiTraceSink, createLazyAiTraceSink, createRecordingAiTraceSink } from '../sinks.js';
+import { createFanOutAiTraceSink, createLazyAiTraceSink, createRecordingAiTraceSink, traceQueueEventCount } from '../sinks.js';
 import type { AiTraceEvent, AiTraceSink } from '../types.js';
 
 const text = { chars: 6, text: 'secret', truncated: true, redactions: { exact: 1 } };
@@ -31,6 +31,35 @@ describe('fan-out preserves destination capture policies', () => {
       { ...events[3], error: { message: 'run_error', code: 'E', content: captured } },
     ]);
     expect(events[1]).toHaveProperty('error', 'sensitive model error');
+  });
+
+  it('keeps payload byte sizes when the text itself is stripped', () => {
+    const limited = createRecordingAiTraceSink();
+    const sink = createFanOutAiTraceSink({ sinks: [limited] });
+    sink.record({ ...events[0], input: { chars: 6, bytes: 9, text: 'secret' } });
+    expect(limited.events).toEqual([{ ...events[0], input: { chars: 6, bytes: 9 } }]);
+  });
+
+  it('keeps turn starts in event order across lazy loading and isolates failing listeners', async () => {
+    const received: string[] = [];
+    const onSinkError = vi.fn();
+    const sink = createLazyAiTraceSink({ load: async () => createFanOutAiTraceSink({ sinks: [
+      { record() {}, turnStarted() { throw new Error('meter failed'); } },
+      { record: event => received.push(event.kind), turnStarted: input => received.push(input.turnId) },
+    ] }, { onSinkError }) });
+    sink.record(events[0]);
+    sink.turnStarted?.({ traceId: 'r', turnId: 't' });
+    sink.record(events[1]);
+    await sink.ready;
+    expect(received).toEqual(['run_started', 't', 'model_turn']);
+    expect(onSinkError).toHaveBeenCalledExactlyOnceWith(new Error('meter failed'));
+  });
+
+  it('forwards host-measured payload sizes to every sink that accepts them', () => {
+    const received: unknown[] = [];
+    const sink = createFanOutAiTraceSink({ sinks: [createRecordingAiTraceSink(), { record() {}, recordPayload: input => received.push(input) }] });
+    sink.recordPayload?.({ traceId: 'r', turnId: 't', rawFrames: 1, rawBytes: 20, eventsJsonBytes: 300 });
+    expect(received).toEqual([{ traceId: 'r', turnId: 't', rawFrames: 1, rawBytes: 20, eventsJsonBytes: 300 }]);
   });
 
   it('defaults to metadata, preserving null errors and absent text as null', async () => {
@@ -102,4 +131,9 @@ it('reports a synchronous loader failure once and drops later work without buffe
   expect(load).toHaveBeenCalledExactlyOnceWith();
   expect(onLoadError).toHaveBeenCalledExactlyOnceWith(failure);
   expect(sink.dropped()).toBe(0);
+});
+
+it('counts a recorded event toward the lazy queue budget and skips turn notifications', () => {
+  expect(traceQueueEventCount(events[0])).toBe(1);
+  expect(traceQueueEventCount({ traceId: 'r', turnId: 't' })).toBe(0);
 });

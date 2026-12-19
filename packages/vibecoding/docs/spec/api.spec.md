@@ -281,6 +281,11 @@ requires UTF-8 files and returns a retained-manifest ID; its restore uses that I
 parts map. Binary-safe snapshots use `project.snapshot()`.
 
 Garbage collection pins current plus both local history stacks. Snapshots do not independently pin
-storage and can expire. History is session-local, not persisted; another writer's generation
-invalidates it. No Git history, process execution, package install, preview, UI or deployment API is
+storage and can expire. Undo and redo are session-local. The current pointer retains up to `historyLimit` distinct prior revisions across close and reopen (default 50, durable maximum 10,000). In a live session the undo and redo stacks can also pin revisions. Another writer's generation
+invalidates it. Version 1 journals may use the legacy `prior` field for durable restore points.
+On read, the store uses and validates `prior` as `priorRevisions` when the canonical field is absent,
+before garbage collection can run. When both fields are present, `priorRevisions` takes precedence.
+The next journal write persists the list as `priorRevisions` and drops `prior`.
+
+No Git history, process execution, package install, preview, UI or deployment API is
 included. See [DR-002](../decisions/DR-002-file-tree-revisions.md).

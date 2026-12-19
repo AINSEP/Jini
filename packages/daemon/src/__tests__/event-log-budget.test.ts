@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EventLogEntry } from '@jini-ai/protocol';
-import { createInMemoryEventLog } from '../event-log.js';
+import { createInMemoryEventLog, type EventLogBudgetReport } from '../event-log.js';
 import { SUGGESTED_MAX_EVENT_LOG_BYTES, SUGGESTED_MAX_EVENT_LOG_BYTES_PER_RUN, SLIM_TEXT_MAX_CHARS, estimatePayloadBytes } from '../event-log-budget.js';
 
 const image = (chars: number) => ({ type: 'image', mimeType: 'image/png', data: 'A'.repeat(chars) });
@@ -170,6 +170,40 @@ describe('in-memory event log byte budget', () => {
     await log.append({ runId: 'old', ...END });
     expect((await entries(log, 'old'))[0]!.data).not.toHaveProperty('media');
     expect((await entries(log, 'live1'))[0]!.data).toEqual(shot('l1', 10_000));
+  });
+
+  it('reports one cut per budget pass, with original and kept bytes, and only when bytes were cut', async () => {
+    const reports: EventLogBudgetReport[] = [];
+    const log = createInMemoryEventLog({}, { maxBytesPerRun: 25_000, terminalRetentionMs: null, onBudget: report => reports.push(report) });
+    for (const id of ['a', 'b', 'c']) await log.append({ runId: 'r', event: 'agent', data: shot(id, 10_000) });
+    expect(reports).toEqual([]);
+    await log.append({ runId: 'r', ...END });
+    // The cut happens when 'end' is appended, so the run's original size includes that entry. An
+    // unbudgeted log with the same entries measures it exactly.
+    const unbudgeted = createInMemoryEventLog({}, { terminalRetentionMs: null });
+    for (const id of ['a', 'b', 'c']) await unbudgeted.append({ runId: 'r', event: 'agent', data: shot(id, 10_000) });
+    await unbudgeted.append({ runId: 'r', ...END });
+    const originalBytes = size(await entries(unbudgeted, 'r'));
+    const keptBytes = size(await entries(log, 'r'));
+    expect(reports).toEqual([{ budget: 'event_log.run', runId: 'r', originalBytes, keptBytes }]);
+    expect(keptBytes).toBeLessThan(originalBytes);
+  });
+
+  it('reports a whole-log pass without a run id, and contains a throwing reporter', async () => {
+    const reports: EventLogBudgetReport[] = [];
+    const log = createInMemoryEventLog({}, { maxTotalBytes: 15_000, terminalRetentionMs: null, onBudget: report => reports.push(report) });
+    await log.append({ runId: 'old', event: 'agent', data: shot('o', 10_000) });
+    await log.append({ runId: 'old', ...END });
+    await log.append({ runId: 'live', event: 'agent', data: shot('l', 10_000) });
+    expect(reports.map(report => report.budget)).toEqual(['event_log.total']);
+    expect(reports[0]!.runId).toBeUndefined();
+    expect(reports[0]!.keptBytes).toBeLessThan(reports[0]!.originalBytes);
+
+    const breaking = createInMemoryEventLog({}, { maxBytesPerRun: 15_000, terminalRetentionMs: null,
+      onBudget: () => { throw new Error('reporter broke'); } });
+    await breaking.append({ runId: 'r', event: 'agent', data: shot('a', 10_000) });
+    await breaking.append({ runId: 'r', event: 'agent', data: shot('b', 10_000) });
+    await expect(breaking.append({ runId: 'r', ...END })).resolves.toBeDefined();
   });
 
   it('frees the budget of a compacted ended run', async () => {

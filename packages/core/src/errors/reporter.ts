@@ -84,6 +84,8 @@ export interface RecordFailureOptions {
    *  reports. The host record is still written. Its callers are a reviewed list in
    *  `scripts/check-error-disclosure-callers.ts` (run by `pnpm guard`); a host keeps its own. */
   readonly tracker?: 'report' | 'skip';
+  /** The error describes a missing cause and may be upgraded when that cause is reported. */
+  readonly synthetic?: boolean;
   /** Fixed labels for the record and report; see {@link DescribeFailureOptions.attributes}. */
   readonly attributes?: OperationAttributes;
 }
@@ -242,9 +244,9 @@ function headLabel({ error, describer }: { error: unknown; describer: ErrorDescr
 
 function reportToTracker(required: {
   context: ReporterContext; incident: Incident; operation: string; tracker?: OperationTracker | undefined; error: unknown; level: 'warning' | 'error';
-  exactSecrets: readonly string[]; attributes: OperationAttributes | undefined;
+  exactSecrets: readonly string[]; attributes: OperationAttributes | undefined; synthetic: boolean | undefined;
 }): void {
-  const { context, incident, operation, tracker, error, level, exactSecrets, attributes } = required;
+  const { context, incident, operation, tracker, error, level, exactSecrets, attributes, synthetic } = required;
   if (isNoopObservabilityPort(context.ports.observability as ObservabilityPort)) return;
   const lost = (reason: 'declined' | 'failed', trackerError?: unknown): void => {
     attempt({ fallback: undefined, read: () => context.ports.logger.warn(
@@ -256,7 +258,8 @@ function reportToTracker(required: {
     const sent = context.ports.observability.reportError({
       error,
       context: { operation, level, incidentId: incident.errorId, label: incident.label, ...(trace === undefined ? {} : { trace }),
-        ...(attributes === undefined ? {} : { attributes }), ...(exactSecrets.length === 0 ? {} : { exactSecrets }) },
+        ...(attributes === undefined ? {} : { attributes }), ...(exactSecrets.length === 0 ? {} : { exactSecrets }),
+        ...(synthetic ? { synthetic } : {}) },
     });
     if (sent === false) lost('declined');
     else if (sent !== undefined && sent !== true) {
@@ -383,7 +386,7 @@ function writeIncident(required: IncidentInput & { incident: Incident }, optiona
   const attributes = admitAttributes({ attributes: optional.attributes, redaction });
   writeHostRecord({ context, error, incident, step, level, redaction, attributes });
   if (optional.tracker !== 'skip') {
-    reportToTracker({ context, incident, operation: required.operation, tracker: required.tracker, error, level, exactSecrets: knownSecrets({ redaction }), attributes });
+    reportToTracker({ context, incident, operation: required.operation, tracker: required.tracker, error, level, exactSecrets: knownSecrets({ redaction }), attributes, synthetic: optional.synthetic });
   }
 }
 

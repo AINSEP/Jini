@@ -216,6 +216,16 @@ function resolveAuthModeForTarget({ input, existing, url, deps }: {
   return authMode;
 }
 
+function savedWorkingDirectory({ transport, cwd, existing }: {
+  transport: ExternalMcpTransport; cwd: string | undefined; existing: ExternalMcpServerRecord | null;
+}): Pick<ExternalMcpServerRecord, "cwd"> {
+  const previous = existing?.cwd;
+  const directory = transport === "stdio" ? (cwd ?? previous) : undefined;
+  // Clear previously configured cwd on an empty edit or transport change, without touching old schemas.
+  if (!directory?.trim()) return previous == null ? {} : { cwd: null };
+  return { cwd: directory };
+}
+
 /** Builds the row a save will write from the stored row it read (`null` for a create); re-run on the
  *  fresh row when a runtime write moved a credential between that read and the write (M4). */
 async function buildSavedRecord(deps: HostedMcpStoreDeps, input: SaveExternalMcpServerInput, parsed: ParsedSaveTarget, existing: ExternalMcpServerRecord | null): Promise<ExternalMcpServerRecord> {
@@ -240,6 +250,7 @@ async function buildSavedRecord(deps: HostedMcpStoreDeps, input: SaveExternalMcp
     command,
     url,
     args: JSON.stringify(args),
+    ...savedWorkingDirectory({ transport, cwd: input.cwd, existing }),
     allowedToolNames: JSON.stringify(allowedToolNames),
     writeAllowedToolNames: JSON.stringify(writeAllowedToolNames),
     writeGrantsUpdatedByPrincipalId: writeGrantAttribution.writeGrantsUpdatedByPrincipalId,

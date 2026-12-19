@@ -1,3 +1,4 @@
 export { createMicPushToTalkCapture, createPcmVoiceSource } from "./pcm-capture.js";
 export { createMediaRecorderCapture, createMediaRecorderVoiceSource, type MediaRecorderCaptureOptions } from "./media-recorder-capture.js";
 export { VoiceCaptureError } from "./capture-support.js";
+export { createWebSpeechVoiceSource } from "./web-speech-capture.js";

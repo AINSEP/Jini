@@ -342,6 +342,7 @@ export type { ObservedAttachmentIdentity, RecordedAttachmentIdentity } from './a
 export { ATTACHMENTS_ROUTE_PATH, handleAttachmentCleanup, handleAttachmentUpload, sanitizeAttachmentName } from './attachments.js';
 export { AttachmentRejectedError } from './attachment-types.js';
 export { createDiskAttachmentStore } from './disk-attachment-store.js';
+export { readResolvedAttachmentBytes } from "./attachment-file.js";
 export { detectAttachmentKind } from './attachment-signatures.js';
 export { isUnchangedAttachment } from './attachment-records.js';
 export { stageAttachmentClaim } from './attachment-staging.js';

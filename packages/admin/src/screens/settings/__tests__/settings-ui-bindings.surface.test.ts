@@ -12,6 +12,12 @@ it("publishes the settings bindings with browser runtime metadata and a capabili
   expect(manifest.jini.entries[entry]).toBe("browser");
   expect(manifest.jini.isolation.entries[entry]).toBe("browser");
   expect(manifest.typesVersions["*"][entry.slice(2)]).toEqual(["./dist/screens/settings/settings-ui-bindings.d.ts"]);
-  const catalog = readFileSync(new URL("../../../../../../CAPABILITIES.md", import.meta.url), "utf8");
-  expect(catalog).toContain("`@jini-ai/admin/screens/settings/settings-ui-bindings`");
+  // Since #155 the guide lists subpaths compactly under their prefix; the full import path, its
+  // exports and its runtime live in the generated index, so the index row is the capability entry.
+  const guide = readFileSync(new URL("../../../../../../CAPABILITIES.md", import.meta.url), "utf8");
+  expect(guide).toMatch(/\|`screens\/settings`\|[^\n]*`settings-ui-bindings`/);
+  const index = readFileSync(new URL("../../../../../../CAPABILITIES-INDEX.md", import.meta.url), "utf8");
+  expect(index).toContain(
+    "| `@jini-ai/admin/screens/settings/settings-ui-bindings` | `createSettingsUiKitAdapters`, `bindSettingsAboutPanel` | browser |",
+  );
 });

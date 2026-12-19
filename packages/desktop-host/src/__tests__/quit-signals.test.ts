@@ -1,5 +1,6 @@
 
-import { test } from "vitest";
+import { test, vi } from "vitest";
+import * as processes from "@jini-ai/platform/process";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 
@@ -73,4 +74,17 @@ test("the deadline timer does not by itself keep the process alive", () => {
   const { processLike, calls } = harness();
   processLike.emit("SIGTERM");
   assert.equal(calls.unref, 1);
+});
+
+test("the first signal starts shared child shutdown exactly once", () => {
+  const stop = vi.spyOn(processes, "stopAll").mockResolvedValue(undefined);
+  try {
+    const { processLike } = harness();
+    assert.equal(stop.mock.calls.length, 0);
+    processLike.emit("SIGHUP");
+    processLike.emit("SIGTERM");
+    assert.equal(stop.mock.calls.length, 1);
+  } finally {
+    stop.mockRestore();
+  }
 });

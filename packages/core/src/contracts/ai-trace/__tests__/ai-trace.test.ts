@@ -39,7 +39,7 @@ describe('capture modes and redaction', () => {
 
   it('off sends nothing, metadata sends only the length, full sends redacted text', () => {
     expect(capturedInput('off')).toBeNull();
-    expect(capturedInput('metadata')).toEqual({ chars: secretPrompt.length });
+    expect(capturedInput('metadata')).toEqual({ chars: secretPrompt.length, bytes: secretPrompt.length });
     const full = capturedInput('full')!;
     expect(full.text).not.toContain('ana@example.com');
     expect(full.text).not.toContain('notarealkey123');
@@ -48,7 +48,7 @@ describe('capture modes and redaction', () => {
   });
 
   it('defaults to metadata so prompts never leave the process unless a host opts in', () => {
-    expect(captureText({ text: 'hello' })).toEqual({ chars: 5 });
+    expect(captureText({ text: 'hello' })).toEqual({ chars: 5, bytes: 5 });
   });
 
   it('masks host-known exact secrets and truncates long text', () => {
