@@ -63,13 +63,25 @@ describe("requestJsonIpc reply parsing", () => {
   it("assembles a reply split across chunks, including a multibyte character cut mid-sequence", async () => {
     const reply = Buffer.from(`${JSON.stringify({ ok: true, result: { word: "héllo ✓" } })}\n`);
     const cut = reply.indexOf(0xc3) + 1; // between the two bytes of "é"
+    let writeNext: (() => void) | undefined;
+    vi.mocked(console.error).mockImplementation((...args: unknown[]) => {
+      if (args[0] !== "[jini sidecar] json ipc trace") return;
+      const trace = args[1] as Trace;
+      traces.push(trace);
+      if (trace.event === "client.data") writeNext?.();
+    });
     const socketPath = await serve("split", (socket) => {
+      const remaining = [reply.subarray(5, cut), reply.subarray(cut)];
+      // A stream can coalesce scheduled writes. Wait for the client to see each chunk
+      // before sending the next, so this fixture exercises the UTF-8 split every time.
+      writeNext = () => {
+        const chunk = remaining.shift();
+        if (chunk) socket.write(chunk);
+      };
       socket.write(reply.subarray(0, 5));
-      setTimeout(() => socket.write(reply.subarray(5, cut)), 15);
-      setTimeout(() => socket.write(reply.subarray(cut)), 30);
     });
     await expect(requestJsonIpc({ socketPath, payload: { type: "X" } }, { timeoutMs: 2000 })).resolves.toEqual({ word: "héllo ✓" });
-    expect(count("client.data")).toBe(3);
+    expect(traces.filter(trace => trace.event === "client.data").map(trace => trace.bytes)).toEqual([5, cut - 5, reply.length - cut]);
     expect(count("client.response_success")).toBe(1);
   });
 
