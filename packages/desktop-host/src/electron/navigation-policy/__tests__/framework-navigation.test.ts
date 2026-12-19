@@ -10,11 +10,18 @@ function webContents() {
     setWindowOpenHandler(handler: (details: { url: string }) => WindowOpenResponse) { popup = handler; },
     on: emitter.on.bind(emitter),
   } satisfies ElectronNavigableContents;
+  const frameEvent = (name: 'will-frame-navigate' | 'will-redirect', url: string, isMainFrame: boolean) => {
+    let prevented = false;
+    emitter.emit(name, { url, isMainFrame, preventDefault() { prevented = true; } });
+    return prevented;
+  };
   return {
     contents,
     popup: (url: string) => popup?.({ url }),
     navigate(url: string) { let prevented = false; emitter.emit('will-navigate', { preventDefault() { prevented = true; } }, url); return prevented; },
-    redirect(url: string, isMainFrame: boolean) { let prevented = false; emitter.emit('will-redirect', { url, isMainFrame, preventDefault() { prevented = true; } }); return prevented; },
+    navigateWithDetails(url: string) { let prevented = false; emitter.emit('will-navigate', { url, preventDefault() { prevented = true; } }); return prevented; },
+    frameNavigate: (url: string, isMainFrame = false) => frameEvent('will-frame-navigate', url, isMainFrame),
+    redirect: (url: string, isMainFrame: boolean) => frameEvent('will-redirect', url, isMainFrame),
   };
 }
 
@@ -27,10 +34,75 @@ it('registers native navigation and redirect callbacks and preserves the initial
   expect(native.popup('https://host.example@evil.example/')).toEqual({ action: 'deny' });
   expect(native.navigate('https://host.example/page')).toBe(false);
   expect(native.navigate('https://evil.example/')).toBe(true);
-  expect(native.redirect('https://elsewhere.example/', false)).toBe(false);
+  expect(native.redirect('https://elsewhere.example/', false)).toBe(true);
   expect(native.redirect('https://elsewhere.example/', true)).toBe(true);
   expect(native.navigate('file:///etc/passwd')).toBe(true);
   expect(opened).toEqual(['https://host.example@evil.example/', 'https://evil.example/', 'https://elsewhere.example/']);
+});
+
+it('blocks foreign subframe navigation and redirects without opening the system browser', () => {
+  const native = webContents();
+  const opened: string[] = [];
+  installAppWindowNavigationPolicy({ contents: native.contents, appOrigin: 'https://host.example', openExternal: ({ url }) => opened.push(url) });
+  expect(native.frameNavigate('https://host.example/frame')).toBe(false);
+  expect(native.redirect('https://host.example/frame', false)).toBe(false);
+  expect(native.frameNavigate('https://external.example/')).toBe(true);
+  expect(native.redirect('https://external.example/', false)).toBe(true);
+  expect(opened).toEqual([]);
+  expect(native.frameNavigate('https://external.example/', true)).toBe(false);
+  expect(native.navigateWithDetails('https://external.example/')).toBe(true);
+  expect(opened).toEqual(['https://external.example/']);
+});
+
+it('denies external popups, navigation, redirects and same-origin sign-in without a handoff', () => {
+  const native = webContents();
+  const opened: string[] = [];
+  const appOrigin = 'https://host.example';
+  const foreign = 'https://external.example/';
+  installAppWindowNavigationPolicy({
+    contents: native.contents, appOrigin, externalNavigation: 'deny', openExternal: ({ url }) => opened.push(url),
+    isExternalSignInUrl: ({ url }) => new URL(url).pathname === '/sign-in',
+  });
+  expect(native.popup(foreign)).toEqual({ action: 'deny' });
+  expect(native.navigate(foreign)).toBe(true);
+  expect(native.frameNavigate(foreign)).toBe(true);
+  expect(native.redirect(foreign, true)).toBe(true);
+  expect(native.redirect(foreign, false)).toBe(true);
+  expect(native.navigate(`${appOrigin}/sign-in`)).toBe(true);
+  expect(native.navigate(`${appOrigin}/page`)).toBe(false);
+  expect(opened).toEqual([]);
+});
+
+it('allows only the explicit dev-server origin including its scheme and port', () => {
+  const native = webContents();
+  const dev = 'http://localhost:5173';
+  installRendererNavigationPolicy({
+    contents: native.contents, rendererFileUrl: 'file:///app/index.html',
+    externalNavigation: 'deny', devServerOrigin: dev,
+  });
+  expect(native.navigate('file:///app/index.html')).toBe(false);
+  expect(native.popup(`${dev}/page`)).toEqual({ action: 'allow' });
+  expect(native.navigate(`${dev}/page`)).toBe(false);
+  expect(native.frameNavigate(`${dev}/frame`)).toBe(false);
+  expect(native.redirect(`${dev}/frame`, false)).toBe(false);
+  expect(native.redirect(`${dev}/page`, true)).toBe(false);
+  for (const raw of ['http://localhost:5174/', 'https://localhost:5173/', 'http://127.0.0.1:5173/',
+    'http://user@localhost:5173/', 'http://localhost:5173.evil.example/', `blob:${dev}/id`]) {
+    expect(native.navigate(raw)).toBe(true);
+    expect(native.frameNavigate(raw)).toBe(true);
+  }
+});
+
+it('leaves development origins disabled by default and ignores invalid origin settings', () => {
+  for (const devServerOrigin of [undefined, 'http://localhost:5173/path', 'http://user@localhost:5173', 'file:///']) {
+    const native = webContents();
+    installAppWindowNavigationPolicy({
+      contents: native.contents, appOrigin: 'https://host.example', externalNavigation: 'deny', devServerOrigin,
+    });
+    expect(native.popup('http://localhost:5173/')).toEqual({ action: 'deny' });
+    expect(native.navigate('http://localhost:5173/')).toBe(true);
+    expect(native.frameNavigate('http://localhost:5173/')).toBe(true);
+  }
 });
 
 // REGRESSION: fails if native setWindowOpenHandler receives an object rather than a callable.

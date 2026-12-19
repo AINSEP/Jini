@@ -202,7 +202,7 @@ if (decideBeforeQuit({ phase:'idle', nothingToDrain:tracker.size === 0 }) === 'd
 | Current signature | Return / dependency |
 |---|---|
 | `isSameOrigin({candidate,reference})`, `isExternalBrowserUrl({raw})` | `boolean` |
-| `installAppWindowNavigationPolicy({contents:NavigableContents,appOrigin,openExternal,isExternalSignInUrl?})` | `void`; external callback receives `{url}`; optional `isExternalSignInUrl({url})` is checked before the same-origin allowance for popups, navigation and main-frame redirects, and a match is handed to `openExternal` and denied in-app (absent: unchanged) |
+| `installAppWindowNavigationPolicy({contents:NavigableContents,appOrigin,openExternal?,externalNavigation?,devServerOrigin?,isExternalSignInUrl?})` | `void`. Blocks foreign subframe navigation and redirects. Defaults to opening external HTTP(S) popups and main-frame navigations through `openExternal({url})`. Use `externalNavigation: 'deny'` to block without handoff. `devServerOrigin` adds one exact HTTP(S) origin. `isExternalSignInUrl({url})` takes precedence over origin allowances. |
 | `installRendererNavigationPolicy({contents,rendererFileUrl,openExternal})` | `void` |
 | `installGuestWindowOpenPolicy({contents,isSupervisedGuestUrl,openExternal})` | `void`; supervised predicate receives `{url}` |
 | `isShellPageUrl({raw,pages:ShellPages}, optional = {attachUrl?})` | `boolean`; pages `{isSupervisedSite,rendererFileUrl}` |
