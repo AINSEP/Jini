@@ -13,6 +13,9 @@ const MAX_STACK_LINES = 30;
 /** Vendor-neutral, redacted view of a reported error that any error-tracker adapter can send.
  * Secret shapes (tokens, keys, `password=…`) are blanked; e-mails and hostnames are NOT — callers
  * must not put personal data in error messages (see the plan's PII section).
+ * This provider contract uses the same secret-only policy as exported telemetry labels and
+ * retains grouping labels and stack frames. Use `safeErrorSummary` for the core redaction
+ * policy, host-supplied secrets and a bounded message that includes causes.
  * @param required The raw error as handed to `ObservabilityPort.reportError`.
  * @returns Type label, redacted capped message, and redacted capped stack when there is one.
  * @complexity O(n) in message + stack length. */

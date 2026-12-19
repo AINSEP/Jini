@@ -1,5 +1,5 @@
 import type { BoardArrangement } from './commands/board.js';
-import type { CanvasComponentPropertyType, CanvasDrawingElement, CanvasGrid, CanvasGuide } from './contracts.js';
+import type { CanvasComponentPropertyType, CanvasDrawingElement, CanvasFlowTransition, CanvasGrid, CanvasGuide } from './contracts.js';
 
 const identifier = { type: 'string', minLength: 1, maxLength: 300 } as const;
 const svgIdentifier = { ...identifier, pattern: '^[^\\u0000-\\u001f\\u007f]+$' } as const;
@@ -50,11 +50,51 @@ function write<const T extends Readonly<Record<string, unknown>>, const K extend
   return schema({ expectedRevision, ...properties }, ['expectedRevision', ...required]);
 }
 
+const flowId = { ...identifier, pattern: '^[^\\u0000-\\u001f\\u007f]*$' } as const;
+const trigger = { type: 'string', enum: ['click', 'hover', 'after-delay'], default: 'click' } as const;
+const delayMs = { type: 'integer', minimum: 100, maximum: 60000 } as const;
+const motion = {
+  durationMs: { type: 'integer', minimum: 1, maximum: 2000 },
+  easing: { type: 'string', enum: ['linear', 'ease-in', 'ease-out', 'ease-in-out'] },
+} as const;
+const transition = {
+  type: 'object', default: { kind: 'instant' },
+  oneOf: [
+    {
+      type: 'object', additionalProperties: false, required: ['kind'],
+      properties: { kind: { const: 'instant' } },
+    },
+    {
+      type: 'object', additionalProperties: false, required: ['kind', 'durationMs', 'easing'],
+      properties: { kind: { enum: ['dissolve', 'smart'] }, ...motion },
+    },
+    {
+      type: 'object', additionalProperties: false, required: ['kind', 'durationMs', 'easing', 'direction'],
+      properties: { kind: { enum: ['slide', 'push'] }, ...motion, direction: { enum: ['left', 'right', 'up', 'down'] } },
+    },
+  ],
+} as const;
+
+const flowLink = {
+  ...write({
+    boardId: flowId, screenId: flowId, handle: flowId, hotspotId: flowId, targetId: flowId,
+    expectedRevision: { ...expectedRevision, minimum: 0, maximum: Number.MAX_SAFE_INTEGER - 1 },
+    action: { type: 'string', enum: ['navigate', 'back', 'overlay'] }, trigger, delayMs, transition,
+  }, ['screenId', 'handle', 'hotspotId', 'action']),
+  allOf: [
+    { if: { properties: { action: { const: 'back' } } }, then: { not: { required: ['targetId'] } }, else: { required: ['targetId'] } },
+    {
+      if: { required: ['trigger'], properties: { trigger: { const: 'after-delay' } } },
+      then: { required: ['delayMs'] }, else: { not: { required: ['delayMs'] } },
+    },
+  ],
+} as const;
+
 export const designCommandSchemas = {
   'design.checkpoint.list': schema({}, []),
   'design.checkpoint.diff': schema({ checkpointId: identifier }, ['checkpointId']),
   'design.checkpoint.restore': write({ checkpointId: identifier }, ['checkpointId']),
-  'design.flow.link': write({ ...element, hotspotId: identifier, action: { type: 'string', enum: ['navigate', 'back', 'overlay'] }, targetId: identifier }, ['screenId', 'handle', 'hotspotId', 'action']),
+  'design.flow.link': flowLink,
   'design.flow.unlink': write({ hotspotId: identifier }, ['hotspotId']),
   'design.flow.setStart': write({ screenId: identifier }, ['screenId']),
   'design.flow.read': schema({}, []),
@@ -89,6 +129,7 @@ type Value<Field> = Field extends { readonly enum: readonly (infer Literal)[] } 
   : Field extends { readonly type: 'string' } ? string
   : Field extends { readonly type: 'boolean' } ? boolean
   : Field extends { readonly type: 'integer' | 'number' } ? number
+  : Field extends typeof transition ? CanvasFlowTransition
   : Field extends typeof grids ? readonly CanvasGrid[]
   : Field extends typeof guides ? readonly CanvasGuide[]
   : Field extends typeof names ? readonly string[]

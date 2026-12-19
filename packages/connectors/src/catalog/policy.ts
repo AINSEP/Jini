@@ -8,6 +8,7 @@
  * community entry is never silently relabeled verified.
  */
 
+import { comparePrerelease } from '@jini-ai/core/primitives';
 import type { ConnectorListing } from '../ports/index.js';
 
 export interface ListingPolicy {
@@ -56,10 +57,13 @@ export function compareVersions({ left, right }: { left: string; right: string }
   const b = versionParts(right);
   const core = compareCore({ a: a.core, b: b.core });
   if (core !== 0) return core;
-  if (a.pre === b.pre) return 0;
-  if (a.pre === undefined) return 1;
-  if (b.pre === undefined) return -1;
-  return a.pre.localeCompare(b.pre) < 0 ? -1 : 1;
+  // Nonstandard suffixes retain the catalog's legacy text ordering.
+  const semverSuffix = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/i;
+  if ([a.pre, b.pre].every((part) => part === undefined || semverSuffix.test(part))) {
+    return comparePrerelease(a.pre ?? null, b.pre ?? null);
+  }
+  if (a.pre === undefined || b.pre === undefined) return comparePrerelease(a.pre ?? null, b.pre ?? null);
+  return Math.sign(a.pre.localeCompare(b.pre));
 }
 
 /** Newest listing per name; a tie keeps the first seen. */

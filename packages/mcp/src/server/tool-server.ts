@@ -432,14 +432,15 @@ function createCallToolHandler(cfg: HostConfig, { toolIndex, ctx, resultPages }:
   return async ({ request }: { request: { params: { name: string; arguments?: Record<string, unknown> } } }, { extra }: { extra?: CallProgressExtra } = {}) => {
     const callContext = extra?.signal !== undefined ? { ...ctx, signal: extra.signal } : ctx;
     const resolvedName = resolveMcpToolName({ name: request.params.name }, { isRegistered: candidate => toolIndex.has(candidate) });
-    let checkedMessages = resolvedName === 'check_messages';
+    let effectiveName = resolvedName;
     const callLocalTool: NonNullable<McpToolContext['callLocalTool']> = async ({ name, input, requireReadOnly }, _optional = {}) => {
       const tool = toolIndex.get(resolveMcpToolName({ name }, { isRegistered: candidate => toolIndex.has(candidate) }));
       if (!tool) return undefined;
       if (requireReadOnly && tool.annotations?.readOnlyHint !== true) {
         throw new ToolInputError({ message: `Tool "${name}" is not declared read-only; use execute_delegated_tool.` });
       }
-      checkedMessages = tool.name === 'check_messages';
+      // The local destination owns the delivery policy and message claims for this call.
+      effectiveName = tool.name;
       // Keep nesting bounded: a local gateway's own handler receives the base context.
       return handleToolCall({ name, tools: toolIndex, ctx: callContext }, { rawArgs: input, renderNotes: false });
     };
@@ -447,16 +448,17 @@ function createCallToolHandler(cfg: HostConfig, { toolIndex, ctx, resultPages }:
     const progress = startCallProgress({ extra }, { scheduler: options.progressScheduler, logger: options.logger });
     const result = await handleToolCall({ name: request.params.name, tools: toolIndex,
       ctx: { ...callContext, callLocalTool } }, { rawArgs: request.params.arguments, observeUnknownCall, renderNotes: false }).finally(progress.stop);
+    const checkedMessages = effectiveName === 'check_messages';
     // A delegated check must keep its trusted nonce and claim only once, just like a direct check.
     const readableResult = renderNormalizationNotes(checkedMessages ? result : (resultPages?.project({
-      result, oversize: isCatalogRead(resolvedName) ? 'inline' : 'refuse',
+      result, ctx: callContext, oversize: isCatalogRead(effectiveName) ? 'catalog' : 'refuse',
     }) ?? result));
     if (!options.messageRelay || checkedMessages) return readableResult;
     return prependRunUserMessages({ result: readableResult, relay: options.messageRelay, ctx: callContext });
   };
 }
 
-/** Catalog discovery answers the model's own question: one too large for saved pages is returned whole, never refused for size. */
+/** Catalog discovery can retain a continuation beyond the in-memory page store. */
 function isCatalogRead(name: string): boolean {
   return name === META_TOOLS.search || name === META_TOOLS.describe;
 }
