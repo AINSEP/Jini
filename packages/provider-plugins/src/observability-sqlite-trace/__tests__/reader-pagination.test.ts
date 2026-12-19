@@ -47,3 +47,35 @@ it('bounds query results and continues across equal timestamps and resumed segme
   expect(memory.map(row => [row.turn_id, row.trace_id])).toEqual(expected);
   expect(peak).toBeLessThanOrEqual(101);
 });
+
+it('continues metadata and events independently through a long resume chain', async () => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  await migrate({ db });
+  await db.exec({ sql: `
+    WITH RECURSIVE history(i) AS (VALUES (0) UNION ALL SELECT i + 1 FROM history WHERE i < 219)
+    INSERT INTO runs (app, scenario, "commit", trace_id, run_id, parent_trace_id, started_at)
+      SELECT 'app', 'test', 'v1', printf('trace-%03d', i), printf('run-%03d', i),
+        CASE WHEN i > 0 THEN printf('trace-%03d', i - 1) END, i FROM history;
+    INSERT INTO turns (app, scenario, "commit", trace_id, turn_id, started_at, model)
+      VALUES ('app', 'test', 'v1', 'trace-219', 'undated', NULL, 'model');
+  ` });
+  const input = { db, by: { runId: 'run-219' } };
+  const first = await readTraceTimeline(input);
+  expect(first.traces).toHaveLength(100);
+  expect(first.run).toHaveLength(100);
+  expect(first.events).toMatchObject([{ turn_id: 'undated' }]);
+  expect(Object.keys(first.continuation ?? {})).toEqual(['traces', 'run']);
+  const second = await readTraceTimeline(input, {}, { continuation: first.continuation });
+  const third = await readTraceTimeline(input, {}, { continuation: second.continuation });
+  expect(second.events).toEqual([]);
+  expect(third.events).toEqual([]);
+  expect(third.continuation).toBeUndefined();
+  expect([...first.traces, ...second.traces, ...third.traces]).toEqual(
+    Array.from({ length: 220 }, (_, i) => `trace-${String(i).padStart(3, '0')}`),
+  );
+  expect(third.run.at(-1)).toMatchObject({ trace_id: 'trace-219', model: 'model' });
+  await expect(readTraceTimeline(input, {}, { continuation: { events: ['incomplete'] } })).rejects.toMatchObject({
+    code: 'sqlite_trace_invalid_continuation', message: 'Invalid SQLite trace continuation for events.',
+  });
+});

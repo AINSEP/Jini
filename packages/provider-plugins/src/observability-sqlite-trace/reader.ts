@@ -139,7 +139,7 @@ function asEvent(row: SqliteTraceRow, kind: EventKind): TraceTimelineEvent {
   return kind === 'span' ? { ...row, span_kind: row.kind, kind } : { ...row, kind };
 }
 
-interface RunEvidence { model?: string; toolError?: true }
+interface RunEvidence { model?: string; toolError?: boolean }
 
 /** Lifecycle success proves that the reply finished. A tool failure may have been recovered,
  * so surface it without rewriting the terminal status or inferring whether the task succeeded. */
@@ -191,7 +191,7 @@ const RUN_EVIDENCE = `
   EXISTS (SELECT 1 FROM tool_calls e WHERE ${FROM_SAME_TRACE} AND e.is_error = 1) AS _evidence_tool_error`;
 
 function projectRun({ _evidence_model, _evidence_tool_error, ...row }: SqliteTraceRow): SqliteTraceRow {
-  return summarizeRun(row, { model: _evidence_model as string, toolError: _evidence_tool_error === 1 ? true : undefined });
+  return summarizeRun(row, { model: _evidence_model as string, toolError: _evidence_tool_error === 1 });
 }
 
 async function pageMetadata(
