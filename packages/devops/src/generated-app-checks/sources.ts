@@ -19,4 +19,3 @@ export function sourceMap(sources: Readonly<Record<string, string>>): Map<string
   }
   return validated;
 }
-
