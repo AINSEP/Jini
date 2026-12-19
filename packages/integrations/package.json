@@ -29,6 +29,7 @@
       "./webhooks": "node",
       "./api-connections": "node",
       "./api-connections/hosted-mcp": "node",
+      "./api-connections/hosted-mcp/sqlite-vault": "node",
       "./media-providers/node": "node",
       "./credentialed-http/tools": "node",
       "./webhooks/tools": "node",
@@ -206,6 +207,11 @@
       "types": "./dist/api-connections/index.d.ts",
       "import": "./dist/api-connections/index.js",
       "default": "./dist/api-connections/index.js"
+    },
+    "./api-connections/hosted-mcp/sqlite-vault": {
+      "types": "./dist/api-connections/hosted-mcp/sqlite-vault.d.ts",
+      "import": "./dist/api-connections/hosted-mcp/sqlite-vault.js",
+      "default": "./dist/api-connections/hosted-mcp/sqlite-vault.js"
     },
     "./api-connections/hosted-mcp": {
       "types": "./dist/api-connections/hosted-mcp/index.d.ts",
@@ -649,7 +655,8 @@
   "dependencies": {
     "@cfworker/json-schema": "^4.1.1",
     "@jini-ai/core": "workspace:^",
-    "@jini-ai/platform": "workspace:^"
+    "@jini-ai/platform": "workspace:^",
+    "zod": "^4.6.7"
   },
   "peerDependencies": {
     "better-sqlite3": "^13.0.0",
