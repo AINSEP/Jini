@@ -135,12 +135,10 @@ describe.each(drivers)('tool-catalog with $name', ({ open }) => {
 
   it('activates the requesting snapshot across factories sharing one connection', () => {
     const builtAtIso = '2026-01-01T00:00:00.000Z';
-    const left = createSqliteCatalogStoreFactory({ db }).create({
-      builtAtIso, entries: [{ id: 'left', description: 'Shared query', source: 'plugin' }],
-    });
-    const right = createSqliteCatalogStoreFactory({ db }).create({
-      builtAtIso, entries: [{ id: 'right', description: 'Shared query', source: 'plugin' }],
-    });
+    const entries = [{ id: 'left', description: 'Shared query', source: 'plugin' }];
+    const left = createSqliteCatalogStoreFactory({ db }).create({ builtAtIso, entries });
+    entries[0]!.id = 'right';
+    const right = createSqliteCatalogStoreFactory({ db }).create({ builtAtIso, entries });
     expect(left.search({ query: 'shared' }).map(hit => hit.id)).toEqual(['left']);
     expect(right.describe({ id: 'left' })).toBeNull();
     expect(right.describe({ id: 'right' })?.id).toBe('right');

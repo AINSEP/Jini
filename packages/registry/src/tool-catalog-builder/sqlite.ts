@@ -18,11 +18,13 @@ export function createSqliteCatalogStoreFactory({ db }: { db: ToolCatalogSqliteD
       const now = Date.parse(builtAtIso);
       if (!Number.isFinite(now)) throw new RangeError('catalog build timestamp must be valid');
       ensureToolCatalogTables({ db });
+      // Callers can reuse their input array to build another scope between activations.
+      const snapshotEntries = entries.map(entry => ({ ...entry }));
       const snapshot = Symbol();
       const activate = () => {
         // Index switching and reads are synchronous on the borrowed connection.
         if (activeSnapshots.get(db) === snapshot) return;
-        reseedToolCatalog({ db, entries }, { now });
+        reseedToolCatalog({ db, entries: snapshotEntries }, { now });
         activeSnapshots.set(db, snapshot);
       };
       activate();
