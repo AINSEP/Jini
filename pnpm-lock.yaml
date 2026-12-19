@@ -664,6 +664,9 @@ importers:
       '@excalidraw/excalidraw':
         specifier: 0.18.1
         version: 0.18.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.1.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@grida/cmath':
+        specifier: 0.2.4
+        version: 0.2.4
       '@jini-ai/daemon':
         specifier: workspace:^
         version: link:../daemon
@@ -1281,10 +1284,10 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
-    devDependencies:
       '@jini-ai/platform':
         specifier: workspace:^
         version: link:../platform
+    devDependencies:
       '@vitest/coverage-v8':
         specifier: ^3.2.6
         version: 3.2.7(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@26.1.0)(lightningcss@1.33.0)(sass@1.51.0)(tsx@4.23.1)(yaml@2.9.1))
@@ -2082,10 +2085,10 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
-    devDependencies:
       '@jini-ai/platform':
         specifier: workspace:^
         version: link:../platform
+    devDependencies:
       '@vitest/coverage-v8':
         specifier: ^3.2.6
         version: 3.2.7(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@26.1.0)(lightningcss@1.33.0)(sass@1.51.0)(tsx@4.23.1)(yaml@2.9.1))
@@ -3090,6 +3093,9 @@ packages:
 
   '@foliojs-fork/restructure@2.0.2':
     resolution: {integrity: sha512-59SgoZ3EXbkfSX7b63tsou/SDGzwUEK6MuB5sKqgVK1/XE0fxmpsOb9DQI8LXW3KfGnAjImCGhhEb7uPPAUVNA==}
+
+  '@grida/cmath@0.2.4':
+    resolution: {integrity: sha512-ya/2j1UQcIs6GS/LPC847MTrOns2L4lxbkOtYQhjbnMnzvLj1t/Oe/i3tj+N0wPPbENLU9We6y/gFGS0HVzJ/Q==}
 
   '@hexagon/base64@1.1.28':
     resolution: {integrity: sha512-lhqDEAvWixy3bZ+UOYbPwUbBkwBq5C1LAJ/xPC8Oi+lL54oyakv/npbA0aU2hgCsx/1NUd4IBvV03+aUBWxerw==}
@@ -10437,6 +10443,8 @@ snapshots:
       png-js: 1.1.0
 
   '@foliojs-fork/restructure@2.0.2': {}
+
+  '@grida/cmath@0.2.4': {}
 
   '@hexagon/base64@1.1.28': {}
 

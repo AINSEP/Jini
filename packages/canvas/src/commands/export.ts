@@ -1,6 +1,6 @@
 import { isAbortError } from '@jini-ai/core/text';
 import type { CanvasArtifact, CanvasMime, CanvasSnapshot } from '../contracts.js';
-import type { CanvasSignal, CanvasTurn, DesignCanvasDependencies } from '../ports.js';
+import type { CanvasOutputPort, CanvasSignal, CanvasTurn, DesignCanvasDependencies } from '../ports.js';
 import { diagnosticLabel, id, rejectInput, revision, type Input } from './input.js';
 import { screenById } from './screen.js';
 
@@ -35,18 +35,21 @@ function positive(values: readonly number[]): boolean {
   return values.every(value => Number.isFinite(value) && value > 0);
 }
 
-type RenderArgs = {
+type ExportArgs = {
   dependencies: DesignCanvasDependencies;
   board: CanvasSnapshot;
   turn: CanvasTurn;
   input: Input;
   signal: CanvasSignal;
+};
+
+type RenderArgs = ExportArgs & {
   format: 'png' | 'pdf';
   fullPage: boolean;
 };
 
 class CanvasExportPortError extends Error {
-  constructor(readonly code: 'canvas.port.invalid' | 'canvas.port.failed', message: string, options?: ErrorOptions) {
+  constructor(readonly code: 'canvas.port.invalid' | 'canvas.port.failed' | 'canvas.export.mime' | 'canvas.export.bytes', message: string, options?: ErrorOptions) {
     super(`${message} Details: ${code}`, options);
   }
 }
@@ -89,12 +92,64 @@ export async function exportArtifact(required: RenderArgs): Promise<CanvasArtifa
   });
   signal.throwIfAborted();
   const metadata = formatResult({ format, fullPage, result });
+  const ref = await publishArtifact({ ...required, output, bytes: result.bytes, mime: metadata.mime });
+  return { ref, revision: board.revision, ...metadata };
+}
+
+async function publishArtifact(required: ExportArgs & {
+  output: CanvasOutputPort; bytes: Uint8Array; mime: CanvasMime;
+}): Promise<string> {
+  const { board, turn, signal, output, bytes, mime } = required;
   await assertPinned(required);
   const ref = await callExportPort({ port: 'output', operation: 'design export', signal,
-    work: () => output.put({ bytes: result.bytes, mime: metadata.mime, principal: turn.principal, boardId: board.id, revision: board.revision }, { signal }),
+    work: () => output.put({ bytes, mime, principal: turn.principal, boardId: board.id, revision: board.revision }, { signal }),
   });
+  // An output write can complete after another turn changes the board. Withhold that reference.
   await assertPinned(required);
-  return { ref, revision: board.revision, ...metadata };
+  return ref;
+}
+
+const svgMime = 'image/svg+xml';
+const maxSvgBytes = 8_388_608;
+
+function isSvgByteArray(value: unknown): value is Uint8Array {
+  // Renderer bytes can come from another realm. Read the intrinsic typed-array tag so
+  // cross-realm Uint8Arrays pass and a value's own Symbol.toStringTag cannot spoof the type.
+  const typedArray = Object.getPrototypeOf(Uint8Array.prototype);
+  const tag = Object.getOwnPropertyDescriptor(typedArray, Symbol.toStringTag)!.get!;
+  return tag.call(value) === 'Uint8Array';
+}
+
+function svgBytes(result: { mime: unknown; bytes: unknown } | null | undefined): Uint8Array {
+  // A host adapter can violate its declared return type. Gate publishing on both MIME and bytes.
+  if (result?.mime !== svgMime) {
+    throw new CanvasExportPortError('canvas.export.mime', 'Expected image/svg+xml from the renderer.');
+  }
+  const { bytes } = result;
+  if (!isSvgByteArray(bytes) || bytes.byteLength === 0 || bytes.byteLength > maxSvgBytes) {
+    throw new CanvasExportPortError('canvas.export.bytes', 'SVG must contain 1–8388608 bytes.');
+  }
+  return bytes;
+}
+
+export async function exportSvg(required: ExportArgs): Promise<CanvasArtifact & { mime: typeof svgMime }> {
+  const { dependencies, board, turn, input, signal } = required;
+  const { render, output } = dependencies;
+  // Keep the handler fail-closed if a host withdraws a port after registration.
+  if (typeof render?.renderSvg !== 'function') rejectInput('canvas.port.missing', 'Bind renderSvg to use screen snapshot SVG export.');
+  if (!output) rejectInput('canvas.port.missing', 'Bind output to use screen snapshot SVG export.');
+  assertRevision({ board, expected: revision(input) });
+  const screenId = id(input, 'screenId');
+  screenById({ board, screenId });
+  signal.throwIfAborted();
+  const renderSvg = render.renderSvg;
+  // TODO(job 23): Bind the offline browser screen snapshot SVG renderer in the capture adapter.
+  const result = await callExportPort({ port: 'render', operation: 'screen snapshot SVG export', signal,
+    work: () => renderSvg.call(render, { board, principal: turn.principal, screenId }, { signal }),
+  });
+  signal.throwIfAborted();
+  const ref = await publishArtifact({ ...required, output, bytes: svgBytes(result), mime: svgMime });
+  return { ref, revision: board.revision, mime: svgMime };
 }
 
 function captureScreen({ board, input }: { board: CanvasSnapshot; input: Input }): { screenId?: string } {

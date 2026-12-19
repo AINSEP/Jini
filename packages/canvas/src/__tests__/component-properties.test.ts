@@ -1,12 +1,13 @@
 import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';
 import { describe, expect, it } from 'vitest';
 import { createCanvasHtmlPort, createDesignCanvas } from '../index.js';
-import { closingBracket, skipNonTag } from '../commands/component-html.js';
+import { createSourceAnalysis } from '../adapters/parse5/index.js';
+import { CanvasInputError } from '../commands/input.js';
 import { designFixture } from './design-fixture.js';
 
-function htmlFixture() {
+function htmlFixture({ withAnalysis = true } = {}) {
   const fixture = designFixture();
-  const canvas = createDesignCanvas({ ...fixture.dependencies, html: createCanvasHtmlPort({ scan: scanHtmlRegions }) });
+  const canvas = createDesignCanvas({ ...fixture.dependencies, html: createCanvasHtmlPort({ scan: scanHtmlRegions, ...(withAnalysis && { analyze: createSourceAnalysis() }) }) });
   const call = (id: string, input: Record<string, unknown>) => fixture.call(id, input, canvas);
   return { ...fixture, canvas, call };
 }
@@ -206,18 +207,132 @@ describe('component properties', () => {
   });
 });
 
-it('skips non-tag markup while retaining tag offsets', () => {
-  expect(skipNonTag('a< b', 1)).toBe(2);
-  expect(skipNonTag('a<!-- > --><p>', 1)).toBe(11);
-  expect(skipNonTag('<!doctype html>', 0)).toBe(15);
-  expect(skipNonTag('<?xml>', 0)).toBe(6);
-  expect(skipNonTag('<!-- >', 0)).toBe(-1);
-  expect(skipNonTag('<!doctype', 0)).toBe(-1);
-  expect(skipNonTag('a<p>', 1)).toBe(1);
+const target = { screenId: 'start', handle: 'title' };
+const initial = { componentId: 'test-card', text: 'Legacy text', expectedRevision: 0 };
+
+it('edits decoded slots while preserving quoted attributes, comments and neighboring source exactly', async () => {
+  const { call, store, seed } = htmlFixture();
+  const prefix = '  2 < 3 <!-- <p data-prop="phantom">fake</p> > -->';
+  const opening = `<b title=">" aria-label='>' data-prop="&#95;_proto__">`;
+  const suffix = '</b> <em  title="keep">Other</em>\n';
+  const key = '__proto__';
+  await call('design.component.create', {
+    ...initial, ...target, html: prefix + opening + 'Default' + suffix,
+    properties: { [key]: 'text' }, props: { [key]: '<b>&</b>' },
+  });
+  const saved = await store.read({ boardId: seed.id });
+  expect(saved?.instances[0]?.props).toEqual({ [key]: '<b>&</b>' });
+  expect(saved?.screens[0]?.html).toBe(
+    '<h1 data-agent-element="title">' + prefix + opening + '&lt;b&gt;&amp;&lt;/b&gt;' + suffix + '</h1><!-- keep -->',
+  );
+  expect(saved?.revision).toBe(1);
 });
 
-it('finds the first unquoted closing bracket', () => {
-  const opening = `x<p title=">" data-label='>'>`;
-  expect(closingBracket(opening, 1)).toBe(opening.length - 1);
-  expect(closingBracket('<p title=">', 0)).toBe(-1);
+it('does not mistake an unquoted slash in a boolean input attribute for a tag delimiter', async () => {
+  const { call, store, seed } = htmlFixture();
+  await call('design.component.create', {
+    ...initial, ...target, html: '<input data-prop=visible data-value=tail/><span>Next</span>',
+    properties: { visible: 'boolean' }, props: { visible: false },
+  });
+  const snapshot = await store.read({ boardId: seed.id });
+  expect(snapshot?.screens[0]?.html).toBe(
+    '<h1 data-agent-element="title"><input data-prop=visible data-value=tail/ hidden><span>Next</span></h1><!-- keep -->',
+  );
+  await call('design.component.setProps', { ...target, props: { visible: true }, expectedRevision: 1 });
+  expect((await store.read({ boardId: seed.id }))?.screens[0]?.html).toBe(
+    '<h1 data-agent-element="title"><input data-prop=visible data-value=tail/><span>Next</span></h1><!-- keep -->',
+  );
+});
+
+it('keeps a slash delimiter separate from a neighboring unquoted value when removing hidden', async () => {
+  const { call, store, seed } = htmlFixture();
+  await call('design.component.create', {
+    ...initial, ...target, html: '<input data-prop=visible value=tail hidden/>',
+    properties: { visible: 'boolean' }, props: { visible: true },
+  });
+  expect((await store.read({ boardId: seed.id }))?.screens[0]?.html).toBe(
+    '<h1 data-agent-element="title"><input data-prop=visible value=tail /></h1><!-- keep -->',
+  );
+});
+
+it('checks slot ranges in the linked element’s fragment context', async () => {
+  const { call, store, seed, dependencies } = htmlFixture();
+  const select = '<select data-agent-element="title"><option>Keep</option></select>';
+  await store.commit({ boardId: seed.id, principal: dependencies.principal, run: { id: 'seed' }, expectedRevision: 0,
+    next: { ...seed, revision: 1, screens: [{ ...seed.screens[0]!, html: select }] } });
+  const before = await store.read({ boardId: seed.id });
+  await expect(call('design.component.create', {
+    ...initial, ...target, expectedRevision: 1, html: '<span data-prop="label">Default</span>',
+    properties: { label: 'text' },
+  })).rejects.toMatchObject({ code: 'canvas.component.unused-property' });
+  expect(await store.read({ boardId: seed.id })).toEqual(before);
+});
+
+it.each([
+  ['<script data-prop="slot">"x"</script>', 'explicit source boundaries'],
+  ['<style data-prop="slot">p {color: red}</style>', 'explicit source boundaries'],
+  ['<textarea data-prop="slot">default</textarea>', 'explicit source boundaries'],
+  ['<svg><title data-prop="slot">default</title></svg>', 'explicit source boundaries'],
+  ['<template><b data-prop="slot">default</b></template>', 'safe HTML parent context'],
+  ['<input data-prop="slot" hidden HIDDEN="until-found">', 'duplicate-attribute'],
+  ['<span data-prop="slot" />', 'non-void-html-element-start-tag-with-trailing-solidus'],
+  ['<span data-prop="slot" title=">', 'eof-in-tag'],
+  ['<!-- >', 'eof-in-comment'],
+  ['<!doctype', 'eof-in-doctype'],
+  ['<span data-prop="slot">Default</span><div>', 'closing boundary'],
+])('rejects unsafe component source %s before committing', async (html, message) => {
+  const { call, store, seed } = htmlFixture();
+  const before = await store.read({ boardId: seed.id });
+  const command = call('design.component.create', { ...initial, html, properties: { slot: 'boolean' } });
+  await expect(command).rejects.toBeInstanceOf(CanvasInputError);
+  await expect(command).rejects.toMatchObject({ code: 'canvas.component.context', message: expect.stringContaining(message) });
+  expect(await store.read({ boardId: seed.id })).toEqual(before);
+});
+
+it('treats raw-text lookalikes as text and refuses them as declarations', async () => {
+  const { call, store, seed } = htmlFixture();
+  const html = '<textarea><span data-prop="missing">Not a slot</span></textarea>';
+  await expect(call('design.component.create', { ...initial, html, properties: { missing: 'text' } }))
+    .rejects.toMatchObject({ code: 'canvas.component.unused-property' });
+  expect(await store.read({ boardId: seed.id })).toEqual(seed);
+});
+
+it('enforces the 64-key runtime boundary for declarations and values', async () => {
+  const { call, store, seed } = htmlFixture();
+  const names = Array.from({ length: 65 }, (_, index) => 'p' + index);
+  const definition = (keys: string[]) => ({
+    html: keys.map(key => '<span data-prop="' + key + '">Default</span>').join(''),
+    properties: Object.fromEntries(keys.map(key => [key, 'text'])),
+  });
+  await expect(call('design.component.create', { ...initial, ...definition(names) })).rejects.toMatchObject({
+    code: 'canvas.input.field', message: 'properties must contain at most 64 property types. Details: canvas.input.field',
+  });
+  expect(await store.read({ boardId: seed.id })).toEqual(seed);
+  await call('design.component.create', { ...initial, ...target, ...definition(names.slice(0, 64)) });
+  const before = await store.read({ boardId: seed.id });
+  await expect(call('design.component.setProps', {
+    ...target, expectedRevision: 1, props: Object.fromEntries(names.map(key => [key, 'value'])),
+  })).rejects.toMatchObject({
+    code: 'canvas.input.field', message: 'props must contain 1–64 property values. Details: canvas.input.field',
+  });
+  expect(await store.read({ boardId: seed.id })).toEqual(before);
+});
+
+it('fails closed on rich writes with scan alone and still creates, updates and detaches legacy text', async () => {
+  const { call, seed, store } = htmlFixture({ withAnalysis: false });
+  const missing = {
+    code: 'canvas.port.missing', message: 'Bind CanvasHtmlPort.analyze to use HTML component writes. Details: canvas.port.missing',
+  };
+  await expect(call('design.component.create', { ...initial, html: '<b>Rich</b>' })).rejects.toMatchObject(missing);
+  expect(await store.read({ boardId: seed.id })).toEqual(seed);
+  await call('design.component.create', { ...initial, ...target });
+  const before = await store.read({ boardId: seed.id });
+  await expect(call('design.component.update', { ...initial, expectedRevision: 1, html: '<b>Rich</b>' })).rejects.toMatchObject(missing);
+  expect(await store.read({ boardId: seed.id })).toEqual(before);
+  await call('design.component.update', { ...initial, expectedRevision: 1, text: 'Updated <text>' });
+  await call('design.component.detach', { ...target, expectedRevision: 2 });
+  const after = await store.read({ boardId: seed.id });
+  expect(after?.revision).toBe(3);
+  expect(after?.instances).toEqual([]);
+  expect(after?.screens[0]?.html).toBe('<h1 data-agent-element="title">Updated &lt;text&gt;</h1><!-- keep -->');
 });

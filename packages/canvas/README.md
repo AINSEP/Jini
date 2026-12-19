@@ -50,7 +50,8 @@ Inspection needs no browser and reports authored CSS only.
 
 ### Opt into HTML source analysis
 
-Hosts preparing for contextual rich component writes can add the analyzer to their existing binding.
+HTML component writes require an analyzer. Add it to the existing host binding as shown below.
+A scan-only binding rejects HTML component writes with `canvas.port.missing`.
 
 ```ts
 import { createCanvasHtmlPort } from '@jini-ai/canvas';
@@ -97,6 +98,12 @@ An overlapping move or concurrent drawing replacement requires conflict handling
 `renderLayoutConflict` for a custom notice. Call `discardConflict()` only when the user elects
 to discard the local draft. A host handling `onSaveFailure` can offer the same action via `layoutRef`.
 
+Hosts with custom scene drivers can opt into snap math by installing `@grida/cmath@0.2.4` and importing
+`createGridaSnap` from `@jini-ai/canvas/adapters/grida-snap`. Call `snapAxis` from
+`@jini-ai/canvas/board` with the port, one axis, board-unit anchors and the current zoom.
+The helper uses a five-screen-pixel radius and returns a board-unit correction and paired anchor indices.
+The port also measures signed offsets and straight-line distances in board units.
+
 For a narrow editor, pass `createExcalidrawBoardScene({ UIOptions: { tools: { image: false } },
 minFitZoom: 0.5, overlayCards: true })`. Overlay cards use draggable rectangles without link badges.
 The factory accepts `initialAppState` and `detectScroll`. Set `autoFit={false}` to keep a supplied
@@ -108,6 +115,10 @@ alongside `flushLayout()`. Custom scene drivers may omit zoom and refresh suppor
 
 For export, resolve only documents authorized at the requested board revision. The host can bind
 its existing desktop `RenderService.renderToPdf` and PNG capture, including a composed board.
+Hosts can also bind `CanvasRenderPort.renderSvg` alongside `CanvasOutputPort` to enable
+`design.export.svg`. Pass the board ID, screen ID and exact board revision. The command
+returns an opaque **Screen snapshot SVG** reference. The renderer supplies offline SVG bytes
+and the host serves the result as a download. **Drawing SVG** is a separate sketch export.
 Use `createBrowserCapture` for full-page markup and its revision geometry. CSS coordinates are
 relative to the upper-left document origin, with `scale` converting them to raster pixels.
 To enable the existing agentic page tool, pass

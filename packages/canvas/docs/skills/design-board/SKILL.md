@@ -22,7 +22,8 @@ Make a linked component when content should be kept in sync across screens. Pref
 override to duplicating the component. A definition may carry HTML with `data-prop` slots and
 declare each slot as text or boolean; set per-instance values instead of editing the materialized
 markup. Detach when an instance should keep its current materialized value but no longer follow
-later definition edits.
+later definition edits. HTML component writes require a host source analyzer. If it is missing, use a
+text component or have the host add the analyzer.
 
 If a write returns `canvas.revision.stale` or `canvas.commit.conflict`, read again and reevaluate
 the user's intent. For `canvas.screen.missing`, check the screen ID against the current board.
@@ -31,5 +32,7 @@ For `canvas.input.field`, correct the named field. Do not resend a stale write w
 revision. To restore, list and diff the checkpoint, then request approval for the exact board,
 checkpoint and revision. Do not report a restore before the confirmed tool returns success.
 
-Exports return an opaque artifact reference. For markup, use full-page CSS coordinates and the
+Exports return an opaque artifact reference. Use `design.export.svg` when advertised and
+provide the screen ID and current board revision. Label the result **Screen snapshot SVG**.
+Use **Drawing SVG** for a separate sketch export. For markup, use full-page CSS coordinates and the
 returned scale. A truncated capture does not cover the page beyond its reported height.

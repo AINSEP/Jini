@@ -21,10 +21,10 @@
    "CanvasInlineDeclaration": "interface:8509cf3733",
    "CanvasInstance": "interface:149754e388",
    "CanvasMarkupGeometry": "interface:063f65d380",
-   "CanvasMime": "type:19f2366308",
+   "CanvasMime": "type:1815de0f26",
    "CanvasOutputPort": "interface:355f5b187c",
    "CanvasPosition": "interface:800557b06e",
-   "CanvasRenderPort": "interface:1902983e4c",
+   "CanvasRenderPort": "interface:f896544dac",
    "CanvasScreen": "interface:f4b9eb1e71",
    "CanvasScreenInspection": "interface:b6de81c445",
    "CanvasSignal": "type:f90f4c1ce4",
@@ -45,7 +45,7 @@
    "DesignCommandInput": "type:07b5de0a0e",
    "createCanvasHtmlPort": "function:b97562b72c",
    "createDesignCanvas": "function:d80e056629",
-   "designCommandSchemas": "variable:cd8cb0e162",
+   "designCommandSchemas": "variable:00b1f380f7",
    "diffCheckpoint": "function:288d34ad5d",
    "stepFlow": "function:75e89d5419"
   }
@@ -194,6 +194,12 @@
    "useInteractiveHtmlEditor": "function:e80f28816c"
   }
  },
+ "./adapters/grida-snap": {
+  "types": "./dist/adapters/grida-snap/index.d.ts",
+  "symbols": {
+   "createGridaSnap": "function:0bf003579c"
+  }
+ },
  "./adapters/parse5": {
   "types": "./dist/adapters/parse5/index.d.ts",
   "symbols": {
@@ -276,12 +282,19 @@
    "BoardScenePort": "interface:3dad4fcce7",
    "BoardStorePort": "interface:e7d9a6f2d7",
    "BoardViewport": "interface:aa6da360a4",
+   "CanvasSnapAxis": "type:aec011b6ae",
+   "CanvasSnapPort": "interface:a51a72ec6a",
+   "CanvasSnapRequest": "interface:9d2f3dc7a4",
+   "CanvasSnapResult": "interface:acc80c336a",
    "ScreenFrame": "function:1c0ee191e2",
    "ScreenMarks": "function:a883dab179",
+   "equalGap": "function:0e0273514b",
    "offlineScreenDocument": "function:5848506182",
    "projectBoard": "function:6befe4c07f",
+   "projectGuideAnchors": "function:693a5a8c78",
    "reconcileBoard": "function:6c0c4e0ffc",
-   "screenPlacement": "function:10d965ed7b"
+   "screenPlacement": "function:10d965ed7b",
+   "snapAxis": "function:e62c69866d"
   }
  },
  "./html-editor": {
