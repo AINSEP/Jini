@@ -23,7 +23,7 @@ function isAppend(before: readonly string[], after: readonly string[]): boolean 
   return before.every((id, index) => after[index] === id);
 }
 
-function mergeAppends(second: readonly string[], first: readonly string[]): readonly string[] {
+function mergeAppends(first: readonly string[], second: readonly string[]): readonly string[] {
   const secondIds = new Set(second);
   const firstIds = new Set(first);
   const anchors = second.filter(id => firstIds.has(id));
