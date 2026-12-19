@@ -379,7 +379,13 @@ async function consumeOnePage<T>(
   const { softDeadlineMs } = options;
   const budget = new PageWorkBudget({ timeoutMs }, { signal, clock, ...(softDeadlineMs === undefined ? {} : { workDeadlineMs: softDeadlineMs }) });
   let context: RenderContext | undefined;
-  const onAbort = () => { void context?.close().catch(() => {}); };
+  let closing: Promise<void> | undefined;
+  const closeContext = (): Promise<void> => {
+    if (!context) return Promise.resolve();
+    // Abort starts closing immediately; the finalizer shares that attempt and its result.
+    return closing ??= context.close().catch(() => {});
+  };
+  const onAbort = () => { void closeContext(); };
   signal.throwIfAborted();
   signal.addEventListener("abort", onAbort, { once: true });
   try {
@@ -390,6 +396,6 @@ async function consumeOnePage<T>(
   } finally {
     signal.removeEventListener("abort", onAbort);
     budget.endWorkPhase();
-    if (context) await budget.release({ close: () => context!.close().catch(() => {}) });
+    if (context) await budget.release({ close: closeContext });
   }
 }

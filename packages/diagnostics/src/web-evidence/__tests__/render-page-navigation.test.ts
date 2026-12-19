@@ -130,6 +130,7 @@ test("a caller that cancels while the deadline closes the page keeps the raw abo
     const failure = await renderPage({ browser: fake.browser, url: "https://site.example/", consume: async () => "never" }, { timeoutMs: 20, signal: caller.signal }).catch(error => error);
     expect(failure).not.toBeInstanceOf(PageWorkTimeout);
     expect(failure.name).toBe("TimeoutError");
+    expect(fake.events).toEqual(["context-close"]);
   } finally {
     vi.useRealTimers();
   }
