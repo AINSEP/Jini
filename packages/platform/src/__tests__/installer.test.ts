@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { expect, it } from 'vitest';
-import { installPinnedRelease } from '../installer/index.js';
+import { downloadPinnedRelease, installPinnedRelease } from '../installer/index.js';
 
 function entry(name: string, body: string, type = '0'): Buffer[] {
   const data = Buffer.from(body);
@@ -139,6 +139,34 @@ it('honors cancellation before publishing and removes staging', async () => {
     await expect(installPinnedRelease(release(bytes), {
       ...options(target, bytes), signal: controller.signal, validate: () => controller.abort(reason),
     })).rejects.toBe(reason);
+    expect(await readdir(parent)).toEqual([]);
+  });
+});
+
+it('publishes a verified standalone download without clobbering an existing file', async () => {
+  await withInstall(async (parent, target) => {
+    const bytes = archive();
+    await expect(downloadPinnedRelease({ ...release(bytes), sha256: '0'.repeat(64) }, options(target, bytes)))
+      .rejects.toMatchObject({ code: 'digest_mismatch' });
+    expect(await readdir(parent)).toEqual([]);
+    expect(await downloadPinnedRelease(release(bytes), options(target, bytes))).toBe(target);
+    const different = archive(entry('release/bin/tool', 'replacement'));
+    await expect(downloadPinnedRelease(release(different), options(target, different)))
+      .rejects.toMatchObject({ code: 'EEXIST' });
+    expect(await readFile(target)).toEqual(bytes);
+    expect(await readdir(parent)).toEqual(['installed']);
+  });
+});
+
+it('aborts the connection when response headers do not arrive before the deadline', async () => {
+  await withInstall(async (parent, target) => {
+    const bytes = archive();
+    const fetch: typeof globalThis.fetch = async (_url, init) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
+    });
+    await expect(downloadPinnedRelease(release(bytes), {
+      ...options(target, bytes), fetch, timeouts: { connectMs: 25, idleMs: 1000 },
+    })).rejects.toMatchObject({ code: 'download_failed', message: expect.stringContaining('did not answer') });
     expect(await readdir(parent)).toEqual([]);
   });
 });

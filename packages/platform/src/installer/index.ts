@@ -2,30 +2,24 @@ import { lstat, mkdir, mkdtemp, rename, rm, statfs } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { errorCodeOf } from '../fs/errno.js';
 import { withFileLock } from '../fs/file-lock.js';
-import { download, httpsOnly, type DownloadTimeouts, type UrlPolicy } from './download.js';
+import { downloadToStage, type DownloadPinnedReleaseOptions, type ReleasePin } from './download.js';
 import { ReleaseInstallError } from './errors.js';
 import { isDiskFull } from './files.js';
 import { segmentsOf, unpack, type UnpackLimits } from './unpack.js';
 
 export { ReleaseInstallError, type ReleaseInstallErrorCode } from './errors.js';
-export type { DownloadTimeouts, UrlPolicy, UnpackLimits };
+export { downloadPinnedRelease, type DownloadPinnedReleaseOptions, type DownloadTimeouts, type ReleasePin, type UrlPolicy } from './download.js';
+export type { UnpackLimits };
 
-export interface PinnedRelease {
-  url: string;
-  size: number;
-  sha256: string;
+export interface PinnedRelease extends ReleasePin {
   root: string;
   executable: string;
 }
 
-export interface InstallReleaseOptions {
-  /** A trusted parent directory writable only by the host. Staging stays on its filesystem. */
+export interface InstallReleaseOptions extends Omit<DownloadPinnedReleaseOptions, 'progress'> {
+  /** A trusted parent directory writable only by the host. The lock and recovery backup are siblings of the target. */
   target: string;
-  signal: AbortSignal;
   limits: UnpackLimits;
-  timeouts?: DownloadTimeouts;
-  allowUrl?: UrlPolicy;
-  fetch?: typeof fetch;
   progress?(update: { phase: 'download' | 'verify' | 'unpack' | 'check' | 'publish'; bytes: number; total: number }): void;
   validate?(staged: { directory: string; executable: string; signal: AbortSignal }): void | Promise<void>;
 }
@@ -83,20 +77,15 @@ function diskFull(cause?: unknown): ReleaseInstallError {
 }
 
 async function prepare(release: PinnedRelease, options: InstallReleaseOptions, work: string): Promise<string> {
-  const { signal, limits, fetch } = options;
+  const { signal, limits } = options;
   const report = (phase: Parameters<NonNullable<InstallReleaseOptions['progress']>>[0]['phase'], bytes = release.size) =>
     options.progress?.({ phase, bytes, total: release.size });
   const volume = await statfs(work, { bigint: true });
   if (volume.bsize * volume.bavail < BigInt(release.size) + BigInt(limits.bytes)) throw diskFull();
   const archive = join(work, 'download.tar.gz');
   report('download', 0);
-  const timeouts = options.timeouts ?? { connectMs: 15_000, idleMs: 30_000 };
-  const digest = await download({
-    url: release.url, size: release.size, target: archive, signal, policy: options.allowUrl ?? httpsOnly,
-    timeouts, progress: bytes => report('download', bytes), ...(fetch === undefined ? {} : { fetch }),
-  });
+  await downloadToStage(release, { ...options, target: archive, progress: bytes => report('download', bytes) });
   report('verify');
-  if (digest !== release.sha256.toLowerCase()) throw new ReleaseInstallError('digest_mismatch', 'The download did not match its SHA-256 pin.');
   const directory = join(work, 'release');
   await mkdir(directory, { mode: 0o755 });
   report('unpack');

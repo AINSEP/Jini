@@ -1,16 +1,17 @@
 import { createHash } from 'node:crypto';
-import { open } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, open, rm } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { ReleaseInstallError } from './errors.js';
 import { writeAll } from './files.js';
 
 /** Which URLs a download may visit. It is checked for the first URL and again for every redirect hop. */
 export type UrlPolicy = (url: URL) => boolean;
-/** The production policy: HTTPS only, on every hop. */
+/** The default policy accepts HTTPS URLs. Credentials in URLs are always refused. */
 export const httpsOnly: UrlPolicy = url => url.protocol === 'https:';
 /** `connectMs` bounds each hop until its headers arrive; `idleMs` bounds the wait for each chunk of the body. */
 export type DownloadTimeouts = { connectMs: number; idleMs: number };
 
-export type DownloadRequest = {
+type DownloadRequest = {
   url: string;
   /** The exact byte length; a longer or shorter body is refused. */
   size: number;
@@ -34,14 +35,16 @@ const discard = (body: ReadableStream | null) => body?.cancel().catch(() => unde
  * Download `url` to `target` with the built-in fetch and resolve with the body's SHA-256 in hex, computed while it
  * streams. Redirects are followed by hand so the policy sees every hop (at most five). The body must be exactly
  * `size` bytes: a server that sends more is cut off at once, and one that sends fewer is refused. Aborting `signal`
- * stops the transfer and rejects with its reason; timeouts and network failures reject with a `Refusal`.
+ * stops the transfer and rejects with its reason; timeouts and network failures reject with a `ReleaseInstallError`.
  */
-export async function download(request: DownloadRequest): Promise<string> {
+async function download(request: DownloadRequest): Promise<string> {
   const watch = watchdog(request);
   try {
     watch.signal.throwIfAborted();
     const response = await follow(request, watch);
-    return await save(request, response, watch);
+    const digest = await save(request, response, watch);
+    watch.signal.throwIfAborted();
+    return digest;
   } catch (error) {
     if (watch.signal.aborted) throw watch.signal.reason;
     throw error;
@@ -143,5 +146,58 @@ async function next(reader: ReadableStreamDefaultReader<Uint8Array>, watch: Watc
     return result.done ? undefined : result.value;
   } catch {
     throw watch.signal.aborted ? watch.signal.reason : offline();
+  }
+}
+
+export interface ReleasePin {
+  url: string;
+  size: number;
+  sha256: string;
+}
+
+export interface DownloadPinnedReleaseOptions {
+  /** A new file in a trusted directory. An existing file is never replaced. */
+  target: string;
+  signal: AbortSignal;
+  timeouts?: DownloadTimeouts;
+  allowUrl?: UrlPolicy;
+  fetch?: typeof fetch;
+  progress?(bytes: number): void;
+}
+
+function assertTimer(ms: number): void {
+  // Node clamps out-of-range timeouts to 1 ms, which would change the host's policy.
+  if (!Number.isInteger(ms) || ms < 1 || ms > 2_147_483_647) throw new RangeError('Download timeout is out of range.');
+}
+
+export async function downloadToStage(pin: ReleasePin, options: DownloadPinnedReleaseOptions): Promise<void> {
+  const { target, signal, fetch, allowUrl = httpsOnly, progress = () => undefined,
+    timeouts = { connectMs: 15_000, idleMs: 30_000 } } = options;
+  if (!Number.isSafeInteger(pin.size) || pin.size < 1) throw new RangeError('The pinned download size must be a positive safe integer.');
+  if (!/^[a-fA-F0-9]{64}$/.test(pin.sha256)) throw new TypeError('A SHA-256 hex pin is required.');
+  assertTimer(timeouts.connectMs);
+  assertTimer(timeouts.idleMs);
+  const digest = await download({
+    url: pin.url, size: pin.size, target, signal, policy: allowUrl, timeouts, progress,
+    ...(fetch === undefined ? {} : { fetch }),
+  });
+  if (digest !== pin.sha256.toLowerCase()) throw new ReleaseInstallError('digest_mismatch', 'The download did not match its SHA-256 pin.');
+}
+
+/** Download pinned bytes and publish the file only after complete verification. */
+export async function downloadPinnedRelease(pin: ReleasePin, options: DownloadPinnedReleaseOptions): Promise<string> {
+  const target = resolve(options.target);
+  options.signal.throwIfAborted();
+  await mkdir(dirname(target), { recursive: true, mode: 0o755 });
+  const work = await mkdtemp(join(dirname(target), '.download-'));
+  try {
+    const staged = join(work, 'download');
+    await downloadToStage(pin, { ...options, target: staged });
+    options.signal.throwIfAborted();
+    // The private file shares the destination filesystem. Linking publishes it without replacing an existing file.
+    await link(staged, target);
+    return target;
+  } finally {
+    await rm(work, { recursive: true, force: true });
   }
 }
