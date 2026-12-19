@@ -18,6 +18,7 @@ import { elementsFor, screenById } from './commands/screen.js';
 import { createScreen, duplicateScreen, exploreScreen, removeScreen, type ScreenEdit } from './commands/screen-create.js';
 import { booleanVector, createVector } from './commands/vector.js';
 import type { DesignCommandId } from './schemas.js';
+import { revisionLegacyScreens } from './screen-revisions.js';
 
 export interface Invocation {
   dependencies: DesignCanvasDependencies;
@@ -25,6 +26,7 @@ export interface Invocation {
   input: Input;
   turn: CanvasTurn;
   context: ToolExecutionContext;
+  revisionedScreens?: boolean;
 }
 
 export type Command = (invocation: Invocation) => unknown | Promise<unknown>;
@@ -52,7 +54,9 @@ async function commit({ invocation, changed, restoreExecutionId }: {
   assertRevision({ board, expected: expectedRevision });
   context.signal.throwIfAborted();
   if (changed === board) return { revision: expectedRevision };
-  const next = { ...changed, revision: expectedRevision + 1 };
+  // Hosts enabling revisioned commands must also fence screen changes made by legacy tools.
+  const canonical = invocation.revisionedScreens ? revisionLegacyScreens(board, changed, dependencies.now ?? Date.now) : changed;
+  const next = { ...canonical, revision: expectedRevision + 1 };
   const restore = restoreExecutionId === undefined ? {} : { restoreExecutionId };
   const ok = await dependencies.store.commit({ ...turn, ...restore, expectedRevision, next }, { signal: context.signal });
   if (!ok) invalid('The design revision or turn changed. Read the board again before making a new edit.');

@@ -308,6 +308,44 @@ and `<id>` (`files`) here. Shipped `.mjs` may import only `node:*`, same-folder 
 `@jini-ai/*` contracts; tests live in `<id>/**/__tests__/*.test.mjs` (node:test). Validate the
 manifest and test installation through this package's existing lifecycle.
 
+## Serving plugin tools over stdio
+
+A Node plugin entry script can serve its tools with the lifecycle entry point. Each
+request and response is one line of JSON-RPC 2.0 on stdin and stdout. Use stderr
+for diagnostic output.
+
+```ts
+import { servePluginStdio } from '@jini-ai/agent-plugins/lifecycle';
+
+const server = servePluginStdio({
+  serverInfo: { name: 'example-plugin', version: '1.0.0' },
+  tools: {
+    echo: {
+      description: 'Echo the supplied arguments.',
+      inputSchema: { type: 'object' },
+      run: (args, signal) => {
+        signal.throwIfAborted();
+        return args;
+      },
+    },
+  },
+});
+
+await server.done;
+```
+
+The adapter answers `initialize`, `ping`, `tools/list`, and `tools/call`.
+Tools receive an abort signal for client cancellation and server shutdown.
+Successful calls return structured content and JSON text by default. A tool's
+`renderText` can return a custom summary or `null` for structured content only.
+Tool errors include a specific message and a code in `structuredContent`.
+Protocol errors include a JSON-RPC error number and a code in `error.data`.
+
+Stdin EOF or `server.close()` aborts active calls, stops responding, and invokes
+the optional `onClose` hook once. `server.done` waits for cleanup and queued
+responses. Stream and cleanup failures reject it with a `PluginStdioServerError`
+and a typed `code`. Embeddings can supply their own `stdin` and `stdout` streams.
+
 ## Lifecycle API and ports
 
 New public callables use `(requiredArgs, optionalArgs = {})`, with effects supplied as ports.
@@ -495,3 +533,8 @@ From the workspace root, run `ADS_TOOLKIT_ROOT=/path/to/toolkit scripts/sync-age
 The script reads the toolkit ref and manifest overlays in `scripts/agent-plugins/`.
 Use `--cache DIR` for existing pinned clones and `--check` to detect payload drift.
 Host-owned notices, documentation and package tests are preserved.
+
+A plugin with a host-mounted fragment declares `extensions.jini.page.html` in
+`plugin.json`. The generic `registerAgentPluginPageRoutes` registrar in
+`@jini-ai/http-kit/agent-plugin-pages` serves the fragment and the assets listed
+in its `data-assets` attribute using the `html-fragment` readers.

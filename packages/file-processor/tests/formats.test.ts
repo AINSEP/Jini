@@ -2,8 +2,7 @@ import ExcelJS from 'exceljs';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import yauzl from 'yauzl';
 import { describe, expect, it } from 'vitest';
-import { createFileReader, FileProcessingError } from '../src/base/index.js';
-import { guardOfficeArchive } from '../src/read/archive.js';
+import { createFileReader, FileProcessingError, guardOfficeArchive } from '../src/base/index.js';
 import { resolveLimits } from '../src/base/limits.js';
 import { docxExtractor } from '../src/read/docx.js';
 import { pdfExtractor } from '../src/read/pdf.js';
@@ -150,6 +149,59 @@ describe('opt-in format adapters', () => {
     expect(slideXml).toContain('<p:pic>');
     expect(await archivePart(result.bytes, 'ppt/notesSlides/notesSlide1.xml')).toContain('Speaker note');
     await expect(pptxExporter.write({ document: [slide, slide], limits: { maxSlides: 1 } })).rejects.toMatchObject({ code: 'too_large' });
+  });
+
+  it('exports deck metadata and native slide elements with styles and image descriptions', async () => {
+    const frame = { x: 1, y: 2, w: 3, h: 1 };
+    const { bytes } = await pptxExporter.write({
+      document: {
+        title: 'Quarterly review',
+        subject: 'Results',
+        author: 'Planning team',
+        slides: [{
+          background: '112233',
+          shapes: [{ ...frame, shape: 'roundRect', fill: 'ABCDEF', stroke: '102030' }],
+          text: [{ ...frame, text: 'Editable text', fontFace: 'Arial', fontSize: 21, bold: true, color: '334455', align: 'center' }],
+          images: [{ ...frame, type: 'png', bytes: png, altText: 'Revenue chart' }],
+        }],
+      },
+      limits: {},
+    });
+    const metadata = await archivePart(bytes, 'docProps/core.xml');
+    expect(metadata).toContain('<dc:title>Quarterly review</dc:title>');
+    expect(metadata).toContain('<dc:subject>Results</dc:subject>');
+    expect(metadata).toContain('<dc:creator>Planning team</dc:creator>');
+    const xml = await archivePart(bytes, 'ppt/slides/slide1.xml');
+    expect(xml).toMatch(/<p:bg>[\s\S]*?<a:srgbClr val="112233"/);
+    expect(xml).toContain('<a:prstGeom prst="roundRect"');
+    expect(xml).toContain('<a:srgbClr val="ABCDEF"');
+    expect(xml).toContain('<a:srgbClr val="102030"');
+    expect(xml).toContain('<a:t>Editable text</a:t>');
+    expect(xml).toContain('sz="2100"');
+    expect(xml).toContain('b="1"');
+    expect(xml).toContain('typeface="Arial"');
+    expect(xml).toContain('algn="ctr"');
+    expect(xml).toContain('descr="Revenue chart"');
+  });
+
+  it('escapes PowerPoint font attributes and rejects non-RGB style values', async () => {
+    const { bytes } = await pptxExporter.write({
+      document: [{ text: [{ x: 1, y: 1, w: 1, h: 1, text: 'Editable', fontFace: 'A" & B' }] }], limits: {},
+    });
+    expect(await archivePart(bytes, 'ppt/slides/slide1.xml')).toContain('typeface="A&quot; &amp; B"');
+    await expect(pptxExporter.write({
+      document: [{ background: 'invalid" style="value' }], limits: {},
+    })).rejects.toMatchObject({ code: 'denied', message: 'PowerPoint colors must be six-digit RGB hex values.' });
+  });
+
+  it('bounds oversized slide metadata and shape work', async () => {
+    await expect(pptxExporter.write({
+      document: { title: 'x'.repeat(51), slides: [] }, limits: { maxInputBytes: 50 },
+    })).rejects.toMatchObject({ code: 'too_large', message: 'The source content exceeds the input byte limit.' });
+    const shape = { shape: 'ellipse' as const, x: 0, y: 0, w: 1, h: 1 };
+    await expect(pptxExporter.write({
+      document: [{ shapes: Array.from({ length: 10 }, () => shape) }], limits: { maxBlocks: 5 },
+    })).rejects.toMatchObject({ code: 'too_large', message: 'The document contains too many text or image blocks.' });
   });
 
   it('refuses to return encoded output above its byte limit', async () => {

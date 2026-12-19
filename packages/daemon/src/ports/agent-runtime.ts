@@ -123,6 +123,8 @@ export interface AgentRuntimeStrategies {
   };
   /** Merges a run-scoped HTTP MCP endpoint into the spawn env's config document (`envVar` names it, from `mcpDelivery`); absent: the spawn env is kept. */
   readonly httpMcpEnv?: (required: { env: NodeJS.ProcessEnv; endpoint: { readonly url: string; readonly token: string }; envVar: string; serverName: string }) => NodeJS.ProcessEnv;
+  /** The definition's declared protection for explicit local access. */
+  readonly localAccessProtection?: NonNullable<RuntimeAgentDef['localAccessProtection']>;
   /** The CLI's private filesystem policy hooks around a folder-limited launch: acquire a runtime temp, degrade when the
    * CLI cannot confine itself, apply the shared read-block and settings policy. `supported` alone is bound for every
    * definition so the policy still applies to a definition whose probe reports support; `prepare`/`unsupported` are

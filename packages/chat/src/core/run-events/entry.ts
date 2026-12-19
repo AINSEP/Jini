@@ -1,3 +1,4 @@
+import { failureReason, fromThrown, type FailureRecord } from '@jini-ai/core/redaction';
 /** Framework-free daemon frame reduction, shared by live and saved chat turns.
  * Preserve named frame vocabulary, terminal classifications, error-before-success precedence,
  * compaction and paragraph boundaries so live and persisted turns agree. Notice strings, custom
@@ -54,9 +55,11 @@ type _TerminalStatusPin = AssertTrue<
 
 /** Retain executor-decoded display correlation through both live and saved chat reduction.
  * Only the delegated bridge marks canonical rows; malformed optional metadata is ignored. O(1). */
-function toolCallCorrelation({ payload }: { payload: RunAgentPayload }): Pick<Extract<AgentEvent, { kind: 'tool_use' }>, 'bridgeCall' | 'toolOrigin'> {
-  const call = payload.bridgeCall;
+function toolCallCorrelation({ payload }: { payload: RunAgentPayload }): Pick<Extract<AgentEvent, { kind: 'tool_use' }>, 'bridgeCall' | 'toolOrigin' | 'retryOf'> {
+  const { bridgeCall: call, retryOf } = payload;
   return {
+    // Wire metadata is optional. Only a nonempty string can name a predecessor.
+    ...(typeof retryOf === 'string' && retryOf.length > 0 ? { retryOf } : {}),
     ...(payload.toolOrigin === 'bridge' ? { toolOrigin: 'bridge' as const } : {}),
     ...(isRecord(call) && typeof call.name === 'string' ? { bridgeCall: { name: call.name, input: call.input,
       ...(call.buffered === true ? { buffered: true } : {}) } } : {}),
@@ -310,10 +313,26 @@ export function readTerminalOutcome({ raw }: { raw: string | undefined }, _optio
 // "exited without answering" would be false here: no process ever ran.
 
 
+function frameFailure(payload: Record<string, unknown> | null | undefined): FailureRecord | undefined {
+  if (isRecord(payload?.failure) && typeof payload.failure.code === 'string') return fromThrown({ error: payload.failure });
+  if (payload?.status !== 'failed' || typeof payload.reason !== 'string' || !payload.reason.trim()) return;
+  return fromThrown({ error: payload.reason }, { code: 'AGENT_EXECUTION_FAILED' });
+}
+
+function failureNotice(failure: FailureRecord): AgentEvent {
+  return { kind: 'status', code: failure.code, label: failureReason({ failure }), failure };
+}
+
+function frameError(failure: FailureRecord): Error {
+  return Object.assign(new Error(failureReason({ failure })), { failure, code: failure.code });
+}
+
 /** A visible terminal classification rendered with host-supplied copy. */
 export function terminalOutcomeNotice({ raw, notices }: { raw: string | undefined; notices: RunNotices }, _options: Record<string, never> = {}): AgentEvent | null {
   const outcome = readTerminalOutcome({ raw });
   if (!outcome) return null;
+  const failure = outcome.status === 'failed' ? frameFailure(parseWirePayload(raw)) : undefined;
+  if (failure) return failureNotice(failure);
   if (neverStarted(outcome)) return { ...notices.neverStarted };
   return { kind: "status", label: outcome.status === "canceled" ? notices.canceledLabel : notices.failedLabel,
     detail: notices.terminalDetail({ outcome }) };
@@ -362,10 +381,13 @@ export function terminalOutcomeNotice({ raw, notices }: { raw: string | undefine
 export function terminalFailureError({ raw }: { raw: string | undefined }, _options: Record<string, never> = {}): Error | null {
   const outcome = readTerminalOutcome({ raw });
   if (!outcome || outcome.status !== "failed") return null;
-  if (neverStarted(outcome)) return new Error("The run failed before the agent started.");
-  return new Error(
+  const failure = frameFailure(parseWirePayload(raw));
+  if (failure) return frameError(failure);
+  // A launch refusal has no process exit to diagnose.
+  if (neverStarted(outcome)) return Object.assign(new Error("The run failed before the agent started."), { code: "CHAT_AGENT_NOT_STARTED" });
+  return Object.assign(new Error(
     `The agent process exited without answering (exit code ${outcome.code}, signal ${outcome.signal}, resumable ${outcome.resumable}).`,
-  );
+  ), { code: "CHAT_AGENT_PROCESS_EXITED" });
 }
 /** Reads a terminal frame's `reason` from either stream shape without letting a malformed or absent
  *  body prevent the turn from ending: the daemon path wraps it in a `RunProtocolEventWire.payload`,
@@ -661,10 +683,12 @@ function agentFrameEvents(raw: string | undefined, onAgentPayload?: (payload: Re
 // where the daemon's plain pre-spawn reason ("The assistant could not start: ...") and the
 // host's start refusals reach the user.
 function errorFrameOutcome(raw: string | undefined): RunFrameOutcome {
-  const frame = parseWire(raw);
-  const payload = frame?.payload as { message?: unknown; error?: { code?: unknown } } | null;
-  const message = asString({ value: payload?.message }) || "agent run failed";
-  return { events: [{ kind: "status", label: message, ...(typeof payload?.error?.code === "string" ? { code: payload.error.code } : {}) }], error: new Error(message) };
+  const payload = parseWirePayload(raw);
+  const failure = frameFailure(payload);
+  if (failure) return { events: [failureNotice(failure)], error: frameError(failure) };
+  const error = isRecord(payload?.error) ? payload.error : undefined;
+  const message = fromThrown({ error: payload?.message ?? error?.message }).vendorMessage ?? "agent run failed";
+  return { events: [{ kind: "status", label: message, ...(typeof error?.code === "string" ? { code: error.code } : {}) }], error: new Error(message) };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

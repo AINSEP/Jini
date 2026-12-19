@@ -4,18 +4,39 @@ import { DOCUMENT_CONTENT_TYPES } from '../../document-types.js';
 import { boundDocumentText, DocumentTextExtractionError, type DocumentTextExtraction, type DocumentTextExtractorPort } from '../../document-text.js';
 import { loadDocumentTextModule } from './optional-module.js';
 
+type TextItem = { str?: string; hasEOL?: boolean };
+
 interface PdfPage {
-  getTextContent(): Promise<{ items: readonly { str?: string; hasEOL?: boolean }[] }>;
+  getTextContent(): Promise<{ items: readonly TextItem[] }>;
   cleanup(): void;
 }
 interface PdfDocument {
   numPages: number;
+  getPermissions?(): Promise<unknown>;
   getPage(page: number): Promise<PdfPage>;
   // pdf.js 5 moved destroy() off the proxy onto its loading task.
   loadingTask: { destroy(): Promise<void> };
 }
 interface UnpdfModule {
   getDocumentProxy(bytes: Uint8Array, options: Record<string, unknown>): Promise<PdfDocument>;
+}
+
+function spaceBefore(text: string, separator: string): string {
+  // A literal space run already provides the separation inferred between PDF.js runs.
+  return separator === ' ' && /^\s/u.test(text) ? '' : separator;
+}
+
+function viewerText(items: readonly TextItem[]): string {
+  let text = '';
+  let separator = '';
+  for (const { str, hasEOL } of items) {
+    if (str) {
+      text += spaceBefore(str, separator) + str;
+      separator = /\s$/u.test(str) ? '' : ' ';
+    }
+    if (hasEOL) separator = '\n';
+  }
+  return text + (separator === '\n' ? separator : '');
 }
 
 /** Extract sequential pages; never use unpdf.extractText, which fans out over every page.
@@ -28,8 +49,7 @@ async function readPages({ pdf, limits }: { pdf: PdfDocument; limits: { maxPages
     const page = await pdf.getPage(number);
     try {
       const content = await page.getTextContent();
-      const parts = content.items.flatMap(item => item.str === undefined ? [] : [item.str + (item.hasEOL ? '\n' : '')]);
-      const pageText = (number > 1 ? '\n' : '') + parts.join('');
+      const pageText = (number > 1 ? '\n' : '') + viewerText(content.items);
       const bounded = boundDocumentText({ text: pageText, maxCharacters: limits.maxCharacters - text.length });
       text += bounded.text;
       pagesRead++;
@@ -50,6 +70,11 @@ async function readCancelablePdf({ pdf, limits, signal }: { pdf: PdfDocument; li
   signal?.addEventListener('abort', abort, { once: true });
   try {
     signal?.throwIfAborted();
+    // PDFs with an empty user password can load successfully and still be protected.
+    const permissions = await pdf.getPermissions?.();
+    if (permissions != null) {
+      throw new DocumentTextExtractionError({ code: 'DOCUMENT_TEXT_FAILED', message: 'Encrypted or permission-restricted PDFs cannot be read.' });
+    }
     return await readPages({ pdf, limits });
   } finally {
     signal?.removeEventListener('abort', abort);
@@ -74,7 +99,11 @@ export function createUnpdfDocumentTextExtractor(_required: Record<string, never
         useSystemFonts: false, disableFontFace: true, useWorkerFetch: false, useWasm: false, maxImageSize: 0 });
       return await readCancelablePdf({ pdf, limits, ...(signal ? { signal } : {}) });
     } catch (cause) {
-      throw new DocumentTextExtractionError({ code: 'DOCUMENT_TEXT_FAILED', message: 'PDF text extraction failed; the file may be invalid or password-protected.', cause });
+      if (cause instanceof DocumentTextExtractionError) throw cause;
+      const message = cause instanceof Error && cause.name === 'PasswordException'
+        ? 'Encrypted PDFs cannot be read.'
+        : 'PDF text extraction failed because the document could not be parsed.';
+      throw new DocumentTextExtractionError({ code: 'DOCUMENT_TEXT_FAILED', message, cause });
     }
   } };
 }

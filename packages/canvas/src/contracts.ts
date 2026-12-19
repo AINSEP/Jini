@@ -29,6 +29,8 @@ export interface CanvasGuide {
 }
 
 export interface CanvasScreen extends CanvasPosition {
+  readonly revision?: number;
+  readonly frame?: 'phone' | 'tablet' | 'desktop';
   readonly id: string;
   readonly title?: string;
   readonly html: string;
@@ -164,6 +166,7 @@ export interface CanvasSnapshot {
   readonly revision: number;
   readonly startScreenId?: string;
   readonly screens: readonly CanvasScreen[];
+  readonly screenTrash?: readonly { id: string; screen: CanvasScreen; deletedAt: number }[];
   readonly hotspots: readonly CanvasHotspot[];
   readonly components: readonly CanvasComponent[];
   readonly instances: readonly CanvasInstance[];

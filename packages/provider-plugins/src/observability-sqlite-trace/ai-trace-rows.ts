@@ -1,10 +1,11 @@
+import { fromThrown, failureReason, type FailureRecord } from '@jini-ai/core/redaction';
 import type {
   AiCapturedText, AiContentCapture, AiTraceEvent, AiTraceModelTurn, AiTracePayloadSizes,
   AiTraceRunFinished, AiTraceRunStarted, AiTraceToolCall, AiTokenUsage,
 } from '@jini-ai/core/contracts/ai-trace';
 import type { SqliteTraceTags } from './contract.js';
 import { mask } from './redaction.js';
-import { RUN_KEY, TOOL_KEY, TURN_KEY, update, upsert, type Statement } from './statements.js';
+import { ERROR_KEY, RUN_KEY, TOOL_KEY, TURN_KEY, update, upsert, type Statement } from './statements.js';
 
 export interface AiTraceRowSettings {
   tags: SqliteTraceTags;
@@ -102,6 +103,21 @@ function runFinish({ event, settings }: { event: AiTraceRunFinished; settings: A
     error_message: errorText({ message: event.error?.message ?? null, label: 'run_error', settings }), error_code: event.error?.code ?? null,
     turns: event.totals.turns, tool_calls: event.totals.toolCalls, tool_errors: event.totals.toolErrors,
     input_tokens: event.totals.inputTokens, output_tokens: event.totals.outputTokens, cost_usd: event.totals.costUsd,
+  } });
+}
+
+// A deterministic incident ID makes a repeated terminal delivery an upsert. Using the existing
+// errors table keeps the full bounded fields queryable without changing the v1 schema.
+export function failureStatement({ event, failure, settings }: {
+  event: AiTraceRunFinished; failure: FailureRecord; settings: AiTraceRowSettings;
+}): Statement {
+  const safe = fromThrown({ error: failure }, { exactSecrets: settings.secrets });
+  const attributes = Object.fromEntries(Object.entries(safe).map(([key, value]) =>
+    [key, typeof value === 'string' ? mask({ text: value, secrets: settings.secrets }) : value]));
+  return upsert({ table: 'errors', conflictOn: ERROR_KEY, row: {
+    ...settings.tags, error_id: `run.failure:${event.traceId}`, trace_id: event.traceId,
+    operation: 'run.failure', occurred_at: event.at, level: 'error',
+    message: mask({ text: failureReason({ failure: safe }), secrets: settings.secrets }), attributes: JSON.stringify(attributes),
   } });
 }
 

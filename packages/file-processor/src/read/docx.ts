@@ -1,15 +1,58 @@
 import mammoth from 'mammoth';
-import type { ExtractedContent, FileExtractor } from '../base/contracts.js';
+import { FileProcessingError, type ExtractedContent, type FileExtractor, type FileOperationOptions, type FileReadLimits } from '../base/contracts.js';
 import { pageText } from '../base/content.js';
-import { guardOfficeArchive } from './archive.js';
+import { requireWithin, resolveLimits } from '../base/limits.js';
+import { guardOfficeArchive } from '../base/office-archive.js';
+import { legacyText } from './legacy-word.js';
+import { cleanDocxHtml } from './docx-html.js';
+import { convertRichDocx } from './docx-rich.js';
+
+type WordInput = { bytes: Uint8Array; format: 'doc' | 'docx'; limits?: Partial<FileReadLimits> };
+
+/** Read the entire body or refuse it. No page boundary or silent truncation. */
+export async function readWordText({ bytes, format, limits }: WordInput, { signal }: FileOperationOptions = {}): Promise<string> {
+  const budget = resolveLimits(limits ?? {});
+  signal?.throwIfAborted();
+  requireWithin({ count: bytes.length, max: budget.maxInputBytes, message: 'The Word file exceeds the input byte limit.' });
+  try {
+    if (format === 'doc') return await legacyText(Buffer.from(bytes), budget.maxOutputBytes, signal);
+    const buffer = await guardOfficeArchive({ bytes, limits: budget, format }, { signal });
+    // Raw text never renders HTML. The parser's default disallows external file access.
+    const { value } = await mammoth.extractRawText({ buffer });
+    signal?.throwIfAborted();
+    requireWithin({ count: Buffer.byteLength(value), max: budget.maxOutputBytes, message: 'Word text exceeds the output byte limit.' });
+    return value;
+  } catch (cause) {
+    signal?.throwIfAborted();
+    if (cause instanceof FileProcessingError) throw cause;
+    throw new FileProcessingError({ code: 'denied', message: `Could not decode the ${format} Word document body.`, cause });
+  }
+}
+
+/** Import a bounded, sanitized HTML fragment for an editor. Linked media and embedded style maps are disabled. */
+export async function readDocxHtml({ bytes, limits }: Omit<WordInput, 'format'>, { signal }: FileOperationOptions = {}): Promise<string> {
+  const budget = resolveLimits(limits ?? {});
+  const buffer = await guardOfficeArchive({ bytes, limits: budget, format: 'docx' }, { signal });
+  try {
+    const { source, generatedStyles } = await convertRichDocx({ buffer, maxOutputBytes: budget.maxOutputBytes }, { signal });
+    signal?.throwIfAborted();
+    requireWithin({ count: Buffer.byteLength(source), max: budget.maxOutputBytes, message: 'Word HTML exceeds the output byte limit.' });
+    const result = cleanDocxHtml({ source, generatedStyles, externalLinks: true });
+    requireWithin({ count: Buffer.byteLength(result), max: budget.maxOutputBytes, message: 'Word HTML exceeds the output byte limit.' });
+    return result;
+  } catch (cause) {
+    signal?.throwIfAborted();
+    if (cause instanceof FileProcessingError) throw cause;
+    throw new FileProcessingError({ code: 'denied', message: 'Could not convert the Word document to HTML.', cause });
+  }
+}
 
 export const docxExtractor: FileExtractor = {
-  types: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+  types: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/x-cfb', 'application/msword'],
   async extract({ bytes, limits }, { signal, cursor = 0 } = {}): Promise<ExtractedContent> {
-    await guardOfficeArchive({ bytes, limits }, signal === undefined ? {} : { signal });
-    // Raw text never renders HTML. The parser's default disallows external file access.
-    const { value } = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
-    signal?.throwIfAborted();
-    return pageText({ text: value, offset: cursor, limits });
+    // The output cap applies per page here. Bound the intermediate body by the expansion budget.
+    const format = bytes[0] === 0xd0 ? 'doc' : 'docx';
+    const text = await readWordText({ bytes, format, limits: { ...limits, maxOutputBytes: limits.maxExpandedBytes } }, { signal });
+    return pageText({ text, offset: cursor, limits });
   },
 };

@@ -1,7 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { nextTabListIndex } from '../../scrollable.js';
-import type { TabBarProps, TabBarTab } from "./TabBar.js";
+import type { TabBarTab } from "./TabBar.js";
 
 /**
  * @file TabBar's derived props and WAI-ARIA automatic-activation keyboard behavior.
@@ -17,6 +17,8 @@ import type { TabBarProps, TabBarTab } from "./TabBar.js";
 export function tabHandleProps({ tab }: { tab: TabBarTab }, _optional: Record<string, never> = {}) {
   return tab.handle ? agentHandle({ handle: tab.handle }, { role: "button", label: tab.handleLabel ?? tab.label }) : {};
 }
+
+export type TabKeyOptions = { orientation?: 'horizontal' | 'vertical' };
 
 const TAB_BAR_NAV_KEYS = ["ArrowRight", "ArrowLeft", "Home", "End"] as const;
 type TabBarNavKey = (typeof TAB_BAR_NAV_KEYS)[number];
@@ -42,7 +44,8 @@ function isTabBarNavKey(key: string): key is TabBarNavKey {
  * @complexity O(n) time and space in `tabs.length`.
  * @example resolveTabBarKeyTarget({ tabs, activeId: "a", key: "ArrowRight" });
  */
-export function resolveTabBarKeyTarget({ tabs, activeId, key }: { tabs: readonly TabBarTab[]; activeId: string; key: string }, _optional: Record<string, never> = {}): number | null {
+export function resolveTabBarKeyTarget({ tabs, activeId, key: inputKey }: { tabs: readonly TabBarTab[]; activeId: string; key: string }, { orientation = 'horizontal' }: TabKeyOptions = {}): number | null {
+  const key = navigationKey(inputKey, orientation);
   if (!isTabBarNavKey(key)) return null;
 
   const enabled = tabs.flatMap((tab, index) => tab.disabled ? [] : [index]);
@@ -83,6 +86,15 @@ function navigationKey(key: string, orientation: 'horizontal' | 'vertical'): str
   return key === 'Home' || key === 'End' ? key : '';
 }
 
+function isOwnedTabEvent({ target, currentTarget }: ReactKeyboardEvent<HTMLDivElement>): boolean {
+  if (!(target instanceof Element)) return false;
+  const tab = target.closest('[role="tab"]');
+  if (!tab || tab.closest('[role="tablist"]') !== currentTarget) return false;
+  // Decorative descendants share their tab's keys. Interactive descendants own their own.
+  const control = target.closest('button, a[href], input, select, textarea, [contenteditable], [tabindex]');
+  return !control || !tab.contains(control) || control === tab;
+}
+
 export interface TabBarKeyboardHandlers {
   onKeyDown: (e: ReactKeyboardEvent<HTMLDivElement>) => void;
 }
@@ -100,20 +112,23 @@ export interface TabBarKeyboardHandlers {
  * @complexity O(n) time and space in `tabs.length` per keydown (bounded by the on-screen tab count).
  * @example useTabBarKeyboard({ tabs, activeId, onChange });
  */
-export function useTabBarKeyboard({ tabs, activeId, onChange }: { tabs: readonly TabBarTab[]; activeId: string; onChange: (id: string) => void }, { orientation = 'horizontal' }: Pick<TabBarProps, 'orientation'> = {}): TabBarKeyboardHandlers {
+export function useTabBarKeyboard({ tabs, activeId, onChange }: { tabs: readonly TabBarTab[]; activeId: string; onChange: (id: string) => void }, { orientation = 'horizontal' }: TabKeyOptions = {}): TabBarKeyboardHandlers {
   function onKeyDown(e: ReactKeyboardEvent<HTMLDivElement>): void {
+    // Leave shortcuts and keys owned by nested controls or tablists with their origin.
+    if (e.defaultPrevented || [e.altKey, e.ctrlKey, e.metaKey, e.shiftKey].some(Boolean)) return;
     // A tablist may legitimately hold a control that is NOT a tab — `AccessTokensTab.tsx`'s
     // "+ Add custom provider" button sits inside its `role="tablist"` div and is Tab-reachable.
     // React's onKeyDown here fires for keydowns anywhere in the subtree, so without this origin
     // check an arrow press on that button would change the selection and pull focus onto a tab,
     // silently moving the operator off the control they were standing on.
     // Controls inside the strip that are not tabs keep their own navigation keys.
-    if (!(e.target instanceof Element) || !e.target.closest('[role="tab"]')) return;
-    const target = resolveTabBarKeyTarget({ tabs, activeId, key: navigationKey(e.key, orientation) });
+    if (!isOwnedTabEvent(e)) return;
+    const target = resolveTabBarKeyTarget({ tabs, activeId, key: e.key }, { orientation });
     if (target === null) return;
     e.preventDefault();
     onChange(tabs[target]!.id);
-    e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[target]?.focus();
+    Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'))
+      .filter(tab => tab.closest('[role="tablist"]') === e.currentTarget)[target]?.focus();
   }
   return { onKeyDown };
 }

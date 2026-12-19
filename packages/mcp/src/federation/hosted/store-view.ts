@@ -81,6 +81,7 @@ export async function toView(
     enabled: record.enabled,
     command: record.command ?? "",
     url: record.url,
+    ...(record.cwd == null ? {} : { cwd: record.cwd }),
     args: parseExternalMcpJsonArray({ raw: record.args }),
     ...readExternalMcpToolGrants(record),
     writeGrantsUpdatedByPrincipalId: record.writeGrantsUpdatedByPrincipalId,

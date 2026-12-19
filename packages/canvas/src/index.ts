@@ -10,3 +10,4 @@ export { booleanVector, createVector } from './commands/vector.js';
 export type * from './contracts.js';
 export type * from './ports.js';
 export type * from './vector/ports.js';
+export type { BoardRef, CanvasDesignCommandPorts, CanvasDesignCommands, DesignMutation, Screen, ScreenFields, ScreenRef, SketchMark } from './design-commands.js';

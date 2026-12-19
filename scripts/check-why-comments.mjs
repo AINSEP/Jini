@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findLostBlocks, parseDebt, parseDiff } from './check-why-comments-lib.mjs';
+import { parseDebt, parseDiff, findLostBlocks } from './check-why-comments-lib.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const PROFILE = {
@@ -106,8 +106,13 @@ function loadAllow(debtFile) {
   return existsSync(debtFile) ? parseDebt(readFileSync(debtFile, 'utf8')) : new Map();
 }
 
+function workspaceRoots(root, opts, profile) {
+  // Resolve the host's configured sibling workspace mapping before invoking the shared comparison.
+  return [...new Set([root, ...opts.others, ...siblingRoots(root, profile)])];
+}
+
 function currentTextsOf({ root, opts, profile, readTexts }) {
-  const roots = [...new Set([root, ...opts.others, ...siblingRoots(root, profile)])];
+  const roots = workspaceRoots(root, opts, profile);
   return roots.flatMap(r => readTexts(r).map(entry => (r === root ? { ...entry, own: true } : entry)));
 }
 
