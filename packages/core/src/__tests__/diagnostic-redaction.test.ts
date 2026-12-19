@@ -32,3 +32,9 @@ it('masks a path immediately after punctuation without masking a diagnostic HTTP
   expect(redactDiagnosticDetail({ input: 'See https://example.test/help. open:/private/resource' }))
     .toBe('See https://example.test/help. open:[REDACTED:path]');
 });
+
+it('redacts an environment value echoed as a JSON string', () => {
+  const value = 'private\r\nvalue';
+  expect(redactDiagnosticDetail({ input: 'echo ' + JSON.stringify(value) }, { environmentValues: [value] }))
+    .toBe('echo "[REDACTED:env]"');
+});

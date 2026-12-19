@@ -10,11 +10,15 @@ const diagnosticPatterns: readonly SecretRedactionPattern[] = [
   { name: 'token', regex: /[A-Za-z0-9+/_-]{32,}={0,2}/g },
 ];
 
-function environmentPattern(value: string): SecretRedactionPattern {
-  const literal = escapeRegExp({ text: value });
-  // Short values such as "1" are sensitive only at boundaries, so HTTP status codes stay readable.
-  const source = value.length < 8 ? `(?<![A-Za-z0-9])${literal}(?![A-Za-z0-9])` : literal;
-  return { name: 'env', regex: new RegExp(source, 'g') };
+function environmentPatterns(value: string): SecretRedactionPattern[] {
+  // Diagnostic messages may include serialized values. Apply the boundary rule to their original length.
+  const spellings = new Set([value, JSON.stringify(value).slice(1, -1)]);
+  return [...spellings].map(spelling => {
+    const literal = escapeRegExp({ text: spelling });
+    // Short values such as "1" are sensitive only at boundaries, so HTTP status codes stay readable.
+    const source = value.length < 8 ? `(?<![A-Za-z0-9])${literal}(?![A-Za-z0-9])` : literal;
+    return { name: 'env', regex: new RegExp(source, 'g') };
+  });
 }
 
 /** Redact diagnostic text, then return its first line capped at 500 code units by default. */
@@ -26,7 +30,7 @@ export function redactDiagnosticDetail(
   } = {},
 ): string {
   const values = [...new Set(environmentValues)].filter((value): value is string => Boolean(value));
-  const extraPatterns = [...diagnosticPatterns, ...values.map(environmentPattern)];
+  const extraPatterns = [...diagnosticPatterns, ...values.flatMap(environmentPatterns)];
   // Redact before truncating so a multiline value matches in full.
   const [firstLine = ''] = redactSecrets({ input }, { extraPatterns }).split(/\r\n?|\n/, 1);
   return firstLine.slice(0, maxLength);
