@@ -16,16 +16,32 @@ function redact(value, credential) {
   return value;
 }
 
+function toolDescriptor(tool) {
+  // A malformed entry must not hide other tools on the same page.
+  if (typeof tool?.name !== 'string' || !tool.name.length) return [];
+  const { name, description, inputSchema, annotations } = tool;
+  return [{
+    name, inputSchema,
+    description: typeof description === 'string' ? description : undefined,
+    annotations: annotations && typeof annotations === 'object' && !Array.isArray(annotations) ? annotations : undefined,
+  }];
+}
+
 async function listTools(session) {
   const tools = [];
+  const seen = new Set();
   let cursor;
   for (let page = 0; page < 128; page += 1) {
     const result = await session.request('tools/list', { cursor });
     if (!Array.isArray(result?.tools)) throw new Error('Invalid upstream tools list.');
-    tools.push(...result.tools);
+    tools.push(...result.tools.flatMap(toolDescriptor));
     // The host accepts at most 128 descriptors. Bound total pages as well as the list.
     if (tools.length > 128) throw new Error('Upstream tools list too large.');
-    if (!result.nextCursor) return tools;
+    // Older servers omit the cursor at the end, and an empty cursor has the same meaning.
+    if (typeof result.nextCursor !== 'string' || !result.nextCursor) return tools;
+    // Following a cursor twice would revisit a page and duplicate its tools.
+    if (seen.has(result.nextCursor)) throw new Error('Upstream repeated a tool cursor.');
+    seen.add(result.nextCursor);
     cursor = result.nextCursor;
   }
   throw new Error('Upstream tool pagination did not complete.');
@@ -47,6 +63,13 @@ async function withSession({ credential, signal, run }) {
   }
 }
 
+async function callTool(session, { tool, args }) {
+  const result = await session.request('tools/call', { name: tool, arguments: args });
+  // Keep a nonstandard bare result available as content, as the MCP federation client does.
+  if (!result || typeof result !== 'object' || Array.isArray(result)) return { content: result };
+  return { content: result.content, structuredContent: result.structuredContent, isError: result.isError === true };
+}
+
 serve({
   proxy_list: {
     inputSchema: { type: 'object', properties: { credential: credentialSchema }, required: ['credential'] },
@@ -60,7 +83,7 @@ serve({
     },
     run: ({ credential, tool, args }, signal) => withSession({
       credential, signal,
-      run: session => session.request('tools/call', { name: tool, arguments: args }),
+      run: session => callTool(session, { tool, args }),
     }),
   },
 });

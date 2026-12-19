@@ -1,6 +1,6 @@
 import { createInterface } from 'node:readline';
 
-const protocolVersion = '2025-03-26';
+const protocolVersion = '2025-06-18';
 
 export function serve(tools) {
   const input = createInterface({ input: process.stdin, crlfDelay: Infinity });

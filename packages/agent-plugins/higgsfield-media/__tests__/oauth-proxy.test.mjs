@@ -73,13 +73,13 @@ test('stdio proxy discovers paginated tools and calls them via authenticated JSO
     switch (body.method) {
       case 'initialize':
         response.setHeader('mcp-session-id', 'test-session');
-        return json(response, body.id, { protocolVersion: '2025-06-18' });
+        return json(response, body.id, { protocolVersion: '2025-03-26' });
       case 'notifications/initialized':
         return response.writeHead(202).end();
       case 'tools/list':
         return body.params.cursor === 'next'
           ? json(response, body.id, { tools: [history] })
-          : json(response, body.id, { tools: [descriptor], nextCursor: 'next' });
+          : json(response, body.id, { tools: [{ name: 1 }, descriptor], nextCursor: 'next' });
       case 'tools/call': {
         response.writeHead(200, { 'content-type': 'text/event-stream' });
         response.write('data: {"jsonrpc":"2.0","method":"notifications/message"}\r\n\r\n');
@@ -103,7 +103,7 @@ test('stdio proxy discovers paginated tools and calls them via authenticated JSO
   const args = { prompt: 'A day at the beach' };
   const call = await proxy.call('proxy_call', { credential, tool: 'generate_video', args });
   assert.deepEqual(call.structuredContent, {
-    value: { content: [{ type: 'text', text: '[redacted]' }], structuredContent: { jobId: 'job-1' } },
+    value: { content: [{ type: 'text', text: '[redacted]' }], structuredContent: { jobId: 'job-1' }, isError: false },
   });
   assert.deepEqual(JSON.parse(call.content[0].text), call.structuredContent);
   assert.deepEqual(proxy.requests.map(({ method, body }) => body?.method ?? method), [
@@ -112,9 +112,12 @@ test('stdio proxy discovers paginated tools and calls them via authenticated JSO
   ]);
   for (const { headers, body } of proxy.requests) {
     assert.equal(headers.authorization, `Bearer ${credential}`);
-    if (body?.method === 'initialize') continue;
+    if (body?.method === 'initialize') {
+      assert.equal(body.params.protocolVersion, '2025-06-18');
+      continue;
+    }
     assert.equal(headers['mcp-session-id'], 'test-session');
-    assert.equal(headers['mcp-protocol-version'], '2025-06-18');
+    assert.equal(headers['mcp-protocol-version'], '2025-03-26');
   }
   assert.deepEqual(proxy.requests[7].body.params, { name: 'generate_video', arguments: args });
 });

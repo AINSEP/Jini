@@ -1,4 +1,4 @@
-const version = '2025-03-26';
+const version = '2025-06-18';
 const visibleAscii = /^[\x21-\x7e]{1,512}$/u;
 const maxResponseBytes = 4 * 1024 * 1024;
 
