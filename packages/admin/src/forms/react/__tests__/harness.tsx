@@ -3,6 +3,7 @@ import { render as renderOriginal, renderHook as renderHookOriginal, type Render
 import { FetchQueryProvider, useCachedLoader, useFetchMutation, useFetchQuery, useFetchQueryScope, useInvalidate } from '@jini-ai/ui/fetch-query';
 import { ConfirmDialog, useConfirmController } from '@jini-ai/ui-kit/react';
 import { nativeKit, useNativeDialog } from '@jini-ai/ui-kit/react/native';
+import { NativeAdminIconButton } from '../../../__tests__/native-icon-button.js';
 import { AdminKitProvider, type AdminKit } from '../../../react/kit.js';
 import { useController } from '../../../core/react/use-controller.js';
 import { AdminApiError } from '@jini-ai/core/admin-runtime';
@@ -17,7 +18,7 @@ export { ApiError } from '../../__tests__/harness.js';
 
 const formsKit: AdminKit = {
   components: {
-    ...nativeKit, ConfirmDialog,
+    ...nativeKit, IconButton: NativeAdminIconButton, ConfirmDialog,
     InfoTip: ({ label }) => <span title={label} />,
     SecretInput: () => { throw new Error('Forms tests do not supply SecretInput'); },
     SeeMore: () => { throw new Error('Forms tests do not supply SeeMore'); },
