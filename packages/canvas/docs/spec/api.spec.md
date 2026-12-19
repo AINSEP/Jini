@@ -172,3 +172,19 @@ UTF-16 offsets into the original HTML. Implied elements may lack an opening or a
 Raw text, RCDATA, foreign, template and recovered elements have no analysis inner range.
 `problems` reports parser diagnostics and recovered nodes with a code, message and a range when
 available. Analysis is inspection metadata. A handled edit still needs a range from the host scan.
+
+### Board snap math
+
+`CanvasSnapPort.snap({ axis, moving, targets, threshold })` receives scalar board coordinates on
+one axis and returns `{ delta, hits }`, with `{ movingIndex, targetIndex }` for each aligned pair.
+Ties prefer the earliest moving anchor, then the earliest target. A miss returns zero delta and
+empty hits. `snapAxis(port, { axis, moving, targets, zoom })` uses the inclusive threshold
+`5 / zoom` and rejects invalid port results with `canvas.port.invalid`.
+
+`projectGuideAnchors(frame, guides, axis)` clips document guides to the projected frame and
+returns board-unit targets. The host applies viewport zoom and pan for display.
+`equalGap({ before, moving, after })` takes three axis ranges and reports the correction and
+resulting equal gap when the moving range lies between its neighbors.
+`measure({ from, to })` returns signed `dx`, `dy` and Euclidean `distance`.
+The universal `/adapters/grida-snap` entry offers `createGridaSnap()` using the optional
+`@grida/cmath` peer. These helpers calculate geometry without scene writes.
