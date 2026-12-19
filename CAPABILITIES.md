@@ -212,6 +212,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/daemon` | Run lifecycle, tool execution and event replay | `createRunLifecycle`, `createToolExecutor`, `createInMemoryEventLog` |
+| `@jini-ai/daemon` | Launch agent CLI processes with a configurable supervisor path or an explicit guard opt-out for bundled hosts. | `createAgentExecutor` |
 | `@jini-ai/daemon` | Retention, timeouts and slow-run alerts (run-lifecycle-timers) | `computeRetentionDelayMs`, `armWatchdogIfConfigured`, `armSlowRunWatchdogIfConfigured` |
 | `@jini-ai/daemon/store/agent-sessions` | Fence native resume by launch identity over host-locked storage. | `createFencedAgentSessionStore`, `ResumeBindingPort` |
 | `@jini-ai/daemon/surface-exchanges` | Bind one decision through the store’s openWindowDecision method and deliver it across authorized owner windows. | `createWindowExchangeDelivery`, `createSurfaceExchangeStore`, `SurfaceWindowDecision`, `OwnerSurface` |
@@ -339,7 +340,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/platform/process` | Launch a child with immediately available stdout and stderr pipes for readiness checks. | `spawnPipedProcess` |
 | `@jini-ai/platform/process/supervisor` | Run the supervisor as a separate Node script for bundled hosts. | Side-effect module |
 | `@jini-ai/platform` | Poll a fixed discovery endpoint and return the first bounded response body that satisfies caller readiness. | `waitForHttpText` |
-| `@jini-ai/platform/process` | Launch managed process groups, watch parent identity, and stop detached children and process trees on shutdown. | `launchChild`, `watchParentAndExit`, `watchParentDeath`, `stopAll`, `stopLaunchedChild`, `QUIT_SIGNALS`, `startOwnParentWatchdog`, `stopProcessTree`, `stopDetachedProcessTree`, `stopSpawnedChild` |
+| `@jini-ai/platform/process` | Launch managed process groups with an optional supervisor script path, watch parent identity, and stop detached children and process trees on shutdown. | `launchChild`, `SupervisorStartupError`, `watchParentAndExit`, `watchParentDeath`, `stopAll`, `stopLaunchedChild`, `QUIT_SIGNALS`, `startOwnParentWatchdog`, `stopProcessTree`, `stopDetachedProcessTree`, `stopSpawnedChild` |
 | `@jini-ai/platform/fs` | Atomic file and JSON writes, path containment, env lines, file locks, directory registries, PID leases and verified moves. | `writeFileAtomic`, `writeJsonFileAtomicAsync`, `resolvePathWithin`, `upsertEnvLine`, `resolveDirectoryHome`, `createNodeDirectoryWorkspace`, `createDirectoryRegistry`, `createDirectoryRunningLock`, `selectWorkspaceDirectory`, `moveDirectoryVerified` |
 | `@jini-ai/platform/fs/durable-json` | Atomic JSON replacement, corruption/quarantine handling and coordinated updates. | `createNodeDurableJsonPorts`, `createDurableJsonFile`, `salvageJsonPrefix` |
 | `@jini-ai/platform/fs` | Reserve durable directory aliases and move marker-backed directories by same-filesystem rename. | `openDirectoryAliasIndex`, `createMarkedDirectoryStore`, `AppTrashMarker` |

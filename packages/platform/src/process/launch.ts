@@ -65,14 +65,14 @@ function watchSibling(guard: ChildProcess, path: string, force: () => void): () 
   guard.on("message", message => { ready ||= message === "ready"; });
   guard.on("error", error => { spawnError = error; });
   guard.once("close", (code, signal) => {
-    // A completed launch no longer owns the target PID. It may already have been recycled.
-    if (disarmed) return;
-    // Only a guard that installed its disconnect handler can trigger fail-closed cleanup.
+    // Report a startup failure even if the CLI itself was short-lived.
     if (!ready) {
       process.emitWarning(new SupervisorStartupError(path,
         spawnError?.message ?? `exited before reporting ready (code ${code}, signal ${signal})`, spawnError));
       return;
     }
+    // A completed launch no longer owns the target PID. It may already have been recycled.
+    if (disarmed) return;
     try { force(); } catch (error) { process.emitWarning(String(error)); }
   });
   return () => {
