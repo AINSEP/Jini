@@ -13,6 +13,7 @@ export function createFrontendGuestScope({ workspaceId, cookieName, cookiePath, 
   /** Whether the request arrived over HTTPS: host policy (proxy trust), so the host answers it, as it does for the quota address. */
   isSecureRequest: (required: FrontendHookInput) => boolean;
 }, { now = Date.now, lifetimeMs = 30 * 60_000 }: { now?: () => number; lifetimeMs?: number } = {}) {
+  // Signs and reads the two credential kinds under one per-instance key: a payload and its HMAC, expiring by the instance's own clock.
   const { mint, read } = createCredentialCodec({ now });
   function guest({ request }: FrontendHookInput): string | undefined {
     const cookie = (request.headers.get('cookie') ?? '').split(';').map(part => part.trim()).find(part => part.startsWith(`${cookieName}=`));

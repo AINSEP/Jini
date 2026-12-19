@@ -120,8 +120,9 @@ function updateScreen({ board, input, policy }: MutationContext): Change {
   only(input, ['command', 'screenId', 'revision', 'patch']);
   const screen = selectScreen(board, input);
   const patch = patchFields(record(input.patch));
-  // Skip the write by default, but let hosts treat every patch as a revision event.
   const unchanged = Object.entries(patch).every(([key, value]) => record(screen)[key] === value);
+  // Empty or identical patches leave both revision counters unchanged.
+  // Hosts can opt into treating every patch as a revision event.
   if (unchanged && !policy.bumpRevisionOnNoOpPatch) return { board, value: screen };
   const updated = { ...screen, ...patch, revision: screen.revision + 1 };
   return { board: { ...board, screens: board.screens.map(row => row.id === screen.id ? updated : row) }, value: updated };
