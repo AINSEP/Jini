@@ -1,5 +1,6 @@
 import { ChildProcess, spawn, type SpawnOptions, type StdioOptions } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createCommandInvocation } from "../command.js";
 import { register, stopLaunchedChild, type StopOptions } from "./registry.js";
 import { killWindowsTree, type TreeStopOptions } from "./tree.js";
@@ -30,7 +31,7 @@ export interface LaunchedChild {
 function supervisorArgs(args: string[]): string[] {
   // Source checkouts run through tsx. Published packages use only Node.
   if (import.meta.url.endsWith(".ts")) {
-    return ["--import", import.meta.resolve("tsx"), fileURLToPath(new URL("./supervisor.ts", import.meta.url)), ...args];
+    return ["--import", pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href, fileURLToPath(new URL("./supervisor.ts", import.meta.url)), ...args];
   }
   return [fileURLToPath(new URL("./supervisor.js", import.meta.url)), ...args];
 }
