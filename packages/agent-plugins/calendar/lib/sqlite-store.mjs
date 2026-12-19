@@ -38,12 +38,12 @@ function values(event, workspaceId) {
 // Previously the contract assumed "The workspace owns the database and its lifetime."
 // The host now owns the shared connection. No runtime needs to load a
 // database driver just to work with the in-memory store.
-export function createSqliteCalendarStore({ db, workspaceId, nowMs, newId } = {}) {
+export function createSqliteCalendarStore({ db, workspaceId, nowMs = Date.now, newId } = {}) {
   if (typeof workspaceId !== 'string' || !workspaceId.trim()) {
     throw new CalendarRefusal('INVALID_WORKSPACE_ID', 'Calendar SQLite storage requires a non-empty workspaceId.');
   }
   migrateCalendar({ db });
-  const get = db.prepare('SELECT * FROM agent_plugin_calendar_events WHERE workspace_id = ? AND id = ?');
+  const get = db.prepare('SELECT * FROM agent_plugin_calendar_events WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL');
   const insert = db.prepare(`
     INSERT INTO agent_plugin_calendar_events
       (title, start, end, all_day, time_zone, location, notes, recurrence, exceptions,
@@ -53,14 +53,25 @@ export function createSqliteCalendarStore({ db, workspaceId, nowMs, newId } = {}
   const update = db.prepare(`
     UPDATE agent_plugin_calendar_events SET title = ?, start = ?, end = ?, all_day = ?, time_zone = ?,
       location = ?, notes = ?, recurrence = ?, exceptions = ?, etag = ?, updated_at = ?
-    WHERE workspace_id = ? AND id = ? AND etag = ?
+    WHERE workspace_id = ? AND id = ? AND etag = ? AND deleted_at IS NULL
   `);
-  const remove = db.prepare('DELETE FROM agent_plugin_calendar_events WHERE workspace_id = ? AND id = ? AND etag = ?');
+  const remove = db.prepare(`
+    UPDATE agent_plugin_calendar_events SET deleted_at = ?, updated_at = ?, etag = etag + 1
+    WHERE workspace_id = ? AND id = ? AND etag = ? AND deleted_at IS NULL RETURNING etag
+  `);
+  const getTombstone = db.prepare(`
+    SELECT * FROM agent_plugin_calendar_events
+    WHERE workspace_id = ? AND id = ? AND deleted_at IS NOT NULL
+  `);
+  const restore = db.prepare(`
+    UPDATE agent_plugin_calendar_events SET deleted_at = NULL, updated_at = ?, etag = etag + 1
+    WHERE workspace_id = ? AND id = ? AND etag = ? AND deleted_at IS NOT NULL RETURNING etag
+  `);
   // Date-only values float in the query zone. The instant predicate must compare
   // offsets, while a recurring master can outlive its stored end indefinitely.
   const list = db.prepare(`
     SELECT * FROM agent_plugin_calendar_events
-    WHERE workspace_id = ? AND ((all_day = 1 AND start < ? AND (end > ? OR recurrence IS NOT NULL))
+    WHERE workspace_id = ? AND deleted_at IS NULL AND ((all_day = 1 AND start < ? AND (end > ? OR recurrence IS NOT NULL))
        OR (all_day = 0 AND julianday(start) < julianday(?)
            AND (julianday(end) > julianday(?) OR recurrence IS NOT NULL))
        OR (recurrence IS NOT NULL AND exceptions IS NOT NULL))
@@ -74,8 +85,35 @@ export function createSqliteCalendarStore({ db, workspaceId, nowMs, newId } = {}
       check(insert.run(...values(event, workspaceId), event.createdAt).changes, 'CHANGED');
     },
     replace: (event, etag) => update.run(...values(event, workspaceId), etag).changes,
-    remove: (id, etag) => remove.run(workspaceId, id, etag).changes,
     list: (range, days) => list.all(workspaceId, days.end, days.start, range.end, range.start).map(decode),
   };
-  return bindCalendarStore({ rows, nowMs, newId });
+  const timestamp = () => new Date(nowMs()).toISOString();
+  return {
+    ...bindCalendarStore({ rows, nowMs, newId }),
+    async delete({ id, etag, signal }) {
+      signal?.throwIfAborted();
+      const current = get.get(workspaceId, id);
+      check(current, 'NOT_FOUND');
+      // Preserve the store's refusal to mutate an event it cannot decode.
+      check(decode(current).etag === etag, 'CHANGED');
+      const deletedAt = timestamp();
+      const tombstone = remove.get(deletedAt, deletedAt, workspaceId, id, current.etag);
+      // Use the returned revision as the restore token so it cannot restore a later deletion.
+      check(tombstone, 'CHANGED');
+      return { id, etag: String(tombstone.etag), deletedAt };
+    },
+    async restore({ id, etag, signal }) {
+      signal?.throwIfAborted();
+      const tombstone = getTombstone.get(workspaceId, id);
+      check(tombstone, 'NOT_FOUND');
+      check(String(tombstone.etag) === etag, 'CHANGED');
+      // Validate the saved event before making it visible again.
+      const event = decode(tombstone);
+      const updatedAt = timestamp();
+      const row = restore.get(updatedAt, workspaceId, id, tombstone.etag);
+      // The restore must still target the same tombstone after a competing write.
+      check(row, 'CHANGED');
+      return { ...event, etag: String(row.etag), updatedAt };
+    },
+  };
 }

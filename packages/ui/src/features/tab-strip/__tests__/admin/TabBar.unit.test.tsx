@@ -34,6 +34,25 @@ describe("TabBar — render", () => {
     expect(tabB).toHaveAttribute("aria-selected", "false");
   });
 
+  it("associates grouped vertical tabs with panels and navigates across groups", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const tabs: TabBarTab[] = [
+      { id: "a", label: "Tab A", group: "Local", tabId: "a-tab", ariaControls: "a-panel" },
+      { id: "b", label: "Tab B", group: "Remote" },
+    ];
+    render(<TabBar tabs={tabs} activeId="a" onChange={onChange} ariaLabel="My tabs" orientation="vertical" />);
+    expect(screen.getByRole("tablist")).toHaveAttribute("aria-orientation", "vertical");
+    const first = screen.getByRole("tab", { name: "Tab A" });
+    expect(screen.getByRole("group", { name: "Local" })).toContainElement(first);
+    expect(first).toHaveAttribute("id", "a-tab");
+    expect(first).toHaveAttribute("aria-controls", "a-panel");
+    first.focus();
+    await user.keyboard("{ArrowRight}{ArrowDown}");
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("b");
+    expect(screen.getByRole("tab", { name: "Tab B" })).toHaveFocus();
+  });
+
   it("renders an icon before the label only when the tab has one", () => {
     const tabs: TabBarTab[] = [
       { id: "a", label: "Tab A", icon: <svg data-testid="tab-a-icon" /> },

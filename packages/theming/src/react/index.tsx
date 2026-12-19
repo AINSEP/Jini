@@ -6,6 +6,8 @@ import { asRecord, swatchKeys, type Scheme } from '../manifest.js';
 import type { ExportedTheme, ThemePackageUpload } from '../package.js';
 import { downloadTheme, readThemeUpload } from './files.js';
 
+export { readThemeUpload };
+
 export type AppearanceClient = {
   set(patch: Partial<AppearanceSettings>): Promise<void>;
   importTheme(input: { package: ThemePackageUpload }): Promise<void>;

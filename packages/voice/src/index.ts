@@ -1,4 +1,5 @@
 export type { PushToTalkCapture, VoiceInputSource } from "./contracts/capture.js";
+export { validateMonoPcmWav } from "./contracts/pcm-wav.js";
 export type {
   EncodedAudioTranscriber,
   EncodedAudioTranscriptionRequest,

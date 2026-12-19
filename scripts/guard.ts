@@ -68,6 +68,7 @@ import { checkEnvAccess } from './check-env-access.js';
 import { checkEngineBoundaries } from './check-engine-boundaries.js';
 import { checkErrorDisclosureCallers } from './check-error-disclosure-callers.js';
 import { checkExtensionlessImports } from './check-extensionless-imports.js';
+import { checkModuleContract } from './check-module-contract.js';
 import { checkKyselyIsolation } from './check-kysely-isolation.js';
 import { checkModelFallbackFreshness } from './check-model-fallback-freshness.js';
 import { checkProtocolPurity } from './check-protocol-purity.js';
@@ -127,6 +128,7 @@ async function main() {
       baseRef: process.env.KYSELY_ISOLATION_BASE_REF || 'HEAD',
       firstCommit: process.env.KYSELY_ISOLATION_FIRST_PUSH_COMMIT || '',
     }),
+    checkModuleContract({ repoRoot: REPO_ROOT }),
     // R14: reviewed callers of `tracker: 'skip'` (see the check's module doc).
     // Proven on known-bad files in scripts/__tests__/check-error-disclosure-callers.test.ts, not in runGuardSelfTest.
     checkErrorDisclosureCallers(),

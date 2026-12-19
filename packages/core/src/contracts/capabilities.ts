@@ -38,6 +38,8 @@ export interface CapabilityInputProperty {
 }
 export interface CapabilityInputSchema {
   readonly type: 'object';
+  readonly anyOf?: readonly CapabilityInputSchema[];
+  readonly oneOf?: readonly CapabilityInputSchema[];
   readonly properties: Record<string, CapabilityInputProperty>;
   readonly required?: readonly string[];
   readonly additionalProperties?: boolean;
@@ -80,7 +82,7 @@ export function findCapability({ capabilities, id }: { capabilities: readonly Ca
  * Manifests advertise `additionalProperties: false` and a `required` list, but nothing was
  * enforcing either — handlers read the fields they knew about and ignored the rest, so a
  * misnamed argument silently became a missing one. This closes that for any surface that calls
- * it. Intentionally a shallow check, not a JSON Schema engine. Nested schemas describe the public
+ * it. Root object alternatives use the same shallow contract. Nested schemas describe the public
  * contract; the owning executor enforces their shape before any effect (for example navigation
  * entity/query inputs). This check enforces top-level types, required and unknown arguments.
  *
@@ -90,7 +92,13 @@ export function findCapability({ capabilities, id }: { capabilities: readonly Ca
  */
 export function findCapabilityInputError({ capability, input }: { capability: CapabilityDef; input: Record<string, unknown> }, _optional: Record<string, never> = {}
 ): string | null {
-  const { properties, required, additionalProperties } = capability.inputSchema;
+  // Object keywords alone would accept array or scalar input because they have no matching keys.
+  if (valueKind(input) !== 'object') return 'input must be an object';
+  return objectInputError(capability.inputSchema, input);
+}
+
+function objectInputError(schema: CapabilityInputSchema, input: Record<string, unknown>): string | null {
+  const { properties, required, additionalProperties } = schema;
 
   for (const name of required ?? []) {
     if (input[name] === undefined) return `"${name}" is required`;
@@ -100,7 +108,18 @@ export function findCapabilityInputError({ capability, input }: { capability: Ca
     const unknownError = findUnknownArgumentError({ properties, input });
     if (unknownError !== null) return unknownError;
   }
-  return findPropertyInputError({ properties, input });
+  return findPropertyInputError({ properties, input }) ?? objectUnionError(schema, input);
+}
+
+function objectUnionError({ anyOf, oneOf }: CapabilityInputSchema, input: Record<string, unknown>): string | null {
+  // Parent constraints and each alternative apply to the same object. oneOf rejects ambiguity.
+  if (anyOf && !anyOf.some(branch => branch.type === 'object' && objectInputError(branch, input) === null)) {
+    return 'input must match at least one object in anyOf';
+  }
+  if (oneOf && oneOf.filter(branch => branch.type === 'object' && objectInputError(branch, input) === null).length !== 1) {
+    return 'input must match exactly one object in oneOf';
+  }
+  return null;
 }
 
 function findUnknownArgumentError(

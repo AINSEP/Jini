@@ -26,7 +26,7 @@ test('migration is idempotent, STRICT, indexed and compatible with a host transa
   const version = db.prepare('PRAGMA schema_version').get();
   migrateCalendar({ db });
   assert.deepEqual(db.prepare('PRAGMA schema_version').get(), version);
-  assert.equal(db.prepare('SELECT count(*) AS n FROM agent_plugin_calendar_migrations').get().n, 1);
+  assert.deepEqual(db.prepare('SELECT version FROM agent_plugin_calendar_migrations ORDER BY version').all().map(row => row.version), [1, 2]);
   assert.equal(db.prepare("PRAGMA table_list('agent_plugin_calendar_events')").get().strict, 1);
   assert.ok(db.prepare("PRAGMA index_list('agent_plugin_calendar_events')").all().some(row => row.name === 'agent_plugin_calendar_events_range'));
   db.exec('ROLLBACK');
@@ -65,7 +65,7 @@ test('series persist as JSON, list once past the master end and refuse corrupt d
   await assert.rejects(reopened.listByRange(range), { code: 'CORRUPT_EVENT' });
 });
 
-test('same-millisecond edits advance revisions and hard delete requires the current etag', async t => {
+test('same-millisecond edits advance revisions and soft delete requires the current etag', async t => {
   const db = database(t);
   const store = createSqliteCalendarStore({ workspaceId: 'A', db, nowMs: () => Date.parse(range.start) });
   const { id, etag } = await store.create({ event: day });
@@ -76,8 +76,12 @@ test('same-millisecond edits advance revisions and hard delete requires the curr
   assert.equal(two.title, 'Edited');
   assert.deepEqual(await store.get({ id }), two);
   await assert.rejects(store.delete({ id, etag }), { code: 'CHANGED' });
-  await store.delete({ id, etag: two.etag });
-  assert.equal(db.prepare('SELECT count(*) AS n FROM agent_plugin_calendar_events').get().n, 0);
+  const tombstone = await store.delete({ id, etag: two.etag });
+  assert.deepEqual(tombstone, { id, etag: '4', deletedAt: new Date(range.start).toISOString() });
+  const stored = db.prepare('SELECT etag, deleted_at FROM agent_plugin_calendar_events WHERE id = ?').get(id);
+  assert.equal(stored.etag, 4);
+  assert.equal(stored.deleted_at, tombstone.deletedAt);
+  assert.equal(await store.get({ id }), undefined);
   await assert.rejects(store.delete({ id, etag: two.etag }), { code: 'NOT_FOUND' });
 });
 
@@ -169,4 +173,21 @@ test('all-day timestamps never persist an event zone', async t => {
   const saved = await store.create({ event: { ...day, timeZone: 'Asia/Tokyo' } });
   assert.equal(Object.hasOwn(saved, 'timeZone'), false);
   assert.equal(db.prepare('SELECT time_zone FROM agent_plugin_calendar_events').get().time_zone, null);
+});
+
+test('migrates a version-one database and restores only the matching workspace tombstone', async t => {
+  const db = database(t);
+  const open = workspaceId => createSqliteCalendarStore({ workspaceId, db, nowMs: () => Date.parse(range.start) });
+  const original = await open('A').create({ event: series });
+  // Reconstruct the previous schema with an existing event and no tombstone column.
+  db.exec('ALTER TABLE agent_plugin_calendar_events DROP COLUMN deleted_at; DELETE FROM agent_plugin_calendar_migrations WHERE version = 2');
+  const store = open('A');
+  assert.deepEqual(await store.get({ id: original.id }), original);
+  const tombstone = await store.delete({ id: original.id, etag: original.etag });
+  assert.equal(await open('A').get({ id: original.id }), undefined);
+  assert.deepEqual(await open('A').listByRange(range), []);
+  await assert.rejects(open('B').restore(tombstone), { code: 'NOT_FOUND' });
+  await assert.rejects(store.restore({ ...tombstone, etag: original.etag }), { code: 'CHANGED' });
+  assert.deepEqual(await store.restore(tombstone), { ...original, etag: '3' });
+  await assert.rejects(store.restore(tombstone), { code: 'NOT_FOUND' });
 });
