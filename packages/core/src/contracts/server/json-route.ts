@@ -6,7 +6,7 @@
 import { isAbortError } from '../../text/is-abort-error.js';
 import type { ServerMethod, ServerRoute } from '../server.js';
 import type { ObservabilityPort, OperationAttributes } from '../observability.js';
-import { runOperation, UNAVAILABLE_ERROR_ID, type DescribedFailure, type ErrorReporter, type OperationVerdict } from '../../errors/reporter.js';
+import { runOperation, UNAVAILABLE_ERROR_ID, type DescribedFailure, type ErrorReporter, type RecordFailureOptions, type OperationVerdict } from '../../errors/reporter.js';
 import { statusForError, type ServerApiError } from './api-error.js';
 import { guardSameOrigin, type OriginContext } from './origin.js';
 import { readQuery } from './query.js';
@@ -221,9 +221,9 @@ function describedOutcome(failure: DescribedFailure): RouteOutcome | undefined {
 /** Record and mint one in-process receipt. A caller-provided requestId never establishes ownership. */
 export function recordRouteIncident(
   { error, step, message, reporter }: { error: unknown; step: string; message: string; reporter: Pick<ErrorReporter, 'record'> },
-  { attributes }: { attributes?: OperationAttributes } = {},
+  options: Pick<RecordFailureOptions, 'attributes' | 'synthetic'> = {},
 ): ServerApiError {
-  const errorId = recordRouteFault({ error, step, reporter }, { ...(attributes ? { attributes } : {}) });
+  const errorId = recordRouteFault({ error, step, reporter }, options);
   const answer = { code: 'INTERNAL_ERROR', message: `${message} (error ${errorId})`, requestId: errorId };
   return Object.defineProperty(answer, routeOutcome, { value: 'incident' });
 }
@@ -237,17 +237,17 @@ export function recordUnreportedRouteIncident(
   return recordRouteIncident({
     error: new Error('Route returned an internal failure without an incident receipt'),
     step: 'Answer HTTP route failure', message: `${message} ${action}`, reporter,
-  });
+  }, { synthetic: true });
 }
 
 /** Record a route fault without letting a broken diagnostic adapter replace the wire answer. */
 export function recordRouteFault(
   { error, step, reporter }: { error: unknown; step: string; reporter: Pick<ErrorReporter, 'record'> },
-  { attributes }: { attributes?: OperationAttributes } = {},
+  options: Pick<RecordFailureOptions, 'attributes' | 'synthetic'> = {},
 ): string {
   try {
     const report = { error, step, operation: 'http.route' };
-    return (attributes ? reporter.record(report, { attributes }) : reporter.record(report)).errorId;
+    return (options.attributes || options.synthetic ? reporter.record(report, options) : reporter.record(report)).errorId;
   } catch { return UNAVAILABLE_ERROR_ID; }
 }
 

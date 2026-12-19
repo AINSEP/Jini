@@ -185,8 +185,7 @@ function errorReporter({ store, now, mint, scope }: {
     const trace = context.trace ?? scope.getStore();
     store.recordError({
       errorId: context.incidentId ?? `local-${mintHex({ bytes: SPAN_ID_BYTES, mint })}`,
-      // Label-only exceptions without a cause are the placeholder form used by incident reporting.
-      synthetic: error instanceof Error && error.message === context.operation && error.cause === undefined,
+      synthetic: context.synthetic,
       operation: context.operation, label: context.label, level: context.level,
       traceId: trace?.traceId, spanId: trace?.spanId,
       message: error instanceof Error ? error.message : String(error),
