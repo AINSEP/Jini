@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises';
-import { PDFDocument, PDFName, degrees } from 'pdf-lib';
+import { PDFDocument, PDFHexString, PDFName, degrees } from 'pdf-lib';
 import { expect, it } from 'vitest';
 import { getDocumentProxy, getResolvedPDFJS } from 'unpdf';
 import { resolveLimits } from '../src/base/limits.js';
 import { pdfExtractor } from '../src/read/pdf.js';
-import { createTextPdf, flattenPdf, mergePdfs, pdfExporter } from '../src/write/pdf.js';
+import { createTextPdf, editPdfPages, flattenPdf, mergePdfs, pdfExporter } from '../src/write/pdf.js';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64');
 const name = 'sample.pdf';
@@ -187,9 +187,11 @@ it('merges a stream in order and resizes selected pages independently on each ax
   const proxy = await getDocumentProxy(Uint8Array.from(bytes));
   try {
     const content = await (await proxy.getPage(1)).getTextContent();
-    expect(content.items).toContainEqual(expect.objectContaining({
-      str: 'Streamed text', transform: [28.8, 0, 0, 21.6, 72, 180],
-    }));
+    const run = content.items.find(item => 'str' in item && item.str === 'Streamed text');
+    if (!run || !('transform' in run)) throw new Error('Expected selectable streamed text');
+    for (const [index, value] of [28.8, 0, 0, 21.6, 72, 180].entries()) {
+      expect(run.transform[index]).toBeCloseTo(value, 10);
+    }
   } finally { await proxy.loadingTask.destroy(); }
 });
 
@@ -250,4 +252,42 @@ it('flows with custom margins and leading and preserves every character of an ov
   } finally { await proxy.loadingTask.destroy(); }
   await expect(createTextPdf(input, { limits: { maxPages: 1 } }))
     .rejects.toMatchObject({ message: 'The flowed PDF contains too many pages.' });
+});
+
+it('edits the original page leaves and keeps surviving widgets and unrelated annotations', async () => {
+  const doc = await PDFDocument.create();
+  const first = doc.addPage([200, 300]);
+  const second = doc.addPage([300, 400]);
+  const shared = doc.getForm().createTextField('shared');
+  shared.addToPage(first);
+  shared.addToPage(second);
+  shared.setText('Visible on both pages');
+  const deleted = doc.getForm().createTextField('deleted');
+  deleted.addToPage(first);
+  second.node.addAnnot(doc.context.register(doc.context.obj({
+    Type: 'Annot', Subtype: 'Text', Rect: [10, 10, 20, 20], Contents: PDFHexString.fromText('Keep this'),
+  })));
+  const reordered = await editPdfPages({ bytes: await doc.save(), change: { kind: 'reorder', pages: [2, 1] } });
+  const pageRefs = (await PDFDocument.load(reordered.bytes)).getPages().map(page => page.ref.toString());
+  expect(pageRefs).toEqual([second.ref.toString(), first.ref.toString()]);
+  const removed = await editPdfPages({ bytes: reordered.bytes, change: { kind: 'delete', pages: [2] } });
+  const rotated = await editPdfPages({ bytes: removed.bytes, change: { kind: 'rotate', pages: [1], degrees: -90 } });
+  const { bytes } = await editPdfPages({ bytes: rotated.bytes, change: {
+    kind: 'image', page: 1, image: { bytes: png, type: 'png', x: 25, y: 35, width: 70, height: 45 },
+  } });
+  const output = await PDFDocument.load(bytes);
+  expect(output.getPageCount()).toBe(1);
+  expect(output.getPage(0).getRotation().angle).toBe(270);
+  expect(output.getPage(0).ref.toString()).toBe(second.ref.toString());
+  expect(output.getPage(0).node.Annots()?.size()).toBe(2);
+  expect(output.getForm().getFields().map(field => field.getName())).toEqual(['shared']);
+  const field = output.getForm().getTextField('shared');
+  expect(field.getText()).toBe('Visible on both pages');
+  expect(field.acroField.getWidgets().map(widget => widget.P()?.toString())).toEqual([second.ref.toString()]);
+  const proxy = await getDocumentProxy(Uint8Array.from(bytes));
+  try {
+    const { OPS } = await getResolvedPDFJS();
+    const operators = await (await proxy.getPage(1)).getOperatorList();
+    expect(operators.fnArray).toContain(OPS.paintImageXObject);
+  } finally { await proxy.loadingTask.destroy(); }
 });
