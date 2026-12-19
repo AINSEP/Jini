@@ -3,6 +3,7 @@
  * Direct-spawn clients instead supply their group id so they receive native spawn errors.
  */
 import { spawn } from "node:child_process";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { killWindowsTree } from "./tree.js";
 
 const [mode, target, ...args] = process.argv.slice(2);
@@ -32,7 +33,7 @@ function supervise(env = process.env): void {
     delete env.JINI_WATCH_PARENT;
     const command = spawn(target, args, { stdio: "inherit", windowsHide: true, windowsVerbatimArguments: mode === "verbatim" });
     command.once("error", error => {
-      console.error(error.message);
+      createConsoleLogger({ prefix: "" }).error({ message: "Could not spawn supervised command" }, { error });
       process.exit(127);
     });
     command.once("exit", (code, signal) => {
