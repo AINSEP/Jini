@@ -36,6 +36,7 @@ import { createConversation, deleteConversation, renameConversation, touchConver
 export function toMessage(row: MessageRow): ChatMessage {
   return {
     id: row.id, role: row.role as ChatMessage['role'], content: row.content,
+    ...(row.version == null ? {} : { version: row.version }),
     ...agentFields(row),
     ...jsonFields(row),
     ...runFields(row),

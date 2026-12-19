@@ -3,6 +3,7 @@ import type { AgentEvent } from '@jini-ai/core/contracts/site/chat-core';
 import { sql, type Kysely } from 'kysely';
 import { PERSISTED_RAW_LINE_CHARS, persistedEvents } from '../../core/persisted-events.js';
 import { chatKernelTables } from '../sql/boundary.js';
+import { nextUpdatedAt } from '../sql/store-rows.js';
 import type { ChatDatabase } from '../sql/tables.js';
 import type { ChatKernel, ChatDatabase as RuntimeTables } from './kernel.js';
 
@@ -68,13 +69,15 @@ async function compactPage(
  * Rewrite every stored message's events into the persisted form, in bounded batches.
  * Privileged: it spans every owner, so call it from host composition, never a request handler.
  * @param optional.batchSize Ids read per metadata page (default 200).
+ * @param optional.now Clock stamped on a rewritten row's change marker (default `Date.now`).
  * @param optional.signal Stops the pass between rows; the totals then cover the rows done so far.
  * @complexity O(rows) metadata reads plus O(bytes) of one row at a time; idempotent.
  */
 export async function compactChatEvents<DB extends ChatDatabase>(
   { kernel: hostKernel }: { kernel: StorageKernel<Kysely<DB>, DB> },
-  optional: { readonly batchSize?: number; readonly signal?: AbortSignal } = {},
+  optional: { readonly batchSize?: number; readonly signal?: AbortSignal; readonly now?: () => number } = {},
 ): Promise<CompactChatEventsResult> {
+  const now = optional.now ?? Date.now;
   const kernel = chatKernelTables({ kernel: hostKernel });
   const batchSize = Math.max(1, optional.batchSize ?? 200);
   let cursor = '';
@@ -90,7 +93,7 @@ export async function compactChatEvents<DB extends ChatDatabase>(
     if (page.length === 0) break;
     cursor = page.at(-1)!.id;
     await compactPage({ tally, signal: optional.signal, page: page.map(row => ({ id: row.id, runStatus: row.run_status, length: row.length })) },
-      id => compactRow({ kernel, id }));
+      id => compactRow({ kernel, id, now }));
   }
   return tally;
 }
@@ -109,13 +112,14 @@ function compactedJson(json: string | null | undefined): string | undefined | 's
  * are one transaction, and the write also requires the stored value to be exactly the one read:
  * a length check alone lets a same-length rewrite by a concurrent writer be overwritten.
  */
-async function compactRow({ kernel, id }: { kernel: StorageKernel<Kysely<ChatDatabase>, ChatDatabase>; id: string }) {
+async function compactRow({ kernel, id, now }: { kernel: StorageKernel<Kysely<ChatDatabase>, ChatDatabase>; id: string; now: () => number }) {
   return kernel.transaction(async () => {
     const current = await kernel.run(db => db.selectFrom('ai_chat_messages').select('events_json')
       .where('id', '=', id).executeTakeFirst());
     const json = compactedJson(current?.events_json);
     if (json === undefined || json === 'skipped') return json;
-    const result = await kernel.run(db => db.updateTable('ai_chat_messages').set({ events_json: json })
+    const result = await kernel.run(db => db.updateTable('ai_chat_messages')
+      .set({ events_json: json, updated_at: nextUpdatedAt({ dialect: kernel.dialect, at: now() }) })
       .where('id', '=', id)
       .where('events_json', '=', current!.events_json!)
       .where(eb => eb.or([eb('run_status', 'is', null), eb('run_status', 'not in', ACTIVE)]))

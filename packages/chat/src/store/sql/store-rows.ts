@@ -6,7 +6,7 @@
  */
 import { sql } from 'kysely';
 import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
-import type { OnConflictBuilder } from 'kysely';
+import type { OnConflictBuilder, RawBuilder } from 'kysely';
 import type { ChatMessage } from '../../core/messages.js';
 import { MID_RUN_USER_MESSAGE_EVENT_NAME } from '../../core/turn-usage.js';
 import type { ChatConversation, ChatTitleSource } from '../ports.js';
@@ -57,6 +57,8 @@ export interface MessageRow {
   created_at: number;
   started_at: number | null;
   ended_at: number | null;
+  /** The row's change marker, selected only by metadata reads (`includeEvents: false`). */
+  version?: string | null;
 }
 
 export function toConversation(row: ConversationRow): ChatConversation {
@@ -86,6 +88,7 @@ export function encodeMessageRow(
   { message: m, conversationId, position, now }: { message: ChatMessage; conversationId: string; position: number; now: () => number },
   _optional = {},
 ) {
+  const at = m.createdAt ?? now();
   return {
     id: m.id,
     conversation_id: conversationId,
@@ -98,10 +101,29 @@ export function encodeMessageRow(
     run_id: m.runId ?? null,
     run_status: m.runStatus ?? null,
     position,
-    created_at: m.createdAt ?? now(),
+    created_at: at,
     started_at: m.startedAt ?? null,
     ended_at: m.endedAt ?? null,
+    updated_at: at,
   };
+}
+
+/** The row's next change stamp: `at`, but strictly past its previous stamp, so two writes in one
+ * clock tick (or a clock that steps back) still produce two versions. `previous` is the row column
+ * in a plain UPDATE, or the original row in an upsert's conflict clause. */
+export function nextUpdatedAt(
+  { dialect, at, previous = sql<number>`updated_at` }: { dialect: 'sqlite' | 'postgres'; at: number | RawBuilder<number>; previous?: RawBuilder<number> },
+  _optional: Record<string, never> = {},
+): RawBuilder<number> {
+  const next = sql<number>`coalesce(${previous}, 0) + 1`;
+  return dialect === 'sqlite' ? sql<number>`max(${next}, ${at})` : sql<number>`greatest(${next}, ${at})`;
+}
+
+/** A metadata read's per-message change marker; full reads leave it null (the message itself is
+ * the latest value). `updated_at` is an integer column, so the text cast is the same on both
+ * dialects and the marker is an opaque string to a client. */
+export function messageVersionColumn({ includeVersion }: { includeVersion: boolean }, _optional = {}) {
+  return includeVersion ? sql<string | null>`cast(m.updated_at as text)` : sql<string | null>`null`;
 }
 
 /** Which rows' events_json a message read selects; the others read as null. */
@@ -156,7 +178,10 @@ export function assertHistoryListInputs({ limit, query }: { limit: number; query
   }
 }
 
-export function updateOwnedMessageConflict(oc: OnConflictBuilder<ChatDatabase, "ai_chat_messages">) {
+export function updateOwnedMessageConflict(
+  oc: OnConflictBuilder<ChatDatabase, "ai_chat_messages">,
+  { dialect }: { dialect: 'sqlite' | 'postgres' },
+) {
   return oc.column("id")
     .doUpdateSet((eb) => ({
       content: eb.ref("excluded.content"),
@@ -166,6 +191,8 @@ export function updateOwnedMessageConflict(oc: OnConflictBuilder<ChatDatabase, "
       run_status: eb.ref("excluded.run_status"),
       started_at: eb.ref("excluded.started_at"),
       ended_at: eb.ref("excluded.ended_at"),
+      // The rewrite's own stamp, never before the row's current one: the marker only moves forward.
+      updated_at: nextUpdatedAt({ dialect, at: sql<number>`excluded.updated_at`, previous: sql<number>`ai_chat_messages.updated_at` }),
     }))
     .where((eb) => eb("ai_chat_messages.conversation_id", "=", eb.ref("excluded.conversation_id")));
 }

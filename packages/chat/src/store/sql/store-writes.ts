@@ -161,7 +161,8 @@ async function upsertMessageRow({ ctx, conversationId, message, position }: { ct
   const values = encodeMessageRow({ message, conversationId, position, now: () => ctx.clock.nowMs() });
   // The conflict target is `id`, the GLOBAL key: the `where` keeps an id that already lives in
   // another conversation from updating THAT row (the contract's "colliding id to its OWN chat" case).
-  await ctx.kernel.run((db) => db.insertInto("ai_chat_messages").values(values).onConflict(updateOwnedMessageConflict).execute());
+  await ctx.kernel.run((db) => db.insertInto("ai_chat_messages").values(values)
+    .onConflict((oc) => updateOwnedMessageConflict(oc, { dialect: ctx.kernel.dialect })).execute());
 }
 
 /** Writes and projects one message inside the borrowed transaction; null for absent/foreign IDs. */

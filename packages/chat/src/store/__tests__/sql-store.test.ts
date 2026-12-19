@@ -84,7 +84,7 @@ interface StoredMessageRow {
   id: string; conversation_id: string; role: string; content: string;
   agent_id: string | null; agent_name: string | null; events_json: string | null; attachments_json: string | null;
   run_id: string | null; run_status: string | null; position: number; created_at: number;
-  started_at: number | null; ended_at: number | null;
+  started_at: number | null; ended_at: number | null; updated_at: number;
 }
 
 async function storedRows(fixture: Awaited<ReturnType<typeof sqliteFixture>>): Promise<StoredMessageRow[]> {
@@ -102,6 +102,7 @@ describe('writeMessage row encoding (pinned stored columns)', () => {
         id: 'm0', conversation_id: 'c', role: 'assistant', content: 'hi',
         agent_id: null, agent_name: null, events_json: null, attachments_json: null,
         run_id: null, run_status: null, position: 0, created_at: 1234, started_at: null, ended_at: null,
+        updated_at: 1234,
       }]);
       expect(saved).toEqual({ id: 'm0', role: 'assistant', content: 'hi', createdAt: 1234 });
     } finally { await fixture.close(); }
@@ -124,6 +125,7 @@ describe('writeMessage row encoding (pinned stored columns)', () => {
         id: 'm1', conversation_id: 'c', role: 'assistant', content: 'full', agent_id: 'ag', agent_name: 'Agent',
         events_json: JSON.stringify(events), attachments_json: JSON.stringify(attachments),
         run_id: 'r1', run_status: 'succeeded', position: 1, created_at: 5, started_at: 6, ended_at: 7,
+        updated_at: 5,
       });
       const expected = { id: 'm1', role: 'assistant', content: 'full', agentId: 'ag', agentName: 'Agent', events, attachments, runId: 'r1', runStatus: 'succeeded', createdAt: 5, startedAt: 6, endedAt: 7 };
       expect(saved).toEqual(expected);
@@ -145,7 +147,7 @@ describe('writeMessage row encoding (pinned stored columns)', () => {
       await store.appendMessage({ conversationId: 'c', message: { id: 'm0', role: 'assistant', content: 'final', agentId: 'other', runId: 'r', runStatus: 'succeeded', startedAt: 1, endedAt: 9 } });
       const rows = await storedRows(fixture);
       expect(rows.map(row => [row.id, row.position])).toEqual([['m0', 0], ['m1', 1]]);
-      expect(rows[0]).toMatchObject({ content: 'final', agent_id: 'ag', run_status: 'succeeded', ended_at: 9, created_at: 100 });
+      expect(rows[0]).toMatchObject({ content: 'final', agent_id: 'ag', run_status: 'succeeded', ended_at: 9, created_at: 100, updated_at: 300 });
       const [chat] = await fixture.kernel.query<{ updated_at: number }>(sql`select updated_at from ai_chats where id = 'c'`);
       expect(chat!.updated_at).toBe(300);
     } finally { await fixture.close(); }
