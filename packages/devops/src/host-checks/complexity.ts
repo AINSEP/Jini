@@ -96,20 +96,3 @@ export function complexityScore(rule: unknown, message: unknown): { rule: Rule; 
   if (!positiveInteger(value)) throw new TypeError('Malformed analyzer score')
   return { rule, value }
 }
-
-export function compareLegacyDebt(debt: unknown, current: unknown, limits: Limits) {
-  const allowed = index(debt, limits)
-  const actual = index(current, limits)
-  const added: Violation[] = []
-  const worsened: { prior: Violation; violation: Violation }[] = []
-  const improved: { prior: Violation; violation: Violation }[] = []
-  for (const [identity, violation] of actual) {
-    const prior = allowed.get(identity)
-    const [difference] = changed(violation, prior)
-    if (difference?.reason === 'new') added.push(violation)
-    if (prior && difference?.reason === 'worse') worsened.push({ prior, violation })
-    if (prior && difference?.reason === 'improved') improved.push({ prior, violation })
-  }
-  const stale = [...allowed].filter(([identity]) => !actual.has(identity)).map(([, violation]) => violation)
-  return { added, worsened, improved, stale }
-}

@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { tsImport } from 'tsx/esm/api';
 const { functionRanges } = await tsImport('../packages/devops/src/host-checks/analyzer.ts', import.meta.url);
-const { compareLegacyDebt, complexityScore } = await tsImport('../packages/devops/src/host-checks/complexity.ts', import.meta.url);
+const { complexityScore } = await tsImport('../packages/devops/src/host-checks/complexity.ts', import.meta.url);
 export { functionRanges };
 import { debtAtBase } from './lib/debt-base.mjs';
 import { complexityExcludedFiles, complexitySourceFiles } from '../eslint.config.mjs';
@@ -54,13 +54,42 @@ export function findViolations() {
   return recordsFromResults(JSON.parse(result.stdout));
 }
 
-/** Adapt the host thresholds to the shared per-function comparison. */
+function key(violation) {
+  return JSON.stringify([violation.file, violation.function, violation.rule]);
+}
+
+function index(records, source, ruleLimits) {
+  if (!Array.isArray(records)) throw new Error(`${source} must contain an array of violations`);
+  const map = new Map();
+  for (const record of records) {
+    if (typeof record.file !== 'string' || !record.file || typeof record.function !== 'string' || !record.function ||
+        !Object.hasOwn(ruleLimits, record.rule) || !Number.isInteger(record.line) || record.line < 1 ||
+        !Number.isInteger(record.value) || record.value <= ruleLimits[record.rule]) {
+      throw new Error(`Invalid violation in ${source}: ${JSON.stringify(record)}`);
+    }
+    const identity = key(record);
+    if (map.has(identity)) throw new Error(`Duplicate function and rule in ${source}: ${identity}`);
+    map.set(identity, record);
+  }
+  return map;
+}
+
+/** Compare actual violations with permitted values; duplicates cannot share an allowance. */
 export function compareDebt(debt, current, ruleLimits = limits) {
-  return compareLegacyDebt(debt, current, {
-    debt: debtFile,
-    cyclomatic: ruleLimits.complexity,
-    cognitive: ruleLimits['sonarjs/cognitive-complexity'],
-  });
+  const allowed = index(debt, 'debt list', ruleLimits);
+  const actual = index(current, 'ESLint output', ruleLimits);
+  const added = [];
+  const worsened = [];
+  const improved = [];
+  const stale = [];
+  for (const [identity, violation] of actual) {
+    const prior = allowed.get(identity);
+    if (!prior) added.push(violation);
+    else if (violation.value > prior.value) worsened.push({ prior, violation });
+    else if (violation.value < prior.value) improved.push({ prior, violation });
+  }
+  for (const [identity, violation] of allowed) if (!actual.has(identity)) stale.push(violation);
+  return { added, worsened, improved, stale };
 }
 
 /** Compare debt to the trusted base so editing the JSON cannot increase allowances. */
