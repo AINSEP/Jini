@@ -259,23 +259,19 @@ export function translateAcpError({ payload }: { payload: unknown }, _optional: 
   const candidate = { value: payload };
   if (!isRecord(candidate)) return { message: asString({ value: payload }, { fallback: 'ACP agent failed' }) };
   const message = asString({ value: candidate.value.message }, { fallback: 'ACP agent failed' });
-  const error = isRecord({ value: candidate.value.error }) ? candidate.value.error as Record<string, unknown> : null;
-  const code = error ? asOptionalString({ value: error.code }) : undefined;
-  const retryable = error && typeof error.retryable === 'boolean' ? error.retryable : undefined;
+  const error = acpErrorDetail({ value: candidate.value.error, message });
   const cause = processExitCause(candidate.value.cause);
-  return {
-    message,
-    ...(cause ? { cause } : {}),
-    ...(code !== undefined
-      ? {
-          error: {
-            code,
-            message: asString({ value: error?.message }, { fallback: message }),
-            ...(retryable !== undefined ? { retryable } : {}),
-          },
-        }
-      : {}),
-  };
+  return { message, ...(cause ? { cause } : {}), ...(error ? { error } : {}) };
+}
+
+function acpErrorDetail({ value, message }: { value: unknown; message: string }): RunErrorPayload['error'] {
+  // Only the shared code, message, and retryability cross the ACP adapter boundary.
+  if (!isRecord({ value })) return undefined;
+  const error = value as Record<string, unknown>;
+  const code = asOptionalString({ value: error.code });
+  if (code === undefined) return undefined;
+  return { code, message: asString({ value: error.message }, { fallback: message }),
+    ...(typeof error.retryable === 'boolean' ? { retryable: error.retryable } : {}) };
 }
 
 /** The side-effect signals {@link applyAgentTranslationSideEffects} reports through, one callback per signal so a caller only wires the ones it actually tracks. */
