@@ -43,7 +43,8 @@ export interface CheckpointState {
 export interface CheckpointOptions {
   readonly expected?: number | undefined;
   readonly previous?: CheckpointState | undefined;
-  /** Undefined means the authoritative merge retained saved-only events: use the full path next. */
+  /** Receives the receipt of the events the row now holds, saved-only tool barriers included, so
+   * the next delta merges from exactly that. Undefined (sent by older ledgers) means: use the full path next. */
   readonly onPersisted?: (state: CheckpointState | undefined) => void;
 }
 

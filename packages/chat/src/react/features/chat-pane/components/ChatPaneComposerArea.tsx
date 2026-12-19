@@ -7,8 +7,7 @@ import { definedProps } from '../../../util/defined-props.js';
 import type { ChatPaneProps, ChatPaneWorkingDirectoryAccess } from '../types.js';
 import type { UseChatPaneResult } from '../hooks/useChatPane.hooks.js';
 import type { UseChatPaneFileDropResult } from '../hooks/useChatPaneFileDrop.hooks.js';
-import { chatPaneSendBlockerNeedsNotice, describeChatPaneSendBlocker } from '../rules.js';
-const CATALOG_STALLED_MESSAGE = "The model catalog didn't load.";
+import { CATALOG_STALLED_MESSAGE, chatPaneSendBlockerNeedsNotice, describeChatPaneSendBlocker } from '../rules.js';
 type WorkingDirectoryControlPlacement = 'below' | 'composer' | 'none';
 
 interface WorkingDirectoryControlsInput {
@@ -62,7 +61,8 @@ interface ChatPaneComposerAreaProps {
   attachmentAccept: ChatPaneProps['attachmentAccept'];
   workingDirectoryAccess: ChatPaneWorkingDirectoryAccess | undefined;
   workingDirectoryControlPlacement: WorkingDirectoryControlPlacement;
-  /** The model catalog never settled; the `model-resolving` notice then offers Retry. */
+  /** The model catalog never settled; the `model-resolving` notice then offers retry.
+   *  Discovery timed out or the latest catalog read failed. */
   catalogStalled: boolean;
   onRetryCatalog?: (() => void) | undefined;
   t: (key: string) => string;
@@ -74,9 +74,12 @@ function resolveSendBlockerNotice(
   _optional = {},
 ): { sendDisabledReason: string | undefined; showsNotice: boolean; showsRetry: boolean } {
   // Waiting is only honest while a retry is coming: once the window ends, say it didn't load.
-  const showsRetry = catalogStalled && pane.sendBlocker === 'model-resolving';
-  const sendDisabledReason = showsRetry
-    ? t(CATALOG_STALLED_MESSAGE)
+  // Root: tying Retry to exhaustion left a blocked composer without an action for up to 15 minutes.
+  // Retry is offered for the whole catalog wait, but the copy stays honest: "waiting" while the
+  // automatic retry budget is still running, "didn't load" only once it is spent or a read failed.
+  const catalogBlocked = pane.sendBlocker === 'model-resolving';
+  const sendDisabledReason = catalogBlocked
+    ? t(catalogStalled ? CATALOG_STALLED_MESSAGE : describeChatPaneSendBlocker('model-resolving'))
     : pane.sendBlocker && pane.sendBlocker !== 'streaming'
       ? t(describeChatPaneSendBlocker(pane.sendBlocker))
       : undefined;
@@ -84,7 +87,7 @@ function resolveSendBlockerNotice(
   // It is now a notice above the composer, with the other pane notices; Send's tooltip keeps it.
   // While the pane is unavailable its own banner (loading, no usable CLI) already says it.
   const showsNotice = sendDisabledReason !== undefined && !unavailable && chatPaneSendBlockerNeedsNotice({ blocker: pane.sendBlocker });
-  return { sendDisabledReason, showsNotice, showsRetry };
+  return { sendDisabledReason, showsNotice, showsRetry: catalogBlocked };
 }
 
 /** The drop target, composer, and working-directory block — everything below the status banners
@@ -148,7 +151,8 @@ export function ChatPaneComposerArea({
 function ChatPaneComposerBlocker({ uploadsPending, sendDisabledReasonId, sendDisabledReason, showsNotice, showsRetry, onRetry, retryLabel }: {
   uploadsPending: boolean; sendDisabledReasonId: string;
   sendDisabledReason: string | undefined; showsNotice: boolean;
-  /** The Retry button renders only when the stalled-catalog notice is showing AND the host wired a retry. */
+  /** The retry button renders only when the stalled-catalog notice is showing and the host wired a retry.
+   *  Only a host with a rescan action can offer Retry. */
   showsRetry: boolean; onRetry: (() => void) | undefined; retryLabel: string;
 }): ReactNode {
   return showsNotice ? (

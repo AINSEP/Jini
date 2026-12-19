@@ -22,8 +22,7 @@ export type AdminToolRefusalReason =
   | "remote-declares-not-read-only"
   | "missing-or-invalid-input-schema"
   | "invalid-remote-tool-name"
-  | "duplicate-remote-tool-name"
-  | "connection-tool-cap-reached";
+  | "duplicate-remote-tool-name";
 
 /**
  * One ADVERTISED remote tool, described as an operator-facing record for the (not-yet-built)

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { TypedAnswerNotice } from '../types.js';
-import { describeAttachmentError, describeTypedAnswerNotice } from '../rules.js';
+import { CATALOG_STALLED_MESSAGE, describeAttachmentError, describeTypedAnswerNotice } from '../rules.js';
 
 /**
  * The `unavailable` banner's copy and, where reachable, its actual fix — distinguishing three
@@ -59,6 +59,7 @@ interface ChatPaneAvailabilityStatusProps {
   unavailable: boolean;
   scanningAgents: boolean;
   connectingAgents: boolean;
+  onRetryCatalog?: (() => void) | undefined;
   executionMode: 'local' | 'api';
   apiModeAvailable: boolean;
   onExecutionModeChange: ((mode: 'local' | 'api') => void) | undefined;
@@ -73,12 +74,14 @@ interface ChatPaneAvailabilityStatusProps {
  * nothing is an `alert`. `connectingAgents` is a third state: the inventory could not be
  * read at all (the host is unreachable, typically a daemon restart) and a retry is
  * pending — a plain status too, never "No usable CLI", which only a SUCCESSFUL answer can
- * establish.
+ * establish. That state also offers Retry: while nothing has answered, the automatic
+ * retries repeat on their backoff for as long as the host stays unreachable.
  */
 function ChatPaneAvailabilityStatus({
   unavailable,
   scanningAgents,
   connectingAgents,
+  onRetryCatalog,
   executionMode,
   apiModeAvailable,
   onExecutionModeChange,
@@ -87,9 +90,19 @@ function ChatPaneAvailabilityStatus({
   if (!unavailable) return null;
   if (connectingAgents) {
     return (
-      <div className="jini-chat-pane__status" role="status">
-        {t('Connecting to the assistant…')}
-      </div>
+      <>
+        <div className="jini-chat-pane__status" role="status">
+          {t('Connecting to the assistant…')}
+        </div>
+        {/* Root: before the first inventory answer there is no selected agent to show the composer retry.
+            Its own row keeps the connecting line's text (and role) intact for readers and tests. */}
+        {onRetryCatalog && !scanningAgents ? (
+          <div className="jini-chat-pane__status" role="status">
+            <span>{t(CATALOG_STALLED_MESSAGE)}</span>
+            <button type="button" className="jini-chat-pane__error-action" onClick={onRetryCatalog}>{t('Retry')}</button>
+          </div>
+        ) : null}
+      </>
     );
   }
   if (scanningAgents) {

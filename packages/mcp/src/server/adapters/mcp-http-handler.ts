@@ -10,7 +10,7 @@ import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { formatIncidentCopy, isIncidentId, tryRecordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
-import { MCP_PACKAGE_VERSION } from './package-version.js';
+import manifest from '../../../package.json' with { type: 'json' };
 import { bindSdkToolHandlers, defaultCreateServer, mcpInternalError } from './sdk-server.js';
 import { adaptSdkTransport } from './sdk-transport.js';
 import { parseMcpToolInputSchema, type CallToolResult, type Tool } from './sdk-wire.js';
@@ -145,7 +145,7 @@ async function servePost<Ctx>({ request, surface, context, tools, info, reporter
 
 /** Adapt a command surface to stateless Streamable HTTP without opening a listener. */
 export function createMcpHttpHandler<Ctx>(surface: McpHttpCommandSurface<Ctx>, {
-  resolveContext, reporter, serverName = 'jini-mcp', serverVersion = MCP_PACKAGE_VERSION,
+  resolveContext, reporter, serverName = 'jini-mcp', serverVersion = manifest.version,
   maxRequestBodyBytes = 1_000_000, rejectRequestBody,
 }: McpHttpHandlerOptions<Ctx>): (request: Request) => Promise<Response> {
   if (!Number.isInteger(maxRequestBodyBytes) || maxRequestBodyBytes <= 0) {
