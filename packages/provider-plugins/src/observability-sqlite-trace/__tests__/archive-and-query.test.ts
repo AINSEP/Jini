@@ -32,6 +32,9 @@ it('looks up an archived cause through the timeline reader on a read-only connec
     expect(await readTraceTimeline({ db, by: { incidentId: "' OR 1=1 --" } })).toEqual({
       traces: [], run: [], events: [], notice: 'No matching archived incident was found.',
     });
+    expect(await readTraceTimeline({ db, by: { incidentId: 'ERR-ABCD-1234-ABCD-1234' } }, { app: 'unrelated' })).toEqual({
+      traces: [], run: [], events: [], notice: 'Archived trace files only support unscoped incident lookups.',
+    });
     expect(readFileSync(path)).toEqual(before);
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -61,5 +64,19 @@ it('keeps structured SQLite result codes on the span without storing the query o
     'db.sqlite.error_code': 'ERR_SQLITE_ERROR', 'db.sqlite.extended_error_code': 1,
   });
   expect(JSON.stringify(row)).not.toContain(query);
+  await store.close({});
+});
+
+it('does not persist query text supplied where a label belongs', async () => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags: { app: 'test', scenario: 'query', commit: 'one' } });
+  const port = createSqliteTraceObservabilityPort({ store });
+  const sql = 'SELECT raw_secret FROM table_name';
+  port.trackDbQuery({ system: sql }).end({ operation: sql, table: sql, error: Object.assign(new Error(sql), { name: sql }) });
+  await store.flush({});
+  expect(await db.query({ sql: 'SELECT outcome, attributes, error_type, error_message FROM spans' })).toEqual([
+    { outcome: 'statement', attributes: '{}', error_type: null, error_message: null },
+  ]);
   await store.close({});
 });

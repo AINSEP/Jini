@@ -67,18 +67,23 @@ const SCHEMA_V2: readonly string[] = [
 // Recreate the owned tables from the canonical definitions with the same column order.
 const V2_STATEMENTS = [...SCHEMA_V1, ...SCHEMA_V2];
 const STRICT_TABLES = V2_STATEMENTS.filter(sql => sql.startsWith('CREATE TABLE')).map(sql => `${sql} STRICT`);
+const V2_COLUMNS = SCHEMA_V2.filter(sql => sql.startsWith('ALTER TABLE'));
 const INDEXES = V2_STATEMENTS.filter(sql => sql.includes(' INDEX '));
+const INCIDENT_TABLES = [
+  'CREATE TABLE IF NOT EXISTS trace_counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT',
+  'ALTER TABLE errors ADD COLUMN synthetic INTEGER NOT NULL DEFAULT 0 CHECK (synthetic IN (0, 1))',
+];
+const FRESH_SCHEMA = [...STRICT_TABLES, ...V2_COLUMNS, ...INDEXES, ...INCIDENT_TABLES];
 const SCHEMA_V3 = [
   ...TABLES.map(table => `ALTER TABLE ${table} RENAME TO trace_v2_${table}`),
   ...STRICT_TABLES,
-  ...SCHEMA_V2.filter(sql => sql.startsWith('ALTER TABLE')),
+  ...V2_COLUMNS,
   ...TABLES.flatMap(table => [
     `INSERT INTO ${table} SELECT * FROM trace_v2_${table}`,
     `DROP TABLE trace_v2_${table}`,
   ]),
   ...INDEXES,
-  'CREATE TABLE IF NOT EXISTS trace_counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT',
-  'ALTER TABLE errors ADD COLUMN synthetic INTEGER NOT NULL DEFAULT 0 CHECK (synthetic IN (0, 1))',
+  ...INCIDENT_TABLES,
 ];
 
 /** Every schema version's statements, applied in order from the file's stored `user_version`. */
@@ -94,6 +99,17 @@ async function storedVersion({ db }: { db: SqliteTraceDatabase }): Promise<numbe
   return version;
 }
 
+async function upgrade(db: SqliteTraceDatabase, from: number): Promise<void> {
+  // A new file can create its final tables directly without copying empty legacy tables.
+  if (from === 0) {
+    for (const sql of FRESH_SCHEMA) await db.exec({ sql });
+    return;
+  }
+  for (let version = from + 1; version <= SCHEMA_VERSION; version += 1) {
+    for (const sql of MIGRATIONS[version] ?? []) await db.exec({ sql });
+  }
+}
+
 /** Runs the versioned migrations once per file, inside one transaction. */
 export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void> {
   // Per-connection, not stored: two provider instances may open the same file.
@@ -102,9 +118,7 @@ export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void
     // A different process may have migrated the file while we acquired the write lock.
     const from = await storedVersion({ db });
     if (from === SCHEMA_VERSION) return;
-    for (let version = from + 1; version <= SCHEMA_VERSION; version += 1) {
-      for (const statement of MIGRATIONS[version] ?? []) await db.exec({ sql: statement });
-    }
+    await upgrade(db, from);
     // A PRAGMA takes no parameters; the value is this module's own integer constant.
     await db.exec({ sql: `PRAGMA user_version = ${SCHEMA_VERSION}` });
   } });

@@ -121,16 +121,20 @@ function sqliteErrorAttributes(system: string, error: unknown): OperationAttribu
   } });
 }
 
+function queryLabel(value: string | undefined): string | undefined {
+  return value !== undefined && /^[a-z_][a-z0-9_.-]{0,127}$/i.test(value) ? value : undefined;
+}
+
 function databaseTracking({ span }: { span: StartSpan }): ObservabilityPort['trackDbQuery'] {
   return ({ system }) => {
-    const tracked = span({ kind: 'db.query', name: 'db', attributes: { 'db.system': system } });
+    const tracked = span({ kind: 'db.query', name: 'db', attributes: definedAttributes({ entries: { 'db.system': queryLabel(system) } }) });
     return {
       run: tracked.run,
-      end: ({ operation, table, error }) => tracked.end({ outcome: operation, failed: error !== undefined,
+      end: ({ operation, table, error }) => tracked.end({ outcome: queryLabel(operation) ?? 'statement', failed: error !== undefined,
         // The query outcome may carry SQL, binds, or an error message that echoes SQL.
-        attributes: { ...definedAttributes({ entries: { 'db.operation': operation, 'db.table': table } }),
+        attributes: { ...definedAttributes({ entries: { 'db.operation': queryLabel(operation), 'db.table': queryLabel(table) } }),
           ...sqliteErrorAttributes(system, error) },
-        errorType: errorTypeOf({ error }) }),
+        errorType: queryLabel(errorTypeOf({ error })) }),
     };
   };
 }

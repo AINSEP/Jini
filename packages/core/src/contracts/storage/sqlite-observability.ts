@@ -15,6 +15,21 @@ function queryLabel({ source, tables }: { source: string; tables: readonly strin
   return table !== undefined && tables.includes(table) ? { operation, table } : { operation };
 }
 
+function sqliteTrackingError(error: unknown): Error {
+  // Preserve driver codes across the telemetry boundary without forwarding its message, stack, or cause.
+  const driver = error as { code?: unknown; errcode?: unknown } | null | undefined;
+  const safe = new Error('SQLite operation failed');
+  const code = driver?.code;
+  const errcode = driver?.errcode;
+  if (typeof code === 'string' && /^(?:ERR_SQLITE_ERROR|SQLITE_[A-Z0-9_]{1,64})$/.test(code)) {
+    Object.assign(safe, { code });
+  }
+  if (typeof errcode === 'number' && Number.isSafeInteger(errcode) && errcode >= 0) {
+    Object.assign(safe, { errcode });
+  }
+  return safe;
+}
+
 function queryObserver(observability: NativeSqliteObservability): ObserveQuery {
   return ({ label, work }) => {
     const tracker = startTrackedLifecycle({ start: () => observability.trackDbQuery({ system: 'sqlite' }) });
@@ -23,7 +38,7 @@ function queryObserver(observability: NativeSqliteObservability): ObserveQuery {
     try { return runInTracker({ tracker, work }); }
     catch (error) {
       // Native driver errors can echo SQL or values. Track the failed outcome and propagate the original.
-      outcome = { ...label, error: new Error('SQLite operation failed') };
+      outcome = { ...label, error: sqliteTrackingError(error) };
       throw error;
     } finally { settleTracker({ end: () => tracker.end(outcome) }); }
   };

@@ -236,11 +236,14 @@ export async function readTraceMemory({ db, by }: { readonly db: TraceQuery; rea
 /** Archived files have no tag partitions, so only explicit, unscoped incident lookups apply. */
 async function archivedIncident(db: TraceQuery, by: TraceTimelineSelector, filter: TagFilter): Promise<TraceTimeline | undefined> {
   // The current schema takes precedence even if an archive table also exists.
-  if (by.incidentId === undefined || Object.values(filter).some(value => value !== undefined)) return;
   const tables = await db.query({
     sql: "SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN ('errors', 'trace_errors')",
   });
   if (tables.length !== 1 || tables[0]?.name !== 'trace_errors') return;
+  // An untagged archive cannot answer a scoped lookup or reconstruct a run.
+  if (by.incidentId === undefined || Object.values(filter).some(value => value !== undefined)) {
+    return { traces: [], run: [], events: [], notice: 'Archived trace files only support unscoped incident lookups.' };
+  }
   const rows = await db.query({
     sql: `SELECT error_id, at AS occurred_at, operation, trace_id, span_id, level, label, message, stack, synthetic
       FROM trace_errors WHERE error_id = ?`,
