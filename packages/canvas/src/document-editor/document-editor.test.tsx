@@ -102,6 +102,43 @@ describe('document editor', () => {
     },
   );
 
+  it('renders a Markdown checklist and inserts a three-column table', async () => {
+    const onChange = vi.fn();
+    render(<RichTextEditor initialMarkdown={'- [x] Reviewed\n\n| Item | Status |\n| --- | --- |\n| Draft | Open |'}
+      onChange={onChange} />);
+    expect(await screen.findByRole('checkbox')).toBeChecked();
+    const table = await screen.findByRole('table');
+    expect(table.querySelectorAll('tr')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Insert table' }));
+    const tables = await screen.findAllByRole('table');
+    expect(tables).toHaveLength(2);
+    expect(tables[0]!.querySelectorAll('tr')).toHaveLength(3);
+    expect(tables[0]!.querySelectorAll('thead th, tr:first-child th')).toHaveLength(3);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0]?.[0].markdown).toContain('| Draft | Open   |');
+  });
+
+  it('fetches an HTTPS image through the host without credentials and embeds the raster', async () => {
+    stubResizeObserver();
+    const fetchImage = vi.fn<typeof fetch>(async () => new Response(Uint8Array.from([137, 80, 78, 71]), {
+      headers: { 'content-type': 'image/png; charset=binary' },
+    }));
+    const onChange = vi.fn();
+    render(<WordProcessor html="<p>Draft</p>" label="Draft" Glyph={() => null}
+      fetchImage={fetchImage} onChange={onChange} onSelection={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Image$/ }));
+    const url = 'https://example.invalid/map.png';
+    fireEvent.change(screen.getByRole('textbox', { name: 'Image URL' }), { target: { value: url } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Fetch and insert image' }).closest('form')!);
+    expect(await screen.findByRole('img', { name: 'Image' })).toHaveAttribute('src', 'data:image/png;base64,iVBORw==');
+    expect(fetchImage).toHaveBeenCalledTimes(1);
+    const [address, options] = fetchImage.mock.calls[0]!;
+    expect(String(address)).toBe(url);
+    expect(options?.credentials).toBe('omit');
+    expect(options?.referrerPolicy).toBe('no-referrer');
+    expect(onChange.mock.calls[0]?.[0]).toContain('src="data:image/png;base64,iVBORw=="');
+  });
+
   it('applies the current HTML revision and refuses stale and read-only writes', async () => {
     stubResizeObserver();
     const handle = createRef<WordProcessorHandle>();
