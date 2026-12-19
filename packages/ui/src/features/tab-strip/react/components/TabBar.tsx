@@ -203,8 +203,9 @@ export function TabBar({
   // Host-authored DOM associations are used when the host owns panel rendering.
   const linkedTabs = renderPanel ? linkPanels(tabs, prefix) : tabs;
   const selection = renderPanel ? panelSelection(tabs, activeId) : activeId;
-  const { onKeyDown } = useTabBarKeyboardHook({ tabs, activeId: selection ?? activeId, onChange }, { orientation });
-  const stripRef = useActiveTabInViewHook({ activeId: selection ?? activeId });
+  const keyboardActiveId = selection ?? activeId;
+  const { onKeyDown } = useTabBarKeyboardHook({ tabs, activeId: keyboardActiveId, onChange }, { orientation });
+  const stripRef = useActiveTabInViewHook({ activeId: keyboardActiveId });
   const list = (
     <div
       ref={stripRef}

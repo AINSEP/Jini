@@ -115,7 +115,7 @@ export interface TabBarKeyboardHandlers {
 export function useTabBarKeyboard({ tabs, activeId, onChange }: { tabs: readonly TabBarTab[]; activeId: string; onChange: (id: string) => void }, { orientation = 'horizontal' }: TabKeyOptions = {}): TabBarKeyboardHandlers {
   function onKeyDown(e: ReactKeyboardEvent<HTMLDivElement>): void {
     // Leave shortcuts and keys owned by nested controls or tablists with their origin.
-    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.defaultPrevented || [e.altKey, e.ctrlKey, e.metaKey, e.shiftKey].some(Boolean)) return;
     if (!isOwnedTabEvent(e)) return;
     const target = resolveTabBarKeyTarget({ tabs, activeId, key: e.key }, { orientation });
     if (target === null) return;
