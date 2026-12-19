@@ -68,6 +68,11 @@ must confirm an inner range before Canvas exposes it for an edit. Raw text and r
 boundaries may still appear in inspection. Scan-only hosts can keep their current binding for text
 tools, reads and snapshots.
 
+Use `design.component.resetProps` with `names: ['title']` to restore the authored default for one slot.
+Binding and definition edits preserve handle references and fail atomically when a changed screen
+would exceed 256 KiB or the operation would exceed 2 MiB of UTF-8 HTML. Pass text overrides for
+text definitions. Use `setProps` for HTML slots, or detach first to edit saved content directly.
+
 Invoke tools only through your existing `ToolExecutor`. Use the same authorized write path for
 the board UI and agents. The executor's `ExecutionDelegate.onConfirm` receives the exact restore
 target. Call `finishTurn` once all executions in a board turn have settled, including when the

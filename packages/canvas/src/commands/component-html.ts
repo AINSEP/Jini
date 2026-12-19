@@ -94,10 +94,41 @@ function collectSlots(nodes: readonly CanvasSourceNode[], properties: CanvasComp
   return slots;
 }
 
+function coveredTags(source: string, nodes: readonly CanvasSourceNode[]): CanvasSourceRange[] {
+  const covered: CanvasSourceRange[] = [];
+  for (const node of nodes) {
+    // Raw and RCDATA content can contain literal end-tag lookalikes.
+    if (node.raw && node.outer) {
+      covered.push(node.outer);
+      continue;
+    }
+    if (node.opening) covered.push(node.opening);
+    if (node.outer && node.opening && node.outer.end > node.opening.end) {
+      const start = node.inner?.end ?? source.lastIndexOf('</', node.outer.end - 1);
+      covered.push({ start, end: node.outer.end });
+    }
+  }
+  return covered.sort((left, right) => left.start - right.start);
+}
+
+function checkDiscardedEndTags(source: string, nodes: readonly CanvasSourceNode[]): void {
+  // The parser omits ignored end tags from its tree. Inspect only source gaps outside
+  // parser-located tags and raw text, skipping comments that passed the syntax check.
+  const unclaimed = /<!--[\s\S]*?-->|<\/[a-zA-Z]/gu;
+  let end = 0;
+  for (const range of [...coveredTags(source, nodes), { start: source.length, end: source.length }]) {
+    const gap = source.slice(end, range.start);
+    if ([...gap.matchAll(unclaimed)].some(match => match[0].startsWith('</'))) {
+      rejectInput('canvas.component.context', 'Component HTML contains an unmatched closing tag.');
+    }
+    end = Math.max(end, range.end);
+  }
+}
+
 /** Locates and validates every `data-prop` slot in a definition's HTML. */
 function componentSlots({ source, properties, analyze, contextTag }: {
   source: string; properties: CanvasComponent['properties']; analyze: CanvasSourceAnalyzer; contextTag?: string;
-}): readonly Slot[] {
+}): { slots: readonly Slot[]; nodes: readonly CanvasSourceNode[] } {
   // Skips comments, declarations and raw text while respecting quoted attribute values.
   const { nodes, problems } = analyze({ html: source, ...(contextTag && { contextTag }) });
   checkSyntax(source, problems);
@@ -108,16 +139,17 @@ function componentSlots({ source, properties, analyze, contextTag }: {
   }
   const unused = Object.keys(properties ?? {}).find(name => !slots.has(name));
   if (unused) rejectInput('canvas.component.unused-property', 'The component declares the property "' + diagnosticLabel(unused) + '" but its HTML has no matching data-prop element.');
-  return [...slots.values()];
+  checkDiscardedEndTags(source, nodes);
+  return { slots: [...slots.values()], nodes };
 }
 
 /** Rejects a definition whose declared properties and HTML slots do not agree. */
-export function validateComponent(definition: CanvasComponent, port: CanvasHtmlPort): void {
+export function validateComponent(definition: CanvasComponent, port: CanvasHtmlPort): readonly CanvasSourceNode[] {
   if (definition.html !== undefined) {
-    componentSlots({ source: definition.html, properties: definition.properties, analyze: requireAnalysis(port) });
-    return;
+    return componentSlots({ source: definition.html, properties: definition.properties, analyze: requireAnalysis(port) }).nodes;
   }
   if (definition.properties !== undefined) rejectInput('canvas.component.properties-without-html', 'A component declares properties only when it has HTML.');
+  return [];
 }
 
 interface Edit extends CanvasSourceRange {
@@ -184,7 +216,7 @@ export function renderComponentHtml({ source, properties, props, analyze, contex
   analyze: CanvasSourceAnalyzer; contextTag: string;
 }): string {
   const edits: Edit[] = [];
-  for (const slot of componentSlots({ source, properties, analyze, contextTag })) {
+  for (const slot of componentSlots({ source, properties, analyze, contextTag }).slots) {
     const value = props && Object.hasOwn(props, slot.name) ? props[slot.name] : undefined;
     const edit = slotEdit(source, slot, value);
     if (edit) edits.push(edit);

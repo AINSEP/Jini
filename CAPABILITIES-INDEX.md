@@ -1303,6 +1303,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 ## `@jini-ai/canvas`
 
+`designCommandSchemas` includes `design.component.resetProps` for restoring selected component defaults.
+
 <details><summary>Show entries</summary>
 
 | Entry point | Key exports / assets | Runtime | Static imports |
