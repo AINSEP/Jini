@@ -9,6 +9,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | I want to… | Entry point | Use |
 |---|---|---|
 | Close waiting plugin decisions when their activation is revoked | `@jini-ai/daemon/surface-exchanges` | Pass `approvalActivation` to `open` |
+| Preview a command against its captured target revision | `@jini-ai/core` | `applyApprovalPolicy`, `ApprovalPreconditionPort` |
 | Save bounded undo and redo history in a revision transaction | `@jini-ai/core` | `createCommandHistoryRecorder`, `commandHistorySizeBytes` |
 | Bind approvals to exact inputs and revoke plugin grants on uninstall | `@jini-ai/core/gated-mutations` and `@jini-ai/agent-plugins/lifecycle` | `createApprovalScopes`, `plan`, `confirm`, `execute` |
 | Generate or edit OpenAI images | `@jini-ai/integrations/media-providers` | `createMediaDispatchEngine` for GPT Image medium quality, exact sizes, and batches of 1–4 |
@@ -113,8 +114,6 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/core/primitives` | Read PNG and JPEG dimensions from bounded header bytes. | `readPngDimensions`, `readJpegDimensions` | universal | none yet |
 | `@jini-ai/core/text` | Fill template tokens from optional variables and preserve unresolved placeholders. | `interpolate` |
 | `@jini-ai/core/text` | Escape HTML and XML with text or double-quoted attribute context and named or decimal entities. | `escapeHtml`, `escapeXml`, `EscapeMarkupOptions` |
-
-| `@jini-ai/core` | Show command previews based on the captured target revision and pass it to the host's atomic apply check. | `applyApprovalPolicy`, `ApprovalPreconditionPort` |
 
 | Prefix | Subpaths |
 |---|---|

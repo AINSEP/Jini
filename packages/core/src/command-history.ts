@@ -8,7 +8,10 @@ export type CommandHistory = {
 
 type HistoryTarget = { scope: string; checkpointId: string };
 
-/** A transaction-bound SQL adapter can read and save using the caller's transaction connection. */
+/** A transaction-bound SQL adapter can read and save using the caller's transaction connection.
+ * For a newly applied command, record against the revision produced by the same transaction.
+ * For undo and redo, checkpointId is the revision the caller reviewed before requesting the move.
+ */
 export interface CommandHistoryPort {
   load(input: { scope: string }): Promise<{ checkpointId: string; history: CommandHistory | null } | null>;
   /** Compare both the revision and the previous history, then save and apply any effect atomically. */

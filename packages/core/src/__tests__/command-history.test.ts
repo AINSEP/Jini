@@ -61,10 +61,10 @@ it('joins a caller transaction and prevents a concurrent stale save', async () =
   const checkpoint = { scope, checkpointId: '1' };
   const recorder = createCommandHistoryRecorder({ port });
   const edit = step('first', 'before', 'first');
-  db.exec("BEGIN; UPDATE documents SET content = 'uncommitted'");
-  expect(await recorder.record({ ...checkpoint, step: edit })).toEqual({ status: 'recorded' });
+  db.exec("BEGIN; UPDATE documents SET content = 'uncommitted', revision = 2");
+  expect(await recorder.record({ scope, checkpointId: '2', step: edit })).toEqual({ status: 'recorded' });
   db.exec('ROLLBACK');
-  expect(db.prepare('SELECT content, history FROM documents').get()).toEqual({ content: 'first', history: null });
+  expect(db.prepare('SELECT content, revision, history FROM documents').get()).toEqual({ content: 'first', revision: 1, history: null });
   expect(await Promise.all([
     recorder.record({ ...checkpoint, step: edit }),
     recorder.record({ ...checkpoint, step: step('other', 'first', 'other') }),
