@@ -124,3 +124,32 @@ export function validateCommandPreview(preview: Preview): Preview {
     expiresAtMs,
   });
 }
+
+export type InvocationKey = Readonly<{ actor: Actor; tool: string; invocationId: string }>;
+export type InvocationRetirement = 'denied' | 'aborted' | 'expired';
+export type InvocationState =
+  | Readonly<{ state: 'pending'; binding: Preview; inputDigest: string }>
+  | Readonly<{ state: 'committed'; result: Readonly<CommandCommit> }>
+  | Readonly<{ state: 'retired'; reason: InvocationRetirement }>;
+
+export class CommandInvocationError extends Error {
+  constructor(
+    readonly code: 'INVOCATION_CONFLICT' | 'INVOCATION_RETIRED' | 'INVOCATION_COMMITTED' | 'INVOCATION_MISSING',
+    readonly reason?: InvocationRetirement,
+  ) {
+    super(reason === undefined ? code : `${code}: ${reason}`);
+    this.name = 'CommandInvocationError';
+  }
+}
+
+/** Read-only recovery and atomic transitions for authenticated invocation keys. */
+export interface CommandInvocationJournal {
+  get(key: InvocationKey): Promise<InvocationState | undefined>;
+  putPending(key: InvocationKey, binding: Preview, inputDigest: string): Promise<Preview>;
+  /** The host commit transaction must include this transition and all command writes. */
+  markCommitted(key: InvocationKey, result: CommandCommit): Promise<void>;
+  retire(key: InvocationKey, reason: InvocationRetirement): Promise<void>;
+}
+
+/** A host implements both interfaces over the same transaction boundary. */
+export type DurableCommandJournal = CommandJournal & CommandInvocationJournal;

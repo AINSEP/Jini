@@ -187,3 +187,5 @@ export function commandJournalConformance(
     registerUndoRefusals(runner, makeFixture);
   });
 }
+
+export { commandInvocationJournalConformance, createInMemoryCommandInvocationJournal } from './command-invocation-journal.js';

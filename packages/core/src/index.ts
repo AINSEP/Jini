@@ -1,6 +1,12 @@
 export * from './token.js';
 export {
   validateCommandPreview,
+  CommandInvocationError,
+  type InvocationKey,
+  type InvocationRetirement,
+  type InvocationState,
+  type CommandInvocationJournal,
+  type DurableCommandJournal,
   type Actor,
   type Target,
   type Preview,

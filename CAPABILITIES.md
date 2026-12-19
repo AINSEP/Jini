@@ -90,7 +90,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 |---|---|---|
 | `@jini-ai/core` | Compose packs, register tools and share authorization and redaction rules. | `token`, `bindings`, `definePack`, `createDaemon`, `createToolRegistry` |
 | `@jini-ai/core` | Validate and freeze reversible command previews for a host-owned transaction journal. | `Actor`, `Target`, `Preview`, `CommandCommit`, `CommandJournal`, `ReversibleCommand`, `LifecycleTools`, `validateCommandPreview` |
-| `@jini-ai/core/testing/command-journal` | Check a host journal's retry, rollback and undo semantics with an injected test store and clock. | `commandJournalConformance`, `CommandJournalFixture` |
+| `@jini-ai/core/testing/command-journal` | Check transaction and invocation transition semantics against a host store or the in-memory invocation reference. | `commandJournalConformance`, `CommandJournalFixture`, `commandInvocationJournalConformance`, `createInMemoryCommandInvocationJournal` |
 | `@jini-ai/core/errors/error-id` | Mint a portable ERR incident ID | `mintToolErrorId` |
 | `@jini-ai/core/contracts/server` | Read bounded raw or JSON request bodies, with typed 413 replies and optional stream cancellation. | `readBodyBytes`, `readJsonBody`, `payloadTooLargeError` |
 | `@jini-ai/core/object-store` | Storage contract and registry, default ID local. See `@jini-ai/platform/object-store` for the provider. | `createObjectStoreRegistry`, `DEFAULT_OBJECT_STORE_PROVIDER_ID` |

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateCommandPreview, type Actor, type CommandCommit, type CommandJournal, type Preview } from '../command-lifecycle.js';
-import { commandJournalConformance, type CommandJournalFixture } from './command-journal.js';
+import { commandInvocationJournalConformance, createInMemoryCommandInvocationJournal, commandJournalConformance, type CommandJournalFixture } from './command-journal.js';
 
 // A transactional test store for exercising the suite itself. Adopters run the
 // same suite against their own persistence and policy implementation.
@@ -128,3 +128,5 @@ function makeFixture(): CommandJournalFixture {
 }
 
 commandJournalConformance({ describe, it, expect }, { async makeFixture() { return makeFixture(); } });
+
+commandInvocationJournalConformance({ describe, it, expect }, async () => createInMemoryCommandInvocationJournal());
