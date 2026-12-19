@@ -87,7 +87,7 @@ export function createNativeAgentRuntime(
   };
 }
 
-/** Host-supplied policies accepted by the native runtime composition adapter. */
+/** What the preset builds its native agent runtime from: an owned state and the Codex / Pi definition policies. The executor takes the bound runtime, never these. */
 export interface HostedAgentRuntimeOptions {
   readonly runtimeState?: AgentRuntimeState;
   readonly codexDisablePlugins?: boolean;
