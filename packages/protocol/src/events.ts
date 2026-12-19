@@ -101,6 +101,8 @@ export type RunAgentPayload =
   | { type: 'tool_use'; id: string; name: string; input: unknown;
       /** Display correlation only; never authorizes a call. CLI dialects are decoded by the executor. */
       bridgeCall?: { name: string; input: unknown; buffered?: boolean };
+      /** Server-verified identity of the bridge execution echoed by this CLI wrapper. */
+      delegatedToolUseId?: string;
       /** Only the daemon's delegated bridge stamps a canonical execution. */
       toolOrigin?: 'bridge' }
   | { type: 'tool_input_delta'; id: string; name: string; delta: string }

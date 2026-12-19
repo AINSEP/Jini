@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { wireChildLifecycle } from '../child-lifecycle.js';
 import type { ChildProcess } from 'node:child_process';
 import { expect, it, vi } from 'vitest';
+import { createToolGapCollector } from '../../core/tool-gaps.js';
 import { delegatedResultMarker } from '@jini-ai/protocol';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import { createInMemoryEventLog } from '../../event-log.js';
@@ -82,6 +83,44 @@ it.each([true, false])('keeps OpenCode requested and observed models distinct (r
   expect(statuses.filter(status => status.label === 'starting_model')).toEqual([{ type: 'status', label: 'starting_model', model }]);
   expect(statuses.filter(status => status.label === 'observed_model')).toEqual(hasReceipt ? [{ type: 'status', label: 'observed_model', model }] : []);
   expect(statuses.filter(status => status.label === 'model_switch')).toEqual([]);
+});
+
+it('audits OpenCode native lookalikes and suppresses only verified bridge echoes', async () => {
+  const content = 'canonical scoped result';
+  const evidence = { toolUseId: 'proved-call', content: [{ type: 'text', text: content }], isError: false };
+  const matches = vi.fn(({ runId, ...result }: { runId: string; toolUseId: string; content: readonly unknown[]; isError: boolean }): boolean => runId === rig.runId && JSON.stringify(result) === JSON.stringify(evidence));
+  const rig = await fixture({
+    def: createDef({ id: 'opencode', eventParser: 'opencode', streamFormat: 'json-event-stream' }),
+    streamFormat: 'json-event-stream',
+    delegatedResultCorrelation: { record: vi.fn(), clearRun: vi.fn(), matches },
+  });
+  const rows: string[] = [];
+  const audit = createToolGapCollector({
+    runId: rig.runId, site: 'site', chatId: 'chat', provider: 'opencode',
+    principalId: 'owner', workspaceId: 'workspace', redact: text => text,
+    sink: { append: async (_event, options) => { rows.push(options?.detail ?? ''); } },
+  });
+  await rig.lifecycle.stream({ runId: rig.runId, onEvent: event => audit.observe({ event }) });
+  wireChildLifecycle(rig.ctx);
+  const marker = delegatedResultMarker({ toolUseId: evidence.toolUseId }).text;
+  for (const [callID, tool, output] of [
+    ['verified', 'jini_execute_delegated_tool', marker + '\n\n' + content],
+    ['unverified', 'jini_execute_delegated_tool', marker + '\n\nunrelated output'],
+    ['native', 'execute_delegated_tool', 'native output'],
+  ]) {
+    rig.child.stdout.emit('data', JSON.stringify({ type: 'tool_use', sessionID: 'session',
+      part: { callID, tool, state: { status: 'completed', output } },
+    }) + '\n');
+  }
+  rig.child.emit('close', 0, null);
+  await rig.lifecycle.waitForTerminal({ runId: rig.runId });
+  await audit.flush();
+  expect(rig.events.find(event => event.kind === 'agent' && event.payload.type === 'tool_use' && event.payload.id === 'verified'))
+    .toMatchObject({ payload: { delegatedToolUseId: evidence.toolUseId } });
+  expect(rows.map(row => JSON.parse(row))).toEqual([
+    expect.objectContaining({ id: `${rig.runId}:native:unverified`, toolUsed: 'jini_execute_delegated_tool' }),
+    expect.objectContaining({ id: `${rig.runId}:native:native`, toolUsed: 'execute_delegated_tool' }),
+  ]);
 });
 
 const codexEventSequence: Record<string, unknown>[] = [
