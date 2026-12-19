@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import { trimCharsEnd } from '@jini-ai/core/primitives';
 import type { StreamingGuardedHttpClient } from '@jini-ai/platform/http/guarded';
 import { VENDOR_API_BASE_URLS } from '../../providers.js';
 import { readProviderJson } from '../image-batch.js';
@@ -146,7 +147,7 @@ export const deepInfraVideoAdapter: VendorAdapter<Submission> = {
   buildRequest({ ctx, credentials }) {
     requireStreamingClient(ctx);
     const body = JSON.stringify(submissionBody(ctx));
-    const url = (credentials.baseUrl || VENDOR_API_BASE_URLS.deepinfra).replace(/\/+$/u, '') + '/videos';
+    const url = trimCharsEnd({ text: credentials.baseUrl || VENDOR_API_BASE_URLS.deepinfra, chars: '/' }) + '/videos';
     const deadline = AbortSignal.timeout(DEADLINE_MS);
     const signal = ctx.signal ? AbortSignal.any([ctx.signal, deadline]) : deadline;
     const authorization = 'Bearer ' + credentials.apiKey;

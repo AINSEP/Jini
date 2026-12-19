@@ -128,12 +128,14 @@ function openAIImageFields(ctx: RenderContext, azure: boolean): Record<string, u
     // gpt-image-* accepts quality 'high' | 'medium' | 'low'.
     quality: 'medium',
   };
-  // For non-Azure calls, include the wire model in the body so host aliases
-  // reach the API. Azure infers the model from the deployment in the path.
+  // For non-Azure calls, include `model` in the body. Azure infers it from
+  // the deployment in the path so omitting it keeps payloads compatible
+  // across both flavors. The wire-name (post-alias) goes on the body so a
+  // host's model-aliasing layer, if any, reaches the API.
   if (!azure) fields.model = ctx.wireModel;
   // Capability branches key off the CATALOG id (not the wire alias) so a
-  // host that aliased DALL-E to an Azure/proxy deployment still gets the
-  // DALL-E-specific quality and response_format flags.
+  // host that aliased `dall-e-3` to a custom Azure/proxy deployment still
+  // gets the DALL-E-specific quality + response_format flags.
   if (ctx.model.startsWith('dall-e-')) {
     fields.response_format = 'b64_json';
     fields.quality = ctx.model === 'dall-e-3' ? 'hd' : 'standard';

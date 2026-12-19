@@ -102,8 +102,12 @@ async function readImageEntry(entry: ImageEntry | null, ctx: RenderContext, prov
     throw new MediaProviderError('invalid_response', provider + ' response had neither b64_json nor url');
   }
   validateUrl?.(entry.url);
+  return downloadImage(entry.url, ctx, provider);
+}
+
+async function downloadImage(url: string, ctx: RenderContext, provider: string): Promise<Buffer> {
   try {
-    const response = await assertAndFetchExternalAsset({ url: entry.url }, {
+    const response = await assertAndFetchExternalAsset({ url }, {
       ...ctx, init: withRequestInit(ctx), maxResponseBytes: MAX_IMAGE_BYTES,
     });
     if (!response.ok) throw new MediaProviderError('provider_http', provider + ' image fetch ' + response.status);

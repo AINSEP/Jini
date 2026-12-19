@@ -10,9 +10,15 @@ const IMAGE_HOSTS: readonly string[] = ['api.deepinfra.com', 'images.deepinfra.c
 function assertImageUrl(raw: string): void {
   const url = URL.parse(raw);
   // The service returns assets from these public hosts. Never forward the bearer token to them.
-  if (!url || url.protocol !== 'https:' || url.port || url.username || url.password || !IMAGE_HOSTS.includes(url.hostname)) {
+  if (!url || !isApprovedImageOrigin(url)) {
     throw new MediaProviderError('invalid_download_url', 'DeepInfra returned an unsupported image download address.');
   }
+}
+
+function isApprovedImageOrigin(url: URL): boolean {
+  const secureDefaultPort = url.protocol === 'https:' && !url.port;
+  const unsignedAddress = !url.username && !url.password;
+  return secureDefaultPort && unsignedAddress && IMAGE_HOSTS.includes(url.hostname);
 }
 
 export const deepInfraImageAdapter: VendorAdapter<{ count: number }> = {
