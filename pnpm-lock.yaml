@@ -551,6 +551,9 @@ importers:
       smol-toml:
         specifier: 1.9.1
         version: 1.9.1
+      undici-types:
+        specifier: ^7.18.2
+        version: 7.18.2
     devDependencies:
       '@vitest/coverage-v8':
         specifier: ^3.2.6
@@ -1866,6 +1869,9 @@ importers:
       '@jini-ai/chat':
         specifier: workspace:^
         version: link:../chat
+      '@jini-ai/mcp':
+        specifier: workspace:^
+        version: link:../mcp
       '@jini-ai/protocol':
         specifier: workspace:*
         version: link:../protocol

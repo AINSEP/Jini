@@ -153,7 +153,7 @@ export interface AgentRuntimeStrategies {
     buildDelivery<E>(required: { serverEntry: E }): { readonly kind: StagedHomeStrategy; readonly serverEntry: E };
     withStagedHome(required: { env: NodeJS.ProcessEnv; homeDir: string }): NodeJS.ProcessEnv;
     /** True when the run turns off personal config, which only a staged home can do: with no staging available the host refuses the start. */
-    turnsOffPersonalConfig(required: { nativeCapabilities?: Partial<NativeCapabilities> }): boolean;
+    turnsOffPersonalConfig(required: { nativeToolAccess?: boolean | undefined; nativeCapabilities?: Partial<NativeCapabilities> }): boolean;
     stage(required: RunHomeStageInput & {
       entry: { readonly command: string; readonly args: readonly string[]; readonly env: Readonly<Record<string, string>> } | { readonly url: string; readonly token: string };
     }): Promise<RunHomeStageResult>;
@@ -187,11 +187,11 @@ export interface AgentRuntimePort {
   };
   readonly launch: {
     resolve(required: { def: RuntimeAgentDef }, optional?: { configuredEnv?: Record<string, string>; env?: RuntimeEnv }): AgentLaunchResolution;
-    applyEnv(required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'> }, optional?: { nodeBinDir?: string; appendPathDirs?: string[] }): RuntimeEnv;
+    applyEnv(required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'>; agentId?: string; openCodeIsolation?: { home: string; providers: Readonly<Record<string, unknown>>; policy: NativeToolPolicyInput & { allowedTools?: readonly string[]; disallowedTools?: readonly string[] } } }, optional?: { nodeBinDir?: string; appendPathDirs?: string[] }): RuntimeEnv;
     toolchainBinDirs(required: Record<string, never>, optional?: { env?: RuntimeEnv }): string[];
     /** Names of the host-configured env variables the runtime reads; the launcher copies only allowlisted names. */
     hostEnvNames(): readonly string[];
-    planRun(required: { def: { name: string; supportsNativeToolAccess?: boolean; mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string }; externalMcpInjection?: string; mcpHttp?: boolean }; policy: NativeToolPolicyInput; host?: RunPlanHost }): RunPlan;
+    planRun(required: { def: { name: string; supportsNativeToolAccess?: boolean; supportsIsolatedNativeToolAccess?: boolean; mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string }; externalMcpInjection?: string; mcpHttp?: boolean }; policy: NativeToolPolicyInput; host?: RunPlanHost }): RunPlan;
     resolveNativeToolPolicy(required: { def: { name?: string; fullCliAccessOnly?: boolean }; policy: NativeToolPolicyInput }): NativeToolPolicyInput;
     /** Each budget check returns `null` when the launch fits. */
     promptArgvBudget(required: { def: RuntimeAgentDef; composed: unknown }, optional?: { platform?: NodeJS.Platform }): RuntimePromptBudgetError | null;

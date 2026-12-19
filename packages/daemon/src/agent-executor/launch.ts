@@ -12,6 +12,7 @@ import {
 } from '@jini-ai/core/contracts/agents';
 import type { CommandInvocation, StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { traceAgentLaunch } from './startup-timing.js';
+import { stageOpenCodeConfigHome } from './opencode-config-home.js';
 import { selectRunModel } from './launch-model.js';
 import type { ImagePromptDelivery } from '../image-prompt-delivery.js';
 import {
@@ -222,6 +223,11 @@ async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope:
   return { input, ...resolved };
 }
 
+function openCodePolicyNeedsIsolation({ input, def, isolatedConfigHome }: { input: MutableRunInput; def: RuntimeAgentDef; isolatedConfigHome: boolean }): boolean {
+  // An OpenCode allow-list cannot be enforced if ambient settings or plugins can add rules afterward.
+  return def.id === 'opencode' && input.allowedTools !== undefined && input.permissionMode === 'restricted' && !isolatedConfigHome;
+}
+
 async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }, _options = {}) {
   Object.assign(input, scope.agentRuntime.launch.resolveNativeToolPolicy({ def, policy: input }));
   // Never silently ignore a host's locked native-tool policy on another CLI.
@@ -229,8 +235,17 @@ async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorS
   input.cliParity = input.cliParity === true && input.permissionMode === 'bypass' && input.nativeToolAccess !== false;
   // Hosts show ASK as an owner card before calling the executor. This backstop must
   // run before HTTP preparation or environment inheritance can mint/expose a run token.
+  const isolatedConfigHome = def.id === 'opencode' && input.openCodeIsolatedProviders !== undefined;
+  if (openCodePolicyNeedsIsolation({ input, def, isolatedConfigHome })) {
+    await scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',
+      message: 'An OpenCode native tool allow-list needs an isolated provider configuration.' });
+  }
+  await enforcePlan({ scope, input, def, isolatedConfigHome });
+}
+
+async function enforcePlan({ scope, input, def, isolatedConfigHome }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; isolatedConfigHome: boolean }): Promise<void> {
   if (input.nativeToolAccess === undefined && input.nativeCapabilities === undefined) return;
-  const plan = scope.agentRuntime.launch.planRun({ def, policy: input });
+  const plan = scope.agentRuntime.launch.planRun({ def, policy: input, ...(isolatedConfigHome ? { host: { isolatedConfigHome } } : {}) });
   if (plan.verdict !== 'RUN') {
     const keys = plan.verdict === 'ASK' ? plan.keys.join(', ') : plan.reason;
     await scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',
@@ -297,8 +312,16 @@ async function resolveRunLaunch({ scope, input, def }: { scope: ExecutorScope; i
   const launch = await resolveLaunch({ input: { runId: input.runId, def, resolvedEnv }, deps: { resolveAgentLaunch: (required, optional) => scope.agentRuntime.launch.resolve(required, optional), failBeforeSpawn: scope.failBeforeSpawn } }
   );
 
-  const spawnEnv = scope.agentRuntime.launch.applyEnv({ env: { ...resolvedEnv }, launch });
-  return { launch, spawnEnv };
+  const openCodeIsolation = await stageOpenCodeConfigHome({ scope, input, def });
+  try {
+    const spawnEnv = scope.agentRuntime.launch.applyEnv({
+      env: { ...resolvedEnv }, launch, agentId: def.id, ...(openCodeIsolation ? { openCodeIsolation: { ...openCodeIsolation, policy: input } } : {}),
+    });
+    return { launch, spawnEnv };
+  } catch {
+    // Composing admitted config may fail on non-JSON host data. Release the scratch home before reporting.
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'Could not prepare the agent launch environment.' });
+  }
 }
 
 async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope; requiredArgs: RunRequired; optionalArgs: RunOptions }, _optional: NoOptions = {}): Promise<AdmittedLaunch> {

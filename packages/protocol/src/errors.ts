@@ -43,9 +43,18 @@ export interface ApiErrorResponse {
   error: ApiError;
 }
 
+/** Process exit observed by the run driver before the agent completed its turn. */
+export interface RunProcessExitCause {
+  readonly kind: 'process_exit';
+  readonly stage: 'child_close';
+  readonly code: number | null;
+  readonly signal: string | null;
+}
+
 /** Transport-neutral error payload carried on a run's `error` event. */
 export interface RunErrorPayload {
   message: string;
+  cause?: RunProcessExitCause;
   error?: ApiError;
 }
 

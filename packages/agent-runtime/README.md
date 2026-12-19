@@ -170,3 +170,27 @@ published subpath and verifies independent session auth and ledger wiring withou
 For `local-full`, supply the workspace root and a supported Claude Code installation on macOS or Linux.
 The daemon refuses launch if it cannot confirm support or apply the policy. Host sandbox read and write
 denials are retained independently. An omitted access level keeps the existing provider fallback.
+
+### Native tool consent in headless hosts
+
+Call `planRun` before preparing credentials, MCP mounts, or a child process. An
+`ASK` verdict means the run needs explicit consent for the returned capability
+keys. A host with a consent UI can display those keys to an authorized user and
+then replan with the approved policy. If consent is declined or unavailable,
+return a refusal and stop the launch.
+
+A host without a consent UI can bind the same planner with a host lock:
+
+```ts
+import { planRun } from '@jini-ai/agent-runtime/native-tool-policy';
+
+function planHeadlessRun(input: Parameters<typeof planRun>[0]) {
+  return planRun({
+    ...input,
+    host: { ...input.host, locked: input.host?.locked ?? 'approval_prompt_unavailable' },
+  });
+}
+```
+
+Start the child only on `RUN`. When consent would have been needed, this binding
+returns `SETUP` with `reason: 'host_locked'` and the affected keys.

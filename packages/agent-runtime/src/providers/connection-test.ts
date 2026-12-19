@@ -20,6 +20,7 @@ import { redactSecrets } from '@jini-ai/core';
  * directory.
  */
 
+import type { RequestInit as UndiciRequestInit } from 'undici-types';
 import type { DnsLookupFn, ConnectionTestKind, ConnectionTestProtocol } from '@jini-ai/core/contracts/agents';
 import { defaultDnsLookup, validateBaseUrlResolved } from './connection-guard.js';
 import { appendVersionedApiPath } from './provider-url.js';
@@ -43,7 +44,8 @@ export interface ProviderConnectionTestRequest {
 
 export type ProviderConnectionTestInput = ProviderConnectionTestRequest & {
   signal?: AbortSignal;
-  requestInit?: Pick<RequestInit, 'dispatcher'>;
+  // The DOM RequestInit excludes the Node transport dispatcher.
+  requestInit?: Pick<UndiciRequestInit, 'dispatcher'>;
   /** Injectable DNS resolver for the base-URL SSRF guard; defaults to `node:dns`. */
   dnsLookup?: DnsLookupFn;
   /** Injectable HTTP transport (same port `listProviderModels` takes); defaults to the global `fetch`. */

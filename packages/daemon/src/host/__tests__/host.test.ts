@@ -1,4 +1,4 @@
-import { createToolRegistry } from '@jini-ai/core';
+import { createToolRegistry, type ToolHandler } from '@jini-ai/core';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import { expect, it, vi } from 'vitest';
 import { fixtureDef, fixtureLaunch, streamedText } from '../../agent-executor/__tests__/acp-subprocess-fixture.js';
@@ -6,6 +6,7 @@ import { agentRuntimeFixture, nodeRuntime } from '../../agent-executor/__tests__
 import { createToolExecutor } from '../../tool-executor.js';
 import type { RunLifecycle } from '../../run-lifecycle.js';
 import * as toolGaps from '../tool-gaps.js';
+import type { RunCommandSurfaceBinding } from '../command-surface.js';
 import { boot, credential, finish, fixture, gate, PRIVATE, stubExecutor, URL } from './fixture.js';
 
 const turn = { agentId: 'agent-a', prompt: 'ask' };
@@ -62,6 +63,61 @@ it('boots on fake ports and reuses one executor for two providers with fresh pol
     messageRelay: true, activeContext: false,
   });
   await host.close({});
+});
+
+it('mounts native command surfaces with bound dispatch, approval, audit and a per-run paging scope', async () => {
+  const f = fixture();
+  const handler = vi.fn<ToolHandler>(async ({ principal, run }) => ({ who: principal.id, runId: run.id }));
+  const onConfirm = vi.fn(() => 'confirm' as const);
+  const originalBuild = f.required.tools.build;
+  f.required.tools.build = (required, optional) => [...originalBuild(required, optional), {
+    descriptor: { id: 'scoped.write', requiresConfirmation: true },
+    policy: { authorize: ({ principal }) => principal.id === 'owner' ? 'allow' : 'deny' },
+    handler,
+  }];
+  f.required.tools.executorOptions = { delegate: { onConfirm } };
+  const bindings: RunCommandSurfaceBinding[] = [];
+  f.required.mcp.mountCommandSurface = async binding => {
+    bindings.push(binding);
+    return { url: 'http://127.0.0.1:4242/mcp', token: 'endpoint-only', close: async () => {} };
+  };
+  const running = new Map<string, () => Promise<unknown>>();
+  const make = stubExecutor(async ({ runId }, _options, lifecycle) => {
+    await make.mock.calls[0]![1]!.mcpJsonInjection!.prepareHttp!({ runId });
+    running.set(runId, () => finish(lifecycle, runId));
+  });
+  const host = await boot(f.required, { makeAgentExecutor: make });
+  try {
+    const first = await host.startTurn(turn);
+    const second = await host.startTurn(turn);
+    await vi.waitFor(() => expect(running.size).toBe(2));
+    const a = bindings.find(binding => binding.runId === first.runId)!;
+    const b = bindings.find(binding => binding.runId === second.runId)!;
+    expect(a.credential).toBe(credential(make)(first));
+    expect(a.credential).not.toBe(b.credential);
+    expect(a.resultScope()).toBe(JSON.stringify(['owner', first.runId]));
+    expect(a.resultScope()).not.toBe(b.resultScope());
+    expect(a.admit({ toolId: 'scoped.write' })).toBe(true);
+    await expect(a.dispatch({ toolId: 'unregistered', input: {} })).rejects.toThrow();
+    await expect(a.dispatch({ toolId: 'scoped.write', input: {}, requireReadOnly: true })).rejects.toThrow();
+    expect(handler).not.toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(await a.dispatch({ toolId: 'scoped.write', input: {} })).toEqual({ who: 'owner', runId: first.runId });
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      principal: { id: 'owner' }, run: expect.objectContaining({ id: first.runId }),
+    }));
+    const events = await eventsFor(host.lifecycle, first.runId);
+    expect(events).toContainEqual(expect.objectContaining({ kind: 'agent', payload: expect.objectContaining({
+      type: 'tool_use', toolOrigin: 'bridge', name: 'scoped.write',
+    }) }));
+    await running.get(first.runId)!();
+    expect(a.admit({ toolId: 'scoped.write' })).toBe(false);
+    expect(() => a.resultScope()).toThrow('Run tool access has ended');
+    await expect(a.dispatch({ toolId: 'scoped.write', input: {} })).rejects.toThrow('Run tool access has ended');
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(b.admit({ toolId: 'scoped.write' })).toBe(true);
+    await running.get(second.runId)!();
+  } finally { await host.close({}); }
 });
 
 it('lets only the injected owner read the audit, through the actual tool executor', async () => {
