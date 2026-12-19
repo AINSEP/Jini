@@ -12,6 +12,7 @@ const RESOURCE_ATTRIBUTES = new Set([
   'action', 'formaction', 'ping', 'srcset', 'imagesrcset', 'srcdoc',
   'data', 'manifest', 'archive', 'codebase', 'longdesc', 'lowsrc', 'dynsrc', 'attributionsrc',
 ]);
+const REFERENCE_ATTRIBUTES = new Set(['src', 'href', 'poster', 'background']);
 const CSS_ATTRIBUTES = new Set([
   'style', 'fill', 'stroke', 'clip-path', 'mask', 'mask-image', 'filter', 'cursor',
   'marker', 'marker-start', 'marker-mid', 'marker-end', 'color-profile', 'offset-path',
@@ -37,17 +38,21 @@ function keepReference(element: Element, name: string, value: string): boolean {
   return name === 'poster' || name === 'background';
 }
 
+// Let XMLSerializer declare namespaces from the DOM, including any retained XLink references.
+export function stripCaptureAttribute(attr: Pick<Attr, 'name' | 'namespaceURI'>, name: string): boolean {
+  return name.startsWith('on') || RESOURCE_ATTRIBUTES.has(name) || attr.name === 'xml:base'
+    || attr.name === 'xmlns' || attr.name.startsWith('xmlns:') || (!attr.namespaceURI && name.includes(':'));
+}
+
 function sanitizeElement(element: Element): void {
   if (element.localName === 'style') element.textContent = keepEmbeddedCss(element.textContent ?? '');
   // Snapshot names before removal. A form control named "attributes" can shadow the live map.
   for (const qualifiedName of element.getAttributeNames()) {
     const attr = element.getAttributeNode(qualifiedName)!;
     const name = attr.localName.toLowerCase();
-    // Let XMLSerializer declare namespaces from the DOM, including any retained XLink references.
-    if (name.startsWith('on') || RESOURCE_ATTRIBUTES.has(name) || attr.name === 'xml:base'
-      || attr.name === 'xmlns' || attr.name.startsWith('xmlns:') || (!attr.namespaceURI && name.includes(':'))) {
+    if (stripCaptureAttribute(attr, name)) {
       element.removeAttributeNode(attr);
-    } else if (name === 'src' || name === 'href' || name === 'poster' || name === 'background') {
+    } else if (REFERENCE_ATTRIBUTES.has(name)) {
       if (!keepReference(element, name, attr.value)) element.removeAttributeNode(attr);
     } else if (CSS_ATTRIBUTES.has(name)) {
       attr.value = keepEmbeddedCss(attr.value);

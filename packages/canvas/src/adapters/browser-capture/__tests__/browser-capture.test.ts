@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CapturePageScreenshot } from '@jini-ai/core/contracts/site/agentic-dom';
 import { createBrowserCapture, createBrowserCaptureScreenshot, createBrowserCaptureSvg, serializeCaptureSvg } from '../index.js';
+import { stripCaptureAttribute } from '../svg.js';
 
 const { rasterize } = vi.hoisted(() => ({ rasterize: vi.fn() }));
 vi.mock('html2canvas-pro', () => ({ default: rasterize }));
@@ -286,4 +287,15 @@ describe('browser capture SVG', () => {
     expect(pinned.assertCurrent).toHaveBeenCalledTimes(2);
     expect(document.querySelector('iframe')).toBeNull();
   });
+});
+
+it('drops active and conflicting namespace attributes while preserving ordinary attributes', () => {
+  expect(stripCaptureAttribute({ name: 'onload', namespaceURI: null }, 'onload')).toBe(true);
+  expect(stripCaptureAttribute({ name: 'srcset', namespaceURI: null }, 'srcset')).toBe(true);
+  expect(stripCaptureAttribute({ name: 'xml:base', namespaceURI: 'http://www.w3.org/XML/1998/namespace' }, 'base')).toBe(true);
+  expect(stripCaptureAttribute({ name: 'xmlns', namespaceURI: null }, 'xmlns')).toBe(true);
+  expect(stripCaptureAttribute({ name: 'xmlns:xlink', namespaceURI: null }, 'xmlns:xlink')).toBe(true);
+  expect(stripCaptureAttribute({ name: 'xlink:href', namespaceURI: null }, 'xlink:href')).toBe(true);
+  expect(stripCaptureAttribute({ name: 'xlink:href', namespaceURI: 'http://www.w3.org/1999/xlink' }, 'href')).toBe(false);
+  expect(stripCaptureAttribute({ name: 'style', namespaceURI: null }, 'style')).toBe(false);
 });
