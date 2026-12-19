@@ -126,9 +126,13 @@ export function planRun({ def, policy, host = {} }: {
   const isolated = plansIsolatedConfig(def, host);
   const loadsOwn = !isolated && loadsOwnSources(def, policy, host.isolationBlocked === true);
   const keys = isolated ? [] : consentKeys(def, policy, loadsOwn);
-  if (keys.length > 0 && host.locked) return { verdict: 'SETUP', reason: 'host_locked', keys, lock: host.locked };
-  if (keys.length > 0) return { verdict: 'ASK', keys, ...(host.isolationBlocked ? { why: 'isolation_blocked' as const } : {}) };
+  if (keys.length > 0) return planConsent({ host, keys });
   return { verdict: 'RUN', loadsOwn, bridged: Boolean(def.externalMcpInjection || def.mcpHttp) };
+}
+
+function planConsent({ host, keys }: { host: RunPlanHost; keys: RunConsentKey[] }): RunPlan {
+  if (host.locked) return { verdict: 'SETUP', reason: 'host_locked', keys, lock: host.locked };
+  return { verdict: 'ASK', keys, ...(host.isolationBlocked ? { why: 'isolation_blocked' as const } : {}) };
 }
 
 /** Shared consumer contract for a fresh local owner: every capability defaults ON

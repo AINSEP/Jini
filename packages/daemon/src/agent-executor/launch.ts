@@ -223,6 +223,11 @@ async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope:
   return { input, ...resolved };
 }
 
+function openCodePolicyNeedsIsolation({ input, def, isolatedConfigHome }: { input: MutableRunInput; def: RuntimeAgentDef; isolatedConfigHome: boolean }): boolean {
+  // An OpenCode allow-list cannot be enforced if ambient settings or plugins can add rules afterward.
+  return def.id === 'opencode' && input.allowedTools !== undefined && input.permissionMode === 'restricted' && !isolatedConfigHome;
+}
+
 async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }, _options = {}) {
   Object.assign(input, scope.agentRuntime.launch.resolveNativeToolPolicy({ def, policy: input }));
   // Never silently ignore a host's locked native-tool policy on another CLI.
@@ -231,11 +236,14 @@ async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorS
   // Hosts show ASK as an owner card before calling the executor. This backstop must
   // run before HTTP preparation or environment inheritance can mint/expose a run token.
   const isolatedConfigHome = def.id === 'opencode' && input.openCodeIsolatedProviders !== undefined;
-  // An OpenCode allow-list cannot be enforced if ambient settings or plugins can add rules afterward.
-  if (def.id === 'opencode' && input.allowedTools !== undefined && input.permissionMode === 'restricted' && !isolatedConfigHome) {
+  if (openCodePolicyNeedsIsolation({ input, def, isolatedConfigHome })) {
     await scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',
       message: 'An OpenCode native tool allow-list needs an isolated provider configuration.' });
   }
+  await enforcePlan({ scope, input, def, isolatedConfigHome });
+}
+
+async function enforcePlan({ scope, input, def, isolatedConfigHome }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; isolatedConfigHome: boolean }): Promise<void> {
   if (input.nativeToolAccess === undefined && input.nativeCapabilities === undefined) return;
   const plan = scope.agentRuntime.launch.planRun({ def, policy: input, ...(isolatedConfigHome ? { host: { isolatedConfigHome } } : {}) });
   if (plan.verdict !== 'RUN') {
