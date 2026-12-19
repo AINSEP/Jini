@@ -1,3 +1,7 @@
+import { createToolRegistry } from "@jini-ai/core";
+import { createToolExecutor } from "@jini-ai/daemon";
+import type { DesignCommandInput } from "../index.js";
+import { createMemoryCanvasStore } from "../test-support/memory-store.js";
 import { describe, expect, it } from 'vitest';
 import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';
 import { createCanvasHtmlPort, createDesignCanvas } from '../index.js';
@@ -154,4 +158,87 @@ it('reports duplicate attributes and distinguishes foreign content from ordinary
   const slashValue = createSourceAnalysis()({ html: '<svg><path id=x/>' }).nodes[1]!;
   expect(slashValue).toMatchObject({ tag: 'path', recovered: true, attributes: [{ name: 'id', value: 'x/' }] });
   expect(slashValue).not.toHaveProperty('outer');
+});
+
+async function inspectFixture({ scanOnly = false, deny = false, source }: {
+  scanOnly?: boolean; deny?: boolean; source?: string;
+} = {}) {
+  const { createSourceAnalysis } = await import('../adapters/parse5/index.js');
+  const { seed, dependencies } = designFixture();
+  const html = source ?? `<main data-agent-element="outer"><article data-agent-element="middle"><div><button data-agent-element="target" style='content: &quot;a;b var(--Fake)&quot;; --Size: 8px; WIDTH: 8px ! /* keep */ important; padding: 8px; opacity: 0; margin: var(--Size, var(/* note */ --size, var(--unknown))); height: myvar(--Fake); top: v/**/ar(--Fake); color: red /* var(--Fake) */; width: 4px'>Button</button></div></article></main>`;
+  const board = {
+    ...seed, revision: 7, screens: [{ ...seed.screens[0]!, html }],
+    instances: [{ screenId: 'start', handle: 'target', componentId: 'button', props: { shown: false, title: '' } }],
+    tokens: [
+      { name: '--Size', type: 'length', value: '8px' }, { name: '--size', type: 'length', value: '8px' },
+      { name: '--zero', type: 'length', value: '0' },
+    ] as const,
+  };
+  const store = createMemoryCanvasStore({ boards: [board] });
+  const port = createCanvasHtmlPort({ scan: scanHtmlRegions, ...(scanOnly ? {} : { analyze: createSourceAnalysis() }) });
+  const canvas = createDesignCanvas({ store, html: port, policy: { authorize: () => deny ? 'deny' : 'allow' } });
+  const registry = createToolRegistry({});
+  canvas.register({ registry });
+  const executor = createToolExecutor({ registry });
+  const toolId = 'design.screen.inspect';
+  const input: DesignCommandInput<typeof toolId> = { boardId: 'demo', screenId: 'start', handle: 'target' };
+  const execute = (overrides: Record<string, unknown> = {}) => executor.execute({
+    principal: dependencies.principal, run: { id: 'inspect' }, toolId, input: { ...input, ...overrides },
+  });
+  return { board, store, execute, descriptor: canvas.registrations.find(row => row.descriptor.id === toolId)?.descriptor };
+}
+
+describe('screen inspection through ToolExecutor', () => {
+  it('returns ordered authored declarations, exact references, typed ties, ancestry and explicit props without writing', async () => {
+    const { board, store, execute, descriptor } = await inspectFixture();
+    expect(descriptor).toMatchObject({ readOnly: true, sideEffects: 'none', inputSchema: {
+      required: ['boardId', 'screenId', 'handle'], additionalProperties: false,
+      properties: { handle: { minLength: 1, maxLength: 300, pattern: '^[^\\u0000-\\u001f\\u007f]+$' } },
+    } });
+    const declarations = [
+      ['content', '"a;b var(--Fake)"'], ['--Size', '8px'], ['width', '8px', true], ['padding', '8px'],
+      ['opacity', '0'], ['margin', 'var(--Size, var(/* note */ --size, var(--unknown)))'],
+      ['height', 'myvar(--Fake)'], ['top', 'v/**/ar(--Fake)'], ['color', 'red /* var(--Fake) */'], ['width', '4px'],
+    ].map(([property, value, important]) => ({ property, value, important: important ?? false }));
+    expect(await execute()).toMatchObject({ status: 'completed' });
+    expect((await execute()).output).toEqual({
+      revision: 7, screenId: 'start', handle: 'target', ancestors: ['outer', 'middle'], ancestryComplete: true,
+      declarations, instance: board.instances[0],
+      references: [{ property: 'margin', name: '--Size', value: '8px' }, { property: 'margin', name: '--size', value: '8px' },
+        { property: 'margin', name: '--unknown' }],
+      matches: ['width', 'padding'].flatMap(property => board.tokens.slice(0, 2).map(token => ({ property, ...token }))),
+    });
+    expect(await store.read({ boardId: board.id })).toEqual(board);
+    expect(await store.checkpoints({ boardId: board.id })).toEqual([]);
+  });
+
+  it('continues to inspect scan-only hosts with explicitly incomplete ancestry', async () => {
+    const { execute } = await inspectFixture({ scanOnly: true });
+    expect(await execute()).toMatchObject({ status: 'completed', output: {
+      ancestors: ['outer', 'middle'], ancestryComplete: false,
+      declarations: expect.arrayContaining([{ property: 'content', value: '"a;b var(--Fake)"', important: false }]),
+    } });
+  });
+
+  it.each([
+    [{ handle: 5 }, 'canvas.input.field', 'bounded text for handle'],
+    [{ handle: 'x'.repeat(301) }, 'canvas.input.field', '1–300 characters'],
+    [{ extra: true }, 'canvas.input.field', 'extra must be a declared field'],
+    [{ handle: 'absent' }, 'canvas.handle.missing', 'Screen start has no handle absent'],
+  ])('reports coded input failures for %j', async (overrides, code, message) => {
+    const { execute, board, store } = await inspectFixture();
+    const result = await execute(overrides);
+    expect(result.status).toBe('failed');
+    expect(JSON.stringify(result)).toContain(message);
+    expect(JSON.stringify(result)).toContain(`Details: ${code}`);
+    expect(await store.read({ boardId: board.id })).toEqual(board);
+    expect(await store.checkpoints({ boardId: board.id })).toEqual([]);
+  });
+
+  it('denies inspection through the host policy without writing the board', async () => {
+    const { execute, board, store } = await inspectFixture({ deny: true });
+    expect((await execute()).status).toBe('denied');
+    expect(await store.read({ boardId: board.id })).toEqual(board);
+    expect(await store.checkpoints({ boardId: board.id })).toEqual([]);
+  });
 });

@@ -1,24 +1,92 @@
-// Semicolons in quoted strings, functions, custom-property blocks or comments are not delimiters.
-const tokens = /\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|&quot;(?:(?!&quot;)[\s\S])*&quot;|&(?:#\w+|\w+);|\\[\s\S]|[()[\]{};]/giu;
-const property = /^((?:\s|\/\*[\s\S]*?\*\/)*([\w-]+)\s*:\s*)/u;
-const suffix = /((?:\s|\/\*[\s\S]*?\*\/)*(?:!\s*important\s*)?)$/iu;
+import type { CanvasInlineDeclaration } from '../contracts.js';
 
-function declarations(source: string): string[] {
+// Keep strings, comments, identifiers and escapes whole before interpreting punctuation.
+const tokens = /\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\])*(?:"|$)|'(?:\\[\s\S]|[^'\\])*(?:'|$)|[#@]?(?:[\w\u0080-\uFFFF-]|\\(?:[a-f\d]{1,6}[\t\n\f\r ]?|[^\n\f\r]))+|[^\t\n\f\r ]/giu;
+// Writers see raw HTML attribute values, where an entity's semicolon is not a CSS delimiter.
+const rawTokens = new RegExp(/&quot;(?:(?!&quot;)[\s\S])*&quot;|&(?:#\w+|\w+);/.source + tokens.source, 'giu');
+const property = /^((?:\s|\/\*[\s\S]*?\*\/)*([\w\u0080-\uFFFF-]+)(?:\s|\/\*[\s\S]*?\*\/)*:\s*)/u;
+
+function declarations(source: string, lexer: RegExp): string[] {
   const result: string[] = [];
   let depth = 0;
   let start = 0;
-  for (const match of source.matchAll(tokens)) {
-    const token = match[0];
+  for (const { 0: token, index } of source.matchAll(lexer)) {
     if (token.length !== 1) continue;
     if ('([{'.includes(token)) depth++;
     else if (')]}'.includes(token)) depth = Math.max(0, depth - 1);
-    else if (depth === 0) {
-      result.push(source.slice(start, match.index + 1));
-      start = match.index + 1;
+    else if (token === ';' && depth === 0) {
+      // Only a top-level semicolon ends an authored declaration.
+      result.push(source.slice(start, index + 1));
+      start = index + 1;
     }
   }
   result.push(source.slice(start));
   return result;
+}
+
+function propertyName(name: string): string {
+  return name.startsWith('--') ? name : name.toLowerCase();
+}
+
+function styleTokens(value: string, lexer: RegExp): RegExpMatchArray[] {
+  return [...value.matchAll(lexer)].filter(([token]) => !token.startsWith('/*'));
+}
+
+function priorityAt(parts: readonly RegExpMatchArray[]): number | undefined {
+  const name = parts.at(-1)?.[0];
+  const marker = parts.at(-2);
+  return name?.toLowerCase() === 'important' && marker?.[0] === '!' ? marker.index : undefined;
+}
+
+export function readInlineStyle(source: string): readonly CanvasInlineDeclaration[] {
+  return declarations(source, tokens).flatMap(declaration => {
+    const match = property.exec(declaration);
+    if (!match) return [];
+    const end = declaration.endsWith(';') ? -1 : declaration.length;
+    const body = declaration.slice(match[0].length, end);
+    const priority = priorityAt(styleTokens(body, tokens));
+    return [{ property: propertyName(match[2]!), value: body.slice(0, priority).trim(), important: priority !== undefined }];
+  });
+}
+
+const escapedIdentifier = /\\(?:([a-f\d]{1,6})[\t\n\f\r ]?|([^\n\f\r]))/giu;
+
+function identifierValue(identifier: string): string {
+  return identifier.replace(escapedIdentifier, (_, hex: string | undefined, character: string) => {
+    if (hex === undefined) return character;
+    const value = Number.parseInt(hex, 16);
+    // CSS substitutes the replacement character for null, surrogates and out-of-range escapes.
+    return value > 0 && value <= 0x10ffff && !(value >= 0xd800 && value <= 0xdfff) ? String.fromCodePoint(value) : '\ufffd';
+  });
+}
+
+function variableName(parts: readonly RegExpMatchArray[], index: number): string | undefined {
+  const functionName = parts[index]!;
+  const [open, argument, delimiter] = parts.slice(index + 1, index + 4);
+  if (!open || !argument || !delimiter) return undefined;
+  // Adjacent punctuation is required to form a CSS function token.
+  if (open[0] !== '(' || open.index !== functionName.index! + functionName[0].length) return undefined;
+  if (identifierValue(functionName[0]).toLowerCase() !== 'var') return undefined;
+  const name = identifierValue(argument[0]);
+  const end = delimiter[0];
+  if (end !== ',' && end !== ')') return undefined;
+  return /^--./su.test(name) ? name : undefined;
+}
+
+export function variableNames(value: string): readonly string[] {
+  const parts = styleTokens(value, tokens);
+  return parts.flatMap((_, index) => variableName(parts, index) ?? []);
+}
+
+export function literalValue(value: string): string {
+  // Substitute whitespace so adjacent tokens cannot become a single literal.
+  return value.replace(tokens, token => token.startsWith('/*') ? ' ' : token).trim();
+}
+
+function trailingSyntax(body: string): string {
+  const parts = styleTokens(body, rawTokens);
+  const lastValue = priorityAt(parts) === undefined ? parts.at(-1) : parts.at(-3);
+  return body.slice(lastValue ? lastValue.index! + lastValue[0].length : 0);
 }
 
 function replaced({ declaration, updates, seen }: {
@@ -26,22 +94,22 @@ function replaced({ declaration, updates, seen }: {
 }): string {
   const match = property.exec(declaration);
   if (!match) return declaration;
-  const key = match[2]!.toLowerCase();
+  const key = propertyName(match[2]!);
   const next = updates.get(key);
   if (next === undefined) return declaration;
   seen.add(key);
   const end = declaration.endsWith(';') ? ';' : '';
   const body = declaration.slice(match[0].length, declaration.length - end.length);
   // Keep the old priority, including a duplicate declaration that wins via !important.
-  return match[0] + next + (suffix.exec(body)?.[0] ?? '') + end;
+  return match[0] + next + trailingSyntax(body) + end;
 }
 
 export function patchInlineStyle({ source, updates }: {
   source: string; updates: ReadonlyMap<string, string>;
 }): string {
   const seen = new Set<string>();
-  const preserved = declarations(source).map(declaration => replaced({ declaration, updates, seen })).join('');
-  const append = [...updates].filter(([key]) => !seen.has(key)).map(([key, value]) => `${key}:${value}`).join(';');
+  const preserved = declarations(source, rawTokens).map(declaration => replaced({ declaration, updates, seen })).join('');
+  const append = [...updates].filter(([key]) => !seen.has(key)).map(([key, value]) => key + ':' + value).join(';');
   if (!append) return preserved;
   const delimiter = preserved && !preserved.trimEnd().endsWith(';') ? ';' : '';
   return preserved + delimiter + append;
