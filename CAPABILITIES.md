@@ -314,7 +314,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/voice/desktop/preload` | Compatibility entry for the Electron speech bridge. | `createSpeechBridge`, `exposeSpeechBridge` |
 | `@jini-ai/voice/macos` | On-device speech recognition with the macOS Swift helper. | `buildDefaultTranscriptionPort`, `createNativeMacTranscriptionPort` |
 | `@jini-ai/voice/providers/elevenlabs` | Voice catalog client, with injected transport and credentials. | `createElevenLabsVoiceClient` |
-| `@jini-ai/voice/react` | Host-bound mic and composer controls, with opt-in `/react/styles.css`. | `PushToTalkMicButton`, `useComposerVoiceInput` |
+| `@jini-ai/voice/react` | Host-bound mic and composer controls with immediate hold acceptance, bounded transcription, incident references, and an IME-aware Space hold that follows textarea replacements. Includes opt-in `/react/styles.css`. | `PushToTalkMicButton`, `useComposerVoiceInput` |
 | `@jini-ai/voice/testing` | Check a provider against a WAV and known transcript without a microphone. | `assertTranscriptionFixture` |
 | `@jini-ai/voice/android` | Report Android transcription as unsupported while the native adapter is pending. | `createAndroidTranscriptionPort` |
 | `@jini-ai/voice/ios` | Report iOS transcription as unsupported while the native adapter is pending. | `createIosTranscriptionPort` |

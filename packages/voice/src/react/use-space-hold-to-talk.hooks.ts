@@ -47,7 +47,7 @@ interface HoldTimer {
   disarm(): boolean;
 }
 
-function createHoldTimer(onEngage: () => void): HoldTimer {
+function createHoldTimer(onEngage: () => boolean): HoldTimer {
   let phase: SpaceHoldPhase = "released";
   let timeout: ReturnType<typeof setTimeout> | undefined;
   return {
@@ -57,7 +57,8 @@ function createHoldTimer(onEngage: () => void): HoldTimer {
       timeout = setTimeout(() => {
         timeout = undefined;
         phase = "engaged";
-        onEngage();
+        // The draft may have changed since the original keydown.
+        if (!onEngage()) phase = "released";
       }, SPACE_HOLD_TO_TALK_MS);
     },
     disarm: () => {
@@ -85,12 +86,22 @@ function onHoldKeyDown({ event, timer, textarea }: { event: KeyboardEvent; timer
 }
 
 /** Keep timer behavior independent from binding and cleanup of the DOM listeners. */
-function bindHoldListeners(textarea: HTMLTextAreaElement, getCallbacks: () => HoldCallbacks): () => void {
-  const timer = createHoldTimer(() => getCallbacks().onEngage());
+function bindHoldListeners(textarea: HTMLTextAreaElement, getCallbacks: () => HoldCallbacks): (reason?: "replace") => void {
+  let composing = false;
+  const timer = createHoldTimer(() => {
+    if (textarea.value !== "" && textarea.value !== SPACE_KEY) return false;
+    // Only remove the native space inserted by this gesture on an empty draft.
+    if (textarea.value === SPACE_KEY) {
+      textarea.setRangeText("", 0, 1, "end");
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    getCallbacks().onEngage();
+    return true;
+  });
   const view = textarea.ownerDocument.defaultView;
 
   function keyDown(event: KeyboardEvent): void {
-    onHoldKeyDown({ event, timer, textarea });
+    if (!composing) onHoldKeyDown({ event, timer, textarea });
   }
   function keyUp(event: KeyboardEvent): void {
     const action = resolveSpaceHoldKeyUp({ key: event.key, holdKey: SPACE_KEY, phase: timer.phase() });
@@ -100,25 +111,34 @@ function bindHoldListeners(textarea: HTMLTextAreaElement, getCallbacks: () => Ho
     if (action === "release") getCallbacks().onRelease();
   }
   function blur(): void {
+    composing = false;
     if (timer.disarm()) getCallbacks().onRelease();
   }
   function compositionStart(): void {
-    // An IME can claim the key before the hold threshold, without another composing keydown.
-    if (timer.phase() === "armed") timer.disarm();
+    // Composition can claim the key without emitting another keydown.
+    composing = true;
+    if (timer.disarm()) getCallbacks().onRelease();
   }
 
+  const compositionEnd = () => { composing = false; };
+  textarea.addEventListener("compositionend", compositionEnd);
   textarea.addEventListener("keydown", keyDown);
   textarea.addEventListener("keyup", keyUp);
   textarea.addEventListener("blur", blur);
   textarea.addEventListener("compositionstart", compositionStart);
   view?.addEventListener("blur", blur);
-  return () => {
+  return (reason) => {
+    textarea.removeEventListener("compositionend", compositionEnd);
     textarea.removeEventListener("keydown", keyDown);
     textarea.removeEventListener("keyup", keyUp);
     textarea.removeEventListener("blur", blur);
     textarea.removeEventListener("compositionstart", compositionStart);
     view?.removeEventListener("blur", blur);
-    if (timer.disarm()) getCallbacks().onCancel();
+    if (timer.disarm()) {
+      // A replacement keeps the composer alive, so an engaged hold can finish normally.
+      if (reason === "replace") getCallbacks().onRelease();
+      else getCallbacks().onCancel();
+    }
   };
 }
 
@@ -129,15 +149,24 @@ export function useSpaceHoldToTalk(
 ): void {
   // Read callbacks at fire time; a rerender doesn't replace the listeners or reset a pending timer.
   const callbacks = useRef({ onEngage, onRelease, onCancel, resolveTextarea });
-  const binding = useRef<{ textarea: HTMLTextAreaElement; unbind: () => void } | null>(null);
+  const binding = useRef<{ textarea: HTMLTextAreaElement; unbind: ReturnType<typeof bindHoldListeners> } | null>(null);
 
   useEffect(() => {
     callbacks.current = { onEngage, onRelease, onCancel, resolveTextarea };
-    // The host can retarget the gesture even when the resolver's identity stays the same.
-    const textarea = enabled ? callbacks.current.resolveTextarea({ anchor: anchorRef.current }) : null;
-    if ((binding.current?.textarea ?? null) === textarea) return;
-    binding.current?.unbind();
-    binding.current = textarea ? { textarea, unbind: bindHoldListeners(textarea, () => callbacks.current) } : null;
+    const anchor = anchorRef.current;
+    const root = anchor?.closest(COMPOSER_ROOT_SELECTOR) ?? anchor?.parentElement;
+    const rebind = () => {
+      const textarea = enabled ? callbacks.current.resolveTextarea({ anchor }) : null;
+      if ((binding.current?.textarea ?? null) === textarea) return;
+      binding.current?.unbind(enabled ? "replace" : undefined);
+      binding.current = textarea ? { textarea, unbind: bindHoldListeners(textarea, () => callbacks.current) } : null;
+    };
+    rebind();
+    // The host can replace a textarea without rerendering the component that owns this hook.
+    if (!enabled || !root) return;
+    const observer = new MutationObserver(rebind);
+    observer.observe(root, { childList: true, subtree: true });
+    return () => observer.disconnect();
   });
 
   useEffect(() => () => {

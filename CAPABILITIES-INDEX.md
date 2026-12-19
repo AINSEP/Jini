@@ -4144,7 +4144,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/voice/desktop/preload` | Preload bridge for speech IPC. |
 | `@jini-ai/voice/macos` | On-device speech recognition. |
 | `@jini-ai/voice/providers/elevenlabs` | Voice catalog client, with injected transport and credentials. |
-| `@jini-ai/voice/react` | Host-bound mic and composer controls, with opt-in `/react/styles.css`. |
+| `@jini-ai/voice/react` | Host-bound mic and composer controls with immediate hold acceptance, bounded transcription, incident references, and an IME-aware Space hold that follows textarea replacements. Includes opt-in `/react/styles.css`. |
 
 ## Host integration notes
 
