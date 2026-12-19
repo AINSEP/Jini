@@ -3194,7 +3194,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/http-kit` | Mount Express JSON route packs and guards; opens no listener. |
 | `@jini-ai/http-kit/admin/request-auth` | authenticated principal and credential-kind readers over injected request storage. |
 | `@jini-ai/http-kit/admin/request-ports` | framework-neutral workspace/auth order, request-local grants, phased failures and forwarding; all host services injected. |
-| `@jini-ai/http-kit/local-access` | Open-by-default HTTP, MCP and upgrade admission with approval-gated unlocking. |
+| `@jini-ai/http-kit/local-access` | Authenticated-by-default HTTP, MCP and upgrade admission with agent-host enforcement and explicit compatibility. |
 | `@jini-ai/http-kit/middleware` | Refuse oversized parsed JSON with a host-owned error envelope. |
 | `@jini-ai/http-kit/observability` | Format request completion logs when the host enables logging. |
 | `@jini-ai/http-kit/range` | Parse one HTTP byte range |

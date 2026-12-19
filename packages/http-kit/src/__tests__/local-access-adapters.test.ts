@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { Socket } from 'node:net';
 import { once } from 'node:events';
 import { createServer, IncomingMessage, request, ServerResponse } from 'node:http';
@@ -8,7 +9,7 @@ import {
   type LocalAccessMode,
 } from '../local-access.js';
 
-async function fixture(rawNode = false) {
+async function fixture(rawNode = false, localAgentsEnabled = false) {
   const app = express();
   const server = createServer().listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -21,7 +22,7 @@ async function fixture(rawNode = false) {
     set: async (change: { mode: LocalAccessMode }) => mode = change.mode,
     subscribe: () => () => {},
   };
-  const options = { origin, modes, secret: createLocalAccessSecretStore() };
+  const options = { origin, modes, localAgentsEnabled, secret: createLocalAccessSecretStore() };
   const accepted = vi.fn();
   const isUpload = (req: IncomingMessage) => req.url === '/upload';
   const upgradeHandler: Parameters<typeof createNodeLocalAccess>[0]['upgrade'] = (_req, socket, head) => {
@@ -104,6 +105,23 @@ it('keeps duplicate Host headers visible through the raw Node adapter', async ()
     const [data] = await once(response, 'data');
     expect(response.statusCode).toBe(400);
     expect(JSON.parse(String(data))).toMatchObject({ code: 'HOST_DUPLICATE' });
+  } finally {
+    server.close();
+  }
+});
+
+it('admits the trusted owner but refuses a local child even in compatibility mode', async () => {
+  const { server, origin, secret } = await fixture(true, true);
+  try {
+    // Keep the owner credential in the host closure and hand the agent only its scoped environment.
+    const child = execFileSync(process.execPath, ['-e', 'process.stdout.write(JSON.stringify(process.env))'], {
+      env: { PATH: '/scoped/bin' }, encoding: 'utf8',
+    });
+    expect(JSON.parse(child)).toEqual({ PATH: '/scoped/bin' });
+    expect(child).not.toContain(secret.token());
+    expect((await fetch(origin)).status).toBe(401);
+    expect((await fetch(origin, { headers: { Authorization: 'Bearer ' + secret.token() } })).status).toBe(204);
+    expect(await upgrade({ origin, from: origin })).toBe(401);
   } finally {
     server.close();
   }

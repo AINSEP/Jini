@@ -17,12 +17,12 @@ export interface LocalAccessOptions extends Omit<LocalAccessPolicy, 'mode'> {
 function admit({ request, options, upload }: {
   request: IncomingMessage; options: LocalAccessOptions; upload: boolean;
 }) {
-  const { origin, secret, modes } = options;
+  const { modes, ...policy } = options;
   return decideLocalAccess({
     rawHeaders: request.rawHeaders,
     method: request.method ?? '',
     route: upload ? 'upload' : 'json',
-  }, { origin, secret, mode: modes.get() });
+  }, { ...policy, mode: modes.get() });
 }
 
 /** Mount before CORS and body parsers. The local surface needs no CORS grants. */

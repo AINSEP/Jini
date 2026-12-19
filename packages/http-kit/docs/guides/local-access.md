@@ -1,8 +1,15 @@
 # Local access
 
-**Open** is the default. Local HTTP, MCP and WebSocket clients can connect without
-a cookie or token. Any program or agent running on this computer can act as you.
-This is intentional. Choose **Locked** when you want to restrict those clients.
+**Locked** is the default. Hosts that can start local agent processes must set
+`localAgentsEnabled: true` on their owner API and upgrade admission policy. That
+policy requires a credential even if a saved setting requests Open. Keep the
+owner credential in the trusted host and supply agent children a complete scoped
+environment. Use separate, least-privilege credentials for agent-facing routes.
+
+Agent-free hosts can explicitly set `initialMode: 'open'` on the mode store for
+compatibility, or pass `mode: 'open'` to the standalone policy.
+
+**Locked** when you want to restrict those clients.
 
 **Locked** requires a credential for this launch. The shell receives a private
 cookie automatically. An external MCP client needs the current token in its
