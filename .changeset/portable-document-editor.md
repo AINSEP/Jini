@@ -2,4 +2,4 @@
 "@jini-ai/canvas": minor
 ---
 
-Add a rich text document editor with Markdown source mode and host-resolved images.
+Add rich text document editors with Markdown source mode, paged HTML, host-resolved images, and revision-checked updates.

@@ -9,7 +9,7 @@ export type EditorIcon = (props: { name: string }) => ReactNode;
 export const english: EditorTranslate = (key, vars) =>
   key.replace(/\{(\w+)\}/gu, (match, name: string) => String(vars?.[name] ?? match));
 
-type Presentation = { t: EditorTranslate; Icon?: EditorIcon };
+type Presentation = { t: EditorTranslate; Icon?: EditorIcon | undefined };
 
 const formats = [
   { name: 'Bold', mark: 'bold', icon: 'bold' },
@@ -31,7 +31,7 @@ export function safeLink({ href }: { href: string }) {
 }
 
 export function FormatButton({ label, glyph, Icon, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & {
-  label: string; glyph: string; Icon?: EditorIcon;
+  label: string; glyph: string; Icon?: EditorIcon | undefined;
 }) {
   return <button {...props} type="button" className={Icon ? 'document-editor-icon' : undefined} aria-label={label} title={label}>
     {Icon ? <span aria-hidden="true"><Icon name={glyph} /></span> : label}
@@ -70,7 +70,7 @@ function LinkControl({ editor, t, Icon }: { editor: Editor } & Presentation) {
 
 function ImageControl({ editor, images, t }: { editor: Editor; images: readonly EditorImage[]; t: EditorTranslate }) {
   if (!images.length) return null;
-  const label = t('Insert Library image');
+  const label = t('Insert image');
   return <select value="" aria-label={label} onChange={(event) => {
     const image = images.find(({ id }) => id === event.target.value);
     if (image) editor.chain().focus().setImage({ src: imageReference(image), alt: image.label }).run();

@@ -266,7 +266,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.headless.json && tsc -p tsconfig.json && node -e \"require('node:fs').copyFileSync('src/document-editor/style.css', 'dist/document-editor/style.css')\"",
+    "build": "tsc -p tsconfig.headless.json && tsc -p tsconfig.json && node -e \"require('node:fs').copyFileSync('src/document-editor/style.css', 'dist/document-editor/style.css'); require('node:fs').copyFileSync('src/document-editor/TIPTAP-UI-LICENSE', 'dist/document-editor/TIPTAP-UI-LICENSE')\"",
     "typecheck": "tsc -p tsconfig.headless.json && tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
