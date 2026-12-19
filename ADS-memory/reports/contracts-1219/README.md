@@ -1,6 +1,6 @@
 # Contracts deferred in #197 and #201
 
-Planning record against `origin/main` at `d3b21496e`. Filenames pair the PR number with its item number because both lists contain item 11. Signatures describe proposed exports. No package behavior changes here.
+Planning record against `origin/main` at `d3b21496e`. Filenames pair the PR number with its item number because both lists contain item 11. Signatures describe proposed exports. Inline function signatures are declarations in the named entry point. Paths are repository-relative unless a neighboring file is specified. No package behavior changes here.
 
 | Item | Decision |
 | --- | --- |
@@ -30,6 +30,6 @@ Read each row left to right. Rows can proceed independently subject to the liste
 
 ## Boundaries and verification
 
-Follow the [locked extraction plan](../jini-port/extraction-plan.md) ``2, 7 and 12. Bind ports through typed tokens in host composition. Keep storage, policy and provider identities outside the kernel. Route authorized tool effects through ToolExecutor and project redacted lifecycle events from the canonical EventLog. Keep wire DTOs independent of products and Node adapters out of universal imports.
+Follow the [locked extraction plan](../jini-port/extraction-plan.md) in sections 2, 7 and 12. Bind ports through typed tokens in host composition. Keep storage, policy and provider identities outside the kernel. Route authorized tool effects through ToolExecutor and project redacted lifecycle events from the canonical EventLog. Keep wire DTOs independent of products and Node adapters out of universal imports.
 
 The [capability guide](../../../CAPABILITIES.md) and [export index](../../../CAPABILITIES-INDEX.md) describe published surfaces. Add rows and API baselines in the implementation jobs that actually expose these APIs. Each job includes its adjacent tests, package typecheck and the relevant acceptance cases. Keep compatibility fixtures active throughout migration.
