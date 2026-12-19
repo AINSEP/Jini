@@ -897,3 +897,18 @@ describe("envelope module: contract violations by a host or another writer", () 
     expect(seal).not.toHaveBeenCalled();
   });
 });
+
+test("saves and resolves 300 tool grants in order", async () => {
+  const deps = setupStore();
+  const names = Array.from({ length: 300 }, (_, i) => `bulk_tool_${i + 1}`);
+  const view = await entry.saveExternalMcpServer(deps, {
+    ...stdioInput, authMode: "none", allowedToolNames: names.join(","), writeAllowedToolNames: names.join(","),
+  });
+  expect(view.allowedToolNames).toEqual(names);
+  expect(view.writeAllowedToolNames).toEqual(names);
+  const { configs, failures } = await entry.readEnabledExternalMcpConfigs({ deps, workspaceId: stdioInput.workspaceId });
+  expect(failures).toEqual([]);
+  expect(configs).toHaveLength(1);
+  expect(configs[0]?.allowedToolNames).toEqual(names);
+  expect(configs[0]?.writeAllowedToolNames).toEqual(names);
+});
