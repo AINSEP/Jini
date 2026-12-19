@@ -102,7 +102,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 |`.`|`tool-call-text` `tool-catalog-memory` `tool-command-validation` `tool-exposure` `tool-input-errors` `tool-input-repairs` `tool-permissions`|
 |`contracts`|`admin-module` `agents` `agents/inventory` `agents/proxy-provider` `agents/proxy-provider-kit` `agents/reply-length` `ai-trace` `blob` `blob-gc` `capabilities` `cards` `charts` `content-types` `credentials` `desktop-zoom` `env`|
 |`contracts`|`events` `execution` `find-in-page` `forms` `hosted-mcp` `mail` `model` `oauth` `observability` `plugin-sdk` `run-attempt` `runtime` `server` `server/conformance` `server/security-headers` `server/testing` `server/verified-origin`|
-|`contracts`|`standing-draft` `storage` `table` `tool-result-block` `vault`|
+|`contracts`|`standing-draft` `storage` `table` `tool-result-block` `vault` `web-search`|
 |`contracts/headless`|`chart-providers` `chat-attachment` `contracts` `form-delivery-status` `member-login` `operator-locale` `plugin-export-catalog` `plugin-host` `plugin-install-source` `site-cookie-consent`|
 |`contracts/runtime`|`command` `process` `startup-timing` `testing`|
 |`contracts/site`|`admin-sites` `admin-surfaces-connections` `agent-plugins-admin-surfaces` `agent-plugins-lifecycle` `agent-plugins-manifest` `agent-runtime` `agentic` `agentic-core` `agentic-dom` `analytics` `api-ai-assistant-api-types`|
