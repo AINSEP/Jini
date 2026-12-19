@@ -20,20 +20,28 @@ function launchModelContext({ input, launch, spawnEnv }: { input: AgentExecutorR
 
 type LaunchSelectionInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] };
 
-function usesCliDefault(input: LaunchSelectionInput, def: RuntimeAgentDef): boolean {
+function usesCliModel({ input, def, trace }: {
+  input: LaunchSelectionInput;
+  def: RuntimeAgentDef;
+  trace: ExecutorScope['startupTrace'];
+}): boolean {
+  // Locked runs pin the picker's concrete ID before any prompt is sent. Trusted parity keeps
+  // the CLI's configured default unless an explicit effort needs the same advertised-choice check.
+  if (!input.cliParity) return false;
+  if (input.model === 'default') delete input.model;
+  if (input.reasoning) return false;
   // A runtime can require current catalog evidence even for an explicit model in parity mode.
-  const validatesModel = Boolean(input.model && def.validateLaunchModel);
-  return input.cliParity === true && !input.reasoning && !validatesModel;
+  if (input.model && def.validateLaunchModel) return false;
+  // CLI parity delegates selection to the runtime, so there is no discovery interval to time.
+  if (def.recordStartupTimings) trace?.({ name: 'model.discovery-skipped', phase: 'point' });
+  return true;
 }
 
 export async function selectRunModel({ scope, input, def, launch, spawnEnv }: {
   scope: Pick<ExecutorScope, 'agentRuntime' | 'failBeforeSpawn' | 'startupTrace'>; input: LaunchSelectionInput;
   def: RuntimeAgentDef; launch: ConfirmedAgentLaunchResolution; spawnEnv: NodeJS.ProcessEnv;
 }, _optional: Record<string, never> = {}): Promise<ModelCatalogSnapshot | undefined> {
-  // Locked runs pin the picker's concrete ID before any prompt is sent. Trusted parity keeps
-  // the CLI's configured default unless an explicit effort needs the same advertised-choice check.
-  if (input.cliParity && input.model === 'default') delete input.model;
-  if (usesCliDefault(input, def)) return undefined;
+  if (usesCliModel({ input, def, trace: scope.startupTrace })) return undefined;
   try {
     const trace = scope.startupTrace;
     const required = { def, context: launchModelContext({ input, launch, spawnEnv }), ...(input.reasoning === undefined ? {} : { effort: input.reasoning }) };

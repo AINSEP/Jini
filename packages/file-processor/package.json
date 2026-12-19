@@ -16,13 +16,19 @@
       ".": "node",
       "./captions": "universal",
       "./isolated": "node",
+      "./metadata/image": "node",
+      "./metadata/pdf": "node",
       "./read/pdf": "node",
       "./read/docx": "node",
       "./read/xlsx": "node",
       "./write/pdf": "node",
-      "./write/pptx": "node",
+      "./write/pdf/browser": "browser",
+      "./write/pdf/html": "node",
+      "./write/pptx": "universal",
       "./write/docx": "node",
-      "./write/xlsx": "node"
+      "./write/xlsx": "node",
+      "./read/pdf-raster": "node",
+      "./read/pdf/browser": "browser"
     },
     "neutralEntries": [
       "src/base"
@@ -41,18 +47,28 @@
     "optionalPeerEntries": {
       "docx": ["./write/docx"],
       "exceljs": ["./read/xlsx", "./write/xlsx"],
+      "html-to-pdfmake": ["./write/pdf/html"],
+      "jsdom": ["./write/pdf/html"],
       "mammoth": ["./read/docx"],
-      "pdf-lib": ["./write/pdf"],
+      "pdf-lib": ["./write/pdf", "./write/pdf/browser", "./metadata/pdf", "./read/pdf", "./read/pdf/browser"],
+      "pdfmake": ["./write/pdf/html"],
+      "sharp": ["./metadata/image"],
       "pptxgenjs": ["./write/pptx"],
-      "unpdf": ["./read/pdf"]
+      "unpdf": ["./read/pdf", "./read/pdf-raster"],
+      "@napi-rs/canvas": ["./read/pdf-raster"]
     },
     "optionalPeers": {
+      "sharp": "opt-in: raster metadata removal; import @jini-ai/file-processor/metadata/image — Image metadata removal could not load sharp. Install sharp to enable this feature.",
       "docx": "opt-in: Word export; import @jini-ai/file-processor/write/docx — Install docx in your app for this format adapter.",
       "exceljs": "opt-in: Excel import and export; import @jini-ai/file-processor/read/xlsx or @jini-ai/file-processor/write/xlsx — Install exceljs in your app for this format adapter.",
+      "html-to-pdfmake": "opt-in: rich HTML PDF conversion; import @jini-ai/file-processor/write/pdf/html — Install html-to-pdfmake in your app for this format adapter.",
+      "jsdom": "opt-in: rich HTML PDF parsing; import @jini-ai/file-processor/write/pdf/html — Install jsdom in your app for this format adapter.",
+      "pdfmake": "opt-in: rich HTML PDF layout; import @jini-ai/file-processor/write/pdf/html — Install pdfmake in your app for this format adapter.",
       "mammoth": "opt-in: Word reading; import @jini-ai/file-processor/read/docx — Install mammoth in your app for this format adapter.",
-      "pdf-lib": "opt-in: PDF export and merging; import @jini-ai/file-processor/write/pdf — Install pdf-lib in your app for this format adapter.",
+      "pdf-lib": "opt-in: PDF editing and exact standard-font layout metrics; import @jini-ai/file-processor/write/pdf — Install pdf-lib in your app for this format adapter.",
       "pptxgenjs": "opt-in: PowerPoint export; import @jini-ai/file-processor/write/pptx — Install pptxgenjs in your app for this format adapter.",
-      "unpdf": "opt-in: PDF reading; import @jini-ai/file-processor/read/pdf — Install unpdf in your app for this format adapter."
+      "unpdf": "opt-in: PDF reading; import @jini-ai/file-processor/read/pdf — Install unpdf in your app for this format adapter.",
+      "@napi-rs/canvas": "opt-in: PDF page rendering; import @jini-ai/file-processor/read/pdf-raster — Install @napi-rs/canvas in your app."
     }
   },
   "type": "module",
@@ -77,6 +93,14 @@
       "types": "./dist/isolated/index.d.ts",
       "node": "./dist/isolated/index.js"
     },
+    "./metadata/image": {
+      "types": "./dist/metadata/image.d.ts",
+      "node": "./dist/metadata/image.js"
+    },
+    "./metadata/pdf": {
+      "types": "./dist/metadata/pdf.d.ts",
+      "node": "./dist/metadata/pdf.js"
+    },
     "./read/pdf": {
       "types": "./dist/read/pdf.d.ts",
       "import": "./dist/read/pdf.js",
@@ -97,6 +121,15 @@
       "import": "./dist/write/pdf.js",
       "default": "./dist/write/pdf.js"
     },
+    "./write/pdf/html": {
+      "types": "./dist/write/pdf-html.d.ts",
+      "node": "./dist/write/pdf-html.js"
+    },
+    "./write/pdf/browser": {
+      "types": "./dist/write/pdf-browser.d.ts",
+      "import": "./dist/write/pdf-browser.js",
+      "default": "./dist/write/pdf-browser.js"
+    },
     "./write/pptx": {
       "types": "./dist/write/pptx.d.ts",
       "import": "./dist/write/pptx.js",
@@ -111,6 +144,15 @@
       "types": "./dist/write/xlsx.d.ts",
       "import": "./dist/write/xlsx.js",
       "default": "./dist/write/xlsx.js"
+    },
+    "./read/pdf-raster": {
+      "types": "./dist/read/pdf-raster.d.ts",
+      "node": "./dist/read/pdf-raster.js"
+    },
+    "./read/pdf/browser": {
+      "types": "./dist/read/pdf-viewer.d.ts",
+      "import": "./dist/read/pdf-viewer.js",
+      "default": "./dist/read/pdf-viewer.js"
     }
   },
   "files": [
@@ -145,28 +187,51 @@
   },
   "devDependencies": {
     "@jini-ai/platform": "workspace:^",
+    "@types/html-to-pdfmake": "^2.5.0",
+    "@types/jsdom": "^21.1.7",
     "@types/papaparse": "5.5.2",
+    "@types/pdfmake": "^0.2.13",
     "docx": "9.5.1",
     "exceljs": "4.4.0",
+    "html-to-pdfmake": "^2.6.0",
+    "jsdom": "^26.1.0",
+    "pdfmake": "^0.2.23",
     "mammoth": "1.13.0",
     "pdf-lib": "1.17.1",
+    "sharp": "^0.35.5",
     "pptxgenjs": "4.0.1",
     "unpdf": "1.9.1",
-    "vitest": "^3.2.6"
+    "vitest": "^3.2.6",
+    "@napi-rs/canvas": "1.2.1"
   },
   "peerDependencies": {
     "docx": "^9.5.1",
     "exceljs": "^4.4.0",
+    "html-to-pdfmake": "^2.6.0",
+    "jsdom": "^26.1.0",
+    "pdfmake": "^0.2.23",
     "mammoth": "^1.13.0",
     "pdf-lib": "^1.17.1",
+    "sharp": "^0.35.3",
     "pptxgenjs": "^4.0.1",
-    "unpdf": "^1.9.1"
+    "unpdf": "^1.9.1",
+    "@napi-rs/canvas": "^1.2.1"
   },
   "peerDependenciesMeta": {
+    "sharp": { "optional": true },
     "docx": {
       "optional": true
     },
     "exceljs": {
+      "optional": true
+    },
+    "html-to-pdfmake": {
+      "optional": true
+    },
+    "jsdom": {
+      "optional": true
+    },
+    "pdfmake": {
       "optional": true
     },
     "mammoth": {
@@ -179,6 +244,9 @@
       "optional": true
     },
     "unpdf": {
+      "optional": true
+    },
+    "@napi-rs/canvas": {
       "optional": true
     }
   }

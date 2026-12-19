@@ -45,7 +45,7 @@ function validateBrowserProviderDeclaration(
   _options: Record<string, never> = {},
 ): string[] {
   const errors: string[] = [];
-  if (Object.keys(provider).some((key) => !['id', 'kind', 'contractVersion', 'kinds', 'javascript', 'stylesheet'].includes(key))) errors.push('Unknown browser provider field.');
+  if (Object.keys(provider).some((key) => !['id', 'kind', 'contractVersion', 'kinds', 'javascript', 'stylesheet', 'label', 'default'].includes(key))) errors.push('Unknown browser provider field.');
   if (!validBrowserProviderId(provider.id, ids)) errors.push('Browser provider id must be unique and non-empty.');
   if (typeof provider.id === 'string') ids.add(provider.id);
   if (!supportsBrowserProviderContract(provider.kind, provider.contractVersion)) {
@@ -53,6 +53,20 @@ function validateBrowserProviderDeclaration(
     errors.push(provider.kind === 'diagram' ? 'Only diagram contractVersion 1 is supported.' : 'Only chart contractVersion 1 is supported.');
   }
   if (!validProviderKinds({ kinds: provider.kinds })) errors.push(`${provider.kind === 'diagram' ? 'Diagram' : 'Chart'} kinds must be unique non-empty strings.`);
+  return errors;
+}
+
+function validProviderLabel(label: unknown): boolean {
+  return typeof label === 'string' && label.trim().length > 0 && label.length <= 128 && !/[\x00-\x1f\x7f]/.test(label);
+}
+
+function validatePresentation({ label, default: preferred }: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  // Keep display metadata suitable for a single label and require explicit boolean preference.
+  if (label !== undefined && !validProviderLabel(label)) {
+    errors.push('Browser provider label must be a non-empty single line of at most 128 characters.');
+  }
+  if (preferred !== undefined && typeof preferred !== 'boolean') errors.push('Browser provider default must be a boolean.');
   return errors;
 }
 
@@ -95,6 +109,7 @@ export function validateBrowserProviders(
     const provider = value as Record<string, unknown>;
     validateBrowserProviderDeclaration({ provider, ids }).forEach(invalid);
     validateBrowserProviderAssets({ provider, integrity }).forEach(invalid);
+    validatePresentation(provider).forEach(invalid);
   }
   return errors;
 }

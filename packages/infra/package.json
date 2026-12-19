@@ -18,7 +18,13 @@
       "./events/memory-bus": "node",
       "./events/domain-outbox": "node",
       "./events/outbox-trace-parent": "node",
-      "./subject-erasure": "universal"
+      "./subject-erasure": "universal",
+      "./notifications": "node"
+    },
+    "isolation": {
+      "entries": {
+        "./notifications": "events"
+      }
     }
   },
   "type": "module",
@@ -53,6 +59,11 @@
       "types": "./dist/subject-erasure/index.d.ts",
       "import": "./dist/subject-erasure/index.js",
       "default": "./dist/subject-erasure/index.js"
+    },
+    "./notifications": {
+      "types": "./dist/notifications/index.d.ts",
+      "import": "./dist/notifications/index.js",
+      "default": "./dist/notifications/index.js"
     }
   },
   "typesVersions": {
@@ -74,6 +85,9 @@
       ],
       "subject-erasure": [
         "./dist/subject-erasure/index.d.ts"
+      ],
+      "notifications": [
+        "./dist/notifications/index.d.ts"
       ]
     }
   },

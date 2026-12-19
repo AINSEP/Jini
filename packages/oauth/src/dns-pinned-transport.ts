@@ -1,4 +1,6 @@
 import { isIP, type LookupFunction } from 'node:net';
+import type { HttpClientPort, HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
+import { OAuthError } from "./errors.js";
 import type { OAuthEmptyArgs, OAuthFetch, OAuthHttpPorts } from '@jini-ai/core/contracts/oauth';
 import { assertOAuthResponseNotRedirect } from './endpoint-safety.js';
 
@@ -69,4 +71,51 @@ export function createDnsPinnedOAuthTransport(requiredArgs: DnsPinnedOAuthTransp
     return response;
   };
   return { guard, fetchFn, close: args => port.close(args) };
+}
+
+/** Bind OAuth to a host HttpClientPort that pins its connection-time address. */
+export function createDnsPinnedOAuthHttpPorts({ http, guard }: {
+  readonly http: HttpClientPort;
+  readonly guard: OAuthHttpPorts['guard'];
+}): OAuthHttpPorts {
+  return {
+    guard,
+    async fetchFn({ url }, init = {}) {
+      const request = toOAuthHttpRequest({ url, init });
+      const response = await http.send({ request }, { redirect: 'error' });
+      return toOAuthResponse(response);
+    },
+  };
+}
+
+function toOAuthHttpRequest({ url, init }: {
+  url: Parameters<OAuthFetch>[0]['url'];
+  init: RequestInit;
+}): HttpRequest {
+  const method = init.method ?? 'GET';
+  // The OAuth protocol sends only GET and POST with serialized form or JSON bodies.
+  if (method !== 'GET' && method !== 'POST') throw new TypeError('unsupported OAuth request method');
+  const { body, signal } = init;
+  // Reject unsupported input before a credential-bearing body can be dropped.
+  if (body !== undefined && typeof body !== 'string') throw new TypeError('OAuth request body must be a string');
+  if (url instanceof Request) throw new TypeError('OAuth URL must be an explicit URL');
+  return {
+    url: String(url), method, headers: Object.fromEntries(new Headers(init.headers)),
+    idleTimeoutMs: 15_000, maxResponseBytes: 64 * 1024,
+    ...(body === undefined ? {} : { body }),
+    ...(signal == null ? {} : { signal }),
+  };
+}
+
+async function toOAuthResponse(response: HttpResponse): Promise<Response> {
+  // A clipped token or metadata body is invalid even when its prefix parses.
+  if (response.bodyTruncated) throw new OAuthError({
+    code: 'OAUTH_MALFORMED_RESPONSE',
+    message: 'the OAuth response exceeded the outbound response limit',
+    operatorAction: "This provider's OAuth endpoint returned an oversized response.",
+  });
+  const body = [204, 205, 304].includes(response.status) ? null : response.bodyText;
+  const result = new Response(body, { status: response.status, headers: { ...response.headers } });
+  await assertOAuthResponseNotRedirect({ response: result });
+  return result;
 }

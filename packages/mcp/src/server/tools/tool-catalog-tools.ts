@@ -14,7 +14,7 @@
  * A host-bound catalog instead supplies caller-scoped reads and never publishes a concrete tool.
  */
 import { getDaemonJson, postDaemonJson, safeDiagnostic } from '../daemon-client.js';
-import { isNonArrayRecord, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
+import { arg, defineTool, isNonArrayRecord, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
 import { DEFAULT_TOOL_SEARCH_LIMIT, discoveryInputSignature, inputSignature, MAX_SIGNATURE_BYTES, toolCallText } from '@jini-ai/core/tool-call-text';
 import type { CallToolResult } from '../adapters/sdk-wire.js';
 import { META_TOOLS } from '../command-meta.js';
@@ -120,14 +120,40 @@ function searchResult({ query, hits, previews }: { query: string; hits: readonly
     structuredContent: guidance };
 }
 
-function searchDescription(instruction: string): string {
-  return `Search the durable tool catalog. Ranked hits include short descriptions and inputSignature, not full schemas. Supply all required arguments on the first call. For full details or an unclear signature, call describe_tool ${instruction}. If matched is false, the nearest ids are alternatives, not matches. Follow the stop hint. Otherwise, if nothing fits, try a higher limit or different phrasing.`;
+const searchPurpose = 'Find available tools by describing what you want to do.';
+const describePurpose = 'Get the full instructions and accepted arguments for a known tool.';
+
+function searchDescription(instruction: string, guidance = ''): string {
+  return [
+    searchPurpose,
+    'Use when: You know the task but need to find a tool that can do it.',
+    "Don't use when: You already have the tool id and need its full instructions. Use describe_tool.",
+    `Arguments: Describe the action and what it acts on in a full phrase. ${guidance}`.trimEnd(),
+    `Returns: Ranked tool ids with short descriptions and argument previews. Supply all required arguments on the first call. If unsure, call describe_tool ${instruction}.`,
+    'Side effects: Reads the tool directory without running any of the tools or granting access.',
+    'Fails when: The search phrase is missing or the directory is unavailable. If matched is false, stop and follow the hint. Otherwise try a higher limit or different wording if needed.',
+  ].join('\n');
 }
+
+const searchPresentation = defineTool({
+  id: META_TOOLS.search,
+  purpose: searchPurpose,
+  description: searchDescription('before calling execute_delegated_tool'),
+  inputExample: { query: 'retrieve site traffic and visitor analytics counts for a date range' },
+  metadata: { title: 'Find tools by task', search: {
+    keywords: 'find search discover available tools capability directory catalog lookup task action',
+    queries: [
+      'Which tools can help me with this task?',
+      'Search the list of available tools for one that can pull visitor analytics.',
+      'Find a tool that can upload an attachment.',
+    ],
+  } },
+});
 
 /** `search_tools` -> `GET /api/tools/search` (`packages/daemon/src/http/tool-catalog.ts`'s `toolCatalogSearchRoute`). */
 const daemonSearchTool: McpToolDef = {
   name: META_TOOLS.search,
-  description: searchDescription('before calling execute_delegated_tool'),
+  ...searchPresentation,
   inputSchema: {
     type: 'object',
     properties: {
@@ -218,7 +244,15 @@ async function callInstructions({ descriptor, ctx, mode }: { descriptor: ToolDes
 }
 
 function describeDescription(fallback = ''): string {
-  return `Get the full descriptor for one tool id found via search_tools — description, input schema, readOnly and sideEffects. Schema-less descriptors are information only. The result's callAs and call fields say exactly how to call it.${fallback} Supply id (aliases: toolId, tool_id, or name). Paid for only on the candidates that survive search, per the tool catalog's staged-discovery design.`;
+  return [
+    describePurpose,
+    'Use when: You have a tool id and need to check its inputs, permissions, or effects before using it.',
+    "Don't use when: You need to find which tool handles a task. Use search_tools.",
+    'Arguments: Use the exact id from a search result. The names toolId, tool_id, and name are also accepted.',
+    `Returns: The tool description, argument rules, and change information when available. Follow the call field for execution. If callAs is none, the result is informational.${fallback}`,
+    'Side effects: May make the tool directly callable in this session. It does not run the tool or grant permission.',
+    'Fails when: The id is missing, the tool is unavailable to you, or its details cannot be loaded.',
+  ].join('\n');
 }
 
 /** Retain an owner-visible reason without exposing a rejected schema or example. */
@@ -253,17 +287,32 @@ function describeCallableFields({ data, descriptor, ctx }: { data: Record<string
   return describeFields({ ...fields, inputSchema, ...(inputExample === undefined ? {} : { inputExample }) }, true);
 }
 
+const describePresentation = defineTool({
+  id: META_TOOLS.describe,
+  purpose: describePurpose,
+  description: describeDescription(' Use execute_readonly_delegated_tool only when readOnly is true.'),
+  inputExample: { id: 'page.read' },
+  metadata: { title: 'Read tool calling instructions', search: {
+    keywords: 'describe inspect documentation arguments parameters required schema example instructions tool id',
+    queries: [
+      'What arguments does this tool require?',
+      'Show me the full instructions for the tool I just found.',
+      'I know the tool id. How do I call it?',
+    ],
+  } },
+});
+
 /** `describe_tool` -> `GET /api/tools/:id` (`packages/daemon/src/http/tool-catalog.ts`'s `toolCatalogDescribeRoute`). */
 const daemonDescribeTool: McpToolDef = {
   name: META_TOOLS.describe,
-  description: describeDescription(' Legacy fallback: use execute_readonly_delegated_tool only when readOnly is true.'),
+  ...describePresentation,
   inputSchema: {
     type: 'object',
     properties: {
-      id: { type: 'string', description: 'Tool id returned by search_tools. Supply id, toolId, tool_id, or name.' },
-      toolId: { type: 'string', description: 'Alias of id, matching the delegated-execute wrappers.' },
-      tool_id: { type: 'string', description: 'Alias of id in snake case.' },
-      name: { type: 'string', description: 'Alias of id.' },
+      id: arg.string({ description: 'Tool id returned by search_tools. Supply id, toolId, tool_id, or name.' }),
+      toolId: arg.string({ description: 'Another name for id, used by the tool execution commands.' }),
+      tool_id: arg.string({ description: 'Alias of id in snake case.' }),
+      name: arg.string({ description: 'Another name for id.' }),
     },
     anyOf: [{ required: ['id'] }, { required: ['toolId'] }, { required: ['tool_id'] }, { required: ['name'] }],
     additionalProperties: false,
@@ -302,7 +351,7 @@ function createBoundSearch({ bindingFor, options }: { bindingFor: BindingFor; op
   ].filter(Boolean).join(' ');
   return {
     ...daemonSearchTool,
-    description: [searchDescription('before following its execution instruction'), guidance].filter(Boolean).join(' '),
+    description: searchDescription('before following its execution instruction', guidance),
     async handler({ args, ctx }) {
       const binding = bindingFor(ctx);
       const query = requireString({ value: args.query, name: 'query' });

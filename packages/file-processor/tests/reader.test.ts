@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
@@ -52,6 +52,42 @@ describe('general file reader', () => {
     expect(await reader.read({ ...source, cursor: '1' }, options)).toMatchObject({
       ok: true, content: { kind: 'csv', header: ['Name', 'Notes'], rows: [['Lin', 'yes']] },
     });
+  });
+
+  it.each([
+    { blankRecords: 'keep', rows: [['api_key: synthetic-value', '001'], [''], [''], ['last\r\nline', '  ']] },
+    { blankRecords: 'skip', rows: [['api_key: synthetic-value', '001'], [''], ['last\r\nline', '  ']] },
+  ] as const)('imports raw CSV with blank records set to $blankRecords', async ({ blankRecords, rows }) => {
+    const reader = createFileReader({ roots: {} }, { cellMode: 'raw', csv: { blankRecords } });
+    const bytes = Buffer.from('\uFEFFName,Notes\r\napi_key: synthetic-value,001\r\n\r\n""\r\n"last\r\nline",  \r\n');
+    const result = await reader.read({ attachmentId: 'visible' }, { attachments: attachment(bytes, 'data.csv') });
+    expect(result).toEqual({
+      ok: true, name: 'data.csv', mime: 'text/csv', size: bytes.length,
+      content: { kind: 'csv', header: ['Name', 'Notes'], rows },
+    });
+  });
+
+  it('preserves empty records across CSV page boundaries without adding a final row', async () => {
+    const reader = createFileReader({ roots: {} }, {
+      cellMode: 'raw', csv: { blankRecords: 'keep' }, limits: { maxRows: 1 },
+    });
+    const source = { attachmentId: 'visible' };
+    const options = { attachments: attachment(Buffer.from('\n\nlast\n'), 'data.csv') };
+    expect(await reader.read(source, options)).toMatchObject({
+      ok: true, content: { kind: 'csv', header: [''], rows: [['']], nextCursor: '1' },
+    });
+    const final = await reader.read({ ...source, cursor: '1' }, options);
+    expect(final).toMatchObject({ ok: true, content: { kind: 'csv', header: [''], rows: [['last']] } });
+    expect(final).not.toHaveProperty('content.nextCursor');
+  });
+
+  it.each([
+    { rules: { maxRecordBytes: 5 }, message: 'A CSV record exceeds the input byte limit.' },
+    { rules: { maxCellChars: 1 }, message: 'A CSV field exceeds the text length limit.' },
+  ])('enforces raw CSV record and field budgets when $message', async ({ rules, message }) => {
+    const reader = createFileReader({ roots: {} }, { cellMode: 'raw', csv: { blankRecords: 'keep', ...rules } });
+    const options = { attachments: attachment(Buffer.from('A,B\r\n"éé"\r\n'), 'data.csv') };
+    expect(await reader.read({ attachmentId: 'visible' }, options)).toEqual({ ok: false, code: 'too_large', message });
   });
 
   it('reports malformed CSV rather than suggesting password protection', async () => {
@@ -126,6 +162,18 @@ describe('general file reader', () => {
     expect(await reader.read({ attachmentId: 'visible' }, { attachments: attachment(png, 'data.csv') })).toEqual({
       ok: true, name: 'data.csv', mime: 'image/png', size: png.length,
       content: { kind: 'image', width: 1, height: 1 },
+    });
+  });
+
+  it('reads a JPEG file through the guarded root and returns only image metadata', async () => {
+    const root = folder();
+    const fixture = new URL('./fixtures/solid.jpg', import.meta.url);
+    copyFileSync(fixture, join(root, 'photo'));
+    const reader = createFileReader({ roots: { work: root } }, { openGuardedRoot });
+
+    expect(await reader.read({ root: 'work', path: 'photo' })).toEqual({
+      ok: true, name: 'photo', mime: 'image/jpeg', size: 286,
+      content: { kind: 'image', width: 3, height: 2 },
     });
   });
 
@@ -285,4 +333,44 @@ it('refuses a local path without a host-composed filesystem guard', async () => 
   expect(await reader.read({ root: 'root', path: 'notes.txt' })).toEqual({
     ok: false, code: 'denied', message: 'Reading local paths requires a guarded filesystem binding from the host.',
   });
+});
+
+it('preserves raw CSV cells only on an explicitly configured reader', async () => {
+  const name = 'data.csv';
+  const text = 'Name,Email\nAda,"ada@example.com"\nLin,"lin@example.com"';
+  const source = { attachmentId: 'visible' };
+  const options = { attachments: attachment(Buffer.from(text), name) };
+  const redacted = createFileReader({ roots: {} });
+  const raw = createFileReader({ roots: {} }, { cellMode: 'raw', limits: { maxRows: 1 } });
+  expect(JSON.stringify(await redacted.read(source, options))).not.toContain('ada@example.com');
+  expect(await raw.read(source, options)).toEqual({
+    ok: true, name, mime: 'text/csv', size: Buffer.byteLength(text),
+    content: { kind: 'csv', header: ['Name', 'Email'], rows: [['Ada', 'ada@example.com']], nextCursor: '1' },
+  });
+  expect(await raw.read({ ...source, cursor: '1' }, options)).toMatchObject({
+    ok: true, content: { rows: [['Lin', 'lin@example.com']] },
+  });
+  expect(await raw.read(source, { attachments: attachment(Buffer.from(text), '.env') })).toMatchObject({
+    ok: false, code: 'denied',
+  });
+});
+
+it('preserves text in host-picked metadata files while continuing to mask siblings and attachments', async () => {
+  const root = folder();
+  const text = '{"owner":"ada@example.com"}';
+  const name = 'metadata.json';
+  for (const file of [name, 'other.json', '.env']) writeFileSync(join(root, file), text);
+  const reader = createFileReader({ roots: { work: root } }, {
+    openGuardedRoot, unmaskedTextFiles: [{ root: 'work', path: name }, { root: 'work', path: '.env' }],
+  });
+  expect(await reader.read({ root: 'work', path: name })).toEqual({
+    ok: true, name, mime: 'text/plain', size: Buffer.byteLength(text), content: { kind: 'text', text },
+  });
+  const sibling = await reader.read({ root: 'work', path: 'other.json' });
+  expect(sibling).toMatchObject({ ok: true, content: { kind: 'text' } });
+  expect(JSON.stringify(sibling)).not.toContain('ada@example.com');
+  const attached = await reader.read({ attachmentId: 'visible' }, { attachments: attachment(Buffer.from(text), name) });
+  expect(attached).toMatchObject({ ok: true, content: { kind: 'text' } });
+  expect(JSON.stringify(attached)).not.toContain('ada@example.com');
+  expect(await reader.read({ root: 'work', path: '.env' })).toMatchObject({ ok: false, code: 'denied' });
 });

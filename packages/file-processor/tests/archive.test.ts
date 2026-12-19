@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import { expect, it } from 'vitest';
 import { guardOfficeArchive } from '../src/base/index.js';
+import { preflightDocxArchive } from '../src/read/docx.js';
 
 async function archive(names: string[], text = 'x') {
   const zip = new JSZip();
@@ -86,4 +87,18 @@ it('bounds aggregate expansion when individually bounded entries share a compres
   await expect(guardOfficeArchive({ bytes: overlapping })).rejects.toMatchObject({
     code: 'too_large', message: 'The Office archive exceeds the 100:1 expansion ratio.',
   });
+});
+
+it('preflights declared DOCX sizes without reading the compressed payload', async () => {
+  const bytes = await archive(['word/document.xml', 'word/styles.xml'], 'hello');
+  const dataOffset = 30 + bytes.readUInt16LE(26) + bytes.readUInt16LE(28);
+  // Reserved DEFLATE block type makes this payload impossible to extract.
+  bytes[dataOffset] = 0xff;
+  await expect(preflightDocxArchive({ bytes, maxEntries: 2, maxExpandedBytes: 10 }))
+    .resolves.toEqual({ entryCount: 2, expandedBytes: 10 });
+  await expect(preflightDocxArchive({ bytes, maxEntries: 1, maxExpandedBytes: 10 }))
+    .rejects.toMatchObject({ code: 'too_large', message: 'The Office archive has too many parts.' });
+  await expect(preflightDocxArchive({ bytes, maxEntries: 2, maxExpandedBytes: 9 }))
+    .rejects.toMatchObject({ code: 'too_large', message: 'The Office archive exceeds the expanded byte limit.' });
+  await expect(guardOfficeArchive({ bytes })).rejects.toMatchObject({ code: 'denied' });
 });

@@ -1,6 +1,6 @@
 # @jini-ai/canvas
 
-The GrapesJS adapter gets `parse5` from Canvas dependencies.
+The GrapesJS and source analysis adapters get `parse5` from Canvas dependencies.
 Hosts still install GrapesJS explicitly.
 
 Headless design commands and A2UI page documents with opt-in browser editing, capture and SQL storage. The root and `/views/core` load without React, DOM types, a storage driver or any editor vendor.
@@ -10,6 +10,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | Root | Board design commands, flow, snapshots and checkpoints | None |
 | `/board` | Editable multi-screen board with injected scene and document ports | React |
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
+| `/adapters/parse5` | Analyze HTML source and fragment context without a DOM | None |
 | `/adapters/browser-capture` | Offline PNG and the incoming `page.screenshot` port | html2canvas-pro |
 | `/sketch-editor` | Inject your own sketch engine | React, Jini UI |
 | `/annotation-canvas` | Draw marks over host content and inject capture/submission | React, React DOM, Jini UI |
@@ -38,11 +39,36 @@ const canvas = createDesignCanvas({
 canvas.register({ registry });
 ```
 
+### Opt into HTML source analysis
+
+Hosts preparing for contextual rich component writes can add the analyzer to their existing binding.
+
+```ts
+import { createCanvasHtmlPort } from '@jini-ai/canvas';
+import { createSourceAnalysis } from '@jini-ai/canvas/adapters/parse5';
+import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';
+
+const html = createCanvasHtmlPort({ scan: scanHtmlRegions, analyze: createSourceAnalysis() });
+// Pass html to createDesignCanvas with the existing store and policy.
+```
+
+The analyzer describes the parsed fragment, including unhandled elements, decoded values and original
+offsets. The scan remains authoritative for handled edits. When both are bound, the analyzer
+must confirm an inner range before Canvas exposes it for an edit. Raw text and recovered
+boundaries may still appear in inspection. Scan-only hosts can keep their current binding for text
+tools, reads and snapshots.
+
 Invoke tools only through your existing `ToolExecutor`. Use the same authorized write path for
 the board UI and agents. The executor's `ExecutionDelegate.onConfirm` receives the exact restore
 target. Call `finishTurn` once all executions in a board turn have settled, including when the
 turn failed or was cancelled. The store writes each checkpoint with the same transaction as the
 board revision. A restore writes the selected checkpoint's before state as a new revision.
+
+Design command errors can include a `Details: canvas.<code>` suffix. For example,
+`canvas.revision.stale` means to reload the board before editing, while `canvas.screen.missing`
+means the requested screen is absent. Hosts that compare the full error text can migrate to the
+suffix, for example `result.error?.endsWith('Details: canvas.revision.stale')`. Handle cancelled
+executions through the executor's `cancelled` status.
 
 Use `BoardCanvas` with `excalidrawBoardScene` for the stock editable board. On the server,
 `createSqlBoardStore` combines SQL reads and thumbnail writes with your notification transport and
@@ -117,14 +143,14 @@ For pnpm, use the equivalent selector
 specific to the stock adapter. React 19 hosts can also use `@jini-ai/canvas/sketch-editor`
 with an injected compatible engine.
 
-Canvas installs Excalidraw and its Mermaid tree only when the host opts in to
-the stock adapter by installing Excalidraw. Excalidraw 0.18.1 pins Nano ID
-3.3.3 and its Mermaid adapter pins Nano ID 4.0.2. Mermaid's parser tree can
-also resolve affected Lodash ES versions through Chevrotain. The adapter still
-uses its Mermaid 11 dependency when the host installs a newer Mermaid version.
-Package managers apply overrides from the host root, so Canvas cannot ship
-overrides for these dependencies. Hosts with their own sketch engine can omit
-Excalidraw.
+Hosts opt in to the stock adapter by installing Excalidraw. Excalidraw 0.18.1
+pins Nano ID 3.3.3, and its Mermaid adapter pins Nano ID 4.0.2. Mermaid's
+parser tree also has exact Lodash ES 4.17.21 pins through Chevrotain. An
+unoverridden host can still resolve those affected versions even though
+Jini's workspace lockfile resolves patched versions. Installing a newer
+Mermaid alongside Excalidraw leaves the adapter's own Mermaid dependency in
+place. Package managers apply overrides from the host root. Hosts with their
+own sketch engine can omit Excalidraw.
 
 Until Excalidraw ships a fixed dependency tree, merge these npm overrides into
 the host's root `package.json` and reinstall to update the lockfile. Keep the Radix Tabs override too if you use React 19.
@@ -134,7 +160,11 @@ the host's root `package.json` and reinstall to update the lockfile. Keep the Ra
   "overrides": {
     "@excalidraw/excalidraw": { "nanoid": "3.3.19" },
     "@excalidraw/mermaid-to-excalidraw": { "nanoid": "5.1.16" },
-    "lodash-es": "4.18.1"
+    "chevrotain": { "lodash-es": "4.18.1" },
+    "@chevrotain/cst-dts-gen": { "lodash-es": "4.18.1" },
+    "@chevrotain/gast": { "lodash-es": "4.18.1" },
+    "chevrotain-allstar": { "lodash-es": "4.18.1" },
+    "dagre-d3-es": { "lodash-es": "4.18.1" }
   }
 }
 ```
@@ -146,7 +176,11 @@ For pnpm, merge the equivalent overrides into the host's root
 overrides:
   '@excalidraw/excalidraw>nanoid': 3.3.19
   '@excalidraw/mermaid-to-excalidraw>nanoid': 5.1.16
-  lodash-es: 4.18.1
+  'chevrotain>lodash-es': 4.18.1
+  '@chevrotain/cst-dts-gen>lodash-es': 4.18.1
+  '@chevrotain/gast>lodash-es': 4.18.1
+  'chevrotain-allstar>lodash-es': 4.18.1
+  'dagre-d3-es>lodash-es': 4.18.1
 ```
 
 Run your package manager's production audit after regenerating the lockfile.
@@ -213,3 +247,11 @@ paths are no longer UI exports.
 > Heavy editors use dedicated @jini-ai/ui/sketch-editor and
 > @jini-ai/ui/html-editor entries so ordinary root imports do not
 > load their editor dependencies. See packages/ui/README.md for package scope.
+
+## Screen alignment metadata
+
+Use the authorized `design.screen.setGrid` and `design.screen.setGuides` tools to save
+screen-specific alignment settings in document CSS pixels. Each tool takes the current
+board revision and replaces its list. Send an empty list to clear it. Older snapshots can
+omit either field. Alignment edits participate in checkpoint history and preserve the
+render inputs used for stored thumbnails.

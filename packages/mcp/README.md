@@ -569,6 +569,15 @@ For an existing host lockfile, update the SDK's `cross-spawn` resolution to
 7.1.2 or newer within major version 7. The SDK still permits affected 7.0.x
 releases, so an existing lockfile can retain them.
 
+### Delete approval
+
+Pass `deleteApproval: createMcpDeleteHook(binding)` from `@jini-ai/agent-runtime` to
+`createMcpToolServer` or `assembleRunToolHost`. See the [port and executor contract](../agent-runtime/README.md#delete-approval-before-execution).
+Local tools are gated after normalization and validation. Delegated calls are gated by
+their resolved tool name before dispatch. Request cancellation and transport closure
+withdraw pending cards. A single MCP request can contain multiple targets. Group calls
+at the provider boundary when the complete assistant message is available.
+
 ### Chat attachments for plugin MCP tools
 
 Bind `FederationDeps.chatAttachments` once with the engine attachment lookup and

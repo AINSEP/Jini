@@ -1,5 +1,5 @@
 import type { CatalogBuilderArgs } from './ports.js';
-import { buildToolCatalogQuery } from './query.js';
+import { buildToolCatalogQuery, toolSearchAliasTargets } from './query.js';
 
 interface FindabilityMiss {
   readonly id: string;
@@ -17,9 +17,10 @@ interface FindabilityReport {
 export function checkToolCatalogFindability(required: CatalogBuilderArgs): FindabilityReport {
   const descriptors = [...required.source.list()];
   const catalog = buildToolCatalogQuery({ ...required, source: { list: () => descriptors } });
+  const aliases = toolSearchAliasTargets(descriptors);
   const cases = descriptors.flatMap(({ id, metadata }) =>
     (metadata?.search?.queries ?? []).map(query => ({
-      id, query, topHits: catalog.search({ query }, { limit: 3 }).map(hit => hit.id),
+      id: aliases.get(id) ?? id, query, topHits: catalog.search({ query }, { limit: 3 }).map(hit => hit.id),
     })));
   return {
     queriesChecked: cases.length,

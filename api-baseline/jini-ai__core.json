@@ -3182,6 +3182,7 @@
  "./primitives": {
   "types": "./dist/primitives/index.d.ts",
   "symbols": {
+   "BinaryMediaMime": "type:5686d09d3c",
    "CREATOR_KINDS": "variable:8864e9a3c8",
    "Clock": "interface:7229e2675d",
    "CreatorKind": "type:c545887fe1",
@@ -3216,7 +3217,9 @@
    "nowIso": "function:9c8a9366ec",
    "parseSseRecord": "function:9432f949f1",
    "pathContains": "function:218c2e1e8a",
+   "readImageHeader": "function:9820e7fb63",
    "resolveCreatorKind": "function:5a265f903a",
+   "sniffBinaryMedia": "function:aca0cca306",
    "toIsoDateTime": "function:af0e5e7a2d",
    "toMsClock": "function:4ddbc46f3f",
    "trimChars": "function:baca3b2e99",
@@ -3413,7 +3416,7 @@
    "SanitizeTextOptions": "interface:001fc141ce",
    "Translate": "type:4b61368f02",
    "captureLineTail": "function:15a4f3c27f",
-   "createDictionaryTranslator": "function:83239cd4d6",
+   "createDictionaryTranslator": "function:62019110d8",
    "describeUploadOverLimit": "function:23033ca241",
    "escapeHtml": "function:127f6fd712",
    "escapeRegExp": "function:1b3bf284cc",

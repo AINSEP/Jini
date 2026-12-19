@@ -10,6 +10,7 @@
  * real sign-in, whose URL is what the caller gets back.
  */
 
+import { RecordVersionConflictError } from '@jini-ai/core/optimistic-concurrency';
 import type { Clock, UUID } from '@jini-ai/core/primitives';
 import type { KeyringPort, SecretSealerPort } from '@jini-ai/core/contracts/vault';
 import type { ExternalMcpServerRecord, ExternalMcpServerRepoPort, SaveExternalMcpServerInput } from '@jini-ai/core/contracts/hosted-mcp';
@@ -17,6 +18,9 @@ import type { ExternalMcpOAuthService } from '@jini-ai/core/contracts/site/api-c
 import {
   deleteExternalMcpServer,
   externalMcpRecordHasStaticAccessToken,
+  ExternalMcpValidationError,
+  joinArgs,
+  parseArgs,
   resolveExternalMcpAuthMode,
   resolveExternalMcpOAuthStatus,
   saveExternalMcpServer,
@@ -25,9 +29,11 @@ import type { HostedMcpStorePorts } from '@jini-ai/mcp/federation/hosted';
 import { ConnectorError } from '../core/errors.js';
 import { connectorListingFromUrl } from '../core/listing-from-url.js';
 import { connectorServerId } from '../core/server-id.js';
+import { normalizeConnectorEndpoint } from '../core/url.js';
 import type { ConnectResult, ConnectorInstaller, ConnectorListing, InstalledConnector } from '../ports/index.js';
 
 type LocalConnectorLaunch = { command: string; args?: readonly string[] };
+type InstallTarget = { listing: ConnectorListing; serverId: string; launch: LocalConnectorLaunch | undefined };
 
 export interface McpFederationInstallerDeps {
   readonly workspaceId: UUID;
@@ -94,9 +100,55 @@ export function matchesConnectorTarget({ existing, listing, launch }: {
       existing.command === launch.command && existing.args === JSON.stringify(launch.args ?? []);
 }
 
+const STORE_AUTH_MODE = { oauth: 'oauth', headers: 'static_env', none: 'none' } as const;
+const CONNECTOR_AUTH_MODE = { oauth: 'oauth', static_env: 'headers', none: 'none' } as const;
+
+function connectionStatus(row: ExternalMcpServerRecord): InstalledConnector['status'] {
+  // Disabled rows take precedence over the stored credential state.
+  if (!row.enabled) return 'disabled';
+  const mode = resolveExternalMcpAuthMode(row);
+  if (mode === 'oauth') return resolveExternalMcpOAuthStatus(row) === 'connected' ? 'connected' : 'needs_auth';
+  // A header-authenticated row saved before the host could supply a token is
+  // stored but not usable; do not report it as connected.
+  if (mode === 'static_env') return externalMcpRecordHasStaticAccessToken(row) ? 'connected' : 'needs_auth';
+  return 'connected';
+}
+
+function assertSupportedHeaders(listing: ConnectorListing): void {
+  // The hosted remote transport can only populate Authorization using a bearer token.
+  const missing = listing.requiredHeaders.filter((name) => listing.auth === 'none' || name.toLowerCase() !== 'authorization');
+  if (missing.length > 0) {
+    throw new ConnectorError({
+      code: 'CONNECTOR_UNSUPPORTED_HEADERS',
+      message: 'the hosted connector cannot supply required headers: ' + missing.join(', '),
+    });
+  }
+}
+
+function encodeLaunchArgs(args: readonly string[]): string {
+  // A NUL is legal in the input field but cannot be passed to the child process.
+  if (args.some((arg) => arg.includes('\0'))) {
+    throw new ConnectorError({ code: 'CONNECTOR_INVALID_ARGUMENTS', message: 'local connector arguments must not contain NUL characters' });
+  }
+  const raw = joinArgs({ args });
+  let parsed: string[];
+  try {
+    parsed = parseArgs({ raw });
+  } catch (error) {
+    // The hosted parser supplies a value-free validation message.
+    if (!(error instanceof ExternalMcpValidationError)) throw error;
+    throw new ConnectorError({ code: 'CONNECTOR_INVALID_ARGUMENTS', message: 'local connector arguments are invalid: ' + error.message });
+  }
+  // The text field cannot represent every possible literal double quote.
+  if (parsed.length !== args.length || parsed.some((arg, index) => arg !== args[index])) {
+    throw new ConnectorError({ code: 'CONNECTOR_INVALID_ARGUMENTS', message: 'the hosted argument field cannot preserve the supplied local connector arguments' });
+  }
+  return raw;
+}
+
 // Translate the listing's authentication choice into the hosted store's credential fields.
 export function connectorStoreAuthFields(auth: ConnectorListing['auth'], headerToken: string | undefined) {
-  const authMode: SaveExternalMcpServerInput['authMode'] = auth === 'oauth' ? 'oauth' : auth === 'headers' ? 'static_env' : 'none';
+  const authMode = STORE_AUTH_MODE[auth];
   return {
     authMode,
     ...(headerToken === undefined ? {} : { accessToken: headerToken }),
@@ -120,14 +172,32 @@ export function connectorStoreInput({ listing, serverId, launch, headerToken, de
     transport: listing.transport === 'remote' ? 'streamable_http' : 'stdio',
     authMode,
     enabled: true,
+    expectedVersion: 0,
     command: launch?.command ?? '',
     url: listing.remoteUrl ?? '',
-    args: launch?.args?.join(' ') ?? '',
+    args: encodeLaunchArgs(launch?.args ?? []),
     allowedToolNames: (deps.allowedToolNames ?? []).join(','),
     writeAllowedToolNames: '',
     principalId: deps.principalId,
     ...credentials,
   };
+}
+
+function assertResumable(existing: ExternalMcpServerRecord, { serverId, listing, launch }: InstallTarget): void {
+  if (!matchesConnectorTarget({ existing, listing, launch })) {
+    throw new ConnectorError({
+      code: 'CONNECTOR_ID_CONFLICT',
+      message: "connector '" + listing.id + "' conflicts with a different target stored as '" + serverId + "'",
+    });
+  }
+  const mode = resolveExternalMcpAuthMode(existing);
+  // Credentials already stored for a connection are bound to its configured mode.
+  if (mode !== STORE_AUTH_MODE[listing.auth]) {
+    throw new ConnectorError({
+      code: 'CONNECTOR_AUTH_MODE_CONFLICT',
+      message: "connector '" + serverId + "' uses " + mode + ' authentication in settings; the listing requires ' + STORE_AUTH_MODE[listing.auth],
+    });
+  }
 }
 
 /**
@@ -150,58 +220,62 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
     return { status: 'needs_auth', serverId, authUrl: authUrlOf({ start }) };
   }
 
-  async function resume({
-    existing,
-    serverId,
-    listing,
-  }: {
-    existing: ExternalMcpServerRecord;
-    serverId: string;
-    listing: ConnectorListing;
-  }): Promise<ConnectResult> {
-    const launch = listing.transport === 'local' ? deps.localLaunch?.({ listing }) : undefined;
-    if (!matchesConnectorTarget({ existing, listing, launch })) {
-      throw new ConnectorError({
-        code: 'CONNECTOR_ID_CONFLICT',
-        message: `connector '${listing.id}' conflicts with a different target stored as '${serverId}'`,
-      });
-    }
-    if (resolveExternalMcpAuthMode(existing) === 'oauth') {
-      if (resolveExternalMcpOAuthStatus(existing) === 'connected') return { status: 'connected', serverId };
-      return beginOAuth({ serverId });
-    }
-    // A header-authenticated row saved before the host could supply a token is
-    // stored but not usable; do not report it as connected.
-    if (listing.auth === 'headers' && !externalMcpRecordHasStaticAccessToken(existing)) {
-      return { status: 'needs_auth', serverId };
-    }
-    return { status: 'connected', serverId };
+  function resume(existing: ExternalMcpServerRecord, target: InstallTarget): Promise<ConnectResult> {
+    assertResumable(existing, target);
+    const { listing, serverId } = target;
+    const status = connectionStatus(existing);
+    if (status === 'needs_auth' && listing.auth === 'oauth') return beginOAuth({ serverId });
+    return Promise.resolve({ status, serverId });
   }
 
-  async function save({ listing, serverId }: { listing: ConnectorListing; serverId: string }): Promise<ConnectResult> {
-    const launch = listing.transport === 'local' ? deps.localLaunch?.({ listing }) : undefined;
-    if (listing.transport === 'local' && launch === undefined) throw missingLaunch({ listing });
+  function findExisting(serverId: string): Promise<ExternalMcpServerRecord | null> {
+    return deps.repo.findByServerId({ workspaceId: deps.workspaceId, serverId });
+  }
+
+  async function save(target: InstallTarget): Promise<ConnectResult> {
+    const { listing, serverId, launch } = target;
     const headerToken = listing.auth === 'headers' ? deps.headerToken?.({ listing }) : undefined;
     // The hosted store refuses a remote static credential without a token, so
     // do not write a half-configured row: report the missing credential instead.
     if (listing.auth === 'headers' && headerToken === undefined) return { status: 'needs_auth', serverId };
     const input = connectorStoreInput({ listing, serverId, launch, headerToken, deps });
-    await saveExternalMcpServer(storeDeps(), input);
+    try {
+      await saveExternalMcpServer(storeDeps(), input);
+    } catch (error) {
+      // Only a create conflict can be reconciled against the record that won the write.
+      if (!(error instanceof RecordVersionConflictError)) throw error;
+      const existing = await findExisting(serverId);
+      // A concurrent deletion can leave no record to resume.
+      if (existing === null) throw error;
+      return resume(existing, target);
+    }
     if (listing.auth === 'oauth') return beginOAuth({ serverId });
     return { status: 'connected', serverId };
   }
 
+  function resolveLaunch(listing: ConnectorListing): LocalConnectorLaunch | undefined {
+    if (listing.transport === 'remote') return undefined;
+    if (deps.allowLocal !== true) throw localNotAllowed({ listing });
+    const launch = deps.localLaunch?.({ listing });
+    if (launch === undefined) throw missingLaunch({ listing });
+    // Use the same host-approved argv for both the write and any conflict check.
+    return { command: launch.command.trim(), args: [...(launch.args ?? [])] };
+  }
+
   return {
     async connect(request: { listing: ConnectorListing } | { url: string }): Promise<ConnectResult> {
-      const listing = 'listing' in request ? request.listing : connectorListingFromUrl({ url: request.url });
-      if (listing.transport === 'local' && deps.allowLocal !== true) throw localNotAllowed({ listing });
+      const listing = 'listing' in request ? normalizeConnectorEndpoint(request.listing) : connectorListingFromUrl({ url: request.url });
+      const launch = resolveLaunch(listing);
+      // Only remote transports have HTTP header requirements.
+      if (listing.transport === 'remote') assertSupportedHeaders(listing);
       const serverId = connectorServerId({
         listingId: listing.id,
         ...(listing.source === 'url' && listing.remoteUrl !== undefined ? { endpoint: listing.remoteUrl } : {}),
       });
-      const existing = await deps.repo.findByServerId({ workspaceId: deps.workspaceId, serverId });
-      if (existing !== null) return resume({ existing, serverId, listing });
-      return save({ listing, serverId });
+      const target = { listing, serverId, launch };
+      const existing = await findExisting(serverId);
+      if (existing !== null) return resume(existing, target);
+      return save(target);
     },
 
     async list(): Promise<InstalledConnector[]> {
@@ -211,8 +285,8 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
         title: row.label ?? row.serverId,
         transport: row.transport === 'stdio' ? 'local' : 'remote',
         url: row.url,
-        auth: row.authMode === 'oauth' ? 'oauth' : row.authMode === 'static_env' ? 'headers' : 'none',
-        status: row.authMode === 'oauth' && resolveExternalMcpOAuthStatus(row) !== 'connected' ? 'needs_auth' : 'connected',
+        auth: CONNECTOR_AUTH_MODE[resolveExternalMcpAuthMode(row)],
+        status: connectionStatus(row),
       }));
     },
 

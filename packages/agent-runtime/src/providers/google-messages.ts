@@ -196,7 +196,7 @@ export interface GoogleToolResult {
 }
 
 /** Host-owned tool execution — same "the collaborator is always supplied" convention as `anthropic-messages.ts#AnthropicToolExecutor`. */
-export type GoogleToolExecutor = (call: GoogleToolCall) => Promise<GoogleToolResult>;
+export type GoogleToolExecutor = ((call: GoogleToolCall) => Promise<GoogleToolResult>) & { prepareMessage?: (calls: readonly GoogleToolCall[]) => Promise<void> };
 
 /** Why a `runGoogleToolTurn` call ended its event stream. */
 export type GoogleTurnEndReason = TurnEndReason;
@@ -647,6 +647,7 @@ export async function executeGoogleToolCalls({ executeTool, calls, onEvent }: { 
 ): Promise<GoogleToolExecutionOutcome> {
   const functionResponseParts: GooglePart[] = [];
   const followUpParts: GooglePart[] = [];
+  await executeTool.prepareMessage?.(calls);
   for (const call of calls) {
     const result = await executeTool(call);
     const sanitized = sanitizeGoogleToolResult(result);

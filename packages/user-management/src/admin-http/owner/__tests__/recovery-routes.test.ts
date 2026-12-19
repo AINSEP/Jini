@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { IdentityValidationError, OwnerRequiredError } from '../../../core/errors.js';
+import { IdentityValidationError, OwnerRecoveryFailureError, OwnerRecoveryStoreMissingError, OwnerRequiredError } from '../../../core/errors.js';
 import type { OwnerRecoveryDeps } from '../../../server/recovery-codes.js';
 import { createOwnerRecoveryRoutes, type OwnerRecoveryRoute, type OwnerRecoveryRouteDeps } from '../recovery-routes.js';
 
@@ -122,6 +122,18 @@ describe('owner recovery raw routes', () => {
     expect(result.headers.get('Content-Type')).toBe('application/json; charset=utf-8');
     expect(result.body).toEqual({ codes: ['a', 'b'] });
     expect(f.calls).toEqual(['rate', 'deps', 'authenticate', 'issue:{"workspaceId":"site","principalId":"owner","password":"pw","code":""}']);
+  });
+
+  it.each([
+    [new OwnerRecoveryStoreMissingError({ refused: 'the owner account was not recovered' }), 400],
+    [new OwnerRecoveryFailureError({ code: 'owner-reset-verification' }), 503],
+  ] as const)('preserves the recovery error code and guidance', async (error, status) => {
+    const f = fixture({ caller: null, recoverError: error });
+    const result = await call(recoverRoute!, f.deps, { body: { code: 'unused-code', password: 'new' } });
+    expect(result.status).toBe(status);
+    expect(result.body).toEqual({
+      error: error.message, code: error.code, details: { operation: 'owner-recovery-recover' },
+    });
   });
 
   it('unexpected storage failures are a redacted 503 naming the operation, never the exception text', async () => {
