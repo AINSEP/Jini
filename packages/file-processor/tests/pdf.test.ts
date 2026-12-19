@@ -1,7 +1,8 @@
-import { PDFDocument, degrees } from 'pdf-lib';
+import { PDFDocument, PDFName, degrees } from 'pdf-lib';
 import { expect, it } from 'vitest';
 import { resolveLimits } from '../src/base/limits.js';
 import { pdfExtractor } from '../src/read/pdf.js';
+import { flattenPdf, mergePdfs } from '../src/write/pdf.js';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64');
 const name = 'sample.pdf';
@@ -35,4 +36,58 @@ it('extracts selected pages in caller order with viewer spacing, rotated boxes a
   await expect(pdfExtractor.extract(input, { pages: [4] })).rejects.toMatchObject({
     code: 'denied', message: 'Select one or more PDF pages between 1 and 3.',
   });
+});
+
+it('flattens visible form values and preserves unrelated annotations', async () => {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage();
+  const field = pdf.getForm().createTextField('customer');
+  field.addToPage(page, { x: 50, y: 500, width: 200, height: 25 });
+  field.setText('Visible form value');
+  page.node.addAnnot(pdf.context.register(pdf.context.obj({
+    Type: 'Annot', Subtype: 'Link', Rect: [50, 400, 80, 420],
+  })));
+  const { bytes } = await flattenPdf({ bytes: await pdf.save() });
+  const flat = await PDFDocument.load(bytes);
+  expect(flat.getForm().getFields()).toEqual([]);
+  expect(flat.getPage(0).node.Annots()?.size()).toBe(1);
+  expect((await pdfExtractor.extract({ bytes, name, limits: resolveLimits({}) })).pages).toEqual(['Visible form value']);
+});
+
+it('rejects encrypted and certification-restricted merge or flatten inputs with typed errors', async () => {
+  const pdf = await PDFDocument.create();
+  pdf.addPage();
+  pdf.catalog.set(PDFName.of('Perms'), pdf.context.obj({ DocMDP: pdf.context.obj({}) }));
+  const certified = await pdf.save();
+  await expect(mergePdfs({ inputs: [certified] })).rejects.toMatchObject({
+    code: 'denied', message: 'A certified PDF with document modification restrictions cannot be edited or merged.',
+  });
+
+  const encrypted = await PDFDocument.create();
+  encrypted.addPage();
+  // Model an encryption trailer without any ciphertext. The writer must reject before editing.
+  encrypted.context.trailerInfo.Encrypt = encrypted.context.register(encrypted.context.obj({ Filter: 'Standard' }));
+  await expect(flattenPdf({ bytes: await encrypted.save() })).rejects.toMatchObject({
+    code: 'denied', message: 'Encrypted PDFs cannot be edited or merged.',
+  });
+});
+
+it('merges titled, selected, scaled inputs in order while preserving flattened text', async () => {
+  const doc = await PDFDocument.create();
+  doc.addPage([200, 300]).drawText('First source page');
+  const page = doc.addPage([400, 600]);
+  const field = doc.getForm().createTextField('label');
+  field.addToPage(page, { x: 30, y: 300, width: 220, height: 30 });
+  field.setText('Flattened label');
+  const source = await doc.save();
+  const { bytes } = await mergePdfs({ title: 'Selected pages', inputs: [
+    { bytes: source, pages: [2, 1], scale: 0.5 }, { bytes: source, pages: [1] },
+  ] }, { limits: { maxPages: 3 } });
+  const merged = await PDFDocument.load(bytes);
+  expect(merged.getTitle()).toBe('Selected pages');
+  expect(merged.getPages().map(page => page.getSize())).toEqual([
+    { width: 200, height: 300 }, { width: 100, height: 150 }, { width: 200, height: 300 },
+  ]);
+  expect((await pdfExtractor.extract({ bytes, name, limits: resolveLimits({}) })).pages)
+    .toEqual(['Flattened label', 'First source page', 'First source page']);
 });
