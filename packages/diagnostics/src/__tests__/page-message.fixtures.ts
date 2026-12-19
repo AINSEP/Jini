@@ -25,5 +25,8 @@ export const sensitiveCases = [
   'Bearer hidden', 'sk-ant-hidden', 'ghp_hidden', 'github_pat_hidden', 'xoxb-hidden',
   'npm_hidden', 'AKIAhidden', 'AIzaHidden', 'eyJhidden.abc.xyz',
   '"clientSecret": "two hidden words"', 'ACCESS_TOKEN=hidden', 'password = hidden',
+  'token=Bearer hidden', 'api-key=,hidden', 'password="a",token="b hidden"',
+  'token="cut off\\', 'token="a\\" hidden"', 'secret=\x60two hidden words\x60',
+  'data:text/plain,two hidden words', 'file:/hidden', 'ftp://example.invalid/hidden',
   'token=\u0000hidden', 'token="hidden', 'token=\'two hidden words',
 ];
