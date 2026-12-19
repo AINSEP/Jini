@@ -21,7 +21,12 @@ function parseMetadataEndpoint({ endpoint, label, guardLabel = label }: {
     guard?.assertSafeUrl({ raw: endpoint, label: guardLabel });
   } catch (cause) {
     // Preserve the host’s typed diagnostic and operator action.
-    if (cause instanceof OAuthError) throw cause;
+    if (cause instanceof OAuthError) {
+      if (guardLabel === label) throw cause;
+      throw new OAuthError({
+        code: 'OAUTH_UNSAFE_ENDPOINT', message: `${label}: ${cause.message}`, operatorAction: cause.operatorAction,
+      }, { cause });
+    }
     rejectMetadata({ message: `${label} was rejected by the URL guard` }, { cause });
   }
   // Discovery uses the advertised string, so a guard cannot substitute a safer URL.
