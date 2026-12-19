@@ -12,6 +12,7 @@ import { spawn, type ChildProcess, type ChildProcessByStdio, type StdioOptions }
 import type { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import { windowsPowerShell } from "./windows-system-tools.js";
+export { readProcessEnvironment } from "./windows-system-tools.js";
 
 import type { CommandInvocationRequest } from "@jini-ai/core/contracts/runtime/command";
 import type { ProcessSnapshot, StopProcessesResult } from "@jini-ai/core/contracts/runtime/process";
