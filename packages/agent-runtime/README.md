@@ -224,3 +224,15 @@ const { env, diagnostics } = await runtime.providerEnv!.credentialEnv({ agentId:
 For `local-full`, supply the workspace root and a supported Claude Code installation on macOS or Linux.
 The daemon refuses launch if it cannot confirm support or apply the policy. Host sandbox read and write
 denials are retained independently. An omitted access level keeps the existing provider fallback.
+
+### External driver chat provider
+
+Import `startExternalDriverRun` from `@jini-ai/agent-runtime/providers/external-driver` to let a local process supply model replies. Start one listener per host chat run, deliver its `url` and `token` to that process through a private channel, and close the listener in the host's run cleanup. The listener chooses an ephemeral IPv4 loopback port. The default deadline is 30 seconds per pending model step, configurable as `turnTimeoutMs`.
+
+Call `run.requestTurn({ system, messages, tools, previousToolResults }, { signal })` for each model step. The call resolves to `{ turnId, reply }`. When the reply requests tools, the host matches calls to its exposed tools and executes them through its existing permission and validation checks. Feed the results back in the next request using the originating `turnId` and each call's zero-based `callIndex`.
+
+The driver can use `createExternalDriverClient({ url, token }, { signal })` or call the HTTP endpoints directly. Every request uses `Authorization: Bearer <token>`.
+
+- `GET /turns/next` returns the pending request or HTTP 204 while idle. Polling leaves the request pending.
+- `POST /turns/{turnId}/reply` takes JSON with either `{ "text": "..." }` or `{ "toolCalls": [{ "name": "...", "input": {} }] }`. HTTP 204 confirms acceptance. HTTP 404 indicates the turn already settled or never existed.
+- Malformed replies receive HTTP 400 and fail the active step with `ExternalDriverError` code `malformed-reply`. An invalid token receives HTTP 401 with `bad-token` and leaves the active step pending. An unanswered step fails in the host with `timeout`.

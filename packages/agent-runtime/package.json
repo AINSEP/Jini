@@ -15,6 +15,7 @@
     "entries": {
       ".": "node",
       "./providers/tool-turn": "node",
+      "./providers/external-driver": "node",
       "./providers/model-broker": "node",
       "./model-catalog/cache": "universal",
       "./model-catalog/live-discovery": "node",
@@ -77,6 +78,11 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./providers/external-driver": {
+      "types": "./dist/providers/external-driver.d.ts",
+      "import": "./dist/providers/external-driver.js",
+      "default": "./dist/providers/external-driver.js"
+    },
     "./providers/tool-turn": {
       "types": "./dist/providers/tool-turn.d.ts",
       "import": "./dist/providers/tool-turn.js",
@@ -136,6 +142,9 @@
     "*": {
       "native-permissions": [
         "./dist/native-permissions.d.ts"
+      ],
+      "providers/external-driver": [
+        "./dist/providers/external-driver.d.ts"
       ],
       "providers/tool-turn": [
         "./dist/providers/tool-turn.d.ts"
