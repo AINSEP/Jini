@@ -12,12 +12,12 @@ import { type UpdateDataModelMessage } from '@jini-ai/protocol/a2ui';
  * approach: degrade sanely — a visible, inert placeholder, never a crash — for a missing child id
  * or a circular reference), generalized to consume a growing `events` array instead of a live SSE
  * callback. `@jini-ai/agentic/a2ui`'s catalog validates all 18 of the real basic catalog's
- * components; this renderer has React cases for 6 of them — `Text`/`Column`/`Row`/`Card`/`Button`/numeric `TextField`
+ * components; this renderer has React cases for 7 of them — `Text`/`Image`/`Column`/`Row`/`Card`/`Button`/numeric `TextField`
  * — plus, since the catalog this card builds is the lab catalog MERGED with
  * `DEFAULT_INTERACTIVE_UI_REGISTRY` (`buildA2uiCatalogFromRegistry`, `@jini-ai/ui/a2ui`), any
  * registry-sourced component (`shadcn.*`, `recharts.*`) resolves through that registry the same
  * way `@jini-ai/ui`'s own `A2uiSurfaceRenderer` does — see this file's `default` case. The
- * remaining basic types (Image/Icon/Video/AudioPlayer/List/Tabs/Modal/Divider and the remaining input
+ * remaining basic types (Icon/Video/AudioPlayer/List/Tabs/Modal/Divider and the remaining input
  * family) still have no case here; a catalog type the interpreter accepts but this switch has no
  * case for, and that the registry does not resolve either, degrades to the same visible
  * placeholder as a genuinely unrenderable one — see the `default` branch's own comment.
@@ -48,6 +48,7 @@ function RenderComponent({
   onAction,
   registry,
   onDataModelChange,
+  allowImageUrl,
   t = interpolate,
 }: A2uiCardNodeProps): ReactNode {
   if (ancestors.has(componentId)) {
@@ -69,12 +70,12 @@ function RenderComponent({
 
   const nextAncestors = new Set(ancestors);
   nextAncestors.add(componentId);
-  const childProps = { interpreter, surfaceId, t, ancestors: nextAncestors, onAction, registry, ...(onDataModelChange ? { onDataModelChange } : {}) };
+  const childProps = { interpreter, surfaceId, t, ancestors: nextAncestors, onAction, registry, allowImageUrl, ...(onDataModelChange ? { onDataModelChange } : {}) };
 
   const { resolveText, renderChildList } = createA2uiCardNodeHelpers({ interpreter, surfaceId, childProps, renderNode: RenderComponent });
 
   const primitive = renderA2uiPrimitive({ component, componentId, interpreter, surfaceId, resolveText, renderChildList,
-    renderChild: id => <RenderComponent {...childProps} componentId={id} />, onAction,
+    renderChild: id => <RenderComponent {...childProps} componentId={id} />, onAction, allowImageUrl, t,
     ...(onDataModelChange ? { onDataModelChange } : {}) });
   if (primitive !== undefined) return primitive;
   const entry = registry.resolveById({ id: component.component });
@@ -151,7 +152,7 @@ export function A2uiSurfaceCard({ events, runId, onAgentAction, onDataModelChang
 
   return (
     <div className="a2ui-surface-card" data-a2ui-surface-id={surfaceId}>
-      <RenderComponent interpreter={interpreter} surfaceId={surfaceId!} componentId="root" t={t} ancestors={new Set()} onAction={handleAction} registry={registry} {...(onDataModelChange ? { onDataModelChange } : {})} />
+      <RenderComponent interpreter={interpreter} surfaceId={surfaceId!} componentId="root" t={t} ancestors={new Set()} onAction={handleAction} registry={registry} allowImageUrl={surfaces.a2ui.allowImageUrl} {...(onDataModelChange ? { onDataModelChange } : {})} />
       {refusalNotice ? (
         <div className="jini-a2ui-surface-notice a2ui-surface-notice-refused" role="status">
           {t('Action refused: {reason}', { reason: refusalNotice })}

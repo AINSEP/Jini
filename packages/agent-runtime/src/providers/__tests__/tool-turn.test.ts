@@ -410,6 +410,41 @@ test('the supplied adapter receives cancellation and the optional token limit', 
   expect(google).toHaveBeenCalledTimes(1);
 });
 
+async function systemSeenByAnthropic(system: string, optional: Parameters<typeof runProviderToolTurn>[1]): Promise<string | undefined> {
+  let seen: string | undefined;
+  const anthropic = async (required: Parameters<typeof providerTurnAdapters.anthropic>[0], extra: Parameters<typeof providerTurnAdapters.anthropic>[1] = {}) => {
+    const options = { ...extra, ...required };
+    seen = options.system;
+    options.onEvent({ type: 'end', reason: 'stop' });
+    return { stopReason: 'end_turn', toolTurns: 0 };
+  };
+  await runProviderToolTurn({ protocol: 'anthropic', adapters: { ...providerTurnAdapters, anthropic }, apiKey: 'key', model: 'model', system, messages: [], tools: [], executeTool: async () => ({ content: 'ok' }), onEvent: () => {} }, optional);
+  return seen;
+}
+
+describe('datePrompt', () => {
+  const now = () => new Date('2026-12-17T12:00:00Z');
+  test('is on by default and appends exactly one date-only line from the injected clock and zone', async () => {
+    expect(await systemSeenByAnthropic('Be terse.', { datePrompt: { now, timeZone: 'America/Los_Angeles' } }))
+      .toBe('Be terse.\nCurrent date: Thursday, 2026-12-17 (time zone: America/Los_Angeles).');
+    expect(await systemSeenByAnthropic('', { datePrompt: { now, timeZone: 'UTC' } }))
+      .toBe('Current date: Thursday, 2026-12-17 (time zone: UTC).');
+  });
+  test('adds the line with no options at all, defaulting to the host clock and zone', async () => {
+    expect(await systemSeenByAnthropic('Be terse.', undefined)).toMatch(/^Be terse\.\nCurrent date: \w+, \d{4}-\d{2}-\d{2} \(time zone: .+\)\.$/);
+  });
+  test('uses the local date when it differs from the UTC date', async () => {
+    const lateUtc = () => new Date('2026-12-17T03:30:00Z');
+    expect(await systemSeenByAnthropic('S', { datePrompt: { now: lateUtc, timeZone: 'America/Los_Angeles' } }))
+      .toBe('S\nCurrent date: Wednesday, 2026-12-16 (time zone: America/Los_Angeles).');
+    expect(await systemSeenByAnthropic('S', { datePrompt: { now: lateUtc, timeZone: 'Pacific/Auckland' } }))
+      .toBe('S\nCurrent date: Thursday, 2026-12-17 (time zone: Pacific/Auckland).');
+  });
+  test('false leaves system byte-identical', async () => {
+    expect(await systemSeenByAnthropic('Be terse.\n', { datePrompt: false })).toBe('Be terse.\n');
+  });
+});
+
 test('a provider content guard failure keeps isError even without a host error marker', async () => {
   const events: unknown[] = [];
   const openai = async (required: Parameters<typeof providerTurnAdapters.openai>[0], optional: Parameters<typeof providerTurnAdapters.openai>[1] = {}) => {

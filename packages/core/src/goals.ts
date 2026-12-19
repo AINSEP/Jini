@@ -74,8 +74,9 @@ function validCounters({ goal }: { goal: GoalRecord }): boolean {
 }
 
 async function retryStop({ goal, ports }: { goal: GoalRecord; ports: GoalPorts }): Promise<GoalState | undefined> {
-  if (goal.attempt >= goal.maxAttempts) return { kind: 'exhausted' };
+  // Pending approvals and uncertain writes still require attention at the attempt limit.
   if (await ports.mayRetry({ goal }) !== true) return { kind: 'blocked' };
+  if (goal.attempt >= goal.maxAttempts) return { kind: 'exhausted' };
   if (goal.deadlineMs === undefined) return undefined;
   const now = ports.clock.nowMs();
   if (!Number.isFinite(now) || !Number.isFinite(goal.deadlineMs)) return { kind: 'blocked' };
