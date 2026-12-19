@@ -256,6 +256,8 @@ abstraction · [README](packages/platform/README.md)
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
 | `@jini-ai/platform` | Process supervision, PTYs, readiness and public URL/DNS guards. | `spawnBackgroundProcess`, `createTerminalService`, `assertSafePublicUrl`, `createValidatingLookup` | node | Jini: agent-runtime, capability-providers, daemon, devops, sidecar |
+| `@jini-ai/platform/process` | Launch managed groups, supervise opaque commands and drain children on shutdown. | `launchChild`, `watchParentAndExit`, `stopAll`, `stopLaunchedChild`, `QUIT_SIGNALS` | node | Jini: daemon, desktop-host, app launchers |
+| `@jini-ai/platform/process` | Watch parent identity and stop detached process trees through host ports. | `startOwnParentWatchdog`, `stopProcessTree`, `stopDetachedProcessTree`, `stopSpawnedChild` | node | Jini: sidecar, daemon |
 | `@jini-ai/platform/fetch-with-timeout` | Fetch with bounded deadlines and a recognizable timeout error. | `fetchWithTimeout` | node | Jini: agent-runtime, integrations, registry |
 | `@jini-ai/platform/secrets` | Seal secrets with AES-GCM and explicit keyrings, storage and key-rotation policy. | `AesGcmSecretSealer`, `EnvOrFileKeyring`, `FixedSiteKeyKeyring` | node | Tovu: website |
 | `@jini-ai/platform/secrets/credential-sets` | Secrets vault service, vault records and workspace-bound vault AAD; vendor credential contracts. | `SecretsVaultService`, `buildVaultAad`, `VendorCredentialSetRepoPort` | node | Tovu: website |
