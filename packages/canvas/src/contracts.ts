@@ -47,9 +47,15 @@ export interface CanvasFlowState {
   readonly overlayId?: string;
 }
 
+export type CanvasComponentPropertyType = 'text' | 'boolean';
+
 export interface CanvasComponent {
   readonly id: string;
   readonly text: string;
+  /** Authored inner HTML for rich instances. `data-prop` elements are filled from instance props. */
+  readonly html?: string;
+  /** Declared type of each `data-prop` slot name in `html`. */
+  readonly properties?: Readonly<Record<string, CanvasComponentPropertyType>>;
 }
 
 export interface CanvasInstance {
@@ -57,6 +63,8 @@ export interface CanvasInstance {
   readonly handle: string;
   readonly componentId: string;
   readonly override?: string;
+  /** Per-instance values for the definition's declared properties. A boolean slot shows when true. */
+  readonly props?: Readonly<Record<string, string | boolean>>;
 }
 
 export interface CanvasToken {

@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/capability-providers",
-  "version": "0.7.12",
+  "version": "0.7.30",
   "description": "Site-scoped comments provider registry and validated provider metadata.",
   "license": "Apache-2.0",
   "repository": {
@@ -92,7 +92,7 @@
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
-    "ws": "^8.18.0"
+    "ws": "^8.23.1"
   },
   "peerDependencies": {},
   "devDependencies": {

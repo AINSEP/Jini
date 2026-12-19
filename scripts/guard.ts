@@ -60,6 +60,7 @@
  * regress to a no-op again" a self-test failure instead of a silent false "ok."
  */
 import { checkAgenticDomPurity } from './check-agentic-dom-purity.js';
+import { checkCapabilities } from './check-capabilities.js';
 import { checkChatPanePublicSurface } from './check-chatpane-public-surface.js';
 import { checkDriverIsolation } from './check-driver-isolation.js';
 import { checkHardwiring } from './check-hardwiring.js';
@@ -67,6 +68,7 @@ import { checkEnvAccess } from './check-env-access.js';
 import { checkEngineBoundaries } from './check-engine-boundaries.js';
 import { checkErrorDisclosureCallers } from './check-error-disclosure-callers.js';
 import { checkExtensionlessImports } from './check-extensionless-imports.js';
+import { checkModuleContract } from './check-module-contract.js';
 import { checkKyselyIsolation } from './check-kysely-isolation.js';
 import { checkModelFallbackFreshness } from './check-model-fallback-freshness.js';
 import { checkProtocolPurity } from './check-protocol-purity.js';
@@ -123,11 +125,20 @@ async function main() {
     checkRuntimeCycles({ repoRoot: REPO_ROOT }),
     // R15: daemon/server name no vendor CLI; shrink-only debt until K02-K05 move the vendor code. Pinned in scripts/__tests__/check-vendor-neutral.test.ts.
     checkVendorNeutral({ repoRoot: REPO_ROOT }),
-    checkKyselyIsolation({ repoRoot: REPO_ROOT }),
-    checkToolDescriptions({ repoRoot: REPO_ROOT }),
+    checkKyselyIsolation({ repoRoot: REPO_ROOT }, {
+      baseRef: process.env.KYSELY_ISOLATION_BASE_REF || 'HEAD',
+      firstCommit: process.env.KYSELY_ISOLATION_FIRST_PUSH_COMMIT || '',
+    }),
+    checkModuleContract({ repoRoot: REPO_ROOT }),
+    checkToolDescriptions({ repoRoot: REPO_ROOT }, {
+      baseRef: process.env.TOOL_DESCRIPTION_BASE_REF,
+      firstCommit: process.env.TOOL_DESCRIPTION_FIRST_PUSH_COMMIT,
+    }),
     // R14: reviewed callers of `tracker: 'skip'` (see the check's module doc).
     // Proven on known-bad files in scripts/__tests__/check-error-disclosure-callers.test.ts, not in runGuardSelfTest.
     checkErrorDisclosureCallers(),
+    // CAPABILITIES.md names every public export and nothing else; proven in scripts/__tests__/check-capabilities.test.ts.
+    checkCapabilities({ repoRoot: REPO_ROOT }),
     // TODO: vocabulary-firewall check (foundry/automation/** must not import engine domain types) —
     // genuinely unimplemented, not covered by either check above (both are scoped to packages/).
     // TODO: residual-JS allowlist — genuinely unimplemented; scope not yet specified precisely

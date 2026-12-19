@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/file-processor",
-  "version": "0.7.12",
+  "version": "0.7.30",
   "description": "Guarded file and conversation attachment reading with opt-in document extractors and exporters.",
   "license": "Apache-2.0",
   "repository": {
@@ -12,13 +12,29 @@
     "domain": "capability",
     "kind": "library",
     "runtime": "node",
+    "entries": {
+      ".": "node",
+      "./captions": "universal",
+      "./read/pdf": "node",
+      "./read/docx": "node",
+      "./read/xlsx": "node",
+      "./write/pdf": "node",
+      "./write/pptx": "node",
+      "./write/docx": "node"
+    },
     "neutralEntries": [
       "src/base"
     ],
     "isolation": {
+      "entries": {
+        "./captions": "captions"
+      },
       "shared": [
         "src/base"
-      ]
+      ],
+      "forbidden": {
+        "./captions": ["node:", "docx", "exceljs", "mammoth", "pdf-lib", "pptxgenjs", "unpdf"]
+      }
     },
     "optionalPeerEntries": {
       "docx": ["./write/docx"],
@@ -49,6 +65,11 @@
       "types": "./dist/base/index.d.ts",
       "import": "./dist/base/index.js",
       "default": "./dist/base/index.js"
+    },
+    "./captions": {
+      "types": "./dist/captions/index.d.ts",
+      "import": "./dist/captions/index.js",
+      "default": "./dist/captions/index.js"
     },
     "./read/pdf": {
       "types": "./dist/read/pdf.d.ts",

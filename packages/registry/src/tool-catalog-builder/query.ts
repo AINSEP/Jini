@@ -133,15 +133,23 @@ export interface RefreshingToolCatalogQuery<S extends { readonly query: ToolCata
  * The host callback should be cheap and return a stable value until its seed inputs change.
  * @complexity O(1) per request when both revisions are unchanged; one `seed()` when either moves. */
 export function createRefreshingToolCatalogQuery<S extends { readonly query: ToolCatalogQuery }>(
-  required: { seed: () => S; registry: object; revision?: () => string | number | undefined },
+  required: { seed: () => S } & (
+    | { registry: object; revision?: () => string | number | undefined }
+    | { getRevision: () => string | number | undefined }
+  ),
   _optional: Record<string, never> = {},
 ): RefreshingToolCatalogQuery<S> {
-  let revision = toolRegistryRevision({ registry: required.registry });
-  let hostRevision = required.revision?.();
+  // Hosts aggregating multiple scopes own the composite revision of their view.
+  const readRegistryRevision = 'getRevision' in required
+    ? required.getRevision
+    : () => toolRegistryRevision({ registry: required.registry });
+  const readHostRevision = 'registry' in required ? required.revision : undefined;
+  let revision = readRegistryRevision();
+  let hostRevision = readHostRevision?.();
   let snapshot = required.seed();
   const current = (): S => {
-    const next = toolRegistryRevision({ registry: required.registry });
-    const nextHost = required.revision?.();
+    const next = readRegistryRevision();
+    const nextHost = readHostRevision?.();
     // Sample before seeding and publish revisions only after success so a failed seed is retried.
     if (next !== revision || !Object.is(nextHost, hostRevision)) {
       snapshot = required.seed();

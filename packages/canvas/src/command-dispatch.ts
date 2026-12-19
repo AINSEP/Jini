@@ -7,8 +7,8 @@ import { assertRevision, exportArtifact } from './commands/export.js';
 import { id, invalid, revision, type Input } from './commands/input.js';
 import { captureMarkup } from './commands/markup.js';
 import {
-  applyComponentBind, applyComponentDetach, applyComponentUpdate, applyToken, createComponent, link,
-  patchScreenElement, setStart, setViewport, unlink, type Mutation,
+  applyComponentBind, applyComponentDetach, applyComponentSetProps, applyComponentUpdate, applyToken,
+  createComponent, link, patchScreenElement, setStart, setViewport, unlink, type Mutation,
 } from './commands/mutations.js';
 import { elementsFor, screenById } from './commands/screen.js';
 import type { DesignCommandId } from './schemas.js';
@@ -85,6 +85,7 @@ export const commands: Record<DesignCommandId, Command> = {
   'design.component.update': mutation(applyComponentUpdate),
   'design.component.bind': mutation(applyComponentBind),
   'design.component.detach': mutation(applyComponentDetach),
+  'design.component.setProps': mutation(applyComponentSetProps),
   'design.component.list': ({ board }) => ({ revision: board.revision, components: board.components, instances: board.instances }),
   'design.token.list': ({ board }) => ({ revision: board.revision, tokens: board.tokens }),
   'design.token.set': mutation(applyToken),

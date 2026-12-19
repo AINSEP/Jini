@@ -6,7 +6,9 @@ export { createConversationController } from './conversation-controller.js';
 export { useStoredConversations } from './hooks/useStoredConversations.hooks.js';
 export { useConversationDeleteConfirmation } from './hooks/useConversationDeleteConfirmation.hooks.js';
 export type {
+  ConversationBatchDeleteResult,
   ConversationController,
+  ConversationStartup,
   ConversationDeleteConfirmationState,
   ConversationLog,
   ConversationState,

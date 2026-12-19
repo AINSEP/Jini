@@ -23,7 +23,7 @@ const card = (names: readonly string[], rendered: readonly string[] = names): { 
 /** The slice of jsdom's `document` this suite touches. The package compiles without the DOM lib, so the
  * environment's global is read through this structural view rather than the DOM's own types. */
 interface FocusTarget { readonly id: string; focus(): void }
-interface TestContainer { remove(): void }
+interface TestContainer extends Element { remove(): void }
 interface TestDocument {
   getElementById(id: string): FocusTarget | null;
   readonly activeElement: { readonly id: string } | null;

@@ -2,6 +2,14 @@
   "version": 1,
   "allow": [
     {
+      "id": "bbfed6a7336d",
+      "reason": "Catalog refresh now accepts host composite revisions alongside registry revisions. The updated comment documents both revision sources and retains the rationale for reusing the backend."
+    },
+    {
+      "id": "316310dcde21",
+      "reason": "Independent snapshots now share one SQLite connection and activate before use. The updated comment retains connection ownership and explains the new indexing behavior."
+    },
+    {
       "id": "8ef891aad093",
       "reason": "Valid top-level examples now belong in tools/list as well as command discovery. The replacement comment explains why only schema compilation excludes all examples."
     },

@@ -218,7 +218,7 @@ async function callInstructions({ descriptor, ctx, mode }: { descriptor: ToolDes
 }
 
 function describeDescription(fallback = ''): string {
-  return `Get the full descriptor for one tool id found via search_tools — description, input schema, readOnly and sideEffects. Schema-less descriptors are information only. The result's callAs and call fields say exactly how to call it.${fallback} Supply id (aliases: toolId or name). Paid for only on the candidates that survive search, per the tool catalog's staged-discovery design.`;
+  return `Get the full descriptor for one tool id found via search_tools — description, input schema, readOnly and sideEffects. Schema-less descriptors are information only. The result's callAs and call fields say exactly how to call it.${fallback} Supply id (aliases: toolId, tool_id, or name). Paid for only on the candidates that survive search, per the tool catalog's staged-discovery design.`;
 }
 
 /** Retain an owner-visible reason without exposing a rejected schema or example. */
@@ -260,14 +260,15 @@ const daemonDescribeTool: McpToolDef = {
   inputSchema: {
     type: 'object',
     properties: {
-      id: { type: 'string', description: 'Tool id returned by search_tools. Supply id, toolId, or name.' },
+      id: { type: 'string', description: 'Tool id returned by search_tools. Supply id, toolId, tool_id, or name.' },
       toolId: { type: 'string', description: 'Alias of id, matching the delegated-execute wrappers.' },
+      tool_id: { type: 'string', description: 'Alias of id in snake case.' },
       name: { type: 'string', description: 'Alias of id.' },
     },
-    anyOf: [{ required: ['id'] }, { required: ['toolId'] }, { required: ['name'] }],
+    anyOf: [{ required: ['id'] }, { required: ['toolId'] }, { required: ['tool_id'] }, { required: ['name'] }],
     additionalProperties: false,
   },
-  argumentNormalization: { aliases: { toolId: 'id', name: 'id' } },
+  argumentNormalization: { aliases: { toolId: 'id', tool_id: 'id', name: 'id' } },
   annotations: { ...READ_ONLY_ANNOTATIONS, title: 'Describe a tool' },
   handler: async ({ args, ctx }) => {
     const id = requireString({ value: args.id, name: 'id' });

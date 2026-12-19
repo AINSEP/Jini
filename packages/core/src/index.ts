@@ -39,6 +39,8 @@ export * from './origin-validation.js';
 export * from './principal.js';
 export * from './surface-exchanges.js';
 export type * from './contracts/cards.js';
+export type * from './contracts/model.js';
+export * from './contracts/table.js';
 export type {
   AuthorizationDecision,
   RunRef,
@@ -73,6 +75,8 @@ export * from './host-read-vocabulary.js';
 export { createContributionRegistry } from './contribution-registry.js';
 export type { ContributionRegistry, ToolContributor, DerivedToolContributor, ToolContributions } from './contribution-registry.js';
 export * from './provider-registry.js';
+export * from './provider-entry.js';
+export { assertSharedRender, runProviderEntryConformance, type ProviderEntryConformance } from './provider-entry/testkit.js';
 export * from './object-store.js';
 export * from './naming.js';
 

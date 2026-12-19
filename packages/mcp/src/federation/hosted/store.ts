@@ -45,7 +45,7 @@ import type { UUID } from "@jini-ai/core/primitives";
 import type { ExternalMcpApprovedAccess, ExternalMcpAuthMode, ExternalMcpServerRepoPort, ExternalMcpServerRecord, ExternalMcpServerView, ExternalMcpStoreDeps, ExternalMcpTransport, SaveExternalMcpServerInput } from "@jini-ai/core/contracts/hosted-mcp";
 import type { HostedMcpStorePorts, HostedMcpTokenHint } from "./store-ports.js";
 import { EXTERNAL_MCP_AUTH_MODES, resolveExternalMcpAuthMode } from "./auth.js";
-import { assertSupportedExternalMcpTransport, assertValidExternalMcpServerId, parseArgs, resolveTransportTarget } from "./store-input.js";
+import { assertRemoteMcpUrlPolicy, assertSupportedExternalMcpTransport, assertValidExternalMcpServerId, parseArgs, resolveTransportTarget } from "./store-input.js";
 import { resolveOAuthFields } from "./store-oauth-fields.js";
 import type { ResolvedOAuthFields } from "./store-oauth-fields.js";
 import { resolveExternalMcpSealedEnv, resolveSavedCredentialColumns } from "./store-credentials.js";
@@ -64,7 +64,7 @@ const MAX_SERVERS_PER_WORKSPACE = 32;
 
 /** Validate exact approved access, then conditionally replace only the access columns.
  * @throws ExternalMcpValidationError for invalid names/subsets; ToolInputError if the source changed.
- * @complexity O(a+w) in at most 64 tool names per list, one conditional repository operation.
+ * @complexity O(a+w) in the tool names per list, one conditional repository operation.
  */
 export async function applyExternalMcpAccess(
   { repo, clock, workspaceId, serverId, expected, access, principalId }: ExternalMcpApprovedAccess & {
@@ -206,12 +206,22 @@ export async function saveExternalMcpServer(
 /** The target fields {@link saveExternalMcpServer} parses and validates before it reads the stored row. */
 type ParsedSaveTarget = { serverId: string; transport: ExternalMcpTransport; command: string | null; url: string | null; args: string[]; allowedToolNames: string[]; writeAllowedToolNames: string[] };
 
+function resolveAuthModeForTarget({ input, existing, url, deps }: {
+  input: SaveExternalMcpServerInput; existing: ExternalMcpServerRecord | null;
+  url: string | null; deps: HostedMcpStoreDeps;
+}): ExternalMcpAuthMode {
+  const authMode = resolveSavedAuthMode(input, existing);
+  // A patch can inherit its auth mode, so only the current saved row can establish eligibility.
+  if (url !== null) assertRemoteMcpUrlPolicy(url, authMode, deps);
+  return authMode;
+}
+
 /** Builds the row a save will write from the stored row it read (`null` for a create); re-run on the
  *  fresh row when a runtime write moved a credential between that read and the write (M4). */
 async function buildSavedRecord(deps: HostedMcpStoreDeps, input: SaveExternalMcpServerInput, parsed: ParsedSaveTarget, existing: ExternalMcpServerRecord | null): Promise<ExternalMcpServerRecord> {
   const { serverId, transport, command, url, args, allowedToolNames, writeAllowedToolNames } = parsed;
   await assertUnderExternalMcpServerCap(deps, input.workspaceId, existing);
-  const authMode = resolveSavedAuthMode(input, existing);
+  const authMode = resolveAuthModeForTarget({ input, existing, url, deps });
   const oauthFields = resolveOAuthFields({ authMode, transport, input, existing, credential: deps.credential });
   const runtime = carryOAuthRuntimeState(authMode, oauthFields, existing);
   const aadIdentity: Identity = { workspaceId: input.workspaceId, serverId };

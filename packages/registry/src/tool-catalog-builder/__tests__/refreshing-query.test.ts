@@ -86,3 +86,20 @@ test("plugin and vocabulary revisions refresh the snapshot alongside registry ch
   assert.equal(catalog.describe({ id: "tool" })?.id, "seed-4:tool");
   assert.equal(seeding.count(), 4);
 });
+
+test("refreshes when any component of the host revision key changes", () => {
+  let registryRevision = 0;
+  let scopeRevision = 0;
+  const seeding = countingSeed();
+  const catalog = createRefreshingToolCatalogQuery({
+    seed: seeding.seed,
+    getRevision: () => `${registryRevision}:${scopeRevision}`,
+  });
+  assert.equal(catalog.current().label, "seed-1");
+  scopeRevision++;
+  assert.equal(catalog.describe({ id: "x" })?.id, "seed-2:x");
+  assert.equal(catalog.current().label, "seed-2");
+  registryRevision++;
+  assert.equal(catalog.search({ query: "q" })[0]?.id, "seed-3:q:10");
+  assert.equal(seeding.count(), 3);
+});

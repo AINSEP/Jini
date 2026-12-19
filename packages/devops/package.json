@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/devops",
-  "version": "0.7.12",
+  "version": "0.7.30",
   "description": "DevOps capabilities for deployment, source control, and CI/CD, exposed through independent subpaths.",
   "license": "Apache-2.0",
   "repository": {
@@ -1139,7 +1139,7 @@
   "peerDependencies": {
     "typescript": "^5.6.0",
     "undici": "^7.25.0",
-    "electron": ">=30.0.0",
+    "electron": ">=43.8.1",
     "react": "^18.3.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {

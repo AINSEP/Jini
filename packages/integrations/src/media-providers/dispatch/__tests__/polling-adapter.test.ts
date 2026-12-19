@@ -27,7 +27,7 @@ describe('createBearerSigner', () => {
 describe('withUnsignedRequestInit', () => {
   it('carries a caller dispatcher onto the request init', () => {
     // Opaque marker: only identity matters here, no real undici Dispatcher is needed.
-    const dispatcher = {} as NonNullable<RequestInit['dispatcher']>;
+    const dispatcher = {};
     expect(withUnsignedRequestInit({ ctx: { requestInit: { dispatcher } }, init: { method: 'GET' } })).toEqual({ method: 'GET', dispatcher });
   });
 

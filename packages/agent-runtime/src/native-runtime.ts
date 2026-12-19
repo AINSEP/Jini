@@ -10,6 +10,21 @@ import { bindRuntimeAgentDef } from './runtime-def-binding.js';
 import { codexDefOptionsFromEnv, codexOptionsWithAppStore, type CodexDefOptions } from './defs/codex/options.js';
 import { piDefOptionsFromEnv, type PiDefOptions } from './defs/pi/options.js';
 import type { RuntimeEnv } from '@jini-ai/core/contracts/agents';
+import {
+  copyProviderEnvironment, createProviderEnvPolicy, createProviderEnvResolver, withoutCredentialEnv,
+  type CliProviderKeys, type LoginShellEnvReader, type ProviderEnvPolicy, type ProviderEnvResolver, type ProviderEnvSource,
+} from './provider-env.js';
+
+/** Per-CLI provider keys for a native runtime; see `@jini-ai/agent-runtime/provider-env`. */
+export interface NativeProviderEnvOptions {
+  /** Owner opt-in: env names per agent id, or a getter so a settings change applies on the next probe or launch. */
+  readonly cliProviderKeys: CliProviderKeys | (() => CliProviderKeys);
+  readonly policy?: ProviderEnvPolicy;
+  /** `loginShellEnvReader({ read: readLoginShellEnvironment })` in a Node host; `null` for no login-shell read. */
+  readonly loginShell: LoginShellEnvReader | null;
+  /** The private map from `holdProviderEnvironment`; defaults to a private copy of the allowed names in `env`. */
+  readonly source?: ProviderEnvSource;
+}
 
 export interface NativeAgentRuntime {
   readonly state: AgentRuntimeState;
@@ -24,14 +39,40 @@ export interface NativeAgentRuntime {
   readonly probeAgentModels: typeof probeAgentModels;
   readonly resolveAgentLaunch: typeof resolveAgentLaunch;
   readonly getAgentDef: (required: Parameters<typeof getAgentDef>[0], optional?: { codex?: CodexDefOptions }) => ReturnType<typeof getAgentDef>;
+  /** Present only with the `providerEnv` option: resolves each CLI's opted-in provider keys for its launch. */
+  readonly providerEnv?: ProviderEnvResolver;
   /** Drain owned discovery before clearing caches, so late probes cannot repopulate them. */
   dispose(required: Record<string, never>, optional?: Record<string, never>): Promise<void>;
+}
+
+/** Credential-free host env plus the resolver that gives each CLI back only its opted-in names. */
+function nativeProviderEnv({ env, options }: { env: RuntimeEnv; options: NativeProviderEnvOptions }): { hostEnv: RuntimeEnv; providerEnv: ProviderEnvResolver } {
+  const policy = options.policy ?? createProviderEnvPolicy();
+  const hostEnv = withoutCredentialEnv({ env }, { policy });
+  const providerEnv = createProviderEnvResolver({ cliProviderKeys: options.cliProviderKeys, baseEnv: hostEnv, loginShell: options.loginShell }, {
+    policy, source: options.source ?? copyProviderEnvironment({ env }, { policy }),
+    isKnownAgent: ({ agentId }) => getAgentDef({ id: agentId }) !== null,
+  });
+  return { hostEnv, providerEnv };
+}
+
+/** Without the option the host env is copied as-is and no resolver exists. */
+function runtimeHostEnv({ env, options }: { env: RuntimeEnv; options: NativeProviderEnvOptions | undefined }): { hostEnv: RuntimeEnv; providerEnv: ProviderEnvResolver | undefined } {
+  return options ? nativeProviderEnv({ env, options }) : { hostEnv: { ...env }, providerEnv: undefined };
+}
+
+/** The `providerEnv` field only when a resolver exists (the property is optional, never `undefined`). */
+function providerEnvField({ providerEnv }: { providerEnv: ProviderEnvResolver | undefined }): { providerEnv?: ProviderEnvResolver } {
+  return providerEnv ? { providerEnv } : {};
 }
 
 /** Bind existing runtime owners to a host; copies env without performing I/O.
  * @param required - The host's selected environment, used instead of ambient process configuration.
  * @param optional - An existing state, ACP transport, or explicit policies overriding env defaults.
  * `appDataDir` supplies the host's data root; `codexSessionStoreDir` overrides the Codex store itself.
+ * `providerEnv` removes every credential-shaped name from `hostEnv`, so probes and launches never inherit one,
+ * and gives each CLI back only its opted-in names: merged into detection/probe `configuredEnv` (a caller's
+ * explicit entry wins) and exposed as `runtime.providerEnv` for the run's `credentialEnv`.
  * @returns Bound runtime operations and an idempotent cache disposer. Stop runs before disposing.
  * Discovery after disposal rejects with `InvalidStateError`; native probe failures retain their existing outcomes.
  * @example const runtime = createNativeAgentRuntime({ env: process.env });
@@ -40,10 +81,19 @@ export function createNativeAgentRuntime(
   { env }: { env: RuntimeEnv },
   { state = createAgentRuntimeState({}), acpModelProbe = state.acpModelProbe ?? nativeAcpModelProbe,
     codex: codexOptions = codexDefOptionsFromEnv({ env }), pi = piDefOptionsFromEnv({ env }), appDataDir, codexSessionStoreDir,
+    providerEnv: providerOptions,
   }: { state?: AgentRuntimeState; acpModelProbe?: AcpModelProbe; codex?: CodexDefOptions; pi?: PiDefOptions;
-    appDataDir?: string | undefined; codexSessionStoreDir?: string | undefined } = {},
+    appDataDir?: string | undefined; codexSessionStoreDir?: string | undefined; providerEnv?: NativeProviderEnvOptions } = {},
 ): NativeAgentRuntime {
-  const hostEnv = { ...env };
+  const { hostEnv, providerEnv } = runtimeHostEnv({ env, options: providerOptions });
+  /** Opted-in values under each agent's configured env; the caller's explicit entries win. */
+  async function withProviderEnv(configured: Record<string, Record<string, string>> | undefined) {
+    if (!providerEnv) return configured;
+    const { values } = await providerEnv.resolve({});
+    const merged: Record<string, Record<string, string>> = {};
+    for (const id of new Set([...Object.keys(values), ...Object.keys(configured ?? {})])) merged[id] = { ...values[id], ...configured?.[id] };
+    return merged;
+  }
   const codex = codexOptionsWithAppStore({ codex: codexOptions }, { appDataDir, codexSessionStoreDir });
   if (state.discoveryDeps && state.acpModelProbe !== acpModelProbe) {
     state.discoveryDeps = { ...state.discoveryDeps, acp: createAcpDiscoveryAdapter({ probe: acpModelProbe }) };
@@ -65,10 +115,20 @@ export function createNativeAgentRuntime(
     yield* open();
   }
   return {
-    state, hostEnv, codex, pi,
-    detectAgents: (required, optional = {}) => track(() => detectAgents(required, { ...optional, state, env: hostEnv })),
-    detectAgentsStream: (required, optional = {}) => trackStream(() => detectAgentsStream(required, { ...optional, state, env: hostEnv })),
-    probeAgentModels: (required, optional = {}) => track(() => probeAgentModels(required, { ...optional, state, env: hostEnv })),
+    state, hostEnv, codex, pi, ...providerEnvField({ providerEnv }),
+    detectAgents: (required, optional = {}) => track(async () => {
+      const configuredEnvByAgent = await withProviderEnv(optional.configuredEnvByAgent);
+      return detectAgents(required, { ...optional, state, env: hostEnv, ...(configuredEnvByAgent ? { configuredEnvByAgent } : {}) });
+    }),
+    detectAgentsStream: (required, optional = {}) => trackStream(async function* () {
+      const configuredEnvByAgent = await withProviderEnv(optional.configuredEnvByAgent);
+      yield* detectAgentsStream(required, { ...optional, state, env: hostEnv, ...(configuredEnvByAgent ? { configuredEnvByAgent } : {}) });
+    }),
+    probeAgentModels: (required, optional = {}) => track(async () => {
+      const configured = await withProviderEnv(optional.configuredEnv ? { [required.def.id]: optional.configuredEnv } : undefined);
+      const configuredEnv = configured?.[required.def.id];
+      return probeAgentModels(required, { ...optional, state, env: hostEnv, ...(configuredEnv ? { configuredEnv } : {}) });
+    }),
     resolveAgentLaunch: (required, optional = {}) => resolveAgentLaunch(required, { ...optional, state, env: hostEnv }),
     getAgentDef: (required, optional = {}) => {
       const def = getAgentDef(required);
@@ -85,4 +145,32 @@ export function createNativeAgentRuntime(
       return disposal;
     },
   };
+}
+
+/** What the preset builds its native agent runtime from: an owned state and the Codex / Pi definition policies. The executor takes the bound runtime, never these. */
+export interface HostedAgentRuntimeOptions {
+  readonly runtimeState?: AgentRuntimeState;
+  readonly codexDisablePlugins?: boolean;
+  readonly piGracefulShutdownMs?: number;
+  /** Host-owned Codex state root. Defaults to a subdirectory of the host's persistent kernel data directory. */
+  readonly codexSessionStoreDir?: string;
+}
+
+/** Resolve the host's native policies and retain only the remaining options for its executor. */
+export function createHostedAgentRuntime<Options extends HostedAgentRuntimeOptions>(
+  { env, hostOptions }: { env: RuntimeEnv; hostOptions: Options },
+  { appDataDir }: { appDataDir?: string | undefined } = {},
+) {
+  const { runtimeState, codexDisablePlugins, piGracefulShutdownMs, codexSessionStoreDir, ...executorOptions } = hostOptions;
+  // Only absence inherits the native policy. Explicit false and zero are intentional overrides.
+  const runtime = createNativeAgentRuntime({ env }, {
+    appDataDir, codexSessionStoreDir,
+    ...(runtimeState ? { state: runtimeState } : {}),
+    ...(codexDisablePlugins !== undefined ? { codex: { disablePlugins: codexDisablePlugins } } : {}),
+    ...(piGracefulShutdownMs !== undefined ? { pi: { gracefulShutdownMs: piGracefulShutdownMs } } : {}),
+  });
+  const store = runtime.codex.sessionStoreDirectory;
+  // Existing decorators can forward the resolved store via their options even if they rebind the port.
+  const bindingOptions = store === undefined ? undefined : { codexSessionStoreDir: store };
+  return { runtime, executorOptions, bindingOptions };
 }

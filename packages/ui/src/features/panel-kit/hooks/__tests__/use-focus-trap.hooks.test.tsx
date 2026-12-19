@@ -17,7 +17,7 @@ function Dialog({ label, trapped = true }: { label: string; trapped?: boolean })
   const ref = useRef<HTMLDivElement | null>(null);
   useFocusTrap({ containerRef: ref }, { active: trapped });
   return (
-    <div ref={ref} role="dialog" aria-modal="true" aria-label={label}>
+    <div ref={ref} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}>
       <button type="button">{label} first</button>
       <button type="button" disabled>
         {label} disabled
@@ -306,4 +306,53 @@ it.each([
   expect(document.activeElement).toBe(first);
   expect(tab(first, true).defaultPrevented).toBe(true);
   expect(document.activeElement).toBe(last);
+});
+
+it("honors a widget that already handled Tab", () => {
+  render(<Dialog label="A" />);
+  const last = button("A last");
+  last.focus();
+  last.addEventListener("keydown", event => event.preventDefault(), { once: true });
+
+  expect(tab(last).defaultPrevented).toBe(true);
+  expect(document.activeElement).toBe(last);
+});
+
+it.each([[false, "first"], [true, "last"]] as const)(
+  "moves focus from the dialog root to the correct edge (shift=%s)", (shift, edge) => {
+    const { getByRole } = render(<Dialog label="A" />);
+    const root = getByRole("dialog");
+    root.focus();
+
+    expect(tab(root, shift).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(button("A " + edge));
+  },
+);
+
+it("includes a native summary and excludes a native control with negative tabindex", () => {
+  const { container } = render(<BoundaryDialog edge={
+    <><button tabIndex={-2}>programmatic only</button><details><summary>details</summary></details></>
+  } />);
+  const last = container.querySelectorAll("summary")[1]!;
+  last.focus();
+
+  expect(tab(last).defaultPrevented).toBe(true);
+  expect(document.activeElement).toBe(container.querySelector("summary"));
+});
+
+it("traps focus independently in an iframe and the parent document", () => {
+  render(<><Dialog label="Parent" /><iframe title="Child document" /></>);
+  const child = document.querySelector("iframe")!.contentDocument!;
+  const childRoot = child.body.appendChild(child.createElement("div"));
+  const dialog = render(<Dialog label="Child" />, { container: childRoot });
+  const [first, , last] = childRoot.querySelectorAll("button");
+
+  last!.focus();
+  expect(tab(last!).defaultPrevented).toBe(true);
+  expect(child.activeElement).toBe(first);
+
+  button("Parent last").focus();
+  expect(tab(button("Parent last")).defaultPrevented).toBe(true);
+  expect(document.activeElement).toBe(button("Parent first"));
+  dialog.unmount();
 });

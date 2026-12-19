@@ -3,6 +3,8 @@ import { PDFDocument, StandardFonts } from 'pdf-lib';
 import yauzl from 'yauzl';
 import { describe, expect, it } from 'vitest';
 import { createFileReader, FileProcessingError } from '../src/base/index.js';
+import { guardOfficeArchive } from '../src/read/archive.js';
+import { resolveLimits } from '../src/base/limits.js';
 import { docxExtractor } from '../src/read/docx.js';
 import { pdfExtractor } from '../src/read/pdf.js';
 import { xlsxExtractor } from '../src/read/xlsx.js';
@@ -164,4 +166,13 @@ it('refuses an Office archive over the expanded limit before parsing', async () 
     attachments: { resolveAttachment: () => ({ bytes, name: 'document.docx' }) },
   });
   expect(result).toMatchObject({ ok: false, code: 'too_large' });
+});
+
+it('rejects an incomplete ZIP directory during Office archive inspection', async () => {
+  const { bytes } = await docxExporter.write({ document: [{ kind: 'paragraph', text: 'Example' }], limits: {} });
+  const incomplete = bytes.subarray(0, bytes.length - 1);
+  await expect(guardOfficeArchive({
+    bytes: incomplete,
+    limits: resolveLimits({ maxInputBytes: bytes.length }),
+  })).rejects.toThrow(/end of central directory/i);
 });

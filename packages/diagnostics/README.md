@@ -32,6 +32,38 @@ for (const stream of ["stdout", "stderr"] as const) {
 }
 ```
 
+## Local log capture
+
+```ts
+import { installConsoleLogFile, readLogFileTail } from "@jini-ai/diagnostics/log-file";
+
+const filePath = "/path/to/private/logs/server.log";
+const { buffer, file, uninstall } = installConsoleLogFile({ filePath }, {
+  source: "server",
+  buffer: { maxEntries: 2_000, maxBytes: 2_000_000 },
+  file: { maxBytes: 5_000_000, keepFiles: 3 },
+});
+
+const recentEntries = buffer.entries();
+const recentLines = readLogFileTail({ filePath }, { maxLines: 50, keepFiles: 3 });
+const diskHealthy = file.isHealthy();
+uninstall();
+```
+
+Install once per console target and use one writer per file path. The helper redacts credentials
+with `redactSecretShapes` before the original console call, the ring, or disk. Each console call
+produces one JSONL record, with embedded newlines escaped. The ring evicts oldest entries first
+and counts the full UTF-8 record, including metadata and the newline. Each destination drops a
+record that exceeds its own byte cap.
+
+Rotation renames archives in descending order. `keepFiles` counts the active file and its
+numbered archives. Appends are synchronous and rely on the OS to flush. A filesystem error
+disables that file sink while the console and ring continue. The tail returns raw lines oldest
+first and skips missing files. A reader in another process can observe rotation in progress.
+
+Use `createLogBuffer` and `createRotatingLogFileSink` for standalone capture. Both redact their
+own inputs. Pass the same `keepFiles` to the sink and the tail reader when overriding the default.
+
 ## Runtime
 
 The root has Node runtime metadata; universal observability and redaction entry points remain separately available.
