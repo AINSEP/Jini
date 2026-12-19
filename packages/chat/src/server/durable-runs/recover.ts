@@ -1,3 +1,4 @@
+import { durableLaunch } from "./accept.js";
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import { recoveredRunEvents } from "../../core/index.js";
 import { RAW_CHUNKS_DROPPED_MARKER, TRUNCATED_MARKER, persistedEvent, persistedEvents } from "../../core/persisted-events.js";
@@ -236,7 +237,7 @@ async function nativeAllowed({ ports, run }: { ports: RecoveryPorts; run: Durabl
 async function launchNext({ ports, run, next, native }: { ports: RecoveryPorts; run: DurableRun; next: DurableRun; native: boolean }, _optional = {}): Promise<DurableRun> {
   let stage = 'recovery launch';
   try {
-    await ports.launch({ run: next, request: continuationRequest({ run: { ...run, message: next.message, transcript: next.transcript }, native }, {}) }, {});
+    await ports.launch(durableLaunch({ run: next, request: continuationRequest({ run: { ...run, message: next.message, transcript: next.transcript }, native }, {}) }), {});
     stage = 'recovery clock';
     await ports.store.recoveryClock({ runId: next.runId, now: ports.now(), active: false }, {});
   } catch (error) {

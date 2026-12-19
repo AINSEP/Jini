@@ -180,7 +180,6 @@ test("every ToolRefusalReason except the default-deny one carries operator-actio
     "missing-or-invalid-input-schema",
     "invalid-remote-tool-name",
     "duplicate-remote-tool-name",
-    "connection-tool-cap-reached",
   ] as const;
 
   for (const reason of reasons) {
@@ -366,7 +365,6 @@ test("explainFederatedToolRefusal matches the boot prefix's own text for every O
     "missing-or-invalid-input-schema",
     "invalid-remote-tool-name",
     "duplicate-remote-tool-name",
-    "connection-tool-cap-reached",
   ] as const;
 
   for (const reason of reasons) {

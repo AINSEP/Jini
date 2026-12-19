@@ -1,3 +1,12 @@
+## 0.7.28
+
+- Release 0.7.28. No functional change in this package; versions move together.
+
+## 0.7.27
+
+- Local owner chats now keep eligible Claude sessions between turns by default. AssistantHost supplies conversation identity and releases sessions on deletion or shutdown. Durable launch callbacks receive trusted chat identity. Kernel security mode `host` keeps process reuse enabled and locks the OS-account mailbox unless `security.singlePrincipal` is true. Only agents with a live adapter register for peer mail. Multi-principal services must set `liveChats.multiPrincipal: true` to disable reuse and the local mailbox before the first turn.
+- Drop the `connection-tool-cap-reached` refusal copy now that admission no longer emits that reason.
+
 ## 0.7.24
 
 - Federated MCP tool catalogs have no count caps, so a vendor with hundreds of tools keeps every allowlisted one. Removed from `@jini-ai/mcp/federation`: the `MAX_LIST_TOOLS_PAGES` export (no replacement; `tools/list` has no page-count limit), the `maxTools` field of `FederatedMcpConnectionConfig`, and `FEDERATED_CONNECTION_DEFAULTS.maxTools`. A host that sets `maxTools` in a connection config must delete it, because TypeScript now rejects the extra property. Remote tool descriptions are no longer clipped at 600 characters; they are still control-character-stripped and prefixed with their provenance. Admission no longer emits the `connection-tool-cap-reached` refusal reason.

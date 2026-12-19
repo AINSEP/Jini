@@ -2332,6 +2332,26 @@
     {
       "id": "6a573dd0f5ce",
       "reason": "#119: the full fallback no longer parses the saved row ('one parse/stringify only' is false); writeFullCheckpoint's doc now describes the SQL tool read and SQL identical-checkpoint elision."
+    },
+    {
+      "id": "43f9ad324358",
+      "reason": "multi-principal warning replaced by a lock in #144; the multiPrincipal doc in options.ts now says it forces Always on off."
+    },
+    {
+      "id": "e8cc52a7719d",
+      "reason": "resolveLiveChatsOptions no longer returns undefined; #144 always resolves local defaults, and its new doc says so."
+    },
+    {
+      "id": "45046c9ceea7",
+      "reason": "the daemon now owns the local mailbox (#144) instead of the host wiring it in; the ports.ts header comment says so."
+    },
+    {
+      "id": "fe1d4328f139",
+      "reason": "principal-set warning replaced by a first-principal lock in #144; RegistryState now holds principal/locked and notePrincipal explains it."
+    },
+    {
+      "id": "f9d11a34fa83",
+      "reason": "multi-principal warning replaced by a lock in #144; notePrincipal's new comment ('Lock before the first mailbox read') explains it."
     }
   ]
 }

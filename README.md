@@ -26,6 +26,8 @@ for the locked architecture and dependency-ordered work.
 
 ## What Jini already provides
 
+Read [How Jini works](CAPABILITIES.md#how-jini-works-read-this-before-you-build-anything) first: every package takes its storage, providers, renderers and component library from your app through small interfaces, so apps wire what Jini has instead of rebuilding it.
+
 - Model-independent reads of approved paths and conversation attachments, with optional
   document extractors and exporters. See [the file processor](packages/file-processor/README.md)
   and the [full capability list](CAPABILITIES.md).

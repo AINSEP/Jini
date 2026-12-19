@@ -1,8 +1,4 @@
-/**
- * Ports the live-chat core needs from its host. `@jini-ai/daemon` never imports
- * `@jini-ai/mcp`: the local SQLite mailbox implements {@link PeerInboxPort}
- * structurally (`@jini-ai/mcp` → `createMailboxInbox`) and the host wires one to the other.
- */
+/** The daemon owns local mailbox storage. Hosts can inject compatible ports. */
 
 /** Whether a held address has a running agent process behind it. Peers see it in `list_peers`. */
 export type PeerAddressState = 'awake' | 'asleep';
@@ -60,6 +56,9 @@ export interface PeerTurnRecord {
   readonly mode: 'gated' | 'record-only';
   /** The mailbox row id or the native message uuid. Dedupe key. */
   readonly messageId: string;
+  /** Mailbox routing metadata. Absent on native turns and pre-upgrade records. */
+  readonly hops?: number;
+  readonly automatic?: boolean;
   readonly sender: string;
   readonly text: string;
   readonly status: 'received' | 'answered' | 'interrupted';
@@ -71,4 +70,9 @@ export interface PeerTurnRecord {
 /** Durable store for peer turns. A rejection is logged; the chat keeps running. */
 export interface PeerTurnStore {
   record(record: PeerTurnRecord): void | Promise<void>;
+  /** Forget a deleted conversation, including receipts from earlier processes. */
+  remove?(chat: PeerTurnRecord['chat']): void | Promise<void>;
+  /** Restore acknowledged mail after a restart until the owner prompt actually dispatches. */
+  pending?(input: { address: string }): PeerInboxMessage[];
+  delivered?(input: { address: string; ids: string[] }): void;
 }
