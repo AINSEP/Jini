@@ -13,6 +13,7 @@ export interface SketchMainMenuProps {
   exporting: boolean;
   canExport: boolean;
   onExportImage: () => void;
+  onExportSvg?: (() => void) | undefined;
   canClear: boolean;
   onClear: () => void;
 }
@@ -29,6 +30,7 @@ export function SketchMainMenu({
   exporting,
   canExport,
   onExportImage,
+  onExportSvg,
   canClear,
   onClear,
 }: SketchMainMenuProps) {
@@ -56,6 +58,17 @@ export function SketchMainMenu({
           aria-label={exportLabel}
         >
           {exportLabel}
+        </MainMenu.Item>
+      ) : null}
+      {onExportSvg ? (
+        <MainMenu.Item
+          data-testid="sketch-menu-export-svg"
+          icon={<Icon name="download" size={16} />}
+          onClick={onExportSvg}
+          disabled={exporting || !canExport}
+          aria-label={t('Export drawing SVG')}
+        >
+          {t('Export drawing SVG')}
         </MainMenu.Item>
       ) : null}
       <MainMenu.Separator />
