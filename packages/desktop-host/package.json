@@ -258,7 +258,8 @@
     "@jini-ai/core": "workspace:^"
   },
   "dependencies": {
-    "@jini-ai/core": "workspace:^"
+    "@jini-ai/core": "workspace:^",
+    "@jini-ai/platform": "workspace:^"
   },
   "peerDependencies": {},
   "peerDependenciesMeta": {}
