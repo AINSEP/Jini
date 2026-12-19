@@ -46,6 +46,7 @@ function ownerGate({ setOwner }: Pick<RuntimeLiveSessionPorts, 'setOwner'>) {
   };
 }
 
+/** Claude Code's stream-json control protocol: one process per chat, tools gated to owner turns. */
 export function createClaudeLiveSession(ports: RuntimeLiveSessionPorts): RuntimeLiveSession {
   return new ClaudeStreamJsonSession(ports);
 }

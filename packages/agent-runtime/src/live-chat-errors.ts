@@ -57,4 +57,5 @@ export function toWarmChatError(error: unknown): LiveChatLaunchError {
   return new LiveChatLaunchError(WARM_TEXT[code] ?? error.message, WARM_CODES[code]);
 }
 
+/** The deprecated `warmClaude` option kept #50's behaviour: a message sent while Claude answers fails at once. */
 export const legacyLiveChatBusyMessage = 'Claude is still answering in this chat. Wait for it to finish and try again.';

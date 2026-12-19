@@ -2,7 +2,7 @@ import type { ChildProcess } from 'node:child_process';
 
 export type Frame = Record<string, unknown>;
 
-/** Owner-turn output wired by the process host. */
+/** Where a bound owner turn writes the child's output. Supplied by the run's lifecycle wiring. */
 export type LiveTurnSink = {
   stdout(line: string): void;
   stderr(chunk: Buffer): void;
@@ -10,6 +10,7 @@ export type LiveTurnSink = {
   finish(code: number | null, signal: NodeJS.Signals | null): Promise<void>;
 };
 
+/** One owner turn bound to a live process. */
 export interface LiveTurn {
   ownerMessageId: string;
   sessionId: string | undefined;
@@ -29,7 +30,6 @@ export type BoundLiveTurn = { child: ChildProcess; turn: LiveTurn };
 type Chat = { readonly workspaceId: string; readonly principalId: string; readonly chatId: string };
 type NativePeerRecord = {
   readonly id: string;
-  readonly streams: LiveSessionStreamBindings;
   readonly chat: Chat;
   readonly address: string;
   readonly plane: 'native';
@@ -82,10 +82,12 @@ export interface RuntimeLiveSessionPorts {
   };
 }
 
+/** The registry's view of one chat's live process. Adapters implement it per transport. */
 export interface RuntimeLiveSession {
   readonly chat: Chat;
   active(): boolean;
   idle(): boolean;
+  /** Resolves once no owner turn holds the process (or it stopped). */
   whenIdle(): Promise<void>;
   compatible(input: Pick<LiveBinding, 'launch' | 'input'>): boolean;
   start(input: ChildRun & { release(): void }): void;
