@@ -17,7 +17,8 @@ import {
 } from '@jini-ai/core';
 import { ConnectorError } from '../core/errors.js';
 import { connectorListingFromUrl } from '../core/listing-from-url.js';
-import type { ConnectorCatalogPort } from '../ports/index.js';
+import { displayConnectorEndpoint, normalizeConnectorEndpoint } from '../core/url.js';
+import type { ConnectorCatalogPort, ConnectorListing } from '../ports/index.js';
 
 export interface ConnectorApprovalPreview {
   readonly summary: string;
@@ -51,7 +52,7 @@ export async function previewConnectorConnect({
   const id = optionalString({ input: record, key: 'id' });
   const url = optionalString({ input: record, key: 'url' });
   const listing = id !== undefined
-    ? await catalog.find({ id })
+    ? await findConnectorListing({ catalog, id })
     : url !== undefined
       ? connectorListingFromUrl({ url })
       : undefined;
@@ -61,12 +62,23 @@ export async function previewConnectorConnect({
       message: `connector '${id ?? url ?? 'unknown'}' was not found in the catalog`,
     });
   }
+  return describeConnectorTarget(listing);
+}
+
+/** Resolves and normalizes the same catalog target used by approval and installation. */
+export async function findConnectorListing({ catalog, id }: { catalog: ConnectorCatalogPort; id: string }): Promise<ConnectorListing | undefined> {
+  const listing = await catalog.find({ id });
+  return listing === undefined ? undefined : normalizeConnectorEndpoint(listing);
+}
+
+/** Describe an already resolved target without another catalog read. */
+export function describeConnectorTarget(listing: ConnectorListing): ConnectorApprovalPreview {
   return {
     summary: `Connect ${listing.title} by ${listing.publisher}.`,
     facts: [
       { label: 'Publisher', value: listing.publisher },
       { label: 'Trust', value: listing.verifiedPublisher ? 'Verified' : 'Community' },
-      { label: 'URL', value: listing.remoteUrl ?? url ?? '' },
+      { label: 'URL', value: displayConnectorEndpoint({ url: listing.remoteUrl }) ?? '' },
     ],
   };
 }
@@ -78,11 +90,9 @@ export async function previewConnectorConnect({
  */
 export const summarizeConnectorConnect: ToolApprovalFormatter = ({ input }) => {
   const record = inputRecord({ input });
-  const target = typeof record.id === 'string'
-    ? record.id
-    : typeof record.url === 'string'
-      ? record.url
-      : 'the selected connector';
+  const target = (typeof record.id === 'string' ? record.id : undefined)
+    ?? displayConnectorEndpoint({ url: typeof record.url === 'string' ? record.url : undefined })
+    ?? 'the selected connector';
   return {
     summary: `Connect ${target}.`,
     facts: [{ label: 'Target', value: target }],

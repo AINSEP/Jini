@@ -13,7 +13,7 @@ const MAX_DRAWING_ELEMENTS = 2_000;
 const MAX_DRAWING_BYTES = 450_000;
 const drawingTypes: ReadonlySet<string> = new Set(['rectangle', 'diamond', 'ellipse', 'arrow', 'line', 'freedraw', 'text', 'frame', 'image']);
 
-export function boardIdReserved(board: CanvasSnapshot, key: string): boolean {
+function boardIdReserved(board: CanvasSnapshot, key: string): boolean {
   return [...board.screens, ...board.items, ...board.drawing, ...(board.screenTrash ?? [])].some(row => row.id === key);
 }
 

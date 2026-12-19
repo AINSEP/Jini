@@ -61,6 +61,24 @@ describe.each(Object.entries(factories))('%s canvas store', (_name, create) => {
     ]);
   }, databaseTestTimeout);
 
+  it('round-trips optional overlays in current screens and checkpoints', async () => {
+    const { seed, dependencies, call } = designFixture();
+    const { store, reopen } = await create();
+    const canvas = createDesignCanvas({ ...dependencies, store });
+    const base = { screenId: 'start', expectedRevision: 0 };
+    const grids = [{ id: 'square', kind: 'square', step: 24 }];
+    const guides = [{ id: 'baseline', axis: 'y', position: 90, color: '#112233' }];
+    await expect(call('design.screen.setGrid', { ...base, grids }, canvas)).resolves.toEqual({ revision: 1 });
+    await expect(call('design.screen.setGuides', { ...base, expectedRevision: 1, guides }, canvas)).resolves.toEqual({ revision: 2 });
+    await canvas.finishTurn({ boardId: seed.id, principal: dependencies.principal, run: { id: 'turn' }, status: 'completed' });
+    const reopened = reopen();
+    const current = await reopened.read({ boardId: seed.id });
+    expect(current?.screens).toEqual([{ ...seed.screens[0], grids, guides }, seed.screens[1]]);
+    expect(await reopened.checkpoints({ boardId: seed.id })).toEqual([
+      expect.objectContaining({ before: seed, after: current }),
+    ]);
+  }, databaseTestTimeout);
+
   it('round-trips compound vectors and restores their exact path after removal', async () => {
     const { seed, dependencies } = designFixture();
     const { store, reopen } = await create();

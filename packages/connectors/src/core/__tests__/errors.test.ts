@@ -17,13 +17,21 @@ describe('ConnectorError', () => {
     expect(error.cause).toBe(cause);
   });
 
-  it('publishes exactly the five documented codes', () => {
+  it('publishes exactly the documented codes', () => {
     expect(CONNECTOR_ERROR_CODES).toEqual([
       'CONNECTOR_REGISTRY_UNAVAILABLE',
       'CONNECTOR_INVALID_URL',
       'CONNECTOR_LOCAL_NOT_ALLOWED',
       'CONNECTOR_ID_CONFLICT',
       'CONNECTOR_NOT_FOUND',
+      'CONNECTOR_APPROVAL_STALE',
+      'CONNECTOR_APPROVAL_UNAVAILABLE',
+      'CONNECTOR_APPROVAL_DECLINED',
+      'CONNECTOR_APPROVAL_EXPIRED',
+      'CONNECTOR_APPROVAL_ABANDONED',
+      'CONNECTOR_INVALID_ARGUMENTS',
+      'CONNECTOR_UNSUPPORTED_HEADERS',
+      'CONNECTOR_AUTH_MODE_CONFLICT',
     ]);
   });
 });
