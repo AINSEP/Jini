@@ -251,7 +251,8 @@ test.each([
   const f = await recoveryState();
   const operations = { issue: issueRecoveryCodes, reset: resetOwnerPassword, recover: recoverOwner };
   for (const codes of [undefined, Object.fromEntries(present.map(method => [method, f.deps.codes[method]]))]) {
-    const deps = { ...f.deps, codes: codes as RecoveryCodeStore };
+    // Model runtime composition that does not satisfy the declared port.
+    const deps = { ...f.deps, codes: codes as unknown as RecoveryCodeStore };
     const input = { ...f.recoveryInput, password: action === 'issue' ? 'old' : 'new' };
     await assert.rejects(operations[action]({ deps, input }, {}), error => {
       assert.ok(error instanceof IdentityValidationError);
