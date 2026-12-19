@@ -22,10 +22,10 @@ it('acknowledges only admitted faults and joins only the live owner-window trace
         admit: request => request.headers.get('origin') === new URL(url).origin,
         isAllowedRoute: route => route === fault.route,
         isLiveParent: hint => hint.traceId === traceId && hint.spanId === spanId,
-        async record({ route, remoteParent }) {
+        async record({ route, remoteParent, untrustedLink }) {
           const sequence = incidents.length + 1;
           const receipt = { ingressId: `request-${sequence}`, errorId: `incident-${sequence}` };
-          incidents.push({ ...receipt, route, trace: remoteParent?.traceId ?? `new-trace-${sequence}` });
+          incidents.push({ ...receipt, route, trace: remoteParent?.traceId ?? `new-trace-${sequence}`, ...(untrustedLink && { untrustedLink }) });
           return receipt;
         },
       });
@@ -45,7 +45,7 @@ it('acknowledges only admitted faults and joins only the live owner-window trace
   expect(await relay.report(fault)).toBeUndefined();
   expect(incidents).toEqual([
     { ingressId: 'request-1', errorId: 'incident-1', route: fault.route, trace: traceId },
-    { ingressId: 'request-2', errorId: 'incident-2', route: fault.route, trace: 'new-trace-2' },
+    { ingressId: 'request-2', errorId: 'incident-2', route: fault.route, trace: 'new-trace-2', untrustedLink: { traceId: '3'.repeat(32), spanId } },
   ]);
 });
 

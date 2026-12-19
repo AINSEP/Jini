@@ -48,7 +48,7 @@ export interface RendererFaultIngressPorts {
   /** Match an active server-side binding for the admitted owner and window. */
   isLiveParent?(hint: TraceIds): boolean;
   /** Owns the server scope and IDs. Resolve after the incident is stored. */
-  record(input: { route: string; remoteParent?: TraceIds }): Promise<IngressReceipt>;
+  record(input: { route: string; remoteParent?: TraceIds; untrustedLink?: TraceIds }): Promise<IngressReceipt>;
 }
 
 /** Invoke after owner admission and rate limiting. An unmatched hint does not select a parent. */
@@ -59,9 +59,15 @@ export async function acceptRendererFault(
   const { fault } = input;
   if (!isRendererFault(fault) || !ports.isAllowedRoute(fault.route)) throw new InvalidRendererFaultError();
   const hint = parentIds(input.traceparent);
-  const remoteParent = hint && ports.isLiveParent?.(hint) ? hint : undefined;
-  const { ingressId, errorId } = await ports.record({ route: fault.route, ...(remoteParent && { remoteParent }) });
+  const correlation = correlateHint(hint, ports.isLiveParent);
+  const { ingressId, errorId } = await ports.record({ route: fault.route, ...correlation });
   return { ingressId, errorId };
+}
+
+function correlateHint(hint: TraceIds | undefined, isLiveParent?: RendererFaultIngressPorts['isLiveParent']) {
+  if (!hint) return {};
+  // A syntactically valid but unbound hint remains a link and cannot select the server trace.
+  return isLiveParent?.(hint) ? { remoteParent: hint } : { untrustedLink: hint };
 }
 
 /** Mount on an opt-in versioned POST route alongside the host's legacy endpoint. */
