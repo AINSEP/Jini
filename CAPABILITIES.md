@@ -101,7 +101,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 |`.`|`optimistic-concurrency` `optional-peer` `origin-validation` `plugin-directory` `primitives/trim-chars` `provider-entry` `provider-entry/testkit` `provider-registry` `records` `redaction` `registration-kit` `scheduled-publish` `settings` `text` `tool-access-change`|
 |`.`|`tool-call-text` `tool-catalog-memory` `tool-command-validation` `tool-exposure` `tool-input-errors` `tool-input-repairs` `tool-permissions`|
 |`contracts`|`admin-module` `agents` `agents/inventory` `agents/proxy-provider` `agents/proxy-provider-kit` `agents/reply-length` `ai-trace` `blob` `blob-gc` `capabilities` `cards` `charts` `content-types` `credentials` `desktop-zoom` `env`|
-|`contracts`|`events` `execution` `find-in-page` `forms` `hosted-mcp` `mail` `model` `oauth` `observability` `plugin-sdk` `run-attempt` `runtime` `server` `server/conformance` `server/security-headers` `server/testing` `server/verified-origin`|
+|`contracts`|`diagrams` `events` `execution` `find-in-page` `forms` `hosted-mcp` `mail` `model` `oauth` `observability` `plugin-sdk` `run-attempt` `runtime` `server` `server/conformance` `server/security-headers` `server/testing` `server/verified-origin`|
 |`contracts`|`standing-draft` `storage` `table` `tool-result-block` `vault`|
 |`contracts/headless`|`chart-providers` `chat-attachment` `contracts` `form-delivery-status` `member-login` `operator-locale` `plugin-export-catalog` `plugin-host` `plugin-install-source` `site-cookie-consent`|
 |`contracts/runtime`|`command` `process` `startup-timing` `testing`|
@@ -567,7 +567,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 |---|---|
 |`.`|`a2ui` `admin-widgets` `admin-widgets.css` `app-version` `browser` `canvas-support` `charts` `charts/browser` `charts/react` `core` `fetch-query` `fetch-query/tanstack` `find` `find-bar` `import-handoff` `interactive-ui`|
 |`.`|`interactive-ui.css` `interactive-ui/manifests` `live-views` `mcp-ui` `number-stepper` `panel-kit` `preview-modal-shell` `react-kit` `react/testing` `remixicon.css` `renderers` `resource-monitor` `settings-dialog.css`|
-|`.`|`site-card` `site-card.css` `sortable` `sortable/react` `sortable/style.css` `styles/*` `tab-strip` `tabbed-dialog.css` `theme` `visible-interval` `zoom`|
+|`.`|`site-card` `site-card.css` `sortable` `sortable/react` `sortable/style.css` `styles/*` `tab-strip` `tabbed-dialog.css` `theme` `visible-interval` `zoom` `diagrams` `diagrams/browser` `diagrams/react`|
 |`mcp-ui`|`cards` `credential-card` `secret-card` `sign-in-card` `surfaces`|
 
 ## ui · `@jini-ai/ui-kit`
@@ -1087,7 +1087,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 |`.`|`admin-surfaces` `ai-engineering/*` `ainsep-browser/*` `calendar/*` `calendly/*` `charts-echarts/*` `charts-recharts/*` `cloudflare/*` `commerce/*` `composio/*` `connect` `core/export-props` `core/folder-zip-error`|
 |`.`|`core/provider-plugin-link` `database/*` `design-taste/*` `expo-rn/*` `ffmpeg-transcode/*` `fly/*` `folder-zip` `folder-zip/node` `formspree/*` `github-pages/*` `github/*` `google-forms/*` `google-login/*` `google-workspace/*`|
 |`.`|`higgsfield-media/*` `html-fragment` `jev/*` `kuinetic/*` `langfuse/*` `meilisearch/*` `netlify/*` `opentelemetry/*` `operations/*` `plugin-ui` `posthog/*` `railway/*` `render/*` `resend/*` `s3-compatible/*` `sentry/*` `shadcn-ui/*`|
-|`.`|`shopify/*` `site-compliance/*` `site-import/*` `slide-design/*` `software-engineering/*` `stripe/*` `supabase/*` `vercel/*` `wordpress/*`|
+|`.`|`shopify/*` `site-compliance/*` `site-import/*` `slide-design/*` `software-engineering/*` `stripe/*` `supabase/*` `vercel/*` `wordpress/*` `diagrams` `diagrams/*`|
 |`admin-surfaces`|`client` `connections` `node`|
 |`connect`|`executable` `host-deps` `installed-plugin` `new-site-agent-plugin-tokens` `plugin-host`|
 |`lifecycle`|`host-tools` `mail` `tools`|
@@ -1109,7 +1109,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Prefix | Subpaths |
 |---|---|
 |`.`|`ai-trace-langfuse` `ai-trace-langfuse/*` `analytics-posthog` `analytics-posthog/*` `catalog` `charts-echarts/*` `charts-recharts/*` `formspree` `formspree/*` `google-forms` `google-forms/*` `model-proxy-*`|
-|`.`|`observability-opentelemetry` `observability-sentry` `observability-sentry/*` `observability-sqlite-trace` `observability-sqlite-trace/*` `payments-stripe` `payments-stripe/*` `plugins/*` `xai`|
+|`.`|`observability-opentelemetry` `observability-sentry` `observability-sentry/*` `observability-sqlite-trace` `observability-sqlite-trace/*` `payments-stripe` `payments-stripe/*` `plugins/*` `xai` `diagram-dagre/*`|
 |`observability-opentelemetry`|`*` `port`|
 |`xai`|`*` `media` `oauth-port` `preset` `routes`|
 
