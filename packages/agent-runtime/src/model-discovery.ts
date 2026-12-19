@@ -266,7 +266,8 @@ async function refresh(env: DiscoveryEnv, scope: Scope): Promise<ModelCatalogSna
   const { cached, config } = scope;
   try {
     // Coalesce both probes under the same refresh so warm requests launch neither CLI command.
-    const [snapshot, verified] = await Promise.all([configuredSettings(env, scope), catalogSnapshot(env, scope)]);
+    const [verified, snapshot] = await Promise.all([configuredSettings(env, scope), catalogSnapshot(env, scope)]);
+    // The stale fallback may carry earlier evidence. Prefer this refresh's verified IDs.
     // Use the current settings evidence as a unit, including when a previous default was removed.
     const { configuredProviders, configuredDefaultModel, ...catalog } = snapshot;
     const settings = verified ?? {

@@ -8,8 +8,7 @@ export interface ApprovalPrecondition {
   readonly token: string;
 }
 
-/** The policy reads the binding before review and again before execution.
- * The tool still owns the atomic revision check at its effect boundary. */
+/** A tool owns the atomic check at its effect boundary. The engine only carries the binding. */
 export interface ApprovalPreconditionPort {
   /** Read the state for the given context. Called for the preview and again before the effect. */
   capturePrecondition(required: { input: unknown; ctx: ToolExecutionContext }): Promise<ApprovalPrecondition> | ApprovalPrecondition;
