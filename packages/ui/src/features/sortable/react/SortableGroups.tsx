@@ -100,6 +100,7 @@ function useSortableGroups(props: SortableGroupsProps, root: RefObject<HTMLDivEl
   const merged = useMemo(() => mergeSortableOrder({ saved: props.order, defaults: layout }), [props.order, layout]);
   const { t, status, commit } = useCommit({ props, layout, merged, collected, root });
   const drag = useDrag({ merged, closed: collected.closed, onDrop: (command, target, before) => commit(command, target, { before }) });
+  const dragContext = useSortableDragContext(drag);
   const [menu, setMenu] = useState<MenuRequest>();
   const nav: SortableNavValue = {
     groups: drag.groups, items: collected.items, labels: collected.labels, closed: collected.closed, disabled: Boolean(props.disabled),
@@ -109,7 +110,7 @@ function useSortableGroups(props: SortableGroupsProps, root: RefObject<HTMLDivEl
     if (menu && restore) rowFocusable(rowElement(root.current, sortableHandle(menu.target)))?.focus();
     setMenu(undefined);
   };
-  return { collected, nav, drag, status, menu: props.disabled ? undefined : menu, closeMenu };
+  return { collected, nav, drag, dragContext, status, menu: props.disabled ? undefined : menu, closeMenu };
 }
 
 /** Read release coordinates before the dnd-kit sensor dispatches its end event. */
@@ -142,17 +143,7 @@ function useDropRelease(collision: ReturnType<typeof createSortableCollision>) {
   return { start, stop, missedDrop };
 }
 
-/**
- * Reorderable groups of items, headless: the host's heading and row elements are rendered as they
- * are, wrapped in `data-part` hooks. Mouse drags start after 5 px, touch drags after a 250 ms
- * long-press, keyboard drags on Space. Right-click, "…" or Shift+F10 opens a move menu, and
- * Alt+ArrowUp/Down moves a row one step.
- */
-export function SortableGroups(props: SortableGroupsProps): ReactNode {
-  const { useSortableGroupsHook = useSortableGroups } = props;
-  const root = useRef<HTMLDivElement>(null);
-  const sensors = (props.useSensorsHook ?? useSortableSensors)();
-  const { collected, nav, drag, status, menu, closeMenu } = useSortableGroupsHook(props, root);
+function useSortableDragContext(drag: ReturnType<typeof useDrag>) {
   const [collision] = useState(createSortableCollision);
   const release = useDropRelease(collision);
   const handlers = {
@@ -165,11 +156,28 @@ export function SortableGroups(props: SortableGroupsProps): ReactNode {
     },
     onDragCancel: () => { release.stop(); drag.handlers.onDragCancel(); },
   };
-  const accessibility = { announcements: dragAnnouncements(collected, nav.translate, release.missedDrop), screenReaderInstructions: dragInstructions(nav.translate) };
+  return { detect: collision.detect, handlers, missedDrop: release.missedDrop };
+}
+
+/**
+ * Reorderable groups of items, headless: the host's heading and row elements are rendered as they
+ * are, wrapped in `data-part` hooks. Mouse drags start after 5 px, touch drags after a 250 ms
+ * long-press, keyboard drags on Space. Right-click, "…" or Shift+F10 opens a move menu, and
+ * Alt+ArrowUp/Down moves a row one step.
+ */
+export function SortableGroups(props: SortableGroupsProps): ReactNode {
+  const { useSortableGroupsHook = useSortableGroups } = props;
+  const root = useRef<HTMLDivElement>(null);
+  const sensors = (props.useSensorsHook ?? useSortableSensors)();
+  const { collected, nav, drag, dragContext, status, menu, closeMenu } = useSortableGroupsHook(props, root);
+  const accessibility = {
+    announcements: dragAnnouncements(collected, nav.translate, dragContext.missedDrop),
+    screenReaderInstructions: dragInstructions(nav.translate),
+  };
   return <SortableNavContext.Provider value={nav}>
     <div ref={root} role="group" aria-label={props.label} className={['jini-sortable', props.className].filter(Boolean).join(' ')} data-part="root"
       data-dragging={drag.active ? drag.active.kind : undefined} data-disabled={props.disabled || undefined} onDragStart={preventNativeDrag}>
-      <DndContext sensors={sensors} collisionDetection={collision.detect} measuring={measuring} accessibility={accessibility} {...handlers}>
+      <DndContext sensors={sensors} collisionDetection={dragContext.detect} measuring={measuring} accessibility={accessibility} {...dragContext.handlers}>
         <SortableContext items={nav.groups.map(({ id }) => sortableHandle({ kind: 'group', id }))} strategy={verticalListSortingStrategy}>
           {nav.groups.map(({ id }) => collected.groups.get(id))}
         </SortableContext>
