@@ -72,19 +72,34 @@ function safeAttribute({ tag, name, value, externalLinks, rasterValidation }: { 
   return tag === 'ol' && name === 'start' && /^[1-9]\d{0,4}$/u.test(value);
 }
 
-function cleanAttributes(element: Ast.Element, { generatedStyles, externalLinks, rasterValidation }: Context): void {
-  const attrs: Ast.Element['attrs'] = [];
-  for (const { name, value } of element.attrs) {
-    // The generated class names are private to Mammoth conversion and never survive into the HTML.
-    const inline = name === 'style' ? value : generatedStyles.get(value);
-    if (name === 'style' || (name === 'class' && inline !== undefined)) {
-      const cleaned = safeStyle(inline ?? '');
-      if (cleaned) attrs.push({ name: 'style', value: cleaned });
-    } else if (safeAttribute({ tag: element.tagName, name, value, externalLinks, rasterValidation })) {
-      attrs.push({ name, value });
-    }
+const pageAttributes: Readonly<Record<string, RegExp>> = {
+  'data-page-break': /^(?:true)?$/u,
+  'data-page-size': /^(?:letter|legal|a4)$/u,
+  'data-orientation': /^(?:portrait|landscape)$/u,
+  'data-page-margin': /^(?:narrow|normal|wide)$/u,
+  'data-page-region': /^(?:header|footer)$/u,
+};
+
+function safePageAttribute(tag: string, name: string, value: string): boolean {
+  if (tag === 'p' && name === 'data-paragraph-style') return /^(?:title|subtitle)$/u.test(value);
+  return tag === 'div' && Object.hasOwn(pageAttributes, name) && pageAttributes[name]!.test(value);
+}
+
+function sanitizedAttribute(element: Ast.Element, attr: Ast.Element['attrs'][number], state: Context) {
+  const { name, value } = attr;
+  const { generatedStyles, externalLinks, rasterValidation, paged } = state;
+  const inline = name === 'style' ? value : generatedStyles.get(value);
+  // Generated Mammoth class names are replaced with their sanitized style declarations.
+  if (name === 'style' || (name === 'class' && inline !== undefined)) {
+    const cleaned = safeStyle(inline ?? '');
+    return cleaned ? { name: 'style', value: cleaned } : undefined;
   }
-  element.attrs = attrs;
+  if (paged && safePageAttribute(element.tagName, name, value)) return attr;
+  return safeAttribute({ tag: element.tagName, name, value, externalLinks, rasterValidation }) ? attr : undefined;
+}
+
+function cleanAttributes(element: Ast.Element, state: Context): void {
+  element.attrs = element.attrs.map(attr => sanitizedAttribute(element, attr, state)).filter(attr => attr !== undefined);
 }
 
 export interface DocxHtmlStructureLimits {
@@ -93,7 +108,7 @@ export interface DocxHtmlStructureLimits {
   readonly maxTableCells?: number;
 }
 
-type Context = { rasterValidation: RasterValidation; maxNodes: number; maxTableCells: number; nodes: number; blocks: number; cells: number; maxBlocks: number; externalLinks: boolean; generatedStyles: ReadonlyMap<string, string> };
+type Context = { paged: boolean; rasterValidation: RasterValidation; maxNodes: number; maxTableCells: number; nodes: number; blocks: number; cells: number; maxBlocks: number; externalLinks: boolean; generatedStyles: ReadonlyMap<string, string> };
 function countElement(node: Ast.Element, state: Context): void {
   if (blockTags.includes(node.tagName)) {
     state.blocks++;
@@ -141,14 +156,14 @@ function boundedTree(maxSiblings: number): typeof defaultTreeAdapter {
 
 export function cleanDocxHtml({
   source, maxBlocks = 50_000, externalLinks = false, generatedStyles = new Map<string, string>(),
-  rasterValidation = 'signature', structure = {},
+  rasterValidation = 'signature', structure = {}, paged = false,
 }: {
   source: string; maxBlocks?: number; externalLinks?: boolean; generatedStyles?: ReadonlyMap<string, string>;
-  rasterValidation?: RasterValidation; structure?: DocxHtmlStructureLimits;
+  rasterValidation?: RasterValidation; structure?: DocxHtmlStructureLimits; paged?: boolean;
 }): string {
   const { maxNodes = 50_000, maxSiblings = 4096, maxTableCells = 10_000 } = structure;
   const fragment = parseFragment(source, { treeAdapter: boundedTree(maxSiblings) });
-  const state = { nodes: 0, blocks: 0, cells: 0, maxBlocks, externalLinks, generatedStyles, rasterValidation, maxNodes, maxTableCells };
+  const state = { paged, nodes: 0, blocks: 0, cells: 0, maxBlocks, externalLinks, generatedStyles, rasterValidation, maxNodes, maxTableCells };
   fragment.childNodes = fragment.childNodes.filter(node => keepNode({ node, depth: 1, state }));
   return serialize(fragment);
 }

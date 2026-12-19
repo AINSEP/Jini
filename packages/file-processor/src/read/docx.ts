@@ -63,22 +63,26 @@ function checkHtmlLimits(options: DocxHtmlReadOptions): void {
   }
 }
 
+function checkHtmlSize(html: string, limits: { maxHtmlCharacters: number; maxOutputBytes: number }): void {
+  requireWithin({ count: html.length, max: limits.maxHtmlCharacters, message: 'Word HTML exceeds the character limit.' });
+  requireWithin({ count: Buffer.byteLength(html), max: limits.maxOutputBytes, message: 'Word HTML exceeds the output byte limit.' });
+}
+
 /** Import a bounded, sanitized HTML fragment for an editor. Linked media and embedded style maps are disabled. */
 export async function readDocxHtml(
   { bytes, limits, html = {} }: Omit<WordInput, 'format'> & { html?: DocxHtmlReadOptions },
   { signal }: FileOperationOptions = {},
 ): Promise<string> {
   checkHtmlLimits(html);
-  const { rasterValidation = 'signature', maxRunStyles = 256, maxHtmlCharacters = Number.MAX_SAFE_INTEGER } = html;
+  const { rasterValidation = 'signature', maxRunStyles = 256 } = html;
+  const maxHtmlCharacters = html.maxHtmlCharacters ?? Number.MAX_SAFE_INTEGER;
   const budget = resolveLimits(limits ?? {});
   const buffer = await guardOfficeArchive({ bytes, limits: budget, format: 'docx' }, { signal });
   try {
     const { source, generatedStyles } = await convertRichDocx({ buffer, maxOutputBytes: budget.maxOutputBytes, rasterValidation, maxRunStyles }, { signal });
-    signal?.throwIfAborted();
     requireWithin({ count: Buffer.byteLength(source), max: budget.maxOutputBytes, message: 'Word HTML exceeds the output byte limit.' });
     const result = cleanDocxHtml({ source, generatedStyles, externalLinks: true, rasterValidation, structure: html });
-    requireWithin({ count: result.length, max: maxHtmlCharacters, message: 'Word HTML exceeds the character limit.' });
-    requireWithin({ count: Buffer.byteLength(result), max: budget.maxOutputBytes, message: 'Word HTML exceeds the output byte limit.' });
+    checkHtmlSize(result, { maxHtmlCharacters, maxOutputBytes: budget.maxOutputBytes });
     return result;
   } catch (cause) {
     signal?.throwIfAborted();

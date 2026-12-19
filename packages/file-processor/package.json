@@ -21,6 +21,7 @@
       "./read/xlsx": "node",
       "./write/pdf": "node",
       "./write/pdf/browser": "browser",
+      "./write/pdf/html": "node",
       "./write/pptx": "universal",
       "./write/docx": "node",
       "./write/xlsx": "node"
@@ -36,16 +37,38 @@
         "src/base"
       ],
       "forbidden": {
-        "./captions": ["node:", "docx", "exceljs", "mammoth", "pdf-lib", "pptxgenjs", "unpdf"]
+        "./captions": [
+          "node:",
+          "docx",
+          "exceljs",
+          "mammoth",
+          "pdf-lib",
+          "pptxgenjs",
+          "unpdf"
+        ]
       }
     },
     "optionalPeerEntries": {
-      "docx": ["./write/docx"],
-      "exceljs": ["./read/xlsx", "./write/xlsx"],
-      "mammoth": ["./read/docx"],
-      "pdf-lib": ["./write/pdf", "./write/pdf/browser"],
-      "pptxgenjs": ["./write/pptx"],
-      "unpdf": ["./read/pdf"]
+      "docx": [
+        "./write/docx"
+      ],
+      "exceljs": [
+        "./read/xlsx",
+        "./write/xlsx"
+      ],
+      "mammoth": [
+        "./read/docx"
+      ],
+      "pdf-lib": [
+        "./write/pdf",
+        "./write/pdf/browser"
+      ],
+      "pptxgenjs": [
+        "./write/pptx"
+      ],
+      "unpdf": [
+        "./read/pdf"
+      ]
     },
     "optionalPeers": {
       "docx": "opt-in: Word export; import @jini-ai/file-processor/write/docx — Install docx in your app for this format adapter.",
@@ -98,6 +121,10 @@
       "import": "./dist/write/pdf.js",
       "default": "./dist/write/pdf.js"
     },
+    "./write/pdf/html": {
+      "types": "./dist/write/pdf-html.d.ts",
+      "node": "./dist/write/pdf-html.js"
+    },
     "./write/pdf/browser": {
       "types": "./dist/write/pdf-browser.d.ts",
       "import": "./dist/write/pdf-browser.js",
@@ -141,17 +168,23 @@
     "dejavu-fonts-ttf": "2.37.3",
     "file-type": "22.3.0",
     "html-to-docx": "2.0.0",
+    "html-to-pdfmake": "^2.6.0",
     "image-size": "2.3.0",
+    "jsdom": "^26.1.0",
     "jszip": "3.10.2",
     "papaparse": "5.7.1",
     "parse5": "7.3.0",
+    "pdfmake": "^0.2.23",
     "saxes": "5.0.1",
     "word-extractor": "1.0.4",
     "yauzl": "^3.4.0"
   },
   "devDependencies": {
     "@jini-ai/platform": "workspace:^",
+    "@types/html-to-pdfmake": "^2.5.0",
+    "@types/jsdom": "^21.1.7",
     "@types/papaparse": "5.5.2",
+    "@types/pdfmake": "^0.2.13",
     "docx": "9.5.1",
     "exceljs": "4.4.0",
     "mammoth": "1.13.0",

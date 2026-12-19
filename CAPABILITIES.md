@@ -382,6 +382,8 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/file-processor/write/pptx` | Export PowerPoint decks with styled, editable graphics, notes, and image alt text. | `pptxExporter` |
 | `@jini-ai/file-processor/read/docx` | Read bounded whole Word bodies (.docx and .doc) and import rich DOCX as sanitized HTML. | `docxExtractor`, `readWordText`, `readDocxHtml` |
 | `@jini-ai/file-processor/read/docx` | Check a DOCX ZIP directory against caller-defined part and expanded-byte limits before decompressing it. | `preflightDocxArchive` |
+| `@jini-ai/file-processor/write/docx` | Export rich Word documents with paper size, orientation, margins, breaks, headers, and footers. | `docxExporter` |
+| `@jini-ai/file-processor/write/pdf/html` | Lay out rich HTML in PDF with paper size, orientation, margins, breaks, headers, and footers. | `pdfHtmlExporter` |
 | `@jini-ai/file-processor/read/docx` | Import editable DOCX HTML with caller-set editor size limits and optional browser raster decoding. | `readDocxHtml` |
 | `@jini-ai/file-processor/write/pptx` | Write slides with embedded images in a browser and choose the slide canvas dimensions. | `pptxExporter` |
 | `@jini-ai/file-processor/write/pdf/browser` | Write PDF pages with embedded images in a browser. | `pdfExporter` |

@@ -1,0 +1,118 @@
+import { createRequire } from 'node:module';
+import htmlToPdfmake from 'html-to-pdfmake';
+import { JSDOM } from 'jsdom';
+import PdfPrinter from 'pdfmake';
+import type { Content, TFontDictionary, TDocumentDefinitions } from 'pdfmake/interfaces.js';
+import { FileProcessingError, type FileExporter, type FileOperationOptions } from '../base/contracts.js';
+import { requireWithin } from '../base/limits.js';
+import { writeBounded, writeBudget } from './limits.js';
+import { preparePagedHtml, type RichPageSetup } from './page-setup.js';
+
+export type { RichPageSetup } from './page-setup.js';
+
+export interface PdfHtmlDocument {
+  readonly html: string;
+  readonly title?: string;
+  readonly page?: RichPageSetup;
+}
+
+const mime = 'application/pdf';
+const require = createRequire(import.meta.url);
+
+function loadFonts(): TFontDictionary {
+  const assets = require('pdfmake/build/vfs_fonts.js') as Record<string, string>;
+  const font = (name: string) => Buffer.from(assets[`Roboto-${name}.ttf`]!, 'base64');
+  const sans = { normal: font('Regular'), bold: font('Medium'), italics: font('Italic'), bolditalics: font('MediumItalic') };
+  const serif = { normal: 'Times-Roman', bold: 'Times-Bold', italics: 'Times-Italic', bolditalics: 'Times-BoldItalic' };
+  const mono = { normal: 'Courier', bold: 'Courier-Bold', italics: 'Courier-Oblique', bolditalics: 'Courier-BoldOblique' };
+  return { Roboto: sans, Arial: sans, Verdana: sans, Georgia: serif, 'Times New Roman': serif, 'Courier New': mono, Courier: mono };
+}
+
+function prepareImages(document: Document, fit: [number, number]): void {
+  for (const image of Array.from(document.images)) {
+    // The PDF engine reads PNG and JPEG. Preserve alt text for other raster formats.
+    if (!/^data:image\/(?:png|jpeg);/u.test(image.src)) {
+      image.replaceWith(image.alt);
+      continue;
+    }
+    image.setAttribute('data-pdfmake', JSON.stringify({ fit }));
+    image.removeAttribute('width');
+    image.removeAttribute('height');
+  }
+}
+
+function toPdfContent(html: string, fonts: TFontDictionary, fit: [number, number]): Content {
+  const { window } = new JSDOM();
+  try {
+    const { document } = window;
+    document.body.innerHTML = html;
+    for (const element of document.querySelectorAll<HTMLElement>('[style]')) {
+      const font = element.style.fontFamily.replace(/['"]/gu, '');
+      // Only bundled font names can reach the layout engine.
+      if (font && !Object.hasOwn(fonts, font)) element.style.fontFamily = 'Roboto';
+    }
+    prepareImages(document, fit);
+    return htmlToPdfmake(document.body.innerHTML, { window: { DOMParser: window.DOMParser } }) as Content;
+  } finally {
+    window.close();
+  }
+}
+
+function regionText(html: string): string {
+  const { window } = new JSDOM();
+  try {
+    window.document.body.innerHTML = html;
+    return window.document.body.textContent ?? '';
+  } finally {
+    window.close();
+  }
+}
+
+function definition(
+  { page, title, fonts }: { page: ReturnType<typeof preparePagedHtml>; title: string | undefined; fonts: TFontDictionary },
+): TDocumentDefinitions {
+  const [left, top, right, bottom] = page.margins;
+  const landscape = page.orientation === 'landscape';
+  const width = landscape ? page.height : page.width;
+  const height = landscape ? page.width : page.height;
+  const fit: [number, number] = [Math.min(480, width - left - right), Math.min(500, height - top - bottom)];
+  const region = (html: string): Content => ({ text: regionText(html), fontSize: 8, margin: [left, 10, right, 0] });
+  return {
+    content: toPdfContent(page.body || '<p>&nbsp;</p>', fonts, fit), ...(title === undefined ? {} : { info: { title } }),
+    pageSize: { width: page.width, height: page.height }, pageOrientation: page.orientation, pageMargins: page.margins,
+    header: region(page.header), footer: region(page.footer),
+  };
+}
+
+async function encodeHtmlPdf(
+  { document, budget, signal }: { document: PdfHtmlDocument; budget: ReturnType<typeof writeBudget>; signal?: AbortSignal | undefined },
+): Promise<Uint8Array> {
+  const page = preparePagedHtml({ document, budget, format: 'pdf' });
+  const fonts = loadFonts();
+  signal?.throwIfAborted();
+  const pdf = new PdfPrinter(fonts).createPdfKitDocument(definition({ page, title: document.title, fonts }));
+  const stop = () => pdf.destroy(new FileProcessingError({ code: 'denied', message: 'PDF writing was cancelled.' }));
+  signal?.addEventListener('abort', stop, { once: true });
+  try {
+    pdf.end();
+    const chunks: Buffer[] = [];
+    let count = 0;
+    for await (const chunk of pdf as AsyncIterable<Buffer>) {
+      signal?.throwIfAborted();
+      count += chunk.byteLength;
+      requireWithin({ count, max: budget.maxOutputBytes, message: 'The encoded PDF exceeds the output byte limit.' });
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks);
+  } finally {
+    signal?.removeEventListener('abort', stop);
+  }
+}
+
+export const pdfHtmlExporter: FileExporter<PdfHtmlDocument> = {
+  types: [mime],
+  async write({ document, limits }, options: FileOperationOptions = {}) {
+    const budget = writeBudget(limits);
+    return writeBounded({ mime, format: 'PDF', budget, encode: () => encodeHtmlPdf({ document, budget, signal: options.signal }) }, options);
+  },
+};
