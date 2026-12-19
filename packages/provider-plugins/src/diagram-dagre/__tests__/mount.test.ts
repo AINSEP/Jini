@@ -107,6 +107,10 @@ describe('diagram vanilla lifecycle', () => {
     const dangling: DiagramSpec = { ...spec, edges: [{ id: 'bad', from: 'orders', to: 'ghost' }] };
     expect(() => mount({ element, spec: dangling, theme: { mode: 'light' } }))
       .toThrow(new UnsupportedDiagramSpecError('Edge "bad" references unknown node "ghost".'));
+    expect(() => mount({ element, spec: dangling, theme: { mode: 'light' } })).toThrow(expect.objectContaining({
+      code: 'DIAGRAM_PROVIDER_UNSUPPORTED_SPEC', path: 'edges.bad',
+      message: 'Unsupported diagram specification: Edge "bad" references unknown node "ghost".',
+    }));
     expect(element.children).toHaveLength(0);
     const instance = mount({ element, spec, theme: { mode: 'light' } });
     expect(() => instance.update({ spec: dangling, theme: { mode: 'light' } })).toThrow('Edge "bad" references unknown node "ghost".');
