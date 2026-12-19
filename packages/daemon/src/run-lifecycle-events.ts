@@ -2,6 +2,7 @@ import { RUN_PROTOCOL_VERSION, isTerminalRunState } from '@jini-ai/protocol';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import type { EventLog, EventLogEntry } from './event-log.js';
 import type { DriverEmittableInput, RunLifecycle, StreamOptions, StreamSubscribeResult } from './run-lifecycle.js';
+import type { RunEmitQueue } from './run-emit-queue.js';
 import type { RunRecord, createRunLookup } from './run-lifecycle-registry.js';
 
 /**
@@ -96,23 +97,78 @@ export function createRunEventWriter({ eventLog }: { eventLog: EventLog }) {
   };
 }
 
-export function createRunEmitMethod({ requireRun, appendEvent }: { requireRun: ReturnType<typeof createRunLookup>; appendEvent: ReturnType<typeof createRunEventWriter> }): RunLifecycle["emit"] {
+/** An event's data as a preparer rewrote it, and how to undo what the rewrite saved if the event is then refused. */
+export interface PreparedEmitData {
+  readonly data: DriverEmittableInput['data'];
+  /** Removes whatever preparing stored (the offload's saved images, if any). Best-effort: it never rejects. */
+  readonly discard: () => Promise<void>;
+}
+
+/**
+ * Rewrites an event's data before it is logged — the tool-result media offload
+ * (`tool-result-media-offload.ts`). Absent, `emit` appends exactly what the driver passed.
+ */
+export type RunEmitDataPreparer = (required: { readonly runId: string; readonly event: string; readonly data: DriverEmittableInput['data'] }) => Promise<PreparedEmitData>;
+
+function terminalRunError({ runId, event }: { readonly runId: string; readonly event: string }): Error {
+  return new Error(
+    `RunLifecycle: cannot emit "${event}" on terminal run "${runId}" — drivers must stop emitting once finish() has been called`,
+  );
+}
+
+function assertEmittable({ runId, record, event }: { readonly runId: string; readonly record: RunRecord; readonly event: string }): void {
+  if (record.finishPromise || isTerminalRunState({ state: record.status.state })) throw terminalRunError({ runId, event });
+}
+
+function noteEmitActivity({ record, event }: { readonly record: RunRecord; readonly event: string }): void {
+  record.watchdog?.noteActivity({});
+  // The crash watchdog above counts ANY output (the process is alive). The slow-run notice asks
+  // a different question — "has the person seen anything new?" — so only `agent` events count.
+  // A CLI's raw stdout/stderr (e.g. Claude Code's 30 s `tool_progress` heartbeats during a long
+  // tool call) is not rendered, and letting it reset this window meant the notice could never
+  // fire during exactly the long, silent tool calls it exists for.
+  if (event === 'agent') record.slowRunWatchdog?.noteActivity({});
+}
+
+/** With a preparer, an emit may wait on a store write; the run's queue keeps order and keeps 'end' last (see `run-emit-queue.ts`). */
+export interface PreparedEmitDeps {
+  readonly prepareData: RunEmitDataPreparer;
+  readonly queue: RunEmitQueue;
+}
+
+/**
+ * A queued emit, once its turn comes. It was accepted before `finish()` started, so it is refused
+ * only once `finish()` has stopped waiting for it (the queue is sealed) or the run is terminal.
+ * Refused after preparing, it deletes what preparing saved, so no stored image is left orphaned.
+ */
+async function emitPrepared({ runId, record, input, appendEvent, prepared }: {
+  readonly runId: string; readonly record: RunRecord; readonly input: DriverEmittableInput;
+  readonly appendEvent: ReturnType<typeof createRunEventWriter>; readonly prepared: PreparedEmitDeps;
+}): Promise<RunProtocolEvent> {
+  const { queue, prepareData } = prepared;
+  const refused = () => queue.isSealed(record) || isTerminalRunState({ state: record.status.state });
+  if (refused()) throw terminalRunError({ runId, event: input.event });
+  const { data, discard } = await prepareData({ runId, event: input.event, data: input.data });
+  if (refused()) {
+    await discard();
+    throw terminalRunError({ runId, event: input.event });
+  }
+  noteEmitActivity({ record, event: input.event });
+  // Checked and started in one synchronous step, so a seal cannot slip between them.
+  return queue.appending(record, () => appendEvent({ runId, record, event: input.event, data }));
+}
+
+export function createRunEmitMethod({ requireRun, appendEvent, prepared }: { requireRun: ReturnType<typeof createRunLookup>; appendEvent: ReturnType<typeof createRunEventWriter>; prepared?: PreparedEmitDeps }): RunLifecycle["emit"] {
   return async function emit({ runId, input }: { readonly runId: string; readonly input: DriverEmittableInput }): Promise<RunProtocolEvent> {
     const record = requireRun(runId);
     await record.startPromise;
-    if (record.finishPromise || isTerminalRunState({ state: record.status.state })) {
-      throw new Error(
-        `RunLifecycle: cannot emit "${input.event}" on terminal run "${runId}" — drivers must stop emitting once finish() has been called`,
-      );
+    // An emit called after finish() is refused at once, queued or not: drivers must stop emitting then.
+    assertEmittable({ runId, record, event: input.event });
+    if (prepared === undefined) {
+      noteEmitActivity({ record, event: input.event });
+      return appendEvent({ runId, record, event: input.event, data: input.data });
     }
-    record.watchdog?.noteActivity({});
-    // The crash watchdog above counts ANY output (the process is alive). The slow-run notice asks
-    // a different question — "has the person seen anything new?" — so only `agent` events count.
-    // A CLI's raw stdout/stderr (e.g. Claude Code's 30 s `tool_progress` heartbeats during a long
-    // tool call) is not rendered, and letting it reset this window meant the notice could never
-    // fire during exactly the long, silent tool calls it exists for.
-    if (input.event === 'agent') record.slowRunWatchdog?.noteActivity({});
-    return appendEvent({ runId, record, event: input.event, data: input.data });
+    return prepared.queue.enqueue(record, () => emitPrepared({ runId, record, input, appendEvent, prepared }));
   };
 }
 

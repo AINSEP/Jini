@@ -132,7 +132,6 @@ function panelFixture() {
           "missing-or-invalid-input-schema": { kind: "server-side-defect", key: "schema" },
           "invalid-remote-tool-name": { kind: "server-side-defect", key: "name" },
           "duplicate-remote-tool-name": { kind: "server-side-defect", key: "duplicate" },
-          "connection-tool-cap-reached": { kind: "server-side-defect", key: "cap" },
         },
         refusedFallback: "refused", notOffered: "absent", inertWriteGrant: "inert", stillLive: "live", notRunning: "stopped",
         disabledButRunning: "disabled", removedButStillRunning: "removed", decryptFailed: "decrypt", failedToStart: "start",

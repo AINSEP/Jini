@@ -25,14 +25,21 @@ import type {
 } from '@jini-ai/protocol';
 import type { EventLog, EventLogReplayResult } from './event-log.js';
 import type { TerminalRunOutcome } from './close-status.js';
-import { createRunGetMethod, createRunListMethod, createRunLookup, createRunRegistry } from './run-lifecycle-registry.js';
+import { createRunGetMethod, createRunListMethod, createRunLookup, createRunRegistry, type RunRecord } from './run-lifecycle-registry.js';
 import {
   createRunRecordRehydrator,
   createRunRehydrateMethod,
   createRunStartAppender,
   createRunStartMethod,
 } from './run-lifecycle-registration.js';
-import { createRunEmitMethod, createRunEventWriter, createRunStreamMethod } from './run-lifecycle-events.js';
+import { createRunEmitMethod, createRunEventWriter, createRunStreamMethod, type PreparedEmitDeps } from './run-lifecycle-events.js';
+import { createRunEmitQueue, type RunEmitQueue } from './run-emit-queue.js';
+import {
+  DEFAULT_TOOL_RESULT_MEDIA_PUT_TIMEOUT_MS,
+  deleteToolResultMedia,
+  offloadToolResultMediaWithKeys,
+  type ToolResultMediaStoreOptions,
+} from './tool-result-media-offload.js';
 import {
   createEvictedRunEventDropper,
   createInactivityTimeoutHandler,
@@ -128,7 +135,20 @@ export interface RunLifecycle {
   onCancelRequested(args: { readonly runId: string; readonly listener: (request: RunCancelRequest) => void }): Unsubscribe;
   /** Appends a driver-observed event and fans it out to live subscribers. Throws if `runId` is unknown or already terminal. */
   emit(args: { readonly runId: string; readonly input: DriverEmittableInput }): Promise<RunProtocolEvent>;
-  /** Idempotent terminal transition; a second call while already terminal is a no-op that returns the existing status unchanged. */
+  /**
+   * Resolves once every emit already called for `runId` has been logged or refused. Only a lifecycle
+   * that prepares event data before logging it (the tool-result media offload) can have emits
+   * waiting; it bounds the wait by its put timeout, and every other lifecycle resolves at once.
+   * A driver that decides from the logged events what is still missing (which tool calls never got
+   * a result) calls it first, so a result still saving its screenshot is not counted as missing.
+   * Optional so that other `RunLifecycle` implementations and wrappers stay valid.
+   */
+  settleEmits?(args: { readonly runId: string }): Promise<void>;
+  /**
+   * Idempotent terminal transition; a second call while already terminal is a no-op that returns the existing status unchanged.
+   * With the tool-result media offload on, it first waits (at most the put timeout) for emits called
+   * before it, so their results are logged ahead of 'end'; one still saving after that is refused.
+   */
   finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs?: Pick<FinishRunInput, "sessionRef">): Promise<RunStatus>;
   resume(args: { readonly runId: string }): Promise<ResumeRunResult>;
   /**
@@ -196,12 +216,59 @@ export interface CreateRunLifecycleInput {
    * instance.
    */
   readonly slowRunThresholdMs?: number | null;
+  /**
+   * Saves each large inline image in an emitted `tool_result`'s `media` to this object store and
+   * logs a `{type:'image', mimeType, url}` reference in its place, so screenshots never sit in the
+   * event log, the SSE stream or a host's saved events as base64. Off when absent. A failed save
+   * keeps the image inline and is reported through `onInternalError` (`source: 'tool-result-media'`).
+   * See `tool-result-media-offload.ts`; mount `runRoutes` with the same options to serve the references.
+   */
+  readonly toolResultMedia?: ToolResultMediaStoreOptions;
 }
 
 export interface RunLifecycleInternalErrorContext {
-  readonly source: 'inactivity-timeout' | 'slow-run-notice' | 'event-log-drop';
+  readonly source: 'inactivity-timeout' | 'slow-run-notice' | 'event-log-drop' | 'tool-result-media';
   readonly runId: string;
   readonly error: unknown;
+}
+
+/** The emit-time media offload and its per-run queue, when the host configured a store; nothing otherwise. */
+function mediaPreparer({ input, reportInternalError }: { readonly input: CreateRunLifecycleInput; readonly reportInternalError: (context: RunLifecycleInternalErrorContext) => void }): { prepared?: PreparedEmitDeps } {
+  const options = input.toolResultMedia;
+  if (options === undefined) return {};
+  // One save finishes or gives up within the put timeout, so finish() waits that long for queued emits.
+  const queue = createRunEmitQueue({ settleBoundMs: options.putTimeoutMs ?? DEFAULT_TOOL_RESULT_MEDIA_PUT_TIMEOUT_MS });
+  return {
+    prepared: {
+      queue,
+      prepareData: async ({ runId, event, data }) => {
+        const onError = (error: unknown) => reportInternalError({ source: 'tool-result-media', runId, error });
+        const offload = await offloadToolResultMediaWithKeys({ runId, event, data, options, onError });
+        return {
+          // The offload returns `data` itself or a copy with only image blocks in `media` swapped for
+          // references, so the payload keeps the type the driver emitted.
+          data: offload.data as typeof data,
+          discard: () => deleteToolResultMedia({ store: options.store, keys: offload.keys, onError }),
+        };
+      },
+    },
+  };
+}
+
+/** finish()'s wait-then-seal and the settle `RunLifecycle.settleEmits` exposes, for a lifecycle with a queue. */
+function queueHooks({ queue, requireRun }: { readonly queue: RunEmitQueue | undefined; readonly requireRun: ReturnType<typeof createRunLookup> }): {
+  readonly sealEmits?: (record: RunRecord) => Promise<() => void>;
+  readonly settleEmits: NonNullable<RunLifecycle['settleEmits']>;
+} {
+  if (queue === undefined) return { settleEmits: async () => {} };
+  return {
+    sealEmits: (record) => queue.seal(record),
+    settleEmits: async ({ runId }) => {
+      const record = requireRun(runId);
+      await record.startPromise;
+      await queue.settle(record);
+    },
+  };
 }
 
 /**
@@ -211,11 +278,12 @@ export interface RunLifecycleInternalErrorContext {
  * @param input.terminalRetentionMs - See {@link CreateRunLifecycleInput.terminalRetentionMs}.
  * @param input.maxTerminalRuns - See {@link CreateRunLifecycleInput.maxTerminalRuns}.
  * @param input.dropEventsOnEviction - See {@link CreateRunLifecycleInput.dropEventsOnEviction}.
+ * @param input.toolResultMedia - See {@link CreateRunLifecycleInput.toolResultMedia}.
  * @returns A `RunLifecycle` backed by an in-memory run registry plus the injected `EventLog`.
  * @complexity Per-call complexities documented on each method; the registry itself is a `Map` keyed by `runId` (O(1) lookup). Memory is bounded: non-terminal runs are O(n) in concurrently-live runs, and terminal runs are capped at `maxTerminalRuns` (each additionally bounded in retention time by `terminalRetentionMs`) rather than growing for the life of the process.
  * @overallScore 100/100
  */
-export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "eventLog">, optionalArgs: Pick<CreateRunLifecycleInput, "onInternalError" | "terminalRetentionMs" | "maxTerminalRuns" | "slowRunThresholdMs" | "dropEventsOnEviction" | "delegatedResultCorrelation"> = {}): RunLifecycle {
+export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "eventLog">, optionalArgs: Pick<CreateRunLifecycleInput, "onInternalError" | "terminalRetentionMs" | "maxTerminalRuns" | "slowRunThresholdMs" | "dropEventsOnEviction" | "delegatedResultCorrelation" | "toolResultMedia"> = {}): RunLifecycle {
   const input: CreateRunLifecycleInput = { ...requiredArgs, ...optionalArgs };
   const { eventLog, terminalRetentionMs, maxTerminalRuns, slowRunThresholdMs, runs, idempotencyIndex, terminalRunOrder } = createRunRegistry(input);
   const requireRun = createRunLookup({ runs });
@@ -231,6 +299,8 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
   const handleInactivityTimeout = createInactivityTimeoutHandler({ reportInternalError, getLifecycle: () => lifecycle });
   const handleSlowRunNotice = createSlowRunNoticeHandler({ reportInternalError, getLifecycle: () => lifecycle });
   const rehydrateOne = createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, trackTerminalRun });
+  const prepared = mediaPreparer({ input, reportInternalError });
+  const { sealEmits, settleEmits } = queueHooks({ queue: prepared.prepared?.queue, requireRun });
   const lifecycle: RunLifecycle = {
     rehydrate: createRunRehydrateMethod({ eventLog, rehydrateOne, getLifecycle: () => lifecycle }),
     start: createRunStartMethod({ idempotencyIndex, requireRun, runs, appendStartOrRollback, handleInactivityTimeout, slowRunThresholdMs, handleSlowRunNotice }),
@@ -238,8 +308,9 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
     list: createRunListMethod({ runs }),
     cancel: createRunCancelMethod({ requireRun }),
     onCancelRequested: createRunOnCancelRequestedMethod({ requireRun }),
-    emit: createRunEmitMethod({ requireRun, appendEvent }),
-    finish: createRunFinishMethod({ requireRun, eventLog, trackTerminalRun }),
+    emit: createRunEmitMethod({ requireRun, appendEvent, ...prepared }),
+    finish: createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, ...(sealEmits === undefined ? {} : { sealEmits }) }),
+    settleEmits,
     resume: createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunThresholdMs, handleSlowRunNotice }),
     suspendSlowRunNotice: createRunSuspendSlowRunNoticeMethod({ runs }),
     resumeSlowRunNotice: createRunResumeSlowRunNoticeMethod({ runs, slowRunThresholdMs, handleSlowRunNotice }),
