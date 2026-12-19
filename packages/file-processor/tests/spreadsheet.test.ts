@@ -147,16 +147,26 @@ describe('Excel range preflight', () => {
       kind: 'workbook', totalSheets: 1, sheets: [{ name: 'Data', header: ['Merged', 'Merged'], rows: [] }],
     });
     expect(await readXlsx({ bytes })).toEqual([{
-      name: 'Data', rows: 1, columns: 1, cells: [{ row: 0, column: 0, value: 'Merged' }],
+      name: 'Data', rows: 1, columns: 2, cells: [{ row: 0, column: 0, value: 'Merged' }],
+    }]);
+  });
+
+  it('keeps the full dimensions of a sparse four-by-three merged worksheet', async () => {
+    const bytes = await fixture(sheet => {
+      sheet.getCell('A1').value = 'Title';
+      sheet.getCell('A4').value = 'Last';
+      sheet.mergeCells('A1:C3');
+    });
+    expect(await readXlsx({ bytes })).toEqual([{
+      name: 'Data', rows: 4, columns: 3,
+      cells: [{ row: 0, column: 0, value: 'Title' }, { row: 3, column: 0, value: 'Last' }],
     }]);
   });
 
   it('bounds expansion of merged cells before the paged reader constructs worksheet cells', async () => {
     const bytes = await modifyXlsx(worksheetPart, xml => xml.replace('<mergeCell ref="A1:B1"', '<mergeCell ref="A1&#58;GR1001"'));
     await expect(displayXlsx(bytes)).rejects.toMatchObject({ code: 'too_large', message: 'The Excel worksheets contain too many merged cells.' });
-    expect(await readXlsx({ bytes })).toEqual([{
-      name: 'Data', rows: 1, columns: 1, cells: [{ row: 0, column: 0, value: 'Merged' }],
-    }]);
+    await expect(readXlsx({ bytes })).rejects.toMatchObject({ code: 'too_large', message: 'The Excel worksheets contain too many merged cells.' });
   });
 
   it('bounds overlap work for many individually small merge ranges', async () => {

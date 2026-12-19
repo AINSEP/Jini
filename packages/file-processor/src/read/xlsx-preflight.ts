@@ -54,7 +54,7 @@ function scanXml({ xml, parser, signal }: { xml: string; parser: SaxesParser; si
 type SheetBudget = { cells: number; mergedCells: number };
 
 function scanWorksheet(
-  { xml, inspectMerges, budget, signal }: { xml: string; inspectMerges: boolean; budget: SheetBudget; signal?: AbortSignal | undefined },
+  { xml, budget, signal }: { xml: string; budget: SheetBudget; signal?: AbortSignal | undefined },
 ): void {
   const parser = new SaxesParser();
   let mergedRanges = 0;
@@ -69,14 +69,11 @@ function scanWorksheet(
         requireWithin({ count: budget.cells, max: spreadsheetLimits.maxCells, message: 'The Excel worksheets contain too many cells.' });
         break;
       case 'mergeCell':
-        // The paged display adapter materializes merge followers. Bound both allocation
-        // and the number of pairwise overlap checks ExcelJS performs.
-        if (inspectMerges) {
-          mergedRanges++;
-          requireWithin({ count: mergedRanges, max: maxMergedRanges, message: 'An Excel worksheet contains too many merged ranges.' });
-          budget.mergedCells += mergeSize(attributes.ref);
-          requireWithin({ count: budget.mergedCells, max: spreadsheetLimits.maxCells, message: 'The Excel worksheets contain too many merged cells.' });
-        }
+        // ExcelJS materializes followers and checks overlaps pairwise. Bound both costs before loading.
+        mergedRanges++;
+        requireWithin({ count: mergedRanges, max: maxMergedRanges, message: 'An Excel worksheet contains too many merged ranges.' });
+        budget.mergedCells += mergeSize(attributes.ref);
+        requireWithin({ count: budget.mergedCells, max: spreadsheetLimits.maxCells, message: 'The Excel worksheets contain too many merged cells.' });
         break;
     }
   });
@@ -111,7 +108,7 @@ function removeDefinedNames({ xml, signal }: { xml: string; signal?: AbortSignal
 
 /** Inspect the verified ZIP before ExcelJS can expand cell and range declarations. */
 export async function preflightXlsxArchive(
-  { bytes, limits, inspectMerges, signal }: { bytes: Uint8Array; limits: FileReadLimits; inspectMerges: boolean; signal?: AbortSignal | undefined },
+  { bytes, limits, signal }: { bytes: Uint8Array; limits: FileReadLimits; signal?: AbortSignal | undefined },
 ): Promise<Buffer> {
   // Reopen only the verified copy whose entries and expanded byte count the Office guard has bounded.
   const checked = await guardOfficeArchive({ bytes, limits, format: 'xlsx' }, { signal });
@@ -120,7 +117,7 @@ export async function preflightXlsxArchive(
   for (const entry of Object.values(archive.files)) {
     // Match the same worksheet-part path pattern ExcelJS uses, including unusual nested paths.
     if (!entry.dir && /xl\/worksheets\/sheet\d+\.xml/u.test(entry.name)) {
-      scanWorksheet({ xml: await entry.async('string'), inspectMerges, budget, signal });
+      scanWorksheet({ xml: await entry.async('string'), budget, signal });
     }
   }
   const workbook = archive.file('xl/workbook.xml');
