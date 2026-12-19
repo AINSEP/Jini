@@ -7,7 +7,7 @@ const serverInfo = { name: 'example-plugin', version: '1.2.3' };
 const description = 'Echo the supplied arguments.';
 const inputSchema = { type: 'object' };
 const echo: PluginStdioTool = { description, inputSchema, run: args => args };
-const sessions: ReturnType<typeof setup>[] = [];
+const sessions: (ReturnType<typeof servePluginStdio> & { lines: ReturnType<typeof createInterface> })[] = [];
 
 function setup(tools: Record<string, PluginStdioTool> = { echo }, onClose?: () => void | Promise<void>, output?: Writable) {
   const stdin = new PassThrough();
