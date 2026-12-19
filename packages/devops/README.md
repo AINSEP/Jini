@@ -236,3 +236,16 @@ Use a path-specific exception for optional peers that the app needs to install
 to activate a Jini adapter. Regenerate the published catalog from the Jini
 checkout with `node --import tsx scripts/generate-capabilities.ts`. The Jini
 guard checks that the checked-in manifest matches the generated one.
+
+### Host guard building blocks
+
+Import these checks from `@jini-ai/devops/host-checks`. The host chooses
+paths, refs, file contents, policy and when to write baseline updates.
+
+| Task | Entry point |
+| --- | --- |
+| Preserve rationale through refactors | Use `scanGitRationale` with a repository root, base ref and maintained-source predicate. Omit the target ref for unstaged edits and untracked source. `scanRationale` accepts preselected base and target content. Exact normalized comment text must survive within maintained source. Whole-file deletions are exempt. |
+| Require React hook injection | Pass each host-selected TSX or JSX file and its source to `scanHookSource`. Returned keys are stable across changes to line numbers. |
+| Check caught errors and failure copy | Pass files to `scanErrorSource` with optional overrides for vague copy, property names, copy sinks and trusted calls. `checkErrorRatchet` uses the historic adoption source when the trusted baseline is absent and also checks proposed rows against the HEAD baseline. Prepare mode returns candidate rows for the host to write after inspecting the reports. |
+| Read debt from an integration base | Resolve trusted ancestry with `resolveTrustedDebtBase`, then use `debtAtBase` with a parser. Its missing-file callback reads only from that resolved tree. |
+| Compare weighted allowances | Read existing finding rows with `readFindingRows`. Pass actual, proposed and trusted rows to `compareDebt`, optionally with `exactRenames` to carry primary and related paths forward. The report includes regressions, raised allowances, missing rows and stale rows. |
