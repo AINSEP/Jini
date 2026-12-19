@@ -1,6 +1,7 @@
 import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';
 import { describe, expect, it } from 'vitest';
 import { createCanvasHtmlPort, createDesignCanvas } from '../index.js';
+import { closingBracket, skipNonTag } from '../commands/component-html.js';
 import { designFixture } from './design-fixture.js';
 
 function htmlFixture() {
@@ -203,4 +204,20 @@ describe('component properties', () => {
       componentId: 'plain', text: 'Plain', screenId: 'start', handle: 'title', props: { title: 'x' }, expectedRevision: 1,
     })).rejects.toThrow('unknown-property');
   });
+});
+
+it('skips non-tag markup while retaining tag offsets', () => {
+  expect(skipNonTag('a< b', 1)).toBe(2);
+  expect(skipNonTag('a<!-- > --><p>', 1)).toBe(11);
+  expect(skipNonTag('<!doctype html>', 0)).toBe(15);
+  expect(skipNonTag('<?xml>', 0)).toBe(6);
+  expect(skipNonTag('<!-- >', 0)).toBe(-1);
+  expect(skipNonTag('<!doctype', 0)).toBe(-1);
+  expect(skipNonTag('a<p>', 1)).toBe(1);
+});
+
+it('finds the first unquoted closing bracket', () => {
+  const opening = `x<p title=">" data-label='>'>`;
+  expect(closingBracket(opening, 1)).toBe(opening.length - 1);
+  expect(closingBracket('<p title=">', 0)).toBe(-1);
 });

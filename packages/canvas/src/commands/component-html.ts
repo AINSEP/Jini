@@ -48,42 +48,51 @@ function attributeTokens(tag: string): readonly TagAttribute[] {
   return attributes;
 }
 
+// Keep non-tag markup out of slot recognition without losing source offsets.
+export function skipNonTag(html: string, start: number): number {
+  // A bare less-than in text is content, not a tag: only a name, close slash, or declaration starts one.
+  if (!/[a-zA-Z/!?]/u.test(html[start + 1] ?? '')) return start + 1;
+  if (html.startsWith('<!--', start)) {
+    const end = html.indexOf('-->', start + 4);
+    return end < 0 ? -1 : end + 3;
+  }
+  if (html.startsWith('<!', start) || html.startsWith('<?', start)) {
+    const end = html.indexOf('>', start + 2);
+    return end < 0 ? -1 : end + 1;
+  }
+  return start;
+}
+
+// Find the tag boundary without treating a quoted greater-than sign as markup.
+export function closingBracket(html: string, start: number): number {
+  let quote: string | undefined;
+  for (let end = start + 1; end < html.length; end += 1) {
+    const character = html[end]!;
+    if (quote !== undefined) {
+      if (character === quote) quote = undefined;
+    } else if (character === '"' || character === "'") {
+      quote = character;
+    } else if (character === '>') {
+      return end;
+    }
+  }
+  return -1;
+}
+
 /** Skips comments, declarations and raw text while respecting quoted attribute values. */
 function tagToken(html: string, from: number): TagToken | undefined {
   let index = from;
   while (index < html.length) {
     const start = html.indexOf('<', index);
     if (start < 0) return undefined;
-    // A bare less-than in text is content, not a tag: only a name, close slash, or declaration starts one.
-    if (!/[a-zA-Z/!?]/u.test(html[start + 1] ?? '')) {
-      index = start + 1;
+    const next = skipNonTag(html, start);
+    if (next < 0) return undefined;
+    if (next !== start) {
+      index = next;
       continue;
     }
-    if (html.startsWith('<!--', start)) {
-      const end = html.indexOf('-->', start + 4);
-      if (end < 0) return undefined;
-      index = end + 3;
-      continue;
-    }
-    if (html.startsWith('<!', start) || html.startsWith('<?', start)) {
-      const end = html.indexOf('>', start + 2);
-      if (end < 0) return undefined;
-      index = end + 1;
-      continue;
-    }
-    let quote: string | undefined;
-    let end = start + 1;
-    for (; end < html.length; end += 1) {
-      const character = html[end]!;
-      if (quote !== undefined) {
-        if (character === quote) quote = undefined;
-      } else if (character === '"' || character === "'") {
-        quote = character;
-      } else if (character === '>') {
-        break;
-      }
-    }
-    if (end >= html.length) return undefined;
+    const end = closingBracket(html, start);
+    if (end < 0) return undefined;
     const body = html.slice(start + 1, end);
     const close = body.startsWith('/');
     const name = (/^\/?\s*([a-zA-Z][^\s/>]*)/u.exec(body)?.[1] ?? '').toLowerCase();
@@ -153,8 +162,7 @@ function componentSlots({ html, properties }: {
     const slot = name === undefined ? undefined : slotFor({ name, token, properties, nested: stack.some(row => row.slot !== undefined) });
     if (slot) slots.push(slot);
     if (token.selfClosing || voidTags.has(token.name)) continue;
-    if (slot) stack.push({ name: token.name, slot });
-    else stack.push({ name: token.name });
+    stack.push({ name: token.name, ...(slot && { slot }) });
   }
   validateSlots({ slots, properties });
   return slots;
