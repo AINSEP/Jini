@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import { FEDERATED_CONNECTION_DEFAULTS } from "../../config.js";
 import { McpAuthFailedError, McpProtocolError } from "../../mcp-protocol.js";
 import { probeExternalMcpServer, type ExternalMcpProbePorts } from "../probe.js";
 
@@ -45,6 +46,19 @@ describe("probeExternalMcpServer", () => {
     expect(seen[0]).toBe("https://mcp.acme.test/mcp");
     expect(typeof seen[1]).toBe("number");
     expect(closed).toBe(1);
+  });
+
+  test("a remote whose tools/list never finishes is reported as a timeout and closed", async () => {
+    vi.useFakeTimers();
+    try {
+      let closed = 0;
+      const pending = probe(ports({ connect: async () => ({ listTools: () => new Promise<never>(() => undefined), callTool: async () => { throw new Error("never"); }, close: async () => { closed += 1; } }) as never }));
+      await vi.advanceTimersByTimeAsync(FEDERATED_CONNECTION_DEFAULTS.connectTimeoutMs);
+      expect(await pending).toEqual({ ok: false, failure: { kind: "timeout" } });
+      expect(closed).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("connection failures collapse to closed categories", async () => {

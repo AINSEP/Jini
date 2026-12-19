@@ -112,8 +112,10 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
 
   if (ctx.model) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'starting_model', model: ctx.model! } } }));
 
-  child.stdout?.on('data', createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stdout' }));
-  child.stderr?.on('data', createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stderr' }));
+  const stdoutLog = createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stdout' });
+  const stderrLog = createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stderr' });
+  child.stdout?.on('data', stdoutLog);
+  child.stderr?.on('data', stderrLog);
   observeChildIo({ child, runId, reportIo: ctx.reportIo });
 
   let controller: ReturnType<WireAcpLifecycleContext['attachAcpSession']> | null = null;
@@ -124,6 +126,8 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
   } });
 
   child.on('close', (code, signal) => {
+    // Release a held final line or stderr tail onto the queue before the run's end is written.
+    stdoutLog.flush(); stderrLog.flush();
     void finishAcpOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal,
       getController: () => controller });
   });

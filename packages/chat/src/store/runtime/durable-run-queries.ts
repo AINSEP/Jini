@@ -6,6 +6,7 @@ import { messageReadVersion } from "../sql/read-version.js";
 import { toMessage, validatedEventsJson } from "../sql/store.js";
 import { createChatHistoryStore } from "./chat-history-store.js";
 import { appendedEventsJson } from "./events-json.js";
+import { persistedEvent, persistedEvents } from "../../core/persisted-events.js";
 import type { ChatDatabase, ChatKernel } from "./kernel.js";
 
 /**
@@ -131,7 +132,7 @@ export async function casAdvanceProjection({ kernel, run, nextRunId, content, pr
   kernel: RunKernel; run: DurableRunHead; nextRunId: string; content: string; projection: readonly AgentEvent[];
 }): Promise<boolean> {
   const result = await kernel.run((db) => db.updateTable("ai_chat_messages")
-    .set({ run_id: nextRunId, run_status: "queued", content, events_json: JSON.stringify(projection) })
+    .set({ run_id: nextRunId, run_status: "queued", content, events_json: JSON.stringify(persistedEvents(projection)) })
     .where("id", "=", run.messageId).where("run_id", "=", run.runId)
     .where("run_status", "in", ["queued", "running"]).executeTakeFirst());
   return Number(result.numUpdatedRows) !== 0;
@@ -152,7 +153,7 @@ export async function deleteSession({ kernel, run, sessionId }: { kernel: RunKer
 }
 
 export async function writeToolEvent({ kernel, run, event }: { kernel: RunKernel; run: DurableRunHead; event: AgentEvent }): Promise<void> {
-  await kernel.run((db) => db.updateTable("ai_chat_messages").set({ events_json: appendedEventsJson({ event }) })
+  await kernel.run((db) => db.updateTable("ai_chat_messages").set({ events_json: appendedEventsJson({ event: persistedEvent(event) }) })
     .where("id", "=", run.messageId).where("run_id", "=", run.runId).where("run_status", "in", ["queued", "running"]).execute());
   await resetRecoveryProgress({ kernel, messageId: run.messageId, now: () => Date.now() });
 }

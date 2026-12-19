@@ -9,6 +9,7 @@ import type { UUID } from "@jini-ai/core/primitives";
 import { McpAuthFailedError, McpProtocolError } from "../mcp-protocol.js";
 import type { FederatedMcpConnectionConfig, McpHttpLaunchSpec, McpSessionPort } from "../ports.js";
 import { describeRemoteToolSurface } from "../trust.js";
+import { listToolsWithin } from "../list-tools-deadline.js";
 import { resolveExternalMcpAuthMode, resolveExternalMcpOAuthStatus } from "./auth.js";
 import { toResolvedFederatedConnections } from "./store-config.js";
 
@@ -114,7 +115,8 @@ function isProbeAuthFailure({ error }: { error: unknown }, _options = {}): boole
 function isProbeTimeoutFailure({ error }: { error: unknown }, _options = {}): boolean {
   if (!(error instanceof Error)) return false;
   if (error.name === 'AbortError' || error.name === 'TimeoutError') return true;
-  return error instanceof McpProtocolError && /request (?:timed out|was aborted)/.test(error.message);
+  if (!(error instanceof McpProtocolError)) return false;
+  return error.code === 'MCP_TOOLS_LIST_TIMEOUT' || /request (?:timed out|was aborted)/.test(error.message);
 }
 
 /** Connects once, lists, describes, and closes — the `finally` is the whole safety story for the
@@ -124,7 +126,7 @@ async function runProbe({ connect, target }: { connect: ExternalMcpProbeSessionF
   let session: McpSessionPort | undefined;
   try {
     session = await connect({ spec: target.launch, requestTimeoutMs: target.federationConfig.connectTimeoutMs });
-    const tools = await session.listTools();
+    const tools = await listToolsWithin({ session, timeoutMs: target.federationConfig.connectTimeoutMs });
     return { ok: true, tools: describeRemoteToolSurface({ tools, config: target.federationConfig }) };
   } catch (err) {
     // Report the failed connection without logging upstream errors that may contain credentials.

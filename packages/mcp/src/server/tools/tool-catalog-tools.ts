@@ -326,12 +326,17 @@ function isBoundedSignature(value: unknown): value is string {
 // Reuse the signature's preview allowance. Paging measures characters, not UTF-8 bytes.
 const MAX_DESCRIPTION_CHARS = MAX_SIGNATURE_BYTES;
 
+// The preview stays clipped, but a clipped description must say so: describe_tool has the full text.
+const TRUNCATION_MARKER = ' (truncated; describe_tool has the full text)';
+
 function descriptionPreview(description: string): string {
   if (description.length <= MAX_DESCRIPTION_CHARS) return description;
-  const prefix = description.slice(0, MAX_DESCRIPTION_CHARS - 1);
+  const prefix = description.slice(0, MAX_DESCRIPTION_CHARS - TRUNCATION_MARKER.length - 1);
   const firstSentence = prefix.match(/^.*?[.!?](?=\s)/s)?.[0];
   // A hard cut can leave half of a supplementary Unicode character at the end.
-  return firstSentence ?? `${prefix.replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…`;
+  return firstSentence !== undefined
+    ? `${firstSentence}${TRUNCATION_MARKER}`
+    : `${prefix.replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…${TRUNCATION_MARKER}`;
 }
 
 function projectCatalogHit({ hit, inputSchema }: { hit: ToolCatalogHit; inputSchema?: unknown }): ToolCatalogHit {

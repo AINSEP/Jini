@@ -185,6 +185,9 @@ function findReadinessSendBlocker(state: ChatPaneSendability): ChatPaneSendBlock
   return null;
 }
 
+/** Shown once the catalog wait has run out of automatic retries (or its last read failed). */
+export const CATALOG_STALLED_MESSAGE = "The model catalog didn't load.";
+
 const SEND_BLOCKER_MESSAGES: Record<ChatPaneSendBlocker, string> = {
   'no-agent-selected': 'Choose an agent to send.',
   'agent-unavailable': "The selected agent isn't available.",

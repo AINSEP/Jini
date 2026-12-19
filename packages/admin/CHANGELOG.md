@@ -1,3 +1,11 @@
+## 0.7.28
+
+- Release 0.7.28. No functional change in this package; versions move together.
+
+## 0.7.27
+
+- Drop the unused `connection-tool-cap-reached` drift copy; the refusal reason no longer exists.
+
 ## 0.7.23
 
 - The plugin viewer accepts a host-bound file tree through `AdminKit.fileTree` (pass `@jini-ai/ui`'s `FileTree`) and keeps its existing viewer for kits without one.

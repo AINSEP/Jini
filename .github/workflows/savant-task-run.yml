@@ -1,0 +1,28 @@
+name: savant-task-run
+run-name: savant ${{ inputs.branch }} (${{ inputs.mode }})
+
+# Jini's own caller for the reusable savant-task workflow. Dispatch with gh workflow run.
+on:
+  workflow_dispatch:
+    inputs:
+      task_b64: { description: "Task spec, base64 UTF-8", required: true }
+      title: { required: true }
+      base: { description: "SHA or ref to start from", required: true }
+      branch: { required: true }
+      mode: { description: "new or fix", default: "new" }
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    uses: ./.github/workflows/savant-task.yml
+    with:
+      task_b64: ${{ inputs.task_b64 }}
+      title: ${{ inputs.title }}
+      base: ${{ inputs.base }}
+      branch: ${{ inputs.branch }}
+      mode: ${{ inputs.mode }}
+      jini_ref: ${{ github.sha }}
+    secrets:
+      SUBQ_API_KEY: ${{ secrets.SUBQ_API_KEY }}

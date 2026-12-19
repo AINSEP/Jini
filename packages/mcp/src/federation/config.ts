@@ -51,7 +51,6 @@ export const FEDERATED_CONNECTION_DEFAULTS = {
   connectTimeoutMs: 60_000,
   callTimeoutMs: 30_000,
   maxResultBytes: 64 * 1024,
-  maxTools: 32,
 } as const;
 
 /** `1`/`true`/`yes`/`on`, case-insensitive. Anything else — including unset — is off, because the

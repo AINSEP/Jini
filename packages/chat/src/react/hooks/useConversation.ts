@@ -1,3 +1,4 @@
+import type { ObservedChatPane } from '@jini-ai/core/contracts/site/chat-core';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import { acceptedInputUserEvent, projectAcceptedInputEvents, type AcceptedChatInput } from '../../core/accepted-input.js';
 import { redactUserHistory, redactUserMessage, type UserTextRedactionOptions } from '../../core/user-text-redaction.js';
@@ -24,6 +25,7 @@ import { useRunStream, type StartRunOptions, type UseRunStreamResult } from './u
 export interface UseConversationOptions extends UserTextRedactionOptions {
   report?: Pick<Logger, 'error'> | undefined;
   useRunStreamHook?: typeof useRunStream;
+  pane?: ObservedChatPane;
   /** Host readiness gate shared with composer sends; defaults to ready for legacy hosts. */
   turnReady?: boolean;
   /** Restore opaque grant context after reload, using V1's original user identity.
@@ -173,7 +175,7 @@ export function useConversation(options: UseConversationOptions): UseConversatio
   const onDuplicate = useCallback((settlement: DuplicateRunSettlement) => settleConversationDuplicate({
     settlement, attemptRef, activeAssistantIdRef, setMessagesState,
   }), []);
-  const run = useRunStreamHook({ transport }, { report: options.report, onDuplicate });
+  const run = useRunStreamHook({ transport }, { report: options.report, onDuplicate, pane: options.pane, conversationId });
   const session: ConversationSession = { options, run, createMessageId: options.createMessageId ?? defaultMessageId,
     messagesRef, activeAssistantIdRef, attemptRef, requestContexts, refusedInputRef, setMessagesState, setScrollIntent, setSendRefused };
   useEffect(() => subscribeConversationRefresh({ session }), [options.refreshSignal, options.agentId, run.isStreaming, options.report]);

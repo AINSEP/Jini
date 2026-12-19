@@ -24,6 +24,7 @@ export * from './surface-expiry.js';
 export { SURFACE_EXCHANGE_META } from './surface-recovery.js';
 export * from './assistant-content.js';
 export * from './compact-events.js';
+export { HISTORY_COMPACTION_INFO } from './history-compaction.js';
 /** Chat-pane capability manifest. Generic agent-control vocabulary, markup and projections are
  * owned by @jini-ai/agentic; import them there so non-chat callers stay independent of chat. */
 export { CHAT_CAPABILITIES } from './agentic/chat-capabilities.js';

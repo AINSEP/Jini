@@ -124,6 +124,24 @@
       "ownerQuestion": "Owner decision 12-15: connectors get their own package and reach MCP only through an interface they declare; @jini-ai/mcp is an optional peer of the ./mcp subpath",
       "approved": "2026-12-15",
       "note": "Both the value imports and the type imports of the hosted federation store: createMcpFederationInstaller adapts the existing store and OAuth sign-in path and invents no parallel connection or auth system."
+    },
+    {
+      "owner": "mcp",
+      "target": "daemon",
+      "specGlob": "@jini-ai/daemon",
+      "kind": "manifest-peer",
+      "ownerQuestion": "PR #144 finding 2: MCP re-exports the daemon mailbox instead of generating a copy",
+      "approved": "2026-12-16",
+      "note": "Declare the shipped dependency on the daemon Node entry."
+    },
+    {
+      "owner": "mcp",
+      "target": "daemon",
+      "specGlob": "@jini-ai/daemon/live-chat/node",
+      "kind": "export-from",
+      "ownerQuestion": "PR #144 finding 2: MCP re-exports the daemon mailbox instead of generating a copy",
+      "approved": "2026-12-16",
+      "note": "Share mailbox storage through the public Node entry only."
     }
   ]
 }

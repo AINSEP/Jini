@@ -1,6 +1,6 @@
 /** Shape narrowing of untrusted MCP server responses: what survives, and what is defaulted or dropped. */
 import { describe, expect, it } from "vitest";
-import { parseCallToolResult, parseInitializeResult, parseToolsListPage } from "../mcp-protocol.js";
+import { drainToolsList, parseCallToolResult, parseInitializeResult, parseToolsListPage } from "../mcp-protocol.js";
 
 describe("parseInitializeResult", () => {
   it("reads the protocol version and server identity when they are well-typed", () => {
@@ -47,5 +47,27 @@ describe("parseToolsListPage", () => {
     expect(parseToolsListPage({ result: { tools: [null, { name: "" }, { name: 3 }, "x"] } })).toEqual({ tools: [], nextCursor: undefined });
     expect(parseToolsListPage({ result: { tools: "nope", nextCursor: "" } })).toEqual({ tools: [], nextCursor: undefined });
     expect(parseToolsListPage({ result: null })).toEqual({ tools: [], nextCursor: undefined });
+  });
+});
+
+describe("drainToolsList", () => {
+  it("drains 60 pages, past the old 20-page bound: there is no page-count limit", async () => {
+    const pages = 60;
+    const requested: (string | undefined)[] = [];
+    const tools = await drainToolsList({ requestPage: async ({ params }) => {
+      const index = typeof params.cursor === "string" ? Number(params.cursor) : 0;
+      requested.push(typeof params.cursor === "string" ? params.cursor : undefined);
+      return { tools: [{ name: `t${index}` }], ...(index + 1 < pages ? { nextCursor: String(index + 1) } : {}) };
+    } });
+
+    expect(requested).toHaveLength(pages);
+    expect(tools.map((tool) => tool.name)).toEqual(Array.from({ length: pages }, (_unused, index) => `t${index}`));
+  });
+
+  it("stops with a protocol error when the server repeats a cursor", async () => {
+    let calls = 0;
+    await expect(drainToolsList({ requestPage: async () => { calls += 1; return { tools: [], nextCursor: "again" }; } }))
+      .rejects.toMatchObject({ code: "MCP_TOOLS_LIST_CURSOR_REPEATED", message: expect.stringMatching(/repeated a tools\/list nextCursor/) });
+    expect(calls).toBe(2);
   });
 });

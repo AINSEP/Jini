@@ -58,7 +58,8 @@ describe('createRunAcceptance().accept', () => {
     expect(h.sanitized).toEqual([JSON.stringify({ userMessage, hostOnly: 'x' })]);
     expect(run).toMatchObject({ runId: 'daemon-1', attemptStartedAt: 100, recoveryCount: 0, message: { runStatus: 'queued' },
       request: { agentId: 'codex', contextRef: JSON.stringify({ userMessage }) } });
-    expect(h.launched).toEqual([{ run, request: run!.request }]);
+    expect(h.launched).toEqual([{ run, request: run!.request,
+      liveChat: { workspaceId: 'ws', principalId: 'alice', chatId: 'c' } }]);
     expect(h.attached).toEqual([run]);
     expect((await h.store.load({ messageId: 'a1' }, {}))?.transcript.map((m) => m.id)).toEqual(['u1', 'a1']);
   });

@@ -26,6 +26,8 @@ const layers: Readonly<Record<string, number>> = {
   connectors: 5,
   // The search contribution entry composes agent-plugins (L4), so L5 is its lowest valid layer.
   ui: 5, admin: 5, search: 5,
+  // Observe the existing chat and daemon ports (L4) without a reverse dependency.
+  'agent-door': 5,
   // App-facing reusable modules: universal contracts plus an opt-in native view, peers only.
   'rn-app-modules': 5,
   // OD-3 runtime-adapter packages bind platform functions to domain ports and may name those ports'
@@ -52,6 +54,7 @@ const sameLayerEdges = new Set(['cli→sidecar']);
 // Reviewed feature owners expose these contracts/catalogs without dispatch or service code.
 // Manifest declarations permit installation; each production import still needs its exact leaf/file.
 const leafEdges = [
+  { owner: 'mcp', target: 'daemon', spec: '@jini-ai/daemon/live-chat/node', sourcePath: 'src/server/mailbox.ts' },
   { owner: 'agent-runtime', target: 'integrations', spec: '@jini-ai/integrations/media-providers/catalog', sourcePath: 'src/model-discovery-adapters.ts' },
   { owner: 'db', target: 'platform', spec: '@jini-ai/platform/secrets/credential-sets/contracts', sourcePath: 'src/secrets-vault/repo.sql.ts' },
 ] as const;

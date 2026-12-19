@@ -3,24 +3,24 @@ import type { ChatMessage } from "../messages.js";
 import type { AcceptedRunRequest, DurableRun } from "./ports.js";
 import type { AgentPluginUsage } from "../agent-plugin-chat-state.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
+import { canonicalJson, isCutToolInput, standInToolId, toolInputIdentity } from "../persisted-events.js";
 
 export const CONTINUATION_DIVIDER = "\n\n---\n\nContinued\n\n";
 export const UNKNOWN_MUTATION_ERROR = "This operation may already be done. Its earlier outcome is unknown; verify the current state before repeating it.";
 
 /** Object-key order and a new tool-use id must not turn the same mutation into a new operation. */
 export function canonicalToolInput({ value }: { value: unknown }, _optional = {}): string {
-  if (Array.isArray(value)) return `[${value.map((item) => canonicalToolInput({ value: item }, {})).join(",")}]`;
-  if (value !== null && typeof value === "object") {
-    const object = value as Record<string, unknown>;
-    const fields = Object.keys(object).sort().map((key) => `${JSON.stringify(key)}:${canonicalToolInput({ value: object[key] }, {})}`);
-    return `{${fields.join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
+  return canonicalJson(value);
 }
 
 function delegatedCall(event: Extract<AgentEvent, { kind: "tool_use" }>): { toolId: string; input: unknown } {
   const input = event.input as { toolId?: unknown; input?: unknown } | null;
-  if (input && typeof input.toolId === "string" && /execute.*delegated_tool/.test(event.name)) return { toolId: input.toolId, input: input.input };
+  if (/execute.*delegated_tool/.test(event.name)) {
+    if (input && typeof input.toolId === "string") return { toolId: input.toolId, input: input.input };
+    // A stand-in replaced the whole wrapper input but kept its toolId; its `input` is unknown.
+    const toolId = standInToolId(input);
+    if (toolId !== undefined) return { toolId, input: event.input };
+  }
   return { toolId: event.name, input: event.input };
 }
 
@@ -33,13 +33,18 @@ export function hasUnknownToolCall(
   { events, toolId, input }: { events: readonly AgentEvent[]; toolId: string; input: unknown }, _optional = {},
 ): boolean {
   const completed = settledResults({ events }, {});
-  const canonical = canonicalToolInput({ value: input }, {});
+  const identity = toolInputIdentity(input);
   return events.some((event) => {
     if (event.kind !== "tool_use" || completed.has(event.id)) return false;
     // The read-only gateway either reads or refuses before execution; neither can leave a mutation.
     if (/execute_readonly_delegated_tool$/.test(event.name)) return false;
     const call = delegatedCall(event);
-    return call.toolId === toolId && canonicalToolInput({ value: call.input }, {}) === canonical;
+    if (call.toolId !== toolId) return false;
+    // A saved input cut for storage (persisted-events.ts) no longer says which input ran, so it
+    // matches every call to the same tool: an unknown outcome must never be treated as safe.
+    // Cutting the wrapper's own strings counts too, so check the whole saved input.
+    if (isCutToolInput(event.input)) return true;
+    return toolInputIdentity(call.input) === identity;
   });
 }
 

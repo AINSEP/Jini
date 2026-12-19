@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { wireChildLifecycle } from '../child-lifecycle.js';
 import type { ChildProcess } from 'node:child_process';
 import { expect, it, vi } from 'vitest';
@@ -9,6 +10,7 @@ import type { ToolExecutionResult } from '../../tool-executor-types.js';
 import { createFakeChild, createDef, stopResult, flush } from './r8a-rig.js';
 import { agentRuntimeFixture } from './runtime-fixture.js';
 import type { AgentStreamSink } from '../../ports/agent-runtime.js';
+import type { ObjectStore } from '@jini-ai/core/object-store';
 
 const codexTimingLogger = vi.hoisted(() => {
   const state = { enabled: false };
@@ -42,8 +44,8 @@ function deferred<T = void>() {
   return { promise, resolve, reject };
 }
 
-async function fixture(overrides: Partial<Parameters<typeof wireChildLifecycle>[0]> = {}) {
-  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+async function fixture(overrides: Partial<Parameters<typeof wireChildLifecycle>[0]> = {}, lifecycleOptions: Parameters<typeof createRunLifecycle>[1] = {}) {
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) }, lifecycleOptions);
   const { run } = await lifecycle.start({ contextRef: 'child-events' });
   const child = createFakeChild(7100);
   const events: RunProtocolEvent[] = [];
@@ -164,6 +166,58 @@ it('child: cancel during close drain cancels the run and pairs unresolved tools'
     type: 'tool_result', toolUseId: 'unresolved', content: 'Tool execution cancelled.', isError: true,
   } }));
   expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { status: 'canceled' } });
+});
+
+// Mutation: drop the settleEmits wait in cancelUnresolvedToolCalls.
+it('child: a delegated result still saving its screenshot at cancel is not paired with a cancelled result too', async () => {
+  const gate = deferred();
+  const objects = new Map<string, Uint8Array>();
+  const store: ObjectStore = {
+    put: async ({ key, bytes }) => { await gate.promise; objects.set(key, bytes); return { written: true }; },
+    get: async ({ key }) => objects.get(key) ?? null,
+    head: async ({ key }) => (objects.has(key) ? { size: objects.get(key)!.byteLength } : null),
+    delete: async ({ key }) => { objects.delete(key); },
+  };
+  const rig = await fixture({}, { toolResultMedia: { store, putTimeoutMs: 5_000 } });
+  wireChildLifecycle(rig.ctx);
+  rig.child.stdout.emit('data', JSON.stringify({ type: 'assistant', message: {
+    id: 'm', content: [{ type: 'tool_use', id: 'delegated-1', name: 'screenshot', input: {} }],
+  } }) + '\n');
+  await vi.waitFor(() => { expect(rig.events.some(event => event.kind === 'agent' && event.payload.type === 'tool_use')).toBe(true); });
+  // What the delegated-tool bridge emits for a screenshot tool: its save waits on `gate`.
+  const delegated = rig.lifecycle.emit({ runId: rig.runId, input: { event: 'agent', data: {
+    type: 'tool_result', toolUseId: 'delegated-1', content: 'Screenshot taken',
+    media: [{ type: 'image', mimeType: 'image/png', data: randomBytes(8192).toString('base64') }],
+  } } });
+  await rig.lifecycle.cancel({ runId: rig.runId });
+  rig.child.emit('close', 0, null);
+  setTimeout(() => { gate.resolve(); }, 20);
+  await delegated;
+  expect((await rig.lifecycle.waitForTerminal({ runId: rig.runId })).state).toBe('cancelled');
+  const results = rig.events.filter(event => event.kind === 'agent' && event.payload.type === 'tool_result');
+  expect(results).toHaveLength(1);
+  expect(results[0]!.payload).toMatchObject({ toolUseId: 'delegated-1', content: 'Screenshot taken', media: [{ type: 'image', mimeType: 'image/png', byteLength: 8192 }] });
+  expect(objects.size).toBe(1);
+  expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { status: 'canceled' } });
+});
+
+// Mutation: let a rejecting settleEmits abort the cancellation pairing.
+it('child: a failed wait for pending emits is reported and the unresolved tool is still paired', async () => {
+  const rig = await fixture();
+  const failure = new Error('settle failed');
+  rig.lifecycle.settleEmits = vi.fn(async () => { throw failure; });
+  wireChildLifecycle(rig.ctx);
+  rig.child.stdout.emit('data', JSON.stringify({ type: 'assistant', message: {
+    id: 'm', content: [{ type: 'tool_use', id: 'unresolved', name: 'Bash', input: {} }],
+  } }) + '\n');
+  await vi.waitFor(() => { expect(rig.events.some(event => event.kind === 'agent' && event.payload.type === 'tool_use')).toBe(true); });
+  await rig.lifecycle.cancel({ runId: rig.runId });
+  rig.child.emit('close', 0, null);
+  expect((await rig.lifecycle.waitForTerminal({ runId: rig.runId })).state).toBe('cancelled');
+  expect(rig.ctx.onCleanupFailure).toHaveBeenCalledWith(expect.objectContaining({ phase: 'tool-cancellation', error: failure }));
+  expect(rig.events).toContainEqual(expect.objectContaining({ kind: 'agent', payload: {
+    type: 'tool_result', toolUseId: 'unresolved', content: 'Tool execution cancelled.', isError: true,
+  } }));
 });
 
 // Mutations: read child.pid or compute projectEcho before enqueueing its task.

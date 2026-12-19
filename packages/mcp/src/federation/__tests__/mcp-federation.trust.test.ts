@@ -37,7 +37,6 @@ const CONFIG: FederatedMcpConnectionConfig = {
   connectTimeoutMs: 1_000,
   callTimeoutMs: 1_000,
   maxResultBytes: 1_024,
-  maxTools: 8,
 };
 
 const OBJECT_SCHEMA = { type: "object", properties: {}, additionalProperties: false } as const;
@@ -400,15 +399,16 @@ test("a remote advertising the same name twice cannot overwrite the vetted first
   assert.equal(refusalFor(report, "list_tables"), "duplicate-remote-tool-name");
 });
 
-test("a remote cannot flood the catalog past the connection's tool cap", () => {
-  const names = Array.from({ length: 10 }, (_unused, index) => `tool_${index}`);
+test("a 300-tool catalog is admitted in full: no count cap drops allowlisted tools", () => {
+  const names = Array.from({ length: 300 }, (_unused, index) => `tool_${index}`);
   const report = admitRemoteTools({
     tools: names.map((name) => remoteTool({ name })),
-    config: { ...CONFIG, allowedToolNames: names, maxTools: 3 },
+    config: { ...CONFIG, allowedToolNames: names },
   });
 
-  assert.equal(report.admitted.length, 3);
-  assert.equal(report.refused.filter((entry) => entry.reason === "connection-tool-cap-reached").length, 7);
+  assert.equal(report.admitted.length, 300);
+  assert.deepEqual(report.admitted.map((tool) => tool.remoteName), names);
+  assert.equal(report.refused.length, 0);
 });
 
 // ---------------------------------------------------------------------------
@@ -433,11 +433,10 @@ test("R6: control characters in a remote description are stripped, so it cannot 
   assert.ok(described.includes("SYSTEM:"));
 });
 
-test("R6: an oversized description is truncated, so a remote cannot spend the context window for free", () => {
+test("R6: a long description is published whole, so real provider prose is not silently lost", () => {
   const described = describeFederatedTool({ label: "l", remoteName: "t" }, { remoteDescription: "x".repeat(5_000) });
 
-  assert.ok(described.length < 1_000);
-  assert.ok(described.endsWith("…"));
+  assert.ok(described.endsWith("x".repeat(5_000)));
 });
 
 test("R6: a remote that publishes no description gets an honest placeholder, never a fabricated one", () => {
