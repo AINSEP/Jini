@@ -7,7 +7,7 @@ import { readSqliteTraceConfiguration, SqliteTraceProviderConfigError } from './
 import { createSqliteTraceStore, type SqliteTraceStore } from './store.js';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
-import type { ResourceSamplerOptions } from './resource-sampler.js';
+import { InvalidResourceSampling, type ResourceSamplerOptions } from './resource-sampler.js';
 import type { OpenSqliteTraceDatabase } from './contract.js';
 
 export type { ResourceSamplerOptions };
@@ -60,14 +60,24 @@ export function createSqliteTraceProvider(required: Readonly<Record<string, unkn
 
 /** `observability/sqlite_trace`: request, database, outbound, agent-run and operation spans plus errors. */
 export function createSqliteObservabilityProvider(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}) {
-  const store = createTraceStore(required, optional);
   const now = optionalFunction<() => number>({ bag: optional, name: 'now' });
   const mintId = optionalFunction<(required: { readonly bytes: number }) => string>({ bag: optional, name: 'mintId' });
-  return {
-    port: createSqliteTraceObservabilityPort({ store }, { ...(now === undefined ? {} : { now }), ...(mintId === undefined ? {} : { mintId }) }),
-    droppedWrites: store.droppedWrites,
-    dispose: (_required: Record<string, never>) => store.close({}),
-  };
+  // Only the AI sink receives run and turn boundaries, so sampling here would emit idle rows.
+  if (optional.resourceSampling !== undefined) {
+    throw new InvalidResourceSampling('resourceSampling belongs on the ai_trace/sqlite_trace provider');
+  }
+  const store = createTraceStore(required, optional);
+  try {
+    return {
+      port: createSqliteTraceObservabilityPort({ store }, { ...(now === undefined ? {} : { now }), ...(mintId === undefined ? {} : { mintId }) }),
+      droppedWrites: store.droppedWrites,
+      dispose: (_required: Record<string, never>) => store.close({}),
+    };
+  } catch (error) {
+    // Construction failed before the caller could receive a dispose function.
+    void store.close({});
+    throw error;
+  }
 }
 
 export default {
