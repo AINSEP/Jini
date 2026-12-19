@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { buildAgentBuildArgsOptions } from '../launch-arguments.js';
 import { computeChildEnv, computeRuntimeContext } from '../launch-configuration.js';
 import { spawnAgentChildProcess } from '../launch-child.js';
@@ -341,17 +342,17 @@ describe('isStdinDrivenFormat', () => {
 
 describe('spawnAgentChildProcess', () => {
   it("returns {kind:'ok', child} with the spawned child when spawn succeeds", () => {
-    const fakeChild = { pid: 123 } as never;
+    const fakeChild = Object.assign(new EventEmitter(), { pid: 123 }) as never;
     const spawn = vi.fn(() => fakeChild);
     const result = spawnAgentChildProcess({ input: { cwd: '/work', childEnv: { PATH: '/bin' }, invocation: { command: 'claude', args: ['-p'], windowsVerbatimArguments: false } }, deps: { spawn } }
     );
     expect(result).toEqual({ kind: 'ok', child: fakeChild });
     expect(spawn).toHaveBeenCalledWith({ command: 'claude', args: ['-p'] }, {
-      cwd: '/work',
+      cwd: '/work', detached: process.platform !== 'win32',
       env: { PATH: '/bin' },
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsVerbatimArguments: false,
-    });
+    }, { onStop: expect.any(Function) });
   });
 
   it("returns {kind:'error', error} without throwing when spawn throws synchronously", () => {
@@ -369,7 +370,7 @@ describe('spawnAgentChildProcess', () => {
     // type checker: both a plain object and a resolved Promise satisfy the same call-site `await`.
     // Asserting the return value is not a thenable is the direct way to pin "this never returns a
     // Promise" as an observable contract.
-    const spawn = vi.fn(() => ({ pid: 1 }) as never);
+    const spawn = vi.fn(() => Object.assign(new EventEmitter(), { pid: 1 }) as never);
     const result = spawnAgentChildProcess({ input: { cwd: '/work', childEnv: {}, invocation: { command: 'claude', args: [], windowsVerbatimArguments: false } }, deps: { spawn } }
     );
     expect(spawn).toHaveBeenCalledTimes(1);

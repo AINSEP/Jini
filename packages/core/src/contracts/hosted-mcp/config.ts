@@ -24,6 +24,7 @@ export type ExternalMcpServerTarget =
       readonly kind: "stdio";
       readonly command: string;
       readonly args: string[];
+      readonly cwd?: string | undefined;
       /**
        * The child process's environment. For an `oauth` connection this ALREADY contains the
        * resolved access token under the operator's chosen variable name — resolution happens before
@@ -95,6 +96,7 @@ export interface ExternalMcpServerView<TokenHint = never> {
   authMode: string;
   enabled: boolean;
   command: string;
+  cwd?: string | null | undefined;
   url: string | null;
   args: string[];
   allowedToolNames: string[];
@@ -178,6 +180,8 @@ export interface SaveExternalMcpServerInput {
   command: string;
   /** Endpoint for a remote transport. Required for `streamable_http`, ignored for `stdio`. */
   url?: string;
+  /** Local working directory. Omit to keep the saved value or pass an empty string to clear it. */
+  cwd?: string;
   /** Raw operator input, space-separated. */
   args: string;
   /** Raw operator input, comma-separated remote tool names. */

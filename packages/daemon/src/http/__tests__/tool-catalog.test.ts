@@ -166,7 +166,7 @@ describe('toolCatalogSearchRoute', () => {
 
   it('parse defaults limit when omitted', () => {
     const result = toolCatalogSearchRoute.parse({ body: {}, query: { q: 'navigate' }, params: {} });
-    expect(result).toEqual({ ok: true, value: { query: 'navigate', limit: 10 } });
+    expect(result).toEqual({ ok: true, value: { query: 'navigate', limit: 5 } });
   });
 
   it('parse rejects a non-numeric limit', () => {

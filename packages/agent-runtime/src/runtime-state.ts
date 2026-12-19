@@ -38,6 +38,7 @@ export function createAgentRuntimeState(_required: Record<string, never>, _optio
     claudeModels: new Map(), modelCatalog: new Map(),
     executable: { envNames: { agentHomeEnvVar: 'AGENT_RUNTIME_HOME', resourceRootEnvVar: 'AGENT_RUNTIME_RESOURCE_ROOT' }, toolchainKey: null, toolchainDirs: null, toolchainDirsAt: 0 },
     clear() {
+      policyDetectionStates.delete(state);
       state.cliVersions.clear(); state.detections.clear(); state.capabilities.clear(); state.capabilityProbes.clear();
       state.liveModelCache.clear(); state.liveModelOrder.clear();
       state.claudeModels.clear(); state.modelCatalog.clear();
@@ -46,6 +47,9 @@ export function createAgentRuntimeState(_required: Record<string, never>, _optio
   };
   return state;
 }
+/* Separate policy evidence from the mutable evidence used for launches. */
+export const policyDetectionStates = new WeakMap<AgentRuntimeState, Map<string, AgentRuntimeState>>();
+
 export const defaultRuntimeState = createAgentRuntimeState({});
 
 /** Compatibility view of the default host capability map. */

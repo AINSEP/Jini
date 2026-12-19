@@ -31,6 +31,22 @@ order and duplicates; `handlesMadeAmbiguous` identifies newly worsened duplicate
 `untaggedTopLevelSections` proposes heading-based handles using the host's injected slugifier.
 Import shared scan and edit types from `@jini-ai/core/contracts/site/html-region-ports`.
 
+## Binary file-tree changes
+
+With `openFileTreeProject` from `@jini-ai/vibecoding/node`, pass
+`{ kind: 'create', path: 'icon.png', bytes }` or use `kind: 'replace'` for an existing
+file. `bytes` is a `Uint8Array`. A single `applyTurn` can mix these with the existing
+string changes. The project validates and commits the whole revision together, and
+undo and redo preserve the exact bytes.
+
+Set `limits.maxTextBytes` (measured in UTF-8 bytes) and `limits.maxBinaryBytes` in
+the project options. Both default to 2 MiB per change. An over-limit change rejects
+the turn with a `ProjectError` whose code is `TEXT_BYTE_LIMIT` or `BINARY_BYTE_LIMIT`
+and whose message includes the path, byte size, and limit. An explicit
+`limits.maxFileBytes` still caps every file, including externally captured files.
+Without an explicit shared cap, it defaults to the larger of 2 MiB and the two
+per-kind limits. The aggregate `limits.maxTreeBytes` still applies.
+
 ## Per-turn change receipts
 
 Use `createTurnChangeReceipt` and `undoTurnChangeReceipt` from `@jini-ai/vibecoding/core`

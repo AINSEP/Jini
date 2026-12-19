@@ -11,7 +11,7 @@
  * Ported from OD's `apps/daemon/src/runtimes/types.ts`. Product-neutral
  * as found — see `archived provenance ledger` for the full provenance table.
  */
-import type { AgentModelDiscoveryPort, RuntimeEnv, RuntimeModelOption, RuntimeReasoningOption } from './model-catalog.js';
+import type { AgentModelDiscoveryPort, ModelCatalogSnapshot, RuntimeEnv, RuntimeModelOption, RuntimeReasoningOption } from './model-catalog.js';
 import type { NativeToolPolicyInput } from './native-tool-policy.js';
 import type { LiveChatCapability } from './live-chat.js';
 
@@ -107,6 +107,8 @@ export type RuntimeBuildOptions = NativeToolPolicyInput & {
    * `undefined`/empty means no restriction, same as today.
    */
   allowedTools?: readonly string[];
+  /** Claude Code only. Disable all built-in tools for an MCP-only launch. */
+  disableNativeBuiltins?: boolean;
   /**
    * Which of the CLI's own settings layers to load — today `claude`'s `--setting-sources`
    * (`user`, `project`, `local`). An EMPTY list loads none: no settings-file hooks, no plugins the
@@ -340,6 +342,10 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
    * (`<cli>@<version>@<date>`) and carry `isolatedArgs`, which the daemon runs on the final argv of every
    * launch with personal MCP off: a false answer refuses the spawn (security review C, 2026-11-16). */
   mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string; readonly isolatedArgs: (args: readonly string[]) => boolean };
+  /** A fresh host-owned config home can enforce both MCP isolation and native capabilities for this definition. */
+  supportsIsolatedNativeToolAccess?: boolean;
+  /** The CLI protects explicit local access at or above this version. Absent means unsupported. */
+  readonly localAccessProtection?: { readonly displayName: string; readonly minimumVersion: string };
   /** Native tools cannot be limited per run; the host must obtain explicit consent. */
   fullCliAccessOnly?: boolean;
   /** Translation key explaining this runtime’s full-access requirement to the user. */
@@ -396,6 +402,8 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // honored for adapters that also set `promptViaStdin: true`.
   promptInputFormat?: 'text' | 'stream-json';
   eventParser?: string;
+  /** Persist startup timing marks in the run event log. */
+  recordStartupTimings?: boolean;
   env?: Record<string, string>;
   listModels?: RuntimeListModels;
   fetchModels?: (
@@ -547,6 +555,7 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // Leave undefined for adapters that have no native MCP transport wired
   // yet.
   externalMcpInjection?:
+    | 'external-driver' // Test-only in-process client of the run's authenticated bridge routes.
     | 'claude-mcp-json'
     | 'acp-merge'
     | 'opencode-env-content'
@@ -631,6 +640,8 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // Defaults to allowing custom input (undefined === true) so most
   // adapters keep today's UX.
   supportsCustomModel?: boolean;
+  /** A definition may require scoped catalog evidence before accepting an explicit model. */
+  validateLaunchModel?: (required: { model: string; catalog: ModelCatalogSnapshot }) => string | null;
   // When `true`, the caller trusts this adapter's CLI to carry its own
   // multi-turn conversation memory across spawn invocations. A chat
   // composer built on this package should skip resending the rendered

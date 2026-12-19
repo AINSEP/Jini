@@ -30,7 +30,7 @@ type McpHomeSlot = {
   readonly deliveryKind: 'codex-toml';
   buildDelivery<E>(required: { serverEntry: E }): { readonly kind: 'codex-toml'; readonly serverEntry: E };
   withStagedHome(required: { env: NodeJS.ProcessEnv; homeDir: string }): NodeJS.ProcessEnv;
-  turnsOffPersonalConfig(required: { nativeCapabilities?: Partial<NativeCapabilities> }): boolean;
+  turnsOffPersonalConfig(required: { nativeToolAccess?: boolean | undefined; nativeCapabilities?: Partial<NativeCapabilities> }): boolean;
   stage: typeof stageCodexHome;
   stageWithoutBridge?: typeof stageCodexHome;
 };
@@ -122,7 +122,7 @@ const MCP_CONFIG_FILE_BY_STRATEGY: ReadonlyMap<string, McpConfigFileSlot> = new 
   ['claude-mcp-json', CLAUDE_MCP_CONFIG_FILE],
 ]);
 
-const MCP_BRIDGE_MECHANISM_BY_STRATEGY: Record<NonNullable<RuntimeAgentDef['externalMcpInjection']>, McpBridgeMechanism> = {
+const MCP_BRIDGE_MECHANISM_BY_STRATEGY: Record<Exclude<RuntimeAgentDef['externalMcpInjection'], undefined | 'external-driver'>, McpBridgeMechanism> = {
   'claude-mcp-json': 'config-file',
   'acp-merge': 'acp-merge',
   'opencode-env-content': 'env-content',
@@ -135,12 +135,12 @@ const MCP_BRIDGE_MECHANISM_BY_STRATEGY: Record<NonNullable<RuntimeAgentDef['exte
  * `CLAUDE_CONFIG_DIR` is not in the child baseline env, but the staging step reads the operator's real value from the host env. */
 export const RUNTIME_STRATEGY_HOST_ENV_NAMES: readonly string[] = [AMR_OPENCODE_BIN_ENV, CLAUDE_CONFIG_DIR_ENV, CODEX_HOME_ENV];
 
-type StrategyDef = Pick<RuntimeAgentDef, 'id' | 'eventParser' | 'externalMcpInjection' | 'systemPromptDelivery' | 'subagentStartHook' | 'liveChat'>;
+type StrategyDef = Pick<RuntimeAgentDef, 'id' | 'eventParser' | 'externalMcpInjection' | 'systemPromptDelivery' | 'subagentStartHook' | 'liveChat' | 'localAccessProtection'>;
 
 /** The slots the declared `externalMcpInjection` strategy selects: how the MCP bridge reaches the CLI (an env-carried document, or a staged home). */
 function mcpStrategySlots({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
   const strategy = def.externalMcpInjection;
-  if (strategy === undefined) return {};
+  if (strategy === undefined || strategy === 'external-driver') return {};
 
   const mcpBridgeMechanism = Object.hasOwn(MCP_BRIDGE_MECHANISM_BY_STRATEGY, strategy)
     ? MCP_BRIDGE_MECHANISM_BY_STRATEGY[strategy] : undefined;
@@ -213,5 +213,12 @@ function idSlots({ def }: { def: Pick<RuntimeAgentDef, 'id'> }, _optional: Recor
 /** Strategies for one definition. O(1): a handful of map lookups. A definition that declares nothing gets `{}`
  * (plus the shared folder-limit policy, see `idSlots`). */
 export function strategiesForDef({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
-  return { ...declaredSlots({ def }), ...stagingSlotsForDef({ def }), ...idSlots({ def }) };
+  const { localAccessProtection } = def;
+  return {
+    ...declaredSlots({ def }),
+    ...stagingSlotsForDef({ def }),
+    ...idSlots({ def }),
+    // A shared filesystem hook does not attest to protection for explicit local access.
+    ...(localAccessProtection === undefined ? {} : { localAccessProtection }),
+  };
 }

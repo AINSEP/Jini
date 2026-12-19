@@ -60,6 +60,7 @@ export interface SpanEnd {
 
 /** One reported error, as the observability port's `reportError` received it. */
 export interface TraceErrorRecord {
+  readonly synthetic?: boolean | undefined;
   readonly errorId: string;
   readonly operation: string;
   readonly label?: string | undefined;

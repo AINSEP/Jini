@@ -202,8 +202,10 @@ function pageBatchRegistration({ capabilities, policy, maxOutputBytes }: {
   return {
     descriptor: {
       id: PAGE_BATCH_ID,
-      description: 'Run known page steps in order, with the original approval for each step. Returns each attempted result and stops on the first failure. Read the current result separately when it determines the next step.',
+      description: 'Run known page steps in order through execute_delegated_tool. This batch is classified as a write. Each step uses its own approval policy. Returns each attempted result and stops on the first failure. Read the current result separately when it determines the next step.',
       readOnly: false,
+      // Approval applies to the individual steps, so the wrapper adds no second prompt.
+      requiresConfirmation: false,
       // Each child owns its existing timeout. A second timer here would expire during its approval.
       ...(maxOutputBytes === undefined ? {} : { maxOutputBytes }),
       ...(sample?.inputExample === undefined ? {} : {
