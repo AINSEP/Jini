@@ -159,7 +159,7 @@ it("interrupts a stalled bounded read through the two-argument reader port", asy
   const failure = new Error("cancelled");
   const cancel = vi.fn();
   const response = new Response(new ReadableStream({ pull() { return new Promise(() => {}); }, cancel }));
-  const pending = expect(readFetchResponseText({ response }, { maxResponseBytes: 8, signal: controller.signal }))
+  const pending = expect(readFetchResponseText({ response, signal: controller.signal }, { maxResponseBytes: 8 }))
     .rejects.toBe(failure);
   controller.abort(failure);
   await pending;

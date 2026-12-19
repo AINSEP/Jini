@@ -22,7 +22,7 @@ it.each([
     status: 201, contentType: contentType.toLowerCase(), sessionId: "session", wwwAuthenticate: "Bearer", text,
   });
   expect(fetch).toHaveBeenCalledWith(request.url, { method: "POST", headers: request.headers, redirect: "error", body: "input", signal: controller.signal });
-  expect(readResponseText.mock.calls).toEqual([[{ response }, { maxResponseBytes, strictUtf8: true, signal: controller.signal }]]);
+  expect(readResponseText.mock.calls).toEqual([[{ response, signal: controller.signal }, { maxResponseBytes, strictUtf8: true }]]);
 });
 
 it.each<TextReadOptions>([{ maxResponseBytes: 0 }, { maxResponseBytes: 1 }, { strictUtf8: true }, { maxResponseBytes: 0, strictUtf8: false }, { maxResponseBytes: 1, strictUtf8: true }])(
@@ -61,9 +61,8 @@ it("lets the injected reader reject when the request is aborted after headers", 
   const readStarted = new Promise<void>(resolve => { started = resolve; });
   const exchange = createFetchMcpHttpExchange({ fetch: async () => new Response("body") }, {
     maxResponseBytes: 8,
-    readResponseText: async (_input, options) => {
+    readResponseText: async ({ signal }) => {
       started();
-      const signal = options?.signal;
       if (!signal) throw new Error("missing reader signal");
       return new Promise((_resolve, reject) => {
         signal.addEventListener("abort", () => reject(signal.reason), { once: true });

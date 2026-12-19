@@ -191,19 +191,28 @@ export function readFetchResponseText(input: {
   signal?: AbortSignal;
 }): Promise<{ text: string; byteLength: number; truncated: boolean }>;
 export function readFetchResponseText(
-  { response }: { response: Response },
+  { response }: { response: Response; signal?: AbortSignal },
   options?: TextReadOptions,
 ): Promise<string>;
 export async function readFetchResponseText(
-  input: { response: Response } | DetailedTextReadInput,
-  { maxResponseBytes, strictUtf8 = false, signal }: TextReadOptions = {},
+  input: { response: Response; signal?: AbortSignal } | DetailedTextReadInput,
+  legacyOptions: TextReadOptions = {},
 ): Promise<string | TextReadDetails> {
   const details = "result" in input && input.result === "details";
-  const options = details ? input : { ...(maxResponseBytes === undefined ? {} : { maxResponseBytes }), strictUtf8, signal };
+  const options = details ? input : legacyStreamOptions(legacyOptions, input.signal);
   validateTextReadOptions({ maxResponseBytes: options.maxResponseBytes, requireCap: details });
   if (!details && options.maxResponseBytes === undefined && !options.strictUtf8) return input.response.text();
-  const result = await consumeResponseText({ response: input.response, awaitCancel: !details && signal === undefined }, options);
+  const result = await consumeResponseText({ response: input.response, awaitCancel: !details && options.signal === undefined }, options);
   return details ? result : result.text;
+}
+
+function legacyStreamOptions({ maxResponseBytes, strictUtf8 = false }: TextReadOptions, signal?: AbortSignal): StreamTextReadOptions {
+  // Only details mode admits a truncation policy, even when a JS caller passes extra keys.
+  return {
+    ...(maxResponseBytes === undefined ? {} : { maxResponseBytes }),
+    ...(signal === undefined ? {} : { signal }),
+    strictUtf8,
+  };
 }
 
 /** Owns reader cleanup for every caller; legacy failure cleanup keeps its awaited behavior.

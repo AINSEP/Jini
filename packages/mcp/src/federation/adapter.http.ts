@@ -472,7 +472,7 @@ export async function connectMcpHttpSession(deps: Omit<McpHttpSessionDependencie
  */
 export function createFetchMcpHttpExchange(
   { fetch: fetchImpl }: { fetch: typeof fetch },
-  optional: Omit<TextReadOptions, "signal"> & { readResponseText?: HttpFetchPort["readResponseText"] } = {},
+  optional: TextReadOptions & { readResponseText?: HttpFetchPort["readResponseText"] } = {},
 ): McpHttpExchange {
   const { readResponseText, ...textReadOptions } = optional;
   const guarded = textReadOptions.maxResponseBytes !== undefined || textReadOptions.strictUtf8 === true;
@@ -495,7 +495,7 @@ export function createFetchMcpHttpExchange(
         contentType: (response.headers.get("content-type") ?? "").toLowerCase(),
         sessionId: response.headers.get("mcp-session-id") ?? undefined,
         wwwAuthenticate: response.headers.get("www-authenticate") ?? undefined,
-        text: await readText({ response }, { ...textReadOptions, ...signalOption(options.signal) }),
+        text: await readText({ response, ...signalOption(options.signal) }, textReadOptions),
       };
     },
   };

@@ -55,7 +55,7 @@ export type GuardedHttpRequired = { transport: PinnedHttpTransport; policy: Egre
 
 export interface HttpFetchPort {
   fetchWithTimeout(required: { url: string | URL; timeoutMs: number }, optional?: { init?: RequestInit }): Promise<Response>;
-  readResponseText(required: { response: Response }, optional?: TextReadOptions): Promise<string>;
+  readResponseText(required: { response: Response; signal?: AbortSignal }, optional?: TextReadOptions): Promise<string>;
 }
 
 export interface GuardedHttpPort {
