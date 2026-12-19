@@ -7,10 +7,9 @@ const legacyKey = ({ fence: f }: { fence: ResumeFence }) => JSON.stringify([
   f.agentId, f.model, f.reasoning, f.toolScope, f.nativeStateNamespace,
 ]);
 
-function fixture(key = legacyKey({ fence: { ...fence, reasoning: 'default' } })) {
-  let rows: readonly ResumeBindingRow[] = [{
-    kind: 'legacy', conversationId, key, replyId: 'previous', sessionId: 'native',
-  }];
+function fixture(key = legacyKey({ fence: { ...fence, reasoning: 'default' } }), omitKey = false) {
+  const initial = { kind: 'legacy', conversationId, key: omitKey ? undefined : key, replyId: 'previous', sessionId: 'native' };
+  let rows: readonly ResumeBindingRow[] = JSON.parse(JSON.stringify([initial]));
   let sequence = 0;
   const storage: ResumeBindingPort = {
     transact(change) {

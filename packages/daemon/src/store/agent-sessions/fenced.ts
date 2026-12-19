@@ -64,9 +64,11 @@ function matchingSession(
 ): string | null {
   // An attempt has already consumed its predecessor, including when the previous lookup missed.
   if (!row || row.kind === 'attempt' || !input.previousReplyId || row.replyId !== input.previousReplyId) return null;
-  // Legacy records can resume only when the host vouches for the exact encoding of this scope.
-  const matches = row.kind === 'current' ? row.fence === encoded : row.key === legacyKey?.(input);
-  return matches && row.sessionId ? row.sessionId : null;
+  if (typeof row.sessionId !== 'string' || !row.sessionId) return null;
+  if (row.kind === 'current') return row.fence === encoded ? row.sessionId : null;
+  // Incomplete or unrecognized durable rows must miss even when the encoder returns undefined.
+  if (row.kind !== 'legacy' || typeof row.key !== 'string' || !row.key) return null;
+  return row.key === legacyKey?.(input) ? row.sessionId : null;
 }
 
 export function createFencedAgentSessionStore({ storage, ids, legacyKey }: FencedSessionOptions): FencedAgentSessionStore {
