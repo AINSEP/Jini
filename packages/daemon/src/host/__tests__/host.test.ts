@@ -1,4 +1,4 @@
-import { createToolRegistry } from '@jini-ai/core';
+import { createToolRegistry, type ToolHandler } from '@jini-ai/core';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import { expect, it, vi } from 'vitest';
 import { fixtureDef, fixtureLaunch, streamedText } from '../../agent-executor/__tests__/acp-subprocess-fixture.js';
@@ -67,7 +67,7 @@ it('boots on fake ports and reuses one executor for two providers with fresh pol
 
 it('mounts native command surfaces with bound dispatch, approval, audit and a per-run paging scope', async () => {
   const f = fixture();
-  const handler = vi.fn(({ principal, run }) => ({ who: principal.id, runId: run.id }));
+  const handler = vi.fn<ToolHandler>(async ({ principal, run }) => ({ who: principal.id, runId: run.id }));
   const onConfirm = vi.fn(() => 'confirm' as const);
   const originalBuild = f.required.tools.build;
   f.required.tools.build = (required, optional) => [...originalBuild(required, optional), {
