@@ -63,7 +63,7 @@ const attributeEntities = new Map([
   ['semi', ';'], ['colon', ':'], ['lpar', '('], ['rpar', ')'], ['Tab', '\t'], ['NewLine', '\n'],
 ]);
 
-function scanStyle(source: string): string {
+export function scanStyle(source: string): string {
   return source.replace(/&(#(?:x[\da-f]+|\d+)|[a-z]+);/giu, (original, entity: string) => {
     if (!entity.startsWith('#')) return attributeEntities.get(entity) ?? original;
     const hex = entity[1]?.toLowerCase() === 'x';
