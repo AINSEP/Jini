@@ -86,14 +86,18 @@ function lastTerminalNotice(events: ChatMessage['events']) {
     (event.code === 'run_terminal' || /failed|stopped|restarted|could not|not logged in|cancell?ed/i.test(event.label)));
 }
 
+function savedFailureReason(events: ChatMessage['events']): string | null {
+  const evidence = events?.findLast(event => event.kind === 'status' && event.failure);
+  if (evidence?.kind !== 'status') return null;
+  return failureReason({ failure: fromThrown({ error: evidence.failure }) });
+}
+
 /** Terminal failure belongs to the message. Legacy resend instructions are display-only;
  * changing this copy must never execute or reopen an old terminal run. */
 export function terminalMessageNotice({ message }: { message: ChatMessage }, _optional = {}): string | null {
   if (message.runStatus !== 'failed' && message.runStatus !== 'canceled') return null;
-  const evidence = message.events?.findLast(event => event.kind === 'status' && event.failure);
-  if (message.runStatus === 'failed' && evidence?.kind === 'status') {
-    return failureReason({ failure: fromThrown({ error: evidence.failure }) });
-  }
+  const reason = message.runStatus === 'failed' ? savedFailureReason(message.events) : null;
+  if (reason) return reason;
   const notice = lastTerminalNotice(message.events);
   if (notice?.kind === 'status') return terminalStatusText({ notice, canceled: message.runStatus === 'canceled' });
   return message.runStatus === 'failed' ? 'This turn failed.' : 'Stopped.';

@@ -25,7 +25,10 @@ function clean(value: unknown, options: Options): string {
   const input = stripControlSequences({ text: value }).trim();
   return redactSecrets({ input }, {
     exactSecrets: options.exactSecrets ?? [], redactPii: false,
-    extraPatterns: [{ name: 'daemon_token', regex: /JINI_DAEMON_TOKEN\s*=\s*\S+/gi }],
+    extraPatterns: [
+      { name: 'daemon_token', regex: /JINI_DAEMON_TOKEN\s*=\s*\S+/gi },
+      { name: 'credential', regex: /\bcredential\s*[:=]\s*(?:"[^"\n]*"|'[^'\n]*'|\S+)/gi },
+    ],
   });
 }
 

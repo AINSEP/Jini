@@ -8,14 +8,18 @@ export function runErrorPayload(data: RunErrorPayload, runId: string): RunErrorP
   const failure = fromThrown({ error: data.failure ?? data.error ?? data }, { runId, code: 'AGENT_EXECUTION_FAILED' });
   const message = fromThrown({ error: data.message }).vendorMessage ?? failure.vendorMessage ?? failure.code;
   if (!data.error) return { message, failure };
-  const { details, retryable, requestId } = data.error;
-  const typed = fromThrown({ error: data.error });
-  return { message, failure, error: {
+  return { message, failure, error: safeApiError(data.error, message) };
+}
+
+function safeApiError(error: NonNullable<RunErrorPayload['error']>, message: string) {
+  const { details, retryable, requestId } = error;
+  const typed = fromThrown({ error });
+  return {
     code: typed.code, message: typed.vendorMessage ?? message,
     ...(retryable === undefined ? {} : { retryable }),
     ...(requestId === undefined ? {} : { requestId: safeStderr(requestId) }),
     ...(details === undefined ? {} : { details: redactValue({ value: details }, { redactPii: false }) }),
-  } };
+  };
 }
 
 /** Hold a bounded rolling tail until close. Re-scrub the joined chunks before the final cut. */
