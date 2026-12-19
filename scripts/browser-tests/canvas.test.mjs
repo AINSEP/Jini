@@ -87,6 +87,44 @@ test('Chromium edits the real board, replays a persisted stroke, and captures be
   assert.deepEqual(capture, { width: 400, height: 1200, geometry, belowFoldPixel: [255, 0, 0, 255], signature: '137,80,78,71,13,10,26,10' });
 });
 
+async function clickDrawingMenu(browser, action) {
+  const menu = '[data-testid="main-menu-trigger"]';
+  const item = `[data-testid="sketch-menu-export-${action}"]`;
+  if (!await browser.eval(`!!document.querySelector('${item}')?.getBoundingClientRect().width`)) {
+    await browser.eval(`document.querySelector('${menu}').click()`);
+  }
+  await browser.waitFor(`document.querySelector('${item}')?.getBoundingClientRect().width > 0`);
+  assert.equal(await browser.eval(`document.querySelector('${item}').disabled`), false);
+  await browser.eval(`document.querySelector('${item}').click()`);
+}
+
+test('Chromium saves a real drawing SVG path, rejects external references, and still saves PNG', { timeout }, async (t) => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url + '?drawing');
+  await browser.waitFor('!!document.querySelector(\'[data-testid="toolbar-freedraw"]\')');
+  await selectTool(browser, 'freedraw');
+  await drag(browser, { x: 570, y: 420 }, { x: 645, y: 444 });
+
+  await clickDrawingMenu(browser, 'svg');
+  await browser.waitFor('window.drawingExports.svg.length === 1');
+  const [drawing] = await browser.eval('window.drawingExports.svg');
+  assert.equal(drawing.mime, 'image/svg+xml');
+  assert.equal(drawing.namespace, 'http://www.w3.org/2000/svg');
+  assert.match(drawing.path, /^M[\s\S]+[LQCS]/u);
+
+  await browser.eval('window.blockDrawingExport()');
+  await clickDrawingMenu(browser, 'svg');
+  await browser.waitFor(`document.querySelector('.jini-toast-message')?.textContent === 'Could not export drawing SVG'`);
+  assert.match(await browser.eval(`document.querySelector('.jini-toast-details')?.textContent`),
+    /^Drawing SVG contains an external or unsupported reference\. Details: canvas\.document\.unsafe$/u);
+  assert.deepEqual(await browser.eval('window.drawingExports'), { svg: [drawing], png: [] });
+
+  await clickDrawingMenu(browser, 'image');
+  await browser.waitFor('window.drawingExports.png.length === 1');
+  assert.deepEqual(await browser.eval('window.drawingExports.png'), ['fixture.png:137,80,78,71,13,10,26,10']);
+});
+
 test('Electron rasterizes the same screen and exports the composed board through native APIs', {
   timeout,
   skip: process.env.CANVAS_TEST_ELECTRON !== '1' && 'Set CANVAS_TEST_ELECTRON=1 in an Electron-ready environment.',

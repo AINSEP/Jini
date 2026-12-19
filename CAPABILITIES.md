@@ -845,6 +845,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas` | Protect linked component content and hotspot handles across atomic edits, reset selected overrides, and detach while preserving saved HTML. | `designCommandSchemas`, `bindCanvasDesignCommands` |
 | `@jini-ai/canvas` | Export a revision-pinned screen snapshot SVG through optional host rendering and artifact output. | `CanvasRenderPort`, `CanvasOutputPort`, `designCommandSchemas` |
 | `@jini-ai/canvas` | Let hosts choose the duplicate title, starting screen revision, duplicate spacing and scale, and whether unchanged patches advance revisions. | `bindCanvasDesignCommands`, `CanvasDesignCommandPolicy` |
+| `@jini-ai/canvas` | Inspect authored inline CSS, board token references and matches, handled ancestry and linked props through the host executor using `design.screen.inspect`. | `CanvasScreenInspection`, `CanvasInlineDeclaration` |
 | `@jini-ai/canvas/adapters/parse5` | Inspect parsed HTML fragments with source locations and recovery diagnostics. Bind this analyzer with the handled source scan for HTML component writes. | `createSourceAnalysis` |
 | `@jini-ai/canvas/document-editor` | Edit Markdown and paged rich text with formatting, source mode, host-resolved images and revision-checked HTML updates. | `RichTextEditor`, `RichTextEditorProps`, `EditorImage`, `EditorImageSource`, `EditorIcon`, `EditorTranslate`, `WordProcessor`, `WordProcessorHandle`, `ToolMenu`, `MenuAction` |
 | `@jini-ai/canvas/document-editor/style.css` | Style the editor toolbar and document content. | |
@@ -852,6 +853,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas/adapters/grida-snap` | Bind optional Grida snap and distance math. | `createGridaSnap` |
 | `@jini-ai/canvas/views` | Edit Canvas pages with incoming revision rebases. | `CanvasEditor`, `CanvasIncomingRevisionPort` |
 | `@jini-ai/canvas/views/core` | Rebase Canvas documents with configurable order for concurrent child appends. | `rebaseCanvas` |
+| `@jini-ai/canvas/sketch-editor`, `@jini-ai/canvas/adapters/excalidraw` | Save editable drawing SVG through an optional engine and host callback. | `SketchEditor`, `SketchEditorEnginePort`, `SketchExportToSvgOptions`, `SketchSvgExport` |
 
 | Prefix | Subpaths |
 |---|---|

@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import { EXPORTED_IMAGE_MIME_TYPE, SAVED_VISIBLE_MS } from '../../constants.js';
 import { exportedImageFileName, exportedImageResultFileName, isNonDeletedExcalidrawElement, sanitizeExcalidrawAppState } from '../../rules.js';
-import type { AppState, BinaryFiles, OrderedExcalidrawElement, SketchEditorEnginePort } from '../../ports.js';
+import type { AppState, BinaryFiles, OrderedExcalidrawElement, SketchEditorEnginePort, SketchSvgExport } from '../../ports.js';
 import type { SketchExportImageResult, SketchScene, SketchToastState, SketchTranslate } from '../../types.js';
+import { DrawingSvgError, serializeDrawingSvg } from './drawing-svg.js';
 
 function useLatestRef<T>(value: T): MutableRefObject<T> {
   const ref = useRef(value);
@@ -28,6 +29,7 @@ export interface UseSketchSaveWorkflowParams {
       ) => Promise<SketchExportImageResult> | SketchExportImageResult)
     | undefined;
   onOpenExportedImage?: ((fileName: string) => void) | undefined;
+  onExportSvg?: ((drawing: SketchSvgExport) => Promise<void>) | undefined;
   engine: SketchEditorEnginePort;
   t: SketchTranslate;
   /** Suffix stripped from `fileName` before appending `.png`, e.g. `.excalidraw`. Defaults to stripping the last extension present. */
@@ -40,6 +42,7 @@ export interface SketchSaveWorkflowController {
   toast: SketchToastState | null;
   handleSave: () => Promise<void>;
   handleExportImage: () => Promise<void>;
+  handleExportSvg?: (() => Promise<void>) | undefined;
   dismissToast: () => void;
   handleToastAction: () => void;
 }
@@ -111,6 +114,53 @@ async function performSketchExport({ scene, engine, exportHandler, fileNameRef, 
   }
 }
 
+async function performDrawingSvgExport(scene: SketchScene, engine: SketchEditorEnginePort,
+  render: NonNullable<SketchEditorEnginePort['exportToSvg']>,
+  save: NonNullable<UseSketchSaveWorkflowParams['onExportSvg']>,
+): Promise<void> {
+  const { exportedElements, exportedAppState } = exportSceneInput({ scene });
+  const svg = await render.call(engine, {
+    elements: exportedElements,
+    appState: exportedAppState,
+    files: scene.files as unknown as BinaryFiles,
+  }).catch((cause: unknown) => {
+    throw new DrawingSvgError('canvas.port.failed', 'The drawing engine could not render SVG.', { cause });
+  });
+  await save(serializeDrawingSvg(svg)).catch((cause: unknown) => {
+    throw new DrawingSvgError('canvas.port.failed', 'The host could not save the drawing SVG.', { cause });
+  });
+}
+
+function useDrawingSvgExport({ currentScene, engine, onExportSvg, t, report }: UseSketchSaveWorkflowParams,
+  pending: MutableRefObject<boolean>, setExporting: (value: boolean) => void,
+  setToast: (toast: SketchToastState) => void,
+): SketchSaveWorkflowController['handleExportSvg'] {
+  const handlerRef = useLatestRef(onExportSvg);
+  const render = engine.exportToSvg;
+  const handle = useCallback(async () => {
+    const save = handlerRef.current;
+    // A ref guards against repeat clicks before React publishes the disabled menu state.
+    if (!save || !render || pending.current) return;
+    pending.current = true;
+    setExporting(true);
+    try {
+      await performDrawingSvgExport(currentScene(), engine, render, save);
+      setToast({ message: t('Drawing SVG exported'), tone: 'success' });
+    } catch (error) {
+      // Keep renderer or host exception details out of user-facing messages and logs.
+      const failure = error instanceof DrawingSvgError
+        ? error
+        : new DrawingSvgError('canvas.port.failed', 'Could not export drawing SVG.', { cause: error });
+      (report ?? createConsoleLogger({ prefix: '[SketchEditor]' })).warn({ message: failure.message });
+      setToast({ message: t('Could not export drawing SVG'), details: failure.message, tone: 'error' });
+    } finally {
+      pending.current = false;
+      setExporting(false);
+    }
+  }, [currentScene, engine, handlerRef, pending, render, report, setExporting, setToast, t]);
+  return render && onExportSvg ? handle : undefined;
+}
+
 /**
  * Owns save/export orchestration and the transient "Saved" state: the
  * dirty/saving/savedAt props drive a debounced "Saved" indicator, and
@@ -122,7 +172,9 @@ export function useSketchSaveWorkflow(params: UseSketchSaveWorkflowParams): Sket
     params;
   const { showSaved, hideSaved, flashSaved } = useSavedIndicator({ dirty, saving, savedAt });
   const [exporting, setExporting] = useState(false);
+  const pendingExport = useRef(false);
   const [toast, setToast] = useState<SketchToastState | null>(null);
+  const handleExportSvg = useDrawingSvgExport(params, pendingExport, setExporting, setToast);
   const onSaveRef = useLatestRef(onSave);
   const onExportImageRef = useLatestRef(onExportImage);
   const onOpenExportedImageRef = useLatestRef(onOpenExportedImage);
@@ -142,13 +194,18 @@ export function useSketchSaveWorkflow(params: UseSketchSaveWorkflowParams): Sket
 
   const handleExportImage = useCallback(async () => {
     const exportHandler = onExportImageRef.current;
-    if (!exportHandler || exporting) return;
+    if (!exportHandler || pendingExport.current) return;
     const exportedScene = currentScene();
+    pendingExport.current = true;
     setExporting(true);
-    const nextToast = await performSketchExport({ scene: exportedScene, engine, exportHandler, fileNameRef, tRef, sourceFileExtension, report });
-    if (nextToast) setToast(nextToast);
-    setExporting(false);
-  }, [currentScene, engine, exporting, fileNameRef, onExportImageRef, sourceFileExtension, tRef, report]);
+    try {
+      const nextToast = await performSketchExport({ scene: exportedScene, engine, exportHandler, fileNameRef, tRef, sourceFileExtension, report });
+      if (nextToast) setToast(nextToast);
+    } finally {
+      pendingExport.current = false;
+      setExporting(false);
+    }
+  }, [currentScene, engine, fileNameRef, onExportImageRef, sourceFileExtension, tRef, report]);
 
   const dismissToast = useCallback(() => setToast(null), []);
 
@@ -159,7 +216,7 @@ export function useSketchSaveWorkflow(params: UseSketchSaveWorkflowParams): Sket
     setToast(null);
   }, [onOpenExportedImageRef, toastRef]);
 
-  return { showSaved, exporting, toast, handleSave, handleExportImage, dismissToast, handleToastAction };
+  return { showSaved, exporting, toast, handleSave, handleExportImage, handleExportSvg, dismissToast, handleToastAction };
 }
 
 function blobToBase64(blob: Blob): Promise<string> {

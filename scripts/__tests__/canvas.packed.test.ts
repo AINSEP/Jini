@@ -38,13 +38,18 @@ function expectDomFreeTypes(dir: string): void {
   const workspaceRoot = fileURLToPath(new URL('../../', import.meta.url));
   copyRuntimeTree(dir, '@types/node', join(workspaceRoot, 'node_modules', '@types', 'node'));
   writeFileSync(join(dir, 'consumer.ts'), `
-    import { createDesignCanvas, type CanvasFlowTransition, type CanvasGrid, type CanvasGuide, type CanvasRenderPort, type CanvasStore, type DesignCommandInput } from '@jini-ai/canvas';
+    import { createDesignCanvas, type CanvasFlowTransition, type CanvasGrid, type CanvasGuide, type CanvasRenderPort, type CanvasScreenInspection, type CanvasStore, type DesignCommandInput } from '@jini-ai/canvas';
     const grids: readonly CanvasGrid[] = [{ id: 'square', kind: 'square', step: 8 }];
     const guides: readonly CanvasGuide[] = [{ id: 'left', axis: 'x', position: 24 }];
     const base = { boardId: 'demo', screenId: 'start', expectedRevision: 0 };
     const setGrid: DesignCommandInput<'design.screen.setGrid'> = { ...base, grids };
     const setGuides: DesignCommandInput<'design.screen.setGuides'> = { ...base, guides };
-    void [setGrid, setGuides];
+    const inspect: DesignCommandInput<'design.screen.inspect'> = { boardId: 'demo', screenId: 'start', handle: 'title' };
+    const result: CanvasScreenInspection = {
+      revision: 0, screenId: 'start', handle: 'title', ancestors: [], ancestryComplete: false,
+      declarations: [{ property: 'gap', value: '8px', important: false }], references: [], matches: [],
+    };
+    void [setGrid, setGuides, inspect, result];
     const store: CanvasStore = {
       read: async () => undefined, checkpoints: async () => [], commit: async () => false, finishTurn: async () => {},
     };
@@ -107,6 +112,9 @@ describe('packed Canvas consumers', () => {
         assert.equal(typeof canvas.stepFlow, 'function');
         assert.equal(canvas.designCommandSchemas['design.screen.setGrid'].properties.grids.maxItems, 8);
         assert.equal(canvas.designCommandSchemas['design.screen.setGuides'].properties.guides.maxItems, 200);
+        const inspect = canvas.designCommandSchemas['design.screen.inspect'];
+        assert.deepEqual(inspect.required, ['boardId', 'screenId', 'handle']);
+        assert.equal(inspect.additionalProperties, false);
         assert.equal(canvas.createSqlCanvasStore, undefined);
         assert.equal(canvas.createBrowserCapture, undefined);
       `);
@@ -291,4 +299,36 @@ describe('installed Canvas browser fixture', () => {
       await runCanvasHost({ directory, entry: 'browser.mjs' });
     } finally { rmSync(directory, { recursive: true, force: true }); }
   }, 150_000);
+
+  it('types the optional drawing SVG contract from installed tarballs', async () => {
+    const directory = fixture('canvas-drawing-');
+    try {
+      await installCanvasHost({ directory, tarballs, react: '19.2.7' });
+      writeFileSync(join(directory, 'drawing.mts'), `
+        import type { SketchEditorEnginePort, SketchEditorProps } from '@jini-ai/canvas/sketch-editor';
+        import type { SketchExportToSvgOptions, SketchSvgExport } from '@jini-ai/canvas/adapters/excalidraw';
+
+        declare const pngEngine: Pick<SketchEditorEnginePort, 'Excalidraw' | 'MainMenu' | 'exportToBlob'>;
+        const legacy: SketchEditorEnginePort = pngEngine;
+        const upgraded: SketchEditorEnginePort = {
+          ...legacy,
+          exportToSvg: async (_scene: SketchExportToSvgOptions) =>
+            document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
+        };
+        const host: Pick<SketchEditorProps, 'dependencies' | 'onExportSvg'> = {
+          dependencies: { engine: upgraded },
+          onExportSvg: async ({ bytes, mime }: SketchSvgExport) => {
+            const blob: Blob = new Blob([new Uint8Array(bytes)], { type: mime });
+            void blob;
+          },
+        };
+        void host;
+      `);
+      const tsc = fileURLToPath(new URL('../../node_modules/typescript/bin/tsc', import.meta.url));
+      const result = spawnSync(process.execPath, [tsc, '--noEmit', '--strict', '--skipLibCheck',
+        '--exactOptionalPropertyTypes', '--lib', 'ES2023,DOM', '--module', 'NodeNext', 'drawing.mts'],
+      { cwd: directory, encoding: 'utf8' });
+      expect(result.status, result.stderr || result.stdout).toBe(0);
+    } finally { rmSync(directory, { recursive: true, force: true }); }
+  }, 120_000);
 });

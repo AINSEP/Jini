@@ -42,6 +42,7 @@ your own ports. The Canvas root does not load any editor peers.
 |---|---|
 | `checkpoint.list/diff/restore` | Report status/revisions and stable-ID additions, removals, and changes. Restore is a new compare-and-swap write after the executor's scoped, time-limited human confirmation. |
 | `flow.link/unlink/setStart/read` | An identified hotspot points to a handled source element. Navigate, back and one overlay are pure state transitions. |
+| `screen.inspect` | Read authored inline CSS and linked instance values by handle at the returned board revision. |
 | `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
 | `screen.setGrid/setGuides` | Revision-fenced replacement of optional screen alignment metadata. An empty array clears the corresponding list. |
 | `component.create/update/bind/detach/list` | Board-local linked text definitions. Text instances may override their text. Detach preserves the current saved HTML. |
@@ -107,6 +108,17 @@ layout saves. Pass a `layoutRef` and await `flushLayout()` before closing the tr
 result means the revision conflicted and the host should keep the editor open or ask the owner to
 reload. A normal unmount also starts a flush. Reconciliation applies authoritative updates outside local undo. The host binds image
 placement and decides whether it is allowed in its current mode.
+
+### Drawing SVG
+
+`SketchEditorProps.onExportSvg(drawing: SketchSvgExport): Promise<void>` receives
+`{ bytes: Uint8Array, mime: 'image/svg+xml' }` from the drawing editor. The action
+requires this callback and `SketchEditorEnginePort.exportToSvg(options: SketchExportToSvgOptions)`.
+The engine receives the live nondeleted elements, sanitized app state and scene files
+used by PNG and returns an `SVGSVGElement`. The editor validates the serialized SVG
+before invoking the callback. Unsupported markup, unresolved local references and
+external references report `canvas.document.unsafe`. Render and save failures report
+`canvas.port.failed`.
 
 ## HTML composition
 
@@ -196,6 +208,20 @@ UTF-16 offsets into the original HTML. Implied elements may lack an opening or a
 Raw text, RCDATA, foreign, template and recovered elements have no analysis inner range.
 `problems` reports parser diagnostics and recovered nodes with a code, message and a range when
 available. Analysis is inspection metadata. A handled edit still needs a range from the host scan.
+
+### Authored screen inspection
+
+`design.screen.inspect` accepts only `boardId`, `screenId` and `handle`. Each is a nonempty
+identifier of at most 300 characters without control characters. The usual host policy applies.
+
+`CanvasScreenInspection` returns `revision`, `screenId`, `handle`, `ancestors`,
+`ancestryComplete`, `declarations`, `references`, `matches` and an optional `instance`.
+Declarations retain source order, duplicates, comments in values and an explicit `important` flag.
+Custom property names preserve case. References list each CSS `var()` occurrence, including
+fallbacks, and include a `value` only for an exact board-token name match. Matches are probable
+associations between a whole literal and a compatible token type. All matching token names are
+returned. Parser ancestry follows the recovered HTML tree. Scan-only ancestry includes confirmed
+enclosing handled ranges and is marked incomplete. The command creates no checkpoint.
 
 ### Board snap math
 
