@@ -1044,8 +1044,8 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/integrations/media-providers` | Generate images/video/audio through vendor dispatch and durable task storage. | `createMediaDispatchEngine`, `createMediaProviderRegistry`, `createSqliteMediaTaskStore` |
 | `@jini-ai/integrations/media-providers/catalog` | Browser-safe provider/model capability catalog with no vendor dispatch. | `findProvider`, `findMediaModel`, `modelsForSurface` |
 | `@jini-ai/integrations/react/credentials/OtherCredentialsSection` | Bind credential rows and removal dialogs | `OtherCredentialEntry`, `bindOtherCredentialEntry` |
-| `@jini-ai/integrations/webhooks` | Manage subscriptions, signed deliveries, independent retries, claim leases, the cancellable delivery loop and envelope storage ports. | `createSubscription`, `enqueueDelivery`, `processDueDeliveries`, `startWebhookDeliveryWorker`, `signPayload` |
-
+| `@jini-ai/integrations/webhooks` | Manage subscriptions, signed deliveries, independent retries, claim leases, the cancellable delivery loop and envelope storage ports. Post a plain-text notification to supported incoming webhooks. | `createSubscription`, `enqueueDelivery`, `processDueDeliveries`, `startWebhookDeliveryWorker`, `signPayload` |
+, `sendTextNotification`
 | Prefix | Subpaths |
 |---|---|
 |`.`|`saved-requests` `secrets`|
