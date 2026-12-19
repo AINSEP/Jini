@@ -12,7 +12,7 @@ import { createCapabilityMatcher, loadCapabilities } from '../index.js';
 import { appSources, auditSources } from './audit-cases.js';
 
 const matcher = createCapabilityMatcher(loadCapabilities());
-const guide = 'If the capability is missing, ask the Jini steward to register a gap and approve it with the jini-gap PR label.';
+const guide = 'If the capability is missing, ask the Jini steward to register a gap and approve it with the jini-gap-approved PR label.';
 const GAP = { reason: 'Needs write support', jiniGap: 'https://github.com/AINSEP/Jini/issues/123', expires: '2027-01-01' };
 let root: string;
 

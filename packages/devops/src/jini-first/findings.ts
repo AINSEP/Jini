@@ -11,7 +11,7 @@ export interface Finding {
   message: string;
 }
 
-const GUIDANCE = 'If the capability is missing, ask the Jini steward to register a gap and approve it with the jini-gap PR label.';
+const GUIDANCE = 'If the capability is missing, ask the Jini steward to register a gap and approve it with the jini-gap-approved PR label.';
 const SOURCE = /\.[cm]?[jt]sx?$/;
 const TEST = /(?:^|\/)(?:tests|__tests__|test|fixtures|__fixtures__)(?:\/|$)|\.(?:test|spec)\.[cm]?[jt]sx?$/i;
 const EXPORT = /\bexport\s+(?:default\s+)?(?:async\s+)?(?:abstract\s+)?(?:function\*?|class|const|let|var|enum|interface|type)\s+([\w$]+)|\b(?:module\.)?exports\.([\w$]+)/g;

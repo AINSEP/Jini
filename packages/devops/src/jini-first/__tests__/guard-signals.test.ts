@@ -11,5 +11,7 @@ it('routes documented libraries and flags direct timer and webhook implementatio
     .toEqual(['@jini-ai/daemon']);
   expect(sourceFinding('notify.ts', "fetch('https://hooks.slack.com/services/example')", matcher).map(item => item.entryPoint))
     .toEqual(['@jini-ai/integrations/webhooks']);
+  expect(sourceFinding('notify.ts', "fetch('https://discord.com/api/webhooks/example')", matcher).map(item => item.entryPoint))
+    .toEqual(['@jini-ai/integrations/webhooks']);
   expect(sourceFinding('notes.ts', "// setInterval() or 'https://hooks.slack.com/services/example'", matcher)).toEqual([]);
 });

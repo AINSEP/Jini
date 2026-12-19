@@ -231,14 +231,14 @@ Keep `jini-first.guard.json`, `jini-first.allow.json`, and `jini-gaps.json` in
 the app root. Policy comes from the exact PR base SHA. In
 `jini-first.guard.json`, use `baseline` and `copies` arrays of repository-relative
 source paths and `ownerIds` containing the numeric GitHub account IDs of
-repository owners authorized to apply the `jini-gap` label. The action uses
+repository owners authorized to apply the `jini-gap-approved` label. The action uses
 GitHub label events to verify who most recently applied or removed the label.
 Local CLI checks without that history evaluate findings without waivers.
 
 An allowlist entry uses a path, reason, issue or inbox link (`jiniGap`), and
 UTC expiry date. A matching entry in `jini-gaps.json` has the same fields
 plus the specific Jini `entryPoint` whose capability is missing. Owners must
-land both records on the app's base branch and apply `jini-gap` to the PR
+land both records on the app's base branch and apply `jini-gap-approved` to the PR
 before a finding can be waived. Approval of new app-local exceptions does not
 make head-branch entries usable in the same PR. An uninstalled dependency,
 a code comment, and a self-written trailer provide no waiver.

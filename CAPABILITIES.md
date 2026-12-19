@@ -75,7 +75,7 @@ branch and approve the PR with the gap label.
 | Read spreadsheet tables from Excel workbooks | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor` | spreadsheets plugin, spreadsheet parser, arquero, duckdb |
 | Serve an MCP tool over stdio JSON-RPC | `@jini-ai/mcp` | `createMcpToolServer` | stdio jsonrpc, mcp tool server |
 | Schedule and persist cron routines | `@jini-ai/daemon` | `RoutineService` | scheduler, croner, node cron | node-cron, croner | setInterval |
-| Deliver webhooks through a stored destination | `@jini-ai/integrations/webhooks` | `startWebhookDeliveryWorker` | webhook delivery | @slack/webhook | https://hooks.slack.com/services/ |
+| Deliver webhooks through a stored destination | `@jini-ai/integrations/webhooks` | `startWebhookDeliveryWorker` | webhook delivery | @slack/webhook | https://hooks.slack.com/services/, https://discord.com/api/webhooks/, https://discordapp.com/api/webhooks/ |
 | Persist and search agent notes and memory | `@jini-ai/memory` | `createNoteStore` | packages memory, agent memory, note store |
 | Capture push-to-talk microphone input | `@jini-ai/voice/react` | `usePushToTalk` | push to talk |
 | Stream job events using server-sent events (SSE) | `@jini-ai/http-kit` | `createSseChannel` | job events, server sent events, sse channel |

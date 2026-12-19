@@ -2,7 +2,7 @@ import { ALLOW_FILE, includesPath, readAllowEntries, type AllowEntry } from './a
 import type { Finding } from './findings.js';
 
 export const GAP_FILE = 'jini-gaps.json';
-export const OWNER_LABEL = 'jini-gap';
+export const OWNER_LABEL = 'jini-gap-approved';
 
 export interface LabelEvent {
   event: string;

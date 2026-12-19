@@ -10,7 +10,7 @@ const matcher = createCapabilityMatcher(loadCapabilities());
 const entryPoint = '@jini-ai/voice/react';
 const source = 'export function usePushToTalk() {}';
 const exception = { path: 'capture.ts', reason: 'Needs background capture', jiniGap: 'https://example.test/issues/1', expires: '2099-01-01' };
-const labelEvents = [{ event: 'labeled', actor: { login: 'steward', id: 42 }, label: { name: 'jini-gap' } }];
+const labelEvents = [{ event: 'labeled', actor: { login: 'steward', id: 42 }, label: { name: 'jini-gap-approved' } }];
 let root: string;
 
 function git(...args: string[]): string {
