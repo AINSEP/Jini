@@ -42,18 +42,35 @@ function isObjectSchema(schema: unknown): schema is Record<string, unknown> {
   if (!schema || typeof schema !== 'object' || Array.isArray(schema)) return false;
   return 'type' in schema && schema.type === 'object';
 }
-function requireObjectSchema({ schema }: { schema: unknown }, _options = {}): Record<string, unknown> {
-  if (!isObjectSchema(schema)) throw new Error('plugin tool input schema must describe an object');
-  return schema;
+function schemaError(pluginId: string, name: string, step: string, cause?: unknown): Error {
+  return Object.assign(new Error(`plugin '${pluginId}' tool '${name}': ${step}`, { cause }), {
+    code: 'PLUGIN_TOOL_SCHEMA_INVALID',
+  });
 }
 
-function serializePluginToolSchema(
-  { schema }: { schema: Readonly<Record<string, unknown>> },
-  _optional: Record<string, never> = {},
-): string {
-  requireObjectSchema({ schema });
-  // Detach the JSON schema so later plugin mutations cannot alter the assistant contract.
-  return JSON.stringify(schema);
+function serializePluginToolSchema(schema: unknown, pluginId: string, name: string): string {
+  if (!isObjectSchema(schema)) throw schemaError(pluginId, name, 'plugin tool input schema must describe an object');
+  let json: string | undefined;
+  try {
+    json = JSON.stringify(schema);
+  } catch (cause) {
+    throw schemaError(pluginId, name, 'JSON serialization failed', cause);
+  }
+  // A plugin's toJSON can return undefined even when its input is an object.
+  if (typeof json !== 'string') throw schemaError(pluginId, name, 'JSON serialization returned no string');
+  return json;
+}
+
+function parsePluginToolSchema(json: string, pluginId: string, name: string): Record<string, unknown> {
+  let schema: unknown;
+  try {
+    schema = JSON.parse(json);
+  } catch (cause) {
+    throw schemaError(pluginId, name, 'JSON parsing failed', cause);
+  }
+  // A plugin's toJSON can change the schema shape.
+  if (!isObjectSchema(schema)) throw schemaError(pluginId, name, 'plugin tool input schema must describe an object after JSON parsing');
+  return schema;
 }
 
 /** Registration and detached snapshots, bounded only when the caller supplies a contribution
@@ -84,51 +101,68 @@ export function createPluginContributionCapture(required: { manifest: PluginMani
   };
 }
 
-function named(name: string, declarations: readonly string[] | undefined): void {
-  if (!/^[a-z][a-z0-9_-]{0,63}$/.test(name) || !declarations?.includes(name)) throw new Error(`undeclared plugin contribution '${name}'`);
+function named(name: string, declarations: ReadonlySet<string>): void {
+  if (!/^[a-z][a-z0-9_-]{0,63}$/.test(name) || !declarations.has(name)) throw new Error(`undeclared plugin contribution '${name}'`);
 }
 
 function capturedProvidersSurface({ manifest, providers }: { manifest: PluginManifest; providers: PluginProviderContribution[] }, check: () => void): PluginSdk['providers'] {
+  const declared = new Set(manifest.contributes?.providers?.map(provider => JSON.stringify([provider.contract, provider.id, provider.contractVersion])));
+  const accepted = new Set<string>();
   return { register(value: PluginProviderContribution, _optional: Record<string, never> = {}) {
     check();
     if (manifest.tier !== 'tier-3' || !isPluginProviderDeclaration({ value }) || typeof value.factory !== 'function') throw new Error('invalid plugin provider factory');
-    if (!manifest.contributes?.providers?.some(declaration => declaration.contract === value.contract && declaration.id === value.id && declaration.contractVersion === value.contractVersion)) throw new Error('undeclared plugin provider');
-    if (providers.some(provider => provider.contract === value.contract && provider.id === value.id)) throw new Error('duplicate plugin provider');
+    if (!declared.has(JSON.stringify([value.contract, value.id, value.contractVersion]))) throw new Error('undeclared plugin provider');
+    const identity = JSON.stringify([value.contract, value.id]);
+    if (accepted.has(identity)) throw new Error('duplicate plugin provider');
     providers.push(Object.freeze({ contract: value.contract, id: value.id, contractVersion: value.contractVersion, factory: value.factory }));
+    accepted.add(identity);
   } };
 }
 
 function capturedRoutesSurface({ manifest, routes }: { manifest: PluginManifest; routes: PluginRouteContribution[] }, check: () => void): PluginSdk['routes'] {
+  const declared = new Set(manifest.contributes?.routes?.flatMap(key => normalizeRoute({ key })));
+  const accepted = new Set<string>();
   return { add(value: PluginRouteContribution, _optional: Record<string, never> = {}) {
     check(); validatePluginRoute(value);
     if (!['public','member','admin'].includes(value.access)) throw new Error('invalid plugin route access');
     if (typeof value.handler !== 'function') throw new Error('plugin route handler is required');
     const slot = normalizeRoute({ key: `${value.method} ${value.path}` })[0]!;
-    if (!manifest.contributes?.routes?.some(key => normalizeRoute({ key }).includes(slot))) throw new Error(`undeclared plugin route '${slot}'`);
-    if (routes.some(route => normalizeRoute({ key: `${route.method} ${route.path}` }).includes(slot))) throw new Error('duplicate plugin route');
+    if (!declared.has(slot)) throw new Error(`undeclared plugin route '${slot}'`);
+    if (accepted.has(slot)) throw new Error('duplicate plugin route');
     routes.push(Object.freeze({ ...value }));
+    accepted.add(slot);
   } };
 }
 
 function capturedToolsSurface({ manifest, tools }: { manifest: PluginManifest; tools: PluginToolContribution[] }, check: () => void): PluginSdk['tools'] {
+  const declared = new Set(manifest.contributes?.tools);
+  const accepted = new Set<string>();
   return { add(value: PluginToolContribution, _optional: Record<string, never> = {}) {
-    check(); named(value.name, manifest.contributes?.tools);
-    if (tools.some(tool => tool.name === value.name)) throw new Error('duplicate plugin tool');
+    check();
+    const { name } = value;
+    named(name, declared);
+    if (accepted.has(name)) throw new Error('duplicate plugin tool');
     if (typeof value.handler !== 'function' || typeof value.description !== 'string' || !value.description.trim() || value.description.length > 8000) throw new Error('plugin tool handler and description are required');
-    const json = serializePluginToolSchema({ schema: value.inputSchema });
+    const json = serializePluginToolSchema(value.inputSchema, manifest.id, name);
     const captured = { ...value };
     // Only the host's Agent Plugin projection may supply prevalidated example metadata.
     Reflect.deleteProperty(captured, 'inputExample');
-    const inputSchema = requireObjectSchema({ schema: JSON.parse(json) });
-    tools.push(Object.freeze({ ...captured, inputSchema }));
+    const inputSchema = parsePluginToolSchema(json, manifest.id, name);
+    tools.push(Object.freeze({ ...captured, name, inputSchema }));
+    accepted.add(name);
   } };
 }
 
 function capturedWidgetsSurface({ manifest, widgets }: { manifest: PluginManifest; widgets: PluginWidgetContribution[] }, check: () => void): PluginSdk['widgets'] {
+  const declared = new Set(manifest.contributes?.widgets);
+  const accepted = new Set<string>();
   return { add(value: PluginWidgetContribution, _optional: Record<string, never> = {}) {
-    check(); named(value.name, manifest.contributes?.widgets);
-    if (typeof value.render !== 'function' || widgets.some(widget => widget.name === value.name)) throw new Error('invalid or duplicate plugin widget');
-    widgets.push(Object.freeze({ ...value }));
+    check();
+    const { name } = value;
+    named(name, declared);
+    if (typeof value.render !== 'function' || accepted.has(name)) throw new Error('invalid or duplicate plugin widget');
+    widgets.push(Object.freeze({ ...value, name }));
+    accepted.add(name);
   } };
 }
 
