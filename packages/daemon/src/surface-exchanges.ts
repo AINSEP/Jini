@@ -64,6 +64,7 @@ export type {
 } from '@jini-ai/core';
 import type { SchedulerPort } from './scheduler.js';
 import { createSurfaceRestoration } from './surface-restoration.js';
+import { bindSurfaceWindowDecision, type SurfaceWindowDecisionInput } from './surface-window-decision.js';
 export type { SchedulerPort } from './scheduler.js';
 export * from './bound-confirmations.js';
 
@@ -89,7 +90,7 @@ export const DEFAULT_SURFACE_IDLE_TTL_MS = APPROVAL_WAIT_TIMEOUT_MS + 60 * 1000;
  * run-bound exchanges instead end with their executor lifetime.
  */
 export const DEFAULT_SURFACE_MAX_LIFETIME_MS = DEFAULT_SURFACE_IDLE_TTL_MS + 30 * 1000;
-interface Registered { binding: SurfaceExchangeBinding; accept: (params: Record<string, unknown>) => void }
+interface Registered { binding: SurfaceExchangeBinding; windowDecision: boolean; accept: (params: Record<string, unknown>) => void }
 
 /** Distinguishes an ended exchange from an emitter failure without matching error text. */
 class SurfaceExchangeEndedError extends Error {
@@ -254,7 +255,7 @@ function createSurfaceConversation(state: ReturnType<typeof createSurfaceConvers
   };
 }
 
-function createSurfaceExchangeOpener(context: SurfaceStoreContext): SurfaceExchangeStore['open'] {
+function createSurfaceExchangeOpener(context: SurfaceStoreContext, windowDecision = false): SurfaceExchangeStore['open'] {
   const { openExchanges } = context;
   return function open({ binding, emit }, optional = {}) {
     const state = createSurfaceConversationState(context, { binding, emit }, optional);
@@ -264,6 +265,7 @@ function createSurfaceExchangeOpener(context: SurfaceStoreContext): SurfaceExcha
     lifecycle.installTimers();
     openExchanges.set(id, {
       binding: { ...binding },
+      windowDecision,
       accept(params) {
         lifecycle.expireIfDue();
         if (state.terminal) return;
@@ -286,15 +288,20 @@ function createSurfaceExchangeOpener(context: SurfaceStoreContext): SurfaceExcha
   };
 }
 
-function createSurfaceDelivery(context: SurfaceStoreContext): SurfaceExchangeStore['deliver'] {
+function sameDeliveryChannel(binding: SurfaceExchangeBinding, spec: SurfaceDeliverySpec, fallback: SurfaceAnswerChannel): boolean {
+  return (binding.channel ?? fallback) === (spec.channel ?? fallback);
+}
+
+function createSurfaceDelivery(context: SurfaceStoreContext, windowDecision = false): SurfaceExchangeStore['deliver'] {
   const { deps, openExchanges } = context;
   return function deliver(requiredArgs: Pick<SurfaceDeliverySpec, "exchangeId" | "params" | "principalId">, optionalArgs: Pick<SurfaceDeliverySpec, "toolId" | "channel"> = {}) {
     const spec: SurfaceDeliverySpec = { ...requiredArgs, ...optionalArgs };
     const entry = openExchanges.get(spec.exchangeId);
     // Unknown and closed are the same situation to a human whose dialog is no longer waiting.
-    if (!entry) return { ok: false, reason: 'unknown-or-closed' };
+    // Default transports cannot bypass the window route's membership and answer validation.
+    if (!entry || entry.windowDecision !== windowDecision) return { ok: false, reason: 'unknown-or-closed' };
     const toolMismatch = spec.toolId !== undefined && entry.binding.toolId !== spec.toolId;
-    const channelMismatch = (entry.binding.channel ?? deps.defaultChannel) !== (spec.channel ?? deps.defaultChannel);
+    const channelMismatch = !sameDeliveryChannel(entry.binding, spec, deps.defaultChannel);
     if (toolMismatch || channelMismatch || entry.binding.principalId !== spec.principalId) {
       // A wrong-binding delivery must not consume a conversation the right human is still having.
       return { ok: false, reason: 'binding-mismatch' };
@@ -324,20 +331,24 @@ function createSurfaceDelivery(context: SurfaceStoreContext): SurfaceExchangeSto
 export function createSurfaceExchangeStore(
   deps: { scheduler: SchedulerPort; clock: Clock; idGenerator: IdGenerator; defaultChannel: SurfaceAnswerChannel },
   { idleTtlMs = DEFAULT_SURFACE_IDLE_TTL_MS, maxLifetimeMs = DEFAULT_SURFACE_MAX_LIFETIME_MS }: { idleTtlMs?: number; maxLifetimeMs?: number } = {},
-): SurfaceExchangeStore {
+): SurfaceExchangeStore & {
+  openWindowDecision<Answer>(input: SurfaceWindowDecisionInput<Answer>): ReturnType<typeof bindSurfaceWindowDecision<Answer>>;
+} {
   if (!Number.isFinite(idleTtlMs) || idleTtlMs <= 0 || !Number.isFinite(maxLifetimeMs) || maxLifetimeMs <= 0) throw new Error('surface deadlines must be finite and positive');
   const openExchanges = new Map<string, Registered>();
   const restoration = createSurfaceRestoration({ clock: deps.clock, defaultChannel: deps.defaultChannel,
     deliver: (required, optional) => store.deliver(required, optional) });
   const context = { deps, openExchanges, restoration, idleTtlMs, maxLifetimeMs };
-  const store: SurfaceExchangeStore = {
+  const windowPort = { open: createSurfaceExchangeOpener(context, true), deliver: createSurfaceDelivery(context, true) };
+  const store = {
     restore: restoration.restore,
     open: createSurfaceExchangeOpener(context),
     deliver: createSurfaceDelivery(context),
-    findTypedAnswerTarget({ principalId, toolId }, _optional = {}) {
+    openWindowDecision: <Answer>(input: SurfaceWindowDecisionInput<Answer>) => bindSurfaceWindowDecision(windowPort, input),
+    findTypedAnswerTarget({ principalId, toolId }: { principalId: string; toolId: string }, _optional = {}) {
       let found: string | undefined;
       for (const [id, entry] of openExchanges) {
-        if (entry.binding.principalId !== principalId || entry.binding.toolId !== toolId) continue;
+        if (entry.windowDecision || entry.binding.principalId !== principalId || entry.binding.toolId !== toolId) continue;
         // Two questions for the same human and tool are ambiguous; never guess which prose answers.
         if (found !== undefined) return undefined;
         found = id;
@@ -495,3 +506,7 @@ export async function resolveConfirmationDecision(
 ): Promise<ConfirmationOutcome> {
   return classifyConfirmationAnswer({ answer: await askOnce(args) });
 }
+
+export { createWindowExchangeDelivery } from './window-exchange-delivery.js';
+export type { OwnerSurface } from './window-exchange-delivery.js';
+export type { SurfaceWindowDecisionInput } from './surface-window-decision.js';
