@@ -28,6 +28,7 @@
  * can assume its own tools exist, and `afterTools` hooks (the tool catalog's durable snapshot) see
  * the complete registry rather than a partial one.
  */
+import { lockMailbox } from './live-chat-policy.js';
 import express, { type Express } from 'express';
 
 import {
@@ -74,7 +75,11 @@ export type KernelBoundIds = 'jini.eventLog' | 'jini.runLifecycle' | 'jini.agent
 /** How this composition's `/api` surface is guarded. */
 export type JiniKernelSecurity =
   /** The caller's app already owns authentication/origin policy. Nothing is installed. */
-  | { readonly mode: 'host' }
+  | {
+      readonly mode: 'host';
+      /** Enable OS-account peer mail only for a single principal. */
+      readonly singlePrincipal?: boolean;
+    }
   /** This composition installs the loopback-daemon bearer gate and origin guard. */
   | {
       readonly mode: 'jini-local';
@@ -398,7 +403,8 @@ export async function composeJiniKernel(config: ComposeJiniKernelConfig): Promis
     ...(config.adapter.errors ? { errors: config.adapter.errors } : {}),
     ...(config.lifecycle ? { lifecycle: config.lifecycle } : {}),
     osPorts: config.osPorts,
-    agentExecutor: { ...config.agentExecutor, hostEnv: config.agentExecutor?.hostEnv ?? env },
+    agentExecutor: { ...config.agentExecutor, hostEnv: config.agentExecutor?.hostEnv ?? env,
+      ...lockMailbox({ security, liveChats: config.agentExecutor?.liveChats }) },
   });
 
   const composed: ComposedFeature[] = [];

@@ -1,4 +1,4 @@
-import { createServer, type Server } from 'node:http';
+import { createServer, request, type Server } from 'node:http';
 import { once } from 'node:events';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -258,4 +258,23 @@ it('one reported dispatch failure resets a response after its first bytes', asyn
     rejectDispatch?.(new Error('test cleanup'));
     dispatch.mockRestore();
   }
+});
+
+it('requires exactly one matching Host and no Origin on an authenticated loopback door', async () => {
+  const server = await startMcpHttpToolServer({
+    name: 'door', version: '1', tools: [], resolveBaseUrl: () => '',
+  }, { exactLoopbackHost: true });
+  cleanup.push(() => server.close({}));
+  const host = new URL(server.url).host;
+  function status(...headers: string[]) {
+    return new Promise<number | undefined>((resolve, reject) => {
+      // A raw array preserves repeated Host fields. An admitted GET reaches the method gate.
+      request(server.url, { setHost: false, headers: ['Authorization', 'Bearer ' + server.token, ...headers] },
+        response => { response.resume(); resolve(response.statusCode); }).on('error', reject).end();
+    });
+  }
+  expect(await status('Host', host)).toBe(405);
+  expect(await status('Host', 'localhost:' + new URL(server.url).port)).toBe(403);
+  expect(await status('Host', host, 'Host', host)).toBe(403);
+  expect(await status('Host', host, 'Origin', 'http://' + host)).toBe(403);
 });
