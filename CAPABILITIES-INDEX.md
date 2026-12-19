@@ -1679,7 +1679,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/cms/admin-http/routes/taxonomy/merge-execute` | `taxonomyMergeExecuteRoute`, `TaxonomyMergeExecuteRouteDeps` | universal | Tovu |
 | `@jini-ai/cms/admin-http/routes/taxonomy/merge-plan` | `taxonomyMergePlanRoute`, `TaxonomyMergePlanRouteDeps` | universal | Tovu |
 | `@jini-ai/cms/admin-http/routes/taxonomy/rename-term` | `taxonomyRenameTermRoute` | universal | Tovu |
-| `@jini-ai/cms/admin-http/routes/themes/duplicate` | `themeDuplicateRoute`, `THEME_DUPLICATE_ERROR_STATUS`, `ThemeDuplicateRefusalCode`, `ThemeDuplicateRouteDeps` | universal | Tovu |
+| `@jini-ai/cms/admin-http/routes/themes/duplicate` | `themeDuplicateRoute`, `THEME_DUPLICATE_ERROR_STATUS`, `ThemeDuplicateRefusalCode`, `ThemeDuplicateRouteDeps`, `ThemeDuplicateMode` | universal | Tovu |
 | `@jini-ai/cms/admin-http/routes/themes/explore-detail` | `themeDetailRoute`, `ExploreThemeDetailSource`, `ThemeExploreFileEntry`, `ThemeExploreDetail`, `ThemeDetailRouteDeps` | universal | Tovu |
 | `@jini-ai/cms/admin-http/routes/themes/explore-file-copy` | `themeFileCopyRoute`, `ThemeFileCopyRouteDeps` | universal | Tovu |
 | `@jini-ai/cms/admin-http/routes/themes/explore-file-delete` | `themeFileDeleteRoute`, `ThemeFileIdentityLockRefusal`, `ThemeFileIdentityLockDeps`, `ThemeFileDeleteRouteDeps` | universal | Tovu |
