@@ -98,7 +98,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/core/errors/error-id` | Mint a portable ERR incident ID | `mintToolErrorId` |
 | `@jini-ai/core/contracts/server` | Read bounded raw or JSON request bodies, with typed 413 replies and optional stream cancellation. | `readBodyBytes`, `readJsonBody`, `payloadTooLargeError` |
 | `@jini-ai/core/tool-search-ranker` | Shared BM25F tool search with a swappable scoring engine. | `createToolSearchIndex`, `bm25fToolSearchEngine`, `ToolSearchEngine` |
-| `@jini-ai/core/tool-description` | Author typed tool descriptions and argument help. | `defineToolDescription`, `defineToolArguments` |
+| `@jini-ai/core/tool-description` | Author typed tool descriptions and argument help. | `defineTool`, `checkToolDescription`, `arg` |
 | `@jini-ai/core/object-store` | Storage contract and registry, default ID local. See `@jini-ai/platform/object-store` for the provider. | `createObjectStoreRegistry`, `DEFAULT_OBJECT_STORE_PROVIDER_ID` |
 | `@jini-ai/core/primitives` | Canonical clocks, IDs, JSON, HTTP, inbound SSE framing, logging, Result and lexical path containment. | `Clock`, `IdGenerator`, `JsonValue`, `HttpClientPort`, `decodeSseFrames`, `parseSseRecord`, `pathContains` |
 | `@jini-ai/core/primitives` | Read PNG and JPEG dimensions from bounded header bytes. | `readPngDimensions`, `readJpegDimensions` | universal | none yet |
@@ -892,7 +892,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
 | `@jini-ai/registry/tool-catalog/sqlite` | Atomic tool catalog reseeding on a borrowed handle; search ranked by `@jini-ai/core/tool-search-ranker` (the FTS5 table is kept, unused for ranking). | `ensureToolCatalogTables`, `reseedToolCatalog`, `getToolCatalogEntry` | node | Jini: server, sqlite |
-| `@jini-ai/registry/tool-catalog-builder` | Build/search a catalog using host sources, storage and enrichment policy, with refresh on registry or host revision changes. | `createRefreshingToolCatalogQuery`, `listToolCatalogEntries` | universal | Tovu: website |
+| `@jini-ai/registry/tool-catalog-builder` | Build/search a catalog using host sources, storage and enrichment policy, with refresh on registry or host revision changes. | `createRefreshingToolCatalogQuery`, `listToolCatalogEntries`, `assertToolCatalogFindability`, `checkToolCatalogFindability` | universal | Tovu: website |
 | `@jini-ai/registry/tool-catalog-builder/sqlite` | Borrowed SQLite storage factory that reactivates the calling catalog snapshot on a shared connection. | `createSqliteCatalogStoreFactory` | node | Tovu: website |
 | `@jini-ai/registry/tool-search-engines/{minisearch,fuse,orama,sqlite-fts5}` | Library-backed `ToolSearchEngine` adapters for comparing tool search against the default BM25F engine; each needs its optional peer (`minisearch`, `fuse.js`, `@orama/orama`) or a lent SQLite connection. | `createMiniSearchToolSearchEngine`, `createFuseToolSearchEngine`, `createOramaToolSearchEngine`, `createSqliteFts5ToolSearchEngine` | universal (sqlite-fts5: node) | none yet |
 | Entry point | What it does | Key exports |
