@@ -1,7 +1,9 @@
+import { legacyWarmLaunchSlot } from '@jini-ai/core/contracts/agents/live-chat-session';
+import type { LiveChatWire } from '../agent-executor/live-chat/session.js';
 /** @file Everything `@jini-ai/daemon` needs from an agent runtime, stated as one port. The host binds it (usually
  * `createAgentRuntimeBindings` from `@jini-ai/agent-runtime`) and proves the match with `satisfies AgentRuntimePort`.
  * Vocabulary comes from `@jini-ai/core/contracts/agents`; the Node-typed session types are in `./agent-runtime-sessions.ts`.
- * The binding owns the runtime state, the host env and the per-vendor definition policies (Codex plugins, Pi shutdown
+ * The binding owns the runtime state, the host env and the per-vendor definition policies (plugin loading, process shutdown
  * grace): the daemon passes none of them. */
 import type {
   AgentLaunchResolution, DefaultModelResolution, ModelCatalogSnapshot, ModelDiscoveryContext, ModelIdentityKind,
@@ -88,10 +90,17 @@ export interface AgentRuntimeStrategies {
    * when this launch can not stay up. `setOwner` opens and closes the tool gate around owner turns. */
   liveChatLaunch?: LiveChatLaunchStrategy;
   /** @deprecated One-release alias of `liveChatLaunch`. */
-  warmClaudeLaunch?: LiveChatLaunchStrategy;
+  [legacyWarmLaunchSlot]?: LiveChatLaunchStrategy;
+  /** Opens the definition's live wire session. The daemon supplies process and persistence effects. */
+  readonly liveChatWire?: LiveChatWire;
   readonly mcpBridgeMechanism?: McpBridgeMechanism;
   /** Re-shapes one parsed stream event so a native tool call carries its bridge-correlation candidate; absent: events pass unchanged. */
   readonly toolCallReceipt?: (required: { event: Record<string, unknown> }) => Record<string, unknown>;
+  /** Optional diagnostic sink for latency from child spawn to the first parsed event. */
+  readonly firstEventTiming?: {
+    readonly enabled: boolean;
+    report(required: { runId: string; elapsedMs: number }): void;
+  };
   /** For a `*-env-content` MCP delivery: the env variable that carries the serialised config document. */
   readonly mcpDelivery?: { readonly envContentVar: string };
   /** Persists whatever the CLI itself requires before an MCP bridge launch (e.g. a permission grant in its own settings file).

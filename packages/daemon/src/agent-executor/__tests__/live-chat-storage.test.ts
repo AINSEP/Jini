@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { createAgentRuntimeBindings, createNativeAgentRuntime, getAgentDef } from '@jini-ai/agent-runtime';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { createLiveChatSettingsStore, createMailboxInbox, createSqlitePeerTurnStore } from '../live-chat/node.js';
 import { applicationPeerTurns } from '../live-chat/storage.js';
@@ -9,6 +10,7 @@ import { resolveLiveChatsOptions } from '../live-chat/options.js';
 import { createLiveChatRegistry } from '../live-chat/registry.js';
 import { chatPeerIdentity } from '../live-chat/identity.js';
 
+const runtime = createAgentRuntimeBindings({ runtime: createNativeAgentRuntime({ env: {} }) });
 const chat = { workspaceId: 'workspace', principalId: 'owner', chatId: 'one' };
 
 it('replays saved mailbox text after a restart until dispatch and keeps owner overrides scoped', async () => {
@@ -21,6 +23,7 @@ it('replays saved mailbox text after a restart until dispatch and keeps owner ov
     const peerTurns = createSqlitePeerTurnStore({ db });
     const settings = createLiveChatSettingsStore({ db });
     const registry = createLiveChatRegistry(resolveLiveChatsOptions({ liveChats: { inbox, peerTurns } }), {
+      supportsLiveWire: def => Boolean(runtime.strategies.for({ def }).liveChatWire),
       logger: { warn: ({ message }) => { throw new Error(message); } },
     });
     return { registry, settings, peerTurns, close: async () => {
@@ -35,7 +38,7 @@ it('replays saved mailbox text after a restart until dispatch and keeps owner ov
     sender.close();
     rmSync(directory, { recursive: true, force: true });
   });
-  const def = { liveChat: { transport: 'claude-stream-json', peerTurns: 'gated' } } as const;
+  const def = getAgentDef({ id: 'claude' })!;
   const input = { cwd: directory, agentId: 'claude', runId: 'a', liveChat: chat, prompt: 'owner prompt' };
   const { name } = chatPeerIdentity({ cwd: directory, chat, agentId: input.agentId });
   expect(await host.registry.preparePrompt({ input, def })).toBe(input.prompt);

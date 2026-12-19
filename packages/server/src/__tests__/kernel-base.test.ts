@@ -246,6 +246,21 @@ describe('L039a runtime option pins', () => {
       expect(base.agentRuntime.codex.disablePlugins).toBe(codexDisablePlugins ?? false);
     } finally { await base.close(); }
   });
+  it('passes the explicit native store override to a runtime binding decorator', async () => {
+    const codexSessionStoreDir = makeTempDataDir();
+    const received: Array<Parameters<typeof createAgentRuntimeBindings>[1]> = [];
+    const base = await createJiniKernelBase({ osPorts: nodeOsPorts, storage: { kind: 'memory' }, agentExecutor: {
+      codexSessionStoreDir,
+      bindAgentRuntime: ({ runtime }, options) => {
+        received.push(options);
+        return createAgentRuntimeBindings({ runtime }, options);
+      },
+    } });
+    try {
+      expect(received).toEqual([{ codexSessionStoreDir }]);
+      expect(base.agentRuntime.codex.sessionStoreDirectory).toBe(codexSessionStoreDir);
+    } finally { await base.close(); }
+  });
   it('shares a supplied runtime state and disposes it only once', async () => {
     const first = await createJiniKernelBase({ osPorts: nodeOsPorts, storage: { kind: 'memory' } });
     const base = await createJiniKernelBase({ osPorts: nodeOsPorts, storage: { kind: 'memory' }, agentExecutor: {
