@@ -3178,7 +3178,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
-| `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool`, `guardOfficeArchive`, `csvExporter`, `FileExtractor`, `FileExporter`, `AttachmentReader`, `ExtractedContent`, `FileAttachment`, `FileContent`, `FileOperationOptions`, `FileReader`, `FileReadLimits`, `FileReadRequest`, `FileReadResult`, `FileReadRefusal`, `FileWriteLimits`, `FileRefusalCode`, `WrittenFile`, `FileProcessingError`, `readGuardedText`, `GuardedTextHost`, `OpenGuardedRoot`, `fileReadToolDescriptor` | node | OM, DIFM |
+| `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool`, `guardOfficeArchive`, `csvExporter`, `FileExtractor`, `FileExporter`, `AttachmentReader`, `CsvDelimiter`, `ExtractedContent`, `FileAttachment`, `FileContent`, `FileOperationOptions`, `FileReader`, `FileReadLimits`, `FileReadRequest`, `FileReadResult`, `FileReadRefusal`, `FileWriteLimits`, `FileRefusalCode`, `WrittenFile`, `FileProcessingError`, `readGuardedText`, `GuardedTextHost`, `OpenGuardedRoot`, `fileReadToolDescriptor` | node | OM, DIFM |
 | `@jini-ai/file-processor/captions` | `parseCaptions`, `writeCaptions`, `CaptionFormat`, `CaptionCue` | universal | — |
 | `@jini-ai/file-processor/isolated` | `createIsolatedFileReader`, `IsolatedFileReaderError`, `IsolatedFileResult`, `IsolatedFileReaderOptions`, `IsolatedFileReader` | node | unscanned |
 | `@jini-ai/file-processor/read/docx` | `docxExtractor`, `readWordText`, `readDocxHtml` | node | — |
@@ -3193,7 +3193,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 | Entry point | Capability |
 |---|---|
-| `@jini-ai/file-processor` | Model-independent scoped file reads, Office ZIP validation, and formula-safe CSV export. |
+| `@jini-ai/file-processor` | Model-independent scoped file reads with CSV delimiter detection and override, Office ZIP validation, and formula-safe CSV export. |
 | `@jini-ai/file-processor/captions` | Parse and write bounded SRT and WebVTT caption cues. |
 | `@jini-ai/file-processor/isolated` | Extract host-approved attachments in queued Node child processes with timeouts and heap limits. |
 | `@jini-ai/file-processor/read/docx` | Read bounded Word text from .doc and .docx, and sanitized rich DOCX HTML. |
