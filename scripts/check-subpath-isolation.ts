@@ -78,12 +78,16 @@ function sourceFile(base: string): string | undefined {
     base, join(stem, 'index.ts'), join(stem, 'index.tsx')];
   return candidates.find(file => existsSync(file) && statSync(file).isFile());
 }
-function targetSource(directory: string, target: string): string {
+function targetSource(pkg: SourcePackage, target: string): string {
+  // The provider build seals this source entry into a versioned server bundle.
+  const unbundled = pkg.manifest.name === '@jini-ai/provider-plugins'
+    ? target.replace(/^\.\/plugins\/([a-z0-9-]+)\/[^/]+\/server\/index\.mjs$/, './src/$1/index.ts')
+    : target;
   // CJS is compiled from the same source, not a separate source domain.
-  return resolve(directory, target.replace(/^\.\/dist\/(?:cjs\/)?/, './src/'));
+  return resolve(pkg.directory, unbundled.replace(/^\.\/dist\/(?:cjs\/)?/, './src/'));
 }
 function exportTargetMatches(pkg: SourcePackage, key: string, target: string, files: string[]): { base: string; matches: { subpath: string; file: string }[] } {
-  const base = targetSource(pkg.directory, target);
+  const base = targetSource(pkg, target);
   let matches: { subpath: string; file: string }[];
   if (base.includes('*')) {
     const [before, after = ''] = base.split('*');

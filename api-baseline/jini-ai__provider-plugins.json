@@ -69,6 +69,16 @@
   "types": null,
   "symbols": {}
  },
+ "./observability-sqlite-trace/server": {
+  "types": "./dist/observability-sqlite-trace/index.d.ts",
+  "symbols": {
+   "ResourceSamplerOptions": "interface:424048a01a",
+   "TraceProcessRole": "type:10bb39a964",
+   "createSqliteObservabilityProvider": "function:684b9c1920",
+   "createSqliteTraceProvider": "function:f9353aac1d",
+   "default": "variable:ee4c89ada8"
+  }
+ },
  "./package.json": {
   "types": null,
   "symbols": {}

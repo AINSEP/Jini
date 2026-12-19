@@ -61,6 +61,8 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Show a card only a human can type a secret into | `@jini-ai/ui/mcp-ui/secret-card` | `defineSecretCardTool` |
 | Encrypt stored secrets | `@jini-ai/platform/secrets` | `AesGcmSecretSealer`, `sealWithPassphrase` |
 | Let the agent search tools instead of loading every schema | `@jini-ai/mcp` | `createToolCatalogTools` |
+| Set or clear the working directory for a local MCP server in Admin | `@jini-ai/admin/screens/settings/rules` | Optional Working directory control for stdio connections |
+| Verify a saved local MCP command before granting access | `@jini-ai/mcp/federation/external-mcp-probe` | `createExternalMcpProbe` with host-bound stdio verification and the access review's workspace-scoped listing cache |
 | Verify a saved local MCP command before granting access | `@jini-ai/mcp/federation/external-mcp-probe` | `createExternalMcpProbe` with `createExternalMcpStdioVerification` for host approval, saved credentials, local launch, and the access review cache |
 | Resolve run-granted chat attachments for plugin MCP calls | `@jini-ai/mcp/federation` | `resolvePluginChatAttachment`, `FederationChatAttachmentPorts` |
 | Permit an approved credential-free MCP endpoint on the LAN | `@jini-ai/mcp/federation/hosted` | Bind `HostedMcpStorePorts.allowLanHttp` for the exact endpoint at save and resolution |
@@ -107,6 +109,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Run untrusted code in a worker | `@jini-ai/sandbox/node-worker` | `runInWorkerSandbox` |
 | Sign in with OAuth and PKCE | `@jini-ai/oauth` | `createPkcePair` |
 | Report a [vendor or CLI failure](docs/failure-record.md) in a run or chat notice | `@jini-ai/core/redaction` | `FailureRecord`, `fromHttpResponse`, `fromChildExit`, `fromThrown`, `failureReason` |
+| Import the SQLite trace server entry across plugin releases | `@jini-ai/provider-plugins/observability-sqlite-trace/server` | The exact server module sealed by the installed manifest |
 | Read a run's trace timeline (SQLite trace plugin) | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | `readTraceTimeline` |
 | Theme tokens and a light/dark appearance setting | `@jini-ai/theming` | `themeTokens`, `defaultTheme`, `defaultAppearance` |
 | Read process census results and failures | `@jini-ai/platform/process` | `readProcessCensus` |
