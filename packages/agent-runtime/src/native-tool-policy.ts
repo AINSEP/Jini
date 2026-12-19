@@ -53,6 +53,14 @@ export function resolveNativeToolPolicy({ def, policy }: {
     ...createMcpOnlyToolPolicy({ allowedTools: policy.allowedTools ?? [] }, {
       disallowedTools: policy.disallowedTools ?? [],
     }),
+    settings: JSON.stringify({
+      disableAllHooks: true,
+      disableClaudeAiConnectors: true,
+      disableSkillShellExecution: true,
+      disableBundledSkills: true,
+      autoMemoryEnabled: false,
+      permissions: { defaultMode: 'dontAsk' },
+    }),
   };
 }
 
@@ -169,13 +177,5 @@ export function createMcpOnlyToolPolicy(
     disallowedTools: [...new Set([...MCP_ONLY_NATIVE_DENIES, ...disallowedTools])],
     chromeIntegration: false,
     settingSources: [],
-    settings: JSON.stringify({
-      disableAllHooks: true,
-      disableClaudeAiConnectors: true,
-      disableSkillShellExecution: true,
-      disableBundledSkills: true,
-      autoMemoryEnabled: false,
-      permissions: { defaultMode: 'dontAsk' },
-    }),
   } as const;
 }
