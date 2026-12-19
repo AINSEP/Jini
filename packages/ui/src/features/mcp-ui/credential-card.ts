@@ -7,8 +7,29 @@
  * submission cannot redirect the key to another row. Instance-specific origins are explicit fields. Core names no vendor: every word on the card comes from the plugin's descriptor.
  */
 /** @agent-note `app` is the host's own id; it appears in every rendered card. */
-import type { SurfaceCardSecretForm as SecretCardForm, SurfaceCardApp } from '@jini-ai/core/contracts/cards';
+import type { SurfaceCardSecretForm as SecretCardForm, SurfaceCardApp, SecretCardField, NumberField } from '@jini-ai/core/contracts/cards';
 import type { PluginCredentialCard } from '@jini-ai/core/contracts/credentials';
+
+type CredentialStringField = Extract<SecretCardField, { secret: true }>;
+type CredentialPublicField =
+  | Extract<SecretCardField, { kind: 'string'; secret?: false }>
+  | (Omit<NumberField, 'kind' | 'step' | 'integer'> & { kind: 'integer' });
+
+/** Build a human-only credential card using the shared secret form's submission policies. */
+export function buildCredentialCard({ publicFields = [], secrets, ...form }: Omit<SecretCardForm, 'fields'> & {
+  publicFields?: readonly CredentialPublicField[];
+  secrets: readonly Omit<CredentialStringField, 'kind' | 'secret'>[];
+}, _options = {}): SecretCardForm {
+  return {
+    ...form,
+    fields: [
+      ...publicFields.map((field): SecretCardField => field.kind === 'integer'
+        ? { ...field, kind: 'number', integer: true, step: 1 }
+        : { ...field }),
+      ...secrets.map((field): SecretCardField => ({ ...field, kind: 'string', secret: true })),
+    ],
+  };
+}
 
 /**
  * Renders a plugin's key card: its title, intro and help link above declared public fields and one masked token field.
