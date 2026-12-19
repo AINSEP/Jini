@@ -2,7 +2,7 @@
  * labels, and a pan/zoom viewport with a fit-to-view button. Text always goes in through
  * `textContent`, never markup. */
 import type { DiagramNode, DiagramRow, DiagramSpec } from '@jini-ai/core/contracts/diagrams';
-import { layoutDiagram, type DiagramLayout, type DiagramLayoutEdge, type DiagramLayoutNode, type DiagramPoint } from './layout.js';
+import { edgeLabelWidth, layoutDiagram, MAX_EDGE_LABEL_CHARS, type DiagramLayout, type DiagramLayoutEdge, type DiagramLayoutNode, type DiagramPoint } from './layout.js';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -144,8 +144,8 @@ function arrowHead({ doc, at, from, fill }: { doc: Document; at: DiagramPoint; f
 function edgeLabel({ doc, edge }: { doc: Document; edge: DiagramLayoutEdge }): SVGGElement | undefined {
   if (edge.label === undefined) return undefined;
   const group = svgEl({ doc, name: 'g', attrs: { class: 'jini-diagram-edge-label' } });
-  const text = clipped({ text: edge.label, max: 40 });
-  const width = [...text].length * 6.2 + 10;
+  const text = clipped({ text: edge.label, max: MAX_EDGE_LABEL_CHARS });
+  const width = edgeLabelWidth(text);
   group.append(svgEl({ doc, name: 'rect', attrs: {
     x: edge.labelPoint.x - width / 2, y: edge.labelPoint.y - 9, width, height: 18, rx: 4,
     fill: DIAGRAM_TOKENS.label, stroke: DIAGRAM_TOKENS.border, 'stroke-opacity': 0.6,
