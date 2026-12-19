@@ -11,11 +11,12 @@ describe('capabilities drift guard', () => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, content);
   }
-  const header = '| Entry point | What it does | Key exports / assets | Runtime | Used by |\n|---|---|---|---|---|\n';
+  const header = '| Entry point | What it does | Key exports / assets | Runtime | Static imports |\n|---|---|---|---|---|\n';
   const goodDoc = '# Jini capabilities\n\n## runtime · `@jini-ai/sample`\n\n' + header
     + '| `@jini-ai/sample` | Root. | `createSample`, `SampleOptions` | node | none yet |\n'
     + '| `@jini-ai/sample/picker` | Picker. | `pickModel`, `reExported()` | universal | none yet |\n'
     + '| `@jini-ai/sample/styles/*` | Stylesheets, e.g. `@jini-ai/sample/styles/base.css`. | files under this path | browser | none yet |\n'
+    + '| `@jini-ai/sample/package.json` | Manifest | asset | node | — |\n'
     + '\nPlugins ship as `@jini-ai/sample/<id>`.\n';
   function check(doc: string) { return checkCapabilities({ repoRoot: root, docText: doc }); }
 
@@ -44,20 +45,92 @@ describe('capabilities drift guard', () => {
     expect(check(goodDoc)).toEqual([]);
   });
 
-  it('combines rows from the guide and index, parsing each file with its own header', () => {
-    write('CAPABILITIES.md', goodDoc.replace(/^\| `@jini-ai\/sample\/picker`.*\n/m, ''));
-    write('CAPABILITIES-INDEX.md', '| Entry point | Key exports / assets | Runtime | Used by |\n|---|---|---|---|\n'
-      + '| `@jini-ai/sample/picker` | `pickModel`, `reExported` | universal | none yet |\n');
-    expect(checkCapabilities({ repoRoot: root })).toEqual([]);
+  it('requires exported metadata assets in the guide too', () => {
+    write('CAPABILITIES-INDEX.md', goodDoc);
+    expect(check(goodDoc.replace(/^\| `@jini-ai\/sample\/package\.json`.*\n/m, ''))).toEqual([{
+      rule: 'CAP-subpath-missing', file: 'packages/sample/package.json',
+      reason: expect.stringContaining('no CAPABILITIES.md table row names `@jini-ai/sample/package.json`'),
+    }]);
   });
 
-  it('accepts a package named and covered only in the index', () => {
+  it('rejects a subpath covered only in the index', () => {
+    write('CAPABILITIES.md', goodDoc.replace(/^\| `@jini-ai\/sample\/picker`.*\n/m, ''));
+    write('CAPABILITIES-INDEX.md', '| Entry point | Key exports / assets | Runtime | Static imports |\n|---|---|---|---|\n'
+      + '| `@jini-ai/sample/picker` | `pickModel`, `reExported` | universal | none yet |\n');
+    expect(checkCapabilities({ repoRoot: root })).toEqual([{
+      rule: 'CAP-subpath-missing', file: 'packages/sample/package.json',
+      reason: expect.stringContaining('no CAPABILITIES.md table row names `@jini-ai/sample/picker`'),
+    }]);
+  });
+
+  it('requires the guide to cover packages even with a complete index', () => {
     write('CAPABILITIES-INDEX.md', goodDoc);
-    expect(check('# Jini capabilities\n')).toEqual([]);
+    expect(check('# Jini capabilities\n').map(v => v.rule)).toEqual([
+      'CAP-package-missing', 'CAP-subpath-missing', 'CAP-subpath-missing', 'CAP-subpath-missing', 'CAP-subpath-missing',
+    ]);
+  });
+
+  it('accepts a task row with the entry in the second column', () => {
+    const guide = goodDoc.replace(/^\| `@jini-ai\/sample\/picker`.*\n/m, '');
+    expect(check(guide + '\n| Task | Entry point | Use |\n|---|---|---|\n| Select | `@jini-ai/sample/picker` | `pickModel`, `reExported` |')).toEqual([]);
+  });
+
+  it('expands package-relative rows, checking each leaf and the literal wildcard', () => {
+    write('CAPABILITIES-INDEX.md', goodDoc);
+    const guide = '## runtime · `@jini-ai/sample`\n\n' + header + '| `@jini-ai/sample` | Root | | | |\n'
+      + '\n| Prefix | Subpaths |\n|---|---|\n| . | `picker` `package.json` |\n| `styles` | `*` |';
+    expect(check(guide)).toEqual([]);
+    expect(check(guide.replace('`*`', '`base.css` `other.css`')).map(v => v.rule)).toEqual(['CAP-subpath-missing']);
+    expect(check(guide.replace('`picker`', '`picker` `missing`'))).toEqual([{
+      rule: 'CAP-unknown-subpath', file: 'CAPABILITIES.md:9', reason: expect.stringContaining('`@jini-ai/sample/missing`'),
+    }]);
+  });
+
+  it('requires mixed named and type re-exports under their public names at the right entry', () => {
+    write('packages/sample/src/index.ts', "export { createSample, startOwnParentWatchdog, type Ports as ParentWatchdogPorts } from './watchdog.js';\n"
+      + 'export type SampleOptions = { id: string };');
+    write('packages/sample/src/watchdog.ts', 'export function createSample() {} export function startOwnParentWatchdog() {} export interface Ports {}');
+    const doc = goodDoc + '\nSee `startOwnParentWatchdog`.\n';
+    expect(check(doc)).toEqual([{
+      rule: 'CAP-export-missing', file: 'packages/sample/package.json',
+      reason: expect.stringContaining('`startOwnParentWatchdog`, `ParentWatchdogPorts`'),
+    }]);
+    write('CAPABILITIES-INDEX.md', header + '| `@jini-ai/sample` | Parent | `ParentWatchdogPorts` | node | — |');
+    expect(check(doc.replace('`createSample`', '`createSample`, `startOwnParentWatchdog`'))).toEqual([]);
+  });
+
+  it('detects missing names even in a grouped guide row without an index entry', () => {
+    const doc = goodDoc.replace(/^\| `@jini-ai\/sample\/picker`.*\n/m, '')
+      + '\n| Prefix | Subpaths |\n|---|---|\n| . | `picker` `styles/*` |';
+    expect(check(doc)).toEqual([{
+      rule: 'CAP-export-missing', file: 'packages/sample/package.json',
+      reason: expect.stringContaining('`pickModel`, `reExported`'),
+    }]);
+  });
+
+  it('requires a name on each barrel that exports it, even when another entry lists it', () => {
+    write('packages/sample/src/index.ts', "export function createSample() {} export type SampleOptions = {};\n"
+      + "export * from '@jini-ai/sample/picker';");
+    const doc = goodDoc.replace('`SampleOptions`', '`SampleOptions`, `pickModel`');
+    expect(check(doc)).toEqual([{
+      rule: 'CAP-export-missing', file: 'packages/sample/package.json',
+      reason: 'Add these undocumented exports of `@jini-ai/sample` to CAPABILITIES-INDEX.md: `reExported`',
+    }]);
+  });
+
+  it('validates Import headers against the entry, including stale names', () => {
+    const doc = goodDoc.replace('Entry point', 'Import');
+    expect(check(doc)).toEqual([]);
+    expect(check(doc.replace('`createSample`', '`createSample`, `obsolete`')).map(v => v.rule)).toEqual(['CAP-stale-export']);
+  });
+
+  it('follows star exports without forwarding the default', () => {
+    write('packages/sample/src/picker/more.ts', 'export default 1; export function reExported() {}');
+    expect(check(goodDoc)).toEqual([]);
   });
 
   it('checks index names even when the guide already covers every entry', () => {
-    write('CAPABILITIES-INDEX.md', '| Entry point | Key exports / assets | Runtime | Used by |\n|---|---|---|---|\n'
+    write('CAPABILITIES-INDEX.md', '| Entry point | Key exports / assets | Runtime | Static imports |\n|---|---|---|---|\n'
       + '| `@jini-ai/sample/picker` | `removedHelper` | universal | none yet |\n'
       + '| `@jini-ai/sample/gone` | asset | node | none yet |\n'
       + '\nSee `@jini-ai/nope`.\n');
@@ -73,7 +146,7 @@ describe('capabilities drift guard', () => {
     expect(violations).toEqual([{
       rule: 'CAP-subpath-missing',
       file: 'packages/sample/package.json',
-      reason: expect.stringMatching(/@jini-ai\/sample exports "\.\/picker" but no CAPABILITIES\.md or CAPABILITIES-INDEX\.md table row starts with `@jini-ai\/sample\/picker`\. Add a row .*--suggest/),
+      reason: expect.stringMatching(/@jini-ai\/sample exports "\.\/picker" but no CAPABILITIES\.md table row names `@jini-ai\/sample\/picker`\. Add a row .*--suggest/),
     }]);
   });
 
@@ -86,7 +159,7 @@ describe('capabilities drift guard', () => {
     const violations = check('# Jini capabilities\n');
     expect(violations.filter(violation => violation.rule === 'CAP-package-missing')).toEqual([{
       rule: 'CAP-package-missing', file: 'packages/sample/package.json',
-      reason: expect.stringContaining('@jini-ai/sample is a public package but neither CAPABILITIES.md nor CAPABILITIES-INDEX.md names it'),
+      reason: expect.stringContaining('@jini-ai/sample is a public package but CAPABILITIES.md never names it'),
     }]);
     // A private package is internal: never required.
     expect(violations.some(violation => violation.reason.includes('@jini-ai/internal'))).toBe(false);
@@ -95,7 +168,7 @@ describe('capabilities drift guard', () => {
   it('fails a subpath that does not exist, with its line and the manifest to check', () => {
     const violations = check(goodDoc + '| `@jini-ai/sample/gone` | Removed. | `x` | node | none yet |\n');
     expect(violations).toEqual([{
-      rule: 'CAP-unknown-subpath', file: 'CAPABILITIES.md:12',
+      rule: 'CAP-unknown-subpath', file: 'CAPABILITIES.md:13',
       reason: '`@jini-ai/sample/gone` is not an export of @jini-ai/sample: packages/sample/package.json has no "./gone" key in "exports". Remove the row, or rename it to the subpath that replaced it.',
     }]);
   });
@@ -103,7 +176,7 @@ describe('capabilities drift guard', () => {
   it('fails a package that does not exist', () => {
     const violations = check(goodDoc + '\nUse `@jini-ai/nope/thing`.\n');
     expect(violations).toEqual([{
-      rule: 'CAP-unknown-package', file: 'CAPABILITIES.md:13',
+      rule: 'CAP-unknown-package', file: 'CAPABILITIES.md:14',
       reason: expect.stringContaining('`@jini-ai/nope/thing` names package @jini-ai/nope, which is not a package under packages/'),
     }]);
   });
@@ -130,9 +203,15 @@ describe('capabilities drift guard', () => {
     expect(check(goodDoc)).toEqual([expect.objectContaining({ rule: 'CAP-doc-missing', file: 'CAPABILITIES-INDEX.md' })]);
   });
 
+  it('suggests all names for a barrel with more than three exports', () => {
+    write('packages/sample/src/index.ts', 'export const a = 1, b = 2, c = 3; export type Params = {};');
+    const entry = publicPackages({ repoRoot: root }).find(pkg => pkg.name === '@jini-ai/sample')!.entries[0]!;
+    expect(suggestRow(entry)).toBe('| `@jini-ai/sample` | `a`, `b`, `c`, `Params` | node | unscanned |');
+  });
+
   it('suggests a row from the entry source', () => {
     const picker = publicPackages({ repoRoot: root }).find(pkg => pkg.name === '@jini-ai/sample')!.entries.find(entry => entry.key === './picker')!;
-    expect(suggestRow(picker)).toBe('| `@jini-ai/sample/picker` | `pickModel`, `reExported` | universal | <used by> |');
+    expect(suggestRow(picker)).toBe('| `@jini-ai/sample/picker` | `pickModel`, `reExported` | universal | unscanned |');
     expect(keyExportNames([{ name: 'LIMIT', typeOnly: false }, { name: 'Options', typeOnly: true }, { name: 'createThing', typeOnly: false }, { name: 'helper', typeOnly: false }]))
       .toEqual(['createThing', 'helper', 'LIMIT']);
   });
