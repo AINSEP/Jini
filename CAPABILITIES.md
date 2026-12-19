@@ -296,6 +296,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 |---|---|---|
 | `@jini-ai/platform` | Process supervision, PTYs, readiness and public URL/DNS guards. | `spawnBackgroundProcess`, `createTerminalService`, `assertSafePublicUrl`, `createValidatingLookup` |
 | `@jini-ai/platform/process` | Launch a child with immediately available stdout and stderr pipes for readiness checks. | `spawnPipedProcess` (also at the package root) | node | none yet |
+| `@jini-ai/platform` | Poll a fixed discovery endpoint and return the first bounded response body that satisfies caller readiness. | `waitForHttpText` | node | none yet |
 | `@jini-ai/platform/fs` | Atomic file and JSON writes, path containment, env lines, file locks, directory registries, PID leases and verified moves. | `writeFileAtomic`, `writeJsonFileAtomicAsync`, `resolvePathWithin`, `upsertEnvLine`, `resolveDirectoryHome`, `createNodeDirectoryWorkspace`, `createDirectoryRegistry`, `createDirectoryRunningLock`, `selectWorkspaceDirectory`, `moveDirectoryVerified` |
 | `@jini-ai/platform/fs/durable-json` | Atomic JSON replacement, corruption/quarantine handling and coordinated updates. | `createNodeDurableJsonPorts`, `createDurableJsonFile`, `salvageJsonPrefix` |
 | `@jini-ai/platform/fs/guarded-reader` | Bounded filesystem reads with roots, deny rules and traversal limits. | `createNodeGuardedReaderFilesystem`, `createGuardedFileReader` |

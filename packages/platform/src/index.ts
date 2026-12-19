@@ -2,7 +2,7 @@
 export { createTerminalService, ensureSpawnHelperExecutable, resolveShell, spawnHelperCandidatePaths, terminalSessionState } from "./terminal.js";
 export { FetchTimeoutError, ResponseLimitExceededError, createDeadlineSignal, fetchWithTimeout } from "./fetch-with-timeout.js";
 export { assertSafePublicUrl, createAssetCacheDispatcher, createValidatingLookup, isCacheableExternalUrl } from "./asset-cache.js";
-export { waitForHttpOk } from "./http.js";
+export { waitForHttpOk, waitForHttpText } from "./http.js";
 export { createProcessStampArgs, isProcessAlive, listProcessSnapshots, listProcessUsage, matchesProcessStamp, matchesStampedProcess, readFlagValue, readProcessStamp, readProcessStampFromCommand, spawnBackgroundProcess, spawnLoggedProcess, spawnPipedProcess, stopProcesses, waitForProcessExit } from "./process.js";
 export type { SigV4Credentials, SignSigV4Input, SignSigV4Result } from "./aws-sigv4.js";
 export { signSigV4 } from './aws-sigv4.js';
