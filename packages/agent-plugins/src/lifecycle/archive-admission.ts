@@ -62,6 +62,7 @@ interface AdmittedEntry {
 
 const utf8Flag = 0x800;
 const unicodeName = 0x7075;
+const asiUnix = 0x756e;
 const manifestName = 'plugin.json';
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 // ZIP APPNOTE defaults to IBM CP437 when the language encoding bit is clear.
@@ -87,7 +88,9 @@ function unicodeMatches(data: Buffer, raw: Buffer, name: string): boolean {
   return data.length >= 5 && data[0] === 1 && data.readUInt32LE(1) === crc32(raw) && utf8.decode(data.subarray(5)) === name;
 }
 
-function checkUnicode(fields: readonly ExtraField[], raw: Buffer, name: string): void {
+function checkExtraMetadata(fields: readonly ExtraField[], raw: Buffer, name: string): void {
+  // ASi Unix attributes can carry separate file kinds and link targets.
+  if (fields.some(field => field.id === asiUnix)) fail('unsafe-entry', 'ZIP contains unsupported link metadata');
   const names = fields.filter(field => field.id === unicodeName);
   // An alternate name is usable only when it independently confirms the original name.
   if (names.length > 1 || names.some(({ data }) => !unicodeMatches(data, raw, name))) {
@@ -122,7 +125,10 @@ function checkPath(name: string, directory: boolean): void {
 }
 
 function fileType(raw: RawEntry, directory: boolean): number {
-  const mode = raw.versionMadeBy >>> 8 === 3 ? raw.externalFileAttributes >>> 16 : 0;
+  const unix = [3, 19].includes(raw.versionMadeBy >>> 8);
+  const mode = unix ? raw.externalFileAttributes >>> 16 : 0;
+  const reparsePoint = !unix && Boolean(raw.externalFileAttributes & 0x400);
+  if (reparsePoint) fail('unsafe-entry', 'ZIP contains a reparse point');
   const kind = mode & 0xf000;
   const expected = directory ? 0x4000 : 0x8000;
   // A trailing slash and the external file type must agree when both are supplied.
@@ -146,8 +152,8 @@ async function admit(zip: RawZip, raw: RawEntry, maxNameBytes: number): Promise<
   const name = decodeName(raw.fileNameRaw, raw.generalPurposeBitFlag);
   const directory = name.endsWith('/');
   checkPath(name, directory);
-  checkUnicode(raw.extraFields, raw.fileNameRaw, name);
-  checkUnicode(localFields(local.extraField), raw.fileNameRaw, name);
+  checkExtraMetadata(raw.extraFields, raw.fileNameRaw, name);
+  checkExtraMetadata(localFields(local.extraField), raw.fileNameRaw, name);
   const mode = fileType(raw, directory);
   return { raw, name, directory, executable: Boolean(mode & 0o111) };
 }
