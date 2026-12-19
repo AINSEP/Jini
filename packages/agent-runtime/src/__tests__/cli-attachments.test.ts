@@ -136,3 +136,71 @@ it('preserves the write cause when cleanup also fails without reporting private 
     message: 'CLI image staging and cleanup failed', cause,
   });
 });
+
+it('passes cancellation to a write and removes an interrupted file', async () => {
+  const controller = new AbortController();
+  const write = fs.writeFile;
+  vi.spyOn(fs, 'writeFile').mockImplementationOnce(async (path, _data, options) => {
+    await write(path, jpeg.bytes.subarray(0, 1), options);
+    controller.abort();
+    await write(path, jpeg.bytes, options);
+  });
+  await expect(stageCliImages({ root, images: [jpeg] }, { signal: controller.signal }))
+    .rejects.toMatchObject({ name: 'AbortError' });
+  expect(await fs.readdir(root)).toEqual([]);
+});
+
+it('removes staged files on late abort and joins cleanup from close', async () => {
+  const controller = new AbortController();
+  const staged = await stageCliImages({ root, images: [webp] }, { signal: controller.signal });
+  const remove = vi.spyOn(fs, 'rm');
+  controller.abort();
+  expect(remove).toHaveBeenCalledTimes(1);
+  await staged.close();
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(await fs.readdir(root)).toEqual([]);
+});
+
+it('retains an abort cleanup failure for the owner and permits retry', async () => {
+  const controller = new AbortController();
+  const staged = await stageCliImages({ root, images: [] }, { signal: controller.signal });
+  vi.spyOn(fs, 'rm').mockRejectedValueOnce(new Error('sensitive path'));
+  controller.abort();
+  expect(await fs.readdir(root)).toHaveLength(1);
+  await expect(staged.close()).rejects.toThrow(/^CLI image cleanup failed$/);
+  await staged.close();
+  expect(await fs.readdir(root)).toEqual([]);
+});
+
+it('checks the actual snapshot even when a view shadows byteLength', async () => {
+  const bytes = Object.defineProperty(jpeg.bytes.slice(), 'byteLength', { value: 1 });
+  await expect(stageCliImages({ root, images: [{ ...jpeg, bytes }] }, { maxFileBytes: 2 }))
+    .rejects.toThrow(/byte limit/);
+  expect(await fs.readdir(root)).toEqual([]);
+});
+
+it('joins a failing in-flight abort cleanup without reporting it twice', async () => {
+  const controller = new AbortController();
+  const staged = await stageCliImages({ root, images: [] }, { signal: controller.signal });
+  const remove = vi.spyOn(fs, 'rm').mockRejectedValueOnce(new Error('sensitive path'));
+  controller.abort();
+  const first = staged.close();
+  expect(staged.close()).toBe(first);
+  await expect(first).rejects.toThrow(/^CLI image cleanup failed$/);
+  await staged.close();
+  expect(remove).toHaveBeenCalledTimes(2);
+  expect(await fs.readdir(root)).toEqual([]);
+});
+
+it('accepts four 25 MiB files at the default total and rejects one extra byte', async () => {
+  const bytes = new Uint8Array(25 * 1024 * 1024 + 1);
+  bytes.set(jpeg.bytes);
+  const exact = { ...jpeg, bytes: bytes.subarray(0, -1) };
+  const staged = await stageCliImages({ root, images: [exact, exact, exact, exact] });
+  expect(staged.paths).toHaveLength(4);
+  for (const path of staged.paths) expect((await fs.stat(path)).size).toBe(25 * 1024 * 1024);
+  await staged.close();
+  await expect(stageCliImages({ root, images: [exact, exact, exact, { ...jpeg, bytes }] },
+    { maxFileBytes: bytes.length })).rejects.toThrow(/total byte limit/);
+  expect(await fs.readdir(root)).toEqual([]);
+});
