@@ -28,9 +28,11 @@ export function createSqliteCatalogStoreFactory(
         });
       }
       ensureToolCatalogTables({ db });
+      // Keep the seed's rows for future switches, even if the caller later edits its input list.
+      const snapshotEntries = entries.map(entry => ({ ...entry }));
       const snapshotToken = randomUUID();
       const reseed = () => {
-        reseedToolCatalog({ db, entries }, { now, snapshotToken });
+        reseedToolCatalog({ db, entries: snapshotEntries }, { now, snapshotToken });
         activeSnapshots.set(db, snapshotToken);
       };
       const activate = () => {

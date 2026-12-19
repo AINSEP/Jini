@@ -30,6 +30,7 @@ describe('tool catalog object arguments and unchanged behavior', () => {
       const second = createSqliteCatalogStoreFactory({ db }).create(secondArgs);
       const firstMemory = memory.create(firstArgs);
       const secondMemory = memory.create(secondArgs);
+      firstArgs.entries.push(secondEntry);
       // The low-level SQLite search includes a signature that the public builder adds for memory.
       const firstHits = [{ ...firstMemory.search({ query: 'page' })[0], inputSignature: 'call describe_tool for the arguments' }];
       const secondHits = [{ ...secondMemory.search({ query: 'page' })[0], inputSignature: 'call describe_tool for the arguments' }];
