@@ -107,7 +107,9 @@ it("uses the chosen base and sends preview and apply as distinct retention reque
 
 it("localizes the bound screen and previews old screenshots before spending their grant", async () => {
   const user = userEvent.setup();
-  const offline = new Error("private stack context");
+  const offline = Object.assign(new TypeError("private stack context"), {
+    code: "EACCES", path: "/private/storage/credentials.json",
+  });
   const describeErrorForLog = vi.fn((_input: { err: unknown }) => ({ incident: "storage-8" }));
   const describeApiError = vi.fn(({ fallback }: { fallback: string }) => fallback);
   const log = vi.fn();
@@ -142,7 +144,7 @@ it("localizes the bound screen and previews old screenshots before spending thei
   expect(describeErrorForLog).not.toHaveBeenCalled();
   expect(describeApiError).not.toHaveBeenCalled();
   expect(record).toHaveBeenCalledExactlyOnceWith({ error: offline, step: "Use storage controls", operation: "admin.storage" });
-  expect(log.mock.calls).toEqual([["storage refused", "Try cleaning up the screenshots again. (error ERR-0123-4567-89AB-CDEF)"]]);
+  expect(log.mock.calls).toEqual([["storage refused", "Try cleaning up the screenshots again. (error ERR-0123-4567-89AB-CDEF) [TypeError(EACCES)]"]]);
   expect(screen.queryByText("private stack context")).toBeNull();
 
   await user.click(show());
