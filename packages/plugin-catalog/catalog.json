@@ -1827,7 +1827,7 @@
   {
     "kind": "agent",
     "path": "software-engineering",
-    "pluginVersion": "0.4.3",
+    "pluginVersion": "0.4.4",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -1838,12 +1838,12 @@
     "version": "0.7.31",
     "description": "Plan, implement, debug, test and review software changes with explicit boundaries and honest verification.",
     "expectedDigests": {
-      "CHANGELOG.md": "sha256-f5780ab379f3dcc8f39e4b98419eadf3b8921fc9b727e8f034b844ac69761133",
+      "CHANGELOG.md": "sha256-1bd5c2e18ddc13d589699e7cd8f3e91012aa97c3387167aa7944eafa7e29f4a3",
       "LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "NOTICE": "sha256-b5dfb3b93cd57ce4bf29b2714de23b3ad3f7f9d582dcd8d3d610ad4534692f91",
       "README.md": "sha256-e1fb4131c256b8aee257182b0709746999d5ab40e9dac8c582bb342b5023fed8",
       "THIRD_PARTY_NOTICES.md": "sha256-455804c03bff37f06e377520fc1d055b70170629b3c0b540193ee492d12e0ffd",
-      "plugin.json": "sha256-a05f2f868e6eff06568ee66ea660881733ef8f65b68a6b1b63c750ec49108a4d",
+      "plugin.json": "sha256-3f8c2b36e54b9f00035ad8d21d09a8e59702027b9f45f51caceafb6998cc135f",
       "skills/adversarial-test-design/SKILL.md": "sha256-684a91d16af88e8ccad1f3774f1bbfb1336f325b3ac2a45f33ed6504741527aa",
       "skills/adversarial-test-design/references/testing-mistakes.md": "sha256-5f705d802c10dbd721500f68aad31b0194d2efbfac120d5a69045322ba6f9fff",
       "skills/api-contracts/SKILL.md": "sha256-fa0005b294c3b614223d62ca15cbc93a3f96dabd506e47967431148ccc631dca",
@@ -1903,9 +1903,10 @@
       "skills/function-quality-assessment/references/checklist.md": "sha256-360753102d5891802b21d440a443a7cf0ad924bc01ebd1f009f044d64e2ef283",
       "skills/function-quality-assessment/references/finding-rubric.md": "sha256-1b0db55d3f20815eec9b2fd40b952608cb627e3accd6503563b48e65dccd43c9",
       "skills/hexagonal-architecture/SKILL.md": "sha256-639ca40b0cf0c2d3b31b6746f2650cab1b9a95d4d8ad230e69019631f4e1af3f",
-      "skills/implementation-guardrails/SKILL.md": "sha256-b5fde57667f9cca974d61e69d02a343a2a5f140f7de31d0e9822fd2c6da00eba",
+      "skills/implementation-guardrails/SKILL.md": "sha256-4057a87f2ba58f8ef5bb0b1a7f4ce4d81c49411f6fdbacbe6f93c2b4f720f5f0",
       "skills/implementation-guardrails/references/complexity-comments.md": "sha256-e5f5c86d577fafbb855cf3907b12ecd337c63402b23dd7be12a6afcb5a4abdcb",
       "skills/implementation-guardrails/references/defaults-checklist.md": "sha256-2c8a426addff2d2ef1381cf8a8e588a672b965eaaf9205033a3c220829c825e2",
+      "skills/implementation-guardrails/references/generated-app-checks.md": "sha256-835fc45966a6569489f5c2dcb91fa8328bc17916e88c1ecef7e9461eb4f31ec7",
       "skills/improve-codebase-architecture/HTML-REPORT.md": "sha256-581e8bb5a521e46bbda8ca7e19b15948bed882187108092ebb90c62513b77528",
       "skills/improve-codebase-architecture/SKILL.md": "sha256-94c7082a62baa44c612e007c2f33d5a2b71a450ee80fe5d137c2bc69ef95fa26",
       "skills/improve-codebase-architecture/agents/openai.yaml": "sha256-c8cb20f68ebf0edb4e497bc11ae5fcaa196004e661cd189015b04f4109ced7f1",
@@ -2003,7 +2004,7 @@
       "skills/testable-design-patterns/references/testability-patterns-example.md": "sha256-b5243fd28c0e579c93baa93651cb3ec9777c195aab3a6389964f4813e8aba72e",
       "skills/vibe-coding/SKILL.md": "sha256-1ac26120cb480fda96613be239d787a8b24c5ddeab771873e1e7b5840b995a66",
       "skills/vibe-coding/references/product-validation.md": "sha256-896fb9173b1d0d631946a7712709bc7e03dac1acf4f31b70a14c4547a337d5bc",
-      "sources.json": "sha256-e9a4f6ecc0b7a2defa779e9bca8ed39684ec0d28df0b88c40afc775288eb38a8"
+      "sources.json": "sha256-c27b252b8ac1f0014953651d01956079e2563444c4cf8afba7dbba284fec473f"
     }
   },
   {
