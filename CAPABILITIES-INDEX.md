@@ -1073,6 +1073,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/ai-engineering` | Retrieval, model controls and evals |
 | `@jini-ai/agent-plugins/ainsep-browser` | Inspect and operate shared Chrome or Firefox tabs through AINSEP |
 | `@jini-ai/agent-plugins/calendar` | Store workspace events and expand recurrences |
+| `@jini-ai/agent-plugins/calendar/mcp.json` | List remote events, find common free time, and draft, create or update events with host approval |
 | `@jini-ai/agent-plugins/signal` | Read private messages and send approved replies through a linked bridge |
 | `@jini-ai/agent-plugins/calendly` | Embed Calendly booking |
 | `@jini-ai/agent-plugins/charts-echarts` | Draw multi-series charts in chat with ECharts |
