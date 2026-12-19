@@ -5,7 +5,7 @@
  */
 import { isAbortError } from '../../text/is-abort-error.js';
 import type { ServerMethod, ServerRoute } from '../server.js';
-import type { ObservabilityPort, OperationAttributes } from '../observability.js';
+import type { ObservabilityPort } from '../observability.js';
 import { runOperation, UNAVAILABLE_ERROR_ID, type DescribedFailure, type ErrorReporter, type RecordFailureOptions, type OperationVerdict } from '../../errors/reporter.js';
 import { statusForError, type ServerApiError } from './api-error.js';
 import { guardSameOrigin, type OriginContext } from './origin.js';

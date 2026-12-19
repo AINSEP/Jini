@@ -22,9 +22,10 @@ export function upsert<Row extends Readonly<Record<string, unknown>>>({ table, c
   // An expression index (resource_samples) needs SQLite's targetless ON CONFLICT.
   const conflict = conflictOn.length ? ' (' + conflictOn.map(column => quote({ name: column })).join(', ') + ')' : '';
   const assignment = updates.map(column => `${quote({ name: column })} = excluded.${quote({ name: column })}`).join(', ');
+  const condition = updateWhere === undefined ? '' : ' WHERE ' + updateWhere;
   return {
     sql: `INSERT INTO ${quote({ name: table })} (${names}) VALUES (${columns.map(() => '?').join(', ')})`
-      + (updates.length === 0 ? ' ON CONFLICT DO NOTHING' : ` ON CONFLICT${conflict} DO UPDATE SET ${assignment}${updateWhere === undefined ? '' : ` WHERE ${updateWhere}`}`),
+      + (updates.length === 0 ? ' ON CONFLICT DO NOTHING' : ` ON CONFLICT${conflict} DO UPDATE SET ${assignment}${condition}`),
     params: columns.map(column => row[column] as SqlValue),
   };
 }

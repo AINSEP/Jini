@@ -59,7 +59,7 @@ export function createRetentionMaintenance({ path, tags, retention, serialize, r
 
   return {
     start(db: SqliteTraceDatabase) {
-      if (timer) return;
+      if (timer) return undefined;
       timer = setInterval(() => { void prune(db); }, PRUNE_INTERVAL_MS);
       timer.unref();
       return prune(db);

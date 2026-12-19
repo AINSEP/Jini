@@ -239,7 +239,7 @@ async function archivedIncident(db: TraceQuery, by: TraceTimelineSelector, filte
   const tables = await db.query({
     sql: "SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN ('errors', 'trace_errors')",
   });
-  if (tables.length !== 1 || tables[0]?.name !== 'trace_errors') return;
+  if (tables.length !== 1 || tables[0]?.name !== 'trace_errors') return undefined;
   // An untagged archive cannot answer a scoped lookup or reconstruct a run.
   if (by.incidentId === undefined || Object.values(filter).some(value => value !== undefined)) {
     return { traces: [], run: [], events: [], notice: 'Archived trace files only support unscoped incident lookups.' };
@@ -378,12 +378,14 @@ async function deleteStandalone({ db, scope, children }: Batch, rows: readonly S
   }
 }
 
-// Select and delete within one transaction. Expired rows are always considered before byte pressure.
+// Select and recheck eligibility under the same transaction snapshot as the deletes.
+// An expired batch never consumes younger rows until the host measures its effect.
 async function deleteBatch(input: Batch) {
   const rows = await retentionCandidates(input);
   const expired = rows.filter(row => Number(row.ended_at) < input.cutoff);
   // Measure the effect of each pressure deletion when automatic provider retention is enabled.
-  const selected = expired.length ? expired : rows.slice(0, input.includeStandalone ? 1 : BATCH_SIZE);
+  const limit = input.includeStandalone ? 1 : BATCH_SIZE;
+  const selected = expired.length ? expired : rows.slice(0, limit);
   await deleteRuns(input, selected);
   await deleteStandalone(input, selected);
   return { removed: selected.length, pressure: !expired.length };
