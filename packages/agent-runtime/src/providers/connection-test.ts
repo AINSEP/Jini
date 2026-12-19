@@ -431,8 +431,11 @@ async function performProviderCall(
 
   let result: ConnectionTestResponse;
   try {
+    const { dispatcher, ...requestInit } = input.requestInit ?? {};
     const response = await (input.fetchFn ?? fetch)(call.url, {
-      ...input.requestInit,
+      ...requestInit,
+      // Undici accepts an absent dispatcher, but rejects explicit undefined in its fetch type.
+      ...(dispatcher === undefined ? {} : { dispatcher }),
       method: 'POST',
       headers: call.headers,
       body: JSON.stringify(call.body),

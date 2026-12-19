@@ -348,10 +348,13 @@ async function fetchCatalogPage(
   { input, start, url, signal }: { input: ProviderModelsInput; start: number; url: string; signal: AbortSignal },
   _options = {},
 ): Promise<CatalogPageResult> {
+  const { dispatcher, ...requestInit } = input.requestInit ?? {};
   const response = await (input.fetchFn ?? fetch)(url, {
     method: 'GET',
     headers: providerModelsHeaders(input.protocol, input.apiKey),
-    ...input.requestInit,
+    ...requestInit,
+    // Undici accepts an absent dispatcher, but rejects explicit undefined in its fetch type.
+    ...(dispatcher === undefined ? {} : { dispatcher }),
     signal,
     redirect: 'error',
   });
