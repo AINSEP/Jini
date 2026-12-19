@@ -202,6 +202,7 @@ export function createResourceSampler(required: { record: (sample: ResourceSampl
     cancel = undefined;
     if (stopped) return;
     cancel = schedule({ delayMs: runs.size === 0 ? idleIntervalMs : activeIntervalMs, work: () => {
+      // A throwing writer must not end the cadence; the next reading is still scheduled.
       sample();
       reschedule();
     } });

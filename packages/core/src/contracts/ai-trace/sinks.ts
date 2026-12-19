@@ -141,7 +141,8 @@ export function createLazyAiTraceSink({ load }: { load: () => Promise<AiTraceSin
       } catch (error) { reportError({ error, onError: onSinkError }); }
       return;
     }
-    // Bound all notifications while preserving the event-only budget and drop count.
+    // Turn notifications accompany events without consuming the event budget or drop count.
+    // Payload notifications follow the same rule. A separate cap bounds all notifications.
     queue.push(item);
     queuedEvents += Number(item.type === 'event');
     while (queuedEvents > maxQueued || queue.length > 2 * maxQueued) {
