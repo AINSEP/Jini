@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { type Readable } from 'node:stream';
 import { expect, it } from 'vitest';
-import { openLazyZip, ZipLimitError, type LazyZipDecoder } from '../../node/archive-reader.js';
+import * as decoder from 'yauzl';
+import { openLazyZip, ZipLimitError } from '../../node/archive-reader.js';
 
 const require = createRequire(import.meta.url);
-const decoder = require('yauzl') as LazyZipDecoder;
 const { ZipFile } = require('yazl') as {
   ZipFile: new () => { addBuffer(data: Buffer, name: string): void; end(): void; outputStream: Readable };
 };

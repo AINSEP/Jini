@@ -17,7 +17,7 @@ type ZipFile = {
 
 /** Host-supplied ZIP decoder with positioned range reads and lazy central-directory iteration. */
 export interface LazyZipDecoder {
-  RandomAccessReader: new () => { _readStreamForRange(start: number, end: number): Readable };
+  RandomAccessReader: abstract new () => { _readStreamForRange(start: number, end: number): Readable };
   fromRandomAccessReaderPromise(
     reader: InstanceType<LazyZipDecoder['RandomAccessReader']>,
     size: number,
