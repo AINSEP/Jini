@@ -270,14 +270,16 @@ function viewerSession(doc: PdfViewerDocument, close: () => Promise<void>, limit
 async function viewerRefusal(doc: PdfViewerDocument, bytes: Uint8Array): Promise<PdfViewerFailure | undefined> {
   if (await doc.getPermissions() !== null) return viewerFailure('permission-restricted');
   const { info } = await doc.getMetadata();
-  if (!(info as { IsXFAPresent?: boolean }).IsXFAPresent) return undefined;
+  const { IsXFAPresent: xfa, IsAcroFormPresent: acroForm } = info as { IsXFAPresent?: boolean; IsAcroFormPresent?: boolean };
+  // PDF.js can suppress its XFA flag when the packet cannot render, even when the catalog requires XFA.
+  if (!xfa && !acroForm) return undefined;
   try {
-    const { canReadXfaFallback } = await import('./pdf-form-mode.js');
-    if (await canReadXfaFallback(bytes)) return undefined;
+    const { requiresXfaRendering } = await import('./pdf-form-mode.js');
+    return await requiresXfaRendering(bytes) ? viewerFailure('xfa') : undefined;
   } catch {
-    // A fallback cannot be used safely when the optional inspector is absent or rejects the form.
+    // A known XFA document needs a verified fallback when the optional inspector is absent or refuses it.
+    return xfa ? viewerFailure('xfa') : undefined;
   }
-  return viewerFailure('xfa');
 }
 
 /** Supply a PDF.js loading task backed by the browser host's worker and assets. */

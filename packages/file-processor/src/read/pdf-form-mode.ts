@@ -19,8 +19,10 @@ export function hasAcroFormFallback(pdf: PDFDocument, form: PDFForm): boolean {
   return pdf.getPages().some(page => page.node.Annots()?.asArray().some(annotation => widgets.has(annotation)));
 }
 
-export async function canReadXfaFallback(bytes: Uint8Array): Promise<boolean> {
+export async function requiresXfaRendering(bytes: Uint8Array): Promise<boolean> {
   const pdf = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: true });
   const acro = pdf.catalog.getAcroForm();
-  return acro ? hasAcroFormFallback(pdf, PDFForm.of(acro, pdf)) : false;
+  if (!acro) return false;
+  const form = PDFForm.of(acro, pdf);
+  return form.hasXFA() && !hasAcroFormFallback(pdf, form);
 }
