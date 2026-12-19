@@ -1,7 +1,5 @@
 ---
 "@jini-ai/core": minor
-"@jini-ai/agent-plugins": minor
-"@jini-ai/daemon": minor
 ---
 
-Bind gated mutations to the reviewed inputs and revoke approval scopes during plugin uninstall. Close waiting surface decisions bound to a revoked activation.
+Bind gated mutations to reviewed inputs and revocable plugin activations. Carry reviewed command revisions into atomic apply checks and persist bounded undo and redo history in host revision transactions.
