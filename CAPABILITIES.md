@@ -835,7 +835,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 
 | Prefix | Subpaths |
 |---|---|
-|`.`|`core` `e2b` `node-worker/per-call-runner`|
+|`.`|`browser-worker` `core` `e2b` `node-worker/per-call-runner`|
 
 ## capability · `@jini-ai/search`
 
