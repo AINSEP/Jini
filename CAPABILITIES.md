@@ -40,6 +40,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Expose page controls to an agent (WebMCP) | `@jini-ai/agentic` | `toWebMcpTools`, `executePageCapability` |
 | Install skills | `@jini-ai/agentic/skills/install` | `createSkillInstaller` |
 | Install, activate and remove plugins | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
+| Serve an agent plugin over stdio | `@jini-ai/agent-plugins/lifecycle` | `servePluginStdio` |
 | Read PDF, Word or Excel files for the agent | `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool` |
 | Export a PDF | `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `mergePdfs` |
 | Keep agent notes and memory | `@jini-ai/memory` | `createNoteStore` |
@@ -1094,6 +1095,7 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins` | Validate portable Agent Plugins manifests and expose standard path/schema constants. | `isMcpManifest`, `isPluginManifest`, `validatePluginManifest` |
 | `@jini-ai/agent-plugins/ffmpeg-transcode/adapter` | Run the local FFmpeg adapter | `createFfmpegMediaTranscoder` |
 | `@jini-ai/agent-plugins/lifecycle` | Install, activate and remove plugins. Register contributed providers. | `createAgentPluginLifecycle`, `createAgentPluginActivations`, `createAgentPluginLayout`, `defineProviderContribution`, `contributeProviders` |
+| `@jini-ai/agent-plugins/lifecycle` | Serve local plugin tools over newline-delimited MCP with cancellation and shutdown. | `servePluginStdio`, `PluginStdioServerError` |
 | `@jini-ai/agent-plugins/lifecycle/yauzl` | ZIP archive reader over a host-supplied optional yauzl module. | `createYauzlAgentPluginArchiveReader` |
 | `@jini-ai/agent-plugins/manifest` | Strict plugin/MCP manifest parsing and namespace metadata readers. | `parseAgentPluginManifest`, `parseAgentPluginMcpConfig`, `readAgentPluginExtension` |
 | `@jini-ai/agent-plugins/persistent-state` | Lock plugin data and migrate layouts. State survives uninstall by default. | `pluginStatePaths`, `createPluginMemory`, `migratePluginLayout` |
