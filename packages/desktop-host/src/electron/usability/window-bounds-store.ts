@@ -52,6 +52,20 @@ export function resolveWindowBounds(input: ResolveWindowBoundsInput, options: { 
   return { width: input.fallback.width, height: input.fallback.height };
 }
 
+/** Center a requested window within the display's usable area, shrinking it if needed. */
+export function centeredWindowBounds({ workArea, bounds }: {
+  workArea: WindowBounds; bounds: Pick<WindowBounds, "width" | "height">;
+}): WindowBounds {
+  const width = Math.min(bounds.width, workArea.width);
+  const height = Math.min(bounds.height, workArea.height);
+  return {
+    x: workArea.x + Math.floor((workArea.width - width) / 2),
+    y: workArea.y + Math.floor((workArea.height - height) / 2),
+    width,
+    height,
+  };
+}
+
 /** Read stored geometry and current displays through the host's ports. */
 export function restoreWindowBounds({ store, display, key, fallback }: {
   store: BoundsStorePort; display: DisplayPort; key: string; fallback: { width: number; height: number };
