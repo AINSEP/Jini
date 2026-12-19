@@ -5,7 +5,7 @@ import type { PreparedAgentLogFile, PreparedPromptFile, RuntimeAgentDef, Runtime
 import { personalMcpExplicitlyOff } from '@jini-ai/core/contracts/agents';
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { errorMessageOf } from '@jini-ai/core/primitives';
-import type { AgentRuntimeStrategies, PreparedRunHome } from '../ports/agent-runtime.js';
+import type { AgentRuntimeStrategies, LocalFullSupportStatus, PreparedRunHome } from '../ports/agent-runtime.js';
 import type { ImagePromptDelivery } from '../image-prompt-delivery.js';
 import type { AgentExecutorRunInput, FailBeforeSpawn, McpBridgeDelivery, PreparedSystemPromptOverlayFile, SystemPromptOverlayDelivery } from './contracts.js';
 import type { PreparedHttpMcp } from './http-mcp.js';
@@ -49,7 +49,7 @@ async function stageFilesystemRuntimeTemp({ scope, input, filesystemRoot, spawnE
 }
 
 /** Why a `local-full` launch was refused, as a stable token the error text carries so a report can name it. */
-type LocalFullRefusalDetail = 'AGENT_NOT_SUPPORTED' | 'VERSION_UNSUPPORTED' | 'VERSION_UNKNOWN' | 'NO_FILESYSTEM_SLOT' | 'STAGING_FAILED';
+type LocalFullRefusalDetail = 'AGENT_NOT_SUPPORTED' | 'IMPLEMENTATION_UNSUPPORTED' | 'VERSION_UNSUPPORTED' | 'VERSION_UNKNOWN' | 'NO_FILESYSTEM_SLOT' | 'STAGING_FAILED';
 
 /** A slot the launch can actually apply: present and carrying the one hook every policy needs. A null or
  * half-bound slot must never pass as protection. Pure, O(1). */
@@ -62,13 +62,15 @@ type LocalFullRefusal = Exclude<LocalFullRefusalDetail, 'VERSION_UNSUPPORTED'>
 
 /** The first refusal the evidence can prove, in the order that decides the most specific message. Pure, O(1). */
 function localFullRefusal({ supported, hasFilesystemSlot, protection }: {
-  supported: boolean | void; hasFilesystemSlot: boolean; protection: AgentRuntimeStrategies['localAccessProtection'];
+  supported: LocalFullSupportStatus; hasFilesystemSlot: boolean; protection: AgentRuntimeStrategies['localAccessProtection'];
 }): LocalFullRefusal | null {
   // A positive probe alone cannot establish that the definition protects this access level.
   if (protection === undefined) return 'AGENT_NOT_SUPPORTED';
+  // Updating a fallback implementation cannot supply the official CLI's protection.
+  if (supported === 'unsupported-implementation') return 'IMPLEMENTATION_UNSUPPORTED';
   // A negative probe for a declared capability means the installed CLI does not meet its requirements.
-  if (supported === false) return { detail: 'VERSION_UNSUPPORTED', ...protection };
-  if (supported === undefined) return 'VERSION_UNKNOWN';
+  if (supported === 'unsupported') return { detail: 'VERSION_UNSUPPORTED', ...protection };
+  if (supported === 'unknown') return 'VERSION_UNKNOWN';
   return hasFilesystemSlot ? null : 'NO_FILESYSTEM_SLOT';
 }
 
@@ -80,6 +82,7 @@ function localFullRefusalMessage({ refusal, displayName }: { refusal: LocalFullR
   }
   const text: Record<typeof refusal, string> = {
     AGENT_NOT_SUPPORTED: `${displayName} does not support local access protection. There is no supported CLI version for this agent.`,
+    IMPLEMENTATION_UNSUPPORTED: `This CLI implementation does not support local access protection. Select an official ${displayName} executable and try again.`,
     VERSION_UNKNOWN: `Local access could not be confirmed for ${displayName}: the CLI version is unknown. Update the CLI and try again.`,
     NO_FILESYSTEM_SLOT: `Local access is not available for ${displayName}: its agent runtime has no filesystem policy.`,
     STAGING_FAILED: `Local access could not be prepared for ${displayName}: staging the private runtime folder failed. Check the workspace folder and try again.`,
@@ -106,12 +109,16 @@ async function stageFolderLimitedRuntime({ scope, input, def, launch, spawnEnv, 
   scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; launch: ConfirmedAgentLaunchResolution;
   spawnEnv: NodeJS.ProcessEnv; filesystemRoot: string; localFull: boolean;
 }): Promise<LocalFullRefusal | null> {
-  const supported = await scope.agentRuntime.filesystem.assertSupport({ agentId: def.id, launchPath: launch.launchPath, env: spawnEnv });
+  const probe = { agentId: def.id, launchPath: launch.launchPath, env: spawnEnv };
   const { filesystem: slot, localAccessProtection } = scope.agentRuntime.strategies.for({ def });
+  // Local-full needs the same cause-specific evidence available to host preflight.
   if (localFull) {
+    const supported = await scope.agentRuntime.filesystem.localFullSupport(probe);
     const refusal = localFullRefusal({ supported, hasFilesystemSlot: usableFilesystemSlot({ slot }), protection: localAccessProtection });
     if (refusal) return refusal;
   }
+  // Admission already proved support for local-full, so only an ordinary launch needs the boolean probe.
+  const supported = localFull ? true : await scope.agentRuntime.filesystem.assertSupport(probe);
   const runtimeTemps = await stageFilesystemRuntimeTemp({ scope, input, filesystemRoot, spawnEnv, fs: fsPromises });
   const filesystemAdapter = filesystemHooks({ slot });
   const preparation = filesystemAdapter.prepare({ input, spawnEnv, runtimeTemps });
