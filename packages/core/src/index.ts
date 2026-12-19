@@ -1,6 +1,7 @@
 export * from './token.js';
 export {
   validateCommandPreview,
+  canonicalCommandInput,
   CommandInvocationError,
   type InvocationKey,
   type InvocationRetirement,

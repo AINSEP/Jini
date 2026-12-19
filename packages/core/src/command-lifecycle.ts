@@ -50,6 +50,15 @@ function serializeParsedJson(value: unknown): string {
   return `{${members.join(',')}}`;
 }
 
+/** Encode normalized JSON input without reordering integer keys through object enumeration. */
+export function canonicalCommandInput(input: unknown): string {
+  try {
+    return serializeParsedJson(JSON.parse(JSON.stringify(input)));
+  } catch {
+    return invalidPreview();
+  }
+}
+
 function parseCanonicalInput(inputJson: string): unknown {
   let value: unknown;
   try {
