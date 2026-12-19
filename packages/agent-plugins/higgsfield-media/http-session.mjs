@@ -21,8 +21,9 @@ function sseResult(record, id) {
 
 function createSseReader(id) {
   let pending = '';
-  return (chunk) => {
-    pending += chunk;
+  return (chunk, done) => {
+    // A final frame can arrive at EOF without a blank line.
+    pending += done ? chunk + '\n\n' : chunk;
     const records = pending.split(/\r\n\r\n|\r\n\n|\n\r\n|\n\n|\r\r/u);
     pending = records.pop();
     for (const record of records) {
@@ -33,30 +34,42 @@ function createSseReader(id) {
   };
 }
 
+function createJsonReader(id) {
+  let json = '';
+  return (chunk, done) => {
+    json += chunk;
+    // JSON replies have one complete response at EOF.
+    if (done) return matchingResult(JSON.parse(json), id);
+  };
+}
+
 async function readResult(response, id) {
   const stream = response.body.getReader();
   const decoder = new TextDecoder();
-  const parseEvent = response.headers.get('content-type')?.startsWith('text/event-stream') ? createSseReader(id) : undefined;
+  const isSse = response.headers.get('content-type')?.startsWith('text/event-stream');
+  const parse = isSse ? createSseReader(id) : createJsonReader(id);
   let bytes = 0;
-  let json = '';
   try {
     while (true) {
       const { value, done } = await stream.read();
-      // At EOF, flush the decoder and allow the final SSE record to terminate.
-      if (done) return parseEvent ? parseEvent(decoder.decode() + '\n\n') : matchingResult(JSON.parse(json + decoder.decode()), id);
-      bytes += value.byteLength;
+      bytes += value?.byteLength ?? 0;
       // Bound both buffered JSON and streams that never send the matching reply.
       if (bytes > maxResponseBytes) throw new Error('Upstream MCP response too large.');
-      const chunk = decoder.decode(value, { stream: true });
-      const result = parseEvent?.(chunk);
-      // Leave the loop as soon as an SSE response completes.
-      if (result !== undefined) return result;
-      // The SSE reader keeps its own pending record.
-      if (!parseEvent) json += chunk;
+      const chunk = decoder.decode(value, { stream: !done });
+      const result = parse(chunk, done);
+      // Finish at the matching reply even if the server keeps its stream open.
+      if (done || result !== undefined) return result;
     }
   } finally {
     void stream.cancel().catch(() => {});
   }
+}
+
+async function readCallResult(response, id) {
+  const result = await readResult(response, id);
+  // A notification-only stream is not a successful response to a request.
+  if (result === undefined) throw new Error('Missing upstream MCP reply.');
+  return result;
 }
 
 export function createHttpSession({ endpoint, credential, signal }) {
@@ -85,7 +98,7 @@ export function createHttpSession({ endpoint, credential, signal }) {
     if (response.status === 401) throw new SignInRequired();
     if (!response.ok) throw new Error('Upstream MCP request failed.');
     // Only calls with IDs have a correlated response to decode.
-    if (frame.id !== undefined) return readResult(response, frame.id);
+    if (frame.id !== undefined) return readCallResult(response, frame.id);
   }
 
   const request = (method, params) => post({ id: ++nextId, method, params });

@@ -47,19 +47,29 @@ export function serve(tools) {
 
   input.on('close', () => { for (const controller of active.values()) controller.abort(); });
   input.on('line', (line) => {
-    let request;
-    try {
-      request = JSON.parse(line);
-    } catch {
-      // An unparseable frame has no request ID to correlate.
-      return send(null, { error: { code: -32700, message: 'Invalid JSON.' } });
-    }
-    // A single stdio line must carry an MCP JSON-RPC object.
-    if (request?.jsonrpc !== '2.0') return send(null, { error: { code: -32600, message: 'Invalid request.' } });
+    const request = parseFrame(line, send);
+    if (!request) return;
     // Cancellations refer to the ID of an earlier call and carry no new request ID.
     if (request.method === 'notifications/cancelled') return active.get(request.params?.requestId)?.abort();
     // Notifications, including notifications/initialized, do not receive replies.
     if (request.id === undefined) return;
     void dispatch(request);
   });
+}
+
+function parseFrame(line, send) {
+  let request;
+  try {
+    request = JSON.parse(line);
+  } catch {
+    // An unparseable frame has no request ID to correlate.
+    send(null, { error: { code: -32700, message: 'Invalid JSON.' } });
+    return;
+  }
+  // Each stdio line must carry a JSON-RPC object.
+  if (request?.jsonrpc !== '2.0') {
+    send(null, { error: { code: -32600, message: 'Invalid request.' } });
+    return;
+  }
+  return request;
 }
