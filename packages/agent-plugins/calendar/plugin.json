@@ -12,6 +12,7 @@
       "displayName": "Calendar",
       "summary": "Keep events in this workspace and expand recurring ones.",
       "provides": ["calendar", "calendar.event-source"],
+      "page": { "html": "ui/calendar.html" },
       "exports": {
         "events-calendar": {
           "template": "exports/events-calendar.html",
