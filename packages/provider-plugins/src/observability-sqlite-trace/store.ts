@@ -9,6 +9,7 @@ import type { OpenSqliteTraceDatabase, ResourceSampleRecord, SqliteTraceDatabase
 import { aiTraceStatement, fillRunModel, turnPayloadStatement } from './ai-trace-rows.js';
 import { errorStatement, resourceSampleStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
 import { createResourceSampler, type ResourceSampler, type ResourceSamplerOptions } from './resource-sampler.js';
+import { createRetentionMaintenance, type TraceRetention } from './retention.js';
 import { migrate } from './schema.js';
 import { createWriteQueue } from './write-queue.js';
 
@@ -27,7 +28,7 @@ export interface SqliteTraceStore {
   close(required: Record<string, never>): Promise<void>;
 }
 
-interface DatabaseOptions { open: OpenSqliteTraceDatabase; path: string }
+interface DatabaseOptions { open: OpenSqliteTraceDatabase; path: string; retention?: TraceRetention }
 type FailureReporter = (required: { readonly error: unknown }) => void;
 
 // A synchronous driver can wait for locks while another connection's migration awaits a microtask.
@@ -50,7 +51,11 @@ function closeDatabase({ db, report }: { db: SqliteTraceDatabase; report: Failur
 async function openDatabase({ options, report }: { options: DatabaseOptions; report: FailureReporter }): Promise<SqliteTraceDatabase> {
   const db = await options.open({ path: options.path });
   try {
-    await serializeTraceAccess(db, () => migrate({ db }));
+    await serializeTraceAccess(db, async () => {
+      // SQLite can enable incremental page reclamation before the first table is written.
+      if (options.retention !== undefined) await db.exec({ sql: 'PRAGMA auto_vacuum = INCREMENTAL' });
+      await migrate({ db });
+    });
     return db;
   } catch (error) {
     await closeDatabase({ db, report });
@@ -78,10 +83,18 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   const report: FailureReporter = ({ error }) => { orFallbackSync({
     work: () => optional.onFailure?.({ error }), fallback: undefined, step: 'sqlite-trace.onFailure',
   }); };
+  const maintenance = required.retention === undefined ? undefined : createRetentionMaintenance({
+    path: required.path, tags: settings.tags, retention: required.retention,
+    serialize: work => schedule(required.open, work), report,
+  });
   const queue = createWriteQueue({
     connect: () => schedule(required.open, () => openDatabase({ options: required, report })),
     serialize: work => schedule(required.open, work),
-    close: db => closeDatabase({ db, report }),
+    afterCommit: db => maintenance?.start(db),
+    close: async db => {
+      await maintenance?.stop();
+      await closeDatabase({ db, report });
+    },
     report,
   });
   const sampler: ResourceSampler | undefined = optional.resourceSampling === undefined ? undefined

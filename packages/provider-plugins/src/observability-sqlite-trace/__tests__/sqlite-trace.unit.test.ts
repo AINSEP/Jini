@@ -124,7 +124,7 @@ describe('sqlite trace store', () => {
     store.recordAiTrace({ event: runStarted({}) });
     await store.flush({});
     expect(incompatible.closed()).toBe(1);
-    expect(incompatible.version()).toBe(3);
+    expect(incompatible.version()).toBe(4);
     expect(incompatible.writes()).toHaveLength(0);
     expect(onFailure).toHaveBeenCalledTimes(1);
 
@@ -133,8 +133,9 @@ describe('sqlite trace store', () => {
     store.recordAiTrace({ event: runStarted({ runId: 'r3' }) });
     await closing;
     expect(open).toHaveBeenCalledTimes(2);
-    expect(working.writes()).toHaveLength(1);
+    expect(working.writes()).toHaveLength(2);
     expect(working.writes()[0]?.params).toContain('r2');
+    expect(working.writes()[1]?.params).toEqual([1]);
     expect(working.closed()).toBe(1);
   });
 });

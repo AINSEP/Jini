@@ -20,6 +20,7 @@ export class SqliteTraceBatchError extends Error {
 interface WriterOptions {
   connect(): Promise<SqliteTraceDatabase>;
   serialize<T>(work: () => Promise<T>): Promise<T>;
+  afterCommit(db: SqliteTraceDatabase): Promise<void> | undefined;
   close(db: SqliteTraceDatabase): Promise<void>;
   report: FailureReporter;
 }
@@ -55,6 +56,7 @@ export function createWriteQueue(options: WriterOptions) {
       const connection = db ??= await options.connect();
       await options.serialize(() => commitBatch(connection, batch, reportedDrops - persisted));
       persisted = reportedDrops;
+      await options.afterCommit(connection);
     } catch (cause) {
       // Count the entire rolled-back batch. Retrying automatically could spin on a broken disk.
       dropped += batch.length;
