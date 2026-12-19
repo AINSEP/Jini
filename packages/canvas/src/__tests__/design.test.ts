@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { createToolRegistry } from '@jini-ai/core';
+import { createToolExecutor } from '@jini-ai/daemon';
+import { describe, expect, it, vi } from 'vitest';
 import { createDesignCanvas, stepFlow, type CanvasSnapshot } from '../index.js';
 import { createMemoryCanvasStore } from '../test-support/memory-store.js';
 import { designFixture } from './design-fixture.js';
@@ -134,5 +136,56 @@ describe('design commands', () => {
     const read = await store.read({ boardId: 'demo' });
     (read?.screens as unknown[]).pop();
     expect((await store.read({ boardId: 'demo' }))?.screens).toHaveLength(2);
+  });
+});
+
+describe('canvas command errors', () => {
+  function setup() {
+    const fixture = designFixture();
+    const registry = createToolRegistry({});
+    fixture.canvas.register({ registry });
+    const executor = createToolExecutor({ registry }, { delegate: {} });
+    const turn = { boardId: fixture.seed.id, principal: fixture.dependencies.principal, run: { id: 'error-test' } };
+    return {
+      ...fixture,
+      turn,
+      patch: (input: Record<string, unknown>) => executor.execute({
+        ...turn, toolId: 'design.screen.patchElement',
+        input: { boardId: turn.boardId, screenId: 'start', handle: 'title', expectedRevision: 0, text: 'New', ...input },
+      }, {}),
+    };
+  }
+
+  it.each([
+    [{ screenId: 'absent' }, 'The screen is not on the current board. Screen absent is absent from this board. Details: canvas.screen.missing'],
+    [{ expectedRevision: 1 }, 'The design board changed. Read its current revision before trying again. Board demo changed. Read its revision again. Details: canvas.revision.stale'],
+    [{ boardId: 'absent' }, 'The design board was not found. Board absent was not found. Details: canvas.board.missing'],
+    [{ style: { background: 'url(private-value)' } }, 'Unsupported layout property or value. style.background must be a supported layout declaration. Details: canvas.input.field'],
+  ])('reports a specific validation error for %j through the executor', async (input, error) => {
+    const { patch, canvas, turn, store, seed } = setup();
+    expect(await patch(input)).toMatchObject({ status: 'failed', errorKind: 'validation', error });
+    await canvas.finishTurn({ ...turn, status: 'failed' });
+    expect(await store.read({ boardId: turn.boardId })).toEqual(seed);
+    expect(await store.checkpoints({ boardId: turn.boardId })).toEqual([]);
+  });
+
+  it('preserves the original cancellation when the board read returns after abort', async () => {
+    const { canvas, dependencies, store, seed } = designFixture();
+    const controller = new AbortController();
+    const reason = new DOMException('Board read cancelled', 'AbortError');
+    const elements = vi.spyOn(dependencies.html, 'elements');
+    vi.spyOn(store, 'read').mockImplementationOnce(async () => {
+      controller.abort(reason);
+      return null;
+    });
+    const entry = canvas.registrations.find(({ descriptor }) => descriptor.id === 'design.screen.elements')!;
+    const turn = { boardId: seed.id, principal: dependencies.principal, run: { id: 'cancelled-read' } };
+    await expect(entry.handler({
+      ...turn, executionId: 'execution', signal: controller.signal, input: { boardId: seed.id, screenId: 'start' },
+    })).rejects.toBe(reason);
+    expect(elements).not.toHaveBeenCalled();
+    await canvas.finishTurn({ ...turn, status: 'cancelled' });
+    expect(await store.read({ boardId: seed.id })).toEqual(seed);
+    expect(await store.checkpoints({ boardId: seed.id })).toEqual([]);
   });
 });
