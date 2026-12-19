@@ -105,6 +105,7 @@ export function createFakeSketchEditorEngine(overrides: Partial<SketchEditorEngi
     Excalidraw: FakeExcalidraw as unknown as SketchEditorEnginePort['Excalidraw'],
     MainMenu: FakeMainMenu,
     exportToBlob: async () => new Blob(['fake-exported-image'], { type: 'image/png' }),
+    exportToSvg: async () => document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
     ...overrides,
   };
 }

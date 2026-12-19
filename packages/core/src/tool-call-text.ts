@@ -6,6 +6,8 @@
 
 import { batchItemRequiredFields } from './batch-tool-inputs.js';
 
+export { DEFAULT_TOOL_SEARCH_LIMIT, toolSearchHitText } from './tool-search-presentation.js';
+
 /** The fixed tail of every unknown-tool answer: where the model finds a real id. */
 const DISCOVERY_SENTENCE = 'Find tools with search_tools.';
 

@@ -15,7 +15,7 @@ const MAX_DRAWING_ELEMENTS = 2_000;
 const MAX_DRAWING_BYTES = 450_000;
 const drawingTypes: ReadonlySet<string> = new Set(['rectangle', 'diamond', 'ellipse', 'arrow', 'line', 'freedraw', 'text', 'frame', 'image']);
 
-function arrangement(value: unknown): BoardArrangement {
+export function boardArrangement(value: unknown): BoardArrangement {
   const input = record(value);
   only(input, ['id', 'x', 'y', 'scale', 'width', 'height']);
   const scale = input.scale === undefined ? {} : { scale: number(input, 'scale', scaleLimits) };
@@ -26,7 +26,7 @@ function arrangement(value: unknown): BoardArrangement {
 
 function validArrangement(value: unknown, limit: number): readonly BoardArrangement[] {
   if (!Array.isArray(value) || value.length > limit) invalid('Too many board items in one arrangement.');
-  const items = value.map(arrangement);
+  const items = value.map(boardArrangement);
   if (new Set(items.map(item => item.id)).size !== items.length) invalid('Each arranged item ID must be unique.');
   return items;
 }

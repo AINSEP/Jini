@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/core",
-  "version": "0.7.31",
+  "version": "0.7.32",
   "description": "The Jini kernel: typed DI tokens, pack composition and lifecycle, the tool registry, redaction, and origin/API-token auth primitives. Zero dependencies.",
   "license": "Apache-2.0",
   "repository": {
@@ -27,6 +27,7 @@
       "./tool-access-change": "universal",
       "./tool-call-text": "universal",
       "./tool-catalog-memory": "universal",
+      "./tool-search-ranker": "universal",
       "./tool-command-validation": "universal",
       "./tool-input-repairs": "universal",
       "./contribution-registry": "universal",
@@ -87,6 +88,7 @@
       "./admin-runtime": "universal",
       "./contracts/forms": "universal",
       "./contracts/charts": "universal",
+      "./contracts/diagrams": "universal",
       "./contracts/model": "universal",
       "./contracts/table": "universal",
       "./contracts/plugin-sdk": "universal",
@@ -360,6 +362,10 @@
       },
       "shared": [
         "src/text",
+        "src/tool-search-ranker.ts",
+        "src/tool-search-presentation.ts",
+        "src/tool-search-engine.ts",
+        "src/tool-search-bm25f.ts",
         "src/model-facing-tool-errors.ts",
         "src/tool-permissions.ts",
         "src/records.ts",
@@ -369,7 +375,10 @@
         "src/errors/disclosure.ts",
         "src/errors/incident-text.ts",
         "src/errors/sentences.ts",
-        "src/errors/approved-cause.ts"
+        "src/errors/approved-cause.ts",
+        "src/provider-entry.ts",
+        "src/provider-entry",
+        "src/provider-registry.ts"
       ],
       "forbidden": {
         "universal": [
@@ -395,6 +404,7 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
+    "./package.json": "./package.json",
     "./contracts/standing-draft": {
       "types": "./dist/contracts/standing-draft.d.ts",
       "import": "./dist/contracts/standing-draft.js",
@@ -474,6 +484,11 @@
       "types": "./dist/tool-catalog-memory.d.ts",
       "import": "./dist/tool-catalog-memory.js",
       "default": "./dist/tool-catalog-memory.js"
+    },
+    "./tool-search-ranker": {
+      "types": "./dist/tool-search-ranker.d.ts",
+      "import": "./dist/tool-search-ranker.js",
+      "default": "./dist/tool-search-ranker.js"
     },
     "./tool-command-validation": {
       "types": "./dist/tool-command-validation.d.ts",
@@ -779,6 +794,11 @@
       "types": "./dist/contracts/charts.d.ts",
       "import": "./dist/contracts/charts.js",
       "default": "./dist/contracts/charts.js"
+    },
+    "./contracts/diagrams": {
+      "types": "./dist/contracts/diagrams.d.ts",
+      "import": "./dist/contracts/diagrams.js",
+      "default": "./dist/contracts/diagrams.js"
     },
     "./contracts/model": {
       "types": "./dist/contracts/model.d.ts",
@@ -1950,6 +1970,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "stemmer": "2.0.1"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^3.2.6",

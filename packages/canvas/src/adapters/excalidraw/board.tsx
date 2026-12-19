@@ -1,6 +1,7 @@
 import { Excalidraw, MainMenu } from '@excalidraw/excalidraw';
 import { useCallback, useRef, useState, type ComponentProps, type ReactElement } from 'react';
 import type { BoardSceneController, BoardSceneElement, BoardScenePort } from '../../board/ports.js';
+import { boardAppState } from './board-app-state.js';
 import { zoomBoard } from './board-viewport.js';
 import { sceneId } from './board-visual-links.js';
 import { boardElements, boardViewport, fromBoardElements, replaceBoardElements } from './board-scene.js';
@@ -48,9 +49,9 @@ function registerController({ api, items, onConnect, options }: {
   onConnect({
     zoom: action => zoomBoard({ api, action }),
     refresh: () => api.refresh(),
-    replaceScene: ({ scene }) => {
+    replaceScene: ({ scene, dragging = false }) => {
       items.current = new Map(scene.map(row => [row.id, row]));
-      replaceBoardElements({ api, scene, overlay });
+      replaceBoardElements({ api, scene, overlay, dragging });
     },
     fit: ({ scene }) => api.scrollToContent(boardElements(scene, { overlay }), { fitToContent: true, viewportZoomFactor: 0.8, ...fit }),
   });
@@ -87,7 +88,7 @@ function ExcalidrawBoard({ boardId, initialScene, mode, onConnect, onChange, ren
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const items = useRef<ReadonlyMap<string, BoardSceneElement>>(new Map(initialScene.map(row => [row.id, row])));
   const [initialData] = useState(() => ({ elements: boardElements(initialScene, { overlay: overlayCards }),
-    ...(initialAppState ? { appState: initialAppState } : {}), files: filePort?.read({ boardId }) ?? {} }));
+    appState: boardAppState(initialAppState), files: filePort?.read({ boardId }) ?? {} }));
   const previousFiles = useRef(Object.keys(initialData.files).sort().join(','));
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const connect = useCallback((next: ExcalidrawImperativeAPI) => {
@@ -98,11 +99,12 @@ function ExcalidrawBoard({ boardId, initialScene, mode, onConnect, onChange, ren
     publishFiles({ mode, files, port: filePort, boardId, previous: previousFiles });
     const scene = fromBoardElements({ elements, known: items.current });
     if (overlayCards) {
-      const cards = scene.filter(row => row.kind === 'screen' || row.kind === 'note' || row.kind === 'image');
+      const cards = scene.filter(row => row.kind === 'screen' || row.kind === 'note' || row.kind === 'image' || row.kind === 'vector');
       const next = { cards, view: boardViewport(state) };
       setOverlay(old => JSON.stringify(old) === JSON.stringify(next) ? old : next);
     }
-    onChange({ scene, selectedIds: Object.keys(state.selectedElementIds).filter(id => state.selectedElementIds[id]), viewport: boardViewport(state) });
+    onChange({ scene, selectedIds: Object.keys(state.selectedElementIds).filter(id => state.selectedElementIds[id]),
+      dragging: state.selectedElementsAreBeingDragged, viewport: boardViewport(state) });
   };
   return <><Excalidraw
     {...(options.UIOptions ? { UIOptions: options.UIOptions } : {})}

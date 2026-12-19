@@ -12,9 +12,11 @@ import type { PluginConflict } from "./plugins-host.js";
 
 export type { PluginIdentityExtension };
 
+/** A browser-only provider artifact. `chart` and `diagram` share contract version 1: both are a
+ * vanilla mount/destroy lifecycle over a serializable spec. */
 export interface BrowserProviderDeclaration {
   readonly id: string;
-  readonly kind: 'chart';
+  readonly kind: 'chart' | 'diagram';
   readonly contractVersion: 1;
   readonly kinds: readonly string[];
   readonly javascript: string;
