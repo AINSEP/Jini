@@ -53,7 +53,9 @@ describe('contrast math', () => {
   });
 
   it('clamps out-of-range channels and keeps percentages finite', () => {
-    expect(contrastRatio('rgb(300, -5, 0)', 'rgb(100%, 100%, 100%)')).toBeDefined();
+    // 300 and -5 clamp to 255 and 0, and 100% maps to 255, so this is pure red on white (1.05 / 0.2626).
+    expect(contrastRatio('rgb(300, -5, 0)', 'rgb(100%, 100%, 100%)')).toBe(contrastRatio('rgb(255, 0, 0)', '#fff'));
+    expect(contrastRatio('rgb(300, -5, 0)', 'rgb(100%, 100%, 100%)')).toBeCloseTo(1.05 / 0.2626, 5);
     expect(contrastRatio('rgba(0, 0, 0, 2)', '#fff')).toBeCloseTo(21, 5);
     expect(contrastRatio('rgba(0, 0, 0, -1)', '#fff')).toBeCloseTo(1, 5);
   });
