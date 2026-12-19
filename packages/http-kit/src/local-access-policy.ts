@@ -9,7 +9,7 @@ export const localAccessMode = z.enum(['open', 'locked']);
 export type LocalAccessMode = z.infer<typeof localAccessMode>;
 const opaqueOriginMode = z.enum(['refuse', 'bearer-only']);
 const accessModes = z.object({
-  mode: localAccessMode.default('open'),
+  mode: localAccessMode.default('locked'),
   credential: z.enum(['shell-cookie', 'mcp-bearer']).optional(),
   opaqueOrigin: opaqueOriginMode.default('refuse'),
 });
@@ -25,6 +25,8 @@ export interface LocalAccessSecretStore {
 export interface LocalAccessPolicy {
   readonly origin: string;
   readonly mode?: LocalAccessMode;
+  /** Set in trusted host configuration if any local agent processes can run. */
+  readonly localAgentsEnabled?: boolean;
   /** Defaults to 'refuse'. Only enable 'bearer-only' for previews trusted with the launch token. */
   readonly opaqueOrigin?: z.infer<typeof opaqueOriginMode>;
   readonly secret: LocalAccessSecretStore;
@@ -210,7 +212,9 @@ function checkLockedCredential({ headers, url, policy, opaque, mode }: {
   headers: Headers; url: URL; policy: LocalAccessPolicy; opaque: boolean; mode: LocalAccessMode;
 }): LocalAccessCode | undefined {
   // Opaque requests already passed the bearer check, even in open mode.
-  if (opaque || mode !== 'locked') return undefined;
+  if (opaque) return undefined;
+  // A host that can run agents must require a credential even if settings request open mode.
+  if (mode !== 'locked' && policy.localAgentsEnabled !== true) return undefined;
   return checkSecret({ headers, url, policy });
 }
 

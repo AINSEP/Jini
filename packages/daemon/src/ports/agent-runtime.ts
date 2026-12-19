@@ -6,7 +6,7 @@ import type { LiveChatWire } from '../agent-executor/live-chat/session.js';
  * The binding owns the runtime state, the host env and the per-vendor definition policies (plugin loading, process shutdown
  * grace): the daemon passes none of them. */
 import type {
-  AgentLaunchResolution, DefaultModelResolution, ModelCatalogSnapshot, ModelDiscoveryContext, ModelIdentityKind,
+  AgentLaunchResolution, ExternalDriverPort, DefaultModelResolution, ModelCatalogSnapshot, ModelDiscoveryContext, ModelIdentityKind,
   NativeToolPolicyInput, PreparedAgentLogFile, PreparedPromptFile, RunPlan, RunPlanHost, RuntimeAgentDef, RuntimeBuildOptions,
   RuntimeCapabilityMap, RuntimeEnv, RuntimePromptBudgetError, NativeCapabilities, McpBridgeMechanism,
 } from '@jini-ai/core/contracts/agents';
@@ -189,6 +189,7 @@ interface RunHomeStageInput {
 type RunHomeStageResult = { readonly kind: 'staged'; readonly home: PreparedRunHome } | { readonly kind: 'refused'; readonly message: string };
 
 export interface AgentRuntimePort {
+  readonly externalDriver?: ExternalDriverPort;
   readonly defs: {
     /** The definition for an id, or `null` when the runtime does not know it. */
     get(required: { id: string }): RuntimeAgentDef | null;

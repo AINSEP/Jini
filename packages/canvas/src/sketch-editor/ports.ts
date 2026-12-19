@@ -55,14 +55,6 @@ export interface SketchExportToBlobOptions {
   exportPadding?: number;
 }
 
-export interface SketchExportToSvgOptions {
-  elements: readonly OrderedExcalidrawElement[];
-  appState: Partial<AppState>;
-  files: BinaryFiles;
-  exportPadding?: number;
-  renderEmbeddables?: boolean;
-}
-
 export interface SketchEditorEnginePort {
   /** The `<Excalidraw>` component itself. */
   Excalidraw: ComponentType<ExcalidrawProps>;
@@ -70,8 +62,6 @@ export interface SketchEditorEnginePort {
   MainMenu: SketchMainMenuComponent;
   /** Rasterizes the current scene to a `Blob`. */
   exportToBlob: (opts: SketchExportToBlobOptions) => Promise<Blob>;
-  /** Serializes the current scene as a standalone vector SVG document. */
-  exportToSvg: (opts: SketchExportToSvgOptions) => Promise<SVGSVGElement>;
 }
 
 export interface SketchEditorDependencies {

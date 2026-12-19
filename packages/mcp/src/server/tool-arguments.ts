@@ -10,6 +10,7 @@
  */
 import type { OutputUnit } from '@cfworker/json-schema';
 import { ToolInputError, decodeToolInputObject, isNonArrayRecord, unwrapToolInputEnvelope } from '@jini-ai/core';
+import { commandValidationHint } from '@jini-ai/core/tool-command-validation';
 import { missingArgumentGuidance } from '@jini-ai/core/tool-input-repairs';
 import type { Tool } from './adapters/sdk-wire.js';
 
@@ -218,7 +219,7 @@ export function argumentShapeMessage(
   const error = errors.find((entry) => entry.keyword === 'required' || entry.keyword === 'additionalProperties' || entry.instanceLocation !== '#') ?? errors[0];
   if (error === undefined) return 'supply arguments matching the declared input schema';
   const path = pointerToFieldPath({ instanceLocation: error.instanceLocation });
-  const message = namedFieldMessage({ error, path, inputSchema, ...(isKnownTool === undefined ? {} : { isKnownTool }) }) ?? `change \`${path || 'arguments'}\`: ${error.error}`;
+  const message = namedFieldMessage({ error, path, inputSchema, ...(isKnownTool === undefined ? {} : { isKnownTool }) }) ?? `change \`${path || 'arguments'}\`: ${commandValidationHint({ issue: error, schema: inputSchema })}`;
   // Wrong keys also need the accepted names and units, not a sequence of remove/retry guesses.
   if (!includeContract && !errors.some(entry => ['required', 'items'].includes(entry.keyword))) return message;
   return withArgumentContract({ message, inputSchema });

@@ -13,7 +13,7 @@ import type { RoutineProjectTarget, RoutineSchedule, Weekday } from './types.js'
 
 // The helpers live in ./timezone.js (a leaf cron.ts can import); re-exported here unchanged.
 export { localDateStart, partsInTimezone, tzWallToUtcCandidates, tzWallToUtcGapFallback, tzWallToUtcGapTransition } from './timezone.js';
-import { partsInTimezone, tzWallToUtcCandidates, tzWallToUtcGapTransition } from './timezone.js';
+import { fixedWallTime, partsInTimezone, tzWallToUtcCandidates } from './timezone.js';
 import { nextCronRunAt, parseCron } from './cron.js';
 import { RoutineScheduleError } from './routine-errors.js';
 
@@ -98,14 +98,7 @@ function resolveDayFireInstant(
   minute: number,
   now: Date,
 ): DayResolution {
-  const candidates = tzWallToUtcCandidates({ timezone: timezone, year: date.year, month: date.month, day: date.day, hour: hour, minute: minute });
-  // The cron DST rule (design §5 item 1), so `daily 01:30` and `30 1 * * *` fire at the same
-  // instants. Spring-forward gap: the wall time does not exist today, so fire at the transition
-  // instant, the first valid wall time after the gap (02:30 → 03:00 in Los Angeles). Fall-back
-  // fold: the wall time happens twice, so fire once, at the first occurrence.
-  const at = candidates.length === 0
-    ? tzWallToUtcGapTransition({ timezone: timezone, year: date.year, month: date.month, day: date.day, hour: hour, minute: minute })
-    : candidates[0]!;
+  const at = fixedWallTime({ timezone, ...date, hour, minute });
   if (!at) return { kind: 'abandon' };
   return at.getTime() > now.getTime() ? { kind: 'fire', at } : { kind: 'next-day' };
 }
