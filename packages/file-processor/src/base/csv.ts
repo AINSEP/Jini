@@ -46,9 +46,8 @@ export function detectCsvDelimiter(text: string): CsvDelimiter {
   for (const [index, delimiter] of csvDelimiters.entries()) {
     const widths = rows.map(row => row[index] ?? 0);
     const width = widths.find(count => count > 0) ?? 0;
-    if (width === 0) continue;
-    // Prefer recurring widths. A single sampled row can still identify a header-only file.
-    const score = widths.filter(count => count === width).length;
+    // Prefer recurring positive widths. One sampled row can still identify a header-only file.
+    const score = widths.filter(count => count > 0 && count === width).length;
     if (score <= bestScore) continue;
     best = delimiter;
     bestScore = score;
@@ -98,10 +97,18 @@ function recordCsvRow(
 
 /** Text has no magic number. Infer delimited tables only when two parsed records agree on a multi-column width. */
 export function looksLikeCsv(text: string, delimiter: CsvDelimiter): boolean {
-  const { data, errors } = Papa.parse<string[]>(text, { delimiter, preview: 2, skipEmptyLines: true });
-  const [header, sample] = data;
-  if (errors.length || header === undefined || sample === undefined) return false;
-  return header.length > 1 && header.length === sample.length;
+  const widths: number[] = [];
+  // Papa's non-streaming preview counts blank records before filtering them out.
+  Papa.parse<string[]>(text, { delimiter, skipEmptyLines: true, step: (result, parser) => {
+    if (result.errors.length) {
+      parser.abort();
+      return;
+    }
+    widths.push(result.data.length);
+    if (widths.length === 2) parser.abort();
+  } });
+  const [header, sample] = widths;
+  return header !== undefined && header > 1 && header === sample;
 }
 
 export function pageCsv(

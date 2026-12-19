@@ -71,9 +71,19 @@ describe('general file reader', () => {
     });
   });
 
+  it('infers a CSV without a format hint after leading blank records', async () => {
+    const reader = createFileReader({ roots: {} });
+    const bytes = Buffer.from('\n\nName|Status\nAda|ready');
+    const options = { attachments: attachment(bytes, 'table.txt') };
+    expect(await reader.read({ attachmentId: 'visible' }, options)).toMatchObject({
+      ok: true, mime: 'text/csv', content: { kind: 'csv', header: ['Name', 'Status'], rows: [['Ada', 'ready']] },
+    });
+  });
+
   it('detects a semicolon CSV with quoted commas, escaped quotes, a BOM and embedded CRLF', async () => {
     const reader = createFileReader({ roots: {} });
-    const bytes = readFileSync(new URL('./fixtures/semicolon-quoted.csv', import.meta.url));
+    const fixture = readFileSync(new URL('./fixtures/semicolon-quoted.csv', import.meta.url), 'utf8');
+    const bytes = Buffer.from(fixture.replaceAll('\n', '\r\n'));
     const options = { attachments: attachment(bytes, 'quoted.csv') };
     expect(await reader.read({ attachmentId: 'visible' }, options)).toMatchObject({
       ok: true, mime: 'text/csv',

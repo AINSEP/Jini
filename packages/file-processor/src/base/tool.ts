@@ -43,19 +43,23 @@ type ToolDependencies = {
   attachmentsForRun?: RunAttachmentScope;
 };
 
-function readPageOptions(input: Record<string, unknown>): { cursor?: string; sheet?: number; delimiter?: CsvDelimiter } {
-  const { cursor, sheet, delimiter } = input;
+function readPageOptions(input: Record<string, unknown>): { cursor?: string; sheet?: number } {
+  const { cursor, sheet } = input;
   if (cursor !== undefined && typeof cursor !== 'string') {
     throw new ToolInputError({ message: 'Use nextCursor as a string from the preceding file page.' });
   }
   if (sheet !== undefined && !(typeof sheet === 'number' && Number.isSafeInteger(sheet) && sheet >= 0)) {
     throw new ToolInputError({ message: 'Use a non-negative Excel sheet index.' });
   }
-  if (delimiter !== undefined && !isCsvDelimiter(delimiter)) {
+  return { ...(cursor === undefined ? {} : { cursor }), ...(sheet === undefined ? {} : { sheet }) };
+}
+
+function readDelimiterOption(delimiter: unknown): { delimiter?: CsvDelimiter } {
+  if (delimiter === undefined) return {};
+  if (!isCsvDelimiter(delimiter)) {
     throw new ToolInputError({ message: 'Use a comma, semicolon, tab or pipe CSV delimiter.' });
   }
-  return { ...(cursor === undefined ? {} : { cursor }), ...(sheet === undefined ? {} : { sheet }),
-    ...(delimiter === undefined ? {} : { delimiter }) };
+  return { delimiter };
 }
 
 function readRequest(raw: unknown): FileReadRequest {
@@ -63,7 +67,7 @@ function readRequest(raw: unknown): FileReadRequest {
   for (const key of Object.keys(input)) {
     if (!propertyNames.has(key)) throw new ToolInputError({ message: 'Only attachmentId, root, path, cursor, sheet and delimiter are accepted. A conversationId selector is not allowed.' });
   }
-  const options = readPageOptions(input);
+  const options = { ...readPageOptions(input), ...readDelimiterOption(input.delimiter) };
   if (input.attachmentId === undefined) {
     return { root: requireString({ input, key: 'root' }), path: requireString({ input, key: 'path' }), ...options };
   }
