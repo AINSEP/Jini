@@ -60,8 +60,8 @@ export function spawnAgentChildProcess({ input, deps }: { readonly input: {
   try {
     const { command, args, windowsVerbatimArguments } = input.invocation;
     let stop: (() => Promise<void>) | undefined;
-    // Keep native CLI argv, PID, stdio and spawn/error events. The host uses a sibling
-    // to watch its IPC channel because an opaque agent cannot run watchParentAndExit.
+    // Keep native CLI argv, PID, stdio and spawn/error events. A sibling watches the
+    // daemon's IPC channel because an opaque agent cannot run watchParentAndExit.
     const child = deps.spawn({ command, args }, {
       cwd: input.cwd, env: input.childEnv, detached: process.platform !== 'win32',
       stdio: ['pipe', 'pipe', 'pipe'], windowsVerbatimArguments,
