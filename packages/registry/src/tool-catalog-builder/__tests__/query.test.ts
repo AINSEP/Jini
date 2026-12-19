@@ -107,11 +107,17 @@ test('empty source seeds an empty snapshot', () => {
 
 test('duplicate IDs reject before allocating the search backend and invalid limits never reach it', () => {
   const f = fixture([{ id: 'same' }, { id: 'same' }]);
-  expect(() => buildToolCatalogQuery(f.required)).toThrow('unique');
+  expect(() => buildToolCatalogQuery(f.required)).toThrow(expect.objectContaining({
+    message: 'catalog tool IDs must be unique', code: 'TOOL_CATALOG_DUPLICATE_ID',
+  }));
   expect(f.required.storeFactory.create).not.toHaveBeenCalled();
   const valid = fixture();
   const query = buildToolCatalogQuery(valid.required);
-  expect(() => query.search({ query: '' }, { limit: -1 })).toThrow(RangeError);
+  const search = () => query.search({ query: '' }, { limit: -1 });
+  expect(search).toThrow(RangeError);
+  expect(search).toThrow(expect.objectContaining({
+    message: 'catalog limit must be a nonnegative integer', code: 'TOOL_CATALOG_INVALID_LIMIT',
+  }));
   expect(valid.search).not.toHaveBeenCalled();
 });
 

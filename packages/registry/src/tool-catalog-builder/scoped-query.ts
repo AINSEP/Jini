@@ -173,7 +173,12 @@ function scopedView({ view, cache, catalogRevision }: { view: ViewArgs; cache: S
   const write = ({ key, value }: { key: string | undefined; value: ScopedToolCatalogResult }, _optional: Record<string, never> = {}) => { if (key !== undefined) cache?.set({ key, value }); };
   return {
     search({ query }, { limit = DEFAULT_TOOL_SEARCH_LIMIT } = {}) {
-      if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError('catalog limit must be a nonnegative integer');
+      // Validate at the query boundary so storage backends receive the same valid limits.
+      if (!Number.isSafeInteger(limit) || limit < 0) {
+        throw Object.assign(new RangeError('catalog limit must be a nonnegative integer'), {
+          code: 'TOOL_CATALOG_INVALID_LIMIT' as const,
+        });
+      }
       const normalized = normalizeQuery({ query });
       const key = keyFor?.({ parts: ['search', normalized, limit] });
       const stored = read({ key });

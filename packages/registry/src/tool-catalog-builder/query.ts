@@ -65,7 +65,9 @@ export function buildToolCatalogQuery(
   const { includeSearchKeywords = true, includeDoc2query = true } = optional;
   const descriptors = [...required.source.list()];
   if (new Set(descriptors.map(descriptor => descriptor.id)).size !== descriptors.length) {
-    throw new Error('catalog tool IDs must be unique');
+    throw Object.assign(new Error('catalog tool IDs must be unique'), {
+      code: 'TOOL_CATALOG_DUPLICATE_ID' as const,
+    });
   }
   const authored = new Map<string, { description: string; purpose: string | null }>();
   const names: SearchNameIndex = new Map();
@@ -95,7 +97,12 @@ export function buildToolCatalogQuery(
     ?? required.enricher.authoredDescription({ description: entry.description });
   return {
     search({ query }, { limit = DEFAULT_TOOL_SEARCH_LIMIT } = {}) {
-      if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError('catalog limit must be a nonnegative integer');
+      // Validate at the query boundary so storage backends receive the same valid limits.
+      if (!Number.isSafeInteger(limit) || limit < 0) {
+        throw Object.assign(new RangeError('catalog limit must be a nonnegative integer'), {
+          code: 'TOOL_CATALOG_INVALID_LIMIT' as const,
+        });
+      }
       const ranked = store.search({ query }, { limit });
       return includeNamedHits({ query, limit, ranked, index: names }).map(({ inputSchema: _schema, inputSignature: _inputSignature, signature: _signature, purpose: _purpose, ...hit }) => {
         const signature = signatures.get(hit.id);
