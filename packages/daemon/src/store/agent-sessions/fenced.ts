@@ -1,5 +1,3 @@
-import type { IdGenerator } from '@jini-ai/core/primitives';
-
 export interface ResumeFence {
   agentId: string;
   model?: string;
@@ -43,7 +41,7 @@ export interface FencedAgentSessionStore {
 interface FencedSessionOptions {
   storage: ResumeBindingPort;
   /** IDs must be unique across store instances and process restarts sharing this storage. */
-  ids: IdGenerator;
+  ids: { newId(): string };
   /** Encode exactly one recognized legacy tuple. Return undefined for unverifiable scopes. */
   legacyKey?(input: { conversationId: string; fence: ResumeFence }): string | undefined;
 }
