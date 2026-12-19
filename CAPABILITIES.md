@@ -292,59 +292,22 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 |---|---|---|
 | `@jini-ai/voice` | Transcription and capture contracts, push-to-talk state, and Space-hold rules. | `SpeechBridge`, `VoiceInputSource`, `nextPushToTalkState` |
 | `@jini-ai/voice/browser` | Web Audio PCM or bounded MediaRecorder capture for a host-selected transcriber, plus opt-in Web Speech recognition. | `createPcmVoiceSource`, `createMediaRecorderVoiceSource`, `createWebSpeechVoiceSource` |
-| `@jini-ai/voice/desktop` | Deprecated. Main-process speech IPC and PCM-to-WAV encoding. | `registerNativeSpeechIpc`, `encodeMonoWav` |
-| `@jini-ai/voice/desktop/preload` | Deprecated. Expose the speech bridge | `createSpeechBridge`, `exposeSpeechBridge` |
-| `@jini-ai/voice/macos` | Deprecated. On-device speech recognition. | `buildDefaultTranscriptionPort`, `createMacOnDeviceTranscriptionPort` |
+| `@jini-ai/voice/desktop` | Compatibility entry for main-process speech IPC and PCM-to-WAV encoding. | `registerNativeSpeechIpc`, `encodeMonoWav` |
+| `@jini-ai/voice/desktop/preload` | Compatibility entry for the Electron speech bridge. | `createSpeechBridge`, `exposeSpeechBridge` |
+| `@jini-ai/voice/macos` | On-device speech recognition with the macOS Swift helper. | `buildDefaultTranscriptionPort`, `createNativeMacTranscriptionPort` |
 | `@jini-ai/voice/providers/elevenlabs` | Voice catalog client, with injected transport and credentials. | `createElevenLabsVoiceClient` |
 | `@jini-ai/voice/react` | Host-bound mic and composer controls, with opt-in `/react/styles.css`. | `PushToTalkMicButton`, `useComposerVoiceInput` |
 | `@jini-ai/voice/testing` | Check a provider against a WAV and known transcript without a microphone. | `assertTranscriptionFixture` |
+| `@jini-ai/voice/android` | Report Android transcription as unsupported while the native adapter is pending. | `createAndroidTranscriptionPort` |
+| `@jini-ai/voice/ios` | Report iOS transcription as unsupported while the native adapter is pending. | `createIosTranscriptionPort` |
+| `@jini-ai/voice/macos/desktop` | Bind validated speech IPC in Electron main. | `registerNativeSpeechIpc`, `encodeMonoWav` |
+| `@jini-ai/voice/macos/desktop/preload` | Expose the renderer speech bridge from an Electron preload. | `exposeNativeSpeechBridge` |
+| `@jini-ai/voice/whisper` | Transcribe a WAV with a host-installed whisper.cpp executable and model. | `createWhisperTranscriptionPort` |
+| `@jini-ai/voice/windows` | Report Windows transcription as unsupported while the native adapter is pending. | `createWindowsTranscriptionPort` |
 
 | Prefix | Subpaths |
 |---|---|
 |`.`|`macos/speech-helper.swift` `react/styles.css`|
-
-## voice · `@jini-ai/voice-macos`
-
-[README](packages/voice-macos/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aivoice-macos)
-
-| Entry point | What it does | Key exports |
-|---|---|---|
-| `@jini-ai/voice-macos` | Recognize speech on-device using the macOS Swift helper. | `buildDefaultTranscriptionPort`, `createNativeMacTranscriptionPort` |
-| `@jini-ai/voice-macos/desktop` | Bind validated speech IPC in Electron main. | `registerNativeSpeechIpc`, `encodeMonoWav` |
-| `@jini-ai/voice-macos/desktop/preload` | Expose the renderer speech bridge from an Electron preload. | `exposeNativeSpeechBridge` |
-| `@jini-ai/voice-macos/speech-helper.swift` | Stage the Swift source for packaged macOS hosts. | Swift source |
-
-## voice · `@jini-ai/voice-whisper`
-
-[README](packages/voice-whisper/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aivoice-whisper)
-
-| Entry point | What it does | Key exports |
-|---|---|---|
-| `@jini-ai/voice-whisper` | Transcribe a WAV with a host-installed whisper.cpp executable and model. | `createWhisperTranscriptionPort` |
-
-## voice · `@jini-ai/voice-windows`
-
-[README](packages/voice-windows/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aivoice-windows)
-
-| Entry point | What it does | Key exports |
-|---|---|---|
-| `@jini-ai/voice-windows` | Report Windows transcription as unsupported while the native adapter is pending. | `createWindowsTranscriptionPort` |
-
-## voice · `@jini-ai/voice-ios`
-
-[README](packages/voice-ios/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aivoice-ios)
-
-| Entry point | What it does | Key exports |
-|---|---|---|
-| `@jini-ai/voice-ios` | Report iOS transcription as unsupported while the native adapter is pending. | `createIosTranscriptionPort` |
-
-## voice · `@jini-ai/voice-android`
-
-[README](packages/voice-android/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aivoice-android)
-
-| Entry point | What it does | Key exports |
-|---|---|---|
-| `@jini-ai/voice-android` | Report Android transcription as unsupported while the native adapter is pending. | `createAndroidTranscriptionPort` |
 
 ## platform · `@jini-ai/platform`
 

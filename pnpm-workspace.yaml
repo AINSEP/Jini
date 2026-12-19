@@ -2,6 +2,7 @@ packages:
   - packages/*
   - packages/cms/forms
   - examples/*
+# Platform and provider variants ship as subpath exports of their owning package.
 # AI-Dev-Shop is a vendored toolkit (not a workspace package); ADS-memory is project data.
 # No `foundry/**` entry is listed here on purpose — the whole tree is untracked, so any entry
 # resolves locally but not in a fresh clone.
