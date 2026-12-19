@@ -5,6 +5,7 @@ import { arrangeBoard, saveBoardLayout } from './commands/board.js';
 import { diffCheckpoint } from './commands/checkpoint.js';
 import { assertRevision, exportArtifact, exportSvg } from './commands/export.js';
 import { id, invalid, rejectInput, revision, type Input } from './commands/input.js';
+import { setGrid, setGuides } from './commands/guides.js';
 import { captureMarkup } from './commands/markup.js';
 import {
   applyComponentBind, applyComponentDetach, applyComponentSetProps, applyComponentUpdate, applyToken,
@@ -93,6 +94,8 @@ export const commands: Record<DesignCommandId, Command> = {
   },
   'design.screen.patchElement': mutation(patchScreenElement),
   'design.screen.setViewport': mutation(setViewport),
+  'design.screen.setGrid': mutation(setGrid),
+  'design.screen.setGuides': mutation(setGuides),
   'design.component.create': mutation(createComponent),
   'design.component.update': mutation(applyComponentUpdate),
   'design.component.bind': mutation(applyComponentBind),

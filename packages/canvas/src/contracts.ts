@@ -4,6 +4,24 @@ export interface CanvasPosition {
   readonly scale?: number;
 }
 
+interface CanvasGridAppearance {
+  readonly id: string;
+  readonly color?: string;
+  readonly visible?: boolean;
+}
+
+export type CanvasGrid = CanvasGridAppearance & (
+  | { readonly kind: 'columns' | 'rows'; readonly count: number; readonly margin: number; readonly gutter: number }
+  | { readonly kind: 'square'; readonly step: number }
+);
+
+export interface CanvasGuide {
+  readonly id: string;
+  readonly axis: 'x' | 'y';
+  readonly position: number;
+  readonly color?: string;
+}
+
 export interface CanvasScreen extends CanvasPosition {
   readonly revision?: number;
   readonly frame?: 'phone' | 'tablet' | 'desktop';
@@ -12,6 +30,8 @@ export interface CanvasScreen extends CanvasPosition {
   readonly html: string;
   readonly css?: string;
   readonly viewportWidth: number;
+  readonly grids?: readonly CanvasGrid[];
+  readonly guides?: readonly CanvasGuide[];
   readonly width: number;
   readonly height: number;
 }

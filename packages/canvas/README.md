@@ -1,6 +1,6 @@
 # @jini-ai/canvas
 
-The GrapesJS adapter gets `parse5` from Canvas dependencies.
+The GrapesJS and source analysis adapters get `parse5` from Canvas dependencies.
 Hosts still install GrapesJS explicitly.
 
 Headless design commands and A2UI page documents with opt-in browser editing, capture and SQL storage. The root and `/views/core` load without React, DOM types, a storage driver or any editor vendor.
@@ -10,6 +10,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | Root | Board design commands, flow, snapshots and checkpoints | None |
 | `/board` | Editable multi-screen board with injected scene and document ports | React |
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
+| `/adapters/parse5` | Analyze HTML source and fragment context without a DOM | None |
 | `/adapters/browser-capture` | Offline PNG and the incoming `page.screenshot` port | html2canvas-pro |
 | `/sketch-editor` | Inject your own sketch engine | React, Jini UI |
 | `/annotation-canvas` | Draw marks over host content and inject capture/submission | React, React DOM, Jini UI |
@@ -37,6 +38,25 @@ const canvas = createDesignCanvas({
 });
 canvas.register({ registry });
 ```
+
+### Opt into HTML source analysis
+
+Hosts preparing for contextual rich component writes can add the analyzer to their existing binding.
+
+```ts
+import { createCanvasHtmlPort } from '@jini-ai/canvas';
+import { createSourceAnalysis } from '@jini-ai/canvas/adapters/parse5';
+import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';
+
+const html = createCanvasHtmlPort({ scan: scanHtmlRegions, analyze: createSourceAnalysis() });
+// Pass html to createDesignCanvas with the existing store and policy.
+```
+
+The analyzer describes the parsed fragment, including unhandled elements, decoded values and original
+offsets. The scan remains authoritative for handled edits. When both are bound, the analyzer
+must confirm an inner range before Canvas exposes it for an edit. Raw text and recovered
+boundaries may still appear in inspection. Scan-only hosts can keep their current binding for text
+tools, reads and snapshots.
 
 Invoke tools only through your existing `ToolExecutor`. Use the same authorized write path for
 the board UI and agents. The executor's `ExecutionDelegate.onConfirm` receives the exact restore
@@ -67,6 +87,12 @@ the caller and atomically checks and increments the revision. The board entry al
 An overlapping move or concurrent drawing replacement requires conflict handling. Use
 `renderLayoutConflict` for a custom notice. Call `discardConflict()` only when the user elects
 to discard the local draft. A host handling `onSaveFailure` can offer the same action via `layoutRef`.
+
+Hosts with custom scene drivers can opt into snap math by installing `@grida/cmath@0.2.4` and importing
+`createGridaSnap` from `@jini-ai/canvas/adapters/grida-snap`. Call `snapAxis` from
+`@jini-ai/canvas/board` with the port, one axis, board-unit anchors and the current zoom.
+The helper uses a five-screen-pixel radius and returns a board-unit correction and paired anchor indices.
+The port also measures signed offsets and straight-line distances in board units.
 
 For a narrow editor, pass `createExcalidrawBoardScene({ UIOptions: { tools: { image: false } },
 minFitZoom: 0.5, overlayCards: true })`. Overlay cards use draggable rectangles without link badges.
@@ -231,3 +257,11 @@ paths are no longer UI exports.
 > Heavy editors use dedicated @jini-ai/ui/sketch-editor and
 > @jini-ai/ui/html-editor entries so ordinary root imports do not
 > load their editor dependencies. See packages/ui/README.md for package scope.
+
+## Screen alignment metadata
+
+Use the authorized `design.screen.setGrid` and `design.screen.setGuides` tools to save
+screen-specific alignment settings in document CSS pixels. Each tool takes the current
+board revision and replaces its list. Send an empty list to clear it. Older snapshots can
+omit either field. Alignment edits participate in checkpoint history and preserve the
+render inputs used for stored thumbnails.

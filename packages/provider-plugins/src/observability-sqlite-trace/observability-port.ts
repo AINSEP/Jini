@@ -25,7 +25,7 @@ export interface SqliteTraceObservabilityPort extends ObservabilityPort {
 }
 
 type MintId = NonNullable<SqliteTraceObservabilityOptions['mintId']>;
-type SpanAttributes = { kind: string; name: string; attributes?: OperationAttributes | undefined };
+type SpanAttributes = { kind: string; name: string; attributes?: OperationAttributes | undefined; detached?: boolean };
 type SpanOutcome = Omit<SpanEnd, 'spanId' | 'endedAt'>;
 type StartSpan = (required: SpanAttributes) => {
   ids: TraceIds;
@@ -71,8 +71,9 @@ function definedAttributes({ entries }: { readonly entries: Readonly<Record<stri
 function createSpanStarter({ store, now, mint, context }: {
   store: SqliteTraceStore; now: () => number; mint: MintId; context: AsyncLocalStorage<TraceIds>;
 }): StartSpan {
-  return ({ kind, name, attributes }) => {
-    const parent = context.getStore();
+  return ({ kind, name, attributes, detached }) => {
+    // An explicit owner or a whole-log cut must bypass ambient run attribution.
+    const parent = detached ? undefined : context.getStore();
     const ids: TraceIds = {
       traceId: parent?.traceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint }),
       spanId: mintHex({ bytes: SPAN_ID_BYTES, mint }),
@@ -200,11 +201,14 @@ function errorReporter({ store, now, mint, scope }: {
 
 /** A cut is recorded as a span, so it lines up with the work it cut and is never invisible. */
 function budgetRecording({ span }: { span: StartSpan }): SqliteTraceObservabilityPort['recordBudget'] {
-  return ({ budget, originalBytes, keptBytes, attributes }) => {
+  return ({ budget, runId, originalBytes, keptBytes, attributes }) => {
     assertBudget({ budget, originalBytes, keptBytes });
-    const tracked = span({ kind: 'budget', name: `budget.${budget}`, attributes: {
-      'budget.original_bytes': originalBytes, 'budget.kept_bytes': keptBytes, ...attributes,
-    } });
+    const global = budget === 'event_log.total';
+    const entries: Record<string, string | number> = { 'budget.original_bytes': originalBytes, 'budget.kept_bytes': keptBytes, ...attributes };
+    // Caller attributes cannot assert an owner. Whole-log cuts have no owner by definition.
+    delete entries['budget.run_id'];
+    Object.assign(entries, definedAttributes({ entries: { 'budget.run_id': global ? undefined : runId } }));
+    const tracked = span({ kind: 'budget', name: `budget.${budget}`, attributes: entries, detached: global || runId !== undefined });
     tracked.end({ outcome: keptBytes === originalBytes ? 'kept' : 'trimmed', failed: false });
   };
 }

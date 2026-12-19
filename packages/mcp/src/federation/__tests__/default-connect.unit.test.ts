@@ -87,8 +87,8 @@ it('keeps fresh bearer suppliers bound to their connection, even at one URL', as
 });
 
 
-it('keeps the hosted exchange uncapped when the connector sends through it', async () => {
-  const text = 'x'.repeat(4 * 1024 * 1024 + 1);
+it.each([0, 1])('applies the hosted response budget through the connector (%i bytes over)', async over => {
+  const text = 'x'.repeat(4 * 1024 * 1024 + over);
   const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(text));
   const status = vi.fn();
   const trackFetch = vi.fn((transport: typeof globalThis.fetch): typeof globalThis.fetch => async (input, init) => {
@@ -99,7 +99,12 @@ it('keeps the hosted exchange uncapped when the connector sends through it', asy
   const session = { listTools: async () => [], callTool: async () => ({ content: [] }), close: async () => {} };
   const connect = createDefaultConnect({ resolver: IDENTITY_STDIO_LAUNCH_RESOLVER, clientInfo, messages,
     bearerToken: () => undefined }, { fetch, trackFetch, connectHttp: async ({ exchange, spec }) => {
-      expect(await exchange.send({ url: spec.url, method: 'POST', headers: {} })).toMatchObject({ text });
+      const response = exchange.send({ url: spec.url, method: 'POST', headers: {} });
+      if (over === 0) {
+        expect(await response).toMatchObject({ text });
+      } else {
+        await expect(response).rejects.toMatchObject({ code: 'MCP_HTTP_RESPONSE_TOO_LARGE' });
+      }
       return session;
     } });
   await expect(connect({ connection: { config, launch: { url: 'https://example.test/mcp', headers: {} } } })).resolves.toBe(session);

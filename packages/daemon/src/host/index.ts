@@ -170,8 +170,10 @@ export async function createAssistantHost<Scope, Signals, Message>(
   } };
   try {
     const daemonUrl = validateBridgeUrl(listener);
+    // Install the native surface only when the host exposes a per-run HTTP mount.
     const prepareHttp = mcp.mountCommandSurface && prepareRunCommandSurface({
-      mount: mcp.mountCommandSurface, credentials, lifecycle, toolViews, principal: identity.principal,
+      mount: mcp.mountCommandSurface, credentials, lifecycle, toolViews,
+      principal: identity.principal, scope: identity.auditWorkspaceId,
       reporter, correlation: run.executorOptions.delegatedResultCorrelation,
     });
     executor = bindExecutor({ services, run, peerTurns, launch: mcp.launch, daemonUrl, credentials, helpers,

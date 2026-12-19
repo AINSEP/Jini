@@ -60,7 +60,7 @@ export interface RemoteToolResult {
  */
 export interface McpSessionPort {
   /** The remote's advertised tool surface, already paginated to completion by the adapter. */
-  listTools(): Promise<RemoteToolDescriptor[]>;
+  listTools(options?: { readonly signal?: AbortSignal | undefined }): Promise<RemoteToolDescriptor[]>;
   callTool(request: McpToolCallRequiredArgs, options?: McpToolCallOptions): Promise<RemoteToolResult>;
   close(required: Record<string, never>): Promise<void>;
 }

@@ -27,11 +27,23 @@ test("opt-in JSON mode redacts decoded strings while legacy mode retains origina
   assert.deepEqual(JSON.parse(result.bodyText), { echo: "[REDACTED]", nested: [1, true, null] });
 });
 
+test("empty 204 has a JSON null representation and preserves the default text response", async () => {
+  const base = await seedBasicAndBearer();
+  const deps = makeDeps({ httpClient: new FakeHttpClient([{ status: 204, headers: {}, bodyText: "" }]) }, base);
+  const input = { workspaceId: WORKSPACE, label: "token.example", method: "DELETE", url: "https://api.token.example/data" };
+  assert.equal((await request({ deps, input })).bodyText, "");
+  const json = await request({ deps, input }, { responseFormat: "json" });
+  assert.equal(json.status, 204);
+  assert.equal(JSON.parse(json.bodyText), null);
+});
+
 test("opt-in JSON mode refuses coarse and byte-specific truncation, and malformed JSON, with safe typed errors", async () => {
   const base = await seedBasicAndBearer();
   const input = { workspaceId: WORKSPACE, label: "token.example", method: "GET", url: "https://api.token.example/data" };
   for (const response of [
     { status: 200, headers: {}, bodyText: "{}", bodyTruncated: true },
+    { status: 204, headers: {}, bodyText: "", bodyTruncated: true },
+    { status: 200, headers: {}, bodyText: "" },
     { status: 200, headers: {}, bodyText: "{}", bodyBytesTruncated: true },
     { status: 200, headers: {}, bodyText: "bearer-secret-token malformed" },
     { status: 200, headers: {}, bodyText: '{"bearer-secret-token":1}' },

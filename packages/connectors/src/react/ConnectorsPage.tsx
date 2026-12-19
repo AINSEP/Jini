@@ -94,10 +94,16 @@ export function connectorAuthCard(match: InstalledConnector | undefined, result:
 
 // Prefer the persisted connection, while keeping a successful new connection visible before refresh.
 export function settledConnectorCard(match: InstalledConnector | undefined, result: ConnectResult | undefined): CardResolution {
-  if (match?.status === 'connected') return { state: 'connected', installedId: match.id };
-  if (match === undefined && result === undefined) return { state: 'idle' };
-  if (match === undefined && result?.status === 'connected') return { state: 'connected' };
-  return connectorAuthCard(match, result);
+  // Persisted availability takes precedence over a transient connection result.
+  if (match !== undefined) {
+    return match.status === 'needs_auth'
+      ? connectorAuthCard(match, result)
+      : { state: match.status, installedId: match.id };
+  }
+  if (result === undefined) return { state: 'idle' };
+  if (result.status === 'disabled') return { state: 'disabled', installedId: result.serverId };
+  if (result.status === 'connected') return { state: 'connected' };
+  return connectorAuthCard(undefined, result);
 }
 
 /**

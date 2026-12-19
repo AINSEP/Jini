@@ -533,6 +533,34 @@ test("an unrelated edit round-trips empty and whitespace-bearing stdio arguments
   }))).toEqual([{ serverId: "saved", enabled: false, args: '"" "path with spaces" --quiet' }]);
 });
 
+test("hydrates, updates and clears the saved stdio working directory", async () => {
+  const ports = controllerPorts();
+  const original = { ...server, cwd: "/workspace/old directory" };
+  const updated = { ...original, version: 8, cwd: "/workspace/new directory" };
+  ports.listExternalMcpServers.mockResolvedValue({ servers: [original] });
+  ports.saveExternalMcpServer
+    .mockResolvedValueOnce({ server: updated })
+    .mockResolvedValueOnce({ server: { ...server, version: 9 } });
+  const { result } = renderController(controllerDeps(ports));
+  const port = result.current.dependencies.port;
+  const [item] = await port.fetchSources();
+  expect(item?.fields.cwd).toBe(original.cwd);
+
+  await act(async () => {
+    const edit = await port.updateSource("saved", { fields: { cwd: updated.cwd } });
+    expect(edit?.fields.cwd).toBe(updated.cwd);
+    const cleared = await port.updateSource("saved", { fields: { cwd: "" } });
+    expect(cleared).toMatchObject({ id: "saved", fields: { version: "9" } });
+    expect(cleared?.fields).not.toHaveProperty("cwd");
+  });
+  expect(ports.saveExternalMcpServer.mock.calls.map(([{ serverId, body }]) =>
+    ({ serverId, cwd: body.cwd, expectedVersion: body.expectedVersion }),
+  )).toEqual([
+    { serverId: "saved", cwd: updated.cwd, expectedVersion: 7 },
+    { serverId: "saved", cwd: "", expectedVersion: 8 },
+  ]);
+});
+
 test("a built-in row lists as built in, a non-conflict update failure keeps the row with the server's reason, and a stdio static add needs no header token", async () => {
   const ports = controllerPorts();
   ports.listExternalMcpServers.mockResolvedValue({ servers: [{ ...server, builtIn: true }] });

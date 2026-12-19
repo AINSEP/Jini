@@ -19,13 +19,15 @@
       "./html-editor": "browser",
       "./adapters/excalidraw": "browser",
       "./adapters/grapesjs": "browser",
+      "./adapters/parse5": "universal",
       "./board": "browser",
       "./adapters/browser-capture": "browser",
       "./sql": "node",
       "./views": "browser",
       "./views/core": "universal",
       "./document-editor": "browser",
-      "./document-editor/style.css": "browser"
+      "./document-editor/style.css": "browser",
+      "./adapters/grida-snap": "universal"
     },
     "optionalPeerEntries": {
       "@excalidraw/excalidraw": ["./adapters/excalidraw"],
@@ -61,7 +63,8 @@
       "@tiptap/extension-table": ["./document-editor"],
       "@tiptap/extension-image": ["./document-editor"],
       "@tiptap/extension-list": ["./document-editor"],
-      "@tiptap/markdown": ["./document-editor"]
+      "@tiptap/markdown": ["./document-editor"],
+      "@grida/cmath": ["./adapters/grida-snap"]
     },
     "optionalPeers": {
       "@excalidraw/excalidraw": "opt-in: sketch engine; import @jini-ai/canvas/adapters/excalidraw — Sketch engine could not load @excalidraw/excalidraw. Install @excalidraw/excalidraw to enable this entry.",
@@ -78,7 +81,8 @@
       "@tiptap/extension-table": "opt-in: rich text editor; import @jini-ai/canvas/document-editor — Install @tiptap/extension-table to edit Markdown documents.",
       "@tiptap/extension-image": "opt-in: rich text editor; import @jini-ai/canvas/document-editor — Install @tiptap/extension-image to edit Markdown documents.",
       "@tiptap/extension-list": "opt-in: rich text editor; import @jini-ai/canvas/document-editor — Install @tiptap/extension-list to edit Markdown documents.",
-      "@tiptap/markdown": "opt-in: rich text editor; import @jini-ai/canvas/document-editor — Install @tiptap/markdown to edit Markdown documents."
+      "@tiptap/markdown": "opt-in: rich text editor; import @jini-ai/canvas/document-editor — Install @tiptap/markdown to edit Markdown documents.",
+      "@grida/cmath": "opt-in: board snap math; import @jini-ai/canvas/adapters/grida-snap — Install @grida/cmath to use this entry."
     },
     "optionalPeerRanges": {
       "./adapters/excalidraw": {
@@ -89,9 +93,12 @@
     "isolation": {
       "entries": {
         "./adapters/excalidraw": "sketch-editor",
-        "./adapters/grapesjs": "html-editor"
+        "./adapters/grapesjs": "html-editor",
+        "./adapters/grida-snap": "board",
+        "./adapters/parse5": "parse5"
       },
       "forbidden": {
+        "./adapters/parse5": ["react", "react-dom", "@jini-ai/ui", "@excalidraw/excalidraw", "grapesjs", "html2canvas-pro", "kysely", "@jini-ai/db"],
         ".": [
           "react",
           "react-dom",
@@ -101,7 +108,8 @@
           "parse5",
           "html2canvas-pro",
           "@jini-ai/db",
-          "kysely"
+          "kysely",
+          "@grida/cmath"
         ],
         "./sketch-editor": [
           "@excalidraw/excalidraw",
@@ -125,7 +133,8 @@
           "@excalidraw/excalidraw",
           "grapesjs",
           "parse5",
-          "html2canvas-pro"
+          "html2canvas-pro",
+          "@grida/cmath"
         ],
         "./views/core": [
           "react",
@@ -136,7 +145,8 @@
           "parse5",
           "html2canvas-pro",
           "kysely",
-          "@jini-ai/db"
+          "@jini-ai/db",
+          "@grida/cmath"
         ],
         "./views": [
           "@excalidraw/excalidraw",
@@ -145,6 +155,13 @@
           "html2canvas-pro",
           "kysely",
           "@jini-ai/db"
+        ],
+        "./adapters/grida-snap": [
+          "react",
+          "react-dom",
+          "@excalidraw/excalidraw",
+          "grapesjs",
+          "html2canvas-pro"
         ]
       }
     }
@@ -189,6 +206,11 @@
       "import": "./dist/adapters/grapesjs/index.js",
       "default": "./dist/adapters/grapesjs/index.js"
     },
+    "./adapters/parse5": {
+      "types": "./dist/adapters/parse5/index.d.ts",
+      "import": "./dist/adapters/parse5/index.js",
+      "default": "./dist/adapters/parse5/index.js"
+    },
     "./board": {
       "types": "./dist/board/index.d.ts",
       "import": "./dist/board/index.js",
@@ -219,7 +241,12 @@
       "import": "./dist/document-editor/index.js",
       "default": "./dist/document-editor/index.js"
     },
-    "./document-editor/style.css": "./dist/document-editor/style.css"
+    "./document-editor/style.css": "./dist/document-editor/style.css",
+    "./adapters/grida-snap": {
+      "types": "./dist/adapters/grida-snap/index.d.ts",
+      "import": "./dist/adapters/grida-snap/index.js",
+      "default": "./dist/adapters/grida-snap/index.js"
+    }
   },
   "files": [
     "dist",
@@ -282,7 +309,8 @@
     "@tiptap/extension-table": "3.35.1",
     "@tiptap/extension-image": "3.35.1",
     "@tiptap/extension-list": "3.35.1",
-    "@tiptap/markdown": "3.35.1"
+    "@tiptap/markdown": "3.35.1",
+    "@grida/cmath": "0.2.4"
   },
   "peerDependencies": {
     "@excalidraw/excalidraw": "0.18.1",
@@ -299,7 +327,8 @@
     "@tiptap/extension-table": "3.35.1",
     "@tiptap/extension-image": "3.35.1",
     "@tiptap/extension-list": "3.35.1",
-    "@tiptap/markdown": "3.35.1"
+    "@tiptap/markdown": "3.35.1",
+    "@grida/cmath": "0.2.4"
   },
   "peerDependenciesMeta": {
     "@excalidraw/excalidraw": {
@@ -345,6 +374,9 @@
       "optional": true
     },
     "@tiptap/markdown": {
+      "optional": true
+    },
+    "@grida/cmath": {
       "optional": true
     }
   }

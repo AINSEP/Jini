@@ -261,7 +261,12 @@ function mediaSummary({ media }: { media: unknown }): { imageCount: number; imag
   return imageCount === 0 ? undefined : { imageCount, imageBytes };
 }
 
-function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result: { content: string | null; isError: boolean; endedAt: number | null; failureStage?: unknown; media?: unknown } }): void {
+// Keep the terminal marker separate from tool success and failure.
+function abandonedEvidence({ abandoned }: { abandoned?: true }): { abandoned?: true } {
+  return abandoned === true ? { abandoned } : {};
+}
+
+function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result: { content: string | null; isError: boolean; endedAt: number | null; failureStage?: unknown; media?: unknown; abandoned?: true } }): void {
   const content = result.content ?? '';
   const failureStage = result.isError ? readToolInputFailureStage({ stage: result.failureStage, name: tool.name, content }) : undefined;
   let errorClass: AiToolErrorClass | null = null;
@@ -270,6 +275,7 @@ function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result:
   if (result.isError) c.totals.toolErrors += 1;
   const media = mediaSummary({ media: result.media });
   record(c, { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId,
+    ...abandonedEvidence(result),
     ...(tool.bridgeToolUseId ? { bridgeToolUseId: tool.bridgeToolUseId } : {}),
     ...(tool.delegatedToolUseId ? { delegatedToolUseId: tool.delegatedToolUseId } : {}), name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt, ...media });
 }
@@ -388,7 +394,7 @@ function observeEvent(c: RecorderCtx, event: AgentEvent): void {
 function flushOpenWork(c: RecorderCtx): void {
   if (c.turn) closeTurn(c);
   for (const tools of c.pending.values()) {
-    for (const tool of tools) emitTool(c, { tool, result: { content: null, isError: false, endedAt: null } });
+    for (const tool of tools) emitTool(c, { tool, result: { content: null, isError: false, endedAt: null, abandoned: true } });
   }
   c.pending.clear();
 }

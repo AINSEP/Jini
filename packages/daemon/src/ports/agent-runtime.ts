@@ -26,7 +26,7 @@ export type AgentStreamSink = (event: Record<string, unknown>) => void;
 
 type LaunchProbe = { agentId: string; launchPath: string; env: RuntimeEnv };
 /** {@link AgentRuntimePort.filesystem.localFullSupport}'s answer: positive evidence, a known refusal, or no answer yet. */
-export type LocalFullSupportStatus = 'protected' | 'unsupported' | 'unknown';
+export type LocalFullSupportStatus = 'protected' | 'unsupported' | 'unsupported-implementation' | 'unknown';
 type McpServerDocument = Readonly<Record<string, unknown>>;
 type ReadMcpConfig = (required: { readonly path: string }) => Promise<string>;
 type StagedMcpConfig = { path: string; cleanup: () => Promise<void> };

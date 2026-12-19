@@ -3,7 +3,7 @@ import type { OwnerMfaDeps } from './mfa/ports.js';
 import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 import { resetUserPassword } from './admin-crud-service.js';
 import { inIdentityTransaction } from './identity-transaction.js';
-import { IdentityValidationError, OwnerRequiredError } from '../core/errors.js';
+import { IdentityValidationError, OwnerRecoveryFailureError, OwnerRecoveryStoreMissingError, OwnerRequiredError } from '../core/errors.js';
 
 type OwnerScope = { workspaceId: string; principalId: string };
 
@@ -27,10 +27,10 @@ type Options = Record<string, never>;
 /** Hosts assemble recovery deps at runtime, so an absent or partial kit store is refused with its own text before any identity write, never a later TypeError.
  * @complexity O(1), at most two fixed method checks; no I/O.
  */
-function requireCodes(deps: OwnerRecoveryDeps, methods: readonly (keyof RecoveryCodeStore)[], refused: string): void {
+function requireCodes(deps: OwnerRecoveryDeps, methods: readonly (keyof RecoveryCodeStore)[], refused: ConstructorParameters<typeof OwnerRecoveryStoreMissingError>[0]['refused']): void {
   const codes: Partial<RecoveryCodeStore> | undefined = deps.codes;
   if (!codes || methods.some(method => typeof codes[method] !== 'function')) {
-    throw new IdentityValidationError({ message: `Owner recovery storage is unavailable, so ${refused}. Ask the host operator to check the recovery-code store. Details: owner-recovery-store-missing` });
+    throw new OwnerRecoveryStoreMissingError({ refused });
   }
 }
 
@@ -74,7 +74,7 @@ export async function issueRecoveryCodes(required: Required<OwnerScope & { passw
     }
     const codes = Array.from({ length: 10 }, () => deps.auth.tokens.newToken({}));
     if (new Set(codes).size !== 10 || codes.some(code => !/^[a-f0-9]{64}$/.test(code))) {
-      throw new Error('Recovery code generation failed. Try again after the host operator checks the entropy source. Details: recovery-entropy');
+      throw new OwnerRecoveryFailureError({ code: 'recovery-entropy' });
     }
     await deps.codes.replace({ workspaceId: input.workspaceId, principalId: input.principalId, hashes: codes.map(code => codeHash({ deps, input: { ...input, code } })) });
     return { codes };
@@ -94,7 +94,7 @@ export async function resetOwnerPassword(required: Required<OwnerScope & { passw
     await resetUserPassword({ deps: deps.auth, input: { ...input, callerPrincipalId: input.principalId, seededOwnerPrincipalId: deps.seededOwnerPrincipalId } });
     const fresh = await deps.auth.repos.users.findByPrincipalId({ workspaceId: input.workspaceId, principalId: input.principalId });
     if (!fresh || !await deps.auth.hasher.verify({ hash: fresh.passwordHash, password: input.password })) {
-      throw new Error('The new owner password could not be verified. No recovery changes were saved. Ask the host operator to check password hashing. Details: owner-reset-verification');
+      throw new OwnerRecoveryFailureError({ code: 'owner-reset-verification' });
     }
     await deps.auth.mfaStore?.clear({ workspaceId: input.workspaceId, principalId: input.principalId });
     await deps.codes.clear({ workspaceId: input.workspaceId, principalId: input.principalId });

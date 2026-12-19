@@ -30,10 +30,13 @@ test('serves the shipped Calendar declaration and assets only in the active auth
     seeded: [{ pluginId, archiveDigest: packed.sha256 }],
   });
   await lifecycle.setAgentPluginEnabled({ workspaceId, pluginId, enabled: true, actor: 'owner' });
+  const zoneRequests = [];
+  let workspaceZone = "Pacific/Apia";
   const app = express();
   registerAgentPluginPageRoutes({ app, ports: {
     resolveWorkspace: async req => req.headers.authorization === 'owner' ? 'workspace' : undefined,
     findTrustedPluginPackages: lifecycle.findTrustedPluginPackages,
+    resolveTimeZone: async input => { zoneRequests.push(input); return workspaceZone; },
     readFragment: readAgentPluginHtmlFragment,
     readAsset: readAgentPluginAsset,
   } });
@@ -47,6 +50,7 @@ test('serves the shipped Calendar declaration and assets only in the active auth
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.ok, true);
+  assert.equal(body.value.timeZone, "Pacific/Apia");
   assert.match(body.value.html, /^<div data-jini-plugin="calendar">/);
   assert.ok(body.value.assets.includes(page + '/assets/ui/calendar.js'));
   const assets = await Promise.all(body.value.assets.map(url => fetch(origin + url, owner)));
@@ -55,6 +59,10 @@ test('serves the shipped Calendar declaration and assets only in the active auth
     assert.equal(asset.headers.get('x-content-type-options'), 'nosniff');
     assert.ok((await asset.text()).length > 0);
   }
+  workspaceZone = undefined;
+  const withoutZone = await fetch(origin + page, owner);
+  assert.equal(withoutZone.status, 200);
+  assert.deepEqual(await withoutZone.json(), { ok: true, value: { html: body.value.html, assets: body.value.assets } });
   const denied = await fetch(origin + page);
   assert.equal(denied.status, 403);
   assert.equal((await denied.json()).error.code, 'PLUGIN_PAGE_FORBIDDEN');
@@ -66,4 +74,5 @@ test('serves the shipped Calendar declaration and assets only in the active auth
   const disabled = await fetch(origin + body.value.assets[0], owner);
   assert.equal(disabled.status, 404);
   assert.deepEqual(await disabled.json(), error);
+  assert.deepEqual(zoneRequests, [{ workspaceId, pluginId }, { workspaceId, pluginId }]);
 });
