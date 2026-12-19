@@ -6,7 +6,12 @@ import type { ToolApprovalPolicy } from '@jini-ai/core/contracts/site/tool-metad
 export const toolMetadata = {
   ...assistantHistoryToolMetadata,
   "tool_gaps_list": {
-    search: { keywords: "tool gaps fallback Bash shell direct file edit write missing tools audit" },
+    search: { keywords: 'audit tool gaps missing unavailable fallback capability assistant history review',
+      queries: [
+        'Show where the assistant was missing a tool.',
+        'Review recent tasks that needed a fallback.',
+        'Which tools did the assistant need but not have?',
+      ] },
     approval: { class: 'read', confirmation: 'direct' },
   },
   "assistant_admin_screen_link": {
@@ -15,9 +20,12 @@ export const toolMetadata = {
   // --- ask the administrator a question -----------------------------------------------------------------
   "assistant_ask_choice": {
     search: {
-      keywords: "ask question decide decision confirm confirmation choose choice choices options option select " +
-        "single multi checklist checkbox radio approve approval permission go-ahead consent which one " +
-        "poll survey form dialog interactive get input from user administrator before doing proceed",
+      keywords: 'ask question choose choice options select single multiple checkbox radio form dialog input decision',
+      queries: [
+        'Ask me which of these options to use.',
+        'Show me a checklist so I can choose more than one answer.',
+        'Let me choose between the two formats before you continue.',
+      ],
     },
     approval: { class: 'read', confirmation: 'direct' },
     mcpUi: { redeemable: true },
