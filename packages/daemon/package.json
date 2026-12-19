@@ -35,6 +35,7 @@
       "./scheduler": "universal",
       "./tool-audit": "universal",
       "./surface-exchanges": "universal",
+      "./surface-exchanges/window-binding": "node",
       "./session-coordination": "universal",
       "./run-start-decisions": "universal",
       "./run-credentials": "node",
@@ -211,6 +212,11 @@
       "types": "./dist/tool-audit.d.ts",
       "import": "./dist/tool-audit.js",
       "default": "./dist/tool-audit.js"
+    },
+    "./surface-exchanges/window-binding": {
+      "types": "./dist/surface-exchanges/window-binding.d.ts",
+      "import": "./dist/surface-exchanges/window-binding.js",
+      "default": "./dist/surface-exchanges/window-binding.js"
     },
     "./surface-exchanges": {
       "types": "./dist/surface-exchanges.d.ts",
