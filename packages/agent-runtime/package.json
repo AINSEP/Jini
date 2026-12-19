@@ -197,6 +197,7 @@
     "@jini-ai/protocol": "workspace:^",
     "@jini-ai/integrations": "workspace:^",
     "@jini-ai/platform": "workspace:^",
-    "smol-toml": "1.9.1"
+    "smol-toml": "1.9.1",
+    "undici-types": "^7.18.2"
   }
 }

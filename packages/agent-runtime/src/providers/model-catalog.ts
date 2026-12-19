@@ -16,6 +16,7 @@ import { redactSecrets } from '@jini-ai/core';
  * no OD-branded strings).
  */
 
+import type { RequestInit as UndiciRequestInit } from 'undici-types';
 import type { ConnectionTestProtocol, ProviderModelOption, ProviderModelsQuery, ProviderModelsResponse } from '@jini-ai/core/contracts/agents';
 import { defaultDnsLookup, validateBaseUrl, validateBaseUrlResolved } from './connection-guard.js';
 import { aihubmixCatalogUrl, aihubmixHeaders, parseAIHubMixCatalog } from './aihubmix.js';
@@ -24,7 +25,8 @@ import { googleProviderModelsUrl, normalizeGoogleModelId } from './google.js';
 
 /** The core query plus this runtime's transport-only field (an undici dispatcher), which a universal contract cannot name. */
 export interface ProviderModelsInput extends ProviderModelsQuery {
-  requestInit?: Pick<RequestInit, 'dispatcher'>;
+  // The DOM RequestInit excludes the Node transport dispatcher.
+  requestInit?: Pick<UndiciRequestInit, 'dispatcher'>;
 }
 
 const PROVIDER_MODELS_TIMEOUT_MS = 12_000;
