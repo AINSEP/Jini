@@ -139,3 +139,4 @@ export type { MediaProviderCatalogPolicy, MediaProviderOption, ProviderPreset, P
 
 export { ToolRegistryToken } from './tool-tokens.js';
 export type { CommandHistoryRecorder, CommandHistoryStep } from './contracts/command-history.js';
+export { runProviderEntryConformance, type ProviderEntryConformance } from './provider-entry/testkit.js';
