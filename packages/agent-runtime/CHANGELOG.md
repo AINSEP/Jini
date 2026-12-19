@@ -1,3 +1,11 @@
+## 0.7.28
+
+- Release 0.7.28. No functional change in this package; versions move together.
+
+## 0.7.27
+
+- Local owner chats now keep eligible Claude sessions between turns by default. AssistantHost supplies conversation identity and releases sessions on deletion or shutdown. Durable launch callbacks receive trusted chat identity. Kernel security mode `host` keeps process reuse enabled and locks the OS-account mailbox unless `security.singlePrincipal` is true. Only agents with a live adapter register for peer mail. Multi-principal services must set `liveChats.multiPrincipal: true` to disable reuse and the local mailbox before the first turn.
+
 ## 0.7.26
 
 - Claude Code tool results now carry their images in `media` (`{type:'image', mimeType, data}`) instead of JSON-stringified into `content`, the same shape Codex results use. The text of the result stays in `content`.

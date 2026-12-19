@@ -5,7 +5,7 @@ import type { AdminExternalMcpAdmissionsSnapshot, AdminFederatedAdmissionEntry, 
 
 /**
  * @file Pins the external-MCP admission wire shape this package owns (moved from the host admin).
- * The seven refusal reasons are the closed vocabulary an operator-facing drift banner switches over,
+ * The six refusal reasons are the closed vocabulary an operator-facing drift banner switches over,
  * so adding or dropping one must fail `tsc` here, and a refused entry must carry exactly that union.
  */
 type ExpectedReasons =
@@ -14,10 +14,9 @@ type ExpectedReasons =
   | "remote-declares-not-read-only"
   | "missing-or-invalid-input-schema"
   | "invalid-remote-tool-name"
-  | "duplicate-remote-tool-name"
-  | "connection-tool-cap-reached";
+  | "duplicate-remote-tool-name";
 
-test("AdminToolRefusalReason is exactly the seven admission-gate refusal reasons", () => {
+test("AdminToolRefusalReason is exactly the six admission-gate refusal reasons", () => {
   expectTypeOf<AdminToolRefusalReason>().toEqualTypeOf<ExpectedReasons>();
   const reasons = {
     "not-in-operator-allowlist": 1,
@@ -26,9 +25,8 @@ test("AdminToolRefusalReason is exactly the seven admission-gate refusal reasons
     "missing-or-invalid-input-schema": 1,
     "invalid-remote-tool-name": 1,
     "duplicate-remote-tool-name": 1,
-    "connection-tool-cap-reached": 1,
   } satisfies Record<AdminToolRefusalReason, 1>;
-  assert.equal(Object.keys(reasons).length, 7);
+  assert.equal(Object.keys(reasons).length, 6);
 });
 
 test("a refused admission entry's reason is AdminToolRefusalReason", () => {

@@ -22,7 +22,7 @@
  * module implements verbatim.
  */
 import type { ChatAttachment, ChatMessage, ChatRunStatus } from './messages.js';
-import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
+import type { AgentEvent, ChatTurnStatus } from "@jini-ai/core/contracts/site/chat-core";
 
 /** Acknowledgement of an already admitted attempt; carries no new reply or terminal success. */
 export interface DuplicateRunSettlement {
@@ -49,6 +49,10 @@ export interface TurnTerminalEvent {
  * via `extends`.
  */
 export interface RunHandlers {
+  /** Additional logical-turn evidence for observers. Stream closure alone is inconclusive. */
+  onTurnState?: (status: ChatTurnStatus) => void;
+  /** A host can adopt a conversation during first-turn acceptance. */
+  onConversation?: (conversationId: string) => void;
   /** Logical turn completion, independent of stream closure or process cleanup. First outcome wins.
    * Persist the outcome before emitting; cleanup failures must not replace the saved outcome.
    * Older consumers can still receive onDone afterward. */

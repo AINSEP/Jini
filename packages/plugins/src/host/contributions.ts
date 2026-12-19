@@ -53,9 +53,7 @@ function serializePluginToolSchema(
 ): string {
   requireObjectSchema({ schema });
   // Detach the JSON schema so later plugin mutations cannot alter the assistant contract.
-  const json = JSON.stringify(schema);
-  if (new TextEncoder().encode(json).byteLength > 65536) throw new Error('plugin tool schema is too large');
-  return json;
+  return JSON.stringify(schema);
 }
 
 /** Registration and detached snapshots, bounded only when the caller supplies a contribution

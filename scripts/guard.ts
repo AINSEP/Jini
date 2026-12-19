@@ -60,6 +60,7 @@
  * regress to a no-op again" a self-test failure instead of a silent false "ok."
  */
 import { checkAgenticDomPurity } from './check-agentic-dom-purity.js';
+import { checkCapabilities } from './check-capabilities.js';
 import { checkChatPanePublicSurface } from './check-chatpane-public-surface.js';
 import { checkDriverIsolation } from './check-driver-isolation.js';
 import { checkHardwiring } from './check-hardwiring.js';
@@ -126,6 +127,8 @@ async function main() {
     // R14: reviewed callers of `tracker: 'skip'` (see the check's module doc).
     // Proven on known-bad files in scripts/__tests__/check-error-disclosure-callers.test.ts, not in runGuardSelfTest.
     checkErrorDisclosureCallers(),
+    // CAPABILITIES.md names every public export and nothing else; proven in scripts/__tests__/check-capabilities.test.ts.
+    checkCapabilities({ repoRoot: REPO_ROOT }),
     // TODO: vocabulary-firewall check (foundry/automation/** must not import engine domain types) —
     // genuinely unimplemented, not covered by either check above (both are scoped to packages/).
     // TODO: residual-JS allowlist — genuinely unimplemented; scope not yet specified precisely

@@ -1,4 +1,9 @@
-import type { AcceptedRunRequest, DurableRun, DurableRunStore } from "../../core/durable-runs/ports.js";
+import type { AcceptedRunRequest, DurableLaunch, DurableRun, DurableRunStore } from "../../core/durable-runs/ports.js";
+
+export function durableLaunch({ run, request }: Pick<DurableLaunch, "run" | "request">): DurableLaunch {
+  const { workspaceId, principalId, conversationId } = run;
+  return { run, request, ...(principalId ? { liveChat: { workspaceId, principalId, chatId: conversationId } } : {}) };
+}
 
 export interface RunAcceptancePorts {
   readonly store: DurableRunStore;
@@ -6,7 +11,7 @@ export interface RunAcceptancePorts {
   readonly sanitizeContextRef: (required: { contextRef: string }, optional: {}) => string;
   readonly now: () => number;
   readonly mintRunId: () => string;
-  readonly launch: (required: { run: DurableRun; request: AcceptedRunRequest }, optional: {}) => Promise<void>;
+  readonly launch: (required: DurableLaunch, optional: {}) => Promise<void>;
   /** Observes only a newly committed logical run; replays and recovery never invoke it. */
   readonly onAccepted?: (required: { run: DurableRun }, optional: {}) => void;
   readonly attach: (required: DurableRun, optional: {}) => void;
@@ -26,7 +31,7 @@ export function createRunAcceptance(ports: RunAcceptancePorts, _optional = {}) {
       // The stub and accepted input are committed BEFORE dispatch. The daemon uses the stored
       // attempt id as its idempotency key, so duplicate POSTs cannot start two executors.
       if (run.message.runStatus === "queued" && run.recoveryCount === 0 && !run.cancelReason) {
-        try { await ports.launch({ run, request: run.request }, {}); }
+        try { await ports.launch(durableLaunch({ run, request: run.request }), {}); }
         catch { /* The accepted attempt is recoverable even if its response was lost. */ }
       }
       ports.attach(run, {});

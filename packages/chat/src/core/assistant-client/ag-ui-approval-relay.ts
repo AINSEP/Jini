@@ -208,6 +208,7 @@ function settleTurn(state: RelayState, turn: LogicalTurn, final: AgentEvent[]): 
 
 function stopTurn(state: RelayState, turn: LogicalTurn): string | undefined {
   const resumeRunId = turn.resumeRunId;
+  if (!turn.signal.aborted && !durable(state, turn)) turn.handlers.onTurnState?.("canceled");
   turn.stopped = true;
   turn.onStop();
   forgetTurn(state, turn);
@@ -218,6 +219,9 @@ function stopTurn(state: RelayState, turn: LogicalTurn): string | undefined {
 function segmentHandlers(state: RelayState, turn: LogicalTurn): RunHandlers {
   const live = (): boolean => !turn.settled && !turn.stopped;
   return {
+    onTurnState(status) { if (live()) turn.handlers.onTurnState?.(status); },
+    // Stop is intent for a durable run. Its saved terminal can still arrive afterward.
+    onTerminal(event) { if (!turn.signal.aborted && !turn.settled) turn.handlers.onTerminal?.(event); },
     ...(turn.handlers.onCheckpoint ? { onCheckpoint: (message): void => { if (!turn.settled) turn.handlers.onCheckpoint?.(message); } } : {}),
     ...(turn.handlers.onToolInputDelta ? { onToolInputDelta: (id, name, delta): void => {
       if (live()) turn.handlers.onToolInputDelta?.(id, name, delta);
@@ -317,7 +321,10 @@ function observeTurn(state: RelayState, turn: LogicalTurn, event: unknown, input
   const pending = turn.pending;
   // A pre-start RUN_ERROR does not take ownership of the paused turn.
   if (pending?.claimed && input.parentRunId === pending.parentRunId
-      && (event as { type?: unknown } | null)?.type !== EventType.RUN_ERROR) turn.pending = undefined;
+      && (event as { type?: unknown } | null)?.type !== EventType.RUN_ERROR) {
+    turn.pending = undefined;
+    turn.handlers.onTurnState?.("running");
+  }
   const interrupt = observedInterrupt(turn, event, input);
   if (interrupt) parkInterrupt(state, turn, interrupt);
 }
@@ -330,6 +337,7 @@ function parkInterrupt(
   const parked: ParkedInterrupt = { exchangeId: interrupt.exchangeId, interruptId: interrupt.interruptId,
     parentRunId: interrupt.parentRunId, claimed: false, answer };
   turn.pending = parked;
+  turn.handlers.onTurnState?.("interrupted");
   turn.exchangeIds.add(interrupt.exchangeId);
   state.exchanges.set(interrupt.exchangeId, { turn, parked });
 }
