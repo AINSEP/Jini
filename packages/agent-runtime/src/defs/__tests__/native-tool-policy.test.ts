@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createMcpOnlyToolPolicy, resolveNativeToolDenies } from '../../native-tool-policy.js';
+import { createMcpOnlyToolPolicy, resolveNativeToolDenies, resolveNativeToolPolicy } from '../../native-tool-policy.js';
 import { claudeAgentDef } from '../claude/index.js';
 import { codexAgentDef } from '../codex/index.js';
 
@@ -80,6 +80,33 @@ describe('MCP-only tool policy', () => {
     expect(args).toContain('--strict-mcp-config');
     expect(args).toContain('/run/bridge.json');
     expect(args).toContain('--disable-slash-commands');
+  });
+
+  it.each([undefined, 'existing-thread'])('enforces MCP-only on start and resume (%s)', resumeSessionId => {
+    const policy = { model: 'sonnet', allowedTools: ['mcp__bridge__*'], disallowedTools: ['Read(/private)'] };
+    const options = resolveNativeToolPolicy({ def: claudeAgentDef, policy }, { preset: 'mcp-only' });
+    const args = claudeAgentDef.buildArgs({ prompt: 'hello', imagePaths: [] }, {
+      options, runtimeContext: { mcpJsonPath: '/run/bridge.json', ...(resumeSessionId ? { resumeSessionId } : {}) },
+    });
+    const denied = args.slice(args.indexOf('--disallowedTools') + 1, args.indexOf('--allowedTools'));
+    expect(denied).toEqual(expect.arrayContaining([
+      'Read', 'Grep', 'Glob', 'Edit', 'Write', 'Bash', 'PowerShell', 'Monitor', 'REPL',
+      'ListMcpResourcesTool', 'ReadMcpResourceTool', 'WebFetch', 'WebSearch', 'Agent', 'Read(/private)',
+    ]));
+    expect(args).toContain('--strict-mcp-config');
+    expect(args).toContain('--disable-slash-commands');
+    expect(JSON.parse(args[args.indexOf('--settings') + 1]!)).toEqual({
+      disableAllHooks: true, disableClaudeAiConnectors: true, disableSkillShellExecution: true,
+      disableBundledSkills: true, autoMemoryEnabled: false, permissions: { defaultMode: 'dontAsk' },
+    });
+    expect(options.settingSources).toEqual([]);
+    expect(options.model).toBe('sonnet');
+  });
+
+  it('refuses the preset for an unsupported runtime and preserves the default policy', () => {
+    const input = { def: codexAgentDef, policy: { nativeToolAccess: true } };
+    expect(resolveNativeToolPolicy(input)).toBe(input.policy);
+    expect(() => resolveNativeToolPolicy(input, { preset: 'mcp-only' })).toThrow('does not support');
   });
 
   it('rejects native tools in the bridge preapproval list', () => {

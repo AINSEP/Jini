@@ -1,4 +1,4 @@
-import type { NativeCapabilities, NativeToolPolicyInput, RunConsentKey, RunPlan, RunPlanHost } from '@jini-ai/core/contracts/agents';
+import type { NativeCapabilities, NativeToolPolicyInput, RuntimeBuildOptions, RunConsentKey, RunPlan, RunPlanHost } from '@jini-ai/core/contracts/agents';
 import { personalMcpExplicitlyOff } from '@jini-ai/core/contracts/agents';
 /** Native fallback tools, independent of a host's catalog and identity policy. */
 export const NATIVE_FALLBACK_TOOLS: readonly string[] = Object.freeze([
@@ -41,13 +41,19 @@ export function resolveNativeToolDenies(required: {
 }
 
 
-/** Resolve without granting authority: runtimes requiring full access need explicit host consent.
- * Pure O(1); a definition is never an authorization decision.
- */
-export function resolveNativeToolPolicy({ policy }: {
-  def: { name?: string; fullCliAccessOnly?: boolean }; policy: NativeToolPolicyInput;
-}, _options: Record<string, never> = {}): NativeToolPolicyInput {
-  return policy;
+/** Apply a host-selected launch preset. Omitted preserves the caller's existing policy. */
+export function resolveNativeToolPolicy({ def, policy }: {
+  def: { id?: string; name?: string; fullCliAccessOnly?: boolean }; policy: RuntimeBuildOptions;
+}, { preset }: { preset?: 'mcp-only' } = {}): RuntimeBuildOptions {
+  if (!preset) return policy;
+  // Refuse a preset the selected runtime cannot enforce.
+  if (def.id !== 'claude') throw new TypeError('This runtime does not support the MCP-only preset');
+  return {
+    ...policy,
+    ...createMcpOnlyToolPolicy({ allowedTools: policy.allowedTools ?? [] }, {
+      disallowedTools: policy.disallowedTools ?? [],
+    }),
+  };
 }
 
 /** Switch names a person sees for each native capability (the host's settings use the same words). */
@@ -163,5 +169,13 @@ export function createMcpOnlyToolPolicy(
     disallowedTools: [...new Set([...MCP_ONLY_NATIVE_DENIES, ...disallowedTools])],
     chromeIntegration: false,
     settingSources: [],
+    settings: JSON.stringify({
+      disableAllHooks: true,
+      disableClaudeAiConnectors: true,
+      disableSkillShellExecution: true,
+      disableBundledSkills: true,
+      autoMemoryEnabled: false,
+      permissions: { defaultMode: 'dontAsk' },
+    }),
   } as const;
 }
