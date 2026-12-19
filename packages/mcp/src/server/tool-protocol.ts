@@ -165,6 +165,8 @@ export interface McpToolDef<Args extends Record<string, unknown> = Record<string
   readonly name: string;
   readonly description: string;
   readonly annotations?: Tool['annotations'];
+  /** A delegated gateway resolves its canonical name at dispatch, after any local routing. */
+  readonly resolvesDeleteTarget?: true;
   readonly handler: (requiredArgs: { args: Args; ctx: McpToolContext }) => Promise<unknown> | unknown;
 }
 
@@ -455,22 +457,30 @@ async function callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds }: {
 }
 
 async function dispatchValidated(tool: McpToolDef, ctx: McpToolContext, args: Record<string, unknown>) {
-  if (ctx.deleteApproval) {
-    const outcomes = await ctx.deleteApproval({
-      name: tool.name, input: args, ...(ctx.signal ? { signal: ctx.signal } : {}),
-    }, async single => {
-      // A split batch must still satisfy the original tool's schema and request lifetime.
-      const validation = compileToolSchema({ schema: tool.inputSchema }).validate(single);
-      if (!validation.valid || ctx.signal?.aborted) throw new Error('Invalid or cancelled delete');
-      const payload = await tool.handler({ args: single, ctx });
-      if (isErrorPayload({ payload })) throw new Error('Delete failed');
-    });
-    if (outcomes !== null) {
-      const isError = !outcomes.length || outcomes.some(item => item.status !== 'deleted' && item.status !== 'missing');
-      return { outcomes, isError };
+  // The gateway applies the same check at its final canonical destination.
+  if (tool.resolvesDeleteTarget) return tool.handler({ args, ctx });
+  return dispatchWithDeleteApproval({ name: tool.name, input: args, ctx }, async single => {
+    // A split batch must still satisfy the original tool's schema.
+    if (single !== args && !compileToolSchema({ schema: tool.inputSchema }).validate(single).valid) {
+      throw new Error('Invalid single-target arguments');
     }
-  }
-  return tool.handler({ args, ctx });
+    return tool.handler({ args: single as Record<string, unknown>, ctx });
+  });
+}
+
+export async function dispatchWithDeleteApproval(
+  { name, input, ctx }: { name: string; input: unknown; ctx: McpToolContext },
+  dispatch: (args: unknown) => Promise<unknown>,
+) {
+  if (!ctx.deleteApproval) return dispatch(input);
+  const outcomes = await ctx.deleteApproval({ name, input, ...(ctx.signal ? { signal: ctx.signal } : {}) }, async single => {
+    if (ctx.signal?.aborted) throw new Error('Cancelled delete');
+    const payload = await dispatch(single);
+    if (isErrorPayload({ payload })) throw new Error('Delete failed');
+  });
+  if (outcomes === null) return dispatch(input);
+  const isError = !outcomes.length || outcomes.some(item => item.status !== 'deleted' && item.status !== 'missing');
+  return { outcomes, isError };
 }
 
 export function mcpFailureReference(

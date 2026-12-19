@@ -40,6 +40,7 @@ export interface RunToolHostInput {
   readonly resolveBaseUrl: () => Promise<string> | string;
 }
 export interface RunToolHostOptions {
+  readonly deleteApproval?: NonNullable<McpToolServerOptions['deleteApproval']>;
   /** Omit search_components/describe_component when the host has no component catalog.
    * Route availability is opt-in, so an unconfigured host never advertises those calls. */
   readonly componentCatalog?: boolean;
@@ -97,6 +98,7 @@ export async function assembleRunToolHost(input: RunToolHostInput, options: RunT
   const serverOptions: McpToolServerOptions = {
     resources: [...(options.activeContext ? [activeContextResource] : []), createSiteGuideResource({ runId }, delegatedGatewayOptions)],
     instructions: INSTRUCTIONS, resultPaging: true,
+    ...(options.deleteApproval ? { deleteApproval: options.deleteApproval } : {}),
     ...withoutUndefined({ source: { authHeaders: options.credential ? { Authorization: `Bearer ${options.credential}` } : undefined,
       fetchImpl, diagnosticToolIds: options.diagnosticToolIds, startupTrace: options.startupTrace } }),
     ...(messageRelay ? { messageRelay, instructions: `${INSTRUCTIONS} ${messageRelayInstructions(messageRelay)}` } : {}),
