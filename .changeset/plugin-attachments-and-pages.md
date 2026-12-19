@@ -1,6 +1,7 @@
 ---
 "@jini-ai/agent-plugins": patch
 "@jini-ai/http-kit": minor
+"@jini-ai/daemon": minor
 "@jini-ai/mcp": minor
 ---
 

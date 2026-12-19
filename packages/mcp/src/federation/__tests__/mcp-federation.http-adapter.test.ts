@@ -673,7 +673,7 @@ test('an exchange with a byte limit uses the reader before returning the respons
 });
 
 test('plugin calls receive only explicitly requested run-granted attachments in MCP metadata', async () => {
-  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { mkdtemp, readFile, writeFile, rm } = await import('node:fs/promises');
   const { join } = await import('node:path');
   const { tmpdir } = await import('node:os');
   const { federateSession } = await import('../registrations.js');
@@ -704,6 +704,7 @@ test('plugin calls receive only explicitly requested run-granted attachments in 
     deps: {
       messages: federationMessages, errorCode: 'EXTERNAL_MCP', permissionGate: async () => {},
       chatAttachments: {
+        readBytes: async ({ path, signal }) => readFile(path, { signal }),
         grantedRefs: context => context.run.id === 'run-1' ? [allowed, unknown, other] : [],
         store: { resolveForRun: async input => {
           lookups.push(input);
