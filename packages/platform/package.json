@@ -49,6 +49,7 @@
       "./web": "node",
       "./command": "node",
       "./process": "node",
+      "./process/supervisor": "node",
       "./toolchain": "node",
       "./proxy-env": "node",
       "./shell": "node",
@@ -71,6 +72,7 @@
       "entries": {
         "./command": "os",
         "./process": "os",
+        "./process/supervisor": "os",
         "./toolchain": "os",
         "./proxy-env": "os",
         "./shell": "os",
@@ -278,6 +280,11 @@
       "types": "./dist/process.d.ts",
       "import": "./dist/process.js",
       "default": "./dist/process.js"
+    },
+    "./process/supervisor": {
+      "types": "./dist/process/supervisor.d.ts",
+      "import": "./dist/process/supervisor.js",
+      "default": "./dist/process/supervisor.js"
     },
     "./toolchain": {
       "types": "./dist/toolchain.d.ts",

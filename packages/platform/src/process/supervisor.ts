@@ -1,4 +1,4 @@
-/** Private Node entry point. Only the supervisor owns the parent IPC channel.
+/** Node script entry point. Resolve its path without importing it. Only the supervisor owns the parent IPC channel.
  * A wrapped command shares our POSIX group and inherits ordinary stdin/stdout/stderr.
  * Direct-spawn clients instead supply their group id so they receive native spawn errors.
  */
