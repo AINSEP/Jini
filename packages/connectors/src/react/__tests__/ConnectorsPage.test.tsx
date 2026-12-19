@@ -228,6 +228,13 @@ describe('connector card resolution', () => {
   });
 });
 
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
+}
+
 describe('workspace and action lifecycle', () => {
   const docs = listing();
   const other = listing({ id: 'com.acme/other', title: 'Other' });
@@ -265,8 +272,8 @@ describe('workspace and action lifecycle', () => {
   });
 
   it('keeps the other card pending when two actions finish in reverse order', async () => {
-    const first = Promise.withResolvers<{ status: 'connected'; serverId: string }>();
-    const second = Promise.withResolvers<{ status: 'connected'; serverId: string }>();
+    const first = deferred<{ status: 'connected'; serverId: string }>();
+    const second = deferred<{ status: 'connected'; serverId: string }>();
     const installer = fakeInstaller({ connect: vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise) });
     page({ catalog, installer });
     const a = await cardFor(docs);
@@ -281,9 +288,9 @@ describe('workspace and action lifecycle', () => {
   });
 
   it('clears workspace rows and ignores late results when the installer changes', async () => {
-    const oldConnect = Promise.withResolvers<{ status: 'needs_auth'; serverId: string; authUrl: string }>();
-    const oldDisconnect = Promise.withResolvers<void>();
-    const replacement = Promise.withResolvers<InstalledConnector[]>();
+    const oldConnect = deferred<{ status: 'needs_auth'; serverId: string; authUrl: string }>();
+    const oldDisconnect = deferred<void>();
+    const replacement = deferred<InstalledConnector[]>();
     const old = fakeInstaller({ list: async () => [row], connect: () => oldConnect.promise, disconnect: () => oldDisconnect.promise });
     const next = fakeInstaller({ list: vi.fn(() => replacement.promise) });
     const rendered = render(<ConnectorsPage catalog={catalog} installer={old} copy={copy} />);
@@ -327,5 +334,60 @@ describe('workspace and action lifecycle', () => {
     } finally {
       window.removeEventListener('unhandledrejection', unhandled);
     }
+  });
+});
+
+describe('connector sign-in resume', () => {
+  const hostCopy = {
+    ...copy,
+    pageTitle: 'Workspace integrations',
+    settingsLabel: 'Manage linked apps',
+    settingsLink: '/workspace/linked-apps',
+    needsAuthStatus: 'Authorize workspace app',
+    connectAction: 'Link workspace app',
+    connectedStatus: 'Workspace app linked',
+  };
+
+  it('uses host copy and resumes sign-in from a stored pending row on mount', async () => {
+    const item = listing({ auth: 'oauth' });
+    const row: InstalledConnector = {
+      id: item.id, title: item.title, transport: 'remote', url: item.remoteUrl!, auth: 'oauth', status: 'needs_auth',
+    };
+    const catalog = fakeCatalog({ list: async () => ({ listings: [item], nextCursor: null, dropped: 0, stale: false }) });
+    const installer = fakeInstaller({
+      list: async () => [row],
+      connect: vi.fn(async () => ({ status: 'needs_auth', serverId: row.id, authUrl: 'https://auth.example/resumed' })),
+    });
+    render(<ConnectorsPage catalog={catalog} installer={installer} copy={hostCopy} />);
+    expect(screen.getByRole('heading', { name: hostCopy.pageTitle }).textContent).toBe(hostCopy.pageTitle);
+    expect(screen.getByRole('link', { name: hostCopy.settingsLabel }).getAttribute('href')).toBe(hostCopy.settingsLink);
+    const card = await cardFor(item);
+    fireEvent.click(await within(card).findByRole('button', { name: hostCopy.needsAuthStatus }));
+    expect(installer.connect).toHaveBeenCalledExactlyOnceWith({ listing: item });
+    const link = await within(card).findByRole('link', { name: hostCopy.needsAuthStatus });
+    expect(link.getAttribute('href')).toBe('https://auth.example/resumed');
+  });
+
+  it('resumes and completes a pasted URL flow without a catalog card', async () => {
+    const endpoint = 'https://direct.example/mcp';
+    const catalog = fakeCatalog({ list: async () => ({ listings: [], nextCursor: null, dropped: 0, stale: false }) });
+    const installer = fakeInstaller({
+      connect: vi.fn()
+        .mockResolvedValueOnce({ status: 'needs_auth', serverId: 'direct' })
+        .mockResolvedValueOnce({ status: 'needs_auth', serverId: 'direct', authUrl: 'https://auth.example/direct' })
+        .mockResolvedValueOnce({ status: 'connected', serverId: 'direct' }),
+    });
+    render(<ConnectorsPage catalog={catalog} installer={installer} copy={hostCopy} />);
+    const input = screen.getByLabelText(hostCopy.pasteUrlLabel) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: endpoint } });
+    fireEvent.submit(input.closest('form')!);
+    fireEvent.click(await screen.findByRole('button', { name: hostCopy.needsAuthStatus }));
+    expect(input.value).toBe('');
+    expect((await screen.findByRole('link', { name: hostCopy.needsAuthStatus })).getAttribute('href')).toBe('https://auth.example/direct');
+    fireEvent.click(screen.getByRole('button', { name: 'Check sign-in status' }));
+    await screen.findByText(hostCopy.connectedStatus);
+    expect(screen.queryByRole('link', { name: hostCopy.needsAuthStatus })).toBeNull();
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(vi.mocked(installer.connect).mock.calls).toEqual(Array.from({ length: 3 }, () => [{ url: endpoint }]));
   });
 });

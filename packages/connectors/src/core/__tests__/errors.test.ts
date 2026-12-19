@@ -17,13 +17,24 @@ describe('ConnectorError', () => {
     expect(error.cause).toBe(cause);
   });
 
-  it('publishes exactly the five documented codes', () => {
+  it('publishes exactly the documented codes', () => {
     expect(CONNECTOR_ERROR_CODES).toEqual([
       'CONNECTOR_REGISTRY_UNAVAILABLE',
+      'CONNECTOR_REGISTRY_TOO_LARGE',
+      'CONNECTOR_REGISTRY_TIMEOUT',
+      'CONNECTOR_REGISTRY_INVALID_RESPONSE',
+      'CONNECTOR_CACHE_INVALID',
+      'CONNECTOR_CACHE_READ_FAILED',
+      'CONNECTOR_CACHE_WRITE_FAILED',
       'CONNECTOR_INVALID_URL',
       'CONNECTOR_LOCAL_NOT_ALLOWED',
       'CONNECTOR_ID_CONFLICT',
       'CONNECTOR_NOT_FOUND',
+      'CONNECTOR_INSTALL_CANCELLED',
+      'CONNECTOR_CONTEXT_CHANGED',
+      'CONNECTOR_LIST_FAILED',
+      'CONNECTOR_CONNECT_FAILED',
+      'CONNECTOR_DISCONNECT_FAILED',
     ]);
   });
 });

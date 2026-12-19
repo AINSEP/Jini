@@ -3,6 +3,7 @@ import type { VaultKind, VaultMetaParsers, VaultRecord, VaultRepoPort } from '@j
 import type { ExternalMcpOAuthService } from '@jini-ai/core/contracts/site/api-connections-hosted-mcp';
 import { InMemoryExternalMcpServerRepo } from '@jini-ai/mcp/federation/hosted';
 import type { HostedMcpStorePorts } from '@jini-ai/mcp/federation/hosted';
+import { createConnectorToolHandlers } from '../../tools/handlers.js';
 import { ConnectorError } from '../../core/errors.js';
 import type { ConnectorListing } from '../../ports/index.js';
 import { connectorStoreAuthFields, connectorStoreInput, createMcpFederationInstaller, matchesConnectorTarget } from '../installer.js';
@@ -205,6 +206,28 @@ async function captureError(run: Promise<unknown>): Promise<ConnectorError> {
   }
   throw new Error('expected a ConnectorError');
 }
+
+it('installs a catalog connector through the real tool handler and resumes its saved sign-in', async () => {
+  const { installer, repo, oauth } = setup();
+  const item = listing({ auth: 'oauth' });
+  const handlers = createConnectorToolHandlers({
+    installer,
+    catalog: { find: async ({ id }) => id === item.id ? item : undefined,
+      list: async () => ({ listings: [item], nextCursor: null, dropped: 0, stale: false }) },
+  });
+  const context = {
+    executionId: 'install-docs', principal: { id: 'principal-1' }, run: { id: 'run-1' },
+    input: { id: item.id }, signal: new AbortController().signal,
+  };
+  const expected = { status: 'needs_auth', serverId: DOCS_ID, authUrl: `https://auth.example/start?server=${DOCS_ID}` };
+  await expect(handlers.connect_connector!(context)).resolves.toEqual(expected);
+  expect(await installer.list()).toEqual([{
+    id: DOCS_ID, title: 'Docs', transport: 'remote', url: item.remoteUrl, auth: 'oauth', status: 'needs_auth',
+  }]);
+  await expect(handlers.connect_connector!(context)).resolves.toEqual(expected);
+  expect(await repo.listByWorkspaceId(WORKSPACE)).toHaveLength(1);
+  expect(oauth?.beginConnect).toHaveBeenCalledTimes(2);
+});
 
 describe('createMcpFederationInstaller connect', () => {
   it('refuses to resume OAuth for a changed endpoint and leaves the stored row intact', async () => {

@@ -99,6 +99,7 @@ export interface ConnectorsCopy {
   readonly errorState: string;
   readonly invalidUrl: string;
   readonly retryAction?: string;
+  readonly checkSignInAction?: string;
 }
 
 /** One catalog read: free-text query, whether community publishers are allowed, and whether local entries are. */

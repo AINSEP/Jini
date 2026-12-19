@@ -49,14 +49,18 @@ interface CardResolution {
   readonly authUrl?: string;
 }
 
+function hasListingIdentity(row: InstalledConnector, listing: ConnectorListing, expectedId: string, serverId: string | undefined): boolean {
+  // Host-provided ownership takes precedence over a derived or legacy server ID.
+  if (row.listingId !== undefined) return row.listingId === listing.id;
+  return row.id === serverId || row.id === expectedId || row.id === listing.id;
+}
+
 function findInstalled(listing: ConnectorListing, rows: readonly InstalledConnector[], serverId: string | undefined): InstalledConnector | undefined {
   const expectedId = connectorServerId({
     listingId: listing.id,
     ...(listing.source === 'url' && listing.remoteUrl !== undefined ? { endpoint: listing.remoteUrl } : {}),
   });
-  return rows.find((row) => row.transport === listing.transport && (
-    row.id === serverId || row.listingId === listing.id || row.id === expectedId || row.id === listing.id
-  ));
+  return rows.find((row) => row.transport === listing.transport && hasListingIdentity(row, listing, expectedId, serverId));
 }
 
 // A sign-in URL belongs only to the request that created or resumed the matching connection.
@@ -79,9 +83,13 @@ export function settledConnectorCard(match: InstalledConnector | undefined, resu
   return connectorAuthCard(match, result);
 }
 
+function resultForListing(id: string, installer: UseConnectorInstallerResult): ConnectResult | undefined {
+  const latest = installer.lastConnect;
+  return installer.connectResults?.get(id) ?? (latest?.targetId === id ? latest.result : undefined);
+}
+
 function resolveCard(listing: ConnectorListing, installer: UseConnectorInstallerResult): CardResolution {
-  const result = installer.connectResults?.get(listing.id)
-    ?? (installer.lastConnect?.targetId === listing.id ? installer.lastConnect.result : undefined);
+  const result = resultForListing(listing.id, installer);
   const serverId = result?.serverId ?? installer.connectionIds?.get(listing.id);
   const match = findInstalled(listing, installer.installed, serverId);
   const pending = installer.pendingIds ?? new Set([installer.pendingId]);
@@ -188,6 +196,25 @@ function ConnectorsGrid({
   );
 }
 
+function UrlConnectStatus({ installer, copy }: { installer: UseConnectorInstallerResult; copy: ConnectorsCopy }) {
+  const pending = installer.urlConnect;
+  if (pending === undefined) return null;
+  if (pending.result.status === 'connected') return <p role="status">{copy.connectedStatus}</p>;
+  const authUrl = pending.result.authUrl;
+  const busy = installer.pendingIds?.has(pending.targetId) ?? false;
+  const resume = () => { void installer.connect({ url: pending.targetId }).catch(() => undefined); };
+  return (
+    <div className="jini-connectors-page__url-status">
+      {authUrl === undefined ? null : (
+        <a href={authUrl} target="_blank" rel="noreferrer noopener">{copy.needsAuthStatus}</a>
+      )}
+      <button type="button" disabled={busy} onClick={resume}>
+        {authUrl === undefined ? copy.needsAuthStatus : (copy.checkSignInAction ?? 'Check sign-in status')}
+      </button>
+    </div>
+  );
+}
+
 function InstallerAlert({ installer, copy }: { installer: UseConnectorInstallerResult; copy: ConnectorsCopy }) {
   const failure = installer.failure;
   if (failure === undefined) return null;
@@ -235,6 +262,7 @@ export function ConnectorsPage({
       <ConnectorsHeader copy={copy} />
       <ConnectorsControls catalog={catalog} copy={copy} />
       <ConnectorsUrlForm copy={copy} url={url} onChange={setUrl} onSubmit={submitUrl} />
+      <UrlConnectStatus installer={installer} copy={copy} />
       <InstallerAlert installer={installer} copy={copy} />
       <ConnectorsGrid catalog={catalog} installer={installer} copy={copy} />
     </section>

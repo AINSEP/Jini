@@ -111,6 +111,7 @@ export interface UseConnectorInstallerResult {
   readonly installed: readonly InstalledConnector[];
   readonly pendingId: string | null;
   readonly pendingIds?: ReadonlySet<string>;
+  readonly urlConnect?: LastConnect | undefined;
   readonly connectResults?: ReadonlyMap<string, ConnectResult>;
   readonly connectionIds?: ReadonlyMap<string, string>;
   readonly failure?: ConnectorError;
@@ -149,6 +150,7 @@ interface InstallerState {
   readonly error?: Error | undefined;
   readonly failure?: ConnectorError | undefined;
   readonly lastConnect?: LastConnect | undefined;
+  readonly urlConnect?: LastConnect | undefined;
 }
 
 function emptyInstaller(installer: ConnectorInstaller): InstallerState {
@@ -168,7 +170,17 @@ function reconcileInstalled(state: InstallerState, rows: InstalledConnector[], c
     ...state, installed: rows, results,
     ...(clearFailure ? { error: undefined, failure: undefined } : {}),
     lastConnect: latest && results.has(latest.targetId) ? latest : undefined,
+    urlConnect: reconcileUrlConnect(state.urlConnect, saved),
   };
+}
+
+function reconcileUrlConnect(
+  pending: LastConnect | undefined,
+  rows: ReadonlyMap<string, InstalledConnector>,
+): LastConnect | undefined {
+  // When the host reports the persisted sign-in is complete, retire the transient URL.
+  if (pending?.result.status !== 'needs_auth' || rows.get(pending.result.serverId)?.status !== 'connected') return pending;
+  return { ...pending, result: { status: 'connected', serverId: pending.result.serverId } };
 }
 
 function withoutConnection(state: InstallerState, id: string): InstallerState {
@@ -178,6 +190,7 @@ function withoutConnection(state: InstallerState, id: string): InstallerState {
     results: new Map([...state.results].filter(([, result]) => result.serverId !== id)),
     connectionIds: new Map([...state.connectionIds].filter(([, serverId]) => serverId !== id)),
     lastConnect: state.lastConnect?.result.serverId === id ? undefined : state.lastConnect,
+    urlConnect: state.urlConnect?.result.serverId === id ? undefined : state.urlConnect,
   };
 }
 
@@ -236,6 +249,7 @@ function useWorkspaceInstaller(installer: ConnectorInstaller): UseConnectorInsta
     pendingId: [...state.pending.keys()].at(-1) ?? null,
     pendingIds: new Set(state.pending.keys()),
     lastConnect: state.lastConnect,
+    urlConnect: state.urlConnect,
     connectResults: state.results,
     connectionIds: state.connectionIds,
     error: state.error,
@@ -288,20 +302,26 @@ function installerActions(
   return {
     connect(request) {
       const targetId = 'listing' in request ? request.listing.id : request.url;
-      return run('connect', targetId, () => installer.connect(request), (state, result) => ({
-        ...state,
-        results: new Map(state.results).set(targetId, result),
-        connectionIds: new Map(state.connectionIds).set(targetId, result.serverId),
-        lastConnect: { targetId, result },
-        error: undefined,
-        failure: undefined,
-      }));
+      return run('connect', targetId, () => installer.connect(request), (state, result) =>
+        storeConnectResult(state, { targetId, result }, 'url' in request));
     },
     disconnect(id) {
       return run('disconnect', id, () => installer.disconnect(id), (state) => ({
         ...withoutConnection(state, id), error: undefined, failure: undefined,
       }));
     },
+  };
+}
+
+function storeConnectResult(state: InstallerState, latest: LastConnect, fromUrl: boolean): InstallerState {
+  const settled = { ...state, error: undefined, failure: undefined };
+  // URL imports have their own result surface and cannot grant catalog card ownership.
+  if (fromUrl) return { ...settled, urlConnect: latest };
+  return {
+    ...settled,
+    results: new Map(state.results).set(latest.targetId, latest.result),
+    connectionIds: new Map(state.connectionIds).set(latest.targetId, latest.result.serverId),
+    lastConnect: latest,
   };
 }
 
