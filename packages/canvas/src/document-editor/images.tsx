@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import type { EditorTranslate } from './presentation-types.js';
+import { english, type EditorTranslate } from './presentation-types.js';
 import { Image } from '@tiptap/extension-image';
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 
@@ -9,7 +9,7 @@ export type EditorImageSource = {
   resolve(input: { id: string }): Promise<string | undefined>;
 };
 
-export const EditorTranslation = createContext<EditorTranslate>((key) => key);
+export const EditorTranslation = createContext<EditorTranslate>(english);
 
 const scheme = 'library-image:';
 export const imageReference = ({ id }: { id: string }) => scheme + id;

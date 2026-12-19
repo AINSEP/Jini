@@ -13,6 +13,11 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+// jsdom has no layout observer for the editor's floating toolbar.
+function stubResizeObserver() {
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+}
+
 describe('document editor', () => {
   it('round-trips Markdown source edits into the rich text view without emitting twice', async () => {
     const onChange = vi.fn();
@@ -54,9 +59,52 @@ describe('document editor', () => {
     expect(resolve.mock.calls).toEqual([[{ id: 'chart_1' }]]);
   });
 
+  it('refuses external references and renders failed asset lookups as text', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const resolve = vi.fn(async () => { throw new Error('missing'); });
+    render(<RichTextEditor initialMarkdown={'![Remote](https://example.invalid/map.png)\n\n![Missing](library-image:missing)'}
+      onChange={vi.fn()} imageSource={{ images: [], resolve }} />);
+    expect(await screen.findByText('Missing is unavailable.')).toBeVisible();
+    expect(screen.getByText('Remote is unavailable.')).toBeVisible();
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(resolve.mock.calls).toEqual([[{ id: 'missing' }]]);
+  });
+
+  it('ignores an earlier asset lookup when the host replaces the document content', async () => {
+    stubResizeObserver();
+    let resolveFirst!: (url: string) => void;
+    const pending = new Promise<string>(resolve => { resolveFirst = resolve; });
+    const resolve = vi.fn(({ id }: { id: string }) => id === 'first' ? pending : Promise.resolve('blob:second'));
+    const props = { label: 'Draft', Glyph: () => null, onChange: vi.fn(), onSelection: vi.fn(),
+      imageSource: { images: [], resolve }, readOnly: true };
+    const view = render(<WordProcessor {...props} html='<span data-library-image="library-image:first" aria-label="First map"></span>' />);
+    expect(await screen.findByText('Loading First map…')).toBeVisible();
+    view.rerender(<WordProcessor {...props} html='<span data-library-image="library-image:second" aria-label="Second map"></span>' />);
+    await act(async () => resolveFirst('blob:first'));
+    expect(await screen.findByRole('img', { name: 'Second map' })).toHaveAttribute('src', 'blob:second');
+    expect(screen.queryByRole('img', { name: 'First map' })).toBeNull();
+    expect(resolve.mock.calls).toEqual([[{ id: 'first' }], [{ id: 'second' }]]);
+  });
+
+  it.each(['http://example.invalid/map.png', 'https://user@example.invalid/map.png'])(
+    'rejects an unsupported image URL before any request (%s)', async url => {
+      stubResizeObserver();
+      const fetch = vi.fn();
+      vi.stubGlobal('fetch', fetch);
+      render(<WordProcessor html="<p>Draft</p>" label="Draft" Glyph={() => null}
+        onChange={vi.fn()} onSelection={vi.fn()} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Image', exact: true }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Image URL' }), { target: { value: url } });
+      fireEvent.submit(screen.getByRole('button', { name: 'Fetch and insert image' }).closest('form')!);
+      expect(await screen.findByText('Choose a public HTTPS image URL.')).toBeVisible();
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
   it('applies the current HTML revision and refuses stale and read-only writes', async () => {
-    // jsdom has no layout observer for the editor's floating toolbar.
-    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    stubResizeObserver();
     const handle = createRef<WordProcessorHandle>();
     const onChange = vi.fn();
     const props = { html: '<p>First</p>', label: 'Draft', handle, Glyph: () => null, onChange, onSelection: vi.fn() };

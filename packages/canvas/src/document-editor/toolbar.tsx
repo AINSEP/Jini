@@ -6,8 +6,7 @@ import type { EditorTranslate } from './presentation-types.js';
 export type { EditorTranslate } from './presentation-types.js';
 export type EditorIcon = (props: { name: string }) => ReactNode;
 
-export const english: EditorTranslate = (key, vars) =>
-  key.replace(/\{(\w+)\}/gu, (match, name: string) => String(vars?.[name] ?? match));
+export { english } from './presentation-types.js';
 
 type Presentation = { t: EditorTranslate; Icon?: EditorIcon | undefined };
 
