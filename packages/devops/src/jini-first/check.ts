@@ -4,7 +4,7 @@ import { baselineFindings, isTestFile, manifestFindings, signalFindings, sourceF
 import { GUARD_FILE, parseGuardPolicy } from './guard-policy.js';
 import { actualImports } from './imports.js';
 import type { CapabilityMatcher } from './index.js';
-import { GAP_FILE, newAllowEntries, ownerApproved, requiresOwner, reviewFindings, type LabelEvent } from './review-policy.js';
+import { GAP_FILE, newAllowEntries, newGapEntries, ownerApproved, requiresOwner, reviewFindings, type LabelEvent } from './review-policy.js';
 
 const SOURCE = /\.[cm]?[jt]sx?$/;
 type Change = { path: string; before: string; after: string; added: boolean };
@@ -69,18 +69,20 @@ function trailerFindings(root: string, base: string, changes: Change[]): Finding
     .map(name => ({ path: 'HEAD', rule: 'trailer', message: `Jini-Check: ${name} needs an added import in the PR diff` }));
 }
 
-function exceptionFindings(root: string, mergeBase: string, approved: boolean): Finding[] {
+function exceptionFindings(root: string, base: string, mergeBase: string, approved: boolean): Finding[] {
   const before = (path: string) => optionalBlob(root, mergeBase, path);
   const after = (path: string) => optionalBlob(root, 'HEAD', path);
   const basePolicy = parseGuardPolicy(before(GUARD_FILE));
   const headPolicy = parseGuardPolicy(after(GUARD_FILE));
   // Validate proposed allowlist entries even when the PR cannot use them yet.
   const addsAllow = newAllowEntries(before(ALLOW_FILE), after(ALLOW_FILE));
+  const addsGap = newGapEntries(before(GAP_FILE), optionalBlob(root, base, GAP_FILE), after(GAP_FILE));
   if (approved) return [];
   const addedBaseline = headPolicy.baseline.some(path => !basePolicy.baseline.includes(path));
   const addedCopies = headPolicy.copies.some(path => !basePolicy.copies.includes(path));
   return [
     ...(addsAllow ? [requiresOwner(ALLOW_FILE)] : []),
+    ...(addsGap ? [requiresOwner(GAP_FILE)] : []),
     ...(addedBaseline || addedCopies ? [requiresOwner(GUARD_FILE)] : []),
   ];
 }
@@ -96,7 +98,7 @@ export function check(cwd: string, baseRef: string, matcher: CapabilityMatcher, 
   const baseline = new Set([...policy.baseline, ...policy.copies]);
   const findings = changes.flatMap(change => changedFindings(change, matcher, baseline));
   return [
-    ...exceptionFindings(root, mergeBase, approved),
+    ...exceptionFindings(root, base, mergeBase, approved),
     ...trailerFindings(root, mergeBase, changes),
     ...reviewFindings(optionalBlob(root, base, ALLOW_FILE), optionalBlob(root, base, GAP_FILE), approved, findings),
   ];

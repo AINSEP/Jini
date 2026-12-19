@@ -43,6 +43,13 @@ export function newAllowEntries(before: string | undefined, after: string | unde
   return readAllowEntries(after).some(entry => !previous.has(key(entry)));
 }
 
+export function newGapEntries(ancestor: string | undefined, trusted: string | undefined, proposed: string | undefined): boolean {
+  if (proposed === ancestor) return false;
+  const gapKey = (entry: Gap) => JSON.stringify([key(entry), entry.entryPoint]);
+  const previous = new Set([...readGaps(ancestor), ...readGaps(trusted)].map(gapKey));
+  return readGaps(proposed).some(entry => !previous.has(gapKey(entry)));
+}
+
 export function requiresOwner(path: string): Finding {
   return { path, rule: 'allowlist', message: `${path}: new exceptions need the owner-applied ${OWNER_LABEL} PR label` };
 }

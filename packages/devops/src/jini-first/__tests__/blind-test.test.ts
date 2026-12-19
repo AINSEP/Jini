@@ -41,6 +41,7 @@ it('requires a base-registered gap and a label applied by an owner', () => {
   write('jini-gaps.json', JSON.stringify([{ ...exception, entryPoint }]));
   write('capture.ts', '// jini-gap: approved\n' + source);
   commit('feature\n\nJini-Gap: approved');
+  expect(check(root, base, matcher).map(item => item.rule)).toEqual(['allowlist', 'capability']);
   expect(check(root, base, matcher, labelEvents).map(item => item.rule)).toEqual(['capability']);
 
   // Approve the gap independently of the feature commit.
