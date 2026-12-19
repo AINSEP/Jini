@@ -231,13 +231,21 @@ async function probeSnapshot(env: DiscoveryEnv, scope: Scope): Promise<ModelCata
   return liveSnapshot({ models, result, fingerprint: scope.fingerprint, selection, fetched: deps.clock.now() });
 }
 
-async function configuredProviders(env: DiscoveryEnv, { context, deps, signal }: Scope) {
-  const probe = env.configuration.configuredProviders;
-  if (!probe) return undefined;
+async function configuredSettings({ configuration }: DiscoveryEnv, { context, deps, signal }: Scope) {
+  const { configuredSettings: probe, configuredProviders } = configuration;
+  // Keep the existing provider-only adapter contract for callers outside the built-in definitions.
+  if (!probe && !configuredProviders) return undefined;
   // Older CLIs can lack the command. Preserve discovery and omit unverified evidence.
   try {
-    const providers = await withModelProbeTimeout({ work: active => probe({ context, deps, signal: active }), timeoutMs: 2_000 }, { parent: signal });
-    return providers === undefined ? undefined : { configuredProviders: providers };
+    return await withModelProbeTimeout({
+      work: async active => {
+        const input = { context, deps, signal: active };
+        if (probe) return probe(input);
+        const providers = await configuredProviders?.(input);
+        return providers === undefined ? undefined : { configuredProviders: providers };
+      },
+      timeoutMs: 2_000,
+    }, { parent: signal });
   } catch { return undefined; }
 }
 
@@ -258,9 +266,14 @@ async function refresh(env: DiscoveryEnv, scope: Scope): Promise<ModelCatalogSna
   const { cached, config } = scope;
   try {
     // Coalesce both probes under the same refresh so warm requests launch neither CLI command.
-    const [snapshot, verified] = await Promise.all([configuredProviders(env, scope), catalogSnapshot(env, scope)]);
-    // The stale fallback may carry earlier evidence. Prefer this refresh's verified IDs.
-    const result = { ...snapshot, ...recentModel(config), ...verified };
+    const [snapshot, verified] = await Promise.all([configuredSettings(env, scope), catalogSnapshot(env, scope)]);
+    // Use the current settings evidence as a unit, including when a previous default was removed.
+    const { configuredProviders, configuredDefaultModel, ...catalog } = snapshot;
+    const settings = verified ?? {
+      ...(configuredProviders === undefined ? {} : { configuredProviders }),
+      ...(configuredDefaultModel === undefined ? {} : { configuredDefaultModel }),
+    };
+    const result = { ...catalog, ...recentModel(config), ...settings };
     if (cached.retryAt) cached.failed = result;
     else cached.good = result;
     return result;

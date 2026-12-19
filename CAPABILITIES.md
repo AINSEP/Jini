@@ -30,7 +30,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Register DeepInfra image and video dispatch as a standalone provider contribution | `@jini-ai/integrations/media-providers/deepinfra` | `createDeepInfraMediaProviderContribution` |
 | List the coding CLIs installed on this machine (Claude Code, Codex, Gemini CLI…) | `@jini-ai/agent-runtime` | `createNativeAgentRuntime()`, then `.detectAgents()` or `detectAgentsStream` for live results |
 | List the models each installed CLI offers | `@jini-ai/agent-runtime` | `createNativeAgentRuntime()`, then `.probeAgentModels(…)` |
-| Verify OpenCode provider IDs and distinguish recent-model history | `@jini-ai/agent-runtime` | `probeAgentModels(…)` or `detectAgents()`. Read configured providers and recent model history from the returned catalog. |
+| Verify OpenCode provider IDs and distinguish settings defaults from recent-model history | `@jini-ai/agent-runtime` | `probeAgentModels(…)` or `detectAgents()`. Read `configuredProviders`, `configuredDefaultModel` and `recentModel` from the returned catalog. |
 | Compare cold and warm OpenCode startup | `@jini-ai/daemon` + `@jini-ai/agent-runtime` | Run log `startup-timing` events, optional `startupSpanSink`, or `packages/agent-runtime/scripts/time-opencode.mjs` for bare CLI runs |
 | Stage private images for a CLI run | `@jini-ai/agent-runtime` | `stageCliImages`, `CliImage` |
 | Get the command, args and env to launch a CLI for a run | `@jini-ai/agent-runtime` | `resolveAgentLaunch`, `planRun` |
