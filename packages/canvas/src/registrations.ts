@@ -71,8 +71,8 @@ function bindRestore({ policy, now, approvalMs }: { policy: ToolPolicy; now: () 
   };
 }
 
-function registration({ toolId, dependencies, approvalMs }: {
-  toolId: DesignCommandId; dependencies: DesignCanvasDependencies; approvalMs: number;
+function registration({ toolId, dependencies, approvalMs, revisionedScreens }: {
+  toolId: DesignCommandId; dependencies: DesignCanvasDependencies; approvalMs: number; revisionedScreens: boolean;
 }): ToolRegistration {
   const restoring = toolId === restoreId ? bindRestore({ policy: dependencies.policy, now: dependencies.now ?? Date.now, approvalMs }) : undefined;
   const isRead = readOnly.has(toolId);
@@ -90,7 +90,7 @@ function registration({ toolId, dependencies, approvalMs }: {
       const boardId = id(input, 'boardId');
       const turn = { boardId, principal: context.principal, run: context.run };
       const board = await readBoard({ dependencies, boardId });
-      return commands[toolId]({ dependencies, board, input, turn, context });
+      return commands[toolId]({ dependencies, board, input, turn, context, revisionedScreens });
     },
   };
 }
@@ -114,7 +114,7 @@ export function createDesignCanvas(dependencies: DesignCanvasDependencies, { res
   if (typeof dependencies.policy?.authorize !== 'function') invalid('A host authorization policy is required for design commands.');
   if (!Number.isSafeInteger(restoreApprovalMs) || restoreApprovalMs < 1) invalid('The restore approval window must be a positive duration.');
   const keys = Object.keys(designCommandSchemas) as DesignCommandId[];
-  const registrations = keys.filter(toolId => available({ toolId, dependencies })).map(toolId => registration({ toolId, dependencies, approvalMs: restoreApprovalMs }));
+  const registrations = keys.filter(toolId => available({ toolId, dependencies })).map(toolId => registration({ toolId, dependencies, approvalMs: restoreApprovalMs, revisionedScreens: Boolean(designCommands) }));
   return {
     registrations,
     ...(designCommands ? { commands: bindCanvasDesignCommands(dependencies, designCommands) } : {}),

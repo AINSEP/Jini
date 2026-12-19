@@ -1,6 +1,6 @@
 import type { IdGenerator } from '@jini-ai/core/primitives';
 import type { CanvasBoardItem, CanvasScreen, CanvasSnapshot } from './contracts.js';
-import type { CanvasTurn, DesignCanvasDependencies } from './ports.js';
+import type { CanvasSignal, CanvasTurn, DesignCanvasDependencies } from './ports.js';
 import { arrangeBoard } from './commands/board.js';
 import { assertRevision, readBoard } from './commands/export.js';
 import { choice, id, invalid, number, only, record, revision, string, type Input } from './commands/input.js';
@@ -25,7 +25,7 @@ export type DesignMutation =
   | { command: 'board.arrange'; items: readonly { id: string; x: number; y: number; scale?: number }[] };
 
 type CommandValue = Screen | SketchMark | { moved: readonly string[] };
-type Options = { signal?: AbortSignal };
+type Options = { signal?: CanvasSignal };
 export interface CanvasDesignCommands {
   readScreen(input: BoardRef & { screenId: string }, options?: Options): Promise<Screen>;
   mutate(input: BoardRef & { mutation: DesignMutation; expectedBoardRevision?: number }, options?: Options):
@@ -128,11 +128,12 @@ function removeScreen({ board, input, now }: MutationContext): Change {
   value.revision++;
   const keep = (id: string | undefined) => id !== value.id;
   const trash = { id: value.id, screen: value, deletedAt: now() };
+  const { startScreenId, ...rest } = board;
   return {
-    board: { ...board, screens: board.screens.filter(row => keep(row.id)),
+    board: { ...rest, screens: board.screens.filter(row => keep(row.id)),
       hotspots: board.hotspots.filter(row => keep(row.screenId) && keep(row.targetId)),
       instances: board.instances.filter(row => keep(row.screenId)),
-      ...(keep(board.startScreenId) ? {} : { startScreenId: undefined }),
+      ...(startScreenId && keep(startScreenId) ? { startScreenId } : {}),
       screenTrash: [...(board.screenTrash ?? []), trash] },
     value,
   };
@@ -146,7 +147,7 @@ function addSketch({ board, input, ids }: MutationContext): Change {
   const text = input.text === undefined ? undefined : string(input, 'text');
   if (text !== undefined && Array.from(text).length > 240) invalid('Sketch text is limited to 240 characters.');
   const x = number(input, 'x', position), y = number(input, 'y', position);
-  const value: SketchMark = { id: nextId(board, ids), kind, x, y, width: 160, height: 96, text };
+  const value: SketchMark = { id: nextId(board, ids), kind, x, y, width: 160, height: 96, ...(text === undefined ? {} : { text }) };
   return { board: { ...board, items: [...board.items, value] }, value };
 }
 
