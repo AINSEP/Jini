@@ -2921,6 +2921,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 |---|---|---|---|
 | `@jini-ai/devops` | none (domain marker) | node | — |
 | `@jini-ai/devops/generated-app-checks` | `checkGeneratedApp`, `GeneratedAppFinding` | node | — |
+| `@jini-ai/devops/generated-app-checks/oxlint` | `checkGeneratedAppWithOxlint` | node | — |
 | `@jini-ai/devops/host-checks` | `CheckId`, `HostProfile`, `Finding`, `CheckResult`, `parseHostProfile`, `runHostChecks` | node | — |
 | `@jini-ai/devops/agent-jobs` | `parseCodexRun`, `buildCodexInvocation`, `runAgentJobs`, `AgentJob`, `AgentJobOptions`, `CodexInvocation`, `AgentCliRunnerPort`, `JobFilesystemPort`, `AgentEventDecoderPort`, `ParsedCodexRun`, `AgentJobResult`, `createNodeAgentCliRunner`, `createNodeJobFilesystem`, `PromptDirectoryPort`, `readPromptJobs` | node | — |
 | `@jini-ai/devops/backup/plan-store` | `SiteBackupPlanStore`, `DEFAULT_PLAN_TTL_MS`, `DEFAULT_MAX_PLANS`, `SiteBackupPlan`, `TakeSiteBackupPlanResult`, `DEFAULT_MAX_TOTAL_PLANS` | node | Tovu, Jenzi |
