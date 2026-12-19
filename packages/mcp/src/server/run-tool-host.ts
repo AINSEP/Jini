@@ -98,9 +98,8 @@ export async function assembleRunToolHost(input: RunToolHostInput, options: RunT
   const serverOptions: McpToolServerOptions = {
     resources: [...(options.activeContext ? [activeContextResource] : []), createSiteGuideResource({ runId }, delegatedGatewayOptions)],
     instructions: INSTRUCTIONS, resultPaging: true,
-    ...(options.deleteApproval ? { deleteApproval: options.deleteApproval } : {}),
     ...withoutUndefined({ source: { authHeaders: options.credential ? { Authorization: `Bearer ${options.credential}` } : undefined,
-      fetchImpl, diagnosticToolIds: options.diagnosticToolIds, startupTrace: options.startupTrace } }),
+      fetchImpl, deleteApproval: options.deleteApproval, diagnosticToolIds: options.diagnosticToolIds, startupTrace: options.startupTrace } }),
     ...(messageRelay ? { messageRelay, instructions: `${INSTRUCTIONS} ${messageRelayInstructions(messageRelay)}` } : {}),
   };
   const initialTools = await measureStartupTools({ toolIds: options.startupToolIds ?? [], resolveBaseUrl, serverOptions }, {

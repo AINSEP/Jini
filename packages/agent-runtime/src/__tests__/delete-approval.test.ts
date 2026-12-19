@@ -202,3 +202,33 @@ it('keeps going after a native executor error and refuses a swapped symlink', as
   expect(readFileSync(path('a'), 'utf8')).toBe('secret');
   expect(existsSync(path('c'))).toBe(false);
 });
+
+it('keeps an independent read available after a delete denial', async () => {
+  const b = binding(async () => ({ approved: false }));
+  const [read, deletion] = await prepareDeleteMessage([{ name: 'read', input: {} }, call('a')], {
+    ...b, paths: c => c.name === 'read' ? null : b.paths(c),
+  });
+  expect(read).toBeNull();
+  expect(await deletion!(remove)).toMatchObject([{ code: 'DENIED' }]);
+  expect(existsSync(path('a'))).toBe(true);
+});
+
+it('refuses every target on host validation failure without opening a card', async () => {
+  let cards = 0;
+  const b = binding(async () => { cards++; return { approved: true }; });
+  b.port.validatePath = async target => target === path('b')
+    ? { ok: false, path: target, code: 'PROTECTED', reason: 'protected file' } : { ok: true };
+  const [action] = await prepareDeleteMessage([call('a', 'b')], b);
+  expect(await action!(remove)).toMatchObject([{ code: 'INVALID_PATH', path: 'b' }]);
+  expect(cards).toBe(0);
+  expect(existsSync(path('a'))).toBe(true);
+});
+
+it('does not reuse approved actions, including after unsuccessful execution', async () => {
+  const [action] = await prepareDeleteMessage([call('a', 'b')], binding(async () => ({ approved: true })));
+  expect(await action!(async () => { throw new Error('failure'); })).toEqual([
+    { status: 'error', path: 'a', code: 'ERROR' }, { status: 'error', path: 'b', code: 'ERROR' },
+  ]);
+  expect(await action!(remove)).toMatchObject([{ code: 'DENIED' }]);
+  expect(existsSync(path('a'))).toBe(true);
+});

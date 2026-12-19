@@ -27,7 +27,8 @@ function removal(words: string[]): ShellPlan {
   // Only flags that leave the operand set intact can be split across calls.
   if (name === 'rm' && /^-[rfR]+$/.test(paths[0] ?? '')) prefix.push(paths.shift());
   if (paths[0] === '--') prefix.push(paths.shift());
-  else if (paths.some(path => path.startsWith('-'))) return raw;
+  // Without an explicit terminator, option-looking operands can change the operation.
+  if (!prefix.includes('--') && paths.some(path => path.startsWith('-'))) return raw;
   if (!paths.length || (name === 'unlink' && paths.length !== 1)) return raw;
   return { mode: 'targets', paths, splitPrefix: prefix.join(' ') };
 }

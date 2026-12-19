@@ -18,7 +18,9 @@ export interface DeleteOutcome {
 
 export function failure(error: unknown, path = ''): DeleteOutcome {
   if (!(error instanceof DeleteApprovalError)) return { path, status: 'error', code: 'ERROR' };
-  const status = error.code === 'CANCELLED' ? 'cancelled' : error.code === 'CHANGED' ? 'fingerprint-changed' : 'error';
+  let status: DeleteOutcome['status'] = 'error';
+  if (error.code === 'CANCELLED') status = 'cancelled';
+  if (error.code === 'CHANGED') status = 'fingerprint-changed';
   return { path: error.path || path, status, code: error.code, reason: error.message };
 }
 
@@ -56,7 +58,13 @@ export async function prepareDeleteMessage(calls: readonly DeleteCall[], binding
   try {
     const groups = await Promise.all(calls.map(call => prepareCall(call, binding)));
     const targets = groups.flatMap(group => group?.map(item => item.target) ?? []);
-    if (targets.length) await askDeleteApproval({ mode: 'targets', targets }, binding);
+    try {
+      if (targets.length) await askDeleteApproval({ mode: 'targets', targets }, binding);
+    } catch (error) {
+      // Only a denial leaves independent, positively classified non-deletes runnable.
+      const denied = error instanceof DeleteApprovalError && error.code === 'DENIED';
+      return groups.map(group => denied && group === null ? null : async () => [failure(error)]);
+    }
     return groups.map(group => {
       if (!group) return null;
       // Consume once even when the caller retries after a partial failure.
@@ -101,8 +109,9 @@ export function bindDeleteTurn(binding: DeleteBinding, signal: AbortSignal): Del
       if (current && paths.every(path => path !== current && withinWorkspace(current, path))) return { approved: true };
       const answer = await binding.port.requestApproval(proposal, context);
       const directory = answer?.allowDirectoryForTurn;
-      if (answer?.approved === true && directory && await validGrant(directory, binding.workspaceRoot, paths)) {
-        if (!signal.aborted) grant = directory;
+      // Recheck abort after filesystem I/O so a late decision cannot revive the grant.
+      if (answer?.approved === true && directory && await validGrant(directory, binding.workspaceRoot, paths) && !signal.aborted) {
+        grant = directory;
       }
       return answer;
     },
