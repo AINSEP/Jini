@@ -79,4 +79,4 @@ Only dates, start times and titles are published.
 
 The bundled manifest declares `ui/calendar.html` for the generic
 `@jini-ai/http-kit/agent-plugin-pages` registrar. The default Calendar fragment
-URL is `/api/agent-plugins/pages/jini%2Fcalendar`.
+URL is `/api/agent-plugins/pages/calendar`.

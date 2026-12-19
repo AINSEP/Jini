@@ -227,7 +227,7 @@ once. Supply the host's workspace authorization, the lifecycle's
 `findTrustedPluginPackages`, and the two readers from
 `@jini-ai/agent-plugins/html-fragment`. Every active trusted plugin can declare a
 fragment via `extensions.jini.page.html` in `plugin.json`. Fetch
-`/api/agent-plugins/pages/<encoded-plugin-id>` for wrapped HTML and asset URLs.
+`/api/agent-plugins/pages/<encoded-workspace-plugin-id>` for wrapped HTML and asset URLs.
 The registrar rechecks authorization and activation for each asset request.
 `PLUGIN_PAGE_FORBIDDEN` indicates absent workspace authorization.
 `PLUGIN_PAGE_NOT_FOUND` covers unavailable pages and undeclared assets.

@@ -18,7 +18,7 @@ test('serves the shipped Calendar declaration and assets only in the active auth
   const layout = createAgentPluginLayout({ root });
   const lifecycle = createAgentPluginLifecycle({ ...ports, layout });
   const workspaceId = 'workspace';
-  const pluginId = 'jini/calendar';
+  const pluginId = 'calendar';
   const sourceDir = fileURLToPath(new URL('../', import.meta.url));
   const packed = await lifecycle.packAgentPluginDirectory({ sourceDir });
   await lifecycle.installAgentPlugin({
@@ -41,13 +41,13 @@ test('serves the shipped Calendar declaration and assets only in the active auth
   t.after(() => server.close());
   await once(server, 'listening');
   const origin = 'http://127.0.0.1:' + server.address().port;
-  const page = '/api/agent-plugins/pages/jini%2Fcalendar';
+  const page = '/api/agent-plugins/pages/calendar';
   const owner = { headers: { authorization: 'owner' } };
   const response = await fetch(origin + page, owner);
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.ok, true);
-  assert.match(body.value.html, /^<div data-jini-plugin="jini\/calendar">/);
+  assert.match(body.value.html, /^<div data-jini-plugin="calendar">/);
   assert.ok(body.value.assets.includes(page + '/assets/ui/calendar.js'));
   const assets = await Promise.all(body.value.assets.map(url => fetch(origin + url, owner)));
   for (const asset of assets) {

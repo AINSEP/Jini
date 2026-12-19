@@ -69,6 +69,13 @@
    "validateLocalDaemonRequest": "function:9de8fc35cb"
   }
  },
+ "./agent-plugin-pages": {
+  "types": "./dist/agent-plugin-pages.d.ts",
+  "symbols": {
+   "AgentPluginPageRoutePorts": "interface:a359b9cc46",
+   "registerAgentPluginPageRoutes": "function:8c35eec6ec"
+  }
+ },
  "./dev-proxy": {
   "types": "./dist/dev-proxy.d.ts",
   "symbols": {
