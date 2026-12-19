@@ -164,3 +164,20 @@ it('reports a coded, specific invalid diagram error', () => {
   }));
   expect(element.children).toHaveLength(0);
 });
+
+it('keeps the newest draw when an update supersedes scheduled work', async () => {
+  const element = host();
+  let layouts = 0;
+  const next: DiagramSpec = {
+    get direction() { layouts++; return 'right'; },
+    nodes: Array.from({ length: 1025 }, (_, index) => ({ id: String(index), title: 'Table' })),
+    edges: [],
+  };
+  const instance = mount({ element, spec: next, theme: { mode: 'light' } });
+  await instance.update({ spec, theme: { mode: 'dark' } });
+  await instance.ready;
+  expect(layouts).toBe(0);
+  expect(element.querySelectorAll('[data-diagram-node-id]')).toHaveLength(2);
+  expect(element.dataset.diagramTheme).toBe('dark');
+  instance.destroy({});
+});

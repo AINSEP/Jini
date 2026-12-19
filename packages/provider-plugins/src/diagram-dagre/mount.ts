@@ -60,10 +60,14 @@ export function mount(
 ): DiagramInstance {
   const lifetime = new AbortController();
   let view: DiagramView | undefined;
+  let pending: AbortController | undefined;
 
   function draw(next: DiagramRenderInput): void | Promise<void> {
     assertSupported({ spec: next.spec });
-    return scheduleDraw(next.spec, lifetime.signal, () => {
+    // A newer valid input supersedes a scheduled draw, including for direct provider callers.
+    pending?.abort();
+    pending = new AbortController();
+    return scheduleDraw(next.spec, pending.signal, () => {
       renderWithDiagnostics(() => {
         applyTheme({ element, theme: next.theme });
         // The view is created by the first draw, including when that draw was scheduled.
@@ -73,6 +77,7 @@ export function mount(
     });
   }
 
+  /** A failed first draw must not leave a half-built figure behind. */
   function clearFailedMount(error: unknown): never {
     element.replaceChildren();
     throw error;
@@ -88,12 +93,12 @@ export function mount(
   return {
     ready,
     update(next, _updateOptions = {}) {
-      if (lifetime.signal.aborted) return;
-      return draw(next);
+      return lifetime.signal.aborted ? undefined : draw(next);
     },
     destroy(_destroyInput = {}, _destroyOptions = {}) {
       if (lifetime.signal.aborted) return;
       lifetime.abort();
+      pending?.abort();
       view?.destroy();
     },
   };
