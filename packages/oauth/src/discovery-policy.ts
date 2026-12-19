@@ -56,16 +56,23 @@ function assertMetadataEndpoint({ endpoint, key, origin }: {
 }
 
 /**
- * Require an exact issuer match and same-origin endpoints without userinfo.
- * Endpoints require HTTPS. Only an explicit guard can permit loopback HTTP.
+ * Preserve exact issuer equality and HTTPS endpoint-origin consistency: require an exact issuer
+ * match and same-origin endpoints without userinfo. Endpoints require HTTPS. Only an explicit
+ * guard can permit loopback HTTP.
  */
+// A hostile discovery document must not send registration/token credentials to an unrelated
+// origin. URL safety alone cannot establish issuer binding; hosts select this metadata policy
+// separately. Discovery enables this binding by default and accepts an injected host policy.
+// openid-client's direct-document discovery does not compare issuers. Keep that comparison here
+// against the original document: URL canonicalization would weaken this policy's exact equality,
+// and a compatibility fallback for an omitted issuer must never hide a supplied hostile value.
 export function createIssuerBoundDiscoveryPolicy(
   _requiredArgs: OAuthEmptyArgs, options: DiscoveryPolicyOptions = {},
 ): OAuthDiscoveryPolicy {
   return {
     assertMetadata({ issuer, document }) {
-      // Direct-document discovery skips issuer comparison. Compare the original strings
-      // before URL canonicalization or fallback can hide a substitution (RFC 8414 §3.3).
+      // RFC 8414 section 3.3: a mismatched issuer was previously silently adopted. When this
+      // policy runs (by default), reject the substitution instead of trusting a different server's metadata.
       if (document.issuer !== undefined && document.issuer !== issuer)
         rejectMetadata({ message: 'OAuth metadata issuer does not equal the requested issuer' });
       const origin = new URL(issuer).origin;
