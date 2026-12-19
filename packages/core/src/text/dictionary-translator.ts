@@ -1,11 +1,16 @@
+import { interpolate } from './template-i18n.js';
+
 /** A dictionary indexed by caller-defined locale and English source key. */
 export type LocaleDictionary = Readonly<Record<string, Readonly<Record<string, string>>>>;
 
 /** Locale-bound translation injected into a widget or panel hook. */
 export type Translate = (key: string) => string;
-// Name the bound and unbound forms separately so injected widget translators need no locale
-// argument at every call site, and their contract is discoverable beyond the conventional name t.
-export type DictionaryTranslator = ((required: { locale: string; key: string }) => string) & {
+
+export type DictionaryTranslator = ((input: {
+  locale: string;
+  key: string;
+  vars?: Readonly<Record<string, string | number>>;
+}) => string) & {
   /** Expose caller-owned copy so translation audits can detect untranslated locales despite fallback. */
   readonly dictionary: LocaleDictionary;
 };
@@ -16,15 +21,30 @@ function lookup(dictionary: LocaleDictionary, locale: string, key: string): stri
   return block && Object.hasOwn(block, key) ? block[key] : undefined;
 }
 
-// Centralize fallback once: small feature dictionaries inherit shared Save/Cancel/Delete copy,
-// and misses remain readable English source keys rather than raw dictionary-miss placeholders.
-/** Feature copy wins over the host's common copy, then falls back to the source key.
- * No locale context or product dictionary is installed by this helper. */
-export function createDictionaryTranslator({ featureDictionary }: { featureDictionary: LocaleDictionary }, { commonDictionary = {} }: { commonDictionary?: LocaleDictionary | undefined } = {}
+/** Search the requested and explicit fallback locales, preferring feature copy within each locale. */
+export function createDictionaryTranslator(
+  { featureDictionary }: { featureDictionary: LocaleDictionary },
+  { commonDictionary = {}, fallbackLocales = [] }: {
+    commonDictionary?: LocaleDictionary | undefined;
+    fallbackLocales?: readonly string[];
+  } = {},
 ): DictionaryTranslator {
-  return Object.assign(
-    ({ locale, key }: { locale: string; key: string }) => lookup(featureDictionary, locale, key) ?? lookup(commonDictionary, locale, key) ?? key,
-    { dictionary: featureDictionary },
-  );
-}
+  const translate: (...args: Parameters<DictionaryTranslator>) => string =
+    ({ locale, key, vars }) => {
+      let template = key;
+      for (const tag of new Set([locale, ...fallbackLocales])) {
+        const match = lookup(featureDictionary, tag, key) ?? lookup(commonDictionary, tag, key);
+        if (match !== undefined) {
+          template = match;
+          break;
+        }
+      }
+      if (vars === undefined) return template;
 
+      const ownValues: Record<string, string | number> = Object.create(null);
+      for (const name of Object.getOwnPropertyNames(vars)) ownValues[name] = vars[name]!;
+      return interpolate({ template, vars: ownValues });
+    };
+
+  return Object.assign(translate, { dictionary: featureDictionary });
+}
