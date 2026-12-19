@@ -1106,7 +1106,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 
 | Prefix | Subpaths |
 |---|---|
-|`.`|`browser-diagnostics` `console-tee` `domain-dns` `local-text` `observability` `web-evidence`|
+|`.`|`browser-diagnostics` `console-tee` `domain-dns` `local-text` `log-file` `observability` `web-evidence`|
 |`observability`|`node` `tool-registrations`|
 |`redaction`|`repo-secret-scan` `repo-secret-scan.node` `secrets-only`|
 |`server-logs`|`agent-tools` `read-server-logs` `tool-registrations`|
