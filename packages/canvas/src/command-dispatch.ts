@@ -6,6 +6,7 @@ import { diffCheckpoint } from './commands/checkpoint.js';
 import { assertRevision, exportArtifact } from './commands/export.js';
 import { inspectScreen } from './commands/inspect.js';
 import { id, invalid, revision, type Input } from './commands/input.js';
+import { applyConstraints, applyLayout, readLayout } from './commands/layout.js';
 import { captureMarkup } from './commands/markup.js';
 import {
   applyComponentBind, applyComponentDetach, applyComponentSetProps, applyComponentUpdate, applyToken,
@@ -84,6 +85,10 @@ export const commands: Record<DesignCommandId, Command> = {
     inspectScreen({ dependencies, board, input, signal: context.signal }),
   'design.screen.patchElement': mutation(patchScreenElement),
   'design.screen.setViewport': mutation(setViewport),
+  'design.screen.setLayout': mutation(applyLayout),
+  'design.screen.setConstraints': mutation(applyConstraints),
+  'design.screen.layout': ({ dependencies, board, input, context }) =>
+    readLayout({ dependencies, board, input, signal: context.signal }),
   'design.component.create': mutation(createComponent),
   'design.component.update': mutation(applyComponentUpdate),
   'design.component.bind': mutation(applyComponentBind),

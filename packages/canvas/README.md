@@ -11,7 +11,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | `/board` | Editable multi-screen board with injected scene and document ports | React |
 | `/inspect` | Element inspector for box model, inline CSS, token matches and injected colour formats | React |
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
-| `/adapters/browser-capture` | Offline PNG and the incoming `page.screenshot` port | html2canvas-pro |
+| `/adapters/browser-capture` | Offline PNG, the incoming `page.screenshot` port and headless layout measurement | html2canvas-pro |
 | `/sketch-editor` | Inject your own sketch engine | React, Jini UI |
 | `/annotation-canvas` | Draw marks over host content and inject capture/submission | React, React DOM, Jini UI |
 | `/html-editor` | Inject the editing engine and source-range parser | React, Jini UI |
@@ -78,6 +78,10 @@ Use `createBrowserCapture` for full-page markup and its revision geometry. CSS c
 relative to the upper-left document origin, with `scale` converting them to raster pixels.
 Bind `createBrowserInspect` as the optional inspect port when `design.screen.inspect` should add
 computed box and styles; it mounts the same offline frame from an authorized screen source.
+
+Bind `createBrowserLayout` as the optional layout port when `design.screen.layout` should add
+measured boxes per handle; it mounts the same offline frame and leaves flexbox and grid
+resolution to the browser until a headless layout engine is adopted.
 To enable the existing agentic page tool, pass
 `{ captureScreenshot: createBrowserCaptureScreenshot({ document, resolveDocument }) }`
 when composing its page port. The adapter rejects stale or cancelled captures and blocks network resources.

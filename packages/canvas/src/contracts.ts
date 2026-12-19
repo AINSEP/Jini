@@ -160,6 +160,54 @@ export interface CanvasMarkupGeometry {
   readonly truncated: boolean;
 }
 
+export interface CanvasInlineDeclaration {
+  readonly property: string;
+  readonly value: string;
+  readonly important: boolean;
+}
+
+export type CanvasLayoutMode = 'stack' | 'grid' | 'block' | 'none';
+export type CanvasLayoutSizing = 'hug' | 'fill' | 'fixed' | 'auto';
+export type CanvasHorizontalAnchor = 'left' | 'right' | 'center' | 'stretch' | 'scale' | 'auto';
+export type CanvasVerticalAnchor = 'top' | 'bottom' | 'center' | 'stretch' | 'scale' | 'auto';
+
+export interface CanvasLayoutBox {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface CanvasLayoutMeasurement {
+  readonly handle: string;
+  readonly box: CanvasLayoutBox;
+}
+
+/** Derived from one element's inline declarations; geometry is optional and host-measured. */
+export interface CanvasLayoutEntry {
+  readonly handle: string;
+  readonly mode: CanvasLayoutMode;
+  readonly display: string;
+  readonly position: string;
+  readonly sizing: CanvasLayoutSizing;
+  readonly direction?: string;
+  readonly gap?: string;
+  readonly align?: string;
+  readonly justify?: string;
+  readonly wrap?: boolean;
+  readonly columns?: number;
+  readonly horizontal?: CanvasHorizontalAnchor;
+  readonly vertical?: CanvasVerticalAnchor;
+  /** Present only when the host bound a layout port. */
+  readonly box?: CanvasLayoutBox;
+}
+
+export interface CanvasLayoutReport {
+  readonly revision: number;
+  readonly screenId: string;
+  readonly handles: readonly CanvasLayoutEntry[];
+}
+
 export type CanvasMime = 'image/png' | 'application/pdf';
 export interface CanvasArtifact {
   readonly ref: string;

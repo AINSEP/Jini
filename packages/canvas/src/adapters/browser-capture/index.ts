@@ -11,6 +11,10 @@ export {
   createBrowserInspect, DEFAULT_INSPECT_STYLES,
   type BrowserInspectEnvironment, type BrowserInspectLimits, type BrowserInspectSource,
 } from './inspect.js';
+export {
+  createBrowserLayout,
+  type BrowserLayoutEnvironment, type BrowserLayoutLimits, type BrowserLayoutSource,
+} from './layout.js';
 
 interface CaptureOptions {
   readonly signal?: AbortSignal;

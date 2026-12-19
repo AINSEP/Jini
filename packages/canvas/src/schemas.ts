@@ -15,6 +15,8 @@ const move = {
   properties: { id: identifier, x: { type: 'number' }, y: { type: 'number' }, scale: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } },
 } as const;
 const items = { type: 'array', maxItems: 100, items: move } as const;
+const offset = { type: 'string', maxLength: 32, description: 'CSS length such as 16px, 2rem or 10%.' } as const;
+const dimension = (description: string) => ({ type: 'number', minimum: 0, maximum: 9_999, description }) as const;
 
 function schema<const T extends Readonly<Record<string, unknown>>, const K extends readonly (keyof T & string)[]>(
   properties: T, required: K,
@@ -53,6 +55,33 @@ export const designCommandSchemas = {
   'design.export.pdf': write({ screenId: identifier }, []),
   'design.markup.capture': write({ screenId: identifier }, ['screenId']),
   'design.screen.inspect': schema(element, ['screenId', 'handle']),
+  'design.screen.setLayout': write({
+    ...element,
+    mode: { type: 'string', enum: ['stack', 'grid', 'none'], description: 'stack is flex, grid uses tracks, none clears container layout.' },
+    direction: { type: 'string', enum: ['row', 'column', 'row-reverse', 'column-reverse'] },
+    gap: dimension('Gap between children in CSS pixels.'),
+    padding: dimension('Uniform padding in CSS pixels.'),
+    paddingTop: dimension('Top padding in CSS pixels.'),
+    paddingRight: dimension('Right padding in CSS pixels.'),
+    paddingBottom: dimension('Bottom padding in CSS pixels.'),
+    paddingLeft: dimension('Left padding in CSS pixels.'),
+    align: { type: 'string', enum: ['start', 'center', 'end', 'stretch', 'baseline'] },
+    justify: { type: 'string', enum: ['start', 'center', 'end', 'space-between', 'space-around', 'space-evenly'] },
+    wrap: { type: 'boolean', description: 'Wrap flex children onto new lines.' },
+    columns: { type: 'integer', minimum: 1, maximum: 24, description: 'Equal grid columns as repeat(n, 1fr).' },
+    rows: { type: 'integer', minimum: 1, maximum: 24, description: 'Equal grid rows as repeat(n, 1fr).' },
+    sizing: { type: 'string', enum: ['hug', 'fill', 'fixed'], description: 'Child sizing: hug content, fill the parent, or fixed width and height.' },
+    width: dimension('Fixed width in CSS pixels.'),
+    height: dimension('Fixed height in CSS pixels.'),
+  }, ['screenId', 'handle', 'mode']),
+  'design.screen.setConstraints': write({
+    ...element,
+    position: { type: 'string', enum: ['absolute', 'relative', 'static'], description: 'Defaults to absolute.' },
+    horizontal: { type: 'string', enum: ['left', 'right', 'center', 'stretch', 'scale'] },
+    vertical: { type: 'string', enum: ['top', 'bottom', 'center', 'stretch', 'scale'] },
+    left: offset, right: offset, top: offset, bottom: offset,
+  }, ['screenId', 'handle']),
+  'design.screen.layout': schema({ screenId: identifier, handle: identifier }, ['screenId']),
 } as const;
 
 export type DesignCommandId = keyof typeof designCommandSchemas;

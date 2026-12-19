@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CapturePageScreenshot } from '@jini-ai/core/contracts/site/agentic-dom';
-import { createBrowserCapture, createBrowserCaptureScreenshot, createBrowserInspect } from '../index.js';
+import { createBrowserCapture, createBrowserCaptureScreenshot, createBrowserInspect, createBrowserLayout } from '../index.js';
 
 const { rasterize } = vi.hoisted(() => ({ rasterize: vi.fn() }));
 vi.mock('html2canvas-pro', () => ({ default: rasterize }));
@@ -190,5 +190,72 @@ describe('browser inspect', () => {
       .toThrow('Details: canvas.inspect.style-properties');
     await expect(createBrowserInspect({ document, resolveSource: async () => source() }).computed({ screenId: 'start', handle: '' }))
       .rejects.toThrow('Details: canvas.inspect.handle');
+  });
+});
+
+describe('browser layout', () => {
+  function target(doc: Document, handle: string, rect = { left: 12, top: 20, width: 120, height: 40 }): void {
+    const node = doc.createElement('div');
+    node.setAttribute('data-agent-element', handle);
+    node.getBoundingClientRect = () => rect as DOMRect;
+    doc.body.append(node);
+  }
+
+  it('measures every requested handle in the offline frame and removes it', async () => {
+    frameHarness(doc => { target(doc, 'a'); target(doc, 'b', { left: 1, top: 2, width: 3, height: 4 }); });
+    const resolveSource = vi.fn(async () => source());
+    const layout = createBrowserLayout({ document, resolveSource });
+    await expect(layout.measure({ screenId: 'start', handles: ['a', 'b'] })).resolves.toEqual([
+      { handle: 'a', box: { x: 12, y: 20, width: 120, height: 40 } },
+      { handle: 'b', box: { x: 1, y: 2, width: 3, height: 4 } },
+    ]);
+    expect(resolveSource).toHaveBeenCalledWith({ screenId: 'start' }, { signal: expect.anything() });
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it('measures without a revision fence when the source supplies none', async () => {
+    frameHarness(doc => target(doc, 'a'));
+    const layout = createBrowserLayout({ document, resolveSource: async () => ({ html, viewport: { width: 200, height: 100 } }) });
+    await expect(layout.measure({ screenId: 'start', handles: ['a'] })).resolves.toHaveLength(1);
+  });
+
+  it('refuses ambiguous handles, duplicates, empty lists and over-limit requests', async () => {
+    frameHarness(doc => { doc.body.innerHTML = '<div data-agent-element="same"></div><div data-agent-element="same"></div>'; });
+    const layout = createBrowserLayout({ document, resolveSource: async () => source() });
+    await expect(layout.measure({ screenId: 'start', handles: ['same'] })).rejects.toThrow('Details: canvas.layout.handle-count');
+    await expect(layout.measure({ screenId: 'start', handles: ['a', 'a'] })).rejects.toThrow('Details: canvas.layout.duplicate-handle');
+    await expect(layout.measure({ screenId: 'start', handles: [] })).rejects.toThrow('Details: canvas.layout.handles');
+    await expect(layout.measure({ screenId: 'start', handles: [''] })).rejects.toThrow('Details: canvas.layout.handle');
+    await expect(createBrowserLayout({ document, resolveSource: async () => source() }, { maxHandles: 1 })
+      .measure({ screenId: 'start', handles: ['a', 'b'] })).rejects.toThrow('Details: canvas.layout.handles');
+  });
+
+  it('rejects a stale revision and an unusable viewport before mounting', async () => {
+    frameHarness();
+    const pinned = source();
+    pinned.assertCurrent.mockResolvedValue(false);
+    await expect(createBrowserLayout({ document, resolveSource: async () => pinned }).measure({ screenId: 'start', handles: ['a'] }))
+      .rejects.toThrow('Details: canvas.layout.stale');
+    const narrow = { ...source(), viewport: { width: 0, height: 100 } };
+    await expect(createBrowserLayout({ document, resolveSource: async () => narrow }).measure({ screenId: 'start', handles: ['a'] }))
+      .rejects.toThrow('Details: canvas.layout.viewport');
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it('validates its own budget for direct adapter callers', () => {
+    expect(() => createBrowserLayout({ document, resolveSource: async () => source() }, { timeoutMs: 0 })).toThrow('Details: canvas.layout.timeout');
+    expect(() => createBrowserLayout({ document, resolveSource: async () => source() }, { maxHandles: 0 })).toThrow('Details: canvas.layout.handles');
+    expect(() => createBrowserLayout({ document, resolveSource: async () => source() }, { timeoutMs: 20_000, maxHandles: 1_000 })).not.toThrow();
+  });
+
+  it('times out with its own message and cleans up when the document never settles', async () => {
+    vi.useFakeTimers();
+    frameHarness(doc => Object.defineProperty(doc, 'fonts', { value: { ready: new Promise(() => {}) } }));
+    const run = createBrowserLayout({ document, resolveSource: async () => source() }, { timeoutMs: 100 })
+      .measure({ screenId: 'start', handles: ['a'] });
+    const result = expect(run).rejects.toThrow('Details: canvas.layout.timeout');
+    await vi.advanceTimersByTimeAsync(100);
+    await result;
+    expect(document.querySelector('iframe')).toBeNull();
   });
 });

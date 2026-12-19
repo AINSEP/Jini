@@ -32,11 +32,15 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.export.pdf': 'Render a pinned screen or host-composed board to an opaque PDF artifact reference.',
   'design.markup.capture': 'Render a pinned screen to a full-page PNG reference with CSS-pixel geometry, scale and truncation.',
   'design.screen.inspect': 'Inspect one handled element: inline declarations, token references, probable tokens, handled ancestors and its linked component instance.',
+  'design.screen.setLayout': 'Set stack or grid auto layout, direction, gap, padding, alignment, wrap and child hug, fill or fixed sizing by stable handle.',
+  'design.screen.setConstraints': 'Pin a child with absolute positioning and Figma-style left, right, top, bottom, center, stretch or scale constraints.',
+  'design.screen.layout': 'Read the derived layout mode, sizing and constraints for handled elements, with measured boxes when a layout port is bound.',
 };
 
 const readOnly: ReadonlySet<DesignCommandId> = new Set([
   'design.checkpoint.list', 'design.checkpoint.diff', 'design.flow.read',
-  'design.screen.elements', 'design.screen.inspect', 'design.component.list', 'design.token.list',
+  'design.screen.elements', 'design.component.list', 'design.token.list',
+  'design.screen.inspect', 'design.screen.layout',
 ]);
 
 function commandInput({ toolId, raw }: { toolId: DesignCommandId; raw: unknown }): Input {

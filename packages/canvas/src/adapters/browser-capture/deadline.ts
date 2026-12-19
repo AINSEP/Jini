@@ -22,7 +22,7 @@ function waitFor<T>(task: Promise<T>, signal: AbortSignal): Promise<T> {
 
 export interface CaptureDeadlineOptions {
   readonly signal?: AbortSignal;
-  /** Inspect and other non-raster work keeps its own action-oriented timeout text. */
+  /** Inspect, layout and other non-raster work keeps its own action-oriented timeout text. */
   readonly timeoutMessage?: string;
 }
 
