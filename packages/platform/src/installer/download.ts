@@ -25,7 +25,7 @@ type DownloadRequest = {
 };
 
 const maxHops = 5;
-const redirects = new Set([301, 302, 303, 307, 308]);
+const redirectStatuses: readonly number[] = [301, 302, 303, 307, 308];
 const wrongSize = () => new ReleaseInstallError('size_mismatch', 'The download was not the expected size, so it was not installed. Try again.');
 const offline = () => new ReleaseInstallError('download_failed', 'The download did not finish. Check the internet connection and try again.');
 /** Let go of a body the downloader will not read. A failed cancel only means the connection is already gone. */
@@ -86,7 +86,7 @@ async function follow(request: DownloadRequest, watch: Watch) {
     watch.connecting();
     const response = await (request.fetch ?? fetch)(url, { redirect: 'manual', signal: watch.signal, headers: { 'accept-encoding': 'identity' } })
       .catch(() => { throw watch.signal.aborted ? watch.signal.reason : offline(); });
-    if (!redirects.has(response.status)) return accepted(request, response);
+    if (!redirectStatuses.includes(response.status)) return accepted(request, response);
     await discard(response.body);
     url = allowed(request.policy, redirectTarget(response, url));
   }

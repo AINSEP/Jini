@@ -10,9 +10,8 @@ export async function writeAll(file: ChunkWriter, chunk: Uint8Array) {
   }
 }
 
-const fullDisk = new Set(['ENOSPC', 'EDQUOT']);
-
 /** Whether a file system error means the disk, or the user's quota on it, is full. */
 export function isDiskFull(error: unknown) {
-  return error instanceof Error && fullDisk.has(String((error as NodeJS.ErrnoException).code));
+  const code = error instanceof Error ? (error as NodeJS.ErrnoException).code : undefined;
+  return code === 'ENOSPC' || code === 'EDQUOT';
 }
