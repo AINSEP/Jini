@@ -53,8 +53,10 @@ the tsx CommonJS bootstrap can resolve the subpaths without an active `import` c
 host-selected ledger table before opening the repository. The initial step creates the table on
 SQLite or Postgres and upgrades an existing standalone SQLite table with the legacy inline
 provider allowlist. A legacy table with inbound foreign keys requires a host migration to preserve
-its references. New or changed provider IDs follow the core `PROVIDER_ID_PATTERN`. Existing
-legacy IDs remain readable and can be retained when updating a row.
+its references. New or changed provider IDs follow `VAULT_PROVIDER_ID_PATTERN`. They start with a
+lowercase ASCII letter and contain up to 64 lowercase ASCII letters, digits, underscores, or
+hyphens. Trailing and consecutive hyphens are rejected. Existing legacy IDs remain readable and
+can be retained when updating a row.
 
 `@jini-ai/db/settings` is the Kysely adapter (`SqlSettingsRepo`) for the settings repository port declared in
 `@jini-ai/core/settings`. It takes the kernel and five host-owned table names; it owns no schema, no default table name and no

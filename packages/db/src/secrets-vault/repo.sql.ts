@@ -14,8 +14,10 @@ import {
 } from "@jini-ai/core/contracts/vault";
 import { jsonSet } from "../kernel/dialect.js";
 import { toBool } from "@jini-ai/core/contracts/storage";
-import { PROVIDER_ID_PATTERN } from "@jini-ai/core/provider-registry";
 import type { KyselyKernel } from "../kernel/port.js";
+
+/** Identifiers accepted for new or changed vault providers. */
+export const VAULT_PROVIDER_ID_PATTERN = /^(?!.*--)(?!.*-$)[a-z][a-z0-9_-]{0,63}$/;
 
 /** Fixed columns consumed by the adapter. The standalone schema lives in this package.
  * A partial unique default index and label index use the same scope as VaultRepoPort.
@@ -172,7 +174,7 @@ export class SqlSecretsVaultRepo implements VaultRepoPort {
       const { provider } = input.record;
       // A legacy provider may keep its existing ID during rotation and metadata updates.
       if (provider !== null && (existing === null || provider !== existing.provider) &&
-        (typeof provider !== "string" || !PROVIDER_ID_PATTERN.test(provider))) {
+        (typeof provider !== "string" || !VAULT_PROVIDER_ID_PATTERN.test(provider))) {
         throw new VaultError({ code: "invalid-record" });
       }
       const scope = this.group(input.record);

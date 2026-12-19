@@ -24,7 +24,7 @@ async function seedLegacy(kernel: KyselyKernel<SecretsVaultDatabase>) {
     workspace_id TEXT NOT NULL, id TEXT NOT NULL,
     kind TEXT NOT NULL CHECK(kind = 'personal-execution'),
     owner_key TEXT NOT NULL CHECK(owner_key = 'local'), principal_id TEXT NOT NULL,
-    binding TEXT, provider TEXT NOT NULL CHECK(provider IN ('openai','legacy-vendor')),
+    binding TEXT, provider TEXT NOT NULL CHECK(provider IN ('openai','legacy--vendor')),
     label TEXT NOT NULL, is_default INTEGER NOT NULL CHECK(is_default IN (0,1)),
     revision INTEGER NOT NULL CHECK(revision > 0), sealed_key_id TEXT NOT NULL,
     sealed_ciphertext TEXT NOT NULL, sealed_nonce TEXT NOT NULL, sealed_alg TEXT NOT NULL,
@@ -36,7 +36,7 @@ async function seedLegacy(kernel: KyselyKernel<SecretsVaultDatabase>) {
   await kernel.execute(sql`INSERT INTO secrets_vault VALUES
     ('ws', 'old', 'personal-execution', 'local', 'p1', 'scope', 'openai', 'Primary', 1, 17,
       'key1', 'cipher1', 'nonce1', 'aes-256-gcm', 'abcd', 18, '{"baseUrl":"https://example.test"}', 'created', 'updated'),
-    ('ws', 'legacy', 'personal-execution', 'local', 'p2', NULL, 'legacy-vendor', 'Backup', 0, 3,
+    ('ws', 'legacy', 'personal-execution', 'local', 'p2', NULL, 'legacy--vendor', 'Backup', 0, 3,
       'key2', 'cipher2', 'nonce2', 'aes-256-gcm', NULL, NULL, '{}', 'created2', 'updated2')`);
 }
 
@@ -49,11 +49,12 @@ it("removes only the fixed provider check and preserves every legacy row", async
   const kernel = openMemorySqliteKernel<SecretsVaultDatabase>({ open: openSqlite });
   const repo = new SqlSecretsVaultRepo({ kernel });
   const rows = sql`SELECT * FROM secrets_vault ORDER BY id`;
+  const gemini = { ...record, provider: "google-gemini" };
   try {
     await seedLegacy(kernel);
     const before = await kernel.query(rows);
     expect(before).toHaveLength(2);
-    await expect(repo.put({ record, expectedRevision: null })).rejects.toThrow(/CHECK constraint failed/);
+    await expect(repo.put({ record: gemini, expectedRevision: null })).rejects.toThrow(/CHECK constraint failed/);
 
     expect((await runMigrations(kernel, secretsVaultMigrations, ledger)).applied).toEqual([migrationId]);
     expect(await kernel.query(rows)).toEqual(before);
@@ -62,10 +63,10 @@ it("removes only the fixed provider check and preserves every legacy row", async
     await expect(kernel.execute(sql`UPDATE secrets_vault SET revision = 0 WHERE id = 'old'`))
       .rejects.toThrow(/CHECK constraint failed/);
     const legacy = (await repo.find({ workspaceId: "ws", id: "legacy" }))!;
-    expect(legacy.provider).toBe("legacy-vendor");
+    expect(legacy.provider).toBe("legacy--vendor");
     expect(await repo.put({ record: { ...legacy, revision: 4 }, expectedRevision: 3 }))
       .toEqual({ ...legacy, revision: 4 });
-    expect(await repo.put({ record, expectedRevision: null })).toEqual({ ...record, isDefault: true });
+    expect(await repo.put({ record: gemini, expectedRevision: null })).toEqual({ ...gemini, isDefault: true });
     const after = await kernel.query(rows);
     expect((await runMigrations(kernel, secretsVaultMigrations, ledger)).alreadyApplied).toEqual([migrationId]);
     expect(await kernel.query(rows)).toEqual(after);
@@ -102,7 +103,7 @@ it.each([
     expect((await runMigrations(kernel, secretsVaultMigrations, ledger)).applied).toEqual([migrationId]);
     const saved = await repo.put({ record, expectedRevision: null });
     expect(saved).toEqual({ ...record, isDefault: true });
-    for (const provider of ["", "1vendor", "Vendor", "new-provider", "a".repeat(65)]) {
+    for (const provider of ["", "1vendor", "Google", "-x", "a b", "a-", "a--b", "a".repeat(65)]) {
       await expect(repo.put({ record: { ...record, id: "invalid", provider }, expectedRevision: null }))
         .rejects.toMatchObject({ code: "invalid-record" });
       await expect(repo.put({ record: { ...saved, provider, revision: 2 }, expectedRevision: 1 }))
@@ -110,6 +111,11 @@ it.each([
     }
     expect(await repo.find({ workspaceId: "ws", id: "invalid" })).toBeNull();
     expect(await repo.find(saved)).toEqual(saved);
+    const gemini = { ...record, id: "gemini", provider: "google-gemini", label: "Gemini", isDefault: false };
+    expect(await repo.put({ record: gemini, expectedRevision: null })).toEqual(gemini);
+    const moved = { ...saved, provider: "google-gemini", revision: 2 };
+    expect(await repo.put({ record: moved, expectedRevision: 1 })).toEqual(moved);
+    expect(await repo.find(moved)).toEqual(moved);
     const nullProvider = { ...record, id: "without-provider", provider: null };
     expect(await repo.put({ record: nullProvider, expectedRevision: null }))
       .toEqual({ ...nullProvider, isDefault: true });
