@@ -9,6 +9,7 @@ import type { ResolvedFederatedConnection } from "../config.js";
 import type { McpLaunchSpec } from "../ports.js";
 import type { ExternalMcpAuthMode, ExternalMcpConfigFailure, ExternalMcpOAuthTokenResolverPort, ExternalMcpServerConfig, ExternalMcpServerRecord, ExternalMcpServerTarget, ExternalMcpStoreDeps, ExternalMcpTransport } from "@jini-ai/core/contracts/hosted-mcp";
 import type { UUID } from "@jini-ai/core/primitives";
+import { assertRemoteMcpUrlPolicy } from "./store-input.js";
 import type { HostedMcpStorePorts } from "./store-ports.js";
 
 /** A failure entry for one record, in the shape {@link readEnabledExternalMcpConfigs} collects. */
@@ -68,6 +69,12 @@ async function resolveHttpTarget(
 ): Promise<{ readonly ok: true; readonly target: ExternalMcpServerTarget } | { readonly ok: false; readonly failure: ExternalMcpConfigFailure }> {
   if (!record.url) return externalMcpFailure({ record, reason: "no URL is configured to reach it" });
 
+  try {
+    assertRemoteMcpUrlPolicy(record.url, authMode, ports);
+  } catch {
+    // A saved approval may have been revoked. Do not expose the URL or resolve a remote token.
+    return externalMcpFailure({ record, reason: "the saved MCP URL is no longer allowed by the host transport policy" });
+  }
   const headers: Record<string, string> = {};
   let shared = false;
   if (authMode === "static_env" && staticAccessToken !== null) headers.authorization = `Bearer ${staticAccessToken}`;

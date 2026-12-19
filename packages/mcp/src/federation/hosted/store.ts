@@ -45,7 +45,7 @@ import type { UUID } from "@jini-ai/core/primitives";
 import type { ExternalMcpApprovedAccess, ExternalMcpAuthMode, ExternalMcpServerRepoPort, ExternalMcpServerRecord, ExternalMcpServerView, ExternalMcpStoreDeps, ExternalMcpTransport, SaveExternalMcpServerInput } from "@jini-ai/core/contracts/hosted-mcp";
 import type { HostedMcpStorePorts, HostedMcpTokenHint } from "./store-ports.js";
 import { EXTERNAL_MCP_AUTH_MODES, resolveExternalMcpAuthMode } from "./auth.js";
-import { assertSupportedExternalMcpTransport, assertValidExternalMcpServerId, parseArgs, resolveTransportTarget } from "./store-input.js";
+import { assertRemoteMcpUrlPolicy, assertSupportedExternalMcpTransport, assertValidExternalMcpServerId, parseArgs, resolveTransportTarget } from "./store-input.js";
 import { resolveOAuthFields } from "./store-oauth-fields.js";
 import type { ResolvedOAuthFields } from "./store-oauth-fields.js";
 import { resolveExternalMcpSealedEnv, resolveSavedCredentialColumns } from "./store-credentials.js";
@@ -212,6 +212,8 @@ async function buildSavedRecord(deps: HostedMcpStoreDeps, input: SaveExternalMcp
   const { serverId, transport, command, url, args, allowedToolNames, writeAllowedToolNames } = parsed;
   await assertUnderExternalMcpServerCap(deps, input.workspaceId, existing);
   const authMode = resolveSavedAuthMode(input, existing);
+  // A patch can inherit its auth mode, so only the current saved row can establish eligibility.
+  if (url !== null) assertRemoteMcpUrlPolicy(url, authMode, deps);
   const oauthFields = resolveOAuthFields({ authMode, transport, input, existing, credential: deps.credential });
   const runtime = carryOAuthRuntimeState(authMode, oauthFields, existing);
   const aadIdentity: Identity = { workspaceId: input.workspaceId, serverId };
