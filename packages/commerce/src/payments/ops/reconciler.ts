@@ -25,8 +25,8 @@
  * would otherwise be judged before its own response arrives. A failure on one row is counted and
  * the run moves on.
  */
-import { orFallbackSync, runInTracker } from "@jini-ai/core/errors/idioms";
-import { endOnce, startOperation, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { orFallbackSync } from "@jini-ai/core/errors/idioms";
+import { runTracedOperation, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ObservabilityPort, OperationTracker } from "@jini-ai/core/contracts/observability";
 import type { PaymentEvidence, RefundEvidence } from "../contract/evidence.js";
 import type { PaymentProvider } from "../contract/provider.js";
@@ -196,17 +196,12 @@ async function reconcilePass(
   required: ReconcilePassInput,
   optional: ReconcileOptions & ReconcileObservation = {},
 ): Promise<ReconcileReport> {
-  const tracker = startOperation({ observability: optional.observability, name: RECONCILE_OPERATION });
-  const report = rowReporter({ reporter: optional.reporter, tracker });
-  try {
-    const result = await runInTracker({ tracker, work: () => scanReconcileRows({ ...required, report }, optional) });
+  return runTracedOperation({ observability: optional.observability, name: RECONCILE_OPERATION,
+    work: tracker => scanReconcileRows({ ...required, report: rowReporter({ reporter: optional.reporter, tracker }) }, optional),
+  }, { completed: result => {
     const failed = result.payments.errors + result.refunds.errors + result.attempts.errors > 0;
-    endOnce({ tracker, verdict: { outcome: failed ? "row_errors" : "completed", failed } });
-    return result;
-  } catch (error) {
-    endOnce({ tracker, verdict: { outcome: "failed", failed: true } });
-    throw error;
-  }
+    return { outcome: failed ? "row_errors" : "completed", failed };
+  } });
 }
 
 async function scanReconcileRows(

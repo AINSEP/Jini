@@ -4,16 +4,21 @@ import { createPageProposals } from '../gated-mutations/page-proposals.js';
 
 function fixture({ collision = false } = {}) {
   let revision = '1';
-  const apply = vi.fn(async () => ({ pageId: 'page', undoId: 'undo' }));
+  let parentRevision = '1';
+  const apply = vi.fn(async ({ details }: Parameters<import('../gated-mutations/page-proposals.js').PageProposalPorts['apply']>[0]) => {
+    if (details.precondition.token !== parentRevision) throw new Error('The parent changed before the write.');
+    return { pageId: 'page', undoId: 'undo' };
+  });
   const undo = vi.fn(async () => ({ undone: true as const }));
   const tokens = new InMemoryTokenStore({});
   const pages = createPageProposals({ scopeId: 'workspace',
     gateway: { tokens, clock: { nowMs: () => Date.parse('2026-12-01T00:00:00Z') },
       idGen: { newId: () => 'id' }, generateToken: () => 'opaque', ttlSeconds: 60,
       authorize: async () => ({ allowed: true, reason: 'owner' }) },
-    readState: async () => ({ revision, parents: [{ id: 'studio', label: 'Studio' }], pages: collision ? [{ parentId: 'studio', slug: 'ideas' }] : [] }),
+    readState: async () => ({ revision, parents: [{ id: 'studio', label: 'Studio', revision: parentRevision }], pages: collision ? [{ parentId: 'studio', slug: 'ideas' }] : [] }),
     resolveActorClassIdentity: async ({ principalId }) => principalId, apply, undo });
-  return { pages, apply, undo, change: () => { revision = '2'; } };
+  return { pages, apply, undo, tokens, change: () => { revision = '2'; parentRevision = '2'; },
+    changeAnotherParent: () => { revision = '2'; } };
 }
 const proposal = { kind: 'page' as const, parentId: 'studio', slug: 'ideas', title: 'Ideas' };
 const user = { principalId: 'owner', principalKind: 'user' };
@@ -46,6 +51,30 @@ it('refuses disallowed parents and changed sidebar revisions', async () => {
   f.change();
   await expect(f.pages.apply({ ...user, proposal, confirmationToken: approval.confirmationToken })).rejects.toThrow();
   expect(f.apply).not.toHaveBeenCalled();
+});
+
+it('applies after an unrelated sidebar write', async () => {
+  const f = fixture();
+  const plan = await f.pages.propose({ ...user, proposal });
+  expect(plan.details.precondition).toEqual({ resourceKey: 'page-parent:studio', targetId: 'ideas', token: '1' });
+  const approval = await f.pages.approve({ ...user, proposal, planId: plan.planId, planHash: plan.planHash });
+  f.changeAnotherParent();
+  await expect(f.pages.apply({ ...user, proposal, confirmationToken: approval.confirmationToken }))
+    .resolves.toMatchObject({ pageId: 'page' });
+});
+
+it('passes the verified revision to the atomic write even if the parent changes during redemption', async () => {
+  const f = fixture();
+  const plan = await f.pages.propose({ ...user, proposal });
+  const approval = await f.pages.approve({ ...user, proposal, planId: plan.planId, planHash: plan.planHash });
+  const redeem = f.tokens.tryRedeem.bind(f.tokens);
+  vi.spyOn(f.tokens, 'tryRedeem').mockImplementation(args => {
+    f.change();
+    return redeem(args);
+  });
+  await expect(f.pages.apply({ ...user, proposal, confirmationToken: approval.confirmationToken }))
+    .rejects.toThrow('The parent changed before the write.');
+  expect(f.apply).toHaveBeenCalledWith(expect.objectContaining({ details: plan.details }));
 });
 
 it('does not let a different user redeem the receipt or alter approved page content', async () => {

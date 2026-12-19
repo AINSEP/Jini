@@ -1,0 +1,313 @@
+import type { ChildProcess } from 'node:child_process';
+import { describeErrorForLog } from '@jini-ai/core';
+import { resolveLiveChatCapability, type LiveChatCapability, type LiveChatTransport } from '@jini-ai/core/contracts/agents';
+import type { RunAgentPayload } from '@jini-ai/protocol';
+import type { AgentExecutorRunInput } from '../contracts.js';
+import type { ExecutorScope, StagedLaunch } from '../launch.js';
+import { claudeStreamJsonAdapter } from './adapters/claude-stream-json.js';
+import { LiveChatLaunchError, toWarmChatError } from './errors.js';
+import { chatPeerIdentity, legacyPeerName, type LiveChatIdentity } from './identity.js';
+import type { ResolvedLiveChats } from './options.js';
+import { createPeerRelay, type PeerRelay } from './peer-relay.js';
+import { liveChatPoolFullDetail } from './pool.js';
+import type { BoundLiveTurn, LiveBinding, LiveChatAdapter, LiveLaunch, LiveSession } from './session.js';
+
+/** Trusted host identity for one chat run, plus the chat's resolved "Always on" value. */
+export interface LiveChatRunInput extends LiveChatIdentity {
+  /** The resolved setting (see `resolveAlwaysOn`). Absent means on. */
+  readonly alwaysOn?: boolean;
+}
+
+/** Three unexpected exits inside ten minutes stop a chat from keeping a process until it is closed. */
+export const LIVE_CHAT_CRASH_LIMIT = 3;
+export const LIVE_CHAT_CRASH_WINDOW_MS = 10 * 60_000;
+
+const DEFAULT_ADAPTERS: Partial<Record<LiveChatTransport, LiveChatAdapter>> = { 'claude-stream-json': claudeStreamJsonAdapter };
+
+type Spawn = (invocation: StagedLaunch['invocation']) => { child: ChildProcess; ready: Promise<void> };
+type Admission = { scope: ExecutorScope; staged: StagedLaunch; spawn: Spawn };
+type LiveStatus = Extract<RunAgentPayload, { type: 'live_chat_status' }>;
+
+/** The run's live-chat identity: `liveChat`, or the deprecated `warmChat` with `siteName` as the label. */
+export function liveChatOf(input: Pick<AgentExecutorRunInput, 'liveChat' | 'warmChat'>): LiveChatRunInput | undefined {
+  if (input.liveChat) return input.liveChat;
+  if (!input.warmChat) return undefined;
+  const { siteName, ...chat } = input.warmChat;
+  return { ...chat, label: siteName };
+}
+
+function matches(chat: LiveChatIdentity, { chatId, principalId }: { chatId?: string | undefined; principalId?: string | undefined }) {
+  return (!chatId || chatId === chat.chatId) && (!principalId || principalId === chat.principalId);
+}
+
+/** What one executor's registry holds. The functions below take it so no single closure grows past the size limit. */
+interface RegistryState {
+  readonly live: ResolvedLiveChats;
+  readonly adapters: Partial<Record<LiveChatTransport, LiveChatAdapter>>;
+  readonly logger: { warn(input: { message: string }): void };
+  readonly now: () => number;
+  readonly entries: Map<string, LiveSession>;
+  /** Per process key: the tail of the owner turns waiting to bind (see `joinTurnQueue`). */
+  readonly turns: Map<string, Promise<void>>;
+  readonly crashes: Map<string, number[]>;
+  readonly relay: PeerRelay | undefined;
+  principal?: string;
+  locked?: Promise<void>;
+  disposed: boolean;
+}
+
+type CloseInput = { chatId?: string; principalId?: string; idleOnly?: boolean; shutdown?: boolean };
+
+const isOn = (state: RegistryState, chat: LiveChatRunInput) => !state.locked && !state.live.multiPrincipal && state.live.allow && chat.alwaysOn !== false;
+
+async function closeChats(state: RegistryState, { chatId, principalId, idleOnly, shutdown }: CloseInput) {
+  const { entries, crashes, relay } = state;
+  if (shutdown) state.disposed = true;
+  await Promise.all(Array.from(entries.values()).filter(entry => matches(entry.chat, { chatId, principalId })
+    && (!idleOnly || !entry.active())).map(entry => entry.stop()));
+  if (shutdown) {
+    try { await relay?.close(); } finally { state.live.closeInbox?.(); }
+  }
+  else if (!idleOnly) await relay?.releaseWhere({ chatId, principalId });
+  if (!idleOnly) for (const key of [...crashes.keys()]) if (!entries.has(key)) crashes.delete(key);
+}
+
+function crashLooping(state: RegistryState, key: string) {
+  const recent = (state.crashes.get(key) ?? []).filter(at => at > state.now() - LIVE_CHAT_CRASH_WINDOW_MS);
+  state.crashes.set(key, recent);
+  return recent.length >= LIVE_CHAT_CRASH_LIMIT;
+}
+
+function emitStatus({ scope, runId, status }: { scope: ExecutorScope; runId: string; status: Omit<LiveStatus, 'type'> }) {
+  return scope.lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'live_chat_status', ...status } } });
+}
+
+/**
+ * Join the chat's turn queue. `ready` (absent for the first turn) settles once every earlier turn has
+ * bound or given up; `release` lets the next one through. Held across the wait and the bind, so two
+ * queued turns woken by the same answer never bind one process.
+ */
+function joinTurnQueue(turns: Map<string, Promise<void>>, key: string) {
+  const ready = turns.get(key);
+  let done: () => void = () => {};
+  const mine = new Promise<void>(resolve => { done = resolve; });
+  const tail = ready ? ready.then(() => mine) : mine;
+  turns.set(key, tail);
+  return { ready, release: () => { done(); if (turns.get(key) === tail) turns.delete(key); } };
+}
+
+/** Resolves when the cancel listener fires. The listener is removed by `unsubscribe`. */
+function cancellation(scope: ExecutorScope, runId: string) {
+  let cancelled = false;
+  let wake: () => void = () => {};
+  const signal = new Promise<void>(resolve => { wake = resolve; });
+  const unsubscribe = scope.lifecycle.onCancelRequested({ runId, listener: () => { cancelled = true; wake(); } });
+  return { signal, unsubscribe, cancelled: () => cancelled };
+}
+
+/**
+ * Overlapping owner turns queue behind the active one rather than failing; a cancel ends the wait.
+ * @returns the chat's session (if any) with this turn holding the queue: call `release` once it is bound.
+ */
+async function waitForTurn(state: RegistryState, { scope, key, runId }: { scope: ExecutorScope; key: string; runId: string }) {
+  const turn = joinTurnQueue(state.turns, key);
+  const cancel = cancellation(scope, runId);
+  try {
+    if (turn.ready) await Promise.race([turn.ready, cancel.signal]);
+    let entry = state.entries.get(key);
+    while (entry?.active() && !cancel.cancelled()) {
+      await Promise.race([entry.whenIdle(), cancel.signal]);
+      entry = state.entries.get(key);
+    }
+    if (cancel.cancelled()) throw new LiveChatLaunchError('The message was cancelled while it waited for the previous answer.', 'LIVE_CHAT_CANCELLED');
+    return { entry, release: turn.release };
+  } catch (error) {
+    turn.release();
+    throw error;
+  } finally { cancel.unsubscribe(); }
+}
+
+/** The deprecated `warmClaude` option kept #50's behaviour: a message sent while Claude answers fails at once. */
+function refuseOverlap(state: RegistryState, key: string) {
+  if (state.turns.has(key) || state.entries.get(key)?.active()) {
+    throw new LiveChatLaunchError('Claude is still answering in this chat. Wait for it to finish and try again.', 'LIVE_CHAT_BUSY');
+  }
+}
+
+async function tryReuse({ previous, input, launch, staged }: LiveBinding & { previous: LiveSession }) {
+  if (previous.compatible({ launch, input })) {
+    const reused = await previous.bind({ input, launch, staged });
+    if (reused) return reused;
+    // A rejected server replacement is safe to retry only before sending any prompt.
+  }
+  await previous.stop();
+}
+
+async function startReserved(state: RegistryState, { entry, spawn, input, launch, staged }: LiveBinding & { entry: LiveSession; spawn: Spawn }) {
+  try {
+    if (state.disposed || state.entries.get(launch.key) !== entry) throw new LiveChatLaunchError('The chat was closed. Reopen it to reconnect.', 'LIVE_CHAT_CLOSED');
+    const { child, ready } = spawn(launch.invocation);
+    entry.start({ child, runId: input.runId, release: state.live.hold() });
+    await ready;
+    return await entry.bind({ input, launch, staged });
+  } catch (error) { await entry.stop(); throw error; }
+}
+
+/** A new session for the chat, entered in the registry; it forgets itself (and counts a crash) when it ends. */
+function createEntry(state: RegistryState, { scope, chat, adapter, launch }: {
+  scope: ExecutorScope; chat: LiveChatRunInput; adapter: LiveChatAdapter; launch: LiveLaunch;
+}) {
+  const { entries, crashes, live, relay, logger, now } = state;
+  const { key } = launch;
+  const { startupTrace: _trace, ...sessionScope } = scope;
+  const entry = adapter.createSession({ scope: sessionScope, chat, address: launch.name, config: launch.config, setOwner: launch.setOwner, live,
+    forget: ({ crashed }) => {
+      if (entries.get(key) === entry) entries.delete(key);
+      live.pool.release(entry);
+      if (crashed) crashes.set(key, [...(crashes.get(key) ?? []), now()]);
+      if (!state.disposed) void relay?.sleep({ address: launch.name }).catch(() => logger.warn({ message: 'The chat’s peer address could not be marked asleep. Peers may see it as awake until it renews.' }));
+    } });
+  entries.set(key, entry);
+  return entry;
+}
+
+async function reportPoolFull({ scope, runId, status, limit }: { scope: ExecutorScope; runId: string; status: Pick<LiveStatus, 'peerTurns' | 'address'>; limit: number }) {
+  const detail = liveChatPoolFullDetail({ limit });
+  await emitStatus({ scope, runId, status: { ...status, state: 'busy', reason: detail } });
+  await scope.lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'peer_unavailable', detail } } });
+}
+
+/** Start a process for the chat in a free pool slot. Undefined when the pool is full: run one-shot. */
+async function startLive(state: RegistryState, { scope, staged, spawn, chat, adapter, launch, status }: Admission & {
+  chat: LiveChatRunInput; adapter: LiveChatAdapter; launch: LiveLaunch; status: Pick<LiveStatus, 'peerTurns' | 'address'>;
+}): Promise<BoundLiveTurn | undefined> {
+  const { input } = staged.prepared.admitted;
+  if (state.disposed || state.entries.has(launch.key)) throw new LiveChatLaunchError('The chat changed during launch. Reopen it and send your message again.', 'LIVE_CHAT_CHANGED');
+  const entry = createEntry(state, { scope, chat, adapter, launch });
+  if (!await state.live.pool.reserve(entry)) {
+    state.entries.delete(launch.key);
+    await reportPoolFull({ scope, runId: input.runId, status, limit: state.live.pool.limit });
+    return;
+  }
+  const bound = await startReserved(state, { entry, spawn, input, launch, staged });
+  if (bound) {
+    await state.relay?.hold({ address: launch.name, chat, state: 'awake', aliases: [legacyPeerName(launch)] }).catch(() => state.logger.warn({ message: 'The chat’s peer address could not be marked awake.' }));
+    await emitStatus({ scope, runId: input.runId, status: { ...status, state: 'awake' } });
+  }
+  return bound;
+}
+
+async function launchLive(state: RegistryState, { scope, staged, spawn, chat, adapter, capability }: Admission & {
+  chat: LiveChatRunInput; adapter: LiveChatAdapter; capability: LiveChatCapability;
+}): Promise<BoundLiveTurn | undefined> {
+  const { input } = staged.prepared.admitted;
+  const launch = await adapter.launch({ scope, staged, chat });
+  if (!launch) {
+    await closeChats(state, { ...chat, idleOnly: true });
+    return;
+  }
+  const status = { peerTurns: capability.peerTurns, address: launch.name };
+  if (crashLooping(state, launch.key)) {
+    await emitStatus({ scope, runId: input.runId, status: { ...status, state: 'unavailable',
+      reason: 'The agent stopped unexpectedly three times in ten minutes, so this chat will not stay on. Close and reopen the chat to try again.' } });
+    return;
+  }
+  if (state.live.legacy) refuseOverlap(state, launch.key);
+  const { entry: previous, release } = await waitForTurn(state, { scope, key: launch.key, runId: input.runId });
+  try {
+    const reused = previous && await tryReuse({ previous, input, launch, staged });
+    if (reused) {
+      await emitStatus({ scope, runId: input.runId, status: { ...status, state: 'awake' } });
+      return reused;
+    }
+    return await startLive(state, { scope, staged, spawn, chat, adapter, launch, status });
+  } finally { release(); }
+}
+
+/** Bind this run to the chat's live process, starting one if needed. Undefined: run one-shot. */
+async function acquire(state: RegistryState, { scope, staged, spawn }: Admission): Promise<BoundLiveTurn | undefined> {
+  const { input, def } = staged.prepared.admitted;
+  const chat = liveChatOf(input);
+  if (!chat) return;
+  if (state.locked) return state.locked.then(() => undefined);
+  if (!isOn(state, chat)) {
+    await closeChats(state, { ...chat, idleOnly: true });
+    return;
+  }
+  const capability = resolveLiveChatCapability({ def });
+  const adapter = state.adapters[capability.transport];
+  if (!adapter) {
+    if (state.relay) await emitStatus({ scope, runId: input.runId, status: { state: 'asleep', peerTurns: capability.peerTurns,
+      address: chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id }).name,
+      reason: 'This agent runs one turn at a time and does not receive local peer mail.' } });
+    return;
+  }
+  return launchLive(state, { scope, staged, spawn, chat, adapter, capability });
+}
+
+/**
+ * Before an owner turn: hold the chat's peer address (or release it when Always on is off) and
+ * prepend any saved peer messages, fenced as untrusted, to the prompt.
+ */
+async function preparePrompt(state: RegistryState, { input, def }: {
+  def: Parameters<typeof resolveLiveChatCapability>[0]['def'];
+  input: Pick<AgentExecutorRunInput, 'runId' | 'agentId' | 'cwd' | 'prompt' | 'liveChat' | 'warmChat'>;
+}): Promise<string> {
+  const { relay } = state;
+  const chat = liveChatOf(input);
+  if (!chat) return input.prompt;
+  notePrincipal(state, chat);
+  if (!relay || state.locked) {
+    await state.locked;
+    return input.prompt;
+  }
+  const identity = chatPeerIdentity({ cwd: input.cwd, chat, agentId: input.agentId });
+  const address = identity.name;
+  try {
+    if (!isOn(state, chat) || !state.adapters[resolveLiveChatCapability({ def }).transport]) {
+      await relay.release({ address });
+      return input.prompt;
+    }
+    // A newly held address starts asleep; `acquire` marks it awake once a live process is bound.
+    if (!relay.has(address)) await relay.hold({ address, chat, state: 'asleep', aliases: [legacyPeerName(identity)] });
+    return (await relay.drain({ address, runId: input.runId })) + input.prompt;
+  } catch (error) {
+    state.logger.warn({ message: `Peer messages for this chat could not be read (${describeErrorForLog({ err: error })}). The message is sent without them.` });
+    return input.prompt;
+  }
+}
+
+/** Lock before the first mailbox read, even if this particular chat has opted out. */
+function notePrincipal(state: RegistryState, chat: LiveChatRunInput) {
+  if (!state.live.allow || state.live.multiPrincipal || state.locked) return;
+  state.principal ??= chat.principalId;
+  if (state.principal === chat.principalId) return;
+  state.logger.warn({ message: 'Always on disabled after seeing a second principal. Set liveChats.multiPrincipal on hosted daemons.' });
+  state.locked = closeChats(state, { shutdown: true });
+}
+
+/**
+ * Keeps each chat's agent process up between owner turns, for runtimes with a live transport, and
+ * relays the local peer mailbox into each eligible chat's next owner turn. One registry per executor.
+ */
+export function createLiveChatRegistry(live: ResolvedLiveChats, { adapters = DEFAULT_ADAPTERS, logger, now = Date.now }: {
+  adapters?: Partial<Record<LiveChatTransport, LiveChatAdapter>>; logger: { warn(input: { message: string }): void }; now?: () => number;
+}) {
+  const state: RegistryState = { live, adapters, logger, now, entries: new Map(), turns: new Map(), crashes: new Map(), disposed: false,
+    relay: live.allow && !live.multiPrincipal && live.inbox ? createPeerRelay({ live, inbox: live.inbox, logger, now }) : undefined };
+  return {
+    enabled: (chat: LiveChatRunInput) => !state.disposed && isOn(state, chat),
+    acquire: (input: Admission) => {
+      const chat = liveChatOf(input.staged.prepared.admitted.input);
+      if (chat) notePrincipal(state, chat);
+      const bound = acquire(state, input);
+      return live.legacy ? bound.catch(error => { throw toWarmChatError(error); }) : bound;
+    },
+    close: (input: CloseInput) => closeChats(state, input),
+    preparePrompt: (input: Parameters<typeof preparePrompt>[1]) => preparePrompt(state, input),
+    /** After a run: `delivered` once its prompt reached the agent, so its peer messages are not offered again. */
+    settlePrompt: (input: { runId: string; delivered: boolean }) => state.relay?.settle(input),
+  };
+}
+
+export type LiveChatRegistry = ReturnType<typeof createLiveChatRegistry>;

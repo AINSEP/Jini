@@ -1,3 +1,4 @@
+import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
@@ -267,4 +268,8 @@ test("redirects_import refuses missing, non-array, empty, and oversized rules be
     assert.equal(await rejectionMessage(handler(deps, "redirects_import")(ctx(input))), "'rules' (array of 1-500 items) is required");
   }
   assert.deepEqual(await redirectRepo.list({ workspaceId: WORKSPACE_ID }), []);
+});
+
+test("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(buildRedirectsToolRegistrations({ deps: makeFixture().deps }));
 });

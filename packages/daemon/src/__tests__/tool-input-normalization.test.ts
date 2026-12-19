@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { applyTargetScope, withBatchInput, createBatchApprovalHandler, createToolRegistry, ToolInputError, type ToolAuthorizationContext, type ToolExecutionContext } from '@jini-ai/core';
 import { createToolExecutor } from '../tool-executor.js';
+import { mapToolExecutionResult } from '../byok-meta-tool-result.js';
+import { createDelegatedToolBridge } from '../delegated-tool-bridge.js';
+import { createDelegatedResultCorrelation } from '../delegated-result-correlation.js';
+import { createInMemoryEventLog } from '../event-log.js';
+import { createNodeCredentialCrypto } from '../run-credentials.js';
+import { createRunLifecycle } from '../run-lifecycle.js';
 import { type ToolConfirmationRequest } from '../tool-executor-types.js';
 
 const inputSchema = { type: 'object', additionalProperties: false, required: ['expectedVersion'], properties: { expectedVersion: { type: 'integer' }, enabled: { type: 'boolean' } } };
@@ -95,7 +101,7 @@ describe('ToolExecutor normalization gate', () => {
     expect(infrastructure.error).toBe('authorization failed');
   });
 
-  it('authorizes, confirms and validates the same canonical input, with model-visible rewrite notes', async () => {
+  it('authorizes, confirms and validates the same canonical input with separate rewrite notes', async () => {
     const registry = createToolRegistry({});
     const authorize = vi.fn((_ctx: ToolAuthorizationContext) => 'allow' as const);
     const confirm = vi.fn((_request: ToolConfirmationRequest) => 'confirm' as const);
@@ -111,8 +117,39 @@ describe('ToolExecutor normalization gate', () => {
     expect(authorize.mock.calls[0]![0].input).toEqual({ expectedVersion: 3, enabled: true });
     expect(confirm.mock.calls[0]![0].input).toEqual({ expectedVersion: 3, enabled: true });
     expect(handler.mock.calls[0]![0].input).toEqual({ expectedVersion: 3, enabled: true });
-    expect(result.output).toMatchObject({ written: true, normalizationNotes: expect.arrayContaining(['expectedVersoin→expectedVersion']) });
+    expect(result.output).toEqual({ written: true });
+    expect(result.normalizationNotes).toEqual(['expectedVersoin→expectedVersion', 'expectedVersion: string→integer', 'enabled: string→boolean']);
     expect(executor.getAuditRecord({ executionId: result.executionId })!.events.find(event => event.phase === 'authorized')!.detail).toContain('normalized:');
+  });
+
+  it('shows a repaired single call and its clamp note in BYOK model content', async () => {
+    const registry = createToolRegistry({});
+    registry.register({ descriptor: { id: 'read', inputSchema: {
+      type: 'object', properties: { limit: { type: 'integer', maximum: 8000, clamp: true } },
+    } }, policy: { authorize: () => 'allow' }, handler: async ({ input }) => input });
+    const executor = createToolExecutor({ registry });
+    const result = await executor.execute({ principal: { id: 'owner' }, run: { id: 'run' }, toolId: 'read', input: { limit: 20000 } });
+
+    expect(result.output).toEqual({ limit: 8000 });
+    expect(mapToolExecutionResult({ result, toolId: 'read' })).toEqual({
+      content: '{"limit":8000}\nnormalized: limit was lowered to its maximum, 8000',
+    });
+  });
+
+  it('correlates the delegated wire echo including its rendered repair note without changing output', async () => {
+    const registry = createToolRegistry({});
+    const image = { type: 'image', mimeType: 'image/png', data: 'AAAA' };
+    const output = { content: [image] };
+    registry.register({ descriptor: { id: 'render', inputSchema }, policy: { authorize: () => 'allow' }, handler: async () => output });
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+    const correlation = createDelegatedResultCorrelation({ crypto: createNodeCredentialCrypto({}) });
+    const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor: createToolExecutor({ registry }) }, { delegatedResultCorrelation: correlation });
+    const { run } = await lifecycle.start({ contextRef: 'repair-notes' });
+    const identity = { runId: run.id, toolUseId: 'render-1' };
+    const result = await bridge.execute({ ...identity, principal: { id: 'owner' }, toolId: 'render', input: { expectedVersion: '3' } });
+
+    expect(result.output).toEqual(output);
+    expect(correlation.matches({ ...identity, isError: false, content: [image, { type: 'text', text: 'normalized: expectedVersion: string→integer' }] })).toBe(true);
   });
 
   it('returns precise validation errors for conflicting or unknown inputs before policy or effects', async () => {

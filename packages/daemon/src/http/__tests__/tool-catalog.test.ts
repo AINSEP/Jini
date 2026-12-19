@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createToolRegistry } from '@jini-ai/core';
 import { createInMemoryServer, denyAllOrigins } from '@jini-ai/core/contracts/server/testing';
-import { fakeDaemonRouteHost } from './fakes/route-host.js';
+import { createToolExecutor } from '../../tool-executor.js';
+import { createRouteTestErrors, fakeDaemonRouteHost } from './fakes/route-host.js';
 import { describeRoutes } from '../route-table.js';
 import {
   toolCatalogRoutes,
@@ -44,15 +46,112 @@ function serve(deps: ToolCatalogHttpDeps, { denyOrigins = false }: { denyOrigins
   return { fetch, host };
 }
 
-it('lists the two catalog routes in order, each behind the same-origin gate, and forwards search options to the port', async () => {
+it('lists the catalog routes in order, each behind the same-origin gate, and forwards search options to the port', async () => {
   const search = vi.fn(() => HITS);
   expect(describeRoutes({ routes: toolCatalogRoutes({ deps: makeDeps({ search }), host: fakeDaemonRouteHost() }) })).toEqual([
     { method: 'GET', path: '/api/tools/search', gates: ['same-origin'] },
     { method: 'GET', path: '/api/tools/:id', gates: ['same-origin'] },
+    { method: 'POST', path: '/api/tools/describe-batch', gates: ['same-origin'] },
   ]);
   const response = await serve(makeDeps({ search })).fetch(new Request('http://local/api/tools/search?q=navigate&limit=3'));
   expect(search).toHaveBeenCalledWith({ query: 'navigate' }, { limit: 3 });
   expect([response.status, await response.json()]).toEqual([200, { hits: HITS }]);
+});
+
+it('describes an ordered batch through one authenticated view and returns no partial catalog', async () => {
+  const describe = vi.fn(({ id }: { id: string }) => id === 'missing' ? null : { ...ENTRY, id });
+  const catalogFor = vi.fn(({ request }: { request: Request }) => {
+    expect(request.headers.get('authorization')).toBe('Bearer run-token');
+    return makeCatalog({ describe });
+  });
+  const { fetch } = serve({ catalogFor });
+  const request = (ids: readonly string[]) => fetch(new Request('http://local/api/tools/describe-batch', {
+    method: 'POST', headers: { authorization: 'Bearer run-token', 'content-type': 'application/json' }, body: JSON.stringify({ ids }),
+  }));
+  const response = await request(['z', 'a', 'z']);
+  const checked = { ...ENTRY, inputExample: {}, usageNotes: 'Example values illustrate the input shape. Replace placeholders with values from the current app.' };
+  expect([response.status, await response.json()]).toEqual([200, { descriptors: [{ ...checked, id: 'z' }, { ...checked, id: 'a' }] }]);
+  expect(catalogFor).toHaveBeenCalledTimes(1);
+  expect(describe.mock.calls).toEqual([[{ id: 'z' }], [{ id: 'a' }]]);
+  const missing = await request(['z', 'missing']);
+  expect(missing.status).toBe(404);
+  expect(await missing.json()).not.toHaveProperty('descriptors');
+  const before = describe.mock.calls.length;
+  expect((await request(Array.from({ length: 129 }, (_, i) => `tool-${i}`))).status).toBe(400);
+  expect(describe).toHaveBeenCalledTimes(before);
+});
+
+it('returns the schema and logs once when batch and single describe see an unusable example', async () => {
+  const broken = { ...ENTRY, id: 'fixture.broken', inputExample: { pageId: 17 } };
+  const last = { ...ENTRY, id: 'fixture.last', inputExample: { pageId: 'last' } };
+  const describe = ({ id }: { id: string }) => [ENTRY, broken, last].find(entry => entry.id === id) ?? null;
+  const { fetch, host } = serve(makeDeps({ describe }));
+  const response = await fetch(new Request('http://local/api/tools/describe-batch', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: [ENTRY.id, broken.id, last.id] }),
+  }));
+
+  expect(response.status).toBe(200);
+  const { descriptors } = await response.json() as { descriptors: ToolCatalogEntry[] };
+  expect(descriptors.map(({ id }: ToolCatalogEntry) => id)).toEqual([ENTRY.id, broken.id, last.id]);
+  expect(descriptors[0]).toMatchObject({ ...ENTRY, inputExample: {} });
+  expect(descriptors[1]).toMatchObject({ id: broken.id, inputSchema: broken.inputSchema });
+  expect(descriptors[1]).not.toHaveProperty('unavailableReason');
+  expect(descriptors[1]).not.toHaveProperty('inputExample');
+  expect(descriptors[2]).toEqual(last);
+  const single = await fetch(new Request(`http://local/api/tools/${broken.id}`));
+  expect(await single.json()).toEqual(descriptors[1]);
+  expect(host.reports).toHaveLength(1);
+  expect(host.reports[0]?.report.error).toMatchObject({ message: `${broken.id}: input example ignored — does not match field "/pageId"` });
+});
+
+it('reuses registry inspection for fresh catalog rows without replacing a dropped example', async () => {
+  const registry = createToolRegistry({});
+  const { errors, reporter, reports } = createRouteTestErrors();
+  const executor = createToolExecutor({ registry }, { failureReporting: { reporter } });
+  const { id, description, source } = ENTRY;
+  const inputSchema = { type: 'object', required: ['pageId'], additionalProperties: false,
+    properties: { pageId: { enum: ['sample'] } } };
+  registry.register({ descriptor: { id, inputSchema, inputExample: { pageId: 17 } },
+    policy: { authorize: () => 'allow' }, handler: async () => 'opened' });
+  const [registeredDescriptor] = registry.list({});
+  const deps = makeDeps({ describe: () => ({ id, description, source, inputSchema: structuredClone(inputSchema), registeredDescriptor: registeredDescriptor! }) });
+  const host = fakeDaemonRouteHost();
+  const { server, fetch } = createInMemoryServer();
+  for (const route of toolCatalogRoutes({ deps, host: { ...host, context: { ...host.context, errors } } })) server.route(route);
+
+  const single = await fetch(new Request(`http://local/api/tools/${id}`));
+  const batch = await fetch(new Request('http://local/api/tools/describe-batch', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: [id] }),
+  }));
+  const expected = { id, source, description, inputSchema };
+  expect([single.status, await single.json()]).toEqual([200, expected]);
+  expect([batch.status, await batch.json()]).toEqual([200, { descriptors: [expected] }]);
+  const invocation = { principal: { id: 'owner' }, run: { id: 'run' }, toolId: id };
+  await expect(executor.execute({ ...invocation, input: { pageId: 17 } }, { validateCommandInput: true }))
+    .resolves.toMatchObject({ status: 'failed', errorKind: 'validation' });
+  await expect(executor.execute({ ...invocation, input: { pageId: 'sample' } }, { validateCommandInput: true }))
+    .resolves.toMatchObject({ status: 'completed', output: 'opened' });
+  expect(reports.map(({ error }) => (error as Error).message)).toEqual([`${id}: input example ignored — does not match field "/pageId"`]);
+});
+
+it('publishes a checked empty example for a registered no-input command in single and batch describe', async () => {
+  const registry = createToolRegistry({});
+  createToolExecutor({ registry });
+  const { id, description, source } = ENTRY;
+  registry.register({ descriptor: { id }, policy: { authorize: () => 'allow' }, handler: async () => null });
+  const [registeredDescriptor] = registry.list({});
+  const inputSchema = { type: 'object', properties: {}, additionalProperties: false };
+  const { fetch } = serve(makeDeps({ describe: () => ({
+    id, description, source, inputSchema, registeredDescriptor: registeredDescriptor!,
+  }) }));
+
+  const single = await fetch(new Request(`http://local/api/tools/${id}`));
+  const batch = await fetch(new Request('http://local/api/tools/describe-batch', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: [id] }),
+  }));
+  const expected = { id, description, source, inputSchema, inputExample: {} };
+  expect([single.status, await single.json()]).toEqual([200, expected]);
+  expect([batch.status, await batch.json()]).toEqual([200, { descriptors: [expected] }]);
 });
 
 describe('toolCatalogSearchRoute', () => {
@@ -139,6 +238,14 @@ describe('toolCatalogRoutes — answers a client sees', () => {
   it('serves GET /api/tools/:id, including inputSchema', async () => {
     const response = await get(makeDeps(), '/api/tools/page.navigate');
     expect([response.status, await response.json()]).toEqual([200, ENTRY]);
+  });
+
+  it('describes a schema-less catalog row with a closed empty schema', async () => {
+    const { inputSchema: _omitted, ...row } = ENTRY;
+    const response = await get(makeDeps({ describe: () => row }), '/api/tools/page.navigate');
+    expect([response.status, await response.json()]).toEqual([200, {
+      ...row, inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    }]);
   });
 
   // The status code an HTTP caller (and `@jini-ai/mcp`'s `describe_tool`, which proxies this exact route) observes.

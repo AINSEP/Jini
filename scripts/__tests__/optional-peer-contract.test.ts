@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { auditSubpathIsolation, checkSubpathIsolation } from '../check-subpath-isolation.js';
+import { allowsMissingPackedPeer, type PackedInstallManifest } from '../lib/packed-install-policy.js';
 let root: string;
 function write(file: string, value: unknown) {
   const target = join(root, file); mkdirSync(dirname(target), { recursive: true });
@@ -56,6 +57,18 @@ it('current published package manifests all satisfy the opt-in classification co
     .flatMap(pkg => optionalPeerContractProblems({ manifest: pkg.manifest }).map(reason => `${pkg.manifest.name}: ${reason}`));
   expect(failures).toEqual([]);
 });
+
+it('backs every structured optional peer with prose and optional peer metadata', async () => {
+  const { discoverJiniPackages } = await import('../lib/pack-jini-packages.js');
+  const workspaceRoot = new URL('../../', import.meta.url).pathname;
+  for (const [name, { pkg }] of discoverJiniPackages({ workspaceRoot })) {
+    const { jini, peerDependenciesMeta } = pkg as PackedInstallManifest;
+    for (const peer of Object.keys(jini?.optionalPeerEntries ?? {})) {
+      expect(Object.hasOwn(jini?.optionalPeers ?? {}, peer), `${name} prose for ${peer}`).toBe(true);
+      expect(peerDependenciesMeta?.[peer]?.optional, `${name} optional flag for ${peer}`).toBe(true);
+    }
+  }
+});
 it('making a backend peer required must not disable neutral-driver isolation', async () => {
   const { checkDriverIsolation } = await import('../check-driver-isolation.js');
   fixture({ peerDependencies: { driver: '*' }, peerDependenciesMeta: {}, jini: { neutralEntries: ['src/core'] } });
@@ -74,12 +87,12 @@ it('required integration peers keep their approved adapter boundary, never the n
 
 it.each([
   ['db', 'better-sqlite3'], ['db', 'pg'], ['db', '@electric-sql/pglite'], ['server', 'node-pty'],
-  ['capability-providers', 'ws'], ['user-management', 'argon2'], ['cms', 'sharp'],
-  ['cms', 'jsdom'], ['canvas', 'grapesjs'], ['canvas', 'parse5'],
-  ['canvas', '@excalidraw/excalidraw'], ['ui', 'parse5'], ['ui', 'shiki'], ['sandbox', '@e2b/code-interpreter'],
+  ['user-management', 'argon2'], ['cms', 'sharp'], ['canvas', 'grapesjs'],
+  ['canvas', '@excalidraw/excalidraw'], ['ui', 'shiki'], ['sandbox', '@e2b/code-interpreter'],
   // Host frameworks used only by opt-in subpaths or types must not be auto-installed by npm/pnpm.
   ['cms', 'express'], ['commerce', 'express'], ['commerce', 'react'],
   ['admin', 'react'], ['chat', 'react'], ['user-management', 'react'], ['vibecoding', 'react'],
+  ['chat', '@jini-ai/ui'], ['user-management', '@jini-ai/ui-kit'], ['cms', 'jsdom'],
 ])('keeps %s → %s an explicitly classified opt-in peer', async (directory, dependency) => {
   const { readFileSync } = await import('node:fs');
   const manifest = JSON.parse(readFileSync(new URL(`../../packages/${directory}/package.json`, import.meta.url), 'utf8'));
@@ -98,6 +111,30 @@ it.each([['chat', '@ag-ui/core'], ['agent-runtime', 'smol-toml'], ['cms', 'mammo
   expect(manifest.dependencies[dependency]).toBeTruthy();
   expect(manifest.peerDependencies?.[dependency]).toBeUndefined();
 });
+it.each([
+  ['agent-plugins', 'yauzl'], ['agent-plugins', 'semver'], ['agent-plugins', '@cfworker/json-schema'],
+  ['agentic', '@jini-ai/protocol'], ['canvas', 'parse5'], ['capability-providers', 'ws'],
+  ['integrations', '@cfworker/json-schema'],
+  ['chat', '@jini-ai/agent-runtime'],
+  ['cms', 'dompurify'], ['cms', '@cfworker/json-schema'],
+  ['devops', 'parse5'], ['diagnostics', 'parse5'], ['file-processor', 'yauzl'],
+  ['integrations', '@jini-ai/platform'], ['platform', 'parse5'], ['platform', 'hast-util-from-parse5'],
+  ['platform', 'hast-util-to-mdast'], ['platform', 'mdast-util-to-markdown'], ['platform', 'mdast-util-gfm-table'],
+  ['plugins', 'semver'], ['ui', 'class-variance-authority'],
+  ['ui', 'clsx'], ['ui', 'parse5'], ['ui', 'tailwind-merge'],
+  // UI owns its Radix primitives so hosts can install adapters that use different Radix versions.
+  ['ui', '@radix-ui/react-checkbox'], ['ui', '@radix-ui/react-label'], ['ui', '@radix-ui/react-radio-group'],
+  ['ui', '@radix-ui/react-select'], ['ui', '@radix-ui/react-slot'],
+  ['vibecoding', 'parse5'],
+])('installs %s → %s without optional peer admission', async (directory, dependency) => {
+  const { readFileSync } = await import('node:fs');
+  const manifest = JSON.parse(readFileSync(new URL(`../../packages/${directory}/package.json`, import.meta.url), 'utf8'));
+  expect(manifest.dependencies?.[dependency]).toBeTruthy();
+  expect(manifest.peerDependencies?.[dependency]).toBeUndefined();
+  expect(manifest.peerDependenciesMeta?.[dependency]).toBeUndefined();
+  expect(manifest.jini.optionalPeers?.[dependency]).toBeUndefined();
+});
+
 it.each(['smol-toml', 'mammoth'])('rejects demoting default library %s even with a valid classification', dependency => {
   fixture({ peerDependencies: { [dependency]: '*' }, peerDependenciesMeta: { [dependency]: { optional: true } },
     jini: { optionalPeers: { [dependency]: `opt-in: parser — Parser could not load ${dependency}. Check its installation.` } } });
@@ -204,7 +241,7 @@ it('cms forms entries reach only required libraries or optional peers that name 
 
 // Cross-package defaults count too: UI loads UI kit's React bindings; server loads daemon HTTP.
 it.each([['ui', 'react'], ['ui', 'react-dom'], ['server', 'express'],
-  ['ui-kit', 'react'], ['ui-kit', 'react-dom']])
+  ['ui-kit', 'react'], ['ui-kit', 'react-dom'], ['http-kit', 'express']])
 ('keeps default-entry host framework %s → %s required', async (directory, dependency) => {
   const { readFileSync } = await import('node:fs');
   const manifest = JSON.parse(readFileSync(new URL(`../../packages/${directory}/package.json`, import.meta.url), 'utf8'));
@@ -217,7 +254,7 @@ it.each([['ui', 'react'], ['ui', 'react-dom'], ['server', 'express'],
 // The Express credential middleware moved to http-kit, so the daemon no longer declares express as a
 // runtime peer or dependency (it stays a dev dependency for its own tests), and ui no longer loads lexical.
 it.each([['daemon', 'express'], ['ui', 'lexical'],
-  ['integrations', '@cfworker/json-schema'], ['capability-providers', 'better-sqlite3']])('%s no longer declares %s as a runtime peer or dependency', async (directory, dependency) => {
+  ['capability-providers', 'better-sqlite3']])('%s no longer declares %s as a runtime peer or dependency', async (directory, dependency) => {
   const { readFileSync } = await import('node:fs');
   const manifest = JSON.parse(readFileSync(new URL(`../../packages/${directory}/package.json`, import.meta.url), 'utf8'));
   expect(manifest.peerDependencies?.[dependency]).toBeUndefined();
@@ -225,11 +262,41 @@ it.each([['daemon', 'express'], ['ui', 'lexical'],
   expect(manifest.jini.optionalPeers?.[dependency]).toBeUndefined();
 });
 
-it.each([['core', 'express'], ['http-kit', 'express'], ['ui-kit', 'vue'], ['vibecoding', 'react-dom']])
+it.each([['core', 'express'], ['ui-kit', 'vue'], ['vibecoding', 'react-dom']])
 ('removes %s → %s when no runtime entry loads it', async (directory, dependency) => {
   const { readFileSync } = await import('node:fs');
   const manifest = JSON.parse(readFileSync(new URL(`../../packages/${directory}/package.json`, import.meta.url), 'utf8'));
   expect(manifest.peerDependencies?.[dependency]).toBeUndefined();
   expect(manifest.peerDependenciesMeta?.[dependency]).toBeUndefined();
   expect(manifest.jini.optionalPeers?.[dependency]).toBeUndefined();
+});
+
+it('uses the host Express 4 or 5 parser without installing a nested Express 4', async () => {
+  const { readFileSync } = await import('node:fs');
+  const manifest = JSON.parse(readFileSync(new URL('../../packages/http-kit/package.json', import.meta.url), 'utf8'));
+  expect(manifest.peerDependencies?.express).toBe('^4 || ^5');
+});
+
+
+it('opts into the host Zod instance only for UI schema and chart entries', async () => {
+  const { readFileSync } = await import('node:fs');
+  const ui = JSON.parse(readFileSync(new URL('../../packages/ui/package.json', import.meta.url), 'utf8'));
+  const schemas = ['./a2ui', './charts', './charts/browser', './charts/react', './interactive-ui', './interactive-ui/manifests'];
+  expect(ui.peerDependencies.zod).toBe('^4.6.6');
+  expect(ui.peerDependenciesMeta.zod).toEqual({ optional: true });
+  expect(ui.dependencies?.zod).toBeUndefined();
+  expect(ui.jini.optionalPeerEntries.zod).toEqual(schemas);
+  for (const subpath of Object.keys(ui.exports)) {
+    expect(allowsMissingPackedPeer({ manifest: ui, peer: 'zod', subpath }), subpath).toBe(schemas.includes(subpath));
+  }
+});
+
+it('opts into Chat only at the server legacy SQLite adapter', async () => {
+  const { readFileSync } = await import('node:fs');
+  const server = JSON.parse(readFileSync(new URL('../../packages/server/package.json', import.meta.url), 'utf8'));
+  expect(server.dependencies['@jini-ai/chat']).toBeUndefined();
+  expect(server.peerDependencies['@jini-ai/chat']).toBe('workspace:^');
+  expect(server.peerDependenciesMeta['@jini-ai/chat']).toEqual({ optional: true });
+  expect(allowsMissingPackedPeer({ manifest: server, peer: '@jini-ai/chat', subpath: './storage/legacy/sqlite' })).toBe(true);
+  expect(allowsMissingPackedPeer({ manifest: server, peer: '@jini-ai/chat', subpath: '.' })).toBe(false);
 });

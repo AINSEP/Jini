@@ -8,6 +8,7 @@ import { ensureAntigravityMcpPermission, prepareAntigravityBridge } from './defs
 import { buildCodexMcpDelivery } from './defs/codex/mcp-delivery.js';
 import { CODEX_HOME_ENV, codexTurnsOffPersonalConfig, stageCodexHome, withStagedCodexHome } from './defs/codex/home-staging.js';
 import { CLAUDE_CONFIG_DIR_ENV, stageClaudeConfigDir } from './defs/claude/config-dir.js';
+import { warmClaudeLaunch } from './defs/claude/warm-launch.js';
 import { claudeFilesystemAdapter } from './defs/claude/filesystem.js';
 import { prepareClaudeHttpMcpConfig, prepareClaudePersonalMcpConfig, readClaudePersonalMcp } from './defs/claude/mcp-config.js';
 import { buildClaudeMcpDelivery, writeMcpJsonForRun } from './defs/claude/mcp-delivery.js';
@@ -124,7 +125,7 @@ const MCP_BRIDGE_MECHANISM_BY_STRATEGY: Record<NonNullable<RuntimeAgentDef['exte
  * `CLAUDE_CONFIG_DIR` is not in the child baseline env, but the staging step reads the operator's real value from the host env. */
 export const RUNTIME_STRATEGY_HOST_ENV_NAMES: readonly string[] = [AMR_OPENCODE_BIN_ENV, CLAUDE_CONFIG_DIR_ENV, CODEX_HOME_ENV];
 
-type StrategyDef = Pick<RuntimeAgentDef, 'id' | 'eventParser' | 'externalMcpInjection' | 'systemPromptDelivery' | 'subagentStartHook'>;
+type StrategyDef = Pick<RuntimeAgentDef, 'id' | 'eventParser' | 'externalMcpInjection' | 'systemPromptDelivery' | 'subagentStartHook' | 'liveChat'>;
 
 /** The slots the declared `externalMcpInjection` strategy selects: how the MCP bridge reaches the CLI (an env-carried document, or a staged home). */
 function mcpStrategySlots({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
@@ -153,14 +154,25 @@ function declaredSlots({ def }: { def: StrategyDef }, _optional: Record<string, 
   };
 }
 
+/** The external-MCP config file a definition reads, if its injection strategy names one. */
+function mcpConfigFileForDef({ def }: { def: StrategyDef }) {
+  const shared = def.externalMcpInjection === undefined ? undefined : MCP_CONFIG_FILE_BY_STRATEGY.get(def.externalMcpInjection);
+  // A shared config-file format does not mean other CLIs may read the operator's Claude profile.
+  return def.id === 'claude' && shared === CLAUDE_MCP_CONFIG_FILE ? CLAUDE_PERSONAL_MCP_CONFIG_FILE : shared;
+}
+
+/** The live-chat launch slot (and its one-release `warmClaudeLaunch` alias) for a stream-json live transport. */
+function liveChatSlots({ def }: { def: StrategyDef }) {
+  return def.liveChat?.transport === 'claude-stream-json' ? { liveChatLaunch: warmClaudeLaunch, warmClaudeLaunch } : {};
+}
+
 /** The claude-shaped staging slots a definition is bound to; each key is present only when bound. */
 function stagingSlotsForDef({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
   const configDir = CONFIG_DIR_BY_ID.get(def.id);
   const subagentStart = def.subagentStartHook === true ? SUBAGENT_START : undefined;
-  const sharedMcpConfigFile = def.externalMcpInjection === undefined ? undefined : MCP_CONFIG_FILE_BY_STRATEGY.get(def.externalMcpInjection);
-  // A shared config-file format does not mean other CLIs may read the operator's Claude profile.
-  const mcpConfigFile = def.id === 'claude' && sharedMcpConfigFile === CLAUDE_MCP_CONFIG_FILE ? CLAUDE_PERSONAL_MCP_CONFIG_FILE : sharedMcpConfigFile;
+  const mcpConfigFile = mcpConfigFileForDef({ def });
   return {
+    ...liveChatSlots({ def }),
     ...(configDir ? { configDir } : {}),
     ...(subagentStart ? { subagentStart } : {}),
     ...(mcpConfigFile ? { mcpConfigFile } : {}),

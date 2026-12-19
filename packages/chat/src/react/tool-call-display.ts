@@ -62,9 +62,14 @@ function toolInputRecord(input: unknown): Record<string, unknown> {
 function retryIdentity({ row }: { row: ToolDisplayRow }, _options = {}): string {
   const record = toolInputRecord(row.use?.input);
   const delegated = isDelegatedWrapperToolName({ name: row.name });
-  const name = delegated && typeof record.toolId === 'string' && record.toolId ? record.toolId : row.name;
+  const name = toolIdentity({ row });
   const target = delegated ? record.input : record;
   return JSON.stringify([name, targetCoordinate({ input: toolInputRecord(target) })]);
+}
+
+function toolIdentity({ row }: { row: ToolDisplayRow }): string {
+  const { toolId } = toolInputRecord(row.use?.input);
+  return isDelegatedWrapperToolName({ name: row.name }) && typeof toolId === 'string' && toolId ? toolId : row.name;
 }
 
 /**
@@ -159,16 +164,34 @@ function collapseToolCalls<Row extends ToolDisplayRow>({ blocks }: { blocks: rea
   return out;
 }
 
+type ToolDisplayOptions = { recovered?: boolean; runFailed?: boolean };
+
 /**
  * Row-level recovery scan, also used by the flat fallback. Without trustworthy text ordering,
  * only later successful rows prove recovery. Other modes keep every row.
+ * Disclosures can request groups without changing existing callers' flat row contract.
  * @complexity O(n) in rows.
  */
 export function toolRowsForDisplay<Row extends ToolDisplayRow>(
   { rows, mode }: { rows: readonly Row[]; mode: ToolCallDisplay },
-  { recovered = false, runFailed = false }: { recovered?: boolean; runFailed?: boolean } = {},
+  options: ToolDisplayOptions & { groupConsecutive: true },
+): readonly (readonly Row[])[];
+export function toolRowsForDisplay<Row extends ToolDisplayRow>(
+  { rows, mode }: { rows: readonly Row[]; mode: ToolCallDisplay },
+  options?: ToolDisplayOptions,
+): readonly Row[];
+export function toolRowsForDisplay<Row extends ToolDisplayRow>(
+  { rows, mode }: { rows: readonly Row[]; mode: ToolCallDisplay },
+  { groupConsecutive = false, recovered = false, runFailed = false }: ToolDisplayOptions & { groupConsecutive?: boolean } = {},
+): readonly Row[] | readonly (readonly Row[])[] {
+  const visible = mode === 'hidden' ? unrecoveredRows({ rows }, { recovered, runFailed }) : rows;
+  return groupConsecutive ? groupToolRowsForDisplay({ rows: visible }) : visible;
+}
+
+function unrecoveredRows<Row extends ToolDisplayRow>(
+  { rows }: { rows: readonly Row[] },
+  { recovered = false, runFailed = false }: ToolDisplayOptions = {},
 ): readonly Row[] {
-  if (mode !== 'hidden') return rows;
   const failed: Row[] = [];
   for (let i = rows.length - 1; i >= 0; i -= 1) {
     const row = rows[i]!;
@@ -176,6 +199,20 @@ export function toolRowsForDisplay<Row extends ToolDisplayRow>(
     if (row.status === 'complete') recovered = true;
   }
   return failed.reverse();
+}
+
+/** Group neighboring calls by tool, keeping all original rows for inspection. */
+function groupToolRowsForDisplay<Row extends ToolDisplayRow>({ rows }: { rows: readonly Row[] }): readonly (readonly Row[])[] {
+  const groups: Row[][] = [];
+  let previousIdentity: string | undefined;
+  for (const row of rows) {
+    const identity = toolIdentity({ row });
+    const previous = groups.at(-1);
+    if (previous && previousIdentity === identity) previous.push(row);
+    else groups.push([row]);
+    previousIdentity = identity;
+  }
+  return groups;
 }
 
 /** What a collapsed tool line says: the tool running now, or how many ran (and how many failed). */

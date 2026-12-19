@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/commerce",
-  "version": "0.7.3-next.3",
+  "version": "0.7.20",
   "description": "Opt-in catalog, checkout, payment state machines, provider services and read-only React overview.",
   "license": "Apache-2.0",
   "repository": {
@@ -36,8 +36,13 @@
         "src/money"
       ]
     },
+    "optionalPeerEntries": {
+      "kysely": ["./repo", "./payments/ledger/sql", "./catalog/sql"],
+      "express": ["./http"],
+      "react": ["./react"]
+    },
     "optionalPeers": {
-      "kysely": "opt-in: SQL storage adapters for the catalog (legacy alias @jini-ai/commerce/repo) and ledger (@jini-ai/commerce/payments/ledger/sql). For catalog storage, import @jini-ai/commerce/catalog/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
+      "kysely": "opt-in: SQL storage adapters; import @jini-ai/commerce/repo, import @jini-ai/commerce/payments/ledger/sql, import @jini-ai/commerce/catalog/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
       "express": "opt-in: express commerce routes; import @jini-ai/commerce/http — Express commerce routes could not load express. Install express to enable this feature, or check its installed version.",
       "react": "opt-in: react commerce ui; import @jini-ai/commerce/react — React commerce UI could not load react. Install react to enable this feature, or check its installed version."
     }
@@ -147,6 +152,7 @@
     "react": "^18.3.0 || ^19.0.0"
   },
   "devDependencies": {
+    "@cfworker/json-schema": "^4.1.1",
     "@jini-ai/db": "workspace:*",
     "kysely": "^0.29.6",
     "better-sqlite3": "^13.0.0",

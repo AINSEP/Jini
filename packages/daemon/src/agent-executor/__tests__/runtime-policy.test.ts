@@ -33,7 +33,8 @@ async function startFixture(
   const child = new FakeChild();
   const calls: { args: readonly string[]; env: NodeJS.ProcessEnv | undefined }[] = [];
   const def: RuntimeAgentDef = { ...getAgentDef({ id: agentId })!, ...fixtureModelDiscovery,
-    ...(['claude', 'codex'].includes(agentId) ? { mcpIsolation: { perRun: 'fixture@2026-11-05' } } : {}) };
+    // Claude carries its own verified claim; Codex stands in for a host-verified one.
+    ...(agentId === 'codex' ? { mcpIsolation: { perRun: 'fixture@2026-11-05', isolatedArgs: () => true } } : {}) };
   const executor = createAgentExecutor({ lifecycle, hostEnv: hostEnv, runtime: runtimeFixture({ spawn: ((_command: string, args: readonly string[], options: { env?: NodeJS.ProcessEnv }) => {
       calls.push({ args, env: options.env });
       queueMicrotask(() => child.emit('spawn'));
@@ -46,7 +47,8 @@ async function startFixture(
 }
 
 it('carries the native-tool grant through real executor composition to Codex create argv', async () => {
-  const granted = await startFixture({ agentId: 'codex', hostEnv: { PATH: '/fake/bin' } }, {}, { nativeToolAccess: true });
+  // Personal MCP ON, the local-host default: unset now asks first under a per-run claim (2026-12-10).
+  const granted = await startFixture({ agentId: 'codex', hostEnv: { PATH: '/fake/bin' } }, {}, { nativeToolAccess: true, nativeCapabilities: { userMcp: true } });
   const locked = await startFixture({ agentId: 'codex', hostEnv: { PATH: '/fake/bin' } }, {}, { nativeToolAccess: false });
   try {
     expect(granted.calls[0]!.args).not.toContain('features.shell_tool=false');
@@ -66,7 +68,7 @@ it('runs an unsupported native adapter once the requested switches are allowed',
 });
 
 it('threads individual permissions through the real executor to CLI argv', async () => {
-  const baseline = await startFixture({ agentId: 'claude', hostEnv: {} }, {}, { nativeToolAccess: true, cliParity: true, permissionMode: 'bypass' });
+  const baseline = await startFixture({ agentId: 'claude', hostEnv: {} }, {}, { nativeToolAccess: true, cliParity: true, permissionMode: 'bypass', nativeCapabilities: { userMcp: true } });
   const restricted = await startFixture({ agentId: 'claude', hostEnv: {} }, {}, { nativeToolAccess: true, cliParity: true, permissionMode: 'bypass',
     nativeCapabilities: { shell: false, subagents: false, userMcp: false } });
   try {
@@ -228,7 +230,7 @@ it('carries host shutdown timing into the native pi session and keeps two execut
 
 // owner decision 2026-11-30: native ToolSearch defaults apply to every Claude run.
 it('Claude preserves native tool-search defaults and the background wait policy', async () => {
-  const granted = await startFixture({ agentId: 'claude', hostEnv: { PATH: '/fake/bin' } }, {}, { cliParity: true, nativeToolAccess: true, permissionMode: 'bypass' });
+  const granted = await startFixture({ agentId: 'claude', hostEnv: { PATH: '/fake/bin' } }, {}, { cliParity: true, nativeToolAccess: true, permissionMode: 'bypass', nativeCapabilities: { userMcp: true } });
   const locked = await startFixture({ agentId: 'claude', hostEnv: { PATH: '/fake/bin' } }, {}, { nativeToolAccess: false, permissionMode: 'restricted' });
   try {
     expect(granted.calls[0]!.env?.ENABLE_TOOL_SEARCH).toBeUndefined();

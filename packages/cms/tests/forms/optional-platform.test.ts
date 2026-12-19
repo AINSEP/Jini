@@ -4,11 +4,11 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { copyRuntimeTree, fixture, pack, packages, run } from '../../../../scripts/testing/packed-fixture.js';
 
-it('loads packed Forms and validates a submission without platform installed', () => {
+it('loads packed Forms and validates a submission without platform installed', async () => {
   const dir = fixture('cms-forms-no-platform-');
   try {
     copyRuntimeTree(dir, '@jini-ai/cms', join(packages, 'cms'));
-    pack(dir, 'cms');
+    await pack(dir, 'cms');
     expect(existsSync(join(dir, 'node_modules/@jini-ai/platform'))).toBe(false);
     // REGRESSION: an eager sender re-export made this existing public entry require platform.
     const result = run(dir, `
@@ -31,13 +31,13 @@ it('loads packed Forms and validates a submission without platform installed', (
   }
 }, 60_000);
 
-it('loads the packed sender subpath and configures an email action through injected ports', () => {
+it('loads the packed sender subpath and configures an email action through injected ports', async () => {
   const dir = fixture('cms-forms-email-sender-');
   try {
     copyRuntimeTree(dir, '@jini-ai/cms', join(packages, 'cms'));
     copyRuntimeTree(dir, '@jini-ai/platform', join(packages, 'platform'));
-    pack(dir, 'cms');
-    pack(dir, 'platform');
+    await pack(dir, 'cms');
+    await pack(dir, 'platform');
     const result = run(dir, `
       import assert from 'node:assert/strict';
       const { createFormsEmailSender } = await import('@jini-ai/cms/forms/email-sender');

@@ -43,7 +43,7 @@ it('passes the migration-safe lock options and preserves critical-section result
   expect(f.locks).toHaveLength(2);
   expect(f.locks[0]).toEqual({
     lockPath: path.join(workspaceRoot, 'staging', '.plugin-state-sample.lock'),
-    options: { staleMs: Infinity, createParent: true },
+    options: { staleMs: 30_000, createParent: true },
   });
 });
 

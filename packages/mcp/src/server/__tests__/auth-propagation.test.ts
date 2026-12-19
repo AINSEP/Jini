@@ -29,7 +29,7 @@ function makeSpyFetch() {
       status: 200,
       headers: { get: () => null },
       body: null,
-      text: async () => '{}',
+      text: async () => new URL(url).pathname === '/api/tools/search' ? '{"hits":[]}' : '{}',
     } as unknown as Response;
   }) as unknown as typeof fetch;
   return { calls, fetchImpl };
@@ -111,7 +111,7 @@ describe('daemon credential propagation', () => {
       await tool.handler({ args: PERMISSIVE_ARGS as never, ctx: { baseUrl: 'http://d.example', fetchImpl } });
       expect(calls).not.toHaveLength(0);
       for (const call of calls) {
-        expect(call.headers).not.toHaveProperty('Authorization');
+        expect(new Headers(call.headers).has('Authorization'), `${_name} -> ${call.url}`).toBe(false);
       }
     },
   );

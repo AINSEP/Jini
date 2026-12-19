@@ -22,8 +22,11 @@ Needs injected (all on `createWebScreenshotService({ ports })` or per call):
 - `EncodeTiles` (`ports.encodeTiles`): PNG to JPEG tiles (the host backs it with its image codec).
 - `ports.nowMs`, optional `ports.observe` (receives `WebScreenshotEvent`) and
   `ports.scheduleQueueTimeout`.
-- Per call: optional `OpenOwnSite` (a loopback origin for the host's own pages) and
-  `SaveCaptureFiles` (writes tiles under the host's captures folder).
+- Service options: `allowedLocalOrigins` accepts exact loopback origins or a sync/async provider.
+  For multi-site hosts, supply a provider per call via `allowedLocalOriginsFor` on the contributor.
+  It runs after the queue wait. Only the requested matching origin reaches the browser.
+- Per call: optional `OpenOwnSite` (a loopback origin for the host's own pages, and the draft
+  preview path for `entryId`) and `SaveCaptureFiles` (writes tiles under the host's captures folder).
 
 Provides: `readWebScreenshotInput`, `createWebScreenshotService`, `captureRelativePaths`,
 `PageCaptureError`, the limits (`CAPTURE_LIMITS`, `MAX_*`, `VIEWPORT_PRESETS`) and the port types.
@@ -54,15 +57,17 @@ const result = await service.screenshot(
   cutoff under the same lock, so replaced, unknown or in-progress files stay. Captures are owner
   artifacts, not a cache: nothing here runs on a schedule. `createCaptureFilePorts({ fs })` gives
   the default `listOwned` / `removeOwned` over an injected `node:fs/promises`.
-- `own-site-opener.ts` — `createOwnSiteOpener({ themes, openLoopback })`: the host injects its
-  discovered theme roster (read per call) and its loopback site-server opener; an unknown or
-  invalid `themeId` is refused before anything boots.
+- `own-site-opener.ts` — `createOwnSiteOpener({ themes, openLoopback, resolvePreviewPath })`: the
+  host injects its discovered theme roster (read per call), its loopback site-server opener and,
+  for `entryId`, the function that turns a draft entry id into the admin's preview path; an
+  unknown or invalid `themeId` or an unresolvable `entryId` is refused before anything boots.
 - `screenshot-image.ts` — `createScreenshotTileEncoder({ imageCodec })`: the host injects an
   `ImageCodecPort` (`@jini-ai/core/contracts/site/cms-media`); no native codec is imported here.
 - `desktop-page-capture.ts` — `createDesktopPageCapture({ capture, isRenderServiceError })` maps a
   native desktop URL-capture channel onto `PageCapturePort`; `createPageCaptureForHost({ playwright,
-  nativeCapture, isRenderServiceError })` routes own-site captures to the native channel and public
-  references, consent clicks and selector waits to the host's Playwright adapter. The host injects
+  nativeCapture, isRenderServiceError })` routes own-site and approved local captures to the native channel.
+  Public references, consent clicks, selector waits and sizes beyond the native 1280×1024 limit
+  use the host's Playwright adapter. The host injects
   its Playwright `PageCapturePort`, its resolved native channel (or `null`, which returns the
   Playwright adapter unchanged) and a check for the desktop host's render error.
 
@@ -70,5 +75,5 @@ The host binds all four in its tool-catalog composition root (the `web_screensho
 contributor), next to its own Playwright adapter and desktop channel resolver, which stay host-side.
 
 Must never import: a browser driver, an image codec, the file system, another `@jini-ai/*`
-package's implementation (core types and `ToolInputError` only), or host product names and paths.
+package's implementation (core contracts, `ToolInputError` and the shared loopback predicate only), or host product names and paths.
 Why: [DR-005 portable package boundaries](../../../../docs/decisions/DR-005-portable-package-boundaries.md).

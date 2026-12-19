@@ -1,3 +1,4 @@
+import type { ObservedChatPane } from '@jini-ai/core/contracts/site/chat-core';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import { acceptedInputUserEvent, projectAcceptedInputEvents, type AcceptedChatInput } from '../../core/accepted-input.js';
 import { redactUserHistory, redactUserMessage, type UserTextRedactionOptions } from '../../core/user-text-redaction.js';
@@ -24,6 +25,7 @@ import { useRunStream, type StartRunOptions, type UseRunStreamResult } from './u
 export interface UseConversationOptions extends UserTextRedactionOptions {
   report?: Pick<Logger, 'error'> | undefined;
   useRunStreamHook?: typeof useRunStream;
+  pane?: ObservedChatPane;
   /** Host readiness gate shared with composer sends; defaults to ready for legacy hosts. */
   turnReady?: boolean;
   /** Restore opaque grant context after reload, using V1's original user identity.
@@ -173,10 +175,10 @@ export function useConversation(options: UseConversationOptions): UseConversatio
   const onDuplicate = useCallback((settlement: DuplicateRunSettlement) => settleConversationDuplicate({
     settlement, attemptRef, activeAssistantIdRef, setMessagesState,
   }), []);
-  const run = useRunStreamHook({ transport }, { report: options.report, onDuplicate });
+  const run = useRunStreamHook({ transport }, { report: options.report, onDuplicate, pane: options.pane, conversationId });
   const session: ConversationSession = { options, run, createMessageId: options.createMessageId ?? defaultMessageId,
     messagesRef, activeAssistantIdRef, attemptRef, requestContexts, refusedInputRef, setMessagesState, setScrollIntent, setSendRefused };
-  useEffect(() => subscribeConversationRefresh({ session }), [options.refreshSignal, run.isStreaming, options.report]);
+  useEffect(() => subscribeConversationRefresh({ session }), [options.refreshSignal, options.agentId, run.isStreaming, options.report]);
   // Initial messages are read once. Hosts remount the pane on conversation switch.
   const initialMessagesRef = useRef(options.initialMessages);
   useEffect(() => { reattachConversation({ session, initialMessages: initialMessagesRef.current }); }, []);
@@ -207,17 +209,29 @@ function settleConversationDuplicate({ settlement, attemptRef, activeAssistantId
   setMessagesState(previous => restoreDuplicateAttempt({ previous, attempt }));
 }
 
+function isPeerMessage(message: ChatMessage): boolean {
+  return message.events?.some(event => event.kind === 'ext' && event.name === 'peer_message') === true;
+}
+
 function subscribeConversationRefresh({ session }: { session: ConversationSession }, _options = {}): (() => void) | undefined {
   const { options, run, setMessagesState } = session;
   const source = options.refreshSignal;
   if (!source || run.isStreaming) return undefined;
   let disposed = false, pending = false, timer: ReturnType<typeof setTimeout>;
-  const refresh = async () => {
+  const refresh = async ({ peersOnly = false } = {}) => {
     if (pending) return;
     pending = true;
     try {
       const saved = await source.loadMessages();
-      if (!disposed) setMessagesState(previous => mergeSavedMessages({ previous, saved }));
+      if (!disposed) setMessagesState(previous => {
+        if (!peersOnly) return mergeSavedMessages({ previous, saved });
+        // An older history snapshot must never overwrite local owner turns.
+        const peers = saved.filter(isPeerMessage);
+        if (!peers.length) return previous;
+        const contents = new Map(previous.map(message => [message.id, message.content]));
+        const changed = peers.filter(message => contents.get(message.id) !== message.content);
+        return changed.length ? mergeSavedMessages({ previous, saved: changed }) : previous;
+      });
     } catch (error) {
       if (!disposed) {
         const logger = options.report ?? createConsoleLogger({ prefix: '' });
@@ -229,16 +243,21 @@ function subscribeConversationRefresh({ session }: { session: ConversationSessio
     clearTimeout(timer);
     if (source.visibility.visibilityState === 'visible') timer = setTimeout(() => { void refresh(); }, 500);
   };
+  // An idle CLI can receive messages while the tab stays focused.
+  const poll = options.agentId && options.agentId !== 'claude' ? undefined : setInterval(() => {
+    if (source.visibility.visibilityState === 'visible') void refresh({ peersOnly: true });
+  }, 5_000);
   const events: [EventTarget, string][] = [[source.visibility, 'visibilitychange'], [source.focus, 'focus']];
   for (const [target, event] of events) target.addEventListener(event, schedule);
   // Fence late reads after switch/unmount or a new local run, preserving local transcript updates.
-  return () => { disposed = true; clearTimeout(timer); for (const [target, event] of events) target.removeEventListener(event, schedule); };
+  return () => { disposed = true; clearTimeout(timer); clearInterval(poll); for (const [target, event] of events) target.removeEventListener(event, schedule); };
 }
 
 function reattachConversation({ session, initialMessages }: {
   session: ConversationSession; initialMessages: ChatMessage[] | undefined;
 }, _options = {}): void {
-  const last = initialMessages?.at(-1);
+  // A peer may have appended text after the running assistant row while the tab was closed.
+  const last = initialMessages?.findLast(message => !isPeerMessage(message));
   if (!last || last.role !== 'assistant') return;
   if (last.runId === undefined || last.runStatus === undefined) return;
   if (isTerminalRunStatus({ status: last.runStatus })) return;

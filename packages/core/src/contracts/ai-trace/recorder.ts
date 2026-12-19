@@ -16,10 +16,10 @@
  * not a guess.
  */
 import { captureText, stringifyForCapture, type CaptureTextOptions } from './capture.js';
-import { classifyToolError } from './classify.js';
+import { classifyToolError, readToolInputFailureStage } from './classify.js';
 import { addNullable, normalizeAiUsage } from './usage.js';
 import { reportError } from './sinks.js';
-import type { AiContentCapture, AiCostSource, AiRunOutcome, AiTokenUsage, AiTraceEvent, AiTraceSink, AiTraceTotals } from './types.js';
+import type { AiContentCapture, AiCostSource, AiRunOutcome, AiTokenUsage, AiToolErrorClass, AiTraceEvent, AiTraceRunStarted, AiTraceSink, AiTraceTotals } from './types.js';
 
 type Totals = { -readonly [K in keyof AiTraceTotals]: AiTraceTotals[K] };
 
@@ -56,6 +56,8 @@ export interface AiTraceRecorderOptions {
   readonly provider?: string | null;
   readonly model?: string | null;
   readonly sessionId?: string | null;
+  /** Correlates the run with its host request while keeping the run's own trace and turn IDs. */
+  readonly parentTrace?: AiTraceRunStarted['parentTrace'];
   readonly traceId?: string;
   readonly tags?: readonly string[];
   readonly capture?: AiContentCapture;
@@ -74,7 +76,8 @@ export interface AiTraceRecorder {
   /** Supplies the prompt after `start` (hosts that learn it late); it rides the first model turn. */
   noteInput(args: { input: string }): void;
   observe(event: AgentEvent): void;
-  finish(required: { outcome: AiRunOutcome }, optional?: { error?: { message: string; code?: string | null } | null }): void;
+  /** A terminal fallback code fills a missing failure classification without changing the stream error. */
+  finish(required: { outcome: AiRunOutcome }, optional?: { error?: { message: string; code?: string | null } | null; fallbackErrorCode?: string | null }): void;
 }
 
 function str(value: unknown): string | null {
@@ -135,7 +138,10 @@ function startRun(c: RecorderCtx, { input = null }: { input?: string | null }): 
   c.runInput = input;
   c.lastBoundary = c.now();
   const { options } = c;
-  record(c, { kind: 'run_started', traceId: c.traceId, runId: c.runId, at: c.lastBoundary, agentId: c.agentId, provider: options.provider ?? null, model: c.model, sessionId: options.sessionId ?? null, input: capture({ c, text: input }), tags: options.tags ?? [] });
+  record(c, { kind: 'run_started', traceId: c.traceId, runId: c.runId, at: c.lastBoundary, agentId: c.agentId,
+    provider: options.provider ?? null, model: c.model, sessionId: options.sessionId ?? null,
+    input: capture({ c, text: input }), tags: options.tags ?? [],
+    ...(options.parentTrace === undefined ? {} : { parentTrace: options.parentTrace }) });
 }
 
 function noteRunInput(c: RecorderCtx, { input }: { input: string }): void {
@@ -211,11 +217,14 @@ function closeTurn(c: RecorderCtx): void {
   c.lastBoundary = endedAt;
 }
 
-function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result: { content: string | null; isError: boolean; endedAt: number | null } }): void {
-  const errorClass = result.isError ? classifyToolError({ content: result.content ?? '' }) : null;
+function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result: { content: string | null; isError: boolean; endedAt: number | null; failureStage?: unknown } }): void {
+  const content = result.content ?? '';
+  const failureStage = result.isError ? readToolInputFailureStage({ stage: result.failureStage, name: tool.name, content }) : undefined;
+  let errorClass: AiToolErrorClass | null = null;
+  if (result.isError) errorClass = failureStage ? 'input_validation' : classifyToolError({ content });
   c.totals.toolCalls += 1;
   if (result.isError) c.totals.toolErrors += 1;
-  record(c, { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId, name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, startedAt: tool.startedAt, endedAt: result.endedAt });
+  record(c, { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId, name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt });
 }
 
 function onStatus(c: RecorderCtx, event: AgentEvent): void {
@@ -267,7 +276,7 @@ function onToolResult(c: RecorderCtx, event: AgentEvent): void {
   const tools = c.pending.get(id);
   const tool = tools?.shift() ?? { id: `${ensureTurn(c).id}:tool:${id}`, name: 'unknown', input: null, startedAt: c.now(), turnId: ensureTurn(c).id };
   if (!tools?.length) c.pending.delete(id);
-  emitTool(c, { tool, result: { content: typeof event.content === 'string' ? event.content : null, isError: event.isError === true, endedAt: c.now() } });
+  emitTool(c, { tool, result: { content: typeof event.content === 'string' ? event.content : null, isError: event.isError === true, endedAt: c.now(), failureStage: event.failureStage } });
 }
 
 // CLI streams (OpenCode step_finish, pi-rpc turn_end, ...) report per-step usage with no request
@@ -329,12 +338,24 @@ function runError(c: RecorderCtx, { outcome, error }: { outcome: AiRunOutcome; e
   return { message: content?.text ?? 'run_error', code: safeCode(c, { code: error?.code ?? c.lastErrorCode }), content };
 }
 
-function finishRun({ c, outcome }: { c: RecorderCtx; outcome: AiRunOutcome }, { error = null }: { error?: RunError } = {}): void {
+/** Keep the captured error and its redaction policy. An exit without a stream error
+ * has no source message or model turn to manufacture. */
+function terminalError(c: RecorderCtx, { outcome, error, fallbackErrorCode }: {
+  outcome: AiRunOutcome; error: RunError; fallbackErrorCode: string | null;
+}): ReturnType<typeof runError> {
+  const failure = runError(c, { outcome, error });
+  if (outcome !== 'failed' || failure?.code || !fallbackErrorCode) return failure;
+  const code = safeCode(c, { code: fallbackErrorCode });
+  if (!code) return failure;
+  return failure ? { ...failure, code } : { message: 'run_error', content: null, code };
+}
+
+function finishRun({ c, outcome }: { c: RecorderCtx; outcome: AiRunOutcome }, { error = null, fallbackErrorCode = null }: { error?: RunError; fallbackErrorCode?: string | null } = {}): void {
   if (c.finished) return;
   if (!c.started) startRun(c, {});
   flushOpenWork(c);
   c.finished = true;
-  record(c, { kind: 'run_finished', traceId: c.traceId, at: c.now(), outcome, error: runError(c, { outcome, error }), totals: { ...c.totals } });
+  record(c, { kind: 'run_finished', traceId: c.traceId, at: c.now(), outcome, error: terminalError(c, { outcome, error, fallbackErrorCode }), totals: { ...c.totals } });
 }
 
 function createRecorderCtx(

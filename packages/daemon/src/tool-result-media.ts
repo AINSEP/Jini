@@ -1,7 +1,9 @@
 import type { ToolResultMediaBlock } from "@jini-ai/core/contracts/site/chat-core";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import { batchOutcomeFor } from '@jini-ai/core';
+import type { ToolInputFailureStage } from '@jini-ai/protocol';
 import type { ToolExecutionResult } from "./tool-executor-types.js";
+import { APPROVAL_TIMEOUT_MESSAGE } from './tool-executor-approval.js';
 
 /**
  * Extracts UI-renderable media blocks from a tool handler's raw MCP-style content envelope
@@ -106,7 +108,7 @@ export function resultContent({ result }: { readonly result: ToolExecutionResult
     case 'confirmation-denied':
       return 'Tool execution denied during confirmation.';
     case 'timed-out':
-      return 'Tool execution timed out.';
+      return result.approvalTimedOut === true ? APPROVAL_TIMEOUT_MESSAGE : 'Tool execution timed out.';
     case 'cancelled':
       return 'Tool execution cancelled.';
     case 'failed':
@@ -119,7 +121,7 @@ export function resultContent({ result }: { readonly result: ToolExecutionResult
 /** Projects a model-safe result into the saved event: pixels occur only in `media`.
  * Uses the existing serializer and status mapping; callers keep the original for the model.
  * @complexity O(n) output bytes, with O(n) transient serialization space. */
-export function projectToolResultEvent({ result }: { result: ToolExecutionResult }, _options = {}): { content: string; isError?: true; media?: readonly ToolResultMediaBlock[] } {
+export function projectToolResultEvent({ result }: { result: ToolExecutionResult }, _options = {}): { content: string; isError?: true; media?: readonly ToolResultMediaBlock[]; failureStage?: ToolInputFailureStage } {
   const { remainder, media } = extractResultMedia({ output: result.output });
   const output = { value: result.output };
   const outputFlagsError = isNonArrayRecord(output) && output.value.isError === true;
@@ -129,6 +131,7 @@ export function projectToolResultEvent({ result }: { result: ToolExecutionResult
   return {
     content: resultContent({ result: { ...result, output: remainder } }),
     ...(isError ? { isError: true } : {}),
+    ...(isError && result.failureStage ? { failureStage: result.failureStage } : {}),
     ...(media.length > 0 ? { media } : {}),
   };
 }

@@ -98,10 +98,10 @@ it("the bound contributor refuses Library documents and missing blobs without wr
   expect(await f.repo.findById({ workspaceId: "site", id: "video" })).toBeNull();
 });
 
-it("pack carries poster references with a stable content hash and excludes Library documents", async () => {
+it("pack carries poster references without exporting or hashing local folders and excludes Library documents", async () => {
   const f = await boundFixture();
   const poster = '/m/club-cover/original';
-  const asset = { ...f.record, htmlAttributes: `poster="${poster}"`, originalFilename: "camera.mov", createdBy: "first-editor" };
+  const asset = { ...f.record, htmlAttributes: `poster="${poster}"`, originalFilename: "camera.mov", createdBy: "first-editor", folderId: "source-folder" };
   await f.repo.save(asset);
   await f.repo.save({ ...f.record, id: "private-notes", slug: "private-notes", kind: "document" });
   const collect = async () => {
@@ -114,13 +114,24 @@ it("pack carries poster references with a stable content hash and excludes Libra
   expect(packed).toMatchObject({ id: "video", requiredBlobs: [f.record.source.sha256],
     state: { htmlAttributes: `poster="${poster}"`, createdBy: "first-editor" } });
   expect(packed?.state).not.toHaveProperty("originalFilename");
+  expect(packed?.state).not.toHaveProperty("folderId");
   expect(f.handler.references!({ entity: packed! })).toEqual([{ entityType: "media", key: "club-cover" }]);
   await f.repo.remove({ workspaceId: "site", id: "video" });
-  await f.repo.save({ ...asset, originalFilename: "renamed.mp4", createdBy: "rewritten-owner" });
+  await f.repo.save({ ...asset, originalFilename: "renamed.mp4", createdBy: "rewritten-owner", folderId: null });
   const [updated] = await collect();
   expect(updated?.state).toMatchObject({ createdBy: "rewritten-owner" });
   expect(updated?.state).not.toHaveProperty("originalFilename");
   expect(updated?.contentHash).toBe(packed?.contentHash);
+});
+
+it.each([undefined, "destination-folder"])("apply ignores incoming folder membership and preserves the destination folder (%s)", async folderId => {
+  const f = await boundFixture();
+  if (folderId !== undefined) await f.repo.save({ ...f.record, folderId });
+  const entity = { ...f.entity, state: { ...f.entity.state, folderId: "source-only-folder" } };
+  await f.handler.apply({ entity, expectedVersion: folderId === undefined ? undefined : f.record.version, principalId: "human", idempotencyKey: "video" });
+  const stored = await f.repo.findById({ workspaceId: "site", id: "video" });
+  expect(stored).not.toBeNull();
+  expect(stored?.folderId).toBe(folderId);
 });
 
 it("a missing staged source becomes a blocked row at apply and does not persist media", async () => {

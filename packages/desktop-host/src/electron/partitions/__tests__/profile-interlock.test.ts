@@ -1,5 +1,6 @@
 /** ST-2a.J partition interlock: holders, fence, writer lock, strict readers. No Electron is loaded. */
 import { describe, expect, it } from 'vitest';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import {
   createPartitionInterlock, listCandidates, PartitionBusyError, PartitionNotHeldError,
   PartitionOpenRefusedError, presenceClaimSource, resolvePartitionRoot,
@@ -23,7 +24,11 @@ interface ProcOptions {
   pid?: number; profile?: string; sources?: PartitionClaimSource[]; presenceDir?: string; maintenance?: string[];
   invalidateRetirement?: PartitionInterlockRequired<{ partition: string }>['invalidateRetirement'];
   openMaintenance?: PartitionInterlockRequired<{ partition: string }>['openMaintenance'];
+  reporter?: PartitionInterlockRequired<{ partition: string }>['reporter'];
 }
+
+/** A real reporter with one deterministic incident id, so a logged detail carries a real reference. */
+const recordingReporter = () => createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
 function proc(w: World, options: ProcOptions = {}) {
   const pid = options.pid ?? 100, profile = options.profile ?? '/profile';
   w.alive.add(pid);
@@ -43,6 +48,7 @@ function proc(w: World, options: ProcOptions = {}) {
     openMaintenance: options.openMaintenance ?? (async ({ partition }) => { options.maintenance?.push(`${pid}:${partition}`); }),
     messages: MESSAGES,
     log: event => { logs.push(event); },
+    ...(options.reporter ? { reporter: options.reporter } : {}),
   });
   return { interlock, logs, invalidated, pid };
 }
@@ -160,7 +166,8 @@ describe('acquireSiteSession and siteSession', () => {
 
   it('reports an intent withdrawal failure while preserving the original refusal', async () => {
     const w = world(), cause = new Error('retirement unavailable');
-    const self = proc(w, { invalidateRetirement: async () => { throw cause; } });
+    const { reporter, reports } = recordingReporter();
+    const self = proc(w, { invalidateRetirement: async () => { throw cause; }, reporter });
     self.interlock.registerHolder();
     let publishes = 0;
     w.fs.gate = async (op, target) => {
@@ -168,13 +175,15 @@ describe('acquireSiteSession and siteSession', () => {
     };
     await expect(self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' }))
       .rejects.toMatchObject({ name: 'PartitionOpenRefusedError', message: MESSAGES.refused, cause });
-    expect(self.logs).toEqual([{ event: 'intent-withdraw-failed', partition: DIR, detail: 'Could not withdraw the partition reservation. (error ERR-0000-0000-0000-0000)' }]);
+    expect(self.logs).toEqual([{ event: 'intent-withdraw-failed', partition: DIR, detail: 'Could not withdraw the partition reservation. (error ERR-1111-1111-1111-0001)' }]);
+    expect(reports).toHaveLength(1);
     expect(await self.interlock.readHoldersStrict()).toMatchObject({ state: 'ok', value: [{ intents: [DIR], held: [] }] });
     expect(() => self.interlock.siteSession({ partition: P })).toThrow(PartitionNotHeldError);
   });
 
   it('keeps a session usable and the durable intent protective when publishing held fails', async () => {
-    const w = world(), self = proc(w);
+    const { reporter, reports } = recordingReporter();
+    const w = world(), self = proc(w, { reporter });
     self.interlock.registerHolder();
     let publishes = 0;
     w.fs.gate = async (op, target) => {
@@ -184,7 +193,8 @@ describe('acquireSiteSession and siteSession', () => {
     expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).toEqual({ state: 'held', partition: DIR, maintenance: 'ran' });
     expect(self.interlock.siteSession({ partition: P })).toEqual({ partition: P });
     expect(await self.interlock.readHoldersStrict()).toMatchObject({ state: 'ok', value: [{ intents: [DIR], held: [] }] });
-    expect(self.logs).toEqual([{ event: 'held-publish-failed', partition: DIR, detail: 'Could not publish the open partition record. (error ERR-0000-0000-0000-0000)' }]);
+    expect(self.logs).toEqual([{ event: 'held-publish-failed', partition: DIR, detail: 'Could not publish the open partition record. (error ERR-1111-1111-1111-0001)' }]);
+    expect(reports).toHaveLength(1);
   });
 
   it('serializes a queued retry after an earlier acquisition fails', async () => {
@@ -245,7 +255,8 @@ describe('acquireSiteSession and siteSession', () => {
 
   it('acquires the session but skips maintenance when a sibling holder cannot be read', async () => {
     const w = world(), maintenance: string[] = [];
-    const self = proc(w, { maintenance });
+    const { reporter, reports } = recordingReporter();
+    const self = proc(w, { maintenance, reporter });
     self.interlock.registerHolder();
     const file = '/profile/partition-interlock/holders/9-ab.json';
     w.fs.writeFileSync({ path: file, data: '{}' });
@@ -255,21 +266,25 @@ describe('acquireSiteSession and siteSession', () => {
       .toEqual({ state: 'held', partition: DIR, maintenance: 'skipped-unknown-holders' });
     expect(self.interlock.siteSession({ partition: P })).toEqual({ partition: P });
     expect(maintenance).toEqual([]);
-    expect(self.logs).toEqual([{ event: 'maintenance-skipped', partition: DIR, detail: 'Could not confirm which processes use the partition. Maintenance was skipped. (error ERR-0000-0000-0000-0000)' }]);
+    expect(self.logs).toEqual([{ event: 'maintenance-skipped', partition: DIR, detail: 'Could not confirm which processes use the partition. Maintenance was skipped. (error ERR-1111-1111-1111-0001)' }]);
+    expect(reports).toHaveLength(1);
   });
 
   it('keeps the session acquired and exposes a maintenance failure', async () => {
     const w = world();
-    const self = proc(w, { openMaintenance: async () => { throw Object.assign(new Error('cache is busy'), { code: 'EBUSY' }); } });
+    const { reporter, reports } = recordingReporter();
+    const self = proc(w, { openMaintenance: async () => { throw Object.assign(new Error('cache is busy'), { code: 'EBUSY' }); }, reporter });
     self.interlock.registerHolder();
     expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' }))
       .toEqual({ state: 'held', partition: DIR, maintenance: 'failed' });
     expect(self.interlock.siteSession({ partition: P })).toEqual({ partition: P });
-    expect(self.logs).toEqual([{ event: 'maintenance-failed', partition: DIR, detail: 'Could not finish partition maintenance. (error ERR-0000-0000-0000-0000)' }]);
+    expect(self.logs).toEqual([{ event: 'maintenance-failed', partition: DIR, detail: 'Could not finish partition maintenance. (error ERR-1111-1111-1111-0001)' }]);
+    expect(reports).toHaveLength(1);
   });
 
   it('reports a failed heartbeat, keeps its previous record, and publishes on the next tick', async () => {
-    const w = world(), self = proc(w);
+    const { reporter, reports } = recordingReporter();
+    const w = world(), self = proc(w, { reporter });
     self.interlock.registerHolder();
     const file = '/profile/partition-interlock/holders/100-64ab.json';
     const original = await w.fs.readFile({ path: file });
@@ -278,7 +293,8 @@ describe('acquireSiteSession and siteSession', () => {
     };
     w.scheduler.tick();
     await flush();
-    expect(self.logs).toEqual([{ event: 'heartbeat-failed', detail: 'Could not refresh the open partition record. (error ERR-0000-0000-0000-0000)' }]);
+    expect(self.logs).toEqual([{ event: 'heartbeat-failed', detail: 'Could not refresh the open partition record. (error ERR-1111-1111-1111-0001)' }]);
+    expect(reports).toHaveLength(1);
     expect(await w.fs.readFile({ path: file })).toBe(original);
 
     w.fs.gate = async () => {};
@@ -400,13 +416,15 @@ describe('claims and strict readers', () => {
   });
 
   it('preserves a successful writer result when the target-clear write fails', async () => {
-    const w = world(), self = proc(w);
+    const { reporter, reports } = recordingReporter();
+    const w = world(), self = proc(w, { reporter });
     self.interlock.registerHolder();
     w.fs.gate = async (op, target) => {
       if (op === 'write' && target.endsWith('.2.tmp')) throw Object.assign(new Error('full'), { code: 'ENOSPC' });
     };
     expect(await self.interlock.withPartitionWriter({ run: async () => 'completed' })).toEqual({ state: 'ran', value: 'completed' });
-    expect(self.logs).toEqual([{ event: 'target-clear-failed', detail: 'Could not clear the partition maintenance target. (error ERR-0000-0000-0000-0000)' }]);
+    expect(self.logs).toEqual([{ event: 'target-clear-failed', detail: 'Could not clear the partition maintenance target. (error ERR-1111-1111-1111-0001)' }]);
+    expect(reports).toHaveLength(1);
     expect(await w.lock.readToken({ lockPath: '/profile/partition-interlock/writer.lock' })).toEqual({ state: 'free' });
   });
 

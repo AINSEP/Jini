@@ -1,3 +1,7 @@
+## Unreleased
+
+- The package installs `ws` for the Node-only `./adapters/ws` entry. The root does not import the WebSocket adapter.
+
 # @jini-ai/capability-providers
 
 ## 0.7.6

@@ -2,6 +2,14 @@ import { execAgentFile } from '../../invocation.js';
 import { parsePiModels } from '../../pi-models.js';
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 import { DEFAULT_MODEL_OPTION, absolutePaths, nonDefaultFlag } from '../shared.js';
+import { PICKER_REASONING_LEVEL_IDS, PICKER_REASONING_OPTIONS } from '../../core/model-discovery-shared.js';
+
+const PI_DEFAULT_THINKING = 'medium';
+
+/** A picker level passes through; no level, or a legacy one such as `default`, names pi's own default. */
+function piThinkingLevel(reasoning: string | null | undefined): string {
+  return reasoning && PICKER_REASONING_LEVEL_IDS.includes(reasoning) ? reasoning : PI_DEFAULT_THINKING;
+}
 import type {
   RuntimeAgentDef,
   RuntimeModelOption,
@@ -56,16 +64,12 @@ export const piAgentDef = {
     // (gpt-5.6-sol/terra/luna). See `RuntimeAgentDef.fallbackModelsAssertedAt` and
     // `scripts/check-model-fallback-freshness.ts`.
     fallbackModelsAssertedAt: '2026-09-16',
-    // Thinking level presets mapped to pi's --thinking flag.
-    reasoningOptions: [
-      { id: 'default', label: 'Default' },
-      { id: 'off', label: 'Off' },
-      { id: 'minimal', label: 'Minimal' },
-      { id: 'low', label: 'Low' },
-      { id: 'medium', label: 'Medium' },
-      { id: 'high', label: 'High' },
-      { id: 'xhigh', label: 'XHigh' },
-    ],
+    // Thinking level presets mapped to pi's --thinking flag. pi also accepts off, minimal and
+    // max; the picker offers low through xhigh only (owner rule 2026-12-14).
+    reasoningOptions: [...PICKER_REASONING_OPTIONS],
+    // pi's own `DEFAULT_THINKING_LEVEL` (pi-coding-agent dist/core/defaults.js) is "medium", the
+    // level a run got when --thinking was omitted. Pickers preselect it; buildArgs passes it.
+    defaultReasoning: PI_DEFAULT_THINKING,
     // pi --model accepts patterns (sonnet, anthropic/claude-sonnet-4-5, openai/gpt-5:high); pass through.
     // pi's RPC mode drives the entire conversation over stdio JSON-RPC.
     // The daemon sends a `prompt` command and pi streams back typed events.
@@ -78,7 +82,7 @@ export const piAgentDef = {
       // occurrence carrying the overlay text — the two never collide or need to be merged by hand.
       // Pi has no --add-dir flag; absolute directories outside cwd enter as prompt hints
       // so its Read tool can discover skill and design-system assets.
-      return ['--mode', 'rpc', ...nonDefaultFlag({ flag: '--model', value: options.model }), ...nonDefaultFlag({ flag: '--thinking', value: options.reasoning }), ...absolutePaths({ paths: extraAllowedDirs }).flatMap(d => ['--append-system-prompt', d])];
+      return ['--mode', 'rpc', ...nonDefaultFlag({ flag: '--model', value: options.model }), '--thinking', piThinkingLevel(options.reasoning), ...absolutePaths({ paths: extraAllowedDirs }).flatMap(d => ['--append-system-prompt', d])];
     },
     // Prompt is sent via RPC `prompt` command on stdin, not as a CLI arg.
     promptViaStdin: true,

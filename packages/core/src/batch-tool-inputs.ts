@@ -1,7 +1,7 @@
 /** Shared sequential batching. Each merged item re-enters the invoking executor's gates. */
 import { createToolRegistry, isReadOnlyTool, type ToolHandler, type ToolRegistration } from './tool-registry.js';
 import { ToolInputError } from './tool-input-errors.js';
-import { canonicalizeToolInputKeys, normalizeToolInput, withNormalizationNotes } from './tool-input-normalization.js';
+import { canonicalizeToolInputKeys, normalizeToolInput } from './tool-input-normalization.js';
 
 /** One tool that accepts `items`. `itemDefaults` sit under the caller's own fields: a batch that
  *  returns every item's full body could overflow one tool result, so a reader can default to a
@@ -57,9 +57,14 @@ export const DEFAULT_MAX_BATCH_ITEMS = 25;
 
 /** One item's outcome. `error` is the domain's own message without the appended input schema,
  *  which the tool already publishes and which would otherwise repeat once per failed item. */
-export type BatchItemResult =
-  | { readonly index: number; readonly ok: true; readonly result: unknown }
-  | { readonly index: number; readonly ok: false; readonly error: string; readonly result?: unknown };
+export type BatchItemResult = {
+  readonly index: number;
+  /** Keep result shapes intact and make rewrite notes visible in plain and MCP tool results. */
+  readonly notes?: readonly string[];
+} & (
+  | { readonly ok: true; readonly result: unknown }
+  | { readonly ok: false; readonly error: string; readonly result?: unknown }
+);
 
 interface BatchPreviewImage {
   readonly type: 'image'; readonly mimeType: string; readonly data: string;
@@ -89,6 +94,23 @@ export function batchOutcomeFor({ output }: { output: unknown }, _options = {}):
   return outcomeFor({ failed, total: output.results.length });
 }
 
+/** Shared model-facing outcome for a failed batch. Image replies carry the same item evidence in
+ * an extra text block, without serializing the existing content blocks (and their image bytes).
+ * @returns Undefined for ordinary results or a fully successful batch.
+ * @complexity O(n) for item classification, plus serialization of image-bearing batch evidence.
+ */
+export function projectFailedBatch({ output }: { output: unknown }, _options = {}) {
+  if (!isPlainObject(output)) return undefined;
+  const outcome = batchOutcomeFor({ output });
+  if (outcome !== 'partial_failure' && outcome !== 'error') return undefined;
+  const fields = { status: outcome, outcome, isError: true as const };
+  const { content, ...evidence } = output;
+  const imageContent = Array.isArray(content) && content.some(block => batchPreviewImage(block) !== undefined)
+    ? [...content as unknown[], { type: 'text' as const, text: JSON.stringify({ ...evidence, ...fields }) }]
+    : undefined;
+  return { fields, imageContent, output: { ...output, ...fields } };
+}
+
 /** No failure completes the batch, all failing is an error, anything between is partial. */
 function outcomeFor({ failed, total }: { failed: number; total: number }): BatchResult['outcome'] {
   if (failed === 0) return 'completed';
@@ -115,7 +137,8 @@ function singleCallConstraints({ schema, requiredFields }: {
   if (requiredFields.length === 0) return {};
   // Requiring every field inside each item would reject legacy batches that inherit shared fields.
   return { allOf: [...(schema.allOf ?? []), {
-    anyOf: [{ required: ['items'] }, { required: [...requiredFields] }],
+    // Example synthesis starts with the first arm. A batch item still needs its tool fields.
+    anyOf: [{ required: [...requiredFields] }, { required: ['items'] }],
   }] };
 }
 
@@ -163,8 +186,8 @@ export function batchDescriptorFor(
     maxItems,
     description:
       `Batch: up to ${maxItems} inputs run in ONE call, in order. Each item takes the same fields as a single call; ` +
-      `Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item before execution; an item's own value wins.${needs}`,
-    items: { type: "object", description: "One item: the same fields as a single call of this tool." },
+      `Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item before execution; an item's own value wins. Each item is validated and authorized individually.${needs}`,
+    items: { type: "object", description: "Each item takes the fields of a single call. Do not nest another items array." },
   };
   return {
     ...descriptor,
@@ -172,7 +195,7 @@ export function batchDescriptorFor(
       `${descriptor.description ?? ""}${BATCH_GUIDANCE_MARKER}to do several at once, pass items: [{...}, ...] (up to ${maxItems}) in ONE call instead of one call per item. ` +
       "Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item; item values win. " +
       singleNeeds +
-      "Returns { batch: true, outcome: completed | partial_failure | error, total, succeeded, failed, results: [{ index, ok, result | error }] }; one item's failure does not stop the others.",
+      "Returns { batch: true, outcome: completed | partial_failure | error, total, succeeded, failed, results: [{ index, ok, result | error }] } in input order; one item's failure does not stop the others.",
     inputSchema: {
       ...rest, ...singleCallConstraints({ schema, requiredFields }),
       [BATCH_ITEM_REQUIRED_FIELDS]: [...requiredFields], properties: { ...properties, items },
@@ -274,14 +297,19 @@ function batchPreviewImage(block: unknown): BatchPreviewImage | undefined {
 }
 
 /** Classify one returned output without dropping error payloads or normalization notes.
- * @complexity O(n) for a nested batch's n results, plus formatting its notes; no effects.
+ * @complexity O(n) for a nested batch's n results; retaining its notes is O(1); no effects.
  */
 function batchItemResult({ index, output, notes }: { index: number; output: unknown; notes: readonly string[] }, _options = {}): BatchItemResult {
   const outcome = batchOutcomeFor({ output });
   if (isPlainObject(output) && (output.isError === true || outcome === 'error' || outcome === 'partial_failure')) {
-    return { index, ok: false, error: typeof output.error === 'string' ? output.error : 'item returned an error', result: output };
+    return { index, ok: false, error: typeof output.error === 'string' ? output.error : 'item returned an error', result: output,
+      ...batchNotes(notes) };
   }
-  return { index, ok: true, result: withNormalizationNotes({ output, notes }) };
+  return { index, ok: true, result: output, ...batchNotes(notes) };
+}
+
+function batchNotes(notes: readonly string[]): Pick<BatchItemResult, 'notes'> {
+  return notes.length ? { notes } : {};
 }
 
 /** Summarize all item outcomes, retaining their order and evidence.
@@ -365,7 +393,7 @@ export function withBatchInput(
         results.push(result);
         if (result.ok) collectBatchImages({ output, images });
       } catch (error) {
-        results.push({ index, ok: false, error: withNormalizationNotes({ output: itemErrorMessage({ error, toolId }), notes }) as string });
+        results.push({ index, ok: false, error: itemErrorMessage({ error, toolId }), ...batchNotes(notes) });
       }
     }
     return summarizeBatchResults({ results, images });

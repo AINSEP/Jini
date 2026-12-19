@@ -1,9 +1,11 @@
 import Database from 'better-sqlite3';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdir, readFile, readdir, readlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as SqliteModule from '@jini-ai/daemon/store/event-log/sqlite';
+import * as AgentRuntime from '@jini-ai/agent-runtime';
 import { createAgentRuntimeBindings } from '@jini-ai/agent-runtime';
 
 import { createJiniKernelBase } from '../kernel-base.js';
@@ -197,6 +199,42 @@ it('a runtime disposal failure still closes every owned SQLite handle and retain
 
 
 describe('L039a runtime option pins', () => {
+  it('binds the persistent Codex store under the host data directory by default', async () => {
+    const spy = vi.spyOn(AgentRuntime, 'createAgentRuntimeBindings');
+    const dataDir = makeTempDataDir();
+    const native = makeTempDataDir();
+    await mkdir(join(native, 'sessions'));
+    await writeFile(join(native, 'sessions', 'operator.jsonl'), 'operator only');
+    await writeFile(join(native, 'auth.json'), 'host login');
+    const base = await createJiniKernelBase({ osPorts: nodeOsPorts, storage: { kind: 'sqlite', open: openSqlite, dataDir },
+      agentExecutor: { hostEnv: { CODEX_HOME: native } } });
+    try {
+      const bound = spy.mock.results[0]?.value as ReturnType<typeof createAgentRuntimeBindings>;
+      const def = bound.defs.get({ id: 'codex' })!;
+      const store = join(dataDir, 'codex-state');
+      const sqlite = `sqlite_home=${JSON.stringify(join(store, 'sqlite'))}`;
+      const slot = bound.strategies.for({ def }).mcpHome!;
+      const paths: string[] = [];
+      for (const runtimeContext of [{}, { resumeSessionId: '019642f1-c500-7000-8000-000000000001' }]) {
+        const argv = def.buildArgs({ prompt: 'turn', imagePaths: [] }, { runtimeContext });
+        expect(argv.slice(argv.indexOf(sqlite) - 1, argv.indexOf(sqlite) + 1)).toEqual(['-c', sqlite]);
+        const staged = await slot.stageWithoutBridge!({ runId: 'turn', hostEnv: {}, nativeToolAccess: false, io: {
+          readFile: ({ path }) => readFile(path, 'utf8'), writeFile: ({ path, content }) => writeFile(path, content),
+        } });
+        if (staged.kind !== 'staged') throw new Error('Expected a staged home');
+        paths.push(staged.home.path);
+        expect(await readlink(join(staged.home.path, 'sessions'))).toBe(join(store, 'sessions'));
+        expect(await readdir(join(staged.home.path, 'sessions'))).toEqual([]);
+        expect(await readFile(join(staged.home.path, 'auth.json'), 'utf8')).toBe('host login');
+        await staged.home.cleanup();
+      }
+      expect(new Set(paths).size).toBe(2);
+      expect(await readdir(join(native, 'sessions'))).toEqual(['operator.jsonl']);
+    } finally {
+      await base.close();
+      spy.mockRestore();
+    }
+  });
   it.each([undefined, false, true])('keeps explicit runtime policy values (%s)', async (codexDisablePlugins) => {
     const hostEnv = { PATH: '/pin/bin' };
     const base = await createJiniKernelBase({ osPorts: nodeOsPorts, storage: { kind: 'memory' }, agentExecutor: {

@@ -23,6 +23,7 @@ export const assistantHistoryToolCatalog = indexCatalogById<AgentToolDefinition>
       cursor: { type: 'string', description: 'nextCursor from the previous call. Omit for the first page.' },
     } } },
   { name: 'assistant_chat_read', sideEffects: 'none', authorization: { permission: 'admin.assistant.use' },
+    inputExample: { chatId: 'chat-january-content-planning' },
     description: "Reads one of the CURRENT user's own chats in stored message order. Omit fromPosition to read the latest tail (default 50 messages); use fromPosition and nextPosition for forward pagination. List chats first when resuming earlier work, read the tail, summarise the state, then continue. Returns redacted messages, positions, continuation and truncated flags; each serialized message is capped at 8,000 characters and the result at 40,000 characters. Tool events, when requested, contain only tool name and outcome, never payloads. Attachments are omitted. Missing and other-user chats receive the same refusal.",
     inputSchema: { type: 'object', additionalProperties: false, required: ['chatId'], properties: {
       chatId: { type: 'string', minLength: 1, maxLength: 128 },

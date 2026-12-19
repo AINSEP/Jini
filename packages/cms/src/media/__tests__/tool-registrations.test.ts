@@ -1,3 +1,4 @@
+import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "vitest";
@@ -550,4 +551,8 @@ test("legacy missing descriptions and provenance stay absent after listing and u
     assert.equal(Object.hasOwn(view, "source"), false);
     assert.deepEqual(JSON.parse(JSON.stringify(view)), view);
   }
+});
+
+test("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(buildMediaRegistrations(fakeDeps().deps));
 });

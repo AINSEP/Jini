@@ -1,0 +1,197 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomBytes } from 'node:crypto';
+import { URL } from 'node:url';
+import type {
+  AgentRunStatus, ErrorReport, ObservabilityPort, OperationAttributes, TraceIds,
+} from '@jini-ai/core/contracts/observability';
+import type { SpanEnd } from './contract.js';
+import type { SqliteTraceStore } from './store.js';
+
+/** Host seams: a clock and an id source, so spans are deterministic in tests. */
+export interface SqliteTraceObservabilityOptions {
+  /** @default Date.now */
+  readonly now?: (() => number) | undefined;
+  /** @default cryptographically random hex from the platform */
+  readonly mintId?: ((required: { readonly bytes: number }) => string) | undefined;
+}
+
+type MintId = NonNullable<SqliteTraceObservabilityOptions['mintId']>;
+type SpanAttributes = { kind: string; name: string; attributes?: OperationAttributes | undefined };
+type SpanOutcome = Omit<SpanEnd, 'spanId' | 'endedAt'>;
+type StartSpan = (required: SpanAttributes) => {
+  ids: TraceIds;
+  run<T>(work: () => T): T;
+  end(required: SpanOutcome): void;
+};
+
+const TRACE_ID_BYTES = 16;
+const SPAN_ID_BYTES = 8;
+const FAILED_AGENT_STATUSES: ReadonlySet<AgentRunStatus> = new Set(['failed', 'interrupted']);
+
+function platformMint({ bytes }: { readonly bytes: number }): string {
+  return randomBytes(bytes).toString('hex');
+}
+
+/** Lowercase hex of `bytes` bytes, forced non-zero: W3C forbids an all-zero id. */
+function mintHex({ bytes, mint }: { readonly bytes: number; readonly mint: MintId }): string {
+  const hex = mint({ bytes }).toLowerCase();
+  if (!new RegExp(`^[0-9a-f]{${bytes * 2}}$`).test(hex)) throw new TypeError(`mintId must return ${bytes * 2} lowercase hex characters`);
+  return /^0+$/.test(hex) ? `1${hex.slice(1)}` : hex;
+}
+
+function errorTypeOf({ error }: { readonly error: unknown }): string | undefined {
+  if (error === undefined) return undefined;
+  return error instanceof Error ? error.name : typeof error;
+}
+
+/** Scheme and authority only: paths carry tokens and signed keys. */
+function safeTarget({ url }: { readonly url: string }): OperationAttributes {
+  const parsed = URL.parse(url);
+  if (parsed === null) return {};
+  return definedAttributes({ entries: {
+    'url.scheme': parsed.protocol.slice(0, -1),
+    'server.address': parsed.hostname,
+    'server.port': parsed.port === '' ? undefined : Number(parsed.port),
+  } });
+}
+
+function definedAttributes({ entries }: { readonly entries: Readonly<Record<string, string | number | undefined>> }): OperationAttributes {
+  return Object.fromEntries(Object.entries(entries).filter((entry): entry is [string, string | number] => entry[1] !== undefined));
+}
+
+function createSpanStarter({ store, now, mint, context }: {
+  store: SqliteTraceStore; now: () => number; mint: MintId; context: AsyncLocalStorage<TraceIds>;
+}): StartSpan {
+  return ({ kind, name, attributes }) => {
+    const parent = context.getStore();
+    const ids: TraceIds = {
+      traceId: parent?.traceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint }),
+      spanId: mintHex({ bytes: SPAN_ID_BYTES, mint }),
+    };
+    store.recordSpan({ spanId: ids.spanId, traceId: ids.traceId, parentSpanId: parent?.spanId ?? null, kind, name, startedAt: now(), attributes });
+    let ended = false;
+    return {
+      ids,
+      run: work => context.run(ids, work),
+      end(outcome): void {
+        if (ended) return;
+        ended = true;
+        store.finishSpan({
+          ...outcome,
+          spanId: ids.spanId,
+          endedAt: now(),
+          attributes: { ...attributes, ...outcome.attributes },
+        });
+      },
+    };
+  };
+}
+
+function requestTracking({ span }: { span: StartSpan }): ObservabilityPort['trackRequest'] {
+  return ({ method, path }, { requestId } = {}) => {
+    const tracked = span({ kind: 'http.request', name: `${method} ${path}`, attributes: definedAttributes({ entries: {
+      'http.method': method, 'http.target': path, 'http.request_id': requestId,
+    } }) });
+    return {
+      ...(requestId === undefined ? {} : { requestId }),
+      run: tracked.run,
+      end: ({ statusCode, routePattern }) => tracked.end({ outcome: String(statusCode), failed: statusCode >= 500,
+        attributes: { 'http.status_code': statusCode, 'http.route': routePattern } }),
+    };
+  };
+}
+
+function databaseTracking({ span }: { span: StartSpan }): ObservabilityPort['trackDbQuery'] {
+  return ({ system }) => {
+    const tracked = span({ kind: 'db.query', name: 'db', attributes: { 'db.system': system } });
+    return {
+      run: tracked.run,
+      end: ({ operation, table, error }) => tracked.end({ outcome: operation, failed: error !== undefined,
+        attributes: definedAttributes({ entries: { 'db.operation': operation, 'db.table': table } }),
+        errorType: errorTypeOf({ error }) }),
+    };
+  };
+}
+
+function outboundTracking({ span }: { span: StartSpan }): ObservabilityPort['trackOutboundCall'] {
+  return ({ method, url }) => {
+    const target = safeTarget({ url });
+    const tracked = span({ kind: 'http.outbound', name: `${method} ${target['server.address'] ?? 'unknown'}`, attributes: { 'http.request.method': method, ...target } });
+    return {
+      run: tracked.run,
+      end: ({ statusCode, error }) => tracked.end({
+        outcome: String(statusCode ?? (error === undefined ? 'completed' : 'failed')),
+        failed: error !== undefined || (statusCode ?? 0) >= 400,
+        attributes: definedAttributes({ entries: { 'http.response.status_code': statusCode } }),
+        errorType: errorTypeOf({ error }),
+      }),
+    };
+  };
+}
+
+function runTracking({ span }: { span: StartSpan }): ObservabilityPort['trackAgentRun'] {
+  return ({ runId }, { conversationId, agentName } = {}) => {
+    const tracked = span({ kind: 'agent.run', name: agentName === undefined ? 'invoke_agent' : `invoke_agent ${agentName}`,
+      attributes: definedAttributes({ entries: { 'agent.run.id': runId, 'gen_ai.agent.name': agentName, 'gen_ai.conversation.id': conversationId } }) });
+    return {
+      run: tracked.run,
+      end: ({ status, error, usage }) => tracked.end({
+        outcome: status, failed: FAILED_AGENT_STATUSES.has(status),
+        attributes: definedAttributes({ entries: { 'agent.run.status': status, 'gen_ai.usage.input_tokens': usage?.inputTokens,
+          'gen_ai.usage.output_tokens': usage?.outputTokens, 'gen_ai.usage.cost_usd': usage?.costUsd } }),
+        errorType: errorTypeOf({ error }),
+      }),
+    };
+  };
+}
+
+function operationTracking({ span }: { span: StartSpan }): ObservabilityPort['trackOperation'] {
+  return ({ name, attributes }) => {
+    const tracked = span({ kind: 'operation', name, attributes });
+    return { run: tracked.run, traceIds: () => tracked.ids, end: tracked.end };
+  };
+}
+
+function errorReporter({ store, now, mint, scope }: {
+  store: SqliteTraceStore; now: () => number; mint: MintId; scope: AsyncLocalStorage<TraceIds>;
+}): ObservabilityPort['reportError'] {
+  return ({ error, context }: ErrorReport) => {
+    const trace = context.trace ?? scope.getStore();
+    store.recordError({
+      errorId: context.incidentId ?? `local-${mintHex({ bytes: SPAN_ID_BYTES, mint })}`,
+      operation: context.operation, label: context.label, level: context.level,
+      traceId: trace?.traceId, spanId: trace?.spanId,
+      message: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined,
+      attributes: context.attributes,
+      exactSecrets: context.exactSecrets,
+      occurredAt: now(),
+    });
+    return true;
+  };
+}
+
+/**
+ * One port for a process: spans share one trace id and nest through async context (a db query
+ * inside an operation is its child), each finish updating its own row. Every signal has its own
+ * method; no `track({ type })`. Each new root starts its own trace.
+ * @complexity O(1) local state per span, plus one queued SQLite statement.
+ */
+export function createSqliteTraceObservabilityPort({ store }: { readonly store: SqliteTraceStore }, options: SqliteTraceObservabilityOptions = {}): ObservabilityPort {
+  const now = options.now ?? Date.now;
+  const mint = options.mintId ?? platformMint;
+  const context = new AsyncLocalStorage<TraceIds>();
+  const span = createSpanStarter({ store, now, mint, context });
+  return {
+    activeTraceIds: () => context.getStore(),
+    supportsMetric: false,
+    // The schema has no metrics table; a no-op is the port's documented adapter behavior.
+    metric: () => {},
+    trackRequest: requestTracking({ span }),
+    trackDbQuery: databaseTracking({ span }),
+    trackOutboundCall: outboundTracking({ span }),
+    trackAgentRun: runTracking({ span }),
+    trackOperation: operationTracking({ span }),
+    reportError: errorReporter({ store, now, mint, scope: context }),
+  };
+}

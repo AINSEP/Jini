@@ -11,6 +11,17 @@ import { createLangfuseAiTraceSink, createLangfuseClient, toLangfuseCall, type L
 import plugin, { createLangfuseProvider } from '../ai-trace-langfuse/index.js';
 import { SCENARIO_EVENTS, steppingClock } from './ai-trace-scenario.js';
 
+it('maps the request trace to metadata and retains the AI run trace ID', () => {
+  const parentTrace = { traceId: 'a'.repeat(32), spanId: 'b'.repeat(16) };
+  const sink = createRecordingAiTraceSink({});
+  const recorder = createAiTraceRecorder({ sink, runId: 'run-1', agentId: 'claude' }, { parentTrace });
+  recorder.start({});
+  expect(toLangfuseCall({ event: sink.events[0]! })).toMatchObject({
+    method: 'trace',
+    body: { id: 'run-1', metadata: { parentTraceId: parentTrace.traceId, parentSpanId: parentTrace.spanId } },
+  });
+});
+
 it('revoked Langfuse queued traces are dropped on shutdown while a fresh client still sends', async () => {
   const send = vi.spyOn(Langfuse.prototype, 'fetch').mockResolvedValue({ status: 200, text: async () => '{}', json: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0) });
   try {
@@ -135,6 +146,14 @@ describe('Langfuse mapping edges (pure, no client)', () => {
   it('tool_call: an error is ERROR with its class; an unfinished tool is a WARNING marked unresolved', () => {
     expect(toLangfuseCall({ event: { ...tool, isError: true, errorClass: 'timeout' } }).body).toMatchObject({ level: 'ERROR', statusMessage: 'timeout' });
     expect(toLangfuseCall({ event: { ...tool, endedAt: null } }).body).toMatchObject({ level: 'WARNING', statusMessage: 'unresolved', endTime: undefined });
+  });
+
+  it('adds an optional validation stage without changing the diagnostic error class', () => {
+    const validation = { ...tool, isError: true, errorClass: 'input_validation', failureStage: 'invalid_envelope' } as const;
+    expect(toLangfuseCall({ event: validation }).body).toMatchObject({
+      level: 'ERROR', statusMessage: 'input_validation', metadata: { errorClass: 'input_validation', failureStage: 'invalid_envelope' },
+    });
+    expect(toLangfuseCall({ event: tool }).body.metadata).not.toHaveProperty('failureStage');
   });
 
   it('run_finished carries the policy-applied error message and code as output', () => {

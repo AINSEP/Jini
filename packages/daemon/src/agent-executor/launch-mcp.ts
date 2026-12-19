@@ -1,4 +1,5 @@
 import type { RuntimeAgentDef, RuntimeContext } from '@jini-ai/core/contracts/agents';
+import { personalMcpExplicitlyOff } from '@jini-ai/core/contracts/agents';
 import type { Logger } from '@jini-ai/core/primitives';
 import type { AgentRuntimePort, AgentRuntimeStrategies } from '../ports/agent-runtime.js';
 import type { AgentExecutorRuntimePorts } from '../ports/runtime.js';
@@ -58,7 +59,7 @@ async function prepareRunHttpMcp({ input, def, deps }: { input: AgentExecutorRun
     return await prepareHttpMcpForRun({
       runId: input.runId, cwd: input.cwd, def, lifecycle: deps.lifecycle,
       mcpConfigFile: deps.agentRuntime.strategies.for({ def }).mcpConfigFile,
-      injection: deps.mcpJsonInjection, inheritUserMcp: input.nativeToolAccess !== false && input.nativeCapabilities?.userMcp !== false,
+      injection: deps.mcpJsonInjection, inheritUserMcp: !personalMcpExplicitlyOff(input),
     }, options);
   } catch {
     await deps.cleanupStagedFiles();
@@ -80,24 +81,48 @@ async function stagePrivatePersonalMcp({ input, mcpBridge, personal, personalSer
   }
 }
 
-/** Route personal servers through the private MCP file regardless of which host transport wins. */
-export async function prepareLaunchMcp({ input, def, resources, deps }: {
-  input: AgentExecutorRunInput; def: RuntimeAgentDef; resources: LaunchMcpResources; deps: LaunchMcpDeps;
-}): Promise<McpBridgeDelivery | null> {
+/** Reuse the bound personal MCP slot and read override when reading and staging selected servers. */
+function launchMcpDeliveryInputs({ def, deps }: {
+  def: RuntimeAgentDef; deps: Pick<LaunchMcpDeps, 'agentRuntime' | 'mcpJsonInjection'>;
+}, _optional = {}) {
   const bound = mcpDeliveryDep({ agentRuntime: deps.agentRuntime, def });
   const personal = bound.mcpConfigFile?.personal;
   const injection = deps.mcpJsonInjection;
   const io = injection?.readFile ? { readFile: injection.readFile } : {};
-  const personalServers = await personal?.read({ cwd: input.cwd, hostEnv: deps.hostEnv, options: input }, { ...io, logger: deps.logger });
+  return { bound, personal, injection, io };
+}
+
+type LaunchMcpDelivery = ReturnType<typeof launchMcpDeliveryInputs>;
+
+function readPersonalServers({ input, personal, io, deps }: {
+  input: AgentExecutorRunInput; personal: LaunchMcpDelivery['personal']; io: LaunchMcpDelivery['io']; deps: LaunchMcpDeps;
+}) {
+  return personalMcpExplicitlyOff(input) ? undefined
+    : personal?.read({ cwd: input.cwd, hostEnv: deps.hostEnv, options: input }, { ...io, logger: deps.logger });
+}
+
+function bridgeResolutionInput({ input, def }: { input: AgentExecutorRunInput; def: RuntimeAgentDef }) {
+  return { runId: input.runId, cwd: input.cwd, def, ...(input.nativeCapabilities === undefined ? {} : { nativeCapabilities: input.nativeCapabilities }) };
+}
+
+/** Route personal servers through the private MCP file regardless of which host transport wins. */
+export async function prepareLaunchMcp({ input, def, resources, deps }: {
+  input: AgentExecutorRunInput; def: RuntimeAgentDef; resources: LaunchMcpResources; deps: LaunchMcpDeps;
+}): Promise<McpBridgeDelivery | null> {
+  const { bound, personal, injection, io } = launchMcpDeliveryInputs({ def, deps });
+  // Personal MCP off is enforced here too, not only inside each runtime's reader.
+  const personalServers = await readPersonalServers({ input, personal, io, deps });
   resources.preparedHttpMcp = await prepareRunHttpMcp({ input, def, deps }, personalServers ? { personalServers } : {});
   if (resources.preparedHttpMcp) return null;
   const mcpBridge = await resolveMcpBridgeForRun({
-    input: { runId: input.runId, cwd: input.cwd, def, ...(input.nativeCapabilities === undefined ? {} : { nativeCapabilities: input.nativeCapabilities }) },
+    input: bridgeResolutionInput({ input, def }),
     deps: { mechanism: undefined, mcpJsonInjection: injection, cleanupStagedFiles: deps.cleanupStagedFiles,
       failBeforeSpawn: deps.failBeforeSpawn, fileLock: deps.fileLock, writer: deps.writer, ...bound },
   });
-  if (personal && personalServers) {
-    resources.preparedPersonalMcp = await stagePrivatePersonalMcp({ input, mcpBridge, personal, personalServers, deps }, io);
+  // Keep live stdio credentials out of the workspace even with personal servers disabled.
+  const privateBridge = input.liveChat && mcpBridge && 'mcpJsonPath' in mcpBridge;
+  if (personal && (personalServers || privateBridge)) {
+    resources.preparedPersonalMcp = await stagePrivatePersonalMcp({ input, mcpBridge, personal, personalServers: personalServers ?? {}, deps }, io);
   }
   return mcpBridge;
 }

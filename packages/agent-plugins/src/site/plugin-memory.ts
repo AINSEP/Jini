@@ -106,8 +106,8 @@ function warnMigrationFailure(
 export function bindAgentPluginMemoryHost(required: AgentPluginMemoryHostPorts, optional: AgentPluginIdentityReadOptions = {}) {
   return bindAgentPluginMemory({
     filesystem: required.filesystem,
-    // Never steal from a living process during a large migration. Dead owners remain recoverable.
-    withLock: ({ lockPath, run }) => required.withFileLock({ lockPath, run }, { staleMs: Infinity, createParent: true }),
+    // Never steal from a proven-live process during a large migration (liveness always beats age). Dead owners are reclaimed at once; owners of unknown liveness after 30s, so a crashed holder cannot lock forever.
+    withLock: ({ lockPath, run }) => required.withFileLock({ lockPath, run }, { staleMs: 30_000, createParent: true }),
     workspaceDirectory: required.workspaceDirectory,
     parseManifest: input => parseAgentPluginManifest(input, optional),
     onEvent: ({ event, message }) => required.warn({ message: `[agent-plugins:${event}] ${message}` }),

@@ -14,7 +14,9 @@
  *   tools that cannot disclose what they change.
  */
 import { Validator, type Schema } from '@cfworker/json-schema';
-import { requireInputRecord, ToolInputError } from '@jini-ai/core';
+import { requireInputRecord, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { createCommandValidation, ignoredInputExample, type ToolSchemaValidator } from '@jini-ai/core/tool-command-validation';
 import { openCapabilitySession, openCredentialScan, REVOKED_MESSAGE, runInCapabilitySession, type AgentPluginCredentialScan, type AgentPluginToolCapabilitiesPort,
   type IssuedTokenMemories, type IssuedTokenMemory } from './capabilities.js';
 import type { LoadedAgentPluginTool } from './definition.js';
@@ -32,6 +34,8 @@ export interface AgentPluginContractTool {
   readonly name: string;
   readonly description: string;
   readonly inputSchema: Readonly<Record<string, unknown>>;
+  /** Checked at projection and exposed as command metadata, outside the published schema. */
+  readonly inputExample?: NonNullable<ToolDescriptor['inputExample']>;
   /** Always set here; optional so the host's own snapshot type (where it is optional) fits the port. */
   readonly effect?: AgentPluginToolEffect;
   handler(required: AgentPluginToolInvocation, optional?: Record<string, never>): unknown;
@@ -65,7 +69,14 @@ export interface AgentPluginToolProjectionPorts {
   readonly issuedTokens: IssuedTokenMemories;
 }
 
-interface AdmittedTool { readonly toolId: string; readonly loaded: LoadedAgentPluginTool; readonly validator: Validator }
+interface AdmittedToolInput {
+  readonly inputSchema: AgentPluginContractTool['inputSchema'];
+  readonly inputExample?: NonNullable<ToolDescriptor['inputExample']>;
+  readonly exampleIssue?: string;
+  readonly validator: ToolSchemaValidator;
+}
+const { inspectAuthoredToolInput } = createCommandValidation(schema => new Validator(schema as Schema, '2020-12', false));
+interface AdmittedTool extends AdmittedToolInput { readonly toolId: string; readonly loaded: LoadedAgentPluginTool }
 interface ProjectedPlugin { readonly snapshot: AgentPluginToolSnapshot; readonly tools: readonly AdmittedTool[]; readonly additional: readonly AgentPluginAdditionalTool[] }
 
 /** What the host shows before confirming a call. `connections` is every connection the call may use
@@ -83,13 +94,18 @@ const INERT_SDK = Object.freeze({
 });
 
 /** Compiles the declared schema, or says why it cannot be used. @complexity O(s) schema size. */
-function compileSchema(schema: Readonly<Record<string, unknown>>): Validator | string {
-  try {
-    const validator = new Validator(schema as Schema, '2020-12', true);
-    // cfworker resolves references lazily; one probe surfaces a root-level unresolved $ref at load.
-    validator.validate({});
-    return validator;
-  } catch (error) { return `its input schema is invalid (${error instanceof Error ? error.message : String(error)})`; }
+function compileSchema(schema: Readonly<Record<string, unknown>>): AdmittedToolInput | string {
+  const input = inspectAuthoredToolInput({ schema });
+  if ('reason' in input) return input.reason;
+  return orFallbackSync<AdmittedToolInput | string>({
+    work: () => {
+      // cfworker resolves references lazily; one probe surfaces a root-level unresolved $ref at load.
+      input.validator.validate({});
+      return input;
+    },
+    fallback: 'its input schema is invalid (the command validator could not check empty input)',
+    step: 'probe agent plugin command schema',
+  });
 }
 
 /** Why a loaded tool cannot be projected, or its admitted form. @complexity O(s) schema size. */
@@ -98,9 +114,9 @@ function admitOne(loaded: LoadedAgentPluginTool, toolIdFor: AgentPluginToolProje
   if (descriptor.effect !== 'read' && typeof module.describeAffectedResources !== 'function') {
     return `a ${descriptor.effect} tool must export describeAffectedResources()`;
   }
-  const validator = compileSchema(descriptor.inputSchema);
-  if (typeof validator === 'string') return validator;
-  return { toolId: toolIdFor({ pluginId: loaded.pluginId, name: descriptor.name }), loaded, validator };
+  const input = compileSchema(descriptor.inputSchema);
+  if (typeof input === 'string') return input;
+  return { toolId: toolIdFor({ pluginId: loaded.pluginId, name: descriptor.name }), loaded, ...input };
 }
 
 /** Admits each tool, then drops every id more than one plugin claims ("refusing to guess").
@@ -109,8 +125,12 @@ function admitAll(loaded: readonly LoadedAgentPluginTool[], refusals: string[], 
   const admitted: AdmittedTool[] = [];
   for (const entry of loaded) {
     const result = admitOne(entry, toolIdFor);
-    if (typeof result === 'string') refusals.push(`agent tool '${entry.descriptor.name}' from '${entry.pluginId}' was not loaded: ${result}`);
-    else admitted.push(result);
+    if (typeof result === 'string') {
+      refusals.push(`agent tool '${entry.descriptor.name}' from '${entry.pluginId}' was not loaded: ${result}`);
+      continue;
+    }
+    admitted.push(result);
+    if (result.exampleIssue !== undefined) refusals.push(ignoredInputExample({ id: result.toolId, reason: result.exampleIssue }));
   }
   const claimants = new Map<string, Set<string>>();
   for (const tool of admitted) claimants.set(tool.toolId, (claimants.get(tool.toolId) ?? new Set()).add(tool.loaded.pluginId));
@@ -124,7 +144,7 @@ function admitAll(loaded: readonly LoadedAgentPluginTool[], refusals: string[], 
  * @complexity O(n) input size. */
 function validatedInput(tool: AdmittedTool, input: unknown): Readonly<Record<string, unknown>> {
   const record = requireInputRecord({ input });
-  let result: ReturnType<Validator['validate']>;
+  let result: ReturnType<ToolSchemaValidator['validate']>;
   // A schema fault reached only by some inputs (nested $ref, bad pattern) fails closed, not as bad input.
   try { result = tool.validator.validate(record); } catch (error) {
     throw new Error(`Plugin tool '${tool.toolId}' has an unusable input schema; report it to the plugin author.`, { cause: error });
@@ -151,7 +171,12 @@ function sameTools(previous: ProjectedPlugin | undefined, next: readonly Admitte
   if (!previous || previous.tools.length !== next.length || previous.additional.length !== additional.length
     || !previous.additional.every((tool, index) => tool === additional[index])) return false;
   return previous.tools.every((tool, index) => tool.loaded.module === next[index]!.loaded.module
-    && JSON.stringify(tool.loaded.descriptor) === JSON.stringify(next[index]!.loaded.descriptor));
+    && projectedDeclaration(tool) === projectedDeclaration(next[index]!));
+}
+
+function projectedDeclaration(tool: AdmittedTool): string {
+  // Compare checked schemas, so a discarded example cannot throw or force a generation replacement.
+  return JSON.stringify({ ...tool.loaded.descriptor, inputSchema: tool.inputSchema });
 }
 
 /**
@@ -227,7 +252,8 @@ function contractTool({ required, tool, generationOf }: {
   const { isLive, issued } = generationOf;
   const { descriptor, module } = tool.loaded;
   const contribution: AgentPluginContractTool = {
-    name: descriptor.name, description: descriptor.description, inputSchema: descriptor.inputSchema, effect: descriptor.effect,
+    name: descriptor.name, description: descriptor.description, inputSchema: tool.inputSchema, effect: descriptor.effect,
+    ...(tool.inputExample === undefined ? {} : { inputExample: tool.inputExample }),
     async handler({ pluginId, auth, input, signal }) {
       // Defense in depth: the registry rechecks enablement, but a retained handler must not run either.
       if (!isLive()) throw new Error(REVOKED_MESSAGE);

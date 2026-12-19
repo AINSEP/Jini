@@ -7,10 +7,41 @@ import { EditMediaPanel } from '../components/EditMediaPanel.js';
 import { useEditMediaPanel } from '../hooks/EditMediaPanel.hooks.js';
 import { MediaLightbox } from '../components/MediaLightbox.js';
 import { MediaPurgeDialog } from '../components/MediaPurgeDialog.js';
+import { FolderBar } from '../components/FolderBar.js';
+
+type LibraryView = ReturnType<typeof useLibraryTab>;
+type LibraryMove = NonNullable<LibraryView['controller']>['moveItem'] | undefined;
+function LibraryFolderBar({ vm, folders, move }: {
+  vm: LibraryView; folders: NonNullable<LibraryView['mediaApi']>['folders']; move: LibraryMove;
+}) {
+  if (!folders) return null;
+  return <FolderBar folderId={vm.snapshot?.query.folderId ?? null} listFolders={folders.listFolders}
+    items={vm.items} onNavigate={({ folderId }) => {
+      if (vm.controller) void vm.controller.setQuery({ query: { ...vm.controller.getSnapshot().query, folderId } });
+    }} {...(move ? { onMove: move } : {})} />;
+}
+
+function LibraryResults({ vm, move }: { vm: LibraryView; move: LibraryMove }) {
+  const gridOptions = move ? { folderDrag: true } : {};
+  return <>
+    {vm.untyped && <p className="jini-notice">{vm.t.untyped}</p>}
+    {vm.snapshot?.error && <div className="jini-notice jini-notice-error"><p className="jini-notice-text" role="alert">{vm.snapshot.error}</p><Button onPress={vm.onRetry}>Retry</Button></div>}
+    {vm.loading ? (
+      <p className="jini-notice" role="status">{vm.t.loading}</p>
+    ) : (
+      <MediaGrid gridRef={vm.gridRef} emptyLabel={vm.emptyLabel} actions={vm.actions} api={vm.mediaApi} {...gridOptions} />
+    )}
+    {vm.snapshot?.nextCursor && <Button disabled={vm.loading} onPress={() => { void vm.controller?.loadMore(); }}>More media</Button>}
+  </>;
+}
+
 export function LibraryTab({ useLibraryTabHook = useLibraryTab, ...props }: TabViewProps & { useLibraryTabHook?: typeof useLibraryTab }) {
   const vm = useLibraryTabHook(props);
+  const folders = vm.mediaApi?.folders;
+  const move = folders && props.permissions?.includes('media.update') ? vm.controller?.moveItem : undefined;
   return (
     <section className="jini-media-library" data-jini-part="media.library">
+      <LibraryFolderBar vm={vm} folders={folders} move={move} />
       {vm.canUpload && <UploadButton upload={vm.upload} disabled={vm.busy} />}
       <div className="jini-media-order-control">
         <Select label="Order by" attrs={{ 'data-jini-part': 'media.sort', 'data-agent-element': 'media-order-by' }}
@@ -23,13 +54,7 @@ export function LibraryTab({ useLibraryTabHook = useLibraryTab, ...props }: TabV
         <Select label="Status" value={vm.statusFilter} onValueChange={vm.onStatus} options={[{ value: 'all', label: 'All statuses' }, { value: 'active', label: 'Active' }, { value: 'trashed', label: 'Trash' }]} />
       </div>
       <p className="jini-media-success" role="status" aria-live="polite" aria-atomic="true">{vm.success}</p>
-      {vm.untyped && <p className="jini-notice">{vm.t.untyped}</p>}
-      {vm.snapshot?.error && <div className="jini-notice jini-notice-error"><p className="jini-notice-text" role="alert">{vm.snapshot.error}</p><Button onPress={vm.onRetry}>Retry</Button></div>}
-      {vm.loading ? (
-        <p className="jini-notice" role="status">{vm.t.loading}</p>
-      ) : (
-        <MediaGrid gridRef={vm.gridRef} emptyLabel={vm.emptyLabel} actions={vm.actions} api={vm.mediaApi} />
-      )}
+      <LibraryResults vm={vm} move={move} />
       <MediaLightbox
         items={vm.items}
         api={vm.mediaApi}

@@ -18,14 +18,15 @@ const codexDef = getAgentDef({ id: 'codex' })!;
 const refuse = async (error: { readonly code: string; readonly message: string }): Promise<never> => { throw error; };
 
 it.each([
-  { shellHome: '/shell/codex', sourceHome: '/shell/codex' },
-  { shellHome: '  ', sourceHome: '/host/codex' },
-])('stages the Codex session links from $sourceHome in Full CLI mode', async ({ shellHome, sourceHome }) => {
+  { shellHome: '/shell/codex', hostHome: undefined, sourceHome: '/shell/codex' },
+  { shellHome: '  ', hostHome: '/host/codex', sourceHome: '/host/codex' },
+  { shellHome: '/shell/codex', hostHome: '/host/codex', sourceHome: '/host/codex' },
+])('stages Codex auth from $sourceHome in Full CLI mode (host: $hostHome, shell: $shellHome)', async ({ shellHome, hostHome, sourceHome }) => {
   const linkedSources: string[] = [];
   await prepareRunHomeIfNeeded({
     input: { runId: 'run', def: codexDef, mcpBridge: { kind: 'codex-toml', serverEntry: bridgeEntry } },
     deps: {
-      mcpHome: boundMcpHome(codexDef).mcpHome, hostEnv: { CODEX_HOME: '/host/codex' },
+      mcpHome: boundMcpHome(codexDef).mcpHome, hostEnv: { CODEX_HOME: hostHome },
       releaseStagedResources: async () => {}, failBeforeSpawn: refuse,
       mcpJsonInjection: {
         command: 'host-bridge', daemonUrl: 'http://site',

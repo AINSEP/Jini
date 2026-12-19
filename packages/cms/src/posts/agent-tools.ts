@@ -1,10 +1,15 @@
 import type { AgentToolDefinition } from "@jini-ai/core";
+import { Validator, type Schema } from "@cfworker/json-schema";
+import { createCommandValidation, validatedExampleCandidate } from "@jini-ai/core/tool-command-validation";
+import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { DEFAULT_POST_LIST_LIMIT, MAX_POST_LIST_LIMIT } from "./post-read.js";
 import { MAX_SLUG_LENGTH } from "./slug.js";
 import { MAX_TITLE_LENGTH } from "./post-write-fields.js";
 import { SLUG_OR_ROOT_PATTERN } from "./post-slugs.js";
 import { DEFAULT_POST_SEARCH_LIMIT, MAX_POST_SEARCH_LIMIT } from "./search.js";
 import { POST_KIND_SCHEMA, PUBLISH_AT_SCHEMA, POST_LIST_FIELDS, TIPTAP_TEXT_BODY_EXAMPLE } from "./post-tool-schemas.js";
+
+const { compileToolSchema } = createCommandValidation(schema => new Validator(schema as Schema, "2020-12", false));
 
 /**
  * @file The Posts + Pages agent-tool catalog — this domain's instance of the per-domain
@@ -165,6 +170,8 @@ export function createPostAgentToolCatalog(required: {
   editGuidance: string;
   featuredImageSchema: Readonly<Record<string, unknown>> & { readonly description: string };
   postIdSchema: Readonly<Record<string, unknown>>;
+  /** A schema-valid sample ID, for hosts whose post ID schema restricts its format. */
+  postIdExample?: string;
   tiptapDocSchema: Readonly<Record<string, unknown>> & { readonly description: string };
   copy: { contentPostRead: string; navigate: string; menuRead: string; updateMenuTree: string; fetchPublishedPage: string; postPreview: string; trashRestoreItem: string };
 }, _optional = {}): AgentToolDefinition[] {
@@ -175,6 +182,7 @@ function postSearchDefinition(required: Parameters<typeof createPostAgentToolCat
   const { copy } = required;
   return {
     name: "content_post_search",
+    inputExample: { query: "pricing", kind: "page" },
     description:
       "Finds posts and pages by relevance to a search query — the RIGHT WAY to locate content when you do not already " +
       "know its id or exact slug (for example, to answer 'where is the page about pricing?' and then navigate there with " +
@@ -231,6 +239,7 @@ function postListDefinition(required: Parameters<typeof createPostAgentToolCatal
   const { copy } = required;
   return {
     name: "content_post_list",
+    inputExample: { kind: "post", limit: 10 },
     description:
       "Lists posts or pages in the workspace (id, kind, title, slug, status, updatedAt, version, publicUrl, adminUrl, excerpt, " +
       "bodyChars, author and showAuthor, plus publishAt/featuredMediaId/scheduled only on rows that have them) — drafts included. scheduled:true marks a " +
@@ -291,8 +300,10 @@ function postListInputSchema(): NonNullable<AgentToolDefinition["inputSchema"]> 
 
 function postGetDefinition(required: Parameters<typeof createPostAgentToolCatalog>[0], _optional = {}): AgentToolDefinition {
   const { postIdSchema, copy } = required;
+  const postIdExample = validatedPostId(required);
   return {
     name: "content_post_get",
+    ...(postIdExample === undefined ? {} : { inputExample: { id: postIdExample } }),
     description:
       "Reads one post or page by id (id, kind, title, slug, status, bodyJson, updatedAt, version, publicUrl, plus publishAt, " +
       "featuredMediaId and scheduled only when set, plus author and showAuthor; scheduled:true means published but waiting for publishAt). publicUrl is the " +
@@ -329,6 +340,7 @@ function postCreateDefinition(required: Parameters<typeof createPostAgentToolCat
       "shows the site menu, so link the page with " + copy.updateMenuTree + ". Read the rendered menu’s record with " + copy.menuRead + ".",
     sideEffects: "mutates-durable-state",
     authorization: { permission: "content.write" },
+    inputExample: { title: "Example article", status: "draft" },
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -353,8 +365,21 @@ function postCreateDefinition(required: Parameters<typeof createPostAgentToolCat
   };
 }
 
+function validatedPostId({ postIdSchema, postIdExample }: Pick<Parameters<typeof createPostAgentToolCatalog>[0], "postIdSchema" | "postIdExample">): string | undefined {
+  // A host's ID schema can reference its full input schema. Let the command validator try that contract.
+  return orFallbackSync({ work: () => {
+    const validator = compileToolSchema({ schema: postIdSchema });
+    const candidate = validatedExampleCandidate({
+      schema: { ...postIdSchema, obtainFrom: "the host's post catalog" }, preferred: postIdExample,
+      validator: { validate: value => ({ valid: typeof value === "string" && value.trim() !== "" && validator.validate(value).valid }) },
+    });
+    return typeof candidate === "string" ? candidate : undefined;
+  }, fallback: undefined, step: "check example post ID" });
+}
+
 function postUpdateDefinition(required: Parameters<typeof createPostAgentToolCatalog>[0], _optional = {}): AgentToolDefinition {
   const { editGuidance, featuredImageSchema, postIdSchema, tiptapDocSchema, copy } = required;
+  const postIdExample = validatedPostId(required);
   return {
     name: "content_post_update",
     description:
@@ -380,6 +405,8 @@ function postUpdateDefinition(required: Parameters<typeof createPostAgentToolCat
       editGuidance,
     sideEffects: "mutates-durable-state",
     authorization: { permission: "content.write" },
+    ...(postIdExample === undefined ? {} : { inputExample: { id: postIdExample, expectedVersion: 1, title: "Example article" } }),
+    usageNotes: `Use the ID and version from ${copy.contentPostRead}. When changing the body, send the entire document matching bodyJson rather than a patch.`,
     inputSchema: postUpdateInputSchema({ featuredImageSchema, postIdSchema, tiptapDocSchema, copy }),
   };
 }
@@ -427,8 +454,10 @@ function postUpdateInputSchema({ featuredImageSchema, postIdSchema, tiptapDocSch
 
 function postDeleteDefinition(required: Parameters<typeof createPostAgentToolCatalog>[0], _optional = {}): AgentToolDefinition {
   const { postIdSchema, copy } = required;
+  const postIdExample = validatedPostId(required);
   return {
     name: "content_post_delete",
+    ...(postIdExample === undefined ? {} : { inputExample: { id: postIdExample } }),
     description:
       "Waits for human approval, then moves one post or page to Trash with {id}. Omitted kind is derived from the stored post or page; an explicit kind is also accepted. Returns {deleted: true, cancelled: false, post}. This is a reversible soft delete: the row is retained and can be restored through " + copy.trashRestoreItem + " or the recorded change set. Requires content.read and content.write. Refuses a missing/already-trashed row, an internal template, a page kind mismatch, or a concurrent version change. Permanent deletion is a separate confirmation-gated tool.",
     // Genuinely destructive, and classified as its own thing rather than folded into the same

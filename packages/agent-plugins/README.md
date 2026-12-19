@@ -1,5 +1,8 @@
 # `@jini-ai/agent-plugins`
 
+The package installs `semver`, `@cfworker/json-schema`, and `yauzl` itself.
+The ZIP adapter still accepts the host-provided reader implementation.
+
 > **Leon, this is you from the past. Do not try to merge `plugins` and `agent-plugins`.**
 
 Support for **Agent Plugins**, an open, vendor-neutral spec (v1.0.0, published 2026-08-06; v1.1.0 and
@@ -114,15 +117,125 @@ Catalog format) that this package does not implement.
 | `./manifest` | universal | Strict manifest/MCP parsing and typed namespace readers; object structural validators are also re-exported here. |
 | `./lifecycle` | node | Host-injected installation, activation, locks, digests, bundles, trusted files, reference resolution, ranking and MCP provisioning helpers. |
 | `./lifecycle` packing | node | `createAgentPluginLifecycle(ports).packAgentPluginDirectory({ sourceDir }, { allowPaths, excludeNames, excludeSuffixes, includeTests })`; explicit allow-paths and their ancestors beat name exclusions; excluded descendants still skip. Suffix exclusions always win; test skips require `includeTests: true` to disable. |
-| `./lifecycle/yauzl` | node | `createYauzlAgentPluginArchiveReader({ yauzl })`; the host supplies the optional peer library. |
+| `./lifecycle/yauzl` | node | `createYauzlAgentPluginArchiveReader({ yauzl })`; the host supplies the ZIP reader from the installed dependency or another compatible implementation. |
 | `./folder-zip` | universal | `zipFolderFiles({ files, maxBytes })`: packs picked folder `File`s into one stored-mode, binary-safe `.zip` `File` (the admin "Upload a folder" encoder). |
 | `./folder-zip/node` | node | `zipLocalFolder({ path, maxBytes })`: the same encoder over a local folder; refuses symlinks/special files, bounds entries and bytes. |
 | `./admin-surfaces` | universal | Plugin-owned admin surfaces: the contribution definition (host-named file), sandboxed-iframe/CSP/bootstrap helpers, the host-page message gate and the server-side action dispatcher. See "Admin surfaces" below. |
 | `./admin-surfaces/client` | universal | `createAdminSurfaceClient(...)`: the self-contained surface-side protocol client a plugin's UI imports or copies. |
 | `./admin-surfaces/node` | node | `createIssuedSignInCollector({ admitHttp })`: per-request (AsyncLocalStorage) registry of the sign-in links the connections port issued during one action, for the host page to open. |
+| `./plugin-ui` | universal | Styling contract for plugin UI mounted in the host page: `scopePluginCss`, `scopePluginLookCss`, `createPluginUiLookController`, the layer order and the `data-jini-plugin` / `data-jini-look` attribute names. See "Plugin UI styling" below. |
 
 The universal root handles structural validation. The separate Node lifecycle entry implements
 local archive installation and host-owned activation policy; it does not implement remote catalog discovery.
+
+## Plugin UI styling
+
+Plugin pages read with `readAgentPluginHtmlFragment` mount in the host page's light DOM, inside a
+`<div data-jini-plugin="<pluginId>">` root the reader adds. `readAgentPluginAsset` serves each
+declared stylesheet wrapped as
+
+```css
+@layer host-base, jini-plugin, host-match, overrides, custom;
+@layer jini-plugin {
+  /* @font-face, @keyframes, @property … hoisted here */
+  @scope ([data-jini-plugin="<id>"]:not([data-jini-look="custom"])) to ([data-jini-plugin]) { … }
+}
+```
+
+so plugin rules beat host element rules in `@layer host-base` whatever their specificity, never
+leak out of the root, and stay out of another plugin nested inside it. `:root` becomes `:scope`;
+`@charset` is dropped; `@import`, `@namespace`, `@page` and unknown at-rules are refused with an
+error naming the stylesheet. Keyframe, font-family and custom-property names declared by hoisted
+rules stay document-wide, so prefix them per plugin. Unlayered host CSS beats every layer.
+
+Each root shows one look, kept in `data-jini-look` (missing means `own`):
+
+| look | layers in play |
+|---|---|
+| `own` | the plugin's stylesheet |
+| `match-host` | plus host sheets in `host-match` (host colours, fonts, button and input shapes) |
+| `own+overrides` | plus host sheets in `overrides` |
+| `custom` | host sheets in `custom`; the plugin's stylesheet is switched off |
+
+Load `plugin-layers.css` before any other host CSS that mentions `@layer`: a layer's order is fixed where
+its name first appears, so a host that names `overrides` earlier ends up below `jini-plugin` ("a host
+`@layer` override loses to plugin CSS; only unlayered rules win"). Put overrides in `overrides` or
+`custom`, after the import:
+
+```css
+@import '@jini-ai/ui/styles/plugin-layers.css';
+@layer overrides { [data-jini-plugin="calendar"] button { border-radius: 999px; } }
+```
+
+```ts
+import '@jini-ai/ui/styles/plugin-layers.css'; // first, so the layer order is fixed
+import { createPluginUiLookController } from '@jini-ai/agent-plugins/plugin-ui';
+
+const looks = createPluginUiLookController({ document }, { looks: savedLooks });
+looks.addSheet({ look: 'match-host', css: hostMatchCss });         // every plugin
+looks.addSheet({ look: 'custom', css: myCalendarCss }, { pluginId: 'calendar' });
+container.innerHTML = fragment.html;                                // from readAgentPluginHtmlFragment
+looks.applyTo(container.firstElementChild!);                        // stamps the saved look
+looks.setLook({ pluginId: 'calendar', look: 'match-host' });       // live, no reload
+```
+
+Several mounts of one plugin share its look, and roots mounted later pick it up in `applyTo`.
+Use `onLookChange` for a host callback after a local switch. For the agent tool, supply a
+`PluginLookPort` to `pluginUiLookHandler({ port })` in `./lifecycle/host-tools`. The handler
+validates the input and awaits `port.set({ pluginId, look }, { principalId, signal })`. The
+host authorizes the plugin, persists the choice by principal and broadcasts it to open pages.
+Seed the controller with the result of `await port.get({ pluginId }, { principalId, signal })`.
+A missing preference uses the controller default. The existing `{ setLook }` adapter remains
+available.
+
+### Host styles and compatibility
+
+Use `diagnoseHostCss({ css })` during development to find unlayered element and `.jini-*`
+selectors, including rules inside conditional blocks. Put every host rule that can reach a
+plugin in a layer, even when the diagnostic does not recognize the selector. The host loads
+the order statement before declaring layers and owns its button and input shape rules.
+
+```ts
+import {
+  adoptFullCalendarStyles, createPluginUiLookController, hasCssScopeSupport, hostTokenAliasesCss,
+} from '@jini-ai/agent-plugins/plugin-ui';
+
+const selectorPrefix = !hasCssScopeSupport({ view: window });
+const controller = createPluginUiLookController({ document }, { selectorPrefix });
+const css = hostTokenAliasesCss({ aliases: {
+  '--jini-text': '--app-ink', '--jini-surface': '--app-paper', '--jini-accent': '--app-brand',
+} });
+controller.addSheet({ look: 'match-host', css });
+```
+
+The aliases use live CSS variables. For older browsers, send the same capability choice to
+the asset route and use `readAgentPluginAsset({ plugin, assetPath }, { selectorPrefix })`.
+Prefix mode supports sibling mounts. Avoid nesting one plugin inside another in this mode,
+because a prefix cannot express the scope boundary. Keep rules flat and avoid nested
+`@scope` or sibling selectors on the root.
+
+When the host owns all FullCalendar styles in a document, call
+`adoptFullCalendarStyles({ controller, document, pluginId })` once for the plugin. It moves
+active `style[data-fullcalendar]` rules into `jini-plugin.vendor` for every mount, observes
+new and changed tags and restores the originals on `dispose()`. Call `refresh()` after
+CSSOM-only insertion into an empty style element. Dispose this handle before destroying
+the controller. Other libraries can use `controller.addVendorSheet({ pluginId, css })`.
+
+### Isolating trusted mounts
+
+Light DOM remains the default. When the host cannot layer its theme, pass a detached
+element from the trusted fragment reader and the stylesheet text from its asset reader.
+
+```ts
+const unmount = controller.mount({ mode: 'isolate', container, root, scopedCss });
+```
+
+This creates an open shadow root on a new wrapper. The controller mirrors look and vendor
+sheets across existing and future mounts. Inherited values, including custom properties,
+still cross the boundary. Keep a reference to the fragment element for event handling,
+queries and accessibility relationships. Call `unmount()` to release this mount or
+`controller.destroy()` to release them all. This is style isolation for trusted UI.
+For untrusted content, the host can provide a separate sandboxed iframe.
 
 ## Admin surfaces
 
@@ -277,10 +390,28 @@ For a host that needs only activation, use `createAgentPluginActivations` with
 ports. Retain one returned object for the process lifetime. See `API.md` for the
 object-shaped reads, filters and optional legacy metadata reader.
 
+### Host plugin readers
+
+`lifecycle.resolveAgentPluginRefs({ pluginRefIds, workspaceLayout }, options)` uses the
+workspace's activation record by default. To use a host-owned store, pass
+`isEnabled({ workspaceRoot, pluginId })`, which may return a boolean or a promise. A failed
+check returns `{ ok: false, reason }` even in read-only discovery mode. The reader does
+not replace installed-package identity or bundled-digest checks.
+
+An explicit `skill` must match a declared skill and never falls back. With no `skill`,
+the resolver looks for a skill named after the plugin. Set `useFirstDeclaredSkill: true`
+to use the first declared skill if that named skill is absent.
+
+`buildAgentPluginSearchRegistrations` from `@jini-ai/agent-plugins/lifecycle/host-tools`
+accepts optional `list({ workspaceId })` and `isEnabled({ workspaceId, pluginId })` readers
+in its second argument. Search calls them after checking workspace permission. Supply
+`list` when the workspace plugin store is not bound. Without the overrides, search
+uses the workspace catalog and its recorded enablement.
+
 ### Extension namespaces
 
 `extensions` keys in `plugin.json` are **host keys**. A plugin declares one entry per host it
-supports, for example `"example-host": { "id": "publisher/stock" }` beside `"open-marketing": { "id": "publisher/stock" }`.
+supports, for example `"example-host": { "id": "publisher/stock" }` beside `"another-host": { "id": "publisher/stock" }`.
 
 - A host reads only its own key, the `extensionNamespace` it passes to the lifecycle.
 - Without a host namespace, exported parsers and validators read `jini`.
@@ -345,3 +476,22 @@ host's create-form hook owns the inputs, the bridge and the copy; the receiving 
 `parsePluginTokenMap` and the host's limits.
 
 MCP trust admission: hosts bind the lifecycle owner's `classifyAgentPluginMcpServerTrust({ server })` into the planners' positional `classifyTrust` callback (`stdio` always `requires-confirmation`) and read installed skills/`mcp.json` through `readInstalledSkillMarkdown`/`readInstalledMcpServers`/`readInstalledMcpServerIds`; metadata warnings arrive on `onEvent` as `agent-plugin-metadata-warning`.
+
+## Recipe-backed engineering plugins
+
+The software-engineering core is platform-neutral. Choose react for browser React,
+expo-rn for native phone apps, database for application data, operations for delivery
+or recovery, and ai-engineering for AI application features. Design-taste is an
+optional aesthetic layer, not the baseline UI/UX guidance.
+
+Each ships as its own subpath, like every other bundled plugin:
+`@jini-ai/agent-plugins/<name>` resolves to its `plugin.json`, and
+`@jini-ai/agent-plugins/<name>/*` to its files. The `react` guide's
+`@jini-ai/agent-plugins/react/*` pattern shares the prefix with this package's React
+bindings (`./react/use-agent-plugins.hooks` and the other exact `./react/...` exports);
+Node resolves exact export keys before patterns, so the bindings keep their targets.
+
+From the workspace root, run `ADS_TOOLKIT_ROOT=/path/to/toolkit scripts/sync-agentic-plugins.sh`.
+The script reads the toolkit ref and manifest overlays in `scripts/agent-plugins/`.
+Use `--cache DIR` for existing pinned clones and `--check` to detect payload drift.
+Host-owned notices, documentation and package tests are preserved.

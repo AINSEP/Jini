@@ -5,16 +5,21 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentType,
   type FocusEvent,
   type MouseEvent,
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
 import type { AdminNavGroup, AdminNavItem } from '../../core/manifest/rules.js';
-import { DEFAULT_ADMIN_BASE, adminHref } from '../../core/routing/rules.js';
+import { DEFAULT_ADMIN_BASE } from '../../core/routing/rules.js';
 import { useNavSections } from '../hooks/use-nav-sections.js';
 import { useSidebarRail } from '../hooks/use-sidebar-rail.js';
-import { Icon } from './SidebarIcon.js';
+import { NavGroupHeading, NavItemBranch } from './SidebarNavRows.js';
+import { identifySidebarGroups, type IdentifiedSidebarGroup, type SidebarGroupId, type SidebarNavGroup } from './sidebar-group-ids.js';
+
+export type { SidebarNavGroup } from './sidebar-group-ids.js';
+export type { SidebarAgentOptions, SidebarCustomizationOptions, SidebarPreferences, SidebarPreferencesPort } from './sidebar-customization.js';
 
 /**
  * @file Admin sidebar, as a compound component.
@@ -71,6 +76,7 @@ import { Icon } from './SidebarIcon.js';
  * `.cms-tooltip-portal`, …) are emitted for the host stylesheet to define; only runtime-measured
  * portal coordinates are set inline. Every user-visible string is overridable — see each part's
  * label props — so this component does not impose one host's English on another.
+ * The opt-in customization footer supplies its own compact row layout and fixed failure notices.
  */
 
 /** One rail tooltip's target: the label to show and the viewport point to anchor it at (already
@@ -98,6 +104,7 @@ export interface SidebarContextValue {
   open: boolean;
   /** Where the admin is mounted, applied to every item's route path. */
   base: string;
+  routeHref?: (routePath: string) => string;
   /** The active panel id, matched against `AdminNavItem.id`. */
   activeId: string;
   /** Tooltip handlers for a host-supplied control. No-ops while the rail is expanded. */
@@ -159,6 +166,8 @@ export interface SidebarProps {
   activeId: string;
   /** Where the admin is mounted. Defaults to `/core`'s `DEFAULT_ADMIN_BASE`. */
   base?: string;
+  /** Optional formatter for navigation adapters that do not use base + route path. */
+  routeHref?: (routePath: string) => string;
   /** Mobile drawer state, owned by the host (it also renders the backdrop). Inert at desktop
    *  widths, and deliberately distinct from the desktop rail collapse — see the file header. */
   open?: boolean;
@@ -227,6 +236,7 @@ function SidebarRoot({ useSidebarRailHook = useSidebarRail, ...props }: SidebarP
       toggleRail: rail.toggle,
       open,
       base,
+      ...(props.routeHref ? { routeHref: props.routeHref } : {}),
       activeId: props.activeId,
       railTooltipProps: (label: string) => ({
         onMouseEnter: (e) => show(e, label),
@@ -235,7 +245,7 @@ function SidebarRoot({ useSidebarRailHook = useSidebarRail, ...props }: SidebarP
         onBlur: hide,
       }),
     };
-  }, [rail.collapsed, rail.toggle, open, base, props.activeId]);
+  }, [rail.collapsed, rail.toggle, open, base, props.activeId, props.routeHref]);
 
   const className = [
     'cms-nav scroll',
@@ -326,7 +336,8 @@ export interface SidebarNavProps {
 }
 
 function SidebarNav({ useSidebarHook = useSidebar, useNavSectionsHook = useNavSections, ...props }: SidebarNavProps) {
-  const { activeId, base, collapsed, railTooltipProps } = useSidebarHook();
+  const sidebar = useSidebarHook();
+  const { collapsed } = sidebar;
   const sections = useNavSectionsHook({ storage: sidebarStorage, events: window });
 
   return (
@@ -356,82 +367,13 @@ function SidebarNav({ useSidebarHook = useSidebar, useNavSectionsHook = useNavSe
               element that actually exists, which is what makes the relationship announceable. */}
           <div className="cms-section-items" id={panelId} hidden={!open}>
           {group.items.map((item) => (
-            <NavItemRow key={item.id} item={item} nav={props} active={item.id === activeId}
-              href={adminHref({ routePath: item.href }, { base })} collapsed={collapsed} railTooltipProps={railTooltipProps} />
+            <NavItemBranch key={item.id} item={item} nav={props} sidebar={sidebar} />
           ))}
           </div>
         </div>
         );
       })}
     </>
-  );
-}
-
-function NavGroupHeading({ label, collapsible, open, panelId, onToggle }: {
-  readonly label: string | undefined; readonly collapsible: boolean; readonly open: boolean; readonly panelId: string; readonly onToggle: () => void;
-}) {
-  if (!label) return null;
-  if (!collapsible) return <div className="cms-group">{label}</div>;
-  return (
-    // A real `<button>`, not a click-handled `<div>`: keyboard focus, Enter/Space
-    // activation, and the button role all come free, and `aria-expanded` only carries its
-    // meaning on an element that is actually a control.
-    <button
-      type="button"
-      className={`cms-group cms-group-toggle${open ? '' : ' is-closed'}`}
-      aria-expanded={open}
-      aria-controls={panelId}
-      onClick={onToggle}
-    >
-      <span>{label}</span>
-      <svg className="cms-group-chevron" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-        <path d="M5 7l4 4 4-4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </button>
-  );
-}
-
-function DisabledSoonItem({ item, soonLabel }: { readonly item: AdminNavItem; readonly soonLabel: ReactNode }) {
-  return (
-    <div className="cms-item is-soon" aria-disabled="true">
-      <Icon markup={item.icon ?? ''} />
-      <span>{item.label}</span>
-      {/* Expected to be hidden outright in rail mode rather than shrunk — there is
-          nowhere for a badge to sit beside a centered icon, and `is-soon`'s own faint
-          color is what keeps the item reading as disabled once the badge is gone. */}
-      <span className="soon">{soonLabel}</span>
-    </div>
-  );
-}
-
-function NavItemRow({ item, nav, active, href, collapsed, railTooltipProps }: {
-  readonly item: AdminNavItem; readonly nav: SidebarNavProps; readonly active: boolean; readonly href: string;
-  readonly collapsed: boolean; readonly railTooltipProps: (label: string) => RailTooltipHandlers;
-}) {
-  if (nav.renderItem) return <>{nav.renderItem(item, { active, href, collapsed })}</>;
-  const soonLabel = nav.soonLabel ?? 'Soon';
-  if (item.soon && !item.soonPreviewable) return <DisabledSoonItem item={item} soonLabel={soonLabel} />;
-  // `soonPreviewable`: same real `<a>` as a shipped row (active state, aria-current,
-  // rail tooltip, cmd-click/copy-link all work identically) with the `soon` badge kept
-  // alongside the label — the announcement stays honest, but the row is no longer inert.
-  return (
-    <a
-      className={`cms-item${item.soon ? ' is-soon' : ''}${active ? ' active' : ''}`}
-      // `AdminNavItem.href` is a route path; the base is applied here so the panel
-      // manifest never has to know it. A real URL, so cmd-click and "copy link address"
-      // behave normally.
-      href={href}
-      aria-current={active ? 'page' : undefined}
-      {...railTooltipProps(item.label)}
-    >
-      <Icon markup={item.icon ?? ''} />
-      {/* The real accessible name — kept in the DOM and merely clipped visually in rail
-          mode, not removed, so the rail stays a set of named links rather than a column
-          of unlabelled icons. The portaled tooltip is a *sighted-only* supplement to
-          this, never a replacement — a screen reader sees this label, not the portal. */}
-      <span>{item.label}</span>
-      {item.soon ? <span className="soon">{soonLabel}</span> : null}
-    </a>
   );
 }
 
@@ -482,6 +424,43 @@ function SidebarRailToggle({ useSidebarHook = useSidebar, ...props }: SidebarRai
   );
 }
 
+type SidebarNavArgs = Omit<SidebarNavProps, 'groups'>;
+
+export interface SidebarCustomizationContentProps {
+  readonly nav: SidebarNavArgs & { readonly groups: readonly IdentifiedSidebarGroup[] };
+  readonly sidebar: SidebarContextValue;
+  readonly sections: ReturnType<typeof useNavSections>;
+  readonly useSidebarHook: typeof useSidebar;
+  readonly expandLabel?: string | undefined;
+  readonly collapseLabel?: string | undefined;
+  readonly footer?: ReactNode;
+}
+
+/** A bound adapter keeps the default sidebar independent of the opt-in sortable runtime. */
+export interface SidebarCustomization {
+  readonly Content: ComponentType<SidebarCustomizationContentProps>;
+  readonly getGroupId?: SidebarGroupId | undefined;
+}
+
+export interface SidebarCustomizableNavProps extends SidebarNavArgs {
+  groups: readonly SidebarNavGroup[];
+  customization: SidebarCustomization;
+  expandLabel?: string | undefined;
+  collapseLabel?: string | undefined;
+  footer?: ReactNode;
+}
+
+function SidebarCustomizableNav({
+  groups, customization: { Content, getGroupId }, expandLabel, collapseLabel, footer, useSidebarHook = useSidebar,
+  useNavSectionsHook = useNavSections, ...nav
+}: SidebarCustomizableNavProps): ReactNode {
+  const identified = useMemo(() => identifySidebarGroups({ groups }, { getGroupId }), [groups, getGroupId]);
+  const sidebar = useSidebarHook();
+  const sections = useNavSectionsHook({ storage: sidebarStorage, events: window });
+  return <Content nav={{ ...nav, groups: identified }} sidebar={sidebar} sections={sections} useSidebarHook={useSidebarHook}
+    expandLabel={expandLabel} collapseLabel={collapseLabel} footer={footer} />;
+}
+
 /**
  * Grouped admin sidebar. See the file header for why this is a compound component and what the
  * context costs.
@@ -489,6 +468,7 @@ function SidebarRailToggle({ useSidebarHook = useSidebar, ...props }: SidebarRai
 export const Sidebar = Object.assign(SidebarRoot, {
   MobileHeader: SidebarMobileHeader,
   Nav: SidebarNav,
+  CustomizableNav: SidebarCustomizableNav,
   Footer: SidebarFooter,
   RailToggle: SidebarRailToggle,
 });

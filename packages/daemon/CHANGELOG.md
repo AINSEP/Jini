@@ -1,4 +1,75 @@
-## Unreleased
+## 0.7.28
+
+- Release 0.7.28. No functional change in this package; versions move together.
+
+## 0.7.27
+
+- Local owner chats now keep eligible Claude sessions between turns by default. AssistantHost supplies conversation identity and releases sessions on deletion or shutdown. Durable launch callbacks receive trusted chat identity. Kernel security mode `host` keeps process reuse enabled and locks the OS-account mailbox unless `security.singlePrincipal` is true. Only agents with a live adapter register for peer mail. Multi-principal services must set `liveChats.multiPrincipal: true` to disable reuse and the local mailbox before the first turn.
+- `createFrontendControl` exposes `hasAttachedSession({ runId })`: a read-only check of whether a live frontend session is currently bound to that run. A host can use it to advertise frontend tools only to runs that have an attached browser tab, instead of offering capabilities that would fail the moment they were called.
+
+## 0.7.26
+
+- Screenshots in tool results can leave the run's events. Pass `lifecycle.toolResultMedia: { store }` (an `ObjectStore`), and `RunLifecycle.emit` saves each large inline image to the store and logs, streams and returns a small `{type:'image', mimeType, url, byteLength}` reference in its place. The new `GET /api/runs/:runId/media/:mediaId` route serves the saved bytes. Without the option nothing changes. When a run's event log goes over its byte budget it still drops inline images, but keeps these references.
+
+## 0.7.25
+
+- Structured agent stdout reaches the run log as whole lines, not one `stdout` event per 64 KiB pipe read. ACP and pi-rpc stdout are framed the same way. In every `stdout` and `raw` diagnostic copy, images are summarized and long strings are cut at 16 KiB with a "truncated, kept N of M characters" note. A line over agent-runtime's 8 MiB line limit becomes one notice that names its size, and a UTF-8 character split across two pipe reads is decoded whole.
+- Codex MCP calls in the run log: result images move from the result text to the `tool_result` event's `media` field, and result text or arguments over 64 KiB are cut with a marker naming the kept and total bytes. A delegated result marker in a Codex result is now passed on, so result correlation replaces the verified echo with a note, as it already did for Claude. The model still receives every byte; only the run log's copies are capped.
+- The run log keeps the first 1 MiB of an agent's stderr, one notice, and the last 16 KiB at exit, with the count of bytes left out. The byte journal still keeps every byte.
+- `createInMemoryEventLog` takes an opt-in byte budget for ended runs, `maxBytesPerRun` and `maxTotalBytes`. Both are off (`null`) unless the host sets them; `SUGGESTED_MAX_EVENT_LOG_BYTES_PER_RUN` (32 MiB) and `SUGGESTED_MAX_EVENT_LOG_BYTES` (128 MiB) are exported as starting values. A live run is never slimmed. Past the budget, an ended run's oldest entries lose tool-result images first, then long tool and diagnostic text, each leaving a marker; conversation text and ids are kept. Replay returns the slimmed copies with no flag, so a host whose finalizer re-reads a run's events from no cursor must leave the budget off.
+
+## 0.7.24
+
+- Tool families keep every visible member and selector entry. The 64-entry cap in `visibleToolFamily` is gone, so a vendor with hundreds of tools in one family no longer loses the ones past 64.
+
+## 0.7.23
+
+- Routines can run `once` at a set time or on a `cron` schedule. Cron expressions use the daemon's own time-zone-aware parser, with no new dependency.
+
+Daily, weekday and weekly presets now follow the same DST rule as cron. A wall time inside a spring-forward gap fires at the transition instant (02:30 fires at 03:00), and a wall time repeated by fall-back fires once, at its first occurrence. A preset used to fire after the gap at the shifted time, and fire again at the second occurrence of a repeated hour. Presets also no longer skip the day before a 23-hour day.
+
+A routine's new `missedRun` setting decides what happens to slots missed while the host was stopped or asleep. `catch-up-one`, the default, runs one late run for all of them. `skip` runs nothing and records one `skipped` run with `missedCount`, `slotAt` (the first missed slot) and `lastSlotAt`; a missed `once` routine is turned off. The routine HTTP routes accept `missedRun` and refuse any other value.
+
+SQLite migration 0003 (`0003_jini_routine_jobs`, pinned) adds the routine job, missed-run, limits, delivery, grants, spend, anchor and tenant columns, the run count, sequence and cost columns, and the `jini_routine_run_entries` and `jini_routine_spends` tables. Existing routines read back unchanged.
+
+Pass `store` to every `RoutineService` that runs `once` routines, so a finished once routine is turned off: `new RoutineService({ persistence, store })`. Without it the routine stays enabled with no next run, and the service logs `ROUTINES_ONCE_WITHOUT_STORE` once.
+
+In `@jini-ai/core`, `RoutineRow` gains optional `missedRun` and `tenant`, and `RoutineRunSummary` gains the `skipped` status with optional `missedCount` and `lastSlotAt`. All the additions are optional, so existing consumers keep compiling. `@jini-ai/admin` labels once and cron schedules and shows skipped runs as "Skipped".
+
+## 0.7.20
+
+- Add "Always on" chat sessions for every agent through the `liveChats` executor option. Overlapping messages now queue, errors use `LIVE_CHAT_*` codes and peer mail survives a failed turn. `warmClaude` stays as a deprecated alias with its 0.7.19 behaviour.
+- Forward the reasoning default (`defaultReasoning`) in agent projections.
+
+## 0.7.17
+
+- Passes the detected Codex CLI version into run argument building, so the version-matched skill overrides apply on create and resume.
+
+## 0.7.16
+
+- Extracts admitted tool-input preparation and carries the approval card contract through tool execution.
+- AI traces carry the host request trace as correlation.
+
+## 0.7.15
+
+- Stages the isolated config dir early only for `local-full` runs.
+- Surface-exchange idle and max lifetimes now derive from `APPROVAL_WAIT_TIMEOUT_MS`, so they outlast the 30-minute approval wait.
+
+## 0.7.14
+
+- Adds filesystemAccess to RuntimeBuildOptions / AgentExecutorRunInput.
+
+## 0.7.13
+
+- Refuse to spawn an agent when personal MCP is off and its final launch arguments do not isolate MCP. Never read personal MCP servers when they are off.
+
+## 0.7.19
+
+- Keep opted-in Claude chats available for replies with idle tools denied. Route cancellation to the intended run.
+
+- **Behavior change.** Completed `ToolExecutionResult.output` contains the handler payload, with input repair notes only in `normalizationNotes`. BYOK and delegated MCP content still show the notes to the model.
+
+- Show the closed empty input schema for schema-less tools on the catalog detail route.
 
 - Support host operation dispatch and exact approval surfaces behind the existing delegated tool authorization and confirmation gates.
 

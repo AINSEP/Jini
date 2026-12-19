@@ -83,6 +83,8 @@ export function buildContentDuplicationAgentToolCatalog({ readToolName }: { read
     // and leaves enforcement to the handler) — same "declaration only" contract `pages_write_html`'s
     // own catalog entry already documents.
     authorization: { permission: "resolved-per-resource" },
+    inputExample: { resource: "post", id: "example-post" },
+    usageNotes: `Use the source's actual resource type and record ID from ${readToolName}.`,
     inputSchema: {
       type: "object",
       additionalProperties: false,

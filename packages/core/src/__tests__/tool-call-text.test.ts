@@ -1,5 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { toolCallText, toolFamilySentence, unknownToolSentence } from '../tool-call-text.js';
+import { batchDescriptorFor } from '../batch-tool-inputs.js';
+import { inputSignature, toolCallText, toolFamilySentence, unknownToolSentence } from '../tool-call-text.js';
+
+describe('inputSignature', () => {
+  it('keeps single-call fields required after JSON serialization in either batch arm order', () => {
+    const descriptor = batchDescriptorFor({
+      descriptor: {
+        id: 'page.navigate', description: 'Navigate to a page.',
+        inputSchema: { type: 'object', properties: { pageId: { type: 'string' } }, required: ['pageId'] },
+      },
+      tool: { toolId: 'page.navigate' },
+    });
+    // JSON drops the in-memory metadata, so discovery must recover requirements from the schema.
+    const inputSchema = JSON.parse(JSON.stringify(descriptor.inputSchema)) as { allOf: [{ anyOf: unknown[] }] };
+    const expected = 'pageId: string, items?: array<object>';
+    expect(inputSignature({ inputSchema })).toBe(expected);
+    inputSchema.allOf[0].anyOf.reverse();
+    expect(inputSignature({ inputSchema })).toBe(expected);
+  });
+});
 
 describe('unknownToolSentence', () => {
   it('names the closest registered ids and where to search', () => {

@@ -1,0 +1,46 @@
+import { parseChangesetBumps } from './api-surface.js';
+
+function publicSubpaths(exports: unknown): string[] {
+  if (exports === null || exports === undefined) return [];
+  if (typeof exports !== 'object' || Array.isArray(exports)) return ['.'];
+  const entries = Object.entries(exports);
+  const subpaths = entries.filter(([key]) => key.startsWith('.'));
+  // Conditional root sugar and the explicit "." key represent the same public import.
+  if (subpaths.length === 0 && entries.length > 0) return ['.'];
+  return subpaths.filter(([, target]) => target !== null).map(([key]) => key);
+}
+
+function documentedPaths({ name, changesets }: { name: string; changesets: readonly string[] }): Set<string> {
+  const paths = new Set<string>();
+  for (const md of changesets) {
+    if (!Object.hasOwn(parseChangesetBumps({ md }), name)) continue;
+    const body = md.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '');
+    for (const reference of body.matchAll(/`([^`\r\n]+)`/g)) paths.add(reference[1]!);
+  }
+  return paths;
+}
+
+export class ReleaseExportRemovalError extends Error {
+  readonly report: string;
+
+  constructor({ specifiers }: { specifiers: readonly string[] }) {
+    const report = `Document these removed npm exports in a changeset before release:\n${specifiers.join('\n')}`;
+    super(report);
+    this.report = report;
+  }
+}
+
+/** Compare npm's public entry names, not implementation paths or export conditions. */
+export function assertDocumentedExportRemovals({ name, published, candidate, changesets }: {
+  name: string; published: unknown; candidate: unknown; changesets: readonly string[];
+}): void {
+  const retained = new Set(publicSubpaths(candidate));
+  const removed = publicSubpaths(published).filter(path => !retained.has(path));
+  if (removed.length === 0) return;
+  const documented = documentedPaths({ name, changesets });
+  const undocumented = removed.flatMap(path => {
+    const specifier = path === '.' ? name : name + path.slice(1);
+    return documented.has(path) || documented.has(specifier) ? [] : [specifier];
+  });
+  if (undocumented.length > 0) throw new ReleaseExportRemovalError({ specifiers: undocumented.sort() });
+}

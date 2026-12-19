@@ -134,6 +134,14 @@ describe("DockLeadingAccessory", () => {
 });
 
 describe("FolderDropNotice", () => {
+  it.each([
+    [undefined, "Folder referenced for the assistant: Site. No filesystem access was granted."],
+    [["Assets", "Site"], "Folders referenced for the assistant: Assets, Site. No filesystem access was granted."],
+  ] as const)("renders reference-only copy for folder list %j", (paths, copy) => {
+    render(<FolderDropNotice notice={{ kind: "confirmation", mode: "reference-only", path: "Site", paths, replacedPreviousPath: null }} onDismiss={vi.fn()} onRetry={vi.fn()} />);
+    expect(screen.getByRole("status").textContent).toBe(copy);
+  });
+
   it("renders nothing when the notice slot is empty", () => {
     const { container } = render(<FolderDropNotice notice={null} onDismiss={vi.fn()} onRetry={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();

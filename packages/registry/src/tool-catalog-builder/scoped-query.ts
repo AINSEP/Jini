@@ -1,6 +1,7 @@
 import { isNonArrayRecord } from '@jini-ai/core/records';
+import { discoveryInputSignature, inputSignature } from '@jini-ai/core/tool-call-text';
 import type { ToolCatalogEntry, ToolCatalogHit, ToolCatalogQuery } from './ports.js';
-import { inputSignature } from './input-signature.js';
+import type { VersionedToolCatalog } from './versioned.js';
 
 /** Server-derived identity of one discovery request; never read off the wire by this module. */
 interface ToolCatalogScope {
@@ -32,8 +33,9 @@ interface ScopedToolCatalogCache {
 }
 
 interface ScopedToolCatalogArgs<R> {
-  /** The shared, identity-neutral index; consulted only after a scope resolved. */
-  readonly catalog: ToolCatalogQuery;
+  /** The shared, identity-neutral index; consulted only after a scope resolved.
+   * May instead be a revision-keyed provider that memoizes one index per caller scope. */
+  readonly catalog: ToolCatalogQuery | VersionedToolCatalog<ToolCatalogQuery>;
   /** Returns null/undefined for a request whose scope is unknown; such a request discovers nothing. */
   readonly resolveScope: (required: { request: R }, optional?: Record<string, never>) =>
     ToolCatalogScope | null | undefined | Promise<ToolCatalogScope | null | undefined>;
@@ -102,17 +104,23 @@ function offerEntry({ entry, view }: { entry: ToolCatalogEntry; view: ViewArgs }
   return inputSchema === null ? null : { ...entry, inputSchema };
 }
 
+/** Adapter hits are structural and can carry extra keys. Never spread a full schema into search. */
+function searchHitView({ hit, inputSignature: signature, legacy }: { hit: ToolCatalogHit; inputSignature: string; legacy?: string | undefined }): ToolCatalogHit {
+  const { id, source, description, score, readOnly, sideEffects } = hit;
+  return { id, source, description, score, inputSignature: signature, ...(legacy === undefined ? {} : { signature: legacy }),
+    ...(readOnly === undefined ? {} : { readOnly }), ...(sideEffects === undefined ? {} : { sideEffects }) };
+}
+
 /** A hit carries a signature built from the shared schema, so a projected tool's signature is rebuilt. */
 function offerHit({ hit, view }: { hit: ToolCatalogHit; view: ViewArgs }, _optional: Record<string, never> = {}): ToolCatalogHit | null {
   if (!view.scope.allowedToolIds.has(hit.id)) return null;
   const projection = view.entityTypesFor({ toolId: hit.id, scope: view.scope });
-  if (projection === undefined) return hit;
+  if (projection === undefined) return searchHitView({ hit, inputSignature: hit.inputSignature, legacy: hit.signature });
   const described = view.catalog.describe({ id: hit.id });
   const inputSchema = described === null ? null : projectEntityDiscriminator({ inputSchema: described.inputSchema, projection });
   if (inputSchema === null) return null;
-  const { signature: _shared, ...rest } = hit;
   const signature = inputSignature({ inputSchema });
-  return signature === undefined ? rest : { ...rest, signature };
+  return searchHitView({ hit, inputSignature: signature ?? discoveryInputSignature({ inputSchema }), legacy: signature });
 }
 
 /**
@@ -151,15 +159,16 @@ function normalizeQuery({ query }: { query: string }, _optional: Record<string, 
 }
 
 /** The cache key for this scope, or undefined when this request must not be cached. */
-function scopeKey({ scope, cache }: { scope: ToolCatalogScope; cache: ScopedToolCatalogCache | undefined }, _optional: Record<string, never> = {}): ((required: { parts: readonly unknown[] }, optional?: Record<string, never>) => string) | undefined {
+function scopeKey({ scope, cache, catalogRevision }: { scope: ToolCatalogScope; cache: ScopedToolCatalogCache | undefined; catalogRevision: string | number | undefined }, _optional: Record<string, never> = {}): ((required: { parts: readonly unknown[] }, optional?: Record<string, never>) => string) | undefined {
   if (cache === undefined || scope.permissionVersion === undefined) return undefined;
   // Why-comment — registry revision tracks available tools, not who may see the tools or entity variants.
   const identity = [scope.workspaceId, scope.principalId, scope.permissionVersion, scope.registryRevision ?? null];
+  if (catalogRevision !== undefined) identity.push(catalogRevision);
   return ({ parts }, _optional: Record<string, never> = {}) => JSON.stringify([...identity, ...parts]);
 }
 
-function scopedView({ view, cache }: { view: ViewArgs; cache: ScopedToolCatalogCache | undefined }, _optional: Record<string, never> = {}): ScopedToolCatalogView {
-  const keyFor = scopeKey({ scope: view.scope, cache });
+function scopedView({ view, cache, catalogRevision }: { view: ViewArgs; cache: ScopedToolCatalogCache | undefined; catalogRevision?: string | number }, _optional: Record<string, never> = {}): ScopedToolCatalogView {
+  const keyFor = scopeKey({ scope: view.scope, cache, catalogRevision });
   const read = ({ key }: { key: string | undefined }, _optional: Record<string, never> = {}) => (key === undefined ? undefined : cache?.get({ key }));
   const write = ({ key, value }: { key: string | undefined; value: ScopedToolCatalogResult }, _optional: Record<string, never> = {}) => { if (key !== undefined) cache?.set({ key, value }); };
   return {
@@ -200,7 +209,15 @@ export function createScopedToolCatalog<R>(
     async catalogFor({ request }) {
       const scope = await required.resolveScope({ request });
       if (!scope || !scope.workspaceId || !scope.principalId) return EMPTY_VIEW;
-      return scopedView({ view: { catalog: required.catalog, scope, entityTypesFor: required.entityTypesFor }, cache: optional.cache });
+      const { catalog: source, entityTypesFor } = required;
+      if ('search' in source) {
+        return scopedView({ view: { catalog: source, scope, entityTypesFor }, cache: optional.cache });
+      }
+      const key = { scope: JSON.stringify([scope.workspaceId, scope.principalId]) };
+      const catalog = source.snapshot(key);
+      const catalogRevision = source.revisionFor(key);
+      return scopedView({ view: { catalog, scope, entityTypesFor },
+        ...(catalogRevision === undefined ? { cache: undefined } : { cache: optional.cache, catalogRevision }) });
     },
   };
 }

@@ -20,7 +20,7 @@
  * calling side effect — bundling it into the library barrel would mean `import '@jini-ai/mcp'` could
  * start behaving like a spawned MCP server.
  *
- * **Scope: what this process is spawned to do.** One `jini-mcp` process serves exactly one run for
+ * **Default mode.** One `jini-mcp` process serves exactly one run for
  * its entire lifetime — the spawning daemon injects {@link RUN_ID_ENV_VAR} into the child's own
  * environment before Claude Code (which in turn spawns *this* as its own MCP server child, per its
  * `.mcp.json`) ever starts talking to it. That is what lets `execute_delegated_tool`
@@ -31,25 +31,27 @@
  *
  * **Daemon-URL resolution** follows the spawning host's environment: no baked-in default, just
  * `resolveDaemonUrl` (the CLI transport) wired to a `--daemon-url`-shaped precedence chain — except this
- * process has no argv to parse (an MCP client launches it with a fixed `command`/`args`/`env`, not
+ * default mode has no argv to parse (an MCP client launches it with a fixed `command`/`args`/`env`, not
  * interactive flags), so only the env-var step applies: {@link DAEMON_URL_ENV_VAR}. When unset,
  * `resolveDaemonUrl` throws, and this file's own top-level error boundary turns that into a clean
  * stderr message + non-zero exit rather than an unhandled rejection.
  */
 import { randomBytes } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import { existsSync, realpathSync, writeSync } from 'node:fs';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { createStartupTrace, type StartupSpanSink, type StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { isLoopbackHostname } from '@jini-ai/core/net';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { createErrorReporter } from '@jini-ai/core/errors/reporter';
+import { createErrorReporter, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { withoutUndefined } from '@jini-ai/core/records';
 import { createMcpToolServer as createMcpToolServerDefault } from '../server/tool-server.js';
 import { assembleRunToolHost, type RunToolHostOptions } from '../server/run-tool-host.js';
-import { createLoopbackFetch } from '../server/loopback-fetch.js';
 import type { McpMessageRelay } from '../server/message-relay.js';
 
 /** The one run this process is scoped to for its entire lifetime. Set by the spawning daemon, never by the MCP client. */
@@ -83,12 +85,15 @@ export const DAEMON_TOKEN_ENV_VAR = 'JINI_DAEMON_TOKEN';
 export const DELEGATED_TOOL_TIMEOUT_ENV_VAR = 'JINI_DELEGATED_TOOL_TIMEOUT_MS';
 /** JSON array of host-selected visible registry IDs; never sourced from diagnostic IDs. */
 export const STARTUP_TOOL_IDS_ENV_VAR = 'JINI_STARTUP_TOOL_IDS';
-/** Trusted host capability: 0 omits component discovery, 1 enables it; unset preserves legacy hosts. */
-// Unset now omits discovery too, because a run cannot assume the host mounted it.
+/** Trusted host capability: 0 omits component discovery, 1 enables it; unset omits discovery. */
+// Unset omits discovery too, because a run cannot assume the host mounted it.
 export const COMPONENT_CATALOG_ENV_VAR = 'JINI_COMPONENT_CATALOG';
 
 const SERVER_NAME = 'jini-mcp';
 export interface ServeDeps {
+  /** Payload-free child-process measurements, separate from MCP stdout. */
+  readonly startupSpanSink?: StartupSpanSink;
+  readonly startupNowMs?: () => number;
   /** @default process.env */
   readonly env?: NodeJS.ProcessEnv;
   /** @default process.stderr.write */
@@ -101,8 +106,10 @@ export interface ServeDeps {
   readonly createMcpToolServer?: typeof createMcpToolServerDefault;
   /** Threaded into `execute_delegated_tool`'s per-call correlation id. @default node:crypto randomUUID */
   readonly generateToolUseId?: (required: Record<string, never>) => string;
-  /** Threaded into every tool's daemon call. @default the global fetch */
+  // Previous transport contract: Threaded into every tool's daemon call. @default the global fetch
+  /** Omit to use the run host's loopback transport, whose header wait can outlast global fetch. */
   readonly fetchImpl?: typeof fetch;
+  readonly reporter?: Pick<ErrorReporter, 'record'>;
   /** @default process.stdin */
   readonly stdin?: Readable;
   /** @default process.stdout */
@@ -184,24 +191,37 @@ export async function serve(_requiredArgs: Record<string, never>, deps: ServeDep
     return;
   }
 
+  const startupTrace = stdioStartupTrace({ env, runId, writeErr }, deps);
   const resolveBaseUrl = () => resolveDaemonUrlFn({}, { env, warn: ({ message }) => writeErr({ text: message }) });
 
   const delegatedGatewayOptions = buildDelegatedGatewayOptions({ env }, deps);
   const messageRelay = resolveMessageRelay({ env, runId, writeErr, exit });
   try {
     await startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer: createMcpToolServerFn,
-      delegatedGatewayOptions, messageRelay }, deps);
+      delegatedGatewayOptions, messageRelay, startupTrace }, deps);
   } catch (error) {
     reportStartFailure({ error, writeErr }, deps);
     exit({ code: 1 });
   }
 }
 
+function stdioStartupTrace({ env, runId, writeErr }: { env: NodeJS.ProcessEnv; runId: string; writeErr: typeof defaultWriteErr },
+  { startupSpanSink, startupNowMs = () => performance.now() }: ServeDeps = {},
+): StartupTrace | undefined {
+  const sink: StartupSpanSink | undefined = startupSpanSink ?? (env.JINI_MCP_STARTUP_TIMING === '1'
+    ? span => writeErr({ text: `jini-mcp startup ${JSON.stringify(span)}\n` }) : undefined);
+  if (!sink) return undefined;
+  const trace = createStartupTrace({ runId, nowMs: startupNowMs, sink });
+  trace({ name: 'mcp.stdio', phase: 'point' });
+  return trace;
+}
+
 /** Keep transport assembly separate so process defaults and the exit boundary stay readable. */
-async function startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer, delegatedGatewayOptions, messageRelay }: {
+async function startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer, delegatedGatewayOptions, messageRelay, startupTrace }: {
   env: NodeJS.ProcessEnv; runId: string; resolveBaseUrl: () => Promise<string>;
   createMcpToolServer: typeof createMcpToolServerDefault; delegatedGatewayOptions: DelegatedGatewayOptions;
   messageRelay: McpMessageRelay | undefined;
+  startupTrace: StartupTrace | undefined;
 }, deps: ServeDeps = {}): Promise<void> {
   const diagnosticToolIds = parseLaunchToolIds({ env, key: 'JINI_DIAGNOSTIC_TOOL_IDS' });
   // The daemon call has no header wait of its own (global fetch gives up after 300 s); the caller's signal and each route's deadline still end it.
@@ -210,22 +230,23 @@ async function startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer,
   const assembled = await assembleRunToolHost({ runId, resolveBaseUrl }, {
     ...delegatedGatewayOptions,
     ...helperRouteOptions({ env }),
-    ...withoutUndefined({ source: { credential: env[DAEMON_TOKEN_ENV_VAR], fetchImpl: deps.fetchImpl ?? createLoopbackFetch(),
-      messageRelayNonce: messageRelay?.nonce } }),
+    ...withoutUndefined({ source: { credential: env[DAEMON_TOKEN_ENV_VAR], fetchImpl: deps.fetchImpl,
+      messageRelayNonce: messageRelay?.nonce, startupTrace } }),
     startupToolIds: parseLaunchToolIds({ env, key: STARTUP_TOOL_IDS_ENV_VAR }),
     ...(diagnosticToolIds.length ? { diagnosticToolIds } : {}),
   });
   await createMcpToolServer(assembled.required, { ...assembled.options,
-    ...withoutUndefined({ source: { stdin: deps.stdin, stdout: deps.stdout } }),
+    ...withoutUndefined({ source: { stdin: deps.stdin, stdout: deps.stdout, reporter: deps.reporter } }),
   }).run({});
 }
 
-function helperRouteOptions({ env }: { env: NodeJS.ProcessEnv }, _optional = {}): Pick<RunToolHostOptions, 'componentCatalog' | 'activeContext' | 'runManagement' | 'agentList'> {
+function helperRouteOptions({ env }: { env: NodeJS.ProcessEnv }, _optional = {}): Pick<RunToolHostOptions, 'componentCatalog' | 'activeContext' | 'runManagement' | 'agentList' | 'batchToolDescriptors'> {
   return {
     componentCatalog: routeEnabled({ env, key: COMPONENT_CATALOG_ENV_VAR }),
     activeContext: routeEnabled({ env, key: 'JINI_ACTIVE_CONTEXT' }),
     runManagement: routeEnabled({ env, key: 'JINI_RUN_MANAGEMENT' }),
     agentList: routeEnabled({ env, key: 'JINI_AGENT_LIST' }),
+    batchToolDescriptors: routeEnabled({ env, key: 'JINI_BATCH_TOOL_DESCRIPTORS' }),
   };
 }
 
@@ -314,7 +335,7 @@ async function runMcpExecutable(): Promise<void> {
   process.on('uncaughtException', uncaught);
   process.on('unhandledRejection', rejected);
   try {
-    await serve({}, { onStartFailure: fatal });
+    await serve({}, { onStartFailure: fatal, reporter });
   } catch (error) {
     fatal({ error, step: 'Start the MCP server' });
   } finally {
@@ -329,5 +350,21 @@ async function runMcpExecutable(): Promise<void> {
 const isMainModule = process.argv[1] !== undefined && existsSync(process.argv[1])
   && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
 if (isMainModule) {
-  await runMcpExecutable();
+  if (process.argv[2] === 'door') {
+    try {
+      const { runDoor } = await import('./door.adapter.js');
+      await runDoor(process.argv.slice(3));
+    } catch {
+      process.stderr.write('Cannot discover a running door. Usage: jini-mcp door --app <id>\n');
+      process.exitCode = 1;
+    }
+  } else if (process.argv[2] === 'mailbox') {
+    try {
+      const { runMailbox } = await import('./mailbox.js');
+      await runMailbox({ client: process.argv[3] ?? 'cli' });
+    } catch (error) {
+      process.stderr.write(`Mailbox startup failed. Use Node 22.13+ and check access to ~/.jini-mailbox. ${describeErrorForLog({ err: error })}\n`);
+      process.exitCode = 1;
+    }
+  } else await runMcpExecutable();
 }

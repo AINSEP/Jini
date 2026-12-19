@@ -189,6 +189,21 @@ describe('buildLocalCliContextRef', () => {
 describe('handleByokFrame', () => {
   const frameCtx = () => { const r = recorder(); const collected: AgentEvent[] = []; const finish = vi.fn(); return { r, collected, finish, ctx: { collected, handlers: r.handlers, finish } }; };
 
+  it.each([
+    ['failed', 'failed'], ['error', 'failed'], ['abort', 'canceled'], ['cancelled', 'canceled'],
+    ['canceled', 'canceled'], ['stop', 'succeeded'], ['end_turn', 'succeeded'], ['succeeded', 'succeeded'],
+    ['max_tool_turns', 'succeeded'], ['unknown', 'disconnected'], ['toString', 'disconnected'],
+  ])('maps provider status %s ahead of the reason', (status, expected) => {
+    const { internal } = harness();
+    const { ctx, finish } = frameCtx();
+    const onTurnState = vi.fn();
+    const client = createAssistantTransportClient({ ports: internal.ports });
+    client.handleByokFrame({ frame: { event: 'end', data: JSON.stringify({ status, reason: 'error' }) },
+      ctx: { ...ctx, handlers: { ...ctx.handlers, onTurnState } } }, {});
+    expect(onTurnState).toHaveBeenCalledExactlyOnceWith(expected);
+    expect(finish).toHaveBeenCalledTimes(1);
+  });
+
   it('collects and emits a translated agent frame', () => {
     const { internal } = harness();
     const { r, collected, ctx } = frameCtx();
@@ -221,7 +236,7 @@ describe('handleByokFrame', () => {
     const { internal } = harness();
     const { r, collected, finish, ctx } = frameCtx();
     createAssistantTransportClient({ ports: internal.ports }).handleByokFrame({ frame: { event: 'end', data: JSON.stringify({ reason: 'max_tool_turns' }) }, ctx }, {});
-    expect([r.events, collected, finish.mock.calls.length]).toEqual([[notices.toolStepLimit], [notices.toolStepLimit], 1]);
+    expect([r.events, collected, finish.mock.calls.length]).toEqual([[{ ...notices.toolStepLimit, code: 'max_tool_turns' }], [{ ...notices.toolStepLimit, code: 'max_tool_turns' }], 1]);
   });
 
   it('finishes without a notice on a plain end frame', () => {
@@ -280,6 +295,17 @@ describe('consumeByokStream', () => {
 });
 
 describe('startRun guard and identity', () => {
+  it('honors explicit gen-ui without probing AG-UI and announces the adopted conversation', async () => {
+    const h = harness();
+    const getAgUiEnabled = vi.fn(() => true);
+    const onConversation = vi.fn();
+    await h.transport({ transport: 'gen-ui', getAgUiEnabled, ensureConversationId: async () => 'adopted' })
+      .startRun(input([user('q')]), { ...recorder().handlers, onConversation });
+    expect(getAgUiEnabled).not.toHaveBeenCalled();
+    expect(onConversation).toHaveBeenCalledExactlyOnceWith('adopted');
+    expect(contextRefOf(h.accepted[0])).toMatchObject({ conversationId: 'adopted' });
+  });
+
   it('refuses a history with no user message', async () => {
     const { transport } = harness();
     await expect(transport().startRun(input([assistant('a')]), recorder().handlers)).rejects.toThrow('no user message to send');

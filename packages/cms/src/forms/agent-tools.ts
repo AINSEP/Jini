@@ -187,6 +187,7 @@ const FORM_PROVIDER_SCHEMA = {
 export const formsAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "forms_list_providers",
+    inputExample: {},
     description: "Lists the currently registered form collection providers, their public settings fields, answer location and validation behavior. Call before selecting a provider in forms_create_definition or forms_update_definition. Read-only; unavailable settings include an explanation and must not be guessed.",
     sideEffects: "none",
     authorization: { permission: FORMS_MANAGE_PERMISSION },
@@ -194,6 +195,7 @@ export const formsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "forms_list_definitions",
+    inputExample: {},
     description:
       "Lists every form definition in the workspace with its id, name, slug, status, and field count. Read-only. Call this to find a form's opaque id from its name or slug before calling forms_update_definition, forms_set_definition_status, forms_list_submissions, or forms_get_submission — those tools take formId, not slug.",
     sideEffects: "none",
@@ -202,6 +204,7 @@ export const formsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "forms_create_definition",
+    inputExample: {"name": "Contact us", "slug": "contact", "fields": [{"id": "email", "label": "Email", "type": "email", "required": true}]},
     description:
       "Creates a new form definition from a name, a URL slug, and a complete list of native field descriptors. Call forms_list_providers before selecting a public collection provider. For a dropdown, use type=select with options [{value,label}]. The slug must be unique within the workspace and can never be changed afterwards. To show this form in a post or other rich-text body, use widgets_create_instance to create a contact-form widget with config { formDefinitionId: <this form's id> }, then widgets_insert_embed it; HTML-format pages and theme templates can instead use a data-embed-config marker with {type:\"form\",id:<this form's id or slug>}.",
     sideEffects: "mutates-durable-state",
@@ -225,6 +228,7 @@ export const formsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "forms_update_definition",
+    inputExample: {"formId": "example-form", "expectedVersion": 1, "name": "Contact our team"},
     description:
       "Updates an existing form definition's name, field list, notification recipients, or public collection provider. Call forms_list_providers before selecting a provider and explain its answer location and validation; republish all affected static pages and Cloudflare manifests after switching. The slug is immutable and is ignored if supplied. Existing field ids cannot be dropped — omitting one is rejected, not treated as a deletion. Pass expectedVersion from {{read:form_definition}}; if someone changed it since, nothing is saved and you must re-read.",
     sideEffects: "mutates-durable-state",
@@ -245,6 +249,7 @@ export const formsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "forms_set_definition_status",
+    inputExample: {"formId": "example-form", "status": "active"},
     description:
       "Sets a form definition's status to 'active' or 'disabled'. Disabling is how a form is taken out of service without deleting it — no tool in this catalog can delete a form definition; permanent deletion happens only through the Trash.",
     sideEffects: "mutates-durable-state",
@@ -265,6 +270,7 @@ export const formsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "forms_list_submissions",
+    inputExample: {"formId": "example-form"},
     description:
       "Lists a form's submissions, newest-first, with each submission's field values, source IP, and submission time. Read-only. To remove a submission, move it to the Trash with trash_item (entityType 'form_submission'); permanent removal stays human-only, from the Trash screen.",
     sideEffects: "none",
@@ -287,6 +293,7 @@ export const formsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "forms_get_submission",
+    inputExample: {"formId": "example-form", "submissionId": "example-submission"},
     description: "Reads one submission's full field values, source IP, and submission time by id. Read-only.",
     sideEffects: "none",
     authorization: { permission: "admin.forms.submissions.read" },
@@ -299,6 +306,7 @@ export const formsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "forms_pull_submissions",
+    inputExample: {},
     description:
       "Brings form submissions that a static export stored at its hosting provider back into Submissions here, checks them with the form's own rules, and sends the usual new-submission notifications. Only rows saved here are cleared at the host, so pulling again is always safe and never duplicates. Use it when the owner asks for new entries from a static export. Returns a plain summary per hosting target, counts per form (formId, formSlug, imported, alreadyImported, unmapped, failed) with totals, and ran: false with reason 'already-running' when another pull of the same host is still in progress.",
     sideEffects: "mutates-durable-state",
@@ -313,6 +321,7 @@ export const formsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "forms_delivery_status",
+    inputExample: {},
     description:
       "Shows whether form submissions reached the destinations configured to receive them (the site's form delivery bindings): per binding, its status (pending, retrying, completed or failed), attempts so far, the next retry time and a short error code. With submissionId, that submission's deliveries; without it, the most recent deliveries that have not completed. Read-only; never shows answers, destination addresses or credentials.",
     sideEffects: "none",

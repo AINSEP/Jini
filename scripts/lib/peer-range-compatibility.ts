@@ -27,6 +27,20 @@ function peerConflicts(peer: string, declarations: PeerDeclaration[]): string[] 
   return conflicts;
 }
 
+function workspaceVersion({ peer, range, versions }: {
+  peer: string; range: string; versions: ReadonlyMap<string, string>;
+}): string {
+  if (!range.startsWith('workspace:')) return range;
+  const version = versions.get(peer);
+  // pnpm turns the three shorthand specifications into ranges of the local version at pack time.
+  if (!version) return range;
+  const spec = range.slice('workspace:'.length);
+  if (!spec) return range;
+  if (spec === '*') return version;
+  if (spec === '^' || spec === '~') return spec + version;
+  return spec;
+}
+
 /** Reject disjoint peer ranges across public packages, even when both peers are optional.
  * Throws with package names and ranges; never consults the registry or mutates manifests.
  * @complexity O(P + sum(n_peer²)) range comparisons over P peer declarations.
@@ -35,11 +49,14 @@ export function assertCompatiblePeerRanges(
   { packages }: { packages: Iterable<PeerPackageJson> },
   _options: Record<string, never> = {},
 ): void {
-  const byPeer = new Map<string, Array<{ name: string; range: string }>>();
-  for (const pkg of packages) {
+  const manifests = [...packages];
+  const versions = new Map(manifests.flatMap(({ name, version }) => name && version ? [[name, version] as const] : []));
+  const byPeer = new Map<string, PeerDeclaration[]>();
+  for (const pkg of manifests) {
     if (pkg.private === true) continue;
-    for (const [peer, range] of Object.entries(pkg.peerDependencies ?? {})) {
-      if (semver.validRange(range) === null) throw new Error(`${pkg.name}: invalid peer range for ${peer}: ${range}`);
+    for (const [peer, declared] of Object.entries(pkg.peerDependencies ?? {})) {
+      const range = workspaceVersion({ peer, range: declared, versions });
+      if (semver.validRange(range) === null) throw new Error(`${pkg.name}: invalid peer range for ${peer}: ${declared}`);
       const declarations = byPeer.get(peer) ?? [];
       declarations.push({ name: pkg.name ?? '(unnamed package)', range });
       byPeer.set(peer, declarations);

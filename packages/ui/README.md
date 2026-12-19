@@ -1,6 +1,32 @@
 # `@jini-ai/ui` — generic, product-neutral UI primitives
 
+UI installs `class-variance-authority`, `clsx`, `tailwind-merge`, and `parse5`.
+Hosts no longer install these libraries separately for the styled controls, schema, or artifact renderer.
+UI also installs its own Radix primitives so adapters using other Radix versions can coexist.
+React and React DOM remain host peers. Install Zod 4 when importing `@jini-ai/ui/a2ui`,
+`@jini-ai/ui/interactive-ui`, `@jini-ai/ui/interactive-ui/manifests`, or any `@jini-ai/ui/charts`
+entry. These entries use the host's Zod through the `zod/v3` compatibility entry. Other UI
+entry points do not require a Zod peer.
+
 `@jini-ai/ui/browser` exports browser interaction hooks, including IME-safe outside/Escape dismissal with opt-in capture and menu keyboard navigation with injectable document focus.
+
+## Sortable navigation
+
+Use `@jini-ai/ui/sortable` in persistence or command handlers to parse versioned order, merge it
+with the current layout, and apply `move-group`, `move-item` or `reset`. Apply commands against
+current defaults. The saved order retains unknown ids unless you opt into pruning.
+
+Wrap existing headings and rows in `SortableGroups`, `SortableGroup` and `SortableItem` from
+`@jini-ai/ui/sortable/react`. Pass the saved order and an `onOrderChange(next, { command })`
+callback. `useSortableOrder` can bind that callback to your own `load`, `save` and optional
+`subscribe` port. The React adapter uses optional peers `@dnd-kit/core@^6.3.1`,
+`@dnd-kit/sortable@^10.0.0` and `@dnd-kit/utilities@^3.2.2`. The core does not import React or dnd-kit.
+
+Style the wrappers through `jini-sortable-*` classes and `data-part` / `data-handle` attributes,
+or import `@jini-ai/ui/sortable/style.css` for a baseline. Set `--jini-ui-sortable-*` theme properties
+on `:root` so portaled menus and previews inherit them.
+
+## Surface toolkit
 
 `@jini-ai/ui/mcp-ui/secret-card` exports the framework-free `defineSecretCardTool` lifecycle.
 Provide a spec with `prepare`, `form`, `save`, `outcome` and `result`, then register
@@ -354,6 +380,13 @@ validation. Radius is a nonnegative px/rem/em length; density is a multiplier fr
 The validator reports `{ valid, theme }` or `{ valid, errors }`; applying an invalid theme throws
 before any DOM mutation. Neutral defaults hold no product brand.
 
+Set `--jini-font-sans` for body text, `--jini-font-display` for display text, and
+`--jini-font-mono` for monospace text on the theme scope (document root for portaled UI).
+Sans and display default to the theme's body and heading stacks, and the neutral theme uses
+system fonts. Admin shell headings use the theme's `--jini-font-heading` directly. The shell
+defaults to weight 400 for body and 500 for headings.
+Buttons inherit the surrounding typography.
+
 ```tsx
 import '@jini-ai/ui/styles/admin.css';
 import { defaultAdminTheme } from '@jini-ai/ui/theme';
@@ -395,6 +428,38 @@ they are documentation, not runtime themes. Derived ramps/radius scales and the 
 change the previous look, so review both schemes during adoption. Verification was not run in the
 extraction job at the owner's direction.
 
+## Plugin UI cascade layers
+
+Agent Plugin UI mounted in the host page is styled through one cascade-layer order, exported as
+`PLUGIN_UI_LAYERS` / `PLUGIN_UI_LAYER_ORDER` (from `@jini-ai/ui/core` and `@jini-ai/ui/theme`) and as
+a stylesheet with no rules of its own:
+
+```css
+@import '@jini-ai/ui/styles/plugin-layers.css'; /* first: the first @layer statement fixes the order */
+
+@layer host-base {
+  button { min-height: 2.25rem; border-radius: 999px; } /* host element rules go here */
+}
+```
+
+**Order matters.** This stylesheet must be the first the host loads, and its `@layer` statement must
+precede every other `@layer` mention in the host's CSS: a layer's position is fixed where its name first
+appears, and later re-declarations (the plugin sheets repeat the order) cannot move it. Symptom of
+getting this wrong: *a host `@layer` override loses to plugin CSS; only unlayered rules win*, because a
+host that named `overrides` first has it sorted below `jini-plugin`. Put host overrides in `overrides` or
+`custom`, after the import:
+
+```css
+@import '@jini-ai/ui/styles/plugin-layers.css'; /* before any other @layer */
+@layer overrides { [data-jini-plugin="calendar"] .jini-calendar__day { min-height: 5rem; } }
+```
+
+`host-base` holds the host's bare element rules, `jini-plugin` the plugin stylesheets (layered and
+scoped by `@jini-ai/agent-plugins/plugin-ui`), and `host-match`, `overrides` and `custom` the host
+sheets for each plugin look. **Unlayered CSS beats every layer**: a host rule left outside
+`@layer` still overrides plugin UI, so move element rules into `host-base`. A plugin wins only for
+the properties it sets; a `host-base` property it leaves alone still applies.
+
 ## Design decisions
 
 - [Reusable navigation hooks own state while the host owns effects](docs/decisions/DR-001-state-hooks-effect-ownership.md).
@@ -426,6 +491,18 @@ The A2UI interpreter uses that same core `Clock` with `nowMs()`; import the cloc
 directly from `@jini-ai/core/primitives`. The obsolete `A2uiClockPort` re-export is removed.
 Create the basic catalog with `createLabCatalog({})` and inject it through
 `createA2uiInterpreter({ catalog, clock, ids })`.
+
+For React, import `A2uiSurfaceRenderer` and `buildA2uiCatalogFromRegistry` from
+`@jini-ai/ui/a2ui`. Pass `interactive={false}` to suppress actions and model
+writes, `onAction` to handle component action requests, and `decorate` to wrap
+rendered nodes by ID. An admitted `renderComponent` adapter can render explicit
+children with `renderChild` and resolve bindings with `resolve`. Return
+`undefined` to use the normal renderer. Row and Column apply their own flex
+direction, alignment and justification without example CSS.
+
+Headless discovery can import `buildA2uiCatalogFromRegistry` from
+`@jini-ai/ui/interactive-ui/manifests`. This entry also supplies the wire manifests
+and does not load React.
 
 ## Browser transport ports
 

@@ -9,6 +9,7 @@
  * an external MCP OAuth endpoint; public-URL SSRF validation is therefore outside this contract.
  */
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
+import { readCommandInputRecovery, type CommandInputRecovery } from '@jini-ai/core';
 import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 
@@ -24,10 +25,12 @@ const DEFAULT_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 export class DaemonHttpError extends Error {
   readonly status: number;
   readonly code: string | undefined;
-  constructor({ message, status }: { message: string; status: number }, { code }: { code?: string | undefined } = {}) {
+  readonly commandRecovery?: CommandInputRecovery;
+  constructor({ message, status }: { message: string; status: number }, { code, commandRecovery }: { code?: string | undefined; commandRecovery?: CommandInputRecovery } = {}) {
     super(message);
     this.status = status;
     this.code = code;
+    if (commandRecovery) this.commandRecovery = commandRecovery;
     this.name = 'DaemonHttpError';
   }
 }
@@ -41,6 +44,9 @@ export class DaemonResponseTooLargeError extends Error {
     this.name = 'DaemonResponseTooLargeError';
   }
 }
+
+/** A local deadline does not tell us whether a remote write started. */
+export class DaemonRequestTimeout extends Error {}
 
 export interface DaemonRequestOptions {
   /** Exact host-registered IDs that may appear in diagnostics; credentials are always redacted. */
@@ -57,7 +63,7 @@ export interface DaemonRequestOptions {
 }
 
 interface DaemonErrorEnvelope {
-  error?: { code?: unknown; message?: unknown; requestId?: unknown };
+  error?: { code?: unknown; message?: unknown; requestId?: unknown; details?: unknown };
 }
 
 /** Rejects up front when a declared `content-length` already exceeds the cap; a missing or non-numeric header defers to the byte-counted read. */
@@ -192,14 +198,24 @@ function daemonHttpError({ resp, data }: { resp: Response; data: unknown }, opti
   if (receipt !== undefined && daemonResponseAuthenticated({ resp, options })) {
     return new RecordedDaemonHttpError(required, receipt);
   }
-  return new DaemonHttpError(required, { code });
+  const commandRecovery = daemonCommandRecovery({ resp, code, details: envelope?.details });
+  return new DaemonHttpError(required, { code, ...(commandRecovery ? { commandRecovery } : {}) });
+}
+
+function daemonCommandRecovery({ resp, code, details }: { resp: Response; code: string | undefined; details: unknown }) {
+  if (resp.status !== 400 || code !== 'BAD_REQUEST' || resp.redirected) return undefined;
+  return readCommandInputRecovery({ value: details });
+}
+
+function matchesIncidentStatus({ status, code }: { status: number; code: string }): boolean {
+  return (status === 500 && code === 'INTERNAL_ERROR') || (status === 422 && code === 'TOOL_EXECUTION_FAILED')
+    || (status === 408 && code === 'TOOL_APPROVAL_TIMEOUT');
 }
 
 function readDaemonErrorReceipt(
   { status, code, incidentId }: { status: number; code: string | undefined; incidentId: unknown },
 ): { incidentId: string; code: string } | undefined {
-  const typed = (status === 500 && code === 'INTERNAL_ERROR') || (status === 422 && code === 'TOOL_EXECUTION_FAILED');
-  if (!typed || code === undefined || typeof incidentId !== 'string') return undefined;
+  if (code === undefined || !matchesIncidentStatus({ status, code }) || typeof incidentId !== 'string') return undefined;
   if (incidentId === UNAVAILABLE_ERROR_ID || !/^ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}$/.test(incidentId)) return undefined;
   return { incidentId, code };
 }
@@ -222,7 +238,7 @@ function startDeadline({ route, timeoutMs }: { route: string; timeoutMs: number 
   // An interactive delegated call is bounded by its run/caller cancellation, not human reading time.
   if (timeoutMs === null) return { signal: signal ?? timeoutController.signal, clear: () => {} };
   const timeoutHandle = setTimeout(() => {
-    timeoutController.abort(new Error(`request to ${route} timed out after ${timeoutMs}ms`));
+    timeoutController.abort(new DaemonRequestTimeout(`request to ${route} timed out after ${timeoutMs}ms`));
   }, timeoutMs);
   // A stdio server turn shouldn't be kept alive purely by this timer.
   (timeoutHandle as unknown as { unref?: () => void }).unref?.();
@@ -271,6 +287,9 @@ async function requestDaemonJson(
     try {
       resp = await fetchImpl(url, buildFetchInit(init, { headers: options.headers, signal: deadline.signal }));
     } catch (err) {
+      if (deadline.signal.reason instanceof DaemonRequestTimeout) {
+        throw new DaemonRequestTimeout(formatConnectionFailure(deadline.signal.reason, baseUrl, options));
+      }
       throw new Error(formatConnectionFailure(err, baseUrl, options));
     }
 

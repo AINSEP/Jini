@@ -28,6 +28,7 @@
 
 import type { RoleMarkerWarningEvent } from './role-marker-guard.js';
 import type { McpServerStatus } from './claude-stream-frames.js';
+import type { ToolResultImage } from './json-event-stream-shared.js';
 
 /**
  * Every event `createClaudeStreamHandler` can emit, discriminated on `type`. Exported (via
@@ -40,6 +41,7 @@ import type { McpServerStatus } from './claude-stream-frames.js';
  * enforce.
  */
 export type ClaudeStreamEvent =
+  | { type: 'peer_message'; uuid: string; sender: string; text: string }
   | {
       type: 'status';
       label: string;
@@ -53,7 +55,7 @@ export type ClaudeStreamEvent =
   | { type: 'thinking_start' }
   | { type: 'tool_use'; id: unknown; name: unknown; input: unknown }
   | { type: 'tool_input_delta'; id: string; name: string; delta: string }
-  | { type: 'tool_result'; toolUseId: unknown; content: string; isError: boolean; delegatedToolUseId?: string; delegatedResultContent?: readonly unknown[] }
+  | { type: 'tool_result'; toolUseId: unknown; content: string; isError: boolean; media?: readonly ToolResultImage[]; delegatedToolUseId?: string; delegatedResultContent?: readonly unknown[] }
   | { type: 'turn_end'; stopReason: string }
   | { type: 'usage'; usage: unknown; costUsd: unknown; cumulativeCostUsd?: number; costSessionId?: string; durationMs: unknown; stopReason: string | null }
   | { type: 'error'; message: string; code: string }

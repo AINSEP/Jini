@@ -88,6 +88,7 @@ const FIELDS_JSON_SCHEMA = {
 export const entriesAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "collections_entry_list",
+    inputExample: { type: "books" },
     description:
       "Lists Collection entries in the workspace (id, type, slug, status, title, fieldsJson, bodyJson, publishedAt, timestamps, version). " +
       "Optionally narrowed to one content type. Mirrors the admin Collections list screen exactly — no status/date/limit filter is available " +
@@ -105,6 +106,7 @@ export const entriesAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "collections_entry_create",
+    inputExample: { type: "books", slug: "the-secret-garden", title: "The Secret Garden", fieldsJson: { author: "Frances Hodgson Burnett" } },
     description:
       "Creates a new draft Collection entry under an existing, ACTIVE content type. Rejected if the content type does not exist in this " +
       "workspace, is deprecated/tombstoned, if fieldsJson fails the type's current field schema, or if (type, slug) is already taken. " +
@@ -126,6 +128,7 @@ export const entriesAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "collections_entry_update",
+    inputExample: { id: "example-book", expectedVersion: 1, title: "The Secret Garden" },
     description:
       "Updates an existing entry's title and/or fieldsJson (only the fields supplied change). Rejected if the entry does not exist, if its " +
       "owning content type is tombstoned (a deprecated owning type does NOT block this), if fieldsJson fails the type's current schema, or if " +
@@ -146,6 +149,7 @@ export const entriesAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "collections_entry_publish",
+    inputExample: { id: "example-book", expectedVersion: 1 },
     description:
       "Flips an entry to 'published' (sets publishedAt to now). Rejected only if the owning content type is tombstoned, or if " +
       "expectedVersion is stale. A deprecated owning type does not block this. Fully reversible via collections_entry_unpublish.",
@@ -160,6 +164,7 @@ export const entriesAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "collections_entry_unpublish",
+    inputExample: { id: "example-book", expectedVersion: 1 },
     description:
       "Flips an entry to 'unpublished' (publishedAt is left as-is; only the status changes). Rejected only if the owning content type is " +
       "tombstoned, or if expectedVersion is stale. A deprecated owning type does not block this. Fully reversible via collections_entry_publish.",

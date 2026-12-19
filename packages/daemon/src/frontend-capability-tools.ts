@@ -1,3 +1,4 @@
+import { frontendCallIds } from './frontend-call-ids.js';
 /**
  * @module frontend-capability-tools
  *
@@ -20,13 +21,17 @@
  * vocabulary and invert the one-way edge the engine's layering depends on; the same reasoning as
  * `@jini-ai/core`'s `RunRef`.
  *
- * **Every registration carries a timeout by default.** A surface that never answers — a
+ * **Every surface invocation carries a timeout by default.** A surface that never answers — a
  * backgrounded tab, a closed laptop, a tab killed between the call and the reply — is the normal
  * case here, not the exotic one, and `FrontendSessionRegistry.invoke` only rejects when its
  * caller's signal aborts. Without a `timeoutMs` on the descriptor that signal never fires and the
  * run waits forever, so the default is applied rather than left to each host to remember.
  */
-import type { ToolPolicy, ToolRegistration } from '@jini-ai/core';
+import { ToolInputError, type ToolExecutionOptions, type ToolHandler, type ToolPolicy, type ToolRegistration } from '@jini-ai/core';
+import { isNonArrayRecord } from '@jini-ai/core/records';
+import { requireInputRecord } from '@jini-ai/core/registration-kit';
+import type { JsonValue } from '@jini-ai/protocol';
+import { nestedToolFailureEvidence } from './tool-executor-handler.js';
 import type { FrontendSessionRegistry } from './frontend-session-registry.js';
 
 /**
@@ -67,6 +72,9 @@ export interface FrontendCapabilitySpec {
   readonly requiresFrontendApproval?: boolean;
   /** Carried onto `ToolDescriptor.inputSchema` so a discovery surface can state the arguments. */
   readonly inputSchema?: unknown;
+  /** Model-visible example and guidance from the same manifest as the schema. */
+  readonly inputExample?: Readonly<Record<string, JsonValue>>;
+  readonly usageNotes?: string;
 }
 
 /**
@@ -114,9 +122,113 @@ function toCapabilityInput(capabilityId: string, input: unknown): Record<string,
   return input as Record<string, unknown>;
 }
 
+const PAGE_BATCH_ID = 'page.batch';
+const MAX_PAGE_BATCH_STEPS = 10;
+
+type PageBatchStepResult =
+  | { index: number; toolId: string; ok: true; result: unknown }
+  | { index: number; toolId?: string; ok: false; error: string; result?: unknown };
+
+/** Check the batch before resolving the nested executor, even for trusted callers. */
+function preparePageBatch({ input, options }: { input: unknown; options: ToolExecutionOptions | undefined }) {
+  const { steps } = requireInputRecord({ input });
+  if (!Array.isArray(steps) || steps.length === 0 || steps.length > MAX_PAGE_BATCH_STEPS) {
+    throw new ToolInputError({ message: `Expected 1 to ${MAX_PAGE_BATCH_STEPS} page steps.` });
+  }
+  const invoke = options?.invokeTool;
+  if (!invoke) throw new Error('Page batching is unavailable here. Run each page step separately.');
+  return { steps: steps as unknown[], invoke };
+}
+
+/** No step may dispatch outside the set of page tools admitted by this manifest. */
+function readPageBatchStep({ value, allowed }: { value: unknown; allowed: ReadonlySet<string> }) {
+  const step = { value };
+  if (!isNonArrayRecord(step) || typeof step.value.toolId !== 'string' || !allowed.has(step.value.toolId)) return undefined;
+  const { toolId, input = {} } = step.value;
+  return { toolId, input };
+}
+
+/** A reported failure stops the batch but retains the original child result as evidence. */
+function pageBatchStepResult({ index, toolId, result }: { index: number; toolId: string; result: unknown }): PageBatchStepResult {
+  const output = { value: result };
+  if (isNonArrayRecord(output)) {
+    const reported = output.value.isError === true || output.value.ok === false;
+    if (reported || (toolId === 'page.wait_for' && output.value.status === 'timed_out')) {
+      return { index, toolId, ok: false, error: 'The page step reported a failure.', result };
+    }
+  }
+  return { index, toolId, ok: true, result };
+}
+
+function pageBatchStepError({ index, toolId, error, signal }: { index: number; toolId: string; error: unknown; signal: AbortSignal }): PageBatchStepResult {
+  if (signal.aborted) throw error;
+  return { index, toolId, ok: false, error: nestedToolFailureEvidence({ err: error }) ?? 'The page step failed.' };
+}
+
+/** Await each child in order so its own approval, timeout and result settle before the next step. */
+function createPageBatchHandler(allowed: ReadonlySet<string>): ToolHandler {
+  return async (ctx, options) => {
+    const { steps, invoke } = preparePageBatch({ input: ctx.input, options });
+    const results: PageBatchStepResult[] = [];
+    for (const [index, value] of steps.entries()) {
+      ctx.signal.throwIfAborted();
+      const step = readPageBatchStep({ value, allowed });
+      let evidence: PageBatchStepResult;
+      if (step === undefined) {
+        evidence = { index, ok: false, error: 'Step must name an available page tool.' };
+      } else {
+        try {
+          const result = await invoke(step);
+          ctx.signal.throwIfAborted();
+          evidence = pageBatchStepResult({ index, toolId: step.toolId, result });
+        } catch (error) {
+          evidence = pageBatchStepError({ index, toolId: step.toolId, error, signal: ctx.signal });
+        }
+      }
+      results.push(evidence);
+      if (!evidence.ok) break;
+    }
+    return { complete: results.length === steps.length && results.every(result => result.ok), total: steps.length, results };
+  };
+}
+
+/** The batch never calls a surface itself. Each child uses its existing policy and approval path. */
+function pageBatchRegistration({ capabilities, policy, maxOutputBytes }: {
+  capabilities: readonly FrontendCapabilitySpec[]; policy: ToolPolicy; maxOutputBytes?: number;
+}): ToolRegistration {
+  const ids = capabilities.map(({ id }) => id);
+  const allowed = new Set(ids);
+  const sample = capabilities.find(({ inputExample }) => inputExample !== undefined);
+  return {
+    descriptor: {
+      id: PAGE_BATCH_ID,
+      description: 'Run known page steps in order, with the original approval for each step. Returns each attempted result and stops on the first failure. Read the current result separately when it determines the next step.',
+      readOnly: false,
+      // Each child owns its existing timeout. A second timer here would expire during its approval.
+      ...(maxOutputBytes === undefined ? {} : { maxOutputBytes }),
+      ...(sample?.inputExample === undefined ? {} : {
+        inputExample: { steps: [{ toolId: sample.id, input: sample.inputExample }] },
+        usageNotes: 'Use the registered tool ID and each step’s own argument shape.',
+      }),
+      inputSchema: {
+        type: 'object', additionalProperties: false, required: ['steps'],
+        properties: { steps: {
+          type: 'array', minItems: 1, maxItems: MAX_PAGE_BATCH_STEPS,
+          items: {
+            type: 'object', additionalProperties: false, required: ['toolId'],
+            properties: { toolId: { type: 'string', enum: [...ids] }, input: { type: 'object' } },
+          },
+        } },
+      },
+    },
+    policy,
+    handler: createPageBatchHandler(allowed),
+  };
+}
+
 /**
  * Builds one `ToolRegistration` per capability, each routing through `registry.invoke` on the
- * calling run's bound surface.
+ * calling run's bound surface. Adds one server-side batch coordinator when page tools are present.
  *
  * @param options - The registry to route through, the manifest to expose, and the gate to apply.
  * @returns Registrations in manifest order, ready to hand to a `ToolRegistry` (or to
@@ -137,7 +249,7 @@ export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateF
     timeoutMs = DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS,
   } = options;
 
-  return capabilities.map((capability) => ({
+  const registrations = capabilities.map<ToolRegistration>((capability) => ({
     descriptor: {
       id: capability.id,
       description: capability.description,
@@ -149,6 +261,8 @@ export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateF
       // `undefined` is indistinguishable from one describing a schemaless tool once serialized,
       // and a catalog would render "takes no arguments" for a capability that takes several.
       ...(capability.inputSchema !== undefined ? { inputSchema: capability.inputSchema } : {}),
+      ...(capability.inputExample !== undefined ? { inputExample: capability.inputExample } : {}),
+      ...(capability.usageNotes !== undefined ? { usageNotes: capability.usageNotes } : {}),
       ...(maxOutputBytes !== undefined ? { maxOutputBytes } : {}),
     },
     policy,
@@ -162,8 +276,13 @@ export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateF
       }
       return registry.invoke(
         { runId: ctx.run.id, capabilityId: capability.id, input: toCapabilityInput(capability.id, ctx.input) },
-        { signal: ctx.signal, ...(options?.onApprovalStateChange ? { onApprovalStateChange: options.onApprovalStateChange } : {}) },
+        { signal: ctx.signal, toolCallId: frontendCallIds.get(ctx.run) ?? ctx.executionId, ...(options?.onApprovalStateChange ? { onApprovalStateChange: options.onApprovalStateChange } : {}) },
       );
     },
   }));
+  const batchCapabilities = capabilities.filter(({ id }) => id.startsWith('page.') && id !== PAGE_BATCH_ID && id !== 'page.approval');
+  if (batchCapabilities.length && !capabilities.some(capability => capability.id === PAGE_BATCH_ID)) {
+    registrations.push(pageBatchRegistration({ capabilities: batchCapabilities, policy, ...(maxOutputBytes === undefined ? {} : { maxOutputBytes }) }));
+  }
+  return registrations;
 }

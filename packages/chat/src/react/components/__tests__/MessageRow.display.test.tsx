@@ -83,6 +83,24 @@ describe('MessageRow toolCallDisplay', () => {
     expect(screen.getByRole('button', { name: 'Running Gamma Check…' })).toBeInTheDocument();
   });
 
+  it('groups consecutive tool calls and discloses the original cards and failure count', async () => {
+    const user = userEvent.setup();
+    const message = assistant('repeated', [
+      use('s1', 'search_commands'), result('s1'),
+      use('s2', 'search_commands'), result('s2', true),
+      use('other', 'unrelated'), result('other'),
+      use('s3', 'search_commands'), result('s3'),
+    ]);
+    render(<MessageRow message={message} runSucceeded toolCallDisplay="collapsed" />);
+    await user.click(screen.getByRole('button', { name: /Used 4 tools/ }));
+    const repeat = screen.getByRole('button', { name: 'Search Commands ×2 · 1 failed' });
+    expect(cardTitles()).toHaveLength(2);
+    await user.click(repeat);
+    expect(cardTitles()).toHaveLength(4);
+    expect(cardTitles().map((title) => title.match(/Search Commands|Unrelated/u)?.[0]))
+      .toEqual(['Search Commands', 'Search Commands', 'Unrelated', 'Search Commands']);
+  });
+
   it('hidden hides the recovered failure along with successful calls', () => {
     render(<MessageRow message={turn} runSucceeded toolCallDisplay="hidden" />);
     expect(cardTitles()).toHaveLength(0);

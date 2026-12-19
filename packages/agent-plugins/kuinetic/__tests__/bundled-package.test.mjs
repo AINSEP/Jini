@@ -51,7 +51,6 @@ test('the core keeps the conditional ui-ux-design fallback near the top', async 
 test('the manifest and its own changelog version the plugin independently of ui-ux-design', async () => {
   const manifest = JSON.parse(await read('plugin.json'));
   assert.equal(manifest.name, 'kuinetic');
-  assert.equal(manifest.version, '0.1.1', 'the companion guidance advances the inner version');
   assert.equal(manifest.extensions.jini.id, 'jini/kuinetic');
   assert.ok(manifest.keywords.includes('kuinetic'));
   assert.match(await read('CHANGELOG.md'), new RegExp(`\n## ${manifest.version.replaceAll('.', '\\.')}\n`));

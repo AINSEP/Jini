@@ -62,15 +62,19 @@ interface HelperPayload {
   error?: string;
 }
 
-// An existing binary is a cache hit, not a rebuild check; remove the cached output after
-// editing the Swift source to force recompilation.
+// An existing binary at the supplied path is a cache hit. The native adapter picks a new
+// output path when the Swift source changes.
 // Availability and transcription can arrive together on first use. Share the compiler by output
 // path within one filesystem port; separate injected filesystems must not share fake/cache state.
 const compilations = new WeakMap<CompileDeps["fs"], Map<string, Promise<CompileResult>>>();
 
 /** Compile asynchronously so swiftc's first-use work cannot freeze an Electron main thread. */
 async function compileHelper({ fs, execFileAsync, sourcePath, binaryPath, compilerPath, messages }: CompileDeps): Promise<CompileResult> {
-  fs.mkdirSync({ path: path.dirname(binaryPath) }, { recursive: true });
+  try {
+    fs.mkdirSync({ path: path.dirname(binaryPath) }, { recursive: true });
+  } catch {
+    return { ok: false, error: messages.compilerFailed({ stderr: "Could not create the speech helper cache folder." }) };
+  }
   try {
     await execFileAsync({ file: compilerPath, args: ["-O", sourcePath, "-o", binaryPath] });
     return { ok: true };

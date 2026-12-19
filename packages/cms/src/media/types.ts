@@ -36,6 +36,8 @@ export interface MediaSource extends CoreMediaSource {
 /** Shared stored fields stay in Core; CMS adds codec and optional WebVTT captions references. */
 export interface MediaRecord extends CoreMediaRecord {
   source: MediaSource;
+  /** One host-owned folder membership. Absent and null are root for legacy rows. */
+  folderId?: string | null;
   /** Sibling WebVTT asset; public rendering still requires a same-origin `.vtt` URL. */
   captions?: MediaCaptionsTrack | null | undefined;
 }

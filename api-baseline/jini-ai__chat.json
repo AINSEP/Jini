@@ -945,22 +945,6 @@
    "hasUnknownToolCall": "function:6b4112825c"
   }
  },
- "./server/run-finalizer": {
-  "types": "./dist/server/run-finalizer/entry.d.ts",
-  "symbols": {
-   "AssistantRunFinalizer": "interface:c55a0352d6",
-   "AssistantRunFinalizerArgs": "interface:403fee56ff",
-   "AssistantRunFinalizerOptions": "interface:e4b564224e",
-   "RunDaemonClient": "interface:6c28912fa3",
-   "RunIdClassifier": "interface:eee1e2e62d",
-   "RunLedger": "interface:1bcaf4c1e6",
-   "RunProgress": "interface:351e58799b",
-   "RunRef": "interface:9815e4a58b",
-   "RunSettlement": "interface:93f683ca24",
-   "Scheduler": "interface:fba88598f4",
-   "createAssistantRunFinalizer": "function:3c9f56415f"
-  }
- },
  "./store": {
   "types": "./dist/store/index.d.ts",
   "symbols": {

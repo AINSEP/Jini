@@ -8,7 +8,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '@jini-ai/chat';
 import { FILE_SYSTEM_READ_ERROR_MESSAGE } from '@jini-ai/ui';
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { ChatPane } from '../../components/ChatPane.js';
+import { useQueuedMessages } from '../../hooks/useQueuedMessages.hooks.js';
 import { createTypedAnswerPoster } from '../../create-typed-answer-poster.js';
 import { CHAT_PANE_STYLES } from '../../styles.js';
 import type { ChatPaneActivity, ChatPaneAgent, ChatPaneComposerHandle, DeliverTypedAnswer } from '../../types.js';
@@ -30,6 +33,50 @@ const welcome: ChatMessage = {
 };
 
 describe('ChatPane', () => {
+  it('renders host actions beside Copy for earlier and latest replies', () => {
+    const renderMessageActions = (message: ChatMessage) => <button>Mark {message.id} successful</button>;
+    renderWithChatSurfaces(<ChatPane transport={createFakeChatTransport()} agents={agents}
+      initialMessages={[welcome, { ...welcome, id: 'latest', content: 'Another reply.' }]}
+      renderMessageActions={renderMessageActions} />);
+
+    for (const id of ['welcome', 'latest']) {
+      const action = screen.getByRole('button', { name: `Mark ${id} successful` });
+      expect(within(action.parentElement!).getByRole('button', { name: 'Copy message' })).toBeInTheDocument();
+      expect(action.closest('[data-message-id]')).toHaveAttribute('data-message-id', id);
+    }
+  });
+
+  it('binds the host fork handler to this conversation and hides it until the conversation exists', async () => {
+    const onForkFromMessage = vi.fn();
+    const { rerender } = renderWithChatSurfaces(<ChatPane transport={createFakeChatTransport()} agents={agents}
+      initialMessages={[welcome]} conversationId={null} onForkFromMessage={onForkFromMessage} />);
+    expect(screen.queryByRole('button', { name: 'Start a new chat that remembers this one' })).not.toBeInTheDocument();
+
+    rerender(<ChatPane transport={createFakeChatTransport()} agents={agents}
+      initialMessages={[welcome]} conversationId="chat-7" onForkFromMessage={onForkFromMessage} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Start a new chat that remembers this one' }));
+    expect(onForkFromMessage).toHaveBeenCalledExactlyOnceWith({ messageId: 'welcome', sessionId: 'chat-7' });
+  });
+
+  it('keeps message actions alongside an actionable approval card', async () => {
+    const onAnswer = vi.fn(async () => true);
+    renderWithChatSurfaces(<ChatPane transport={createFakeChatTransport()} agents={agents}
+      initialMessages={[welcome]}
+      renderMessageActions={() => <button>Mark welcome successful</button>}
+      approvalCardsByMessageId={{ welcome: [{
+        card: { kind: 'batch', id: 'handoffs', items: [{ id: 'east', target: 'East gate handoff' }] },
+        onAnswer,
+      }] }} />);
+
+    const action = screen.getByRole('button', { name: 'Mark welcome successful' });
+    expect(within(action.parentElement!).getByRole('button', { name: 'Copy message' })).toBeInTheDocument();
+    const card = screen.getByRole('group', { name: 'Review actions' });
+    await userEvent.click(within(card).getByRole('button', { name: 'Approve all' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith({
+      cardId: 'handoffs', answer: { kind: 'batch', decisions: [{ id: 'east', decision: 'allow' }] },
+    });
+  });
+
   it('enables Send with an off-list Claude default and sends the concrete picker model', async () => {
     const transport = createFakeChatTransport();
     const catalog = {
@@ -667,6 +714,25 @@ describe('ChatPane', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Rescan PATH' }));
     expect(await screen.findByText('rescan answered 503')).toHaveAttribute('role', 'alert');
     expect(screen.queryByText('Connecting to the assistant…')).not.toBeInTheDocument();
+  });
+
+  it('offers Retry instead of waiting forever once the model catalog stalls, and Retry rescans', async () => {
+    const stuck = { ...agents[0]!, discoveryPending: true };
+    const rescanAgents = vi.fn(async () => [agents[0]!]);
+    renderWithChatSurfaces(
+      <ChatPane transport={createFakeChatTransport()} agents={[]} initialMessages={[welcome]}
+        runtimeAccess={{
+          listAgents: async () => [stuck],
+          getAgentsRefreshAt: () => Date.now() + 16 * 60_000,
+          rescanAgents,
+          daemonOnline: async () => true,
+        }} />,
+    );
+    const notice = await screen.findByText("The model catalog didn't load.");
+    expect(screen.queryByText('Waiting for the active model catalog.')).not.toBeInTheDocument();
+    await userEvent.click(within(notice.parentElement!).getByRole('button', { name: 'Retry' }));
+    expect(rescanAgents).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByText("The model catalog didn't load.")).not.toBeInTheDocument());
   });
 
   it('delegates an explicit rescan to runtimeAccess and reflects the refreshed inventory', async () => {
@@ -1403,12 +1469,17 @@ describe('ChatPane accepted input recording', () => {
 // MOVE: Owner regression, 2026-10-20: preserve each submitted message and the screenshot's owner,
 // while delivery remains one paid run. Inspect rendered bubbles as well as the transport payload.
 describe('ChatPane per-message queue', () => {
-  async function queueOwnerMessages(_required: {}, _options = {}) {
+  async function queueOwnerMessages(_required: {}, { reporter }: { reporter?: Pick<ErrorReporter, 'record'> } = {}) {
     const transport = createFakeChatTransport();
     const image = { path: 'attachment:footer', name: 'footer.png', kind: 'image' as const };
     let transcript: ChatMessage[] = [];
+    // ChatPane has no `reporter` prop of its own; its public `useQueuedMessagesHook` seam lets the
+    // test hand the real queue hook a reporter.
+    const reportingQueue = reporter
+      ? { useQueuedMessagesHook: ((options, extra) => useQueuedMessages({ ...options, reporter }, extra)) as typeof useQueuedMessages }
+      : {};
     const view = renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} initialDraft="first turn"
-      uploadAttachments={async () => [image]} onMessagesChange={messages => { transcript = messages; }} />);
+      uploadAttachments={async () => [image]} onMessagesChange={messages => { transcript = messages; }} {...reportingQueue} />);
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(transport.calls).toHaveLength(1));
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'were you stuck?' } });
@@ -1499,11 +1570,13 @@ describe('ChatPane per-message queue', () => {
   });
 
   it('shows a failed Send now and keeps the queued bubble available for retry', async () => {
-    const { transport } = await queueOwnerMessages({});
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
+    const { transport } = await queueOwnerMessages({}, { reporter });
     transport.stopRun = vi.fn(async () => { throw new Error('Could not stop the current reply'); });
     await userEvent.click(screen.getAllByRole('button', { name: 'Send now' })[1]!);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(/^Queued message could not be sent\. Try Send now again\. Could not send the queued message\. Try sending it again\. \(error ERR-0000-0000-0000-0000\)$/);
+    expect(alert).toHaveTextContent(/^Queued message could not be sent\. Try Send now again\. Could not send the queued message\. Try sending it again\. \(error ERR-1111-1111-1111-0001\)$/);
+    expect(reports).toHaveLength(1);
     expect(alert).not.toHaveTextContent('Could not stop the current reply');
     expect(screen.getAllByTestId('chat-pane-queued')).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Send now' })[1]).toBeEnabled();

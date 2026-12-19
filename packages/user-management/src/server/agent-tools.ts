@@ -4,6 +4,9 @@ const USER_MANAGE = "user.manage";
 const ROLE_MANAGE = "role.manage";
 const MUTATES_DURABLE_STATE = "mutates-durable-state";
 const CLOSED_OBJECT_SCHEMA = { type: "object", additionalProperties: false } as const;
+const EXAMPLE_PRINCIPAL_ID = "example-user";
+const EXAMPLE_ROLE_ID = "example-editor-role";
+const EXAMPLE_POLICY_ID = "example-editor-policy";
 
 /**
  * @file The identity (users/roles) agent-tool catalog — this domain's instance of the
@@ -197,6 +200,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_user_update_email",
+    inputExample: { principalId: EXAMPLE_PRINCIPAL_ID, email: "editor@example.test", expectedVersion: 1 },
     description:
       "Sets or clears an existing user's email address. Requires user.manage for other operator users; member.manage permits only editing your own email. Only an owner may edit an owner account. Omitting 'email' (or passing an empty string) CLEARS the stored value rather than leaving it unchanged. Username and password are not editable through this tool. There is no password-reset tool. The owner resets a user's password from the Users screen in the admin (Reset password).",
     sideEffects: MUTATES_DURABLE_STATE,
@@ -213,6 +217,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_user_change_username",
+    inputExample: { principalId: EXAMPLE_PRINCIPAL_ID, username: "morgan-editor", expectedVersion: 1 },
     description: "Changes an operator user's login username. Call after finding their principalId with identity_user_list. Returns { user } with the normalized username; email, password and existing sessions stay unchanged. Requires user.manage even for your own profile; only owners may rename owner accounts. Fails for blank names, missing users, users in Trash, or names reserved by any user including Trash. Choose a different name or restore/purge the conflicting trashed user before retrying.",
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: USER_MANAGE },
@@ -229,6 +234,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_user_disable",
+    inputExample: { principalId: EXAMPLE_PRINCIPAL_ID },
     description:
       "Disables a user, revoking their access. Principals are never hard-deleted because the audit trail references them, so this is how a user is removed. Refuses to disable the seeded owner, and refuses any disable that would leave the workspace with no active owner. Already-disabled is a no-op.",
     sideEffects: MUTATES_DURABLE_STATE,
@@ -237,6 +243,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_user_enable",
+    inputExample: { principalId: EXAMPLE_PRINCIPAL_ID },
     description:
       "Re-enables a previously disabled human user. Already-active is a no-op. Only kind='user' principals can be enabled this way.",
     sideEffects: MUTATES_DURABLE_STATE,
@@ -257,6 +264,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_role_assign",
+    inputExample: { principalId: EXAMPLE_PRINCIPAL_ID, roleId: EXAMPLE_ROLE_ID },
     description:
       "Assigns an existing role to an existing user. This is the step that actually grants permissions. The caller can only confer permissions it already holds itself unconstrained, so assigning a role more powerful than the caller's own is refused. There is no tool to remove a role from a user, and no unassign operation exists anywhere in this system yet; tell the owner rather than trying another tool.",
     sideEffects: MUTATES_DURABLE_STATE,
@@ -269,6 +277,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_role_rename",
+    inputExample: { roleId: EXAMPLE_ROLE_ID, name: "Editorial team", expectedVersion: 1 },
     description:
       "Renames a custom role. Built-in roles cannot be renamed — relabelling 'viewer' to read as trusted is a social-engineering variant of privilege escalation, so it is refused.",
     sideEffects: MUTATES_DURABLE_STATE,
@@ -281,6 +290,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_role_delete",
+    inputExample: { roleId: EXAMPLE_ROLE_ID },
     description:
       "Deletes a custom role. Built-in roles cannot be deleted. A role still assigned to at least one user is refused — this system has no unassign operation, so a role in use cannot be removed at all.",
     sideEffects: MUTATES_DURABLE_STATE,
@@ -308,6 +318,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_policy_update",
+    inputExample: { policyId: EXAMPLE_POLICY_ID, description: "Publishing access for the editorial team", expectedVersion: 1 },
     description:
       "Renames and/or re-describes a custom policy. Built-in and frozen policies are refused. At least one of 'name'/'description' must be supplied.",
     sideEffects: MUTATES_DURABLE_STATE,
@@ -325,6 +336,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_policy_delete",
+    inputExample: { policyId: EXAMPLE_POLICY_ID },
     description:
       "Deletes a custom policy. Built-in and frozen policies cannot be deleted. A policy still referenced by at least one role or attached to at least one user is refused — deletion fails safe (it only ever removes access, never orphans a reference) exactly like identity_role_delete.",
     sideEffects: MUTATES_DURABLE_STATE,
@@ -337,6 +349,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_policy_attach",
+    inputExample: { principalId: EXAMPLE_PRINCIPAL_ID, policyId: EXAMPLE_POLICY_ID },
     description:
       // See docs/decisions/DR-002-grant-authority-and-admin-safety.md for the invariant behind this refusal; keep external identifiers out of caller-facing messages.
       "Attaches an existing policy directly to an existing user, granting every permission the policy carries. This is the direct-grant counterpart to identity_role_assign, targets exactly one named user per call, and carries the identical grant-authority clamp: the caller can only confer permissions it already holds itself unconstrained, so attaching a policy more powerful than the caller's own is refused. There is no detach operation.",

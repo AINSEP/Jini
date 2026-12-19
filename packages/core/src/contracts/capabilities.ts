@@ -10,6 +10,7 @@
  * an outside caller asks a *frontend* to do is a capability. Transports may of course
  * present capabilities as MCP tools — that is a projection, not a rename.
  */
+import type { JsonValue } from '../primitives/json.js';
 
 /** How much damage a capability can do. `requiresConfirmation` is the enforcement; this is the label. */
 export type CapabilityRisk = 'read' | 'write';
@@ -46,6 +47,10 @@ export interface CapabilityDef {
   readonly id: string;
   readonly description: string;
   readonly inputSchema: CapabilityInputSchema;
+  /** A public, schema-valid example, using sample values rather than live app data. */
+  readonly inputExample?: Readonly<Record<string, JsonValue>>;
+  /** Instructions for replacing example values with caller-visible identifiers. */
+  readonly usageNotes?: string;
   readonly risk: CapabilityRisk;
   readonly surface: CapabilitySurface;
   /**

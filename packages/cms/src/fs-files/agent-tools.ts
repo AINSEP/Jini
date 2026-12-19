@@ -120,10 +120,17 @@ function rootSchemas({ rootIds, rootDescriptors }: Pick<FsFilesAgentToolCatalogI
  */
 export function getFsFilesAgentToolCatalog({ rootIds, rootDescriptors, maxFileBytes }: FsFilesAgentToolCatalogInput, _optional = {}): AgentToolDefinition[] {
   const schemas = rootSchemas({ rootIds, rootDescriptors });
+  const [exampleRoot] = rootIds;
   return [
-    { name: FS_LIST_FILES_TOOL_ID, description: LIST_FILES_DESCRIPTION, sideEffects: "none", authorization: { permission: FS_FILES_READ_PERMISSION }, inputSchema: schemas.list },
+    {
+      name: FS_LIST_FILES_TOOL_ID,
+      ...(exampleRoot === undefined ? {} : { inputExample: { root: exampleRoot } }),
+      description: LIST_FILES_DESCRIPTION,
+      sideEffects: "none", authorization: { permission: FS_FILES_READ_PERMISSION }, inputSchema: schemas.list,
+    },
     {
       name: FS_READ_FILE_TOOL_ID,
+      ...(exampleRoot === undefined ? {} : { inputExample: { root: exampleRoot, path: "README.md" } }),
       description: `Reads one file's raw text content from inside an allowed directory root. Read-only. Refused for: a path escaping the root (including through a symbolic link), a path with a 'secrets' folder anywhere in it, a path matching a denied filename pattern (databases, .env files, private keys/certs), a file larger than ${maxFileBytes} bytes, or a file that sniffs as binary (this tool reads text only).`,
       sideEffects: "none",
       authorization: { permission: FS_FILES_READ_PERMISSION },
@@ -131,6 +138,7 @@ export function getFsFilesAgentToolCatalog({ rootIds, rootDescriptors, maxFileBy
     },
     {
       name: FS_WRITE_FILES_TOOL_ID,
+      inputExample: { files: [{ path: "notes.md", content: "# Project notes\n" }] },
       description: `Creates or replaces files in the folder the user picked (the 'custom' root, outside the site) — the only way to write there. Put every file of one change in ONE call: the user approves the whole batch on one card listing each file, and nothing is written if they decline. At most ${FS_WRITE_LIMITS.maxFiles} files, ${FS_WRITE_LIMITS.maxFileBytes / MIB} MiB each, ${FS_WRITE_LIMITS.maxTotalBytes / MIB} MiB per call. Refused for the same paths fs_read_file refuses (secrets, .env, keys, databases) and for any path through a symbolic link. The result lists written, failed and notWritten files; on a failure it stops, and files already written stay.`,
       sideEffects: "mutates-durable-state",
       authorization: { permission: FS_FILES_CUSTOM_ROOT_MANAGE_PERMISSION },

@@ -1,5 +1,20 @@
 # Jini — Directory Guide (agent entry point)
 
+## Talking to the owner — attention only, no play-by-play (standing rule)
+
+The owner does not want progress narration. Send a message to the owner only when one of these is true:
+- **It needs their action:** an approval, a sign-in, a permission prompt, a merge or publish they must OK.
+- **It needs their decision or opinion:** a choice that is theirs to make (licence, pricing, scope, product behaviour).
+- **Something is on fire:** main or a release is broken, data is at risk, a security problem, or work is blocked with no way forward.
+
+Otherwise stay quiet: no per-commit, per-CI-run or per-heartbeat updates, no "still running", no relaying routine peer reports. Keep the ledger, commit messages and handoff files as the record instead. When something does need them, lead with what you need from them, in a line or two.
+
+## Shared bugs, gotchas and 5 Whys (`ADS-memory/shared-lessons/`, local only)
+`ADS-memory/shared-lessons/` is a private, local-only folder (the rest of ADS-memory is tracked; this folder is not) excluded from git via `.git/info/exclude`: never `git add -f` it or copy its contents into tracked files. It holds the bug pool every app built on Jini reports into, and this repo's agents own triage and Jini-layer fixes. Read `ADS-memory/shared-lessons/README.md` for the format and the steward role.
+- Before debugging a CI, Codex, Jini-package, packaging or database problem, search for the symptom (don't read the files whole): `rg -n "<error text>" ADS-memory/shared-lessons/`.
+- Root-cause every AI-test failure, repeat bug or cross-app bug with 5 Whys (`ADS-memory/shared-lessons/ai-app-template.md` §12b). Fix commits carry a `Root: …` line.
+- Log new bugs at the end of `ADS-memory/shared-lessons/inbox.md`, and workarounds or silenced errors in `ADS-memory/shared-lessons/ignored-errors.md`.
+
 > **MANDATORY STARTUP — do this before anything else (blocking):**
 > 1. Read **`AI-Dev-Shop/AGENTS.md`** and activate the AI Dev Shop multi-agent pipeline. It defines the agents, skills, and delivery workflow used to build this repo — do not proceed without loading it.
 > 2. Then read **`ADS-memory/reports/jini-port/START-HERE.md`** and **`ADS-memory/reports/jini-port/extraction-plan.md`** for the locked architecture and the task list.
@@ -38,7 +53,7 @@ stays on architecture and correctness:
   network capture against the running playground. This is its main job.
 - **Mechanical code** — apply an already-decided pattern, wire a designed prop through,
   add test cases in an existing file's style, scaffold fixtures.
-- **Run and report** — `pnpm typecheck`, `pnpm guard`, package tests, builds; paste real output.
+- **Run and report**: `pnpm guard`, `pnpm lint:ox`, tsrs scoped to one package, and single test files; paste real output. Never tsc or builds locally: suites, builds and tsc run in cloud CI.
 - **Chores** — start the playground services, probe health endpoints, grep logs, confirm a
   symbol at a cited line.
 
@@ -93,7 +108,7 @@ lost the ability.
 
 ## Codebase search — query the indexes FIRST (default, alongside `rg`)
 
-Before writing anything new, check [CAPABILITIES.md](CAPABILITIES.md) for existing package capabilities and entry points to reuse.
+Before writing anything new, check [CAPABILITIES.md](CAPABILITIES.md) for reusable capabilities and search [CAPABILITIES-INDEX.md](CAPABILITIES-INDEX.md) for additional entry points.
 
 Before searching for code, planning a feature, or resolving "does this already exist?", **query the three local indexes below**. They are 100% local, need no API key, and cost nothing to read. Skipping them is how already-shipped code gets rebuilt — this exact failure happened on 2026-07-24 (a parallel tool-execution path was designed before noticing `packages/daemon/src/delegated-tool-bridge.ts` + `packages/mcp/src/bin/serve.ts` already implemented it end-to-end).
 
@@ -138,15 +153,20 @@ A general-purpose, reusable, headless, agent-drivable engine extracted from Open
 
 ```
 pnpm install
-pnpm guard        # boundary + neutrality checks
-pnpm typecheck
+pnpm guard                                    # boundary + neutrality checks
+pnpm lint:ox                                  # oxlint (fast, native)
+cd packages/<pkg> && pnpm exec tsrs -p tsconfig.json --noEmit   # tsrs: Rust type checker, ONE package
 ```
+
+### NEVER run the regular TypeScript compiler on the Mac (owner rule, 2026-12-14)
+
+Locally, run no `tsc` in any form (`npx tsc`, `pnpm exec tsc`, `vue-tsc`), no `pnpm typecheck` / `pnpm -r typecheck`, no `pnpm -r build`, and no package `build` script (each one is `tsc -p tsconfig.json`). For type and lint checks, use **tsrs** and **oxlint**, scoped to one package. They are installed for exactly this. `tsc`, builds and package test suites run in **cloud CI**: push and read the result. A subagent's local `tsc` drove the owner's Mac to a load average of 86 on 8 cores. A user-level hook blocks these commands. Don't route around it, and put this rule in every subagent or Codex dispatch prompt. tsrs is a beta: it reports a few diagnostics tsc doesn't (TS7031 in tests, TS2304/TS2591 for Node globals), so CI's tsc stays the authority.
 
 ## Cloud dispatch — standing rules
 
 Applies to every unattended run launched against this repository: `RemoteTrigger`, scheduled routines, any agent working with no human watching. Every rule here has already cost a real run.
 
-**1. Set up before reading a single source file.** `dist/` is gitignored, so a fresh clone has **no build output** and every `@jini-ai/*` import resolves to nothing. Run `pnpm install && pnpm -r build` first. Host repos (Tovu, Tovu-Runner, Zana) declare their deps as `file:../Jini/packages/*`, so when one is mounted alongside, this checkout must be named **exactly** `Jini`. Then record a **green baseline on the unmodified tree**, so a setup failure is never mistaken for your own breakage.
+**1. Set up before reading a single source file.** `dist/` is gitignored, so a fresh clone has **no build output** and every `@jini-ai/*` import resolves to nothing. Run `pnpm install && pnpm -r build` first. *(This applies to cloud runners only. Never run it on the owner's Mac; see "NEVER run the regular TypeScript compiler" above.)* Host repos (Tovu, Tovu-Runner, Zana) declare their deps as `file:../Jini/packages/*`, so when one is mounted alongside, this checkout must be named **exactly** `Jini`. Then record a **green baseline on the unmodified tree**, so a setup failure is never mistaken for your own breakage.
 
 **2. Commit and push every 5–10 minutes, or per package/logical unit — whichever comes first.** Never batch a job into one commit at the end. `wip:` prefixes are fine; history can be squashed, lost work cannot be recovered. Two reasons:
 - **Partial work must survive.** 300 of 523 edits committed beats 523 edited and lost.

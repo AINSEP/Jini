@@ -8,6 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import type { NativeToolPolicyInput } from '@jini-ai/core/contracts/agents';
 import { planRun } from '../native-tool-policy.js';
 import { AGENT_DEFS } from '../registry.js';
+import { claudeArgsIsolateMcp } from '../defs/shared.js';
 
 const ISOLATION_FLAG = '--strict-mcp-config';
 const STAGED_CONFIG = '/tmp/run-1/.mcp.json';
@@ -56,10 +57,17 @@ describe('per-run MCP isolation claims', () => {
     }
   });
 
-  it('the Claude definition makes no isolation claim, so a run with the personal-MCP switch off or unset asks first', () => {
+  // Tovu stress run 2 (2026-12-10): with no claim, personal MCP OFF (the safe setting) could never run
+  // Claude Code, although its argv already isolates. The claim is back on the shared predicate.
+  it('the Claude definition claims per-run isolation: off runs isolated, unset asks first, on loads its own', () => {
     const claude = AGENT_DEFS.find(def => def.id === 'claude')!;
-    expect(claude.mcpIsolation).toBeUndefined();
-    for (const cell of CELLS.filter(candidate => candidate.userMcp !== true)) {
+    expect(claude.mcpIsolation).toMatchObject({ perRun: 'claude-code@2.1.341@2026-12-10' });
+    expect(perRunClaims.map(def => def.id)).toContain('claude');
+    for (const cell of CELLS.filter(candidate => candidate.userMcp === false)) {
+      expect(planRun({ def: claude, policy: policyFor(cell) }), JSON.stringify(cell)).toMatchObject({ verdict: 'RUN', loadsOwn: false });
+      expect(builtArgs(claude, cell), JSON.stringify(cell)).toContain(ISOLATION_FLAG);
+    }
+    for (const cell of CELLS.filter(candidate => candidate.userMcp === undefined)) {
       expect(planRun({ def: claude, policy: policyFor(cell) }), JSON.stringify(cell)).toMatchObject({ verdict: 'ASK', keys: ['userMcp'] });
     }
     for (const cell of CELLS.filter(candidate => candidate.userMcp === true)) {
@@ -78,5 +86,33 @@ describe('per-run MCP isolation claims', () => {
       { userMcp: undefined, staged: false, parityBypass: true, folderLimit: false },
       { userMcp: undefined, staged: false, parityBypass: false, folderLimit: false },
     ]);
+  });
+
+  // Gemini Neon review 2026-12-10: the master switch off also counts as personal MCP off, so cover it.
+  it('with the master switch off, every per-run claim runs isolated and its own verifier accepts the argv', () => {
+    for (const def of perRunClaims) for (const userMcp of [true, false, undefined]) for (const staged of [true, false]) {
+      const policy: NativeToolPolicyInput = { nativeToolAccess: false, nativeCapabilities: userMcp === undefined ? {} : { userMcp } };
+      const plan = planRun({ def, policy });
+      expect(plan, `${def.id} userMcp=${String(userMcp)}`).toMatchObject({ verdict: 'RUN', loadsOwn: false });
+      const args = def.buildArgs({ prompt: 'hello', imagePaths: [] }, { extraAllowedDirs: [], options: policy, runtimeContext: staged ? { mcpJsonPath: STAGED_CONFIG } : {} });
+      expect(args).toContain(ISOLATION_FLAG);
+      expect(typeof def.mcpIsolation === 'object' && def.mcpIsolation.isolatedArgs(args)).toBe(true);
+    }
+  });
+
+  it('every per-run verifier accepts the built argv in each cell the plan runs isolated', () => {
+    for (const def of perRunClaims) for (const cell of CELLS) {
+      const plan = planRun({ def, policy: policyFor(cell) });
+      if (plan.verdict !== 'RUN' || plan.loadsOwn) continue;
+      expect(typeof def.mcpIsolation === 'object' && def.mcpIsolation.isolatedArgs(builtArgs(def, cell)), `${def.id} ${JSON.stringify(cell)}`).toBe(true);
+    }
+  });
+
+  it('the Claude verifier needs the flag as a flag of its own', () => {
+    expect(claudeArgsIsolateMcp(['-p', '--strict-mcp-config', '--mcp-config', STAGED_CONFIG])).toBe(true);
+    expect(claudeArgsIsolateMcp(['-p', '--mcp-config', STAGED_CONFIG])).toBe(false);
+    expect(claudeArgsIsolateMcp(['-p', '--append-system-prompt', '--strict-mcp-config'])).toBe(false);
+    expect(claudeArgsIsolateMcp(['-p', '--', '--strict-mcp-config'])).toBe(false);
+    expect(claudeArgsIsolateMcp([])).toBe(false);
   });
 });

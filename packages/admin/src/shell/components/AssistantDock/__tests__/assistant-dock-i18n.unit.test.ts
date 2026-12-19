@@ -117,3 +117,16 @@ describe("folder chip copy", () => {
     }
   });
 });
+
+describe("reference-only folder confirmations", () => {
+  it.each(LOCALES)("translates and interpolates both notices in %s", (locale) => {
+    const { t: translate } = createChatI18nAdapter({ locale, ...NO_HOST, ...SETTINGS });
+    const single = translate("Folder referenced for the assistant: {path}. No filesystem access was granted.", { path: "Site" });
+    const multiple = translate("Folders referenced for the assistant: {paths}. No filesystem access was granted.", { paths: "Site, Assets" });
+    expect(single).not.toBe("Folder referenced for the assistant: Site. No filesystem access was granted.");
+    expect(multiple).not.toBe("Folders referenced for the assistant: Site, Assets. No filesystem access was granted.");
+    expect(single).toContain("Site");
+    expect(multiple).toContain("Site, Assets");
+    expect(single + multiple).not.toMatch(/\{paths?\}/);
+  });
+});

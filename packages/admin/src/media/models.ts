@@ -1,6 +1,7 @@
 import type { MediaProviderOption as CoreMediaProviderOption } from '@jini-ai/core';
 import type { MediaAsset as PickerAsset } from '../contracts/media-picker.js';
 export interface MediaAsset extends PickerAsset {
+  readonly folderId?: string | null;
   /** Optional for hosts without CMS metadata; blank dimensions mean native size, never inferred. */
   readonly slug?: string;
   readonly width?: number | null;
@@ -22,6 +23,7 @@ export type MediaTabId = 'all' | 'images' | 'videos' | 'external-providers';
 export type MediaContentTabId = Exclude<MediaTabId, 'external-providers'>;
 export type MediaOrderBy = 'created' | 'alphabetical';
 export interface MediaQuery {
+  readonly folderId?: string | null;
   /** All retains the legacy mixed library; Trash is an explicit status filter. */
   readonly status?: 'active' | 'trashed';
   readonly filter?: MediaContentTabId;
@@ -29,6 +31,7 @@ export interface MediaQuery {
   readonly orderBy?: MediaOrderBy;
 }
 export interface UploadInput {
+  readonly folderId?: string | null;
   readonly filename: string;
   readonly contentType: string;
   readonly dataBase64: string;

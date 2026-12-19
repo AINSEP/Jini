@@ -4,8 +4,9 @@
  * replacement, a registry that refuses a generation, the inert site-plugin SDK slot, root-level schema
  * errors, and the affected-resources disclosure for unknown, withdrawn and read tools.
  */
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { ToolInputError } from '@jini-ai/core';
+import { createCommandValidation } from '@jini-ai/core/tool-command-validation';
 import { createIssuedTokenMemories, type AgentPluginToolCapabilities } from '../capabilities.js';
 import type { AgentPluginToolModule, LoadedAgentPluginTool } from '../definition.js';
 import type { AgentPluginToolDescriptor } from '../manifest.js';
@@ -53,16 +54,63 @@ function loaded(
 }
 
 describe('schema compilation', () => {
-  test('a schema that throws a non-Error while compiling is refused with its text', () => {
+  test('refuses a schema that throws a non-Error without publishing the thrown value', () => {
     const { registry } = fakeRegistry();
     // Malformed input on purpose: a public-API caller can pass any object; JSON data cannot do this.
     const inputSchema = { type: 'object', get properties(): never { throw 'not an error'; } };
     expect(projectionWith(registry).sync({ loaded: [loaded({ descriptor: { inputSchema } })], refusals: [] }).refusals)
-      .toEqual(["agent tool 'list_rows' from 'acme-office' was not loaded: its input schema is invalid (not an error)"]);
+      .toEqual(["agent tool 'list_rows' from 'acme-office' was not loaded: its input schema is invalid (Invalid JSON Schema definition.)"]);
+  });
+
+  test('diagnoses an invalid manifest example without refusing the plugin tool', () => {
+    const { registry, held } = fakeRegistry();
+    const inputSchema = { type: 'object', properties: { n: { type: 'integer' } }, examples: [{ n: 'wrong' }] };
+    const result = projectionWith(registry).sync({ loaded: [loaded({ descriptor: { inputSchema } })], refusals: [] });
+    expect(result.refusals).toEqual(['p_acme-office__list_rows: input example ignored — does not match field "/n"']);
+    const published = held.get('acme-office')!.tools[0]!;
+    expect(published.inputSchema).toEqual({ type: 'object', properties: { n: { type: 'integer' } } });
+    expect(published).not.toHaveProperty('inputExample');
+  });
+
+  test('shares the manifest validator with the published schema and exposes the example only as metadata', () => {
+    const { registry, held } = fakeRegistry();
+    const inputSchema = { type: 'object', properties: { n: { type: 'integer' } }, examples: [{ n: 1 }] };
+    const result = projectionWith(registry).sync({ loaded: [loaded({ descriptor: { inputSchema } })], refusals: [] });
+    expect(result.refusals).toEqual([]);
+    const published = held.get('acme-office')!.tools[0]!;
+    expect(published.inputSchema).not.toHaveProperty('examples');
+    expect(published.inputExample).toEqual({ n: 1 });
+    const compiler = vi.fn(() => { throw new Error('The validator should already be cached'); });
+    const validation = createCommandValidation(compiler);
+    expect(validation.compileToolSchema({ schema: inputSchema })).toBe(validation.compileToolSchema({ schema: published.inputSchema }));
+    expect(compiler).not.toHaveBeenCalled();
+  });
+
+  test('allows an empty examples annotation without inventing a plugin manifest example', () => {
+    const { registry, held } = fakeRegistry();
+    const inputSchema = { type: 'object', properties: { n: { type: 'integer' } }, examples: [] };
+    const result = projectionWith(registry).sync({ loaded: [loaded({ descriptor: { inputSchema } })], refusals: [] });
+    expect(result.refusals).toEqual([]);
+    const published = held.get('acme-office')!.tools[0]!;
+    expect(published.inputSchema).not.toHaveProperty('examples');
+    expect(published.inputExample).toBeUndefined();
   });
 });
 
 describe('generations', () => {
+  test('ignores unreadable annotations when comparing a refreshed tool with its held generation', () => {
+    const { registry, calls, held } = fakeRegistry();
+    const projection = projectionWith(registry);
+    const tool = loaded();
+    projection.sync({ loaded: [tool], refusals: [] });
+    const first = held.get('acme-office');
+    const inputSchema = { ...tool.descriptor.inputSchema, examples: [{ n: 1n }] };
+    const result = projection.sync({ loaded: [{ ...tool, descriptor: { ...tool.descriptor, inputSchema } }], refusals: [] });
+    expect(result.refusals).toEqual(['p_acme-office__list_rows: input example ignored — could not be read as JSON']);
+    expect(calls.replace).toBe(1);
+    expect(held.get('acme-office')).toBe(first);
+  });
+
   test('an unchanged reload keeps the same generation and does not replace it', () => {
     const { registry, calls, held } = fakeRegistry();
     const projection = projectionWith(registry);

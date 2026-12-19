@@ -1,34 +1,69 @@
 import { CATEGORY, GENERATED_MARKER, MASK_AWARE_LABELED_SECRET_RE, URL_SECRET_PARAM_RE } from './redaction-patterns.js';
 import { collectMatches, mergeSpans, startsSeparateSpan, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
 
+const LONG_SECRET_LENGTH = 12;
+// IDs often contain short hexadecimal fragments. JSON keys and values also contain ordinary words.
+function matchesSubstrings(secret: string, structured: boolean): boolean {
+  const length = Array.from(secret.slice(0, LONG_SECRET_LENGTH * 2)).length;
+  return length >= LONG_SECRET_LENGTH || (!structured && length >= 6 && !/^[a-f0-9]+$/i.test(secret));
+}
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+/** Every non-empty caller-supplied value is eligible for exact-secret masking. */
+function isUsableNeedle(secret: string): boolean {
+  return secret.length > 0;
+}
+
+/** A secret with an alphanumeric edge must not be glued to another letter or number. */
+function isWholeToken({ text, needle, start }: { text: string; needle: string; start: number }): boolean {
+  const end = start + needle.length;
+  const before = Array.from(text.slice(Math.max(0, start - 2), start)).pop() ?? '';
+  const after = Array.from(text.slice(end, end + 2))[0] ?? '';
+  const first = Array.from(needle.slice(0, 2))[0] ?? '';
+  const last = Array.from(needle.slice(-2)).pop() ?? '';
+  return !(WORD_CHAR.test(first) && WORD_CHAR.test(before))
+    && !(WORD_CHAR.test(last) && WORD_CHAR.test(after));
+}
+
 /** Each usable secret plus its JSON-escaped spelling (`ab"cd` echoed inside JSON as `ab\"cd`). */
-function exactNeedles(secrets: ReadonlyArray<string | undefined | null>, literalOnly = false): Set<string> {
-  const needles = new Set<string>();
+function exactNeedles(secrets: ReadonlyArray<string | undefined | null>, literalOnly = false, structured = false): Map<string, boolean> {
+  const needles = new Map<string, boolean>();
   for (const secret of secrets) {
-    if (typeof secret !== 'string' || secret.length === 0) continue;
-    needles.add(secret);
-    if (!literalOnly) needles.add(JSON.stringify(secret).slice(1, -1));
+    if (typeof secret !== 'string' || !isUsableNeedle(secret)) continue;
+    const substring = matchesSubstrings(secret, structured);
+    needles.set(secret, substring || needles.get(secret) === true);
+    if (!literalOnly) {
+      const escaped = JSON.stringify(secret).slice(1, -1);
+      needles.set(escaped, substring || needles.get(escaped) === true);
+    }
   }
   return needles;
 }
 
-/** Caller-supplied secrets as plain substrings at any length and every occurrence, overlapping
- * ones included (a secret glued into other text stays masked). Matching the original text retains every value rule
+// The whole-token rationale below applies to structured data and hexadecimal values.
+// Plain text also masks embedded non-hexadecimal secrets from six characters.
+// Count the original characters before JSON escaping so serialization cannot change the cutoff.
+/** Caller-supplied secrets masked at whole-token occurrences, with overlapping matches included.
+ * Needles of twelve or more characters also match as substrings so long real credentials cannot
+ * leak merely because they were echoed against adjacent text. Shorter needles require token
+ * boundaries so ordinary words are not mangled (for example, "I [REDACTED]ded"). Matching the
+ * original text retains every value rule
  * while wholly contained syntax occurrences preserve labels, markers and URL prefixes. Occurrences arrive
  * in start order and each one either extends the current run or starts the next, so the runs are
  * exactly the union of all occurrences.
  * @complexity O(e·n + s) for e needles, n text chars and s needle chars; consecutive overlapping
  * hits of one needle share a span. */
-export function collectExactSecrets({ text, add, secrets }: SpanPass & { secrets: ReadonlyArray<string | undefined | null> }, options: { literalOnly?: boolean } = {}): void {
-  const needles = exactNeedles(secrets, options.literalOnly);
+export function collectExactSecrets({ text, add, secrets }: SpanPass & { secrets: ReadonlyArray<string | undefined | null> }, options: { literalOnly?: boolean; wholeTokensOnly?: boolean } = {}): void {
+  const needles = exactNeedles(secrets, options.literalOnly, options.wholeTokensOnly);
   if (needles.size === 0) return;
   const protectedSyntax = options.literalOnly ? [] : exactSyntaxRanges({ text });
-  for (const needle of needles) {
+  for (const [needle, substring] of needles) {
     const insideSyntax = syntaxContainment({ ranges: protectedSyntax });
     let runStart = -1;
     let runEnd = -1;
     forEachOccurrence({ text, needle, visit: (at) => {
-      if (insideSyntax(at, at + needle.length)) return;
+      if (insideSyntax(at, at + needle.length)
+        || (!substring && !isWholeToken({ text, needle, start: at }))) return;
       if (startsSeparateSpan({ start: at, end: runEnd, keepAdjacent: options.literalOnly === true })) {
         add(runStart, runEnd, CATEGORY.exactSecret);
         runStart = at;

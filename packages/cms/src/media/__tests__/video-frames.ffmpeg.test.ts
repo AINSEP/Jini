@@ -19,7 +19,7 @@ vi.mock('node:fs/promises', async importOriginal => {
 const mp4 = new Uint8Array([0, 0, 0, 24, ...Buffer.from('ftypisom'), 0, 0, 2, 0, ...Buffer.from('isomiso2')]);
 const probe = JSON.stringify({ format: { duration: '2', format_name: 'mov' }, streams: [{ codec_type: 'video', width: 64, height: 32, codec_name: 'h264' }] });
 const jpeg = Buffer.from([255, 216, 255, 217]);
-const binaries = async () => ({ nice: '/usr/bin/nice', ffmpeg: '/host/ffmpeg', ffprobe: '/host/ffprobe' });
+const binaries = async () => ({ ffmpeg: '/host/ffmpeg', ffprobe: '/host/ffprobe' });
 // The injected runner writes only bounded test bytes; no codec executable is invoked.
 function outputs(args: readonly string[]) { return args.filter((arg, index) => args[index - 1] !== '-i' && /[/](?:image|tile)-\d+\.jpg$/.test(arg)); }
 async function emitImages(args: readonly string[], images: readonly Uint8Array[]) {
@@ -34,11 +34,56 @@ function child() {
 }
 afterEach(() => { vi.useRealTimers(); });
 
+it('discovers Windows FFmpeg tools without a nice binary', async () => {
+  const bin = await mkdtemp(join(tmpdir(), 'video-win32-'));
+  try {
+    const ffmpeg = join(bin, 'ffmpeg.exe');
+    const ffprobe = join(bin, 'ffprobe.exe');
+    await writeFile(ffmpeg, '');
+    await writeFile(ffprobe, '');
+    expect(await findVideoBinaries({}, { env: { Path: `relative;${bin}` }, platform: 'win32' }))
+      .toMatchObject({ ffmpeg, ffprobe });
+  } finally { await rm(bin, { recursive: true, force: true }); }
+});
+
+it('lowers the spawned process priority without failing when the host refuses it', async () => {
+  const process = child();
+  const spawnProcess = vi.fn(() => process as unknown as ChildProcess);
+  const setProcessPriority = vi.fn(() => {
+    expect(spawnProcess).toHaveBeenCalledOnce();
+    throw new Error('Priority unavailable');
+  });
+  const pending = runLowPriorityVideoProcess({
+    command: '/host/ffmpeg', args: ['-version'], spawnProcess: spawnProcess as unknown as typeof spawn, setProcessPriority,
+  }, { timeoutMs: 100, maxOutputBytes: 10 });
+  process.stdout.write(Buffer.from('ok'));
+  process.emit('close', 0);
+  expect(await pending).toEqual(Buffer.from('ok'));
+  expect(setProcessPriority).toHaveBeenCalledExactlyOnceWith(123, 19);
+});
+
+it('streams stdout beyond the capture limit without retaining it', async () => {
+  const process = child();
+  const killGroup = vi.fn(() => process.emit('close', null, 'SIGKILL'));
+  const onStdoutChunk = vi.fn();
+  const pending = runLowPriorityVideoProcess({
+    command: '/host/ffmpeg', args: [], spawnProcess: (() => process as unknown as ChildProcess) as typeof spawn,
+    setProcessPriority: () => {}, killGroup,
+  }, { timeoutMs: 100, maxOutputBytes: 3, onStdoutChunk });
+  const completed = expect(pending).resolves.toEqual(Buffer.alloc(0));
+  process.stdout.write(Buffer.from('hello'));
+  process.stdout.write(Buffer.from('world'));
+  process.emit('close', 0);
+  await completed;
+  expect(onStdoutChunk.mock.calls).toEqual([[Buffer.from('hello')], [Buffer.from('world')]]);
+  expect(killGroup).not.toHaveBeenCalled();
+});
+
 it('kills the entire subprocess group on the hard timeout', async () => {
   vi.useFakeTimers();
   const process = child();
   const killGroup = vi.fn(() => { process.emit('close', null, 'SIGKILL'); });
-  const pending = runLowPriorityVideoProcess({ command: '/usr/bin/nice', args: [], spawnProcess: (() => process as unknown as ChildProcess) as typeof spawn, killGroup }, { timeoutMs: 10, maxOutputBytes: 100 });
+  const pending = runLowPriorityVideoProcess({ command: '/host/ffmpeg', args: [], setProcessPriority: () => {}, spawnProcess: (() => process as unknown as ChildProcess) as typeof spawn, killGroup }, { timeoutMs: 10, maxOutputBytes: 100 });
   const rejected = expect(pending).rejects.toThrow(/timed out/);
   await vi.advanceTimersByTimeAsync(11);
   await rejected;
@@ -50,7 +95,7 @@ it('kills on abort and on bounded-output overflow', async () => {
     const process = child();
     const killGroup = vi.fn(() => process.emit('close', null, 'SIGKILL'));
     const controller = new AbortController();
-    const pending = runLowPriorityVideoProcess({ command: '/usr/bin/nice', args: [], spawnProcess: (() => process as unknown as ChildProcess) as typeof spawn, killGroup }, { timeoutMs: 100, maxOutputBytes: 10, signal: controller.signal });
+    const pending = runLowPriorityVideoProcess({ command: '/host/ffmpeg', args: [], setProcessPriority: () => {}, spawnProcess: (() => process as unknown as ChildProcess) as typeof spawn, killGroup }, { timeoutMs: 100, maxOutputBytes: 10, signal: controller.signal });
     const rejected = expect(pending).rejects.toThrow(overflow ? /output limit/ : /canceled/);
     if (overflow) process.stdout.emit('data', Buffer.alloc(11));
     else controller.abort();
@@ -62,11 +107,11 @@ it('kills on abort and on bounded-output overflow', async () => {
 it('missing binaries returns an explicit unavailable result without spawning', async () => {
   const run = vi.fn();
   const extractor = createFfmpegVideoFrameExtractor({ findBinaries: async () => undefined, runProcess: run }, {});
-  expect(await extractor.extract({ bytes: mp4 }, {})).toEqual({ ok: false, reason: 'unavailable', message: 'video preview unavailable on this host (nice, ffmpeg and ffprobe are required).' });
+  expect(await extractor.extract({ bytes: mp4 }, {})).toEqual({ ok: false, reason: 'unavailable', message: 'Video preview needs FFmpeg and FFprobe on this host.' });
   expect(run).not.toHaveBeenCalled();
 });
 
-it('seeks each input independently in one niced ffmpeg, limits all threads and cleans private files', async () => {
+it('seeks each input independently in one ffmpeg process, limits all threads and cleans private files', async () => {
   const calls: Array<{ command: string; args: readonly string[]; timeout: number }> = [];
   let inputPath = '';
   let outputPaths: string[] = [];
@@ -74,7 +119,7 @@ it('seeks each input independently in one niced ffmpeg, limits all threads and c
     calls.push({ ...required, timeout: optional.timeoutMs });
     inputPath = required.args[required.args.indexOf('-i') + 1]!;
     await access(inputPath);
-    if (required.args[2] === '/host/ffprobe') return Buffer.from(probe);
+    if (required.command === '/host/ffprobe') return Buffer.from(probe);
     outputPaths = outputs(required.args);
     return emitImages(required.args, [jpeg]);
   } }, {});
@@ -84,9 +129,9 @@ it('seeks each input independently in one niced ffmpeg, limits all threads and c
   expect(result.frames.map(frame => frame.at)).toEqual([0.1, 1.9]);
   expect(result.frames.map(frame => frame.bytes)).toEqual([jpeg, jpeg]);
   expect(calls).toHaveLength(2); // ffprobe plus ONE ffmpeg.
+  expect(calls.map(call => call.command)).toEqual(['/host/ffprobe', '/host/ffmpeg']);
   for (const call of calls) {
-    expect(call.command).toBe('/usr/bin/nice');
-    expect(call.args.slice(0, 2)).toEqual(['-n', '19']);
+    expect(call.args).not.toContain('-n');
     expect(values(call.args, '-threads').every(value => value === '1')).toBe(true);
     expect(values(call.args, '-protocol_whitelist').every(value => value === 'file')).toBe(true);
     expect(call.timeout).toBeGreaterThan(0);
@@ -108,9 +153,11 @@ it('seeks each input independently in one niced ffmpeg, limits all threads and c
 
 it.each(['frames', 'sheet'] as const)('uses output-scoped passthrough without removed vsync across all batches (%s)', async layout => {
   const calls: Array<readonly string[]> = [];
+  const commands: string[] = [];
   const extractor = createFfmpegVideoFrameExtractor({ findBinaries: binaries, runProcess: async required => {
+    commands.push(required.command);
     calls.push(required.args);
-    if (required.args[2] === '/host/ffprobe') return Buffer.from(probe);
+    if (required.command === '/host/ffprobe') return Buffer.from(probe);
     return emitImages(required.args, [jpeg]);
   } }, {});
   // Seventeen frames exercise multiple outputs, multiple batches and a one-tile final sheet.
@@ -120,11 +167,10 @@ it.each(['frames', 'sheet'] as const)('uses output-scoped passthrough without re
   expect(layout === 'sheet' ? result.sheets!.length : result.frames.length).toBe(layout === 'sheet' ? 2 : 17);
   for (const args of calls) expect(args).not.toContain('-vsync');
   const [probeArgs, ...ffmpegCalls] = calls;
-  expect(probeArgs![2]).toBe('/host/ffprobe');
+  expect(commands).toEqual(['/host/ffprobe', ...ffmpegCalls.map(() => '/host/ffmpeg')]);
   expect(probeArgs!).not.toContain('-fps_mode');
   expect(ffmpegCalls.map(args => outputs(args).length)).toEqual(layout === 'sheet' ? [8, 8, 1, 1, 1] : [8, 8, 1]);
   for (const args of ffmpegCalls) {
-    expect(args[2]).toBe('/host/ffmpeg');
     const paths = outputs(args);
     expect(values(args, '-fps_mode')).toEqual(paths.map(() => 'passthrough'));
     let start = args.lastIndexOf('-i') + 2;
@@ -142,9 +188,9 @@ it('forwards gap and start through eight serial batches with whole-request file 
   const calls: Array<readonly string[]> = [];
   const longProbe = Buffer.from(probe.replace('"duration":"2"', '"duration":"20"'));
   const extractor = createFfmpegVideoFrameExtractor({ findBinaries: binaries, runProcess: async required => {
-    if (required.args[2] === '/host/ffprobe') return longProbe;
-    expect(required.command).toBe('/usr/bin/nice');
-    expect(required.args.slice(0, 2)).toEqual(['-n', '19']);
+    if (required.command === '/host/ffprobe') return longProbe;
+    expect(required.command).toBe('/host/ffmpeg');
+    expect(required.args).not.toContain('-n');
     calls.push(required.args);
     return emitImages(required.args, [jpeg]);
   } }, {});
@@ -173,7 +219,7 @@ it('accepts exactly the aggregate JPEG budget and refuses file overflow without 
   let emitted = image;
   const extractor = createFfmpegVideoFrameExtractor({ findBinaries: binaries, runProcess: async required => {
     inputPath = required.args[required.args.indexOf('-i') + 1]!;
-    if (required.args[2] === '/host/ffprobe') return Buffer.from(probe);
+    if (required.command === '/host/ffprobe') return Buffer.from(probe);
     return emitImages(required.args, [emitted]);
   } }, {});
   const exact = await extractor.extract({ bytes: mp4 }, { frames: 16 });
@@ -191,7 +237,7 @@ it('allocates an aggregate-safe per-image file budget and refuses a runner that 
   image.set([255, 217], image.length - 2);
   let args: readonly string[] = [];
   const extractor = createFfmpegVideoFrameExtractor({ findBinaries: binaries, runProcess: async required => {
-    if (required.args[2] === '/host/ffprobe') return Buffer.from(probe);
+    if (required.command === '/host/ffprobe') return Buffer.from(probe);
     args = required.args;
     return emitImages(args, [image]);
   } }, {});
@@ -207,7 +253,7 @@ it('keeps the per-frame budget even when an injected process runner ignores its 
   const image = Buffer.alloc(VIDEO_MAX_FRAME_BYTES + 1);
   image.set([255, 216], 0);
   image.set([255, 217], image.length - 2);
-  const extractor = createFfmpegVideoFrameExtractor({ findBinaries: binaries, runProcess: async required => required.args[2] === '/host/ffprobe' ? Buffer.from(probe) : emitImages(required.args, [image]) }, {});
+  const extractor = createFfmpegVideoFrameExtractor({ findBinaries: binaries, runProcess: async required => required.command === '/host/ffprobe' ? Buffer.from(probe) : emitImages(required.args, [image]) }, {});
   expect(await extractor.extract({ bytes: mp4 }, { frames: 1 })).toEqual({ ok: false, reason: 'invalid', message: 'Video preview exceeded its output limit.' });
 });
 
@@ -232,7 +278,7 @@ it('allows only one extraction across separate adapter instances; releases after
 it('accepts QuickTime and M4V bytes past the container guard', async () => {
   for (const brand of ['qt  ', 'M4V ']) {
     const clip = new Uint8Array([0, 0, 0, 20, ...Buffer.from(`ftyp${brand}`), 0, 0, 0, 0, ...Buffer.from(brand)]);
-    const run = vi.fn(async (required: { args: readonly string[] }) => required.args[2] === '/host/ffprobe' ? Buffer.from(probe) : emitImages(required.args, [jpeg]));
+    const run = vi.fn(async (required: { command: string; args: readonly string[] }) => required.command === '/host/ffprobe' ? Buffer.from(probe) : emitImages(required.args, [jpeg]));
     const result = await createFfmpegVideoFrameExtractor({ findBinaries: binaries, runProcess: run }, {}).extract({ bytes: clip }, { frames: 1 });
     expect(result).toMatchObject({ ok: true });
     expect(run).toHaveBeenCalled();
@@ -247,7 +293,7 @@ it('refuses oversize and non-video input before any process runs', async () => {
   expect(run).not.toHaveBeenCalled();
 });
 
-it('the real kill implementation targets the detached process group, not only nice', async () => {
+it('the real kill implementation targets the detached process group', async () => {
   vi.useFakeTimers();
   const childProcess = child();
   const killed = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
@@ -257,7 +303,7 @@ it('the real kill implementation targets the detached process group, not only ni
     return true;
   });
   try {
-    const pending = runLowPriorityVideoProcess({ command: '/usr/bin/nice', args: [], spawnProcess: (() => childProcess as unknown as ChildProcess) as typeof spawn }, { timeoutMs: 10, maxOutputBytes: 100 });
+    const pending = runLowPriorityVideoProcess({ command: '/host/ffmpeg', args: [], setProcessPriority: () => {}, spawnProcess: (() => childProcess as unknown as ChildProcess) as typeof spawn }, { timeoutMs: 10, maxOutputBytes: 100 });
     const rejected = expect(pending).rejects.toThrow(/timed out/);
     await vi.advanceTimersByTimeAsync(11);
     await rejected;
@@ -267,7 +313,7 @@ it('the real kill implementation targets the detached process group, not only ni
 
 it('ENOENT is reported unavailable and cannot leave a codec process running', async () => {
   const childProcess = child();
-  const pending = runLowPriorityVideoProcess({ command: '/missing/nice', args: [], spawnProcess: (() => childProcess as unknown as ChildProcess) as typeof spawn }, { timeoutMs: 100, maxOutputBytes: 100 });
+  const pending = runLowPriorityVideoProcess({ command: '/missing/nice', args: [], setProcessPriority: () => {}, spawnProcess: (() => childProcess as unknown as ChildProcess) as typeof spawn }, { timeoutMs: 100, maxOutputBytes: 100 });
   const rejected = expect(pending).rejects.toThrow(/could not start/);
   childProcess.emit('error', Object.assign(new Error('missing'), { code: 'ENOENT' }));
   await rejected;
@@ -279,7 +325,7 @@ it('shares one deadline across probe and all eight batches', async () => {
   const extractor = createFfmpegVideoFrameExtractor({ findBinaries: binaries, nowMs: () => elapsed, runProcess: async (required, optional) => {
     budgets.push(optional.timeoutMs);
     elapsed += 2000;
-    return required.args[2] === '/host/ffprobe' ? Buffer.from(probe) : emitImages(required.args, [jpeg]);
+    return required.command === '/host/ffprobe' ? Buffer.from(probe) : emitImages(required.args, [jpeg]);
   } }, {});
   expect(VIDEO_EXTRACTION_TIMEOUT_MS).toBe(60_000);
   expect(await extractor.extract({ bytes: mp4 }, { frames: 64 })).toMatchObject({ ok: true });
@@ -298,7 +344,7 @@ it('does not launch another seek when the extraction deadline has expired', asyn
 it('builds four sheets from eight source batches and four JPEG-only assembly passes', async () => {
   const calls: Array<readonly string[]> = [];
   const extractor = createFfmpegVideoFrameExtractor({ findBinaries: binaries, runProcess: async required => {
-    if (required.args[2] === '/host/ffprobe') return Buffer.from(probe);
+    if (required.command === '/host/ffprobe') return Buffer.from(probe);
     calls.push(required.args);
     return emitImages(required.args, [jpeg]);
   } }, {});
@@ -330,7 +376,7 @@ it('builds four sheets from eight source batches and four JPEG-only assembly pas
     expect(filters).not.toContain('drawtext');
   }
   for (const args of calls) {
-    expect(args.slice(0, 3)).toEqual(['-n', '19', '/host/ffmpeg']);
+    expect(args).not.toContain('-n');
     expect(values(args, '-protocol_whitelist').every(value => value === 'file')).toBe(true);
     expect(values(args, '-filter_threads')).toEqual(['1']);
     expect(values(args, '-filter_complex_threads')).toEqual(['1']);
@@ -341,7 +387,7 @@ it('handles one-tile sheets and rejects missing, invalid or oversized sheet JPEG
   let args: readonly string[] = [];
   let image: Uint8Array | undefined = jpeg;
   const extractor = createFfmpegVideoFrameExtractor({ findBinaries: binaries, runProcess: async required => {
-    if (required.args[2] === '/host/ffprobe') return Buffer.from(probe);
+    if (required.command === '/host/ffprobe') return Buffer.from(probe);
     args = required.args;
     if (values(args, '-ss').length) return emitImages(args, [jpeg]); // Validate final sheet failures independently of tile extraction.
     return image ? emitImages(args, [image]) : new Uint8Array();
@@ -367,7 +413,7 @@ it('omitted count defaults to sixteen separate 768px frames in two serial batche
   let calls = 0;
   let args: readonly string[] = [];
   const extractor = createFfmpegVideoFrameExtractor({ findBinaries: binaries, runProcess: async required => {
-    if (required.args[2] === '/host/ffprobe') return Buffer.from(probe);
+    if (required.command === '/host/ffprobe') return Buffer.from(probe);
     calls++;
     args = required.args;
     return emitImages(args, [jpeg]);
@@ -388,7 +434,7 @@ it('partial sheets retain repeated and unsorted sampling positions with a black 
   let args: readonly string[] = [];
   const seeks: string[] = [];
   const extractor = createFfmpegVideoFrameExtractor({ findBinaries: binaries, runProcess: async required => {
-    if (required.args[2] === '/host/ffprobe') return Buffer.from(probe);
+    if (required.command === '/host/ffprobe') return Buffer.from(probe);
     args = required.args;
     seeks.push(...values(args, '-ss'));
     return emitImages(args, [jpeg]);
@@ -410,7 +456,7 @@ it('refuses invalid layout before discovery and rejects an expired deadline afte
   expect(find).not.toHaveBeenCalled();
   let elapsed = 0;
   const extractor = createFfmpegVideoFrameExtractor({ findBinaries: binaries, nowMs: () => elapsed, runProcess: async required => {
-    if (required.args[2] === '/host/ffprobe') return Buffer.from(probe);
+    if (required.command === '/host/ffprobe') return Buffer.from(probe);
     await emitImages(required.args, [jpeg]);
     elapsed = VIDEO_EXTRACTION_TIMEOUT_MS + 1;
     return new Uint8Array();
@@ -426,7 +472,7 @@ it.each([16, 64])('preserves unsorted duplicate timestamps and JPEG order over s
   let active = 0;
   const calls: Array<readonly string[]> = [];
   const extractor = createFfmpegVideoFrameExtractor({ findBinaries: binaries, runProcess: async required => {
-    if (required.args[2] === '/host/ffprobe') return Buffer.from(probe);
+    if (required.command === '/host/ffprobe') return Buffer.from(probe);
     expect(active).toBe(0);
     active++;
     calls.push(required.args);
@@ -458,7 +504,7 @@ it.each([16, 64])('sheet source invocations stay capped and use one shared deadl
   const extractor = createFfmpegVideoFrameExtractor({ findBinaries: binaries, nowMs: () => elapsed, runProcess: async (required, optional) => {
     budgets.push(optional.timeoutMs);
     elapsed += 1000;
-    if (required.args[2] === '/host/ffprobe') {
+    if (required.command === '/host/ffprobe') {
       sourcePath = values(required.args, '-i')[0]!;
       return Buffer.from(probe);
     }
@@ -494,7 +540,7 @@ it.each(['frames', 'sheet'] as const)('stops after the first batch when the shar
   const extractor = createFfmpegVideoFrameExtractor({ findBinaries: binaries, nowMs: () => elapsed, runProcess: async required => {
     paths.push(...values(required.args, '-i'), ...outputs(required.args));
     calls++;
-    if (required.args[2] === '/host/ffprobe') return Buffer.from(probe);
+    if (required.command === '/host/ffprobe') return Buffer.from(probe);
     await emitImages(required.args, [jpeg]);
     elapsed = VIDEO_EXTRACTION_TIMEOUT_MS;
     return new Uint8Array();
@@ -516,11 +562,11 @@ it.each(['frames', 'sheet'] as const)('cancellation in batch two kills the group
   const extractor = createFfmpegVideoFrameExtractor({ findBinaries: binaries, runProcess: async (required, optional) => {
     paths.push(...values(required.args, '-i'), ...outputs(required.args));
     directory = values(required.args, '-i')[0]!.replace(/[/]input$/, '');
-    if (required.args[2] === '/host/ffprobe') return Buffer.from(probe);
+    if (required.command === '/host/ffprobe') return Buffer.from(probe);
     codecCalls++;
     await emitImages(required.args, [jpeg]); // Include files from the interrupted batch.
     if (codecCalls === 1) return new Uint8Array();
-    const pending = runLowPriorityVideoProcess({ ...required, spawnProcess: (() => codec as unknown as ChildProcess) as typeof spawn, killGroup }, optional);
+    const pending = runLowPriorityVideoProcess({ ...required, setProcessPriority: () => {}, spawnProcess: (() => codec as unknown as ChildProcess) as typeof spawn, killGroup }, optional);
     entered();
     return pending;
   } }, {});
@@ -546,7 +592,7 @@ it('validates sheet output after bounded tile extraction, removes used tiles bef
   let directory = '';
   let invalidFinal = false;
   const extractor = createFfmpegVideoFrameExtractor({ findBinaries: binaries, runProcess: async required => {
-    if (required.args[2] === '/host/ffprobe') return Buffer.from(probe);
+    if (required.command === '/host/ffprobe') return Buffer.from(probe);
     const inputs = values(required.args, '-i');
     directory = inputs[0]!.replace(/[/](?:input|tile-\d+\.jpg)$/, '');
     if (inputs[0]!.endsWith('/input')) return emitImages(required.args, [jpeg]);
@@ -570,7 +616,7 @@ it('keeps the full 8 MiB sheet budget across separate JPEG assembly passes', asy
   image.set([255, 217], image.length - 2);
   const limits: number[] = [];
   const extractor = createFfmpegVideoFrameExtractor({ findBinaries: binaries, runProcess: async required => {
-    if (required.args[2] === '/host/ffprobe') return Buffer.from(probe);
+    if (required.command === '/host/ffprobe') return Buffer.from(probe);
     if (values(required.args, '-ss').length) return emitImages(required.args, [jpeg]);
     limits.push(...values(required.args, '-fs').map(Number));
     return emitImages(required.args, [image]);
@@ -589,7 +635,7 @@ it('observes cancellation after a runner returns, before starting any later batc
   const extractor = createFfmpegVideoFrameExtractor({ findBinaries: binaries, runProcess: async required => {
     inputPath = values(required.args, '-i')[0]!;
     calls++;
-    if (required.args[2] === '/host/ffprobe') return Buffer.from(probe);
+    if (required.command === '/host/ffprobe') return Buffer.from(probe);
     await emitImages(required.args, [jpeg]);
     controller.abort(); // Even an injected runner that ignores its signal cannot launch batch two.
     return new Uint8Array();
@@ -607,16 +653,16 @@ function jpegOf(size: number) {
 }
 function spawnOf(childProcess: ReturnType<typeof child>) { return (() => childProcess as unknown as ChildProcess) as typeof spawn; }
 
-it('discovers nice, ffmpeg and ffprobe only as absolute executable files and never on win32', async () => {
+it('discovers FFmpeg tools only as absolute executable files', async () => {
   const root = await mkdtemp(join(tmpdir(), 'video-bin-'));
   try {
     const bin = join(root, 'bin');
     await mkdir(bin);
     await mkdir(join(bin, 'ffprobe')); // A directory is not an executable file.
-    for (const name of ['nice', 'ffmpeg']) await writeFile(join(bin, name), '#!/bin/sh\n', { mode: 0o755 });
+    await writeFile(join(bin, 'ffmpeg'), '#!/bin/sh\n', { mode: 0o755 });
     await writeFile(join(root, 'ffprobe'), '#!/bin/sh\n', { mode: 0o755 });
     const env = { PATH: ['relative/bin', bin].join(':'), FFPROBE_PATH: join(root, 'ffprobe') };
-    expect(await findVideoBinaries({}, { env, platform: 'linux' })).toEqual({ nice: join(bin, 'nice'), ffmpeg: join(bin, 'ffmpeg'), ffprobe: join(root, 'ffprobe') });
+    expect(await findVideoBinaries({}, { env, platform: 'linux' })).toEqual({ ffmpeg: join(bin, 'ffmpeg'), ffprobe: join(root, 'ffprobe') });
     // A relative configured path is host misconfiguration, never resolved against the cwd.
     expect(await findVideoBinaries({}, { env: { ...env, FFMPEG_PATH: 'ffmpeg' }, platform: 'linux' })).toBeUndefined();
     expect(await findVideoBinaries({}, { env, platform: 'win32' })).toBeUndefined();
@@ -630,14 +676,14 @@ it('refuses an already-canceled or zero-budget process before spawning', async (
   const spawnProcess = vi.fn();
   const controller = new AbortController();
   controller.abort();
-  await expect(runLowPriorityVideoProcess({ command: '/usr/bin/nice', args: [], spawnProcess: spawnProcess as unknown as typeof spawn }, { timeoutMs: 10, maxOutputBytes: 1, signal: controller.signal })).rejects.toThrow(/canceled/);
-  await expect(runLowPriorityVideoProcess({ command: '/usr/bin/nice', args: [], spawnProcess: spawnProcess as unknown as typeof spawn }, { timeoutMs: 0, maxOutputBytes: 1 })).rejects.toThrow(/timed out/);
+  await expect(runLowPriorityVideoProcess({ command: '/host/ffmpeg', args: [], setProcessPriority: () => {}, spawnProcess: spawnProcess as unknown as typeof spawn }, { timeoutMs: 10, maxOutputBytes: 1, signal: controller.signal })).rejects.toThrow(/canceled/);
+  await expect(runLowPriorityVideoProcess({ command: '/host/ffmpeg', args: [], setProcessPriority: () => {}, spawnProcess: spawnProcess as unknown as typeof spawn }, { timeoutMs: 0, maxOutputBytes: 1 })).rejects.toThrow(/timed out/);
   expect(spawnProcess).not.toHaveBeenCalled();
 });
 
 it('resolves bounded stdout on a clean exit and settles only once', async () => {
   const childProcess = child();
-  const pending = runLowPriorityVideoProcess({ command: '/usr/bin/nice', args: ['-n'], spawnProcess: spawnOf(childProcess) }, { timeoutMs: 100, maxOutputBytes: 4 });
+  const pending = runLowPriorityVideoProcess({ command: '/host/ffmpeg', args: ['-version'], setProcessPriority: () => {}, spawnProcess: spawnOf(childProcess) }, { timeoutMs: 100, maxOutputBytes: 4 });
   childProcess.stdout.emit('data', Buffer.from('ab'));
   childProcess.stdout.emit('data', Buffer.from('cd'));
   childProcess.emit('close', 0);
@@ -647,11 +693,11 @@ it('resolves bounded stdout on a clean exit and settles only once', async () => 
 
 it.each([['EACCES', /could not start/], ['EIO', /could not start/]] as const)('maps a %s spawn error and a nonzero exit to typed failures', async (code, message) => {
   const failed = child();
-  const pending = runLowPriorityVideoProcess({ command: '/usr/bin/nice', args: [], spawnProcess: spawnOf(failed) }, { timeoutMs: 100, maxOutputBytes: 4 });
+  const pending = runLowPriorityVideoProcess({ command: '/host/ffmpeg', args: [], setProcessPriority: () => {}, spawnProcess: spawnOf(failed) }, { timeoutMs: 100, maxOutputBytes: 4 });
   failed.emit('error', Object.assign(new Error('spawn'), { code }));
   await expect(pending).rejects.toThrow(message);
   const exited = child();
-  const decoding = runLowPriorityVideoProcess({ command: '/usr/bin/nice', args: [], spawnProcess: spawnOf(exited) }, { timeoutMs: 100, maxOutputBytes: 4 });
+  const decoding = runLowPriorityVideoProcess({ command: '/host/ffmpeg', args: [], setProcessPriority: () => {}, spawnProcess: spawnOf(exited) }, { timeoutMs: 100, maxOutputBytes: 4 });
   exited.emit('close', 1);
   await expect(decoding).rejects.toThrow(/could not decode/);
 });
@@ -661,7 +707,7 @@ it('stops once, ignores output after stopping and falls back to killing the chil
   Object.assign(childProcess, { pid: undefined });
   const controller = new AbortController();
   const killGroup = vi.fn();
-  const pending = runLowPriorityVideoProcess({ command: '/usr/bin/nice', args: [], spawnProcess: spawnOf(childProcess), killGroup }, { timeoutMs: 100, maxOutputBytes: 1, signal: controller.signal });
+  const pending = runLowPriorityVideoProcess({ command: '/host/ffmpeg', args: [], setProcessPriority: () => {}, spawnProcess: spawnOf(childProcess), killGroup }, { timeoutMs: 100, maxOutputBytes: 1, signal: controller.signal });
   childProcess.stdout.emit('data', Buffer.alloc(2));
   childProcess.stdout.emit('data', Buffer.alloc(1)); // Ignored once stopped.
   controller.abort(); // A second stop reason never replaces the first.
@@ -671,7 +717,7 @@ it('stops once, ignores output after stopping and falls back to killing the chil
   expect(childProcess.kill).toHaveBeenCalledTimes(1);
   const grouped = child();
   const throwing = vi.fn(() => { throw new Error('ESRCH'); });
-  const timed = runLowPriorityVideoProcess({ command: '/usr/bin/nice', args: [], spawnProcess: spawnOf(grouped), killGroup: throwing }, { timeoutMs: 100, maxOutputBytes: 1 });
+  const timed = runLowPriorityVideoProcess({ command: '/host/ffmpeg', args: [], setProcessPriority: () => {}, spawnProcess: spawnOf(grouped), killGroup: throwing }, { timeoutMs: 100, maxOutputBytes: 1 });
   grouped.stdout.emit('data', Buffer.alloc(2));
   grouped.emit('close', null);
   await expect(timed).rejects.toThrow(/output limit/);
@@ -683,7 +729,7 @@ it('observes a cancellation that lands while the process is spawning', async () 
   const controller = new AbortController();
   const killGroup = vi.fn(() => childProcess.emit('close', null));
   const spawnProcess = (() => { controller.abort(); return childProcess as unknown as ChildProcess; }) as unknown as typeof spawn;
-  await expect(runLowPriorityVideoProcess({ command: '/usr/bin/nice', args: [], spawnProcess, killGroup }, { timeoutMs: 100, maxOutputBytes: 1, signal: controller.signal })).rejects.toThrow(/canceled/);
+  await expect(runLowPriorityVideoProcess({ command: '/host/ffmpeg', args: [], spawnProcess, killGroup }, { timeoutMs: 100, maxOutputBytes: 1, signal: controller.signal })).rejects.toThrow(/canceled/);
   expect(killGroup).toHaveBeenCalledTimes(1);
 });
 
@@ -691,11 +737,11 @@ it('passes host env and platform to discovery and reports an unavailable spawn a
   const findBinaries = vi.fn(binaries);
   const extractor = createFfmpegVideoFrameExtractor({ findBinaries, env: { PATH: '/x' }, platform: 'linux', runProcess: (required, optional) => {
     const failed = child();
-    const pending = runLowPriorityVideoProcess({ ...required, spawnProcess: spawnOf(failed) }, optional);
+    const pending = runLowPriorityVideoProcess({ ...required, setProcessPriority: () => {}, spawnProcess: spawnOf(failed) }, optional);
     failed.emit('error', Object.assign(new Error('missing'), { code: 'ENOENT' }));
     return pending;
   } }, {});
-  expect(await extractor.extract({ bytes: mp4 }, {})).toEqual({ ok: false, reason: 'unavailable', message: 'video preview unavailable on this host (nice, ffmpeg and ffprobe are required).' });
+  expect(await extractor.extract({ bytes: mp4 }, {})).toEqual({ ok: false, reason: 'unavailable', message: 'Video preview needs FFmpeg and FFprobe on this host.' });
   expect(findBinaries).toHaveBeenCalledWith({}, { env: { PATH: '/x' }, platform: 'linux' });
 });
 
@@ -719,7 +765,7 @@ it.each(['frames', 'sheet'] as const)('refuses a %s output that grows past the t
     if (pending > 0 && --pending === 0) writeFileSync(target, jpegOf(VIDEO_MAX_OUTPUT_BYTES + 1));
     return 0;
   }, runProcess: async required => {
-    if (required.args[2] === '/host/ffprobe') return Buffer.from(probe);
+    if (required.command === '/host/ffprobe') return Buffer.from(probe);
     await emitImages(required.args, [jpeg]);
     const isSheet = required.args.includes('[sheet]');
     if (isSheet === (layout === 'sheet')) { target = outputs(required.args)[0]!; pending = isSheet ? 2 : 3; }

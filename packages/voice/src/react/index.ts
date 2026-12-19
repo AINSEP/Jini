@@ -1,4 +1,5 @@
 export { PushToTalkMicButton, type PushToTalkMicButtonProps } from "./PushToTalkMicButton.js";
+export { microphoneFailure } from "./push-to-talk-session.js";
 export {
   describeAvailability, usePushToTalk, type PushToTalkController, type UsePushToTalkOptions,
 } from "./use-push-to-talk.hooks.js";

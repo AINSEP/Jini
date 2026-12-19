@@ -40,7 +40,7 @@ export type TurnPlan = {
   prompt: string;
   cwd: string;
   auditLocation: string;
-  runOptions: Omit<RunOptions, keyof ApprovedAttachments | 'model' | 'reasoning'>;
+  runOptions: Omit<RunOptions, keyof ApprovedAttachments | 'liveChat' | 'warmChat' | 'model' | 'reasoning'>;
   allowPersonalMcpSetup: boolean;
 };
 
@@ -104,13 +104,16 @@ export interface AssistantHostRequired<Scope, Signals, Message> {
   conversations: ConversationStorePort<Message>;
   credentials: Pick<CredentialCryptoPort, 'mintToken' | 'digest'>;
   mcp: {
-    launch: Pick<NonNullable<ExecutorOptions['mcpJsonInjection']>, 'command' | 'args' | 'env'>;
+    /** Run management and agent discovery default on. Disable either if the app does not serve it. */
+    launch: Pick<NonNullable<ExecutorOptions['mcpJsonInjection']>,
+      'command' | 'args' | 'env' | 'mcpStartupTiming' | 'startupToolIds' | 'runManagement' | 'agentList'>;
     prepare(required: { agentId: string; allowed: boolean }, optional?: Pad): Awaitable<void>;
   };
   turn: {
     snapshotScope(required: { scope: Scope | null }, optional?: Pad): Scope | null;
     readSignals(required: { agentId: string; scope: Scope | null }, optional?: Pad): Awaitable<Signals>;
-    plan(required: { input: TurnInput; scope: Scope | null; signals: Signals; workDir: string }, optional?: Pad): Awaitable<TurnPlan>;
+    /** The reserved run id is available during planning, before the run is durably admitted. */
+    plan(required: { input: TurnInput; scope: Scope | null; signals: Signals; workDir: string; runId: string }, optional?: Pad): Awaitable<TurnPlan>;
   };
   diagnostics: {
     versions: ErrorReporterPorts['versions'];
@@ -132,6 +135,8 @@ export interface AssistantHost<Scope> {
    * unknown engine, closed host, or a run that is missing, retired or belongs to another engine. */
   capabilities(required: { agentId: string }, optional?: { runId?: string }): EngineCapabilities | null;
   startTurn(required: TurnInput, optional?: TurnOptions<Scope>): Promise<{ runId: string }>;
+  /** Delete the transcript and retire its processes, including for custom stores. */
+  deleteConversation(required: { id: string }, optional?: Pad): Promise<void>;
   close(required: Pad, optional?: Pad): Promise<void>;
 }
 

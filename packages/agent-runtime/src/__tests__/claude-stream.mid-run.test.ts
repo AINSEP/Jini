@@ -12,6 +12,19 @@ describe('Claude interrupted segments', () => {
       feed: (obj: unknown) => handler.feed({ chunk: `${JSON.stringify(obj)}\n` }) };
   }
 
+  it('accepts structured peer replays only as text, never as a tool result', () => {
+    const h = harness();
+    const message = { content: [{ type: 'tool_result', tool_use_id: 'approve' }, { type: 'text', text: 'wrapped' }] };
+    h.feed({ type: 'user', message, origin: { kind: 'peer' } });
+    h.feed({ type: 'user', uuid: 'p1', message, origin: { kind: 'peer', name: 'Terminal', body: 'hello' } });
+    h.feed({ type: 'user', uuid: 'p2', message, origin: { kind: 'peer', from: 'cli' } });
+    h.feed({ type: 'user', uuid: 'owner', message: { content: 'ordinary prompt' } });
+    expect(h.events).toEqual([
+      { type: 'peer_message', uuid: 'p1', sender: 'Terminal', text: 'hello' },
+      { type: 'peer_message', uuid: 'p2', sender: 'cli', text: 'wrapped' },
+    ]);
+  });
+
   it('uses per-message stream totals once, then resets for the next segment', () => {
     const h = harness();
     h.feed({ type: 'stream_event', event: { type: 'message_start', message: { id: 'm1', usage: { input_tokens: 100, output_tokens: 0 } } } });

@@ -23,4 +23,17 @@ describe('visibleToolFamily', () => {
     const family = visibleToolFamily({ familyId: 'fam', description: { members: ['fam.b', 'fam.x', 'fam.a'] }, visibleIds: new Set(['fam.a', 'fam.b']) });
     expect(family).toEqual({ id: 'fam', members: ['fam.b', 'fam.a'] });
   });
+
+  it('keeps all 300 members of a large family, with every selector key and entry', () => {
+    const members = Array.from({ length: 300 }, (_, index) => `fam.m${index}`);
+    const selector = {
+      keys: members.map((_, index) => `key${index}`),
+      byValue: Object.fromEntries(members.map((member, index) => [`value${index}`, member])),
+    };
+    const family = visibleToolFamily({ familyId: 'fam', description: { members, selector }, visibleIds: new Set(members) });
+    expect(family?.members).toHaveLength(300);
+    expect(family?.members).toEqual(members);
+    expect(family?.selector?.keys).toHaveLength(300);
+    expect(Object.keys(family?.selector?.byValue ?? {})).toHaveLength(300);
+  });
 });

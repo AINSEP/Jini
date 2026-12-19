@@ -1,5 +1,10 @@
+import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
+import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
+import { runMigrations } from '@jini-ai/db/migrate';
+import { createSqliteRoutineStore, migrateJiniRoutines } from '../../routines/sql/routine-store.sqlite.js';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { RoutineActiveError } from '../../routines/routine-errors.js';
 import {
   createInMemoryRoutineStore,
@@ -20,6 +25,7 @@ import {
   routineListRoute,
   routineRunNowRoute,
   routineRunsListRoute,
+  routineUpdateRoute,
   type RoutineScheduler,
 } from '../routines.js';
 
@@ -347,7 +353,9 @@ describe('host-bound routine factories', () => {
     'maps %s without exposing driver text', async (code, expected, reason) => {
       const deps = makeDeps(); vi.spyOn(deps.store, 'list').mockRejectedValue(Object.assign(new Error('private path'), { code }));
       const spec = createRoutineListRoute({ path: '/admin/routines', copy: { [reason]: 'Unavailable' } });
-      expect(await spec.handle({ input: undefined, deps })).toEqual({ ok: false, error: { code: expected, message: 'Unavailable (error ERR-0000-0000-0000-0000)', details: { reason } } });
+      const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
+      expect(await spec.handle({ input: undefined, deps }, { reporter })).toEqual({ ok: false, error: { code: expected, message: 'Unavailable (error ERR-1111-1111-1111-0001)', details: { reason } } });
+      expect(reports).toHaveLength(1);
     });
 });
 
@@ -373,8 +381,23 @@ describe('host-bound routine route behavior', () => {
       code: 'SERVICE_UNAVAILABLE', message: 'Routine lease lost', details: { reason: 'ROUTINES_UNAVAILABLE' },
     } }));
     const run = createRoutineRunNowRoute({ path: path + '/run', copy });
-    expect(await run.handle({ input: routine.id, deps })).toEqual({ ok: false, error: { code: 'CONFLICT', message: 'Wait for the current run. (error ERR-0000-0000-0000-0000)', details: { reason: 'ROUTINE_RUN_ACTIVE' } } });
-    expect(await run.handle({ input: routine.id, deps })).toEqual({ ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Wait for the scheduler. (error ERR-0000-0000-0000-0000)', details: { reason: 'ROUTINES_UNAVAILABLE' } } });
+    expect(await run.handle({ input: routine.id, deps })).toEqual({ ok: false, error: { code: 'CONFLICT', message: 'Wait for the current run.', details: { reason: 'ROUTINE_RUN_ACTIVE' } } });
+    expect(await run.handle({ input: routine.id, deps })).toEqual({ ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Wait for the scheduler.', details: { reason: 'ROUTINES_UNAVAILABLE' } } });
+  });
+
+  it('answers typed refusals with their own text and no incident, and a storage fault with fixed copy and a real id', async () => {
+    const deps = makeDeps();
+    const record = vi.fn(() => ({ errorId: 'ERR-AAAA-AAAA-AAAA-0001' }));
+    const routine = await deps.store.create({ name: 'Brief', prompt: 'Write brief', schedule: { kind: 'hourly', minute: 5 }, target: { mode: 'create_each_run' } });
+    vi.mocked(deps.scheduler.runNow).mockRejectedValueOnce(new RoutineActiveError())
+      .mockRejectedValueOnce(Object.assign(new Error('SQLITE: /private/path/db busy'), { code: 'SQLITE_BUSY' }));
+    const run = createRoutineRunNowRoute({ path: path + '/run', copy });
+    expect(await run.handle({ input: routine.id, deps }, { reporter: { record } })).toEqual({ ok: false, error: { code: 'CONFLICT', message: 'Wait for the current run.', details: { reason: 'ROUTINE_RUN_ACTIVE' } } });
+    expect(record).not.toHaveBeenCalled();
+    const busy = await run.handle({ input: routine.id, deps }, { reporter: { record } });
+    expect(busy).toMatchObject({ ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Routine storage is unavailable (error ERR-AAAA-AAAA-AAAA-0001)' } });
+    expect(JSON.stringify(busy)).not.toContain('/private/path');
+    expect(record).toHaveBeenCalledOnce();
   });
 
   it('uses a host default target only if the request omits one, and requires a target when both are absent', async () => {
@@ -443,6 +466,52 @@ describe('host-bound routine route behavior', () => {
     expect(deps.scheduler.rescheduleOne).toHaveBeenCalledExactlyOnceWith({ routineId: original.id });
   });
 
+  it('refuses a reuse target whose project does not exist, leaving the stored routine and scheduler untouched', async () => {
+    const deps = makeDeps();
+    const seeded = await deps.store.create({ name: 'Brief', prompt: 'Write brief', schedule: { kind: 'hourly', minute: 5 }, target: { mode: 'create_each_run' } });
+    const projectExists = vi.fn(async () => false);
+    const update = vi.spyOn(deps.store, 'update');
+    const result = await routineUpdateRoute.handle({
+      input: { id: seeded.id, patch: { target: { mode: 'reuse', projectId: 'ghost-project' } as const } },
+      deps: { ...deps, projectExists },
+    });
+    expect(result).toEqual({ ok: false, error: { code: 'NOT_FOUND', message: 'target project ghost-project not found' } });
+    expect(projectExists).toHaveBeenCalledExactlyOnceWith({ projectId: 'ghost-project' });
+    expect(update).not.toHaveBeenCalled();
+    expect(deps.scheduler.rescheduleOne).not.toHaveBeenCalled();
+    expect(await deps.store.get({ id: seeded.id })).toMatchObject({ target: { mode: 'create_each_run' } });
+  });
+
+  it('reports a missing routine by id after committing a name-only patch, without consulting the project or rescheduling', async () => {
+    const deps = makeDeps();
+    const projectExists = vi.fn(async () => true);
+    const update = vi.spyOn(deps.store, 'update');
+    const result = await routineUpdateRoute.handle({
+      input: { id: 'missing-routine', patch: { name: 'Never saved' } },
+      deps: { ...deps, projectExists },
+    });
+    expect(result).toEqual({ ok: false, error: { code: 'NOT_FOUND', message: 'routine not found' } });
+    expect(update).toHaveBeenCalledExactlyOnceWith({ id: 'missing-routine', patch: { name: 'Never saved' } });
+    expect(projectExists).not.toHaveBeenCalled();
+    expect(deps.scheduler.rescheduleOne).not.toHaveBeenCalled();
+  });
+
+  it('persists an existing reuse target and reschedules the patched routine exactly once', async () => {
+    const fireAt = new Date(Date.UTC(2026, 11, 1, 9));
+    const deps = makeDeps({ scheduler: makeScheduler({ nextRunAt: () => fireAt }) });
+    const seeded = await deps.store.create({ name: 'Brief', prompt: 'Write brief', schedule: { kind: 'hourly', minute: 5 }, target: { mode: 'create_each_run' } });
+    const projectExists = vi.fn(async () => true);
+    const target = { mode: 'reuse', projectId: 'project-available' } as const;
+    const result = await routineUpdateRoute.handle({
+      input: { id: seeded.id, patch: { target } },
+      deps: { ...deps, projectExists },
+    });
+    expect(projectExists).toHaveBeenCalledExactlyOnceWith({ projectId: 'project-available' });
+    expect(result).toMatchObject({ ok: true, value: { routine: { id: seeded.id, target, nextRunAt: fireAt.getTime() } } });
+    expect(await deps.store.get({ id: seeded.id })).toMatchObject({ target });
+    expect(deps.scheduler.rescheduleOne).toHaveBeenCalledExactlyOnceWith({ routineId: seeded.id });
+  });
+
   it('maps unavailable storage on each write and rethrows an unexpected storage error unchanged', async () => {
     const deps = makeDeps();
     const busy = Object.assign(new Error('private database path'), { code: 'SQLITE_BUSY' });
@@ -455,11 +524,14 @@ describe('host-bound routine route behavior', () => {
     const remove = createRoutineDeleteRoute({ path, copy });
     const parsed = create.parse({ params, query: {}, body: validCreateBody() });
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.error));
-    const unavailable = { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Routine storage is unavailable (error ERR-0000-0000-0000-0000)', details: { reason: 'ROUTINES_BUSY' } } };
-    expect(await create.handle({ input: parsed.value, deps: { ...deps, resolveCreator: async () => 'ana' } })).toEqual(unavailable);
-    expect(await patch.handle({ input: { id: 'r', patch: { enabled: false } }, deps })).toEqual(unavailable);
-    expect(await remove.handle({ input: { id: 'r' }, deps })).toEqual(unavailable);
-    await expect(remove.handle({ input: { id: 'r' }, deps })).rejects.toBe(unexpected);
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001', 'ERR-1111-1111-1111-0002', 'ERR-1111-1111-1111-0003'], iso: '2026-01-01T00:00:00.000Z' });
+    const unavailable = (id: string) => ({ ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: `Routine storage is unavailable (error ${id})`, details: { reason: 'ROUTINES_BUSY' } } });
+    expect(await create.handle({ input: parsed.value, deps: { ...deps, resolveCreator: async () => 'ana' } }, { reporter })).toEqual(unavailable('ERR-1111-1111-1111-0001'));
+    expect(await patch.handle({ input: { id: 'r', patch: { enabled: false } }, deps }, { reporter })).toEqual(unavailable('ERR-1111-1111-1111-0002'));
+    expect(await remove.handle({ input: { id: 'r' }, deps }, { reporter })).toEqual(unavailable('ERR-1111-1111-1111-0003'));
+    expect(reports).toHaveLength(3);
+    await expect(remove.handle({ input: { id: 'r' }, deps }, { reporter })).rejects.toBe(unexpected);
+    expect(reports).toHaveLength(3);
     expect(deps.scheduler.rescheduleOne).not.toHaveBeenCalled();
     expect(deps.scheduler.unschedule).not.toHaveBeenCalled();
   });
@@ -492,6 +564,49 @@ describe('createRoutineCreateRoute.parse', () => {
     });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.message).toMatch(/hourly\.minute/);
+  });
+
+  it('accepts either missedRun setting and refuses any other value', () => {
+    for (const missedRun of ['catch-up-one', 'skip'] as const) {
+      expect(spec.parse({ body: validCreateBody({ missedRun }), query: {}, params: {} })).toMatchObject({ ok: true, value: { missedRun } });
+    }
+    expect(spec.parse({ body: validCreateBody({ missedRun: 'later' }), query: {}, params: {} })).toMatchObject({ ok: false,
+      error: { code: 'BAD_REQUEST', message: "missedRun must be 'catch-up-one' or 'skip' when provided" } });
+    const omitted = spec.parse({ body: validCreateBody(), query: {}, params: {} });
+    expect(omitted.ok && 'missedRun' in omitted.value).toBe(false);
+  });
+
+  it('rejects a body with name genuinely omitted while every other valid field remains', () => {
+    const body = Object.fromEntries(Object.entries(validCreateBody()).filter(([key]) => key !== 'name'));
+    const result = spec.parse({ body, query: {}, params: {} });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toMatchObject({ code: 'BAD_REQUEST', message: 'name is required' });
+      expect(result.error).not.toMatchObject({ details: { reason: 'INVALID_SCHEDULE' } });
+    }
+  });
+
+  it('rejects a body with prompt genuinely omitted while every other valid field remains', () => {
+    const body = Object.fromEntries(Object.entries(validCreateBody()).filter(([key]) => key !== 'prompt'));
+    const result = spec.parse({ body, query: {}, params: {} });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toMatchObject({ code: 'BAD_REQUEST', message: 'prompt is required' });
+      expect(result.error).not.toMatchObject({ details: { reason: 'INVALID_SCHEDULE' } });
+    }
+  });
+
+  it('rejects a body with schedule genuinely omitted and tags the error INVALID_SCHEDULE', () => {
+    const body = Object.fromEntries(Object.entries(validCreateBody()).filter(([key]) => key !== 'schedule'));
+    const result = spec.parse({ body, query: {}, params: {} });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toMatchObject({
+        code: 'BAD_REQUEST',
+        message: 'schedule is required',
+        details: { reason: 'INVALID_SCHEDULE' },
+      });
+    }
   });
 
   it('rejects an invalid target, surfacing validateTarget\'s own message', () => {
@@ -770,5 +885,58 @@ describe('createRoutineUpdateRoute.parse', () => {
   it('rejects a non-boolean enabled when present', () => {
     const result = spec.parse({ body: { enabled: 'no' }, query: {}, params: { id: 'routine-1' } });
     expect(result.ok).toBe(false);
+  });
+});
+
+describe('once and cron schedules over HTTP', () => {
+  const inPastMessage = 'ROUTINE_SCHEDULE_IN_PAST: once.at 2026-12-14T09:00:00.000Z is not in the future (now 2026-12-14T09:05:12.000Z); pick a later time';
+  const pastOnce = { kind: 'once', at: Date.parse('2026-12-14T09:00:00.000Z'), timezone: 'Europe/London' };
+
+  it('refuses a once time already past on create and on update, with the ROUTINE_SCHEDULE_IN_PAST text', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-14T09:05:12.000Z'));
+    try {
+      const refused = { ok: false, error: { code: 'BAD_REQUEST', message: inPastMessage, details: { reason: 'INVALID_SCHEDULE' } } };
+      const create = createRoutineCreateRoute({ path: '/admin/routines', copy: {} });
+      expect(create.parse({ body: validCreateBody({ schedule: pastOnce }), query: {}, params: {} })).toMatchObject(refused);
+      const update = createRoutineUpdateRoute({ path: '/admin/routines/:id', copy: {} });
+      expect(update.parse({ body: { schedule: pastOnce }, query: {}, params: { id: 'routine-1' } })).toMatchObject(refused);
+      expect(routineUpdateRoute.parse({ body: { schedule: pastOnce }, query: {}, params: { id: 'routine-1' } }))
+        .toMatchObject({ ok: false, error: { code: 'BAD_REQUEST', message: inPastMessage } });
+      // One minute later than now is accepted.
+      const future = { ...pastOnce, at: Date.parse('2026-12-14T09:06:12.000Z') };
+      expect(create.parse({ body: validCreateBody({ schedule: future }), query: {}, params: {} })).toMatchObject({ ok: true, value: { schedule: future } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('creates a cron routine and reads it back with its schedule and next run', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    // Monday 14 December 2026, 07:00 in New York.
+    vi.setSystemTime(new Date('2026-12-14T12:00:00.000Z'));
+    const db = new Database(':memory:');
+    const kernel = sqliteKernel<unknown>({ source: db });
+    try {
+      await migrateJiniRoutines({ kernel, runMigrations });
+      const { store } = createSqliteRoutineStore({ db, scope: 'workspace' }, { now: Date.now });
+      const deps = { store, scheduler: makeScheduler() };
+      const schedule = { kind: 'cron', expression: '30 9 * * MON-FRI', timezone: 'America/New_York' };
+      const create = createRoutineCreateRoute({ path: '/admin/routines', copy: {} });
+      const parsed = create.parse({ body: validCreateBody({ schedule }), query: {}, params: {} });
+      if (!parsed.ok) throw new Error(JSON.stringify(parsed.error));
+      const created = await create.handle({ input: parsed.value, deps: { ...deps, resolveCreator: async () => 'owner' } });
+      if (!created.ok) throw new Error(JSON.stringify(created.error));
+      // 09:30 EST is 14:30Z, computed by the store from the cron expression.
+      const nextRunAt = Date.parse('2026-12-14T14:30:00.000Z');
+      expect(created.value.routine).toMatchObject({ schedule, nextRunAt });
+      expect(deps.scheduler.rescheduleOne).toHaveBeenCalledExactlyOnceWith({ routineId: created.value.routine.id });
+      expect(await routineGetRoute.handle({ input: created.value.routine.id, deps }))
+        .toMatchObject({ ok: true, value: { routine: { id: created.value.routine.id, schedule, nextRunAt } } });
+    } finally {
+      vi.useRealTimers();
+      await kernel.close();
+      if (db.open) db.close();
+    }
   });
 });

@@ -2,6 +2,22 @@
   "version": 1,
   "allow": [
     {
+      "id": "8ef891aad093",
+      "reason": "Valid top-level examples now belong in tools/list as well as command discovery. The replacement comment explains why only schema compilation excludes all examples."
+    },
+    {
+      "id": "ebc7fec0a3a5",
+      "reason": "The manifest schema check no longer returns only a reason or undefined. It returns the schema with any oversized example omitted, and the caller no longer copies the raw schema."
+    },
+    {
+      "id": "fd3cc6d419db",
+      "reason": "ActionFailureReporter no longer accepts a tracker. The replacement comment documents the current record and describe capabilities."
+    },
+    {
+      "id": "d919a4191c3b",
+      "reason": "Same obsolete ActionFailureReporter tracker contract as fd3cc6d419db, with the historical note added on the cleanup branch."
+    },
+    {
       "id": "f62abc9055e0",
       "reason": "R12c: the observability provider contract no longer restates the domain port types (they come from @jini-ai/core/contracts/observability), so 'structural copies of the port types, the provider never imports the domain' is obsolete; the new header says what the file holds now and the drift guard (observability-contract-drift.typecheck.ts) proves the copied helper shapes."
     },
@@ -2024,6 +2040,318 @@
     {
       "id": "d89a527f7a97",
       "reason": "The setImmediate rethrow into Node's default crash path and Electron's native error dialog was removed. The fatal boundary now detaches both handlers before reporting and calls the host exit hook."
+    },
+    {
+      "id": "2c3b4ee634ac",
+      "reason": "Covers only the Codex fallback assertion comment shortened in the startup rollback. The in-source comment and date are restored, backed by the Cloud guard and a direct codex debug models check that reported gpt-6.2-astra."
+    },
+    {
+      "id": "2f18d22f7a98",
+      "reason": "The daemon componentCatalog contract incorrectly claimed omission advertised discovery. The replacement documents the opt-in behavior."
+    },
+    {
+      "id": "2749beab7db0",
+      "reason": "The MCP componentCatalog doc combined a superseded default with the current opt-in rationale. The replacement preserves that rationale and drops the contradicted default."
+    },
+    {
+      "id": "df2b71b7c122",
+      "reason": "Reworded, not removed: the folderPathsFromDataTransfer doc now says the paths come from a filesystem-root drop (reference-only staging lane). Same comment, narrower wording."
+    },
+    {
+      "id": "d4b185484ee2",
+      "reason": "The selector-based broker-only exemption was replaced by the scope-aware log-safety/failure-paths rule. Its why (a stream controller error() fails the stream without logging) now lives on forwardsStreamFailure in scripts/eslint-rules/log-safety-stream.mjs."
+    },
+    {
+      "id": "a63616387a70",
+      "reason": "The old Space-hold comment treated pre-existing whitespace as an empty draft. Only an empty draft now arms the hold, which tolerates the space inserted by its own keydown."
+    },
+    {
+      "id": "044cce038906",
+      "reason": "0.7.12 page-store redesign: createToolResultPages has new options, so the old @param/@returns/@complexity tags are obsolete. The why sentences (no CLI spill file outside the sandbox; text paged losslessly, images and error flags pass through) are kept word for word above the function."
+    },
+    {
+      "id": "48ff69ed6dc3",
+      "reason": "0.7.12 page-store redesign: limits are no longer per run (per-scope buckets plus one total cap). The comments above createPageStore and save describe the current eviction rules."
+    },
+    {
+      "id": "e8585d923d33",
+      "reason": "The weak slots and their GC behavior no longer exist — the strong scope LRU retains at most 32 scopes and accounts only for pages still in the store."
+    },
+    {
+      "id": "514e13319f81",
+      "reason": "Batch item classification no longer formats notes — it retains the existing array as metadata in constant time. The comment about preserving error payloads and notes remains on batchItemResult."
+    },
+    {
+      "id": "5a4b0f58f885",
+      "reason": "Stale since 0.7.12: the native binding keys the helper cache by the Swift source hash, so manual cache removal after a source edit is no longer needed (Opus review of 4030f40a5, note 5)."
+    },
+    {
+      "id": "3c054e979e01",
+      "reason": "Stale since 0.7.12: the source-hash directory replaces host-side per-protocol-version caches (Opus review of 4030f40a5, note 5)."
+    },
+    {
+      "id": "c9ad76b4b45d",
+      "reason": "Skill summaries no longer fold into an aggregate description. The same parser supplies summaries to the guidance response."
+    },
+    {
+      "id": "81f7713e7da4",
+      "reason": "Index skill names through search metadata instead of repeating every skill summary. Keep the live-test rationale for leading with an imperative and document where discovery vocabulary now lives."
+    },
+    {
+      "id": "96933c9fd62f",
+      "reason": "The default-skill fallback reason is included in the descriptor, not in every default-path handler response. The revised doc states the actual contract."
+    },
+    {
+      "id": "ee03e6d410e4",
+      "reason": "The catalog no longer indexes the prose of all skill summaries. Full guidance remains callable by skill name and the availability list still shows short summaries."
+    },
+    {
+      "id": "4b99302de5d0",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow (enable escalation via plugins_set_enabled). The kept comment says install lands off."
+    },
+    {
+      "id": "9171b19e16fc",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow: routine writers no longer park a call for a confirm card, so the redeemable/exchange-only note no longer applies."
+    },
+    {
+      "id": "5d142c8e2f8f",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow; the sealed-package test now asserts the enable runs without asking."
+    },
+    {
+      "id": "eb64291a98ad",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow: confirmEnable now returns false."
+    },
+    {
+      "id": "0a152fff5fbb",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow; the recorder-then-cancel test step was removed with the card."
+    },
+    {
+      "id": "51639366a75c",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow; there is no post-confirmation write check any more."
+    },
+    {
+      "id": "7d7f7358717a",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow; the card-plus-recheck ask count no longer exists."
+    },
+    {
+      "id": "b6052e5e2ab8",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow: enable no longer requires a fresh human answer."
+    },
+    {
+      "id": "de4b5dfeab3c",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Replaced by the same evaluator note worded for preparation and the write."
+    },
+    {
+      "id": "96dbcb5aa249",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Replaced by the same fingerprint note worded for preparation and activation."
+    },
+    {
+      "id": "370bb5d58bfd",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Same meaning kept in the replacement comment without the card."
+    },
+    {
+      "id": "54fe9c51cd07",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Replaced by a shorter note: refuse before preparing access, the writer re-checks."
+    },
+    {
+      "id": "52c180d9c856",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Replaced by a note that every revision is checked against the writer's host contract."
+    },
+    {
+      "id": "495a2d20054d",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Same pre-flight meaning kept, worded without the dialog."
+    },
+    {
+      "id": "7c5458707bee",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Same reuse reason kept, worded as the final identity check."
+    },
+    {
+      "id": "0b7e3bc675ef",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Replaced by: the snapshot for the final identity and permission checks."
+    },
+    {
+      "id": "5b4f2f979f4d",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. The order note referred to the removed handler comment; replaced by authorize-first note."
+    },
+    {
+      "id": "b2e8ae6c0da7",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow: the sealed-package consent gap is now an owner-accepted policy, not a forced ask."
+    },
+    {
+      "id": "92b1f7ca2744",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Same meaning kept without the card."
+    },
+    {
+      "id": "241fe9df181c",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Replaced by: recheck the installed version and access before enabling."
+    },
+    {
+      "id": "4bf09f036ffc",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow: there is no interactive confirmation to fail closed on; cancellation is still handled before the write."
+    },
+    {
+      "id": "2f49eada1939",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow; the abort check stays, there is no card to keep open."
+    },
+    {
+      "id": "6d5317b958f7",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Replaced by: pin capabilities before the write so a failed record leaves the plugin off."
+    },
+    {
+      "id": "ea548bbd79db",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow. Replaced by the preflight/cancellation note on the handler."
+    },
+    {
+      "id": "58c3a0c6b99c",
+      "reason": "Owner decision 2026-12-13 (c2 over-gating): enabling a plugin no longer opens a confirmation card; only permanent deletes confirm. This comment described the removed consent flow: re-enabling no longer escalates and declined-access recording was removed with the card."
+    },
+    {
+      "id": "b2bb867d507d",
+      "reason": "refreshStatus moved into useInventoryHealth, which now has its own `if (!access) return` guard, so the note explaining why no guard was needed is obsolete."
+    },
+    {
+      "id": "1b848350a6c9",
+      "reason": "observeOnline now returns the previous health result (null on the first check) instead of an offline-to-online flag; its replacement doc comment describes the new contract."
+    },
+    {
+      "id": "e1d9665d1a67",
+      "reason": "c4 screenshots: draft previews now carry the owner's own-site session cookie, so the render is no longer credential-free. Replaced by 'a read-only page render'; the stemming note is kept."
+    },
+    {
+      "id": "9b83548f68e0",
+      "reason": "c4 screenshots: the native channel now accepts any origin granted for the request (own site, theme render, or local dev server). Replaced by the exact-origin comment."
+    },
+    {
+      "id": "4ed5e47af1e4",
+      "reason": "c4 screenshots: the site open itself now runs inside the try, so the finally closes it without a separate note."
+    },
+    {
+      "id": "1f6fbbf237e3",
+      "reason": "toWarmChatError no longer passes non-LiveChatLaunchError errors through unchanged: under warmClaude they now get 0.7.19's generic launch-failure text. The replacement comment states the new behaviour; the first sentence is kept verbatim."
+    },
+    {
+      "id": "18b4f143c38e",
+      "reason": "useTableOverflow now checks both axes: the shared dashboard-table scroll box caps a table's height, so 'a table can only overflow horizontally, skip the vertical branch' is no longer true. The rewritten comment above the hook keeps the rest (narrower copy of the host hook, not an import, because the package cannot depend on host code) and explains the vertical case."
+    },
+    {
+      "id": "316838c948b8",
+      "reason": "Script deleted in #89: software-engineering (and the other guide plugins) no longer has curated reference excerpts. scripts/sync-agentic-plugins.sh regenerates whole skill trees through the AI-Dev-Shop toolkit's update_agentic_plugins.py at the commit pinned in scripts/agent-plugins/toolkit-ref, and each plugin's sources.json records that commit plus a SHA-256 per shipped file, which the bundled-package test re-verifies. No code in this repo extracts sections from an upstream checkout any more, so the comment has nothing to sit beside."
+    },
+    {
+      "id": "4402f9eb6d96",
+      "reason": "Script deleted in #89 along with its section() helper: the guide plugins now ship whole upstream skills instead of slicing named SKILL.md sections, so there is no heading-based extraction left to refuse drift. Upstream drift now shows up as SHA-256 mismatches against each plugin's sources.json and as a sync-agentic-plugins.sh --check diff."
+    },
+    {
+      "id": "a48b1c491e45",
+      "reason": "Scheduler slice 1b moved daily/weekday/weekly presets to the cron DST rule, so a repeated fall-back wall time fires once. The test was renamed to that rule; its comment keeps the 05:30Z/06:30Z fold facts and states the new next-day expectation and the old one."
+    },
+    {
+      "id": "2a3fa020b915",
+      "reason": "Scheduler slice 1b fires a spring-forward gap time at the transition instant, not the old post-gap fallback. The replacement comment keeps the gap-day facts and names the new fire instant (03:00 EDT, 07:00Z)."
+    },
+    {
+      "id": "c56502cb7dd0",
+      "reason": "Scheduler slice 1b replaced the post-gap fallback with the transition instant (tzWallToUtcGapTransition), as cron does. The replacement comment in resolveDayFireInstant explains the new gap rule."
+    },
+    {
+      "id": "80f2e2764e06",
+      "reason": "Described the old fold behavior (fire the second, EST occurrence after the first passed). Scheduler slice 1b fires a fold once, at the first occurrence, as cron does; the replacement comment in resolveDayFireInstant explains that."
+    },
+    {
+      "id": "e1c21a87cbde",
+      "reason": "Reworded, not dropped: nextWallTimeMatching now says it walks calendar day by calendar day, as cron does, and why stepping now by 24 hours skipped the date before a 23-hour day (fixed in scheduler slice 1b)."
+    },
+    {
+      "id": "92b5c1987247",
+      "reason": "Corrected, not dropped: a CLI's version is no longer display-ready (Hermes's raw --version line overlapped the agent name). runtimeAgentStatus now says a diagnostic is display-ready and a new comment explains why the version is reduced to one release token."
+    },
+    {
+      "id": "c83652067dec",
+      "reason": "packages/agent-plugins/src/lifecycle/tools/__tests__/manifest.unit.test.ts:155: the 64 KiB schema bound was removed (owner decision 12-15), so 'over the bound' is false; the byte-vs-character reasoning is kept in the reworded comment beside the same assertion, which now asserts acceptance."
+    },
+    {
+      "id": "325e18daef5f",
+      "reason": "packages/agent-plugins/src/lifecycle/tools/manifest.ts:23-24: the two loaders no longer share limits. The Agent Plugin tools parser's count, description and schema caps were removed (owner decision 12-15), so there is nothing left to mirror."
+    },
+    {
+      "id": "0f13a5d17a98",
+      "reason": "packages/agent-plugins/src/lifecycle/tools/manifest.ts:36: the optional-examples branch and the byte-size measurement were removed, so the schema check no longer considers annotations and is O(1); the shortened comment says what it does now."
+    },
+    {
+      "id": "d7561c185929",
+      "reason": "packages/agent-plugins/src/lifecycle/tools/manifest.ts:42: oversized schema examples are no longer discarded. With the size limit gone the parsed schema is kept whole, so there is no discarded annotation to explain."
+    },
+    {
+      "id": "6b28cacc4a50",
+      "reason": "packages/mcp/src/federation/adapter.http.ts:154-156: the page cap was replaced by cursor-loop detection (owner decision 12-15); the complexity line now states O(p) in pages without a bound that no longer exists."
+    },
+    {
+      "id": "dc0a3437cb1c",
+      "reason": "packages/mcp/src/federation/mcp-protocol.ts:31-33: MAX_LIST_TOOLS_PAGES was removed. The reason it existed (a fresh cursor forever pins the daemon's boot) is now handled by cursor-loop detection, documented on drainToolsList."
+    },
+    {
+      "id": "bc2e0e9fae49",
+      "reason": "packages/mcp/src/federation/mcp-protocol.ts:158-165: the @throws and @complexity lines referenced MAX_LIST_TOOLS_PAGES, which is gone; the rewritten doc keeps the transport-independent explanation and documents the repeated-cursor refusal."
+    },
+    {
+      "id": "0123d5a5f401",
+      "reason": "packages/mcp/src/federation/ports.ts:150: the maxTools field was removed from FederatedMcpConnectionConfig (owner decision 12-15: no cap on discovered catalogs), so its doc has no subject left."
+    },
+    {
+      "id": "5b4154ddb57f",
+      "reason": "packages/mcp/src/federation/stdio/adapter.stdio.ts:196-198: the page cap it cited was removed; the complexity line now just states O(p) in tools/list pages."
+    },
+    {
+      "id": "df9de1a66b48",
+      "reason": "packages/mcp/src/federation/trust.ts:149-150: the 600-character description clip was removed (owner decision 12-15); descriptions are still control-stripped, which the function's own doc explains."
+    },
+    {
+      "id": "ce4af3bdb4e9",
+      "reason": "The comment described MAX_FAMILY_ENTRIES as a bound on the reply size. That count cap is removed on purpose (no count caps on tool families). The replacement comment on MAX_SELECTOR_KEY_LENGTH explains the one remaining bound, which limits a single string's length, not a count."
+    },
+    {
+      "id": "a33fc1525f68",
+      "reason": "#119: the ledger no longer sends an undefined receipt when the merge keeps saved-only events; the receipt now holds the stored events, barriers included. The CheckpointOptions.onPersisted doc now says undefined comes only from older ledgers."
+    },
+    {
+      "id": "c5844552fda7",
+      "reason": "#119: saved-only barriers no longer disable the next delta; the test now asserts the receipt holds the stored events and that the next save issues no read."
+    },
+    {
+      "id": "67b16c6577ef",
+      "reason": "#119: the delta no longer falls back on replay reordering, thinking replacement or tool deduplication; it splices the merged events after their longest common prefix. The new checkpointDelta doc says which inputs still fall back (shorter content only)."
+    },
+    {
+      "id": "88a0967255bb",
+      "reason": "#119: extendsText was replaced by the common-prefix splice, which compares whole serialized events, so no field-by-field text extension (and no field it could drop) remains."
+    },
+    {
+      "id": "1aa479ad895f",
+      "reason": "#119: planCheckpoint no longer parses events_json at all, so 'parsed ONCE and reused' is false and 'saved-only barriers disable it' is false. The still-true sentences (coalesced text, barrier ordering, CAS guards, no ledger cache) are carried over verbatim into the new planCheckpoint doc."
+    },
+    {
+      "id": "6a573dd0f5ce",
+      "reason": "#119: the full fallback no longer parses the saved row ('one parse/stringify only' is false); writeFullCheckpoint's doc now describes the SQL tool read and SQL identical-checkpoint elision."
+    },
+    {
+      "id": "43f9ad324358",
+      "reason": "multi-principal warning replaced by a lock in #144; the multiPrincipal doc in options.ts now says it forces Always on off."
+    },
+    {
+      "id": "e8cc52a7719d",
+      "reason": "resolveLiveChatsOptions no longer returns undefined; #144 always resolves local defaults, and its new doc says so."
+    },
+    {
+      "id": "45046c9ceea7",
+      "reason": "the daemon now owns the local mailbox (#144) instead of the host wiring it in; the ports.ts header comment says so."
+    },
+    {
+      "id": "fe1d4328f139",
+      "reason": "principal-set warning replaced by a first-principal lock in #144; RegistryState now holds principal/locked and notePrincipal explains it."
+    },
+    {
+      "id": "f9d11a34fa83",
+      "reason": "multi-principal warning replaced by a lock in #144; notePrincipal's new comment ('Lock before the first mailbox read') explains it."
     }
   ]
 }

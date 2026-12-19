@@ -1,5 +1,6 @@
 import type { UUID } from "@jini-ai/core/primitives";
 import { type EnsureSettingDefinitionsDeps, type EnsureSettingDefinitionsPort, SCOPE_BIT } from "@jini-ai/core/settings";
+import { DEFAULT_REPLY_LENGTH, REPLY_LENGTH_OPTIONS } from "@jini-ai/core/contracts/agents/reply-length";
 
 /**
  * @file `core.interface`: the admin's per-operator UI preferences, shown on Settings → User Interface.
@@ -37,7 +38,7 @@ export const CHAT_AGENT_PLUGINS_KEY = "chatAgentPlugins";
  *  `true`. Read fresh per run by `assistant/runtime-preferences.ts`; mirrored by the admin's
  *  `components/AssistantDock/assistant-runtime-preferences.ts`. */
 export const PREFER_SUBAGENTS_KEY = "preferSubagents";
-/** Per-person reply verbosity; Normal preserves the existing prompt without extra guidance. */
+/** Per-person reply verbosity for native chat overlays. */
 export const REPLY_LENGTH_KEY = "replyLength";
 /** Per-person: let Claude runs use the operator's real, logged-in Chrome (`--chrome`).
  * Default `true` (owner decision 2026-11-30); stored choices are preserved. Owner-only,
@@ -76,7 +77,7 @@ export async function ensureAdminInterfaceSettingDefinitions(
       { key: CHAT_AGENT_PLUGINS_KEY, schema: { type: "enum", values: ["auto", "ask", "off"] }, defaultValue: "auto", scopes: PER_OPERATOR_SCOPES },
       { key: CHAT_SHOW_THINKING_KEY, schema: { type: "boolean" }, defaultValue: true, scopes: PER_OPERATOR_SCOPES },
       { key: PREFER_SUBAGENTS_KEY, schema: { type: "boolean" }, defaultValue: true, scopes: PER_OPERATOR_SCOPES },
-      { key: REPLY_LENGTH_KEY, schema: { type: "enum", values: ["short", "normal", "detailed"] }, defaultValue: "normal", scopes: PER_OPERATOR_SCOPES },
+      { key: REPLY_LENGTH_KEY, schema: { type: "enum", values: REPLY_LENGTH_OPTIONS.map(option => option.value) }, defaultValue: DEFAULT_REPLY_LENGTH, scopes: PER_OPERATOR_SCOPES },
       { key: USE_CLAUDE_IN_CHROME_KEY, schema: { type: "boolean" }, defaultValue: true, scopes: PER_OPERATOR_SCOPES },
       { key: ADMIN_THEME_KEY, schema: { type: "string" }, defaultValue: "classic", scopes: PER_OPERATOR_SCOPES },
       { key: SITE_LIST_KEY, schema: { type: "json" }, defaultValue: {}, scopes: PER_OPERATOR_SCOPES },

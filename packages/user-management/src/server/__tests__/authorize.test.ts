@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { authorize, resolveEffectivePermissions } from "../authorize.js";
+import { authorize, resolveEffectivePermissions, type AuthorizeDeps } from "../../core/authorize.js";
 import {
   InMemoryPolicyPermissionRepo,
   InMemoryPrincipalPolicyRepo,
@@ -9,7 +9,6 @@ import {
   InMemoryPrincipalRoleRepo,
   InMemoryRolePolicyRepo,
 } from "../repo.memory.js";
-import type { AuthorizeDeps } from "../authorize.js";
 import { listPermissions } from "../../core/permissions.js";
 
 /**

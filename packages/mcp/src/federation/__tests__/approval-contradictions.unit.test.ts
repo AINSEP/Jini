@@ -9,7 +9,7 @@ import { IDENTITY_STDIO_LAUNCH_RESOLVER } from '../stdio/stdio-launch-resolver.j
 import { clientInfo, messages } from './fixtures.js';
 
 const config = { connectionId: 'example', label: 'Example', allowedToolNames: ['update_record', 'delete_record'],
-  writeAllowedToolNames: [], connectTimeoutMs: 100, callTimeoutMs: 1000, maxResultBytes: 100, maxTools: 2 };
+  writeAllowedToolNames: [], connectTimeoutMs: 100, callTimeoutMs: 1000, maxResultBytes: 100 };
 afterEach(() => { vi.useRealTimers(); });
 
 it('admits allowlisted writes without a second list and asks only for protected actions', () => {

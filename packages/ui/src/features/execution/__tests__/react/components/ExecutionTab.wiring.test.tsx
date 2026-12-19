@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '../../../../../__tests__/ui-kit-render-support.js';
+import { act, fireEvent, render, screen, waitFor } from '../../../../../__tests__/ui-kit-render-support.js';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -34,7 +34,68 @@ function portWithout(...keys: Array<keyof ExecutionPort>): ExecutionPort {
   return port as unknown as ExecutionPort;
 }
 
+describe('ExecutionTab BYOK live model prefill', () => {
+  it.each(['empty', 'picked', 'switched'] as const)('applies a late discovery result only to an empty field on its endpoint (%s)', async (state) => {
+    let settle!: (models: string[]) => void;
+    const listModels = vi.fn().mockImplementationOnce(() => new Promise<string[]>((resolve) => { settle = resolve; }));
+    listModels.mockImplementation(() => new Promise(() => {}));
+    const port = { ...createFakeExecutionPort(), listModels };
+    const onConfigChange = vi.fn();
+    const initial = config();
+    initial.byok.model = '';
+    const tab = (current: ExecutionConfig) => (
+      <ExecutionTab config={current} onConfigChange={onConfigChange} port={port} presets={PRESETS} />
+    );
+    const view = render(tab(initial));
+    await waitFor(() => expect(listModels).toHaveBeenCalledTimes(1));
+
+    if (state === 'picked') view.rerender(tab({ ...initial, byok: { ...initial.byok, model: 'owner-picked' } }));
+    if (state === 'switched') view.rerender(tab({ ...initial, byok: { ...initial.byok, baseUrl: 'https://unapproved.example.com' } }));
+    await act(async () => settle(['live-first', 'live-second']));
+
+    if (state === 'empty') {
+      expect(onConfigChange).toHaveBeenCalledExactlyOnceWith({ ...initial, byok: { ...initial.byok, model: 'live-first' } });
+    } else {
+      expect(onConfigChange).not.toHaveBeenCalled();
+    }
+  });
+});
+
 describe('ExecutionTab capability wiring', () => {
+  it.each(['completed', 'late success', 'late rejection'] as const)('discards a CLI test on a model switch (%s)', async (timing) => {
+    let resolve!: (value: { ok: boolean; message: string }) => void;
+    let reject!: (error: Error) => void;
+    const testAgent = vi.fn(() => new Promise<{ ok: boolean; message: string }>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    }));
+    const port = { ...createFakeExecutionPort(), testAgent };
+    const tab = ({ model }: { model: string }) => (
+      <ExecutionTab config={config({ mode: 'local-cli', localCli: { agentId: 'agent-a', modelByAgentId: { 'agent-a': model } } })}
+        onConfigChange={vi.fn()} port={port} presets={PRESETS} />
+    );
+    const first = tab({ model: 'example-model-large' });
+    const { rerender } = render(first);
+    const button = await screen.findByTestId('jini-agent-test-agent-a');
+    await userEvent.click(button);
+    expect(testAgent).toHaveBeenCalledWith('agent-a', 'example-model-large');
+    expect(button).toBeDisabled();
+    const verdict = { ok: true, message: 'Large model is ready' };
+    if (timing === 'completed') {
+      await act(async () => resolve(verdict));
+      expect(screen.getByText(verdict.message)).toBeInTheDocument();
+    }
+    rerender(tab({ model: 'example-model-small' }));
+    expect(button).toBeEnabled();
+    expect(screen.queryByText(verdict.message)).not.toBeInTheDocument();
+    if (timing === 'late success') await act(async () => resolve(verdict));
+    if (timing === 'late rejection') await act(async () => reject(new Error('Large model unavailable')));
+    expect(screen.queryByText(/Large model/)).not.toBeInTheDocument();
+    rerender(first);
+    expect(screen.queryByText(/Large model/)).not.toBeInTheDocument();
+    expect(button).toBeEnabled();
+  });
+
   it('offers neither Rescan nor Test when the port cannot do them', async () => {
     render(
       <ExecutionTab

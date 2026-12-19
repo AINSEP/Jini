@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import type { Empty, EnqueueIntent, EnqueueReceipt, Fence, FencedClaim, FencedEnqueuePort, FencedOutboxPort } from './ports.js';
+import type { EnqueueIntent, EnqueueReceipt, Fence, FencedClaim, FencedEnqueuePort, FencedOutboxControlPort, FencedOutboxPort } from './ports.js';
+import { fencedControlCases } from './fenced-control-cases.js';
 
 /** One open host transaction the suite enqueues into, next to a host intent write. */
 export interface FencedConformanceTransaction<Tx> {
@@ -27,6 +28,8 @@ export interface FencedConformanceSubject<E, Tx> {
    * the first commit, so the barrier could never resolve.
    */
   awaitOverlap?(required: { transaction: Tx }): Promise<void>;
+  /** A single-connection store queues claims until the open transaction settles. The rollback case still checks isolation. */
+  claimWhileTransactionOpen?: false;
 }
 /** Framework-neutral case: register with your runner, e.g. `it(name, run)`; failures throw. */
 export interface FencedConformanceCase { name: string; run(): Promise<void> }
@@ -145,7 +148,9 @@ const CASES: Record<string, (subject: Subject) => Promise<void>> = {
     const host = await subject.begin();
     await host.recordIntent({ key: 'key-1' });
     assert.deepEqual(await subject.outbox.enqueueWithReceipt({ intent: intent(subject) }, { transaction: host.transaction }), { status: 'inserted' });
-    assert.equal((await claim(subject)).length, 0, 'enqueue must not commit the caller transaction');
+    if (subject.claimWhileTransactionOpen !== false) {
+      assert.equal((await claim(subject)).length, 0, 'enqueue must not commit the caller transaction');
+    }
     await host.commit();
     assert.equal(await subject.hasIntent({ key: 'key-1' }), true);
     assert.equal((await claim(subject)).length, 1);
@@ -199,16 +204,33 @@ const CASES: Record<string, (subject: Subject) => Promise<void>> = {
   },
 };
 
+function assertControls(outbox: FencedOutboxPort<unknown>): asserts outbox is FencedOutboxControlPort<unknown> {
+  for (const method of ['listUncertain', 'resolveUncertain', 'cancel', 'cancelWhere'] as const) {
+    assert.equal(typeof outbox[method], 'function', `outbox must implement ${method}`);
+  }
+}
+
+function controlChecks(): typeof CASES {
+  return Object.fromEntries(Object.entries(fencedControlCases).map(([name, check]) => [name, async (subject: Subject) => {
+    assertControls(subject.outbox);
+    return check({ outbox: subject.outbox, scope: SCOPE, at,
+      claim: ms => claim(subject, ms), enqueue: options => subject.outbox.enqueueWithReceipt({ intent: intent(subject, options) }),
+    });
+  }]));
+}
+
 /**
  * The fenced enqueue + dispatch contract as runnable cases; each case builds a fresh subject.
  * Run them against every host adapter (the in-memory reference passes them in Jini's own tests).
+ * Set `controls: true` to also require and test cancellation, deferral and reconciliation.
  * @complexity O(cases) subjects, each a handful of adapter calls.
  * @example for (const c of fencedOutboxConformance({ createSubject })) it(c.name, c.run);
  */
 export function fencedOutboxConformance<E, Tx>(
-  required: { createSubject: () => Promise<FencedConformanceSubject<E, Tx>> }, _optional: Empty = {},
+  required: { createSubject: () => Promise<FencedConformanceSubject<E, Tx>> }, { controls = false }: { controls?: boolean } = {},
 ): readonly FencedConformanceCase[] {
-  return Object.entries(CASES).map(([name, check]) => ({
+  const checks = controls ? { ...CASES, ...controlChecks() } : CASES;
+  return Object.entries(checks).map(([name, check]) => ({
     name, run: async () => check(await required.createSubject() as Subject),
   }));
 }

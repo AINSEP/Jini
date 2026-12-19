@@ -1,6 +1,37 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
+import { BEFORE_LINK_NAVIGATION_EVENT } from '../navigation.js';
 import { createAdminShellNavigation } from '../shell-navigation.js';
+
+it('uses opt-in hash routes with query, history notifications and dirty-link protection', () => {
+  window.history.replaceState(null, '', '/console/#/records/r1?tab=history');
+  const port = createAdminShellNavigation({ location: window.location, window, document, mode: 'hash' });
+  const base = '/console';
+  expect(port.readRoute({ base })).toBe('/records/r1?tab=history');
+  const onChange = vi.fn();
+  const unsubscribe = port.subscribe({ base, onChange });
+  const uninstall = port.installLinkInterceptor({ base });
+  const anchor = document.createElement('a');
+  anchor.setAttribute('href', port.href!({ base, routePath: '/records?tab=all' }));
+  document.body.append(anchor);
+  const click = () => anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  const block = (event: Event) => event.preventDefault();
+  window.addEventListener(BEFORE_LINK_NAVIGATION_EVENT, block, { once: true });
+  expect(click()).toBe(false);
+  expect(onChange).not.toHaveBeenCalled();
+  expect(click()).toBe(false);
+  expect(window.location.pathname + window.location.hash).toBe('/console/#/records?tab=all');
+  expect(onChange).toHaveBeenCalledTimes(1);
+  click();
+  expect(onChange).toHaveBeenCalledTimes(1);
+  window.history.replaceState(null, '', '/console/#/other');
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+  expect(onChange).toHaveBeenCalledTimes(2);
+  expect(port.readRoute({ base })).toBe('/other');
+  unsubscribe();
+  uninstall();
+});
 
 afterEach(() => {
   window.history.replaceState(null, '', '/');

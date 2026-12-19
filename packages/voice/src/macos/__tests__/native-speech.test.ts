@@ -1,6 +1,8 @@
 // Ported from the host app's native speech adapter tests with the modules; the host keeps its copies as the consumer check.
 /** Contract checks for the native ports, which injected Jini-only fakes cannot exercise. */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -42,13 +44,29 @@ function tempDir({ prefix }: { prefix: string }): string {
   return dir;
 }
 
+test("plain Node imports speech channel names from the built desktop entry without loading Electron", () => {
+  const stdout = execFileSync(process.execPath, ["--input-type=module", "--eval", `
+    import { registerHooks } from "node:module";
+    registerHooks({ resolve(specifier, context, next) {
+      if (specifier === "electron" || specifier.startsWith("electron/")) throw new Error("desktop loaded Electron");
+      return next(specifier, context);
+    } });
+    const { speechChannels } = await import("@jini-ai/voice/desktop");
+    console.log(JSON.stringify(speechChannels({ channelNamespace: "host:speech" })));
+  `], { cwd: new URL("../../../", import.meta.url), encoding: "utf8", timeout: 15_000 });
+  assert.deepEqual(JSON.parse(stdout), { isAvailable: "host:speech:isAvailable", transcribe: "host:speech:transcribe" });
+});
+
 test("the native adapter passes WAV bytes and locale to its helper, names scratch audio with the host prefix and removes it",
-  { skip: process.platform === "win32" }, async () => {
+  { skip: process.platform === "win32", timeout: 15_000 }, async () => {
     const dir = tempDir({ prefix: "host-native-speech-" });
     const binaryPath = path.join(dir, "helper");
+    const hash = createHash("sha256").update(fs.readFileSync(speechHelperSourcePath())).digest("hex");
+    const cachedBinary = path.join(dir, hash, "helper");
     const tracePath = path.join(dir, "trace.json");
     // A controlled executable speaks the helper protocol; no Swift build or OS recognition runs.
-    fs.writeFileSync(binaryPath, `#!/usr/bin/env node
+    fs.mkdirSync(path.dirname(cachedBinary));
+    fs.writeFileSync(cachedBinary, `#!/usr/bin/env node
 const fs = require('node:fs');
 const [command, ...args] = process.argv.slice(2);
 if (command === 'check') {
@@ -76,6 +94,10 @@ test("a cold native adapter creates its cache and reports compiler failure witho
   const dir = tempDir({ prefix: "host-native-cache-" });
   const binaryPath = path.join(dir, "nested", "helper");
   const sourcePath = path.join(dir, "source.swift");
+  const source = "// fixture";
+  fs.writeFileSync(sourcePath, source);
+  const hash = createHash("sha256").update(source).digest("hex");
+  const cachedBinary = path.join(path.dirname(binaryPath), hash, "helper");
   const calls: unknown[] = [];
   const compilerFailure = Object.assign(new Error("compiler fixture"), { code: "ENOENT" });
   const port = createNativeMacTranscriptionPort({ ...HOST.mac, binaryPath }, {
@@ -86,9 +108,9 @@ test("a cold native adapter creates its cache and reports compiler failure witho
     },
   });
   assert.deepEqual(await port.isAvailable(), { available: false, reason: "swiftc-not-found: no Swift toolchain on this machine" });
-  assert.deepEqual(calls, [["swiftc", ["-O", sourcePath, "-o", binaryPath]]]);
-  assert.equal(fs.statSync(path.dirname(binaryPath)).isDirectory(), true);
-  assert.equal(fs.existsSync(binaryPath), false);
+  assert.deepEqual(calls, [["swiftc", ["-O", sourcePath, "-o", cachedBinary]]]);
+  assert.equal(fs.statSync(path.dirname(cachedBinary)).isDirectory(), true);
+  assert.equal(fs.existsSync(cachedBinary), false);
 });
 
 test("the published Swift helper source resolves through the package's own export", () => {
@@ -147,8 +169,8 @@ test("the native binding uses the platform default port and can dispose without 
   assert.doesNotThrow(dispose);
 });
 
-test("the native binding stages a source from ASAR in the writable versioned cache before invoking the compiler",
-  { skip: process.platform === "win32" }, async () => {
+test.each(["host config", "binary path override"])("the native binding stages ASAR source in the writable cache from %s",
+  { skip: process.platform === "win32", timeout: 15_000 }, async (configuredBy) => {
     const dir = tempDir({ prefix: "host-asar-speech-" });
     const sourcePath = path.join(dir, "app.asar", "node_modules", "voice", "speech-helper.swift");
     const binaryPath = path.join(dir, "cache", "v3", "helper");
@@ -164,6 +186,48 @@ if (!fs.readFileSync(source, 'utf8').includes('requiresOnDeviceRecognition = tru
 const fixture = '#!/usr/bin/env node\\nprocess.stdout.write(JSON.stringify({ available: true }));';
 fs.writeFileSync(binary, fixture, { mode: 0o700 });
 `, { mode: 0o700 });
-    const port = createNativeMacTranscriptionPort({ ...HOST.mac, binaryPath }, { sourcePath, compilerPath });
+    const paths = configuredBy === "binary path override"
+      ? { config: path.join(dir, "app.asar", "helper"), overrides: { binaryPath } }
+      : { config: binaryPath, overrides: {} };
+    const port = createNativeMacTranscriptionPort({ ...HOST.mac, binaryPath: paths.config }, {
+      sourcePath, compilerPath, ...paths.overrides,
+    });
     assert.deepEqual(await port.isAvailable(), { available: true, reason: undefined });
+    assert.equal(fs.existsSync(path.join(dir, "app.asar", "helper.swift")), false);
   });
+
+test("the native helper cache reuses identical Swift bytes and recompiles for changed bytes at the same source path", async () => {
+  const dir = tempDir({ prefix: "host-swift-cache-key-" });
+  const sourcePath = path.join(dir, "source.swift");
+  const binaryPath = path.join(dir, "cache", "helper");
+  const outputs: string[] = [];
+  const makePort = () => createNativeMacTranscriptionPort({ ...HOST.mac, binaryPath }, {
+    sourcePath,
+    execFileAsync: async ({ file, args }) => {
+      if (file === "swiftc") {
+        const output = args[3]!;
+        assert.deepEqual(args, ["-O", sourcePath, "-o", output]);
+        fs.copyFileSync(sourcePath, output);
+        outputs.push(output);
+        return { stdout: "" };
+      }
+      assert.deepEqual(args, ["check", "en-US"]);
+      return { stdout: JSON.stringify({ available: true, reason: fs.readFileSync(file, "utf8") }) };
+    },
+  });
+
+  const first = "// first helper";
+  const second = "// updated helper";
+  fs.writeFileSync(sourcePath, first);
+  assert.deepEqual(await makePort().isAvailable(), { available: true, reason: first });
+  fs.writeFileSync(sourcePath, first);
+  assert.deepEqual(await makePort().isAvailable(), { available: true, reason: first });
+  assert.equal(outputs.length, 1, "identical contents should be a cache hit");
+
+  fs.writeFileSync(sourcePath, second);
+  assert.deepEqual(await makePort().isAvailable(), { available: true, reason: second });
+  assert.deepEqual(outputs, [first, second].map(source => {
+    const hash = createHash("sha256").update(source).digest("hex");
+    return path.join(path.dirname(binaryPath), hash, path.basename(binaryPath));
+  }));
+});

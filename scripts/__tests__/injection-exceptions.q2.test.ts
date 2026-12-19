@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { checkPackageLayers } from '../check-package-layers.js';
 import { loadDebt, loadExceptions } from '../lib/injection-debt.js';
+import { injectedEdgeFindings, type Edge } from '../lib/injection-edges.js';
 import { collectInjectionFindings } from '../lib/injection-gate.js';
 import { sourcePackages } from '../lib/package-sources.js';
 import { REPO_ROOT } from '../lib/walk-imports.js';
@@ -32,9 +33,70 @@ describe('Q2 forwarders retired from scripts/injection-exceptions.json', () => {
     expect(loadExceptions({ root: REPO_ROOT }).map(({ owner, target, specGlob, kind }) => ({ owner, target, specGlob, kind }))).toEqual([
       { owner: 'canvas', target: 'ui', specGlob: '@jini-ai/ui', kind: 'manifest-peer' },
       { owner: 'canvas', target: 'ui', specGlob: '@jini-ai/ui/canvas-support', kind: undefined },
+      { owner: 'daemon', target: 'http-kit', specGlob: '@jini-ai/http-kit', kind: 'manifest-dependencies' },
+      { owner: 'daemon', target: 'http-kit', specGlob: '@jini-ai/http-kit/health', kind: 'import' },
+      { owner: 'admin', target: 'agentic', specGlob: '@jini-ai/agentic', kind: 'manifest-peer' },
+      { owner: 'admin', target: 'agentic', specGlob: '@jini-ai/agentic/core', kind: 'import' },
+      { owner: 'admin', target: 'agentic', specGlob: '@jini-ai/agentic/dom', kind: 'type-import' },
+      { owner: 'chat', target: 'agent-runtime', specGlob: '@jini-ai/agent-runtime', kind: 'manifest-dependencies' },
+      { owner: 'chat', target: 'ui', specGlob: '@jini-ai/ui', kind: 'manifest-peer' },
+      { owner: 'integrations', target: 'platform', specGlob: '@jini-ai/platform', kind: 'manifest-dependencies' },
+      { owner: 'user-management', target: 'ui-kit', specGlob: '@jini-ai/ui-kit', kind: 'manifest-peer' },
+      { owner: 'server', target: 'chat', specGlob: '@jini-ai/chat', kind: 'manifest-peer' },
+      { owner: 'mcp', target: 'daemon', specGlob: '@jini-ai/daemon', kind: 'manifest-peer' },
+      { owner: 'mcp', target: 'daemon', specGlob: '@jini-ai/daemon/live-chat/node', kind: 'export-from' },
     ]);
     const text = readFileSync(join(REPO_ROOT, 'scripts', 'injection-exceptions.json'), 'utf8');
     expect(text).toContain('never add one to silence the gate');
+  });
+
+  it('allows the MCP mailbox re-export without granting general daemon access', () => {
+    const leaf: Edge = { owner: 'mcp', target: 'daemon', spec: '@jini-ai/daemon/live-chat/node',
+      kind: 'export-from', file: 'packages/mcp/src/server/mailbox.ts' };
+    const peer = { ...leaf, spec: '@jini-ai/daemon', kind: 'manifest-peer', file: 'packages/mcp/package.json' };
+    const findings = injectedEdgeFindings({
+      edges: [leaf, peer, { ...peer, kind: 'manifest-dependencies' }, { ...leaf, kind: 'import' },
+        { ...leaf, spec: '@jini-ai/daemon/host' }],
+      exceptions: loadExceptions({ root: REPO_ROOT }), presets: new Set(), adapters: new Set(),
+    });
+    expect(findings.map(({ spec }) => spec)).toEqual(['@jini-ai/daemon', leaf.spec, '@jini-ai/daemon/host']);
+  });
+
+  it('allows only the health runtime entry for the daemon HTTP Kit dependency', () => {
+    const leaf: Edge = { owner: 'daemon', target: 'http-kit', spec: '@jini-ai/http-kit/health', kind: 'import', file: 'packages/daemon/src/http/health.ts' };
+    const findings = injectedEdgeFindings({
+      edges: [
+        leaf,
+        { ...leaf, spec: '@jini-ai/http-kit', kind: 'manifest-dependencies', file: 'packages/daemon/package.json' },
+        { ...leaf, spec: '@jini-ai/http-kit' },
+        { ...leaf, spec: '@jini-ai/http-kit/node-listener' },
+      ],
+      exceptions: loadExceptions({ root: REPO_ROOT }), presets: new Set(), adapters: new Set(),
+    });
+    expect(findings.map(({ spec }) => spec)).toEqual(['@jini-ai/http-kit', '@jini-ai/http-kit/node-listener']);
+  });
+
+  it.each([
+    ['chat', 'agent-runtime', 'manifest-dependencies'], ['chat', 'ui', 'manifest-peer'],
+    ['integrations', 'platform', 'manifest-dependencies'], ['user-management', 'ui-kit', 'manifest-peer'],
+  ] as const)('allows only the approved manifest edge for %s → %s', (owner, target, kind) => {
+    const spec = `@jini-ai/${target}`;
+    const manifest: Edge = { owner, target, spec, kind, file: `packages/${owner}/package.json` };
+    const source: Edge = { ...manifest, kind: 'import', file: `packages/${owner}/src/new.ts` };
+    const findings = injectedEdgeFindings({
+      edges: [manifest, source],
+      exceptions: loadExceptions({ root: REPO_ROOT }), presets: new Set(), adapters: new Set(),
+    });
+    expect(findings.map(({ file }) => file)).toEqual([source.file]);
+  });
+
+  it('allows Chat as an opt-in peer for the Server legacy SQLite adapter only', () => {
+    const peer: Edge = { owner: 'server', target: 'chat', spec: '@jini-ai/chat', kind: 'manifest-peer', file: 'packages/server/package.json' };
+    const findings = injectedEdgeFindings({
+      edges: [peer, { ...peer, kind: 'manifest-dependencies' }, { ...peer, kind: 'import', file: 'packages/server/src/new.ts' }],
+      exceptions: loadExceptions({ root: REPO_ROOT }), presets: new Set(), adapters: new Set(),
+    });
+    expect(findings.map(({ kind }) => kind)).toEqual(['manifest-dependencies', 'import']);
   });
 
   it('keeps no sqlite or infra allowance in the debt baseline', () => {

@@ -1,5 +1,6 @@
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { RuntimeLock, RuntimeLockAcquireContext, RuntimeLockHandoffContext } from '@jini-ai/core/contracts/agents';
+import { replyLengthGuidance } from '@jini-ai/core/contracts/agents/reply-length';
 import { delegatedResultMarker } from '@jini-ai/protocol';
 import { createDelegatedResultCorrelation, type DelegatedResultCorrelation } from '../../delegated-result-correlation.js';
 import { createNodeCredentialCrypto } from '../../run-credentials.js';
@@ -116,6 +117,31 @@ describe('delegated result image retention', () => {
     expect(JSON.parse(JSON.stringify(events))).toEqual(events);
   });
 
+  it('Codex: the verified echo becomes a note and loses its media; an unverified one keeps its image as media', async () => {
+    const store = correlation();
+    const { lifecycle, executor, child } = createHarness({ def: createFakeDef({ streamFormat: 'json-event-stream', eventParser: 'codex' }), delegatedResultCorrelation: store });
+    const { run } = await lifecycle.start({ contextRef: 'codex-echo' });
+    await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'capture', cwd: '/work' });
+    const registry = createToolRegistry({});
+    registry.register({ descriptor: { id: 'capture' }, policy: { authorize: () => 'allow' }, handler: async () => ({ content: [image] }) });
+    const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor: createToolExecutor({ registry }) }, { delegatedResultCorrelation: store });
+    await bridge.execute({ runId: run.id, toolUseId: 'B', toolId: 'capture', principal: TEST_PRINCIPAL, input: {} });
+    const completed = (id: string, content: unknown[]) => JSON.stringify({ type: 'item.completed', item: {
+      id, type: 'mcp_tool_call', server: 'jini', tool: 'execute_delegated_tool', arguments: { toolId: 'capture' },
+      status: 'completed', error: null, result: { content } } }) + '\n';
+    child.stdout.emit('data', completed('C', [delegatedResultMarker({ toolUseId: 'B' }), image]));
+    child.stdout.emit('data', completed('D', [image]));
+    child.emit('close', 0, null);
+    await lifecycle.waitForTerminal({ runId: run.id });
+    const events = await collectEvents(lifecycle, run.id);
+    const results = events.filter(event => event.kind === 'agent' && event.payload.type === 'tool_result').map(event => event.payload);
+    expect(results).toEqual([
+      { type: 'tool_result', toolUseId: 'B', content: JSON.stringify({ content: [] }), media: [image] },
+      { type: 'tool_result', toolUseId: 'C', content: 'Result shown by delegated call B.', delegatedToolUseId: 'B', isError: false },
+      { type: 'tool_result', toolUseId: 'D', content: JSON.stringify({ content: [] }), isError: false, media: [image] },
+    ]);
+  });
+
   it.each(['unknown', 'other-run', 'outcome', 'content', 'missing'] as const)('keeps full legacy output for %s correlation', async mismatch => {
     const store = correlation();
     const { lifecycle, executor, child } = createHarness({ def: def(), delegatedResultCorrelation: store });
@@ -132,15 +158,19 @@ describe('delegated result image retention', () => {
     expect(JSON.stringify(event?.payload)).not.toContain('Result shown by delegated');
   });
 
-  it('preserves legacy raw diagnostics when the host has not negotiated v1', async () => {
+  // Was "preserves legacy raw diagnostics": without v1 the stdout copy used to keep the pixels
+  // verbatim, a second copy of every screenshot. The tool_result still carries them; the
+  // diagnostic copy now summarizes them whether or not the host negotiated v1.
+  it('summarizes images in stdout diagnostics even when the host has not negotiated v1', async () => {
     const { lifecycle, executor, child } = createHarness({ def: def() });
     const { run } = await lifecycle.start({ contextRef: 'legacy' });
     await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'capture', cwd: '/work' });
-    const frame = echoFrame([image]);
-    child.stdout.emit('data', frame);
+    child.stdout.emit('data', echoFrame([image]));
     child.emit('close', 0, null);
     await lifecycle.waitForTerminal({ runId: run.id });
-    expect((await collectEvents(lifecycle, run.id)).filter(event => event.kind === 'stdout').map(event => event.payload)).toEqual([{ chunk: frame }]);
+    const events = await collectEvents(lifecycle, run.id);
+    expect(events.filter(event => event.kind === 'stdout').map(event => event.payload)).toEqual([{ chunk: echoFrame([{ ...image, data: `[image image/png; ${pixels.length} base64 characters]` }]) }]);
+    expect(JSON.stringify(events.filter(event => event.kind === 'agent' && event.payload.type === 'tool_result'))).toContain(pixels);
   });
 
   it.each([
@@ -161,7 +191,8 @@ describe('delegated result image retention', () => {
     const results = (await collectEvents(lifecycle, run.id)).filter(event => event.kind === 'agent' && event.payload.type === 'tool_result').map(event => event.payload);
     expect(results).toEqual([{
       type: 'tool_result', toolUseId: 'C', delegatedToolUseId: 'B', isError: false,
-      content: `${marker.text}\n${JSON.stringify(echoedImage)}`,
+      content: marker.text,
+      media: [{ type: 'image', ...changed }],
     }]);
   });
 
@@ -381,6 +412,8 @@ interface HarnessOptions {
   omitStdin?: boolean;
   /** SEC-007: makes `stopProcesses` reject (e.g. simulating EPERM) instead of succeeding. */
   stopProcessesRejects?: unknown;
+  /** Seeds `remainingPids` in the settled `stopProcesses` report (a process that survived escalation). */
+  stopProcessesRemainingPids?: number[];
   /** SEC-007: makes `listProcessSnapshots` reject instead of succeeding. */
   listProcessSnapshotsRejects?: unknown;
   /** Overrides the real `@jini-ai/agent-runtime` prompt-file stager (default: real — touches real disk under `os.tmpdir()`, a no-op for every def without `promptViaFile: true`). */
@@ -452,7 +485,8 @@ function createHarness(options: HarnessOptions = {}): Harness {
       stopProcessesCalls.push([...pids]);
       if (options.stopProcessesRejects !== undefined) throw options.stopProcessesRejects;
       const numericPids = pids.filter((pid): pid is number => typeof pid === 'number');
-      return { alreadyStopped: false, forcedPids: [], matchedPids: numericPids, remainingPids: [], stoppedPids: numericPids };
+      const remainingPids = options.stopProcessesRemainingPids ?? [];
+      return { alreadyStopped: false, forcedPids: [...remainingPids], matchedPids: numericPids, remainingPids, stoppedPids: numericPids.filter((pid) => !remainingPids.includes(pid)) };
     } }), agentRuntime: agentRuntimeFixture({ ...options.filesystemProbe, ...(options.preparePromptFileForAgent !== undefined ? { preparePromptFileForAgent: options.preparePromptFileForAgent } : {}), ...(options.prepareAgentLogFile !== undefined ? { prepareAgentLogFile: options.prepareAgentLogFile } : {}), resolveModelForLaunch: fixtureLaunchModel, getAgentDef: ({ id }) => (def && def.id === id ? def : null), resolveAgentLaunch: () =>
       ({
         selectedPath: launchPath,
@@ -519,6 +553,8 @@ describe('AgentExecutor — successful run end-to-end', () => {
     // status (thread.started) — a line deliberately split mid-object across
     // two 'data' events to prove the parser's own buffering (and this
     // driver's chunk-by-chunk forwarding) survives a split-chunk delivery.
+    // The run log no longer gets the two pieces: the stdout diagnostics'
+    // line framing rejoins them, which the assertions below check too.
     child.stdout.emit('data', Buffer.from('{"type":"thread.started",'));
     child.stdout.emit('data', '"thread_id":"sess-abc"}\n');
     // status (turn.started -> "thinking")
@@ -549,7 +585,9 @@ describe('AgentExecutor — successful run end-to-end', () => {
 
     const stdoutChunks = events.filter((e) => e.kind === 'stdout').map((e) => (e.payload as { chunk: string }).chunk);
     expect(stdoutChunks.join('')).toContain('"thread_id":"sess-abc"');
-    expect(stdoutChunks.some((chunk) => chunk === '{"type":"thread.started",')).toBe(true);
+    // One whole line, not the two pieces the pipe delivered (pieces used to be saved separately).
+    expect(stdoutChunks[0]).toBe('{"type":"thread.started","thread_id":"sess-abc"}\n');
+    expect(stdoutChunks.some((chunk) => chunk === '{"type":"thread.started",')).toBe(false);
 
     const stderrEvents = events.filter((e) => e.kind === 'stderr');
     expect(stderrEvents).toHaveLength(1);
@@ -1113,6 +1151,40 @@ describe('AgentExecutor — cancellation', () => {
 
     // The run still reaches a deterministic terminal state once the child's real close fires —
     // cleanup failing does not corrupt the lifecycle or leave the run hanging.
+    child.emit('close', null, 'SIGTERM');
+    const finished = await lifecycle.waitForTerminal({ runId: run.id });
+    expect(finished.state).toBe('cancelled');
+  });
+
+  it('reports a settled stopProcesses result that leaves a process running, without a direct-child fallback kill', async () => {
+    const { lifecycle, executor, child, stopProcessesCalls, onCleanupFailure } = createHarness({
+      stopProcessesRemainingPids: [4243],
+    });
+    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
+
+    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'x', cwd: '/work' });
+    await flushAsync();
+    await runPromise;
+
+    await lifecycle.cancel({ runId: run.id, reason: 'user requested' });
+    await flushAsync();
+
+    expect(stopProcessesCalls).toHaveLength(1);
+    expect(stopProcessesCalls[0]).toEqual(expect.arrayContaining([4242, 4243]));
+
+    expect(onCleanupFailure).toHaveBeenCalledTimes(1);
+    const [context] = onCleanupFailure.mock.calls[0]!;
+    expect(context).toMatchObject({ runId: run.id, phase: 'cancel', pid: 4242 });
+    expect(context.error).toBeInstanceOf(Error);
+    expect(context.error.message).toBe('process tree stop settled with surviving processes');
+    // The diagnostic must never leak the surviving PID or a process name.
+    expect(context.error.message).not.toContain('4243');
+    expect(context.error.message).not.toContain('fake-bin');
+
+    // A settled partial stop is not a rejection: no direct-child fallback signal.
+    expect(child.kill).not.toHaveBeenCalled();
+
+    // Cancellation on close is unchanged.
     child.emit('close', null, 'SIGTERM');
     const finished = await lifecycle.waitForTerminal({ runId: run.id });
     expect(finished.state).toBe('cancelled');
@@ -4081,6 +4153,27 @@ describe('AgentExecutor — gap 1 byte-journal (CreateAgentExecutorOptions.journ
 });
 
 describe('AgentExecutor — gap 5 session resume (RunEndPayload.sessionRef)', () => {
+  it('never advertises a scratch Codex session and rejects a scratch resume before spawning', async () => {
+    const mcpJsonInjection: McpJsonInjectionOptions = { command: 'fixture-bridge', daemonUrl: 'http://fixture',
+      mkdtemp: async () => '/fixture/scratch', readFile: async () => '', writeFile: async () => {},
+      linkSessionStore: async () => {}, removeDir: async () => {} };
+    const def = createFakeDef({ id: 'codex', externalMcpInjection: 'codex-toml' });
+    const { lifecycle, executor, child, spawnCalls } = createHarness({ def, mcpJsonInjection });
+    const first = await lifecycle.start({ contextRef: 'scratch' });
+    await executor.run({ runId: first.run.id, agentId: 'codex', prompt: 'hello', cwd: '/work' });
+    child.stdout.emit('data', '{"type":"thread.started","thread_id":"scratch-thread"}\n');
+    child.emit('close', 0, null);
+    await lifecycle.waitForTerminal({ runId: first.run.id });
+    const events = await collectEvents(lifecycle, first.run.id);
+    expect(events.find(event => event.kind === 'agent' && event.payload.type === 'status')?.payload).toMatchObject({ label: 'initializing' });
+    expect(events.find(event => event.kind === 'agent' && event.payload.type === 'status')?.payload).not.toHaveProperty('sessionId');
+    expect(events.find(event => event.kind === 'end')?.payload).not.toHaveProperty('sessionRef');
+
+    const next = await lifecycle.start({ contextRef: 'scratch' });
+    await expect(executor.run({ runId: next.run.id, agentId: 'codex', prompt: 'resume', cwd: '/work' }, { resumeSessionId: 'scratch-thread' }))
+      .rejects.toMatchObject({ message: expect.stringContaining('app-private') });
+    expect(spawnCalls).toHaveLength(1);
+  });
   it('forwards resume and returns the durable ACP session id for an eligible def', async () => {
     const { lifecycle, executor, child, attachCalls } = createAcpHarness({
       def: { resumesSessionViaAcpLoad: true }, durableSessionId: 'dur-1',
@@ -4982,8 +5075,8 @@ describe('Claude personal MCP with blank setting sources', () => {
       if (scenario === 'missing') throw Object.assign(new Error('not found'), { code: 'ENOENT' });
       return '{ not valid json';
     });
-    // A host that has verified strict isolation can admit the denied run without a consent prompt.
-    const def = { ...getAgentDef({ id: 'claude' })!, mcpIsolation: { perRun: 'fixture@2026-11-05' } };
+    // Claude's own verified per-run isolation claim admits the denied run without a consent prompt.
+    const def = getAgentDef({ id: 'claude' })!;
     const { lifecycle, executor, child, spawnCalls } = createHarness({ def,
       hostEnv: { CLAUDE_CONFIG_DIR: '/fixture/config' }, mcpJsonInjection: { ...bridge, readFile, prepareHttp: async () => endpoint } });
     const { run } = await lifecycle.start({ contextRef: 'unavailable-personal-mcp' });
@@ -6145,15 +6238,16 @@ describe("AgentExecutor — 'codex-toml' MCP bridge delivery (Codex CODEX_HOME r
   });
 
   it.each([
-    { cliParity: false, env: undefined, sourceHome: '/real/codex/home' },
-    { cliParity: true, env: undefined, sourceHome: '/real/codex/home' },
-    { cliParity: true, env: { CODEX_HOME: '/shell/home' }, sourceHome: '/shell/home' },
-  ])('stages from $sourceHome before spawn (Full CLI: $cliParity)', async ({ cliParity, env: runEnv, sourceHome }) => {
+    { cliParity: false, env: undefined, hostHome: '/real/codex/home', sourceHome: '/real/codex/home' },
+    { cliParity: true, env: undefined, hostHome: '/real/codex/home', sourceHome: '/real/codex/home' },
+    { cliParity: true, env: { CODEX_HOME: '/shell/home' }, hostHome: '/real/codex/home', sourceHome: '/real/codex/home' },
+    { cliParity: true, env: { CODEX_HOME: '/shell/home' }, hostHome: undefined, sourceHome: '/shell/home' },
+  ])('stages from $sourceHome before spawn (Full CLI: $cliParity)', async ({ cliParity, env: runEnv, hostHome, sourceHome }) => {
     const { mcpJsonInjection, mkdtempCalls, readCalls, writeCalls } = createCodexHomeFsSpies({
       existingConfigToml: '[sandbox]\nmode = "workspace-write"\n',
     });
     const def = createFakeDef({ id: 'codex', externalMcpInjection: 'codex-toml' });
-    const { lifecycle, executor, spawnCalls } = createHarness({ def, mcpJsonInjection, hostEnv: { CODEX_HOME: '/real/codex/home' } });
+    const { lifecycle, executor, spawnCalls } = createHarness({ def, mcpJsonInjection, hostEnv: { CODEX_HOME: hostHome } });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'codex', prompt: 'hi', cwd: '/work', ...(runEnv ? { env: runEnv } : {}) }, cliParity
       ? { cliParity, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: true } }
@@ -6818,6 +6912,7 @@ describe('isAgentExecutorSupported / assessAgentExecutorCompatibility', () => {
 // ---------------------------------------------------------------------------
 
 const OVERLAY_TEXT = 'HOUSE-RULES-OVERLAY: always call the credential tool before curl.';
+const NATIVE_OVERLAY_TEXT = `${OVERLAY_TEXT}\n\n${replyLengthGuidance()}`;
 const OVERLAY_USER_PROMPT = 'summarize the repo';
 
 /** A `PromptAugmenter` whose only job is to return `OVERLAY_TEXT` from `systemOverlay()`. */
@@ -6857,6 +6952,7 @@ interface OverlayProbeOptions {
   readonly overlay?: string | null;
   readonly resumeSessionId?: string;
   readonly systemPromptOverlay?: string;
+  readonly replyLength?: 'short' | 'normal' | 'detailed';
   readonly capabilities?: RuntimeCapabilityMap;
   readonly probeFailure?: boolean;
 }
@@ -6922,10 +7018,11 @@ async function probeOverlayDelivery(def: RuntimeAgentDef, options: OverlayProbeO
     }),
   }, { promptAugmenter: createOverlayAugmenter(options.overlay === undefined ? OVERLAY_TEXT : options.overlay), onCleanupFailure: vi.fn() });
   const { run } = await lifecycle.start({ contextRef: `ctx-overlay-${def.id}` });
-  const { resumeSessionId, systemPromptOverlay } = options;
+  const { resumeSessionId, systemPromptOverlay, replyLength } = options;
   const runPromise = executor.run({ runId: run.id, agentId: def.id, prompt: OVERLAY_USER_PROMPT, cwd: '/work' }, {
     ...(resumeSessionId === undefined ? {} : { resumeSessionId }),
     ...(systemPromptOverlay === undefined ? {} : { systemPromptOverlay }),
+    ...(replyLength === undefined ? {} : { replyLength }),
   });
   await flushAsync();
   await runPromise;
@@ -7007,6 +7104,39 @@ function registryDef(id: string): RuntimeAgentDef {
 }
 
 describe('AgentExecutor — system-prompt overlay reaches the bytes each transport actually sends', () => {
+  it.each(['claude', 'codex'])('defaults a native %s chat overlay to short replies without a host preference', async (id) => {
+    const short = /Keep replies short and direct\./;
+    const probe = await probeOverlayDelivery(registryDef(id), { overlay: null, systemPromptOverlay: OVERLAY_TEXT });
+    expect(probe.argv.join(' ')).toContain(OVERLAY_TEXT);
+    expect(probe.argv.join(' ')).toMatch(short);
+    expect(probe.stdin).not.toMatch(short);
+  });
+
+  it.each(['claude', 'codex'])('does not add reply guidance to a bare native %s kernel launch even with a preference', async (id) => {
+    const probe = await probeOverlayDelivery(registryDef(id), { overlay: null, replyLength: 'detailed' });
+    expect(probe.argv.join(' ')).not.toMatch(/Give a detailed reply|developer_instructions|--append-system-prompt/);
+    expect(probe.stdin).not.toContain('Keep replies short');
+    expect(probe.stdin).not.toContain('Give a detailed reply.');
+  });
+
+  it('does not add reply-length guidance to a non-native stdin overlay', async () => {
+    const probe = await probeOverlayDelivery(registryDef('amp'), { overlay: null, systemPromptOverlay: OVERLAY_TEXT, replyLength: 'detailed' });
+    expect(probe.stdin).toContain(OVERLAY_TEXT);
+    expect(probe.stdin).toContain(OVERLAY_USER_PROMPT);
+    expect(probe.stdin).not.toContain('Give a detailed reply.');
+    expect(totalOverlayDeliveries(probe)).toBe(1);
+  });
+
+  it('appends the host-selected reply length to the native runner overlay', async () => {
+    const probe = await probeOverlayDelivery(registryDef('claude'), {
+      systemPromptOverlay: 'Preserve these host instructions.', replyLength: 'detailed',
+    });
+    const overlay = probe.argv[probe.argv.indexOf('--append-system-prompt') + 1];
+    expect(overlay).toContain('Preserve these host instructions.');
+    expect(overlay).toContain('Give a detailed reply.');
+    expect(overlay).not.toContain('Keep replies short and direct.');
+  });
+
   // Transport 1 of 4: stdin. These 6 defs' `buildArgs` declares `_prompt` and discards it, so argv can
   // never carry the overlay for them; the stdin write is the only channel there is.
   it.each(['amp', 'codebuddy', 'cursor-agent', 'mimo', 'qoder', 'qwen'])(
@@ -7093,11 +7223,11 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
     expect(totalOverlayDeliveries(probe)).toBe(1);
   });
 
-  it('no double delivery (claude): the append-flag argv carries the overlay and the stdin prompt stays clean', async () => {
+  it('no double delivery (claude): the append flag carries the prompt augmenter alone without reply guidance', async () => {
     const probe = await probeOverlayDelivery(registryDef('claude'));
 
     expect(probe.argv).toContain('--append-system-prompt');
-    expect(probe.argv).toContain(OVERLAY_TEXT);
+    expect(probe.argv[probe.argv.indexOf('--append-system-prompt') + 1]).toBe(OVERLAY_TEXT);
     expect(probe.stdin).not.toContain(OVERLAY_TEXT);
     expect(probe.stdin).toContain(OVERLAY_USER_PROMPT);
     expect(totalOverlayDeliveries(probe)).toBe(1);
@@ -7148,8 +7278,8 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
   });
 
   it.each([undefined, 'prior-thread'])('Codex native config keeps instructions out of user text (session %s)', async resumeSessionId => {
-    const probe = await probeOverlayDelivery(registryDef('codex'), { ...(resumeSessionId ? { resumeSessionId } : {}) });
-    const setting = `developer_instructions=${JSON.stringify(OVERLAY_TEXT)}`;
+    const probe = await probeOverlayDelivery(registryDef('codex'), { systemPromptOverlay: OVERLAY_TEXT, ...(resumeSessionId ? { resumeSessionId } : {}) });
+    const setting = `developer_instructions=${JSON.stringify(NATIVE_OVERLAY_TEXT)}`;
     const index = probe.argv.indexOf(setting);
     expect(index).toBeGreaterThan(0);
     expect(probe.argv[index - 1]).toBe('-c');
@@ -7164,11 +7294,11 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const probe = await probeOverlayDelivery(registryDef('claude'), {
-        capabilities: { appendSystemPrompt: false }, probeFailure, ...(resumeSessionId ? { resumeSessionId } : {}),
+        systemPromptOverlay: OVERLAY_TEXT, capabilities: { appendSystemPrompt: false }, probeFailure, ...(resumeSessionId ? { resumeSessionId } : {}),
       });
       expect(probe.argv).not.toContain('--append-system-prompt');
       const input = JSON.parse(probe.stdin.trim()) as { message: { content: Array<{ type: 'text'; text: string }> } };
-      expect(input.message.content).toEqual([{ type: 'text', text: `<system-instructions>\n${OVERLAY_TEXT}\n</system-instructions>\n\n${OVERLAY_USER_PROMPT}` }]);
+      expect(input.message.content).toEqual([{ type: 'text', text: `<system-instructions>\n${NATIVE_OVERLAY_TEXT}\n</system-instructions>\n\n${OVERLAY_USER_PROMPT}` }]);
       expect(totalOverlayDeliveries(probe)).toBe(1);
       expect(warn.mock.calls).toEqual([['[agent-executor] The agent cannot accept its system prompt flag; sending system instructions before the user message instead.']]);
     } finally {

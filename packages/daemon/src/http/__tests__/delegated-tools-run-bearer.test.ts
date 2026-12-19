@@ -41,7 +41,7 @@ async function fixture(_required: Record<string, never> = {}, { failLookup }: { 
   const authorization = `Bearer ${credentials.mint({ runId: own.id })}`;
   const registry = createToolRegistry({});
   const handler = vi.fn(async ({ input, principal: caller }: { input: unknown; principal: { id: string } }) => ({ input, caller: caller.id }));
-  registry.register({ descriptor: { id: 'echo' }, policy: { authorize: () => 'allow' }, handler });
+  registry.register({ descriptor: { id: 'echo', inputSchema: { type: 'object' } }, policy: { authorize: () => 'allow' }, handler });
   const toolExecutor = createToolExecutor({ registry });
   const resolvePrincipal = vi.fn(() => principal);
   const lookup = vi.spyOn(lifecycle, 'get');
@@ -57,7 +57,7 @@ async function fixture(_required: Record<string, never> = {}, { failLookup }: { 
   const post = (path: string, runId: string | undefined, credential?: string) => fetch(`${base}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-principal-id': 'not-the-owner', ...(credential ? { authorization: credential } : {}) },
-    body: JSON.stringify({ runId, toolId: 'echo', toolUseId: 'use-1', input: 'hello' }),
+    body: JSON.stringify({ runId, toolId: 'echo', toolUseId: 'use-1', input: { greeting: 'hello' } }),
   });
   const expectNoEffects = () => {
     for (const spy of [lookup, list, resolvePrincipal, execute, handler]) expect(spy).not.toHaveBeenCalled();
@@ -78,7 +78,7 @@ it.each([path, `${path}/`, '/API/Delegated-Tool-Calls', '/API/Delegated-Tool-Cal
 
     const accepted = await f.post(pathname, f.own.id, f.authorization);
     expect(accepted.status).toBe(200);
-    expect(await accepted.json()).toMatchObject({ result: { status: 'completed', output: { input: 'hello', caller: 'owner' } } });
+    expect(await accepted.json()).toMatchObject({ result: { status: 'completed', output: { input: { greeting: 'hello' }, caller: 'owner' } } });
     expect(f.handler).toHaveBeenCalledTimes(1);
   });
 

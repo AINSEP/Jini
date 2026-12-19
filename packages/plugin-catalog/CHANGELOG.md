@@ -1,3 +1,63 @@
+## 0.7.28
+
+- Point provider entries to @jini-ai/provider-plugins 0.7.28. Agent entries stay on @jini-ai/agent-plugins 0.7.24.
+
+## 0.7.27
+
+- Point provider entries to @jini-ai/provider-plugins 0.7.27. Agent entries stay on @jini-ai/agent-plugins 0.7.24.
+
+## 0.7.26
+
+- Point provider entries to @jini-ai/provider-plugins 0.7.26. Agent entries stay on @jini-ai/agent-plugins 0.7.24.
+
+## 0.7.24
+
+- Point agent entries to the 0.7.24 distribution of @jini-ai/agent-plugins and provider entries to @jini-ai/provider-plugins 0.7.24. No plugin content changes.
+
+## 0.7.23
+
+- Catalog points provider plugins at @jini-ai/provider-plugins 0.7.23.
+
+## 0.7.22
+
+- Catalog points provider plugins at @jini-ai/provider-plugins 0.7.22.
+
+## 0.7.21
+
+- Point agent entries to the 0.7.21 distribution, which adds the react, expo-rn, design-taste, database, operations and ai-engineering guide plugins and Calendar 0.1.2.
+
+## 0.7.20
+
+- Point agent entries to the 0.7.20 distribution and refresh the provider entries.
+
+## 0.7.19
+
+- Point agent entries to the 0.7.19 distribution and refresh the provider, Calendar 0.1.1 and Cloudflare 0.3.6 metadata and file digests.
+
+## 0.7.18
+
+- Includes Calendar and the updated SQLite trace provider digests.
+
+## 0.7.17
+
+- Pins the provider-plugins 0.7.17 digests.
+
+## 0.7.16
+
+- Pins the provider-plugins 0.7.16 digests.
+
+## 0.7.15
+
+- Pins the provider-plugins 0.7.15 digests.
+
+## 0.7.14
+
+- Pins provider-plugins 0.7.14 digests.
+
+## 0.7.13
+
+- Pins provider-plugins 0.7.13 digests.
+
 ## 0.7.7
 
 ### Changes

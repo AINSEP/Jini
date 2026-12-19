@@ -1,3 +1,4 @@
+import { redactUserText } from './user-text-redaction.js';
 import type { StoredAttachment } from "@jini-ai/core/contracts/site/daemon-http";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
@@ -63,4 +64,53 @@ export interface ChatMessage {
   /** Picked directory paths, kept byte-exact and separate from upload references. */
   folders?: string[];
   attachments?: ChatAttachment[];
+}
+
+/** Claude Code appends this notice when it relays a message from another session. */
+const RELAY_NOTICE_MARKER = '<artifact-content-authored-by-others/>';
+const RELAY_NOTICE_TEXT = 'The session that sent this message has handled Artifact content';
+
+/**
+ * Remove the relay notice an agent CLI appends after a relayed peer message, so the chat shows only
+ * what the sender wrote. The stored peer record keeps the full text; only the display is trimmed.
+ * Text after the marker that is not that notice is kept, so a sender cannot hide content behind it.
+ * @example stripRelayNotice({ text: 'hi\n<artifact-content-authored-by-others/>\nThe session that sent this message has handled Artifact content…' }) // { text: 'hi', stripped: true }
+ * @complexity O(text). @overallScore 100
+ */
+export function stripRelayNotice({ text }: { text: string }): { text: string; stripped: boolean } {
+  const at = text.lastIndexOf(RELAY_NOTICE_MARKER);
+  if (at < 0) return { text, stripped: false };
+  const rest = text.slice(at + RELAY_NOTICE_MARKER.length).trim();
+  if (rest && !rest.startsWith(RELAY_NOTICE_TEXT)) return { text, stripped: false };
+  return { text: text.slice(0, at).trimEnd(), stripped: true };
+}
+
+/**
+ * An incoming CLI message is never an owner input, approval, or attachable assistant run.
+ * It comes from another CLI session or the mailbox. `agent` names the runtime that answered it (for example
+ * the chat's agent display name); it defaults to `'Claude'` for one release, the only runtime that
+ * answered peers before Always on.
+ */
+export function peerChatMessage({ id, uuid, sender, text, reply, runId, mailbox, agent = 'Claude' }: {
+  id: string; uuid: string; sender: string; text: string; reply?: string | undefined; runId: string; mailbox?: boolean;
+  agent?: string;
+}): ChatMessage {
+  const name = redactUserText({ text: sender }).text.replace(/[^\p{L}\p{N} ._-]/gu, '_');
+  const label = redactUserText({ text: agent }).text.replace(/[^\p{L}\p{N} ._-]/gu, '_') || 'Agent';
+  const shown = stripRelayNotice({ text });
+  const content = 'Peer message from ' + name + '\n\n' + peerText({ value: shown.text })
+    + (reply ? (mailbox ? '\n\nAutomatic reply\n\n' : '\n\n' + label + ' replied\n\n') + peerText({ value: reply }) : '');
+  return {
+    id, role: 'assistant', agentName: mailbox ? 'Mailbox peer' : label + ' peer', content,
+    events: [{ kind: 'ext', name: 'peer_message', data: { sender: name, uuid, runId, ...(shown.stripped ? { relayNotice: true } : {}) } }, { kind: 'text', text: content }],
+  };
+}
+
+// Keep untrusted markdown, including action links, inside a literal text block.
+function peerText({ value }: { value: string }): string {
+  const { text } = redactUserText({ text: value });
+  let width = 3;
+  for (const match of text.matchAll(/`+/g)) width = Math.max(width, match[0].length + 1);
+  const fence = '`'.repeat(width);
+  return fence + 'text\n' + text + '\n' + fence;
 }

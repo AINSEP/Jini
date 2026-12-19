@@ -2,7 +2,8 @@
  * `RoutineService` — a multi-routine scheduler: a list of user-defined routines, each with its
  * own schedule, that fires a host-registered run handler. Schedule kinds covered: hourly (every
  * hour at minute M), daily (HH:MM in timezone), weekdays (Mon-Fri at HH:MM in timezone), weekly
- * (one weekday at HH:MM in timezone) — see {@link ./schedule.js} for the DST-safe wall-clock math
+ * (one weekday at HH:MM in timezone), once (a single instant) and cron (a 5-field expression in
+ * timezone) — see {@link ./schedule.js} and {@link ./cron.js} for the DST-safe wall-clock math
  * behind `nextRunAtForSchedule`. The run handler is host-owned: it is responsible for whatever
  * "firing a routine" means to a given consumer (project/conversation creation and dispatch into a
  * chat run, for OD) — this engine has no opinion on that, matching `RunLifecycle`'s existing
@@ -29,7 +30,8 @@ import { randomUUID } from 'node:crypto';
 import { createTimeoutScheduler, type SchedulerPort } from '../scheduler.js';
 import { RoutineActiveError, RoutinePausedError, ScheduledRunPersistenceError } from './routine-errors.js';
 import { DurableScheduler, claimStrategy, type RoutineRunAttempt } from './durable-scheduler.js';
-import type { ReconcileReason, RoutineDurablePersistence, RoutineAgentPauseGate } from './types.js';
+import type { DurableRoutine, ReconcileReason, RoutineDurablePersistence, RoutineAgentPauseGate } from './types.js';
+import type { RoutineStore } from './routine-store.js';
 import { nextRunAtForSchedule } from './schedule.js';
 import type {
   Routine,
@@ -113,13 +115,27 @@ export class RoutineService {
   private readonly now: () => number;
   private readonly newId: () => string;
   private readonly agentPauseGate: RoutineAgentPauseGate | undefined;
+  private readonly store: Pick<RoutineStore, 'setEnabled'> | undefined;
+  private warnedOnceWithoutStore = false;
+  /**
+   * `store` is the routine store's own update path. When given, a `once` routine is disabled
+   * through it after its run succeeds, with the revision the run fired at, so an edit made while
+   * the run was going wins. Without it a finished once routine stays enabled, but it can never
+   * fire again: its next run is `null` after its instant. The first time a once routine is
+   * scheduled without `store`, the service logs `ROUTINES_ONCE_WITHOUT_STORE` once, naming the fix.
+   * `store` stays optional so hosts with no once routines need not pass it.
+   */
   constructor(
-    { persistence, agentPauseGate }: { readonly persistence: RoutinePersistence; readonly agentPauseGate?: RoutineAgentPauseGate },
+    { persistence, agentPauseGate, store }: {
+      readonly persistence: RoutinePersistence; readonly agentPauseGate?: RoutineAgentPauseGate;
+      readonly store?: Pick<RoutineStore, 'setEnabled'>;
+    },
     options: RoutineServiceOptions = {},
   ) {
     const opts = resolveServiceOptions(options);
     this.persistence = persistence;
     this.agentPauseGate = agentPauseGate;
+    this.store = store;
     this.now = opts.now;
     this.newId = opts.newId;
     this.timerPort = opts.timers;
@@ -130,15 +146,25 @@ export class RoutineService {
   }
 
   private buildDurable(persistence: RoutineDurablePersistence, opts: ResolvedServiceOptions): DurableScheduler {
-    const { now, monotonicNow, timers, holderId, graceMs, maxArmMs, leaseTtlMs, policy, log, onInterrupted } = opts;
+    const { now, monotonicNow, newId, timers, holderId, graceMs, maxArmMs, leaseTtlMs, policy, log, onInterrupted } = opts;
     if (!holderId) throw new Error('Durable routines require holderId');
     return new DurableScheduler({ persistence,
-      now, monotonicNow, timers, holderId, graceMs, maxArmMs, leaseTtlMs, log, onInterrupted, reporter: this.reporter,
+      now, monotonicNow, newId, timers, holderId, graceMs, maxArmMs, leaseTtlMs, log, onInterrupted, reporter: this.reporter,
       policy: { activeSlotVisibility: policy.activeSlotVisibility ?? 'diagnostic-only',
         catchUpOnAssistantEnable: policy.catchUpOnAssistantEnable ?? false },
       fireSlot: (id, options) => this.start_(id, 'scheduled', options),
       pendingRunIds: () => [...this.active.values()],
+      onRoutineScheduled: (routine) => this.warnIfOnceWithoutStore(routine),
     });
+  }
+
+  /** One warning per service: a once routine without `store` stays enabled after it runs. */
+  private warnIfOnceWithoutStore(routine: Routine): void {
+    if (this.store || this.warnedOnceWithoutStore || routine.schedule.kind !== 'once') return;
+    this.warnedOnceWithoutStore = true;
+    const detail = `Routine ${routine.id} runs once, but RoutineService was created without \`store\`, so the routine stays `
+      + 'enabled after it runs. Fix: pass the routine store, new RoutineService({ persistence, store }).';
+    void orFallback({ work: () => this.report('ROUTINES_ONCE_WITHOUT_STORE', detail), step: 'Log routine setup warning', fallback: undefined });
   }
 
   setRunHandler({ handler }: { readonly handler: RoutineRunHandler }, _optional = {}): void {
@@ -207,6 +233,7 @@ export class RoutineService {
 
   private scheduleRoutine(routine: Routine): void {
     if (!routine.enabled) return;
+    this.warnIfOnceWithoutStore(routine);
     const fireAt = nextRunAtForSchedule({ schedule: routine.schedule }, { now: new Date(this.now()) });
     if (!fireAt) return;
     this.scheduleRoutineAt(routine, fireAt);
@@ -408,6 +435,8 @@ export class RoutineService {
           error: completion.error ?? null,
           errorCode: completion.errorCode ?? null,
         } });
+        if (completion.status === 'succeeded' && attempt.run.trigger === 'scheduled') return this.disableFinishedOnce(attempt.routine);
+        return undefined;
       })
       .catch((error) => {
         this.persistence.updateRun({ id: attempt.runId, patch: {
@@ -419,6 +448,22 @@ export class RoutineService {
         } });
       })
       .then(() => { if (this.active.get(attempt.routine.id) === attempt.runId) this.active.delete(attempt.routine.id); });
+  }
+
+  /**
+   * Turns a `once` routine off after its scheduled run succeeded. A failed once run leaves the
+   * routine enabled with no next run, so it shows as failed and does not fire again. A manual
+   * "run now" before the instant is a trial and leaves the scheduled run in place. A routine edited
+   * while its run was going fails the revision check, and the edit stands.
+   */
+  private disableFinishedOnce(routine: Routine): Promise<void> | undefined {
+    if (routine.schedule.kind !== 'once' || !this.store) return undefined;
+    const expectedRevision = (routine as Partial<Pick<DurableRoutine, 'revision'>>).revision;
+    return this.store.setEnabled({ id: routine.id, enabled: false }, expectedRevision === undefined ? {} : { expectedRevision })
+      .then(() => undefined, (failure: unknown) => {
+        this.reportFailure({ failure, step: 'Disable finished once routine',
+          message: `routine ${routine.id} ran once but could not be turned off; it will not run again` });
+      });
   }
 
   /** Hands control to the host's `start()`, finalizing the row as failed if it throws synchronously. */

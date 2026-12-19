@@ -49,19 +49,61 @@ describe('ACP over real subprocess pipes', () => {
   }, 15_000);
 
   it('uses advertised session/load when resume is absent', async () => {
-    const peer = start({ scenario: 'load' }, { resumeSessionId: 'prior-session' });
+    const peer = start({ scenario: 'load' }, { resumeSessionId: 'prior-session', coldStartContext: 'Full history\nhello agent' });
     expect(await peer.closed).toEqual({ code: 0, signal: null });
     expect(peer.frames().map(frame => frame.method)).toEqual(['initialize', 'session/load', 'session/prompt']);
+    expect(peer.frames()[2]?.params).toMatchObject({ prompt: [{ type: 'text', text: 'hello agent' }] });
     expect(peer.controller.getDurableSessionId()).toBe('prior-session');
     expect(peer.controller.completedSuccessfully()).toBe(true);
   }, 15_000);
 
-  it('refuses unsupported restoration before sending a session request', async () => {
+  it.each([{ resumeSessionId: null }, { resumeSessionId: 'prior-session' }])(
+    'completes with the default model without unsupported requests (saved session: $resumeSessionId)',
+    async ({ resumeSessionId }) => {
+      const transcript = 'User: what is my codeword?\nAssistant: Fern.\nUser: hello agent';
+      const peer = start({ scenario: 'unsupported' }, { resumeSessionId, model: 'chosen-model', coldStartContext: transcript });
+      const exit = await peer.closed;
+      const frames = peer.frames();
+      expect(frames.map(frame => frame.method)).toEqual(['initialize', 'session/new', 'session/prompt']);
+      expect(frames[2]?.params).toEqual({ sessionId: 'session-1', prompt: [{ type: 'text', text: resumeSessionId ? transcript : 'hello agent' }] });
+      expect(exit).toEqual({ code: 0, signal: null });
+      expect(peer.controller.getDurableSessionId()).toBe('session-1');
+      expect(peer.controller.completedSuccessfully()).toBe(true);
+      expect(peer.events.filter(event => event.event === 'error')).toEqual([]);
+      const notices = peer.events.filter(event => (event.payload as Frame).label === 'warning');
+      expect(notices).toEqual([
+        ...(resumeSessionId ? [{ event: 'agent', payload: { type: 'status', label: 'warning',
+          detail: 'This agent cannot reopen the saved session. Starting a new session.' } }] : []),
+        { event: 'agent', payload: { type: 'status', label: 'warning',
+          detail: 'This agent does not support changing models. Using its default model.' } },
+      ]);
+      expect(peer.events).toContainEqual({ event: 'agent', payload: { type: 'status', label: 'model', model: 'old' } });
+    }, 15_000,
+  );
+
+  it('reports a resume failure without prompting when the saved session cannot be restored and no full history was supplied', async () => {
     const peer = start({ scenario: 'unsupported' }, { resumeSessionId: 'prior-session' });
     await peer.closed;
     expect(peer.frames().map(frame => frame.method)).toEqual(['initialize']);
     expect(peer.controller.completedSuccessfully()).toBe(false);
-    expect(peer.events.filter(event => event.event === 'error')).toHaveLength(1);
+    expect(peer.events).toContainEqual({ event: 'error', payload: expect.objectContaining({
+      error: expect.objectContaining({ details: {
+        kind: 'resume_failed', sessionId: 'prior-session', cause: { reason: 'load_session_unsupported' },
+      } }),
+    }) });
+  }, 15_000);
+
+  it('keeps the default model when the advertised model control returns method not found', async () => {
+    const peer = start({ scenario: 'model-method-missing' }, { model: 'chosen-model' });
+    expect(await peer.closed).toEqual({ code: 0, signal: null });
+    expect(peer.frames().map(frame => frame.method)).toEqual([
+      'initialize', 'session/new', 'session/set_config_option', 'session/prompt',
+    ]);
+    expect(peer.controller.completedSuccessfully()).toBe(true);
+    expect(peer.events.filter(event => event.event === 'error')).toEqual([]);
+    expect(peer.events).toContainEqual({ event: 'agent', payload: { type: 'status', label: 'warning',
+      detail: 'This agent does not support changing models. Using its default model.' } });
+    expect(peer.events).toContainEqual({ event: 'agent', payload: { type: 'status', label: 'model', model: 'old' } });
   }, 15_000);
 
   it('cancels a pending permission, sends a cancel notification, then delivers EOF', async () => {
@@ -84,7 +126,18 @@ describe('ACP over real subprocess pipes', () => {
     expect(peer.controller.completedSuccessfully()).toBe(true);
   }, 15_000);
 
-  it('waits for the model acknowledgement after an ID-free protocol error', async () => {
+  it('sets an advertised legacy model before sending the prompt', async () => {
+    const peer = start({ scenario: 'legacy-model' }, { model: 'chosen-model' });
+    const exit = await peer.closed;
+    const frames = peer.frames();
+    expect(frames.map(frame => frame.method)).toEqual(['initialize', 'session/new', 'session/set_model', 'session/prompt']);
+    expect(frames[2]?.params).toEqual({ sessionId: 'session-1', modelId: 'chosen-model' });
+    expect(exit).toEqual({ code: 0, signal: null });
+    expect(peer.controller.completedSuccessfully()).toBe(true);
+    expect(peer.events).toContainEqual({ event: 'agent', payload: { type: 'status', label: 'model', model: 'chosen-model' } });
+  }, 15_000);
+
+  it('prefers config options over legacy models and waits for the acknowledgement after an ID-free protocol error', async () => {
     const peer = start({ scenario: 'id-free-error' }, { model: 'chosen-model' });
     expect(await peer.closed).toEqual({ code: 0, signal: null });
     expect(peer.frames().map(frame => frame.method ?? frame.id)).toEqual([

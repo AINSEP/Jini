@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createInMemoryServer, createRecordingOriginPolicy } from '@jini-ai/core/contracts/server/testing';
-import { fakeDaemonRouteHost, type FakeDaemonRouteHost } from './fakes/route-host.js';
+import { createRouteTestErrors, fakeDaemonRouteHost, type FakeDaemonRouteHost } from './fakes/route-host.js';
 import { readFrames } from './fakes/sse-reader.js';
 import { createFrontendSessionRegistry, type FrontendSessionRegistry } from '../../index.js';
 import { describeRoutes } from '../route-table.js';
@@ -34,10 +34,10 @@ function manualTimers() {
 
 interface Setup { readonly deps: FrontendSessionsHttpDeps; readonly host: FakeDaemonRouteHost; readonly timers: ReturnType<typeof manualTimers>; readonly fetch: (request: Request, extra?: { locals?: Record<string, unknown>; client?: { address: string } }) => Promise<Response>; readonly routes: ReturnType<typeof frontendSessionRoutes> }
 
-function setup({ registry, randomIds = false, ...overrides }: { registry: FrontendSessionRegistry; randomIds?: boolean } & Partial<FrontendSessionsHttpDeps>, { originPolicy }: { originPolicy?: ReturnType<typeof createRecordingOriginPolicy> } = {}): Setup {
+function setup({ registry, randomIds = false, ...overrides }: { registry: FrontendSessionRegistry; randomIds?: boolean } & Partial<FrontendSessionsHttpDeps>, { originPolicy, jsonBodyMaxBytes }: { originPolicy?: ReturnType<typeof createRecordingOriginPolicy>; jsonBodyMaxBytes?: number } = {}): Setup {
   const timers = manualTimers();
   const deps: FrontendSessionsHttpDeps = { registry, ...(randomIds ? {} : { newSessionId: () => 'session-1' }), setTimer: timers.setTimer, ...overrides };
-  const host = fakeDaemonRouteHost({}, originPolicy ? { originPolicy } : {});
+  const host = fakeDaemonRouteHost({}, { ...(originPolicy ? { originPolicy } : {}), ...(jsonBodyMaxBytes !== undefined ? { jsonBodyMaxBytes } : {}) });
   const routes = frontendSessionRoutes({ deps, host });
   const { server, fetch } = createInMemoryServer();
   for (const route of routes) server.route(route);
@@ -321,6 +321,25 @@ describe('frontendSessionRoutes', () => {
         expect(host.reports).toHaveLength(1);
         expect(host.reports[0]).toMatchObject({ logSource: 'frontend-sessions:owner', message: 'Forbidden', report: { source: 'frontend-session-owner', error: failure } });
       });
+
+      it('refuses a mismatched session without consuming the invocation, and the real session still settles it', async () => {
+        const ctx = await openOwned();
+        ctx.registry.bindRunByToken({ runId: 'run-1', bindToken: 'bind-1', owner: OWNER });
+        const pending = ctx.registry.invoke({ runId: 'run-1', capabilityId: 'page.click', input: {} });
+        const respond = (session: string, output: string) => ctx.fetch(new Request(`http://local/api/frontend-sessions/${session}/responses`, {
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-frontend-bind-token': 'bind-1' }, body: JSON.stringify({ invocationId: 'inv-1', ok: true, output }),
+        }));
+
+        const intruder = await respond('session-2', 'wrong session');
+        expect(intruder.status).toBe(403);
+        expect(await intruder.text()).toBe('Forbidden');
+
+        const answer = await respond('session-1', 'real answer');
+        expect(answer.status).toBe(200);
+        expect(await answer.json()).toEqual({ settled: true });
+        await expect(pending).resolves.toBe('real answer');
+        await ctx.frames.cancel();
+      });
     });
 
     it('begin requires the live session token, owner, run and invocation', async () => {
@@ -526,4 +545,157 @@ it('validates the fixed modal decision vocabulary on progress frames', () => {
   const input = (decision: unknown) => ({ query: {}, params: { sessionId: 'tab' }, body: { invocationId: 'action', phase: 'execution-started', decision } });
   expect(parse(input('declined')).ok).toBe(true);
   for (const decision of ['operator secret', ['approved'], { confirmed: true }]) expect(parse(input(decision)).ok).toBe(false);
+});
+
+it.each([['origin'], ['session'], ['bind-token']] as const)('leaves the waiting invocation untouched when the %s gate refuses, then completes it with a legitimate answer', async (gate) => {
+  const registry = createFrontendSessionRegistry({}, { newInvocationId: () => 'inv-1', newBindToken: () => 'bind-1' });
+  registry.attach({ descriptor: { sessionId: 's', capabilities: ['page.click'], owner: OWNER }, deliver() {} });
+  registry.bindRun({ runId: 'r', sessionId: 's' });
+  const originPolicy = createRecordingOriginPolicy();
+  originPolicy.set({ allow: gate !== 'origin' });
+  let refuseOwner = gate === 'session';
+  const { fetch, host } = setup({ registry, ...(gate === 'origin' ? {} : { resolveOwner: async () => refuseOwner ? null : OWNER }) }, { originPolicy });
+  const trackOperation = vi.fn(() => ({ run: <T>(work: () => T) => work(), end() {} }));
+  Object.assign(host.context, { errors: { ...createRouteTestErrors().errors, observability: { trackOperation } } });
+  const pending = registry.invoke({ runId: 'r', capabilityId: 'page.click', input: {} }, { toolCallId: 'call-1' });
+  const refused = new Request('http://local/api/frontend-sessions/s/responses', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-frontend-bind-token': gate === 'bind-token' ? 'dummy-token' : 'bind-1', 'x-frontend-invocation-id': 'inv-1' }, body: JSON.stringify({ invocationId: 'inv-1', ok: true }),
+  });
+  const response = await fetch(refused);
+  expect(response.status).toBe(403);
+  expect(refused.bodyUsed, 'a gate refusal never reads the body').toBe(false);
+  expect(trackOperation, 'a gate refusal records no refused completion').not.toHaveBeenCalled();
+  originPolicy.set({ allow: true });
+  refuseOwner = false;
+  const accepted = await fetch(new Request('http://local/api/frontend-sessions/s/responses', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-frontend-bind-token': 'bind-1' }, body: JSON.stringify({ invocationId: 'inv-1', ok: true, output: 'done' }),
+  }));
+  expect(accepted.status).toBe(200);
+  expect(await accepted.json()).toEqual({ settled: true });
+  await expect(pending).resolves.toBe('done');
+});
+
+it.each([
+  ['ok must be a boolean', 400, { ok: 12 }],
+  ['invocationId', 400, null],
+] as const)('rejects only the waiting invocation immediately on an authorized %s refusal', async (check, status, body) => {
+  const registry = createFrontendSessionRegistry({}, { newInvocationId: () => 'inv-1' });
+  registry.attach({ descriptor: { sessionId: 's', capabilities: ['page.click'] }, deliver() {} });
+  registry.bindRun({ runId: 'r', sessionId: 's' });
+  const { fetch, host } = setup({ registry });
+  const trackOperation = vi.fn(() => ({ run: <T>(work: () => T) => work(), end() {} }));
+  Object.assign(host.context, { errors: { ...createRouteTestErrors().errors, observability: { trackOperation } } });
+  const pending = registry.invoke({ runId: 'r', capabilityId: 'page.click', input: {} }, { toolCallId: 'call-1' }).catch(error => error);
+  const response = await fetch(new Request('http://local/api/frontend-sessions/s/responses', {
+    method: 'POST', headers: { 'content-type': 'application/json', ...(body ? {} : { 'x-frontend-invocation-id': 'inv-1' }) }, body: JSON.stringify(body ? { invocationId: 'inv-1', ...body } : { ok: true }),
+  }));
+  expect(response.status).toBe(status);
+  expect(registry.settle({ sessionId: 's', invocationId: 'inv-1', outcome: { ok: true, output: null } })).toBe(false);
+  expect(await pending).toMatchObject({ message: expect.stringContaining(check) });
+  expect(trackOperation).toHaveBeenCalledWith(expect.objectContaining({ attributes: expect.objectContaining({ 'request.id': 'inv-1', 'tool.call_id': 'call-1' }) }));
+});
+
+it('cannot refuse an opted-in invocation that was never claimed, so it stays pending for its timeout', async () => {
+  const registry = createFrontendSessionRegistry({}, { newInvocationId: () => 'inv-1', newBindToken: () => 'bind-1' });
+  registry.attach({ descriptor: { sessionId: 's', capabilities: ['page.click'], owner: OWNER }, deliver() {} });
+  registry.bindRunByToken({ runId: 'r', bindToken: 'bind-1', owner: OWNER }, { deliverInvocation: () => undefined });
+  const pending = registry.invoke({ runId: 'r', capabilityId: 'page.click', input: {} }).catch(error => error);
+  const { fetch } = setup({ registry, resolveOwner: async () => OWNER });
+  const response = await fetch(new Request('http://local/api/frontend-sessions/s/responses', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-frontend-bind-token': 'bind-1' }, body: JSON.stringify({ invocationId: 'inv-1', ok: 12 }),
+  }));
+  expect(response.status).toBe(400);
+  // Still awaiting its answer: a claim can now be made and settled, where a refusal would have rejected it.
+  expect(registry.begin({ runId: 'r', invocationId: 'inv-1', owner: OWNER })).toBe(true);
+  expect(registry.settle({ sessionId: 's', invocationId: 'inv-1', outcome: { ok: true, output: 'late' } })).toBe(true);
+  await expect(pending).resolves.toBe('late');
+});
+
+it('settles only the header-identified invocation on an authorized malformed-JSON refusal', async () => {
+  const registry = createFrontendSessionRegistry({}, { newInvocationId: () => 'inv-1' });
+  registry.attach({ descriptor: { sessionId: 's', capabilities: ['page.click'] }, deliver() {} });
+  registry.bindRun({ runId: 'r', sessionId: 's' });
+  const { fetch } = setup({ registry });
+  const pending = registry.invoke({ runId: 'r', capabilityId: 'page.click', input: {} }).catch(error => error);
+  const response = await fetch(new Request('http://local/api/frontend-sessions/s/responses', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-frontend-invocation-id': 'inv-1' }, body: '{not json',
+  }));
+  expect(response.status).toBe(400);
+  expect(await pending).toMatchObject({ message: expect.stringContaining('BAD_REQUEST: frontend response rejected:') });
+});
+
+it('settles nothing on a malformed-JSON refusal that names no bounded invocation', async () => {
+  const registry = createFrontendSessionRegistry({}, { newInvocationId: () => 'inv-1' });
+  registry.attach({ descriptor: { sessionId: 's', capabilities: ['page.click'] }, deliver() {} });
+  registry.bindRun({ runId: 'r', sessionId: 's' });
+  const { fetch } = setup({ registry });
+  const pending = registry.invoke({ runId: 'r', capabilityId: 'page.click', input: {} });
+  const response = await fetch(new Request('http://local/api/frontend-sessions/s/responses', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-frontend-invocation-id': 'x'.repeat(201) }, body: '{not json',
+  }));
+  expect(response.status).toBe(400);
+  expect(registry.settle({ sessionId: 's', invocationId: 'inv-1', outcome: { ok: true, output: 'later' } })).toBe(true);
+  await expect(pending).resolves.toBe('later');
+});
+
+it('does not settle a replacement attachment that reuses the session id after the gate checked the old one', async () => {
+  let tokens = 0;
+  const registry = createFrontendSessionRegistry({}, { newInvocationId: () => 'inv-1', newBindToken: () => `bind-${++tokens}` });
+  const handles: ReturnType<FrontendSessionRegistry['attach']>[] = [];
+  const attach = registry.attach.bind(registry);
+  vi.spyOn(registry, 'attach').mockImplementation((args) => { const handle = attach(args); handles.push(handle); return handle; });
+  const { fetch } = setup({ registry, resolveOwner: async () => OWNER });
+  const frames = readFrames({ response: await fetch(new Request(`${STREAM}?capability=page.click`)) });
+  await frames.next();
+  registry.bindRunByToken({ runId: 'run-1', bindToken: 'bind-1', owner: OWNER });
+  const original = registry.invoke({ runId: 'run-1', capabilityId: 'page.click', input: {} }).catch(error => error);
+
+  const encoder = new TextEncoder();
+  let replaced: Promise<unknown> | undefined;
+  // The body is pulled only once the gate has checked the old attachment, so the swap lands between that check and settlement.
+  let arm!: () => void;
+  const gateChecked = new Promise<void>((resolve) => { arm = () => resolve(); });
+  const ownsSession = registry.ownsSession.bind(registry);
+  vi.spyOn(registry, 'ownsSession').mockImplementation((args) => { const answer = ownsSession(args); arm(); return answer; });
+  let swapped = false;
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      await gateChecked;
+      if (!swapped) {
+        swapped = true;
+        handles[0]?.detach({});
+        registry.attach({ descriptor: { sessionId: 'session-1', capabilities: ['page.click'], owner: OWNER }, deliver() {} });
+        registry.bindRun({ runId: 'run-2', sessionId: 'session-1' });
+        replaced = registry.invoke({ runId: 'run-2', capabilityId: 'page.click', input: {} });
+      }
+      controller.enqueue(encoder.encode(JSON.stringify({ invocationId: 'inv-1', ok: 'yes' })));
+      controller.close();
+    },
+  });
+  const response = await fetch(new Request('http://local/api/frontend-sessions/session-1/responses', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-frontend-bind-token': 'bind-1' }, body, duplex: 'half',
+  } as RequestInit));
+  expect(response.status).toBe(400);
+  await expect(original).resolves.toMatchObject({ message: expect.stringContaining('detached before answering') });
+  expect(registry.settle({ sessionId: 'session-1', invocationId: 'inv-1', outcome: { ok: true, output: 'kept' } }), 'the replacement invocation was not settled by the old attachment').toBe(true);
+  await expect(replaced).resolves.toBe('kept');
+  await frames.cancel();
+});
+
+it('refuses conflicting response ids without delivering the output to a different pending call', async () => {
+  const ids = ['first', 'second'];
+  const registry = createFrontendSessionRegistry({}, { newInvocationId: () => ids.shift()! });
+  registry.attach({ descriptor: { sessionId: 's', capabilities: ['page.read'] }, deliver() {} });
+  registry.bindRun({ runId: 'r', sessionId: 's' });
+  const invoke = () => registry.invoke({ runId: 'r', capabilityId: 'page.read', input: {} }).catch(error => error);
+  const first = invoke();
+  const second = invoke();
+  const response = await setup({ registry }).fetch(new Request('http://local/api/frontend-sessions/s/responses', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-frontend-invocation-id': 'first' },
+    body: JSON.stringify({ invocationId: 'second', ok: true, output: 'wrong' }),
+  }));
+  expect(response.status).toBe(400);
+  expect(await first).toMatchObject({ message: expect.stringContaining('FRONTEND_INVOCATION_MISMATCH') });
+  expect(registry.settle({ sessionId: 's', invocationId: 'second', outcome: { ok: true, output: 'right' } })).toBe(true);
+  expect(await second).toBe('right');
 });

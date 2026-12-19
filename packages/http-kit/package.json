@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/http-kit",
-  "version": "0.7.7",
+  "version": "0.7.20",
   "description": "Generic Express transport primitives, request parsing, response serialization, origin guards and route-pack mounting.",
   "license": "Apache-2.0",
   "repository": {
@@ -13,6 +13,7 @@
     "kind": "transport",
     "entries": {
       ".": "node",
+      "./local-access": "node",
       "./rate-limit": "node",
       "./middleware": "node",
       "./settings": "node",
@@ -21,6 +22,8 @@
       "./html-response": "node",
       "./range": "universal",
       "./node-bridge": "node",
+      "./node-listener": "node",
+      "./health": "node",
       "./dev-proxy": "node",
       "./admin/request-ports": "universal",
       "./admin/request-auth": "universal"
@@ -36,6 +39,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./local-access": {
+      "types": "./dist/local-access.d.ts",
+      "import": "./dist/local-access.js",
+      "default": "./dist/local-access.js"
     },
     "./rate-limit": {
       "types": "./dist/rate-limit.d.ts",
@@ -77,6 +85,16 @@
       "import": "./dist/node-bridge.js",
       "default": "./dist/node-bridge.js"
     },
+    "./node-listener": {
+      "types": "./dist/node-listener.d.ts",
+      "import": "./dist/node-listener.js",
+      "default": "./dist/node-listener.js"
+    },
+    "./health": {
+      "types": "./dist/health.d.ts",
+      "import": "./dist/health.js",
+      "default": "./dist/health.js"
+    },
     "./dev-proxy": {
       "types": "./dist/dev-proxy.d.ts",
       "import": "./dist/dev-proxy.js",
@@ -96,6 +114,7 @@
   "files": [
     "dist",
     "README.md",
+    "docs/guides/local-access.md",
     "CHANGELOG.md",
     "LICENSE",
     "!dist/**/*.test.js",
@@ -115,6 +134,9 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },
+  "peerDependencies": {
+    "express": "^4 || ^5"
+  },
   "devDependencies": {
     "@types/express": "^4.17.21",
     "@vitest/coverage-v8": "^3.2.6",
@@ -124,6 +146,7 @@
   },
   "dependencies": {
     "@jini-ai/protocol": "workspace:^",
+    "zod": "^4.6.7",
     "@jini-ai/core": "workspace:^"
   }
 }

@@ -1,5 +1,6 @@
 import { ForbiddenError, PlanStaleError, TokenAlreadyRedeemedError, TokenExpiredError } from "@jini-ai/core/gated-mutations";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -92,29 +93,24 @@ describe("database migrate-forward route specs", () => {
     expect(executeMigrateForward).not.toHaveBeenCalled();
   });
 
-  const expectedMigrationCopy: Record<string, string> = {
-  AGENT_CANNOT_CONFIRM: "A person with database migration permission must approve this migration.",
-  PLAN_STALE: "The database changed after planning. Create a new migration plan.",
-  TOKEN_EXPIRED: "The migration approval expired. Confirm the plan again.",
-  TOKEN_ALREADY_REDEEMED: "This migration approval was already used. Check the migration status.",
-  RESTORE_POINT_UNAVAILABLE: "Create a restore point before migrating the database.",
-  OPERATION_IN_FLIGHT: "A database migration is running. Wait for it to finish.",
-  };
-
+  // Each typed refusal answers with its own caller-safe message: no incident reference, nothing recorded.
   it.each([
-    ["ForbiddenError", new ForbiddenError({ message: "nope", reasonCode: "AGENT_CANNOT_CONFIRM" }), 403, "AGENT_CANNOT_CONFIRM"],
-    ["PlanStaleError", new PlanStaleError({ message: "stale plan" }), 409, "PLAN_STALE"],
-    ["TokenExpiredError", new TokenExpiredError({ message: "expired" }), 409, "TOKEN_EXPIRED"],
-    ["TokenAlreadyRedeemedError", new TokenAlreadyRedeemedError({ message: "redeemed" }), 409, "TOKEN_ALREADY_REDEEMED"],
-    ["restore point unavailable", new RestorePointUnavailable("no backup"), 409, "RESTORE_POINT_UNAVAILABLE"],
-    ["migration in flight", new MigrationInFlight("busy"), 409, "OPERATION_IN_FLIGHT"],
-  ])("maps %s (from any step, including the pre-check) to its status and code", async (_name, err, status, code) => {
+    ["ForbiddenError", new ForbiddenError({ message: "nope", reasonCode: "AGENT_CANNOT_CONFIRM" }), 403, "AGENT_CANNOT_CONFIRM", "nope"],
+    ["PlanStaleError", new PlanStaleError({ message: "stale plan" }), 409, "PLAN_STALE", "stale plan"],
+    ["TokenExpiredError", new TokenExpiredError({ message: "expired" }), 409, "TOKEN_EXPIRED", "expired"],
+    ["TokenAlreadyRedeemedError", new TokenAlreadyRedeemedError({ message: "redeemed" }), 409, "TOKEN_ALREADY_REDEEMED", "redeemed"],
+    ["restore point unavailable", new RestorePointUnavailable("no backup"), 409, "RESTORE_POINT_UNAVAILABLE", "no backup"],
+    ["migration in flight", new MigrationInFlight("busy"), 409, "OPERATION_IN_FLIGHT", "busy"],
+  ])("maps %s (from any step, including the pre-check) to its status and code", async (_name, err, status, code, message) => {
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
     const { deps } = executeDeps(async () => { throw err; });
-    expect(await refusalOf(() => databaseMigrateForwardExecuteRoute.handle({ input: { confirmationToken: "t" }, deps, context: ctx }, {})))
-      .toEqual({ status, body: { error: expectedMigrationCopy[code] + " (error ERR-0000-0000-0000-0000)", code } });
+    const executeRefusal = await refusalOf(() => databaseMigrateForwardExecuteRoute.handle({ input: { confirmationToken: "t" }, deps, context: ctx }, { reporter }));
+    expect(executeRefusal).toEqual({ status, body: { error: message, code } });
     const plan = planDeps(async () => { throw err; });
-    expect(await refusalOf(() => databaseMigrateForwardPlanRoute.handle({ input: undefined, deps: plan.deps, context: ctx }, {})))
-      .toEqual({ status, body: { error: expectedMigrationCopy[code] + " (error ERR-0000-0000-0000-0000)", code } });
+    const planRefusal = await refusalOf(() => databaseMigrateForwardPlanRoute.handle({ input: undefined, deps: plan.deps, context: ctx }, { reporter }));
+    expect(planRefusal).toEqual({ status, body: { error: message, code } });
+    expect(JSON.stringify([executeRefusal, planRefusal])).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
   });
 
   it("rethrows an unmapped error unchanged (the host's redacted 500)", async () => {

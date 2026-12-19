@@ -37,6 +37,9 @@ const RESPONSE_MATRIX: readonly (readonly [route: string, sameOrigin: string, fo
   ['GET /api/runs/:runId', '500 INTERNAL_ERROR', '500 INTERNAL_ERROR'],
   ['POST /api/runs/:runId/cancel', '500 INTERNAL_ERROR', '403 FORBIDDEN'],
   ['POST /api/runs/:runId/messages', '400 BAD_REQUEST', '403 FORBIDDEN'],
+  // `x1` is not a stored media id, so the route refuses it before reading the store; a well-formed id
+  // reaching a throwing store is pinned in its own test below.
+  ['GET /api/runs/:runId/media/:mediaId', '404 NOT_FOUND', '404 NOT_FOUND'],
   // agents
   ['GET /api/agents', '500 INTERNAL_ERROR', '500 INTERNAL_ERROR'],
   ['POST /api/agents/rescan', '500 INTERNAL_ERROR', '403 FORBIDDEN'],
@@ -60,6 +63,7 @@ const RESPONSE_MATRIX: readonly (readonly [route: string, sameOrigin: string, fo
   // tool-catalog
   ['GET /api/tools/search', '400 BAD_REQUEST', '403 FORBIDDEN'],
   ['GET /api/tools/:id', '500 INTERNAL_ERROR', '403 FORBIDDEN'],
+  ['POST /api/tools/describe-batch', '400 BAD_REQUEST', '403 FORBIDDEN'],
   // delegated-tools
   ['POST /api/delegated-tool-calls', '400 BAD_REQUEST', '403 FORBIDDEN'],
   // connectors
@@ -168,6 +172,17 @@ describe('JSON response matrix', () => {
     expect(harness.internalErrors).toHaveLength(mark);
   });
 
+  it('answers a well-formed run media id whose store throws with the internal-error contract, on any origin', async () => {
+    const route = 'GET /api/runs/x1/media/00000000-0000-4000-8000-0000000000aa.png';
+    for (const origin of [undefined, FOREIGN_ORIGIN]) {
+      const before = harness.internalErrors.length;
+      const answer = await probe({ harness, route }, origin === undefined ? {} : { origin });
+      expect(answer.summary).toBe('500 INTERNAL_ERROR');
+      const report = expectRedactedInternalError({ answer, reports: harness.internalErrors.slice(before) as InternalErrorReport[] });
+      expect(report).toMatchObject({ logSource: 'run-media', runId: 'x1' });
+    }
+  });
+
   it('covers every JSON-answering registration of the route table', () => {
     const answered = new Set(RESPONSE_MATRIX.map(([route]) => route));
     const streamsAndUploads = new Set(['GET /api/runs/:runId/events', 'GET /api/terminals/:id/stream', 'GET /api/memory/events', 'GET /api/frontend-sessions/stream', 'GET /api/scoped-frontend-sessions/stream', 'POST /api/attachments', 'DELETE /api/attachments', 'POST /api/runs/:runId/messages/claim']);
@@ -176,12 +191,12 @@ describe('JSON response matrix', () => {
       .map((route) => `${route.method} ${route.path}`)
       .filter((route) => !streamsAndUploads.has(route));
     expect([...answered].sort()).toEqual([...new Set(expected)].sort());
-    expect(RESPONSE_MATRIX).toHaveLength(74);
+    expect(RESPONSE_MATRIX).toHaveLength(76);
   });
 
   it('has a same-origin gate on exactly the routes the matrix says, and no route that leaks a dependency message', () => {
     const gated = RESPONSE_MATRIX.filter(([, , foreignOrigin]) => foreignOrigin === '403 FORBIDDEN');
-    expect(gated).toHaveLength(45);
+    expect(gated).toHaveLength(46);
     expect(RESPONSE_MATRIX.filter(([, sameOrigin]) => sameOrigin.endsWith('leaks-dependency-message')).map(([route]) => route)).toEqual([]);
   });
 });

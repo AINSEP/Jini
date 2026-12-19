@@ -45,18 +45,23 @@
  * See docs/decisions/DR-002-protocol-resource-boundary.md.
  */
 import { ClientFacingError, statusForError } from '@jini-ai/core/contracts/server';
-import { ToolInputError, batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectToolRegistration, withNormalizationNotes, type ToolDescriptor, type ToolProjectionInput } from '@jini-ai/core';
+import { ToolInputError, batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectToolRegistration, type ToolDescriptor, type ToolProjectionInput } from '@jini-ai/core';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
-import { clampDeclaredBounds } from '@jini-ai/core/tool-input-repairs';
+import { clampDeclaredBounds, formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { unknownToolSentence } from '@jini-ai/core/tool-call-text';
-import { Validator, type Schema } from '@cfworker/json-schema';
+import { commandRecoveryText, type CommandInputRecovery } from '@jini-ai/core';
+import { buildCommandRecovery, scopeNestedSchemaRefs, type OutputUnit } from '@jini-ai/core/tool-command-validation';
+import { compileToolSchema, inspectCommand } from './command-validation.js';
+import { isCommandRefusal, type CommandRefusal } from './command-refusal.js';
 import { isPassthroughContentBlock, parseMcpToolInputSchema, type CallToolResult, type Tool } from './adapters/sdk-wire.js';
 import { argumentShapeMessage, normalizeToolArguments, resolveMcpToolName, withArgumentContract, type McpToolArgumentContract } from './tool-arguments.js';
-import { DaemonHttpError, readDaemonIncident, safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
-import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { DaemonHttpError, DaemonRequestTimeout, readDaemonIncident, safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
+import { bestEffort, orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
+import { formatIncidentCopy, UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { reclassifyToolError, type ModelFacingErrorRule } from '@jini-ai/core/model-facing-tool-errors';
-import { scopeNestedSchemaRefs } from './schema-ref-scope.js';
+
+const observerLogger = createConsoleLogger({ prefix: 'mcp' });
 
 export const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true,
@@ -84,6 +89,8 @@ export interface McpToolContext {
    * not published, so the caller can tell the model to use the gateway instead of promising a tool that is not there.
    */
   readonly publishTool?: (required: { descriptor: ToolDescriptor }, optional?: Record<string, never>) => Promise<ToolPublication>;
+  /** Report ignored discovery metadata to the host, without blocking publication. */
+  readonly reportIgnoredExample?: (required: { descriptor: ToolDescriptor; reason: string }) => void;
   /** Host registration metadata, supplied outside model-controlled arguments. */
   readonly diagnosticToolIds?: readonly string[];
   /** The resolved daemon HTTP base URL (no trailing slash), fixed for the lifetime of one server run. */
@@ -140,8 +147,15 @@ export function daemonCallOptions({ ctx }: { ctx: McpToolContext }, _options = {
  * protocol objects themselves.
  */
 export interface McpToolDef<Args extends Record<string, unknown> = Record<string, unknown>> extends McpToolArgumentContract {
+  /** Server-side input recovery metadata for a published concrete command, not a wire tool field. */
+  readonly commandDescriptor?: ToolDescriptor;
+  readonly unavailableReason?: string;
   /** Domain refusals whose words have been reviewed for model-facing output. */
   readonly modelFacingErrors?: readonly ModelFacingErrorRule[];
+  /** Local diagnostics only. The SDK never publishes this callback. */
+  readonly observeCall?: (event: {
+    name: string; ctx: McpToolContext; input: unknown; result: CallToolResult; durationMs: number;
+  }) => void | Promise<void>;
 
   readonly name: string;
   readonly description: string;
@@ -155,12 +169,17 @@ export function projectMcpRegistration(required: ToolProjectionInput): McpToolDe
   if (!projected) return undefined;
   const { descriptor } = required.registration;
   const { id, description } = descriptor;
-  const inputSchema = parseMcpToolInputSchema({ toolId: id, inputSchema: projected.inputSchema });
+  const inspection = inspectCommand(descriptor);
+  const schema = inspection.descriptor.inputSchema;
+  const inputSchema = parseMcpToolInputSchema({ toolId: id, inputSchema: schema });
   return {
     name: id,
     description: description ?? id,
     // Keep the registered schema intact after validating its MCP shape.
-    inputSchema: projected.inputSchema as typeof inputSchema,
+    // Command inspection has already separated discovery metadata from the input contract.
+    inputSchema: schema as typeof inputSchema,
+    commandDescriptor: inspection.descriptor,
+    ...('reason' in inspection ? { unavailableReason: inspection.reason } : {}),
     argumentNormalization: { schemaInput: true },
     annotations: { readOnlyHint: isReadOnlyTool({ descriptor }) },
     handler: ({ args }) => projected.execute(args),
@@ -176,7 +195,7 @@ export function projectMcpRegistration(required: ToolProjectionInput): McpToolDe
  * convention `@jini-ai/daemon`'s `tool-result-media.ts`/`tool-result-surfaces.ts` already apply to
  * this identical envelope shape one layer up, kept consistent here rather than reinvented.
  */
-function isMcpContentEnvelope(payload: unknown): payload is { content: readonly unknown[]; structuredContent?: unknown } {
+function isMcpContentEnvelope(payload: unknown): payload is { content: readonly unknown[]; structuredContent?: unknown; _meta?: unknown } {
   const checked = { value: payload };
   if (!isNonArrayRecord(checked)) return false;
   const content = checked.value['content'];
@@ -205,21 +224,73 @@ function isErrorPayload({ payload }: { payload: unknown }, _optional = {}): bool
  */
 export function okResult({ payload }: { payload: unknown }): CallToolResult {
   const isError = isErrorPayload({ payload });
+  const notes = normalizationNotesFor(payload);
   if (isMcpContentEnvelope(payload)) {
-    return { content: payload.content as CallToolResult['content'],
+    return appendNormalizationNotes({ content: payload.content as CallToolResult['content'],
       ...(isNonArrayRecord({ value: payload.structuredContent }) ? { structuredContent: payload.structuredContent as Record<string, unknown> } : {}),
-      ...(isError ? { isError: true } : {}) };
+      ...(isError ? { isError: true } : {}) }, notes);
   }
   // Compact on the wire: indentation made nested results ~2.5x larger for the model to read. A view
   // that shows a result to a person re-indents it at render time (`@jini-ai/chat`'s
   // `formatToolOutputForDisplay`).
   const text = typeof payload === 'string' ? payload : JSON.stringify(payload);
-  return { content: [{ type: 'text', text }], ...(isError ? { isError: true } : {}) };
+  return appendNormalizationNotes({ content: text === undefined ? [] : [{ type: 'text', text }],
+    ...(isError ? { isError: true } : {}) }, notes);
+}
+
+// Trusted repairs ride on an enumerable private symbol. Paging and marker spreads keep it,
+// JSON drops it, and a host's string-keyed wire metadata is never a source of repairs.
+const trustedNotes = Symbol('normalization notes');
+type WithNormalizationNotes = { [trustedNotes]?: readonly string[] };
+const NORMALIZATION_NOTES = 'jini/normalizationNotes';
+
+export function readNormalizationNotes(value: unknown): readonly string[] {
+  return Array.isArray(value) && value.every(note => typeof note === 'string') ? value : [];
+}
+
+export function normalizationNotesFor(result: unknown): readonly string[] {
+  const checked = { value: result };
+  return isNonArrayRecord(checked) ? (checked.value as WithNormalizationNotes)[trustedNotes] ?? [] : [];
+}
+
+/** Internal carrier for repairs from Jini's argument normalizers or the daemon response. */
+export function appendNormalizationNotes<Result extends object>(result: Result, notes: readonly string[]): Result {
+  return notes.length ? { ...result, [trustedNotes]: [...normalizationNotesFor(result), ...notes] } : result;
+}
+
+function withoutWireNormalizationNotes<Result extends { _meta?: unknown }>(result: Result): Result {
+  const meta = { value: result._meta };
+  if (!isNonArrayRecord(meta) || !(NORMALIZATION_NOTES in meta.value)) return result;
+  const { [NORMALIZATION_NOTES]: _discarded, ...other } = meta.value;
+  const { _meta: _original, ...payload } = result;
+  return (Object.keys(other).length ? { ...payload, _meta: other } : payload) as Result;
+}
+
+/** Materialize wire metadata and render once. Provider callers read the private carrier instead. */
+export function renderNormalizationNotes(result: CallToolResult): CallToolResult {
+  const { [trustedNotes]: notes = [], ...wire } = result as CallToolResult & WithNormalizationNotes;
+  const text = formatNormalizationNotes(notes);
+  const clean = withoutWireNormalizationNotes(wire);
+  return text === undefined ? clean : { ...clean, _meta: { ...clean._meta, [NORMALIZATION_NOTES]: notes },
+    content: [...clean.content, { type: 'text', text }] };
 }
 
 /** Wraps a tool failure as an MCP `isError` result. */
 export function errorResult({ message }: { message: string }): CallToolResult {
   return { isError: true, content: [{ type: 'text', text: message }] };
+}
+
+/** The descriptor is public to the admitted caller. Keep it intact in the text-only client path. */
+export function commandRecoveryResult({ recovery }: { recovery: CommandInputRecovery }): CallToolResult {
+  return { isError: true, structuredContent: recovery, content: [{ type: 'text',
+    text: commandRecoveryText({ recovery }) }] };
+}
+
+function argumentErrorResult({ tool, message }: { tool: McpToolDef; message: string }): CallToolResult {
+  const result = errorResult({ message });
+  if (!tool.argumentNormalization?.foldIntoInput) return result;
+  return { ...result, structuredContent: { failureStage: 'invalid_envelope' },
+    content: [...result.content, { type: 'text', text: '[jini:invalid_envelope]' }] };
 }
 
 /** Returns a validated non-empty string, or throws the existing caller-facing error. */
@@ -264,20 +335,6 @@ export function buildToolIndex({ tools }: { tools: readonly McpToolDef[] }): Map
   return index;
 }
 
-/** Compiled schemas are reused for each stable tool definition, as in the SDK provider. */
-const compiledValidators = new WeakMap<McpToolDef, Validator>();
-
-/** Returns the cached validator, retaining structured field locations for recovery instructions. */
-function validatorForTool(tool: McpToolDef): Validator {
-  const cached = compiledValidators.get(tool);
-  if (cached) return cached;
-  // The validator adds internal URI fields while compiling. F0's published schemas are frozen;
-  // compile a detached copy so validation cannot mutate the immutable wire contract.
-  const validator = new Validator(structuredClone(wireInputSchema(tool)) as Schema, '2020-12', true);
-  compiledValidators.set(tool, validator);
-  return validator;
-}
-
 /** Normalize registry-tool input through its existing owner before strict transport validation.
  * MCP-local wrapper tools retain their own alias/folding contract. Domain hooks and permission
  * checks remain in the daemon; this pass reads only the published schema.
@@ -295,7 +352,8 @@ async function normalizeCallArguments(
     return { args: clamped.input as Record<string, unknown>, notes: clamped.notes };
   }
   if (!tool.argumentNormalization?.schemaInput) return { args, notes: [] };
-  const normalized = await normalizeToolInput({ input: args, registration: { descriptor: { id: tool.name, inputSchema: tool.inputSchema } } });
+  const normalized = await normalizeToolInput({ input: args, registration: { descriptor: { id: tool.name, inputSchema: tool.inputSchema } } },
+    { deferUnknownFields: tool.commandDescriptor !== undefined });
   const input = { value: normalized.input };
   if (!isNonArrayRecord(input)) throw new Error('normalization must produce one input object');
   return { args: input.value, notes: normalized.notes };
@@ -313,7 +371,21 @@ function normalizationErrorResult(
 ): CallToolResult {
   const message = error instanceof ToolInputError ? error.message : 'Supply a valid JSON object.';
   const diagnostic = tool.argumentNormalization?.schemaInput ? withArgumentContract({ message, inputSchema: wireInputSchema(tool) }) : message;
-  return errorResult({ message: `invalid arguments for ${tool.name}: ${sanitizeUntrustedText({ text: diagnostic }, { diagnosticToolIds, maxLength: 4608 })}` });
+  return argumentErrorResult({ tool, message: `invalid arguments for ${tool.name}: ${sanitizeUntrustedText({ text: diagnostic }, { diagnosticToolIds, maxLength: 4608 })}` });
+}
+
+function validationErrorResult({ tool, errors, diagnosticToolIds }: {
+  tool: McpToolDef; errors: readonly OutputUnit[]; diagnosticToolIds: readonly string[];
+}): CallToolResult {
+  if (tool.commandDescriptor) {
+    const inspected = inspectCommand(tool.commandDescriptor);
+    if ('reason' in inspected) return errorResult({ message: inspected.reason });
+    return commandRecoveryResult({ recovery: buildCommandRecovery({ command: inspected.command, issues: errors }) });
+  }
+  const message = argumentShapeMessage({ errors, inputSchema: wireInputSchema(tool) }, {
+    includeContract: tool.argumentNormalization?.schemaInput === true, isKnownTool: id => diagnosticToolIds.includes(id),
+  });
+  return argumentErrorResult({ tool, message: `invalid arguments for ${tool.name}: ${sanitizeUntrustedText({ text: message }, { diagnosticToolIds, maxLength: 4608 })}` });
 }
 
 /**
@@ -324,31 +396,40 @@ function normalizationErrorResult(
  * rather than rejecting, matching MCP's convention that tool failures are protocol-level results,
  * not JSON-RPC errors. Schema validation runs before every handler. Declared refusals retain
  * bounded guidance. Unexpected handler errors carry fixed copy and an incident reference.
+ * Set `renderNotes: false` when the result still has to pass through another tool or a renderer.
  */
 export async function handleToolCall(
   { name, tools, ctx }: { name: string; tools: ReadonlyMap<string, McpToolDef>; ctx: McpToolContext },
-  { rawArgs }: { rawArgs?: Record<string, unknown> | undefined } = {},
+  { rawArgs, observeUnknownCall, renderNotes = true }: {
+    rawArgs?: Record<string, unknown> | undefined; observeUnknownCall?: McpToolDef['observeCall']; renderNotes?: boolean;
+  } = {},
 ): Promise<CallToolResult> {
   const diagnosticToolIds = [...tools.keys(), ...(ctx.diagnosticToolIds ?? [])];
   ctx = { ...ctx, diagnosticToolIds };
   const tool = tools.get(resolveMcpToolName({ name }, { isRegistered: candidate => tools.has(candidate) }));
-  if (tool === undefined) {
-    return errorResult({ message: unknownToolSentence({ toolId: name, candidates: [...tools.keys()] }) });
+  const observer = tool ? tool.observeCall : observeUnknownCall;
+  const started = performance.now();
+  const result = tool ? await callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds })
+    : errorResult({ message: unknownToolSentence({ toolId: name, candidates: [...tools.keys()] }) });
+  if (observer) {
+    void bestEffort({ work: () => observer({ name: tool?.name ?? name, ctx, input: rawArgs, result, durationMs: performance.now() - started }),
+      step: 'Observe command call', logger: observerLogger });
   }
+  return renderNotes ? renderNormalizationNotes(result) : result;
+}
+
+async function callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds }: {
+  tool: McpToolDef; ctx: McpToolContext; rawArgs: Record<string, unknown> | undefined; diagnosticToolIds: readonly string[];
+}): Promise<CallToolResult> {
+  if (tool.unavailableReason !== undefined) return errorResult({ message: tool.unavailableReason });
   // Normalization and schema validation share an error boundary; handlers run only afterward.
   // See docs/decisions/DR-005-proxy-argument-shapes.md.
   let validatedArgs: Record<string, unknown>;
   let normalizationNotes: readonly string[];
   try {
     const { args, notes } = await normalizeCallArguments({ tool, rawArgs: rawArgs ?? {} });
-    const validation = validatorForTool(tool).validate(args);
-    if (!validation.valid) {
-      return errorResult({ message: `invalid arguments for ${tool.name}: ${sanitizeUntrustedText({ text: argumentShapeMessage({ errors: validation.errors, inputSchema: wireInputSchema(tool) }, { includeContract: tool.argumentNormalization?.schemaInput === true, isKnownTool: id => diagnosticToolIds.includes(id) }) }, {
-        diagnosticToolIds,
-        // A complete bounded contract must survive the default 500-character diagnostic cap.
-        maxLength: 4608,
-      })}` });
-    }
+    const validation = compileToolSchema({ schema: tool.inputSchema }).validate(args);
+    if (!validation.valid) return validationErrorResult({ tool, errors: validation.errors, diagnosticToolIds });
     validatedArgs = args;
     normalizationNotes = notes;
   } catch (err) {
@@ -356,7 +437,9 @@ export async function handleToolCall(
   }
   try {
     const result = await tool.handler({ args: validatedArgs, ctx: ctx });
-    return okResult({ payload: withNormalizationNotes({ output: result, notes: normalizationNotes }) });
+    const wrapped = okResult({ payload: result });
+    // callLocalTool can return an already-normalized result. Keep its inner repairs before ours.
+    return appendNormalizationNotes(wrapped, normalizationNotes);
   } catch (err) {
     return toolCallFailure({ error: reclassifyToolError({ err, rules: tool.modelFacingErrors ?? [] }), ctx });
   }
@@ -377,15 +460,45 @@ export function mcpFailureReference(
   return report?.errorId ?? UNAVAILABLE_ERROR_ID;
 }
 
+function isDaemonRefusal(error: unknown): error is DaemonHttpError {
+  return error instanceof DaemonHttpError && error.status >= 400 && error.status < 500 && error.code !== 'TOOL_EXECUTION_FAILED';
+}
+
+/** Only an approval timeout without an authenticated daemon receipt needs a local incident. */
+function daemonRefusalResult({ error, ctx }: { error: DaemonHttpError; ctx: McpToolContext }): CallToolResult {
+  if (error.status === 408 && error.code === 'TOOL_APPROVAL_TIMEOUT' && !readDaemonIncident({ error })) {
+    const id = mcpFailureReference({ error, step: 'Wait for tool approval', operation: 'mcp.tool.call', ctx });
+    const message = safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx }));
+    return errorResult({ message: formatIncidentCopy({ message, reference: id === UNAVAILABLE_ERROR_ID ? undefined : id }) });
+  }
+  return errorResult({ message: safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx })) });
+}
+
 function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }): CallToolResult {
-  const daemonRefusal = error instanceof DaemonHttpError && error.status >= 400 && error.status < 500
-    && error.code !== 'TOOL_EXECUTION_FAILED';
+  if (isCommandRefusal(error)) return commandRefusalResult({ refusal: error, ctx });
+  if (error instanceof DaemonHttpError && error.commandRecovery) return commandRecoveryResult({ recovery: error.commandRecovery });
   if (error instanceof ClientFacingError && statusForError({ error: error.apiError }) < 500) {
     return errorResult({ message: safeDiagnostic({ text: error.apiError.message }, daemonCallOptions({ ctx })) });
   }
-  if (error instanceof ToolInputError || daemonRefusal) {
+  if (isDaemonRefusal(error)) return daemonRefusalResult({ error, ctx });
+  if (error instanceof ToolInputError) {
     return errorResult({ message: safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx })) });
   }
   const errorId = mcpFailureReference({ error, step: 'Run MCP tool', operation: 'mcp.tool.call', ctx });
+  if (error instanceof DaemonRequestTimeout) {
+    return errorResult({ message: formatIncidentCopy({
+      message: "The wait for the tool's reply timed out. Check the chat or admin to see what happened before trying again.",
+      reference: errorId === UNAVAILABLE_ERROR_ID ? undefined : errorId,
+    }) });
+  }
   return errorResult({ message: `The tool could not finish. Share the error reference with support. (error ${errorId})` });
+}
+
+function commandRefusalResult({ refusal, ctx }: { refusal: CommandRefusal; ctx: McpToolContext }): CallToolResult {
+  const options = daemonCallOptions({ ctx });
+  const safe = (text: string) => safeDiagnostic({ text }, options);
+  const { code, message, userAction } = refusal;
+  const details = { code: safe(code), message: safe(message), ...(userAction === undefined ? {} : { userAction: safe(userAction) }) };
+  const text = details.userAction === undefined ? details.message : `${details.message}\n${details.userAction}`;
+  return { ...errorResult({ message: text }), structuredContent: details };
 }

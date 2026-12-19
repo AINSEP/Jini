@@ -4,6 +4,8 @@ import { __resetComposerDraftCacheForTests } from '../../../../hooks/composer-dr
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
 import { useChatPane } from '../../hooks/useChatPane.hooks.js';
 import { useQueuedMessages, type UseQueuedMessagesOptions } from '../../hooks/useQueuedMessages.hooks.js';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -15,9 +17,9 @@ function deferred<T>() {
 const agents = [{ id: 'codex', name: 'Codex', available: true }];
 const attachment = { path: 'attachment:queued', name: 'queued.txt', kind: 'file' as const };
 
-async function queuedPane() {
+async function queuedPane({ reporter }: { reporter?: Pick<ErrorReporter, 'record'> } = {}) {
   const transport = createFakeChatTransport();
-  const view = renderHook(({ conversationId }) => useChatPane({ transport, agents, conversationId }),
+  const view = renderHook(({ conversationId }) => useChatPane({ transport, agents, conversationId, ...(reporter ? { reporter } : {}) }),
     { initialProps: { conversationId: 'chat-a' } });
   act(() => view.result.current.composer.setDraft('original'));
   await act(() => view.result.current.send());
@@ -193,11 +195,13 @@ describe('queue ownership during Send now', () => {
   });
 
   it('keeps a failed send reserved and shows only fixed recovery copy', async () => {
-    const { transport, result } = await queuedPane();
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
+    const { transport, result } = await queuedPane({ reporter });
     transport.stopRun = async () => { throw new Error('Private agent stream data'); };
     const selected = result.current.queuedMessages[0]!;
     await act(() => result.current.sendQueuedMessageNow({ id: selected.id }));
-    expect(result.current.queuedMessageError?.message).toBe("Could not send the queued message. Try sending it again. (error ERR-0000-0000-0000-0000)");
+    expect(result.current.queuedMessageError?.message).toBe("Could not send the queued message. Try sending it again. (error ERR-1111-1111-1111-0001)");
+    expect(reports).toHaveLength(1);
     expect(result.current.queuedMessages.map(({ id }) => id)).toContain(selected.id);
     expect(transport.calls).toHaveLength(1);
   });

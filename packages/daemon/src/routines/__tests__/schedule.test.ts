@@ -47,22 +47,26 @@ describe('nextRunAtForSchedule DST handling', () => {
 
     const wallMinutes = Number(parts.hour) * 60 + Number(parts.minute);
     expect(wallMinutes).toBeGreaterThanOrEqual(2 * 60 + 30);
+    // Slice 1b (design §5 item 1): the cron DST rule, the transition instant 03:00 EDT (was 03:30 EDT, 07:30Z).
+    expect(next.toISOString()).toBe('2026-03-08T07:00:00.000Z');
   });
 
-  it('still fires the second occurrence when the wall time itself is in the repeated hour', () => {
+  it('fires a wall time in the repeated hour once: after the first occurrence the next fire is the next day', () => {
     // 2026-11-01 in America/New_York: 01:30 happens twice — first at 05:30Z (EDT) and again at
-    // 06:30Z (EST) after clocks fall back. Checking at 05:45Z (between the two occurrences), a
-    // daily routine at 01:30 must still fire today at 06:30Z, not skip to the next day.
+    // 06:30Z (EST) after clocks fall back. Slice 1b (design §5 item 1) moved presets to the cron
+    // DST rule: a fold fires once, at the first occurrence. Checking at 05:45Z (between the two
+    // occurrences), the next fire is 01:30 EST on 2026-11-02 (06:30Z); it used to be the second
+    // occurrence the same day, 2026-11-01T06:30Z.
     const now = new Date('2026-11-01T05:45:00Z');
     const next = nextRunAtForSchedule({ schedule: { kind: 'daily', time: '01:30', timezone: 'America/New_York' } }, { now: now });
     expect(next).not.toBeNull();
     if (!next) return;
 
-    expect(next.getTime()).toBe(Date.UTC(2026, 10, 1, 6, 30));
+    expect(next.getTime()).toBe(Date.UTC(2026, 10, 2, 6, 30));
     const parts = partsIn('America/New_York', next);
     expect(parts.year).toBe('2026');
     expect(parts.month).toBe('11');
-    expect(parts.day).toBe('01');
+    expect(parts.day).toBe('02');
     expect(parts.hour).toBe('01');
     expect(parts.minute).toBe('30');
   });
@@ -163,8 +167,8 @@ describe('nextRunAtForSchedule DST handling', () => {
 
   it('continues to the next day when the spring-forward gap fallback itself is not after now', () => {
     // 2026-03-08 in America/New_York is the spring-forward gap day (02:00 EST -> 03:00 EDT).
-    // Pick `now` already past the 02:15 post-gap fallback instant on that same day, so the walk
-    // must roll to the next day's ordinary 02:15 instead of re-firing the gap-day fallback.
+    // Pick `now` already past the gap-day fire instant for 02:15 (the transition, 03:00 EDT, 07:00Z),
+    // so the walk must roll to the next day's ordinary 02:15 instead of re-firing the gap day.
     const now = new Date('2026-03-08T08:00:00Z');
     const next = nextRunAtForSchedule({ schedule: { kind: 'daily', time: '02:15', timezone: 'America/New_York' } }, { now: now });
     expect(next).not.toBeNull();

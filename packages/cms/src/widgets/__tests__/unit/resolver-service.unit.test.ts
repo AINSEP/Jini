@@ -246,7 +246,7 @@ describe("content embed resolution", () => {
 
   it("refuses a reference with neither id nor slug", async () => {
     expect((await content([ref({ type: "content" })], deps({ postRepo }))).size).toBe(0);
-    expect(warnedWith('[widgets] resolveHtmlPageEmbeds: unresolved "content" reference — missing or invalid "id"/"slug" in data-embed-config')).toBe(true);
+    expect(warnedWith('[widgets] resolveHtmlPageEmbeds: unresolved "content" reference on page id=unknown slug=unknown (id=absent slug=absent) — data-embed-config has no usable "id"/"slug"; give the marker a valid "id" or "slug", or remove it')).toBe(true);
   });
 
   it("degrades an unpublished or missing post", async () => {

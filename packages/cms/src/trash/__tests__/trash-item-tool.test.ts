@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import { ToolInputError, type ToolExecutionContext, type ToolExecutionOptions, type ToolRegistration } from "@jini-ai/core";
 import { buildTrashItemAgentToolCatalog, deriveTrashItemRegistrations, moveToTrashOutcomeToError,
   trashItemDerivedRisk, TRASH_ITEM_TOOL_ID, type TrashItemDelegate, type TrashItemToolDeps } from "../trash-item-tool.js";
@@ -193,7 +194,7 @@ describe("trash_item", () => {
   it("binds host catalog copy, aliases, floor permission, metadata and independent risk", async () => {
     const catalog = buildTrashItemAgentToolCatalog({ kinds: ["post", "form"], presentation });
     expect(catalog).toEqual([{ name: "trash_item", description: presentation.description,
-      sideEffects: "deletes-durable-state", authorization: { permission: "catalog.read" }, inputSchema: {
+      sideEffects: "deletes-durable-state", authorization: { permission: "catalog.read" }, inputExample: { entityType: "post", entityId: "example-item" }, inputSchema: {
         type: "object", additionalProperties: false, required: ["entityType", "entityId"], properties: {
           entityType: { type: "string", enum: ["post", "form", "page"], aliases: ["kind"], description: presentation.entityTypeDescription },
           entityId: { type: "string", minLength: 1, description: presentation.entityIdDescription },
@@ -203,6 +204,7 @@ describe("trash_item", () => {
     const h = fixture();
     h.deps.registry = new Map([["post", { ...entry, entityType: "post" }]]);
     const registration = deriveTrashItemRegistrations({ registrations: [], deps: h.deps })[0]!;
+    expectCommandConformance([registration]);
     expect(registration.descriptor.metadata).toBe(h.deps.metadata.trash_item);
     expect(await registration.handler(context("page"))).toMatchObject({ entityType: "post" });
   });

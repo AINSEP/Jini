@@ -1,3 +1,4 @@
+import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
@@ -235,4 +236,8 @@ test("mutating tools refuse a denied principal through the domain's own authoriz
   );
   assert.equal(await h.repo.findByKey({ workspaceId: WORKSPACE_ID, key: "recipe" }), null);
   assert.deepEqual(h.indexCalls, []);
+});
+
+test("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(harness().registrations);
 });

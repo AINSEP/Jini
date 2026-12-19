@@ -54,7 +54,8 @@ The **host** chooses the filename (for example `<product>-admin-surfaces.json`) 
 }
 ```
 
-Rules (any violation refuses the whole file, reported in the loader's `refusals`):
+Invalid declarations refuse the whole file through the loader's `refusals` channel. A bad action
+example is the exception. The loader reports it once and keeps the action.
 
 | field | rule |
 |---|---|
@@ -62,6 +63,7 @@ Rules (any violation refuses the whole file, reported in the loader's `refusals`
 | `entry` | plain relative path ending in `.html`; no `..`, `.`, leading `/`, `\`, `%`, empty or dot-leading segments |
 | `files` | same path rule, ending in `.mjs`, `.js`, `.css` or `.json`; only `entry` and `files` are ever served |
 | `input`, `result` | the closed schema subset below |
+| action `inputExample` | optional hint that must match `input`; omitted if invalid |
 | `handlerModule` | optional; same path rule ending in `.mjs`; must not also be listed in `files` (it is server code, never served); requires every action to declare `result` |
 | `bootstrap` | optional schema (same subset) the handler module's bootstrap data must match; only with `handlerModule` |
 | `connections` | optional, only with `handlerModule`; at most 4 `{ id, startParams?, callbackFields? }`: the plugin's own connection ids (`[A-Za-z0-9][A-Za-z0-9._-]{0,63}`, unique) its handlers administer, the per-sign-in parameters they may set and the callback fields they may take (names `[A-Za-z0-9_.-]{1,64}`, at most 8 each) |

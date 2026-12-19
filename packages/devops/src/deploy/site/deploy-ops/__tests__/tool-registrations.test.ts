@@ -101,6 +101,7 @@ test('an unreadable bundled inventory leaves a usable empty catalog', () => {
   const status = tools.find(tool => tool.name === 'deployment_ops_status');
   assert.match(status?.description ?? '', /none available; enable a hosting plugin under Agent Plugins/);
   assert.deepEqual((status?.inputSchema.properties as Record<string, unknown>).platform, { type: 'string', enum: [] });
+  assert.equal(status?.inputExample, undefined, 'No installed platform can appear in an example.');
 });
 
 test('site-key-shaped fingerprints use the parsed key and Security fingerprint', () => {

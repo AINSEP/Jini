@@ -1,3 +1,18 @@
+## 0.7.24
+
+- The detect-agents route accepts an optional `pendingAgentIds` on its snapshot. Each row's `discoveryPending` is then that agent's own state, so chat no longer waits for the slowest CLI. The field name and type are unchanged.
+
+## 0.7.20
+
+- Forward `defaultReasoning` in agent and model projections.
+
+## 0.7.19
+
+- Return actionable slug errors and limit duplicate embed warnings.
+
+- Document the Kysely install required by the opt-in SQL adapters.
+- CMS installs `dompurify` and `@cfworker/json-schema`. Server-side media operations that need a DOM use the opt-in `jsdom` peer.
+
 ## 0.7.6
 
 ### Changes

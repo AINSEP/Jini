@@ -1,0 +1,53 @@
+import { ToolInputError } from '@jini-ai/core';
+import type { PageScreenshotInput } from '@jini-ai/core/contracts/site/agentic-dom';
+import type { CaptureViewport } from './frame.js';
+
+interface CaptureRect extends CaptureViewport {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface BrowserCaptureGeometry extends CaptureRect {
+  readonly scale: number;
+  readonly truncated: boolean;
+}
+
+function handleBounds({ doc, handle, viewport }: { doc: Document; handle: string; viewport: CaptureViewport }): CaptureRect {
+  const nodes = [...doc.querySelectorAll('[data-agent-element]')].filter(node => node.getAttribute('data-agent-element') === handle);
+  if (nodes.length !== 1) throw new ToolInputError({ message: 'Capture needs one element with that published handle.' });
+  const bounds = nodes[0]!.getBoundingClientRect();
+  const x = Math.floor(Math.max(0, bounds.left));
+  const y = Math.floor(Math.max(0, bounds.top));
+  const width = Math.ceil(Math.min(viewport.width, bounds.right)) - x;
+  const height = Math.ceil(Math.min(viewport.height, bounds.bottom)) - y;
+  if (width <= 0 || height <= 0) throw new ToolInputError({ message: 'The published element is outside the capture viewport.' });
+  return { x, y, width, height };
+}
+
+function documentBounds({ doc, viewport, request }: { doc: Document; viewport: CaptureViewport; request: PageScreenshotInput }): CaptureRect {
+  if (request.handle !== undefined) return handleBounds({ doc, viewport, handle: request.handle });
+  if (!request.fullPage) return { x: 0, y: 0, ...viewport };
+  return {
+    x: 0,
+    y: 0,
+    width: Math.max(viewport.width, doc.documentElement.scrollWidth, doc.body.scrollWidth),
+    height: Math.max(viewport.height, doc.documentElement.scrollHeight, doc.body.scrollHeight),
+  };
+}
+
+export function captureGeometry({ doc, viewport, request, scale, maxDimension, maxPixels }: {
+  doc: Document;
+  viewport: CaptureViewport;
+  request: PageScreenshotInput;
+  scale: number;
+  maxDimension: number;
+  maxPixels: number;
+}): BrowserCaptureGeometry {
+  const desired = documentBounds({ doc, viewport, request });
+  const side = Math.floor(maxDimension / scale);
+  const area = Math.floor(maxPixels / (scale * scale));
+  const width = Math.min(desired.width, side, area);
+  const height = Math.min(desired.height, side, Math.floor(area / width));
+  if (height < 1) throw new ToolInputError({ message: 'Capture limits cannot fit a single pixel at this scale.' });
+  return { ...desired, width, height, scale, truncated: width < desired.width || height < desired.height };
+}

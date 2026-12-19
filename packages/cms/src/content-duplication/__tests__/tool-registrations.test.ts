@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test, expect, vi } from 'vitest';
 import type { ToolExecutionContext } from '@jini-ai/core';
 import type { DuplicateResourceHandlerContributor } from '@jini-ai/core/contracts/site/assistant-tool-contributions';
+import { expectCommandConformance } from '../../__tests__/command-conformance.js';
 import { buildContentDuplicationAgentToolCatalog } from '../agent-tools.js';
 import { contributeContentDuplicationTools, type ContentDuplicationToolDeps } from '../tool-registrations.js';
 
@@ -14,6 +15,7 @@ test('resources registered after contribution are discovered at build', async ()
   registered.push({ resource: 'form', build: () => ({ permission: 'form.write', duplicate: async input => ({ copied: input.id }) }) });
   const [tool] = contributor.build({ workspaceId: 'ws', authorize: async () => ({ allowed: true, reason: 'fixture' }) }, undefined);
   assert.ok(tool);
+  expectCommandConformance([tool]);
   assert.deepEqual(await tool.handler(ctx), { copied: 'source' });
 });
 

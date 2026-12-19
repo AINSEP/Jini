@@ -202,7 +202,7 @@ if (decideBeforeQuit({ phase:'idle', nothingToDrain:tracker.size === 0 }) === 'd
 | Current signature | Return / dependency |
 |---|---|
 | `isSameOrigin({candidate,reference})`, `isExternalBrowserUrl({raw})` | `boolean` |
-| `installAppWindowNavigationPolicy({contents:NavigableContents,appOrigin,openExternal})` | `void`; external callback receives `{url}` |
+| `installAppWindowNavigationPolicy({contents:NavigableContents,appOrigin,openExternal,isExternalSignInUrl?})` | `void`; external callback receives `{url}`; optional `isExternalSignInUrl({url})` is checked before the same-origin allowance for popups, navigation and main-frame redirects, and a match is handed to `openExternal` and denied in-app (absent: unchanged) |
 | `installRendererNavigationPolicy({contents,rendererFileUrl,openExternal})` | `void` |
 | `installGuestWindowOpenPolicy({contents,isSupervisedGuestUrl,openExternal})` | `void`; supervised predicate receives `{url}` |
 | `isShellPageUrl({raw,pages:ShellPages}, optional = {attachUrl?})` | `boolean`; pages `{isSupervisedSite,rendererFileUrl}` |

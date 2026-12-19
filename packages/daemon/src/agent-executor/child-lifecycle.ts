@@ -10,6 +10,7 @@ import { createChildStreamHandler } from './child-stream-events.js';
 import type { ChildProcess } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import { debuglog } from 'node:util';
+import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import type { RuntimeAgentDef, ModelCatalogSnapshot } from '@jini-ai/core/contracts/agents';
 import type { DelegatedResultCorrelation } from '../delegated-result-correlation.js';
 import type { StdoutJournalBlobPort } from '../tool-result-diagnostics.js';
@@ -21,6 +22,9 @@ import type { TerminateChildTreeDeps, ChildDrivenStreamFormat, AgentCleanupFailu
   ContinuationOptions, ClassifyFailure, StdinCloseHandle, StreamHandler } from './contracts.js';
 
 export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
+  readonly warm?: import('./live-chat/session.js').LiveTurn | undefined;
+  readonly scratchSession?: boolean | undefined;
+  readonly startupTrace?: StartupTrace | undefined;
   readonly streams: AgentRuntimePort['streams'];
   readonly strategies: AgentRuntimePort['strategies'];
   readonly identityKind: AgentRuntimePort['models']['identityKind'];
@@ -100,9 +104,9 @@ function timeFirstCodexEvent({ child, runId }: Pick<WireChildLifecycleContext, '
 function withCodexTiming({ ctx }: { ctx: WireChildLifecycleContext }): WireChildLifecycleContext {
   if (ctx.def.eventParser !== 'codex' || ctx.streamFormat !== 'json-event-stream' || !codexTiming.enabled) return ctx;
   const observe = timeFirstCodexEvent(ctx);
-  return { ...ctx, streams: { ...ctx.streams, jsonEvents: ({ kind, onEvent }) => ctx.streams.jsonEvents({
+  return { ...ctx, streams: { ...ctx.streams, jsonEvents: ({ kind, onEvent }, optional) => ctx.streams.jsonEvents({
     kind, onEvent: event => { observe(event); onEvent(event); },
-  }) } };
+  }, optional) } };
 }
 
 /**
@@ -175,7 +179,7 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
   const queue = createRunEventQueue({});
   const { enqueueEmit } = queue;
   const signals: ChildRunSignals = {
-    cancelRequested: false, capturedSessionId: undefined, userVisibleOutputSeen: false, toolCallSeen: false,
+    cancelRequested: false, capturedSessionId: ctx.warm?.sessionId, userVisibleOutputSeen: false, toolCallSeen: false,
   };
   const tools = observeUnresolvedToolCalls({ ctx });
   // Bridge guard (see `expectsJiniBridge`): checked on the first init frame only. Once the bridge is
@@ -186,14 +190,31 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
   if (ctx.startingModel) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'starting_model', model: ctx.startingModel! } } }));
   const input = createChildInput({ ctx, enqueueEmit, parserFeed: chunk => streamHandler!.feed({ chunk }) });
   const streamHandler = createChildStreamHandler({ ctx: withCodexTiming({ ctx }), signals, bridge, enqueueEmit, input, modelReceipt });
-  child.stdout?.on('data', stdout.onData);
-  const unsubscribeCancel = registerChildLifecycle({ ctx, signals, enqueueEmit });
-  child.on('close', (code, signal) => {
+  const stderr = createRawChannelListener({ runId, lifecycle, journal: ctx.journal, enqueueEmit, channel: 'stderr' });
+  const unsubscribeCancel = registerChildLifecycle({ ctx, signals, stderr });
+  const finish = (code: number | null, signal: NodeJS.Signals | null) => {
     input.markClosed();
-    void finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, input, streamHandler,
+    stderr.flush();
+    return finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, input, streamHandler,
       stdoutDiagnostics, unsubscribeCancel, output, code, signal });
-  });
+  };
+  if (ctx.warm) {
+    ctx.warm.attach({ stdout: stdout.onData, stderr,
+      finish, fail: message => enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'error', data: { message } } })) });
+  } else {
+    attachChildStdout({ ctx, onData: stdout.onData });
+    child.once('close', (code, signal) => { void finish(code, signal); });
+  }
   return input.handle;
+}
+
+function attachChildStdout({ ctx, onData }: { ctx: WireChildLifecycleContext; onData: ReturnType<typeof createChildStdout>['onData'] },
+  _optional: Record<string, never> = {},
+): void {
+  const { startupTrace, child } = ctx;
+  // Observe raw arrival before line buffering, scrubbing or parser work.
+  if (startupTrace) child.stdout?.once('data', () => startupTrace({ name: 'stream.first-stdout', phase: 'point' }));
+  child.stdout?.on('data', onData);
 }
 
 function observeUnresolvedToolCalls({ ctx }: { ctx: WireChildLifecycleContext }, _options = {}) {
@@ -216,6 +237,11 @@ function observeUnresolvedToolCalls({ ctx }: { ctx: WireChildLifecycleContext },
    * O(t) in unresolved calls; completed results are never replaced with cancellation. */
   async function cancelUnresolvedToolCalls(): Promise<void> {
     await toolSubscription;
+    // A delegated result can still be saving its screenshot (the media offload queues the run's
+    // emits); let it land first, or it would be counted unresolved and get a second tool_result.
+    await lifecycle.settleEmits?.({ runId }).catch(error => {
+      reportPostCloseFailure({ onCleanupFailure: ctx.onCleanupFailure, context: { runId, phase: 'tool-cancellation', pid: child.pid, error } });
+    });
     for (const toolUseId of [...unresolvedToolCalls]) {
       if (!unresolvedToolCalls.has(toolUseId)) continue;
       await lifecycle.emit({ runId, input: { event: 'agent', data: {
@@ -228,17 +254,19 @@ function observeUnresolvedToolCalls({ ctx }: { ctx: WireChildLifecycleContext },
   return { toolSubscription, cancelUnresolvedToolCalls };
 }
 
-function registerChildLifecycle({ ctx, signals, enqueueEmit }: {
+function registerChildLifecycle({ ctx, signals, stderr }: {
   ctx: WireChildLifecycleContext; signals: ChildRunSignals;
-  enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
+  stderr: ReturnType<typeof createRawChannelListener>;
 }, _options = {}) {
-  const { runId, child, lifecycle, journal } = ctx;
-  child.stderr?.on('data', createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stderr' }));
-
-  observeChildIo({ child, runId, reportIo: ctx.reportIo }, { waitForSpawn: true });
+  const { runId, child, lifecycle } = ctx;
+  if (!ctx.warm) {
+    child.stderr?.on('data', stderr);
+    observeChildIo({ child, runId, reportIo: ctx.reportIo }, { waitForSpawn: true });
+  }
 
   const unsubscribeCancel = lifecycle.onCancelRequested({ runId: runId, listener: () => {
     signals.cancelRequested = true;
+    if (ctx.warm) { void ctx.warm.stop(); return; }
     void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
   } });
   return unsubscribeCancel;
@@ -263,6 +291,7 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   // or future parsers so they cannot interrupt terminal cleanup.
   // `streamHandler` is null for `'plain'` (no
   // parser, hence nothing to flush) — `?.` skips it cleanly.
+  stdout.flushDecoder();
   input.flushControlTail();
   stdout.flushBufferedStdout();
   stdout.flushLine();
@@ -281,6 +310,7 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   await cleanupStagedFilesSafely(ctx);
   const status = await output.settle({ status: bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }, { signal }) });
   const resumable = await resolveChildResumable({ ctx, signals, bridge, status, code, signal }, {});
+  ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
   await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, { ...(signals.capturedSessionId !== undefined ? { sessionRef: signals.capturedSessionId } : {}) });
 }
 
@@ -291,6 +321,7 @@ async function resolveChildResumable(
   }, _options = {},
 ): Promise<boolean> {
   const { classifyFailure, runId, def } = ctx;
+  if (ctx.scratchSession) return false;
   // A bridge failure is not resumable: resuming would start the same CLI with the same bridge.
   return status === 'failed' && !bridge.bridgeUnavailable && classifyFailure !== undefined
     ? await classifyFailureSafely({ ctx, classifyFailure, context: {

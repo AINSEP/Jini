@@ -39,6 +39,7 @@ export function createExternalMcpOperationsToolCatalog({ copy }: { copy: Externa
     description: "Tests a saved, enabled hosted external MCP connection (needs the full gateway: it can store data) by connecting once, listing advertised tools and closing, just like the admin External MCP page's probe. Call to check live reachability and see which remote tools would be allowed or refused. Returns { tools, probedAt }; does not invoke remote tools or change the assistant's live roster. May refresh and persist an OAuth grant. Refuses unknown, disabled or local-command servers, expired authorization, unreachable endpoints and excessive attempts. Use external_mcp_get_admissions for the actual live roster.",
     sideEffects: "mutates-durable-state",
     authorization: { permission: EXTERNAL_MCP_MANAGE_PERMISSION },
+    inputExample: { id: "example-server" }, usageNotes: `Use a hosted server ID from ${copy.listToolName}.`,
     inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string", minLength: 1, maxLength: 64, description: `A saved hosted server id from ${copy.listToolName}.` } } },
   },
   {
@@ -46,6 +47,7 @@ export function createExternalMcpOperationsToolCatalog({ copy }: { copy: Externa
     description: `Shows the server's current external MCP tool admissions (needs the full gateway: it can store data): the tools actually admitted, refused, missing from allowlists, and configuration failures. Call when saved tool selections differ from what the assistant can use. Returns { connections, configFailures? }, preserving the live server report. Starts server federation if needed and may refresh saved OAuth grants; does not change tool grants or server settings. An unavailable report produces an actionable error, never an empty roster. Use ${copy.listToolName} for saved server configuration and status, external_mcp_probe_connection to test a hosted endpoint, or external_mcp_save to open the human setup form.`,
     sideEffects: "mutates-durable-state",
     authorization: { permission: EXTERNAL_MCP_MANAGE_PERMISSION },
+    inputExample: {},
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
   },
 ];

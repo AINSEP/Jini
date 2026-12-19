@@ -11,6 +11,7 @@
   "include": [],
   "files": [
     "src/observability-opentelemetry/otel-port.ts",
+    "src/observability-sqlite-trace/reader.ts",
     "src/xai/media/index.ts",
     "src/xai/routes.ts",
     "src/xai/oauth-port.ts",

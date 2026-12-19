@@ -1,3 +1,21 @@
+## 0.7.28
+
+- Release 0.7.28. No functional change in this package; versions move together.
+
+## 0.7.27
+
+- Local owner chats now keep eligible Claude sessions between turns by default. AssistantHost supplies conversation identity and releases sessions on deletion or shutdown. Durable launch callbacks receive trusted chat identity. Kernel security mode `host` keeps process reuse enabled and locks the OS-account mailbox unless `security.singlePrincipal` is true. Only agents with a live adapter register for peer mail. Multi-principal services must set `liveChats.multiPrincipal: true` to disable reuse and the local mailbox before the first turn.
+
+## 0.7.26
+
+- Screenshots in tool results can leave the run's events. Pass `lifecycle.toolResultMedia: { store }` (an `ObjectStore`), and `RunLifecycle.emit` saves each large inline image to the store and logs, streams and returns a small `{type:'image', mimeType, url, byteLength}` reference in its place. The new `GET /api/runs/:runId/media/:mediaId` route serves the saved bytes. Without the option nothing changes. When a run's event log goes over its byte budget it still drops inline images, but keeps these references.
+
+## 0.7.20
+
+- Forward `defaultReasoning` in the built-in agent and model projections.
+
+- Server installs `@jini-ai/chat` for legacy SQLite import. Hosts opt into the legacy path and supply the database driver as before.
+
 ## 0.7.6
 
 ### Changes

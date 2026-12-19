@@ -64,16 +64,20 @@ PKCE providers pass `{ verifierBytes: 64 }` to the main OAuth API. Fixed-issuer 
 
 ## Wiring
 
-- **App-owned Codex sessions**. Create the runtime with the host environment using
-  `createNativeAgentRuntime({ env: process.env })`, then call
-  `createAgentRuntimeBindings({ runtime }, { codexSessionStoreDir })` with the app's private
-  Codex state directory. The option is the store root itself. It holds `sessions`,
+- **App-owned Codex sessions**. The persistent local server preset uses `codex-state` under
+  the host's data directory by default. Direct hosts can pass their data directory via
+  `createNativeAgentRuntime({ env: process.env }, { appDataDir })`, then use
+  `createAgentRuntimeBindings({ runtime })`. Set `codexSessionStoreDir` at either seam to
+  override the entire store path. That store holds `sessions`,
   `archived_sessions`, `sqlite`, and `run-homes`. Every run stages a fresh home and uses the
   same SQLite directory on create and resume. The native login still comes from the host's
-  `CODEX_HOME`, or `~/.codex` if unset. Owner rollouts and indexes are not imported.
+  `CODEX_HOME`. If unset, staging uses the Full CLI login-shell home when available, then
+  `~/.codex`. Operator rollouts and indexes are not linked or imported by staging.
   After each run, cleanup removes credentials and config from its home but leaves the
-  rollout links. SQLite can record those paths, so do not prune alias directories while
-  their rollouts are still in use. Omit the option to keep the existing native session store.
+  rollout links. The cleanup sweep reads up to 32 directory entries and 128 SQLite rows at a
+  time. Unchecked aliases stay in place, and index changes invalidate unfinished checks.
+  Indexed aliases and rollout files are retained for resume. Without a private root, staged
+  rollouts and SQLite are temporary, and staged runs do not publish or accept resume references.
 
 - **Provider tool turns / BYOK** (`@jini-ai/agent-runtime/providers/tool-turn`): the host calls
   `runProviderToolTurn({ protocol, adapters: providerTurnAdapters, apiKey, model, system, messages, tools, executeTool, onEvent }, { baseUrl, maxTokens, maxToolTurns, signal, getToolSnapshot, onSchemaFallback, onUnexposedToolCall })`
@@ -96,7 +100,11 @@ PKCE providers pass `{ verifierBytes: 64 }` to the main OAuth API. Fixed-issuer 
   `createCliProbeCache({ initial, probe }, { expiresAt, retryAfterMs })`, injecting `initial` (the
   empty/placeholder snapshot), `probe` (its detection/inventory port) and optionally the catalog
   expiry reader and failure cooldown (e.g. `MODEL_CATALOG_TTL_MS`/`MODEL_NEGATIVE_TTL_MS`). HTTP
-  readers call `read({})`; Rescan calls `read({ force: true })`.
+  readers call `read({})`; Rescan calls `read({ force: true })`. The probe gets a second argument,
+  a `CliProbeProgress` port: a probe that drives `collectSettledAgents({ stream, current, progress })`
+  over `runtime.detectAgentsStream({}, { force })` publishes each agent as it settles, so readers are
+  served the fast agents mid-scan and `isPending({ key: agentId })` is true only for the agents still
+  probing. `isPending({})` stays scan-wide; a probe that never publishes keeps today's behaviour.
 - **Custom instructions overlay** (`@jini-ai/agent-runtime/custom-instructions`): the host injects
   `settingsRepo`, `getEffective` (from `@jini-ai/core/settings`), `instructionsNamespace` (its
   settings namespace holding the `custom` key), `warn(message, error)` (its log sink for the
@@ -151,3 +159,14 @@ or hard spending caps. Gemini thinking tokens are counted in the estimate, but t
 After installing the candidate tarball in a host fixture, run the
 [separate host smoke](../../examples/minimal-host/smoke/model-broker.mjs) with Node. It resolves the
 published subpath and verifies independent session auth and ledger wiring without vendor calls.
+
+## Filesystem access levels
+
+`RuntimeBuildOptions.filesystemAccess` selects how much of the machine a Claude Code run with a `filesystemRoot` can touch.
+
+- `'restricted'` (default, also when omitted): the strict policy. Reads stay inside the root, home and shared temp are denied, writes go only to the root and private temp. Use this for hosted and shared sessions.
+- `'local-full'`: for owner-only local chats. Reads and writes are open, the network is not filtered, local ports can bind, `open` and `osascript` work. Credential stores (`LOCAL_FULL_SECRET_PATHS`) stay denied for read and write, and the agent's own settings, managed settings and generated MCP config stay denied for write. Host deny rules still apply. Deny rules and the sandbox both hold under `bypassPermissions`.
+
+For `local-full`, supply the workspace root and a supported Claude Code installation on macOS or Linux.
+The daemon refuses launch if it cannot confirm support or apply the policy. Host sandbox read and write
+denials are retained independently. An omitted access level keeps the existing provider fallback.

@@ -9,7 +9,8 @@ import { fakeAdminKit } from "../../../../react/testing-kit.js";
 import { DockHeader, type DockConversationTools, type DockHeaderProps } from "../DockHeader.js";
 import type { KitConversationListProps } from "../../../../react/kit.js";
 import { CHAT_TOOL_CALL_OPTIONS, DEFAULT_CHAT_DISPLAY } from "../chat-display-preferences.js";
-import { DEFAULT_ASSISTANT_RUNTIME_PREFERENCES, REPLY_LENGTH_OPTIONS } from "../assistant-runtime-preferences.js";
+import { DEFAULT_ASSISTANT_RUNTIME_PREFERENCES } from "../assistant-runtime-preferences.js";
+import { REPLY_LENGTH_OPTIONS } from "@jini-ai/core/contracts/agents/reply-length";
 import { SubagentsIndicator } from "../SubagentsIndicator.js";
 import { DockCleanupHeader, type DockChatCleanup } from "../DockCleanupHeader.js";
 

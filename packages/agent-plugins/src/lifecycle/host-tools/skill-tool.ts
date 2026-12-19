@@ -1,4 +1,4 @@
-import { buildDomainRegistrations, indexCatalogById, optionalString, requireInputRecord, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration, type AgentToolDefinition } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, optionalString, requireInputRecord, toolMetadataFor, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration, type AgentToolDefinition, type ToolMetadataById } from "@jini-ai/core";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { readInstalledAgentPluginIdentity, UNTESTED_PLUGIN_GUIDANCE, type PluginMaturity } from "./identity.js";
 import { buildPluginMemoryRegistrations } from "./memory-tools.js";
@@ -11,9 +11,8 @@ import type { SkillFileResult } from "../skill-file-reader.js";
  * One tool per plugin, with optional skill and file arguments, matches the composer's plugin chip and
  * prevents one multi-skill plugin from crowding native tools out of search results. search_tools
  * is the indexed discovery surface; a parallel capability index would make the agent choose which
- * one to query. Combining skill descriptions dilutes per-term BM25 scores, but keeps result slots
- * available for other tools. Every skill's summary must remain in the combined description so
- * searches can find vocabulary absent from the plugin's top-level name.
+ * one to query. Index skill names separately so a specific skill is still discoverable without
+ * letting shared words in every skill summary turn the plugin into a match for unrelated queries.
  *
  * Tool id scheme: agent_plugin_<pluginId>, with hyphens folded to underscores. A plugin bundles
  * skills and MCP servers; it is not itself a skill. The catalog's first-underscore source splitter
@@ -66,9 +65,7 @@ function extractFallbackSummary(markdown: string): string | undefined {
   return undefined;
 }
 
-/** One skill's summary, for folding into its plugin's combined description — reuses the same
- *  frontmatter/fallback parsing the prior per-skill pilot used, just no longer wrapped into a
- *  standalone tool description of its own. */
+/** One skill's summary for the guidance response, not a standalone tool description. */
 export function summarizeSkillMarkdown({ skillName, markdown, ports }: { skillName: string; markdown: string; ports: Pick<AgentPluginHostToolPorts, "readFrontmatterField"> }, _optional: Record<string, never> = {}): string {
   return (
     ports.readFrontmatterField({ markdown, key: "description" }) ?? extractFallbackSummary(markdown) ?? `${humanize(skillName)} guidance and reference material.`
@@ -76,23 +73,16 @@ export function summarizeSkillMarkdown({ skillName, markdown, ports }: { skillNa
 }
 
 /**
- * Builds this plugin tool's model-facing description — an operator SEARCH TARGET, not a card blurb.
- * Folds every skill's own summary in so the words an operator would plausibly type ("accessibility",
- * "shadcn component library", "review my UI for compliance") appear directly in indexed text, per
- * this file's header. Names the default skill (and, when there is no eponymous skill, why the
- * fallback was chosen) so a caller reading only the description already knows what a bare call
- * returns.
+ * Names the default skill and how to find others without repeating the skill inventory.
  *
  * Leads with a scoped "load guidance to use or apply..." clause rather than a bare noun phrase — a live test
  * found the model choosing a native verb-style tool (e.g. `theme_list`) over this plugin even when
  * this plugin's own tool ranked #1 in search for the same query, on prompts where both plausibly fit
  * ("make it look polished and professional"). The imperative opening is a controlled experiment
- * against that selection bias, not a search-ranking change — the skill-vocabulary tail below is
- * unchanged and still does the BM25 work.
+ * against that selection bias. Skill names live in index metadata, not in this description.
  */
 function buildPluginToolDescription(
   pluginId: string,
-  skills: readonly AgentPluginSkillDetail[],
   defaultSkillName: string,
   defaultSkillReason: string | undefined,
   navigation: string | undefined,
@@ -101,14 +91,10 @@ function buildPluginToolDescription(
   const defaultNote = defaultSkillReason
     ? `Called with no argument, returns the '${defaultSkillName}' skill (${defaultSkillReason}).`
     : `Called with no argument, returns this plugin's own eponymous '${defaultSkillName}' skill.`;
-  const details = skills.map((skill) => `${humanize(skill.name)} (${skill.name}) — ${skill.summary}`).join(" | ");
   return (
-    `Load guidance to use or apply this plugin before making any design/implementation decision in its domain — ` +
-    `${humanPlugin} guidance from the installed '${pluginId}' Agent Plugin, covering ${skills.length} ` +
-    `skill${skills.length === 1 ? "" : "s"}: ${details} ${defaultNote} Pass the optional 'skill' argument ` +
-    `to request a different one by name. Pass optional 'file' (for example 'references/foundations.md') ` +
-    `relative to the chosen skill folder to read supporting text instead of SKILL.md. Every response lists ` +
-    `readable supporting files and other skills with short descriptions; unknown or refused files return a recovery note.` +
+    `Load ${humanPlugin} guidance before design or implementation. ` +
+    `${defaultNote} Pass 'skill' for another skill or 'file' for supporting text. ` +
+    `The response lists available skills and files.` +
     (navigation === undefined ? "" : ` ${navigation}`)
   );
 }
@@ -137,12 +123,13 @@ export interface AgentPluginToolSource {
    *  already shows it to a human, so it does not weaken this file's SECURITY property above. */
   readonly archiveDigest: string;
   readonly description: string;
+  /** Manifest vocabulary for the index only. Skill names are added at registration. */
+  readonly searchKeywords?: readonly string[];
   readonly skills: readonly AgentPluginSkillDetail[];
   /** The skill name a no-argument (or unrecognized-argument) call returns — the plugin's own
    *  eponymous skill when one exists, otherwise a documented fallback (see this file's header). */
   readonly defaultSkillName: string;
-  /** Set only when {@link defaultSkillName} is NOT the plugin's eponymous skill — the human-readable
-   *  reason folded into both the description and every default-path handler response. */
+  /** Set only when {@link defaultSkillName} is not the plugin's eponymous skill, to explain the fallback in the description. */
   readonly defaultSkillReason?: string;
 }
 
@@ -238,7 +225,8 @@ function buildToolSource(plugin: AgentPluginToolIdentity, skills: readonly Agent
     pluginId,
     archiveDigest,
     maturity: plugin.maturity,
-    description: buildPluginToolDescription(pluginId, skills, defaultSkillName, defaultSkillReason, ports.messages?.pluginToolNavigation) + (plugin.publisherId ? ` Plugin discovery: ${[plugin.publisherId, ...(plugin.keywords ?? []), ...(plugin.provides ?? [])].join(" ")}.` : ""),
+    description: buildPluginToolDescription(pluginId, defaultSkillName, defaultSkillReason, ports.messages?.pluginToolNavigation),
+    searchKeywords: [...(plugin.publisherId ? [plugin.publisherId] : []), ...(plugin.keywords ?? []), ...(plugin.provides ?? [])],
     skills,
     defaultSkillName,
     ...(defaultSkillReason !== undefined ? { defaultSkillReason } : {}),
@@ -390,7 +378,7 @@ async function buildPluginToolResult(source: AgentPluginToolSource, input: { ski
     // Any maturity flag ("untested" or "soon") means not tested end to end: caution before keys/actions.
     guidance: source.maturity ? `${UNTESTED_PLUGIN_GUIDANCE}\n\n${content.guidance}` : content.guidance,
     files: content.files,
-    // Keep the availability list short without removing vocabulary from the indexed description.
+    // The caller can request full guidance by name without receiving every skill's full text.
     availableSkills: source.skills.filter(skill => skill.name !== selected.name).map(skill => ({ name: skill.name, description: skill.summary.slice(0, 320) })),
     ...(notes.some(Boolean) ? { note: notes.filter(Boolean).join(" ") } : {}),
   };
@@ -550,6 +538,14 @@ function withToolGate(registration: ToolRegistration, gate: AgentPluginToolGate,
   };
 }
 
+/** Keep host metadata and manifest vocabulary, but index skill names rather than full summaries. */
+function pluginToolMetadata(source: AgentPluginToolSource, hostMetadata: ToolMetadataById | undefined) {
+  const metadata = toolMetadataFor({ toolId: source.id, metadata: hostMetadata });
+  const names = [...(metadata?.search?.names ?? []), ...source.skills.map(skill => skill.name)];
+  const keywords = [metadata?.search?.keywords, ...(source.searchKeywords ?? []), ...names];
+  return { ...metadata, search: { ...metadata?.search, names, keywords: keywords.filter(Boolean).join(" ") } };
+}
+
 /**
  * Turns already-resolved plugin sources into real `ToolRegistration`s — pure and synchronous, unlike
  * {@link loadInstalledAgentPluginToolSources}, so this is the half a unit test exercises without
@@ -565,7 +561,7 @@ function withToolGate(registration: ToolRegistration, gate: AgentPluginToolGate,
  *
  * @param sources - Already-resolved, already-activation-filtered plugin sources.
  * @param gate - The per-call revocation gate (see {@link createAgentPluginToolGate}).
- * @complexity O(n) in source count; each source's gate reads are deferred to invocation.
+ * @complexity Linear in sources and skill names; each source's gate reads are deferred to invocation.
  */
 export function buildAgentPluginToolRegistrations(
   { sources, gate, withExtensionApprovalPolicy, ports }: { sources: readonly AgentPluginToolSource[]; gate: AgentPluginToolGate; withExtensionApprovalPolicy: ApplyHostToolApprovalPolicy; ports: Pick<AgentPluginHostToolPorts, "permissions" | "metadata"> },
@@ -574,6 +570,7 @@ export function buildAgentPluginToolRegistrations(
   const catalog: AgentToolDefinition[] = sources.map((source) => ({
     name: source.id,
     description: source.description,
+    metadata: pluginToolMetadata(source, ports.metadata),
     sideEffects: "none",
     authorization: { permission: ports.permissions.use },
     inputSchema: buildPluginInputSchema(source),

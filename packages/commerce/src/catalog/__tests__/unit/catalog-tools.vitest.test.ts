@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { expectAuthoredExamples } from "../../../__tests__/command-conformance.js";
 import { buildCommerceCatalogRegistrations, buildRegistrations, type CommerceCatalogToolsDeps } from "../../../tools.js";
 
 const scope = { workspaceId: "ws", siteId: "site", providerId: "stripe", providerAccountId: "acct", mode: "test" as const };
@@ -10,10 +11,17 @@ function fixture() {
   const activate = vi.fn(async () => ({ active: true, ready: true, reason: null as string | null, scope }));
   const deps: CommerceCatalogToolsDeps = { workspaceId: "ws", authorize: vi.fn(async () => ({ allowed: true, reason: "matched" })),
     commerce: { activate }, products, prices, clock: { nowMs: () => Date.parse(product.createdAt) }, idGen: { newId: () => "new-id" } };
-  const [createProduct, createPrice] = buildCommerceCatalogRegistrations(deps);
-  return { deps, product, products, prices, activate, createProduct: (input: unknown) => createProduct!.handler({ ...context, input }),
+  const registrations = buildCommerceCatalogRegistrations(deps);
+  const [createProduct, createPrice] = registrations;
+  return { deps, product, products, prices, activate, registrations, createProduct: (input: unknown) => createProduct!.handler({ ...context, input }),
     createPrice: (input: unknown) => createPrice!.handler({ ...context, input }) };
 }
+it("publishes validated examples for the complete catalog and status registration sets", () => {
+  const { deps, registrations } = fixture();
+  const tools = [...registrations, ...buildRegistrations(deps)];
+  expect(tools.map(({ descriptor }) => descriptor.id)).toEqual(["commerce_create_product", "commerce_create_price", "commerce_get_status"]);
+  expectAuthoredExamples(tools);
+});
 it("creates one scoped active product and a separate immutable one-time price, never a payment", async () => {
   const f = fixture();
   expect(await f.createProduct({ name: "Notebook", slug: "notebook" })).toMatchObject({ product: { id: "new-id", workspaceId: "ws", kind: "one_time", status: "active" } });

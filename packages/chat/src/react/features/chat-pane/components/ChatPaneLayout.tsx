@@ -91,10 +91,22 @@ export function useChatPaneTranscriptProps(
   return { pendingPrompts, projectFileNameSet };
 }
 
+/** Binds the host's fork handler to this conversation; no handler, or no saved conversation yet, means no button. */
+function bindFork({ onForkFromMessage, sessionId }: { onForkFromMessage: ChatPaneProps['onForkFromMessage']; sessionId: string | null | undefined }) {
+  if (!onForkFromMessage || !sessionId) return undefined;
+  return ({ messageId }: { messageId: string }) => onForkFromMessage({ messageId, sessionId });
+}
+
+/** The user message "Continue" sends after a run stopped at its tool-step budget. */
+const CONTINUE_PROMPT = 'Continue';
+
 interface ChatPaneTranscriptProps {
   pane: UseChatPaneResult;
   sendingLabel: ChatPaneProps['sendingLabel'];
+  renderMessageActions: ChatPaneProps['renderMessageActions'];
+  onForkFromMessage: ChatPaneProps['onForkFromMessage'];
   approvalCardsByMessageId: ChatPaneProps['approvalCardsByMessageId'];
+  onContinueRun: (() => void) | undefined;
   emptyState: ReactNode;
   embed: boolean;
   suggestions: readonly string[];
@@ -109,8 +121,8 @@ interface ChatPaneTranscriptProps {
 
 function ChatPaneTranscript({
   pane,
-  sendingLabel,
-  approvalCardsByMessageId,
+  sendingLabel, renderMessageActions, onForkFromMessage, approvalCardsByMessageId,
+  onContinueRun,
   emptyState,
   embed,
   suggestions,
@@ -133,11 +145,12 @@ function ChatPaneTranscript({
   return (
     <MessageList
       messages={pane.conversation.messages}
-      {...definedProps({ source: { sendingLabel, approvalCardsByMessageId } })}
+      {...definedProps({ source: { sendingLabel, renderMessageActions, approvalCardsByMessageId, onFork: bindFork({ onForkFromMessage, sessionId: pane.conversation.conversationId }) } })}
       isStreaming={pane.conversation.isStreaming}
       scrollIntent={pane.conversation.scrollIntent}
       onScrolled={pane.conversation.acknowledgeScroll}
       pendingPrompts={pendingPrompts}
+      onContinueRun={onContinueRun}
       toolCallDisplay={toolCallDisplay}
       showUsageLine={showUsageLine}
       showThinking={showThinking}
@@ -163,6 +176,13 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
   const { pendingPrompts, projectFileNameSet } = useChatPaneTranscriptPropsHook(
     { pane }, definedProps({ source: { projectFileNames: p.projectFileNames } }),
   );
+  // "Continue" goes through the pane's own guarded send, never straight to the transport. No offer
+  // while sending is blocked (a run in flight, no agent, ...): the send would be refused.
+  const { sendPrompt, sendBlocker } = pane;
+  const onContinueRun = useMemo(
+    () => (sendBlocker === null ? () => { void sendPrompt(CONTINUE_PROMPT).catch(() => undefined); } : undefined),
+    [sendPrompt, sendBlocker],
+  );
   return (
     <section
       className={chatPaneClassName(p.variant, p.className)}
@@ -176,11 +196,11 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
       {p.header ?? defaultHeader(p.title, pane.reset, t)}
       {p.agentPluginsMode !== 'off' && <AgentPluginUsage conversationId={pane.conversation.conversationId} messages={pane.conversation.messages} />}
       <div className="jini-chat-pane__body">
-        <ChatPaneTranscript pane={pane} sendingLabel={p.sendingLabel} approvalCardsByMessageId={p.approvalCardsByMessageId}
+        <ChatPaneTranscript pane={pane} sendingLabel={p.sendingLabel} approvalCardsByMessageId={p.approvalCardsByMessageId} onContinueRun={onContinueRun}
           emptyState={p.emptyState} embed={surface.embed}
           suggestions={p.suggestions} onSelectSuggestion={selectSuggestion} pendingPrompts={pendingPrompts}
           projectFileNameSet={projectFileNameSet} toolCallDisplay={p.toolCallDisplay}
-          showUsageLine={p.showUsageLine} showThinking={p.showThinking} t={t} />
+          showUsageLine={p.showUsageLine} showThinking={p.showThinking} renderMessageActions={p.renderMessageActions} onForkFromMessage={p.onForkFromMessage} t={t} />
         <ChatPaneControls p={p} pane={pane} surface={surface} runtimeView={runtimeView} base={base}
           unavailable={unavailable} fileDrop={fileDrop} inventory={inventory} t={t} slots={slots}
           composerPlaceholder={composerPlaceholder} selectSuggestion={selectSuggestion} controlsRef={controlsRef} />
@@ -203,7 +223,9 @@ function ChatPaneControls({ p, pane, surface, runtimeView, base, unavailable, fi
       <ChatPaneComposerArea report={p.report} agentHandle={base ? `${base}-composer` : false} fileDrop={fileDrop}
         uploadAttachments={surface.uploadAttachments} pane={pane} disabled={p.disabled} unavailable={unavailable}
         placeholder={composerPlaceholder} slots={slots} attachmentAccept={p.attachmentAccept}
-        workingDirectoryAccess={p.workingDirectoryAccess} workingDirectoryControlPlacement={surface.workingDirectoryControlPlacement} t={t} />
+        workingDirectoryAccess={p.workingDirectoryAccess} workingDirectoryControlPlacement={surface.workingDirectoryControlPlacement}
+        catalogStalled={runtimeView.catalogStalled || inventory.runtimeInventoryError !== null}
+        onRetryCatalog={runtimeView.scanningAgents ? undefined : runtimeView.rescanAgents} t={t} />
     </div>
   );
 }
@@ -225,6 +247,7 @@ function ChatPaneControlNotices({ p, pane, runtimeView, unavailable, fileDrop, i
         unavailable={unavailable}
         scanningAgents={runtimeView.scanningAgents}
         connectingAgents={runtimeView.connectingAgents}
+        onRetryCatalog={(runtimeView.catalogStalled || inventory.runtimeInventoryError !== null) && !runtimeView.scanningAgents ? runtimeView.rescanAgents : undefined}
         executionMode={p.executionMode}
         apiModeAvailable={p.apiModeAvailable}
         onExecutionModeChange={p.onExecutionModeChange}
@@ -235,7 +258,7 @@ function ChatPaneControlNotices({ p, pane, runtimeView, unavailable, fileDrop, i
         workingDirectoryError={pane.workingDirectoryError}
         workingDirectoryPending={pane.workingDirectoryPending}
         workingDirectoryInvalid={pane.workingDirectoryInvalid}
-        runtimeInventoryError={inventory.runtimeInventoryError}
+        runtimeInventoryError={pane.sendBlocker === 'model-resolving' ? null : inventory.runtimeInventoryError}
         typedAnswerNotice={pane.typedAnswerNotice}
         t={t}
       />

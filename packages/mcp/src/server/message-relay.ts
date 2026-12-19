@@ -65,7 +65,7 @@ export async function prependRunUserMessages({ result, relay, ctx }: { result: C
 export function createCheckMessagesTool(relay: McpMessageRelay, _options = {}): McpToolDef {
   return {
     name: 'check_messages',
-    description: 'Returns pending user messages immediately, or "none". Never waits for new input. A daemon connection failure returns a tool error. ' + messageRelayInstructions(relay),
+    description: 'Call check_messages directly to return pending user messages immediately, or "none". Never waits for new input. A daemon connection failure returns a tool error. ' + messageRelayInstructions(relay),
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     handler: async ({ ctx }) => {

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import type { AgentToolDefinition } from '@jini-ai/core';
+import { expectAuthoredExamples } from '../../../../../scripts/testing/authored-examples.mjs';
 import { defaultDbMessages, databaseTransferAgentToolCatalog, getDatabaseTransferAgentToolCatalog } from '../../tools/index.js';
 
 // REGRESSION: fails if transfer-catalog uses the former fixed source-schema examples.
@@ -37,4 +38,8 @@ it('returns fresh catalog records while preserving default schemas and classific
     ['database_transfer_status', 'none', 'database-transfer.run'],
     ['database_transfer_run', 'mutates-durable-state', 'database-transfer.run'],
   ]);
+});
+
+it('publishes a schema-valid example of running a prepared transfer plan', () => {
+  expectAuthoredExamples(databaseTransferAgentToolCatalog, ['database_transfer_run']);
 });

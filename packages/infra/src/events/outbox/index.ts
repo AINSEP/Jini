@@ -14,3 +14,4 @@ export * from './node-scheduler.js';
 export * from './request-digest.js';
 export * from './in-memory-fenced.js';
 export * from './fenced-conformance.js';
+export * from './reconcile-fenced.js';

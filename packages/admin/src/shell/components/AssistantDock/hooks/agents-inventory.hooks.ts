@@ -120,7 +120,11 @@ const AGENTS_RETRY_TIME_MS = 30_000;
 const AGENTS_PENDING_DELAYS_MS = [1_000, 2_000, 4_000] as const;
 
 /** The agents `CachedLoader` plus the accepted snapshot's refresh deadline. */
-export type AgentsLoader = CachedLoader<ChatPaneAgent[]> & { refreshAt(): number | undefined };
+export type AgentsLoader = Omit<CachedLoader<ChatPaneAgent[]>, "load"> & {
+  /** `fresh: true` skips the cached snapshot's deadline and refetches (still written back to the cache). */
+  load(required?: undefined, optional?: { fresh?: boolean }): Promise<ChatPaneAgent[]>;
+  refreshAt(): number | undefined;
+};
 
 // Keys are snapshots owned by the boot-scoped query cache, so deadlines cannot leak across boots.
 const agentsDeadlines = new WeakMap<ChatPaneAgent[], { expiresAt: number; pendingStep: number }>();
@@ -197,10 +201,10 @@ export function createAgentsLoader({ loader, clock }: { loader: CachedLoader<Cha
       const cached = loader.peek();
       return cached && agentsDeadlines.get(cached)?.expiresAt;
     },
-    load: () => {
+    load: (_required, { fresh = false } = {}) => {
       const cached = loader.peek();
       const previous = cached && agentsDeadlines.get(cached);
-      if (cached && previous && clock() < previous.expiresAt) return Promise.resolve(cached);
+      if (!fresh && cached && previous && clock() < previous.expiresAt) return Promise.resolve(cached);
       // Bypass freshness only for a due read; retain idle data and join requests without invalidation.
       return loader.load(undefined, { staleTime: 0 }).then(agents => {
         const accepted = loader.peek() ?? agents;

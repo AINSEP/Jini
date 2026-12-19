@@ -11,7 +11,7 @@
  * see this package's `package.json` — so importing `../core` or `../html` alone never pulls React
  * in. Only a consumer of this `./react` subpath needs it installed.
  */
-export type { VibecodingSession, VibecodingSessionOptions, VibecodingSessionSnapshot, ApplyEditsResult } from './session.js';
+export type { VibecodingSession, VibecodingSessionWithTurns, VibecodingSessionOptions, VibecodingSessionSnapshot, ApplyEditsResult } from './session.js';
 export { createVibecodingSession } from './session.js';
 export type { VibecodingSessionArgs } from './session.js';
 

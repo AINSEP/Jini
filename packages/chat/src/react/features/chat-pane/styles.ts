@@ -1,3 +1,5 @@
+import { DATA_TABLE_STYLES } from '@jini-ai/core/text';
+
 export const CHAT_PANE_STYLES = `
 .jini-chat-pane {
   --jini-chat-bg: #faf9f7;
@@ -351,6 +353,16 @@ export const CHAT_PANE_STYLES = `
 }
 .jini-chat-pane .jini-message-action-btn:hover { color: var(--jini-chat-muted); background: var(--jini-chat-subtle); }
 .jini-chat-pane .jini-message-action-btn:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 1px; }
+.jini-chat-pane .jini-continue-notices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.jini-chat-pane .jini-continue-notices__btn {
+  padding: 3px 10px;
+  color: var(--jini-chat-text);
+  background: var(--jini-chat-subtle);
+  border: 1px solid var(--jini-chat-border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.jini-chat-pane .jini-continue-notices__btn:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 1px; }
 /* Visually hidden but present in the DOM (never display:none) so the polite live region beside
    each copy button still gets announced — same clip-rect technique this package already uses for
    its other visually-hidden-but-functional controls. */
@@ -739,18 +751,21 @@ export const CHAT_PANE_STYLES = `
   .jini-chat-pane.jini-chat-pane .jini-composer-input { font-size: 16px; }
 }
 .jini-chat-pane .jini-composer-input::placeholder { color: var(--jini-chat-faint); }
-/* Wraps as a last resort: the leading slot gives way first (below), then the model label truncates,
-   and only then does the trailing group move to its own line whole. Unwrapped, a picked-folder chip
-   in the leading slot squeezed the model picker until send sat on its label (owner report,
-   2026-10-29); wrapping on the group's full width put picker and send on a second row whenever the
-   untruncated labels did not fit (owner, 2026-10-30: one line). */
+/* One row at every width: the leading slot gives way first (below), then the model label
+   truncates; nothing moves to a second line. Unwrapped with no give-way, a picked-folder chip in the
+   leading slot squeezed the model picker until send sat on its label (owner report, 2026-10-29).
+   Wrapping the trailing group whole still put picker and send on a second row in a narrow dock
+   (owner, 2026-10-30 and again 2026-12-14: one line, tighter gaps), so the row no longer wraps and
+   every control between the edges is sized to give way instead. */
 .jini-chat-pane .jini-composer-footer {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  min-height: 42px;
-  gap: 6px;
-  padding: 6px 8px 8px;
+  min-width: 0;
+  /* Content box: one 28px control row, so the bar is 41px tall with its padding and seam. */
+  min-height: 28px;
+  gap: 2px;
+  padding: 6px 6px 6px 8px;
   border-top: 1px solid var(--jini-chat-border-soft);
 }
 .jini-chat-pane .jini-composer-attachment-picker { display: inline-flex; }
@@ -907,12 +922,14 @@ export const CHAT_PANE_STYLES = `
   white-space: nowrap;
   clip-path: inset(50%);
 }
+/* 28px: the footer's smallest hit target, matching the push-to-talk mic beside it. */
 .jini-chat-pane .jini-composer-attach {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   color: var(--jini-chat-muted);
   background: transparent;
@@ -925,6 +942,7 @@ export const CHAT_PANE_STYLES = `
   background: var(--jini-chat-panel);
   border-color: var(--jini-chat-border);
 }
+.jini-chat-pane .jini-composer-attach:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 1px; }
 .jini-chat-pane .jini-composer-attach:disabled { opacity: .45; cursor: default; }
 /* The working-directory trigger button reuses '.jini-composer-attach' itself (Composer.tsx) rather
    than a class duplicated here, so it is byte-identical in size/hit-area/hover/focus to its
@@ -981,15 +999,15 @@ export const CHAT_PANE_STYLES = `
   min-width: min-content;
   margin-left: auto;
 }
-/* Picker, plus menu and send: one group at the trailing edge that wraps as a unit. Basis 0 with an
-   automatic minimum, like the leading slot: the line break is decided on the group's min-content
-   (model label truncated, below), so the label gives way before the group wraps. It grows back to
-   its content, never past it. */
+/* Picker, plus menu and send: one group at the trailing edge. Basis 0 with an automatic minimum,
+   like the leading slot: it is sized from the group's min-content (model label truncated, below),
+   so the label gives way instead of the row overflowing. It grows back to its content, never past
+   it. */
 .jini-chat-pane .jini-composer-footer-trailing {
   display: flex;
   flex: 1 1 0%;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
   max-width: max-content;
   margin-left: auto;
 }
@@ -999,30 +1017,55 @@ export const CHAT_PANE_STYLES = `
 .jini-chat-pane .jini-composer-send-group {
   display: flex;
   flex-shrink: 0;
-  gap: 6px;
+  gap: 4px;
   margin-left: auto;
 }
 /* After the cluster, the send group sits right beside it instead of splitting the free space. */
 .jini-chat-pane .jini-composer-footer-accessories ~ .jini-composer-send-group { margin-left: 0; }
-/* Inverse ink: the fill is the strong text colour, so the icon takes the panel colour rather than a
-   fixed white. A host dark theme flips text-strong to near-white, and fixed white icons then drew a
-   blank white square (owner report, 2026-10-21). Disabled uses the theme's subtle/faint pair too. */
+/* Send and Stop share one shape: a 28px round button, not a 32px block. The owner found the solid
+   squares took more room than they needed (2026-12-14). Send is the one filled control on the row,
+   in the theme accent, so it still reads as the primary action. Inverse ink: the icon takes the
+   panel colour rather than a fixed white. A host dark theme flips the fill, and fixed white icons
+   then drew a blank white square (owner report, 2026-10-21). */
 .jini-chat-pane .jini-composer-send {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   color: var(--jini-chat-panel);
-  background: var(--jini-chat-text-strong);
+  background: var(--jini-chat-accent);
   border: 0;
-  border-radius: 8px;
+  border-radius: 999px;
   cursor: pointer;
+  transition: background-color .12s ease, box-shadow .12s ease, color .12s ease;
 }
+.jini-chat-pane .jini-composer-send:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 2px; }
+.jini-chat-pane .jini-composer-send--send:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--jini-chat-accent) 84%, var(--jini-chat-text-strong));
+}
+/* Nothing to send yet: the icon alone, in the theme's faint ink, so an empty composer carries no
+   filled shape at all. */
 .jini-chat-pane .jini-composer-send:disabled {
   color: var(--jini-chat-faint);
-  background: var(--jini-chat-subtle);
+  background: transparent;
   cursor: default;
+}
+/* Stop is an outlined ring with the strong ink, not a second filled button: beside a follow-up Send
+   it stays the quieter of the two, and alone it still reads as a button rather than a stray glyph. */
+.jini-chat-pane .jini-composer-send--stop {
+  color: var(--jini-chat-text-strong);
+  background: var(--jini-chat-subtle);
+  box-shadow: inset 0 0 0 1px var(--jini-chat-border-strong);
+}
+.jini-chat-pane .jini-composer-send--stop:hover:not(:disabled) {
+  color: var(--jini-chat-accent);
+  background: var(--jini-chat-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--jini-chat-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .jini-chat-pane .jini-composer-send { transition: none; }
 }
 .jini-chat-pane__workdir {
   display: flex;
@@ -1206,10 +1249,10 @@ export const CHAT_PANE_STYLES = `
 .jini-runtime-dropup-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 32px;
+  gap: 2px;
+  height: 28px;
   min-width: 0;
-  padding: 3px 6px;
+  padding: 3px 4px;
   color: var(--jini-chat-muted);
   background: transparent;
   border: 0;
@@ -1218,10 +1261,13 @@ export const CHAT_PANE_STYLES = `
   font-size: 13px;
   cursor: pointer;
 }
-.jini-runtime-trigger { gap: 6px; padding: 3px 4px; }
+.jini-runtime-trigger { gap: 6px; padding: 3px; }
 /* The model label truncates, but the trigger keeps room for its chevron and a few characters;
    at the shared 'min-width: 0' it shrank to 12px and the chevron spilled onto the effort label. */
 .jini-runtime-picker .jini-runtime-dropup-trigger { min-width: 4.5em; }
+/* In the composer footer the row never wraps, so the floor is just the chevron and about one
+   character of label: tight enough that Send, Stop and a whole effort label still fit at a 320px dock. */
+.jini-chat-pane .jini-composer-footer .jini-runtime-picker .jini-runtime-dropup-trigger { min-width: 2.5em; }
 /* Local mode's trigger is the icon alone, so it has nothing to give way: shrunk under the shared
    \`min-width: 0\` on a narrow bar, the 22px icon spilled over the model/effort labels beside it
    (owner report, 2026-10-21). API mode keeps shrinking -- its model label ellipsizes. */
@@ -1264,6 +1310,10 @@ export const CHAT_PANE_STYLES = `
 .jini-runtime-trigger__chevron { flex: none; }
 /* The effort label is short; the model label is the one that gives way on a narrow bar. */
 .jini-runtime-dropup-trigger--effort { flex: none; }
+/* In the one-row composer footer the effort label never gives way (owner report, 2026-12-14: at
+   320px with a draft it read "Hi…"); all of the shortfall goes to the model label instead, and the
+   model trigger's floor above is low enough to absorb it. */
+.jini-chat-pane .jini-composer-footer .jini-runtime-dropup-trigger--effort { flex: none; min-width: max-content; }
 .jini-runtime-dropup {
   display: flex;
   flex-direction: column;
@@ -1382,6 +1432,14 @@ export const CHAT_PANE_STYLES = `
   color: var(--jini-chat-muted);
   font-size: 12px;
   white-space: nowrap;
+}
+/* A status is one line that gives way to the agent name: a long CLI version or diagnostic
+   ellipsizes, and the row's title holds the full text. */
+.jini-runtime-agent__status {
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .jini-runtime-check { flex: 0 0 auto; color: var(--jini-chat-text); }
 /* Matches .jini-message-attachment-chip/.jini-md-table-expand's pill chrome (same
@@ -1724,61 +1782,37 @@ export const CHAT_PANE_STYLES = `
 .jini-chat-pane .jini-md-link-newtab:hover { color: var(--jini-chat-muted); background: var(--jini-chat-border); }
 .jini-chat-pane .jini-md-link-newtab:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 1px; }
 /*
- * GFM pipe tables ('Markdown.tsx''s 'TableBlock') — same reasoning as the code-block rules directly
- * above for living in the package's own default theme rather than a host stylesheet. '.jini-md-
- * table-wrap' gets its own horizontal scrollbar so a wide table scrolls internally instead of
- * dragging '.jini-message-list' sideways with it (the exact failure mode that same downstream host's
- * stylesheet documents for the code-block case — the same fix shape applies here). The "Expand
- * table" button only renders ('TableBlock''s own logic) once the table has genuinely overflowed
- * that wrap.
+ * GFM pipe tables ('Markdown.tsx''s 'TableBlock') use the ONE dashboard-table stylesheet
+ * (@jini-ai/ui's data-table.css, shipped as text by @jini-ai/core/text and embedded below as
+ * DATA_TABLE_STYLES, since chat may import only core and protocol), the same rules A2UI data
+ * tables and the charts table fallback draw with, so every table in the pane looks alike. The pane
+ * maps the table tokens onto its own chat tokens. The table's scroll box ('.jini-md-table-wrap',
+ * also '.jini-ui-data-table-scroll') scrolls internally in both axes instead of dragging
+ * '.jini-message-list' sideways, and the "Expand table" button only renders ('TableBlock''s own
+ * logic) once the table has genuinely overflowed that box.
  */
-.jini-md-table-wrap {
-  max-width: 100%;
-  overflow-x: auto;
+.jini-chat-pane {
+  --jini-ui-table-bg: var(--jini-chat-panel);
+  --jini-ui-table-text: var(--jini-chat-text);
+  --jini-ui-table-muted: var(--jini-chat-muted);
+  --jini-ui-table-border: var(--jini-chat-border);
+  --jini-ui-table-radius: var(--jini-chat-radius);
+  --jini-ui-table-focus: var(--jini-chat-accent);
 }
-.jini-md-table {
-  border-collapse: collapse;
-  font-size: 12.5px;
-}
+${DATA_TABLE_STYLES}
+.jini-md-table-block { margin: 2px 0; }
 /*
- * 'min-width' here, not on '.jini-md-table' itself, and picked per column rather than as one flat
- * table-wide number -- a flat table minimum sized for a typical 2-column table would leave a
- * 5-column table crushed just as badly as before (same failure this comment's neighbor above
- * describes), while one sized for 5 columns would force pointless overflow on a simple 2-column
- * table. Per-cell 'min-width' scales the effective table floor with the real column count instead.
- * 130px was picked empirically, not guessed: measured (real Chromium, not jsdom -- 'scrollWidth'/
- * 'clientWidth' are unimplemented there) against this package's narrowest known real host, an
- * admin chat dock fixed at 380px wide ('admin-chat-dock' in that host's own stylesheet), which
- * nets out to roughly 238px of usable width once that dock's own message-list padding, the 80%
- * message-bubble cap, and this content's own padding are all applied. Below 120px per column the
- * table still fits inside those 238px and never overflows -- the exact bug this fix exists to
- * correct. 130px was chosen just above that measured 120px crossover (a small margin so it clears
- * reliably rather than sitting exactly on the boundary) and reads as a genuinely defensible per-
- * column floor on its own terms too: with this rule's own 6px/10px cell padding subtracted, it
- * leaves about 110px of text room, roughly 14-16 characters per wrapped line at this rule's 12.5px
- * font -- enough that a table cell wraps in short phrases instead of one word per line, which is
- * the readability floor this fix is actually chasing. One real consequence, verified rather than
- * hand-waved: at this width, ANY 2-column table in that narrow dock now overflows and gets the
- * "Expand table" affordance, including ones with short cell content -- there is no per-cell
- * min-width value that can overflow a long-prose 2-column table without also overflowing a short
- * one at the same column count, because the browser's own auto-layout table-width algorithm sizes
- * the table to the greater of its container's width and the sum of each column's own minimum --
- * content length past that minimum only changes how much a column wraps internally, never whether
- * the table exceeds its wrap. Accepted here: in a surface already this narrow, showing "Expand
- * table" a little more eagerly is the better failure mode than silently crushing a table's own
- * content illegibly, which is the state this whole rule exists to fix.
+ * Per-cell floor, not one table-wide number: a flat table minimum sized for a 2-column table would
+ * crush a 5-column one, and one sized for 5 columns would force pointless overflow on a 2-column
+ * table. Cells no longer wrap (the shared rules keep them on one line and truncate long text at
+ * --jini-ui-table-cell-max-width), so overflow now follows real content width, which is what makes
+ * 'scrollWidth > clientWidth' (and the "Expand table" button) come true in a narrow dock. This floor
+ * only keeps a column of short values ("1", "-") from collapsing to a sliver next to its header;
+ * it was 130px while cells wrapped, when it alone had to force that overflow.
  */
 .jini-md-table th,
 .jini-md-table td {
-  padding: 6px 10px;
-  min-width: 130px;
-  border: 1px solid var(--jini-chat-border);
-  text-align: left;
-}
-.jini-md-table th {
-  background: var(--jini-chat-subtle);
-  color: var(--jini-chat-text-strong);
-  font-weight: 650;
+  min-width: 56px;
 }
 .jini-md-table-expand {
   margin-top: 4px;
@@ -1803,8 +1837,13 @@ export const CHAT_PANE_STYLES = `
   max-width: min(90vw, 900px);
   max-height: 80vh;
   overflow: auto;
-  padding: 20px;
+  /* The top padding gives the close button its own row, so the table's sticky header never covers it. */
+  padding: 44px 20px 20px;
 }
+/* The pop-out shows the whole table: long text wraps instead of truncating, and the header stays
+ * pinned while the dialog's own height scrolls the body. */
+.jini-md-table-modal .jini-ui-data-table-scroll { max-height: calc(80vh - 88px); }
+.jini-md-table-modal .jini-ui-data-table-cell-text { max-width: 32rem; white-space: normal; }
 .jini-md-table-modal::backdrop,
 .jini-attachment-preview-dialog::backdrop {
   background: rgba(0, 0, 0, .4);
@@ -1813,6 +1852,7 @@ export const CHAT_PANE_STYLES = `
   position: absolute;
   top: 10px;
   right: 10px;
+  z-index: 3;
   width: 28px;
   height: 28px;
   color: var(--jini-chat-muted);

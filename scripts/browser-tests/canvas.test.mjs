@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { launchChromium, runElectron, serveCanvasFixture } from './canvas-runtime.mjs';
+import { click, drag, selectTool, visibleCard } from './canvas-gestures.mjs';
+
+// Run against the built Canvas entries. Set CANVAS_CHROMIUM_BIN when Chromium is not on PATH.
+const timeout = 90_000;
+const geometry = { x: 0, y: 0, width: 200, height: 600, scale: 2, truncated: false };
+
+async function checkBoard(browser) {
+  await browser.waitFor('window.canvasSmoke?.cards().length === 3');
+  assert.deepEqual(await browser.eval('window.canvasSmoke.cards()'), ['event-list', 'session-detail', 'session-filters']);
+  await browser.waitFor('window.canvasSmoke.hasEditTools()');
+  assert.equal(await browser.eval('window.canvasSmoke.hasEditTools()'), true);
+  const first = await visibleCard(browser, 'event-list');
+  await click(browser, first);
+  await browser.waitFor('window.canvasSmoke.selection()[0] === "event-list"');
+  const second = await visibleCard(browser, 'session-detail');
+  await click(browser, second, { shift: true });
+  await browser.waitFor('window.canvasSmoke.selection().length === 2');
+  assert.deepEqual(await browser.eval('window.canvasSmoke.selection()'), ['event-list', 'session-detail']);
+}
+
+async function persistDrawing(browser) {
+  await selectTool(browser, 'freedraw');
+  await drag(browser, { x: 740, y: 720 }, { x: 815, y: 744 });
+  await browser.waitFor("window.canvasSmoke.savedDrawing().some(row => row.type === 'freedraw')");
+  const drawing = await browser.eval("window.canvasSmoke.savedDrawing().find(row => row.type === 'freedraw')");
+  assert.ok(drawing.id);
+  assert.ok(drawing.points.length >= 5);
+  return drawing;
+}
+
+test('Chromium edits the real board, replays a persisted stroke, and captures below the fold', { timeout }, async (t) => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url);
+  await checkBoard(browser);
+  const drawing = await persistDrawing(browser);
+  const firstLoad = await browser.eval('performance.timeOrigin');
+  await browser.reload();
+  const id = JSON.stringify(drawing.id);
+  await browser.waitFor(`performance.timeOrigin !== ${firstLoad} && window.canvasSmoke?.liveDrawing().some(row => row.id === ${id})`);
+  const replayed = await browser.eval(`window.canvasSmoke.liveDrawing().find(row => row.id === ${id})`);
+  assert.deepEqual(replayed.points, drawing.points);
+  assert.equal(replayed.type, 'freedraw');
+  assert.deepEqual(await browser.eval('window.canvasSmoke.savedDrawing()'), [drawing]);
+
+  const capture = await browser.eval('window.canvasSmoke.capture()');
+  assert.deepEqual(capture, { width: 400, height: 1200, geometry, belowFoldPixel: [255, 0, 0, 255], signature: '137,80,78,71,13,10,26,10' });
+});
+
+test('Electron rasterizes the same screen and exports the composed board through native APIs', {
+  timeout,
+  skip: process.env.CANVAS_TEST_ELECTRON !== '1' && 'Set CANVAS_TEST_ELECTRON=1 in an Electron-ready environment.',
+}, async (t) => {
+  const url = await serveCanvasFixture(t);
+  const artifacts = await runElectron(t, url);
+  assert.ok(artifacts.cards >= 2);
+  assert.deepEqual(artifacts.geometry, geometry);
+  assert.deepEqual(artifacts.belowFoldPixel, [255, 0, 0, 255]);
+  assert.equal(artifacts.signature, '137,80,78,71,13,10,26,10');
+  assert.match(artifacts.pdf, /^%PDF-/u);
+  assert.ok(artifacts.pdfBytes > 1000);
+});
+
+test('a narrow host can fit, zoom and drag a fixed card after its ancestor starts scrolling', { timeout }, async t => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url + '?narrow');
+  await browser.waitFor('window.canvasSmoke?.cards().length === 12');
+  await browser.eval('window.canvasSmoke.fit()');
+  await browser.waitFor('window.canvasSmoke.zoom() === 0.5');
+  assert.equal(await browser.eval('document.querySelector("main").clientWidth'), 580);
+  assert.equal(await browser.eval(`!!document.querySelector('[data-testid="toolbar-image"]')`), false);
+  await browser.eval('window.canvasSmoke.changeZoom(0.6)');
+  await browser.waitFor('window.canvasSmoke.zoom() === 0.6');
+  await browser.eval(`(() => {
+    const host = document.querySelector('main');
+    host.style.overflowY = 'auto';
+    host.scrollTop = 100;
+    return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))));
+  })()`);
+  assert.equal(await browser.eval('document.querySelector("main").scrollTop'), 100);
+  const point = await visibleCard(browser, 'card-5');
+  await drag(browser, point, { x: point.x + 28, y: point.y + 20 });
+  await browser.waitFor('window.canvasSmoke.screen("card-5").x > 2190');
+  const screen = await browser.eval('window.canvasSmoke.screen("card-5")');
+  assert.equal(screen.width, 390);
+  assert.equal(screen.height, 720);
+  assert.equal(await browser.eval('window.canvasSmoke.screen("card-6").x'), 2628);
+});

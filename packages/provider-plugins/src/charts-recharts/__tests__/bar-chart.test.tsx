@@ -107,7 +107,9 @@ describe('recharts BarChart', () => {
 
   it('formats large numeric ticks without changing the data', () => {
     const { container } = render(<BarChart data={[{ month: 'Jan', revenue: 12000 }]} categoryKey="month" valueKey="revenue" />);
-    expect(container.querySelector('.recharts-yAxis-tick-labels')).toHaveTextContent('12K');
+    // Nice 1/2/5 steps: 0, 5K, 10K, 15K (the axis rounds up past 12K rather than ending on it).
+    expect(container.querySelector('.recharts-yAxis-tick-labels')).toHaveTextContent('05K10K15K');
+    expect(container.querySelector('.recharts-yAxis-tick-labels')).not.toHaveTextContent('15000');
     expect(container.querySelector('.jini-chart-legend')).toHaveTextContent('revenue');
   });
 

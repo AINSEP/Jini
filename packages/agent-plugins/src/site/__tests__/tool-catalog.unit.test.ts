@@ -1,10 +1,13 @@
 import { expect, it } from "vitest";
 import { Validator, type Schema } from "@cfworker/json-schema";
 import { createPluginInstallSourceSchema } from "@jini-ai/core/contracts/headless/plugin-install-source";
+import { createCommandValidation } from "@jini-ai/core/tool-command-validation";
 import {
   createAgentPluginGuidanceCatalog, agentPluginGuidanceRisk, createAgentPluginsInstallCatalog,
   AGENT_PLUGINS_INSTALL_TOOL_ID, AGENT_PLUGINS_UPDATE_TOOL_ID,
 } from "../tool-catalog.js";
+
+const { compileCommandValidator } = createCommandValidation(schema => new Validator(schema as Schema, "2020-12", false));
 
 const sourceSchema = createPluginInstallSourceSchema({ pathDescription: "Path on the second host." });
 const customizer = {
@@ -17,6 +20,13 @@ const catalog = createAgentPluginsInstallCatalog({
 });
 const install = new Validator(catalog[0]!.inputSchema as Schema);
 const update = new Validator(catalog[1]!.inputSchema as Schema);
+
+it.each(catalog.slice(0, 2))("publishes a valid $name example using a single ZIP source", tool => {
+  const expectedSource = { kind: "zip", attachmentRef: "attachment:example-plugin" };
+  expect(tool.inputExample).toMatchObject({ source: expectedSource });
+  const { name: id, inputExample, inputSchema } = tool;
+  expect(compileCommandValidator({ id, inputSchema, inputExample: inputExample! }, { generateExample: false }).validate(inputExample)).toEqual([]);
+});
 
 it.each([
   { kind: "zip", path: "/second/plugin.zip" },
@@ -59,6 +69,8 @@ it("guidance accepts only an id and optional skill/file, using the host's permis
   const [tool] = createAgentPluginGuidanceCatalog({ permission: "second.assistant", description: "Read second host guidance" });
   expect(tool).toMatchObject({ name: "load_agent_plugin", description: "Read second host guidance", authorization: { permission: "second.assistant" }, sideEffects: "none" });
   const schema = new Validator(tool!.inputSchema as Schema);
+  expect(tool!.inputExample).toEqual({ pluginId: "example-plugin" });
+  expect(compileCommandValidator({ id: tool!.name, inputSchema: tool!.inputSchema, inputExample: tool!.inputExample! }, { generateExample: false }).validate(tool!.inputExample)).toEqual([]);
   expect(schema.validate({ pluginId: "second-plugin", skill: "guide", file: "details.md" }).valid).toBe(true);
   expect(schema.validate({ pluginId: "" }).valid).toBe(false);
   expect(schema.validate({ skill: "guide" }).valid).toBe(false);

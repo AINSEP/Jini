@@ -203,7 +203,7 @@ function buildProposeEditsDefinition(session: VibecodingSession): VibecodingTool
       descriptor: {
         id: VIBECODING_TOOL_IDS.PROPOSE_EDITS,
         description:
-          'Propose replacement content for one or more parts, as a single undoable turn. Each edit ' +
+          'Propose replacement content for one or more parts in the current edit turn. Each edit ' +
           'is validated before anything is written; a rejected edit leaves the artifact untouched ' +
           'and its reason is returned for the next turn.',
         inputSchema: PROPOSE_EDITS_INPUT_SCHEMA,
@@ -258,6 +258,7 @@ export interface CreateVibecodingToolRegistrationsOptions {
 
 /** Required port shared by the registration and direct-runner factories. */
 export interface VibecodingToolArgs {
+  /** For multiple batches in one turn, bind the session supplied by the trusted `withTurn` callback. */
   readonly session: VibecodingSession;
 }
 

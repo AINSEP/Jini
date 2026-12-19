@@ -21,6 +21,11 @@ describe('projectToolResultEvent', () => {
   it('preserves explicit MCP errors without changing the envelope', () => {
     expect(projectToolResultEvent({ result: { executionId: 'e', status: 'completed', output: { content: [{ type: 'text', text: 'failure' }], isError: true } } })).toEqual({ content: '{"content":[{"type":"text","text":"failure"}],"isError":true}', isError: true });
   });
+
+  it('preserves the canonical failure stage on pre-handler command validation errors', () => {
+    const result = { executionId: 'e', status: 'failed', errorKind: 'validation', error: 'change page', failureStage: 'invalid_command_arguments' } as const;
+    expect(projectToolResultEvent({ result })).toEqual({ content: 'change page', isError: true, failureStage: 'invalid_command_arguments' });
+  });
 });
 
 describe('extractResultMedia', () => {

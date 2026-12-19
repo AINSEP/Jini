@@ -147,8 +147,10 @@ test('unexpected Error rejection uses fixed job copy when no reporter is wired',
   });
   const job = getPublishJobSnapshot({ deps, workspaceId: 'workspace-7', jobId: 'run-8' });
   expect(job).toMatchObject({
-    status: 'errored', error: 'The publish job could not finish. Check the site before publishing again. (error ERR-0000-0000-0000-0000)', finishedAtIso: startedAtIso,
+    status: 'errored', error: 'The publish job could not finish. Check the site before publishing again.', finishedAtIso: startedAtIso,
   });
+  // With no reporter there is no incident to cite, so the copy carries no id at all, never a placeholder.
+  expect(JSON.stringify(job)).not.toContain('ERR-0000');
   expect(JSON.stringify(job)).not.toContain('secret-bearing message');
   expect(await historyStore.list({ workspaceId: 'workspace-7' })).toEqual([]);
 });

@@ -62,7 +62,6 @@ const CONFIG: FederatedMcpConnectionConfig = {
   connectTimeoutMs: 10_000,
   callTimeoutMs: FEDERATED_CONNECTION_DEFAULTS.callTimeoutMs,
   maxResultBytes: FEDERATED_CONNECTION_DEFAULTS.maxResultBytes,
-  maxTools: FEDERATED_CONNECTION_DEFAULTS.maxTools,
 };
 
 function fakeRegistry(): ToolRegistry {

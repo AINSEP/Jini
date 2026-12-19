@@ -2,7 +2,7 @@ import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import { principalKindMayExercisePermission } from "../core/principal-kind-policy.js";
 import { inIdentityTransaction } from "./identity-transaction.js";
 import type { UUID } from "@jini-ai/core/primitives";
-import { authorize, resolveEffectivePermissions, rolePermissionRows, hasUnconstrainedWildcard, type AuthorizeDeps } from "./authorize.js";
+import { authorize, resolveEffectivePermissions, rolePermissionRows, hasUnconstrainedWildcard, type AuthorizeDeps } from "../core/authorize.js";
 import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 import type { IdentityRepos } from "@jini-ai/core/contracts/site/user-management";
 import {

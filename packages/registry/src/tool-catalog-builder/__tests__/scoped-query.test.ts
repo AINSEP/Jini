@@ -3,6 +3,7 @@ import { test } from "vitest";
 
 import type { ToolCatalogEntry, ToolCatalogHit, ToolCatalogQuery } from "../ports.js";
 import { createScopedToolCatalog } from "../scoped-query.js";
+import { createVersionedToolCatalog } from "../versioned.js";
 
 // Exercise the factory's structural contracts without reviving unused named type exports.
 type ScopedToolCatalogCache = NonNullable<NonNullable<Parameters<typeof createScopedToolCatalog>[1]>['cache']>;
@@ -42,6 +43,7 @@ function fakeCatalog(): { catalog: ToolCatalogQuery; calls: () => number; schema
         calls += 1;
         return entries.slice(0, limit).map((entry, index): ToolCatalogHit => ({
           ...entry, score: entries.length - index, description: `${entry.description} (${query})`,
+          inputSignature: entry.id === "restore" ? 'entityType: "page"|"post"|"media", entityId: string' : 'call describe_tool for the arguments',
           signature: entry.id === "restore" ? 'entityType: "page"|"post"|"media", entityId: string' : "",
         }));
       },
@@ -79,6 +81,38 @@ function scoped(required: { catalog: ToolCatalogQuery; types?: Record<string, re
 }
 
 const ids = (hits: readonly ToolCatalogHit[]): string[] => hits.map(hit => hit.id);
+
+test("reuses a scope's index and refreshes cached projections when its source revision changes", async () => {
+  let revision = 1;
+  let reads = 0;
+  const catalog = createVersionedToolCatalog({
+    source: {
+      revision: () => revision,
+      list: () => { reads += 1; return [{ id: "list", description: `revision ${revision}` }]; },
+    },
+    build: ({ descriptors }) => ({
+      search: () => [],
+      describe: ({ id }: { id: string }) => {
+        const descriptor = descriptors.find(row => row.id === id);
+        return descriptor ? { id, source: "test", description: descriptor.description ?? "" } : null;
+      },
+    }),
+  });
+  const discovery = createScopedToolCatalog<FakeRequest>({
+    catalog,
+    resolveScope: ({ request }) => request.scope,
+    entityTypesFor: () => undefined,
+  }, { cache: mapCache() });
+  const request = { scope: scope({ allowed: ["list"] }) };
+
+  assert.equal((await discovery.catalogFor({ request })).describe({ id: "list" })?.description, "revision 1");
+  assert.equal((await discovery.catalogFor({ request })).describe({ id: "list" })?.description, "revision 1");
+  assert.equal(reads, 1);
+
+  revision = 2;
+  assert.equal((await discovery.catalogFor({ request })).describe({ id: "list" })?.description, "revision 2");
+  assert.equal(reads, 2);
+});
 
 test("permission change invalidates the same principal's discovery view", async () => {
   const { catalog } = fakeCatalog();
@@ -131,6 +165,8 @@ test("one principal's entity enum never mutates another principal's schema", asy
 
   const [hit] = one.search({ query: "restore" }).filter(entry => entry.id === "restore");
   assert.equal(hit?.signature, 'entityType: "page", entityId: string');
+  assert.equal(hit?.inputSignature, 'entityType: "page", entityId: string');
+  assert.equal(Object.hasOwn(hit!, 'inputSchema'), false);
 
   // No permitted entity type is no offer at all, never an unconstrained string.
   assert.equal(none.describe({ id: "restore" }), null);

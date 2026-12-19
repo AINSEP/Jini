@@ -258,6 +258,15 @@ describe('remote tool RPC — results', () => {
     expect(recordedToolIncident({ result: received })).toBeUndefined();
   });
 
+  it('carries the approval timeout across the site RPC without forwarding private error text', async () => {
+    const executor: ToolExecutor = { ...executorWith(), execute: async () => ({
+      executionId: 'expired', status: 'timed-out', approvalTimedOut: true, error: 'private detail',
+    }) };
+    const { baseUrl } = await serve({ executor });
+    const result = await client(baseUrl).execute({ principal, run, toolId: 'x', input: {} });
+    expect(result).toEqual({ executionId: 'expired', status: 'timed-out', approvalTimedOut: true });
+  });
+
   it('keeps a recorded cancellation reference when it comes from the execution peer', async () => {
     const fixture = createRouteTestErrors();
     const executor: ToolExecutor = { ...executorWith(), execute: async () => {

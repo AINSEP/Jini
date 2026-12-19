@@ -16,16 +16,24 @@ function nativeBuildOptions({ input, permissionMode }: { input: AgentBuildInput;
   };
 }
 
+/** Keep the executor's scratch and runtime paths through the definition's second settings merge. */
+function filesystemRuntimeBuildOptions({ input }: { input: AgentBuildInput }, _options = {}): RuntimeBuildOptions {
+  return {
+    ...(input.filesystemSharedTempRoots ? { filesystemSharedTempRoots: input.filesystemSharedTempRoots } : {}),
+    ...(input.filesystemTempDir ? { filesystemTempDir: input.filesystemTempDir } : {}),
+    ...(input.filesystemRuntimeReadPaths ? { filesystemRuntimeReadPaths: input.filesystemRuntimeReadPaths } : {}),
+    ...(input.filesystemRuntimeTempBase !== undefined ? { filesystemRuntimeTempBase: input.filesystemRuntimeTempBase } : {}),
+  };
+}
+
 /** Forward only supplied confinement paths; empty restriction arrays remain meaningful.
  * Keeps executor-resolved filesystem facts through the definition's second settings merge. Pure, O(1).
  */
 function filesystemBuildOptions({ input }: { input: AgentBuildInput }, _options = {}): RuntimeBuildOptions {
   return {
     ...(input.filesystemRoot !== undefined ? { filesystemRoot: input.filesystemRoot } : {}),
-    ...(input.filesystemSharedTempRoots ? { filesystemSharedTempRoots: input.filesystemSharedTempRoots } : {}),
-    ...(input.filesystemTempDir ? { filesystemTempDir: input.filesystemTempDir } : {}),
-    ...(input.filesystemRuntimeReadPaths ? { filesystemRuntimeReadPaths: input.filesystemRuntimeReadPaths } : {}),
-    ...(input.filesystemRuntimeTempBase !== undefined ? { filesystemRuntimeTempBase: input.filesystemRuntimeTempBase } : {}),
+    ...(input.filesystemRoot !== undefined && input.filesystemAccess ? { filesystemAccess: input.filesystemAccess } : {}),
+    ...filesystemRuntimeBuildOptions({ input }),
     // Only while a folder limit applies: an unconfined CLI gets no extra grant, read-only or otherwise.
     ...(input.filesystemRoot !== undefined && input.readOnlyExtraDirs?.length ? { filesystemReadOnlyDirs: input.readOnlyExtraDirs } : {}),
   };
@@ -46,7 +54,7 @@ function settingsBuildOptions({ input }: { input: AgentBuildInput }, _options = 
 
 /** Phase 9a: the def's `buildArgs` 4th argument. Historically omitted when every override was absent;
  * that let defs silently enable auto-approval. Always supply the validated restricted default now. Pure. */
-export function buildAgentBuildArgsOptions({ input, systemPromptOverlay }: { readonly input: Pick<AgentExecutorRunInput, 'filesystemRoot' | 'readOnlyExtraDirs' | 'model' | 'reasoning' | 'permissionMode' | 'nativeToolAccess' | 'nativeCapabilities' | 'cliParity' | 'disallowedTools' | 'allowedTools' | 'settingSources' | 'settings' | 'chromeIntegration'> & { filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string }; readonly systemPromptOverlay: string | null | undefined }, _options = {}
+export function buildAgentBuildArgsOptions({ input, systemPromptOverlay }: { readonly input: Pick<AgentExecutorRunInput, 'filesystemRoot' | 'filesystemAccess' | 'readOnlyExtraDirs' | 'model' | 'reasoning' | 'permissionMode' | 'nativeToolAccess' | 'nativeCapabilities' | 'cliParity' | 'disallowedTools' | 'allowedTools' | 'settingSources' | 'settings' | 'chromeIntegration'> & { filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string }; readonly systemPromptOverlay: string | null | undefined }, _options = {}
 ): RuntimeBuildOptions {
   const permissionMode = input.permissionMode ?? 'restricted';
   if (permissionMode !== 'restricted' && permissionMode !== 'bypass') {

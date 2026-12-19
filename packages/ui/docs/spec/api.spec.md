@@ -272,8 +272,13 @@ createA2uiInterpreter({ catalog, clock, ids }, optional = {}): A2uiInterpreter
 // clock: core Clock with nowMs(): number; ids.next({}): string
 buildA2uiCatalogFromRegistry({ registry, catalogId }: { registry: Pick<InteractiveUiRegistry, 'list'>; catalogId: string }, options: BuildA2uiCatalogFromRegistryOptions = {}): Catalog
 useA2uiSurfaceRoot({ interpreter, surfaceId }: { interpreter: A2uiInterpreter; surfaceId: string }): ComponentInstance | undefined
-A2uiSurfaceRenderer({ interpreter, surfaceId, registry, fallback? }): ReactNode
+A2uiSurfaceRenderer({ interpreter, surfaceId, registry, fallback?, interactive?, onAction?, decorate?, renderComponent? }): ReactNode
 ```
+
+`interactive: false` suppresses action dispatch and standard model writes. `decorate` wraps
+a rendered node by ID. An admitted `renderComponent` adapter can use `renderChild` for explicit
+child slots, `resolve` for data-bound values and `onAction` to request the enclosing node's action.
+Returning `undefined` preserves the normal primitive or registry rendering path.
 
 Interpreter methods: `applyAgentMessage({raw}): ApplyMessageResult`, `getSurface({surfaceId}): SurfaceSnapshot|undefined`, `getRoot({surfaceId}): ComponentInstance|undefined`, `buildAction({surfaceId,componentId},{} = {}): BuildActionResult`, `resolve({surfaceId,value},{itemBasePath?,itemIndex?} = {}): resolution result`, `subscribe({listener}): (required: {}) => void`. Apply results contain outgoing renderer messages and optional unattributed violation; action results discriminate agent/local success or `{ok:false,reason}`. Catalog/interpreter/component/snapshot and id types are direct dependency re-exports. Clock is imported from `@jini-ai/core/primitives`; the obsolete `A2uiClockPort` type is no longer re-exported by UI.
 

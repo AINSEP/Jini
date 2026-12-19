@@ -65,8 +65,8 @@ describe("requestLoginEmailProof failure reporting", () => {
 });
 
 describe("requestLoginEmailProof mail observation", () => {
-  it("leaves observability out of the shared challenge options", () => {
-    expectTypeOf<NonNullable<Parameters<typeof prepareMemberChallenge>[1]>>().toEqualTypeOf<Record<string, never>>();
+  it("allows only a send-only mailer override in preparation, not observability", () => {
+    expectTypeOf<NonNullable<Parameters<typeof prepareMemberChallenge>[1]>>().toEqualTypeOf<{ deliveryMailer?: Pick<PositionalMailer, "send"> }>();
     expectTypeOf<NonNullable<Parameters<typeof requestMemberChallenge>[1]>>().toEqualTypeOf<Record<string, never>>();
     expectTypeOf<NonNullable<Parameters<typeof requestSignInLink>[1]>>().toEqualTypeOf<Record<string, never>>();
   });

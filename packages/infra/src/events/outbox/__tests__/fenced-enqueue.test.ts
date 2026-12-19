@@ -35,7 +35,7 @@ async function createSerializedSubject() {
 }
 
 describe('fenced outbox conformance: in-memory reference adapter', () => {
-  for (const conformance of fencedOutboxConformance({ createSubject })) it(conformance.name, conformance.run);
+  for (const conformance of fencedOutboxConformance({ createSubject }, { controls: true })) it(conformance.name, conformance.run);
 
   it('fails an adapter that commits its own enqueue instead of joining the caller transaction', async () => {
     class SelfCommitting extends InMemoryFencedOutbox<TestEvent> {
@@ -298,4 +298,11 @@ describe('outboxRequestDigest', () => {
     expect(outboxRequestDigest({ request: { b: { c: [1, 2] }, a: 1 } })).toBe(digest);
     expect(outboxRequestDigest({ request: { a: 1, b: { c: [2, 1] } } })).not.toBe(digest);
   });
+});
+
+it('a whole-event request digest distinguishes changes to operation and payload', () => {
+  const event = row().event;
+  const digest = outboxRequestDigest({ request: { event } });
+  expect(outboxRequestDigest({ request: { event: { ...event, name: 'different.operation' } } })).not.toBe(digest);
+  expect(outboxRequestDigest({ request: { event: { ...event, payload: { changed: true } } } })).not.toBe(digest);
 });

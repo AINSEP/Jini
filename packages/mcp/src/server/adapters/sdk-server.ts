@@ -1,4 +1,6 @@
 import type { Readable, Writable } from 'node:stream';
+import type { StartupStage, StartupTrace } from '@jini-ai/core/contracts/runtime';
+import { isNonArrayRecord } from '@jini-ai/core/records';
 import { Server, type ServerOptions } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { ErrorCode, CallToolRequestSchema, ListResourcesRequestSchema, ListToolsRequestSchema, ReadResourceRequestSchema, type Implementation, type CallToolResult, type ListResourcesResult, type ListToolsResult, type ReadResourceResult } from '@modelcontextprotocol/sdk/types.js';
@@ -50,8 +52,39 @@ export function defaultCreateServer({ info, options }: { info: SdkServerInfo; op
   };
 }
 
-export function defaultCreateTransport(_requiredArgs: Record<string, never>, { stdin, stdout }: { stdin?: Readable; stdout?: Writable } = {}): McpTransportLike {
-  return adaptSdkTransport({ transport: new StdioServerTransport(stdin, stdout) });
+export function defaultCreateTransport(_requiredArgs: Record<string, never>, { stdin, stdout, startupTrace }: {
+  stdin?: Readable; stdout?: Writable; startupTrace?: StartupTrace | undefined;
+} = {}): McpTransportLike {
+  const transport = new StdioServerTransport(stdin, stdout);
+  if (startupTrace) observeStdioRequests({ transport, trace: startupTrace });
+  return adaptSdkTransport({ transport });
+}
+
+function requestStage({ message }: { message: unknown }, _optional: Record<string, never> = {}): StartupStage | undefined {
+  const frame = { value: message };
+  if (!isNonArrayRecord(frame) || !Object.hasOwn(frame.value, 'id')) return undefined;
+  if (frame.value.method === 'initialize') return 'mcp.initialize';
+  if (frame.value.method === 'tools/list') return 'mcp.first-list';
+  return undefined;
+}
+
+function observeStdioRequests({ transport, trace }: { transport: StdioServerTransport; trace: StartupTrace }, _optional: Record<string, never> = {}): void {
+  const start = transport.start.bind(transport);
+  const seen = new Set<StartupStage>();
+  // The SDK binds its dispatcher before start. Observe before the stream can deliver a buffered
+  // initialize request, without replacing the SDK handler or parsing stdio a second time.
+  transport.start = () => {
+    const dispatch = transport.onmessage;
+    transport.onmessage = (...args) => {
+      const stage = requestStage({ message: args[0] });
+      if (stage && !seen.has(stage)) {
+        seen.add(stage);
+        trace({ name: stage, phase: 'point' });
+      }
+      dispatch?.(...args);
+    };
+    return start();
+  };
 }
 
 /** Bind tool verbs to the pinned SDK schemas, retaining the public schema-shaped port. */

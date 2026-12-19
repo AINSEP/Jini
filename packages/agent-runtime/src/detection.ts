@@ -286,6 +286,10 @@ async function probe(
   }
   const probeEnv = probeEnvForLaunch({ def, configuredEnv, launch, state, env });
   const outcome = await probeVersionAtPath(def, launch.launchPath, probeEnv);
+  // Clear stale evidence on a failed refresh. A launch without detection uses the safe fallback.
+  const versionKey = `${def.id}\u0000${launch.launchPath}`;
+  if (outcome.kind === 'spawned' && outcome.version) state.cliVersions.set(versionKey, outcome.version);
+  else state.cliVersions.delete(versionKey);
   if (outcome.kind === 'not-invocable') {
     return unavailableAgent({ def, diagnostic: buildNotInvocableDiagnostic({ def, launch, cause: outcome.cause }) });
   }

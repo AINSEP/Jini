@@ -67,9 +67,10 @@ form, text, or binary input at 128 KiB. JSON responses are `{status?,body?}`; ex
 No raw request/response, session tokens, app dependency bag, or route-mount handle reaches a plugin.
 Tools use `p_<pluginId with hyphens folded to underscores>__<name>`, the existing assistant registry
 and executor, host operator authorization, and conservative confirmation. Input schemas are JSON
-object schemas, detached from the author object and limited to 64 KiB. Plugin handlers must validate
-their domain-specific input. Disable/reload removes or replaces complete generations, and pending
-confirmation handlers recheck activation and generation before execution.
+object schemas, detached from the author object with no per-tool size cap (large schemas are paged
+by describe_tool). Plugin handlers must validate their domain-specific input. Disable/reload
+removes or replaces complete generations, and pending confirmation handlers recheck activation and
+generation before execution.
 
 Widgets are public SSR fragments. Place one using the existing theme partial marker:
 `<div data-embed-config='{"type":"partial","id":"sample-banner"}'></div>`.
@@ -142,3 +143,46 @@ New exports from `./host`: `PLUGIN_PROVIDER_CAPABILITY`, `createPluginProviderHo
 `PluginProviderFailure`, `PluginProviderLease`, `PluginProviderHost`. Existing capture adds
 `providers.register`, SDK dependencies add optional `providers`, and contribution snapshots add
 optional `providers`. `PLUGIN_CONTRIBUTION_CAPABILITIES` now includes `providers.register`.
+
+## Headless packaged providers
+
+`loadPackagedProviderPlugin(required, optional)` from `@jini-ai/plugins/host/node` loads one
+provider from a trusted tier-3 package. Node runs the code in process. The manifest digest
+detects changed files but cannot authenticate a publisher who controls both files and hashes.
+
+Resolve `manifestPath` from the calling application. Supply the plugin SDK version the host
+implements as `hostSdkVersion`. The loader validates the manifest, checks every listed digest
+and the SDK range, then imports the module and runs setup with provider registration enabled.
+It passes `settings` and `optional.factoryOptions` to the selected factory.
+
+```ts
+import { createRequire } from 'node:module';
+import { loadPackagedProviderPlugin } from '@jini-ai/plugins/host/node';
+
+const manifestPath = createRequire(import.meta.url).resolve(pluginSpecifier);
+const resource = await loadPackagedProviderPlugin({
+  manifestPath, hostSdkVersion, contract, id, settings,
+}, { factoryOptions, validate });
+try {
+  await useProvider(resource.port);
+} finally {
+  await resource.dispose({});
+}
+```
+
+`validate({ provider })` returns a reason for refusal or `undefined` for success.
+The default accepts any non-null object. A refused port is released before rejection.
+Disposal is idempotent. Load each additional contract separately and dispose each resource.
+
+`PackagedProviderPluginError` carries `manifestPath`, `pluginId` when known, and a stable
+`code` with the prefix `PROVIDER_PLUGIN_`. The suffix identifies the failure.
+
+| Stage | Suffix |
+| --- | --- |
+| Manifest | `MANIFEST_UNREADABLE`, `MANIFEST_INVALID` |
+| Admission | `TIER_UNSUPPORTED`, `ADMISSION_FAILED` |
+| Package and SDK | `ENTRY_MISSING`, `INTEGRITY_FAILED`, `SDK_RANGE_UNSATISFIED` |
+| Import, export or setup | `LOAD_FAILED` |
+| Selection and validation | `NOT_CONTRIBUTED`, `PORT_INVALID` |
+
+Factory exceptions retain their original type, code and message.

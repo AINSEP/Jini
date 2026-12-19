@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { buildToolCatalogQuery, createSearchEnricher, type ToolCatalogEntry, type ToolDescriptor } from '../index.js';
+import { createSearchEnricher } from '@jini-ai/core/tool-catalog-memory';
+import { buildToolCatalogQuery, type ToolCatalogEntry, type ToolDescriptor } from '../index.js';
 
 /** Phase 16: discovery reads registered metadata; no module replacement or production dictionaries. */
 function fixture(descriptor: ToolDescriptor) {

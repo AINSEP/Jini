@@ -19,30 +19,24 @@ export interface AgentPluginToolDescriptor {
   readonly inputSchema: Readonly<Record<string, unknown>>;
 }
 
-// Bounds mirror the existing tier-3 tool capture (`@jini-ai/plugins/host` contributions.ts) so one
-// plugin tool contract has one set of limits, whichever loader admitted it.
 const NAME_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
-const MAX_TOOLS = 128;
-const MAX_DESCRIPTION = 8000;
 const MAX_MODULE_PATH = 256;
-const MAX_SCHEMA_BYTES = 65536;
 const EFFECTS: ReadonlySet<unknown> = new Set(['read', 'write', 'destructive']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Why the input schema is unusable, or undefined. Detaches nothing; the caller copies. @complexity O(s) schema size. */
-function schemaProblem(schema: unknown): string | undefined {
+/** Check the schema contract. @complexity O(1). */
+function checkedManifestSchema(schema: unknown): Readonly<Record<string, unknown>> | string {
   if (!isRecord(schema) || schema.type !== 'object') return 'inputSchema must be a JSON Schema describing an object';
-  if (new TextEncoder().encode(JSON.stringify(schema)).byteLength > MAX_SCHEMA_BYTES) return 'inputSchema is larger than 64 KiB';
-  return undefined;
+  return schema;
 }
 
 /** Why a description is unusable, or undefined. @complexity O(1). */
 function descriptionProblem(name: string, description: unknown): string | undefined {
-  if (typeof description === 'string' && description.trim() && description.length <= MAX_DESCRIPTION) return undefined;
-  return `tool '${name}' needs a description of at most ${MAX_DESCRIPTION} characters`;
+  if (typeof description === 'string' && description.trim()) return undefined;
+  return `tool '${name}' needs a non-empty description`;
 }
 
 /** Why a module path is unusable here, or undefined; containment is checked on disk at import. @complexity O(1). */
@@ -59,14 +53,17 @@ function fieldProblem(entry: Record<string, unknown>): string | undefined {
   return descriptionProblem(name, entry.description) ?? effectProblem ?? moduleProblem(name, entry.module);
 }
 
-/** One declaration, or why it is refused. Unknown keys are ignored. @complexity O(s) schema size. */
+/** One declaration, or why it is refused. Unknown keys are ignored. @complexity O(1). */
 function parseEntry(entry: unknown): AgentPluginToolDescriptor | string {
   if (!isRecord(entry)) return 'every tool declaration must be an object';
-  const problem = fieldProblem(entry) ?? schemaProblem(entry.inputSchema);
+  const problem = fieldProblem(entry);
   if (problem) return problem;
+  const name = entry.name as string;
+  const inputSchema = checkedManifestSchema(entry.inputSchema);
+  if (typeof inputSchema === 'string') return inputSchema;
   return Object.freeze({
-    name: entry.name as string, description: entry.description as string, effect: entry.effect as AgentPluginToolEffect,
-    module: entry.module as string, inputSchema: JSON.parse(JSON.stringify(entry.inputSchema)) as Record<string, unknown>,
+    name, description: entry.description as string, effect: entry.effect as AgentPluginToolEffect,
+    module: entry.module as string, inputSchema,
   });
 }
 
@@ -76,7 +73,7 @@ function declarations(raw: string): readonly unknown[] | string {
   try { value = JSON.parse(raw); } catch { return 'not valid JSON'; }
   if (!isRecord(value) || value.schemaVersion !== 1) return 'schemaVersion must be 1';
   const { tools } = value;
-  if (!Array.isArray(tools) || tools.length === 0 || tools.length > MAX_TOOLS) return `tools must list 1 to ${MAX_TOOLS} declarations`;
+  if (!Array.isArray(tools) || tools.length === 0) return 'tools must list at least one declaration';
   return tools;
 }
 
@@ -84,7 +81,7 @@ function declarations(raw: string): readonly unknown[] | string {
  * Parses the raw contribution file. A local name declared twice is refused (duplicate id).
  * @param required.raw - The file text as read from a trusted package.
  * @returns Descriptors in declaration order, or the reason the whole file is refused.
- * @complexity O(t^2 + s) for t declarations (t <= 128) and s total schema size.
+ * @complexity O(t^2 + s) for t declarations and s total schema size.
  */
 export function parseAgentPluginToolsFile(required: { readonly raw: string }, _optional: Record<string, never> = {}): PluginContributionParseResult<AgentPluginToolDescriptor> {
   const tools = declarations(required.raw);

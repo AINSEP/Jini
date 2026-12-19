@@ -12,6 +12,12 @@ import {
 interface ExecutionDetectionSnapshot {
   agents: readonly ExecutionDetectedAgent[];
   discoveryPending: boolean;
+  /**
+   * The agents the running scan has not settled yet (e.g. from `createCliProbeCache`'s
+   * `isPending({ key })`). When given, only these rows read `discoveryPending`, so one slow CLI never
+   * holds back an agent that already answered. When omitted, every row carries the scan-wide flag.
+   */
+  pendingAgentIds?: readonly string[];
 }
 
 /** The host's detection boundary: reads its inventory (a strict `force` is an explicit Rescan). */
@@ -45,7 +51,7 @@ function projectModelReasoning({ model }: { model: RuntimeModelOption }, _option
  *  `projectModelReasoning` rather than defaulted — see that function's doc for why. */
 function projectModels({ agent }: { agent: ExecutionDetectedAgent }, _optional: Record<string, never> = {}): Pick<AssistantExecutionTabAgentDto, "models"> {
   return agent.models?.length
-    ? { models: agent.models.map((model) => ({ id: model.id, label: model.label, ...projectModelReasoning({ model }) })) }
+    ? { models: agent.models.map((model) => ({ id: model.id, label: model.label, ...projectModelReasoning({ model }), ...(model.defaultReasoning ? { defaultReasoning: model.defaultReasoning } : {}) })) }
     : {};
 }
 
@@ -109,6 +115,7 @@ export function toExecutionTabAgent({ agent }: { agent: ExecutionDetectedAgent }
     ...projectModels({ agent }),
     ...(agent.modelsSource ? { modelsSource: agent.modelsSource } : {}),
     ...projectReasoningOptions({ agent }),
+    ...(agent.defaultReasoning ? { defaultReasoning: agent.defaultReasoning } : {}),
     ...projectReasoningInModelId({ agent }),
     ...(agent.authStatus ? { authStatus: agent.authStatus } : {}),
     // Auth guidance is operator-facing text from the adapter ("run `x login`"),
@@ -117,10 +124,21 @@ export function toExecutionTabAgent({ agent }: { agent: ExecutionDetectedAgent }
   };
 }
 
+/** One row's pending flag: never pending once the scan is done; otherwise pending only while the host
+ * still lists it as unsettled (or always, for a host that cannot tell per agent). @complexity O(p). */
+export function agentDiscoveryPending(
+  { snapshot, agentId }: { snapshot: ExecutionDetectionSnapshot; agentId: string },
+  _optional: Record<string, never> = {},
+): boolean {
+  if (!snapshot.discoveryPending) return false;
+  return snapshot.pendingAgentIds === undefined || snapshot.pendingAgentIds.includes(agentId);
+}
+
 /**
  * POST detects code-agent CLIs installed on the server host — the execution tab's Local CLI probe.
  * A strict `force:true` body is explicit Rescan; ordinary reads return the previous inventory
- * immediately while the host refreshes it. Every agent carries the snapshot's `discoveryPending`.
+ * immediately while the host refreshes it. Each row's `discoveryPending` is that agent's own state
+ * when the host names the unsettled agents, else the snapshot's scan-wide flag.
  */
 export const assistantDetectAgentsRoute = defineJsonRoute<
   { force: boolean }, AssistantDetectAgentsResponseDto, AssistantDetectAgentsRouteDeps, AssistantExecutionRoutePrincipal
@@ -130,7 +148,9 @@ export const assistantDetectAgentsRoute = defineJsonRoute<
   parse: (raw) => ok({ value: { force: (raw.body as { force?: unknown } | undefined)?.force === true } }),
   handle: async ({ input, deps, authorize }) => {
     await authorizeAssistantExecution({ authorize, permission: deps.manageAssistantPermission });
-    const { agents, discoveryPending } = await deps.detectAgents({ force: input.force });
-    return ok({ value: { data: agents.map((agent) => ({ ...toExecutionTabAgent({ agent }), discoveryPending })) } });
+    const snapshot = await deps.detectAgents({ force: input.force });
+    return ok({ value: { data: snapshot.agents.map((agent) => ({
+      ...toExecutionTabAgent({ agent }), discoveryPending: agentDiscoveryPending({ snapshot, agentId: agent.id }),
+    })) } });
   },
 });

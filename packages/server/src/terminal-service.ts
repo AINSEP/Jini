@@ -19,6 +19,8 @@ export type TerminalFeatureOptions = Omit<CreateTerminalServiceOptions, 'loadSpa
   readonly terminalService?: TerminalService;
   readonly resolveWorkspaceRoot?: WorkspaceRootResolver;
   readonly principal?: Principal;
+  /** Include terminal creation in model discovery without changing its authorization policy. */
+  readonly exposeToModel?: true;
 };
 
 /** Boot stays inert without a host-selected PTY: the first `create()` rejects with this guidance (the host opts in explicitly, never by default). */

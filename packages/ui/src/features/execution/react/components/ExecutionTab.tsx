@@ -234,7 +234,9 @@ function ByokPane({
   useByokPaneHook?: typeof useByokPane;
 }) {
   const t = useTHook();
-  const { protocols, gateways, configuredPresetIds, selectPreset, selectedPresetId } = useByokPaneHook({ config, onConfigChange, presets, selectedPreset, commitBaseUrl: approval.commitBaseUrl });
+  const { protocols, gateways, configuredPresetIds, selectPreset, selectedPresetId } = useByokPaneHook({
+    config, onConfigChange, presets, selectedPreset, ...approval, canDiscoverModels: canDiscoverModels && canListModels,
+  });
   const chipProps = { selectedPresetId, configuredPresetIds, onSelect: selectPreset, configuredLabel: t('Configured'), unsetLabel: t('Not configured') };
   return (
     <section className="jini-settings-section jini-settings-byok">

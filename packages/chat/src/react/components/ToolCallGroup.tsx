@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
-import type { ToolDisplayRow } from '../tool-call-display.js';
+import { useState, type ReactNode } from 'react';
+import { toolRowsForDisplay, isFailedToolRow, type ToolDisplayRow } from '../tool-call-display.js';
+import { humanizeToolName } from '../../core/index.js';
 import { useToolCallGroup } from './ToolCallGroup.hooks.js';
 import { useT } from '../hooks/context.js';
 import { Icon } from './Icon.js';
@@ -17,16 +18,32 @@ export function ToolCallGroup<Row extends ToolDisplayRow>({ rows, renderRow, fai
   rows: readonly Row[];
   failureOnly?: boolean;
   renderRow: (row: Row) => ReactNode;
-} & { hooks?: ToolCallGroupHooks | undefined }) {
+} & { hooks?: ToolCallGroupHooks | undefined }): ReactNode {
   const group = hooks.useToolCallGroup({ rows });
   const t = hooks.useT();
   return (
     <div className="jini-tool-group" data-failed={group.failed ? 'true' : undefined}>
       {failureOnly ? <span className="jini-tool-group__label">{t('A step failed')} </span> : null}
       <ToolGroupToggle group={group} failureOnly={failureOnly} t={t} />
-      {group.open ? <div className="jini-message-tools">{rows.map(renderRow)}</div> : null}
+      {group.open ? <div className="jini-message-tools">{toolRowsForDisplay({ rows, mode: 'collapsed' }, { groupConsecutive: true }).map((calls) =>
+        calls.length === 1 ? renderRow(calls[0]!) : <RepeatedToolCalls key={calls[0]!.id} {...{ calls, renderRow, t }} />)}</div> : null}
     </div>
   );
+}
+
+function RepeatedToolCalls<Row extends ToolDisplayRow>({ calls, renderRow, t }: {
+  calls: readonly Row[]; renderRow: (row: Row) => ReactNode; t: ReturnType<typeof useT>;
+}): ReactNode {
+  const first = calls[0]!;
+  const [open, setOpen] = useState(false);
+  const name = humanizeToolName({ name: first.name }, { input: first.use?.input });
+  // The turn summary excludes retries already recovered. This disclosure counts the actual failed calls inside it.
+  const failed = calls.filter((row) => isFailedToolRow({ row })).length;
+  const label = `${name} ×${calls.length}${failed ? ` · ${t('{count} failed', { count: failed })}` : ''}`;
+  return <div className="jini-tool-group__repeated">
+    <button type="button" className="jini-tool-group__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{label}</button>
+    {open ? <div className="jini-message-tools">{calls.map(renderRow)}</div> : null}
+  </div>;
 }
 
 /** The one-line disclosure button: the tool summary, or a bare "Show" under the failure-only layout. */

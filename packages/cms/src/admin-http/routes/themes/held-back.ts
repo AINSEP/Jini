@@ -14,6 +14,7 @@ import { authorizeThemes, type ThemeRoutePrincipal } from "./shared.js";
  * the approval card's click posts it to `/restore/approval` (which mints a single-use token only
  * for an explicit `"approve"`), and `/restore` redeems that token. The digest the check returned
  * still travels with the restore, but only as the version check — it is no longer the approval.
+ * The plan is for the human HTTP approval card: a passing check without a digest has no plan.
  *
  * The check, the plan/confirm/execute gateway, the file move and the preview refresh are the
  * host's, injected per route (one small deps type each); the specs keep the HTTP rules: the order

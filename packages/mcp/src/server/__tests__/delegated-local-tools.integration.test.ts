@@ -7,11 +7,11 @@ import { ASK_CHOICE_INPUT_SCHEMA } from '../../tools/ask-choice/schema.js';
 import { createToolServerCapture } from './tool-server-capture.fixture.js';
 
 const discovered = [
-  { id: 'theme_list_files', readOnly: true, inputSchema: { type: 'object', required: ['themeId'],
+  { id: 'theme_list_files', readOnly: true, inputExample: { themeId: 'plain' }, inputSchema: { type: 'object', required: ['themeId'],
     properties: { themeId: { type: 'string', minLength: 1 } }, additionalProperties: false } },
-  { id: 'fs_list_files', readOnly: true, inputSchema: { type: 'object', required: ['root'],
+  { id: 'fs_list_files', readOnly: true, inputExample: { root: 'site' }, inputSchema: { type: 'object', required: ['root'],
     properties: { root: { type: 'string', enum: ['site', 'custom'] } }, additionalProperties: false } },
-  { id: 'assistant_ask_choice', readOnly: false, inputSchema: ASK_CHOICE_INPUT_SCHEMA },
+  { id: 'assistant_ask_choice', readOnly: false, inputExample: { question: 'Which?', options: [{ label: 'One' }] }, inputSchema: ASK_CHOICE_INPUT_SCHEMA },
 ];
 
 /** Exercise the production serve tool list and dispatch handlers without opening a listener. */
@@ -28,7 +28,7 @@ async function host() {
     fetchImpl: async (url, init) => {
       const body = JSON.parse(String(init?.body ?? '{}'));
       requests.push({ url: String(url), body, headers: new Headers(init?.headers) });
-      if (String(url).includes('/api/tools/search?')) return Response.json({ hits: discovered.map(({ inputSchema: _schema, ...tool }) => ({
+      if (String(url).includes('/api/tools/search?')) return Response.json({ hits: discovered.map(({ inputSchema: _schema, inputExample: _example, ...tool }) => ({
         ...tool, description: `Call ${tool.id}`, source: 'fixture', score: 1, signature: `signature of ${tool.id}`,
       })) });
       const described = discovered.find(tool => String(url).endsWith(`/api/tools/${tool.id}`));
@@ -176,8 +176,9 @@ it('search returns compact signatures without publishing; describe publishes, an
         const error = await h.call(gateway, gateway === tool.id ? {} : { toolId: tool.id, input: {} });
         expect(error.isError).toBe(true);
         const text = (error.content[0] as { text: string }).text;
-        expect(text).toContain(`invalid arguments for ${tool.id}`);
-        expect(text).toContain(`Input schema: ${JSON.stringify(tool.inputSchema)}`);
+        expect(text).toContain('[jini:invalid_command_arguments]');
+        expect(text).toContain(JSON.stringify(tool.inputSchema));
+        expect(error.structuredContent).toMatchObject({ command: { id: tool.id, inputSchema: tool.inputSchema, inputExample: tool.inputExample } });
       }
     }
     // Malformed calls must be refused before reaching the daemon's handlers.

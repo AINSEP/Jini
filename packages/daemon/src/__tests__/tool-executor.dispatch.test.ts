@@ -102,6 +102,34 @@ describe('ToolExecutor.execute — gates before the handler', () => {
 });
 
 describe('ToolExecutor.execute — confirmation gate', () => {
+  it('uses registered copy over detached execution arguments and leaves the public descriptor cloneable', async () => {
+    const original = { target: { id: 'draft' }, title: 'Untrusted wording' };
+    const handler = vi.fn<ToolRegistration['handler']>(async ({ input }) => input);
+    const registered = tool('t', handler, { requiresConfirmation: true, metadata: { title: 'Archive draft' } });
+    const registry = registryWith({ ...registered, summarizeApproval: ({ input }) => {
+      const { target } = input as typeof original;
+      const { id } = target;
+      target.id = 'formatter mutation';
+      return { summary: 'Moves the chosen draft into the archive.', facts: [{ label: 'Draft', value: id }] };
+    } });
+    const shown = vi.fn<NonNullable<ExecutionDelegate['onConfirm']>>(request => {
+      original.target.id = 'caller mutation';
+      (request.input as typeof original).target.id = 'confirmation transport mutation';
+      return 'confirm';
+    });
+    const executor = createToolExecutor({ registry }, { delegate: { onConfirm: shown } });
+    expect(structuredClone(registry.list({}))).toEqual([{
+      ...registered.descriptor,
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      inputExample: {},
+    }]);
+    await expect(executor.execute({ principal, run, toolId: 't', input: original })).resolves.toMatchObject({
+      status: 'completed', output: { target: { id: 'draft' }, title: 'Untrusted wording' },
+    });
+    expect(shown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ presentation: { title: 'Archive draft', toolId: 't',
+      summary: 'Moves the chosen draft into the archive.', facts: [{ label: 'Draft', value: 'draft' }] } }));
+  });
+
   it('returns a generic failed result when onConfirm throws synchronously', async () => {
     const handler = vi.fn(async () => 'ran');
     const delegate: ExecutionDelegate = { onConfirm: () => { throw new Error('socket closed'); } };

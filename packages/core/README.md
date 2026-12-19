@@ -103,6 +103,9 @@ Tool handlers receive required execution context first and optional `{ emitSurfa
 | `./contracts/blob` | Backend-agnostic blob storage port and `StorageError`. |
 | `./contracts/admin-module` | `adminPort` token and the admin module contract types (`defineAdminModule`, `AdminModule`, `AdminDescription`, port map types). Admin hosts and plugin authors import it from core; `@jini-ai/admin` consumes it. |
 | `./contracts/runtime` | Fs-lock, atomic-writer, process, command, pty, http and guarded-reader port types plus pure helpers (`planCommandInvocation`, `omitEnvironmentKeys`, `collectProcessTreePids`). Node implementations live in `@jini-ai/platform`. |
+| `./contracts/runtime/command` | Pure command invocation planning without loading other runtime contracts. |
+| `./contracts/runtime/process` | Process snapshots, stop results and pure process-tree traversal. |
+| `./contracts/runtime/startup-timing` | Startup tracing and timing without loading other runtime contracts. |
 | `./contracts/runtime/testing` | Test-only in-memory fakes of the runtime ports (`fakeFileLock`, `fakeAtomicWriter`, `fakeProcessControl`, `fakeHttpFetch`, `fakeGuardedHttp`): each records the arguments it was given, in order, and does no I/O. For tests of other packages; never import from production code. |
 | `./records` | `canonicalJson({ value })`, async WebCrypto `canonicalArgumentDigest({ args, crypto })`, and `CanonicalJsonError`; recursively sorted Unicode code-point keys, strict JSON validation, and lowercase SHA-256 hex. |
 | `./contracts/storage` | Library-neutral storage kernel (`StorageKernel<Handle, Schema>`, generic over the host's query handle), row/value helpers, SQLite client shapes and the migration-step type. Kernels and drivers live in `@jini-ai/db`; the command/event vocabulary is `./contracts/events`. |
@@ -146,6 +149,7 @@ class and factory identities.
 | `./approval-batch-chain` | `createChainedBatchHandler({ prepare, run, targetKey, successor }, { maxItems, targetNoun })`; direct batch whose same-target items apply in order, each pinned to the version the batch's own previous write reported (`run` returns `{ output, committed }`; `successor` is synchronous, no I/O). |
 | `./model-facing-tool-errors` | `forbiddenRule`, `reclassifyToolError`, `withModelFacingErrors`, `withModelFacingRegistrationErrors`, `callerSafeErrorMessage`; callers own ordered error allowlists and fallback wording. |
 | `./tool-call-text` | `unknownToolSentence`, `toolFamilySentence`, `toolCallText`; the one wording of an unknown-tool answer, of a group-of-tools answer, and of how to call a tool (wire name or gateway form), shared by the daemon route and the MCP host. |
+| `./tool-command-validation` | The input schema is the call contract. Missing examples never block calls, and invalid examples are dropped from discovery with a separate host diagnostic. |
 | `./tool-input-repairs` | `clampDeclaredBounds`, `assertRepairKeywords`, `missingArgumentGuidance`; opt-in `clamp: true` on a bounded numeric property (applied by `normalizeToolInput` on every registry path); `obtainFrom: "<tool id>"` on a required property (read by the typed MCP validator and the delegated-tool routes). |
 | `./contribution-registry` | `createContributionRegistry({ keyOf })`; instance-owned replacement by key, with detached array snapshots. |
 | `./naming` | `deriveAvailableName`, `deriveDuplicateName`, `MAX_SUFFIX_ATTEMPTS`; required collision predicate, suffix formatter and exhaustion message policy. |
@@ -245,6 +249,24 @@ keeps its existing policy; the telemetry redactor additionally masks PII.
 `@jini-ai/core/text` also exports `formatByteSize({ bytes }, { locale?, megabyteLabel? })`: 1024-based, whole B/KB and one decimal from MB up.
 
 `redactSecrets` and `redactSecretsWithCounts` cover the core, CLI and provider rule union.
+For JSON tool results, use `redactValue({ value }, { redactPii, exactSecrets })` from
+`@jini-ai/core/redaction` before emitting the result. It redacts keys and strings in the value's
+JSON form, including custom `toJSON` output and ISO Date strings, without overwriting entries when
+redacted keys collide. BigInt values become decimal strings and cycles become `[Circular]`.
+A root value with no JSON representation returns `null`. If conversion throws, the payload is replaced with `[Unserializable]`.
+For `exactSecrets`, strings of twelve or more characters match anywhere.
+Shorter strings require a whole token in JSON keys and values. In plain text,
+non-hexadecimal secrets of six to eleven characters also match inside tokens.
+Avoid using short numeric or hexadecimal credentials that may be echoed inside
+another word. Plugin stdio treats all nonempty vault values as secrets except
+`NODE_ENV` and `LANG`. Reserve those names for non-secret settings.
+
+In quoted schema diagnostics such as `Unknown key: "extra"`, short field names
+up to 19 characters can remain visible unless they resemble known credential
+formats or match an explicit secret. Keep credentials out of field names.
+Numeric phone, card and social security fields are masked when PII masking is
+enabled. Identical numbers in unrelated fields retain their numeric type.
+
 Exact secrets are literal strings (including regex metacharacters), applied longest first;
 null/undefined/empty entries are ignored. Extra patterns are `{ name, regex }` entries, cloned
 and made global so caller `lastIndex` state is unchanged. `SECRET_SHAPE_PATTERNS` exports
@@ -379,3 +401,34 @@ token minting to an agent. Render `details.preview` in the host's sidebar review
 These are engine contracts: the host supplies navigation groups, rendering and durable
 storage. A write failure consumes the approval as in the underlying gateway; re-plan
 and request a new approval rather than retrying an uncertain write with the spent token.
+
+## Check a goal after a saved turn
+
+Use `@jini-ai/core/goals` for a task or chat with an outcome check and a bounded number of attempts.
+Create one `GoalRecord` in your authenticated store per objective. Start at version zero, attempt
+one and `state: { kind: 'running', attemptId }`. Use a unique host-issued attempt ID and retain
+the binding to the actual run. Never derive the workspace or owner from model input.
+
+```ts
+const engine = createGoalEngine({ store, clock, check, mayRetry, notify, report })
+const hooks = bindGoalSettlement({ engine, attempt, runId, report })
+await hooks.afterRun(await lifecycle.waitForTerminal({ runId }))
+```
+
+For chat, pass `hooks.onTerminal` to the turn's `RunHandlers`. The check is read-only and can
+run concurrently. It returns `met`, `blocked`, or `retry` with a prompt. Block on uncertain
+writes or missing evidence. `mayRetry` must verify current policy, including outstanding approvals.
+Cancellation stops the goal. A failed check or storage operation leaves recovery to the host.
+
+Notify renderers after a committed change. `createFeatureChangeSignal` uses the host event bus
+to publish an empty workspace-specific invalidation. Forward only that invalidation through
+your authorized renderer bridge. A window can read the queued version and ask the trusted host
+to call `engine.claimOnce({ key, version, attemptId })` with a fresh attempt ID. Only the winner
+receives a prompt. Send it through the usual approval and dispatch path and bind the returned
+attempt to its run. A claim reserves one attempt. If delivery is uncertain, reconcile the
+attempt with saved runs before taking any further action.
+
+The store must compare all key fields and the saved version atomically, check current authority
+and the deadline when reserving a retry, and advance the version on every mutation. Keep versions
+monotonic even across process restarts. A missing or stale row returns false. Notification failure
+is reported separately so it cannot cause a second claim.

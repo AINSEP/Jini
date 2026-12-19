@@ -125,6 +125,7 @@ function parseExecutionRequest(body: unknown): Omit<ToolExecutionWireRequest, 'e
     toolId: bodyRecord.value.toolId,
     input: bodyRecord.value.input,
     ...(operationId === null ? {} : { operationId }),
+    ...(bodyRecord.value.validateCommandInput === true ? { validateCommandInput: true } : {}),
     ...(bodyRecord.value.context === undefined ? {} : { context: bodyRecord.value.context }),
   };
 }

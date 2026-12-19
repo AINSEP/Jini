@@ -2,8 +2,10 @@ import { expect, it, vi } from "vitest";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { exportHostSite, type ExportSiteRouteDeps } from "../site-exporter.js";
 import type { ExportSiteArgs, ExportSiteOptions } from "../../contracts.js";
+import { exportSite as runExport } from "../../runner.js";
 
 const runner = vi.hoisted(() => ({ run: vi.fn() }));
 vi.mock("../../entry.js", async importOriginal => ({ ...await importOriginal<object>(), exportSite: runner.run }));
@@ -66,6 +68,27 @@ it("without public origin omits discovery routes and removes their stale output"
     await expect(readFile(path.join(outputDir, "sitemap.xml"))).rejects.toMatchObject({ code: "ENOENT" });
     await expect(readFile(path.join(outputDir, "feed.xml"))).rejects.toMatchObject({ code: "ENOENT" });
   } finally { await rm(outputDir, { recursive: true, force: true }); }
+});
+
+it("returns fixed route failure copy without a reporter, even if observability throws", async () => {
+  const { cookieConsent: _consent, ...routeDeps } = fixture();
+  const privateDetail = "private render path visible only to the host";
+  const error = new Error(privateDetail);
+  const reportError = vi.fn(() => { throw new Error("observability unavailable"); });
+  const observability = { ...createNoopObservabilityPort({}), reportError };
+  const fetch: typeof globalThis.fetch = async () => { throw error; };
+  const baseUrl = "http://export.example";
+  runner.run.mockImplementationOnce((args: ExportSiteArgs, options: ExportSiteOptions) => runExport({ ...args,
+    app: { open: async () => ({ baseUrl, close: vi.fn() }) },
+    writer: { prepare: vi.fn(), write: vi.fn() },
+  }, options));
+
+  const response = await exportHostSite({ outputDir: "/unused-export", routeDeps: { ...routeDeps, fetch, observability } });
+  expect(response.routes.failed).toEqual([{ path: "/", kind: "home",
+    reason: `GET ${baseUrl}/ failed: Could not read or write an export resource. Check the site and the output directory, then try the export again.`,
+  }]);
+  expect(JSON.stringify(response)).not.toContain(privateDetail);
+  expect(reportError).toHaveBeenCalledExactlyOnceWith({ error, context: { operation: "site.export" } });
 });
 
 it("reports the multi-theme export size using the runner's actual report", async () => {

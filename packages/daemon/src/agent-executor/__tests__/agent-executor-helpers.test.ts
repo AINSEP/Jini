@@ -1,5 +1,6 @@
 import { buildAgentBuildArgsOptions } from '../launch-arguments.js';
-import { computeChildEnv, computeRuntimeContext, spawnAgentChildProcess } from '../launch.js';
+import { computeChildEnv, computeRuntimeContext } from '../launch-configuration.js';
+import { spawnAgentChildProcess } from '../launch-child.js';
 import { isStdinDrivenFormat } from '../launch-dispatch.js';
 import { resolveRunEnv } from '../launch-admission.js';
 import { applyAgentTranslationSideEffects, extractUsageTokens } from '../event-translation.js';

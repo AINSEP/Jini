@@ -1,5 +1,5 @@
 import { observed } from '@jini-ai/core/errors/idioms';
-import type { Completion, DispatchResult, Empty, Fence, FencedClaim, FencedOutboxPort } from './ports.js';
+import type { Completion, DispatchResult, Empty, Fence, FencedAuthorizationDecision, FencedClaim, FencedOutboxPort, FencedOutboxTransition } from './ports.js';
 import { nowIso } from '@jini-ai/core/primitives';
 import { describeErrorForLog } from '@jini-ai/core';
 import type { EventEnvelope, OutboxClaim, OutboxRecord, OutboxRetryPolicy, OutboxWorkerArgs, OutboxWorkerOptions, Scheduler } from './ports.js';
@@ -10,8 +10,12 @@ type RetryRow<Event extends EventEnvelope> = Pick<OutboxRecord<Event>, 'id' | 'e
 type WorkerServices<Event extends EventEnvelope> = Pick<OutboxWorkerArgs<Event>, 'clock' | 'scheduler' | 'random' | 'logger'>;
 type FencedWorkerArgs<Event extends EventEnvelope> = WorkerServices<Event> & {
   scope: string; outbox: FencedOutboxPort<Event>;
-  authorize(input: { claim: FencedClaim<Event> }, options?: Empty): Promise<boolean>;
+  authorize(input: { claim: FencedClaim<Event> }, options?: Empty): Promise<FencedAuthorizationDecision>;
   dispatch(input: { claim: FencedClaim<Event> }, options?: Empty): Promise<DispatchResult>;
+  /** True only if every destination behind this dispatcher deduplicates the stable key across attempts. */
+  idempotent?: boolean;
+  /** Best-effort observation of accepted worker transitions, not a transactional audit trail. */
+  onTransition?(input: FencedOutboxTransition): void | Promise<void>;
 };
 
 type PublishOutcome = { ok: true } | { ok: false; error: unknown };
@@ -327,31 +331,79 @@ function isLiveClaim<Event extends EventEnvelope>(input: {
  * Classify untrusted host transport results conservatively. A malformed result (including a
  * throwing getter) cannot establish absence of effects; the captured promise maps throws below.
  */
-function dispatchKind(input: { result: unknown }): DispatchResult['kind'] {
-  if (typeof input.result !== 'object' || input.result === null) return 'uncertain';
+function dispatchReceipt(input: { result: unknown }): DispatchResult {
+  if (typeof input.result !== 'object' || input.result === null) return { kind: 'uncertain' };
   const kind: unknown = Reflect.get(input.result, 'kind');
   switch (kind) {
-    case 'delivered': case 'permanent-failure': case 'confirmed-no-effect': return kind;
-    default: return 'uncertain';
+    case 'delivered': case 'permanent-failure': case 'confirmed-no-effect': case 'uncertain': {
+      const evidence: unknown = Reflect.get(input.result, 'evidenceId');
+      return typeof evidence === 'string' ? { kind, evidenceId: evidence } : { kind };
+    }
+    default: return { kind: 'uncertain' };
   }
 }
 
 /** Reuse worker retry policy only after the host confirms the attempt had no effect. */
+// An explicitly idempotent destination can also tolerate a repeated key after an unknown outcome.
 function fencedCompletion<Event extends EventEnvelope>(input: {
   args: FencedWorkerArgs<Event>; row: FencedClaim<Event>; retry: OutboxRetryPolicy;
   kind: DispatchResult['kind'];
 }): Completion {
   switch (input.kind) {
     case 'delivered': return { status: 'delivered' };
-    case 'permanent-failure': return { status: 'failed' };
-    case 'uncertain': return { status: 'uncertain' };
+    case 'permanent-failure': return withoutDeliveryEvidence(input.row, 'failed');
+    case 'uncertain':
+      if (input.args.idempotent !== true) return { status: 'uncertain' };
+      return fencedRetry(input);
     case 'confirmed-no-effect': {
-      const plan = failurePlan({ ...input, error: { kind: input.kind } });
-      if (plan.nextStatus === 'failed') return { status: 'failed' };
-      return { status: 'pending', nextAttemptAt: addMs(nowIso({ clock: input.args.clock }), plan.delayMs) };
+      return fencedRetry(input);
     }
     default: return input.kind satisfies never;
   }
+}
+
+function fencedRetry<Event extends EventEnvelope>(input: {
+  args: FencedWorkerArgs<Event>; row: FencedClaim<Event>; retry: OutboxRetryPolicy; kind: DispatchResult['kind'];
+}): Completion {
+  const plan = failurePlan({ ...input, error: { kind: input.kind } });
+  if (plan.nextStatus === 'failed') return withoutDeliveryEvidence(input.row, input.kind === 'uncertain' ? 'uncertain' : 'failed');
+  return { status: 'pending', nextAttemptAt: addMs(nowIso({ clock: input.args.clock }), plan.delayMs),
+    ...(input.kind === 'uncertain' ? { retainUncertainty: true } : {}) };
+}
+
+function withoutDeliveryEvidence(row: FencedClaim<unknown>, otherwise: 'failed' | 'denied' | 'uncertain'): Completion {
+  return { status: row.unresolvedAttempt === undefined ? otherwise : 'uncertain' };
+}
+
+function beforeDispatch<Event extends EventEnvelope>({ args, row, retry }: {
+  args: FencedWorkerArgs<Event>; row: FencedClaim<Event>; retry: OutboxRetryPolicy;
+}): Completion | undefined {
+  if (row.unresolvedAttempt !== undefined && args.idempotent !== true) return { status: 'uncertain' };
+  if (row.attempts > retry.maxAttempts) return withoutDeliveryEvidence(row, 'failed');
+  return undefined;
+}
+
+function withoutAuthorization(row: FencedClaim<unknown>, decision: Exclude<FencedAuthorizationDecision, true>): Completion {
+  if (decision && decision.kind === 'defer') {
+    const { nextAttemptAt } = decision;
+    const due = Date.parse(nextAttemptAt);
+    if (Number.isFinite(due) && new Date(due).toISOString() === nextAttemptAt) return { status: 'pending', nextAttemptAt };
+  }
+  return withoutDeliveryEvidence(row, 'denied');
+}
+
+type AttemptOutcome = { completion: Completion; from: 'leased' | 'dispatching'; evidenceId?: string };
+type AttemptEvent = Pick<FencedOutboxTransition, 'from' | 'to' | 'evidenceId'> & { atIso?: string };
+
+function emitFencedTransition<Event extends EventEnvelope>(input: {
+  args: FencedWorkerArgs<Event>; row: FencedClaim<Event>; event: AttemptEvent;
+}): void {
+  const { args, row, event } = input;
+  if (args.onTransition === undefined) return;
+  // Ledger failures cannot delay egress, invalidate the lease, or turn an acknowledgement into a retry.
+  const atIso = event.atIso ?? nowIso({ clock: args.clock });
+  const receipt = Promise.resolve().then(() => args.onTransition?.({ ...event, atIso, id: row.id, scope: row.scope, attempt: row.attempts }));
+  void receipt.catch((error: unknown) => report({ args, message: '[fenced-outbox] transition observer failed', error }));
 }
 
 /**
@@ -359,9 +411,9 @@ function fencedCompletion<Event extends EventEnvelope>(input: {
  * pump's stop()) forever. Nothing has been sent yet, so a timeout records no completion; the lease
  * expires and recovery decides. A late result is ignored and a late rejection stays handled.
  */
-async function boundedGate<Event extends EventEnvelope>(input: {
-  args: FencedWorkerArgs<Event>; policy: ResolvedPolicy; start: () => Promise<boolean>;
-}): Promise<boolean | typeof TIMED_OUT> {
+async function boundedGate<Event extends EventEnvelope, T>(input: {
+  args: FencedWorkerArgs<Event>; policy: ResolvedPolicy; start: () => Promise<T>;
+}): Promise<T | typeof TIMED_OUT> {
   const gate = Promise.resolve().then(input.start);
   observed({ promise: gate });
   return settleWithin({ publishing: gate, scheduler: input.args.scheduler, timeoutMs: input.policy.deliveryTimeoutMs });
@@ -374,22 +426,32 @@ async function boundedGate<Event extends EventEnvelope>(input: {
 async function dispatchFenced<Event extends EventEnvelope>(input: {
   args: FencedWorkerArgs<Event>; row: FencedClaim<Event>; policy: ResolvedPolicy;
   retry: OutboxRetryPolicy;
-}): Promise<Completion | undefined> {
-  const { args, row, policy, retry } = input;
+}): Promise<AttemptOutcome | undefined> {
+  const { args, row } = input;
   if (!isLiveClaim(input)) return undefined;
-  if (row.attempts > retry.maxAttempts) return { status: 'failed' };
+  const blocked = beforeDispatch(input);
+  if (blocked !== undefined) return { from: 'leased', completion: blocked };
   const authorized = await boundedGate({ ...input, start: () => args.authorize({ claim: row }, {}) });
   if (authorized === TIMED_OUT) return undefined;
-  if (authorized !== true) return { status: 'denied' };
+  if (authorized !== true) return { from: 'leased', completion: withoutAuthorization(row, authorized) };
   if (await boundedGate({ ...input, start: () => args.outbox.beginDispatch(currentFence(input), {}) }) !== true) return undefined;
+  emitFencedTransition({ args, row, event: { from: 'leased', to: 'dispatching', evidenceId: undefined } });
   if (!isLiveClaim(input)) return undefined;
+  return dispatchWithReceipt(input);
+}
+
+async function dispatchWithReceipt<Event extends EventEnvelope>(input: {
+  args: FencedWorkerArgs<Event>; row: FencedClaim<Event>; policy: ResolvedPolicy; retry: OutboxRetryPolicy;
+}): Promise<AttemptOutcome> {
+  const { args, row, policy } = input;
   // Capture both synchronous and asynchronous failures; a late result is observed but never
   // writes over uncertainty or releases a row for an automatic retry.
-  const publishing = (async () => dispatchKind({ result: await args.dispatch({ claim: row }, {}) }))()
-    .catch(() => 'uncertain' as const);
+  // Only the bounded result controls an idempotent destination's retry, never a late receipt.
+  const publishing = (async () => dispatchReceipt({ result: await args.dispatch({ claim: row }, {}) }))()
+    .catch((): DispatchResult => ({ kind: 'uncertain' }));
   const outcome = await settleWithin({ publishing, scheduler: args.scheduler, timeoutMs: policy.deliveryTimeoutMs });
-  const kind = outcome === TIMED_OUT ? 'uncertain' : outcome;
-  return fencedCompletion({ ...input, kind });
+  const receipt = outcome === TIMED_OUT ? { kind: 'uncertain' as const } : outcome;
+  return { ...receipt, from: 'dispatching', completion: fencedCompletion({ ...input, kind: receipt.kind }) };
 }
 
 /**
@@ -401,9 +463,12 @@ async function deliverFenced<Event extends EventEnvelope>(input: {
 }): Promise<void> {
   try {
     const retry = retryPolicyFor(input);
-    const completion = await dispatchFenced({ ...input, retry });
-    if (completion === undefined) return;
-    const accepted = await input.args.outbox.complete({ ...currentFence(input), completion }, {});
+    const outcome = await dispatchFenced({ ...input, retry });
+    if (outcome === undefined) return;
+    const { completion, from, evidenceId } = outcome;
+    const fence = currentFence(input);
+    const accepted = await input.args.outbox.complete({ ...fence, completion }, {});
+    if (accepted) emitFencedTransition({ ...input, event: { from, to: completion.status, evidenceId, atIso: fence.nowIso } });
     if (!accepted) report({ args: input.args, message: '[fenced-outbox] completion fence rejected; host reconciliation required', error: completion });
   } catch (error) {
     report({ args: input.args, message: '[fenced-outbox] attempt unresolved; durable fence retained for host recovery', error });
@@ -413,8 +478,9 @@ async function deliverFenced<Event extends EventEnvelope>(input: {
 /**
  * Recover expired leases (never-dispatched leased rows to pending, dispatching rows to uncertain),
  * then process a bounded batch of due pending rows.
- * Only explicit confirmed-no-effect results use the existing retry policy. Throws, invalid results
- * and timeouts cannot release an attempt; late results never overwrite uncertainty. A storage
+ * Only explicit confirmed-no-effect results use the existing retry policy by default. Throws, invalid results
+ * and timeouts cannot release an attempt unless the destination explicitly deduplicates the key;
+ * late results never overwrite uncertainty. A storage
  * acknowledgement failure leaves the durable dispatch marker for host reconciliation, since it
  * may have committed before throwing. Hosts supply atomic storage; no tables or sessions open here.
  *
@@ -430,8 +496,13 @@ export async function processFencedOutbox<Event extends EventEnvelope>(
 ): Promise<number> {
   const policy = resolvePolicy({ options });
   await input.outbox.recoverExpired({ scope: input.scope, nowIso: nowIso({ clock: input.clock }), limit: policy.batchSize }, {});
+  const claimAt = nowIso({ clock: input.clock });
   const rows = await input.outbox.claimReady({ scope: input.scope, batchSize: policy.batchSize,
-    nowIso: nowIso({ clock: input.clock }), claimLeaseMs: policy.claimLeaseMs }, {});
+    nowIso: claimAt, claimLeaseMs: policy.claimLeaseMs }, {});
+  for (const row of rows) {
+    if (row.scope === input.scope) emitFencedTransition({ args: input, row,
+      event: { from: 'pending', to: 'leased', evidenceId: undefined, atIso: claimAt } });
+  }
   for (const row of rows) await deliverFenced({ args: input, row, policy });
   return rows.length;
 }

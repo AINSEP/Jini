@@ -1,4 +1,34 @@
-## Unreleased
+## 0.7.20
+
+- Add the `live_chat_status` agent event for "Always on" chats. Hosts that switch on event `type` should ignore types they do not know.
+
+## 0.7.18
+
+- Aligns the protocol peer version with the provider distribution. No wire changes.
+
+## 0.7.17
+
+- Version aligned with core for the provider-plugins bundle; no API change.
+
+## 0.7.16
+
+- Version aligned with core for the provider-plugins bundle; no API change.
+
+## 0.7.15
+
+- Version aligned with core for the provider-plugins bundle; no API change.
+
+## 0.7.14
+
+- Version-only release, kept in step with @jini-ai/core 0.7.14 so @jini-ai/provider-plugins 0.7.14 can declare a matching `^0.7.14` peer. No source changes since 0.7.13.
+
+## 0.7.13
+
+- Version-only release, kept in step with @jini-ai/core 0.7.13 so @jini-ai/provider-plugins 0.7.13 can declare a matching `^0.7.13` peer. No source changes since 0.7.12.
+
+## 0.7.19
+
+- Keep the wire contracts aligned with the provider distribution.
 
 - Define delegated operation receipts that distinguish pending and denied operations from completed effects.
 

@@ -2,13 +2,11 @@
 import { nowIso } from "@jini-ai/core/primitives";
 import { isUniqueViolation, type StorageKernel } from "@jini-ai/core/contracts/storage";
 import type { MemberExternalIdentityRepoPort, MemberSignInResult, MembersWriteServiceDeps } from "../members/ports.js";
-import type { MailerSendResult } from "@jini-ai/core/contracts/mail";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
-import { runInTracker } from "@jini-ai/core/errors/idioms";
-import { endOnce, startOperation } from "@jini-ai/core/errors/reporter";
+import { runTracedOperation } from "@jini-ai/core/errors/reporter";
 import { completeSignIn, createMember, notifyMemberCreated } from "../members/member-sign-in.js";
 import { issueMemberSession } from "../members/member-credentials.js";
-import { requestSignInLink } from "../members/member-challenge-request.js";
+import { prepareMemberChallenge } from "../members/member-challenge-request.js";
 import type { MemberExternalIdentityRecord, MemberRecord } from "../members/types.js";
 import { decideMemberLogin } from "../server/link-policy.js";
 import { MemberLoginError, type VerifiedLoginIdentity } from "../server/login-types.js";
@@ -174,35 +172,14 @@ async function retryLink({ deps, input, proof }: { deps: MemberLoginLinkDeps; in
 }
 
 function withProofMailObservation(
-  { deps }: { deps: MembersWriteServiceDeps & Pick<MemberLoginLinkDeps, "observability"> },
+  { mailer, observability }: Pick<MembersWriteServiceDeps, "mailer"> & Pick<MemberLoginLinkDeps, "observability">,
   _optional: Record<string, never> = {},
-): MembersWriteServiceDeps {
-  const { observability, mailer, mailTransport } = deps;
-  if (!observability || !mailTransport) return deps;
+): Pick<MembersWriteServiceDeps["mailer"], "send"> {
   return {
-    ...deps,
-    mailer: {
-      capabilities: () => mailer.capabilities(),
-      sendBatch: (messages, options) => mailer.sendBatch(messages, options),
-      async send(message, options): Promise<MailerSendResult> {
-        // Observe delivery only, not address lookup, challenge creation or the reporting owner.
-        const tracker = startOperation({ observability, name: "members.login-proof.mail" });
-        try {
-          const result = await runInTracker({ tracker, work: () => mailer.send(message, options) });
-          endOnce({ tracker, verdict: { outcome: result.ok ? "completed" : "not_delivered", failed: !result.ok } });
-          return result;
-        } catch (error) {
-          endOnce({ tracker, verdict: { outcome: "failed", failed: true } });
-          throw error;
-        }
-      },
-    },
-    mailTransport: {
-      // The host may use mailer identity for readiness and sender selection.
-      isDeliveryAvailable: () => mailTransport.isDeliveryAvailable(mailer),
-      senderIdentityFor: (_required, optional) => mailTransport.senderIdentityFor({ mailer }, optional),
-      renderEmailForSend: mailTransport.renderEmailForSend,
-    },
+    // Observe delivery only, not address lookup, challenge creation or the reporting owner.
+    send: (message, options) => runTracedOperation({ observability, name: "members.login-proof.mail", work: () => mailer.send(message, options) }, {
+      completed: result => ({ outcome: result.ok ? "completed" : "not_delivered", failed: !result.ok }),
+    }),
   };
 }
 
@@ -214,7 +191,11 @@ export async function requestLoginEmailProof(required: {
   deps: MembersWriteServiceDeps & Pick<MemberLoginLinkDeps, "reportFailure" | "observability">; input: { workspaceId: string; email: string };
 }, _options: Record<string, never> = {}): Promise<{ delivered: boolean; challengeId: string }> {
   try {
-    return await requestSignInLink({ input: required.input, deps: withProofMailObservation({ deps: required.deps }) });
+    const { deps, input } = required;
+    const { mailer, observability } = deps;
+    const prepared = await prepareMemberChallenge({ deps, input, purpose: "signin" },
+      observability ? { deliveryMailer: withProofMailObservation({ mailer, observability }) } : {});
+    return await prepared.deliver();
   } catch (error) {
     required.deps.reportFailure({ operation: "member-login:request-email-proof", error });
     throw new MemberLoginError({ code: "LOGIN_UNAVAILABLE" });

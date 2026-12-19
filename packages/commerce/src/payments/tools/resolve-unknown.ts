@@ -29,6 +29,8 @@ const name = 'commerce_resolve_unknown';
 export const commerceResolutionToolCatalog: AgentToolDefinition[] = [{
   name, sideEffects: 'mutates-durable-state', authorization: { permission }, actorClassRule: 'confirmer-must-equal-own-delegatedBy',
   description: 'Records a human-verified outcome for a stuck order payment after a confirmation card naming order, amount, mode and outcome. First verify the payment in the provider dashboard or with provider support; never infer failure from an expired replay window. Requires the buyer order ID, succeeded/failed and verification reason. Writes audited ledger evidence only after approval; does not contact the provider or move money.',
+  inputExample: { orderId: 'example-order-id', outcome: 'failed', reason: 'Provider support confirmed the example payment failed.' },
+  usageNotes: 'Replace all three example values with the real order ID, verified outcome and supporting evidence. The example outcome is not a default. Never infer failure from a timeout.',
   inputSchema: { type: 'object', additionalProperties: false, required: ['orderId', 'outcome', 'reason'], properties: {
     orderId: { type: 'string', minLength: 1, maxLength: 200 },
     outcome: { type: 'string', enum: ['succeeded', 'failed'] },

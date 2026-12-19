@@ -1,3 +1,4 @@
+import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import { describe, expect, it } from 'vitest';
 import type { ToolExecutionContext, ToolRegistration } from '@jini-ai/core';
 import type { AuthorizeFn, ChangeSetRecord } from '@jini-ai/core/contracts/events';
@@ -261,4 +262,8 @@ it('still returns the conflict when the scoped change set disappears before the 
   });
   expect(lookups).toEqual(Array.from({ length: 2 }, () => ({ workspaceId: WORKSPACE_ID, id: 'cs-expired' })));
   expect(widget.reverted).toEqual([]);
+});
+
+it("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(buildChangeSetsRegistrations(setup().deps));
 });

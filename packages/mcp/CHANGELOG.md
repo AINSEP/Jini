@@ -1,5 +1,50 @@
-## Unreleased
+## 0.7.28
 
+- Release 0.7.28. No functional change in this package; versions move together.
+
+## 0.7.27
+
+- Local owner chats now keep eligible Claude sessions between turns by default. AssistantHost supplies conversation identity and releases sessions on deletion or shutdown. Durable launch callbacks receive trusted chat identity. Kernel security mode `host` keeps process reuse enabled and locks the OS-account mailbox unless `security.singlePrincipal` is true. Only agents with a live adapter register for peer mail. Multi-principal services must set `liveChats.multiPrincipal: true` to disable reuse and the local mailbox before the first turn.
+- Drop the `connection-tool-cap-reached` refusal copy now that admission no longer emits that reason.
+
+## 0.7.24
+
+- Federated MCP tool catalogs have no count caps, so a vendor with hundreds of tools keeps every allowlisted one. Removed from `@jini-ai/mcp/federation`: the `MAX_LIST_TOOLS_PAGES` export (no replacement; `tools/list` has no page-count limit), the `maxTools` field of `FederatedMcpConnectionConfig`, and `FEDERATED_CONNECTION_DEFAULTS.maxTools`. A host that sets `maxTools` in a connection config must delete it, because TypeScript now rejects the extra property. Remote tool descriptions are no longer clipped at 600 characters; they are still control-character-stripped and prefixed with their provenance. Admission no longer emits the `connection-tool-cap-reached` refusal reason.
+
+  `tools/list` paging refuses a repeated `nextCursor` (`MCP_TOOLS_LIST_CURSOR_REPEATED`), and admission and the operator probe bound the whole drain by the connection's `connectTimeoutMs` (`MCP_TOOLS_LIST_TIMEOUT`), so a remote that hands out fresh cursors forever cannot hang boot. `McpProtocolError` gains an optional `code` carrying those two values.
+- Catalog discovery answers are paged instead of cut to one huge text block: an oversized `search_tools` or `describe_tool` result goes through the saved-result pages (`read_tool_result`) in the standard command surface as well as the run tool host, so a very large input schema reaches the model whole, page by page. A catalog read too large for the page store is returned in full rather than refused with the generic saved-result error. Ordinary tool call results keep their existing limits.
+
+## 0.7.22
+
+- Fix the 0.7.20 regression that replaced a command's `unavailableReason` with the generic "This command is unavailable for this caller." text: admitted callers again get the specific reason from `describe_tool` and the delegated-tool refusals; callers that `admit` rejects still get the generic refusal.
+
+## 0.7.20
+
+- Add `createMailboxInbox`, the daemon side of the local peer mailbox for "Always on" chats, and validate mailbox rows harder.
+
+## 0.7.19
+
+- Expose per-host HTTP limits and rejection responses and align approval expiry handling.
+
+- Let MCP HTTP hosts set the POST body limit with `maxRequestBodyBytes` and customize replies to oversized or malformed bodies with `rejectRequestBody`. The default limit is 1,000,000 bytes, and the SDK supplies the error replies when the hook is omitted.
+
+- Rank default command search with separate authored keyword and usage-note weights, omit candidates for tokenless queries, and add `scoreCommandSearch` to `@jini-ai/mcp/testing`.
+
+- Fix missing or invalid examples blocking callable tools, including federated MCP tools with required URLs, IDs, recipients, or amounts. Describe shows the schema and any short argument signature without inventing values. Valid input examples stay in discovery metadata, outside the `tools/list` schema. Invalid examples are omitted and logged to the host. `surface.listUnavailableTools()` only reports unavailable commands and rejected live revisions.
+- If a command's input validator throws, the tool stays callable but each call fails safely without dispatching.
+
+- Give `search_tools` short description previews so long tool descriptions do not crowd out a default results page. `describe_tool` still returns the full description.
+
+- Carry trusted repair notes in process on a private symbol. As in 0.7.11, drop host result-level `_meta` from MCP envelopes. Host metadata in failed-batch evidence remains ordinary data and cannot supply repair notes.
+- Page oversized results through the standard four-tool HTTP mount, with `read_tool_result` behind the read-only gateway and pages scoped to the authenticated caller and run. Always reserve that command ID and name it in rejected live revisions.
+- Keep unavailable commands out of search and run host input normalization before command validation.
+- Add a native Node HTTP adapter for the Fetch command handler. Pass its optional `reporter` to record failures without exposing private diagnostics.
+- Bound saved pages to 32 scopes, 32 pages and 2 million characters per scope, and 8 million characters in total. If a page is unavailable, use a narrower read-only command without repeating a write.
+- **Behavior change.** `toolsFor` pages oversized replies only with an explicit `resultScope`. Without one, replies stay inline. Bound `stdioFor` sessions still page.
+- **Behavior change.** MCP writes trusted repairs to `_meta['jini/normalizationNotes']` and adds one `normalized:` text block at the render edge. `handleToolCall(..., { renderNotes: false })` keeps trusted notes on the symbol, which JSON drops. `executeTool` exposes them separately as `notes`.
+- Tell models to use real tool names and widen a search before concluding a command is missing.
+
+- Bind run-scoped browser bridge tools to the existing catalog, federation admission and delegated execution gateways.
 - Bind staged catalog search and describe to a caller-scoped catalog and the host's execution instruction without publishing discovered tools.
 - Preserve host operation IDs and completed, pending or denied receipts through the delegated gateway.
 

@@ -25,7 +25,8 @@ import type {
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import type { AcpMcpServerInput, AcpPermissionHandler } from '../ports/agent-runtime-sessions.js';
 import type { PromptAugmenter } from '@jini-ai/core/contracts/agents';
-import type { ProcessSnapshot, StopProcessesResult } from '@jini-ai/core/contracts/runtime';
+import type { ReplyLength } from '@jini-ai/core/contracts/agents/reply-length';
+import type { ProcessSnapshot, StartupSpanSink, StopProcessesResult } from '@jini-ai/core/contracts/runtime';
 import type {
    RunByteJournal,
 } from '../continuation/journal.js';
@@ -162,6 +163,10 @@ export type ArgvPromptVariants = {
 };
 
 export interface AgentExecutorRunInput {
+  /** Trusted host identity, never inferred from prompt text or CLI frames. */
+  readonly liveChat?: import('./live-chat/registry.js').LiveChatRunInput;
+  /** @deprecated One-release alias of `liveChat`, with `siteName` as the label. */
+  readonly warmChat?: { workspaceId: string; principalId: string; chatId: string; siteName: string };
   /** Optional argv-fit alternatives; `prompt` stays the base (history, context, mandatory content). */
   readonly argvPromptVariants?: ArgvPromptVariants;
   /** Host-selected mandatory filesystem boundary; no user grant may widen it. */
@@ -172,6 +177,8 @@ export interface AgentExecutorRunInput {
   readonly cwd: string;
   /** Trusted host instructions for this run. Omission uses the prompt augmenter; an empty string disables that fallback. */
   readonly systemPromptOverlay?: string;
+  /** Reply length for a native Claude or Codex run with an explicit systemPromptOverlay. Defaults to Short. */
+  readonly replyLength?: ReplyLength;
   /** Optional host-selected model id, forwarded to every runtime transport. */
   readonly model?: string;
   /** Optional host-selected reasoning effort, forwarded to runtime argv builders. */
@@ -211,6 +218,9 @@ export interface AgentExecutorRunInput {
   /** Owner-picked folders outside filesystemRoot: readable where the CLI can enforce read-only, never
    * a writable grant. Refused before spawn when unsafe (see `validateReadOnlyExtraDirs`). */
   readonly readOnlyExtraDirs?: readonly string[];
+  /** Filesystem access level when `filesystemRoot` is set; omitted is the strict `'restricted'` default.
+   * `'local-full'` is for owner-only local chats only (see `RuntimeBuildOptions.filesystemAccess`). */
+  readonly filesystemAccess?: 'restricted' | 'local-full';
   /** Trusted root that must contain pi-rpc image paths after realpath resolution. */
   readonly uploadRoot?: string;
   /**
@@ -240,6 +250,8 @@ export interface AgentExecutorRunInput {
    * omitted are equivalent: no resume target for this run.
    */
   readonly resumeSessionId?: string | null;
+  /** Host-rendered full transcript (including the current turn) if ACP cannot restore the saved session. */
+  readonly coldStartContext?: string;
   /**
    * A fresh id the host mints and persists when starting a session it wants resumable on a later
    * turn (i.e. no `resumeSessionId` is available yet). Forwarded verbatim into
@@ -267,6 +279,14 @@ export interface AgentExecutorRunInput {
 
 export interface AgentExecutor {
   /**
+   * Stop live chats matching `chatId`/`principalId` (all when both are absent). `idleOnly` stops only
+   * chats with no owner turn running and keeps their peer addresses; otherwise the addresses are released.
+   * `shutdown` also refuses new live chats. Provided by the default executor.
+   */
+  closeLiveChats?(input: { chatId?: string; principalId?: string; idleOnly?: boolean; shutdown?: boolean }): Promise<void>;
+  /** @deprecated One-release alias of `closeLiveChats`. */
+  closeWarmSessions?(input: { chatId?: string; principalId?: string; idleOnly?: boolean; shutdown?: boolean }): Promise<void>;
+  /**
    * Spawns `agentId`'s CLI for `runId`, wires its stdout/stderr into
    * `lifecycle.emit()`, and resolves once the child process is confirmed
    * spawned (fire-and-forget from there — see index.ts module doc). Callers await
@@ -275,7 +295,7 @@ export interface AgentExecutor {
    * underlying run is always already transitioned to `'failed'` via
    * `lifecycle.finish()` before this rejects (see index.ts module doc's Invariant).
    */
-  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "filesystemRoot" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "newSessionId" | "disallowedTools" | "allowedTools" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay">): Promise<void>;
+  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength">): Promise<void>;
   /**
    * Delivers a message the human sent while `runId` is going straight into its live agent process
    * (see {@link UserMessageDelivery} for each outcome). A stream-json agent queues the message
@@ -343,6 +363,7 @@ export interface AgentCleanupFailureContext {
 
 /** A small handle `writePromptToStdin` uses to close stdin exactly once, shared with the `turn_end`-triggered close inside {@link wireChildLifecycle}. */
 export interface StdinCloseHandle {
+  ownerMessageId?: string;
   /** Prepared pixels ride on the initial stdin message without reopening filesystem tools or
    * serializing base64 into text. Native argv/ACP/pi transports keep their existing image path. */
   imageContents?: readonly MessageAttachmentImage[];
@@ -422,8 +443,11 @@ interface McpRunHelperOptions {
 }
 
 export interface McpJsonInjectionOptions extends RunHomeSeams, McpRunHelperOptions {
-  /** Legacy contract: Whether component discovery routes are mounted. Omission preserves legacy advertisement.
-   * Run MCP hosts now omit discovery unless the host opts in. */
+  /** The callback listener serves the authenticated descriptor batch endpoint. */
+  readonly batchToolDescriptors?: boolean;
+  /** Allow the stdio child to emit payload-free timing on its diagnostic stderr. */
+  readonly mcpStartupTiming?: boolean;
+  /** Component discovery is advertised only when the host opts in. */
   readonly componentCatalog?: boolean;
   /** Whether the host serves its claim route. Engine support alone does not make it reachable. */
   readonly messageRelay?: boolean;
@@ -434,7 +458,9 @@ export interface McpJsonInjectionOptions extends RunHomeSeams, McpRunHelperOptio
   /** Required HTTP refuses launch when unavailable; omission retains prelaunch stdio fallback. */
   readonly httpPolicy?: 'required';
   /** Optional transport port. A required HTTP policy refuses launch when preparation fails.
-   * The host keeps callback credentials in memory; only this endpoint capability reaches the CLI. */
+   * The host keeps callback credentials in memory; only this endpoint capability reaches the CLI.
+   * The HTTP host owns its descriptor fetch and timing policy; the stdio flags describe a child
+   * callback endpoint and child stderr that do not exist on this transport. */
   readonly prepareHttp?: (required: { readonly runId: string }, optional?: McpRunHelperOptions & { readonly messageRelayNonce?: string; readonly startupToolIds?: readonly string[]; readonly diagnosticToolIds?: readonly string[]; readonly componentCatalog?: boolean }) => Promise<McpHttpEndpoint>;
   /** Read current host-registered tool IDs at launch, outside model-controlled input. */
   readonly diagnosticToolIds?: () => readonly string[];
@@ -575,6 +601,10 @@ export interface FailureClassificationContext {
 export type ClassifyFailure = (context: FailureClassificationContext) => boolean | Promise<boolean>;
 
 export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
+  /** Keep each chat's agent up between turns ("Always on") and relay the local peer mailbox. */
+  readonly liveChats?: import('./live-chat/options.js').LiveChatsOptions;
+  /** @deprecated One-release alias of `liveChats` (one-hour idle, legacy `persist` record shape). Ignored when `liveChats` is set. */
+  readonly warmClaude?: import('./live-chat/options.js').WarmClaudeOptions;
   /** Negotiated v1 only; share with bridge/lifecycle. Absent preserves legacy diagnostics/echoes. */
   readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
   /** Required with correlation + byte journal: exact stdout blobs and durable reference records. */
@@ -636,6 +666,10 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
    * `command`/`daemonUrl` this package could assume on a caller's behalf.
    */
   readonly mcpJsonInjection?: McpJsonInjectionOptions;
+  /** Receives payload-free launch and child-driven stream marks. Do not do blocking I/O here. */
+  readonly startupSpanSink?: StartupSpanSink;
+  /** Monotonic milliseconds for startup measurement. Defaults to the process monotonic clock. */
+  readonly startupNowMs?: () => number;
   /**
    * Ceiling on how many bytes of a `'until-close'` def's stdout this driver will hold in memory
    * before it stops accumulating and reports the shortfall — see
@@ -649,8 +683,7 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
    * When present, `systemOverlay()` is called once per `run()` and its result (if non-null) is
    * threaded through to `buildArgs` as `RuntimeBuildOptions.systemPromptOverlay` — a def with no
    * append-system-prompt mechanism ignores it.
-   * @default undefined — no overlay is computed and no def sees `systemPromptOverlay`,
-   * byte-identical to pre-this-option behavior.
+   * @default undefined — no host overlay is requested.
    */
   readonly promptAugmenter?: PromptAugmenter;
 }

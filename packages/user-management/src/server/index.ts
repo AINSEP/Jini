@@ -2,7 +2,7 @@
 // Hosts compose concrete repositories and inject their dependency bags. Exporting database-specific
 // composition here would put one host's handle and schema in every consumer's dependency closure.
 export * from "./auth-service.js";
-export * from "./authorize.js";
+export * from "../core/authorize.js";
 export * from "./grant-service.js";
 export * from "./admin-crud-service.js";
 export * from "./seed.js";

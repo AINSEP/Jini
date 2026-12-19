@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 import type { AdminTheme, ColorSchemePreference } from '../kit.js';
+import type { SidebarCustomization } from '../components/Sidebar.js';
 import type { AdminShellAppearance, AdminThemeEnvironment, AdminThemePreferenceStorePort } from './theme-ports.js';
 import type { AdminPanel } from '../../core/manifest/types.js';
 import type { AdminNavGroup } from '../../core/manifest/rules.js';
@@ -42,6 +43,7 @@ export interface AdminShellSlotArgs extends AdminShellRenderArgs {
 export interface AdminShellSidebarProps {
   readonly activeId: string;
   readonly base: string;
+  readonly routeHref?: (routePath: string) => string;
   readonly open: boolean;
   readonly id: string;
   readonly label: string;
@@ -71,6 +73,10 @@ export interface AdminShellSlots {
   readonly sidebar?: (args: AdminShellSidebarArgs) => ReactNode;
   readonly sidebarHeader?: ReactNode;
   readonly sidebarFooter?: (args: AdminShellSlotArgs) => ReactNode;
+  /** Leading controls after the mobile drawer button and before the title. */
+  readonly topbarStart?: ReactNode;
+  /** Trailing group in the main column. Replaces the legacy topbar slot when supplied. */
+  readonly topbarEnd?: ReactNode;
   readonly topbar?: ReactNode;
   readonly overlays?: (args: AdminShellSlotArgs) => ReactNode;
   /**
@@ -127,6 +133,8 @@ export interface AdminShellBaseProps extends AdminShellContext {
   /** The mobile drawer state hook, defaulted to the shell's own `useShellDrawer`. */
   readonly useDrawerHook?: typeof useShellDrawer;
   readonly theme?: AdminTheme;
+  /** Default inline. Stylesheet mode applies theme defaults to the document root, below host selectors. */
+  readonly themeMode?: 'inline' | 'stylesheet';
   /** Controlled when supplied; otherwise the injected store restores the user's choice. */
   readonly colorScheme?: ColorSchemePreference;
   readonly themeEnvironment?: AdminThemeEnvironment;
@@ -145,6 +153,8 @@ export interface AdminShellBaseProps extends AdminShellContext {
   readonly capabilities?: readonly string[];
   readonly railDefaultCollapsed?: boolean;
   readonly collapsibleGroups?: readonly string[];
+  /** Opts the built-in sidebar into host-persisted reordering and link visibility. */
+  readonly sidebarCustomization?: SidebarCustomization;
   /**
    * Localizes or relabels the nav. The shell memoizes its result on this function's identity, so a host
    * must pass a **stable** function (wrap one that closes over locale in `useCallback`): a new function

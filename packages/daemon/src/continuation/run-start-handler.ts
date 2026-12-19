@@ -35,6 +35,8 @@ export interface ResolveRunInputContext {
 }
 
 export interface ResolvedRunInput {
+  /** Trusted owner identity from the resolver. Ordinary jobs omit this. */
+  readonly liveChat?: NonNullable<AgentExecutorRunInput['liveChat']>;
   readonly agentId: string;
   readonly prompt: string;
   readonly cwd: string;
@@ -54,6 +56,9 @@ export interface ResolvedRunInput {
   readonly model?: string;
   /** Forwarded verbatim to `AgentExecutorRunInput.reasoning` — a host-selected reasoning effort. */
   readonly reasoning?: string;
+  /** Host-resolved saved session and full fallback prompt for ACP capability negotiation. */
+  readonly resumeSessionId?: string | null;
+  readonly coldStartContext?: string;
   /**
    * Forwarded verbatim to `AgentExecutorRunInput.credentialEnv`: provider credentials this run's agent
    * needs, delegated explicitly by the host and never read implicitly from `process.env` (SEC-001).
@@ -121,7 +126,15 @@ export function createDefaultRunStartHandler(
     // Each optional field is spread only when present, never passed as an explicit `undefined`:
     // Keep absent optional fields absent on the runtime port; permission mode now defaults restricted,
     // where absent now selects the daemon's fail-closed restricted default.
-    await options.agentExecutor.run({ runId: context.run.id, agentId: resolved.agentId, prompt: resolved.prompt, cwd: resolved.cwd }, { ...(resolved.env !== undefined ? { env: resolved.env } : {}), ...(resolved.permissionMode !== undefined ? { permissionMode: resolved.permissionMode } : {}), ...(resolved.model !== undefined ? { model: resolved.model } : {}), ...(resolved.reasoning !== undefined ? { reasoning: resolved.reasoning } : {}), ...(resolved.credentialEnv !== undefined ? { credentialEnv: resolved.credentialEnv } : {}), ...attachmentRunOptions(resolved) });
+    await options.agentExecutor.run({ runId: context.run.id, agentId: resolved.agentId, prompt: resolved.prompt, cwd: resolved.cwd }, {
+      ...(resolved.liveChat ? { liveChat: resolved.liveChat } : {}),
+      ...(resolved.env !== undefined ? { env: resolved.env } : {}), ...(resolved.permissionMode !== undefined ? { permissionMode: resolved.permissionMode } : {}),
+      ...(resolved.model !== undefined ? { model: resolved.model } : {}), ...(resolved.reasoning !== undefined ? { reasoning: resolved.reasoning } : {}),
+      ...(resolved.credentialEnv !== undefined ? { credentialEnv: resolved.credentialEnv } : {}),
+      ...(resolved.resumeSessionId !== undefined ? { resumeSessionId: resolved.resumeSessionId } : {}),
+      ...(resolved.coldStartContext !== undefined ? { coldStartContext: resolved.coldStartContext } : {}),
+      ...attachmentRunOptions(resolved),
+    });
   };
 }
 

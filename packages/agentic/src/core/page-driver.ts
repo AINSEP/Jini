@@ -23,7 +23,7 @@ import type {
   AgentElementRole,
   FieldDescriptor,
 } from '@jini-ai/core/agent-handles';
-import type { PageNavigationInput, PageNavigationResult } from '@jini-ai/core/contracts/site/agentic-dom';
+import type { PageDragInput, PageDragMethod, PageNavigationInput, PageNavigationResult } from '@jini-ai/core/contracts/site/agentic-dom';
 import type { AgentNavigationScreen } from '@jini-ai/core/contracts/site/agentic';
 
 /** Filter for {@link PageDriver.findElements}. Both fields are optional; absent means "no filter". */
@@ -67,7 +67,9 @@ export type PageWaitInput = {
 };
 
 export type PageWaitStatus = 'found' | 'timed_out';
-export type PageInteractionMethod = 'scroll' | 'pressKey' | 'goBack' | 'waitFor' | 'uploadFile';
+export type PageInteractionMethod = 'scroll' | 'pressKey' | 'goBack' | 'waitFor' | 'uploadFile'
+  | 'hover' | 'drag' | 'setChecked' | 'clear' | 'readText';
+export type OriginalPageInteraction = Extract<PageInteractionMethod, 'scroll' | 'pressKey' | 'goBack' | 'waitFor' | 'uploadFile'>;
 
 /**
  * What a host must provide for the `page.*` capabilities to work.
@@ -133,13 +135,29 @@ export interface PageDriver {
   navigate(required: { page: string } & PageNavigationInput, _optional?: Record<string, never>): Promise<void | PageNavigationResult>;
 
   // Optional so existing host implementations keep working without advertising unsupported verbs.
-  scroll?(required: PageScrollInput, options?: { signal?: AbortSignal }): Promise<void>;
+  /**
+   * Scrolls the viewport or one published region by the requested amount.
+   *
+   * @returns `true` when the scroll offset moved, even if the request was only partly honoured
+   * because the target hit a boundary; `false` when no net movement occurred (already at the
+   * requested boundary, a non-scrollable target, or an offset restored by scroll-snap or a
+   * scroll handler). Legacy drivers may return `void`, which the executor reports as
+   * unverified (`null`) instead of claiming the scroll happened.
+   */
+  scroll?(required: PageScrollInput, options?: { signal?: AbortSignal }): Promise<void | boolean>;
   pressKey?(required: PageKeyInput, options?: { signal?: AbortSignal }): Promise<void>;
   /** Refuse before navigating if the host cannot prove the previous entry stays in the app. */
   goBack?(required: Record<string, never>, options?: { signal?: AbortSignal }): Promise<void>;
   waitFor?(required: PageWaitInput, options?: { signal?: AbortSignal }): Promise<PageWaitStatus>;
   /** Only host-resolved references are accepted. The driver never takes paths or file bytes. */
   uploadFile?(required: { handle: string; fileRef: string }, options?: { signal?: AbortSignal }): Promise<void>;
+
+  hover?(required: { handle: string }, options?: { signal?: AbortSignal }): Promise<void>;
+  drag?(required: PageDragInput, options?: { signal?: AbortSignal }): Promise<PageDragMethod>;
+  setChecked?(required: { handle: string; checked: boolean }, options?: { signal?: AbortSignal }): Promise<{ checked: boolean; changed: boolean }>;
+  clear?(required: { handle: string }, options?: { signal?: AbortSignal }): Promise<void>;
+  /** Public visible text only, excluding sensitive values and private subtrees. */
+  readText?(required: { handle: string }, options?: { signal?: AbortSignal }): Promise<string>;
 
   /**
    * What the element currently is: its live text, a field's contents, checked/disabled/visible.

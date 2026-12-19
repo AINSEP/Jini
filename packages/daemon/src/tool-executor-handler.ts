@@ -37,6 +37,7 @@ function startTimeout(
   return {
     stop,
     timedOut: () => timedOut,
+    approvalTimedOut: () => timedOut && waiting,
     /** Human waiting is bounded independently and cannot replenish the execution budget.
      * Duplicate progress frames cannot extend either deadline. */
     approval: ({ pending }: { pending: boolean }) => {
@@ -100,6 +101,18 @@ export function createExecutionNestedFailureMessage({ options }: { options: Crea
 
 type NestedFailureMessage = ReturnType<typeof createExecutionNestedFailureMessage>;
 
+// Only executor-generated messages have passed the nested failure disclosure policy.
+const nestedFailureEvidence = new WeakMap<Error, string>();
+
+export function nestedToolFailureEvidence({ err }: { err: unknown }): string | undefined {
+  return err instanceof Error ? nestedFailureEvidence.get(err) : undefined;
+}
+
+function withNestedFailureEvidence(err: Error): Error {
+  nestedFailureEvidence.set(err, err.message);
+  return err;
+}
+
 function nestedCallError(
   { failure, messageFor }: { failure: Parameters<NestedFailureMessage>[0]; messageFor: NestedFailureMessage },
 ): Error {
@@ -107,10 +120,10 @@ function nestedCallError(
   const errorId = recordedToolIncident({ result });
   // A propagated incident is the same occurrence even though the parent has its own audit.
   if (errorId !== undefined) {
-    return new ReportedToolError({ errorId }, result.error === undefined ? {} : { message: result.error });
+    return withNestedFailureEvidence(new ReportedToolError({ errorId }, result.error === undefined ? {} : { message: result.error }));
   }
   const message = messageFor(failure);
-  return result.errorKind === 'validation' ? new ToolInputError({ message }) : new Error(message);
+  return withNestedFailureEvidence(result.errorKind === 'validation' ? new ToolInputError({ message }) : new Error(message));
 }
 
 export function createExecutionNestedInvoker(
@@ -152,24 +165,27 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
     if (refusal) return refusal;
     const timeout = startTimeout(controller, descriptor.timeoutMs);
 
-    // Cleanup (clear the timeout) is repeated at
+    // Previously cleanup (clear the timeout) was repeated at
     // each return below rather than centralized in a `finally` — a
     // try/finally here produced a synthetic "abrupt completion" branch
-    // istanbul/v8 instruments for the finally block itself, which is
+    // istanbul/v8 instruments for the finally block itself, which was
     // unreachable in practice (every path through the try/catch below
     // returns normally; nothing here can throw a *second* exception past
-    // the catch). Repeating one call avoids leaving an uncoverable branch
+    // the catch). Repeating one call avoided leaving an uncoverable branch
     // behind instead of writing a contrived test or suppressing it.
-    const cleanup = () => {
-      timeout.stop();
-      approvalStateChange({ run, executionId, toolId: call.toolId, pending: false });
-    };
+    // The approval listener and pending write block now share the timer's lifetime.
+    // Release all three on every exit, including a throw during settlement.
+
+    // A prompt can outlive its transport. Only interrupt a parked approval, never detach a running write.
+    let settled = false;
+    let abandon!: () => void;
+    const abandoned = new Promise<void>(resolve => { abandon = () => resolve(); });
     appendEvent(executionId, 'started');
     try {
       // `emitSurface` is spread in only when the transport supplied one, so a handler can test
       // `options.emitSurface` and get a truthful answer about whether a surface it emits would actually
       // reach anybody. An always-present no-op would read as "yes" and let a handler park forever.
-      const rawOutput = await handler({
+      const work = handler({
         executionId, ...(operationId === undefined ? {} : { operationId }),
         principal,
         run,
@@ -178,6 +194,9 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
       }, {
         ...surfaceOption(emitSurface),
         onApprovalStateChange: ({ pending, decision }) => {
+          if (settled || controller.signal.aborted) return;
+          if (pending) controller.signal.addEventListener('abort', abandon, { once: true });
+          else controller.signal.removeEventListener('abort', abandon);
           // The tab owns human confirmation; retain its outcome without opening a chat surface.
           if (decision) appendEvent(executionId, 'approval-recorded', `frontend approval: ${decision}`);
           timeout.approval({ pending });
@@ -185,11 +204,17 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
         },
         invokeTool: nestedInvoker({ principal, run, toolId: call.toolId, invocationRegistry: call.invocationRegistry, signal: controller.signal }, { emitSurface }),
       });
-      cleanup();
+      const rawOutput = await Promise.race([work, abandoned]);
+      if (timeout.approvalTimedOut()) return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });
       return settleOutput({ executionId, rawOutput, descriptor, timedOut: timeout.timedOut(), aborted: controller.signal.aborted }, { guidance, normalizationNotes });
     } catch (err) {
-      cleanup();
+      if (timeout.approvalTimedOut()) return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });
       return failureResult({ executionId, err, timedOut: timeout.timedOut(), aborted: controller.signal.aborted }, { normalizationNotes, guidance });
+    } finally {
+      settled = true;
+      timeout.stop();
+      controller.signal.removeEventListener('abort', abandon);
+      approvalStateChange({ run, executionId, toolId: call.toolId, pending: false });
     }
   }
   return runHandler;

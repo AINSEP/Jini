@@ -83,6 +83,7 @@ export function createSiteInspectionAgentToolCatalog({ readPermission, capabilit
   return [
   {
     name: "site_get_profile",
+    inputExample: { pageLimit: 5 },
     description: descriptions.profile,
     sideEffects: "none",
     authorization: { permission: readPermission },
@@ -90,6 +91,7 @@ export function createSiteInspectionAgentToolCatalog({ readPermission, capabilit
   },
   {
     name: "site_describe_capabilities",
+    inputExample: { sections: ["contentTypes"] },
     description: descriptions.capabilities,
     sideEffects: "none",
     authorization: { permission: capabilitiesVisibilityPermission },
@@ -97,6 +99,7 @@ export function createSiteInspectionAgentToolCatalog({ readPermission, capabilit
   },
   {
     name: "fetch_live_url",
+    inputExample: { path: "/", textOnly: true },
     description: descriptions.live,
     sideEffects: "none",
     authorization: { permission: readPermission },
@@ -107,6 +110,7 @@ export function createSiteInspectionAgentToolCatalog({ readPermission, capabilit
   },
   {
     name: "fetch_published_page",
+    inputExample: { path: "/", textOnly: true },
     description: descriptions.published,
     // The handler issues one ordinary GET against this site's own public surface — the same thing
     // the static exporter (the host's `features/site-export/site-exporter.ts`) does for every route, and the same thing any

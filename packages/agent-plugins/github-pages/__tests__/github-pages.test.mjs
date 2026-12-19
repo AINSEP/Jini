@@ -32,21 +32,23 @@ const { GitHubPagesDeployTarget } = loaded.bindGitHubPages(createFakeDeployHostK
 
 /** A GitHub API double for one publish to an existing `octo/demo` gh-pages branch; returns the tree
  *  paths committed and the branch the ref lookup asked for. */
-function stubGitHubApi() {
+function stubGitHubApi({ refExists = true, updateError } = {}) {
   let treePaths = [];
   const refUrls = [];
+  const writes = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input, init) => {
       const url = String(input);
       const method = init?.method ?? "GET";
+      if (method !== "GET") writes.push({ url, method, body: JSON.parse(init.body) });
       if (url.startsWith("https://api.github.com/")) {
         expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer tok");
         expect(new Headers(init?.headers).get("Accept")).toBe("application/vnd.github+json");
       }
       if (method === "GET" && url.includes("/git/ref/heads/")) {
         refUrls.push(url);
-        return jsonResponse(200, { object: { sha: "parent-sha" } });
+        return refExists ? jsonResponse(200, { object: { sha: "parent-sha" } }) : jsonResponse(404, {});
       }
       if (method === "POST" && url.endsWith("/git/blobs")) return jsonResponse(201, { sha: "blob-sha" });
       if (method === "POST" && url.endsWith("/git/trees")) {
@@ -54,14 +56,16 @@ function stubGitHubApi() {
         return jsonResponse(201, { sha: "tree-sha" });
       }
       if (method === "POST" && url.endsWith("/git/commits")) return jsonResponse(201, { sha: "commit-sha" });
-      if (method === "PATCH" && url.includes("/git/refs/heads/")) return jsonResponse(200, {});
+      if (method === "PATCH" && url.includes("/git/refs/heads/")) {
+        return updateError ? jsonResponse(422, { message: updateError }) : jsonResponse(200, {});
+      }
       if (method === "GET" && url.endsWith("/pages")) return jsonResponse(200, { html_url: "https://octo.github.io/demo/", source: { branch: "gh-pages" } });
       if (method === "GET" && url.includes("/pages/builds")) return jsonResponse(200, { status: "built", commit: "commit-sha" });
       if (url.startsWith("https://octo.github.io")) return new Response("", { status: 200 });
       throw new Error(`Unexpected fetch call: ${method} ${url}`);
     }),
   );
-  return { treePaths: () => treePaths, refUrls };
+  return { treePaths: () => treePaths, refUrls, writes };
 }
 
 describe("hosting plugin module contract (github-pages)", () => {
@@ -86,6 +90,41 @@ describe("hosting plugin module contract (github-pages)", () => {
     const target = loaded.default.create({ credential: { token: "tok" }, config: { target: "github-pages", owner: "octo", repo: "demo" }, kit });
     await target.publish({ files: [{ file: ".nojekyll", data: "" }, { file: "index.html", data: "hi" }], projectName: "demo" });
     expect(api.treePaths()).toEqual([".nojekyll", "index.html"]);
+  });
+
+  function safeTarget() {
+    return loaded.default.create({
+      credential: { token: "tok" },
+      config: { owner: "octo", repo: "demo", requireExistingBranch: true, fastForwardOnly: true },
+      kit,
+    });
+  }
+
+  it("refuses to publish to a missing branch without writing anything", async () => {
+    const { writes } = stubGitHubApi({ refExists: false });
+    await expect(safeTarget().publish({ files: [], projectName: "demo" })).rejects.toThrow("The gh-pages branch does not exist.");
+    expect(writes).toEqual([]);
+  });
+
+  it("opts into a fast-forward update with the observed tip as its parent", async () => {
+    const { writes } = stubGitHubApi();
+    await safeTarget().publish({ files: [], projectName: "demo" });
+    expect(writes.find(({ url }) => url.endsWith("/git/commits"))?.body.parents).toEqual(["parent-sha"]);
+    expect(writes.filter(({ url }) => url.includes("/git/refs"))).toEqual([{
+      url: "https://api.github.com/repos/octo/demo/git/refs/heads/gh-pages",
+      method: "PATCH",
+      body: { sha: "commit-sha", force: false },
+    }]);
+  });
+
+  it("reports a moved branch without retrying or masking another validation error", async () => {
+    const { writes } = stubGitHubApi({ updateError: "Update is not a fast forward" });
+    const input = { files: [], projectName: "demo" };
+    await expect(safeTarget().publish(input)).rejects.toThrow("gh-pages moved since this publish started; nothing was overwritten");
+    expect(writes.filter(({ method }) => method === "PATCH")).toHaveLength(1);
+
+    stubGitHubApi({ updateError: "Reference update blocked by rules" });
+    await expect(safeTarget().publish(input)).rejects.toThrow("Reference update blocked by rules");
   });
 
   it("responseHeaders are ignored: GitHub Pages has no header config, and no header file is published", async () => {

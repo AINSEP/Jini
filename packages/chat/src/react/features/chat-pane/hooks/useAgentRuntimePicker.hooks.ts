@@ -1,3 +1,4 @@
+import { shortAgentVersion } from '@jini-ai/core/contracts/agents';
 import { pickerModelLabel } from '../model-options.js';
 /**
  * All of `AgentRuntimePicker`'s behavior, so the component itself is only markup.
@@ -131,7 +132,7 @@ export function resolvePopoverKeyAction({ key, shiftKey, isButtonTarget, current
 function runtimeSummaryText({ selectedAgent, modelLabel, t }: { selectedAgent: ChatPaneAgent | undefined; modelLabel: string; t: (key: string) => string }
 ): string {
   if (selectedAgent === undefined) return t('No agent selected');
-  const version = selectedAgent.version ? ` · ${selectedAgent.version}` : '';
+  const version = selectedAgent.version ? ` · ${shortAgentVersion({ raw: selectedAgent.version })}` : '';
   return `${selectedAgent.name}${version} · ${modelLabel}`;
 }
 

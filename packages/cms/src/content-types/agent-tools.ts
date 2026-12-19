@@ -126,6 +126,7 @@ const LIFECYCLE_INPUT_SCHEMA = {
 export const contentTypesAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "collections_content_type_list",
+    inputExample: {},
     description:
       "Lists every content type registered in the workspace — active, deprecated, and tombstoned alike — with its key, label, status, version, and fields. Read-only. Call this before update_fields/deprecate/reactivate/tombstone to find a content type's key and current version.",
     sideEffects: "none",
@@ -147,6 +148,7 @@ export const contentTypesAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "collections_content_type_define",
+    inputExample: { key: "books", label: "Books", fields: [{ name: "author", kind: "text", required: true, queryable: true }] },
     description: "Registers a new operator-defined content type in the registry.",
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ADMIN_COLLECTIONS_MANAGE },
@@ -167,6 +169,7 @@ export const contentTypesAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "collections_content_type_update_fields",
+    inputExample: { key: "books", expectedVersion: 1, fields: [{ name: "author", kind: "text", required: true, queryable: true }] },
     description: "Full-replaces a content type's field schema.",
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ADMIN_COLLECTIONS_MANAGE },
@@ -183,6 +186,7 @@ export const contentTypesAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "collections_content_type_deprecate",
+    inputExample: { key: "books", expectedVersion: 1 },
     description: "Deprecates an active content type, blocking new entry creation only.",
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ADMIN_COLLECTIONS_MANAGE },
@@ -190,6 +194,7 @@ export const contentTypesAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "collections_content_type_reactivate",
+    inputExample: { key: "books", expectedVersion: 1 },
     description: "Reactivates a deprecated content type back to active.",
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ADMIN_COLLECTIONS_MANAGE },
@@ -197,6 +202,7 @@ export const contentTypesAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "collections_content_type_tombstone",
+    inputExample: { key: "books", expectedVersion: 1 },
     description: "Tombstones a deprecated content type and tears down its provisioned queryable-field indexes.",
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ADMIN_COLLECTIONS_MANAGE },

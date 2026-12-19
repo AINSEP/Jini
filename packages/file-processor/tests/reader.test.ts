@@ -1,0 +1,221 @@
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PDFDocument } from 'pdf-lib';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createGuardedFileReader, createNodeGuardedReaderFilesystem, FsFilePathError } from '@jini-ai/platform/fs';
+import { buildFileReadTool, createFileReader, FileProcessingError, readGuardedText, type AttachmentReader, type OpenGuardedRoot } from '../src/base/index.js';
+import { combineDenyRules } from '../src/base/guards.js';
+
+const openGuardedRoot: OpenGuardedRoot = (request, options) =>
+  createGuardedFileReader({ ...request, filesystem: createNodeGuardedReaderFilesystem({}) }, options);
+const folders: string[] = [];
+function folder(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'jini-file-test-'));
+  folders.push(dir);
+  return dir;
+}
+afterEach(() => folders.splice(0).forEach(dir => rmSync(dir, { recursive: true, force: true })));
+
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64');
+const blankPdf = await PDFDocument.create();
+blankPdf.addPage();
+const pdf = await blankPdf.save();
+function attachment(bytes: Uint8Array, name: string): AttachmentReader {
+  return { resolveAttachment: ({ id }) => id === 'visible' ? { bytes, name, mime: 'text/plain' } : undefined };
+}
+
+describe('general file reader', () => {
+  it('pages bounded text and keeps multiline secret redaction across page boundaries', async () => {
+    const reader = createFileReader({ roots: {} }, { limits: { maxLines: 2 } });
+    const source = { attachmentId: 'visible' };
+    const options = { attachments: attachment(Buffer.from('one\ntwo\nthree'), 'notes.txt') };
+    expect(await reader.read(source, options)).toMatchObject({
+      ok: true, content: { kind: 'text', text: 'one\ntwo', nextCursor: '2' },
+    });
+    expect(await reader.read({ ...source, cursor: '2' }, options)).toMatchObject({
+      ok: true, content: { kind: 'text', text: 'three' },
+    });
+    const secret = '-----BEGIN PRIVATE KEY-----\nwicked-secret\n-----END PRIVATE KEY-----';
+    const redacted = await reader.read(source, { attachments: attachment(Buffer.from(secret), 'notes.txt') });
+    expect(redacted).toMatchObject({ ok: true, content: { text: expect.stringMatching(/REDACTED/) } });
+    expect(JSON.stringify(redacted)).not.toContain('wicked-secret');
+  });
+
+  it('pages CSV data by logical rows and repeats the header', async () => {
+    const reader = createFileReader({ roots: {} }, { limits: { maxRows: 1 } });
+    const source = { attachmentId: 'visible' };
+    const options = { attachments: attachment(Buffer.from('Name,Notes\nAda,"first\nsecond"\nLin,yes'), 'table.csv') };
+    expect(await reader.read(source, options)).toMatchObject({
+      ok: true, content: { kind: 'csv', header: ['Name', 'Notes'], rows: [['Ada', 'first\nsecond']], nextCursor: '1' },
+    });
+    expect(await reader.read({ ...source, cursor: '1' }, options)).toMatchObject({
+      ok: true, content: { kind: 'csv', header: ['Name', 'Notes'], rows: [['Lin', 'yes']] },
+    });
+  });
+
+  it('reports malformed CSV rather than suggesting password protection', async () => {
+    const reader = createFileReader({ roots: {} });
+    const options = { attachments: attachment(Buffer.from('Name,Notes\nAda,"unclosed'), 'data.csv') };
+    expect(await reader.read({ attachmentId: 'visible' }, options)).toEqual({
+      ok: false, code: 'denied', message: 'The CSV contains malformed quoted fields.',
+    });
+  });
+
+  it('sniffs mislabeled images and returns metadata without bytes', async () => {
+    const reader = createFileReader({ roots: {} });
+    expect(await reader.read({ attachmentId: 'visible' }, { attachments: attachment(png, 'data.csv') })).toEqual({
+      ok: true, name: 'data.csv', mime: 'image/png', size: png.length,
+      content: { kind: 'image', width: 1, height: 1 },
+    });
+  });
+
+  it('distinguishes missing optional formats from unrecognized binary', async () => {
+    const reader = createFileReader({ roots: {} });
+    expect(await reader.read({ attachmentId: 'visible' }, { attachments: attachment(pdf, 'data.csv') })).toEqual({
+      ok: false, code: 'unsupported_type', message: 'Reading PDF files is not turned on in this app.',
+    });
+    expect(await reader.read({ attachmentId: 'visible' }, { attachments: attachment(Uint8Array.of(0, 1, 2), 'data.csv') })).toMatchObject({
+      ok: false, code: 'unsupported_type',
+    });
+  });
+
+  it('refuses escaping roots, including via symlinks, and denies sensitive filenames', async () => {
+    const root = folder();
+    const outside = folder();
+    writeFileSync(join(root, '.env'), 'secret');
+    writeFileSync(join(outside, 'notes.txt'), 'outside');
+    symlinkSync(join(outside, 'notes.txt'), join(root, 'alias.txt'));
+    const reader = createFileReader({ roots: { work: root } }, { openGuardedRoot });
+    expect(await reader.read({ root: 'other', path: 'notes.txt' })).toMatchObject({ ok: false, code: 'outside_root' });
+    expect(await reader.read({ root: 'work', path: '../notes.txt' })).toMatchObject({ ok: false, code: 'outside_root' });
+    expect(await reader.read({ root: 'work', path: 'alias.txt' })).toMatchObject({ ok: false, code: 'outside_root' });
+    expect(await reader.read({ root: 'work', path: '.env' })).toMatchObject({ ok: false, code: 'denied' });
+  });
+
+  it('enforces input and extractor output caps without exposing parser errors', async () => {
+    const root = folder();
+    const maxInputBytes = pdf.byteLength;
+    writeFileSync(join(root, 'over.txt'), 'x'.repeat(maxInputBytes + 1));
+    const extract = vi.fn(async () => ({ kind: 'pages' as const, pages: ['a', 'b'] }));
+    const reader = createFileReader({ roots: { work: root } }, { openGuardedRoot, limits: { maxInputBytes, maxPages: 1 },
+      extractors: [{ types: ['application/pdf'], extract }] });
+    expect(await reader.read({ root: 'work', path: 'over.txt' })).toMatchObject({ ok: false, code: 'too_large' });
+    expect(await reader.read({ attachmentId: 'visible' }, { attachments: attachment(Buffer.alloc(maxInputBytes + 1), 'over.txt') })).toMatchObject({ ok: false, code: 'too_large' });
+    expect(extract).not.toHaveBeenCalled();
+    expect(await reader.read({ attachmentId: 'visible' }, { attachments: attachment(pdf, 'renamed') })).toMatchObject({ ok: false, code: 'too_large' });
+    extract.mockRejectedValueOnce(new Error('/private/host/secret'));
+    expect(await reader.read({ attachmentId: 'visible' }, { attachments: attachment(pdf, 'renamed') })).toEqual({
+      ok: false, code: 'denied', message: 'The contents could not be read. Check that the file is intact and not password protected.',
+    });
+  });
+
+  it('keeps typed attachment resolver errors private', async () => {
+    const reader = createFileReader({ roots: {} });
+    const attachments = { resolveAttachment: () => {
+      throw new FileProcessingError({ code: 'denied', message: 'Private file at /host/uploads/account.csv' });
+    } };
+    expect(await reader.read({ attachmentId: 'visible' }, { attachments })).toEqual({
+      ok: false, code: 'denied', message: 'The contents could not be read. Check that the file is intact and not password protected.',
+    });
+  });
+
+  it('keeps typed extractor errors private while retaining the refusal code', async () => {
+    const reader = createFileReader({ roots: {} }, { extractors: [{ types: ['application/pdf'], async extract() {
+      throw new FileProcessingError({ code: 'too_large', message: 'Private document text from the failed PDF page' });
+    } }] });
+    expect(await reader.read({ attachmentId: 'visible' }, { attachments: attachment(pdf, 'report.pdf') })).toEqual({
+      ok: false, code: 'too_large', message: 'The file or its extracted content exceeds this app’s reading limits. Try a smaller file.',
+    });
+  });
+
+  it('resolves attachment ids only in the conversation bound to the authenticated run', async () => {
+    const conversationByRun = new Map([['run-a', 'conversation-a'], ['run-b', 'conversation-b']]);
+    const reader = createFileReader({ roots: {} });
+    const tool = buildFileReadTool({ reader, policy: { authorize: () => 'allow' },
+      attachmentsForRun: ({ run }) => conversationByRun.get(run.id) === 'conversation-a'
+        ? attachment(Buffer.from('private'), 'message.txt') : undefined });
+    const context = { executionId: 'call', principal: { id: 'user' }, signal: new AbortController().signal };
+    expect(await tool.handler({ ...context, run: { id: 'run-a' }, input: { attachmentId: 'visible' } }))
+      .toMatchObject({ ok: true, content: { text: 'private' } });
+    expect(await tool.handler({ ...context, run: { id: 'run-b' }, input: { attachmentId: 'visible' } }))
+      .toMatchObject({ ok: false, code: 'unknown_attachment' });
+    await expect(tool.handler({ ...context, run: { id: 'run-b' }, input: { attachmentId: 'visible', conversationId: 'conversation-a' } }))
+      .rejects.toThrow(/conversationId/);
+  });
+});
+
+it('reads raw text only for allowed paths inside the guarded root', () => {
+  const rootPath = folder();
+  const raw = 'name,value\nfirst,1\n';
+  writeFileSync(join(rootPath, 'notes.csv'), raw);
+  writeFileSync(join(rootPath, '.env'), 'blocked');
+  const guard = { openGuardedRoot, denyRules: combineDenyRules(),
+    limits: { maxFileBytes: 1024, binarySniffBytes: 128, maxListedFiles: 10, maxWalkDepth: 2, maxWalkEntries: 10 } };
+  const read = (relativePath: string) => readGuardedText({ rootPath, relativePath }, { guard });
+  expect(read('notes.csv')).toEqual({ content: raw, bytes: Buffer.byteLength(raw) });
+  expect(() => read('.env')).toThrow(FsFilePathError);
+  expect(() => read('../notes.csv')).toThrow(expect.objectContaining({ code: 'outside_root' }));
+});
+
+it('returns metadata for SVG bytes without returning XML or trusting the filename', async () => {
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="24"></svg>');
+  const reader = createFileReader({ roots: {} });
+  expect(await reader.read({ attachmentId: 'visible' }, { attachments: attachment(svg, 'mislabeled.txt') }))
+    .toEqual({ ok: true, name: 'mislabeled.txt', mime: 'image/svg+xml', size: svg.length,
+      content: { kind: 'image', width: 32, height: 24 } });
+});
+
+it('bounds output bytes without losing the next line', async () => {
+  const reader = createFileReader({ roots: {} }, { limits: { maxOutputBytes: 90 } });
+  const line = 'é'.repeat(20);
+  const options = { attachments: attachment(Buffer.from(`${line}\n${line}`), 'multibyte.txt') };
+  expect(await reader.read({ attachmentId: 'visible' }, options))
+    .toMatchObject({ ok: true, content: { text: line, nextCursor: '1' } });
+  expect(await reader.read({ attachmentId: 'visible', cursor: '1' }, options))
+    .toMatchObject({ ok: true, content: { text: line } });
+});
+
+it('refuses denied attachment filenames without opening them as relative paths', async () => {
+  const reader = createFileReader({ roots: {} });
+  for (const name of ['.env', '../notes.txt', 'C:\\docs\\notes.txt']) {
+    expect(await reader.read({ attachmentId: 'visible' }, { attachments: attachment(Buffer.from('hello'), name) }))
+      .toMatchObject({ ok: false, code: 'denied' });
+  }
+});
+
+it('pages CSV under the byte cap even when the row count budget has room', async () => {
+  const reader = createFileReader({ roots: {} }, { limits: { maxOutputBytes: 120 } });
+  const value = 'é'.repeat(20);
+  const options = { attachments: attachment(Buffer.from(`Name,Value\nAda,${value}\nLin,${value}`), 'data.csv') };
+  expect(await reader.read({ attachmentId: 'visible' }, options))
+    .toMatchObject({ ok: true, content: { rows: [['Ada', value]], nextCursor: '1' } });
+  expect(await reader.read({ attachmentId: 'visible', cursor: '1' }, options))
+    .toMatchObject({ ok: true, content: { rows: [['Lin', value]] } });
+});
+
+it('reads and sniffs a regular file under a configured root', async () => {
+  const root = folder();
+  writeFileSync(join(root, 'sales.csv'), 'Region,Amount\nNorth,7');
+  const reader = createFileReader({ roots: { workspace: root } }, { openGuardedRoot });
+  expect(await reader.read({ root: 'workspace', path: 'sales.csv' })).toMatchObject({
+    ok: true, name: 'sales.csv', mime: 'text/csv', content: { header: ['Region', 'Amount'], rows: [['North', '7']] },
+  });
+});
+
+it('recognizes a comma table by its records when the filename has no CSV hint', async () => {
+  const reader = createFileReader({ roots: {} });
+  const options = { attachments: attachment(Buffer.from('Region,Amount\nNorth,7'), 'notes.txt') };
+  expect(await reader.read({ attachmentId: 'visible' }, options)).toMatchObject({
+    mime: 'text/csv', content: { header: ['Region', 'Amount'], rows: [['North', '7']] },
+  });
+});
+
+it('refuses a local path without a host-composed filesystem guard', async () => {
+  const root = folder();
+  writeFileSync(join(root, 'notes.txt'), 'must not open without a filesystem guard');
+  const reader = createFileReader({ roots: { root } });
+  expect(await reader.read({ root: 'root', path: 'notes.txt' })).toEqual({
+    ok: false, code: 'denied', message: 'Reading local paths requires a guarded filesystem binding from the host.',
+  });
+});

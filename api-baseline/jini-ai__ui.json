@@ -1581,8 +1581,9 @@
   "types": "./dist/features/a2ui/index.d.ts",
   "symbols": {
    "A2uiCatalogSourceEntry": "interface:79db7f440e",
-   "A2uiSurfaceRenderer": "function:c8b5fcd049",
-   "A2uiSurfaceRendererProps": "interface:af416c7291",
+   "A2uiRenderComponentInput": "interface:f332e80ab5",
+   "A2uiSurfaceRenderer": "function:dc57578b0e",
+   "A2uiSurfaceRendererProps": "interface:44c8b73efc",
    "BuildA2uiCatalogFromRegistryOptions": "interface:a35ed2d945",
    "buildA2uiCatalogFromRegistry": "function:05faad849c",
    "useA2uiSurfaceRoot": "function:e1bf418278"
@@ -2272,6 +2273,7 @@
   "symbols": {
    "ALL_MANIFESTS": "variable:3e3051cab5",
    "InteractiveComponentManifest": "interface:e31b701718",
+   "buildA2uiCatalogFromRegistry": "function:05faad849c",
    "nativeDataTableManifest": "variable:3114da638e",
    "nativeDataTablePropsSchema": "variable:96f84af665",
    "rechartsBarChartManifest": "variable:fb18f2a112",

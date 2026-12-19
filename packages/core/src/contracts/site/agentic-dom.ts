@@ -33,3 +33,46 @@ export interface DomPageDriverPage {
   readonly navigation?: AgentNavigationScreen;
   readonly navigate: (required: PageNavigationInput) => void | PageNavigationResult | Promise<void | PageNavigationResult>;
 }
+
+export type PageDragTarget = { readonly targetHandle: string } | { readonly listHandle: string; readonly index: number };
+export type PageDragInput = { readonly handle: string } & PageDragTarget;
+export type PageDragMethod = 'host-reorder' | 'keyboard-reorder' | 'drag-events';
+
+/** Optional application reorder command. False means the list has no matching command. */
+export type ReorderPageList = (
+  required: { readonly handle: string; readonly listHandle: string; readonly index: number },
+  options?: { signal?: AbortSignal },
+) => boolean | Promise<boolean>;
+
+export interface PageScreenshotInput {
+  readonly handle?: string;
+  readonly fullPage?: boolean;
+}
+
+export type PageScreenshotMime = 'image/png' | 'image/jpeg' | 'image/webp';
+
+export type PageScreenshotCapture = {
+  readonly mime: PageScreenshotMime;
+  readonly width: number;
+  readonly height: number;
+} & ({ readonly bytes: Uint8Array; readonly ref?: never } | { readonly ref: string; readonly bytes?: never });
+
+/** Trusted hosts own the pixel scope and must never capture outside their authorized surface. */
+export type CapturePageScreenshot = (
+  required: PageScreenshotInput,
+  options?: { signal?: AbortSignal },
+) => Promise<PageScreenshotCapture>;
+
+/** Resolves only the opaque reference just issued by the trusted capture port. */
+export type ResolvePageScreenshot = (
+  required: { readonly ref: string },
+  options?: { signal?: AbortSignal },
+) => Promise<Uint8Array>;
+
+export interface PageScreenshotPorts {
+  readonly captureScreenshot?: CapturePageScreenshot | undefined;
+  readonly resolveScreenshot?: ResolvePageScreenshot | undefined;
+}
+
+/** Raw-byte budget before base64 expansion for the existing tool-result image transport. */
+export const MAX_PAGE_SCREENSHOT_BYTES = 1_500_000;

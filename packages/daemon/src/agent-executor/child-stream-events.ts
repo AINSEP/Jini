@@ -1,4 +1,6 @@
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
+import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
+import { orFallback } from '@jini-ai/core/errors/idioms';
 import { projectDiagnosticFrame } from '../tool-result-diagnostics.js';
 import { translateAgentRuntimeEvent, applyAgentTranslationSideEffects } from './event-translation.js';
 import { MCP_BRIDGE_UNAVAILABLE, unavailableJiniBridgeStatus, bridgeUnavailableMessage } from './mcp-bridge.js';
@@ -6,7 +8,6 @@ import { terminateChildTreeBestEffort } from './event-cleanup.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { RunAgentPayload } from '@jini-ai/protocol';
 import type { StreamHandler, JsonStreamFormat } from './contracts.js';
-import type { McpBridgeProbeResult } from './mcp-bridge-probe.js';
 import type { WireChildLifecycleContext, ChildRunSignals, ChildBridgeState } from './child-lifecycle.js';
 import type { createRunEventQueue } from './event-io.js';
 import type { createChildInput } from './child-input.js';
@@ -38,7 +39,7 @@ function statusWithChildIdentity(
  * @overallScore 100/100
  */
 function createStreamHandlerForDef({ def, streamFormat, streams, strategies }: { def: RuntimeAgentDef; streamFormat: JsonStreamFormat; streams: AgentRuntimePort['streams']; strategies: AgentRuntimePort['strategies'] },
-  { onEvent }: { onEvent: (event: Record<string, unknown>) => void }): StreamHandler {
+  { onEvent, startupTrace }: { onEvent: (event: Record<string, unknown>) => void; startupTrace?: StartupTrace | undefined }): StreamHandler {
   switch (streamFormat) {
     case 'claude-stream-json':
       return streams.claude({ onEvent: onEvent }, { costBasis: def.usageCostBasis ?? 'run' });
@@ -46,7 +47,8 @@ function createStreamHandlerForDef({ def, streamFormat, streams, strategies }: {
       return streams.qoder({ onEvent: onEvent });
     case 'json-event-stream': {
       const adapt = strategies.for({ def }).toolCallReceipt;
-      return streams.jsonEvents({ kind: def.eventParser ?? '', onEvent: adapt ? event => onEvent(adapt({ event })) : onEvent });
+      const required = { kind: def.eventParser ?? '', onEvent: adapt ? (event: Record<string, unknown>) => onEvent(adapt({ event })) : onEvent };
+      return startupTrace ? streams.jsonEvents(required, { startupTrace }) : streams.jsonEvents(required);
     }
     // Every format is handled; adding one must add its parser above.
     default: return streamFormat satisfies never;
@@ -60,9 +62,13 @@ export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, in
 }, _options = {}): StreamHandler | null {
   const { runId, def, streamFormat, lifecycle } = ctx;
   if (streamFormat === 'plain') return null;
-  const parser = createStreamHandlerForDef({ def, streamFormat, streams: ctx.streams, strategies: ctx.strategies }, { onEvent: rawEvent => {
+  const parser = createStreamHandlerForDef({ def, streamFormat, streams: ctx.streams, strategies: ctx.strategies }, { startupTrace: ctx.startupTrace, onEvent: rawEvent => {
     if (bridge.bridgeUnavailable) return;
-    const translation = translateAgentRuntimeEvent({ rawEvent: rawEvent });
+    if (rawEvent.type === 'peer_message') {
+      ctx.warm?.peer(rawEvent);
+      return;
+    }
+    const translation = translateAgentRuntimeEvent({ rawEvent: durableSessionEvent({ ctx, rawEvent }) });
     if (translation.kind === 'agent') {
       const receipt = modelReceipt(translation.payload);
       if (receipt) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: receipt } }));
@@ -92,6 +98,13 @@ export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, in
   return containParserErrors({ parser, ctx, enqueueEmit });
 }
 
+/** The status frame is a resume checkpoint, so scratch IDs must not appear there or at end. */
+function durableSessionEvent({ ctx, rawEvent }: {
+  ctx: Pick<WireChildLifecycleContext, 'scratchSession'>; rawEvent: Record<string, unknown>;
+}): Record<string, unknown> {
+  return ctx.scratchSession && rawEvent.sessionId !== undefined ? { ...rawEvent, sessionId: undefined } : rawEvent;
+}
+
 /** Guard both feed and flush: buffered/line stdout and child-close tails use the same parser.
  * Never echo the exception or wire payload; a malformed subprocess frame can carry credentials. */
 function containParserErrors({ parser, ctx, enqueueEmit }: {
@@ -112,13 +125,21 @@ function containParserErrors({ parser, ctx, enqueueEmit }: {
   };
 }
 
-/** Verify against an already-saved call in this run; unverified metadata preserves all output. */
+/**
+ * A `raw` line is a frame no parser recognized, kept only so a parser gap stays diagnosable. It never
+ * feeds the model or a typed event, so it is always projected: images summarized, base64 and long
+ * strings bounded. A tool_result echo is shortened only when the delegated-result correlation can
+ * vouch for it. Verify against an already-saved call in this run; unverified metadata preserves all output.
+ */
 function projectEcho({ ctx, payload, rawEvent }: { ctx: WireChildLifecycleContext; payload: RunAgentPayload; rawEvent: Record<string, unknown> }, _options = {}): RunAgentPayload {
-  if (!ctx.delegatedResultCorrelation) return payload;
   if (payload.type === 'raw') return { ...payload, line: projectDiagnosticFrame({ line: payload.line }) };
+  if (!ctx.delegatedResultCorrelation) return payload;
   if (payload.type !== 'tool_result' || !payload.delegatedToolUseId || !Array.isArray(rawEvent.delegatedResultContent)) return payload;
   const matches = ctx.delegatedResultCorrelation.matches({ runId: ctx.runId, toolUseId: payload.delegatedToolUseId, content: rawEvent.delegatedResultContent, isError: payload.isError === true });
-  return matches ? { ...payload, content: `Result shown by delegated call ${payload.delegatedToolUseId}.` } : payload;
+  if (!matches) return payload;
+  // The bridge's saved result already carries the pixels; keeping the echo's `media` would store them twice.
+  const { media: _echoMedia, ...rest } = payload;
+  return { ...rest, content: `Result shown by delegated call ${payload.delegatedToolUseId}.` };
 }
 
 function rejectUnavailableBridge({ ctx, bridge, enqueueEmit, payload, rawEvent }: {
@@ -152,14 +173,11 @@ function stopForUnavailableBridge({ ctx, bridge, enqueueEmit, initStatus, bridge
   bridge.bridgeUnavailable = true;
   enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'agent', data: initStatus } }));
   enqueueEmit(async () => {
-    let probe: McpBridgeProbeResult | undefined;
-    if (ctx.bridgeProbeEntry) {
-      try {
-        probe = await ctx.probeMcpBridge({ entry: ctx.bridgeProbeEntry });
-      } catch {
-        // A diagnostic failure must not suppress the original bridge error or the terminal event.
-      }
-    }
+    const entry = ctx.bridgeProbeEntry;
+    // A diagnostic failure must not suppress the original bridge error or the terminal event.
+    const probe = entry ? await orFallback({
+      work: () => ctx.probeMcpBridge({ entry }), fallback: undefined, step: 'probe unavailable MCP bridge',
+    }) : undefined;
     const message = bridgeUnavailableMessage({ status: bridgeStatus }, { probe });
     const details = probe ? {
       exitCode: probe.exitCode, signal: probe.signal, stderrTail: probe.stderrTail, elapsedMs: probe.elapsedMs,
@@ -168,5 +186,6 @@ function stopForUnavailableBridge({ ctx, bridge, enqueueEmit, initStatus, bridge
       message, error: { code: MCP_BRIDGE_UNAVAILABLE, message, ...(details ? { details } : {}) },
     } } });
   });
-  void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
+  if (ctx.warm) void ctx.warm.stop();
+  else void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
 }

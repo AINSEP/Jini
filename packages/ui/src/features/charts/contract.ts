@@ -1,6 +1,6 @@
 /** Chart spec validation. The provider ABI lives in `@jini-ai/core/contracts/charts`. */
 import { z } from 'zod/v3';
-import type { ChartSpec, ChartValue } from '@jini-ai/core/contracts/charts';
+import type { ChartValue } from '@jini-ai/core/contracts/charts';
 
 const chartValueSchema: z.ZodType<ChartValue> = z.lazy(() => z.union([
   z.string(), z.number().finite(), z.boolean(), z.null(), z.array(chartValueSchema), z.record(chartValueSchema),
@@ -18,5 +18,6 @@ export const chartSpecSchema = z.object({
   description: z.string().optional(),
   axes: z.object({ x: axisSchema.optional(), y: axisSchema.optional() }).strict().optional(),
   format: formatSchema.optional(),
+  totals: z.record(chartValueSchema).optional(),
   provider: z.string().min(1).optional(),
 }).strict();

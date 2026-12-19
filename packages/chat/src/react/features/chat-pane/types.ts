@@ -33,8 +33,10 @@ export interface ChatPaneAgentOption {
   label: string;
   identityKind?: 'concrete' | 'alias' | 'routing-mode';
   resolvedId?: string;
-  /** Model-specific levels; absent inherits the runtime vocabulary, empty narrows it to Default. */
+  /** Model-specific levels; absent inherits the runtime vocabulary, empty narrows it to nothing (formerly Default) and hides the effort control. */
   reasoning?: readonly ChatPaneAgentOption[];
+  /** The level this model runs at when no effort is named; the picker preselects it. */
+  defaultReasoning?: string;
 }
 
 /**
@@ -63,6 +65,8 @@ export interface ChatPaneAgent {
     | { status: 'resolved'; id: string; selectionId?: string; source: string; resolvedAt: string; launchFingerprint: string }
     | { status: 'unresolved'; selectionId?: string; reason: string };
   reasoningOptions?: readonly ChatPaneAgentOption[];
+  /** The level a run gets when no effort is named and the model names none; preselected. */
+  defaultReasoning?: string;
   /** Effort lives in model IDs for these runtimes, so no independent control is offered. */
   reasoningInModelId?: { levels: readonly ChatPaneAgentOption[] };
   supportsCustomModel?: boolean;
@@ -90,7 +94,9 @@ export interface ChatPaneAgentSelection {
 
 /** Host I/O effects used by the package-owned runtime inventory controller. */
 export interface ChatPaneRuntimeAccess {
-  listAgents: () => Promise<readonly ChatPaneAgent[]>;
+  /** `options.fresh: true` means "bypass any host cache and ask the daemon". Optional: hosts without
+   * a cache may ignore it. */
+  listAgents: (options?: { fresh?: boolean }) => Promise<readonly ChatPaneAgent[]>;
   /** Earliest time a cached inventory read can refresh (epoch ms); read after listAgents settles.
    * Pending retries honor this deadline so a remounted pane does not spend its retry budget on
    * cached answers. Omit for hosts without a cooldown. Example: () => cachedInventory.expiresAt. */
@@ -400,6 +406,11 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   toolCallDisplay?: ToolCallDisplay;
   showUsageLine?: boolean;
   showThinking?: boolean;
+  /** Render host controls beside Copy in each visible message action row. */
+  renderMessageActions?: ((message: ChatMessage) => ReactNode) | undefined;
+  /** Shows a split-arrow "fork" button beside Copy on each message. The host opens a new chat seeded
+   * with a short summary and a link back to this one. Omit it and no button renders. */
+  onForkFromMessage?: ((input: { messageId: string; sessionId: string }) => void) | undefined;
   /** Host-owned live approval cards and receipts, keyed by assistant message ID. */
   approvalCardsByMessageId?: MessageListProps['approvalCardsByMessageId'];
   /** Hide prior automatic-usage chips immediately when the host selects Off. Loading policy stays server-owned. */

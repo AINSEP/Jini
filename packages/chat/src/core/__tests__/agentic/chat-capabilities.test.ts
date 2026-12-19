@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { fromJSONSchema } from 'zod';
 
 import { PAGE_CAPABILITIES } from '@jini-ai/agentic';
 import {
@@ -54,20 +55,28 @@ describe('CHAT_CAPABILITIES contract (F3)', () => {
   const str = { type: 'string', description: text };
   const empty = { type: 'object', properties: {}, additionalProperties: false };
 
+  it.each(CHAT_CAPABILITIES)('publishes a schema-valid example for $id', capability => {
+    expect(capability).toHaveProperty('inputExample');
+    expect(fromJSONSchema(capability.inputSchema as Parameters<typeof fromJSONSchema>[0]).safeParse(capability.inputExample).success).toBe(true);
+  });
+
   it('matches the expected manifest exactly', () => {
     expect(CHAT_CAPABILITIES).toEqual([
-      { id: 'chat.send_message', description: text, risk: 'write', surface: 'server',
+      { id: 'chat.send_message', description: text, risk: 'write', surface: 'server', inputExample: { prompt: 'Summarize the current page.' },
         inputSchema: { type: 'object', properties: { prompt: str }, required: ['prompt'], additionalProperties: false } },
-      { id: 'chat.set_draft', description: text, risk: 'write', surface: 'session',
+      { id: 'chat.set_draft', description: text, risk: 'write', surface: 'session', inputExample: { text: 'Summarize the current page.' },
         inputSchema: { type: 'object', properties: { text: str }, required: ['text'], additionalProperties: false } },
-      { id: 'chat.select_agent', description: text, risk: 'write', surface: 'session',
+      { id: 'chat.select_agent', description: text, risk: 'write', surface: 'session', inputExample: { agentId: 'example-agent' },
+        usageNotes: 'Use the ID of an available agent, not its display label.',
         inputSchema: { type: 'object', properties: { agentId: str, model: str, reasoning: str }, required: ['agentId'], additionalProperties: false } },
-      { id: 'chat.cancel_run', description: text, risk: 'write', surface: 'session', inputSchema: empty },
+      { id: 'chat.cancel_run', description: text, risk: 'write', surface: 'session', inputSchema: empty, inputExample: {} },
       { id: 'chat.reset_conversation', description: expect.stringContaining('DESTRUCTIVE'), risk: 'write', surface: 'session', requiresConfirmation: true,
+        inputExample: { confirm: true }, usageNotes: 'Use only with explicit confirmation to discard the current conversation.',
         inputSchema: { type: 'object', properties: { confirm: { type: 'boolean', description: text } }, required: ['confirm'], additionalProperties: false } },
       { id: 'chat.set_working_directory', description: expect.stringContaining('recentDirectories'), risk: 'write', surface: 'session',
+        inputExample: { path: '/example/workspace' }, usageNotes: 'Replace the example path verbatim with a value from chat.get_state recentDirectories.',
         inputSchema: { type: 'object', properties: { path: str }, required: ['path'], additionalProperties: false } },
-      { id: 'chat.get_state', description: text, risk: 'read', surface: 'session', inputSchema: empty },
+      { id: 'chat.get_state', description: text, risk: 'read', surface: 'session', inputSchema: empty, inputExample: {} },
     ]);
   });
 

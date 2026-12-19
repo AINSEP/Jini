@@ -105,6 +105,7 @@ const GET_DELIVERIES_SCHEMA = {
 
 const UPDATE_SUBSCRIPTION_TOOL: AgentToolDefinition = {
   name: "webhooks_update_subscription",
+  inputExample: { subscriptionId: "post-notifications", label: "Post notifications", targetUrl: "https://example.com/webhooks/site", topics: ["post.published"], expectedVersion: 3 },
   description: "Replaces a webhook subscription's label, HTTPS targetUrl and topics by subscriptionId. Supply all three fields; use {{read:webhook_subscription}} to read current values first. Returns {subscription}, with signing version metadata but no secret. Status and signing generation stay unchanged. Missing ids, empty labels/topics, malformed targets, denied permission and disallowed egress are refused. Requires admin.integrations.manage. Pass expectedVersion from {{read:webhook_subscription}}; if someone changed it since, nothing is saved and you must re-read.",
   sideEffects: "mutates-durable-state", authorization: { permission: MANAGE_INTEGRATIONS_PERMISSION },
   inputSchema: { type: "object", additionalProperties: false, required: ["subscriptionId", "label", "targetUrl", "topics", "expectedVersion"], properties: {
@@ -128,6 +129,7 @@ const LIST_SUBSCRIPTIONS_TOOL: AgentToolDefinition = {
 
 const GET_DELIVERIES_TOOL: AgentToolDefinition = {
   name: "webhooks_get_deliveries",
+  inputExample: { subscriptionId: "post-notifications", limit: 10 },
   description: "Fetches the delivery log (status, attempts, last response, timestamps) for one webhook subscription, newest first.",
   sideEffects: "none",
   authorization: { permission: MANAGE_INTEGRATIONS_PERMISSION },
@@ -136,6 +138,7 @@ const GET_DELIVERIES_TOOL: AgentToolDefinition = {
 
 const CREATE_SUBSCRIPTION_TOOL: AgentToolDefinition = {
   name: "webhooks_create_subscription",
+  inputExample: { label: "Post notifications", targetUrl: "https://example.com/webhooks/site", topics: ["post.published"] },
   description:
     "Creates a new webhook subscription. Starts active at signing-secret generation 1 — the signing secret itself is never generated or exposed by this tool (it is derived at delivery time from the install site key, never stored).",
   sideEffects: "mutates-durable-state",
@@ -145,6 +148,7 @@ const CREATE_SUBSCRIPTION_TOOL: AgentToolDefinition = {
 
 const PAUSE_SUBSCRIPTION_TOOL: AgentToolDefinition = {
   name: "webhooks_pause_subscription",
+  inputExample: { subscriptionId: "post-notifications", paused: true },
   description: "Pauses or resumes a webhook subscription's deliveries. One tool, both directions (paused defaults to true). Refused if the subscription is already deleted (disabled).",
   sideEffects: "mutates-durable-state",
   authorization: { permission: MANAGE_INTEGRATIONS_PERMISSION },
@@ -153,6 +157,7 @@ const PAUSE_SUBSCRIPTION_TOOL: AgentToolDefinition = {
 
 const DELETE_SUBSCRIPTION_TOOL: AgentToolDefinition = {
   name: "webhooks_delete_subscription",
+  inputExample: { subscriptionId: "post-notifications" },
   description:
     "Soft-deletes a webhook subscription (never row-deleted, for audit durability). Safe to call again on an already-deleted subscription — it does not error, though disabledAt/updatedAt are stamped again.",
   // Classified `deletes-durable-state`, not `mutates-durable-state`, despite being a soft

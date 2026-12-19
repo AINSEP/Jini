@@ -1,4 +1,5 @@
 import { ToolInputError } from "@jini-ai/core";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 import {
   mailActivityGetRoute, mailActivityListRoute, mailCaptureClearRoute, type MailCaptureClearRouteDeps, mailFeedbackRoute, mailSuppressionRemoveRoute, mailSuppressionsListRoute, mailUsesRoute,
@@ -42,8 +43,9 @@ const ROUTES = [
 ] as const;
 
 /** Drive one route's handler through the shared deps, as the host would. */
-const run = (route: (typeof ROUTES)[number], deps: AllDeps, input: unknown = route.input, context: { id: string } | null = PRINCIPAL) =>
-  (route.route.handle as (a: unknown, b: unknown) => Promise<unknown>)({ input, deps, context: context ?? undefined, authorize: recordingAuthorize().authorize }, { signal });
+const run = (route: (typeof ROUTES)[number], deps: AllDeps, input: unknown = route.input, context: { id: string } | null = PRINCIPAL, reporter?: ReturnType<typeof createRecordingReporter>["reporter"]) =>
+  (route.route.handle as (a: unknown, b: unknown) => Promise<unknown>)({ input, deps, context: context ?? undefined, authorize: recordingAuthorize().authorize }, { signal, reporter });
+const recordingReporter = () => createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
 
 describe("mail activity route specs", () => {
   it.each(ROUTES)("$name keeps its method and byte-identical path, with no status or body cap of its own", ({ route, method, path }) => {
@@ -113,30 +115,40 @@ describe("mail activity route specs", () => {
     const deps = makeDeps({ classifyMailActivityError: () => ({ kind: "unavailable", message: "private service detail" }) });
     expect(await run(ROUTES[4], deps)).toEqual({ ok: true, value: { removed: true } });
     expect(deps.seen.removed).toEqual(["removed"]);
+    const { reporter, reports } = recordingReporter();
     for (const body of [{ confirmed: true }, { confirmed: true, revision: "old" }]) {
-      expect(await refusalOf(() => run(ROUTES[4], deps, { body }))).toEqual({ status: 400, body: {
-        error: "Suppression changed or no reviewed revision was supplied. Review and confirm the current suppression. (error ERR-0000-0000-0000-0000)", code: "INVALID_INPUT",
+      const answer = await refusalOf(() => run(ROUTES[4], deps, { body }, PRINCIPAL, reporter));
+      expect(answer).toEqual({ status: 400, body: {
+        error: "Suppression changed or no reviewed revision was supplied. Review and confirm the current suppression.", code: "INVALID_INPUT",
       } });
+      expect(JSON.stringify(answer)).not.toContain("ERR-");
     }
+    expect(reports).toHaveLength(0);
     expect(deps.seen.removed).toEqual(["removed"]);
   });
 
   describe.each(ROUTES)("$name error ladder", (entry) => {
-    it("answers a caller error (ToolInputError) as a 400 INVALID_INPUT", async () => {
+    it("answers a caller error (ToolInputError) as a 400 INVALID_INPUT with its own message and no record", async () => {
       const boom = async () => { throw new ToolInputError({ message: "bad input" }); };
       const deps = makeDeps({ readMailUseReadiness: boom, listMailActivity: boom, getMailActivity: boom, listMailSuppressions: boom, planSuppressionRemoval: boom, readMailFeedbackSetup: boom });
-      expect(await refusalOf(() => run(entry, deps))).toEqual({ status: 400, body: { error: "Check the mail activity filters or selection, then try again. (error ERR-0000-0000-0000-0000)", code: "INVALID_INPUT" } });
+      const { reporter, reports } = recordingReporter();
+      const answer = await refusalOf(() => run(entry, deps, entry.input, PRINCIPAL, reporter));
+      expect(answer).toEqual({ status: 400, body: { error: "bad input", code: "INVALID_INPUT" } });
+      expect(JSON.stringify(answer)).not.toContain("ERR-");
+      expect(reports).toHaveLength(0);
     });
 
-    it.each<[string, MailActivityFailure, { status: number; body: unknown }]>([
+    it.each<[string, MailActivityFailure, { status: number; body: unknown }, number]>([
       ["forbidden", { kind: "forbidden", permission: "mail.activity.read" }, { status: 403, body: {
-        error: "not authorized for 'mail.activity.read' (no_grant)", code: "FORBIDDEN", details: { permission: "mail.activity.read", reason: "no_grant" } } }],
-      ["unavailable", { kind: "unavailable", message: "no activity repo" }, { status: 503, body: { error: "Mail activity is unavailable. Check the site mail settings. (error ERR-0000-0000-0000-0000)", code: "MAIL_ACTIVITY_UNAVAILABLE" } }],
-    ])("answers the host's %s classification", async (_kind, failure, expected) => {
+        error: "not authorized for 'mail.activity.read' (no_grant)", code: "FORBIDDEN", details: { permission: "mail.activity.read", reason: "no_grant" } } }, 0],
+      ["unavailable", { kind: "unavailable", message: "no activity repo" }, { status: 503, body: { error: "Mail activity is unavailable. Check the site mail settings. (error ERR-1111-1111-1111-0001)", code: "MAIL_ACTIVITY_UNAVAILABLE" } }, 1],
+    ])("answers the host's %s classification", async (_kind, failure, expected, recorded) => {
       const fault = new Error("domain fault");
       const boom = async () => { throw fault; };
       const deps = makeDeps({ classifyMailActivityError: ({ error }) => (error === fault ? failure : undefined), readMailUseReadiness: boom, listMailActivity: boom, getMailActivity: boom, listMailSuppressions: boom, planSuppressionRemoval: boom, readMailFeedbackSetup: boom });
-      expect(await refusalOf(() => run(entry, deps))).toEqual(expected);
+      const { reporter, reports } = recordingReporter();
+      expect(await refusalOf(() => run(entry, deps, entry.input, PRINCIPAL, reporter))).toEqual(expected);
+      expect(reports).toHaveLength(recorded);
     });
 
     it("rethrows an unclassified fault unchanged for the host's 500", async () => {
@@ -166,19 +178,23 @@ it("clears only the reviewed capture revision, previewing first and preserving c
       };
     },
   };
+  const { reporter, reports } = recordingReporter();
   const post = async (body: unknown) => {
     const parsed = await mailCaptureClearRoute.parse(raw({ body }));
     if (!parsed.ok) throw new Error("mail capture parse should accept the body");
-    return mailCaptureClearRoute.handle({ input: parsed.value, deps, context: PRINCIPAL }, { signal });
+    return mailCaptureClearRoute.handle({ input: parsed.value, deps, context: PRINCIPAL }, { signal, reporter });
   };
   expect(await post({ confirmed: "true", revision: 2 })).toEqual({ ok: true, value: {
     cleared: false, confirmationRequired: true,
     plan: { count: 2, newestAt: "2026-11-26T11:00:00.000Z" }, revision: "test-email-1,test-email-2",
   } });
   captured.add("test-email-3");
-  expect(await refusalOf(() => post({ confirmed: true, revision: "test-email-1,test-email-2" }))).toEqual({ status: 400, body: {
-    error: "Captured test emails changed or no reviewed revision was supplied. Review and confirm again. (error ERR-0000-0000-0000-0000)", code: "INVALID_INPUT",
+  const stale = await refusalOf(() => post({ confirmed: true, revision: "test-email-1,test-email-2" }));
+  expect(stale).toEqual({ status: 400, body: {
+    error: "Captured test emails changed or no reviewed revision was supplied. Review and confirm again.", code: "INVALID_INPUT",
   } });
+  expect(JSON.stringify(stale)).not.toContain("ERR-");
+  expect(reports).toHaveLength(0);
   expect(captured).toEqual(new Set(["test-email-1", "test-email-2", "test-email-3"]));
   expect(await post({ confirmed: true, revision: "test-email-1,test-email-2,test-email-3" }))
     .toEqual({ ok: true, value: { cleared: true, deleted: 3 } });

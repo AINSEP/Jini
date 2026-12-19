@@ -92,6 +92,7 @@ test("terminalReasonNotice — only max_tool_turns produces a notice", () => {
   assert.equal(terminalReasonNotice("end_turn"), null);
   const notice = terminalReasonNotice("max_tool_turns");
   assert.equal(notice?.kind, "status");
+  assert.equal((notice as { code?: string }).code, "max_tool_turns");
   assert.match((notice as { detail?: string }).detail ?? "", /continue/i);
 });
 

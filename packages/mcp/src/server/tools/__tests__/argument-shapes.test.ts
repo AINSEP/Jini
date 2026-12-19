@@ -39,10 +39,11 @@ it('every built-in tool declares the aliases and explicitly named arguments its 
 
 describe('proxy argument recovery', () => {
   it('search_tools accepts max_results through strict dispatch and forwards its limit', async () => {
-    fetchImpl.mockImplementation(async () => Response.json({ hits: [{ id: 'post.read' }] }));
+    const hit = { id: 'post.read', description: 'Read posts', source: 'fixture', score: 1 };
+    fetchImpl.mockImplementation(async () => Response.json({ hits: [hit] }));
     const result = await call({ tool: searchToolsTool, args: { query: 'read posts', max_results: 3 } });
     expect(result.isError).toBeUndefined();
-    expect(result.content).toEqual([{ type: 'text', text: '[{"id":"post.read"}]' }]);
+    expect(result.content).toEqual([{ type: 'text', text: JSON.stringify([{ ...hit, inputSignature: 'call describe_tool for the arguments' }]) }]);
     expect(fetchImpl.mock.calls[0]?.[0]).toBe('http://daemon.example/api/tools/search?q=read+posts&limit=3');
     expect(searchToolsTool.inputSchema.properties).toHaveProperty('max_results');
   });
@@ -89,6 +90,16 @@ describe('proxy argument recovery', () => {
     expect(describeToolTool.inputSchema.additionalProperties).toBe(false);
   });
 
+  it('keeps the full describe schema without a circular signature for long required arguments', async () => {
+    const name = 'longArgumentName'.repeat(32);
+    const inputSchema = { type: 'object', properties: { [name]: { type: 'string' } }, required: [name] };
+    fetchImpl.mockImplementation(async () => Response.json({ id: 'page.read', inputSchema, inputSignature: 'call describe_tool for the arguments' }));
+    const result = await call({ tool: describeToolTool, args: { id: 'page.read' } });
+    const described = JSON.parse((result.content[0] as { text: string }).text);
+    expect(described).toMatchObject({ id: 'page.read', inputSchema, callAs: 'gateway' });
+    expect(described).not.toHaveProperty('inputSignature');
+  });
+
   it('refuses ambiguous aliases with a precise rename instruction', async () => {
     const result = await call({ tool: describeToolTool, args: { id: 'one', toolId: 'two' } });
     expect(result.isError).toBe(true);
@@ -118,7 +129,8 @@ describe('proxy argument recovery', () => {
       it.each(['kui', 'different'])('rejects a duplicate query (%s) without executing', async (query) => {
         const result = await call({ tool, args: { toolId: 'search_agent_plugin_local', query, input: { query: 'kui' } } });
         expect(result.isError).toBe(true);
-        expect(result.content).toEqual([{ type: 'text', text: `invalid arguments for ${tool.name}: put the tool's own arguments inside \`input\`` }]);
+        expect(result.structuredContent).toEqual({ failureStage: 'invalid_envelope' });
+        expect(result.content).toEqual([{ type: 'text', text: `invalid arguments for ${tool.name}: put the tool's own arguments inside \`input\`` }, { type: 'text', text: '[jini:invalid_envelope]' }]);
         expect(fetchImpl).not.toHaveBeenCalled();
       });
 
@@ -130,7 +142,8 @@ describe('proxy argument recovery', () => {
       ])('rejects malformed or conflicting input $input with a repair instruction', async ({ input, message }) => {
         const result = await call({ tool, args: { toolId: 'search_agent_plugin_local', query: 'kui', input } });
         expect(result.isError).toBe(true);
-        expect(result.content).toEqual([{ type: 'text', text: `invalid arguments for ${tool.name}: ${message}` }]);
+        expect(result.structuredContent).toEqual({ failureStage: 'invalid_envelope' });
+        expect(result.content).toEqual([{ type: 'text', text: `invalid arguments for ${tool.name}: ${message}` }, { type: 'text', text: '[jini:invalid_envelope]' }]);
         expect(fetchImpl).not.toHaveBeenCalled();
       });
 

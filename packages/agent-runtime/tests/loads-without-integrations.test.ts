@@ -10,10 +10,10 @@ const CATALOG = '@jini-ai/integrations/media-providers/catalog';
 const LOAD_ERROR = 'Could not load @jini-ai/integrations/media-providers/catalog. Install the optional peer @jini-ai/integrations or inject ModelDiscoveryDeps.credential to discover models with default provider URLs.';
 let dir: string;
 
-beforeAll(() => {
+beforeAll(async () => {
   dir = fixture('jini-agent-runtime-no-integrations-');
   // Consume the coordinator's fresh build; no package build runs inside this test.
-  pack(dir, 'agent-runtime');
+  await pack(dir, 'agent-runtime');
   // Install every declared runtime dependency except the integrations package under test, read from
   // the manifest so a new third-party dependency (smol-toml for defs/codex) cannot go missing here.
   const manifest = JSON.parse(readFileSync(join(packages, 'agent-runtime', 'package.json'), 'utf8')) as { dependencies: Record<string, string> };

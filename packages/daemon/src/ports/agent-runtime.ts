@@ -8,7 +8,7 @@ import type {
   NativeToolPolicyInput, PreparedAgentLogFile, PreparedPromptFile, RunPlan, RunPlanHost, RuntimeAgentDef, RuntimeBuildOptions,
   RuntimeCapabilityMap, RuntimeEnv, RuntimePromptBudgetError, NativeCapabilities, McpBridgeMechanism,
 } from '@jini-ai/core/contracts/agents';
-import type { AtomicFileWriterPort, FileLockPort } from '@jini-ai/core/contracts/runtime';
+import type { AtomicFileWriterPort, FileLockPort, StartupTrace } from '@jini-ai/core/contracts/runtime';
 import type { Logger } from '@jini-ai/core/primitives';
 import type { AcpAttachOptional, AcpAttachRequired, AcpSessionController, PiRpcAttachOptional, PiRpcAttachRequired, PiRpcSession } from './agent-runtime-sessions.js';
 
@@ -50,9 +50,12 @@ export interface RunHomeSeams {
    * @default `fs.rm(path, { recursive: true, force: true })` — already-gone is success, not an error.
    */
   readonly removeDir?: ({ path }: { readonly path: string }) => Promise<void>;
-  /** Staged-home delivery only. Links the run home's sessions/archived_sessions to the operator's
+  /* Previous behavior:
+   * Staged-home delivery only. Links the run home's sessions/archived_sessions to the operator's
    * persistent rollout store and authentication. Parity also links user home entries; config alone stays isolated.
    * @default Native mkdir (0700) and directory symlinks; errors fail staging before spawn. */
+  /** App-owned bindings keep rollouts in private state and use `sourceHome` for native login and settings only.
+   * Without a private store the default linker creates local scratch rollout directories. */
   readonly linkSessionStore?: (required: { runHome: string; sourceHome: string }, optional?: { inheritUserConfig?: boolean }) => Promise<void>;
 }
 
@@ -60,6 +63,8 @@ export interface RunHomeSeams {
 export type PreparedRunHome = {
   /** Absolute path to hand to the spawned child through the slot's `envVar`. */
   readonly path: string;
+  /** A scratch home cannot publish a durable session locator. Omitted for existing persistent slots. */
+  readonly sessionPersistence?: 'scratch';
   /** Recursively removes the staged directory — the live login link it may hold makes this a confidentiality cleanup, not just tidiness. Safe to call more than once.
    * An app-owned home can retain state links if its native index still references them. */
   readonly cleanup: () => Promise<void>;
@@ -70,9 +75,20 @@ export type EnvContentBridgeEntry =
   | { readonly command: string; readonly args: readonly string[]; readonly env: Readonly<Record<string, string>> }
   | { readonly type: 'remote'; readonly url: string; readonly headers: Readonly<Record<string, string>> };
 
+/** See `AgentRuntimeStrategies.liveChatLaunch`. */
+export type LiveChatLaunchStrategy = (required: {
+  command: string; argv: readonly string[]; capabilities: Record<string, boolean> | undefined;
+  runtimeTemp: string | undefined; name: string; mcpPath: string | undefined;
+}) => { args: string[]; comparable: string[]; setOwner(input: { active: boolean }): void } | undefined;
+
 /** Vendor behaviour for one definition. Every slot is optional: a definition that needs none gets `{}`, and the launcher
  * then does nothing vendor-specific for it. The binding picks each slot from what the definition declares. */
 export interface AgentRuntimeStrategies {
+  /** Rewrites a one-shot launch into a live-chat process for the def's `liveChat.transport`, or returns undefined
+   * when this launch can not stay up. `setOwner` opens and closes the tool gate around owner turns. */
+  liveChatLaunch?: LiveChatLaunchStrategy;
+  /** @deprecated One-release alias of `liveChatLaunch`. */
+  warmClaudeLaunch?: LiveChatLaunchStrategy;
   readonly mcpBridgeMechanism?: McpBridgeMechanism;
   /** Re-shapes one parsed stream event so a native tool call carries its bridge-correlation candidate; absent: events pass unchanged. */
   readonly toolCallReceipt?: (required: { event: Record<string, unknown> }) => Record<string, unknown>;
@@ -153,6 +169,8 @@ interface RunHomeStageInput {
   hostEnv: NodeJS.ProcessEnv;
   io: RunHomeSeams & { readFile(required: { path: string }): Promise<string>; writeFile(required: { path: string; content: string }): Promise<void> };
   toolApprovalOwner?: 'host' | undefined;
+  startupTrace?: StartupTrace | undefined;
+  resumeSessionId?: string | null | undefined;
 }
 
 type RunHomeStageResult = { readonly kind: 'staged'; readonly home: PreparedRunHome } | { readonly kind: 'refused'; readonly message: string };
@@ -200,8 +218,10 @@ export interface AgentRuntimePort {
     for(required: { def: RuntimeAgentDef }): AgentRuntimeStrategies;
   };
   readonly models: {
-    resolveForLaunch(required: { def: RuntimeAgentDef; context: ModelDiscoveryContext; effort?: string }, optional?: { signal?: AbortSignal }):
-      Promise<{ model: string; catalog: ModelCatalogSnapshot; resolution: DefaultModelResolution }>;
+    resolveForLaunch(required: { def: RuntimeAgentDef; context: ModelDiscoveryContext; effort?: string }, optional?: { signal?: AbortSignal; startupTrace?: StartupTrace | undefined }):
+      /** `effort` is the level to launch at: the caller's offered level, or the model's default level
+       *  when the caller sent none or a legacy one. Absent when the runtime has no effort choice. */
+      Promise<{ model: string; catalog: ModelCatalogSnapshot; resolution: DefaultModelResolution; effort?: string }>;
     identityKind(required: { id: string }): ModelIdentityKind;
   };
   readonly sessions: {
@@ -212,7 +232,7 @@ export interface AgentRuntimePort {
   readonly streams: {
     claude(required: { onEvent: AgentStreamSink }, optional?: { costBasis?: 'session' | 'run'; nowMs?: () => number }): AgentStreamHandler;
     qoder(required: { onEvent: AgentStreamSink }): AgentStreamHandler;
-    jsonEvents(required: { kind: string; onEvent: AgentStreamSink }): AgentStreamHandler;
+    jsonEvents(required: { kind: string; onEvent: AgentStreamSink }, optional?: { startupTrace?: StartupTrace | undefined }): AgentStreamHandler;
   };
   readonly failures: {
     startupMessage(required: { stage: string; error: unknown }, optional?: { exactSecrets?: readonly string[]; notice?: string }): string;

@@ -21,6 +21,7 @@ import type { MediaProviderCatalogPolicy, MediaProviderOption } from '@jini-ai/c
 import type { UserFacingError } from '@jini-ai/core';
 import type { AdminMediaProvidersKit } from './kit-media-providers.js';
 import type { AdminSurfaceProtocolKit } from './kit-admin-surfaces.js';
+import type { SidebarCustomizationKit } from './components/sidebar-customization-kit.js';
 import type { AdminPluginProviderSettingField } from '../screens/plugins/api/plugins-api.types.js';
 import type { ByokConfig, ExecutionConfig } from '@jini-ai/core/contracts/execution';
 import type { CreateExecutionPortOptions, CursorPages, ExecutionCredentialController, ExecutionCredentialEffects, ExecutionCredentialPort, ExecutionCredentialView,
@@ -169,7 +170,9 @@ export type MatchMediaPort = (query: string) => {
 export type AdminThemeTarget = Pick<HTMLElement, 'style' | 'getAttribute' | 'setAttribute' | 'removeAttribute'>;
 export type AdminThemeDocument = Pick<Document, 'head' | 'createElement' | 'baseURI'>;
 export interface AdminThemeKit {
-  applyAdminTheme(required: { readonly theme: AdminTheme }, optional: { readonly target: AdminThemeTarget; readonly document: AdminThemeDocument }): () => void;
+  applyAdminTheme(required: { readonly theme: AdminTheme }, optional: {
+    readonly target: AdminThemeTarget; readonly document: AdminThemeDocument; readonly themeMode?: 'inline' | 'stylesheet';
+  }): () => void;
   resolveColorScheme(required: { readonly preference: ColorSchemePreference }, optional?: { readonly matchMedia?: MatchMediaPort }): ColorScheme;
   readonly defaultAdminTheme: AdminTheme;
 }
@@ -419,7 +422,19 @@ export interface AdminKitChat {
   createDaemonAttachmentUploader(required: { baseUrl: string; fetch: typeof globalThis.fetch }, optional?: KitDaemonAttachmentUploaderOptions): KitUploadAttachments;
 }
 
+/** A host can bind its path tree with its own hook, keeping the view library outside this package. */
+export interface AdminFileTreeProps {
+  readonly paths: readonly string[];
+  readonly label: string;
+  readonly selectedPath: string | null;
+  readonly locale: string | string[];
+  onOpen(required: { path: string }): void;
+  rowAttributes(required: { rows: readonly { path: string; kind: 'file' | 'folder' }[] }): readonly Readonly<Record<`data-${string}`, string | undefined>>[];
+}
+
 export interface AdminKit {
+  /** Optional for existing hosts which supply only useAgentPluginFileTree. */
+  readonly fileTree?: { readonly FileTree: ComponentType<AdminFileTreeProps> };
   readonly components: AdminKitComponents;
   readonly hooks: AdminKitHooks;
   readonly query: AdminQueryKit;
@@ -427,6 +442,8 @@ export interface AdminKit {
   readonly theme: AdminThemeKit;
   readonly values: AdminKitValues;
   readonly chat: AdminKitChat;
+  /** Only used by hosts that opt into customizable sidebar ordering. */
+  readonly sidebarCustomization?: SidebarCustomizationKit;
 }
 
 /* ---------- provider ---------- */

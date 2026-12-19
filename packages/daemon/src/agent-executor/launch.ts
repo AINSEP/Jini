@@ -1,31 +1,18 @@
-import type { PreparedHttpMcp } from './http-mcp.js';
+import { replyLengthGuidance } from '@jini-ai/core/contracts/agents/reply-length';
 import { redactSecrets } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
 import type { RunMessageRelay } from './message-relay.js';
 import type { MessageAttachmentImage } from '../attachment-content.js';
 import { createCommandPlanner, createProcessTreeDeps } from './runtime-bindings.js';
-import type { ProcessSpawnPort } from '../ports/process.js';
+import type { AgentRuntimePort, PreparedRunHome } from '../ports/agent-runtime.js';
 import {
-  type ChildProcess,
-} from 'node:child_process';
-import {
-  promises as fsPromises,
-} from 'node:fs';
-import {
-  tmpdir,
-} from 'node:os';
-import {
-  join,
-} from 'node:path';
-import type { AgentRuntimePort, AgentRuntimeStrategies, PreparedRunHome } from '../ports/agent-runtime.js';
-import {
-  RuntimeSelectionError,
   type ModelCatalogSnapshot,
   type PreparedAgentLogFile, type PreparedPromptFile,
   type RuntimeAgentDef,
-  type RuntimeContext,
 } from '@jini-ai/core/contracts/agents';
-import type { CommandInvocation } from '@jini-ai/core/contracts/runtime';
+import type { CommandInvocation, StartupTrace } from '@jini-ai/core/contracts/runtime';
+import { traceAgentLaunch } from './startup-timing.js';
+import { selectRunModel } from './launch-model.js';
 import type { ImagePromptDelivery } from '../image-prompt-delivery.js';
 import {
   type SupportedStreamFormat,
@@ -36,9 +23,7 @@ import {
   type McpBridgeDelivery,
   type CreateAgentExecutorOptions,
   type FailBeforeSpawn,
-  type SystemPromptOverlayDelivery,
   type PreparedSystemPromptOverlayFile,
-  type SpawnAgentChildProcessResult,
   type UserMessageDelivery,
   type StdinCloseHandle,
 } from './contracts.js';
@@ -52,27 +37,21 @@ import {
   type ConfirmedAgentLaunchResolution,
   type ResolvedDefAndFormat,
 } from './launch-admission.js';
-import {
-  addSubagentStartSettings,
-  buildAgentBuildArgsOptions,
-  guardWindowsCommandLineBudget,
-  prepareRunCommand,
-  resolveSystemPromptOverlayDelivery,
-  type AgentBuildInput,
-} from './launch-arguments.js';
-import { dispatchPrompt, wireRunInput } from './launch-dispatch.js';
-import { mcpDeliveryDep, prepareLaunchMcp, privateBridgeConfigPath, withPrivateMcpJsonPath, type LaunchMcpResources } from './launch-mcp.js';
-import { createFilesystemCleanup, defaultCleanupFailureSink, reportUnknownFilesystemCapability } from './event-cleanup.js';
-import { confirmArgvPromptSelection, createArgvPromptComposer, fitArgvPromptVariant } from './argv-prompt-variants.js';
+import { resolveSystemPromptOverlayDelivery } from './launch-arguments.js';
+import { defaultLiveChats, resolveLiveChatsOptions } from './live-chat/options.js';
+import { createLiveChatRegistry, type LiveChatRegistry } from './live-chat/registry.js';
+import { handoffLaunch } from './launch-child.js';
+import { computeRuntimeContext, enforceFilesystemRuntime, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration } from './launch-configuration.js';
+import { prepareLaunchMcp, withPrivateMcpJsonPath, type LaunchMcpResources } from './launch-mcp.js';
+import { createFilesystemCleanup, defaultCleanupFailureSink } from './event-cleanup.js';
+import { createArgvPromptComposer } from './argv-prompt-variants.js';
 import { DEFAULT_BUFFERED_STDOUT_MAX_BYTES } from './child-stdout.js';
-import { writeMcpJsonIfNeeded } from './mcp-bridge.js';
-import { JINI_MCP_SERVER_KEY, defaultRemoveMcpJsonFile } from './mcp-json-file.js';
-import { prepareRunHomeIfNeeded } from './run-home.js';
-import { prepareStagedConfigDirIfNeeded, withStagedConfigDir, type StagedConfigDir } from './staged-config-dir.js';
+import { defaultRemoveMcpJsonFile } from './mcp-json-file.js';
+import type { StagedConfigDir } from './staged-config-dir.js';
 
-import { acquireRuntimeLockIfConfigured, armHandoffWatcher } from './handoff.js';
+import { acquireRuntimeLockIfConfigured } from './handoff.js';
 
-type NoOptions = Record<string, never>;
+export type NoOptions = Record<string, never>;
 type RunRequired = Parameters<AgentExecutor['run']>[0];
 type RunOptions = NonNullable<Parameters<AgentExecutor['run']>[1]>;
 type StagedPromptFile = Awaited<ReturnType<typeof stagePromptFile>>;
@@ -80,7 +59,6 @@ type StagedLogFile = Awaited<ReturnType<typeof stageLogFile>>;
 type RuntimeLockHold = Awaited<ReturnType<typeof acquireRuntimeLockIfConfigured>>;
 type RunOverlay = ReturnType<typeof resolveRunOverlay>;
 type RunRuntimeContext = ReturnType<typeof withPrivateMcpJsonPath>;
-type PreparedOverlayFile = Awaited<ReturnType<typeof prepareSystemPromptOverlayFileIfNeeded>>;
 
 interface AdmittedLaunch {
   readonly input: MutableRunInput;
@@ -126,7 +104,7 @@ interface LaunchResources extends LaunchMcpResources {
    * single-removal discipline. Only that one strategy stages a file this way — `null` for every
    * other def/strategy/no-overlay run.
    */
-  preparedSystemPromptOverlayFile: PreparedOverlayFile;
+  preparedSystemPromptOverlayFile: PreparedSystemPromptOverlayFile | null;
 }
 
 interface LaunchLock {
@@ -137,7 +115,7 @@ interface LaunchLock {
   readonly releaseStagedResources: () => Promise<void>;
 }
 
-interface PreparedLaunch {
+export interface PreparedLaunch {
   readonly admitted: AdmittedLaunch;
   readonly resources: LaunchResources;
   readonly cleanupStagedFiles: () => Promise<void>;
@@ -146,13 +124,15 @@ interface PreparedLaunch {
   readonly lock: LaunchLock;
 }
 
-interface StagedLaunch {
+export interface StagedLaunch {
   readonly prepared: PreparedLaunch;
   readonly childEnv: NodeJS.ProcessEnv;
   readonly invocation: CommandInvocation;
 }
 
 export interface ExecutorScope {
+  readonly warm?: LiveChatRegistry;
+  readonly startupTrace?: StartupTrace;
   readonly options: CreateAgentExecutorOptions;
   readonly logger: Pick<Logger, 'warn'>;
   readonly lifecycle: CreateAgentExecutorOptions['lifecycle'];
@@ -164,6 +144,7 @@ export interface ExecutorScope {
   readonly filesystemTemps: Map<string, string[]>;
   readonly liveRunInputs: Map<string, StdinCloseHandle['sendUserMessage']>;
   readonly liveRunRelays: Map<string, RunMessageRelay>;
+  readonly shouldWarnAcpModelControl: (agentId: string, sessionId: string) => boolean;
   readonly processTree: ReturnType<typeof createProcessTreeDeps>;
   readonly createCommandInvocation: ReturnType<typeof createCommandPlanner>;
   readonly onCleanupFailure: ReturnType<typeof resolveMiscExecutorDeps>['onCleanupFailure'];
@@ -171,22 +152,6 @@ export interface ExecutorScope {
   readonly claudeConfigDirIsolationEnabled: boolean;
 }
 
-
-/**
- * Resolves once `child` emits `'spawn'`, or rejects on `'error'`. Replicates
- * `@jini-ai/platform`'s own internal (non-exported) `waitForChildSpawn` race
- * idiom inline — see that module's `spawnLoggedProcess`/`spawnBackgroundProcess`.
- * @param child - The just-spawned `ChildProcess` to race.
- * @returns A promise settling on the first of `'spawn'`/`'error'` to fire.
- * @complexity O(1) — two one-time listener registrations.
- * @overallScore 100/100
- */
-function waitForSpawnOrError(child: ChildProcess): Promise<void> {
-  return new Promise((resolve, reject) => {
-    child.once('error', reject);
-    child.once('spawn', resolve);
-  });
-}
 
 /**
  * Resolves the two remaining defaultable options. Split out of `createAgentExecutor`: a flat `options.x ?? default` sequence was
@@ -242,309 +207,7 @@ export async function stageLogFile({ input, deps }: { readonly input: { readonly
   }
 }
 
-/** An env-content delivery or a staged instructions file is only resolved for a def whose runtime binds the matching slot, so a missing one is a binding bug: fail before spawn rather than start the CLI without its bridge or overlay. */
-function requireSlot<T>({ slot, name }: { slot: T | undefined; name: string }, _options = {}): T {
-  if (slot === undefined) throw new Error(`AgentExecutor: this delivery needs the runtime strategies' ${name} slot`);
-  return slot;
-}
-
-/**
- * Phase 6a/10c: the subprocess environment every env-riding mechanism uses — mechanism 3+4
- * (`'opencode-env-content'`/`'mimo-env-content'`, merged into whatever the host already set there,
- * never a CLI argument: the config embeds `JINI_DAEMON_TOKEN`, and process arguments are readable
- * by any other local user through `ps`), mechanism 5 (`'codex-toml'`, `CODEX_HOME` relocation),
- * mechanism 6 (`'env-passthrough'`, the bridge entry's flat env vars set directly with no carrier
- * document — see {@link McpBridgeDelivery}'s own doc), a
- * `systemPromptDelivery: 'env-var'` def's overlay (`reasonix`'s `REASONIX_ACP_SYSTEM_APPEND` today
- * — see `resolveSystemPromptOverlayDelivery`'s own doc), and a `'config-instructions-file'` def's
- * staged overlay file (`opencode` today — see `mergeEnvContentInstructions`'s own doc (agent-runtime opencode def)). Pure
- * — `stagedHome` and `stagedInstructionsFile` arrive already staged by
- * {@link prepareRunHomeIfNeeded} and {@link prepareSystemPromptOverlayFileIfNeeded} respectively,
- * the only parts of this mechanism that are NOT pure (real `mkdtemp`/`writeFile` calls).
- * @param spawnEnv - The env every other spawn-time step (launch-path resolution, `applyAgentLaunchEnv`) already computed.
- * @param mcpBridge - This run's resolved bridge delivery, or `null` for an unconfigured host / no-strategy def.
- * @param stagedHome - The staged scratch home path for a `'codex-toml'` def with the runtime's `withStagedHome` that points the child at it, or `undefined` for every other run (including a `'codex-toml'` def when `mcpJsonInjection` was never configured — see `prepareRunHomeIfNeeded`'s own gate).
- * @param systemPromptEnvOverrides - `resolveSystemPromptOverlayDelivery`'s `envOverrides` — `{}` (default) for every def but an `'env-var'`-strategy one with an overlay present, in which case it carries that one var. Applied after `stagedHome`, so it can never be shadowed by it — the two never share a key (`CODEX_HOME` vs. e.g. `REASONIX_ACP_SYSTEM_APPEND`), so the ordering is a documentation choice, not a correctness one.
- * @param stagedInstructionsFile - `varName` (from the def's own `systemPromptDelivery` declaration) and the staged overlay file's `path`, or `undefined` for every def but a `'config-instructions-file'` one with an overlay present. Merged into `varName`'s value AFTER the `mcp` merge above (reading `envContentApplied`, not the original `spawnEnv`, for that same key) so both a `mcp` entry and an `instructions` entry from the two mechanisms survive together in one document — confirmed live this coexistence is safe (see `mergeEnvContentInstructions`'s doc (agent-runtime opencode def)).
- * @complexity O(1) plus `mergeEnvContentMcpConfig`'s and `mergeEnvContentInstructions`'s own `JSON.parse`/`JSON.stringify` cost.
- * @overallScore 100/100
- */
-export function computeChildEnv({ spawnEnv, mcpBridge }: { readonly spawnEnv: NodeJS.ProcessEnv; readonly mcpBridge: McpBridgeDelivery | null }, { stagedHome, systemPromptEnvOverrides, stagedInstructionsFile, stagedConfigDir, envContent, instructionsDocument }: { readonly envContent?: AgentRuntimeStrategies['envContent']; readonly instructionsDocument?: AgentRuntimeStrategies['instructionsDocument']; readonly stagedHome?: { readonly dir: string; readonly withStagedHome: NonNullable<AgentRuntimeStrategies['mcpHome']>['withStagedHome'] }; readonly systemPromptEnvOverrides?: Readonly<Record<string, string>>; readonly stagedInstructionsFile?: { readonly varName: string; readonly path: string }; readonly stagedConfigDir?: Pick<StagedConfigDir, 'envKey' | 'path'> } = {}
-): NodeJS.ProcessEnv {
-  const envContentApplied =
-    mcpBridge?.kind === 'env-content'
-      ? {
-          ...spawnEnv,
-          [mcpBridge.envVarName]: requireSlot({ slot: envContent, name: 'envContent' }).mergeMcp({ existingRaw: spawnEnv[mcpBridge.envVarName], entry: mcpBridge.serverEntry, serverName: JINI_MCP_SERVER_KEY }),
-        }
-      : spawnEnv;
-  // `'env-passthrough'` (antigravity): no document, no named carrier variable — the bridge
-  // entry's own `env` keys (`JINI_RUN_ID`/`JINI_DAEMON_URL`/`JINI_DAEMON_TOKEN`) are set directly
-  // on the child's environment, for the spawned CLI to inherit down to its own globally
-  // pre-registered MCP child in turn. See `McpBridgeDelivery`'s own doc for why this def has no
-  // config document to merge into at all.
-  const envPassthroughApplied =
-    mcpBridge?.kind === 'env-passthrough' ? { ...envContentApplied, ...mcpBridge.serverEntry.env } : envContentApplied;
-  const instructionsApplied =
-    stagedInstructionsFile === undefined
-      ? envPassthroughApplied
-      : {
-          ...envPassthroughApplied,
-          [stagedInstructionsFile.varName]: requireSlot({ slot: instructionsDocument, name: 'instructionsDocument' }).merge({ existingRaw: envPassthroughApplied[stagedInstructionsFile.varName], instructionsFilePath: stagedInstructionsFile.path }
-          ),
-        };
-  const codexHomeApplied = stagedHome === undefined ? instructionsApplied : stagedHome.withStagedHome({ env: instructionsApplied, homeDir: stagedHome.dir });
-  // Finding 1 of SEC-assistant-env-isolation-2026-09-07: same "only set when staged" shape as
-  // codexHomeApplied above — mutually exclusive with it in practice (stagedHome is only ever set
-  // for a 'codex-toml' bridge, claudeConfigDir only ever for a `claude`-id run), so both existing
-  // side by side here is a documentation convenience, not a real collision risk.
-  const claudeConfigDirApplied =
-    stagedConfigDir === undefined ? codexHomeApplied : withStagedConfigDir({ env: codexHomeApplied, stagedConfigDir });
-  return systemPromptEnvOverrides === undefined ? claudeConfigDirApplied : { ...claudeConfigDirApplied, ...systemPromptEnvOverrides };
-}
-
-/** Session fields use the same nonempty-string rule as the CLI buildArgs boundary. */
-function sessionRuntimeContext(
-  { resumeSessionId, newSessionId }: { resumeSessionId?: string | null | undefined; newSessionId?: string | undefined }, _options = {},
-): Pick<RuntimeContext, 'resumeSessionId' | 'newSessionId'> {
-  // Matches claude.ts buildArgs' own `typeof x === 'string' && x` truthiness check, so an empty
-  // string or explicit `null` (no resume target yet) is treated as absent here too, rather than
-  // manufacturing a context that carries a session field the def would ignore anyway.
-  return {
-    ...(typeof resumeSessionId === 'string' && resumeSessionId.length > 0 ? { resumeSessionId } : {}),
-    ...(typeof newSessionId === 'string' && newSessionId.length > 0 ? { newSessionId } : {}),
-  };
-}
-
-/**
- * Phase 6b: the `RuntimeContext` `buildArgs` receives — `undefined` unless a file, bridge path, or
- * session id was staged. Pure.
- *
- * `resumeSessionId`/`newSessionId` round-trip a prior run's `RunEndPayload.sessionRef` (see
- * `@jini-ai/protocol`'s doc on that field) back into this run's `RuntimeContext`, letting a
- * `resumesSessionViaCli` def (e.g. claude) continue its own CLI session across turns instead of
- * spawning cold every time. Either one alone must still produce a context — a run supplying ONLY a
- * session id, with no prompt/log file staged and no claude-mcp-json bridge, is exactly the common
- * case for a resumed turn.
- */
-export function computeRuntimeContext({ preparedPromptFile, preparedLogFile, mcpBridge }: { readonly preparedPromptFile: PreparedPromptFile | null; readonly preparedLogFile: PreparedAgentLogFile | null; readonly mcpBridge: McpBridgeDelivery | null }, { resumeSessionId, newSessionId }: { readonly resumeSessionId?: string | null; readonly newSessionId?: string } = {}
-): RuntimeContext | undefined {
-  const context: RuntimeContext = {
-    ...(preparedPromptFile ? { promptFilePath: preparedPromptFile.path } : {}),
-    ...(preparedLogFile ? { agentLogFilePath: preparedLogFile.path } : {}),
-    // Safe to pass before the file exists: `writeMcpJsonForRun` runs after buildArgs but still
-    // before spawn, so the path is real by the time the child process starts.
-    ...(mcpBridge?.kind === 'claude-mcp-json' ? { mcpJsonPath: mcpBridge.mcpJsonPath } : {}),
-    ...sessionRuntimeContext({ resumeSessionId, newSessionId }, {}),
-  };
-  return Object.keys(context).length === 0 ? undefined : context;
-}
-
-/**
- * Phase 9b: calls the def's `buildArgs`, releasing staged resources and failing the run on a throw.
- *
- * @param input.overlayDelivery - This run's already-resolved overlay decision, computed once in
- * `run()` rather than here. It is resolved upstream because `buildArgs` is only ONE of the four
- * channels that can carry the prompt: the staged prompt file is written *before* this function
- * runs, and stdin/ACP/pi-rpc send theirs *after* spawn. A decision made inside this function could
- * therefore only ever reach the 7 defs whose `buildArgs` reads its first argument at all — the
- * other 17 declare it `_prompt` and discard it, which is exactly how the overlay used to go missing.
- */
-export async function buildRunArgs({ input, deps }: { readonly input: {
-    readonly runId: string;
-    readonly def: RuntimeAgentDef;
-    readonly imageDelivery: ImagePromptDelivery;
-    readonly imagePaths: readonly string[] | undefined;
-    readonly runInput: AgentBuildInput & Pick<AgentExecutorRunInput, 'subagentStartContext'>;
-    readonly systemPromptOverlay: string | null | undefined;
-    readonly overlayDelivery: SystemPromptOverlayDelivery;
-    readonly runtimeContext: RuntimeContext | undefined;
-  }; readonly deps: { readonly releaseStagedResources: () => Promise<void>; readonly failBeforeSpawn: FailBeforeSpawn; readonly subagentStart?: AgentRuntimeStrategies['subagentStart'] } }
-): Promise<string[]> {
-  try {
-    const delivery = input.overlayDelivery;
-    const options = buildAgentBuildArgsOptions({ input: input.runInput, systemPromptOverlay: input.systemPromptOverlay });
-    await addSubagentStartSettings({ def: input.def, runInput: input.runInput, options, subagentStart: deps.subagentStart });
-    const args = input.def.buildArgs(
-      { prompt: delivery.prompt, imagePaths: [...(input.imagePaths ?? [])] }, {
-        ...(input.imageDelivery.extraAllowedDirs === undefined ? {} : { extraAllowedDirs: [...input.imageDelivery.extraAllowedDirs] }),
-        options,
-        ...(input.runtimeContext === undefined ? {} : { runtimeContext: input.runtimeContext }),
-      },
-    );
-    // Native argv flags/config overrides must be accepted after buildArgs' arguments (including
-    // Codex's resume session id). Env overrides are applied later when the spawn env is finalized.
-    return [...args, ...delivery.extraArgs];
-  } catch (err) {
-    await deps.releaseStagedResources();
-    return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not build launch arguments for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
-    );
-  }
-}
-
-/**
- * Phase 10b1: `systemPromptDelivery: { strategy: 'config-instructions-file' }`'s one effect —
- * stages the computed overlay to a fresh, run-scoped temp file, so `computeChildEnv` has a real
- * path to merge into that def's `instructions` config array (see
- * `mergeEnvContentInstructions`'s own doc (agent-runtime opencode def) for the live verification this mechanism rests on).
- * `null` for every other strategy, an unset `systemPromptDelivery`, or no overlay present at all —
- * byte-identical to before this mechanism existed, matching {@link writeMcpJsonIfNeeded}'s and
- * {@link prepareRunHomeIfNeeded}'s identical no-op-when-inapplicable gate.
- *
- * `opencode`'s `instructions` field only accepts a file path or a remote URL — confirmed live
- * (2026-09-01): a literal instruction string in the array is silently ignored (no error, just never
- * honored), so an inline-text shortcut is not available and this staging step is load-bearing, not
- * a defensive extra.
- * @param input.def - Only used for its `id`, in the failure message, and its `systemPromptDelivery` declaration.
- * @param input.overlay - The computed `PromptAugmenter.systemOverlay()` result for this run.
- * @param deps.mkdtemp - Creates the run-scoped directory from a prefix; default a fresh `mkdtemp` under `os.tmpdir()`.
- * @complexity O(1) plus one directory creation and one file write.
- * @overallScore 100/100
- */
-export async function prepareSystemPromptOverlayFileIfNeeded({ input, deps }: { readonly input: { readonly runId: string; readonly def: RuntimeAgentDef; readonly overlay: string | null | undefined }; readonly deps: { readonly releaseStagedResources: () => Promise<void>; readonly failBeforeSpawn: FailBeforeSpawn; readonly mkdtemp?: (prefix: string) => Promise<string> } }
-): Promise<PreparedSystemPromptOverlayFile | null> {
-  if (
-    input.def.systemPromptDelivery?.strategy !== 'config-instructions-file' ||
-    typeof input.overlay !== 'string' ||
-    input.overlay.length === 0
-  ) {
-    return null;
-  }
-  try {
-    const safeRunId = input.runId.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 80) || 'run';
-    const dir = await (deps.mkdtemp ?? defaultMkdtempInTmpdir)(`jini-system-prompt-overlay-${safeRunId}-`);
-    const filePath = join(dir, 'overlay.md');
-    await fsPromises.writeFile(filePath, input.overlay, { encoding: 'utf8', mode: 0o600 });
-    return {
-      path: filePath,
-      cleanup: async () => {
-        await fsPromises.rm(dir, { recursive: true, force: true });
-      },
-    };
-  } catch (err) {
-    await deps.releaseStagedResources();
-    return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not stage a system-prompt overlay file for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
-    );
-  }
-}
-
-/** A fresh, randomly named directory under `os.tmpdir()`: the real staging location. */
-function defaultMkdtempInTmpdir(prefix: string): Promise<string> {
-  return fsPromises.mkdtemp(join(tmpdir(), prefix));
-}
-
-/**
- * Phase 12: the real `node:child_process.spawn` call.
- *
- * **Deliberately synchronous, unlike every other phase in this file.** A spawned child can emit
- * `'error'` on the very next microtask tick (Node schedules it eagerly on some failure modes, and a
- * test harness simulating "the child emits 'error' before 'spawn'" does so explicitly via
- * `queueMicrotask`). `run()` must register its `'error'` listeners (`wireChildLifecycle`'s safety net,
- * then `waitForSpawnOrError`'s `child.once('error', reject)`) in the *same synchronous turn* as this
- * spawn call — Node's `EventEmitter` throws synchronously when `'error'` fires with zero listeners
- * attached. Wrapping this call in an `async function` and `await`ing it (as every other phase here
- * does) would insert a microtask tick between spawn and listener registration, occasionally losing
- * that race — confirmed by a real test failure during this refactor (an uncaught `EventEmitter`
- * `'error'` exception) before this function was changed back to a plain, unawaited call returning a
- * result object instead of throwing/rejecting.
- * @returns `{kind:'ok', child}` on success, `{kind:'error', error}` on a synchronous throw from `spawn`
- * — `run()` itself is responsible for cleanup and `failBeforeSpawn` on the error variant, both of
- * which are safe to make asynchronous since no child (and hence no listener race) exists yet.
- * @complexity O(1) plus `spawn`'s own cost.
- */
-export function spawnAgentChildProcess({ input, deps }: { readonly input: {
-    readonly cwd: string;
-    readonly childEnv: NodeJS.ProcessEnv;
-    readonly invocation: CommandInvocation;
-  }; readonly deps: { readonly spawn: ProcessSpawnPort } }
-): SpawnAgentChildProcessResult {
-  try {
-    return {
-      kind: 'ok',
-      child: deps.spawn({ command: input.invocation.command, args: input.invocation.args }, {
-        cwd: input.cwd,
-        env: input.childEnv,
-        stdio: ['pipe', 'pipe', 'pipe'],
-        windowsVerbatimArguments: input.invocation.windowsVerbatimArguments,
-      }),
-    };
-  } catch (error) {
-    return { kind: 'error', error };
-  }
-}
-
-/** Phase 13: awaits spawn confirmation, routing a failure through the same `failBeforeSpawn` shape every earlier guard uses. */
-export async function confirmChildSpawned({ input, deps }: { readonly input: { readonly runId: string; readonly def: RuntimeAgentDef; readonly child: ChildProcess }; readonly deps: { readonly releaseStagedResources: () => Promise<void>; readonly failBeforeSpawn: FailBeforeSpawn } }
-): Promise<void> {
-  try {
-    await waitForSpawnOrError(input.child);
-  } catch (err) {
-    await deps.releaseStagedResources();
-    await deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: failed to spawn agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
-    );
-  }
-}
-
-type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
-
-/** Only include declared capability restrictions; absence has a distinct downstream contract. */
-function nativeCapabilityInput({ input }: { input: AgentExecutorRunInput }, _options = {}) {
-  return { ...(input.nativeCapabilities !== undefined ? { nativeCapabilities: input.nativeCapabilities } : {}) };
-}
-
-/** Model discovery consumes the exact spawn environment and caller-supplied settings. */
-function launchModelContext({ input, launch, spawnEnv }: { input: AgentExecutorRunInput; launch: ConfirmedAgentLaunchResolution; spawnEnv: NodeJS.ProcessEnv }, _options = {}) {
-  return {
-    executable: launch.launchPath, cwd: input.cwd, env: spawnEnv,
-    ...(input.model && input.model !== 'default' ? { model: input.model } : {}),
-    ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
-    ...(input.settingSources ? { settingSources: input.settingSources } : {}),
-    ...(input.settings ? { settings: input.settings } : {}),
-  };
-}
-
-/** Paths are available only after staging; retain the strategy gate for instructions files. */
-function stagedChildEnvOptions({ def, mcpHome, preparedRunHome, preparedClaudeConfigDir, preparedSystemPromptOverlayFile, systemPromptEnvOverrides, envContent, instructionsDocument }: {
-  def: RuntimeAgentDef; envContent: AgentRuntimeStrategies['envContent']; instructionsDocument: AgentRuntimeStrategies['instructionsDocument']; mcpHome: AgentRuntimeStrategies['mcpHome']; preparedRunHome: PreparedRunHome | null; preparedClaudeConfigDir: StagedConfigDir | null;
-  preparedSystemPromptOverlayFile: PreparedSystemPromptOverlayFile | null; systemPromptEnvOverrides: Readonly<Record<string, string>>;
-}, _options = {}) {
-  return {
-    ...(preparedRunHome === null || mcpHome === undefined ? {} : { stagedHome: { dir: preparedRunHome.path, withStagedHome: mcpHome.withStagedHome } }),
-    systemPromptEnvOverrides,
-    ...(preparedSystemPromptOverlayFile && def.systemPromptDelivery?.strategy === 'config-instructions-file'
-      ? { stagedInstructionsFile: { varName: def.systemPromptDelivery.varName, path: preparedSystemPromptOverlayFile.path } }
-      : {}),
-    ...(preparedClaudeConfigDir === null ? {} : { stagedConfigDir: preparedClaudeConfigDir }),
-    ...(envContent === undefined ? {} : { envContent }),
-    ...(instructionsDocument === undefined ? {} : { instructionsDocument }),
-  };
-}
-
-/** Supply the HTTP endpoint to this CLI's run-scoped home staging. `codex` receives the HTTP MCP endpoint through its staged home; every other def gets nothing extra.
- * A def with a staged home receives the HTTP MCP endpoint through it, so the runtime's `mcpHome` slot is the gate. */
-function homeHttpMcpInput({ mcpHome, preparedHttpMcp }: { mcpHome: AgentRuntimeStrategies['mcpHome']; preparedHttpMcp: PreparedHttpMcp | null }, _options = {}) {
-  return preparedHttpMcp && mcpHome ? { httpEndpoint: preparedHttpMcp.endpoint } : {};
-}
-
-/** A def whose runtime binds an `httpMcpEnv` slot receives the HTTP MCP endpoint through its inline config env; every other def keeps the spawn env. */
-function httpMcpSpawnEnv(
-  { spawnEnv, preparedHttpMcp, envVar, httpMcpEnv }: { spawnEnv: NodeJS.ProcessEnv; preparedHttpMcp: PreparedHttpMcp | null; envVar: string | undefined; httpMcpEnv: AgentRuntimeStrategies['httpMcpEnv'] },
-  _options = {},
-): NodeJS.ProcessEnv {
-  // The variable's name is the runtime's to bind; without one there is no document to merge the endpoint into.
-  return preparedHttpMcp && envVar !== undefined
-    ? httpMcpEnv?.({ env: spawnEnv, endpoint: preparedHttpMcp.endpoint, envVar, serverName: JINI_MCP_SERVER_KEY }) ?? spawnEnv
-    : spawnEnv;
-}
-
-/** The filesystem slot's members with an absent one as a no-op, so the launch path branches only on the policy decision. */
-function filesystemHooks({ slot }: { slot: AgentRuntimeStrategies['filesystem'] }, _options = {}) {
-  const none = () => undefined;
-  return { prepare: slot?.prepare?.bind(slot) ?? none, unsupported: slot?.unsupported?.bind(slot) ?? none, supported: slot?.supported.bind(slot) ?? none };
-}
+export type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
 
 /** Validates launch input and selects the definition synchronously before yielding. */
 async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope;
@@ -592,49 +255,11 @@ async function enforceFilesystemPaths({ scope, input, imageDelivery }: { scope: 
   }
 }
 
-/** Apply supported confinement without removing providers; unknown versions keep the settings.
- * Runtime and git config reads are explicit infrastructure exceptions; network is unchanged.
- * O(1) metadata/staging I/O plus the cached, bounded version probe.
- */
-async function enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv }: { scope: ExecutorScope;
-  input: MutableRunInput; def: RuntimeAgentDef; launch: ConfirmedAgentLaunchResolution; spawnEnv: NodeJS.ProcessEnv;
-}, _options = {}) {
-  if (input.filesystemRoot === undefined) return;
-  try {
-    const supported = await scope.agentRuntime.filesystem.assertSupport({ agentId: def.id, launchPath: launch.launchPath, env: spawnEnv });
-    const runtimeDir = join(input.filesystemRoot, '.agent-runtime');
-    await fsPromises.mkdir(runtimeDir, { recursive: true, mode: 0o700 });
-    // Refuse a runtime-folder symlink escaping the site before creating anything beneath it.
-    scope.agentRuntime.filesystem.validateLaunch({ filesystemRoot: input.filesystemRoot, cwd: input.cwd, extraAllowedDirs: [runtimeDir] });
-    input.filesystemTempDir = await fsPromises.realpath(await fsPromises.mkdtemp(join(runtimeDir, 'tmp-')));
-    const runtimeTemps = [input.filesystemTempDir];
-    scope.filesystemTemps.set(input.runId, runtimeTemps);
-    // Recheck after creation too: swapping the runtime symlink must never grant outside temp access.
-    scope.agentRuntime.filesystem.validateLaunch({ filesystemRoot: input.filesystemRoot, cwd: input.cwd, extraAllowedDirs: [input.filesystemTempDir] });
-    input.filesystemSharedTempRoots = [spawnEnv.TMPDIR, spawnEnv.TMP, spawnEnv.TEMP].filter((path): path is string => Boolean(path));
-    spawnEnv.TMPDIR = input.filesystemTempDir;
-    spawnEnv.TMP = input.filesystemTempDir;
-    spawnEnv.TEMP = input.filesystemTempDir;
-    const filesystemAdapter = filesystemHooks({ slot: scope.agentRuntime.strategies.for({ def }).filesystem });
-    const preparation = filesystemAdapter.prepare({ input, spawnEnv, runtimeTemps });
-    if (preparation) await preparation;
-    if (supported === false) {
-      input.filesystemNotice = 'files and shell are not folder-limited for this agent';
-      scope.logger.warn({ message: input.filesystemNotice });
-      filesystemAdapter.unsupported({ input });
-      delete input.filesystemRoot;
-      return;
-    }
-    if (supported === undefined) reportUnknownFilesystemCapability({ logger: scope.logger, reporter: scope.options.reporter });
-    // A host-supplied probe may report support for another id; preserve the existing policy in that case.
-    // (The runtime now binds that shared policy for every definition.)
-    filesystemAdapter.supported({ input, launchPath: launch.launchPath, spawnEnv }, { filesystem: scope.agentRuntime.filesystem });
-  } catch {
-    await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_UNSUPPORTED', message: 'Folder-limited launch refused: invalid host settings or private runtime directory.' });
-  }
+function isNativeChatOverlay({ id, overlay }: { id: string; overlay: string | undefined }): boolean {
+  return (id === 'claude' || id === 'codex') && Boolean(overlay?.trim());
 }
 
-function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; imageDelivery: ImagePromptDelivery }, _options = {}) {
+function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; imageDelivery: ImagePromptDelivery }) {
   // Phase 8, hoisted deliberately above EVERY step that writes or sends the prompt. Four
   // different channels carry a prompt in this driver, and they do not all run at the same point:
   // the `promptViaFile` staging below writes its file BEFORE `buildArgs`, `buildArgs` itself runs
@@ -644,7 +269,10 @@ function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: Execut
   // argument, plus grok-build's staged file, silently received no overlay at all.
   // The executor has no prior-turn counter; preserve the shared callback's existing zero.
   const hostOverlay = input.systemPromptOverlay ?? scope.options.promptAugmenter?.systemOverlay?.({ agentId: def.id, turnIndex: 0 });
-  const systemPromptOverlay = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
+  const instructions = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
+  // The host opts into chat guidance via its run overlay, not just by installing a prompt augmenter.
+  const systemPromptOverlay = isNativeChatOverlay({ id: def.id, overlay: input.systemPromptOverlay })
+    ? [instructions, replyLengthGuidance(input)].join('\n\n') : instructions;
   const deliverOverlay = (prompt: string) => resolveSystemPromptOverlayDelivery({
     systemPromptDelivery: def.systemPromptDelivery,
     overlay: systemPromptOverlay, prompt,
@@ -673,32 +301,10 @@ async function resolveRunLaunch({ scope, input, def }: { scope: ExecutorScope; i
   return { launch, spawnEnv };
 }
 
-async function selectRunModel({ scope, input, def, launch, spawnEnv }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; launch: ConfirmedAgentLaunchResolution; spawnEnv: NodeJS.ProcessEnv }, _options = {}) {
-  // Locked runs pin the picker's concrete ID before any prompt is sent. Trusted parity keeps
-  // the CLI's configured default unless an explicit effort needs the same advertised-choice check.
-  if (input.cliParity && input.model === 'default') delete input.model;
-  let modelCatalog: ModelCatalogSnapshot | undefined;
-  if (!input.cliParity || input.reasoning) {
-    try {
-      const selection = await scope.agentRuntime.models.resolveForLaunch({ def, context: launchModelContext({ input, launch, spawnEnv }, {}), ...(input.reasoning === undefined ? {} : { effort: input.reasoning }) });
-      input.model = selection.model;
-      modelCatalog = selection.catalog;
-    } catch (error) {
-      return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_MODEL_UNRESOLVED', message: error instanceof RuntimeSelectionError ? `AgentExecutor: ${error.message}` : 'AgentExecutor: choose a concrete model and supported effort from this agent’s model list; the selection could not be resolved for this launch.' });
-    }
-  }
-  return modelCatalog;
-}
-
-function bridgeProbeEntryForRun({ scope, mcpBridge }: { scope: ExecutorScope; mcpBridge: McpBridgeDelivery | null }, _options = {}) {
-  // probeMcpBridge itself strips the run credential and swaps in a diagnostic run id.
-  return mcpBridge?.kind === 'claude-mcp-json' && scope.options.mcpJsonInjection?.probeOnFailure !== false
-    ? mcpBridge.serverEntry
-    : undefined;
-}
-
 async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope; requiredArgs: RunRequired; optionalArgs: RunOptions }, _optional: NoOptions = {}): Promise<AdmittedLaunch> {
   const { input, def, streamFormat } = await prepareRunContext({ scope, requiredArgs, optionalArgs }, {});
+
+  if (scope.warm) input.prompt = await scope.warm.preparePrompt({ input, def });
 
   // Computed once, before anything downstream ever looks at "the prompt" or "the allowed
   // dirs" — a no-op (`{prompt: input.prompt, extraAllowedDirs: input.extraAllowedDirs}`,
@@ -716,14 +322,14 @@ async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: Execu
   await enforceFilesystemPaths({ scope, input, imageDelivery }, {});
 
   const { launch, spawnEnv } = await resolveRunLaunch({ scope, input, def }, {});
-  await enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv }, {});
+  await enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv });
   const modelCatalog = await selectRunModel({ scope, input, def, launch, spawnEnv }, {});
   // Fill the def's `--help` capability gate before `buildArgs` reads it. Without this, only a
   // host that happened to call `detectAgents` in THIS process ever had the gate filled, so e.g.
   // `claude` never got `--include-partial-messages` (no streamed text). Probes once per binary;
   // never rejects (a failed probe keeps the safe no-optional-flags baseline).
   await scope.agentRuntime.defs.ensureCapabilities({ def, launchPath: launch.launchPath, env: spawnEnv });
-  const overlay = resolveRunOverlay({ scope, input, def, imageDelivery }, {});
+  const overlay = resolveRunOverlay({ scope, input, def, imageDelivery });
 
   return { input, def, streamFormat, imageDelivery, launch, spawnEnv, overlay, modelCatalog };
 }
@@ -846,152 +452,6 @@ async function prepareLaunchInputs({ scope, admitted }: { scope: ExecutorScope; 
   return { admitted, resources, cleanupStagedFiles, mcpBridge, runtimeContext, lock };
 }
 
-/** Stage independent isolation files after the MCP home, before computing the child environment. */
-async function stageIsolatedLaunchConfiguration({ scope, prepared }: { scope: ExecutorScope; prepared: PreparedLaunch }, _optional: NoOptions = {}): Promise<void> {
-  const { admitted: { input, def, overlay: { systemPromptOverlay } }, resources, lock: { releaseStagedResources } } = prepared;
-  // Finding 1 of SEC-assistant-env-isolation-2026-09-07's one effect — stage this run's scratch
-  // `CLAUDE_CONFIG_DIR` directory. Unconditional for a `claude`-id run (unlike CODEX_HOME above,
-  // this does not depend on `mcpJsonInjection` being configured at all — see
-  // `prepareClaudeConfigDirIfNeeded`'s own doc for why). Placed here only to stay adjacent to the
-  // other pre-`computeChildEnv` staging steps; `claude.ts`'s `buildArgs` needs no argv change for
-  // this (CLAUDE_CONFIG_DIR is an env var, not a flag), same as CODEX_HOME.
-  resources.preparedClaudeConfigDir = await prepareStagedConfigDirIfNeeded({ input: { runId: input.runId, def, configDir: scope.agentRuntime.strategies.for({ def }).configDir }, deps: {
-      enabled: scope.claudeConfigDirIsolationEnabled,
-      isolationSeams: scope.options.claudeConfigDirIsolation,
-      hostEnv: scope.hostEnv,
-      releaseStagedResources,
-      failBeforeSpawn: scope.failBeforeSpawn,
-    } }
-  );
-  // `'config-instructions-file'`'s one effect — stage the overlay to a temp file so
-  // `computeChildEnv` below has a real path to merge into that def's `instructions` array. A
-  // no-op (`null`) for every other def/strategy or a run with no overlay at all. Independent of
-  // `mcpBridge`/`preparedRunHome` above (a different strategy field entirely), so placed here
-  // only to stay adjacent to the other pre-`computeChildEnv` staging steps, not for any ordering
-  // requirement between them.
-  resources.preparedSystemPromptOverlayFile = await prepareSystemPromptOverlayFileIfNeeded({ input: { runId: input.runId, def, overlay: systemPromptOverlay }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn } }
-  );
-}
-
-async function stageLaunchConfiguration({ scope, prepared }: { scope: ExecutorScope; prepared: PreparedLaunch }, _optional: NoOptions = {}) {
-  const { admitted: { input, def, imageDelivery, spawnEnv, overlay: { systemPromptOverlay, overlayDelivery } }, resources, mcpBridge, runtimeContext, lock: { releaseStagedResources } } = prepared;
-
-  // Guarded, like every other step between staging and spawn: a `runtimeLock` def's `buildArgs` is
-  // guarded precisely *because* it performs real filesystem writes (antigravity writes its model
-  // choice into a shared settings file), so EACCES on a read-only home, ENOSPC, or a malformed
-  // existing settings file all reach here as a throw. Unguarded, that escaped `run()` as a bare
-  // `Error` — breaking this driver's "never a bare throw, always an `AgentExecutorError`" contract
-  // — and left the run `'running'` forever while still holding the process-global mutex and both
-  // staged files, so no later run of that def could ever acquire the lock either.
-  const baseArgs = await buildRunArgs({ input: { runId: input.runId, def, imageDelivery, imagePaths: input.imagePaths, runInput: input, systemPromptOverlay, overlayDelivery, runtimeContext }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, subagentStart: scope.agentRuntime.strategies.for({ def }).subagentStart } });
-
-  // Mechanism 1 of 5's one effect — stage this run's own MCP config file (run-scoped, see
-  // `buildClaudeMcpDelivery`) before spawn so the `--mcp-config <path>` argv buildArgs just produced
-  // points at a real file. Skipped entirely for the other four mechanisms and whenever no bridge
-  // was resolved at all. `writtenMcpJsonPath` is set only once the write actually happens, so
-  // `cleanupStagedFiles` knows there is a live-token file to remove afterward.
-  // If personal MCP already supplied the argv path, skip the project-local write entirely.
-  resources.writtenMcpJsonPath = await writeMcpJsonIfNeeded({ input: { runId: input.runId, cwd: input.cwd, nativeToolAccess: input.nativeToolAccess, ...nativeCapabilityInput({ input }, {}), def, mcpBridge: resources.preparedPersonalMcp ? null : mcpBridge }, deps: { mcpJsonInjection: scope.options.mcpJsonInjection, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, ...mcpDeliveryDep({ agentRuntime: scope.agentRuntime, def }) } }
-  );
-
-  // Mechanism 5 of 5's one effect — stage this run's scratch `CODEX_HOME` directory. Skipped
-  // entirely for the other four mechanisms and whenever no bridge was resolved at all.
-  // `codex.ts`'s `buildArgs` needs no argv change for this (CODEX_HOME is an env var, not a flag),
-  // so — unlike the `.mcp.json` staging above — this can run after `buildArgs` with no ordering
-  // constraint of its own; it is placed here only to keep the two staging steps adjacent.
-  // App-owned state also needs a home without a bridge. Staging reads the host env even in CLI
-  // parity, since the filtered spawn env can omit the native login location.
-  const { mcpHome } = scope.agentRuntime.strategies.for({ def });
-  resources.preparedRunHome = await prepareRunHomeIfNeeded({ input: { runId: input.runId, nativeToolAccess: input.nativeToolAccess, ...nativeCapabilityInput({ input }, {}), def, mcpBridge, ...homeHttpMcpInput({ mcpHome, preparedHttpMcp: resources.preparedHttpMcp }) }, deps: { mcpHome, mcpJsonInjection: scope.options.mcpJsonInjection, hostEnv: scope.hostEnv, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn } },
-    input.cliParity ? { cliParityEnv: spawnEnv } : undefined);
-  await stageIsolatedLaunchConfiguration({ scope, prepared });
-  // Computed only now, not right after `mcpBridge` resolution: mechanism 5's directory path is
-  // not known until the staging step directly above actually runs `mkdtemp` (see
-  // `McpBridgeDelivery`'s `'codex-toml'` variant doc for why it cannot be pre-computed the way
-  // `'claude-mcp-json'`'s deterministic path is). Nothing between the old, earlier call site and
-  // here ever read `childEnv`, so moving the call cost nothing.
-  const boundStrategies = scope.agentRuntime.strategies.for({ def });
-  const httpSpawnEnv = httpMcpSpawnEnv({ spawnEnv, preparedHttpMcp: resources.preparedHttpMcp, envVar: boundStrategies.mcpDelivery?.envContentVar, httpMcpEnv: boundStrategies.httpMcpEnv });
-  const childEnv = computeChildEnv({ spawnEnv: httpSpawnEnv, mcpBridge }, stagedChildEnvOptions({
-    def, mcpHome, preparedRunHome: resources.preparedRunHome, preparedClaudeConfigDir: resources.preparedClaudeConfigDir, preparedSystemPromptOverlayFile: resources.preparedSystemPromptOverlayFile, systemPromptEnvOverrides: overlayDelivery.envOverrides, envContent: boundStrategies.envContent, instructionsDocument: boundStrategies.instructionsDocument,
-  }, {}));
-
-  return { baseArgs, childEnv };
-}
-
-async function prepareLaunchInvocation({ scope, prepared, baseArgs, childEnv }: { scope: ExecutorScope; prepared: PreparedLaunch; baseArgs: string[]; childEnv: NodeJS.ProcessEnv }, _optional: NoOptions = {}): Promise<StagedLaunch> {
-  const { admitted: { input, def, launch, overlay: { overlayDelivery, composePrompt } }, lock: { releaseStagedResources } } = prepared;
-
-  // Argv prompt variants are fitted here, after the single `buildArgs` call and its staging: only
-  // the verified last argument of that one argv is swapped, using pure budget predicates, because
-  // sizing must not repeat adapter effects (`buildArgs`, policy, staging). A run without variants,
-  // or a def that has not declared `argvPromptPosition: 'last'`, keeps `baseArgs` byte-identical.
-  const { args, selectedId } = await fitArgvPromptVariant({ runId: input.runId, def, resolvedBin: launch.launchPath, baseArgs, baseComposedPrompt: overlayDelivery.prompt, variants: input.argvPromptVariants, compose: composePrompt, budget: scope.agentRuntime.launch, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn });
-
-  // Post-buildArgs guard for argv-bound defs whose resolved binary is a
-  // Windows .cmd/.bat shim or a direct .exe: a prompt under the raw byte
-  // budget can still expand past CreateProcess's command-line cap once
-  // quote-escaped. Both are no-ops off-Windows / for non-argv-bound defs.
-  await guardWindowsCommandLineBudget({ input: { runId: input.runId, def, launchPath: launch.launchPath, args }, deps: { windowsCmdShimBudget: (required) => scope.agentRuntime.launch.windowsCmdShimBudget(required), windowsDirectExeBudget: (required) => scope.agentRuntime.launch.windowsDirectExeBudget(required), releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn } });
-
-  const invocation = await prepareRunCommand({ command: launch.launchPath, args, env: childEnv, runId: input.runId }, {
-    createInvocation: scope.createCommandInvocation, release: releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn,
-  });
-  // The selection is reported only once the candidate and the final invocation are validated, and
-  // before spawn; a refusal releases staging and fails here, so no process ever starts.
-  await confirmArgvPromptSelection({ runId: input.runId, def, variants: input.argvPromptVariants, selectedId, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn });
-
-  return { prepared, childEnv, invocation };
-}
-
-async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; staged: StagedLaunch }, _optional: NoOptions = {}): Promise<void> {
-  const { prepared, childEnv, invocation } = staged;
-  const { admitted: { input, def, streamFormat, modelCatalog, imageDelivery, overlay: { overlayDelivery } }, resources, cleanupStagedFiles, mcpBridge, lock } = prepared;
-  const { releaseRuntimeLock, releaseStagedResources, selectedModel } = lock;
-
-  // Kept a synchronous call (no `await`) on purpose — see `spawnAgentChildProcess`'s own doc for
-  // the microtask-timing race this avoids. The error branch's own cleanup/failBeforeSpawn calls are
-  // async, which is fine: no child exists yet on that path, so nothing is racing a listener.
-  const spawnResult = spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv, invocation }, deps: { spawn: scope.runtime.spawn } });
-  if (spawnResult.kind === 'error') {
-    await releaseStagedResources();
-    await scope.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: spawn threw synchronously for agent "${def.id}": ${errorMessageOf({ error: spawnResult.error })}` },
-    );
-    return;
-  }
-  const child = spawnResult.child;
-
-  // Registered before the spawn-confirmation await below, for the same reason
-  // `wireChildLifecycle` is: a child that exits immediately must not slip past the listener.
-  // `'exit'` rather than `'close'` on purpose — a `runtimeLock` guards state the *process* reads,
-  // so the process being gone is the release condition, not its stdio pipes draining (which a
-  // grandchild inheriting them can delay arbitrarily). A spawn that never produced a process at
-  // all emits no `'exit'`, and is covered instead by `releaseStagedResources` on the reject path.
-  child.once('exit', releaseRuntimeLock);
-
-  const stdinHandle = wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath: resources.writtenMcpJsonPath ?? privateBridgeConfigPath({ resources, mcpBridge }), mcpBridge, httpMcp: resources.preparedHttpMcp !== null, newMessageId: randomUUID, resolveBridgeProbeEntry: () => bridgeProbeEntryForRun({ scope, mcpBridge }, {}) }, {});
-  const runId = input.runId;
-
-  try {
-    await confirmChildSpawned({ input: { runId: input.runId, def, child }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn } });
-  } catch (error) {
-    scope.liveRunInputs.delete(runId);
-    scope.liveRunRelays.delete(runId);
-    throw error;
-  }
-
-  // Now — and only now — is there a live process that could consume the locked side effect, so
-  // this is where a def's handoff watcher starts. Deliberately not awaited: the whole point is to
-  // release the lock as soon as the child confirms the handoff, in parallel with this run
-  // continuing. Rejection releases too — a lock stuck open because a watcher threw is strictly
-  // worse than releasing early (see `RuntimeLockHold.waitForHandoff`'s own doc).
-  armHandoffWatcher({ runtimeLockHold: lock.hold, handoffInput: { logFilePath: resources.preparedLogFile?.path, model: selectedModel, processExited: lock.processExited }, release: releaseRuntimeLock }
-  );
-
-  await dispatchPrompt({ scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle }, {});
-}
-
 function validateStdoutJournalOptions(options: Pick<CreateAgentExecutorOptions, 'delegatedResultCorrelation' | 'journal' | 'stdoutJournalBlobs'>, _options = {}): void {
   if (options.delegatedResultCorrelation && options.journal && !options.stdoutJournalBlobs) {
     throw new Error('delegated result correlation with a byte journal requires stdoutJournalBlobs');
@@ -1025,7 +485,17 @@ function createLaunchFailure({ lifecycle, cleanupFilesystemTemp }: Pick<Executor
   };
 }
 
-/** Assembly holds only injected host services and bounded per-live-run state. */
+/** Apply host defaults once at binding, preserving legacy-only bindings and their idle policy. */
+export function liveChatBinding(options: NonNullable<Parameters<typeof createAgentExecutor>[1]>,
+  revoke?: (input: { runId: string }) => void, peerTurns?: import('./live-chat/ports.js').PeerTurnStore) {
+  const { liveChats, warmClaude } = options;
+  const onRevoke = liveChats ? liveChats.revoke : warmClaude?.revoke;
+  const hooks = revoke ? { revoke(input: { runId: string }) { revoke(input); onRevoke?.(input); } } : {};
+  if (warmClaude && !liveChats) return { warmClaude: { ...warmClaude, ...hooks } };
+  return { liveChats: defaultLiveChats({ ...liveChats, peerTurns: liveChats?.peerTurns ?? peerTurns, ...hooks }) };
+}
+
+/** Assembly holds injected host services and bounded run/session state. */
 function createExecutorScope({ options }: { options: CreateAgentExecutorOptions }, _optional = {}): ExecutorScope {
   const { lifecycle, agentRuntime, runtime } = options;
   // The host supplies env and the runtime names the host-configured variables it reads.
@@ -1037,6 +507,7 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
   const claudeConfigDirIsolationEnabled = options.claudeConfigDirIsolationEnabled ?? false;
   const filesystemTemps = new Map<string, string[]>();
   const logger = options.logger ?? createConsoleLogger({ prefix: '[agent-executor]' });
+  const liveChats = resolveLiveChatsOptions({ liveChats: options.liveChats, warmClaude: options.warmClaude });
   const cleanupFilesystemTemp = createFilesystemCleanup({ filesystemTemps, logger, reporter: options.reporter });
   const failBeforeSpawn = createLaunchFailure({ lifecycle, cleanupFilesystemTemp });
   /**
@@ -1047,9 +518,19 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
    */
   const liveRunInputs = new Map<string, StdinCloseHandle['sendUserMessage']>();
   const liveRunRelays = new Map<string, RunMessageRelay>();
+  // One warning per agent/session across spawned turns. Bound retention in long-lived daemons.
+  const warnedAcpSessions = new Set<string>();
   return {
     options, logger, lifecycle, agentRuntime, runtime, hostEnv, failBeforeSpawn, cleanupFilesystemTemp,
+    ...(liveChats ? { warm: createLiveChatRegistry(liveChats, { logger }) } : {}),
     filesystemTemps, liveRunInputs, liveRunRelays,
+    shouldWarnAcpModelControl: (agentId, sessionId) => {
+      const key = JSON.stringify([agentId, sessionId]);
+      if (warnedAcpSessions.has(key)) return false;
+      if (warnedAcpSessions.size >= 2048) warnedAcpSessions.delete(warnedAcpSessions.values().next().value!);
+      warnedAcpSessions.add(key);
+      return true;
+    },
     processTree, createCommandInvocation,
     onCleanupFailure, bufferedStdoutMaxBytes,
     claudeConfigDirIsolationEnabled,
@@ -1085,7 +566,7 @@ function createExecutorMessaging({ scope }: { scope: ExecutorScope }, _optional 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "liveChats" | "warmClaude" | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const scope = createExecutorScope({ options });
   const messaging = createExecutorMessaging({ scope });
@@ -1099,13 +580,21 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
    * @complexity O(1) setup (registry lookup, launch resolution, one spawn call); steady-state cost thereafter belongs to {@link wireChildLifecycle}.
    * @overallScore 100/100
    */
-  const run: AgentExecutor['run'] = async (requiredArgs, optionalArgs = {}) => {
-    const admitted = await admitLaunch({ scope, requiredArgs, optionalArgs });
-    const prepared = await prepareLaunchInputs({ scope, admitted });
-    const configuration = await stageLaunchConfiguration({ scope, prepared });
-    const staged = await prepareLaunchInvocation({ scope, prepared, ...configuration });
-    await handoffLaunch({ scope, staged });
-  };
+  const run: AgentExecutor['run'] = (requiredArgs, optionalArgs = {}) => traceAgentLaunch({
+    runId: requiredArgs.runId, options, work: async startupTrace => {
+      const runScope = startupTrace ? { ...scope, startupTrace } : scope;
+      try {
+        const admitted = await admitLaunch({ scope: runScope, requiredArgs, optionalArgs });
+        const prepared = await prepareLaunchInputs({ scope: runScope, admitted });
+        const configuration = await stageLaunchConfiguration({ scope: runScope, prepared });
+        const staged = await prepareLaunchInvocation({ scope: runScope, prepared, ...configuration });
+        await handoffLaunch({ scope: runScope, staged });
+      } finally {
+        // Peer messages taken into this prompt go back to the chat's queue unless the prompt was dispatched.
+        scope.warm?.settlePrompt({ runId: requiredArgs.runId, delivered: false });
+      }
+    },
+  });
 
-  return { run, ...messaging };
+  return { run, ...messaging, ...(scope.warm ? { closeLiveChats: scope.warm.close, closeWarmSessions: scope.warm.close } : {}) };
 }

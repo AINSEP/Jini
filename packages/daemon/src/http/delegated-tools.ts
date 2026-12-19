@@ -1,5 +1,7 @@
 import { orFallback } from '@jini-ai/core/errors/idioms';
-import { recordedToolIncident, ReportedToolError } from '../core/tool-incident.js';
+import { formatIncidentCopy } from '@jini-ai/core/errors/reporter';
+import { isToolIncidentId, recordedToolIncident, ReportedToolError } from '../core/tool-incident.js';
+import { APPROVAL_TIMEOUT_MESSAGE } from '../tool-executor-approval.js';
 import type { DelegatedResultCorrelation } from '../delegated-result-correlation.js';
 import { toolOperationDenied } from './tool-operation-denied.js';
 import { nonEmptyString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
@@ -51,7 +53,8 @@ import {
 } from '@jini-ai/core/contracts/server';
 import { authorizeRunBearer, type RunScopedCallerResolver } from '../run-credentials.js';
 import * as readOnlyTools from '../core/read-only-tools.js';
-import { resolveToolTarget, unknownToolDetails, unknownToolMessage } from '../core/tool-target.js';
+import { SCOPED_TOOL_MISS } from './tool-catalog.js';
+import { canExposeRunTool, resolveToolTarget, unknownToolDetails, unknownToolMessage } from '../core/tool-target.js';
 import { withValidationGuidance } from './validation-guidance.js';
 import type { ToolFamilyPort } from '../core/tool-family.js';
 import type { DelegatedToolErrorDisclosureResult } from '../tool-recovery/redaction.js';
@@ -61,6 +64,8 @@ export interface DelegatedToolExecuteRequest {
   readonly runId: string;
   readonly toolUseId: string;
   readonly operationId?: string;
+  /** Caller supplied an idempotency key, without requiring a registered host-operation receipt. */
+  readonly allowPlainOperationResult?: true;
   readonly toolId: string;
   readonly input?: unknown;
   /**
@@ -140,6 +145,8 @@ export interface DelegatedToolsHttpDeps {
    * waived. Unconstrained calls behave identically with or without it.
    */
   readonly toolRegistry?: Pick<ToolRegistry, 'list'>;
+  /** A run-scoped registry must not return suggestions on a miss. */
+  readonly scopedRegistry?: boolean;
   /**
    * Host opt-in: names the groups of tools the host's ids belong to (an id that is a prefix of many tools, not
    * a tool). When the request names an id the registry does not hold and this port knows it as a group, the
@@ -195,7 +202,7 @@ function checkReadOnlyConstraint(
 
 /**
  * The one answer to a tool id the route's registry does not hold, on both gateways: `404 UNKNOWN_TOOL`
- * with the closest names, never a denial. Reads descriptors only. A route mounted without a
+ * with the closest names for unscoped registries only. A route mounted without a
  * `toolRegistry` has nothing to decide with: the unconstrained gateway leaves the decision to the
  * executor (as before), and the read-only gateway refuses as unverifiable in the check after this one.
  */
@@ -204,7 +211,14 @@ function checkToolTarget(
   input: DelegatedToolExecuteRequest,
 ): ReturnType<typeof createApiError> | null {
   if (deps.toolRegistry === undefined) return null;
-  const target = resolveToolTarget({ toolId: input.toolId, input: input.input, registry: deps.toolRegistry }, deps.toolFamilies === undefined ? {} : { families: deps.toolFamilies });
+  const hostRegistry = deps.toolRegistry;
+  const registry = { list: () => hostRegistry.list({}).filter(tool => canExposeRunTool({ tool })) };
+  // Do not consult a global family resolver for a scoped id, even to build recovery advice.
+  if (deps.scopedRegistry) {
+    return registry.list().some(tool => tool.id === input.toolId)
+      ? null : createApiError({ code: 'UNKNOWN_TOOL', message: SCOPED_TOOL_MISS });
+  }
+  const target = resolveToolTarget({ toolId: input.toolId, input: input.input, registry }, deps.toolFamilies === undefined ? {} : { families: deps.toolFamilies });
   if (target.kind === 'tool') return null;
   const details = unknownToolDetails({ target });
   return createApiError({ code: 'UNKNOWN_TOOL', message: unknownToolMessage({ target }) }, details === undefined ? {} : { details });
@@ -314,7 +328,7 @@ function parseDelegatedToolExecute(input: RouteInputContext): Result<DelegatedTo
 
 function delegatedExecuteFlags(
   { body, operationId }: { body: Record<string, unknown>; operationId: string | null },
-): Pick<DelegatedToolExecuteRequest, 'requireReadOnly' | 'operationId'> {
+): Pick<DelegatedToolExecuteRequest, 'requireReadOnly' | 'operationId' | 'allowPlainOperationResult'> {
   // Spread-in rather than always-present so an unconstrained body parses to exactly the object it
   // parsed to before this field existed — the existing gateway's request shape is byte-identical,
   // which is what the "additive only" constraint means at the wire.
@@ -323,7 +337,7 @@ function delegatedExecuteFlags(
   // "unconstrained", never a parse error: this field can only ever TIGHTEN a call, so a malformed
   // value that fell through to the normal gateway is the same outcome as not sending it at all.
   const requireReadOnly = body['requireReadOnly'] === true ? { requireReadOnly: true as const } : {};
-  return { ...requireReadOnly, ...(operationId === null ? {} : { operationId }) };
+  return { ...requireReadOnly, ...(operationId === null ? {} : { operationId, ...(body.allowPlainOperationResult === true ? { allowPlainOperationResult: true } : {}) }) };
 }
 
 /**
@@ -376,7 +390,8 @@ function failedResultToApiError(
   { runId, toolId, result }: { readonly runId: string; readonly toolId: string; readonly result: ToolExecutionResult },
 ): ReturnType<typeof createApiError> {
   if (result.errorKind === 'validation') {
-    return createApiError({ code: 'BAD_REQUEST', message: result.error ?? 'invalid tool input' });
+    return createApiError({ code: 'BAD_REQUEST', message: result.error ?? 'invalid tool input' },
+      result.inputRecovery === undefined ? {} : { details: result.inputRecovery });
   }
   if (result.error && deps.isModelSafeToolFailure?.({ result }) === true) {
     const errorId = recordedToolIncident({ result });
@@ -385,16 +400,34 @@ function failedResultToApiError(
   return reportInternalError({ deps, report: { source: 'delegated-tool-execute', error: result.error ?? result.status, runId, toolId, status: 'failed', ...stampedIdOf(result) } });
 }
 
+/** Reuse the settlement owner's incident and expose only the fixed approval message. */
+function approvalTimeoutResult(
+  deps: DelegatedToolsHttpDeps,
+  { runId, toolId, result }: { runId: string; toolId: string; result: ToolExecutionResult },
+): Result<DelegatedToolExecuteResponse> {
+  const id = recordedToolIncident({ result }) ?? deps.reportInternalError({
+    report: { source: 'delegated-tool-execute', error: new Error(APPROVAL_TIMEOUT_MESSAGE), runId, toolId, status: 'timed-out' },
+    logSource: 'Wait for tool approval', message: APPROVAL_TIMEOUT_MESSAGE,
+  }, { incidentReference: true }).requestId;
+  const reference = id && isToolIncidentId({ value: id }) ? id : undefined;
+  const message = formatIncidentCopy({ message: APPROVAL_TIMEOUT_MESSAGE, reference });
+  return err({ error: createApiError({ code: 'TOOL_APPROVAL_TIMEOUT', message }, reference ? { requestId: reference } : {}) });
+}
+
 /** Read host-owned recovery facts once after interruption. The host supplies the deadline and
  * permission-checked read; a failed read never replaces or retries the original operation.
  * @complexity One optional bounded read; no extra work on successful executions.
  */
 async function toolExecutionResultWithRecovery(deps: DelegatedToolsHttpDeps, required: {
-  principal: Principal; runId: string; toolId: string; result: ToolExecutionResult; operationId?: string | undefined;
+  principal: Principal; runId: string; toolId: string; result: ToolExecutionResult; operationId?: string | undefined; allowPlainOperationResult?: true | undefined;
 }): Promise<Result<DelegatedToolExecuteResponse>> {
   const { principal, runId, toolId, result, operationId } = required;
+  // Only an expired approval proves there was no effect to recover. Never expose a handler's text.
+  if (result.status === 'timed-out' && result.approvalTimedOut === true) {
+    return approvalTimeoutResult(deps, { runId, toolId, result });
+  }
   if (operationId !== undefined) {
-    const bound = operationResult(deps, { runId, toolId, operationId, result });
+    const bound = operationResult(deps, { runId, toolId, operationId, result, allowPlainOperationResult: required.allowPlainOperationResult });
     if (bound) return bound;
   }
   let recoveryMessage: string | undefined;
@@ -412,7 +445,7 @@ async function toolExecutionResultWithRecovery(deps: DelegatedToolsHttpDeps, req
 
 function operationResult(
   deps: DelegatedToolsHttpDeps,
-  { runId, toolId, operationId, result }: { runId: string; toolId: string; operationId: string; result: ToolExecutionResult },
+  { runId, toolId, operationId, result, allowPlainOperationResult }: { runId: string; toolId: string; operationId: string; result: ToolExecutionResult; allowPlainOperationResult?: true | undefined },
 ): Result<DelegatedToolExecuteResponse> | undefined {
   const { status, executionId } = result;
   if (status === 'denied' || status === 'confirmation-denied') {
@@ -422,12 +455,18 @@ function operationResult(
   if (status !== 'completed') return undefined;
   const operation = readDelegatedOperationReceipt({ value: result.output, operationId });
   if (!operation) {
+    const output = { value: result.output };
+    if (allowPlainOperationResult && !resemblesOperationReceipt(output)) return undefined;
     // Callback settlement proves nothing about a missing or mismatched host operation.
     return err({ error: reportInternalError({ deps, report: {
       source: 'delegated-tool-execute', runId, toolId, error: new Error('The target did not return a receipt for the requested host operation.'),
     } }) });
   }
   return ok({ value: { result: { status, executionId }, operation } });
+}
+
+function resemblesOperationReceipt(output: { value: unknown }): boolean {
+  return isNonArrayRecord(output) && typeof output.value.operationId === 'string' && typeof output.value.status === 'string';
 }
 
 function executeDelegatedCall(
@@ -509,7 +548,7 @@ export const delegatedToolExecuteRoute = defineJsonRoute<
       const result = await executeDelegatedCall({ deps, input, principal, toolExecutor }, { signal });
       const { runId, toolId, operationId } = input;
       const guided = withValidationGuidance({ result, toolId, input: input.input, registry: deps.toolRegistry });
-      return toolExecutionResultWithRecovery(deps, { principal, runId, toolId, operationId, result: guided });
+      return toolExecutionResultWithRecovery(deps, { principal, runId, toolId, operationId, result: guided, allowPlainOperationResult: input.allowPlainOperationResult });
     } catch (error) {
       if (error instanceof ToolInputError) {
         return err({ error: createApiError({ code: 'BAD_REQUEST', message: error.message }) });
@@ -550,7 +589,7 @@ export function delegatedToolRoutes(
     handle: (args, options) => {
       const tools = toolsForRun({ runId: args.input.runId });
       // The reporter wrapper inherits the other host ports; a spread would silently discard them.
-      return spec.handle({ ...args, deps: Object.assign(Object.create(args.deps) as DelegatedToolsHttpDeps, { toolRegistry: tools.registry, toolExecutor: tools.executor }) }, options);
+      return spec.handle({ ...args, deps: Object.assign(Object.create(args.deps) as DelegatedToolsHttpDeps, { toolRegistry: tools.registry, toolExecutor: tools.executor, scopedRegistry: true }) }, options);
     },
   };
   return [gatedJsonRoute({ spec: scopedSpec, deps: withHostReporter({ deps, host }), host })];

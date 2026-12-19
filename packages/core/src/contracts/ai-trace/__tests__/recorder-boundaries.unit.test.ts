@@ -138,3 +138,20 @@ it('keeps missing price null without losing usage', () => {
   expect(sink.events.find(event => event.kind === 'model_turn')).toMatchObject({ usage: { inputTokens: 17 }, costUsd: null, costSource: null });
   expect(sink.events.find(event => event.kind === 'run_finished')).toMatchObject({ outcome: 'succeeded', totals: { inputTokens: 17, costUsd: null } });
 });
+
+it('preserves a structured error and full capture when the host also reports an exit code', () => {
+  const sink = createRecordingAiTraceSink();
+  const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' }, { capture: 'full' });
+  recorder.observe({ type: 'error', message: 'stream closed', code: 'STREAM_CLOSED' });
+  recorder.finish({ outcome: 'failed' }, { fallbackErrorCode: 'AGENT_EXIT_1' });
+  expect(sink.events.at(-1)).toMatchObject({
+    outcome: 'failed', error: { code: 'STREAM_CLOSED', message: 'stream closed', content: { text: 'stream closed' } },
+  });
+});
+
+it.each(['invalid label', 'x'.repeat(65), 'AGENT_EXIT_12345'])('validates terminal fallbacks under the same capture policy (%s)', fallbackErrorCode => {
+  const sink = createRecordingAiTraceSink();
+  const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' }, { exactSecrets: ['AGENT_EXIT_12345'] });
+  recorder.finish({ outcome: 'failed' }, { fallbackErrorCode });
+  expect(sink.events.at(-1)).toMatchObject({ outcome: 'failed', error: null });
+});

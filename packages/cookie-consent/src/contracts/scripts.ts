@@ -1,6 +1,14 @@
 /** Declared assets are data; no HTML or script body is inspected. */
 import { CATEGORIES, type Category, type ConsentState, type DeclaredScript } from '../contract.js';
 
+export function scriptsDeliveredWhenConsentOff({ scripts, config }: {
+  scripts: readonly DeclaredScript[]; config: { heldWhenConsentOff?: boolean | undefined };
+}, _optional = {}): readonly DeclaredScript[] {
+  if (config.heldWhenConsentOff === false) return scripts;
+  return scripts.filter(({ consent }) => consent === undefined ||
+    (Array.isArray(consent) && consent.length > 0 && consent.every(category => category === 'necessary')));
+}
+
 /** All purposes must be effectively allowed, including receipt and privacy-signal restrictions. */
 export function allows({ state, consent = [] }: { state: Pick<ConsentState, 'allowed'>; consent?: readonly Category[] | undefined }, _optional = {}): boolean {
   return consent.every(category => CATEGORIES.includes(category) && state.allowed[category as keyof typeof state.allowed] === true);

@@ -13,7 +13,7 @@ type Request = (input: {
 export async function runOpenAiCompatibleLoop({ options, request }: {
   options: Pick<OpenAiTurnOptions, 'messages' | 'executeTool' | 'onEvent' | 'maxToolTurns'>; request: Request;
 }, toolResultOptions: Parameters<typeof executeOpenAiToolCalls>[1] = {}): Promise<OpenAiTurnResult> {
-  const maxToolTurns = options.maxToolTurns ?? 8;
+  const maxToolTurns = options.maxToolTurns ?? 100;
   const executeTool = options.executeTool;
   const endGuard = createTurnEndGuard<OpenAiTurnEvent>({ onEvent: options.onEvent, makeEndEvent: reason => ({ type: 'end', reason }) });
   const emitEnd = endGuard.emitEnd;

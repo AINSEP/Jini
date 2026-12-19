@@ -16,7 +16,9 @@ export const providerWire: Readonly<Record<NativeModelProtocol, ProviderWire>> =
 
 const defaultLimits: BrokerLimits = {
   maxRequestBytes: 8 * 1024 * 1024, maxFrameChars: 256 * 1024, maxStreamBytes: 32 * 1024 * 1024,
-  deadlineMs: 180_000, idleTimeoutMs: 30_000, revocationCheckMs: 1000,
+  deadlineMs: 30 * 60_000, idleTimeoutMs: 30_000,
+  // Poll often enough to stop revoked streams promptly without a grant lookup every second per stream.
+  revocationCheckMs: 5000,
 };
 
 type Runtime = Required<BrokerOptions>;

@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { MailProviderConfiguration, MailStatusReport, PositionalMailer } from "@jini-ai/core/contracts/mail";
 import type { MailProviderControl } from "../provider-operations.js";
 import { buildMailStatusRegistrations, contributeMailStatusTools, mailStatusDerivedRisk, type MailStatusToolDeps } from "../tool-registrations.js";
+import { expectDiscoverableCommands } from "../../../__tests__/command-conformance.js";
 
 const ctx = (input: unknown): ToolExecutionContext => ({ executionId: "exec-1", principal: { id: "owner" }, run: { id: "r" }, input, signal: new AbortController().signal });
 const surfaces = { surfaceExchanges: {} } as AssistantSurfaceDeps;
@@ -37,7 +39,7 @@ function harness(overrides: Partial<MailStatusToolDeps> = {}, grants: boolean[] 
   };
   const regs = buildMailStatusRegistrations(deps, surfaces);
   const call = (id: string, input: unknown = {}) => regs.find(r => r.descriptor.id === id)!.handler(ctx(input), {});
-  return { deps, call, checks, cards, calls };
+  return { deps, call, checks, cards, calls, regs };
 }
 
 function control(extra: Partial<MailProviderControl> = {}): MailProviderControl & { selected: unknown[]; invalidated: number } {
@@ -52,6 +54,10 @@ function control(extra: Partial<MailProviderControl> = {}): MailProviderControl 
 }
 
 afterEach(() => { vi.restoreAllMocks(); });
+
+it("publishes usable command examples for the installed mail status tools", () => {
+  expectDiscoverableCommands(harness().regs);
+});
 
 describe("system_get_mail_status", () => {
   it("reports configured delivery with a refreshed status report", async () => {
@@ -129,9 +135,11 @@ describe("mail_send_test", () => {
     expect(await through({})).toBe("smtp");
     expect(await through({ mailProviderControl: control({ describe: async () => ({ setting: { transactional: null, bulk: null }, refusals: [], providers: [] }) }) })).toBe("smtp");
     expect(logged).not.toHaveBeenCalled();
-    expect(await through({ mailProviderControl: control({ describe: async () => { throw new Error("catalog down"); } }) })).toBe("smtp");
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    expect(await through({ mailProviderControl: control({ describe: async () => { throw new Error("catalog down"); } }), reporter })).toBe("smtp");
     expect(logged).toHaveBeenCalledOnce();
-    expect(logged.mock.calls[0]?.[0]).toBe("[mail] Could not read the provider catalog. (error ERR-0000-0000-0000-0000)");
+    expect(logged.mock.calls[0]?.[0]).toBe("[mail] Could not read the provider catalog. (error ERR-1111-1111-1111-0001)");
+    expect(reports).toHaveLength(1);
   });
 
   it("omits an unchosen recipient from the plan and names test-mode redirect or capture on the card", async () => {

@@ -1,3 +1,4 @@
+import { conversationRemovalEvents } from '../removal.js';
 import type { Kysely } from 'kysely';
 import type { StorageKernel } from '@jini-ai/core/contracts/storage';
 import type { Clock } from '@jini-ai/core/primitives';
@@ -52,11 +53,16 @@ export async function createSqliteConversationStore<
 function bindStore<Message extends TranscriptMessage>({ context }: {
   context: SqliteConversationContext;
 }, _optional: Pad = {}): SqliteConversationStore<Message> {
+  const events = conversationRemovalEvents();
   return {
+    onRemoved: events.onRemoved,
     list: (_required, _optional = {}) => context.run(db => listConversations({ db })),
     create: (_required, _optional = {}) => createConversation({ context }),
     rename: (input, _optional = {}) => renameConversation({ context, ...input }),
-    remove: (input, _optional = {}) => removeConversation({ context, ...input }),
+    remove: async (input, _optional = {}) => {
+      await removeConversation({ context, ...input });
+      await events.removed(input);
+    },
     loadMessages: ({ conversationId }, _optional = {}) => context.run(async db => {
       const rows = await db.selectFrom('jini_daemon_messages').select('json')
         .where('conversation_id', '=', conversationId).orderBy('position').execute();

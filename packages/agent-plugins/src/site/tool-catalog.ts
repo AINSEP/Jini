@@ -5,11 +5,16 @@ import type { createPluginInstallSourceSchema } from "@jini-ai/core/contracts/he
 export const AGENT_PLUGINS_INSTALL_TOOL_ID = "agent_plugins_install";
 export const AGENT_PLUGINS_UPDATE_TOOL_ID = "agent_plugins_update";
 
+const exampleZipSource = { kind: "zip", attachmentRef: "attachment:example-plugin" } as const;
+const useCurrentZipAttachment = "Replace the example ref with a ZIP attachment from the current message. Do not send a path with attachmentRef.";
+
 /** Root-added tool contract; hosts register it before constructing tool search. */
 export function createAgentPluginGuidanceCatalog(required: { permission: string; description: string }, _optional = {}): AgentToolDefinition[] {
   return [{
     name: "load_agent_plugin", description: required.description,
     sideEffects: "none", authorization: { permission: required.permission },
+    inputExample: { pluginId: "example-plugin" },
+    usageNotes: "Use the ID of an installed Agent Plugin visible to the current user.",
     inputSchema: { type: "object", additionalProperties: false, required: ["pluginId"], properties: {
       pluginId: { type: "string", minLength: 1 }, skill: { type: "string", minLength: 1 }, file: { type: "string", minLength: 1 },
     } },
@@ -46,6 +51,8 @@ function installTool(required: InstallCatalogInput, _optional = {}): AgentToolDe
   return {
     name: AGENT_PLUGINS_INSTALL_TOOL_ID, description: required.installDescription,
     sideEffects: "mutates-durable-state", authorization: { permission: required.permission },
+    inputExample: { source: exampleZipSource },
+    usageNotes: useCurrentZipAttachment,
     inputSchema: { type: "object", additionalProperties: false, required: ["source"], properties: {
       source: installSource(required),
       replace: { type: "boolean", description: "Explicitly replace the same plugin id. Default false." },
@@ -57,6 +64,8 @@ function updateTool(required: InstallCatalogInput, _optional = {}): AgentToolDef
   return {
     name: AGENT_PLUGINS_UPDATE_TOOL_ID, description: required.updateDescription,
     sideEffects: "mutates-durable-state", authorization: { permission: required.permission },
+    inputExample: { source: exampleZipSource, pluginId: "example-plugin", expectedOldDigest: "0".repeat(64) },
+    usageNotes: `${useCurrentZipAttachment} Use the installed plugin's real ID and current archive digest.`,
     inputSchema: { type: "object", additionalProperties: false, required: ["source", "pluginId", "expectedOldDigest"], properties: {
       source: required.sourceSchema,
       pluginId: { type: "string", minLength: 1, maxLength: 64, description: "The installed Agent Plugin id to update." },

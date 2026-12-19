@@ -59,7 +59,8 @@ export function createPluginContributionLoader(required: PluginContributionPorts
     const parsed = definition.parse({ raw });
     if (!parsed.ok) return { items: [], refusals: [`${definition.contribution} from '${plugin.pluginId}' were not loaded: ${definition.filename} is invalid: ${parsed.reason}`] };
     const items: T[] = [];
-    const refusals: string[] = [];
+    // The existing host channel carries diagnostics as well as refusals. Diagnostics do not skip loading.
+    const refusals = (parsed.diagnostics ?? []).map(line => `${definition.contribution} from '${plugin.pluginId}': ${line}`);
     for (const descriptor of parsed.descriptors) {
       const loaded = await definition.load({ plugin, descriptor, importModule: required.importModule });
       if (typeof loaded === 'string') refusals.push(loaded);

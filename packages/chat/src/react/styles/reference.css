@@ -56,11 +56,13 @@
 /* The footer's children (.jini-composer-attachment-picker, .jini-composer-footer-accessories,
    .jini-composer-footer-trailing are <div>s; .jini-composer-send is a <button>) are a mix of block and
    inline-block boxes — without flex, the block ones each force their own line, stacking the
-   footer into several rows instead of one. */
+   footer into several rows instead of one. It never wraps either: the picker labels truncate
+   instead (owner, 2026-12-14), matching CHAT_PANE_STYLES. */
 .jini-composer-footer {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 /* Lets a long agent name inside (e.g. an AgentRuntimePicker trigger) shrink and ellipsis instead
@@ -70,8 +72,8 @@
   min-width: min-content;
 }
 
-/* The picker, plus menu and send share this <div>; flex keeps them on one line, and it wraps
-   whole to its own line when the footer runs out of room. */
+/* The picker, plus menu and send share this <div>; flex keeps them on one line beside the
+   footer's leading controls. */
 .jini-composer-footer-trailing {
   display: flex;
   align-items: center;
@@ -320,10 +322,21 @@
   box-sizing: border-box;
 }
 
-.jini-runtime-mode__meta,
-.jini-runtime-agent__status {
+.jini-runtime-mode__meta {
   flex: 0 0 auto;
   margin-left: auto;
+}
+
+/* The status may shrink: a long CLI version or diagnostic ellipsizes on one line instead of
+   pushing over the agent name (Hermes's `--version` line did); its title holds the full text. */
+.jini-runtime-agent__status {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Sibling <strong>/<span> pair — inline by default, needs flex-direction:column to stack. */

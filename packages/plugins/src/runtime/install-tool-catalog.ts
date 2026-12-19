@@ -17,6 +17,8 @@ export function createInstallToolCatalog({ copy, installSourceSchema }: { copy: 
     "themes or skills, and does not download anything.",
   sideEffects: "mutates-durable-state",
   authorization: { permission: "admin.plugins.enable" },
+  inputExample: { source: { kind: "zip", attachmentRef: "attachment:example-plugin" } },
+  usageNotes: "Use the ZIP ref from the current chat attachment, or an approved local path instead of attachmentRef.",
   inputSchema: {
     type: "object",
     additionalProperties: false,

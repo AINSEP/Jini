@@ -243,15 +243,20 @@ function applyRedactionRules(
   return { text: result, redactions };
 }
 
-function hasCredentialEntropy({ content }: { content: string }, _options = {}): boolean {
+/** Shannon entropy in bits per Unicode code point. Callers own their detection thresholds. */
+export function shannonEntropy({ content }: { readonly content: string }): number {
   const frequencies = new Map<string, number>();
-  for (const char of content) frequencies.set(char, (frequencies.get(char) ?? 0) + 1);
+  let symbols = 0;
+  for (const char of content) {
+    frequencies.set(char, (frequencies.get(char) ?? 0) + 1);
+    symbols += 1;
+  }
   let entropy = 0;
   for (const count of frequencies.values()) {
-    const probability = count / content.length;
+    const probability = count / symbols;
     entropy -= probability * Math.log2(probability);
   }
-  return entropy >= 3.5;
+  return entropy;
 }
 
 /** Detect unlabeled pasted keys without treating a nearby identifier as secret context. */
@@ -265,7 +270,7 @@ function isCredentialLiteral({ content }: { content: string }, _options = {}): b
   if (/^[a-f0-9]{20,40}$/i.test(content)) return false;
   // URL/path and dotted i18n names are common static code data, not opaque credentials.
   if (content.includes("/") || /^[\w$-]+(?:\.[\w$-]+)+$/.test(content)) return false;
-  return hasCredentialEntropy({ content });
+  return shannonEntropy({ content }) >= 3.5;
 }
 
 type CodeToken = Token | JSXToken;

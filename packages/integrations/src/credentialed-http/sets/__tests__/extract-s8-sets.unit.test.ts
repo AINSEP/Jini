@@ -82,7 +82,10 @@ it('declares ./credentialed-http/sets like the other node entries, with a source
   expect(manifest.typesVersions['*']['credentialed-http/sets']).toEqual(['./dist/credentialed-http/sets/index.d.ts']);
   expect(manifest.jini.entries['./credentialed-http/sets']).toBe('node');
   expect(manifest.exports['./credentialed-http'].import).toBe('./dist/credentialed-http/index.js');
-  expect(manifest.dependencies).toEqual({ '@jini-ai/core': 'workspace:^' });
+  // Node media dispatch and saved-request validation install their own runtime libraries.
+  expect(manifest.dependencies).toEqual({
+    '@jini-ai/core': 'workspace:^', '@jini-ai/platform': 'workspace:^', '@cfworker/json-schema': '^4.1.1',
+  });
 });
 
 it('the entry re-exports the one canonical object per runtime export', () => {

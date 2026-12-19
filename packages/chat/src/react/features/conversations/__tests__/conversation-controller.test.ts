@@ -6,6 +6,8 @@
  */
 import assert from 'node:assert/strict';
 import type { ChatMessage } from '../../../../core/messages.js';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { createConversationController } from '../conversation-controller.js';
 import type { ConversationState, ConversationStorePort } from '../types.js';
 import { test } from './node-test-context.js';
@@ -55,12 +57,12 @@ function fakeStore() {
 
 type Store = ReturnType<typeof fakeStore>;
 
-function setup({ onChange }: { onChange?: (state: ControllerState) => void } = {}) {
+function setup({ onChange, reporter }: { onChange?: (state: ControllerState) => void; reporter?: Pick<ErrorReporter, 'record'> } = {}) {
   const store = fakeStore();
   const logged: unknown[][] = [];
   const controller = createConversationController(
     { bridge: store.bridge },
-    { log: (...args) => logged.push(args), ...(onChange ? { onChange } : {}) },
+    { log: (...args) => logged.push(args), ...(onChange ? { onChange } : {}), ...(reporter ? { reporter } : {}) },
   );
   return { store, logged, controller };
 }
@@ -227,25 +229,29 @@ test('starts empty, keeps one state object until a change, then publishes a new 
 });
 
 test('refresh: a failed list logs and resolves to the list already published, without publishing', async () => {
-  const ctx = setup();
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
+  const ctx = setup({ reporter });
   await seedList(ctx, [convo('a')]);
   const before = ctx.controller.getState();
   const refreshing = ctx.controller.refresh();
   latest(ctx.store.list).reject(new Error('db locked'));
   assert.equal(await refreshing, before.conversations);
   assert.equal(ctx.controller.getState(), before);
-  assert.deepEqual(ctx.logged, [['Could not load conversations. Refresh the conversation list. (error ERR-0000-0000-0000-0000)']]);
+  assert.deepEqual(ctx.logged, [['Could not load conversations. Refresh the conversation list. (error ERR-1111-1111-1111-0001)']]);
+  assert.equal(reports.length, 1);
 });
 
 test('refresh: failures go to console.error when no log port is given, looked up when the failure happens', async (t) => {
   const store = fakeStore();
-  const controller = createConversationController({ bridge: store.bridge });
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
+  const controller = createConversationController({ bridge: store.bridge }, { reporter });
   const spy = t.mock.method(console, 'error', () => {});
   const refreshing = controller.refresh();
   latest(store.list).reject(new Error('db locked'));
   assert.deepEqual(await refreshing, []);
   assert.equal(spy.mock.callCount(), 1);
-  assert.deepEqual(spy.mock.calls[0]?.arguments, ['Could not load conversations. Refresh the conversation list. (error ERR-0000-0000-0000-0000)']);
+  assert.deepEqual(spy.mock.calls[0]?.arguments, ['Could not load conversations. Refresh the conversation list. (error ERR-1111-1111-1111-0001)']);
+  assert.equal(reports.length, 1);
 });
 
 // ── select / create ─────────────────────────────────────────────────────────────────────────────

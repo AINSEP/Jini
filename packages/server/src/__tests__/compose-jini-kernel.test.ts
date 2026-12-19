@@ -402,12 +402,15 @@ describe('tools', () => {
     ).rejects.toThrow(/"terminal\.create" is already registered/);
   });
 
-  it('seeds the tool catalog from the COMPLETE registry — feature tools and host tools alike', async () => {
+  it.each([false, true])('seeds the model catalog from the completed registry with stock tool opt-in=%s', async exposeToModel => {
     const { kernel } = await compose({
       security: { mode: 'host' },
       osPorts: nodeOsPorts, storage: { kind: 'sqlite', open: openSqlite, dataDir: makeTempDataDir() },
       profile: 'local-daemon-v1',
-      featureOptions: { daemonStatus: { requestShutdown: () => undefined } },
+      featureOptions: {
+        daemonStatus: { requestShutdown: () => undefined },
+        ...(exposeToModel ? { terminal: { exposeToModel: true }, daemonDb: { exposeToModel: true } } : {}),
+      },
       toolRegistrations: [makeTool('product.publish')],
     });
 
@@ -415,9 +418,13 @@ describe('tools', () => {
     // feature's own `tools` would have missed everything registered after it.
     const rows = kernel.base.sqlite!.connection.prepare('SELECT id FROM tool_catalog').all() as { id: string }[];
     const ids = rows.map((r) => r.id);
-    expect(ids).toContain('terminal.create');
-    expect(ids).toContain('daemon.db.vacuum');
     expect(ids).toContain('product.publish');
+    expect(kernel.base.registry.has({ toolId: 'product.publish' })).toBe(true);
+    // Hiding a command from model discovery must not remove its trusted registration or its policy.
+    for (const toolId of ['terminal.create', 'daemon.db.inspect', 'daemon.db.verify', 'daemon.db.vacuum']) {
+      expect(kernel.base.registry.has({ toolId }), toolId).toBe(true);
+      expect(ids.includes(toolId), toolId).toBe(exposeToModel);
+    }
   });
 
   it('a caller pack contributes its tools through the same registry (Pack.tools reaches third-party packs)', async () => {

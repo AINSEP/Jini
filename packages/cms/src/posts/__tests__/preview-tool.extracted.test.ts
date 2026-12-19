@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { ToolExecutionContext } from "@jini-ai/core";
+import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import { bindPostPreviewTools, createPostPreviewAgentToolCatalog, postPreviewDerivedRisk } from "../preview-tool.js";
 import { bindInMemoryPostRepo } from "../repo.memory.js";
 import type { PostRecord } from "../post.js";
@@ -76,6 +77,7 @@ test("the preview contributor builds the same read-only preview tool with the re
   assert.equal(contributor.domain, 'post-preview'); assert.equal(contributor.risk, postPreviewDerivedRisk);
   const [registration] = contributor.build(deps, {});
   assert.equal(registration!.descriptor.id, 'content_post_preview');
+  expectCommandConformance([registration!]);
   const result = await registration!.handler(context({ postId: 'draft-1' })) as { body: string };
   assert.equal(result.body, '<p>From contributor</p>'); assert.equal(rendered, 1);
 });

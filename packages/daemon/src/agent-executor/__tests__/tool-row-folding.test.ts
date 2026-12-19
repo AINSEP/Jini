@@ -30,10 +30,14 @@ for (const kind of ['opencode', 'codex']) {
     const subscription = await lifecycle.stream({ runId: run.id, onEvent: event => {
       if (event.kind === 'agent') save(event.payload);
     } });
-    const registry = createToolRegistry({});
-    registry.register({ descriptor: { id: 'theme_read_file' }, policy: { authorize: async () => 'allow' as const }, handler: async () => 'contents' });
-    const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor: createToolExecutor({ registry }) });
     const input = { path: 'a' };
+    const registry = createToolRegistry({});
+    registry.register({
+      descriptor: { id: 'theme_read_file', inputExample: input,
+        inputSchema: { type: 'object', required: ['path'], additionalProperties: false, properties: { path: { type: 'string' } } } },
+      policy: { authorize: async () => 'allow' as const }, handler: async () => 'contents',
+    });
+    const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor: createToolExecutor({ registry }) });
     const item = { id: 'cli', type: 'mcp_tool_call', server: 'host-server', tool: 'theme_read_file', arguments: input };
     const adapt = receiptFor(kind).toolCallReceipt;
     const receiver = (event: Record<string, unknown>) => {
@@ -46,7 +50,8 @@ for (const kind of ['opencode', 'codex']) {
     try {
       // OpenCode's completed receipt can arrive after the daemon already saved the canonical row.
       if (kind === 'codex') feed({ type: 'item.started', item });
-      await bridge.execute({ runId: run.id, toolUseId: 'canonical', toolId: 'theme_read_file', principal: { id: 'owner' }, input });
+      const execution = await bridge.execute({ runId: run.id, toolUseId: 'canonical', toolId: 'theme_read_file', principal: { id: 'owner' }, input });
+      expect(execution).toMatchObject({ status: 'completed', output: 'contents' });
       if (kind === 'opencode') feed({ type: 'tool_use', sessionID: 'session', part: { callID: 'cli', tool: 'host_theme_read_file', state: { status: 'completed', input, output: 'contents' } } });
       else feed({ type: 'item.completed', item: { ...item, status: 'completed', result: { content: [] } } });
       parser.flush();

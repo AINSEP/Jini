@@ -1,0 +1,119 @@
+import type { ToolExecutionContext, ToolPolicy, ToolRegistration, ToolRegistry } from '@jini-ai/core';
+import type { CanvasTurnStatus } from './contracts.js';
+import { commands } from './command-dispatch.js';
+import { readBoard } from './commands/export.js';
+import { id, invalid, only, record, revision, type Input } from './commands/input.js';
+import type { CanvasTurn, DesignCanvasDependencies } from './ports.js';
+import { designCommandSchemas, type DesignCommandId } from './schemas.js';
+
+const restoreId = 'design.checkpoint.restore';
+const descriptions: Record<DesignCommandId, string> = {
+  'design.checkpoint.list': 'List durable design turn checkpoints and their before and after revision numbers.',
+  'design.checkpoint.diff': 'Summarize added, removed and updated stable IDs in one design checkpoint.',
+  'design.checkpoint.restore': 'Restore the before state as a new revision. Requires human approval of this board, checkpoint and revision.',
+  'design.flow.link': 'Create or replace a stable hotspot on a handled element, with navigate, overlay or back behavior.',
+  'design.flow.unlink': 'Remove a prototype hotspot by its stable ID.',
+  'design.flow.setStart': 'Choose an existing screen as the prototype flow start.',
+  'design.flow.read': 'Read the revision, start screen and data-only prototype hotspots.',
+  'design.screen.elements': 'List stable data-agent-element handles and whether each supports leaf text edits.',
+  'design.screen.patchElement': 'Edit escaped leaf text or allowlisted layout and spacing styles by stable handle.',
+  'design.screen.setViewport': 'Set a screen viewport width in CSS pixels without changing board geometry.',
+  'design.component.create': 'Create a board-local linked text definition, optionally attaching it to a screen element.',
+  'design.component.update': 'Update a board-local text definition and its attached non-overridden instances.',
+  'design.component.bind': 'Attach an existing board-local component to an element with an optional text override.',
+  'design.component.detach': 'Materialize an existing linked instance and unlink it from its definition.',
+  'design.component.list': 'List board-local component definitions, instances and explicit overrides.',
+  'design.token.list': 'List board-local typed CSS variable tokens.',
+  'design.token.set': 'Set a named board-local CSS variable with a color, length or number value.',
+  'design.board.arrange': 'Arrange board screens, reference images and marks by ID, through the same revision fence as dragging.',
+  'design.board.saveLayout': 'Save human board-item layout and free drawing JSON together. Requires the host to authorize direct editing.',
+  'design.export.png': 'Render a pinned screen or host-composed board to an opaque PNG artifact reference.',
+  'design.export.pdf': 'Render a pinned screen or host-composed board to an opaque PDF artifact reference.',
+  'design.markup.capture': 'Render a pinned screen to a full-page PNG reference with CSS-pixel geometry, scale and truncation.',
+};
+
+const readOnly: ReadonlySet<DesignCommandId> = new Set([
+  'design.checkpoint.list', 'design.checkpoint.diff', 'design.flow.read',
+  'design.screen.elements', 'design.component.list', 'design.token.list',
+]);
+
+function commandInput({ toolId, raw }: { toolId: DesignCommandId; raw: unknown }): Input {
+  const input = record(raw);
+  only(input, Object.keys(designCommandSchemas[toolId].properties));
+  id(input, 'boardId');
+  return input;
+}
+
+function bindRestore({ policy, now, approvalMs }: { policy: ToolPolicy; now: () => number; approvalMs: number }): {
+  policy: ToolPolicy; verify: (context: ToolExecutionContext) => void;
+} {
+  const bindings = new WeakMap<object, { principalId: string; expiresAt: number }>();
+  return {
+    policy: {
+      authorize: request => {
+        const input = commandInput({ toolId: restoreId, raw: request.input });
+        id(input, 'checkpointId');
+        revision(input);
+        // Executor gives the authorization, confirmation and handler the same normalized object.
+        // Freeze its primitive target fields before approval so a pending dialog cannot retarget it.
+        bindings.set(Object.freeze(input), { principalId: request.principal.id, expiresAt: now() + approvalMs });
+        return policy.authorize(request);
+      },
+    },
+    verify: context => {
+      const input = record(context.input);
+      const binding = bindings.get(input);
+      bindings.delete(input);
+      if (binding?.principalId !== context.principal.id) invalid('The restore target does not match this approval principal.');
+      if (now() >= binding.expiresAt) invalid('The restore approval expired. Read the current revision and request approval again.');
+    },
+  };
+}
+
+function registration({ toolId, dependencies, approvalMs }: {
+  toolId: DesignCommandId; dependencies: DesignCanvasDependencies; approvalMs: number;
+}): ToolRegistration {
+  const restoring = toolId === restoreId ? bindRestore({ policy: dependencies.policy, now: dependencies.now ?? Date.now, approvalMs }) : undefined;
+  const isRead = readOnly.has(toolId);
+  return {
+    descriptor: {
+      id: toolId, description: descriptions[toolId], inputSchema: designCommandSchemas[toolId],
+      readOnly: isRead, sideEffects: isRead ? 'none' : 'mutates-durable-state',
+      ...(restoring ? { requiresConfirmation: true } : {}),
+    },
+    policy: restoring?.policy ?? dependencies.policy,
+    handler: async context => {
+      restoring?.verify(context);
+      context.signal.throwIfAborted();
+      const input = commandInput({ toolId, raw: context.input });
+      const boardId = id(input, 'boardId');
+      const turn = { boardId, principal: context.principal, run: context.run };
+      const board = await readBoard({ dependencies, boardId });
+      return commands[toolId]({ dependencies, board, input, turn, context });
+    },
+  };
+}
+
+export interface DesignCanvas {
+  readonly registrations: readonly ToolRegistration[];
+  register(required: { readonly registry: ToolRegistry }): void;
+  /** Host lifecycle callback, including after a failed or cancelled turn. */
+  finishTurn(required: CanvasTurn & { readonly status: CanvasTurnStatus }): Promise<void>;
+}
+
+export function createDesignCanvas(dependencies: DesignCanvasDependencies, { restoreApprovalMs = 120_000 }: { readonly restoreApprovalMs?: number } = {}): DesignCanvas {
+  if (typeof dependencies.policy?.authorize !== 'function') invalid('A host authorization policy is required for design commands.');
+  if (!Number.isSafeInteger(restoreApprovalMs) || restoreApprovalMs < 1) invalid('The restore approval window must be a positive duration.');
+  const keys = Object.keys(designCommandSchemas) as DesignCommandId[];
+  const registrations = keys.filter(toolId => available({ toolId, dependencies })).map(toolId => registration({ toolId, dependencies, approvalMs: restoreApprovalMs }));
+  return {
+    registrations,
+    register: ({ registry }) => { registrations.forEach(entry => registry.register(entry)); },
+    finishTurn: turn => dependencies.store.finishTurn(turn),
+  };
+}
+
+function available({ toolId, dependencies }: { toolId: DesignCommandId; dependencies: DesignCanvasDependencies }): boolean {
+  if (toolId.startsWith('design.export.') || toolId === 'design.markup.capture') return Boolean(dependencies.render && dependencies.output);
+  return true;
+}

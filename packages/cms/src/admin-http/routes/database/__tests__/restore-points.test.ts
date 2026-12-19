@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 
 import {
   adminDatabaseRestorePointsCreateRoute,
@@ -139,16 +140,24 @@ describe('adminDatabaseRestorePointsCreateRoute', () => {
   it('refuses 400 VALIDATION_ERROR when an expensive restore point lacks costAck', async () => {
     const deps = createDeps();
     deps.dbOps.getCapabilities = async () => ({ restorePoint: { costClass: 'expensive', kind: 'logical-dump' } });
-    const response = await refusalOf(Promise.resolve(adminDatabaseRestorePointsCreateRoute.handle({ input: parseCreate({}), deps, context: { id: 'p-1' }, authorize: async () => undefined })));
-    expect(response).toEqual({ status: 400, body: { error: "Check the restore point options and acknowledge any backup costs. (error ERR-0000-0000-0000-0000)", code: 'VALIDATION_ERROR' } });
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
+    const response = await refusalOf(Promise.resolve(adminDatabaseRestorePointsCreateRoute.handle({ input: parseCreate({}), deps, context: { id: 'p-1' }, authorize: async () => undefined }, { reporter })));
+    // A typed refusal answers with its own caller-safe message: no incident reference, nothing recorded.
+    expect(JSON.stringify(response)).not.toContain('ERR-');
+    expect(reports).toHaveLength(0);
+    expect(response).toEqual({ status: 400, body: { error: "costAck required", code: 'VALIDATION_ERROR' } });
     expect(deps.saved).toEqual([]);
   });
 
   it('refuses 409 RESTORE_POINT_UNAVAILABLE when the site has no restore capability', async () => {
     const deps = createDeps();
     deps.dbOps.getCapabilities = async () => ({ restorePoint: { costClass: 'unavailable', kind: 'file-snapshot' } });
-    const response = await refusalOf(Promise.resolve(adminDatabaseRestorePointsCreateRoute.handle({ input: parseCreate({}), deps, context: { id: 'p-1' }, authorize: async () => undefined })));
-    expect(response).toEqual({ status: 409, body: { error: "This site cannot create a restore point right now. Check the backup settings. (error ERR-0000-0000-0000-0000)", code: 'RESTORE_POINT_UNAVAILABLE' } });
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
+    const response = await refusalOf(Promise.resolve(adminDatabaseRestorePointsCreateRoute.handle({ input: parseCreate({}), deps, context: { id: 'p-1' }, authorize: async () => undefined }, { reporter })));
+    // A typed refusal answers with its own caller-safe message: no incident reference, nothing recorded.
+    expect(JSON.stringify(response)).not.toContain('ERR-');
+    expect(reports).toHaveLength(0);
+    expect(response).toEqual({ status: 409, body: { error: "no restore point here", code: 'RESTORE_POINT_UNAVAILABLE' } });
   });
 
   it('lets an unexpected save failure throw for the host failure port', async () => {

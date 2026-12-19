@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 import { redirectUpdateRoute } from "../update.js";
 import { fakeRule, makeWriteDeps, manageRule, PRINCIPAL, recordingAuthorize, refusalOf, signal, WORKSPACE_ID } from "./helpers.js";
@@ -11,8 +12,8 @@ async function seeded() {
   return redirectsWriteDeps;
 }
 
-const call = async (body: Record<string, unknown>, redirectsWriteDeps: ReturnType<typeof makeWriteDeps>, id = "red-1") =>
-  redirectUpdateRoute.handle({ input: { id, body }, deps: { workspaceId: WORKSPACE_ID, redirectsWriteDeps }, context: PRINCIPAL, authorize: recordingAuthorize().authorize }, { signal });
+const call = async (body: Record<string, unknown>, redirectsWriteDeps: ReturnType<typeof makeWriteDeps>, id = "red-1", reporter?: ReturnType<typeof createRecordingReporter>["reporter"]) =>
+  redirectUpdateRoute.handle({ input: { id, body }, deps: { workspaceId: WORKSPACE_ID, redirectsWriteDeps }, context: PRINCIPAL, authorize: recordingAuthorize().authorize }, { signal, reporter });
 
 describe("redirectUpdateRoute", () => {
   it("keeps the path and defaults a missing id and body", () => {
@@ -32,14 +33,19 @@ describe("redirectUpdateRoute", () => {
   });
 
   it("maps the chokepoint's errors to the same status/code pairs", async () => {
-    expect(await refusalOf(() => call({ toTarget: "/x" }, makeWriteDeps(), "nope"))).toEqual({ status: 404, body: { error: "This redirect could not be found. Refresh the list. (error ERR-0000-0000-0000-0000)", code: "REDIRECT_NOT_FOUND" } });
+    // Typed chokepoint refusals keep their own message, carry no incident id and record nothing.
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    expect(await refusalOf(() => call({ toTarget: "/x" }, makeWriteDeps(), "nope", reporter))).toEqual({ status: 404, body: { error: "redirect 'nope' was not found", code: "REDIRECT_NOT_FOUND" } });
     expect(await refusalOf(async () => call({ fromPattern: "/loop", toTarget: "/loop" }, await seeded()))).toMatchObject({ status: 409, body: { code: "REDIRECT_LOOP_DETECTED" } });
     expect(await refusalOf(async () => call({ statusCode: 200 }, await seeded()))).toMatchObject({ status: 400, body: { code: "REDIRECT_VALIDATION_ERROR" } });
     const trashed = await seeded();
     trashed.isInTrash = async () => true;
-    expect(await refusalOf(() => call({ toTarget: "/x" }, trashed))).toEqual({
-      status: 409, body: { error: "Restore this redirect from Trash before editing it. (error ERR-0000-0000-0000-0000)", code: "ENTITY_IN_TRASH" },
+    const inTrash = await refusalOf(() => call({ toTarget: "/x" }, trashed, "red-1", reporter));
+    expect(inTrash).toEqual({
+      status: 409, body: { error: "ENTITY_IN_TRASH: redirect 'red-1' is in the Trash. Restore it from the Trash before changing it.", code: "ENTITY_IN_TRASH" },
     });
+    expect(JSON.stringify(inTrash)).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
   });
 
   it("lets an unexpected failure (and an authorization refusal) through unmapped", async () => {

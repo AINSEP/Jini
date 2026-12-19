@@ -15,3 +15,9 @@ it('a stable version keeps the default latest dist-tag', () => {
     ['publish', '/tmp/core.tgz', '--access', 'public', '--provenance'],
   );
 });
+
+it('checks an unpublished prerelease locally without requesting provenance or running lifecycle hooks', () => {
+  expect(npmPublishArgs({ tarball: '/tmp/canvas.tgz', version: '0.8.0-next.1' }, { dryRun: true })).toEqual([
+    'publish', '/tmp/canvas.tgz', '--access', 'public', '--dry-run', '--ignore-scripts', '--tag', 'next',
+  ]);
+});

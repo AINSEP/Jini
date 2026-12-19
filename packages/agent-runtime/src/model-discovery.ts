@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { timeStartupWork, type StartupTrace } from '@jini-ai/core/contracts/runtime/startup-timing';
 import type {
   RuntimeModelOption,
   RuntimeReasoningOption,
@@ -15,7 +16,7 @@ import type {
 import type { AgentDiscoveryConfiguration, ModelDiscoveryProbes } from './model-discovery-types.js';
 import { RuntimeSelectionError } from '@jini-ai/core/contracts/agents';
 import { readModelConfiguration } from './model-discovery-config.js';
-import { ModelProbeError, ProbeTimeout, validateRuntimeModelSelection, modelIdentityKind, normalizeDiscoveredModels, withModelProbeTimeout } from './core/model-discovery-shared.js';
+import { ModelProbeError, ProbeTimeout, validateRuntimeModelSelection, modelIdentityKind, normalizeReasoningSelection, normalizeDiscoveredModels, withModelProbeTimeout } from './core/model-discovery-shared.js';
 export { ModelProbeError, modelIdentityKind, normalizeDiscoveredModels, withModelProbeTimeout } from './core/model-discovery-shared.js';
 export type * from './model-discovery-types.js';
 export const MODEL_CATALOG_TTL_MS = 15 * 60_000;
@@ -37,20 +38,22 @@ export function modelLaunchFingerprint({ context }: { context: ModelDiscoveryCon
 }
 const probePools = new WeakMap<ModelDiscoveryDeps, { active: number; queue: (() => void)[] }>();
 /** One cold catalog probe per host; queued callers keep cancellation responsive. */
-async function boundedProbe<T>(deps: ModelDiscoveryDeps, work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+async function boundedProbe<T>({ deps, work }: { deps: ModelDiscoveryDeps; work: () => Promise<T> },
+  { signal, trace }: { signal?: AbortSignal | undefined; trace?: StartupTrace | undefined } = {},
+): Promise<T> {
   const pool = probePools.get(deps) || { active: 0, queue: [] };
   probePools.set(deps, pool);
   if (pool.active >= 1) {
-    await new Promise<void>((resolve, reject) => {
+    await timeStartupWork({ name: 'model.queue', trace, work: () => new Promise<void>((resolve, reject) => {
       const ready = () => { signal?.removeEventListener('abort', abort); resolve(); };
       const abort = () => { const index = pool.queue.indexOf(ready); if (index >= 0) pool.queue.splice(index, 1);
         reject(new ProbeTimeout('Probe cancelled')); };
       pool.queue.push(ready);
       if (signal?.aborted) abort(); else signal?.addEventListener('abort', abort, { once: true });
-    });
+    }) });
   } else pool.active += 1;
   try { if (signal?.aborted) throw new ProbeTimeout('Probe cancelled');
-    return await work(); }
+    return await timeStartupWork({ name: 'model.probe', trace, work }); }
   finally { const next = pool.queue.shift(); if (next) next(); else pool.active -= 1; }
 }
 const DIAGNOSTIC_MESSAGES: Record<Diagnostic['code'], string> = {
@@ -150,7 +153,7 @@ interface DiscoveryEnv {
   probes: ModelDiscoveryProbes;
 }
 
-type Scope = { context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; signal: AbortSignal | undefined; key: string; fingerprint: string; config: ScopedConfiguration; cached: ModelCacheEntry; now: number };
+type Scope = { context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; signal: AbortSignal | undefined; key: string; fingerprint: string; config: ScopedConfiguration; cached: ModelCacheEntry; now: number; trace: StartupTrace | undefined };
 
 async function scoped(env: DiscoveryEnv, { context, deps, signal }: { context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; signal?: AbortSignal | undefined }) {
   const { agentId } = env;
@@ -175,11 +178,12 @@ async function readDiskCatalog(env: DiscoveryEnv, { context, deps, signal, finge
  * immediately; keep stale provenance and refresh without holding the first user prompt.
  * Returns a concurrent caller's answer when one started refreshing during the read. */
 async function primeFromDisk(env: DiscoveryEnv, scope: Scope) {
-  const disk = await readDiskCatalog(env, scope);
+  const disk = await timeStartupWork({ name: 'model.disk-cache', trace: scope.trace, work: () => readDiskCatalog(env, scope) });
   if (disk) scope.cached.good = disk;
   // Another caller may have started the refresh while disk metadata was read.
   const concurrent = scope.deps.cache.get(scope.key);
-  return concurrent?.pending ? concurrent.failed || concurrent.good || concurrent.pending : undefined;
+  if (!concurrent?.pending) return undefined;
+  return observeCachedAnswer({ answer: concurrent.failed || concurrent.good || concurrent.pending, trace: scope.trace });
 }
 
 function failureSnapshot(env: DiscoveryEnv, { cached, deps, fingerprint }: Scope, error: unknown): ModelCatalogSnapshot {
@@ -192,7 +196,8 @@ function failureSnapshot(env: DiscoveryEnv, { cached, deps, fingerprint }: Scope
 async function probeAndStore(env: DiscoveryEnv, scope: Scope): Promise<ModelCatalogSnapshot> {
   const { agentId, configuration, probes } = env;
   const { context, deps, signal, cached } = scope;
-  const result: ModelProbeResult = await boundedProbe(deps, () => withModelProbeTimeout({ work: (active) => probes.catalog({ agentId, context, configuration, deps, signal: active }), timeoutMs: probes.timeoutMs({ agentId }) }, { parent: signal }), signal);
+  const work = () => withModelProbeTimeout({ work: (active) => probes.catalog({ agentId, context, configuration, deps, signal: active }), timeoutMs: probes.timeoutMs({ agentId }) }, { parent: signal });
+  const result: ModelProbeResult = await boundedProbe({ deps, work }, { signal, trace: scope.trace });
   const models = normalizeDiscoveredModels({ models: result.models });
   if (models.length === 0) throw new ModelProbeError('malformed-response');
   const selection = pickSelection({ agentId, context, configSelection: scope.config.selection, result });
@@ -213,13 +218,22 @@ async function refresh(env: DiscoveryEnv, scope: Scope): Promise<ModelCatalogSna
   return snapshot;
 }
 
-async function discover({ env, context, deps, signal, force, staleWhileRevalidate }: {
+function observeCachedAnswer({ answer, trace }: { answer: ModelCatalogSnapshot | Promise<ModelCatalogSnapshot>; trace: StartupTrace | undefined },
+  _optional: Record<string, never> = {},
+): Promise<ModelCatalogSnapshot> | ModelCatalogSnapshot {
+  if (answer instanceof Promise) return timeStartupWork({ name: 'model.cache-join', trace, work: () => answer });
+  trace?.({ name: 'model.cache-hit', phase: 'point' });
+  return answer;
+}
+
+async function discover({ env, context, deps, signal, force, staleWhileRevalidate, trace }: {
   env: DiscoveryEnv;
   context: ModelDiscoveryContext;
   deps: ModelDiscoveryDeps;
   signal: AbortSignal | undefined;
   force: boolean;
   staleWhileRevalidate: boolean;
+  trace: StartupTrace | undefined;
 }): Promise<ModelCatalogSnapshot> {
   let state: Awaited<ReturnType<typeof scoped>>;
   try { state = await scoped(env, { context, deps, signal }); }
@@ -227,9 +241,9 @@ async function discover({ env, context, deps, signal, force, staleWhileRevalidat
     return offlineSnapshot({ fingerprint: modelLaunchFingerprint({ context }), now: deps.clock.now(), fallback: env.configuration.fallbackModels() }, { issue: diagnostic(error) });
   }
   const now = deps.clock.now();
-  const scope: Scope = { context, deps, signal, ...state, cached: deps.cache.get(state.key) || {}, now };
+  const scope: Scope = { context, deps, signal, ...state, cached: deps.cache.get(state.key) || {}, now, trace };
   const hit = cachedAnswer({ cached: scope.cached, now }, { force, staleWhileRevalidate });
-  if (hit) return hit;
+  if (hit) return observeCachedAnswer({ answer: hit, trace });
   // Only await on the disk path: any other await here would let a concurrent caller start a second probe.
   const joined = staleWhileRevalidate && !scope.cached.good && DISK_CATALOG_AGENTS.includes(env.agentId) ? await primeFromDisk(env, scope) : undefined;
   if (joined) return joined;
@@ -266,6 +280,7 @@ export function createAgentModelDiscovery(
         signal: optional.signal,
         force: optional.force === true,
         staleWhileRevalidate: optional.staleWhileRevalidate === true,
+        trace: optional.startupTrace,
       });
     },
     async resolveDefaultModel({ context, catalog }, { signal, deps = suppliedDeps } = {}): Promise<DefaultModelResolution> {
@@ -285,6 +300,7 @@ export type ModelDiscoveryDefinition = Partial<AgentModelDiscoveryPort> & {
   supportsCustomModel?: boolean;
   supportsConcreteModelSelection?: boolean;
   reasoningOptions?: RuntimeReasoningOption[];
+  defaultReasoning?: string;
   reasoningInModelId?: NonNullable<RuntimeAgentDef['reasoningInModelId']>;
 };
 /** The definition's declared env default, trimmed; undefined when unset or blank. */
@@ -319,7 +335,7 @@ export function modelDiscoveryForDef(
   };
 }
 /** Resolve against the actual launch scope, pinning the same ID shown by the picker. */
-export async function resolveModelForLaunch({ def, context, deps, effort }: { def: ModelDiscoveryDefinition; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; effort?: string | undefined }, optional: { signal?: AbortSignal } = {}): Promise<{ model: string; catalog: ModelCatalogSnapshot; resolution: DefaultModelResolution }> {
+export async function resolveModelForLaunch({ def, context, deps, effort }: { def: ModelDiscoveryDefinition; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; effort?: string | undefined }, optional: { signal?: AbortSignal; startupTrace?: StartupTrace | undefined } = {}): Promise<{ model: string; catalog: ModelCatalogSnapshot; resolution: DefaultModelResolution; effort?: string }> {
   if (def.supportsConcreteModelSelection === false) throw new Error('This CLI cannot pin a concrete starting model.');
   const discovery = modelDiscoveryForDef({ def, deps });
   const catalog = await discovery.discoverModels({ context }, { ...optional, deps, staleWhileRevalidate: true });
@@ -329,9 +345,20 @@ export async function resolveModelForLaunch({ def, context, deps, effort }: { de
     ? { status: 'resolved', id: context.model, selectionId: context.model, source: 'config-file', resolvedAt: new Date(deps.clock.now()).toISOString(), launchFingerprint: catalog.launchFingerprint }
     : await discovery.resolveDefaultModel({ context, catalog }, { ...optional, deps });
   if (resolution.status !== 'resolved') throw new Error(resolution.reason);
-  if (effort) {
-    const refusal = validateRuntimeModelSelection({ agent: { ...def, models: catalog.models, defaultModelResolution: resolution }, agentId: def.id ?? 'runtime', modelId: resolution.id, effort });
+  const launchEffort = launchEffortFor({ def, catalog, resolution, effort });
+  return { model: resolution.id, catalog, resolution, ...(launchEffort ? { effort: launchEffort } : {}) };
+}
+/** The effort level a launch runs at, or a refusal when the caller named a level the model does not offer. */
+function launchEffortFor({ def, catalog, resolution, effort }: { def: ModelDiscoveryDefinition; catalog: ModelCatalogSnapshot; resolution: Extract<DefaultModelResolution, { status: 'resolved' }>; effort: string | undefined }): string | undefined {
+  // A missing or legacy effort ('default', 'max', ...) launches at the model's own default level,
+  // named explicitly, so the argv always says which level the run gets.
+  const agent = { ...def, models: catalog.models, defaultModelResolution: resolution };
+  const launchEffort = normalizeReasoningSelection({ agent, model: catalog.models.find(row => row.id === resolution.id), effort });
+  // Only a caller's own explicit level is validated: a derived default is an offered level by
+  // construction, and a custom model outside the catalog still launches at the agent's default.
+  if (launchEffort && launchEffort === effort?.trim()) {
+    const refusal = validateRuntimeModelSelection({ agent, agentId: def.id ?? 'runtime', modelId: resolution.id, effort: launchEffort });
     if (refusal) throw new RuntimeSelectionError(refusal);
   }
-  return { model: resolution.id, catalog, resolution };
+  return launchEffort;
 }

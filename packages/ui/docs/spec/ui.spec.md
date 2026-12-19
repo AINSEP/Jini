@@ -48,7 +48,7 @@ The root feature inventory is in `api.spec.md`; family members use their exporte
 |---|---|
 | `--jini-theme-light-*`, `--jini-theme-dark-*` | Applied palette values; primaryInk becomes primary-ink |
 | `--jini-bg`, `--jini-surface`, `--jini-text`, `--jini-muted`, `--jini-border`, `--jini-primary`, `--jini-primary-ink`, `--jini-danger`, `--jini-success`, `--jini-warning` | Resolved active palette from variables stylesheet |
-| `--jini-font-body`, `--jini-font-heading`, `--jini-font-mono` | Applied font stacks; UI/display aliases are derived |
+| `--jini-font-sans`, `--jini-font-display`, `--jini-font-mono` | Body, display and monospace stacks. Sans and display default to the theme's `--jini-font-body` and `--jini-font-heading`. Admin shell headings use `--jini-font-heading` directly. |
 | `--jini-radius`, `--jini-density` | Base corner radius and spacing multiplier; CSS derives radius/space scales |
 | `--jini-bg-panel/subtle/elevated`, border/text/accent/neutral/link/status aliases | Derived colors for component states |
 | shadow, radius, space, font-size/weight, line, duration/easing, z-index tokens | Shared scales declared in `src/styles/variables.css` |
@@ -56,6 +56,8 @@ The root feature inventory is in `api.spec.md`; family members use their exporte
 | `data-color-scheme="light"|"dark"` | Consumer-selected palette; no automatic system listener |
 | `--see-more-lines` | Per-instance text-clamp count |
 | `--jini-mcpui-*` | Separate self-contained MCP surface token family; tokens are embedded into generated HTML |
+
+The admin layout defaults to weight 400 for body text and 500 for headings. Kit buttons inherit their font.
 
 Theme target/document are injected. Body-portaled menus/tooltips inherit from the body/root, so a narrowly scoped theme does not automatically reach those portals; consumers choose the scope. Font loading uses stylesheet URLs. Validation excludes arbitrary CSS fragments; it does not measure contrast or certify font availability.
 

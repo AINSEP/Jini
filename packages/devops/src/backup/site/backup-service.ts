@@ -1,12 +1,11 @@
 import type { SiteImportBackend } from "./import-backend.js";
 import type { PushFailure } from "../upload.node.js";
 import type { findReservedPath } from "../../source-control/registry.js";
-import { requireInputRecord, requireString, adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
+import { requireInputRecord, requireString, adaptLegacyAuthorize, requireToolPermission, ToolInputError, ToolPermissionDeniedError } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
-import { endOnce, startOperation } from "@jini-ai/core/errors/reporter";
-import { runInTracker } from "@jini-ai/core/errors/idioms";
+import { runTracedOperation } from "@jini-ai/core/errors/reporter";
 import type { CredentialSetConnectionInput as CustomProviderConnectionInput } from "@jini-ai/core/contracts/credentials";
 
 import type { SourceControlProvider } from "../../source-control/site/provider-module.js";
@@ -166,6 +165,9 @@ async function requireBackupPermissions<TSource extends SiteBackupSources, TCont
 
 const UNAVAILABLE: PushFailure = { ok: false, code: "UNAVAILABLE", message: "site backup is not available in this runtime: it has no site folder on disk" };
 
+// Refusing a public repository means the private-backup policy worked as intended.
+const NON_FAILURE_PLAN_CODES: ReadonlySet<string> = new Set(["REPOSITORY_NOT_PRIVATE"]);
+
 /**
  * The plan (`site_backup_plan` and `POST …/site-backups/plan`): every check that can fail, in the order that wastes the least — validate, permissions,
  * credential, repository (so a public repository is refused before a snapshot is taken), database
@@ -175,15 +177,17 @@ const UNAVAILABLE: PushFailure = { ok: false, code: "UNAVAILABLE", message: "sit
  */
 export async function planSiteBackup<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>(required: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; call: SiteBackupCall }, _optional: Record<string, never> = {}): Promise<unknown> {
   // Planning has its own I/O and can fail without creating a push job.
-  const tracker = startOperation({ observability: required.deps.request.observability, name: "site.backup.plan" });
-  try {
-    const result = await runInTracker({ tracker, work: () => prepareBackupPlan(required) });
-    endOnce({ tracker, verdict: { outcome: result.planned ? "completed" : "not_planned", failed: !result.planned } });
-    return result;
-  } catch (error) {
-    endOnce({ tracker, verdict: { outcome: "failed", failed: true } });
-    throw error;
-  }
+  return runTracedOperation({ observability: required.deps.request.observability, name: "site.backup.plan", work: () => prepareBackupPlan(required) }, {
+    completed: result => ({
+      outcome: result.planned ? "completed" : "not_planned",
+      // For DATABASE_SNAPSHOT_FAILED, PROVIDER_ERROR and NETWORK_UNREACHABLE, the original distinction still holds:
+      // These returned codes are I/O failures, not refusals of the caller's plan.
+      // Other unsuccessful plans now count as failures unless explicitly exempted.
+      failed: !result.planned && (typeof result.code !== "string" || !NON_FAILURE_PLAN_CODES.has(result.code)),
+    }),
+    failed: error => error instanceof ToolInputError || error instanceof ToolPermissionDeniedError
+      || error instanceof required.deps.deps.CustomCredentialValidationError ? { outcome: "not_planned", failed: false } : undefined,
+  });
 }
 
 async function prepareBackupPlan<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>(

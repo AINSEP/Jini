@@ -26,8 +26,8 @@ left. Typical jobs:
 - **Mechanical code work** — rename/retype/apply-a-known-pattern edits, add missing test
   cases in an existing file's style, scaffold fixtures, wire an already-designed prop
   through a component.
-- **Run things and report** — `pnpm typecheck`, `pnpm guard`, `pnpm --filter <pkg> test`,
-  builds. Paste the real output.
+- **Run things and report**: `pnpm guard`, `pnpm lint:ox`, `pnpm exec tsrs -p tsconfig.json --noEmit` in ONE package dir, single test files. NEVER `tsc`, `pnpm typecheck` or builds on this Mac: a hook blocks them, and CI runs them.
+  Paste the real output.
 - **Look things up** — grep logs, confirm a symbol's call sites, verify a file exists at a
   cited line number.
 - **Service chores** — start the playground services, probe health endpoints, report ports.

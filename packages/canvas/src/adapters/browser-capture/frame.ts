@@ -1,0 +1,58 @@
+import { ToolInputError } from '@jini-ai/core';
+import type { CaptureDeadline } from './deadline.js';
+
+export interface CaptureViewport {
+  readonly width: number;
+  readonly height: number;
+}
+
+const OFFLINE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'";
+const POLICY_MARKER = 'data-jini-capture-policy';
+const ACTIVE_DOCUMENT_CONTENT = 'script,iframe,frame,object,embed,meta[http-equiv="refresh" i]';
+
+function captureHtml(html: string): string {
+  // Make the offline policy the very first head node, including for a host-supplied complete document.
+  const policy = `<meta ${POLICY_MARKER} http-equiv="Content-Security-Policy" content="${OFFLINE_POLICY}">`;
+  return `<!doctype html>${policy}${html.replace(/^\s*<!doctype html\s*>/iu, '')}`;
+}
+
+export function createCaptureFrame({ document, html, viewport }: {
+  document: Document;
+  html: string;
+  viewport: CaptureViewport;
+}): HTMLIFrameElement {
+  const frame = document.createElement('iframe');
+  // The parent needs layout access, but scripts, form submission and document navigation stay sandboxed.
+  frame.setAttribute('sandbox', 'allow-same-origin');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.style.cssText = `position:fixed;left:-30000px;top:0;width:${viewport.width}px;height:${viewport.height}px;border:0;pointer-events:none`;
+  frame.srcdoc = captureHtml(html);
+  return frame;
+}
+
+function loadedDocument(frame: HTMLIFrameElement): Document {
+  const doc = frame.contentDocument;
+  if (!doc?.head?.querySelector(`meta[${POLICY_MARKER}]`) || !doc.body) {
+    throw new ToolInputError({ message: 'The offline capture document did not load.' });
+  }
+  if (doc.querySelector(ACTIVE_DOCUMENT_CONTENT)) {
+    throw new ToolInputError({ message: 'Capture requires a script-free document without embedded browsing contexts.' });
+  }
+  return doc;
+}
+
+export async function loadCaptureFrame({ body, frame, deadline }: {
+  body: HTMLElement;
+  frame: HTMLIFrameElement;
+  deadline: CaptureDeadline;
+}): Promise<Document> {
+  const events = new AbortController();
+  const loaded = new Promise<void>((resolve) => frame.addEventListener('load', () => resolve(), { once: true, signal: events.signal }));
+  try {
+    body.append(frame);
+    await deadline.wait(loaded);
+    return loadedDocument(frame);
+  } finally {
+    events.abort();
+  }
+}

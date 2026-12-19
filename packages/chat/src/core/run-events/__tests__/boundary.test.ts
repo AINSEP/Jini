@@ -40,7 +40,7 @@ it('preserves the host string helper through the object API', () => {
 it('emits the budget notice before the terminal classification and durable failure', () => {
   const raw = JSON.stringify({ payload: { reason: 'max_tool_turns', status: 'failed', code: 7, signal: 'SIGTERM', resumable: true } });
   const outcome = translateRunFrame({ kind: 'end', raw, notices });
-  expect(outcome.events).toEqual([notices.toolStepLimit, { kind: 'status', label: 'Run failed', detail: 'exit code 7, signal SIGTERM, resumable yes' }]);
+  expect(outcome.events).toEqual([{ ...notices.toolStepLimit, code: 'max_tool_turns' }, { kind: 'status', label: 'Run failed', detail: 'exit code 7, signal SIGTERM, resumable yes' }]);
   expect(outcome.terminal).toBe('failed');
   expect(outcome.error?.message).toBe('The agent process exited without answering (exit code 7, signal SIGTERM, resumable yes).');
   expect(translateRunFrame({ kind: 'end', raw: JSON.stringify({ payload: { status: 'canceled' } }), notices }).error).toBeUndefined();

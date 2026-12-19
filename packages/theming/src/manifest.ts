@@ -1,0 +1,124 @@
+import { utf8Bytes } from './css.js';
+
+export type Scheme = 'light' | 'dark';
+export type Swatch = { bg: string; surface: string; text: string; accent: string; border: string };
+export type Preview = Record<Scheme, Swatch>;
+export type ThemeFont = { family: string; weight: string; style: 'normal' | 'italic'; file: string };
+export type PackageManifest = { name: string; description?: string; schemes: Scheme[]; fonts: ThemeFont[]; preview?: Preview };
+export type PackageResult<T> = { ok: true; value: T } | { ok: false; error: string };
+
+export const maxPackageFonts = 8;
+export const maxPackageFontBytes = 300_000;
+export const maxManifestBytes = 16_384;
+export const fontSizeError = 'Each font file can be up to 300 KB.';
+
+const hex = /^#[0-9a-f]{6}$/i;
+const familyName = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,59}$/;
+const fontPath = /^fonts\/[A-Za-z0-9][A-Za-z0-9._-]{0,79}\.woff2$/;
+const fontWeight = /^(?:[1-9]\d{0,2}|1000)(?: (?:[1-9]\d{0,2}|1000))?$/;
+export const swatchKeys = ['bg', 'surface', 'text', 'accent', 'border'] as const;
+
+export function asRecord(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  return value as Record<string, unknown>;
+}
+
+export function fail(error: string): { ok: false; error: string } { return { ok: false, error }; }
+
+export function isThemeFont(font: unknown): font is ThemeFont {
+  const item = asRecord(font);
+  return item !== undefined && typeof item.family === 'string' && familyName.test(item.family)
+    && typeof item.file === 'string' && fontPath.test(item.file) && typeof item.weight === 'string' && fontWeight.test(item.weight)
+    && (item.style === 'normal' || item.style === 'italic');
+}
+
+function readSwatch(input: unknown): Swatch | undefined {
+  const raw = asRecord(input);
+  if (!raw) return undefined;
+  const entries = swatchKeys.map(key => [key, raw[key]] as const);
+  if (!entries.every(([, value]) => typeof value === 'string' && hex.test(value))) return undefined;
+  return Object.fromEntries(entries) as Swatch;
+}
+
+export function readPreview(input: unknown): Preview | undefined {
+  const raw = asRecord(input);
+  const light = readSwatch(raw?.light);
+  const dark = readSwatch(raw?.dark);
+  return light && dark ? { light, dark } : undefined;
+}
+
+function readFont(entry: unknown): ThemeFont | undefined {
+  const item = asRecord(entry);
+  const weight = item?.weight ?? '400';
+  if (typeof weight !== 'number' && typeof weight !== 'string') return undefined;
+  const font = { family: item?.family, file: item?.file, style: item?.style ?? 'normal', weight: String(weight) };
+  return isThemeFont(font) ? font : undefined;
+}
+
+function readFontList(input: unknown): PackageResult<ThemeFont[]> {
+  if (input === undefined) return { ok: true, value: [] };
+  if (!Array.isArray(input)) return fail('manifest.json fonts must be a list.');
+  if (input.length > maxPackageFonts) return fail('A design system can bring up to 8 font files.');
+  const fonts = input.map(readFont);
+  if (!fonts.every((font): font is ThemeFont => !!font)) {
+    return fail('Each font needs a family, a file such as fonts/brand.woff2, a weight such as 400 or "100 900", and normal or italic style.');
+  }
+  return { ok: true, value: fonts };
+}
+
+function manifestSize(raw: object): number | undefined {
+  let json: string;
+  try { json = JSON.stringify(raw); } catch (error) {
+    // Cyclic data and non-JSON values such as bigint are input failures, not diagnostics.
+    if (error instanceof TypeError) return undefined;
+    throw error;
+  }
+  return utf8Bytes(json);
+}
+
+function manifestDescription(input: unknown): string | undefined {
+  if (typeof input !== 'string' || input.length > 200) return undefined;
+  return input.trim();
+}
+
+export function readManifest(input: unknown): PackageResult<PackageManifest> {
+  const raw = asRecord(input);
+  if (!raw) return fail('manifest.json must be a JSON object with at least a name.');
+  const size = manifestSize(raw);
+  if (size === undefined) return fail('manifest.json must contain valid JSON.');
+  if (size > maxManifestBytes) return fail('manifest.json can be up to 16 KB.');
+  const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+  if (!name.length || name.length > 60) return fail('manifest.json needs a name of 1 to 60 characters.');
+  return manifestDetails(raw, name);
+}
+
+function manifestDetails(raw: Record<string, unknown>, name: string): PackageResult<PackageManifest> {
+  if (!validSchemes(raw.schemes)) return fail('manifest.json schemes must include light and dark.');
+  const description = manifestDescription(raw.description);
+  if (raw.description !== undefined && description === undefined) return fail('manifest.json description must be text of up to 200 characters.');
+  return finishManifest({ raw, name, description });
+}
+
+function validSchemes(value: unknown): boolean {
+  if (value === undefined) return true;
+  return Array.isArray(value) && value.includes('light') && value.includes('dark');
+}
+
+function finishManifest({ raw, name, description }: {
+  raw: Record<string, unknown>; name: string; description: string | undefined;
+}): PackageResult<PackageManifest> {
+  const preview = readPreview(raw.preview);
+  if (raw.preview !== undefined && !preview) return fail('manifest.json preview needs light and dark colours (bg, surface, text, accent, border) as #rrggbb.');
+  const fonts = readFontList(raw.fonts);
+  if (!fonts.ok) return fonts;
+  return { ok: true, value: { name, schemes: ['light', 'dark'], fonts: fonts.value,
+    ...(description ? { description } : {}), ...(preview ? { preview } : {}) } };
+}
+
+/** Header checks are cheap and apply to both upload and storage reads, before any use of the bytes. */
+export function isWoff2(bytes: Uint8Array): boolean {
+  if (bytes.length < 48 || bytes.length > maxPackageFontBytes) return false;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return view.getUint32(0) === 0x774f4632 && view.getUint32(8) === bytes.length
+    && view.getUint16(12) > 0 && view.getUint16(14) === 0;
+}

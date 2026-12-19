@@ -15,6 +15,8 @@ import { CROSS_ORIGIN_MESSAGE, FOREIGN_ORIGIN, probe } from './probes.js';
 
 const HIT: ToolCatalogSearchHit = { id: 'alpha.tool', description: 'Finds alpha', source: 'first-party', score: 0.5, readOnly: true };
 const ENTRY: ToolCatalogEntry = { id: 'alpha.tool', description: 'Finds alpha', source: 'first-party', inputSchema: { type: 'object' } };
+const NOTES_ENTRY: ToolCatalogEntry = { ...ENTRY, id: 'alpha.notes', usageNotes: 'Open the workspace before using this command.' };
+const AUTHORED_EMPTY_ENTRY: ToolCatalogEntry = { ...NOTES_ENTRY, id: 'alpha.example', inputExample: {} };
 
 interface RecordingCatalog extends ToolCatalogQuery {
   readonly searches: unknown[][];
@@ -34,6 +36,8 @@ function recordingCatalog(): RecordingCatalog {
     },
     describe: (...args) => {
       catalog.describes.push(args);
+      if (args[0].id === NOTES_ENTRY.id) return NOTES_ENTRY;
+      if (args[0].id === AUTHORED_EMPTY_ENTRY.id) return AUTHORED_EMPTY_ENTRY;
       return args[0].id === ENTRY.id || args[0].id === 'a/b' ? { ...ENTRY, id: args[0].id } : null;
     },
   };
@@ -110,6 +114,12 @@ describe('tool catalog routes, every answer', () => {
   });
 
   describe('GET /api/tools/:id', () => {
+    it.each([NOTES_ENTRY, AUTHORED_EMPTY_ENTRY])('preserves authored metadata for $id without generated boilerplate', async entry => {
+      const answer = await probe({ harness, route: `GET /api/tools/${entry.id}` });
+      expect(answer.status).toBe(200);
+      expect(answer.json).toEqual(entry);
+    });
+
     it('answers the entry as JSON and asks the catalog for that id only', async () => {
       const answer = await probe({ harness, route: 'GET /api/tools/alpha.tool' });
       expect(answer.status).toBe(200);

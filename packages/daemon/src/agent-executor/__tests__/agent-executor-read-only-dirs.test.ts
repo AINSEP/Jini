@@ -31,7 +31,8 @@ describe('executor read-only extra directories', () => {
       const actualDef = scenario === 'codex' ? getAgentDef({ id: 'codex' })! : claudeAgentDef;
       let buildOptions: RuntimeBuildOptions | undefined;
       let extraDirs: readonly string[] | undefined;
-      const def: RuntimeAgentDef = { ...actualDef, ...(scenario === 'codex' ? {} : { mcpIsolation: { perRun: 'fixture@2026-11-05' } }), buildArgs: (required, optional) => {
+      // Claude carries its own verified per-run isolation claim (2026-12-10).
+      const def: RuntimeAgentDef = { ...actualDef, buildArgs: (required, optional) => {
         buildOptions = optional?.options; extraDirs = optional?.extraAllowedDirs;
         return actualDef.buildArgs(required, optional);
       } };

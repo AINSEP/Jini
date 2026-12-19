@@ -9,6 +9,8 @@ import { createToolExecutor } from '../tool-executor.js';
 import { type ToolExecutionResult, type ToolExecutor } from '../tool-executor-types.js';
 import { UNKNOWN_MUTATION_ERROR } from '@jini-ai/chat/server/durable-runs';
 
+const NO_INPUT_SCHEMA = { type: 'object', properties: {}, additionalProperties: false } as const;
+
 async function collectEvents(lifecycle: ReturnType<typeof createRunLifecycle>, runId: string): Promise<RunProtocolEvent[]> {
   const events: RunProtocolEvent[] = [];
   await lifecycle.stream({ runId: runId, onEvent: (event) => events.push(event) });
@@ -21,12 +23,12 @@ describe('DelegatedToolBridge', () => {
     const allowedHandler = vi.fn(async (input: { input: unknown }) => ({ echoed: input.input }));
     const deniedHandler = vi.fn(async () => 'must not run');
     registry.register({
-      descriptor: { id: 'echo' },
+      descriptor: { id: 'echo', inputSchema: { type: 'object', properties: { greeting: { type: 'string' } }, required: ['greeting'], additionalProperties: false } },
       handler: allowedHandler,
       policy: { authorize: () => 'allow' },
     });
     registry.register({
-      descriptor: { id: 'blocked' },
+      descriptor: { id: 'blocked', inputSchema: { type: 'object', properties: { destructive: { type: 'boolean' } }, required: ['destructive'], additionalProperties: false } },
       handler: deniedHandler,
       policy: { authorize: () => 'deny' },
     });
@@ -114,7 +116,7 @@ describe('DelegatedToolBridge', () => {
   it('reports the confirmation-denied result content when the delegate declines confirmation', async () => {
     const registry = createToolRegistry({});
     registry.register({
-      descriptor: { id: 'confirm-me', requiresConfirmation: true },
+      descriptor: { id: 'confirm-me', requiresConfirmation: true, inputSchema: NO_INPUT_SCHEMA },
       handler: async () => 'should not run',
       policy: { authorize: () => 'allow' },
     });
@@ -143,7 +145,7 @@ describe('DelegatedToolBridge', () => {
   it('reports the timed-out result content when the tool outlives its timeout', async () => {
     const registry = createToolRegistry({});
     registry.register({
-      descriptor: { id: 'slow', timeoutMs: 10 },
+      descriptor: { id: 'slow', timeoutMs: 10, inputSchema: NO_INPUT_SCHEMA },
       handler: (ctx: { signal: AbortSignal }) =>
         new Promise((_resolve, reject) => {
           if (ctx.signal.aborted) {
@@ -176,7 +178,7 @@ describe('DelegatedToolBridge', () => {
   it('reports the failed result content using the handler error message, without throwing', async () => {
     const registry = createToolRegistry({});
     registry.register({
-      descriptor: { id: 'flaky' },
+      descriptor: { id: 'flaky', inputSchema: NO_INPUT_SCHEMA },
       handler: async () => {
         throw new Error('boom');
       },
@@ -204,7 +206,7 @@ describe('DelegatedToolBridge', () => {
   it('aborts immediately when the invocation-supplied transport signal is already aborted before execute() runs', async () => {
     const registry = createToolRegistry({});
     registry.register({
-      descriptor: { id: 'cancellable' },
+      descriptor: { id: 'cancellable', inputSchema: NO_INPUT_SCHEMA },
       handler: (ctx: { signal: AbortSignal }) =>
         new Promise((_resolve, reject) => {
           if (ctx.signal.aborted) {
@@ -241,7 +243,7 @@ describe('DelegatedToolBridge', () => {
     const transportController = new AbortController();
     const registry = createToolRegistry({});
     registry.register({
-      descriptor: { id: 'cancellable' },
+      descriptor: { id: 'cancellable', inputSchema: NO_INPUT_SCHEMA },
       handler: () =>
         new Promise((_resolve, reject) => {
           transportController.abort();
@@ -273,7 +275,7 @@ describe('DelegatedToolBridge', () => {
     // all — normal completion — which is the only path where the explicit cleanup matters.
     const registry = createToolRegistry({});
     registry.register({
-      descriptor: { id: 'ok-tool' },
+      descriptor: { id: 'ok-tool', inputSchema: NO_INPUT_SCHEMA },
       handler: async () => 'done',
       policy: { authorize: () => 'allow' },
     });
@@ -387,7 +389,7 @@ describe('DelegatedToolBridge', () => {
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
     const { run } = await lifecycle.start({ contextRef: 'delegated-tools' });
     registry.register({
-      descriptor: { id: 'waits' },
+      descriptor: { id: 'waits', inputSchema: NO_INPUT_SCHEMA },
       handler: (ctx) => new Promise((_resolve, reject) => {
         ctx.signal.addEventListener('abort', () => reject(new Error('aborted by run cancel')), { once: true });
         void lifecycle.cancel({ runId: run.id });
@@ -408,7 +410,7 @@ describe('DelegatedToolBridge', () => {
 
   it('unsubscribes its run-cancel listener once the call settles, on both the result and the throw path', async () => {
     const registry = createToolRegistry({});
-    registry.register({ descriptor: { id: 'ok-tool' }, handler: async () => 'done', policy: { authorize: () => 'allow' } });
+    registry.register({ descriptor: { id: 'ok-tool', inputSchema: NO_INPUT_SCHEMA }, handler: async () => 'done', policy: { authorize: () => 'allow' } });
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
     const unsubscribes: Array<ReturnType<typeof vi.fn>> = [];
     const original = lifecycle.onCancelRequested.bind(lifecycle);
@@ -430,7 +432,7 @@ describe('DelegatedToolBridge', () => {
 
   it('reports an emit failure on the result path as an error tool_result carrying that emit error, then rethrows it', async () => {
     const registry = createToolRegistry({});
-    registry.register({ descriptor: { id: 'ok-tool' }, handler: async () => 'done', policy: { authorize: () => 'allow' } });
+    registry.register({ descriptor: { id: 'ok-tool', inputSchema: NO_INPUT_SCHEMA }, handler: async () => 'done', policy: { authorize: () => 'allow' } });
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
     const { run } = await lifecycle.start({ contextRef: 'delegated-tools' });
     const originalEmit = lifecycle.emit.bind(lifecycle);
@@ -456,7 +458,7 @@ describe('DelegatedToolBridge', () => {
     const { run } = await lifecycle.start({ contextRef: 'delegated-tools' });
     const registry = createToolRegistry({});
     registry.register({
-      descriptor: { id: 'form' },
+      descriptor: { id: 'form', inputSchema: NO_INPUT_SCHEMA },
       handler: async (_ctx, options) => { await options?.emitSurface?.({ channel: 'a2ui', payload: { message: {} } }); return 'answered'; },
       policy: { authorize: () => 'allow' },
     });
@@ -480,7 +482,7 @@ describe('DelegatedToolBridge', () => {
   it('honours a transport signal passed inside the first argument object, as the delegated-tools route does', async () => {
     const registry = createToolRegistry({});
     const handler = vi.fn(async () => 'must not run');
-    registry.register({ descriptor: { id: 'ok-tool' }, handler, policy: { authorize: () => 'allow' } });
+    registry.register({ descriptor: { id: 'ok-tool', inputSchema: NO_INPUT_SCHEMA }, handler, policy: { authorize: () => 'allow' } });
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
     const { run } = await lifecycle.start({ contextRef: 'delegated-tools' });
     const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor: createToolExecutor({ registry }) });
@@ -499,7 +501,7 @@ describe('DelegatedToolBridge', () => {
 it('a mixed batch emits a failed tool_result with all per-item evidence', async () => {
   const output = { batch: true, outcome: 'partial_failure', results: [{ index: 0, ok: true, result: 'edited' }, { index: 1, ok: false, error: 'missing' }] };
   const registry = createToolRegistry({});
-  registry.register({ descriptor: { id: 'edit_batch' }, policy: { authorize: () => 'allow' }, handler: async () => output });
+  registry.register({ descriptor: { id: 'edit_batch', inputSchema: NO_INPUT_SCHEMA }, policy: { authorize: () => 'allow' }, handler: async () => output });
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const { run } = await lifecycle.start({ contextRef: 'batch' });
   const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor: createToolExecutor({ registry }) });

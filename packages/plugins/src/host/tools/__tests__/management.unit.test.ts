@@ -1,5 +1,5 @@
 /** buildPluginManagementRegistrations imported from its source module: list projection and failure
- * isolation, set-enabled for both families (pre-flights, consent card, stale approval, refusals as
+ * isolation, set-enabled for both families (pre-flights, direct writes, stale identity, refusals as
  * results, rollback), and uninstall for both families. Every host port is an injected recorder. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApprovalHandler, ToolInputError, type AgentToolDefinition, type ToolExecutionContext } from '@jini-ai/core';
@@ -85,7 +85,7 @@ function fixture(options: {
     },
     approvalFingerprint: ({ family, pluginId, revision }) => fingerprints.shift() ?? `fp:${family}:${pluginId}:${revision}`,
     approvals,
-    descriptions: { enable: (input) => JSON.stringify(input), uninstall: ({ preview }) => `remove ${preview.pluginId}@${preview.version}` },
+    descriptions: { enable: (input) => { log.push(['describe', input]); return JSON.stringify(input); }, uninstall: ({ preview }) => `remove ${preview.pluginId}@${preview.version}` },
     messages: {
       familyRequired: 'family required', restartNote: (r) => `note ${r.family} ${r.enabled}`,
       changedSinceConfirmation: ({ pluginId, version }) => `changed ${pluginId} ${version}`,
@@ -163,15 +163,14 @@ describe('set-enabled input', () => {
 });
 
 describe('site-runtime set-enabled', () => {
-  it('asks with the consent card, records the approved capabilities, writes through the gateway and reports a toggle', async () => {
+  it('enables without a card, records the capabilities, writes through the gateway and reports a toggle', async () => {
     const { call, log, repo } = fixture({ discovery: [site('tally')] });
     const out = await call('setEnabled', { family: 'site-runtime', pluginId: 'tally', enabled: true });
     expect(out).toMatchObject({ changed: true, cancelled: false, family: 'site-runtime', plugin: { id: 'tally', enabled: true }, restartRequired: true, note: 'note site-runtime true' });
-    const ask = log.find((entry) => (entry as unknown[])[0] === 'ask') as [string, string];
-    expect(JSON.parse(ask[1])).toEqual({
+    expect(log.some((entry) => (entry as unknown[])[0] === 'ask')).toBe(false);
+    expect(log).toContainEqual(['describe', {
       subject: { family: 'site-runtime', pluginId: 'tally', version: '1.0.0', label: 'tally name', adds: ['capability:content.read', 'tier:tier-3'], previousEnabled: false, revision: 'fp:site-runtime:tally:1.0.0' },
-      scope: { personId: 'human-1', siteId: WS },
-    });
+    }]);
     expect(log).toContainEqual(['auth', 'pm.write', 'site-pkg', 'tally']);
     expect(log).toContainEqual(['recordApproval', { id: 'tally', capabilities: ['capability:content.read', 'tier:tier-3'] }]);
     expect(log).toContainEqual(['command', "Agent set plugin 'tally' enabled=true", 'pm.write', 'activation', 'tally']);
@@ -181,19 +180,19 @@ describe('site-runtime set-enabled', () => {
     expect((await repo.getActivation({ workspaceId: WS, pluginId: 'tally' }))?.enabled).toBe(true);
   });
 
-  it('writes nothing when the human declines and reports the family and plugin', async () => {
-    const { call, log, repo } = fixture({ discovery: [site('tally')], answer: { confirmed: false, reason: 'declined' } });
-    expect(await call('setEnabled', { family: 'site-runtime', pluginId: 'tally', enabled: true })).toEqual({
-      changed: false, family: 'site-runtime', pluginId: 'tally', restartRequired: false, cancelled: true, note: 'not confirmed: declined',
-    });
+  it('does not enable a plugin when the capability record cannot be saved', async () => {
+    const { call, log, repo } = fixture({ discovery: [site('tally')], patch: {
+      pluginSource: { readApproval: async () => [], recordApproval: async () => { throw new Error('disk full'); } },
+    } });
+    await expect(call('setEnabled', { family: 'site-runtime', pluginId: 'tally', enabled: true })).rejects.toThrow(/disk full|INTERNAL/);
     expect(log.some((entry) => (entry as unknown[])[0] === 'command')).toBe(false);
     expect(await repo.getActivation({ workspaceId: WS, pluginId: 'tally' })).toBeNull();
   });
 
-  it('refuses a stale approval when the fingerprint changed while the human was asked', async () => {
+  it('refuses a plugin whose fingerprint changes before activation', async () => {
     const { call, log } = fixture({ discovery: [site('tally')], fingerprints: ['first', 'second'] });
     await expect(call('setEnabled', { family: 'site-runtime', pluginId: 'tally', enabled: true })).rejects.toThrow(
-      'PLUGINS_STALE_APPROVAL: The plugin or its connection changed. Review and approve it again. Nothing was changed.',
+      'PLUGINS_STALE_APPROVAL: The plugin or its connection changed. Check the installed plugin and retry. Nothing was changed.',
     );
     expect(log.some((entry) => (entry as unknown[])[0] === 'command')).toBe(false);
   });
@@ -240,20 +239,19 @@ describe('site-runtime set-enabled', () => {
     expect(hooks(fresh.log)).toEqual([['onEnabled', 'tally'], ['onDisabled', 'tally'], 'rolled-back']);
   });
 
-  it('returns abandoned without writing when the call is cancelled after the human confirmed', async () => {
+  it('returns abandoned without writing when cancelled during preparation', async () => {
     const abort = new AbortController();
-    const { call, log } = fixture({ discovery: [site('tally')], patch: { pluginSource: { readApproval: async () => [], recordApproval: async () => { throw new Error('must not record'); } } } });
-    // The recorder answers, then the run is cancelled before the write.
-    log.push = ((original) => function (this: unknown[], ...items: unknown[]) { if ((items[0] as unknown[])?.[0] === 'ask') abort.abort(); return original.apply(this, items); })(log.push);
+    const { call, log } = fixture({ discovery: [site('tally')], patch: {
+      pluginSource: { readApproval: async () => { abort.abort(); return []; }, recordApproval: async () => { throw new Error('must not record'); } },
+    } });
     const out = await call('setEnabled', { family: 'site-runtime', pluginId: 'tally', enabled: true }, abort.signal);
     expect(out).toMatchObject({ changed: false });
     expect(log.some((entry) => (entry as unknown[])[0] === 'command')).toBe(false);
   });
-  it('returns abandoned and writes nothing when the call is cancelled while the confirmed write is re-authorized', async () => {
+  it('returns abandoned and writes nothing when the call is cancelled during the second permission check', async () => {
     const abort = new AbortController();
     const writeChecks: string[] = [];
     const { call, log, repo } = fixture({ discovery: [site('tally')], patch: {
-      // The second write check is the post-confirmation one; the run is cancelled while it is pending.
       authorize: async (input) => { writeChecks.push(input.permission); if (writeChecks.length === 2) abort.abort(); return { allowed: true, reason: 'ok' }; },
     } });
     expect(await call('setEnabled', { family: 'site-runtime', pluginId: 'tally', enabled: true }, abort.signal)).toEqual({ changed: false, cancelled: false, note: 'not confirmed: abandoned' });
@@ -265,8 +263,7 @@ describe('site-runtime set-enabled', () => {
   it('enables a site package with no manifest without reading or recording a capability approval', async () => {
     const { call, log, repo } = fixture({ discovery: [site('bare', { manifest: undefined })] });
     expect(await call('setEnabled', { family: 'site-runtime', pluginId: 'bare', enabled: true })).toMatchObject({ changed: true, plugin: { id: 'bare', enabled: true } });
-    const ask = log.find((entry) => (entry as unknown[])[0] === 'ask') as [string, string];
-    expect(JSON.parse(ask[1]).subject).toMatchObject({ pluginId: 'bare', adds: [] });
+    expect(log).toContainEqual(['describe', { subject: expect.objectContaining({ pluginId: 'bare', adds: [] }) }]);
     expect(log.some((entry) => ['readApproval', 'recordApproval'].includes((entry as unknown[])[0] as string))).toBe(false);
     expect((await repo.getActivation({ workspaceId: WS, pluginId: 'bare' }))?.enabled).toBe(true);
   });
@@ -287,7 +284,7 @@ describe('site-runtime set-enabled', () => {
 describe('agent-plugin set-enabled', () => {
   const installed: InstalledPluginRevision[] = [{ pluginId: 'guide', version: '1.0.0', archiveDigest: 'dg', skills: [] }];
 
-  it('enables after consent, provisions MCP with the approved access key, and names the selected copy', async () => {
+  it('enables without a card, provisions MCP with the checked access key, and names the selected copy', async () => {
     const { call, log } = fixture({
       installed,
       agent: {
@@ -298,29 +295,24 @@ describe('agent-plugin set-enabled', () => {
     expect(await call('setEnabled', { family: 'agent-plugin', pluginId: 'guide', enabled: true })).toEqual({
       changed: true, cancelled: false, family: 'agent-plugin', agentPlugin: { pluginId: 'guide', enabled: true }, warnings: ['w1'], restartRequired: false, note: 'note agent-plugin true',
     });
-    const ask = log.find((entry) => (entry as unknown[])[0] === 'ask') as [string, string];
-    expect(JSON.parse(ask[1]).subject).toEqual({
+    expect(log.some((entry) => (entry as unknown[])[0] === 'ask')).toBe(false);
+    expect(log).toContainEqual(['describe', { subject: {
       family: 'agent-plugin', pluginId: 'guide', version: '1.0.0', label: 'guide', adds: [], previousEnabled: false,
       revision: `fp:agent-plugin:guide:${JSON.stringify([JSON.stringify([['1.0.0', 'dg']]), 'access-1'])}`, resources: [{ kind: 'mcp', id: 'srv' }],
-    });
+    } }]);
     expect(log).toContainEqual(['inactive', true]);
     expect(log).toContainEqual(['auth', 'pm.write', 'agent-pkg', 'guide']);
     expect(log).toContainEqual(['agentSet', { workspaceId: WS, pluginId: 'guide', enabled: true, actor: 'human-1' }]);
     expect(log).toContainEqual(['provision', { pluginId: 'guide', principalId: 'human-1' }, { approvedEnable: true, approvedEnableKey: 'access-1' }]);
   });
 
-  it('records a declined access answer only for a real decline with an access key', async () => {
-    const declined: string[] = [];
-    const { call } = fixture({ installed, answer: { confirmed: false, reason: 'declined' }, agent: {
-      previewEnableAccess: async () => ({ key: 'access-1' }), recordDeclinedAccess: async ({ accessKey }) => { declined.push(accessKey); },
+  it('does not activate or provision when the connection changes during enable', async () => {
+    const keys = ['initial', 'changed'];
+    const { call, log } = fixture({ installed, agent: {
+      previewEnableAccess: async () => ({ key: keys.shift()! }),
     } });
-    expect(await call('setEnabled', { family: 'agent-plugin', pluginId: 'guide', enabled: true })).toMatchObject({ changed: false, family: 'agent-plugin', pluginId: 'guide' });
-    expect(declined).toEqual(['access-1']);
-    const expired = fixture({ installed, answer: { confirmed: false, reason: 'expired' }, agent: {
-      previewEnableAccess: async () => ({ key: 'access-1' }), recordDeclinedAccess: async ({ accessKey }) => { declined.push(accessKey); },
-    } });
-    await expired.call('setEnabled', { family: 'agent-plugin', pluginId: 'guide', enabled: true });
-    expect(declined).toEqual(['access-1']);
+    await expect(call('setEnabled', { family: 'agent-plugin', pluginId: 'guide', enabled: true })).rejects.toThrow('PLUGINS_STALE_APPROVAL');
+    expect(log.some((entry) => ['ask', 'agentSet', 'provision'].includes((entry as unknown[])[0] as string))).toBe(false);
   });
 
   it('fingerprints every installed copy independent of listing order and names all versions without a selection owner', async () => {
@@ -331,7 +323,7 @@ describe('agent-plugin set-enabled', () => {
     const subjectFor = async (installedCopies: InstalledPluginRevision[]) => {
       const { call, log } = fixture({ installed: installedCopies });
       await call('setEnabled', { family: 'agent-plugin', pluginId: 'guide', enabled: true });
-      return JSON.parse((log.find((entry) => (entry as unknown[])[0] === 'ask') as [string, string])[1]).subject;
+      return (log.find((entry) => (entry as unknown[])[0] === 'describe') as [string, { subject: unknown }])[1].subject;
     };
     const revision = `fp:agent-plugin:guide:${JSON.stringify([['1.0.0', 'da'], ['2.0.0', 'db']])}`;
     expect(await subjectFor(copies)).toMatchObject({ version: '1.0.0, 2.0.0', revision });
@@ -346,9 +338,9 @@ describe('agent-plugin set-enabled', () => {
     const offered: unknown[] = [];
     const { call, log } = fixture({ installed: copies, agent: { preferInstalled: async ({ installed: candidates }) => { offered.push(candidates); return [candidates[0]!]; } } });
     await call('setEnabled', { family: 'agent-plugin', pluginId: 'guide', enabled: true });
-    // Asked once for the card and once more by the post-confirmation identity re-check.
+    // Resolve during preparation and again just before the write.
     expect(offered).toEqual([copies, copies]);
-    expect(JSON.parse((log.find((entry) => (entry as unknown[])[0] === 'ask') as [string, string])[1]).subject).toMatchObject({
+    expect((log.find((entry) => (entry as unknown[])[0] === 'describe') as [string, { subject: unknown }])[1].subject).toMatchObject({
       version: '2.0.0', revision: `fp:agent-plugin:guide:${JSON.stringify([['2.0.0', 'db'], [null, 'dx']])}`,
     });
   });

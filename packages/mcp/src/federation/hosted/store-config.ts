@@ -175,10 +175,10 @@ export async function readEnabledExternalMcpConfigs(
 /**
  * Maps stored configs onto the shape `../bootstrap.ts` consumes.
  *
- * Timeouts and caps come from core's shared `FEDERATED_CONNECTION_DEFAULTS` rather than being
- * stored per server: they are policy about how much a third party may cost this process, which is
- * the host's call and not an operator preference. `allowedToolNames` is the one field that IS the
- * operator's, and it is passed through untouched for `trust.ts` to enforce.
+ * Timeouts and the result cap come from core's shared `FEDERATED_CONNECTION_DEFAULTS` rather than
+ * being stored per server: they are policy about how much a third party may cost this process,
+ * which is the host's call and not an operator preference. `allowedToolNames` is the one field that
+ * IS the operator's, and it is passed through untouched for `trust.ts` to enforce.
  *
  * @param readOnlyRemoteNamesByServer - Reviewed manifest lists matched by the roster source;
  * never inferred from remote annotations or the tool admission allowlist.
@@ -200,7 +200,6 @@ export function toResolvedFederatedConnections(
       connectTimeoutMs: FEDERATED_CONNECTION_DEFAULTS.connectTimeoutMs,
       callTimeoutMs: FEDERATED_CONNECTION_DEFAULTS.callTimeoutMs,
       maxResultBytes: FEDERATED_CONNECTION_DEFAULTS.maxResultBytes,
-      maxTools: FEDERATED_CONNECTION_DEFAULTS.maxTools,
       origin: { kind: "roster", admissionRevision: config.admissionRevision },
     },
     launch: toFederatedLaunchSpec(config.target),

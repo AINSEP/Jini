@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { AgentRuntimePicker } from '../../components/AgentRuntimePicker.js';
 import { runtimePopoverPosition } from '../../hooks/useAgentRuntimePicker.hooks.js';
-import { runtimeAgentStatus } from '../../components/RuntimePickerSections.js';
+import { runtimeAgentStatus, runtimeAgentStatusDetail } from '../../components/RuntimePickerSections.js';
 import { runtimeDropUpPosition } from '../../hooks/useRuntimeDropUp.hooks.js';
 import { I18nContext } from '../../../../hooks/context.js';
 import type { ChatPaneAgent, ChatPaneAgentSelection } from '../../types.js';
@@ -104,7 +104,8 @@ describe('AgentRuntimePicker', () => {
       <AgentRuntimePicker agents={agents} value={{ agentId: 'codex', model: 'gpt-5.6-terra' }} onChange={vi.fn()} />,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
-    expect(screen.getByText('Codex CLI · codex-cli 0.145.0 · GPT-5.6-Terra')).toBeInTheDocument();
+    // The summary shows the release token, not the CLI's whole `--version` line ('codex-cli 0.145.0').
+    expect(screen.getByText('Codex CLI · 0.145.0 · GPT-5.6-Terra')).toBeInTheDocument();
 
     // An id matching no available agent is the fail-closed state the summary has to represent.
     rerender(<AgentRuntimePicker agents={agents} value={{ agentId: 'missing' }} onChange={vi.fn()} />);
@@ -142,7 +143,33 @@ describe('AgentRuntimePicker', () => {
     expect(runtimeAgentStatus({ agent: { id: 'versioned', name: 'Versioned', version: '1.2.3' } }))
       .toBe('1.2.3');
     expect(runtimeAgentStatus({ agent: { id: 'installed', name: 'Installed' } })).toBe('Installed');
+    expect(runtimeAgentStatus({ agent: { id: 'blank', name: 'Blank', version: '  ' } })).toBe('Installed');
 
+  });
+
+  // Regression: Hermes's whole `--version` line sat in the status cell and overlapped the agent name.
+  const hermesLine = 'Hermes Agent vgit.64a0dbb (2026.9.24) · stable · local 64a0dbbceddb';
+
+  it('shows a CLI version as its release token and keeps the whole line for the tooltip', () => {
+    const hermes: ChatPaneAgent = { id: 'hermes', name: 'Hermes', available: true, version: hermesLine };
+    expect(runtimeAgentStatus({ agent: hermes })).toBe('2026.9.24');
+    expect(runtimeAgentStatusDetail({ agent: hermes })).toBe(hermesLine);
+    // Not a version: the tooltip repeats the status, which the cell may have ellipsized.
+    expect(runtimeAgentStatusDetail({ agent: { id: 'gone', name: 'Gone', available: false, diagnostic: 'Custom diagnostic' } }))
+      .toBe('Custom diagnostic');
+    expect(runtimeAgentStatusDetail({ agent: { id: 'auth', name: 'Auth', authStatus: 'missing', version: hermesLine } }))
+      .toBe('Installed · sign-in required');
+  });
+
+  it('renders the short version in the picker row with the raw line as the status title', async () => {
+    const withHermes: ChatPaneAgent[] = [...agents, { id: 'hermes', name: 'Hermes', available: true, version: hermesLine }];
+    render(<AgentRuntimePicker agents={withHermes} value={{ agentId: 'codex' }} onChange={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+
+    const row = screen.getByRole('radio', { name: 'Hermes · 2026.9.24' });
+    const status = row.querySelector('.jini-runtime-agent__status');
+    expect(status).toHaveTextContent(/^2026\.9\.24$/);
+    expect(status).toHaveAttribute('title', hermesLine);
   });
 
   it('calculates bounded upward and downward portal geometry', () => {
@@ -847,7 +874,7 @@ describe('AgentRuntimePicker model names before the live list', () => {
 });
 
 
-it('offers the selected model effort levels with the advertised Default and normalizes model changes', async () => {
+it('offers only the selected model effort levels, never the advertised Default, and normalizes model changes', async () => {
   const onChange = vi.fn();
   const agent: ChatPaneAgent = { id: 'codex', name: 'Codex', available: true,
     reasoningOptions: [{ id: 'default', label: 'Default' }, { id: 'low', label: 'Low' }, { id: 'high', label: 'High' }],
@@ -856,16 +883,34 @@ it('offers the selected model effort levels with the advertised Default and norm
   };
   const { rerender } = render(<AgentRuntimePicker agents={[agent]} value={{ agentId: 'codex', model: 'gpt-a', reasoning: 'high' }} onChange={onChange} />);
   await userEvent.click(screen.getByRole('button', { name: /^Reasoning:/ }));
-  expect(screen.getByRole('menuitemradio', { name: 'Default' })).toBeInTheDocument();
-  expect(screen.getByRole('menuitemradio', { name: 'High' })).toBeInTheDocument();
+  expect(screen.queryByRole('menuitemradio', { name: 'Default' })).not.toBeInTheDocument();
+  expect(screen.getByRole('menuitemradio', { name: 'High', checked: true })).toBeInTheDocument();
   expect(screen.queryByRole('menuitemradio', { name: 'Low' })).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole('menuitemradio', { name: 'Default' }));
-  expect(onChange).toHaveBeenLastCalledWith({ agentId: 'codex', model: 'gpt-a', reasoning: 'default' });
+  await userEvent.click(screen.getByRole('menuitemradio', { name: 'High' }));
+  expect(onChange).toHaveBeenLastCalledWith({ agentId: 'codex', model: 'gpt-a', reasoning: 'high' });
   await userEvent.click(screen.getByRole('button', { name: /^Model:/ }));
   await userEvent.click(screen.getByRole('menuitemradio', { name: 'Model B' }));
-  expect(onChange).toHaveBeenLastCalledWith({ agentId: 'codex', model: 'gpt-b', reasoning: 'default' });
+  expect(onChange).toHaveBeenLastCalledWith({ agentId: 'codex', model: 'gpt-b', reasoning: 'low' });
   rerender(<AgentRuntimePicker agents={[{ ...agent, reasoningInModelId: { levels: [{ id: 'high', label: 'High' }] } }]} value={{ agentId: 'codex', model: 'gpt-a' }} onChange={onChange} />);
   expect(screen.queryByRole('button', { name: /^Reasoning:/ })).not.toBeInTheDocument();
+});
+
+// A saved "Default" or "Max" from before those options left the picker, or no saved value at all,
+// shows the level the CLI runs at with no flag, checked in the menu.
+it.each(['default', 'max', undefined])('preselects the model default level for the saved effort %j', async reasoning => {
+  const levels = [{ id: 'low', label: 'Low' }, { id: 'medium', label: 'Medium' }, { id: 'high', label: 'High' }, { id: 'xhigh', label: 'XHigh' }];
+  const agent: ChatPaneAgent = { id: 'codex', name: 'Codex', available: true, defaultReasoning: 'medium',
+    reasoningOptions: [{ id: 'default', label: 'Default' }, ...levels, { id: 'max', label: 'Max' }],
+    models: [{ id: 'gpt-a', label: 'Model A' }, { id: 'gpt-b', label: 'Model B', defaultReasoning: 'xhigh' }] };
+  const value = { agentId: 'codex', model: 'gpt-a', ...(reasoning === undefined ? {} : { reasoning }) };
+  const { rerender } = render(<AgentRuntimePicker agents={[agent]} value={value} onChange={vi.fn()} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Reasoning: Medium' }));
+  const menu = within(screen.getByRole('menu', { name: 'Reasoning' }));
+  expect(menu.getAllByRole('menuitemradio').map(item => item.textContent)).toEqual(['Low', 'Medium', 'High', 'XHigh']);
+  expect(menu.getByRole('menuitemradio', { name: 'Medium', checked: true })).toBeInTheDocument();
+  await userEvent.keyboard('{Escape}');
+  rerender(<AgentRuntimePicker agents={[agent]} value={{ ...value, model: 'gpt-b' }} onChange={vi.fn()} />);
+  expect(screen.getByRole('button', { name: 'Reasoning: XHigh' })).toBeInTheDocument();
 });
 
 describe('BYOK reasoning', () => {

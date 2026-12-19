@@ -1,5 +1,5 @@
 /**
- * @file ffmpeg adapter for {@link MediaTranscoderPort}: a local ffmpeg binary, run at nice 19 on
+ * @file ffmpeg adapter for {@link MediaTranscoderPort}: a local ffmpeg binary, run at low priority where supported on
  * private temp files, one conversion at a time per lock.
  *
  * Reuses `video-frames.ffmpeg.ts`'s binary discovery, low-priority process runner (process-group
@@ -18,16 +18,18 @@ import { join } from "node:path";
 import type { MediaTranscoderPort, StagedMediaFile, StagedMediaTranscoderPort, VideoTranscodeFailureReason, VideoTranscodeResult } from "@jini-ai/core/contracts/site/cms-media";
 
 /** Local executables the converter needs; ffprobe ships with ffmpeg and is only located, never run here. */
-export interface VideoBinaries { readonly nice: string; readonly ffmpeg: string; readonly ffprobe: string }
+export interface VideoBinaries { readonly nice?: string; readonly ffmpeg: string; readonly ffprobe: string }
 export type VideoBinaryFinder = (required: Record<string, never>, optional: { env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform }) => Promise<VideoBinaries | undefined>;
-export type VideoProcessRunner = (required: { command: string; args: readonly string[] }, optional: { timeoutMs: number; maxOutputBytes: number; signal?: AbortSignal }) => Promise<Uint8Array>;
+export type VideoProcessRunner = (required: { command: string; args: readonly string[] }, optional: { timeoutMs: number; maxOutputBytes: number; signal?: AbortSignal; onStdoutChunk?: (chunk: Uint8Array) => void }) => Promise<Uint8Array>;
 export interface VideoExtractionLock {
   /** Synchronous acquisition prevents races before the first awaited step. */
   tryAcquire(required: Record<string, never>, optional: Record<string, never>): (() => void) | undefined;
 }
 
-/** Long clips at nice 19 are slow; a hard bound still stops a stuck decoder. */
+/** Long clips at low priority are slow; a hard bound still stops a stuck decoder. */
 export const VIDEO_TRANSCODE_TIMEOUT_MS = 30 * 60_000;
+// The MP4 goes to a bounded output file. Drain stdout without accumulating it.
+const discardStdout = () => {};
 const DIAGNOSTIC_OUTPUT_BYTES = 64 * 1024;
 
 /**
@@ -92,8 +94,8 @@ async function transcodeInDirectory({ binaries, directory, input, signal, maxOut
   const outputPath = join(directory, "output.mp4");
   await writeFile(inputPath, input, { mode: 0o600, flag: "wx" });
   const args = buildVideoTranscodeArgs({ input: inputPath, output: outputPath, maxOutputBytes });
-  await runProcess({ command: binaries.nice, args: ["-n", "19", binaries.ffmpeg, ...args] },
-    { timeoutMs, maxOutputBytes: DIAGNOSTIC_OUTPUT_BYTES, ...(signal ? { signal } : {}) });
+  await runProcess({ command: binaries.ffmpeg, args },
+    { timeoutMs, maxOutputBytes: DIAGNOSTIC_OUTPUT_BYTES, onStdoutChunk: discardStdout, ...(signal ? { signal } : {}) });
   // -fs is packet-granular, so check the real size before loading the file.
   if ((await stat(outputPath)).size > maxOutputBytes) return failure("too-large");
   const bytes = new Uint8Array(await readFile(outputPath));
@@ -157,8 +159,7 @@ async function transcodeHoldingLock(
 
 // Web-safe video conversion through a local ffmpeg binary (optional host codec).
 /**
- * Creates the ffmpeg-backed transcoder. Missing ffmpeg (or nice/ffprobe, which ship with it on
- * supported hosts; Windows is never supported because nice is required) is reported with the
+ * Creates the ffmpeg-backed transcoder. Missing FFmpeg or FFprobe is reported with the
  * host's own "unavailable" message. Temp files are removed in every outcome.
  * @complexity O(n) in video bytes plus one ffmpeg process.
  */
@@ -180,8 +181,8 @@ export function createFfmpegMediaTranscoder(
         let output: StagedMediaFile;
         try {
           const { path, args } = stagedCommand({ input, maxOutputBytes, signal });
-          await runProcess({ command: binaries.nice, args: ["-n", "19", binaries.ffmpeg, ...args] },
-            { timeoutMs, maxOutputBytes: DIAGNOSTIC_OUTPUT_BYTES, ...stagedSignalOptions(signal) });
+          await runProcess({ command: binaries.ffmpeg, args },
+            { timeoutMs, maxOutputBytes: DIAGNOSTIC_OUTPUT_BYTES, onStdoutChunk: discardStdout, ...stagedSignalOptions(signal) });
           if (stagedAbortRequested(signal)) return failure("canceled");
           output = await sealStagedFile({ root: input.root, path, maxBytes: maxOutputBytes }, stagedSignalOptions(signal));
         } catch (error) {

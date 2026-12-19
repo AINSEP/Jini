@@ -1,4 +1,5 @@
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
+import type { ToolDescriptor } from '@jini-ai/core';
 /** Executable contribution admission on the existing plugin loader, never a second loader.
  * Captures stay private until setup succeeds. A sealed generation cannot register from a timer.
  * Tier-3 currently runs with full in-process authority; a hardened worker at this boundary is
@@ -52,23 +53,22 @@ function serializePluginToolSchema(
 ): string {
   requireObjectSchema({ schema });
   // Detach the JSON schema so later plugin mutations cannot alter the assistant contract.
-  const json = JSON.stringify(schema);
-  if (new TextEncoder().encode(json).byteLength > 65536) throw new Error('plugin tool schema is too large');
-  return json;
+  return JSON.stringify(schema);
 }
 
-/** Bounded registration and detached snapshots; all runtime surfaces require a manifest claim.
+/** Registration and detached snapshots, bounded only when the caller supplies a contribution
+ * limit; all runtime surfaces require a manifest claim.
  * SDK capability checks remain in buildCapabilityScopedSdk; this owner checks declarations too. */
 export function createPluginContributionCapture(required: { manifest: PluginManifest }, optional: { maxContributions?: number } = {}) {
   const { manifest } = required;
   const routes: PluginRouteContribution[] = [], tools: PluginToolContribution[] = [], widgets: PluginWidgetContribution[] = [];
   const providers: PluginProviderContribution[] = [];
   let sealed = false;
-  const limit = optional.maxContributions ?? 128;
-  if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError('invalid contribution limit');
+  const limit = optional.maxContributions;
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) throw new RangeError('invalid contribution limit');
   const check = () => {
     if (sealed) throw new Error('plugin contribution capture is sealed');
-    if (routes.length + tools.length + widgets.length + providers.length >= limit) throw new Error('plugin contribution limit reached');
+    if (limit !== undefined && routes.length + tools.length + widgets.length + providers.length >= limit) throw new Error('plugin contribution limit reached');
     // Worker proxy currently transports only beforeSave; accepting these there would lose them.
     if (manifest.tier === 'tier-2') throw new Error('worker contributions are not supported yet');
   };
@@ -117,6 +117,8 @@ function capturedToolsSurface({ manifest, tools }: { manifest: PluginManifest; t
     if (typeof value.handler !== 'function' || typeof value.description !== 'string' || !value.description.trim() || value.description.length > 8000) throw new Error('plugin tool handler and description are required');
     const json = serializePluginToolSchema({ schema: value.inputSchema });
     const captured = { ...value };
+    // Only the host's Agent Plugin projection may supply prevalidated example metadata.
+    Reflect.deleteProperty(captured, 'inputExample');
     const inputSchema = requireObjectSchema({ schema: JSON.parse(json) });
     tools.push(Object.freeze({ ...captured, inputSchema }));
   } };
@@ -130,16 +132,20 @@ function capturedWidgetsSurface({ manifest, widgets }: { manifest: PluginManifes
   } };
 }
 
+interface HostedPluginContributions extends Omit<PluginContributionsSnapshot, 'tools'> {
+  readonly tools: readonly (PluginToolContribution & Pick<ToolDescriptor, 'inputExample'>)[];
+}
+
 export interface PluginContributionRegistry {
-  replace(required: { contributions: PluginContributionsSnapshot }, optional?: Record<string, never>): void;
+  replace(required: { contributions: HostedPluginContributions }, optional?: Record<string, never>): void;
   detach(required: { pluginId: string }, optional?: Record<string, never>): void;
-  list(required: Record<string, never>, optional?: Record<string, never>): readonly PluginContributionsSnapshot[];
+  list(required: Record<string, never>, optional?: Record<string, never>): readonly HostedPluginContributions[];
   subscribe(required: { onChanged: () => void }, optional?: Record<string, never>): () => void;
 }
 /** Reuses core's contribution owner and the existing conflict detector. Replacement and detach
  * rebuild a small plugin collection atomically; readers always see complete generations. */
 export function createPluginContributionRegistry(_required: Record<string, never>, _optional: Record<string, never> = {}): PluginContributionRegistry {
-  const registry = createContributionRegistry<PluginContributionsSnapshot, string>({ keyOf: ({ contribution }) => contribution.pluginId });
+  const registry = createContributionRegistry<HostedPluginContributions, string>({ keyOf: ({ contribution }) => contribution.pluginId });
   const listeners = new Set<() => void>();
   const notify = () => { for (const listener of listeners) listener(); };
   return {

@@ -18,6 +18,7 @@ export function createSourceControlAgentToolCatalog({ credentialSaveToolId }: { 
     sideEffects: "none",
     authorization: { permission: "source-control.read" },
     inputSchema: NO_INPUT_SCHEMA,
+    inputExample: {},
   },
   {
     name: "source_control_execute_commit",
@@ -30,6 +31,8 @@ export function createSourceControlAgentToolCatalog({ credentialSaveToolId }: { 
     sideEffects: "mutates-durable-state",
     authorization: { permission: "source-control.commit" },
     inputSchema: executeCommitSchema,
+    inputExample: { provider: "example-provider", owner: "example-owner", repo: "example-site", commitMessage: "Export site", dryRun: true },
+    usageNotes: "Use a provider ID with commitSupported from source_control_get_capabilities, and the repository the user selected.",
   },
 ];
 

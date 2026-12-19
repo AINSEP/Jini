@@ -1,3 +1,4 @@
+import { resolveAlwaysOn } from '../agent-executor/live-chat/setting.js';
 import { observed, orFallback } from '@jini-ai/core/errors/idioms';
 import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { pickDefined } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
@@ -36,6 +37,7 @@ type TurnDependencies<Scope, Signals, Message> = {
   required: AssistantHostRequired<Scope, Signals, Message>;
   executor: Pick<AgentExecutor, 'run'>;
   reporter: ErrorReporter;
+  newRunId: () => string;
 };
 
 function assertOpen({ accepting }: { accepting: boolean }, _optional: Pad = {}): void {
@@ -48,15 +50,15 @@ function assertRunOpen<Scope>({ state, run }: { state: TurnState<Scope>; run: Ho
 }
 
 async function preflight<Scope, Signals, Message>(
-  { state, required, input, scope }: {
-    state: TurnState<Scope>; required: AssistantHostRequired<Scope, Signals, Message>; input: TurnInput; scope: Scope | null;
+  { state, required, input, scope, runId }: {
+    state: TurnState<Scope>; required: AssistantHostRequired<Scope, Signals, Message>; input: TurnInput; scope: Scope | null; runId: string;
   },
   _optional: Pad = {},
 ): Promise<TurnPlan> {
   const { turn, mcp, run } = required;
   const signals = await turn.readSignals({ agentId: input.agentId, scope });
   assertOpen(state);
-  const plan = await turn.plan({ input, scope, signals, workDir: run.workDir });
+  const plan = await turn.plan({ input, scope, signals, workDir: run.workDir, runId });
   assertOpen(state);
   await mcp.prepare({ agentId: input.agentId, allowed: plan.allowPersonalMcpSetup });
   assertOpen(state);
@@ -64,12 +66,12 @@ async function preflight<Scope, Signals, Message>(
 }
 
 function beginRun<Scope>(
-  { state, contextRef, agentId, scope }: { state: TurnState<Scope>; contextRef: string; agentId: string; scope: Scope | null },
+  { state, contextRef, agentId, scope, runId }: { state: TurnState<Scope>; contextRef: string; agentId: string; scope: Scope | null; runId: string },
   { conversationId }: { conversationId?: string } = {},
 ): Promise<HostRun<Scope>> {
   // Both sides of the durable start are discoverable by close: either the pending append or
   // the registered run. If close already sealed admission, only its pending drain owns the run.
-  const start = () => state.lifecycle.start({ contextRef }, { agentId });
+  const start = () => state.lifecycle.start({ contextRef }, { agentId, runId });
   const pending: Promise<HostRun<Scope>> = Promise.resolve().then(start).then(({ run: { id } }) => {
     state.starting.delete(pending);
     const run = { id, agentId, scope, visible: false, dispatched: false, retired: false,
@@ -162,8 +164,14 @@ async function dispatchTurn<Scope, Signals, Message>(
   { deps, run, input, plan }: { deps: TurnDependencies<Scope, Signals, Message>; run: HostRun<Scope>; input: TurnInput; plan: TurnPlan },
   { model, reasoning, attachments = {} }: TurnOptions<Scope> = {},
 ): Promise<void> {
+  const { identity, run: { executorOptions: { liveChats } } } = deps.required;
+  const hostAllow = liveChats?.allow !== false && !liveChats?.multiPrincipal;
   const options: RunOptions = {
     ...plan.runOptions,
+    ...(run.conversationId ? { liveChat: {
+      workspaceId: identity.auditWorkspaceId, principalId: identity.principal.id, chatId: run.conversationId,
+      alwaysOn: resolveAlwaysOn({ hostAllow }).value,
+    } } : {}),
     ...(model === undefined ? {} : { model }),
     ...(reasoning === undefined ? {} : { reasoning }),
     ...pickDefined({ source: attachments, keys: ['imagePaths', 'imageContents', 'extraAllowedDirs', 'readOnlyExtraDirs', 'uploadRoot'] }),
@@ -184,9 +192,10 @@ export function bindStartTurn<Scope, Signals, Message>(
     assertOpen(state);
     const scope = required.turn.snapshotScope({ scope: options.scope ?? null });
     const conversation = options.conversationId === undefined ? {} : { conversationId: options.conversationId };
-    const plan = await preflight({ state, required, input, scope });
+    const runId = deps.newRunId(); // Reserve identity without admitting work that preflight or shutdown can still refuse.
+    const plan = await preflight({ state, required, input, scope, runId });
     assertOpen(state);
-    const run = await beginRun({ state, contextRef: required.identity.contextRef, agentId: input.agentId, scope }, conversation);
+    const run = await beginRun({ state, contextRef: required.identity.contextRef, agentId: input.agentId, scope, runId }, conversation);
     assertOpen(state);
     const audit = createRunAudit({
       location: { runId: run.id, site: plan.auditLocation, chatId: run.conversationId ?? run.id, provider: input.agentId },

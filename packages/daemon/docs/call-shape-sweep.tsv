@@ -17746,8 +17746,6 @@ J	ui/src/features/sketch-editor/dom.ts	62	      if (!target || decorated.has(tar
 J	ui/src/features/sketch-editor/dom.ts	122	      recognized.has(item.getAttribute('data-testid')!),
 J	ui/src/features/sketch-editor/dom.ts	138	      if (!allowed.has(actionName)) {
 J	ui/src/features/sketch-editor/dom.ts	146	    const orderedItems = orderedActions.map((action) => byAction.get(action)!).filter(Boolean);
-J	chat/src/server/run-finalizer/ports.ts	22	  settle(args: RunSettlement): Promise<boolean>;
-J	chat/src/server/run-finalizer/ports.ts	33	  cancel(args: { handle: unknown }): void;
 J	cms/src/server/__tests__/identity-tool-registrations.contracts.test.ts	49	    ownerPrincipalId: Promise.resolve(ownerPrincipalId),
 J	cms/src/server/__tests__/identity-tool-registrations.contracts.test.ts	69	  const found = identityRegistrations(deps).get(toolId);
 J	cms/src/server/__tests__/identity-tool-registrations.contracts.test.ts	548	    const registration = registrations.get(entry.name);
@@ -17757,15 +17755,6 @@ J	ui/src/features/html-editor/react/hooks/useInteractiveHtmlEditor.ts	357	    pe
 J	cms/src/server/__tests__/identity-extraction.boundary.test.ts	8	    const path = resolve(directory, entry.name);
 J	chat/src/react/hooks/testing/fake-transport.ts	63	    emit(ev) {
 J	chat/src/react/hooks/testing/fake-transport.ts	70	    finish(finalEvents) {
-J	chat/src/server/run-finalizer/__tests__/finalizer.test.ts	15	  return { response, push: (chunk: string) => controller.enqueue(new TextEncoder().encode(chunk)), close: () => controller.close() };
-J	chat/src/server/run-finalizer/__tests__/finalizer.test.ts	24	    cancel: ({ handle }) => { timers.delete(handle as object); },
-J	chat/src/server/run-finalizer/__tests__/finalizer.test.ts	40	  for (let i = 0; i < 200 && !predicate(); i++) await Promise.resolve();
-J	chat/src/server/run-finalizer/__tests__/finalizer.test.ts	100	    s.push(frame('end', { status: 'succeeded' })); s.close(); await h.finalizer.idle({});
-J	chat/src/server/run-finalizer/__tests__/finalizer.test.ts	109	    expect(timer.delayMs).toBe(40); h.tick(40); h.timers.delete(handle); timer.task();
-J	chat/src/server/run-finalizer/__tests__/finalizer.test.ts	112	    s.push(frame('end', { status: 'succeeded' })); s.close(); await h.finalizer.idle({});
-J	chat/src/server/run-finalizer/__tests__/finalizer.test.ts	122	    s.push(text(' answer')); s.push(frame('end', { status: 'succeeded' })); s.close(); await h.finalizer.idle({});
-J	chat/src/server/run-finalizer/__tests__/finalizer.test.ts	123	    expect(saved).toBe('Partial answer'); finish(); await until(() => checkpointFinished);
-J	chat/src/server/run-finalizer/__tests__/finalizer.test.ts	166	  release(); await blocked; for (let i = 0; i < 10; i++) await Promise.resolve();
 J	cms/src/navigation/repo.memory.ts	53	  list(required: { workspaceId: UUID }): Promise<NavMenuEntry[]>;
 J	cms/src/navigation/repo.memory.ts	93	  async list(required: { workspaceId: UUID }): Promise<NavMenuEntry[]> {
 J	ui/src/features/html-editor/source-splice.ts	76	    if (UNINDEXED_TAGS.has(node.tagName)) continue;
@@ -17773,12 +17762,6 @@ J	ui/src/features/html-editor/source-splice.ts	137	  const range = indexElementS
 J	cms/src/navigation/read-model.ts	48	      return deps.menuRepo.list(required);
 J	chat/src/react/hooks/useComposer.ts	111	    () => options.initialDraft ?? persistence?.read() ?? readCachedDraft({ conversationId: conversationId }) ?? '',
 J	chat/src/react/hooks/useComposer.ts	120	      persistence?.write(next);
-J	chat/src/server/run-finalizer/entry.ts	75	  async function settle(watch: Watch, status: RunSettlement["status"], events: AgentEvent[]): Promise<void> {
-J	chat/src/server/run-finalizer/entry.ts	91	    return settle(watch, "canceled", [...watch.events, runInterruptedNotice({ notice: args.notices.interrupted })]);
-J	chat/src/server/run-finalizer/entry.ts	132	      await response.body?.cancel().catch(() => undefined);
-J	chat/src/server/run-finalizer/entry.ts	154	      if (result.kind === "ended") return settle(watch, result.status, watch.events);
-J	chat/src/server/run-finalizer/entry.ts	167	      if (active.has(runId)) return;
-J	chat/src/server/run-finalizer/entry.ts	189	          active.delete(runId);
 J	cms/src/navigation/ports.ts	110	  resolve(required: {
 J	cms/src/navigation/ports.ts	146	  list(required: { workspaceId: UUID }): NavLocationDescriptor[];
 J	cms/src/navigation/ports.ts	147	  get(required: { workspaceId: UUID; key: NavLocationKey }): NavLocationDescriptor | null;

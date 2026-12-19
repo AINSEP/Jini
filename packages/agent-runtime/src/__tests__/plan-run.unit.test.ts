@@ -21,6 +21,11 @@ it('unknown isolation asks; stamped per-run isolation excludes personal sources'
   expect(planRun({ def, policy })).toMatchObject({ verdict: 'ASK', keys: ['userMcp'] });
   expect(planRun({ def: { ...def, mcpIsolation: { perRun: 'test@2026-11-05' } }, policy })).toMatchObject({ verdict: 'RUN', loadsOwn: false });
   expect(planRun({ def: { ...def, mcpIsolation: { perRun: 'test@2026-11-05' } }, policy, host: { isolationBlocked: true } })).toMatchObject({ verdict: 'ASK', why: 'isolation_blocked' });
+  // Unset inherits personal MCP (owner 2026-11-30), so a per-run claim does not cover it: ask.
+  const unset = { ...policy, nativeCapabilities: { shell: true } };
+  expect(planRun({ def: { ...def, mcpIsolation: { perRun: 'test@2026-11-05' } }, policy: unset })).toMatchObject({ verdict: 'ASK', keys: ['userMcp'] });
+  // The master switch off also counts as personal MCP off.
+  expect(planRun({ def: { ...def, mcpIsolation: { perRun: 'test@2026-11-05' } }, policy: { nativeToolAccess: false } })).toMatchObject({ verdict: 'RUN', loadsOwn: false });
 });
 it('host locks never present an owner Allow, unknown auth can proceed, and missing setup is named', () => {
   const def = { name: 'Test' };

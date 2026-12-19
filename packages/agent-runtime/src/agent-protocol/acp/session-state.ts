@@ -6,13 +6,16 @@
 import type { AcpSessionState } from './session-types.js';
 
 /** Builds a fresh {@link AcpSessionState} with every field at its initial value. */
-export function createAcpSessionState(): AcpSessionState {
+export function createAcpSessionState({ resumeSessionId = null }: { resumeSessionId?: string | null | undefined } = {}): AcpSessionState {
   return {
     expectedId: 1,
     nextId: 2,
     promptRequestId: null,
     setModelRequestId: null,
     effortRequestId: null,
+    agentCapabilities: null,
+    resumeSessionId,
+    fallbackPrompt: null,
     configOptions: null,
     sessionId: null,
     durableSessionId: null,

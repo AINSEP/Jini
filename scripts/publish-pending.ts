@@ -17,6 +17,7 @@
  *   tsx scripts/publish-pending.ts                        # publish (CI only)
  *   tsx scripts/publish-pending.ts --only ui,chat         # just these (short or full names)
  *   tsx scripts/publish-pending.ts --plan [--only ...]    # read-only: print what would happen
+ *   tsx scripts/publish-pending.ts --dry-run --only canvas # pack and run npm preflight, no upload
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
@@ -28,21 +29,43 @@ import { assertPackedExports } from './lib/packed-exports.js';
 import { assertCompatiblePeerRanges } from './lib/peer-range-compatibility.js';
 import { checkPluginReleaseConsistency } from './check-plugin-packages.js';
 import { isMainModule } from './lib/is-main-module.js';
+import { assertDocumentedExportRemovals } from './lib/release-export-removals.js';
+import { describeErrorForLog } from '../packages/core/src/model-facing-tool-errors.js';
 import type { CatalogEntry } from '../packages/plugin-catalog/scripts/generate.js';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 type NpmState = 'on-npm' | 'pending' | 'never-published';
 
+type PublishedPackage = {
+  readonly version: string;
+  readonly exports?: unknown;
+  readonly versions: string | string[];
+};
+
+function npmView<T>({ specifier, fields }: { specifier: string; fields: readonly string[] }): T | undefined {
+  const result = spawnSync('npm', ['view', specifier, ...fields, '--json'], { encoding: 'utf8' });
+  if (result.status === 0) return result.stdout.trim() ? JSON.parse(result.stdout) as T : undefined;
+  const code = /^npm (?:error|ERR!) code ([A-Z][A-Z0-9_]+)\s*$/m.exec(result.stderr ?? '')?.[1];
+  if (code === 'E404') return undefined;
+  console.error(`npm view ${specifier}: ${code ?? describeErrorForLog({ err: result.error })}`);
+  throw new Error('Could not read npm publication metadata');
+}
+
 /** Where `name@version` stands on npm; a 404 on the name means never published, any other failure throws. */
-function npmState(name: string, version: string): NpmState {
-  const result = spawnSync('npm', ['view', name, 'versions', '--json'], { encoding: 'utf8' });
-  if (result.status !== 0) {
-    if (/E404/.test(result.stderr)) return 'never-published';
-    throw new Error(`npm view ${name} failed:\n${result.stderr}`);
-  }
-  const versions = [JSON.parse(result.stdout) as string | string[]].flat();
-  return versions.includes(version) ? 'on-npm' : 'pending';
+function npmState({ name, pkg, changesets }: { name: string; pkg: JiniPackageEntry['pkg']; changesets: readonly string[] }): NpmState {
+  // npm's latest tag is not necessarily the most recently published version (for example, next).
+  // A newer `next` prerelease does not define the API stable consumers install.
+  const published = npmView<PublishedPackage>({ specifier: `${name}@latest`, fields: ['version', 'versions', 'exports'] });
+  const versions = published?.versions ?? npmView<string | string[]>({ specifier: `${name}@next`, fields: ['versions'] });
+  if (!versions) return 'never-published';
+  if (published) assertDocumentedExportRemovals({ name, published: published.exports, candidate: pkg.exports, changesets });
+  return pkg.version !== undefined && [versions].flat().includes(pkg.version) ? 'on-npm' : 'pending';
+}
+
+function readReleaseChangesets({ repoRoot }: { repoRoot: string }): string[] {
+  const directory = join(repoRoot, '.changeset');
+  return readdirSync(directory).filter(file => file.endsWith('.md')).map(file => readFileSync(join(directory, file), 'utf8'));
 }
 
 /** `--only a,b` (short or full names) narrows the run; an unknown name fails before anything is published. */
@@ -109,12 +132,15 @@ export async function preparePluginRelease(required: {
 /** Read one registry state per selected package and retain its plan/skip outcome.
  * @returns Pending package names and rows for the final step summary.
  * @complexity O(p) registry commands and O(p) retained names/rows for p selected packages. */
-function publicationStates({ registry, order }: { registry: ReadonlyMap<string, JiniPackageEntry>; order: readonly string[] }): { rows: Array<[string, string]>; pending: string[] } {
+function publicationStates({ registry, order, changesets }: {
+  registry: ReadonlyMap<string, JiniPackageEntry>; order: readonly string[]; changesets: readonly string[];
+}): { rows: Array<[string, string]>; pending: string[] } {
   const rows: Array<[string, string]> = [];
   const pending: string[] = [];
   for (const name of order) {
-    const version = registry.get(name)!.pkg.version!;
-    const state = npmState(name, version);
+    const { pkg } = registry.get(name)!;
+    const { version } = pkg;
+    const state = npmState({ name, pkg, changesets });
     console.log(`${state.padEnd(15)}  ${name}@${version}`);
     if (state === 'pending') pending.push(name);
     if (state === 'on-npm') rows.push([`${name}@${version}`, 'skipped: already on npm']);
@@ -130,9 +156,19 @@ function publicationStates({ registry, order }: { registry: ReadonlyMap<string, 
  * @throws Registry, package validation or publication failures after recording a stopped result.
  * @complexity O(p + e) package planning plus one pack/publication per pending package. */
 /** A prerelease (e.g. `0.7.3-next.1`) goes to the `next` dist-tag; npm 11 refuses one without a tag, and it must never become `latest`. */
-export function npmPublishArgs(required: { tarball: string; version: string }): string[] {
-  const args = ['publish', required.tarball, '--access', 'public', '--provenance'];
+export function npmPublishArgs(required: { tarball: string; version: string }, { dryRun = false }: { dryRun?: boolean } = {}): string[] {
+  const mode = dryRun ? ['--dry-run', '--ignore-scripts'] : ['--provenance'];
+  const args = ['publish', required.tarball, '--access', 'public', ...mode];
   return required.version.includes('-') ? [...args, '--tag', 'next'] : args;
+}
+
+function preflight({ registry, order }: { registry: ReadonlyMap<string, JiniPackageEntry>; order: readonly string[] }): void {
+  for (const name of order) {
+    const entry = registry.get(name)!;
+    const tarball = packAndCheck(name, entry);
+    // Unlike a publish plan, preflight must exercise packages that have never been on the registry.
+    execFileSync('npm', npmPublishArgs({ tarball, version: entry.pkg.version! }, { dryRun: true }), { stdio: 'inherit' });
+  }
 }
 
 export async function main(): Promise<void> {
@@ -147,7 +183,12 @@ export async function main(): Promise<void> {
   const only = parseOnly(argv, new Set(publicNames));
   const order = only ? publicNames.filter((name) => only.has(name)) : publicNames;
 
-  const { rows, pending } = publicationStates({ registry, order });
+  if (argv.includes('--dry-run')) {
+    preflight({ registry, order });
+    return;
+  }
+
+  const { rows, pending } = publicationStates({ registry, order, changesets: readReleaseChangesets({ repoRoot }) });
   console.log(`\n${pending.length} of ${order.length} package(s) to publish.`);
   try {
     if (planOnly) {
@@ -168,6 +209,18 @@ export async function main(): Promise<void> {
   }
 }
 
+/** Release diagnostics go to the CI log, not the model-facing tool error channel. */
+export function formatPublishError(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const heading = error.message ? `${error.name}: ${error.message}` : error.name;
+  const { stack } = error;
+  if (!stack) return heading;
+  return stack === heading || stack.startsWith(`${heading}\n`) ? stack : `${heading}\n${stack}`;
+}
+
 if (isMainModule({ moduleUrl: import.meta.url, entryPath: process.argv[1] })) {
-  main().catch(error => { console.error(error); process.exitCode = 1; });
+  main().catch(err => {
+    console.error(formatPublishError(err));
+    process.exitCode = 1;
+  });
 }

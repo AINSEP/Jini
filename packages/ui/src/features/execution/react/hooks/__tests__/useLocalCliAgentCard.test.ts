@@ -65,6 +65,21 @@ describe('useLocalCliAgentCard characterization', () => {
     expect(result.current.repairField).toBeNull();
   });
 
+  it('hides a different model’s pending state, verdict and executable repair', () => {
+    const target = { agentId: agent.id, model: 'previous' };
+    const { result, rerender, props } = renderCard({
+      agent: { ...agent, models: [{ id: 'current', label: 'Current' }] },
+      agentTest: { ...target, status: 'testing' },
+      cliEnvFields: [binaryField],
+    });
+    expect(result.current.testing).toBe(false);
+    props.agentTest = { ...target, status: 'ok', usedExecutableSource: 'fallback-invalid', detectedExecutablePath: '/opt/agent' };
+    rerender();
+    expect(result.current.result).toBeNull();
+    expect(result.current.repair).toBeNull();
+    expect(result.current.repairField).toBeNull();
+  });
+
   it.each(['fallback-invalid', 'fallback-failed'] as const)('offers repair for a successful %s probe', (usedExecutableSource) => {
     const { result } = renderCard({
       agentTest: { status: 'ok', agentId: agent.id, usedExecutableSource, detectedExecutablePath: ' /opt/local/bin/agent ' },

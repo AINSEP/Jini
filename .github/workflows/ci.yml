@@ -60,6 +60,12 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Verify candidate SHA and first parent
+        if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/merge-candidate/')
+        env:
+          CANDIDATE_BASE: ${{ inputs.base }}
+        run: node scripts/verify-candidate.mjs --checkout
+
       - uses: pnpm/action-setup@v4
 
       - uses: actions/setup-node@v4
@@ -79,6 +85,25 @@ jobs:
       # `eslint.config.mjs`) — but building once up front is cheaper than reasoning per-gate about
       # which ones can skip it.
       - run: pnpm -r run build
+
+      # Nightly and the release candidate run every workspace suite. Keep the command boundary
+      # on the PR path too, without bringing the full serial sweep or its 60s per-test waits.
+      - name: Command surface runtime smoke
+        timeout-minutes: 5
+        run: |
+          pnpm --filter @jini-ai/daemon exec vitest run --maxWorkers=2 --testTimeout=10000 --bail=1 \
+            src/__tests__/delegated-tool-bridge.mcp-ui.test.ts \
+            src/agent-executor/__tests__/access-approval-transport.test.ts \
+            src/agent-executor/__tests__/tool-row-folding.test.ts \
+            src/host/__tests__/bridge.test.ts \
+            src/http/__tests__/characterization/tool-catalog.characterization.test.ts
+          pnpm --filter @jini-ai/server exec vitest run \
+            src/__tests__/compose-jini-kernel.test.ts \
+            src/__tests__/create-local-node-daemon.test.ts
+          pnpm --filter @jini-ai/registry exec vitest run src/tool-catalog/__tests__/loads-without-driver.test.ts
+
+      - name: devops CLI tests (compiled entry)
+        run: pnpm --filter @jini-ai/devops run test:node
 
       # Public-API surface vs api-baseline/ (see scripts/check-api-surface.ts): fails only when a package
       # removed/renamed an export or exports subpath with no pending major/minor changeset for it.
@@ -108,6 +133,14 @@ jobs:
 
       - name: integration workspace tests
         run: pnpm --filter @jini-ai/integration-tests run test
+
+      - name: Canvas design and editor tests
+        run: pnpm --filter @jini-ai/canvas run test
+
+      # Universal notifications contracts, the synthetic fixture and the member-scoped client.
+      # The native view is bundled by the Metro smoke job, never executed in Node.
+      - name: React Native app modules tests
+        run: pnpm --filter @jini-ai/rn-app-modules run test
 
       # The plugin-folder node:test suites (packages/agent-plugins/<id>/__tests__/*.test.mjs) are
       # excluded from every vitest config; this is their only automated caller besides publishing.
@@ -156,6 +189,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm exec vitest run scripts/__tests__/check-error-gate.test.ts scripts/__tests__/check-error-disclosure-callers.test.ts
 
+      - name: tool-search benchmark runner on its synthetic fixture
+        if: ${{ !cancelled() }}
+        run: |
+          pnpm exec vitest run scripts/__tests__/tool-search-eval.test.ts
+          pnpm exec tsx scripts/tool-search-eval/run.ts --fixture --out "$RUNNER_TEMP/tool-search-eval.json"
+
       - name: fail if a blocking gate failed
         if: steps.guard.outcome == 'failure' || steps.typecheck.outcome == 'failure' || steps.agent_plugin_content.outcome == 'failure'
         run: |
@@ -163,6 +202,66 @@ jobs:
           echo "typecheck: ${{ steps.typecheck.outcome }}"
           echo "agent-plugin content tests: ${{ steps.agent_plugin_content.outcome }}"
           exit 1
+
+  packed-install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r run build
+      - name: Packed-install and manifest policy tests
+        run: >-
+          pnpm exec vitest run scripts/__tests__/packed-install.test.ts
+          scripts/__tests__/optional-peer-contract.test.ts
+          scripts/__tests__/plugin-package-gates.test.ts
+          scripts/__tests__/injection-exceptions.q2.test.ts
+      - name: Install and import each standalone npm tarball
+        run: pnpm check:packed-install
+
+  # The native entry cannot run in Node (it loads React Native). This lane bundles a fresh
+  # synthetic screen from the INSTALLED tarball in the pinned Expo consumer and asserts Metro
+  # resolved the native entry to that installed dist target for Android and iOS.
+  metro-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r run build
+      - name: Pack the native app modules and their Jini sibling
+        run: node packages/rn-app-modules/scripts/pack-metro-tarballs.mjs "$RUNNER_TEMP/metro-pack"
+      # Anonymous clone of the public consumer keeps the Jini token out of another repository.
+      # It lives outside this workspace so its own npm lock and workspace file are authoritative;
+      # a sibling Jini entry covers any linked dependency its fixture declares.
+      - name: Check out the pinned Expo consumer
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/AINSEP/Jenzi.git "$RUNNER_TEMP/expo-consumer"
+          git -C "$RUNNER_TEMP/expo-consumer" checkout --detach 39ea4f0daf6d3713f36fd60f423185dacebc01db
+          ln -s "$GITHUB_WORKSPACE" "$RUNNER_TEMP/Jini"
+      # The pinned fixture's shipped CI path: npm's own adjacent lock, in examples/linked-task-list.
+      - name: Install the pinned Expo fixture (npm lock)
+        working-directory: ${{ runner.temp }}/expo-consumer/examples/linked-task-list
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Metro Android and iOS smoke (installed archive, not a workspace link)
+        env:
+          EXPO_CONSUMER_ROOT: ${{ runner.temp }}/expo-consumer
+          METRO_PACK_DIR: ${{ runner.temp }}/metro-pack
+        run: node packages/rn-app-modules/scripts/metro-smoke.mjs
 
   secrets-report:
     if: github.event_name != 'workflow_dispatch'

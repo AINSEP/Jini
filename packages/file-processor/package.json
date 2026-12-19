@@ -1,0 +1,146 @@
+{
+  "name": "@jini-ai/file-processor",
+  "version": "0.7.12",
+  "description": "Guarded file and conversation attachment reading with opt-in document extractors and exporters.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AINSEP/Jini.git",
+    "directory": "packages/file-processor"
+  },
+  "jini": {
+    "domain": "capability",
+    "kind": "library",
+    "runtime": "node",
+    "neutralEntries": [
+      "src/base"
+    ],
+    "isolation": {
+      "shared": [
+        "src/base"
+      ]
+    },
+    "optionalPeerEntries": {
+      "docx": ["./write/docx"],
+      "exceljs": ["./read/xlsx"],
+      "mammoth": ["./read/docx"],
+      "pdf-lib": ["./write/pdf"],
+      "pptxgenjs": ["./write/pptx"],
+      "unpdf": ["./read/pdf"]
+    },
+    "optionalPeers": {
+      "docx": "opt-in: Word export; import @jini-ai/file-processor/write/docx — Install docx in your app for this format adapter.",
+      "exceljs": "opt-in: Excel reading; import @jini-ai/file-processor/read/xlsx — Install exceljs in your app for this format adapter.",
+      "mammoth": "opt-in: Word reading; import @jini-ai/file-processor/read/docx — Install mammoth in your app for this format adapter.",
+      "pdf-lib": "opt-in: PDF export and merging; import @jini-ai/file-processor/write/pdf — Install pdf-lib in your app for this format adapter.",
+      "pptxgenjs": "opt-in: PowerPoint export; import @jini-ai/file-processor/write/pptx — Install pptxgenjs in your app for this format adapter.",
+      "unpdf": "opt-in: PDF reading; import @jini-ai/file-processor/read/pdf — Install unpdf in your app for this format adapter."
+    }
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "./dist/base/index.js",
+  "types": "./dist/base/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/base/index.d.ts",
+      "import": "./dist/base/index.js",
+      "default": "./dist/base/index.js"
+    },
+    "./read/pdf": {
+      "types": "./dist/read/pdf.d.ts",
+      "import": "./dist/read/pdf.js",
+      "default": "./dist/read/pdf.js"
+    },
+    "./read/docx": {
+      "types": "./dist/read/docx.d.ts",
+      "import": "./dist/read/docx.js",
+      "default": "./dist/read/docx.js"
+    },
+    "./read/xlsx": {
+      "types": "./dist/read/xlsx.d.ts",
+      "import": "./dist/read/xlsx.js",
+      "default": "./dist/read/xlsx.js"
+    },
+    "./write/pdf": {
+      "types": "./dist/write/pdf.d.ts",
+      "import": "./dist/write/pdf.js",
+      "default": "./dist/write/pdf.js"
+    },
+    "./write/pptx": {
+      "types": "./dist/write/pptx.d.ts",
+      "import": "./dist/write/pptx.js",
+      "default": "./dist/write/pptx.js"
+    },
+    "./write/docx": {
+      "types": "./dist/write/docx.d.ts",
+      "import": "./dist/write/docx.js",
+      "default": "./dist/write/docx.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@jini-ai/core": "workspace:^",
+    "file-type": "22.3.0",
+    "image-size": "2.3.0",
+    "papaparse": "5.7.1",
+    "yauzl": "^3.4.0"
+  },
+  "devDependencies": {
+    "@jini-ai/platform": "workspace:^",
+    "@types/papaparse": "5.5.2",
+    "docx": "9.5.1",
+    "exceljs": "4.4.0",
+    "mammoth": "1.13.0",
+    "pdf-lib": "1.17.1",
+    "pptxgenjs": "4.0.1",
+    "unpdf": "1.9.1",
+    "vitest": "^3.2.6"
+  },
+  "peerDependencies": {
+    "docx": "^9.5.1",
+    "exceljs": "^4.4.0",
+    "mammoth": "^1.13.0",
+    "pdf-lib": "^1.17.1",
+    "pptxgenjs": "^4.0.1",
+    "unpdf": "^1.9.1"
+  },
+  "peerDependenciesMeta": {
+    "docx": {
+      "optional": true
+    },
+    "exceljs": {
+      "optional": true
+    },
+    "mammoth": {
+      "optional": true
+    },
+    "pdf-lib": {
+      "optional": true
+    },
+    "pptxgenjs": {
+      "optional": true
+    },
+    "unpdf": {
+      "optional": true
+    }
+  }
+}

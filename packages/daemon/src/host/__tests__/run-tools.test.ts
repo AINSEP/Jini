@@ -74,6 +74,26 @@ describe('run tool snapshots', () => {
     expect(f.release).toHaveBeenCalledTimes(1);
   });
 
+  it('discards a staged replacement if the run ends before discovery finishes', async () => {
+    const f = setup();
+    const run = { runId: 'a', scope: 'a', principal };
+    await f.views.prepare(run);
+    const held = gate();
+    const release = vi.fn();
+    const replace = vi.fn(async () => {
+      await held.promise;
+      return { descriptors: [descriptor('site.b')], executor: f.b, release };
+    });
+    const pending = f.views.prepare(run, { replace });
+    await f.views.release(run);
+    held.release();
+    await expect(pending).rejects.toThrow('released');
+    expect(replace.mock.calls[0]).toEqual([run, { signal: expect.objectContaining({ aborted: true }) }]);
+    expect(f.views.get(run)).toBeUndefined();
+    expect(f.release).toHaveBeenCalledOnce();
+    expect(release).toHaveBeenCalledOnce();
+  });
+
   it('discards and releases a preparation completing after shutdown', async () => {
     const f = setup();
     const held = gate();
@@ -208,4 +228,157 @@ it('preserves read-only attenuation, confirmation requirements, and surface deli
   controller.abort();
   expect(f.a.execute.mock.calls[0]![1]!.signal!.aborted).toBe(true);
   await f.views.close({});
+});
+
+it('routes confirmation and cancel through the owning run view and forgets a released owner', async () => {
+  const f = setup();
+  await f.views.prepare({ runId: 'a', scope: 'a', principal });
+  await f.views.prepare({ runId: 'b', scope: 'b', principal });
+  const aView = f.views.get({ runId: 'a' })!;
+  const bView = f.views.get({ runId: 'b' })!;
+  expect(Object.isFrozen(bView)).toBe(true);
+  expect(Object.isFrozen(bView.executor)).toBe(false);
+  const record = {
+    executionId: 'execution-b', toolId: 'site.b', principalId: principal.id, runId: 'b', events: [],
+  } satisfies NonNullable<ReturnType<ToolExecutor['getAuditRecord']>>;
+  const auditA = vi.spyOn(aView.executor, 'getAuditRecord');
+  vi.spyOn(bView.executor, 'getAuditRecord').mockImplementation(({ executionId }) => executionId === record.executionId ? record : null);
+  const resumeA = vi.spyOn(aView.executor, 'resumeConfirmation');
+  const resumeB = vi.spyOn(bView.executor, 'resumeConfirmation').mockImplementation(() => {});
+  try {
+    expect(f.views.executor.getAuditRecord({ executionId: 'unknown' })).toBeNull();
+    expect(() => f.views.executor.resumeConfirmation({ executionId: 'unknown', decision: 'confirm' }))
+      .toThrow(/^confirmation owner is no longer available$/);
+    expect(f.views.executor.getAuditRecord({ executionId: record.executionId })).toBe(record);
+    expect(auditA).toHaveReturnedWith(null);
+    f.views.executor.resumeConfirmation({ executionId: record.executionId, decision: 'confirm' });
+    expect(resumeB).toHaveBeenCalledTimes(1);
+    expect(resumeB).toHaveBeenCalledWith({ executionId: record.executionId, decision: 'confirm' });
+    expect(resumeA).not.toHaveBeenCalled();
+    f.views.executor.cancel({ executionId: record.executionId });
+    expect(f.a.cancel).not.toHaveBeenCalled();
+    expect(f.b.cancel).toHaveBeenCalledTimes(1);
+    expect(f.b.cancel).toHaveBeenCalledWith({ executionId: record.executionId });
+    await f.views.release({ runId: 'b' });
+    expect(f.views.get({ runId: 'b' })).toBeUndefined();
+    expect(f.release).toHaveBeenCalledTimes(1);
+    expect(() => f.views.executor.resumeConfirmation({ executionId: record.executionId, decision: 'confirm' }))
+      .toThrow(/^confirmation owner is no longer available$/);
+  } finally {
+    try {
+      await f.views.close({});
+    } finally {
+      vi.restoreAllMocks();
+    }
+  }
+});
+
+it('rejects unstaged replacements and publishes a gated replacement atomically with separate releases', async () => {
+  const f = setup();
+  const run = { runId: 'a', scope: 'a', principal };
+  await f.views.prepare(run);
+  const oldView = f.views.get(run)!;
+  const missing = vi.fn();
+  await expect(f.views.prepare({ ...run, runId: 'missing' }, { replace: missing }))
+    .rejects.toThrow(/^run tool view is not available for replacement$/);
+  expect(missing).not.toHaveBeenCalled();
+  const foreign = vi.fn();
+  await expect(f.views.prepare({ ...run, principal: { id: 'foreign' } }, { replace: foreign }))
+    .rejects.toThrow(/^run tool view is not available for replacement$/);
+  expect(foreign).not.toHaveBeenCalled();
+  const held = gate();
+  const nextRelease = vi.fn();
+  const replace = vi.fn(async () => {
+    await held.promise;
+    return { descriptors: [descriptor('site.b')], executor: f.b, release: nextRelease };
+  });
+  const pending = f.views.prepare(run, { replace });
+  const settled = pending.then(() => undefined, error => error as unknown);
+  try {
+    const competing = vi.fn();
+    await expect(f.views.prepare(run, { replace: competing }))
+      .rejects.toThrow(/^run tool view is not available for replacement$/);
+    expect(competing).not.toHaveBeenCalled();
+    expect(f.views.get(run)).toBe(oldView);
+    await expect(oldView.executor.execute(call('a', 'site.a'))).resolves.toMatchObject({ output: 'site.a' });
+    expect(f.release).not.toHaveBeenCalled();
+    expect(nextRelease).not.toHaveBeenCalled();
+    held.release();
+    await pending;
+    expect(f.views.get(run)).not.toBe(oldView);
+    await expect(f.views.get(run)!.executor.execute(call('a', 'site.b'))).resolves.toMatchObject({ output: 'site.b' });
+    await expect(oldView.executor.execute(call('a', 'site.a'))).rejects.toThrow(/^tool "site\.a" is not available for this run$/);
+    expect(f.release).toHaveBeenCalledTimes(1);
+    expect(nextRelease).not.toHaveBeenCalled();
+  } finally {
+    held.release();
+    await settled;
+    await f.views.close({});
+  }
+  expect(f.release).toHaveBeenCalledTimes(1);
+  expect(nextRelease).toHaveBeenCalledTimes(1);
+});
+
+it('releases a collided replacement and retries against the still-active previous view', async () => {
+  const f = setup();
+  const run = { runId: 'a', scope: 'a', principal };
+  await f.views.prepare(run);
+  const oldView = f.views.get(run)!;
+  const failedRelease = vi.fn();
+  const colliding = vi.fn(async () => ({ descriptors: [descriptor('desktop')], executor: f.b, release: failedRelease }));
+  await expect(f.views.prepare(run, { replace: colliding }))
+    .rejects.toThrow(/^run tool collision: desktop$/);
+  expect(failedRelease).toHaveBeenCalledTimes(1);
+  expect(f.release).not.toHaveBeenCalled();
+  expect(f.views.get(run)).toBe(oldView);
+  await expect(oldView.executor.execute(call('a', 'site.a'))).resolves.toMatchObject({ output: 'site.a' });
+  const retryRelease = vi.fn();
+  await f.views.prepare(run, { replace: async () => ({ descriptors: [descriptor('site.b')], executor: f.b, release: retryRelease }) });
+  expect(f.views.get(run)).not.toBe(oldView);
+  expect(f.release).toHaveBeenCalledTimes(1);
+  expect(failedRelease).toHaveBeenCalledTimes(1);
+  expect(retryRelease).not.toHaveBeenCalled();
+  await expect(f.views.get(run)!.executor.execute(call('a', 'site.b'))).resolves.toMatchObject({ output: 'site.b' });
+  await f.views.close({});
+  expect(f.release).toHaveBeenCalledTimes(1);
+  expect(failedRelease).toHaveBeenCalledTimes(1);
+  expect(retryRelease).toHaveBeenCalledTimes(1);
+});
+
+it('routes a shared audit by run id and never redirects a stale cancellation to a sibling', async () => {
+  const f = setup();
+  await f.views.prepare({ runId: 'a', scope: 'a', principal });
+  await f.views.prepare({ runId: 'b', scope: 'b', principal });
+  const record = {
+    executionId: 'shared-b', toolId: 'site.b', principalId: principal.id, runId: 'b', events: [],
+  } satisfies NonNullable<ReturnType<ToolExecutor['getAuditRecord']>>;
+  const shared = vi.spyOn(f.views.get({ runId: 'a' })!.executor, 'getAuditRecord').mockReturnValue(record);
+  try {
+    const input = { executionId: record.executionId };
+    f.views.executor.cancel(input);
+    expect(f.a.cancel).not.toHaveBeenCalled();
+    expect(f.b.cancel).toHaveBeenCalledExactlyOnceWith(input);
+    await f.views.release({ runId: 'b' });
+    f.views.executor.cancel(input);
+    expect(f.a.cancel).not.toHaveBeenCalled();
+    expect(f.b.cancel).toHaveBeenCalledTimes(1);
+  } finally {
+    shared.mockRestore();
+    await f.views.close({});
+  }
+});
+
+it('still reaches unaudited remote executions through every active view', async () => {
+  const f = setup();
+  await f.views.prepare({ runId: 'a', scope: 'a', principal });
+  await f.views.prepare({ runId: 'b', scope: 'b', principal });
+  try {
+    const input = { executionId: 'unaudited-remote' };
+    expect(f.views.executor.getAuditRecord(input)).toBeNull();
+    f.views.executor.cancel(input);
+    expect(f.a.cancel).toHaveBeenCalledExactlyOnceWith(input);
+    expect(f.b.cancel).toHaveBeenCalledExactlyOnceWith(input);
+  } finally {
+    await f.views.close({});
+  }
 });

@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
-import { buildToolCatalogQuery, createSearchEnricher, listToolCatalogEntries } from '../index.js';
+import { createSearchEnricher } from '@jini-ai/core/tool-catalog-memory';
+import { buildToolCatalogQuery, listToolCatalogEntries } from '../index.js';
 import type { ToolCatalogEntry, ToolDescriptor, CatalogStoreFactory } from '../index.js';
 
 // Generalized source characterization: assembly/forwarding, live entries, and fold/strip boundaries.
@@ -50,9 +51,10 @@ test('a hit carries the registered signature, never the schema, whatever the ran
     describe: () => null,
   }) };
   const [hit, bare] = buildToolCatalogQuery({ ...f.required, storeFactory }).search({ query: 'list theme files' });
-  expect(hit).toMatchObject({ id: 'theme_list_files', signature: 'themeId: string' });
+  expect(hit).toMatchObject({ id: 'theme_list_files', signature: 'themeId: string', inputSignature: 'themeId: string' });
   expect(hit).not.toHaveProperty('inputSchema');
   expect(bare).not.toHaveProperty('signature');
+  expect(bare?.inputSignature).toBe('call describe_tool for the arguments');
 });
 
 test('keyword and question folds can be independently disabled', () => {
@@ -125,6 +127,6 @@ test('a backend hit outside this snapshot still never leaks indexed keywords as 
   const stale = { id: 'legacy_tool', source: 'legacy', description: `Old tool.${marker}secret synonym list`, score: 1 };
   const storeFactory: CatalogStoreFactory = { create: () => ({ search: () => [stale], describe: ({ id }) => (id === stale.id ? stale : null) }) };
   const query = buildToolCatalogQuery({ ...fixture().required, storeFactory });
-  expect(query.search({ query: 'old' })).toEqual([{ ...stale, description: 'Old tool.' }]);
+  expect(query.search({ query: 'old' })).toEqual([{ ...stale, description: 'Old tool.', inputSignature: 'call describe_tool for the arguments' }]);
   expect(query.describe({ id: 'legacy_tool' })?.description).toBe('Old tool.');
 });

@@ -66,6 +66,7 @@ describe("commerce status tool contribution", () => {
     expect(catalog).toEqual([{ name: "commerce_get_status",
       description: "Checks store and commerce setup status and available payment providers. Call to ask whether checkout, subscriptions, webhooks or revenue reporting are supported yet. Returns {contractVersion, workspaceId, paymentRuntime, providers, configuration, capabilities}, with unavailable capabilities explicitly marked. The optional checkout field reports activated checkout readiness. Read-only: no money is moved, credentials returned, or configuration changed. Provider discovery alone does not mean checkout is configured.",
       sideEffects: "none", authorization: { permission: "admin.integrations.manage" },
+      inputExample: {},
       inputSchema: { type: "object", additionalProperties: false, properties: {} },
     }]);
     expect([...derivedRisk]).toEqual([["commerce_get_status", "none"]]);
@@ -75,7 +76,7 @@ describe("commerce status tool contribution", () => {
     expect(contribution.risk).toBe(derivedRisk);
     const registrations = contribution.build({ workspaceId: "ws-a", authorize: async () => ({ allowed: true, reason: "matched" }) });
     expect(registrations).toHaveLength(1);
-    expect(registrations[0]!.descriptor).toMatchObject({ id: "commerce_get_status", readOnly: true, sideEffects: "none",
+    expect(registrations[0]!.descriptor).toMatchObject({ id: "commerce_get_status", readOnly: true, sideEffects: "none", inputExample: {},
       inputSchema: { type: "object", additionalProperties: false, properties: {} } });
   });
 

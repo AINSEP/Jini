@@ -21,13 +21,20 @@ it('keeps light/dark CSS defaults identical to the default theme data', () => {
   expect(css).not.toContain('prefers-color-scheme');
 });
 
-it('rejects embedded palette and font literals outside the sole defaults', () => {
+function withoutLegacyFallbackDeclarations(css: string): string {
+  // Allow literal fallbacks only in admin.css's legacy aliases, never in component rules.
+  return css.replace(/:root, \[data-admin-theme\], \[data-color-scheme\] \{[^}]+\}/, (block) =>
+    block.replace(/^[ \t]*--(?!jini-)[\w-]+: var\(--jini-[\w-]+, [^;]+\);$/gm, ''));
+}
+
+it('rejects embedded palette and font literals outside the defaults and legacy alias fallbacks', () => {
   // Color-picker options and document content are data; rendered CSS/JSX chrome must use variables.
   for (const file of files(path.resolve(__dirname, '../..')).filter((file) => /\.(?:tsx|css)$/.test(file))) {
     if (file.endsWith('/styles/variables.css')) continue;
     const source = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-    expect(source, file).not.toMatch(/#[\da-f]{3,8}\b|(?:rgba?|hsla?|oklch)\(/i);
-    expect(source, file).not.toMatch(/font(?:Family|\-family)\s*:\s*['"]?(?:ui-monospace|monospace|system-ui|sans-serif)/);
+    const checked = file.endsWith('/styles/admin.css') ? withoutLegacyFallbackDeclarations(source) : source;
+    expect(checked, file).not.toMatch(/#[\da-f]{3,8}\b|(?:rgba?|hsla?|oklch)\(/i);
+    expect(checked, file).not.toMatch(/font(?:Family|\-family)\s*:\s*['"]?(?:ui-monospace|monospace|system-ui|sans-serif)/);
   }
 });
 

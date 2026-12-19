@@ -60,6 +60,7 @@ export class ToolRpcError extends Error {
 export interface ToolExecutionWireRequest {
   readonly executionId: string;
   readonly operationId?: string;
+  readonly validateCommandInput?: true;
   readonly principal: Principal;
   readonly run: RunRef;
   readonly toolId: string;
@@ -315,8 +316,8 @@ function startCall(
   return () => finish(() => settlers.resolve({ executionId, status: 'cancelled' }), true);
 }
 
-function wireBody({ executionId, principal, run, toolId, input, operationId, context }: ToolExecutionWireRequest): string {
-  return JSON.stringify({ executionId, principal, run: { id: run.id }, toolId, input, operationId, ...(context === undefined ? {} : { context }) });
+function wireBody({ executionId, principal, run, toolId, input, operationId, context, validateCommandInput }: ToolExecutionWireRequest): string {
+  return JSON.stringify({ executionId, principal, run: { id: run.id }, toolId, input, operationId, validateCommandInput, ...(context === undefined ? {} : { context }) });
 }
 
 /**
@@ -340,11 +341,11 @@ export function createRemoteToolExecutor(
 
   async function execute(
     { principal, run, toolId, input, operationId }: Parameters<ToolExecutor['execute']>[0],
-    { signal, emitSurface }: { readonly signal?: AbortSignal; readonly emitSurface?: SurfaceEmitter } = {},
+    { signal, emitSurface, validateCommandInput }: NonNullable<Parameters<ToolExecutor['execute']>[1]> = {},
   ): Promise<ToolExecutionResult> {
     const executionId = randomUUID();
     if (signal?.aborted) return { executionId, status: 'cancelled' };
-    const body = wireBody({ executionId, principal, run, toolId, input, ...(operationId === undefined ? {} : { operationId }), context: contextFor?.({ principal, run, toolId }) });
+    const body = wireBody({ executionId, principal, run, toolId, input, ...(operationId === undefined ? {} : { operationId }), ...(validateCommandInput ? { validateCommandInput } : {}), context: contextFor?.({ principal, run, toolId }) });
     let settlers!: CallSettlers;
     const promise = new Promise<ToolExecutionResult>((resolve, reject) => { settlers = { resolve, reject }; });
     const cancel = startCall({ url, token, body, executionId, settlers }, { request, emitSurface });

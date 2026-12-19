@@ -47,7 +47,7 @@ Evidence: [permissions](../../src/agent-protocol/acp/session.ts), [role guard](.
 |---|---|---|
 | ModelCatalogCache | 300,000 ms TTL; finite and nonnegative | Constructor rejects invalid TTL; expiry measured from discovery start |
 | AmrModelLoadingCache | 600,000 ms refresh interval | Stale remote read triggers background refresh; constructor does not validate interval |
-| Provider tool loops | Eight tool-feedback rounds | `maxToolTurns` uses nullish default; callers must supply valid finite bounds |
+| Provider tool loops | One hundred tool-feedback rounds | `maxToolTurns` uses nullish default; callers must supply valid finite bounds |
 | Neutral Anthropic maxTokens | 8,192 | Wrapper supplies when omitted; direct Anthropic runner requires maxTokens |
 | OpenAI/Azure maxTokens | 8,192 when omitted/nonpositive | Request body always contains a token-limit field |
 | Direct provider base URL | Anthropic `https://api.anthropic.com`; OpenAI `https://api.openai.com`; Google `https://generativelanguage.googleapis.com`; Ollama `https://ollama.com` | Azure requires an endpoint; local Ollama requires an explicit baseUrl |

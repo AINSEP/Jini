@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ToolInputError, ToolInputNormalizationError } from '../tool-input-errors.js';
-import { canonicalizeToolInputKeys, normalizeToolInput, withNormalizationNotes } from '../tool-input-normalization.js';
+import { canonicalizeToolInputKeys, normalizeToolInput } from '../tool-input-normalization.js';
 import type { ToolRegistration } from '../tool-registry.js';
 
 type Definition = Pick<ToolRegistration, 'descriptor' | 'normalizeInput'>;
@@ -236,20 +236,5 @@ describe('canonicalizeToolInputKeys', () => {
     const listSchema = closed({ items: { type: 'array', items: closed({ themeId: { type: 'integer' } }) } });
     expect(canonicalizeToolInputKeys({ input: { items: [{ theme_id: '1' }] }, schema: listSchema }))
       .toEqual({ input: { items: [{ themeId: '1' }] }, notes: ['items[0].theme_id→themeId'] });
-  });
-});
-
-describe('withNormalizationNotes', () => {
-  it('returns the output itself when there are no notes', () => {
-    const output = { a: 1 };
-    expect(withNormalizationNotes({ output, notes: [] })).toBe(output);
-  });
-
-  it('adds notes to an object without a content array', () => {
-    expect(withNormalizationNotes({ output: { a: 1, content: 'text' }, notes: ['x→y'] })).toEqual({ a: 1, content: 'text', normalizationNotes: ['x→y'] });
-  });
-
-  it('wraps a non-object, non-string result', () => {
-    expect(withNormalizationNotes({ output: 5, notes: ['x→y', 'p→q'] })).toEqual({ result: 5, normalizationNotes: ['x→y', 'p→q'] });
   });
 });

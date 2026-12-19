@@ -1,3 +1,4 @@
+import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import { ToolInputError, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
 import { describe, expect, it } from "vitest";
 
@@ -216,4 +217,8 @@ it("a stale override write names the configured read tool and preserves the newe
   expect((failure as Error).message).toContain("Call host_read.seo_entry_meta again");
   expect(await repo.findById({ workspaceId: "ws-1", id: "dispatch" })).toEqual(row);
   expect(calls.invalidations).toEqual([]);
+});
+
+it("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(makeDeps().registrations);
 });

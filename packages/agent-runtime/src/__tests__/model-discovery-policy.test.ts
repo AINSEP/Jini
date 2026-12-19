@@ -35,6 +35,35 @@ function hostProbes({ catalog = async () => live, cliCache = async () => { throw
 }
 
 describe('injected model-discovery policy', () => {
+  it('attributes disk and memory cache, a queued lookup and a cold probe to the calling runs', async () => {
+    const deps = hostDeps();
+    const cold: string[] = [];
+    const queued: string[] = [];
+    const warm: string[] = [];
+    let finish!: (value: ModelProbeResult) => void;
+    const hold = new Promise<ModelProbeResult>(resolve => { finish = resolve; });
+    let entered!: () => void;
+    const probing = new Promise<void>(resolve => { entered = resolve; });
+    const port = createAgentModelDiscovery({ agentId: 'codex', configuration, deps, probes: hostProbes({
+      catalog: async ({ context: active }) => {
+        if (active.cwd !== context.cwd) return live;
+        entered();
+        return hold;
+      },
+    }) });
+    const first = port.discoverModels({ context }, { staleWhileRevalidate: true,
+      startupTrace: ({ name, phase }) => cold.push(`${name}:${phase}`) });
+    await probing;
+    const next = port.discoverModels({ context: { ...context, cwd: '/unrelated' } }, {
+      startupTrace: ({ name, phase }) => { queued.push(`${name}:${phase}`); if (phase === 'start' && name === 'model.queue') finish(live); },
+    });
+    await Promise.all([first, next]);
+    await port.discoverModels({ context }, { startupTrace: ({ name, phase }) => warm.push(`${name}:${phase}`) });
+    expect(cold).toEqual(['model.disk-cache:start', 'model.disk-cache:end', 'model.probe:start', 'model.probe:end']);
+    expect(queued).toEqual(['model.queue:start', 'model.queue:end', 'model.probe:start', 'model.probe:end']);
+    expect(warm).toEqual(['model.cache-hit:point']);
+  });
+
   it('uses bound ports and custom probes, coalesces requests and normalizes duplicate rows', async () => {
     const deps = hostDeps(); let calls = 0;
     const port = createAgentModelDiscovery({ agentId: 'host', configuration, deps, probes: hostProbes({
@@ -677,17 +706,17 @@ describe('resolveModelForLaunch', () => {
 describe('launch effort uses exact selection validation', () => {
   const def = { id: 'fixture', fallbackModels: [{ id: 'chosen', label: 'Chosen', reasoning: [{ id: 'high', label: 'High' }] }] };
   it('refuses unsupported explicit effort with current choices instead of substituting', async () => {
-    await expect(resolveModelForLaunch({ def, context: { ...context, model: 'chosen' }, effort: 'minimal', deps: hostDeps() }))
+    await expect(resolveModelForLaunch({ def, context: { ...context, model: 'chosen' }, effort: 'turbo', deps: hostDeps() }))
       .rejects.toThrow('Available effort levels: high');
   });
   it('names an id-less definition as runtime in the effort refusal', async () => {
     const { id: _omitted, ...anonymous } = def;
-    await expect(resolveModelForLaunch({ def: anonymous, context: { ...context, model: 'chosen' }, effort: 'minimal', deps: hostDeps() }))
-      .rejects.toThrow("Unknown effort 'minimal' for 'runtime'. Available effort levels: high (empty means Default).");
+    await expect(resolveModelForLaunch({ def: anonymous, context: { ...context, model: 'chosen' }, effort: 'turbo', deps: hostDeps() }))
+      .rejects.toThrow("Unknown effort 'turbo' for 'runtime'. Available effort levels: high.");
   });
-  it('retains the chosen model and advertised effort, leaving omission to the runtime', async () => {
-    expect((await resolveModelForLaunch({ def, context: { ...context, model: 'chosen' }, effort: 'high', deps: hostDeps() })).model).toBe('chosen');
-    expect((await resolveModelForLaunch({ def, context: { ...context, model: 'chosen' }, deps: hostDeps() })).model).toBe('chosen');
+  it('retains the chosen model and advertised effort, and names the default level when effort is omitted', async () => {
+    expect(await resolveModelForLaunch({ def, context: { ...context, model: 'chosen' }, effort: 'high', deps: hostDeps() })).toMatchObject({ model: 'chosen', effort: 'high' });
+    expect(await resolveModelForLaunch({ def, context: { ...context, model: 'chosen' }, deps: hostDeps() })).toMatchObject({ model: 'chosen', effort: 'high' });
   });
 });
 

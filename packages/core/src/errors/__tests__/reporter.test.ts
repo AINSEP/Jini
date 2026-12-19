@@ -11,7 +11,7 @@ import { defineErrorScope } from '../bindings.js';
 import { createErrorCatalog, type ErrorMatch } from '../catalog.js';
 import { describeThrownValue } from '../incident-text.js';
 import { INCIDENT_CAUSE_SENTENCE, type ErrorAudience } from '../disclosure.js';
-import { createErrorReporter, describeActionFailureCopy, isIncidentId, recordFailureCopy, runOperation, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
+import { createErrorReporter, describeActionFailureCopy, isIncidentId, NOOP_OPERATION_TRACKER, recordFailureCopy, recordFailureOutcome, runOperation, runTracedOperation, tryRecordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
 import { defineErrorSentences } from '../sentences.js';
 import { createFixedClock, createRecordingLogger, createRecordingReporter, createRecordingObservability, createSequenceIds } from '../testing.js';
 
@@ -210,6 +210,13 @@ describe('never throws', () => {
     expect(entries[0]!.meta!.errorId).toBe(UNAVAILABLE_ERROR_ID);
   });
 
+  test('a failing ID port still records the failure but gives UI boundaries no reference', () => {
+    const base = ports();
+    const reporter = createErrorReporter({ ...base, ids: { newId: boom } });
+    expect(tryRecordFailureReference({ error: new Error('x'), step: STEP, operation: OPERATION }, { reporter })).toBeUndefined();
+    expect(base.entries.map(entry => entry.meta?.errorId)).toEqual([UNAVAILABLE_ERROR_ID]);
+  });
+
   test('a failing clock leaves the time out', () => {
     const { described, entries } = run({ clock: { nowMs: boom } });
     expect(described.failure?.time).toBeUndefined();
@@ -382,11 +389,26 @@ test('fixed failure copy keeps one incident reference when recording succeeds or
   expect(recordFailureCopy(required, { reporter: { record } })).toBe(`${fallback.message} (error ${ID})`);
   expect(record).toHaveBeenCalledExactlyOnceWith({ error, step: STEP, operation: OPERATION });
   const broken = vi.fn(() => { throw new Error(CANARIES[1]); });
-  expect(recordFailureCopy(required, { reporter: { record: broken } })).toBe(`${fallback.message} (error ${UNAVAILABLE_ERROR_ID})`);
+  expect(recordFailureCopy(required, { reporter: { record: broken } })).toBe(fallback.message);
   expect(broken).toHaveBeenCalledOnce();
 });
 
-test('action copy keeps the classified incident ID and the active tracker', () => {
+test('failure copy never shows the all-zero id: no reporter, a throwing one or a placeholder id gives the plain message', () => {
+  const required = { error: new Error(CANARIES[0]), step: STEP, operation: OPERATION, message: fallback.message };
+  expect(recordFailureCopy(required)).toBe(fallback.message);
+  expect(recordFailureCopy(required, { reporter: { record: () => ({ errorId: UNAVAILABLE_ERROR_ID }) } })).toBe(fallback.message);
+  expect(recordFailureCopy(required)).not.toContain(UNAVAILABLE_ERROR_ID);
+});
+
+test('recordFailureOutcome records once and hands back the copy with the same reference, so a boundary need not record again', () => {
+  const required = { error: new Error(CANARIES[0]), step: STEP, operation: OPERATION, message: fallback.message };
+  const record = vi.fn(() => ({ errorId: ID }));
+  expect(recordFailureOutcome(required, { reporter: { record } })).toEqual({ copy: `${fallback.message} (error ${ID})`, reference: ID });
+  expect(record).toHaveBeenCalledOnce();
+  expect(recordFailureOutcome(required)).toEqual({ copy: fallback.message, reference: undefined });
+});
+
+test('action copy keeps the classified incident ID without an operation tracker', () => {
   const { reporter, reports, entries } = build();
   const describe = vi.fn<typeof reporter.describe>((required) => {
     const { kind, error, status } = reporter.describe(required);
@@ -394,9 +416,10 @@ test('action copy keeps the classified incident ID and the active tracker', () =
   });
   const record = vi.fn(reporter.record);
   const required = { error: new Error(CANARIES[0]), step: STEP, operation: OPERATION, message: fallback.message };
-  expect(describeActionFailureCopy(required, { reporter: { describe, record, tracker } })).toBe(`${fallback.message} (error ${ID})`);
+  expect(describeActionFailureCopy(required, { reporter: { describe, record } })).toBe(`${fallback.message} (error ${ID})`);
+  expect(describe).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ tracker: NOOP_OPERATION_TRACKER }));
   expect(entries).toHaveLength(1);
-  expect(reports.map(report => report.context)).toEqual([{ operation: OPERATION, level: 'error', incidentId: ID, label: 'Error', trace }]);
+  expect(reports.map(report => report.context)).toEqual([{ operation: OPERATION, level: 'error', incidentId: ID, label: 'Error' }]);
   expect(record).not.toHaveBeenCalled();
 });
 
@@ -608,6 +631,62 @@ test('distinct occurrences get distinct IDs for a cached error and a receipt sur
   expect(wrapped.error.requestId).toBe(second.errorId);
   expect(JSON.stringify(wrapped)).not.toContain('receipt');
   expect(built.reports.map(report => report.context.incidentId)).toEqual([first.errorId, second.errorId]);
+});
+
+describe('runTracedOperation', () => {
+  function tracing() {
+    const end = vi.fn();
+    const run = vi.fn();
+    let active = false;
+    const operationTracker = {
+      run: <T>(work: () => T): T => {
+        run(work);
+        active = true;
+        try { return work(); } finally { active = false; }
+      },
+      end,
+    };
+    const trackOperation = vi.fn(() => operationTracker);
+    return { observability: { trackOperation }, operationTracker, trackOperation, run, end, isActive: () => active };
+  }
+
+  test('runs work in its tracker and ends once on success', async () => {
+    const { observability, operationTracker, trackOperation, run, end, isActive } = tracing();
+    const value = { exported: true };
+    const work = vi.fn(async () => {
+      expect(isActive()).toBe(true);
+      return value;
+    });
+
+    await expect(runTracedOperation({ observability, name: OPERATION, work })).resolves.toBe(value);
+    expect(trackOperation).toHaveBeenCalledExactlyOnceWith({ name: OPERATION });
+    expect(run).toHaveBeenCalledOnce();
+    expect(work).toHaveBeenCalledExactlyOnceWith(operationTracker);
+    expect(end).toHaveBeenCalledExactlyOnceWith({ outcome: 'completed', failed: false });
+  });
+
+  test('ends with the failure verdict and rethrows the original cause', async () => {
+    const { observability, end } = tracing();
+    const cause = new Error('work failed');
+    const verdict = { outcome: 'refused', failed: false };
+    const failed = vi.fn(() => verdict);
+
+    await expect(runTracedOperation({ observability, name: OPERATION,
+      work: async () => { throw cause; } }, { failed })).rejects.toBe(cause);
+    expect(failed).toHaveBeenCalledExactlyOnceWith(cause);
+    expect(end).toHaveBeenCalledExactlyOnceWith(verdict);
+  });
+
+  test('a throwing failure callback still ends the tracker and preserves the original cause', async () => {
+    const { observability, end } = tracing();
+    const cause = new Error('work failed');
+    const failed = vi.fn(() => { throw new Error('verdict callback failed'); });
+
+    await expect(runTracedOperation({ observability, name: OPERATION,
+      work: async () => { throw cause; } }, { failed })).rejects.toBe(cause);
+    expect(failed).toHaveBeenCalledExactlyOnceWith(cause);
+    expect(end).toHaveBeenCalledExactlyOnceWith({ outcome: 'failed', failed: true });
+  });
 });
 
 test('drops a short exact secret used as an attribute key before tracking the operation or reporting', async () => {

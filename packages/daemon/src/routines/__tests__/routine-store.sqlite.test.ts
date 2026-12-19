@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { createSqliteRoutineStore } from '../sql/routine-store.sqlite.js';
 import { SQLITE_ROUTINES_SCHEMA } from '../sql/migrations/0001_jini_routines_v1.js';
 import { SQLITE_ROUTINE_CREATOR_KIND_SCHEMA } from '../sql/migrations/0002_jini_routine_creator_kind.js';
+import { SQLITE_ROUTINE_JOBS_SCHEMA } from '../sql/migrations/0003_jini_routine_jobs.js';
 import { pinnedChecksum, JINI_ROUTINES_LEDGER_TABLE, JINI_ROUTINES_MIGRATIONS } from '../sql/migrations/index.js';
 import type { RoutineRun } from '../types.js';
 import { ToolInputError } from '@jini-ai/core';
@@ -19,6 +20,7 @@ function fixture(scope = 'a', file = ':memory:') {
   if (!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='jini_routines'").get()) {
     db.exec(SQLITE_ROUTINES_SCHEMA);
     db.exec(SQLITE_ROUTINE_CREATOR_KIND_SCHEMA);
+    db.exec(SQLITE_ROUTINE_JOBS_SCHEMA);
   }
   db.exec(`CREATE TABLE IF NOT EXISTS ${JINI_ROUTINES_LEDGER_TABLE} (id TEXT PRIMARY KEY, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)`);
   for (const step of JINI_ROUTINES_MIGRATIONS) {
@@ -117,6 +119,7 @@ describe('durable routine storage', () => {
     expect(() => createSqliteRoutineStore({ db: f.db, scope: 'a' })).toThrow();
     f.db.prepare(`UPDATE ${JINI_ROUTINES_LEDGER_TABLE} SET checksum=?`).run(pinnedChecksum({ id: '0001_jini_routines_v1' }));
     f.db.prepare(`INSERT INTO ${JINI_ROUTINES_LEDGER_TABLE} VALUES (?, ?, 'now')`).run('0002_jini_routine_creator_kind', pinnedChecksum({ id: '0002_jini_routine_creator_kind' }));
+    f.db.prepare(`INSERT INTO ${JINI_ROUTINES_LEDGER_TABLE} VALUES (?, ?, 'now')`).run('0003_jini_routine_jobs', pinnedChecksum({ id: '0003_jini_routine_jobs' }));
     f.db.exec(`INSERT INTO ${JINI_ROUTINES_LEDGER_TABLE} VALUES ('9999_future', 'future', 'now')`);
     expect(() => createSqliteRoutineStore({ db: f.db, scope: 'a' })).toThrow();
   });
@@ -157,7 +160,7 @@ describe('routine sidecar migration through the real ADR-066 runner', () => {
     const db = new Database(':memory:'); handles.push(db); db.pragma('foreign_keys = ON');
     const kernel = sqliteKernel<unknown>({ source: db });
     const first = await migrateJiniRoutines({ kernel, runMigrations }, {});
-    expect(first.applied).toEqual(['0001_jini_routines_v1', '0002_jini_routine_creator_kind']);
+    expect(first.applied).toEqual(['0001_jini_routines_v1', '0002_jini_routine_creator_kind', '0003_jini_routine_jobs']);
     expect((await migrateJiniRoutines({ kernel, runMigrations }, {})).applied).toEqual([]);
     const { store } = createSqliteRoutineStore({ db, scope: 'a' }, { now: () => clock, holderId: 'a' });
     expect((await store.create(draft, { creatorId: 'owner' })).revision).toBe(1);
@@ -188,7 +191,7 @@ it('rejects stale edits and deletes without rewriting the current revision', asy
 
 it('rejects a sole migration stamp with the right checksum under the wrong id', () => {
   const { db } = fixture();
-  db.prepare(`DELETE FROM ${JINI_ROUTINES_LEDGER_TABLE} WHERE id=?`).run('0002_jini_routine_creator_kind');
+  db.prepare(`DELETE FROM ${JINI_ROUTINES_LEDGER_TABLE} WHERE id<>?`).run('0001_jini_routines_v1');
   db.prepare(`UPDATE ${JINI_ROUTINES_LEDGER_TABLE} SET id=?`).run('0001_wrong_routine_migration');
   expect(() => createSqliteRoutineStore({ db, scope: 'a' })).toThrow('Routine migration history mismatch');
 });
@@ -307,10 +310,114 @@ it('upgrades a pinned v1 database without rewriting its routines or history', as
     VALUES ('a','legacy-run','legacy','manual','succeeded',0,'old-host','p','c','run',1,2,'none')`);
   const before = db.prepare('SELECT * FROM jini_routines').get();
   const history = db.prepare('SELECT * FROM jini_routine_runs').all();
-  expect((await migrateJiniRoutines({ kernel, runMigrations })).applied).toEqual(['0002_jini_routine_creator_kind']);
-  expect(db.prepare('SELECT * FROM jini_routines').get()).toEqual({ ...(before as Record<string, unknown>), created_by_kind: 'person' });
-  expect(db.prepare('SELECT * FROM jini_routine_runs').all()).toEqual(history);
+  expect((await migrateJiniRoutines({ kernel, runMigrations })).applied).toEqual(['0002_jini_routine_creator_kind', '0003_jini_routine_jobs']);
+  expect(db.prepare('SELECT * FROM jini_routines').get()).toEqual({ ...(before as Record<string, unknown>), created_by_kind: 'person',
+    ...ROUTINE_COLUMNS_0003 });
+  expect(db.prepare('SELECT * FROM jini_routine_runs').all()).toEqual(history.map(row => ({ ...(row as Record<string, unknown>), ...RUN_COLUMNS_0003 })));
   const { store } = createSqliteRoutineStore({ db, scope: 'a' });
   expect((await store.get({ id: 'legacy' }))?.createdByKind).toBe('person');
   expect((await migrateJiniRoutines({ kernel, runMigrations })).applied).toEqual([]);
+});
+
+/** What 0003 adds to a routine row that existed before it: the default missed-run setting, and nothing else. */
+const ROUTINE_COLUMNS_0003 = { job_json: null, missed_run: 'catch-up-one', limits_json: null, delivery_json: null, grants_json: null,
+  spend_json: null, anchor_json: null, import_issue: null, tenant: null };
+const RUN_COLUMNS_0003 = { refs_json: null, missed_count: null, last_slot_at: null, sequence: null, tokens: null, cost_micros: null,
+  spent_micros: null };
+
+describe('0003_jini_routine_jobs', () => {
+  async function databaseAt0002() {
+    const { runMigrations } = await import('@jini-ai/db/migrate');
+    const { sqliteKernel } = await import('@jini-ai/db/kernel/sqlite');
+    const { migrateJiniRoutines } = await import('../sql/migrations/index.js');
+    const db = new Database(':memory:'); handles.push(db); db.pragma('foreign_keys = ON');
+    const kernel = sqliteKernel<unknown>({ source: db });
+    await runMigrations(kernel, JINI_ROUTINES_MIGRATIONS.slice(0, 2), { ledgerTable: JINI_ROUTINES_LEDGER_TABLE, historyCheck: 'ordered-prefix' });
+    return { db, migrate: () => migrateJiniRoutines({ kernel, runMigrations }) };
+  }
+
+  it('applies on a database at 0002, stamps its pinned checksum, and existing routines and runs read back unchanged', async () => {
+    const { db, migrate } = await databaseAt0002();
+    // The store refuses a database that is behind, so the rows go in as a 0002 build wrote them.
+    db.prepare(`INSERT INTO jini_routines (scope,id,name,prompt,schedule,target,context,creator_id,created_by_kind,enabled,next_run_at,
+      revision,created_at,updated_at) VALUES ('a','old','Brief','Brief',?,?,'{}','owner','agent',1,?,3,1,2)`)
+      .run(JSON.stringify(draft.schedule), JSON.stringify(draft.target), clock + 3_600_000);
+    db.exec(`INSERT INTO jini_routine_runs (scope,id,routine_id,trigger,status,catch_up,holder_id,project_id,conversation_id,agent_run_id,
+      started_at,completed_at,summary,approval_state,slot_at) VALUES ('a','old-run','old','scheduled','succeeded',1,'host','p','c','r',5,6,'Done','none',4)`);
+    const routineBefore = db.prepare('SELECT * FROM jini_routines').get() as Record<string, unknown>;
+    const runsBefore = db.prepare('SELECT * FROM jini_routine_runs').all() as Record<string, unknown>[];
+    expect((await migrate()).applied).toEqual(['0003_jini_routine_jobs']);
+    expect(db.prepare(`SELECT checksum FROM ${JINI_ROUTINES_LEDGER_TABLE} WHERE id=?`).get('0003_jini_routine_jobs'))
+      .toEqual({ checksum: pinnedChecksum({ id: '0003_jini_routine_jobs' }) });
+    expect(db.prepare('SELECT * FROM jini_routines').get()).toEqual({ ...routineBefore, ...ROUTINE_COLUMNS_0003 });
+    expect(db.prepare('SELECT * FROM jini_routine_runs').all()).toEqual(runsBefore.map(row => ({ ...row, ...RUN_COLUMNS_0003 })));
+    const { store } = createSqliteRoutineStore({ db, scope: 'a' });
+    expect(await store.get({ id: 'old' })).toEqual({ id: 'old', name: 'Brief', prompt: 'Brief', schedule: draft.schedule,
+      target: draft.target, skillId: null, agentId: null, model: null, context: {}, creatorId: 'owner', createdByKind: 'agent',
+      enabled: true, nextRunAt: clock + 3_600_000, missedRun: 'catch-up-one', tenant: null, revision: 3, createdAt: 1, updatedAt: 2,
+      lastRun: { runId: 'old-run', trigger: 'scheduled', status: 'succeeded', projectId: 'p', conversationId: 'c',
+        agentRunId: 'r', startedAt: 5, completedAt: 6, summary: 'Done', catchUp: true, slotAt: 4, approvalState: 'none',
+        approvalSince: null, assistantMessageId: null, agentId: null, model: null } });
+    expect((await migrate()).applied).toEqual([]);
+  });
+
+  it('adds the run entry and spend tables, and the missed-run setting refuses unknown values', async () => {
+    const { db, migrate } = await databaseAt0002();
+    await migrate();
+    const columns = (table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map(c => c.name);
+    expect(columns('jini_routine_run_entries')).toEqual(['scope', 'run_id', 'sequence', 'level', 'text', 'created_at']);
+    expect(columns('jini_routine_spends')).toEqual(['scope', 'spend_id', 'routine_id', 'run_id', 'tool_id', 'quote_id',
+      'reserved_micros', 'amount_micros', 'currency', 'decision', 'state', 'created_at', 'settled_at']);
+    db.prepare(`INSERT INTO jini_routines (scope,id,name,prompt,schedule,target,context,creator_id,enabled,revision,created_at,updated_at)
+      VALUES ('a','r','Brief','Brief','{}','{}','{}','owner',1,1,1,1)`).run();
+    expect(() => db.exec(`UPDATE jini_routines SET missed_run='later' WHERE id='r'`)).toThrow(/CHECK constraint failed/);
+    expect(() => db.exec(`INSERT INTO jini_routine_spends (scope,spend_id,routine_id,run_id,tool_id,quote_id,reserved_micros,
+      currency,decision,state,created_at) VALUES ('a','s','r','run','tool','quote',1,'USD','approved','spent',1)`)).toThrow(/CHECK constraint failed/);
+  });
+});
+
+describe('missed-run setting and skipped runs', () => {
+  it('stores missedRun and tenant on create, changes missedRun on update, and keeps tenant', async () => {
+    const f = fixture();
+    const plain = await f.store.create(draft, { creatorId: 'owner' });
+    expect(plain).toMatchObject({ missedRun: 'catch-up-one', tenant: null });
+    const row = await f.store.create({ ...draft, missedRun: 'skip' }, { creatorId: 'owner', tenant: 'org-7' });
+    expect(row).toMatchObject({ missedRun: 'skip', tenant: 'org-7' });
+    expect(await f.store.update({ id: row.id, patch: { missedRun: 'catch-up-one' } })).toMatchObject({ missedRun: 'catch-up-one', tenant: 'org-7' });
+    expect(f.persistence.list().find(r => r.id === row.id)).toMatchObject({ missedRun: 'catch-up-one', tenant: 'org-7' });
+  });
+
+  function skipped(routineId: string, id = 'skip'): RoutineRun {
+    return { ...run(routineId, id), status: 'skipped', completedAt: clock, conversationId: '', slotAt: clock - 7_200_000,
+      lastSlotAt: clock, missedCount: 3, assistantMessageId: null };
+  }
+
+  it('records a skipped run and moves the routine to its next slot in one write', async () => {
+    const f = fixture();
+    const row = await f.store.create({ ...draft, missedRun: 'skip' }, { creatorId: 'owner' });
+    const expected = row.nextRunAt;
+    const next = clock + 3_600_000;
+    expect(f.persistence.recordSkipped({ routineId: row.id, expected: expected!, nextRunAt: next, run: skipped(row.id), holderId: 'a', now: clock })).toBe(true);
+    expect(await f.store.get({ id: row.id })).toMatchObject({ enabled: true, nextRunAt: next, revision: row.revision });
+    expect((await f.store.listRuns({ routineId: row.id })).items).toEqual([{ ...skipped(row.id), agentId: null, model: null }]);
+  });
+
+  it('turns the routine off when there is no next slot', async () => {
+    const f = fixture();
+    const row = await f.store.create({ ...draft, missedRun: 'skip' }, { creatorId: 'owner' });
+    expect(f.persistence.recordSkipped({ routineId: row.id, expected: row.nextRunAt!, nextRunAt: null, run: skipped(row.id), holderId: 'a', now: clock })).toBe(true);
+    expect(await f.store.get({ id: row.id })).toMatchObject({ enabled: false, nextRunAt: null, revision: Number(row.revision) + 1 });
+  });
+
+  it.each([
+    ['a stale holder', { holderId: 'b' }],
+    ['a moved slot', { expected: 1 }],
+  ] as const)('writes nothing for %s', async (_case, override) => {
+    const f = fixture();
+    const row = await f.store.create({ ...draft, missedRun: 'skip' }, { creatorId: 'owner' });
+    const input = { routineId: row.id, expected: row.nextRunAt!, nextRunAt: null, run: skipped(row.id), holderId: 'a', now: clock, ...override };
+    expect(f.persistence.recordSkipped(input)).toBe(false);
+    expect(await f.store.get({ id: row.id })).toMatchObject({ enabled: true, nextRunAt: row.nextRunAt, revision: row.revision });
+    expect((await f.store.listRuns({ routineId: row.id })).items).toEqual([]);
+  });
 });

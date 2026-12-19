@@ -158,3 +158,27 @@ test("404 policy accepts only 4xx statuses and describes rejected probes and thr
   expect(args.describeError({ error: "private network detail" })).toBe(message);
   expect(args.describeError({ error: null })).toBe(message);
 });
+
+test("export failure copy links to the recorded cause without returning private detail", async () => {
+  const { routeDeps } = fixture();
+  const error = new Error("private renderer detail", { cause: new Error("private file path") });
+  const record = vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" }));
+  const deps = { ...routeDeps, reporter: { record } };
+  await exportHostSite({ routeDeps: deps, outputDir: "/unused-export" });
+  const [args] = runner.run.mock.calls.at(-1)!;
+
+  expect(args.describeError({ error })).toBe("Could not read or write an export resource. Check the site and the output directory, then try the export again. (error ERR-0123-4567-89AB-CDEF)");
+  expect(record).toHaveBeenCalledExactlyOnceWith({ error, step: "Read or write export resource", operation: "site.export" });
+});
+
+test("an export without a reporter still passes the failure cause to host observability", async () => {
+  const { routeDeps } = fixture();
+  const error = new Error("private output path");
+  const reportError = vi.fn().mockRejectedValue(new Error("observability offline"));
+  const observability = { ...createNoopObservabilityPort({}), reportError };
+  await exportHostSite({ routeDeps: { ...routeDeps, observability }, outputDir: "/unused-export" });
+  const [args] = runner.run.mock.calls.at(-1)!;
+
+  expect(args.describeError({ error })).toBe("Could not read or write an export resource. Check the site and the output directory, then try the export again.");
+  expect(reportError).toHaveBeenCalledExactlyOnceWith({ error, context: { operation: "site.export" } });
+});

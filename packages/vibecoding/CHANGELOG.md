@@ -1,4 +1,12 @@
+## Unreleased
+
+- The Node HTML entry gets `parse5` from Vibe Coding dependencies. React remains a host choice.
+
 # Changelog
+
+## Unreleased
+
+- Record per-turn text changes and verify conditional Undo through host ports. Identified edit-history turns support conflict-safe Undo/Redo.
 
 ## 0.7.6
 

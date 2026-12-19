@@ -28,6 +28,22 @@ it('already supplied guidance is omitted from a sized launch catalog while other
   expect(f.controller.guidanceIds({})).toEqual(['alpha']);
 });
 
+it('always-loaded guidance leaves query preflight open for another plugin', async () => {
+  const f = fixture();
+  f.list.mockResolvedValue([plugin('alpha'), plugin('beta')]);
+  await expect(f.controller.prepare({ query: 'synthetic', loaded: ['alpha'], alwaysLoaded: ['alpha'] })).resolves.toBe('Guidance for beta');
+  expect(f.resolve).toHaveBeenCalledTimes(1);
+  expect(f.resolve.mock.calls[0]?.[0].pluginId).toBe('beta');
+});
+
+it('other loaded guidance still suppresses full query preflight', async () => {
+  const f = fixture();
+  f.list.mockResolvedValue([plugin('alpha'), plugin('beta'), plugin('gamma')]);
+  const guidance = await f.controller.prepare({ query: 'synthetic', loaded: ['alpha', 'beta'], alwaysLoaded: ['alpha'] });
+  expect(guidance).toContain('host_read_plugin({"pluginId":"gamma","file":"SKILL.md"})');
+  expect(f.resolve).not.toHaveBeenCalled();
+});
+
 function fixture(mode: 'auto' | 'ask' | 'off' = 'auto', state?: ChatAgentPluginState) {
   const publish = vi.fn();
   const ask = vi.fn().mockResolvedValue({ action: 'use', selected: ['synthetic'] });

@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
+import { personalMcpExplicitlyOff } from '@jini-ai/core/contracts/agents';
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import type { Logger } from '@jini-ai/core/primitives';
 import { resolveClaudeConfigPath } from '../../claude-code-models.js';
@@ -35,7 +36,7 @@ function personalServerEntries({ raw, cwd }: { raw: string; cwd: string }, _opti
 export async function readClaudePersonalMcp({ cwd, hostEnv, options }: {
   cwd: string; hostEnv: NodeJS.ProcessEnv; options: RuntimeBuildOptions;
 }, { readFile = defaultReadMcpJsonFile, logger }: { readFile?: ReadConfig; logger?: Pick<Logger, 'warn'> } = {}): Promise<PersonalServers | undefined> {
-  if (options.nativeToolAccess === false || options.nativeCapabilities?.userMcp !== true || !claudeSettingSourcesAreBlank({ options })) return undefined;
+  if (personalMcpExplicitlyOff(options) || options.nativeCapabilities?.userMcp !== true || !claudeSettingSourcesAreBlank({ options })) return undefined;
   try {
     return personalServerEntries({ raw: await readFile({ path: resolveClaudeConfigPath({ env: hostEnv }) }), cwd });
   } catch (err) {

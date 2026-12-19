@@ -1,3 +1,42 @@
+## 0.7.24
+
+- The Agent Plugin tools file parser (`parseAgentPluginToolsFile`) no longer limits the number of declarations (was 128), the description length (was 8000 characters) or the input schema size (was 64 KiB). Oversized schema `examples` are kept instead of being dropped with a diagnostic. The name pattern, the `.mjs` module rule, the object-schema rule, the non-empty description and the at-least-one-declaration rule still apply. The refusal texts changed to `tools must list at least one declaration` and `tool '<name>' needs a non-empty description`.
+
+## 0.7.21
+
+- Publish the react, expo-rn, design-taste, database, operations and ai-engineering guide plugins, each as its own subpath (`@jini-ai/agent-plugins/<name>` resolves to its `plugin.json`, and `<name>/*` to its files). Update software-engineering from 0.2.1 to 0.4.3; its system-design skill no longer ships the two references adapted from the unlicensed yennanliu/CS_basics. Each plugin carries its own LICENSE, NOTICE and THIRD_PARTY_NOTICES.md for the skills it vendors. The React bindings keep their `./react/...` entries; the new `./react/*` pattern only adds the guide's files.
+- Update Calendar to 0.1.2 so the month view stays a 7-column grid down to about 24rem wide, with single-letter weekdays and truncated event chips, and only becomes a one-column list below that.
+- Document that hosts must declare the plugin layer order before any other `@layer`, so a host `overrides` layer is not sorted below `jini-plugin`.
+
+## 0.7.20
+
+- Align the package version with the 0.7.20 release. No API changes.
+
+## 0.7.19
+
+- Update Cloudflare to 0.3.6 for Pages subdomains managed by external DNS.
+
+- Scope plugin styles to their mounts and support persistent look choices, live host tokens and isolated mounts.
+- Update Calendar to 0.1.1 so its controls use the plugin layer. Hosts can override the controls through their own layers.
+
+## 0.7.18
+
+- Add the Calendar plugin, including its UI, event tools, recurring events and exports.
+
+## 0.7.16
+
+- Parses the `alwaysLoaded` manifest flag and excludes it from the one-shot preflight gate; credential-save tool wording update.
+
+## 0.7.15
+
+- Plugin persistent-state and memory locks held by an owner of unknown liveness go stale after 30 seconds.
+
+## Unreleased
+
+- Keep installed guidance tools' descriptions short regardless of the number of skills. Search still finds tools by skill name, and guidance responses still list the available skills.
+
+- The package installs `semver`, `@cfworker/json-schema`, and `yauzl` itself. The ZIP adapter still accepts the host-provided reader implementation.
+
 ## 0.7.7
 
 ### Changes

@@ -1,6 +1,7 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { JsonRouteAuthorize, RawRouteInputContext, RouteBodyRefusal } from "@jini-ai/core/contracts/server";
 
+import { installErrorAnswer } from "./install-incident.js";
 import { agentPluginActorId, type AgentPluginRoutePrincipal } from "./shared.js";
 
 /**
@@ -150,10 +151,11 @@ async function handleInstall(
     return jsonReply({ status, body: { alreadyInstalled: result.alreadyInstalled, warnings: result.warnings ?? [], agentPlugin } });
   } catch (error) {
     // A 500 is redacted for the client, so the operator's log is the only place its cause survives:
-    // the mount's failure path logs it (secret-redacted) under the errorId the reply carries.
+    // the mount's failure path logs it (secret-redacted) under the errorId the reply carries
+    // unless the producer already recorded the fault and supplied its own receipt.
     const refusal = reporter ? deps.installRefusal({ error }, { reporter }) : deps.installRefusal({ error });
     if (!refusal) throw error;
-    return jsonReply(refusal);
+    return installErrorAnswer({ refusal, answer: jsonReply(refusal) });
   }
 }
 

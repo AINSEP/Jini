@@ -50,6 +50,7 @@ it('assembly uses explicit inputs without process environment', async () => {
   expect(host.options.delegatedTools?.initialTools).toEqual([]);
   expect(host.required.tools.map(tool => tool.name)).toEqual(expect.arrayContaining(['execute_delegated_tool', 'execute_readonly_delegated_tool', 'describe_tool', 'wait_for']));
   expect(host.options.instructions).toContain('read_tool_result');
+  expect(host.options.instructions).toContain('When steps are known up front, send them as one batch; break out only to look at a result before branching.');
 });
 
 it('absent explicit credentials and metadata never inherit another process run', async () => {

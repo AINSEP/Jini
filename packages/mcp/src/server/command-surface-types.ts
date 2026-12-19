@@ -1,0 +1,108 @@
+import type { CommandInputIssue, ToolDescriptor, ToolInputNormalizer, ToolMetadata } from '@jini-ai/core';
+import type { CallToolResult } from './adapters/sdk-wire.js';
+import type { BoundCommandCall } from './tools/delegated-tool.js';
+
+export interface ToolCatalogSearchResponse {
+  readonly hits: ReadonlyArray<{
+    readonly readOnly?: boolean;
+    readonly sideEffects?: string;
+    readonly id: string;
+    readonly description: string;
+    readonly source: string;
+    readonly score: number;
+    readonly signature?: string;
+    readonly inputSignature?: string;
+    readonly inputSchema?: unknown;
+    readonly metadata?: Pick<ToolMetadata, 'approval' | 'connector'>;
+  }>;
+}
+
+export type ToolCatalogHit = ToolCatalogSearchResponse['hits'][number];
+type CatalogRead<T> = T | null | undefined | Promise<T | null | undefined>;
+export type ToolCatalogDescriptor = Pick<ToolDescriptor, 'id' | 'description' | 'readOnly' | 'inputSchema' | 'inputExample' | 'usageNotes' | 'unavailableReason'> & {
+  readonly sideEffects?: NonNullable<ToolDescriptor['sideEffects']> | 'unknown';
+};
+
+/** Caller-scoped catalog reads shared by command hosts and discovery tools. */
+export interface ToolCatalogBinding {
+  readonly search: (required: { query: string }, options?: { limit?: number }) => CatalogRead<readonly ToolCatalogHit[]>;
+  readonly describe: (required: { id: string }) => CatalogRead<ToolCatalogDescriptor>;
+}
+
+export interface CommandDefinition<Input = unknown> {
+  readonly id: string;
+  readonly description: string;
+  readonly input: Input;
+  readonly example?: NonNullable<ToolDescriptor['inputExample']>;
+  readonly readOnly?: boolean;
+  readonly keywords?: readonly string[];
+  readonly usageNotes?: string;
+  readonly [extra: string]: unknown;
+}
+
+/** Optional inference aid; the original object remains the host's command. */
+export function defineCommand<const Command extends CommandDefinition>(command: Command): Command { return command; }
+
+export type SurfaceCommand = CommandDefinition | ToolDescriptor;
+type Revision = string | number;
+type CommandSnapshot = { readonly revision: Revision; readonly commands: readonly SurfaceCommand[] };
+export type LiveCommands = (() => CommandSnapshot) | {
+  readonly revision?: Revision | (() => Revision);
+  readonly list: (required: Record<string, never>) => readonly SurfaceCommand[];
+};
+
+export interface CommandAdmission<Ctx> {
+  readonly toolId: string;
+  readonly command: SurfaceCommand;
+  readonly context: Ctx;
+  readonly signal?: AbortSignal;
+}
+
+/** Model input here has already passed the published schema. Context and commands come from the host. */
+export type CommandDispatch<Ctx> = Omit<BoundCommandCall, 'input'> & CommandAdmission<Ctx> & {
+  readonly input: Record<string, unknown>;
+};
+
+type CommandParseResult = { ok: true; input: unknown } | { ok: false; issues: readonly CommandInputIssue[] };
+
+export type CommandInputParser = (required: {
+  command: SurfaceCommand; input: Record<string, unknown>; inputSchema: unknown;
+}) => CommandParseResult | Promise<CommandParseResult>;
+
+export interface CommandSurfaceRequest {
+  readonly name: string;
+  readonly input?: unknown;
+  readonly signal?: AbortSignal;
+}
+
+/** Host-only diagnostics for unavailable contracts or a rejected live revision. */
+export type UnavailableTool = Pick<ToolDescriptor, 'id'> & {
+  readonly source: string;
+  readonly reason: string;
+};
+
+export type CommandObservation<Ctx> = {
+  readonly call: CommandSurfaceRequest & { readonly context: Ctx };
+  readonly result: CallToolResult;
+  readonly ok: boolean;
+  readonly durationMs: number;
+};
+
+export interface CommandSurfaceHost<Ctx = undefined> {
+  /** The scoped view is the registry snapshot for this caller. App bindings validate examples before advertising tools.
+   * Commands do not need an example to be advertised. */
+  readonly commands: readonly SurfaceCommand[] | LiveCommands;
+  /** Search and describe must be scoped to the same caller as dispatch.
+   * An optional ranked index never grants discovery or execution permission. */
+  readonly catalog?: ToolCatalogBinding;
+  /** The same authorization/approval/audit/undo/idempotency path the host already uses.
+   * The host also owns input-dependent authorization. */
+  readonly dispatch: (call: CommandDispatch<Ctx>, context: Ctx) => unknown | Promise<unknown>;
+  /** Effect-free host normalization, after admission and before published input validation. */
+  readonly normalizeInput?: (call: CommandAdmission<Ctx> & { input: Readonly<Record<string, unknown>> }) => ReturnType<ToolInputNormalizer>;
+  /** Stable authenticated caller/run key for paging. Without it, only a stdioFor binding pages results. */
+  readonly resultScope?: (context: Ctx) => string;
+  /** Per-caller command visibility and execution admission. This predicate is effect-free. */
+  readonly admit?: (call: CommandAdmission<Ctx>) => boolean | Promise<boolean>;
+  readonly observe?: (event: CommandObservation<Ctx>) => void | Promise<void>;
+}

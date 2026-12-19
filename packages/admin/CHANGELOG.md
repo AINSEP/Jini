@@ -1,4 +1,31 @@
+## 0.7.28
+
+- Release 0.7.28. No functional change in this package; versions move together.
+
+## 0.7.27
+
+- Drop the unused `connection-tool-cap-reached` drift copy; the refusal reason no longer exists.
+
+## 0.7.23
+
+- The plugin viewer accepts a host-bound file tree through `AdminKit.fileTree` (pass `@jini-ai/ui`'s `FileTree`) and keeps its existing viewer for kits without one.
+- The routines screen labels `once` and `cron` schedules and shows skipped runs as "Skipped". Daemon support ships in `@jini-ai/daemon` 0.7.23.
+
+## 0.7.20
+
+- Forward `defaultReasoning` in agent and model projections.
+
+## 0.7.19
+
+- Improve CMS slug diagnostics and handle model inventory refreshes after restarts.
+
 # Changelog
+
+## 0.7.18
+
+- Forward the fork-from-message action through the assistant dock so hosts can offer a split button beside Copy.
+
+- Ship the email template editor stylesheet beside its JavaScript entry.
 
 ## 0.7.6
 

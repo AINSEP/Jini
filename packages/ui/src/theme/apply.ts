@@ -40,22 +40,50 @@ function themeValues({ theme }: { readonly theme: AdminTheme }, _options: object
   return values;
 }
 
+function mountThemeStylesheet(document: AdminThemeDocument, values: Record<string, string>): () => void {
+  const style = document.createElement('style');
+  style.setAttribute('data-jini-admin-theme', '');
+  // Zero specificity lets a host's :root declarations win regardless of sheet order.
+  style.textContent = ':where(:root) {}';
+  document.head.appendChild(style);
+  try {
+    const rule = style.sheet?.cssRules[0] as CSSStyleRule | undefined;
+    if (!rule) throw new TypeError('The admin theme stylesheet could not be applied.');
+    for (const [key, value] of Object.entries(values)) rule.style.setProperty(key, value);
+  } catch (error) {
+    style.remove();
+    throw error;
+  }
+  return () => style.remove();
+}
+
+function captureInlineStyles(target: AdminThemeTarget, values: Record<string, string>): () => void {
+  const before = Object.keys(values).map((key) => ({ key, value: target.style.getPropertyValue(key), priority: target.style.getPropertyPriority(key) }));
+  return () => {
+    for (const { key, value, priority } of before) { if (value) target.style.setProperty(key, value, priority); else target.style.removeProperty(key); }
+  };
+}
+
 /** Install both palettes on the injected scope and load fonts. Cleanup restores the host. */
 export function applyAdminTheme({ theme }: { readonly theme: AdminTheme },
-  { target, document }: { readonly target: AdminThemeTarget; readonly document: AdminThemeDocument }): () => void {
+  { target, document, themeMode = 'inline' }: {
+    readonly target: AdminThemeTarget; readonly document: AdminThemeDocument; readonly themeMode?: 'inline' | 'stylesheet';
+  }): () => void {
   const checked = validateAdminTheme({ theme });
   if (!checked.valid) throw new TypeError(checked.errors.join('; '));
   const values = themeValues({ theme });
-  const before = Object.keys(values).map((key) => ({ key, value: target.style.getPropertyValue(key), priority: target.style.getPropertyPriority(key) }));
+  const stylesheet = themeMode === 'stylesheet';
+  const restoreInline = stylesheet ? undefined : captureInlineStyles(target, values);
   const previousName = target.getAttribute('data-admin-theme');
   const releases: (() => void)[] = [];
   const restore = () => {
-    for (const { key, value, priority } of before) { if (value) target.style.setProperty(key, value, priority); else target.style.removeProperty(key); }
+    restoreInline?.();
     if (previousName === null) target.removeAttribute('data-admin-theme'); else target.setAttribute('data-admin-theme', previousName);
     releases.forEach((release) => release());
   };
   try {
-    for (const [key, value] of Object.entries(values)) target.style.setProperty(key, value);
+    if (stylesheet) releases.push(mountThemeStylesheet(document, values));
+    else for (const [key, value] of Object.entries(values)) target.style.setProperty(key, value);
     target.setAttribute('data-admin-theme', theme.name);
     for (const href of new Set(theme.fonts.load ?? [])) releases.push(acquireFont(document, href));
   } catch (error) { restore(); throw error; }

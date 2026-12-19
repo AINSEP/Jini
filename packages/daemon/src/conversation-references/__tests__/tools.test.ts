@@ -2,8 +2,18 @@ import { createToolRegistry } from '@jini-ai/core';
 import { expect, it } from 'vitest';
 import { createRunToolViews } from '../../host/run-tools.js';
 import { createToolExecutor } from '../../tool-executor.js';
+import { inspectCommand } from '../../tool-command-validation.js';
 import { buildConversationReferenceTools, type ReferenceScope } from '../index.js';
 import { fixture, reference, scope } from './fixture.js';
+
+it('publishes authored examples for both registered conversation-reference commands', () => {
+  const { references } = fixture();
+  const registrations = buildConversationReferenceTools({ references, scopeOfRun: () => scope });
+  expect(registrations.map(({ descriptor }) => descriptor.id)).toEqual(['chat_references_list', 'chat_reference_resolve']);
+  const problems = registrations.map(({ descriptor }) => inspectCommand(descriptor, { generateExample: false }))
+    .flatMap<unknown>(contract => 'reason' in contract ? [contract.reason] : contract.command.validate(contract.descriptor.inputExample));
+  expect(problems).toEqual([]);
+});
 
 async function setup(_required = {}, _optional = {}) {
   const f = fixture();

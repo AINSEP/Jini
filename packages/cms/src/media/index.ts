@@ -227,3 +227,5 @@ export { InMemoryVersionedMediaRepo, type VersionedMediaRepoPort } from "./versi
 export { guardMediaRenditionRepo } from "./guard-rendition-repo.js";
 
 export { withChatPreview } from "./site/chat-preview.js";
+export { createMediaFolders, createMediaFolderToolRegistrations, type FolderRepo, type MediaFolder } from './folders.js';
+export { createDownloadToolRegistrations, type DownloadBindings, type DownloadSource, type DownloadTarget, type DownloadReceipt } from './site-import/download-tools.js';

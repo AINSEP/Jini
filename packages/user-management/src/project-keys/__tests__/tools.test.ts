@@ -3,6 +3,7 @@ import type { ToolExecutionContext } from "@jini-ai/core";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/custom-credentials";
 import { buildProjectKeyRegistrations, createProjectKeysCatalog } from "../tools.js";
 import type { ProjectKeysPort } from "../service.js";
+import { expectDiscoverableCommands } from "../../__tests__/command-conformance.js";
 
 const ctx: ToolExecutionContext = { executionId: "execution", principal: { id: "human" }, run: { id: "run" }, signal: new AbortController().signal, input: {} };
 
@@ -22,6 +23,7 @@ test("ungranted key cannot be revoked or disclosed", async () => {
   expect(keys.permissionFor).not.toHaveBeenCalled();
   expect(keys.use).not.toHaveBeenCalled();
   expect(keys.list).not.toHaveBeenCalled();
+  expectDiscoverableCommands(registrations);
 });
 
 test("use:true is refused before authorize and never reaches keys.use", async () => {

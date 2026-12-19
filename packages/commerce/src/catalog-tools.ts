@@ -21,12 +21,16 @@ const STOREFRONT_LIMIT_WARNING = "The storefront grid shows at most 24 priced pr
 export const commerceCatalogToolCatalog: AgentToolDefinition[] = [{
   name: "commerce_create_product", description: "Creates one active catalog product. Add a one-time price with commerce_create_price before offering checkout. Does not move money.",
   sideEffects: "mutates-durable-state", authorization: { permission },
+  inputExample: { name: "Example notebook", slug: "example-notebook" },
+  usageNotes: "Replace the example name and slug with the intended product name and a unique lowercase, hyphen-separated slug.",
   inputSchema: { type: "object", additionalProperties: false, required: ["name", "slug"], properties: {
     name: { type: "string", minLength: 1, maxLength: 200 }, slug: { type: "string", minLength: 1, maxLength: 100, pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
   } },
 }, {
   name: "commerce_create_price", description: "Creates one one-time price for an active product and archives its older active prices. amount is integer minor units and an uppercase ISO currency (JPY has no decimal units). Does not move money or alter existing order prices.",
   sideEffects: "mutates-durable-state", authorization: { permission },
+  inputExample: { productId: "example-product-id", amount: { minorUnits: 1200, currency: "USD" } },
+  usageNotes: "Use the real product ID returned by commerce_create_product or the catalog. Replace the amount and currency with the intended price in whole minor units.",
   inputSchema: { type: "object", additionalProperties: false, required: ["productId", "amount"], properties: {
     productId: { type: "string", minLength: 1, maxLength: 200 }, amount: { type: "object", additionalProperties: false, required: ["minorUnits", "currency"], properties: {
       minorUnits: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER }, currency: { type: "string", pattern: "^[A-Z]{3}$" },

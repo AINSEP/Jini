@@ -5,9 +5,23 @@ import {
   type Result,
   type RouteInputContext,
 } from '@jini-ai/core/contracts/server';
+import { isNonArrayRecord } from '@jini-ai/core/records';
+import { MAX_STARTUP_TOOL_DESCRIPTOR_BATCH } from '@jini-ai/core/tool-exposure';
 
 const MAX_SEARCH_LIMIT = 25;
 const DEFAULT_SEARCH_LIMIT = 10;
+
+export function parseCatalogBatchInput({ input }: { input: RouteInputContext }, _optional: Record<string, never> = {}): Result<{ ids: readonly string[] }> {
+  const body = { value: input.body };
+  const ids: unknown = isNonArrayRecord(body) ? body.value.ids : undefined;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_STARTUP_TOOL_DESCRIPTOR_BATCH) {
+    return err({ error: validationError({ message: `ids must contain between 1 and ${MAX_STARTUP_TOOL_DESCRIPTOR_BATCH} tool IDs` }) });
+  }
+  if (!ids.every((id): id is string => typeof id === 'string' && id.length > 0)) {
+    return err({ error: validationError({ message: 'each tool ID must be a non-empty string' }) });
+  }
+  return ok({ value: { ids: [...new Set(ids)] } });
+}
 
 export function parseCatalogSearchInput({ input }: { input: RouteInputContext }, _optional: Record<string, never> = {}): Result<{ query: string; limit: number }> {
   const rawQuery = input.query.q;

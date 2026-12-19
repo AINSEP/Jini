@@ -1,4 +1,5 @@
 import { claudeModelConfig } from './defs/claude/model-discovery.js';
+import { claudeDefaultEffort } from './defs/claude/effort.js';
 import { defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js';
 import { execFile, type ExecFileOptions, type SpawnOptions } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
@@ -60,19 +61,24 @@ type ClaudeModelRow = { value?: unknown; resolvedModel?: unknown; displayName?: 
 function selectionIdentityKind(id: string, resolvedId: string | undefined) {
   return resolvedId ? 'alias' as const : modelIdentityKind({ id });
 }
+/** The initialize rows carry no default effort, so the docs-derived per-model level is attached. */
+function withClaudeDefaultEffort(modelId: string): { defaultReasoning?: string } {
+  const level = claudeDefaultEffort({ modelId });
+  return level ? { defaultReasoning: level } : {};
+}
 function claudeSelectionModels(id: string, resolvedId: string | undefined, displayName: unknown): DiscoveredModel[] {
   const label = typeof displayName === 'string' && displayName.trim() ? displayName.trim() : resolvedId || id;
   const identityKind = id === resolvedId ? 'concrete' : selectionIdentityKind(id, resolvedId);
-  const selection: DiscoveredModel = { id, label, identityKind, ...(resolvedId ? { resolvedId } : {}) };
+  const selection: DiscoveredModel = { id, label, identityKind, ...(resolvedId ? { resolvedId } : {}), ...withClaudeDefaultEffort(resolvedId ?? id) };
   if (!resolvedId || id === resolvedId) return [selection];
-  return [selection, { id: resolvedId, label, identityKind: modelIdentityKind({ id: resolvedId }) }];
+  return [selection, { id: resolvedId, label, identityKind: modelIdentityKind({ id: resolvedId }), ...withClaudeDefaultEffort(resolvedId) }];
 }
 /** The picker rows one initialize row contributes; the `default` row also names the default selection. */
 function claudeRowModels(id: string, resolvedId: string | undefined, displayName: unknown): { models: DiscoveredModel[]; defaultId?: string } {
   if (id !== 'default') return { models: claudeSelectionModels(id, resolvedId, displayName) };
   // This displayName describes the CLI's default policy, not the model it resolves to.
   if (!resolvedId || modelIdentityKind({ id: resolvedId }) !== 'concrete') return { models: [] };
-  return { models: [{ id: resolvedId, label: resolvedId, identityKind: 'concrete' }], defaultId: resolvedId };
+  return { models: [{ id: resolvedId, label: resolvedId, identityKind: 'concrete', ...withClaudeDefaultEffort(resolvedId) }], defaultId: resolvedId };
 }
 function claudeInitializeResult(rows: readonly unknown[]): ModelProbeResult {
   const models: DiscoveredModel[] = [];

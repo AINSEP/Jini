@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ToolInputError } from '@jini-ai/core';
 import type { AgentNavigationScreen } from '@jini-ai/core/contracts/site/agentic';
 import { resolvePageNavigation, validatePageLink } from '../page-navigation.js';
 
@@ -28,6 +29,14 @@ describe('published navigation targets', () => {
     expect(lookupEntity).not.toHaveBeenCalled();
     await expect(resolvePageNavigation({ screen: { ...pages, entityTargets: [{ type: 'page', routeTemplate: '//evil' }] }, input: { entity: { type: 'page', id: 'x' } } }, { lookupEntity })).rejects.toThrow('not a published');
   });
+  it('names a missing entity id and an unknown entity with the next step', async () => {
+    const lookupEntity = vi.fn(async () => null);
+    await expect(resolvePageNavigation({ screen: pages, input: { entity: { type: 'page', id: '  ' } } }, { lookupEntity }))
+      .rejects.toThrow("A page id is required to open it on pages. List the screen's items to get valid ids.");
+    expect(lookupEntity).not.toHaveBeenCalled();
+    await expect(resolvePageNavigation({ screen: pages, input: { entity: { type: 'page', id: 'home' } } }, { lookupEntity }))
+      .rejects.toThrow('Entity "home" was not found on pages. List the screen\'s items to get valid ids.');
+  });
   it.each(['.', '..'])('refuses a dot segment %s from an entity lookup', async slug => {
     await expect(resolvePageNavigation({ screen: pages, input: { entity: { type: 'page', id: 'id' } } }, { lookupEntity: async () => ({ params: { slug } }) })).rejects.toThrow('invalid route parameter');
   });
@@ -38,13 +47,13 @@ describe('published navigation targets', () => {
     expect(lookupEntity).not.toHaveBeenCalled();
   });
   it('refuses an entity navigation when the host gave no entity lookup', async () => {
-    await expect(resolvePageNavigation({ screen: pages, input: { entity: { type: 'page', id: 'id' } } })).rejects.toThrow(new Error('Entity lookup is unavailable'));
+    await expect(resolvePageNavigation({ screen: pages, input: { entity: { type: 'page', id: 'id' } } })).rejects.toThrow(new ToolInputError({ message: 'Entity lookup is unavailable' }));
   });
   it('refuses a published entity route template that is not a single-origin path', async () => {
     const lookupEntity = vi.fn(async () => ({ params: { slug: 'home' } }));
     for (const routeTemplate of ['//evil/:slug', 'pages/:slug', '/pages/:slug?x=1']) {
       const screen = { ...pages, routeTemplates: [routeTemplate], entityTargets: [{ type: 'page', routeTemplate }] };
-      await expect(resolvePageNavigation({ screen, input: { entity: { type: 'page', id: 'id' } } }, { lookupEntity })).rejects.toThrow(new Error('Invalid published route template'));
+      await expect(resolvePageNavigation({ screen, input: { entity: { type: 'page', id: 'id' } } }, { lookupEntity })).rejects.toThrow(new ToolInputError({ message: 'Invalid published route template' }));
     }
   });
   it.each([
@@ -54,7 +63,7 @@ describe('published navigation targets', () => {
     const screen = { ...pages, routeTemplates: [routeTemplate], entityTargets: [{ type: 'page', routeTemplate }] };
     const name = routeTemplate.split(':')[1];
     await expect(resolvePageNavigation({ screen, input: { entity: { type: 'page', id: 'id' } } }, { lookupEntity: async () => ({ params: {} }) }))
-      .rejects.toThrow(new Error(`Missing or invalid route parameter "${name}"`));
+      .rejects.toThrow(new ToolInputError({ message: `Missing or invalid route parameter "${name}"` }));
   });
   it('refuses arbitrary link destinations and query state', () => {
     for (const path of ['https://evil.test', '../pages', 'pages?tab=other', 'made-up', 'constructor']) expect(() => validatePageLink({ screens: [pages], path })).toThrow('Not a published admin screen');

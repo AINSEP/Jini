@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 import { ToolInputError } from "@jini-ai/core";
+import { inspectCommand } from "../../server/command-validation.js";
 
 import { createExternalMcpAgentToolCatalog, EXTERNAL_MCP_MANAGE_PERMISSION } from "../agent-tools.js";
 import { createServerAdmissionsReader } from "../../federation/external-mcp-admissions.js";
@@ -27,6 +28,16 @@ test("the setup catalog names the host's settings screen and read tool and never
   assert.doesNotMatch(allText(catalog), /content_read|Settings → External MCP|tovu/i);
 });
 
+test("external MCP management and operations publish authored, validated examples", () => {
+  const setup = createExternalMcpAgentToolCatalog({ copy }).map(({ name: id, inputSchema, inputExample }) =>
+    ({ id, inputSchema, ...(inputExample === undefined ? {} : { inputExample }) }));
+  const operations = fixture().registrations.map(({ descriptor }) => descriptor);
+  assert.equal(setup.length + operations.length, 7);
+  const problems = [...setup, ...operations].map(descriptor => inspectCommand(descriptor, { generateExample: false }))
+    .flatMap<unknown>(contract => 'reason' in contract ? [contract.reason] : contract.command.validate(contract.descriptor.inputExample));
+  assert.deepEqual(problems, []);
+});
+
 function fixture({ allowed = true, overrides }: { allowed?: boolean; overrides?: Partial<ExternalMcpOperations> } = {}) {
   const calls: unknown[] = [];
   const deps = { workspaceId: "ws-1", clock: { nowMs: () => 0 }, authorize: async () => ({ allowed: true, reason: "matched" }) } as never;
@@ -40,7 +51,7 @@ function fixture({ allowed = true, overrides }: { allowed?: boolean; overrides?:
   };
   const registrations = buildExternalMcpOperationsRegistrations({ deps, operations });
   const call = (id: string, input: unknown) => registrations.find((r) => r.descriptor.id === id)!.handler({ executionId: "e", principal: { id: "owner" }, input, signal: new AbortController().signal } as never);
-  return { calls, deps, operations, limiterClocks, call };
+  return { calls, deps, operations, registrations, limiterClocks, call };
 }
 
 test("the operations catalog and refusals point the model at the host's read tool and settings screen", async () => {

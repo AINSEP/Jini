@@ -1,13 +1,13 @@
 /** Native host composition: one state and transport, with environment policies resolved once. */
 import { nativeAcpModelProbe } from './acp-model-probe.js';
 import { type AcpModelProbe } from '@jini-ai/core/contracts/agents';
-import { detectAgents, probeAgentModels } from './detection.js';
+import { detectAgents, detectAgentsStream, probeAgentModels } from './detection.js';
 import { resolveAgentLaunch } from './launch.js';
 import { getAgentDef } from './registry.js';
 import { createAcpDiscoveryAdapter } from './model-discovery-adapters.js';
 import { createAgentRuntimeState, type AgentRuntimeState } from './runtime-state.js';
 import { bindRuntimeAgentDef } from './runtime-def-binding.js';
-import { codexDefOptionsFromEnv, type CodexDefOptions } from './defs/codex/options.js';
+import { codexDefOptionsFromEnv, codexOptionsWithAppStore, type CodexDefOptions } from './defs/codex/options.js';
 import { piDefOptionsFromEnv, type PiDefOptions } from './defs/pi/options.js';
 import type { RuntimeEnv } from '@jini-ai/core/contracts/agents';
 
@@ -19,6 +19,8 @@ export interface NativeAgentRuntime {
   /** Pi definition config; the runtime-port binding's PI session member closes over it. */
   readonly pi: PiDefOptions;
   readonly detectAgents: typeof detectAgents;
+  /** {@link detectAgents} in completion order, so a host can serve a fast agent before the slowest CLI answers. */
+  readonly detectAgentsStream: typeof detectAgentsStream;
   readonly probeAgentModels: typeof probeAgentModels;
   readonly resolveAgentLaunch: typeof resolveAgentLaunch;
   readonly getAgentDef: (required: Parameters<typeof getAgentDef>[0], optional?: { codex?: CodexDefOptions }) => ReturnType<typeof getAgentDef>;
@@ -29,6 +31,7 @@ export interface NativeAgentRuntime {
 /** Bind existing runtime owners to a host; copies env without performing I/O.
  * @param required - The host's selected environment, used instead of ambient process configuration.
  * @param optional - An existing state, ACP transport, or explicit policies overriding env defaults.
+ * `appDataDir` supplies the host's data root; `codexSessionStoreDir` overrides the Codex store itself.
  * @returns Bound runtime operations and an idempotent cache disposer. Stop runs before disposing.
  * Discovery after disposal rejects with `InvalidStateError`; native probe failures retain their existing outcomes.
  * @example const runtime = createNativeAgentRuntime({ env: process.env });
@@ -36,10 +39,12 @@ export interface NativeAgentRuntime {
 export function createNativeAgentRuntime(
   { env }: { env: RuntimeEnv },
   { state = createAgentRuntimeState({}), acpModelProbe = state.acpModelProbe ?? nativeAcpModelProbe,
-    codex = codexDefOptionsFromEnv({ env }), pi = piDefOptionsFromEnv({ env }),
-  }: { state?: AgentRuntimeState; acpModelProbe?: AcpModelProbe; codex?: CodexDefOptions; pi?: PiDefOptions } = {},
+    codex: codexOptions = codexDefOptionsFromEnv({ env }), pi = piDefOptionsFromEnv({ env }), appDataDir, codexSessionStoreDir,
+  }: { state?: AgentRuntimeState; acpModelProbe?: AcpModelProbe; codex?: CodexDefOptions; pi?: PiDefOptions;
+    appDataDir?: string | undefined; codexSessionStoreDir?: string | undefined } = {},
 ): NativeAgentRuntime {
   const hostEnv = { ...env };
+  const codex = codexOptionsWithAppStore({ codex: codexOptions }, { appDataDir, codexSessionStoreDir });
   if (state.discoveryDeps && state.acpModelProbe !== acpModelProbe) {
     state.discoveryDeps = { ...state.discoveryDeps, acp: createAcpDiscoveryAdapter({ probe: acpModelProbe }) };
   }
@@ -54,9 +59,15 @@ export function createNativeAgentRuntime(
     void result.then(() => pending.delete(result), () => pending.delete(result));
     return result;
   }
+  /** Streams refuse after disposal like {@link track}; their probes live in `state.detections`, which disposal drains. */
+  async function* trackStream<T>(open: () => AsyncGenerator<T>): AsyncGenerator<T> {
+    if (disposal) throw new DOMException('Agent runtime is disposed', 'InvalidStateError');
+    yield* open();
+  }
   return {
     state, hostEnv, codex, pi,
     detectAgents: (required, optional = {}) => track(() => detectAgents(required, { ...optional, state, env: hostEnv })),
+    detectAgentsStream: (required, optional = {}) => trackStream(() => detectAgentsStream(required, { ...optional, state, env: hostEnv })),
     probeAgentModels: (required, optional = {}) => track(() => probeAgentModels(required, { ...optional, state, env: hostEnv })),
     resolveAgentLaunch: (required, optional = {}) => resolveAgentLaunch(required, { ...optional, state, env: hostEnv }),
     getAgentDef: (required, optional = {}) => {

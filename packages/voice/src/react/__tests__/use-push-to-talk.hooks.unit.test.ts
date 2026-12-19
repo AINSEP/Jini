@@ -2,6 +2,9 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { voiceCaptureFailureCopy } from "../../index.js";
+import { VoiceCaptureError } from "../../browser/index.js";
+import { microphoneFailure } from "../index.js";
 import { usePushToTalk } from "../use-push-to-talk.hooks.js";
 import type { TranscriptionAvailability, TranscriptionResult } from "../../contracts/speech-transcription.js";
 import type { PushToTalkCapture, VoiceInputSource } from "../../contracts/capture.js";
@@ -81,6 +84,28 @@ describe("usePushToTalk availability", () => {
 });
 
 describe("usePushToTalk recording lifecycle", () => {
+  it("exports both failure copy mappers for host-owned voice controls", () => {
+    expect(voiceCaptureFailureCopy(new VoiceCaptureError("empty-recording"))).toBe(
+      "No audio was captured. Hold the microphone button while speaking.",
+    );
+    expect(voiceCaptureFailureCopy({ code: "toString", message: "private detail" })).toBeUndefined();
+    expect(microphoneFailure(new DOMException("private detail", "NotFoundError"))).toBe(
+      "No microphone was found. Connect a microphone and try again.",
+    );
+  });
+
+  it("shows unsupported-browser copy when capture cannot start", async () => {
+    const capture = fakeCapture({ start: vi.fn().mockRejectedValue(new VoiceCaptureError("capture-unavailable")) });
+    const { result, onTranscript } = await ready(capture);
+    act(result.current.startHold);
+    await waitFor(() => expect(result.current.indicator.label).toBe(
+      "This browser does not support microphone recording.",
+    ));
+    expect(result.current.indicator.isRecording).toBe(false);
+    expect(capture.stopAndTranscribe).not.toHaveBeenCalled();
+    expect(onTranscript).not.toHaveBeenCalled();
+  });
+
   it("shows fixed size-limit copy for an oversized recording", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const capture = fakeCapture({ stopAndTranscribe: vi.fn().mockRejectedValue({

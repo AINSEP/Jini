@@ -26,10 +26,25 @@ export const toolMetadata = {
   "page.select_option": {
     approval: { class: 'edit', confirmation: 'direct' },
   },
+  "page.hover": { approval: { class: 'read', confirmation: 'direct' } },
+  "page.drag": {
+    title: 'Move the selected control',
+    summary: 'This moves an item or reorders a list through the app’s controls.',
+    approval: { class: 'edit', confirmation: 'policy', rule: 'page-control' },
+  },
+  "page.set_checked": { approval: { class: 'edit', confirmation: 'direct' } },
+  "page.clear": { approval: { class: 'edit', confirmation: 'direct' } },
+  "page.read_text": { approval: { class: 'read', confirmation: 'direct' } },
+  "page.screenshot": { approval: { class: 'read', confirmation: 'direct' } },
   "page.navigate": {
     search: { keywords: "open bring up show me go to navigate navigation admin UI screen panel page editor take me" },
     approval: { class: 'edit', confirmation: 'direct' },
   },
+  "page.scroll": { approval: { class: 'read', confirmation: 'direct' } },
+  "page.press_key": { approval: { class: 'edit', confirmation: 'direct' } },
+  "page.go_back": { approval: { class: 'read', confirmation: 'direct' } },
+  "page.wait_for": { approval: { class: 'read', confirmation: 'direct' } },
+  "page.upload_file": { approval: { class: 'edit', confirmation: 'direct' } },
   "chat.send_message": {
     approval: { class: 'edit', confirmation: 'direct' },
   },

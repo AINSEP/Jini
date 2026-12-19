@@ -2,7 +2,7 @@ import { ToolInputError } from '@jini-ai/core';
 import { isValidElementHandle } from '@jini-ai/core/agent-handles';
 import type { AgentElementRole, FieldDescriptor } from '@jini-ai/core/agent-handles';
 import { describeFieldRefusal, findFieldReadRefusal } from './guards.js';
-import type { PageDriver, PageInteractionMethod, PageKeyInput, PageScrollInput, PageWaitInput } from './page-driver.js';
+import type { OriginalPageInteraction, PageDriver, PageKeyInput, PageScrollInput, PageWaitInput } from './page-driver.js';
 
 const MAX_WAIT_MS = 10_000;
 const KEY_MODIFIERS = ['Mod', 'Control', 'Alt', 'Shift', 'Meta'] as const;
@@ -92,10 +92,27 @@ async function pressPageKey(
   return { pressed: true };
 }
 
+/**
+ * Scrolls and reports measured movement: true or false from a driver that measures, null from a
+ * legacy driver whose scroll returns void, so a caller never reads "unknown" as "did not move".
+ */
+async function scrollPage(
+  { driver, input }: { driver: PageDriver; input: Record<string, unknown> },
+  options: { signal?: AbortSignal } = {},
+): Promise<{ scrolled: boolean | null }> {
+  const moved = await driver.scroll!({
+    direction: input.direction as PageScrollInput['direction'],
+    amount: (input.amount as PageScrollInput['amount'] | undefined) ?? 'page',
+    ...optionalHandle({ input }),
+  }, options);
+  options.signal?.throwIfAborted();
+  return { scrolled: typeof moved === 'boolean' ? moved : null };
+}
+
 /** The manifest has already validated the shallow schema. Check cross-field rules before effects. */
 export async function executePageInteraction(
   { driver, capabilityId, method, input }: {
-    driver: PageDriver; capabilityId: string; method: PageInteractionMethod; input: Record<string, unknown>;
+    driver: PageDriver; capabilityId: string; method: OriginalPageInteraction; input: Record<string, unknown>;
   },
   options: { signal?: AbortSignal } = {},
 ): Promise<unknown> {
@@ -104,12 +121,7 @@ export async function executePageInteraction(
 
   switch (method) {
     case 'scroll':
-      await driver.scroll!({
-        direction: input.direction as PageScrollInput['direction'],
-        amount: (input.amount as PageScrollInput['amount'] | undefined) ?? 'page',
-        ...optionalHandle({ input }),
-      }, options);
-      return { scrolled: true };
+      return scrollPage({ driver, input }, options);
     case 'pressKey':
       return pressPageKey({ driver, input }, options);
     case 'goBack':

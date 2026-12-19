@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { TabBar } from '@jini-ai/ui/tab-strip';
 import { closeLightboxDialog, InfoTip, openLightboxDialog } from '@jini-ai/ui/admin-widgets';
-import { useChatSettingsView, type ChatPermissionsPort, type ChatSettingsSection } from './ChatSettingsDialog.hooks.js';
+import { useChatSettingsView, type ChatAlwaysOnPort, type ChatHistoryCompactionPort, type ChatPermissionsPort, type ChatSettingsSection } from './ChatSettingsDialog.hooks.js';
 import { ChatSettingsSegmented } from './ChatSettingsSegmented.js';
 
 /** One switch row, with optional inline description and help beside the control and label.
@@ -38,6 +38,10 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
   useChatSettingsViewHook?: typeof useChatSettingsView;
   open: boolean; onClose: () => void; displaySections: readonly ChatSettingsSection[];
   permissions: ChatPermissionsPort; t?: (key: string) => string;
+  /** The chat's Always on setting; absent hides the switch (hosts without live chats). */
+  alwaysOn?: ChatAlwaysOnPort;
+  /** The host's history compaction setting; absent hides the switch. Its info tip carries `HISTORY_COMPACTION_INFO`. */
+  historyCompaction?: ChatHistoryCompactionPort;
   /** A host control after the display groups (the dock's chat cleanup); absent shows nothing extra. */
   displayExtra?: ReactNode;
 }) {
@@ -99,6 +103,18 @@ function renderDisplaySection(section: ReturnType<typeof useChatSettingsView>["d
   </fieldset>;
 }
 
+/** The Display tab's history compaction group: a switch with the warning in its info tip. */
+function renderHistoryCompaction(view: NonNullable<ReturnType<typeof useChatSettingsView>['historyCompaction']>) {
+  return <fieldset className="jini-chat-settings-group">
+    <legend className="jini-chat-settings-legend">{view.legend}</legend>
+    <SettingSwitch label={view.label} checked={view.checked} disabled={view.disabled}
+      onChange={checked => view.onCheckedChange({ checked })}
+      description={view.description} descriptionId={view.descriptionId} tooltip={view.tooltip} />
+    {view.busy && <p role="status" className="jini-chat-settings-note">{view.saving}</p>}
+    {view.error && <p role="alert" className="jini-chat-settings-error">{view.error}</p>}
+  </fieldset>;
+}
+
 function renderPermissions(vm: ReturnType<typeof useChatSettingsView>) {
   return <>
     <p className="jini-chat-settings-note">{vm.t('Permission changes apply to the next run.')}</p>
@@ -113,6 +129,12 @@ function renderPermissions(vm: ReturnType<typeof useChatSettingsView>) {
     </div>
     {vm.permissions.busy && <p role="status" className="jini-chat-settings-note">{vm.t('Saving…')}</p>}
     {vm.permissions.error && <p role="alert" className="jini-chat-settings-error">{vm.permissions.error}</p>}
+    {vm.alwaysOn && <div className="jini-chat-settings-always-on">
+      <SettingSwitch label={vm.alwaysOn.label} checked={vm.alwaysOn.checked} disabled={vm.alwaysOn.disabled}
+        onChange={checked => vm.alwaysOn?.onCheckedChange({ checked })}
+        description={vm.alwaysOn.description} descriptionId={vm.alwaysOn.descriptionId} />
+      {vm.alwaysOn.error && <p role="alert" className="jini-chat-settings-error">{vm.alwaysOn.error}</p>}
+    </div>}
   </>;
 }
 
@@ -129,7 +151,8 @@ function ChatSettingsBody({ vm, titleId, closeRef, onClose, displayExtra }: {
     <TabBar tabs={vm.tabs} activeId={vm.tab} onChange={vm.setTab} ariaLabel={vm.t('Chat settings')} />
     <div className="jini-chat-settings-body" role="tabpanel"
       aria-label={vm.tab === 'display' ? vm.t('Display') : vm.t('Agent permissions')}>
-      {vm.tab === 'display' ? <>{vm.display.map(renderDisplaySection)}{displayExtra}</>
+      {vm.tab === 'display' ? <>{vm.display.map(renderDisplaySection)}
+        {vm.historyCompaction && renderHistoryCompaction(vm.historyCompaction)}{displayExtra}</>
       : renderPermissions(vm)}
     </div>  </>;
 }

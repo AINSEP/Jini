@@ -17,6 +17,114 @@
       "ownerQuestion": "Approved Canvas Lane 1: Canvas → UI only, preserve public theme and translation helpers",
       "approved": "2026-12-06",
       "note": "Reuse the exact public theme, translation and UI helpers; UI never imports Canvas."
+    },
+    {
+      "owner": "daemon",
+      "target": "http-kit",
+      "specGlob": "@jini-ai/http-kit",
+      "ownerQuestion": "HTTP Kit cloud review: move the shared probes into HTTP Kit and preserve the daemon's existing probe exports",
+      "approved": "2026-12-06",
+      "note": "Install the shared probe leaf for the existing daemon API; source imports still require the exact health entry.",
+      "kind": "manifest-dependencies"
+    },
+    {
+      "owner": "daemon",
+      "target": "http-kit",
+      "specGlob": "@jini-ai/http-kit/health",
+      "ownerQuestion": "HTTP Kit cloud review: move the shared probes into HTTP Kit and preserve the daemon's existing probe exports",
+      "approved": "2026-12-06",
+      "note": "The pure probe definitions build responses with injected dependencies. No listener, dispatcher or other HTTP Kit imports are allowed.",
+      "kind": "import"
+    },
+    {
+      "owner": "admin",
+      "target": "agentic",
+      "specGlob": "@jini-ai/agentic",
+      "kind": "manifest-peer",
+      "ownerQuestion": "Sidebar review P2: replace the host kit with a static opt-in adapter",
+      "approved": "2026-12-06",
+      "note": "Optional peer for the separate sidebar customization entry only."
+    },
+    {
+      "owner": "admin",
+      "target": "agentic",
+      "specGlob": "@jini-ai/agentic/core",
+      "kind": "import",
+      "ownerQuestion": "Sidebar review P2: replace the host kit with a static opt-in adapter",
+      "approved": "2026-12-06",
+      "note": "Projects the opt-in sidebar commands using the existing WebMCP tools adapter."
+    },
+    {
+      "owner": "admin",
+      "target": "agentic",
+      "specGlob": "@jini-ai/agentic/dom",
+      "kind": "type-import",
+      "ownerQuestion": "Sidebar review P2: replace the host kit with a static opt-in adapter",
+      "approved": "2026-12-06",
+      "note": "Uses the canonical browser registrar type without loading the DOM adapter."
+    },
+    {
+      "owner": "chat",
+      "target": "agent-runtime",
+      "specGlob": "@jini-ai/agent-runtime",
+      "kind": "manifest-dependencies",
+      "ownerQuestion": "Owner GO 12-06, optional-dependency audit: install named acyclic Jini dependencies directly",
+      "approved": "2026-12-06",
+      "note": "Install the existing durable-run recovery and React agent-picker dependency with Chat. Manifest only. This does not authorize any source imports."
+    },
+    {
+      "owner": "chat",
+      "target": "ui",
+      "specGlob": "@jini-ai/ui",
+      "kind": "manifest-peer",
+      "ownerQuestion": "Packed-install review: keep the backend install free of React",
+      "approved": "2026-12-07",
+      "note": "Host-installed peer for the opt-in React entry. Manifest only. This does not authorize any source imports."
+    },
+    {
+      "owner": "integrations",
+      "target": "platform",
+      "specGlob": "@jini-ai/platform",
+      "kind": "manifest-dependencies",
+      "ownerQuestion": "Owner GO 12-06, optional-dependency audit: install named acyclic Jini dependencies directly",
+      "approved": "2026-12-06",
+      "note": "Install the existing Node media-provider dependency with Integrations. Manifest only. This does not authorize any source imports."
+    },
+    {
+      "owner": "user-management",
+      "target": "ui-kit",
+      "specGlob": "@jini-ai/ui-kit",
+      "kind": "manifest-peer",
+      "ownerQuestion": "Packed-install review: keep the backend install free of React",
+      "approved": "2026-12-07",
+      "note": "Host-installed peer for the opt-in React entry. Manifest only. This does not authorize any source imports."
+    },
+    {
+      "owner": "server",
+      "target": "chat",
+      "specGlob": "@jini-ai/chat",
+      "kind": "manifest-peer",
+      "ownerQuestion": "Packed-install review: allow Chat as an opt-in peer for the Server legacy SQLite adapter",
+      "approved": "2026-12-07",
+      "note": "Only the opt-in legacy SQLite adapter needs the host to install Chat. Manifest only."
+    },
+    {
+      "owner": "mcp",
+      "target": "daemon",
+      "specGlob": "@jini-ai/daemon",
+      "kind": "manifest-peer",
+      "ownerQuestion": "PR #144 finding 2: MCP re-exports the daemon mailbox instead of generating a copy",
+      "approved": "2026-12-16",
+      "note": "Declare the shipped dependency on the daemon Node entry."
+    },
+    {
+      "owner": "mcp",
+      "target": "daemon",
+      "specGlob": "@jini-ai/daemon/live-chat/node",
+      "kind": "export-from",
+      "ownerQuestion": "PR #144 finding 2: MCP re-exports the daemon mailbox instead of generating a copy",
+      "approved": "2026-12-16",
+      "note": "Share mailbox storage through the public Node entry only."
     }
   ]
 }

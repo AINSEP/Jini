@@ -1,3 +1,15 @@
+## 0.7.20
+
+- Align the package version with the 0.7.20 release. No API changes.
+
+## 0.7.19
+
+- Support the updated screenshot host contract.
+
+## 0.7.15
+
+- Adds `isExternalSignInUrl` to the app-window policy so same-origin sign-in links open in the default browser.
+
 # @jini-ai/desktop-host
 
 ## 0.7.6

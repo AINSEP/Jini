@@ -6,6 +6,7 @@ import { supportsMessageRelay } from './message-relay.js';
 import type { AcpMcpServerInput } from '../ports/agent-runtime-sessions.js';
 import type { AgentRuntimeStrategies } from '../ports/agent-runtime.js';
 import type { McpBridgeMechanism, RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
+import { personalMcpExplicitlyOff } from '@jini-ai/core/contracts/agents';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import { JINI_MCP_SERVER_KEY, type McpJsonServerEntry } from './mcp-json-file.js';
 import type {
@@ -63,7 +64,7 @@ export function bridgeUnavailableMessage({ status }: { status: string }, { probe
  * entirely. Omitting produces byte-identical output to before this parameter existed.
  * @complexity O(t) output space/time for t launch environment and registered ID bytes.
  */
-export function buildMcpJsonServerEntry({ runId, options }: { readonly runId: string; readonly options: Pick<McpJsonInjectionOptions, 'command' | 'args' | 'daemonUrl' | 'env' | 'diagnosticToolIds' | 'startupToolIds' | 'componentCatalog' | 'activeContext' | 'runManagement' | 'agentList'> }, { credential, messageRelayNonce }: { readonly credential?: string; readonly messageRelayNonce?: string } = {}
+export function buildMcpJsonServerEntry({ runId, options }: { readonly runId: string; readonly options: Pick<McpJsonInjectionOptions, 'command' | 'args' | 'daemonUrl' | 'env' | 'diagnosticToolIds' | 'startupToolIds' | 'componentCatalog' | 'activeContext' | 'runManagement' | 'agentList' | 'batchToolDescriptors' | 'mcpStartupTiming'> }, { credential, messageRelayNonce }: { readonly credential?: string; readonly messageRelayNonce?: string } = {}
 ): McpJsonServerEntry {
   const hostEnv = Object.entries(options.env ?? {}).filter(([key]) => !key.startsWith('JINI_'));
   return {
@@ -83,10 +84,11 @@ export function buildMcpJsonServerEntry({ runId, options }: { readonly runId: st
 }
 
 /** Only trusted launch options can publish route availability. Host env's JINI_ keys are stripped. */
-function helperRouteEnv(options: Pick<McpJsonInjectionOptions, 'componentCatalog' | 'activeContext' | 'runManagement' | 'agentList'>, _optional = {}): Record<string, string> {
+function helperRouteEnv(options: Pick<McpJsonInjectionOptions, 'componentCatalog' | 'activeContext' | 'runManagement' | 'agentList' | 'batchToolDescriptors' | 'mcpStartupTiming'>, _optional = {}): Record<string, string> {
   const env: Record<string, string> = {};
   const flags = { JINI_COMPONENT_CATALOG: options.componentCatalog, JINI_ACTIVE_CONTEXT: options.activeContext,
-    JINI_RUN_MANAGEMENT: options.runManagement, JINI_AGENT_LIST: options.agentList };
+    JINI_RUN_MANAGEMENT: options.runManagement, JINI_AGENT_LIST: options.agentList,
+    JINI_BATCH_TOOL_DESCRIPTORS: options.batchToolDescriptors, JINI_MCP_STARTUP_TIMING: options.mcpStartupTiming };
   for (const [key, available] of Object.entries(flags)) {
     if (available !== undefined) env[key] = available ? '1' : '0';
   }
@@ -281,7 +283,7 @@ export async function writeMcpJsonIfNeeded({ input, deps }: { readonly input: { 
   const writer = deps.mcpConfigFile;
   if (!delivery || !writer || deps.mcpJsonInjection === undefined) return undefined;
   try {
-    return await writer.write({ cwd: input.cwd, delivery, options: deps.mcpJsonInjection, serverName: JINI_MCP_SERVER_KEY }, { inheritUserConfig: input.nativeToolAccess !== false && input.nativeCapabilities?.userMcp !== false });
+    return await writer.write({ cwd: input.cwd, delivery, options: deps.mcpJsonInjection, serverName: JINI_MCP_SERVER_KEY }, { inheritUserConfig: !personalMcpExplicitlyOff(input) });
   } catch (err) {
     await deps.releaseStagedResources();
     return deps.failBeforeSpawn(

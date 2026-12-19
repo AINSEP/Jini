@@ -1,3 +1,55 @@
+## 0.7.28
+
+- Fix the composer sticking on "Waiting for the active model catalog." with no way out. While the host is unreachable and no agent catalog has answered, the chat pane now shows a stalled-catalog message with a Retry button, and agent failure cards cover the same case (#142).
+
+## 0.7.27
+
+- Local owner chats now keep eligible Claude sessions between turns by default. AssistantHost supplies conversation identity and releases sessions on deletion or shutdown. Durable launch callbacks receive trusted chat identity. Kernel security mode `host` keeps process reuse enabled and locks the OS-account mailbox unless `security.singlePrincipal` is true. Only agents with a live adapter register for peer mail. Multi-principal services must set `liveChats.multiPrincipal: true` to disable reuse and the local mailbox before the first turn.
+
+## 0.7.26
+
+- Run checkpoints no longer parse the saved `events_json` row: the receipt delta splices only the changed tail and always reports the stored events, and the full path lists saved tool entries in SQL (SQLite `json_each`, PostgreSQL 16+ `json_array_elements`), parsing only tool bodies the new events lack. History compaction is on by default: `createChatMaintenanceForKernel({ kernel }, { historyCompaction })` (default `true`) adds `compactFinishedRuns`, which `startChatExpirySweep` runs once per process and which never touches queued or running rows. `ChatSettingsDialog` takes an optional `historyCompaction` port for a "Compact chat history" switch, and `HISTORY_COMPACTION_INFO` explains the setting: turning it off makes the app's memory and database grow substantially on long, screenshot-heavy chats.
+- A tool result's image can now be a reference to a stored file instead of inline base64: `ToolResultMediaBlock` gains `{type:'image', mimeType, url, byteLength?}`. The chat tool card loads it from its `url`, lazily, and only for http(s) or same-site paths. Inline images render as before.
+
+## 0.7.25
+
+- `events_json` writers store a persisted projection of a turn's events instead of every raw line. Split 65,536-character raw chunks are reassembled and dropped when the message already holds their tool call or result (Codex `mcp_tool_call` frames are rebuilt into tool_use/tool_result, images into `media`); other raw lines are cut to 4 KiB. Measured on a 46-message screenshot chat, stored events_json fell from 148.9 MiB to 44.5 MiB.
+- Tool inputs over 64 KiB have long strings cut with a marker that keeps the original size. An input still over 64 KiB becomes a stand-in object keyed by `__jini_truncated__`: `{ __jini_truncated__: 1, toolId?, inputSha256, originalChars, originalBytes, keptChars, preview, reason }`. Code that reads stored tool inputs should check for that key. The durable re-execution guard (`isCutToolInput`) fails closed on a cut input: any call of the same tool counts as possibly already run.
+- New exports from `@jini-ai/chat/store/runtime`: `compactChatEvents` and `compactAttemptBases` rewrite rows stored before this change. They run in bounded batches, rewrite each row in one transaction under a full-value compare-and-set, skip active runs, and are idempotent.
+- `messagesJson` pages message metadata through the `pageMessages` keyset and reads one message's events at a time, so loading history holds the largest row rather than the whole chat. The chat list no longer copies every assistant row to count mid-run messages.
+
+## 0.7.24
+
+- The runtime picker shows a CLI's version as one short token (from `@jini-ai/core`'s `shortAgentVersion`), and the status cell can shrink, so a long version line such as Hermes' no longer runs over the agent name. The cell's title holds the raw line.
+
+## 0.7.20
+
+- Add the "Always on" setting (`ChatAlwaysOnPort`).
+- Keep the composer bottom bar on one row at narrow widths, with a round Send and Stop button.
+- Drop "Default" and "Max" from the reasoning picker for local CLI agents and preselect the agent's own default level.
+- Style chat markdown tables with the shared dashboard table stylesheet.
+
+## 0.7.16
+
+- Shared approval card with target preconditions and retry; approval-card claim consumption extracted.
+
+## 0.7.15
+
+- Adds a Continue button when a turn hits the tool-turn cap (status event `code: "max_tool_turns"`).
+- Adds a "Continue in new chat" notice at 200k input tokens and every 50k after, using the host fork handler.
+
+## 0.7.14
+
+- Fork a new chat from any message.
+
+## 0.7.19
+
+- Receive peer messages as quoted text and refresh stale model inventory after daemon restarts.
+
+- Publish an authored example for reading a chat transcript.
+
+- Chat installs `@jini-ai/agent-runtime` for durable-run recovery. The host supplies `@jini-ai/ui` and React for opt-in UI entries. Headless consumers do not install them.
+
 ## 0.7.7
 
 ### Changes

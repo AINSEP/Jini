@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import type { AgentToolDefinition } from '@jini-ai/core';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import { expectAuthoredExamples } from '../../../../../scripts/testing/authored-examples.mjs';
 import { createEmailTemplatesAgentToolCatalog } from '../email-template-agent-tools.js';
 
 const catalog = createEmailTemplatesAgentToolCatalog({ copy: { editHtmlPermission: 'host.edit_html' } });
@@ -68,5 +70,20 @@ describe('createEmailTemplatesAgentToolCatalog pin', () => {
   it('never emits a stored credential value in a description or schema', () => {
     expect(JSON.stringify(catalog)).not.toContain('sk-fixture-secret-0001');
     expect(JSON.stringify(catalog.map((tool) => tool.inputSchema))).not.toMatch(/"(password|secret|token|apiKey|accessToken)"/i);
+  });
+});
+
+it('publishes schema-valid examples for create, get, and versioned edit', () => {
+  expectAuthoredExamples(catalog, ['email_template_create', 'email_template_get', 'email_template_edit']);
+});
+
+it('exposes strict host definitions without undefined sibling properties on examples', () => {
+  expectTypeOf(catalog).toEqualTypeOf<AgentToolDefinition[]>();
+  // toStrictEqual, not toEqual: toEqual would accept an `undefined` sibling key, the defect pinned here.
+  expect(byName.get('email_template_create')!.inputExample).toStrictEqual({
+    name: 'New member welcome', subject: 'Welcome to the studio',
+  });
+  expect(byName.get('email_template_edit')!.inputExample).toStrictEqual({
+    id: 'welcome-email', html: '<!doctype html><html><body><p>Welcome to the studio.</p></body></html>', expectedVersion: 3,
   });
 });

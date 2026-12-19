@@ -18,29 +18,72 @@ export interface CounterWindow {
  */
 export interface CounterStore {
   get(required: { key: string }): Promise<CounterWindow | undefined>;
-  set(required: { key: string; state: CounterWindow }): Promise<void>;
+  set(required: { key: string; state: CounterWindow }, optional?: CounterExpiry): Promise<void>;
   delete(required: { key: string }): Promise<void>;
   entries(required: Record<string, never>): Promise<Iterable<readonly [string, CounterWindow]>>;
   size(required: Record<string, never>): Promise<number>;
 }
 
+/** The limiter supplies its clock and window end so expiry uses the same time base as counting. */
+export interface CounterExpiry {
+  readonly nowMs: number;
+  readonly expiresAtMs: number;
+}
+
+export class CounterStoreCapacityError extends Error {
+  constructor() {
+    super('The rate-limit counter store is at capacity.');
+    this.name = 'CounterStoreCapacityError';
+  }
+}
+
+interface MemoryCounter { readonly state: CounterWindow; readonly expiresAtMs: number }
+
+function sweepMemoryCounters({ windows, nowMs }: { windows: Map<string, MemoryCounter>; nowMs: number }): number {
+  let earliest = Infinity;
+  for (const [key, counter] of windows) {
+    if (counter.expiresAtMs <= nowMs) windows.delete(key);
+    else earliest = Math.min(earliest, counter.expiresAtMs);
+  }
+  return earliest;
+}
+
 /**
  * Creates an isolated in-memory CounterStore adapter.
  * @param _required - No required configuration for this adapter.
+ * @param optional.maxKeys - Refuse new keys at capacity if no expired window can be reclaimed.
  * @returns A new store; construct one for each limiter.
  */
 export function createMemoryCounterStore(
   _required: Record<string, never>,
-  _optional: Record<string, never> = {},
+  { maxKeys }: { maxKeys?: number } = {},
 ): CounterStore {
-  const windows = new Map<string, CounterWindow>();
+  if (maxKeys !== undefined && (!Number.isSafeInteger(maxKeys) || maxKeys <= 0)) {
+    throw new RangeError('The maximum number of counter keys must be a positive safe integer.');
+  }
+  const windows = new Map<string, MemoryCounter>();
+  const capacity = maxKeys ?? Infinity;
+  let earliest = Infinity;
   return {
-    get: async ({ key }) => windows.get(key),
-    set: async ({ key, state }) => { windows.set(key, { ...state }); },
+    get: async ({ key }) => windows.get(key)?.state,
+    set: async ({ key, state }, expiry) => {
+      if (!windows.has(key) && windows.size >= capacity) {
+        // A flood of new keys while full must not trigger repeated linear scans.
+        if (expiry && expiry.nowMs >= earliest) earliest = sweepMemoryCounters({ windows, nowMs: expiry.nowMs });
+        if (windows.size >= capacity) throw new CounterStoreCapacityError();
+      }
+      const expiresAtMs = expiry?.expiresAtMs ?? Infinity;
+      earliest = Math.min(earliest, expiresAtMs);
+      windows.set(key, { state: { ...state }, expiresAtMs });
+    },
     delete: async ({ key }) => { windows.delete(key); },
-    entries: async () => windows.entries(),
+    entries: async () => entries(windows),
     size: async () => windows.size,
   };
+}
+
+function* entries(windows: Map<string, MemoryCounter>): Iterable<readonly [string, CounterWindow]> {
+  for (const [key, { state }] of windows) yield [key, state];
 }
 
 /** Whole seconds a rejected caller must wait for its window to end; never less than one. */
@@ -103,11 +146,11 @@ export function createRateLimiter(
     const existing = await store.get({ key });
     if (!existing || nowMs - existing.windowStartMs >= windowMs) {
       if (effectiveMax === 0) return { allowed: false, retryAfterSeconds: Math.ceil(windowMs / 1000) };
-      await store.set({ key, state: { windowStartMs: nowMs, count: 1 } });
+      await store.set({ key, state: { windowStartMs: nowMs, count: 1 } }, { nowMs, expiresAtMs: nowMs + windowMs });
       return { allowed: true };
     }
     if (existing.count < effectiveMax) {
-      await store.set({ key, state: { ...existing, count: existing.count + 1 } });
+      await store.set({ key, state: { ...existing, count: existing.count + 1 } }, { nowMs, expiresAtMs: existing.windowStartMs + windowMs });
       return { allowed: true };
     }
     return { allowed: false, retryAfterSeconds: secondsUntilWindowEnds({ windowStartMs: existing.windowStartMs, windowMs, nowMs }) };

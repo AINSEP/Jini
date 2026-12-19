@@ -34,6 +34,8 @@ function world() {
       runs.push({ ...run }); return { claimed: true };
     },
     setNextRunAt: ({ expected, nextRunAt }) => { if (routine.nextRunAt !== expected) return false; routine.nextRunAt = nextRunAt; return true; },
+    // Its routine catches up missed runs, so it never records a skip.
+    recordSkipped: () => false,
     listInFlight: ({ excludeHolderId } = {}) => runs.filter((r) => r.status === 'running' && r.holderId !== excludeHolderId),
     markInterrupted: vi.fn<RoutineDurablePersistence['markInterrupted']>(({ runIds }) => {
       for (const r of runs) if (runIds.includes(r.id)) r.status = 'interrupted';

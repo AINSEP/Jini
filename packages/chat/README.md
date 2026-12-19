@@ -1,5 +1,10 @@
 # @jini-ai/chat/core
 
+Chat installs `@jini-ai/agent-runtime` for durable-run recovery. For the opt-in `@jini-ai/chat/react`,
+`/react/chat-pane`, `/react/conversation-chat-pane`, `/react/components/RoutedA2uiSurfaceCard`, or
+`/react/embed` entries, run `npm install @jini-ai/ui react react-dom`. Core and storage adapters
+do not install React or UI.
+
 > This README currently documents only the `./core` subpath — chat-core's own content, moved here
 > verbatim. `./react` (formerly `@jini-ai/ui`'s `./chat` export) is landing in the same 2026-08-03
 > consolidation; this file will be extended to cover it once that move is complete rather than
@@ -82,6 +87,21 @@ function onDone(finalEvents: ChatMessage['events'] = []) {
 
 // Implement once per host — a fetch/SSE adapter, a WebSocket adapter, or a test fake.
 declare const myTransport: ChatTransport;
+```
+
+### Optional opaque-token detection
+
+`redactUserText` always masks recognizable credentials. Pass `safeIds` to also check opaque tokens
+that are wrapped in punctuation or appear alone on a line. Entries may be exact strings or regular
+expressions that match the whole token. They exempt only the optional check, not recognizable
+credentials or `secretField: true`. Pass `safeIds: []` to opt in without exemptions.
+
+```ts
+import { redactUserText } from '@jini-ai/chat/core';
+
+const result = redactUserText({ text: incomingText }, {
+  safeIds: [currentRecordId, /^job_[A-Za-z0-9_-]+$/],
+});
 ```
 
 ## What's swappable
@@ -182,7 +202,7 @@ required argument objects: e.g. `isTerminalRunStatus({ status })`,
 `assistantContentFromEvents({ events })`, `useRunStream({ transport })`, and
 `registerExtEventRenderer({ name, renderer }, { slotKey })`. A slot-key callback receives `{ data }`.
 `interleaveMessageBlocks({ events, content, rows }, { slotOf })` retains its reconstruction checks.
-The isolated `core/run-events`, `core/ag-ui`, `server/run-finalizer`, `react/embed`,
+The isolated `core/run-events`, `core/ag-ui`, `react/embed`,
 `browser/session-store`, `browser/agent-inventory` (last-known agent list as a fail-soft placeholder) and `browser/frontend-session-bridge` subpaths are published. Page control uses the shared frontend bridge and page executor; the retired directive executor and cross-page action queue have been removed.
 `FrontendSessionBridgeArgs` is exported from `react`; hosts pass baseUrl and openStream, optionally request or native fetch.
 The SSE transport takes an injected decoder; browser hosts must supply a browser-safe module.
@@ -248,7 +268,10 @@ longer a dependency of this package.
 ## Optional chat settings presentation
 
 React hosts can import `@jini-ai/chat/react/styles/chat-settings.css` for
-`ChatSettingsDialog` and `ChatSettingsSegmented`. The stylesheet includes standalone
+`ChatSettingsDialog` and `ChatSettingsSegmented`. `ChatSettingsDialog` takes an optional
+`historyCompaction: ChatHistoryCompactionPort` (`{ on, busy?, error?, onChange({ on }) }`) for the
+host's `historyCompaction` setting. It shows a "Compact chat history" switch in the Display tab,
+whose info tip carries `HISTORY_COMPACTION_INFO`; absent, no switch is shown. The stylesheet includes standalone
 colors, controls, keyboard focus, and bounded scrolling. Bind its
 `--jini-chat-settings-*` custom properties to the host theme when needed; no
 reference or host stylesheet is required for the settings presentation.
@@ -277,6 +300,39 @@ store). `createLazyChatRunLedger({ peek, open, ledgerFor })` serves a `ChatRunLe
 database opened on first use: the host injects `open` (opens and memoizes its kernel), `peek`
 (the kernel if already open) and `ledgerFor({ kernel })` (its own ledger, with any wrappers).
 `hasActiveRuns` and `reconcileInterrupted` never open an unopened database.
+
+**History compaction is on by default.** `createChatMaintenanceForKernel({ kernel }, {
+historyCompaction })` takes `historyCompaction?: boolean`, default `true`. When on, the maintenance
+carries `compactFinishedRuns`, and `startChatExpirySweep` runs it once per process start, after its
+first expiry sweep. It rewrites each finished message's `events_json` (and, on hosts with durable
+runs, each finished attempt's base copy) into the persisted form: repeated copies of screenshot
+data in runtime log lines are dropped and very large tool inputs are shortened, each leaving a note
+with the original size. Tool results and images stay whole. It never touches a queued or running
+row, and every write requires the exact value it read, so a concurrent writer wins. Cost: one pass
+reads each row longer than 4,096 characters once, one row at a time; `stop()` ends it between rows.
+A failure goes to `onError` (default: a console warning naming the error class) and is retried on
+the next hourly pass. Turning this off makes the app's memory and database grow substantially on
+long, screenshot-heavy chats. New checkpoints are always written in the persisted form; the option
+controls the pass over rows already stored. `HISTORY_COMPACTION_INFO` (exported from
+`@jini-ai/chat/store/runtime`, `@jini-ai/chat/core` and `@jini-ai/chat/react`) is the user-facing
+explanation to show beside a host's switch.
+
+```ts
+const maintenance = createChatMaintenanceForKernel({ kernel }, { historyCompaction: settings.compactHistory });
+const stopSweep = startChatExpirySweep({ maintenance }, { onError: log.warn });
+```
+
+### Run checkpoints read only the new part (`@jini-ai/chat/store/runtime`)
+
+`ChatRunLedger.checkpoint` never parses the saved `events_json` row. With a receipt
+(`{ expected, previous, onPersisted }`), it appends or splices only the changed tail in SQL, under
+the version, length, tail and content guards. The receipt it publishes always holds the events the
+row now stores, saved-only tool barriers included, so the next checkpoint stays on the delta path.
+Without a receipt, or when a guard fails, SQL lists the saved tool entries (SQLite `json_each`;
+PostgreSQL 16+ `json_array_elements` behind `pg_input_is_valid`), and only the bodies of tool
+entries the incoming events lack are read and parsed. An identical checkpoint is detected by SQL
+length and then SQL equality, with no write. PostgreSQL 14 and 15 lack `pg_input_is_valid`, so
+there the full path still reads the row once: a failed JSON cast would abort the transaction.
 
 ### Visitor transcript store (`@jini-ai/chat/browser/session-store`)
 

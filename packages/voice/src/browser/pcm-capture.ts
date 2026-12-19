@@ -44,6 +44,7 @@ function concatFloat32Chunks({ chunks }: { chunks: Float32Array[] }, _options = 
 
 interface PcmGraph {
   stream: MediaStream;
+  acceptingFrames: boolean;
   context?: AudioContext;
   processor?: ScriptProcessorNode;
   timer?: ReturnType<typeof setTimeout>;
@@ -55,6 +56,8 @@ function connectGraph(graph: PcmGraph, onChunk: (chunk: Float32Array) => void): 
   const source = context.createMediaStreamSource(graph.stream);
   const processor = graph.processor = context.createScriptProcessor(CAPTURE_BUFFER_SIZE, CAPTURE_CHANNEL_COUNT, CAPTURE_CHANNEL_COUNT);
   processor.onaudioprocess = (audioEvent) => {
+    // A queued callback can still run after the processor has been detached.
+    if (!graph.acceptingFrames) return;
     // Copy out of the input buffer — it is reused by the audio graph after this callback returns.
     onChunk(new Float32Array(audioEvent.inputBuffer.getChannelData(0)));
   };
@@ -66,6 +69,7 @@ function connectGraph(graph: PcmGraph, onChunk: (chunk: Float32Array) => void): 
 
 async function disposeGraph(graph: PcmGraph): Promise<void> {
   const { context, processor, stream } = graph;
+  graph.acceptingFrames = false;
   clearTimeout(graph.timer);
   stopTracks(stream);
   if (processor) {
@@ -90,6 +94,7 @@ function boundPcmDuration(graph: PcmGraph, onDurationLimit?: () => void): void {
 
 /**
  * Builds a real, microphone-backed {@link PushToTalkCapture}.
+ * If cancelled during a permission request, `start` rejects when the browser settles it.
  *
  * @param voicePort - Already confirmed available by the caller (the host's push-to-talk hook only
  *   constructs this when the host's voice-port getter returned non-null).
@@ -115,12 +120,17 @@ export function createMicPushToTalkCapture(voicePort: SpeechBridge): PushToTalkC
     if (!supportsPcmCapture()) throw new VoiceCaptureError("capture-unavailable");
     phase = "starting";
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // The browser prompt cannot be aborted. Stay pending so the session cannot open a second
+      // prompt, but treat either result as cancellation once this hold no longer owns it.
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch((error: unknown) => {
+        if (cancelled) throw new VoiceCaptureError("capture-cancelled", { cause: error });
+        throw error;
+      });
       if (cancelled) {
         stopTracks(stream);
-        return;
+        throw new VoiceCaptureError("capture-cancelled");
       }
-      graph = { stream };
+      graph = { stream, acceptingFrames: true };
       connectGraph(graph, chunk => chunks.push(chunk));
       boundPcmDuration(graph, onDurationLimit);
       phase = "recording";

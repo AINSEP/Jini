@@ -24,7 +24,7 @@ function slowNotices(events: readonly RunProtocolEvent[]): number {
 async function setUp(handler: (emit: SurfaceEmitter) => Promise<unknown>) {
   const registry = createToolRegistry({});
   registry.register({
-    descriptor: { id: 'ask_form' },
+    descriptor: { id: 'ask_form', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
     handler: async (_ctx, { emitSurface } = {}) => {
       if (emitSurface === undefined) throw new Error('Expected a surface emitter');
       return handler(emitSurface);

@@ -2,6 +2,14 @@ import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 import { addDirArgs, permissionModeArgs, resolveCapabilities, sessionArgs } from '../claude-compatible-args.js';
 import { buildClaudeMcpConfigArgs, DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
+import { PICKER_REASONING_LEVEL_IDS, PICKER_REASONING_OPTIONS } from '../../core/model-discovery-shared.js';
+
+const CODEBUDDY_DEFAULT_EFFORT = 'medium';
+
+/** A picker level passes through; no level, or a legacy one such as `default`, names the default. */
+function codebuddyEffort(reasoning: string | null | undefined): string {
+  return reasoning && PICKER_REASONING_LEVEL_IDS.includes(reasoning) ? reasoning : CODEBUDDY_DEFAULT_EFFORT;
+}
 
 // Codebuddy Code (https://www.codebuddy.cn) — a Claude Code–compatible CLI
 // that ships as `codebuddy` (short alias: `cbc`). The argument surface is a
@@ -68,20 +76,20 @@ export const codebuddyAgentDef = {
     // current set; users can type custom ids through the "Custom" input.
     // Codebuddy CLI --effort supports exactly 6 levels:
     //   minimal, low, medium, high, xhigh, max
-    // We additionally expose a synthetic `default` sentinel as the FIRST
+    // We used to additionally expose a synthetic `default` sentinel as the FIRST
     // option so the web pickers (AvatarMenu / SettingsDialog) — which
     // fall back to `reasoningOptions[0].id` when nothing is saved yet —
     // surface a real "use Codebuddy's own default" choice that round-trips
-    // to "no --effort flag". `buildArgs` treats `default` as omit.
-    reasoningOptions: [
-      { id: 'default', label: 'Default' },
-      { id: 'minimal', label: 'Minimal' },
-      { id: 'low', label: 'Low' },
-      { id: 'medium', label: 'Medium' },
-      { id: 'high', label: 'High' },
-      { id: 'xhigh', label: 'XHigh' },
-      { id: 'max', label: 'Max' },
-    ],
+    // to "no --effort flag".
+    // The pickers offer low through xhigh only (owner rule 2026-12-14). The old
+    // synthetic `default` entry is gone: the web pickers now preselect
+    // `defaultReasoning` below, and `buildArgs` always names a level, so the
+    // picker never shows "Default" while the run gets some unnamed level.
+    reasoningOptions: [...PICKER_REASONING_OPTIONS],
+    // Codebuddy's CLI reference (codebuddy.ai/docs/cli/cli-reference) documents
+    // no session default; `medium` matches Claude Code, whose flags it mirrors.
+    // UNVERIFIED against a running Codebuddy build.
+    defaultReasoning: CODEBUDDY_DEFAULT_EFFORT,
     buildArgs: (_requiredArgs, { extraAllowedDirs = [], options = {}, runtimeContext = {} } = {}) => {
       const caps = resolveCapabilities({ agentId: 'codebuddy', options });
       return [
@@ -95,7 +103,9 @@ export const codebuddyAgentDef = {
         ...nonDefaultFlag({ flag: '--model', value: options.model }),
         // Reasoning effort control — Codebuddy supports `--effort <level>`.
         // The `default` sentinel means "let Codebuddy pick" — omit the flag.
-        ...nonDefaultFlag({ flag: '--effort', value: options.reasoning }),
+        // That was the old behaviour: now no level, or a legacy one such as
+        // `default`, names `defaultReasoning` explicitly.
+        '--effort', codebuddyEffort(options.reasoning),
         ...addDirArgs({ extraAllowedDirs, caps }),
         // Session continuity: Codebuddy supports `--resume <id>` and
         // `--session-id <uuid>` identically to Claude Code.

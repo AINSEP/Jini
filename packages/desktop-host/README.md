@@ -165,6 +165,9 @@ Window navigation, guest admission and remembered bounds have one implementation
 except `./shell/find-menu`, which only adapts Electron's positional window shape to `./electron/usability`'s Find menu.
 `./shell/guest-navigation` builds on the same navigation-policy API.
 
+Third-party pages and sign-ins open in the system default browser via `openExternal`, never in
+an embedded app window or webview.
+
 - **Needs injected:** `openExternal`, the app origin or renderer file URL, an `isSupervisedGuestUrl` /
   `isAllowedSource` predicate, the guest `preloadPath`, and for bounds a `BoundsStorePort`
   (`read`/`write` keyed by path), the bounds file name and a `joinPath`.
@@ -178,6 +181,8 @@ import { installAppWindowNavigationPolicy, applyGuestWebPreferences } from '@jin
 import { readWindowBounds, resolveWindowBounds, windowBoundsFilePath } from '@jini-ai/desktop-host/electron/usability';
 
 installAppWindowNavigationPolicy({ contents: win.webContents, appOrigin, openExternal: ({ url }) => shell.openExternal(url) });
+// Optional: sign-in pages always open in the default browser, even on the app origin.
+// installAppWindowNavigationPolicy({ ..., isExternalSignInUrl: ({ url }) => new URL(url).pathname.startsWith('/sign-in') });
 contents.on('will-attach-webview', (_e, webPreferences) => applyGuestWebPreferences({ webPreferences, preloadPath }));
 const key = windowBoundsFilePath({ userDataDir, fileName: 'window-bounds.json', joinPath: ({ directory, filename }) => path.join(directory, filename) });
 const bounds = resolveWindowBounds({ stored: readWindowBounds({ store: jsonStore, key }), displays: screen.getAllDisplays(), fallback });

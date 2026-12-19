@@ -10,15 +10,16 @@ import type { TerminateChildTreeDeps, AgentCleanupFailurePhase, AgentCleanupFail
  * SIGKILL escalation, via the injected `stopProcesses` port).
  * @param deps - The process-snapshot/tree-collection/stop ports (the host's `AgentExecutorRuntimePorts.processes`, bound by the launcher).
  * @param child - The child whose descendant tree should be terminated.
- * @returns Resolves once escalation completes (or immediately, as a no-op, if `child.pid` was never assigned — spawn never actually started).
+ * @returns The PIDs the stop port reported as still running after escalation (empty when nothing survived, or immediately as a no-op if `child.pid` was never assigned — spawn never actually started).
  * @complexity O(p) in the number of live OS processes (`listProcessSnapshots`'s own cost) plus O(1) escalation rounds.
  * @overallScore 100/100
  */
-async function terminateChildTree(deps: TerminateChildTreeDeps, child: ChildProcess): Promise<void> {
-  if (child.pid == null) return;
+async function terminateChildTree(deps: TerminateChildTreeDeps, child: ChildProcess): Promise<readonly number[]> {
+  if (child.pid == null) return [];
   const processes = await deps.listProcessSnapshots();
   const pids = deps.collectProcessTreePids({ processes, rootPids: [child.pid] });
-  await deps.stopProcesses({ pids });
+  const result = await deps.stopProcesses({ pids });
+  return result.remainingPids;
 }
 
 /** Default sink when a host does not supply `onCleanupFailure`: still observable, never silent. Redacted per SEC-007 (a spawn/permission error can embed paths/host detail). */
@@ -61,7 +62,7 @@ function isClosedPipe(error: NodeJS.ErrnoException): boolean {
 export function observeChildIo(
   { child, runId, reportIo }: { child: ChildProcess; runId: string; reportIo?: ReturnType<typeof bindChildIoReporter> | undefined },
   { waitForSpawn = false }: { waitForSpawn?: boolean } = {},
-): void {
+): () => void {
   let spawned = !waitForSpawn;
   if (waitForSpawn) child.once('spawn', () => { spawned = true; });
   const report = (step: ChildIoStep, error: unknown): void => {
@@ -71,14 +72,17 @@ export function observeChildIo(
   // spawn-confirmation race (see waitForSpawnOrError) has already settled —
   // EventEmitter throws on an unheard 'error' otherwise. The real outcome
   // is still decided by 'close' below.
-  child.on('error', error => { if (spawned) report('Handle agent process error', error); });
+  const onError = (error: Error) => { if (spawned) report('Handle agent process error', error); };
+  child.on('error', onError);
   // EPIPE-tolerant: a fast-exiting child that closes its stdin read end
   // before every queued write lands must not crash the host process with
   // an unhandled stream error — the real failure (if any) surfaces through
   // the 'close' handler below regardless.
-  child.stdin?.on('error', (error: NodeJS.ErrnoException) => {
+  const onPipeError = (error: NodeJS.ErrnoException) => {
     if (spawned && !isClosedPipe(error)) report('Write agent input', error);
-  });
+  };
+  child.stdin?.on('error', onPipeError);
+  return () => { child.off('error', onError); child.stdin?.off('error', onPipeError); };
 }
 
 /** The subset of a close handler's context the two post-close guards below need. */
@@ -136,6 +140,9 @@ export async function classifyFailureSafely({ ctx, classifyFailure, context }: {
   }
 }
 
+/** Stable, redacted diagnostic for a settled stop that left processes behind: never PIDs or process names. */
+const SURVIVING_PROCESSES_MESSAGE = 'process tree stop settled with surviving processes';
+
 /**
  * Fire-and-forget-safe wrapper around {@link terminateChildTree} for the cancellation paths
  * (a synchronous `onCancelRequested` listener, an ACP attach-failure catch) that observed this
@@ -144,7 +151,9 @@ export async function classifyFailureSafely({ ctx, classifyFailure, context }: {
  * become an unhandled rejection, with descendants possibly still running and no diagnostic at
  * all (SEC-007). This never rejects: a tree-stop failure is reported through `onCleanupFailure`
  * (redacted) and followed by a best-effort direct kill of `child` itself, since the immediate
- * child is still worth trying even when tree enumeration/escalation failed.
+ * child is still worth trying even when tree enumeration/escalation failed. A stop that settles
+ * with surviving processes is reported the same way, but it is not a rejection, so it
+ * triggers no extra signal against the child.
  */
 export function terminateChildTreeBestEffort(
   { deps, child, runId, phase, onCleanupFailure }: {
@@ -156,19 +165,28 @@ export function terminateChildTreeBestEffort(
   },
   _optional: Record<string, never> = {},
 ): Promise<void> {
-  return terminateChildTree(deps, child).catch((error: unknown) => {
-    // `terminateChildTree` only reaches a rejecting call (rather than its own early return) once
-    // its own `child.pid == null` guard has already passed, and a real ChildProcess's `pid` is
-    // never unset after being assigned — so `child.pid` is provably a number here. The non-null
-    // assertion documents that invariant instead of a `?? null` fallback that could never
-    // actually be exercised once the collection length is known.
-    reportPostCloseFailure({ onCleanupFailure, context: { runId, phase, pid: child.pid!, error } });
-    try {
-      if (child.pid != null && !child.killed) child.kill('SIGKILL');
-    } catch {
-      // Best-effort only — nothing further can be done from here.
-    }
-  });
+  return terminateChildTree(deps, child).then(
+    (remainingPids) => {
+      // A settled stop that leaves processes is a partial success, not a rejection: report it
+      // once, but do not signal the child again (the fallback below is reserved for rejections).
+      if (remainingPids.length > 0) {
+        reportPostCloseFailure({ onCleanupFailure, context: { runId, phase, pid: child.pid!, error: new Error(SURVIVING_PROCESSES_MESSAGE) } });
+      }
+    },
+    (error: unknown) => {
+      // `terminateChildTree` only reaches a rejecting call (rather than its own early return) once
+      // its own `child.pid == null` guard has already passed, and a real ChildProcess's `pid` is
+      // never unset after being assigned — so `child.pid` is provably a number here. The non-null
+      // assertion documents that invariant instead of a `?? null` fallback that could never
+      // actually be exercised once the collection length is known.
+      reportPostCloseFailure({ onCleanupFailure, context: { runId, phase, pid: child.pid!, error } });
+      try {
+        if (child.pid != null && !child.killed) child.kill('SIGKILL');
+      } catch {
+        // Best-effort only — nothing further can be done from here.
+      }
+    },
+  );
 }
 
 export function createFilesystemCleanup(

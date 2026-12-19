@@ -13,6 +13,7 @@
  */
 import type { AgentModelDiscoveryPort, RuntimeEnv, RuntimeModelOption, RuntimeReasoningOption } from './model-catalog.js';
 import type { NativeToolPolicyInput } from './native-tool-policy.js';
+import type { LiveChatCapability } from './live-chat.js';
 
 export type RuntimeModelSource = 'live' | 'fallback';
 
@@ -54,6 +55,8 @@ export type RuntimeReasoningInModelId = {
 };
 
 export type RuntimeBuildOptions = NativeToolPolicyInput & {
+  /** First line from the last successful version probe for this host and executable. */
+  cliVersion?: string;
   /** Executor-created per-run CLAUDE_CODE_TMPDIR; its /claude-<uid> child must fit 44 bytes. Absent grants no runtime scratch. */
   filesystemRuntimeTempBase?: string;
   /** Host folder boundary, independent of native grants; unsupported providers disclose the exception. */
@@ -64,6 +67,11 @@ export type RuntimeBuildOptions = NativeToolPolicyInput & {
   filesystemSharedTempRoots?: readonly string[];
   /** Executor-resolved CLI/runtime files; read-only exceptions for sandboxed commands. */
   filesystemRuntimeReadPaths?: readonly string[];
+  /** Filesystem access level for a run with `filesystemRoot`. Omitted or `'restricted'` is the strict
+   * hosted policy. `'local-full'` is for owner-only local chats: reads and writes anywhere, unfiltered
+   * network, `open`/`osascript`, but credential stores stay denied and the agent's own settings and MCP
+   * config stay write-denied. Never use it for hosted or shared sessions. */
+  filesystemAccess?: 'restricted' | 'local-full';
   /** Host-validated owner-picked folders outside filesystemRoot: natively readable, never writable. */
   filesystemReadOnlyDirs?: readonly string[];
   /** Host-scoped capability flags; absent retains the published compatibility cache. */
@@ -125,6 +133,11 @@ export type RuntimeBuildOptions = NativeToolPolicyInput & {
 
 export type RuntimeContext = {
   cwd?: string;
+  /** Daemon-staged per-run CLI config directory. The `local-full` filesystem level denies the whole
+   * directory to the agent's tools (it may hold a copied credential); the CLI process itself still reads it. */
+  stagedConfigDir?: string;
+  /** The host's own CLI config directory when an env override points it away from the default home location. */
+  sourceConfigDir?: string;
   // True when the current chat run has at least one prior persisted
   // assistant message in the same conversation — i.e. this isn't the
   // first user turn. Plain-streaming adapters that support a "continue
@@ -323,8 +336,10 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   /** This adapter enforces nativeToolAccess and emits normalized shell/edit tool_use events.
    * A host requesting the policy must fail closed when this capability is absent. */
   supportsNativeToolAccess?: boolean;
-  /** Missing/unknown isolation needs consent. A per-run claim must identify a verified CLI version and date. */
-  mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string };
+  /** Missing/unknown isolation needs consent. A per-run claim must identify a verified CLI version and date
+   * (`<cli>@<version>@<date>`) and carry `isolatedArgs`, which the daemon runs on the final argv of every
+   * launch with personal MCP off: a false answer refuses the spawn (security review C, 2026-11-16). */
+  mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string; readonly isolatedArgs: (args: readonly string[]) => boolean };
   /** Native tools cannot be limited per run; the host must obtain explicit consent. */
   fullCliAccessOnly?: boolean;
   /** Translation key explaining this runtime’s full-access requirement to the user. */
@@ -388,6 +403,13 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
     optionalArgs?: { acpModelProbe?: AcpModelProbe },
   ) => Promise<RuntimeModelOption[] | null>;
   reasoningOptions?: RuntimeReasoningOption[];
+  /**
+   * The `reasoningOptions` level this CLI runs at when it is given no effort flag, for models whose
+   * catalog row has no `RuntimeModelOption.defaultReasoning` of its own. Pickers preselect it and
+   * `buildArgs` passes it explicitly when a launch names no level, so there is no "Default" entry
+   * whose real level the user cannot see.
+   */
+  defaultReasoning?: string;
   /**
    * Narrows `reasoningOptions` to what the runtime's LIVE model list actually supports.
    *
@@ -605,7 +627,7 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // option and the associated free-text input. Use this for agents whose
   // CLI does not actually accept a free-form model id (e.g. a CLI whose
   // model is chosen server-side, or one that routes model selection
-  // through an ACP `session/set_model` call and rejects free-form ids).
+  // through advertised ACP model choices and rejects free-form ids).
   // Defaults to allowing custom input (undefined === true) so most
   // adapters keep today's UX.
   supportsCustomModel?: boolean;
@@ -616,6 +638,10 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // see the RuntimeContext.hasPriorAssistantTurn comment for why
   // double-context can otherwise loop a discovery-form-shaped protocol.
   resumesSessionViaCli?: boolean;
+  // "Always on" support (design 2026-12-14 §12). Absent: derived by `resolveLiveChatCapability`
+  // (`resume` + `record-only` for `resumesSessionViaCli` defs, else `none` + `record-only`).
+  // Only a def whose live transport can disable every tool for one turn may declare `peerTurns: 'gated'`.
+  liveChat?: LiveChatCapability;
   // How the resumable session id is obtained, for `resumesSessionViaCli`
   // adapters. The default (undefined/false) is "specify-style": the caller
   // mints `RuntimeContext.newSessionId` and the CLI is told to use it, so
@@ -626,11 +652,11 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // THAT as the resume handle — `newSessionId` is not passed to the CLI.
   capturesSessionIdFromStream?: boolean;
   // ACP-runtime analogue of capture-style resume: the agent talks an
-  // ACP-shaped JSON-RPC protocol and supports resuming via `session/load`.
-  // The caller captures the durable upstream session handle from the ACP
-  // session and persists THAT, drives `session/load` on a resume turn, and
-  // maps the agent's structured `resume_failed` error onto the reseed
-  // path. Kept distinct from `resumesSessionViaCli` /
+  // ACP-shaped JSON-RPC protocol and can restore sessions when its handshake
+  // advertises `session/resume` or `session/load`. The caller persists the
+  // durable upstream handle and supplies the full fallback prompt alongside a
+  // resume attempt. A structured `resume_failed` error lets the caller reseed
+  // when a saved session could not be restored. Kept distinct from `resumesSessionViaCli` /
   // `capturesSessionIdFromStream` because the capture + resume transport
   // is the ACP result, not a `--session-id` flag or a stream `status`
   // event.

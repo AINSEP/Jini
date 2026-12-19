@@ -50,6 +50,7 @@ export * from './features/progress-card/index.js';
 export * from './features/browser-chrome/index.js';
 export * from './features/asset-grid/index.js';
 export * from './features/asset-tree-browser/index.js';
+export * from './features/file-tree/index.js';
 export * from './features/viewer-shell/index.js';
 export * from './features/version-manager/index.js';
 export * from './features/html-viewer/index.js';
@@ -103,6 +104,9 @@ export * from './react/hooks/usePersistedDisclosure.js';
 export * from './browser/useModalWindowDragGuard.js';
 
 export * from './browser/index.js';
+export { ObservabilityProvider, useObservability, type ObservabilityProviderProps } from './react/observability/context.js';
+export { TracedErrorBoundary, type TracedErrorBoundaryProps, type TracedIncident } from './react/observability/traced-error-boundary.js';
+export { useRouteChangeTiming, type UseRouteChangeTimingOptions } from './react/observability/use-route-change-timing.js';
 
 // Named (not `export *`): Icon.tsx also exports `ICON_RENDERERS`, a test
 // seam for asserting the name -> renderer lookup table directly. It must
@@ -202,3 +206,7 @@ export {
   DEFAULT_VISUAL_STABILITY_STORAGE_KEY,
   isVisualStabilityMode,
 } from './utils/visual-stability.js';
+
+// The one dashboard-table stylesheet (also in interactive-ui.css), for hosts and packages that
+// inject it into their own style scope, e.g. @jini-ai/chat's pane stylesheet.
+export { DATA_TABLE_STYLES, ensureDataTableStyles } from './features/interactive-ui/table-styles.js';

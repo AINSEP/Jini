@@ -1,3 +1,4 @@
+import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { expect, test, vi } from "vitest";
@@ -22,7 +23,7 @@ const row: PostRecord = { ...key, title: "Story", slug: "story", kind: "post", s
   bodyFormat: "doc", bodyHtml: null, bodyJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Original prose" }] }] } };
 const catalog = createPostAgentToolCatalog({
   editGuidance: "Use the editors.", featuredImageSchema: { type: ["string", "null"], description: "Cover reference" },
-  postIdSchema: { type: "string" }, tiptapDocSchema: { type: "object", description: "Document" },
+  postIdSchema: { type: "string" }, postIdExample: key.id, tiptapDocSchema: { type: "object", description: "Document" },
   copy: { contentPostRead: "cms.read", navigate: "browser.go", menuRead: "menus.read", updateMenuTree: "menus.write",
     fetchPublishedPage: "page.fetch", postPreview: "post.preview", trashRestoreItem: "trash.restore" },
 });
@@ -81,6 +82,14 @@ function fixture(rows: PostRecord[] = [row]) {
   };
   return { deps, postRepo, authorize, postSearch, changeSets, processOutbox, removePost, forgetRemovedPost, trash, readPostTemplateOptions, call };
 }
+
+test.each(["content_post_create", "content_post_update"])("%s publishes an example its owning handler accepts", async (id) => {
+  const f = fixture();
+  const example = contributePostTools().build(f.deps, surfaces).find(({ descriptor }) => descriptor.id === id)?.descriptor.inputExample;
+  expect(example, `missing example for ${id}`).toBeDefined();
+  const input = id === "content_post_update" ? { ...example, id: row.id, expectedVersion: row.version } : example;
+  expect(await f.call(id, input)).toMatchObject({ post: { title: "Example article", status: "draft" } });
+});
 
 test("registered search authorizes the workspace and returns only ranked summaries", async () => {
   const f = fixture();
@@ -249,4 +258,8 @@ test("an already-cancelled edit cannot enter the command or change a row", async
   expect(commands).toBe(0);
   expect(await f.postRepo.findById(key)).toEqual(row);
   expect(f.processOutbox).not.toHaveBeenCalled();
+});
+
+test("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(contributePostTools().build(fixture().deps, surfaces));
 });

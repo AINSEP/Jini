@@ -6,11 +6,12 @@ import {
 } from 'node:os';
 import {
   join,
-  resolve,
 } from 'node:path';
 import type { NativeCapabilities } from '@jini-ai/core/contracts/agents';
+import { absentWhen, orFallback } from '@jini-ai/core/errors/idioms';
 import type { CodexBridgeEntry, CodexHomeIo, CodexHttpEndpoint, CodexToolApprovalOwner, PreparedCodexHome } from './contracts.js';
-import { buildCodexHomeConfigToml } from './home-config.js';
+import { applyCodexProfileConfig, buildCodexHomeConfigToml, stripInheritedCodexSqliteHome, type StagedCodexProfile } from './home-config.js';
+import { timeStartupWork, type StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { assertCodexHomeConfigParses, assertStagedHomeIsolated, CodexMcpIsolationError, codexIsolationFailureCopy } from './isolation.js';
 
 export const CODEX_HOME_ENV = 'CODEX_HOME';
@@ -60,20 +61,25 @@ interface CodexHomeSeams extends CodexHomeIo {
  * Native links keep Codex as the sole writer of sessions and refreshed authentication.
  * Parity also links skills/rules/plugins and other home entries; config.toml alone stays staged
  * so run-scoped bearer tokens never reach the real config. Cleanup removes links, not targets.
- * O(h) I/O for h top-level home entries; locked runs link only sessions and authentication. */
+ * O(h) I/O for h top-level home entries; locked runs link only sessions and authentication.
+ * Without an app-owned store, rollout directories are scratch-only and only authentication is linked. */
 async function defaultLinkCodexSessionStore({ runHome, sourceHome }: { runHome: string; sourceHome: string }, optional: { inheritUserConfig?: boolean } = {}): Promise<void> {
   for (const name of ['sessions', 'archived_sessions']) {
-    const target = resolve(sourceHome, name);
-    await fsPromises.mkdir(target, { recursive: true, mode: 0o700 });
-    await fsPromises.symlink(target, join(runHome, name), 'junction');
+    await fsPromises.mkdir(join(runHome, name), { mode: 0o700 });
   }
   await fsPromises.symlink(join(sourceHome, 'auth.json'), join(runHome, 'auth.json'), 'file');
   if (optional.inheritUserConfig !== false) {
-    for (const entry of await fsPromises.readdir(sourceHome, { withFileTypes: true })) {
-      if (['config.toml', 'auth.json', 'sessions', 'archived_sessions'].includes(entry.name)) continue;
+    const entries = await absentWhen({ work: () => fsPromises.readdir(sourceHome, { withFileTypes: true }), codes: ['ENOENT'], kinds: [] });
+    for (const entry of entries ?? []) {
+      if (isScratchHomeEntry(entry.name)) continue;
       await fsPromises.symlink(join(sourceHome, entry.name), join(runHome, entry.name), entry.isDirectory() ? 'junction' : 'file');
     }
   }
+}
+
+/** Even without a private store, a staged home must not link the operator's SQLite files. */
+function isScratchHomeEntry(name: string): boolean {
+  return ['config.toml', 'auth.json', 'sessions', 'archived_sessions'].includes(name) || /\.sqlite(?:$|[-.])/i.test(name);
 }
 
 function resolveCodexHomeSeams(options: CodexHomeIo): CodexHomeSeams {
@@ -96,15 +102,28 @@ function resolveCodexHomeSeams(options: CodexHomeIo): CodexHomeSeams {
  * {@link stageCodexHome} stays the backstop for every blocked case.
  * @throws {@link CodexMcpIsolationError} when the run can't be isolated.
  */
-function buildStagedCodexConfig({ existingRaw, entry, inheritUserConfig, inheritUserMcp, sourceHome, toolApprovalOwner }: {
+function buildStagedCodexConfig({ existingRaw, entry, inheritUserConfig, inheritUserMcp, sourceHome, toolApprovalOwner, profile }: {
   existingRaw: string | undefined; entry: CodexBridgeEntry | CodexHttpEndpoint | undefined; inheritUserConfig: boolean; inheritUserMcp: boolean; sourceHome: string;
-  toolApprovalOwner?: CodexToolApprovalOwner;
+  toolApprovalOwner?: CodexToolApprovalOwner; profile?: StagedCodexProfile | undefined;
 }): string {
   const path = join(sourceHome, 'config.toml');
   if (!inheritUserMcp) assertCodexHomeConfigParses({ raw: existingRaw, path });
   const homeConfig = buildCodexHomeConfigToml({ existingRaw, entry, inheritUserMcp, inheritUserSettings: inheritUserConfig, toolApprovalOwner });
   if (!inheritUserMcp) assertStagedHomeIsolated({ homeConfig, path });
-  return homeConfig;
+  if (profile) return applyCodexProfileConfig({ content: homeConfig, profile }, { inheritRoot: inheritUserConfig });
+  return inheritUserConfig ? stripInheritedCodexSqliteHome({ content: homeConfig }) : homeConfig;
+}
+
+async function readStagedCodexConfig({ sourceCodexHomeDir, seams, inheritUserConfig, inheritUserMcp }: {
+  sourceCodexHomeDir: string; seams: CodexHomeSeams; inheritUserConfig: boolean; inheritUserMcp: boolean;
+}, _optional: Record<string, never> = {}): Promise<string | undefined> {
+  if (!inheritUserConfig && !inheritUserMcp) return undefined;
+  // No config yet (fresh Codex install) or unreadable — start from just this run's block,
+  // matching writeMcpJsonForRun's identical "missing file" handling.
+  return orFallback({
+    work: () => seams.readFile({ path: join(sourceCodexHomeDir, 'config.toml') }),
+    fallback: undefined, step: 'read source Codex config',
+  });
 }
 
 /**
@@ -138,9 +157,10 @@ function buildStagedCodexConfig({ existingRaw, entry, inheritUserConfig, inherit
  * @overallScore 100/100
  */
 async function prepareCodexHomeForRun(
-  { runId, entry, sourceCodexHomeDir, seams, inheritUserConfig, inheritUserMcp, toolApprovalOwner }: {
+  { runId, entry, sourceCodexHomeDir, seams, inheritUserConfig, inheritUserMcp, disableLegacySkills, toolApprovalOwner, startupTrace: trace, profile }: {
     runId: string; entry: CodexBridgeEntry | CodexHttpEndpoint | undefined; sourceCodexHomeDir: string; seams: CodexHomeSeams;
-    inheritUserConfig: boolean; inheritUserMcp: boolean; toolApprovalOwner?: CodexToolApprovalOwner;
+    inheritUserConfig: boolean; inheritUserMcp: boolean; disableLegacySkills: boolean; toolApprovalOwner?: CodexToolApprovalOwner;
+    startupTrace?: StartupTrace | undefined; profile?: StagedCodexProfile | undefined;
   },
 ): Promise<PreparedCodexHome> {
   // Stricter than `@jini-ai/agent-runtime`'s `prepareAgentLogFile`/`preparePromptFileForAgent`
@@ -151,26 +171,26 @@ async function prepareCodexHomeForRun(
   const safeRunId = runId.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 80) || 'run';
   // The config is read and judged BEFORE the directory exists: an isolation refusal must acquire nothing (no scratch dir, no
   // auth.json link), so there is nothing to release afterwards.
-  let existingConfigRaw: string | undefined;
+  const content = await timeStartupWork({ name: 'home.config-validate', trace, work: async () => {
+    const existingRaw = await readStagedCodexConfig({ sourceCodexHomeDir, seams, inheritUserConfig, inheritUserMcp });
+    const config = buildStagedCodexConfig({ existingRaw, entry, inheritUserConfig, inheritUserMcp, sourceHome: sourceCodexHomeDir, toolApprovalOwner, profile });
+    // A cold launch can lack detection. Old CLIs still honor this gate here, while modern
+    // features/src/lib.rs tolerates unknown file keys even when strict -c validation rejects them.
+    return disableLegacySkills ? `features.skills = false\n${config}` : config;
+  } });
+  const dir = await timeStartupWork({ name: 'home.create', trace, work: () => seams.mkdtemp({ prefix: `jini-codex-home-${safeRunId}-` }) });
   try {
-    existingConfigRaw = inheritUserConfig || inheritUserMcp ? await seams.readFile({ path: join(sourceCodexHomeDir, 'config.toml') }) : undefined;
-  } catch {
-    // No config yet (fresh Codex install) or unreadable — start from just this run's block,
-    // matching writeMcpJsonForRun's identical "missing file" handling.
-  }
-  const content = buildStagedCodexConfig({ existingRaw: existingConfigRaw, entry, inheritUserConfig, inheritUserMcp, sourceHome: sourceCodexHomeDir, toolApprovalOwner });
-  const dir = await seams.mkdtemp({ prefix: `jini-codex-home-${safeRunId}-` });
-  try {
-    await seams.writeFile({ path: join(dir, 'config.toml'), content });
-    await seams.linkSessionStore({ runHome: dir, sourceHome: sourceCodexHomeDir }, { inheritUserConfig });
+    await timeStartupWork({ name: 'home.config-write', trace, work: () => seams.writeFile({ path: join(dir, 'config.toml'), content }) });
+    await timeStartupWork({ name: 'home.state-links', trace, work: () => seams.linkSessionStore({ runHome: dir, sourceHome: sourceCodexHomeDir }, { inheritUserConfig }) });
   } catch (err) {
-    await seams.removeDir({ path: dir }).catch(() => {
-      // Best-effort only — the original error below is what the caller must see either way.
-    });
+    const cleanup = seams.removeDir({ path: dir });
+    // Best-effort only — the original error below is what the caller must see either way.
+    await orFallback({ work: () => cleanup, fallback: undefined, step: 'remove partially staged Codex home' });
     throw err;
   }
   return {
     path: dir,
+    ...(profile === undefined ? { sessionPersistence: 'scratch' as const } : {}),
     cleanup: async () => {
       await seams.removeDir({ path: dir });
     },
@@ -207,15 +227,23 @@ export async function stageCodexHome(input: {
   readonly runId: string; readonly entry?: CodexBridgeEntry | CodexHttpEndpoint | undefined; readonly nativeToolAccess?: boolean | undefined;
   readonly nativeCapabilities?: Partial<NativeCapabilities> | undefined; readonly hostEnv: NodeJS.ProcessEnv; readonly io: CodexHomeIo;
   readonly toolApprovalOwner?: CodexToolApprovalOwner;
+  readonly startupTrace?: StartupTrace | undefined;
+  readonly resumeSessionId?: string | null | undefined;
+  readonly profile?: StagedCodexProfile | undefined;
 }, { reporter }: { reporter?: Pick<ErrorReporter, 'record'> } = {}): Promise<CodexHomeStageResult> {
+  if (input.resumeSessionId && !input.profile) {
+    return { kind: 'refused', message: 'Configure an app-private Codex session store before resuming a staged session.' };
+  }
   const inherit = codexInheritance(input);
   try {
     const home = await prepareCodexHomeForRun({
       runId: input.runId, entry: input.entry,
       sourceCodexHomeDir: resolveSourceCodexHomeDir({ hostEnv: input.hostEnv }),
       seams: resolveCodexHomeSeams(input.io),
+      disableLegacySkills: input.nativeCapabilities?.userSettings === false,
       inheritUserConfig: inherit.settings, inheritUserMcp: inherit.mcp,
       toolApprovalOwner: input.toolApprovalOwner,
+      startupTrace: input.startupTrace, profile: input.profile,
     });
     return { kind: 'staged', home };
   } catch (err) {

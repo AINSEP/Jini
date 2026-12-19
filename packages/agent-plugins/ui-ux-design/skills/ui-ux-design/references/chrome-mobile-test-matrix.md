@@ -12,6 +12,9 @@ overlays, and sticky/fixed sections when those patterns exist.
 
 ## Preconditions And Browser Identity
 
+When steps are known up front, send them as one batch; break out only to look at
+a result before branching. Use the browser's batch tool when available.
+
 1. Discover the current host’s available browser capabilities and continue with rendered
    checks only when they can open and inspect the target.
 2. Use the already-running target if supplied. Start a local target only when needed in a permitted checkout,

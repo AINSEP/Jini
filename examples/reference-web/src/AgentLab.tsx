@@ -2,7 +2,7 @@ import { fetchWithTimeout } from '@jini-ai/platform/fetch-with-timeout';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatMessage } from '@jini-ai/chat/core';
-import { createDomPageDriver, createDriverPagePort } from '@jini-ai/agentic/dom';
+import { createDomPageDriver } from '@jini-ai/agentic/dom';
 import {
   ChatFab,
   ChatPane,
@@ -22,6 +22,7 @@ import {
   type ExpenseReceipt,
 } from './LabExpense.js';
 import { PLAYGROUND_RUNTIME_ACCESS } from './runtime-access.js';
+import { createLabPagePort } from './page-screenshot.js';
 
 /**
  * A plain React page tagged for agent control, served at `/#/agent-lab`.
@@ -166,7 +167,8 @@ export function AgentLab() {
     const driver = createDomPageDriver({ root, pages: labPages }, { report: createConsoleLogger({ prefix: '[agent-lab]' }) });
     const session = createFrontendSessionBridge({ baseUrl: '', fetch: globalThis.fetch, openStream: ({ url }) => new EventSource(url), request: ({ url, init, timeoutMs }) => fetchWithTimeout({ url, timeoutMs }, { init }) }, {
       // The page-control port over the DOM driver: it claims the six `page.*` verbs.
-      page: createDriverPagePort({ driver }),
+      // The port now also claims the newer verbs it supports.
+      page: createLabPagePort({ root, driver }),
       // The activity trail the design debate flagged as missing: the user can see the agent
       // acting on their own screen instead of inferring it from the transcript.
       onInvocation: (action) => setStatus(`Agent ran ${action.capabilityId}.`),

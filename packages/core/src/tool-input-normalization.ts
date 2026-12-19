@@ -238,10 +238,10 @@ export function canonicalizeToolInputKeys(
  */
 export async function normalizeToolInput(
   { input, registration }: { input: unknown; registration: NormalizationRegistration },
-  _options: Record<string, never> = {},
+  { deferUnknownFields = false }: { deferUnknownFields?: boolean } = {},
 ): Promise<NormalizedToolInput> {
   try {
-    return await normalizeWithinGate({ input, registration });
+    return await normalizeWithinGate({ input, registration, deferUnknownFields });
   } catch (error) {
     if (error instanceof ToolInputError) throw new ToolInputNormalizationError({ message: error.message });
     throw error;
@@ -252,11 +252,11 @@ const isObjectTool = (schema: unknown): boolean => object(schema) && schema.type
 
 /** First pass (open), the optional domain hook, then the final closed-schema pass. */
 async function normalizeWithinGate(
-  { input, registration }: { input: unknown; registration: NormalizationRegistration },
+  { input, registration, deferUnknownFields }: { input: unknown; registration: NormalizationRegistration; deferUnknownFields: boolean },
 ): Promise<NormalizedToolInput> {
   const schema = registration.invocationSchema ?? registration.descriptor.inputSchema;
   input = unwrapToolInputEnvelope({ input, schema });
-  if (isObjectTool(schema) && !object(input)) throw new ToolInputError({ message: `${registration.descriptor.id}: send one input object containing the tool's fields.` });
+  if (!deferUnknownFields && isObjectTool(schema) && !object(input)) throw new ToolInputError({ message: `${registration.descriptor.id}: send one input object containing the tool's fields.` });
   const notes: string[] = [];
   let normalized = walkRoot({ input, schema, notes, validateClosed: false, keysOnly: false });
   if (registration.normalizeInput && object(normalized)) {
@@ -264,19 +264,9 @@ async function normalizeWithinGate(
     normalized = result.input;
     notes.push(...result.notes);
   }
-  if (isObjectTool(schema) && !object(normalized)) throw new ToolInputError({ message: `${registration.descriptor.id}: normalization must produce one input object.` });
-  const final = walkRoot({ input: normalized, schema, notes, validateClosed: true, keysOnly: false });
+  if (!deferUnknownFields && isObjectTool(schema) && !object(normalized)) throw new ToolInputError({ message: `${registration.descriptor.id}: normalization must produce one input object.` });
+  const final = walkRoot({ input: normalized, schema, notes, validateClosed: !deferUnknownFields, keysOnly: false });
   // After number coercion, so a string "8300" gets the coercion note and then the clamp's note.
   const clamped = clampDeclaredBounds({ input: final, inputSchema: schema });
   return { input: clamped.input, notes: [...notes, ...clamped.notes] };
-}
-
-/** Keep result shapes intact and make rewrite notes visible in plain and MCP tool results. */
-export function withNormalizationNotes({ output, notes }: { output: unknown; notes: readonly string[] }, _options: Record<string, never> = {}): unknown {
-  if (!notes.length) return output;
-  const text = `normalized: ${notes.join('; ')}`;
-  if (typeof output === 'string') return `${output}\n${text}`;
-  if (object(output)) return { ...output, normalizationNotes: notes,
-    ...(Array.isArray(output.content) ? { content: [...output.content, { type: 'text', text }] } : {}) };
-  return { result: output, normalizationNotes: notes };
 }

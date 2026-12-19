@@ -265,6 +265,7 @@ export interface UploadMediaInput {
   kind?: MediaKind | undefined;
   workspaceId: UUID;
   bytes: Uint8Array;
+  folderId?: string | null;
   filename: string;
   contentType: string;
   alt?: string | undefined;
@@ -520,6 +521,7 @@ async function commitUploadedMedia({ deps, input, kind, provenance, sha256, nowI
     originalFilename: input.filename.replace(/^.*[\\/]/, ''),
     id: deps.idGen.newId(),
     workspaceId: input.workspaceId,
+    ...(input.folderId !== undefined ? { folderId: input.folderId } : {}),
     createdBy: input.createdByPrincipal,
     title,
     slug,

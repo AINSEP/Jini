@@ -1,6 +1,8 @@
 import type {
-  Completion, Empty, EnqueueIntent, EnqueueReceipt, Fence, FencedClaim, FencedEnqueuePort, FencedOutboxPort,
+  CancelWhereInput, Completion, Empty, EnqueueIntent, EnqueueReceipt, Fence, FencedClaim, FencedEnqueuePort,
+  FencedOutboxControlPort, FencedOutboxStatus, ListUncertainInput, ResolveUncertainInput, UncertainRow,
 } from './ports.js';
+import { canComplete, cancelStatus, completionUncertainty, resolvedStatus, uncertaintyLimit } from './fenced-state.js';
 
 const EPOCH = new Date(0).toISOString();
 const settleError = (errors: unknown[]): unknown =>
@@ -9,8 +11,38 @@ const settleError = (errors: unknown[]): unknown =>
 /** A stored fenced row; the original request digest stays with it for replay comparison. */
 export type InMemoryFencedRow<E> = FencedClaim<E> & {
   requestDigest: string; nextAttemptAt: string;
-  status: 'pending' | 'leased' | 'dispatching' | 'delivered' | 'denied' | 'failed' | 'uncertain';
+  status: FencedOutboxStatus;
+  suppressed?: boolean; evidenceId?: string; resolvedAt?: string;
 };
+
+function asItem<E>({ event, id, scope, attempts, idempotencyKey, evidenceId, resolvedAt, unresolvedAttempt }: InMemoryFencedRow<E>): UncertainRow<E> {
+  return structuredClone({ event, id, scope, attempts, idempotencyKey,
+    ...(evidenceId === undefined ? {} : { evidenceId }), ...(resolvedAt === undefined ? {} : { resolvedAt }),
+    ...(unresolvedAttempt === undefined ? {} : { unresolvedAttempt }) });
+}
+
+function applyCompletion<E>(row: InMemoryFencedRow<E>, completion: Completion): void {
+  const from = row.status;
+  const unresolved = completionUncertainty({ from, attempts: row.attempts, unresolvedAttempt: row.unresolvedAttempt, completion });
+  if (unresolved === undefined) delete row.unresolvedAttempt;
+  else row.unresolvedAttempt = unresolved;
+  row.status = completion.status;
+  if (completion.status !== 'pending') return;
+  row.nextAttemptAt = completion.nextAttemptAt;
+  if (from === 'leased') row.attempts -= 1;
+}
+
+function cancellation<E>(row: InMemoryFencedRow<E>): 'cancelled' | 'uncertain' | undefined {
+  return cancelStatus({ status: row.status, suppressed: row.suppressed === true });
+}
+
+function suppress<E>(row: InMemoryFencedRow<E>): boolean {
+  const status = cancellation(row);
+  if (status === undefined) return false;
+  row.status = status;
+  row.suppressed = true;
+  return true;
+}
 
 /**
  * Caller-owned in-memory unit of work. Writers join it with a commit and a rollback action; it
@@ -63,7 +95,7 @@ export class InMemoryTransaction {
  * DB: a row enqueued in a transaction is claimable only once it commits, and its key stays reserved
  * meanwhile: any other writer enqueueing that key is rejected (a real DB would block it instead).
  */
-export class InMemoryFencedOutbox<E> implements FencedOutboxPort<E>, FencedEnqueuePort<E, InMemoryTransaction> {
+export class InMemoryFencedOutbox<E> implements FencedOutboxControlPort<E>, FencedEnqueuePort<E, InMemoryTransaction> {
   readonly rows = new Map<string, InMemoryFencedRow<E>>();
   /** Rows still owned by an open transaction; commit releases them, rollback deletes them. */
   readonly #uncommitted = new Map<string, InMemoryTransaction>();
@@ -90,7 +122,10 @@ export class InMemoryFencedOutbox<E> implements FencedOutboxPort<E>, FencedEnque
   async recoverExpired(input: { scope: string; nowIso: string; limit: number }, _options: Empty = {}): Promise<number> {
     const expired = [...this.rows.values()].filter(candidate => candidate.scope === input.scope
       && ['leased', 'dispatching'].includes(candidate.status) && candidate.leaseExpiresAt <= input.nowIso).slice(0, input.limit);
-    for (const candidate of expired) candidate.status = candidate.status === 'leased' ? 'pending' : 'uncertain';
+    for (const candidate of expired) {
+      if (candidate.status === 'leased') candidate.status = 'pending';
+      else applyCompletion(candidate, { status: 'uncertain' });
+    }
     return expired.length;
   }
   async claimReady(input: { scope: string; batchSize: number; nowIso: string; claimLeaseMs: number }, _options: Empty = {}): Promise<readonly FencedClaim<E>[]> {
@@ -114,12 +149,39 @@ export class InMemoryFencedOutbox<E> implements FencedOutboxPort<E>, FencedEnque
   }
   async complete(input: Fence & { completion: Completion }, _options: Empty = {}): Promise<boolean> {
     const candidate = this.#fenced(input);
-    if (!candidate) return false;
-    const allowed = candidate.status === 'leased' ? ['denied', 'failed', 'uncertain'] : ['delivered', 'failed', 'uncertain', 'pending'];
-    if (!['leased', 'dispatching'].includes(candidate.status) || !allowed.includes(input.completion.status)) return false;
-    candidate.status = input.completion.status;
-    if (input.completion.status === 'pending') candidate.nextAttemptAt = input.completion.nextAttemptAt;
+    if (!candidate || !canComplete({ from: candidate.status, to: input.completion.status })) return false;
+    applyCompletion(candidate, input.completion);
     return true;
+  }
+  async listUncertain(input: ListUncertainInput, _options: Empty = {}): Promise<readonly UncertainRow<E>[]> {
+    const limit = uncertaintyLimit(input.limit);
+    return [...this.rows.values()].filter(row => row.scope === input.scope && row.status === 'uncertain')
+      .filter(row => input.afterId === undefined || row.id > input.afterId)
+      .sort((a, b) => a.id === b.id ? 0 : a.id < b.id ? -1 : 1)
+      .slice(0, limit).map(asItem);
+  }
+  async resolveUncertain(input: ResolveUncertainInput, _options: Empty = {}): Promise<boolean> {
+    const row = this.rows.get(input.id);
+    if (row?.scope !== input.scope || row.status !== 'uncertain') return false;
+    if (input.expectedAttempt !== undefined && row.attempts !== input.expectedAttempt) return false;
+    row.status = resolvedStatus({ ...input, suppressed: row.suppressed === true });
+    if (row.status === 'pending') row.nextAttemptAt = input.nowIso;
+    row.evidenceId = input.evidenceId;
+    row.resolvedAt = input.nowIso;
+    delete row.unresolvedAttempt;
+    return true;
+  }
+  async cancel(input: { id: string; scope: string }, _options: Empty = {}): Promise<boolean> {
+    const row = this.rows.get(input.id);
+    if (row?.scope !== input.scope || this.#uncommitted.has(row.id)) return false;
+    return suppress(row);
+  }
+  async cancelWhere(input: CancelWhereInput<E>, _options: Empty = {}): Promise<number> {
+    const candidates = [...this.rows.values()].filter(row => row.scope === input.scope
+      && !this.#uncommitted.has(row.id) && cancellation(row) !== undefined);
+    const matches = candidates.filter(row => input.match(asItem(row)));
+    for (const row of matches) suppress(row);
+    return matches.length;
   }
   #fenced(input: Fence): InMemoryFencedRow<E> | undefined {
     const candidate = this.rows.get(input.id);

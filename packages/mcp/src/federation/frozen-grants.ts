@@ -15,6 +15,7 @@ interface FrozenConnection {
   ids: ReadonlySet<string>;
   grantsKey: string;
   visible: boolean;
+  sourcePresent: boolean;
 }
 const connectionsByRegistry = new WeakMap<ToolRegistry, Map<string, FrozenConnection>>();
 
@@ -53,7 +54,7 @@ export function registerFrozenFederationConnection(
   const connections = connectionsByRegistry.get(registry) ?? new Map<string, FrozenConnection>();
   connectionsByRegistry.set(registry, connections);
   const ids = registrations.map(registration => registration.descriptor.id);
-  connections.set(config.connectionId, { scope, session, deps, buildRegistrations, config: structuredClone(config), tools: structuredClone(tools), ids: new Set(ids), grantsKey: grantsKey({ config }), visible: true });
+  connections.set(config.connectionId, { scope, session, deps, buildRegistrations, config: structuredClone(config), tools: structuredClone(tools), ids: new Set(ids), grantsKey: grantsKey({ config }), visible: true, sourcePresent: true });
   return ids;
 }
 
@@ -67,8 +68,15 @@ function hideConnection({ frozen }: { frozen: FrozenConnection }, _options = {})
 /** Restore or re-grant only the original endpoint, with original schemas and classifications.
  * @complexity O(n+t) registry collision checking and rebuilding for t frozen tools; no I/O.
  */
-function refreshConnection({ registry, frozen, current }: { registry: ToolRegistry; frozen: FrozenConnection; current: ResolvedFederatedConnection | undefined }, _options = {}): FederatedAdmissionReport | null {
-  if (!current || JSON.stringify(current.config.origin) !== JSON.stringify(frozen.config.origin)) { hideConnection({ frozen }); return null; }
+function refreshConnection({ registry, frozen, current }: { registry: ToolRegistry; frozen: FrozenConnection; current: ResolvedFederatedConnection | undefined }, _options = {}): FederatedAdmissionReport | { status: 'source-removed'; changed: boolean } | null {
+  if (!current) {
+    const changed = frozen.sourcePresent;
+    hideConnection({ frozen });
+    frozen.sourcePresent = false;
+    return { status: 'source-removed', changed };
+  }
+  frozen.sourcePresent = true;
+  if (JSON.stringify(current.config.origin) !== JSON.stringify(frozen.config.origin)) { hideConnection({ frozen }); return null; }
   const key = grantsKey({ config: current.config });
   if (frozen.visible && key === frozen.grantsKey) return null;
   const config = { ...frozen.config, allowedToolNames: current.config.allowedToolNames, writeAllowedToolNames: current.config.writeAllowedToolNames };
@@ -83,7 +91,7 @@ function refreshConnection({ registry, frozen, current }: { registry: ToolRegist
 
 /** Apply current owner grants to already connected roster sources without tools/list or connect.
  * Missing sources are hidden; changed identities remain hidden until a new connection is admitted.
- * @returns Updated reports in the existing admission shape; frozen definitions never widen.
+ * @returns Updated reports and sources withdrawn in this pass; frozen definitions never widen.
  * @throws Collision errors from the core's atomic registration-scope replacement.
  * @complexity O(c + r*(n+t)) for c sources, r changed grants, n registered tools, t frozen tools;
  * no database, filesystem, polling or remote I/O.
@@ -91,12 +99,15 @@ function refreshConnection({ registry, frozen, current }: { registry: ToolRegist
 export function refreshFrozenFederationGrants(
   { registry, connections }: { registry: ToolRegistry; connections: readonly ResolvedFederatedConnection[] },
   _options = {},
-): { connectionId: string; report: FederatedAdmissionReport; isPreset: boolean }[] {
+) {
   const currentById = new Map(connections.map(connection => [connection.config.connectionId, connection]));
   const reports = [];
+  const removedConnectionIds: string[] = [];
   for (const [connectionId, frozen] of connectionsByRegistry.get(registry) ?? []) {
-    const report = refreshConnection({ registry, frozen, current: currentById.get(connectionId) });
-    if (report) reports.push({ connectionId, report, isPreset: false });
+    const result = refreshConnection({ registry, frozen, current: currentById.get(connectionId) });
+    if (result && 'status' in result) {
+      if (result.changed) removedConnectionIds.push(connectionId);
+    } else if (result) reports.push({ connectionId, report: result, isPreset: false });
   }
-  return reports;
+  return { reports, removedConnectionIds };
 }

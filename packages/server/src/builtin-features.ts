@@ -42,7 +42,7 @@ import {
 import { inspectSqliteDatabase, verifySqliteIntegrity } from '@jini-ai/db/sqlite'; import type { SqliteDb } from '@jini-ai/core/contracts/storage';
 import { connectorsRoutes, mediaRoutes, hostToolsRoutes, healthRoutes, daemonDbRoutes, researchRoutes, activeContextRoutes, daemonStatusRoutes, agentRoutes, toolCatalogRoutes, createDaemonDbToolRegistrations, denyAllWorkspaceRoots, frontendSessionRoutes, memoryRoutes, modelProxyRoutes, runRoutes, terminalRoutes, type AgentSummary, type DaemonDbOperations, type DaemonDbVacuumResult, type DelegatedToolExecuteRequest, type FrontendSessionsHttpDeps, type MediaHttpDeps, type MemoryHttpDeps, type RunStartHandler, type WorkspaceRootResolver } from '@jini-ai/daemon/http';
 
-import { delegatedFeatureRoutes, httpRoutePack, mountBuiltinRoutes } from './builtin-feature-routes.js';
+import { delegatedFeatureRoutes, httpRoutePack, mountBuiltinRoutes, optionalRunRouteDeps } from './builtin-feature-routes.js';
 import { packageVersion } from './route-host.js';
 import { defineJiniFeature, type FeatureBuildContext, type JiniFeature } from './feature.js';
 
@@ -75,7 +75,7 @@ export interface BuiltInFeatureOptions {
   };
   readonly hostTools?: { readonly resolveWorkspaceRoot?: WorkspaceRootResolver };
   readonly terminal?: TerminalFeatureOptions;
-  readonly daemonDb?: { readonly principal?: Principal };
+  readonly daemonDb?: { readonly principal?: Principal; readonly exposeToModel?: true };
   readonly delegatedToolCalls?: {
     readonly resolvePrincipal?: (request: DelegatedToolExecuteRequest) => Principal | Promise<Principal>;
   };
@@ -198,7 +198,7 @@ export function projectDetectedAgent(agent: DetectedAgent): AgentSummary {
     available: agent.available,
     ...(agent.version !== undefined ? { version: agent.version } : {}),
     ...(agent.authStatus !== undefined ? { authStatus: agent.authStatus } : {}),
-    models: agent.models.map(({ id, label, identityKind, resolvedId, reasoning }) => ({ id, label, ...(identityKind ? { identityKind } : {}), ...(resolvedId ? { resolvedId } : {}), ...(reasoning ? { reasoning } : {}) })),
+    models: agent.models.map(({ id, label, identityKind, resolvedId, reasoning, defaultReasoning }) => ({ id, label, ...(identityKind ? { identityKind } : {}), ...(resolvedId ? { resolvedId } : {}), ...(reasoning ? { reasoning } : {}), ...(defaultReasoning ? { defaultReasoning } : {}) })),
     ...(agent.reasoningInModelId ? { reasoningInModelId: agent.reasoningInModelId } : {}),
     ...(agent.modelCatalog ? { modelCatalog: agent.modelCatalog } : {}),
     ...(agent.defaultModelResolution ? { defaultModelResolution: agent.defaultModelResolution } : {}),
@@ -206,10 +206,20 @@ export function projectDetectedAgent(agent: DetectedAgent): AgentSummary {
     ...(agent.reasoningOptions !== undefined
       ? { reasoningOptions: agent.reasoningOptions.map(({ id, label }) => ({ id, label })) }
       : {}),
+    ...(agent.defaultReasoning ? { defaultReasoning: agent.defaultReasoning } : {}),
     modelsSource: agent.modelsSource,
     ...(agent.supportsCustomModel !== undefined ? { supportsCustomModel: agent.supportsCustomModel } : {}),
     ...projectAgentDiagnostic({ agent }),
   };
+}
+
+function describeLocalToolCatalogEntry({ context, db, id }: {
+  context: FeatureBuildContext; db: ReturnType<typeof requireSqlite>['connection']; id: string;
+}) {
+  const entry = getToolCatalogEntry({ db, id });
+  if (entry === null) return null;
+  const registeredDescriptor = context.kernel.registry.list({}).find(tool => tool.id === id);
+  return registeredDescriptor === undefined ? entry : { ...entry, registeredDescriptor };
 }
 
 /**
@@ -280,7 +290,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
           http: ({ app, services }) => {
             mountBuiltinRoutes({ app, context: services.context, routes: runRoutes({ deps: {
                 lifecycle: services.context.kernel.lifecycle,
-                ...(onStarted === undefined ? {} : { onStarted }),
+                ...optionalRunRouteDeps({ onStarted, kernel: services.context.kernel }),
                 // A mid-run message reaches whichever live run the kernel's own executor is driving;
                 // a run some other driver owns reads as not-running, never as delivered.
                 deliverUserMessage: (input) => services.context.kernel.agentExecutor.sendUserMessage(input),
@@ -390,7 +400,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
           // without this feature never registers `jini.terminal.create` at all, so a delegated call
           // naming it is an unregistered-tool error — not a shell.
           tools: ({ services }): readonly ToolRegistration[] => [
-            createTerminalToolRegistrations({ manager: services.manager }).create,
+            createTerminalToolRegistrations({ manager: services.manager }, options.terminal).create,
           ],
           http: ({ app, services }) =>
             mountBuiltinRoutes({ app, context: services.context, routes: terminalRoutes({ deps: {
@@ -413,7 +423,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
       // Borrowed, never owned: `kernel.close()` closes this connection. See kernel-base.ts.
       const registrations = createDaemonDbToolRegistrations({
         operations: buildDaemonDbOperations({ db: sqlite.connection, file: sqlite.eventsDbPath }),
-      });
+      }, options.daemonDb?.exposeToModel === true ? { exposeToModel: true } : {});
       return {
         pack: definePack({
           name: 'jini.daemonDb',
@@ -449,7 +459,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
                 unscoped: true,
                 catalog: {
                   search: ({ query }, optionalArgs) => searchToolCatalog({ db: sqlite.connection, query }, optionalArgs),
-                  describe: ({ id }: { id: string }) => getToolCatalogEntry({ db: sqlite.connection, id }),
+                  describe: ({ id }: { id: string }) => describeLocalToolCatalogEntry({ context: services.context, db: sqlite.connection, id }),
                 },
               }, host: services.context.routeHost }) }),
         }),
@@ -458,12 +468,12 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
         // that is still being filled, and the catalog would be silently partial.
         afterTools: () => {
           ensureToolCatalogTables({ db: sqlite.connection });
-          reseedToolCatalog({ db: sqlite.connection, entries: context.kernel.registry.list({}).map((descriptor) => ({
+          reseedToolCatalog({ db: sqlite.connection, entries: context.kernel.registry.list({}).flatMap(descriptor => descriptor.metadata?.callerScope === 'host-only' ? [] : [{
               id: descriptor.id,
               description: descriptor.description ?? descriptor.id,
               source: 'first-party',
               ...(descriptor.inputSchema === undefined ? {} : { inputSchema: descriptor.inputSchema }),
-            })) });
+            }]) });
         },
       };
     },

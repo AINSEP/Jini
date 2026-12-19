@@ -23,7 +23,7 @@
  * package has no business knowing a host's tables.
  */
 import type { SqliteClient, OpenSqliteConnectionOptions } from '@jini-ai/core/contracts/storage';
-
+import { loadNodeSqlite, wrapNodeSqlite, type NodeSqliteConnection } from './node-sqlite.js';
 
 /**
  * Applied when a caller passes no `pragmas`.
@@ -31,7 +31,8 @@ import type { SqliteClient, OpenSqliteConnectionOptions } from '@jini-ai/core/co
  * Measured baseline (better-sqlite3 11.x opened with no pragmas at all): `foreign_keys=1`,
  * `busy_timeout=5000`, `journal_mode='delete'` for a file db and `'memory'` for `:memory:`.
  * So of the three below, **only `journal_mode = WAL` changes behaviour** — the other two restate a
- * default the driver already applies.
+ * default the driver already applies. They stay explicit because other drivers, including
+ * node:sqlite, need not use the same baseline.
  *
  * - `journal_mode = WAL` — the load-bearing one. Readers stop blocking the writer, which is what
  *   makes a single-file database viable under a web server's concurrent request load.
@@ -42,15 +43,23 @@ import type { SqliteClient, OpenSqliteConnectionOptions } from '@jini-ai/core/co
  *   transiently hold a write lock; retrying inside the driver beats surfacing SQLITE_BUSY to a
  *   request handler with no better recourse than to retry anyway.
  *
- * Consequence worth knowing when writing tests: neither `foreign_keys` nor `busy_timeout` can tell
- * you whether this list ran, because both read the same value if it did not. `journal_mode` on a
- * file-backed database is the only usable probe.
+ * Consequence worth knowing when writing tests: with better-sqlite3, neither `foreign_keys` nor
+ * `busy_timeout` can tell you whether this list ran, because both read the same value if it did
+ * not. `journal_mode` on a file-backed database is the only usable probe on that driver.
  */
 export const DEFAULT_PRAGMAS: readonly string[] = [
   'journal_mode = WAL',
   'foreign_keys = ON',
   'busy_timeout = 5000',
 ];
+
+type ConnectionOptions = Pick<OpenSqliteConnectionOptions, "recover" | "pragmas">;
+
+/** Opens an owned node:sqlite handle. Throws NodeSqliteUnavailableError if the builtin is absent. */
+export function openSqliteConnection(
+  required: { readonly filePath: string; readonly open?: never },
+  options?: ConnectionOptions,
+): NodeSqliteConnection;
 
 /**
  * Opens (or creates) a SQLite database and applies pragmas.
@@ -63,13 +72,32 @@ export const DEFAULT_PRAGMAS: readonly string[] = [
  */
 export function openSqliteConnection<Connection extends SqliteClient>(
   required: Pick<OpenSqliteConnectionOptions<Connection>, "filePath" | "open">,
-  options: Pick<OpenSqliteConnectionOptions<Connection>, "recover" | "pragmas"> = {},
-): Connection {
-  options.recover?.({ filePath: required.filePath }, {});
+  options?: Pick<OpenSqliteConnectionOptions<Connection>, "recover" | "pragmas">,
+): Connection;
+export function openSqliteConnection(
+  required: { readonly filePath: string; readonly open?: OpenSqliteConnectionOptions["open"] },
+  options: ConnectionOptions = {},
+): SqliteClient | NodeSqliteConnection {
+  const { filePath } = required;
+  if (required.open !== undefined) {
+    options.recover?.({ filePath }, {});
+    const connection = required.open({ filePath }, {});
+    return configure(connection, options, (pragma) => connection.pragma(pragma));
+  }
 
-  const connection = required.open({ filePath: required.filePath }, {});
+  const Database = loadNodeSqlite();
+  options.recover?.({ filePath }, {});
+  const connection = wrapNodeSqlite(new Database(filePath), filePath);
+  return configure(connection, options, (pragma) => connection.exec(`PRAGMA ${pragma}`));
+}
+
+function configure<Connection extends { close(): unknown }>(
+  connection: Connection,
+  options: ConnectionOptions,
+  applyPragma: (pragma: string) => unknown,
+): Connection {
   try {
-    for (const pragma of options.pragmas ?? DEFAULT_PRAGMAS) connection.pragma(pragma);
+    for (const pragma of options.pragmas ?? DEFAULT_PRAGMAS) applyPragma(pragma);
     return connection;
   } catch (error) {
     // Preserve the setup failure even if cleanup also fails; the caller never received this handle.

@@ -8,11 +8,12 @@
   },
   "scripts": {
     "test:scripts": "vitest run scripts/__tests__ && pnpm run test:scripts:node",
-    "test:scripts:node": "node --import tsx --test --test-concurrency=1 scripts/__tests__/check-hardwiring.test.ts scripts/__tests__/integration/infra-retirement.integration.test.ts scripts/__tests__/sync-software-engineering.test.mjs scripts/__tests__/check-hook-injection.test.mjs scripts/__tests__/check-why-comments.test.mjs",
+    "test:scripts:node": "node --import tsx --test --test-concurrency=1 scripts/__tests__/check-hardwiring.test.ts scripts/__tests__/integration/infra-retirement.integration.test.ts scripts/__tests__/check-hook-injection.test.mjs scripts/__tests__/check-why-comments.test.mjs",
     "guard": "node --import tsx ./scripts/guard.ts",
     "api:check": "node --import tsx ./scripts/check-api-surface.ts",
     "api:update": "node --import tsx ./scripts/check-api-surface.ts --update",
     "guard:drift": "tsx ./scripts/check-guard-drift.ts",
+    "check:packed-install": "node --import tsx ./scripts/check-packed-install.ts",
     "guard:plugins": "node --import tsx ./scripts/check-plugin-packages.ts && node --import tsx ./scripts/check-agent-plugin-content.ts",
     "guard:plugins:packed": "node --import tsx ./scripts/check-plugin-packages.ts --packed",
     "guard:plugins:catalog": "pnpm --filter @jini-ai/plugin-catalog run generate && pnpm --filter @jini-ai/plugin-catalog run test",
@@ -22,6 +23,10 @@
     "playground:web": "tsx ./scripts/start-playground.ts --web-only",
     "playground:desktop": "pnpm --filter @jini-app/reference-desktop run build && pnpm --filter @jini-app/reference-desktop run dev",
     "typecheck": "pnpm -r --if-present run typecheck && tsc -p scripts/tsconfig.json --noEmit",
+    "typecheck:tsrs": "node ./scripts/typecheck-tsrs.mjs",
+    "typecheck:tsrs:strict": "node ./scripts/typecheck-tsrs.mjs --strict",
+    "lint:ox": "oxlint -c .oxlintrc.json",
+    "check:quick": "pnpm lint:ox && pnpm typecheck:tsrs",
     "changeset": "changeset",
     "complexity": "eslint --no-error-on-unmatched-pattern .",
     "check:complexity": "node ./scripts/check-complexity.mjs",
@@ -41,23 +46,27 @@
     "check:errors": "node ./scripts/check-error-gate.mjs"
   },
   "devDependencies": {
+    "@cfworker/json-schema": "^4.1.1",
+    "@changesets/cli": "^2.31.1",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/devops": "workspace:^",
     "@jini-ai/plugins": "workspace:^",
     "@jini-ai/provider-plugins": "workspace:^",
-    "@changesets/cli": "^2.31.1",
     "@types/node": "^24.0.0",
     "@types/semver": "^7.5.8",
     "@vitest/coverage-v8": "^3.2.6",
+    "dependency-cruiser": "18.1.0",
+    "esbuild": "^0.28.1",
     "eslint": "^10.8.0",
     "eslint-plugin-sonarjs": "^4.2.0",
+    "knip": "5.61.3",
+    "oxlint": "1.95.0",
+    "semver": "^7.6.2",
+    "tsrs": "7.1.0-beta.tsrs5",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",
     "typescript-eslint": "^8.65.0",
-    "vitest": "^3.2.6",
-    "knip": "5.61.3",
-    "semver": "^7.6.2",
-    "dependency-cruiser": "18.1.0"
+    "vitest": "^3.2.6"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
@@ -67,6 +76,7 @@
     ],
     "overrides": {
       "tinypool": "2.1.2",
+      "qs@>=6.7.0 <6.16.1": "6.17.1",
       "chevrotain>lodash-es": "4.18.1",
       "@chevrotain/cst-dts-gen>lodash-es": "4.18.1",
       "@chevrotain/gast>lodash-es": "4.18.1",
@@ -74,7 +84,8 @@
       "e2b>undici8": "npm:undici@8.12.2",
       "vitest>vite": "^6.4.4",
       "vite-node>vite": "^6.4.4",
-      "@vitest/mocker>vite": "^6.4.4"
+      "@vitest/mocker>vite": "^6.4.4",
+      "@jini-ai/rn-app-modules>react-native": "-"
     }
   }
 }

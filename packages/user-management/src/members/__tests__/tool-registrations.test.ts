@@ -3,10 +3,18 @@ import { requestSignInLink } from "@jini-ai/user-management/members/member-chall
 import type { ToolExecutionContext } from "@jini-ai/core";
 import { membersAgentToolCatalog } from "../agent-tools.js";
 import { buildMembersRegistrations, createMembersToolContributor, membersDerivedRisk, type MembersToolDeps, type MembersToolRuntimeDeps } from "../tool-registrations.js";
+import { expectDiscoverableCommands } from "../../__tests__/command-conformance.js";
 
 // The unit imports the challenge module through its package specifier, so the mock must name that specifier.
 vi.mock("@jini-ai/user-management/members/member-challenge-request", () => ({ requestSignInLink: vi.fn(async () => ({ delivered: true, token: "private-challenge-token" })) }));
 const ctx: ToolExecutionContext = { executionId: "e", principal: { id: "owner" }, run: { id: "r" }, input: { memberId: "member" }, signal: new AbortController().signal };
+
+it("publishes usable command examples for the installed member tools", () => {
+  const contributor = createMembersToolContributor({
+    catalog: membersAgentToolCatalog, hostReads: { readRef: () => "records_read.member" }, mailTransport: undefined,
+  });
+  expectDiscoverableCommands(contributor.build({} as MembersToolRuntimeDeps, undefined));
+});
 
 it("read projection withholds credentials and private profile fields", async () => {
   const member = { id: "member", email: "person@example.test", status: "active", name: "Person", emailVerifiedAt: "verified", createdAt: "created", updatedAt: "updated", version: 1,

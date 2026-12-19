@@ -100,6 +100,7 @@ export function defineAdminSurfaceHandlerContribution(
     filename: required.filename, contribution: 'admin surface handlers',
     parse: ({ raw }) => {
       const parsed = parseAdminSurfacesFile({ raw });
+      // The data contribution already reports example diagnostics for this same file.
       return parsed.ok ? { ok: true, descriptors: parsed.descriptors.filter((descriptor): descriptor is HandledSurface => descriptor.handlerModule !== undefined) } : parsed;
     },
     modulePath: ({ descriptor }) => descriptor.handlerModule, validate: validateHandlerModule,

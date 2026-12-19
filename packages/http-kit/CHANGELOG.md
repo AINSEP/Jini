@@ -1,5 +1,11 @@
 # @jini-ai/http-kit
 
+## 0.7.20
+
+- Add `defineCloseLiveChatRoute` for closing an "Always on" chat.
+
+- Require the host's Express 4 or 5 for the default route helper. Do not install a separate copy.
+
 ## 0.7.6
 
 ### Changes

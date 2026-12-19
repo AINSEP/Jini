@@ -1,0 +1,14 @@
+import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import type { SqliteTraceStore } from './store.js';
+
+/** The AI trace sink over the plugin's own file. `capture` is the policy requested from the recorder. */
+export function createSqliteAiTraceSink(required: { readonly store: SqliteTraceStore }, _optional: Record<string, never> = {}): AiTraceSink {
+  const { store } = required;
+  return {
+    capture: store.capture,
+    record: (event) => store.recordAiTrace({ event }),
+    flush: () => store.flush({}),
+    // The provider's dispose closes the same store; closing twice is a no-op.
+    shutdown: () => store.close({}),
+  };
+}

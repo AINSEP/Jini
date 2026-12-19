@@ -85,10 +85,17 @@ export type { RowMenuItem, RowMenuProps } from './components/RowMenu/RowMenu.js'
 export { Sidebar, useSidebar } from './components/Sidebar.js';
 export type {
   RailTooltipHandlers,
+  SidebarAgentOptions,
   SidebarContextValue,
+  SidebarCustomizableNavProps,
+  SidebarCustomization,
+  SidebarCustomizationOptions,
   SidebarFooterProps,
   SidebarMobileHeaderProps,
+  SidebarNavGroup,
   SidebarNavProps,
+  SidebarPreferences,
+  SidebarPreferencesPort,
   SidebarProps,
   SidebarRailToggleProps,
 } from './components/Sidebar.js';

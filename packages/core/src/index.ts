@@ -1,5 +1,8 @@
 export * from './token.js';
 export * from './tool-metadata.js';
+export type { ApprovalPrecondition, ApprovalPreconditionPort } from './approval-precondition.js';
+export { commandInputIssue, commandInputRecovery, commandRecoveryText, commandValueAt, describeCommandInput, readCommandInputRecovery,
+  type CommandInputIssue, type CommandInputRecovery } from './tool-command-contract.js';
 export * from './pack.js';
 export * from './bindings.js';
 // Named (not `export *`) deliberately: `daemon.ts` also exports `AnyPack`/`RequiredTokenIds`/
@@ -100,7 +103,7 @@ export {
 } from "./tool-permissions.js";
 
 export { evaluateFeatureFlag, type FeatureFlagDecision } from './feature-flags.js';
-export { normalizeToolInput, withNormalizationNotes, ToolInputNormalizationError, type NormalizedToolInput, type ToolInputNormalizer } from './tool-input-normalization.js';
+export { normalizeToolInput, ToolInputNormalizationError, type NormalizedToolInput, type ToolInputNormalizer } from './tool-input-normalization.js';
 export { decodeToolInputObject, unwrapToolInputEnvelope } from './tool-input-envelope.js';
 export {
   dispatchByIdPresence,
@@ -116,6 +119,7 @@ export {
   applyBatchInputs,
   withoutBatchGuidance,
   batchOutcomeFor,
+  projectFailedBatch,
   batchDescriptorFor,
   batchItemRequiredFields,
   batchEligibilityFor,
@@ -132,3 +136,4 @@ export {
 export type { MediaProviderCatalogPolicy, MediaProviderOption, ProviderPreset, ProviderPresetKind } from './provider-catalog.js';
 
 export { ToolRegistryToken } from './tool-tokens.js';
+export type { CommandHistoryRecorder, CommandHistoryStep } from './contracts/command-history.js';

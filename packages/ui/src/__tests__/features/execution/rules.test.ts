@@ -218,12 +218,12 @@ describe('resolveSelectedPreset', () => {
 });
 
 describe('nextConfigForPresetSelect', () => {
-  it('adopts the preset endpoint and top preferred model when switching from custom (nothing to snapshot)', () => {
+  it('adopts the preset endpoint but leaves the model empty until live discovery or a pick', () => {
     const next = nextConfigForPresetSelect(
       { config: byok({ providerId: null, baseUrl: '', model: '' }),
       preset: preset({ id: 'b', baseUrl: 'https://b.example.com', preferredModels: ['m1', 'm2'] }) },
     );
-    expect(next).toMatchObject({ providerId: 'b', baseUrl: 'https://b.example.com', model: 'm1' });
+    expect(next).toMatchObject({ providerId: 'b', baseUrl: 'https://b.example.com', model: '' });
   });
 
   // Regression coverage for the per-provider credential bug: switching
@@ -498,6 +498,28 @@ describe('selectedAgentReasoning / nextConfigForAgentReasoning', () => {
   it('falls back to the first reported option, then to nothing', () => {
     expect(selectedAgentReasoning({ config: { agentId: 'claude' }, agent: agent({ reasoningOptions }) })).toBe('low');
     expect(selectedAgentReasoning({ config: { agentId: 'claude' }, agent: agent() })).toBe('');
+  });
+
+  it.each(['default', 'max', 'minimal', 'none'])('hydrates a saved legacy %j as the model default level', (saved) => {
+    const levels = [{ id: 'low', label: 'Low' }, { id: 'medium', label: 'Medium' }, { id: 'high', label: 'High' }, { id: 'xhigh', label: 'XHigh' }];
+    const config: LocalCliConfig = { agentId: 'claude', reasoningByAgentId: { claude: saved }, modelByAgentId: { claude: 'opus-4-7' } };
+    const withDefaults = agent({ defaultReasoning: 'medium', reasoningOptions: [{ id: 'default', label: 'Default' }, ...levels, { id: 'max', label: 'Max' }],
+      models: [{ id: 'opus-4-7', label: 'Opus 4.7', defaultReasoning: 'xhigh' }, { id: 'sonnet', label: 'Sonnet' }] });
+    expect(selectedAgentReasoning({ config, agent: withDefaults })).toBe('xhigh');
+    expect(selectedAgentReasoning({ config: { ...config, modelByAgentId: { claude: 'sonnet' } }, agent: withDefaults })).toBe('medium');
+    // Without a declared default or an offered "medium", the first offered level is shown.
+    expect(selectedAgentReasoning({ config, agent: agent({ reasoningOptions }) })).toBe('low');
+  });
+
+  it('prefers medium when no default is declared but medium is offered, ignoring non-picker entries', () => {
+    const offered = [{ id: 'max', label: 'Max' }, { id: 'low', label: 'Low' }, { id: 'medium', label: 'Medium' }];
+    expect(selectedAgentReasoning({ config: { agentId: 'claude' }, agent: agent({ reasoningOptions: offered }) })).toBe('medium');
+    expect(selectedAgentReasoning({ config: { agentId: 'claude' }, agent: agent({ reasoningOptions: [{ id: 'max', label: 'Max' }] }) })).toBe('');
+  });
+
+  it('passes an unknown non-legacy pick through for the select to reconcile', () => {
+    const config: LocalCliConfig = { agentId: 'claude', reasoningByAgentId: { claude: 'turbo' } };
+    expect(selectedAgentReasoning({ config, agent: agent({ reasoningOptions }) })).toBe('turbo');
   });
 
   it('ignores a blank pick rather than treating it as a choice', () => {

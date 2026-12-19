@@ -1,10 +1,11 @@
 import { EventType, type AGUIEvent } from '@ag-ui/core';
 import { EventSchemas } from '@ag-ui/core/schemas';
 import { expect, it, vi } from 'vitest';
-import { createApprovalChoiceForm, readApprovalChoiceSchema, type ApprovalCardRequest } from '../../approval-cards.js';
+import { createApprovalChoiceForm, readApprovalCardRequest, readApprovalChoiceSchema, type ApprovalCardRequest } from '../../approval-cards.js';
 import { createAgUiResumeRegistry } from '../../resume.js';
 import { createAgUiTextSegment } from '../../server.js';
-import { createAgUiConfirmationSession } from '../../../assistant-client/ag-ui-confirmation-session.js';
+import { createAgUiConfirmationSession, type AgUiConfirmationSessionPorts } from '../../../assistant-client/ag-ui-confirmation-session.js';
+import { createAgUiLiveTurn } from '../../../assistant-client/ag-ui-live-turn.js';
 
 const ids = { threadId: 'thread', runId: 'parent' };
 const batch = { kind: 'batch', id: 'batch-1', items: [
@@ -17,18 +18,27 @@ const choice = { kind: 'choice', id: 'window-1', target: 'Delivery window', allo
 const owner = { ownerKey: 'owner', threadId: ids.threadId, parentRunId: ids.runId };
 const pause = { ...owner, scopeKey: 'scope', state: { cursor: '13' }, expiresAtMs: 20 };
 
+it('carries registered wording and bounded detail rows while preserving old cards', () => {
+  const presented = { ...choice, title: 'Choose a delivery window', summary: 'Reserve the selected time.',
+    toolId: 'delivery.reserve', facts: [{ label: 'Delivery', value: 'Order 42' }] };
+  expect(readApprovalCardRequest({ value: presented })).toEqual(presented);
+  expect(createApprovalChoiceForm({ card: presented })?.title).toBe('Choose a delivery window');
+  expect(readApprovalCardRequest({ value: choice })).toEqual(choice);
+  expect(readApprovalCardRequest({ value: { ...presented, facts: Array.from({ length: 9 }, () => presented.facts[0]) } })).toBeUndefined();
+});
+
 function registryFixture() {
   return createAgUiResumeRegistry({ caps: { global: 4, perScope: 4 }, nowMs: () => 10,
     schedule: () => () => {}, onAbandon: vi.fn() });
 }
 
-function sessionFixture(card: ApprovalCardRequest) {
+function sessionFixture(card: ApprovalCardRequest, options: Pick<AgUiConfirmationSessionPorts, 'requestApprovalCardReopen' | 'onApprovalCardExpired'> = {}) {
   const resume = vi.fn(async (_required: { input: unknown }) => true);
   const cancel = vi.fn(async (_required: { input: unknown }) => {});
   const onApprovalCard = vi.fn();
   const session = createAgUiConfirmationSession({ signal: new AbortController().signal, ports: {
     resume, cancel, mintId: () => 'resumed', onResumeError: vi.fn(), acceptConfirmation: () => false, onConfirmation: vi.fn(),
-    acceptApprovalCard: () => true, onApprovalCard,
+    acceptApprovalCard: () => true, onApprovalCard, ...options,
   } });
   const segment = session.beginSegment(ids);
   const text = createAgUiTextSegment({ ...ids, ids: { next: ({ prefix, ordinal }) => `${prefix}-${ordinal}` },
@@ -38,6 +48,59 @@ function sessionFixture(card: ApprovalCardRequest) {
   text.approval({ card });
   return { resume, cancel, session, onApprovalCard };
 }
+
+it('replaces the expired live answer right only after the authenticated retry port returns a fresh card', async () => {
+  const fresh = { ...batch, id: 'fresh-card' };
+  const onApprovalCardExpired = vi.fn();
+  const requestApprovalCardReopen = vi.fn(async () => ({ status: 'reopened' as const, card: fresh }));
+  const { session, resume, onApprovalCard } = sessionFixture(batch, { requestApprovalCardReopen, onApprovalCardExpired });
+  await expect(session.reopenCard({ cardId: batch.id })).resolves.toEqual({ status: 'unavailable' });
+  expect(session.expireCard({})).toBe(true);
+  expect(onApprovalCardExpired).toHaveBeenCalledExactlyOnceWith({ card: batch }, {});
+  const answer = { kind: 'batch', decisions: [{ id: 'east', decision: 'allow' }, { id: 'west', decision: 'deny' }] } as const;
+  await expect(session.answerCard({ cardId: batch.id, answer })).resolves.toBe(false);
+  await expect(session.reopenCard({ cardId: batch.id })).resolves.toEqual({ status: 'reopened', card: fresh });
+  expect(requestApprovalCardReopen).toHaveBeenCalledExactlyOnceWith({
+    cardId: batch.id, threadId: ids.threadId, parentRunId: ids.runId, signal: expect.any(AbortSignal),
+  }, {});
+  expect(onApprovalCard).toHaveBeenLastCalledWith({ card: fresh }, {});
+  expect(resume).not.toHaveBeenCalled();
+  await expect(session.answerCard({ cardId: fresh.id, answer })).resolves.toBe(true);
+  expect(resume).toHaveBeenCalledExactlyOnceWith({ input: expect.objectContaining({
+    resume: [{ interruptId: fresh.id, status: 'resolved', payload: answer }],
+  }) }, {});
+});
+
+it('keeps an opted-in live turn available for a retry and still stops at its deadline', async () => {
+  vi.useFakeTimers();
+  try {
+    const onDone = vi.fn();
+    const onApprovalCardExpired = vi.fn();
+    const events = [
+      { type: EventType.RUN_STARTED, ...ids },
+      { type: EventType.RUN_FINISHED, ...ids, outcome: { type: 'interrupt', interrupts: [
+        { id: batch.id, reason: 'confirmation', metadata: { approvalCard: batch } },
+      ] } },
+    ];
+    const request = vi.fn(async () => new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('')));
+    const turn = createAgUiLiveTurn({ signal: new AbortController().signal, idleTimeoutMs: 100, approvalTimeoutMs: 10,
+      ports: { headers: async () => ({}), request, refusal: vi.fn(), onEvent: vi.fn(), onFailure: vi.fn(), onDone, onStop: vi.fn() },
+      confirmation: { mintId: () => 'ack', acceptConfirmation: () => false, onConfirmation: vi.fn(), cancel: vi.fn(),
+        acceptApprovalCard: () => true, onApprovalCard: vi.fn(), onApprovalCardExpired,
+        requestApprovalCardReopen: async () => ({ status: 'changed', message: 'The target changed.' }) },
+    });
+    await turn.startSegment({ input: { ...ids, state: null, tools: [], context: [], messages: [], forwardedProps: {} } }).completed;
+    await vi.advanceTimersByTimeAsync(10);
+    expect(onApprovalCardExpired).toHaveBeenCalledExactlyOnceWith({ card: batch }, {});
+    await expect(turn.reopenCard({ cardId: batch.id })).resolves.toEqual({ status: 'changed', message: 'The target changed.' });
+    expect(onDone).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(onDone).toHaveBeenCalledExactlyOnceWith({ outcome: 'failed', events: [] }, {});
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 it('parks one batch and carries every per-item decision in one owner-bound resume', async () => {
   const registry = registryFixture();

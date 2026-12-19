@@ -1,5 +1,52 @@
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { JINI_MCP_SERVER_KEY, type CodexBridgeEntry, type CodexHttpEndpoint, type CodexToolApprovalOwner } from './contracts.js';
 import { CodexMcpIsolationError } from './isolation.js';
+import { parse, stringify } from 'smol-toml';
+
+export interface StagedCodexProfile {
+  readonly sqliteHome: string;
+  readonly fileAuth: boolean;
+}
+
+class CodexProfileConfigError extends Error {
+  readonly code = 'CODEX_PROFILE_CONFIG_INVALID_TOML';
+
+  constructor() {
+    super('Fix the invalid TOML in your Codex config.toml before launching this profile.');
+  }
+}
+
+class CodexScratchConfigError extends Error {
+  constructor() {
+    super('Fix the invalid TOML in your Codex config.toml before launching a scratch session.');
+  }
+}
+
+/** A scratch home must let Codex use its own default database, not an inherited native index. */
+export function stripInheritedCodexSqliteHome({ content }: { content: string }): string {
+  const config = orFallbackSync({ work: () => parse(content), fallback: null, step: 'parse inherited Codex scratch config' });
+  if (config === null) throw new CodexScratchConfigError();
+  if (!Object.hasOwn(config, 'sqlite_home')) return content;
+  delete config.sqlite_home;
+  return stringify(config);
+}
+
+export function applyCodexProfileConfig({ content, profile }: { content: string; profile: StagedCodexProfile },
+  { inheritRoot = false }: { inheritRoot?: boolean } = {},
+): string {
+  // Only the profile staging binding supplies both the index and the alternate native login link.
+  // The staged config alone selects file auth, alongside the link it needs.
+  const values = { sqlite_home: profile.sqliteHome, ...(profile.fileAuth ? { cli_auth_credentials_store: 'file' } : {}) };
+  // Keep the original layout unless a real root key must be replaced. Parsing sees quoted and
+  // dotted spellings that cannot be safely edited by a line matcher.
+  if (inheritRoot) {
+    // The parser includes the source line, so keep even the cause out of the spawn failure.
+    const config = orFallbackSync({ work: () => parse(content), fallback: null, step: 'parse inherited Codex profile config' });
+    if (config === null) throw new CodexProfileConfigError();
+    if (Object.keys(values).some(key => Object.hasOwn(config, key))) return stringify({ ...config, ...values });
+  }
+  return stringify(values) + '\n' + content;
+}
 
 /**
  * TOML basic-string escaping for the narrow value shapes {@link buildCodexMcpServerToml} emits (a

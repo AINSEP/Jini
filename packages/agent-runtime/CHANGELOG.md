@@ -1,3 +1,50 @@
+## 0.7.28
+
+- Release 0.7.28. No functional change in this package; versions move together.
+
+## 0.7.27
+
+- Local owner chats now keep eligible Claude sessions between turns by default. AssistantHost supplies conversation identity and releases sessions on deletion or shutdown. Durable launch callbacks receive trusted chat identity. Kernel security mode `host` keeps process reuse enabled and locks the OS-account mailbox unless `security.singlePrincipal` is true. Only agents with a live adapter register for peer mail. Multi-principal services must set `liveChats.multiPrincipal: true` to disable reuse and the local mailbox before the first turn.
+
+## 0.7.26
+
+- Claude Code tool results now carry their images in `media` (`{type:'image', mimeType, data}`) instead of JSON-stringified into `content`, the same shape Codex results use. The text of the result stays in `content`.
+
+## 0.7.25
+
+- New subpath `@jini-ai/agent-runtime/stream-line-limit` exports `MAX_STREAM_LINE_CHARS`, the stream parsers' existing 8 MiB line cap, so a host can frame stdout to the same limit (the daemon's tests pin its own copy to it).
+- Codex `item.updated` frames for MCP and shell calls are parsed instead of kept as raw lines. Codex MCP result images move to the `tool_result` event's `media` field, result text and arguments over 64 KiB are cut with a marker naming kept and total bytes, and a delegated result marker in a Codex result is passed on.
+
+## 0.7.24
+
+- The CLI inventory cache tracks each agent's own discovery state. A probe gets a progress port, `publish({ snapshot, pendingKeys })` serves settled agents mid-scan, and `isPending({ key })` reads one agent's state. `NativeAgentRuntime` exposes `detectAgentsStream`, which yields agents in completion order. A probe that never publishes keeps the scan-wide behaviour.
+
+## 0.7.20
+
+- Offer Low, Medium, High and XHigh in the reasoning picker for local CLI agents and always pass an explicit level; legacy saved values map to the preselected level.
+- Support the `liveChats` executor option.
+
+## 0.7.17
+
+- Codex: `userSettings: false` no longer crashes codex-cli 0.175+ (which rejects `features.skills`). Skill overrides are now chosen by the detected CLI version on create and resume: `features.skills=false` below 0.80; that plus `skills.include_instructions=false` and `skills.bundled.enabled=false` for 0.80–0.174; only the two `skills.*` keys from 0.175 or for an unknown version. The staged CODEX_HOME also sets the legacy gate, so a pre-0.80 cold start still blocks skills.
+- Known limitation: since codex-cli 0.80, `features.skills=false` was inert, so earlier `userSettings: false` Codex runs did NOT block skills. Codex 0.176 has no global skills off switch: these keys hide the automatic catalog and the bundled system skills, but an explicit mention can still load a skill from `~/.agents/skills`, a project's `.agents/skills` or `.codex/skills`, or an admin skills root.
+
+## 0.7.16
+
+- Tightens the Claude filesystem policy launch arguments; internal complexity refactors with no behavior change.
+
+## 0.7.15
+
+- Raises the default tool-turn cap from 8 to 100 in the anthropic, google, ollama and openai/azure chat loops.
+
+## 0.7.14
+
+- Add `filesystemAccess: 'restricted' | 'local-full'` to the run options (also on the daemon's executor input). Omitted or `'restricted'` is the strict policy hosted runs keep. `'local-full'` is for owner-only local chats: Claude Code reads and writes anywhere, the network is not filtered, local ports can bind, and `open` and `osascript` work. Credential stores (`LOCAL_FULL_SECRET_PATHS`) stay unreadable and unwritable, and the agent's own settings and MCP config stay unwritable.
+
+## 0.7.13
+
+- Claude Code runs when personal MCP is turned off. The Claude definition claims per-run MCP isolation (verified on CLI 2.1.341) instead of asking to turn personal MCP back on. Unset personal MCP still asks.
+
 ## 0.7.7
 
 ### Changes
@@ -290,7 +337,9 @@
 - Use isolated provider and cache subpaths, including ./providers/sse-decode for browsers; core clock/redaction and canonical platform address classifiers replace local contracts. Unloaded bundled skill/craft documents are archived outside the package.
 - Distribution includes runtime output, release documentation and required assets only. Process records and per-job neutrality checks are no longer part of the package surface.
 
-## Unreleased
+## 0.7.19
+
+- Support named Claude sessions and peer events between owner turns.
 
 ### Fixes
 

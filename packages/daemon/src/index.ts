@@ -93,6 +93,16 @@ export {
 } from './run-lifecycle-registry.js';
 export { buildStartPayload } from './run-lifecycle-registration.js';
 export { deliverReplayedEvents, deliverUndeliveredEvents, finishStreamSubscription } from './run-lifecycle-events.js';
+export {
+  DEFAULT_TOOL_RESULT_MEDIA_MAX_BYTES,
+  DEFAULT_TOOL_RESULT_MEDIA_MIN_BASE64_CHARS,
+  DEFAULT_TOOL_RESULT_MEDIA_PUT_TIMEOUT_MS,
+  defaultToolResultMediaUrl,
+  offloadToolResultMedia,
+  toolResultMediaKey,
+  toolResultMediaType,
+  type ToolResultMediaStoreOptions,
+} from './tool-result-media-offload.js';
 export { computeRetentionDelayMs, armWatchdogIfConfigured, armSlowRunWatchdogIfConfigured } from './run-lifecycle-timers.js';
 export * from './ai-trace-lifecycle.js';
 export { type ConfirmationDecision, type ToolAuthorizationRequest, type ToolConfirmationRequest, type ExecutionDelegate, type ToolExecutionPhase, type ToolExecutionAuditEvent, type ToolExecutionAuditRecord, type ToolExecutionStatus, type ToolExecutionErrorKind, type ToolExecutionResult, type ToolExecutor, type PrepareToolGuidance, type CreateToolExecutorOptions } from './tool-executor-types.js';
@@ -108,6 +118,15 @@ export * from './frontend-session-registry.js';
 export * from './frontend-capability-tools.js';
 export * from './page-approval-context.js';
 export * from './agent-executor/index.js';
+export { chatPeerIdentity, createWarmClaudePool, type WarmClaudeOptions } from './agent-executor/warm-claude.js';
+export { createLiveChatPool, liveChatPoolFullDetail, DEFAULT_LIVE_CHAT_LIMIT, type LiveChatPool, type LiveChatSlot } from './agent-executor/live-chat/pool.js';
+export { LiveChatLaunchError, type LiveChatErrorCode } from './agent-executor/live-chat/errors.js';
+export { DEFAULT_LIVE_CHAT_IDLE_MS, DEFAULT_DORMANT_LEASE_MS, DEFAULT_PEER_POLL_MS, type LiveChatsOptions } from './agent-executor/live-chat/options.js';
+export type { PeerAddressState, PeerInboxMessage, PeerInboxPort, PeerTurnPlane, PeerTurnRecord, PeerTurnStore } from './agent-executor/live-chat/ports.js';
+export { LIVE_CHAT_CRASH_LIMIT, LIVE_CHAT_CRASH_WINDOW_MS, type LiveChatRunInput } from './agent-executor/live-chat/registry.js';
+export { resolveAlwaysOn, type AlwaysOnSetting, type AlwaysOnSource } from './agent-executor/live-chat/setting.js';
+export { fencePeerMail, PEER_HOP_LIMIT } from './agent-executor/live-chat/peer-mail.js';
+export type { LiveChatIdentity } from './agent-executor/live-chat/identity.js';
 export * from './terminal-session.js';
 export * from './tokens.js';
 export * from './run/core/result.js';
@@ -117,6 +136,7 @@ export * from './run/diagnostics/diagnostics.js';
 export * from './continuation/index.js';
 export * from './routines/types.js';
 export * from './routines/schedule.js';
+export * from './routines/cron.js';
 export * from './routines/scheduler.js';
 export * from './routines/routine-errors.js';
 export * from './routines/routine-store.js';

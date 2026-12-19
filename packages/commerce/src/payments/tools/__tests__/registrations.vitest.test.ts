@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectAuthoredExamples } from "../../../__tests__/command-conformance.js";
 
 import {
   DEFAULT_GRANT_TTL_MS, DEFAULT_PAYMENTS_TOOL_PERMISSIONS, PAYMENTS_TOOL_IDS, PAYMENTS_TOOLS_DOMAIN, buildPaymentsToolRegistrations,
@@ -51,6 +52,12 @@ describe("payments tools catalog", () => {
 });
 
 describe("buildPaymentsToolRegistrations", () => {
+  it("publishes validated examples for all five payment registrations", async () => {
+    const { registrations } = await toolWorld();
+    expect(registrations).toHaveLength(5);
+    expectAuthoredExamples(registrations);
+  });
+
   it("registers every tool behind core's gates, read-only flags following the derived risk", async () => {
     const t = await toolWorld();
     expect(t.registrations.map((r) => r.descriptor.id)).toEqual([...READ, ...MONEY]);

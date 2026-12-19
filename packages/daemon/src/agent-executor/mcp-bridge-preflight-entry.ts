@@ -13,6 +13,7 @@ type BridgeInjection = Parameters<typeof buildMcpJsonServerEntry>[0]["options"];
  * @complexity O(t) in the launch env and diagnostic ID bytes.
  */
 export function bridgePreflightEntry({ injection }: { readonly injection: BridgeInjection }, _optional = {}) {
-  const { startupToolIds: _runScopedOnly, ...preflightOptions } = injection;
+  // The fixed preflight ID isn't a run and must not pollute run-scoped timing.
+  const { startupToolIds: _runScopedOnly, mcpStartupTiming: _runScopedTiming, ...preflightOptions } = injection;
   return buildMcpJsonServerEntry({ runId: "bridge-preflight", options: preflightOptions }, {});
 }

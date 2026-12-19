@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/cms",
-  "version": "0.7.7",
+  "version": "0.7.24",
   "description": "Content-model capability for Jini-hosted products: framework-free contracts, ports, and domain services in `/core` and per-domain subpaths; Node-bound adapters in domain-specific subpaths.",
   "license": "Apache-2.0",
   "repository": {
@@ -1438,15 +1438,57 @@
         "./public-http/routes/site/media-serving-binding": "media"
       }
     },
+    "optionalPeerEntries": {
+      "jsdom": ["./media"],
+      "react": [
+        "./publish/content/ui/PublishContentReportRow",
+        "./react/collections/CollectionEntryEditor",
+        "./react/media/ExternalProvidersPanel",
+        "./react/media/MediaEditDialog/MediaEditDialog",
+        "./react/media/MediaLoadMore",
+        "./react/media/MediaPickerDialog/*",
+        "./react/media/chrome-playback-note",
+        "./react/media/media-icons",
+        "./react/pages/PageExternalChangeBanner",
+        "./react/posts/PostCoverImage",
+        "./react/posts/editor/*",
+        "./react/posts/hooks/use-post-featured-image.hooks",
+        "./react/posts/hooks/use-post-url-dialog.hooks",
+        "./react/publish-content/PublishContentDialog",
+        "./react/publish-content/PublishSectionButton",
+        "./react/publish-content/hooks/use-publish-content-confirm.hooks",
+        "./react/widgets/EmbedInsertControl/*",
+        "./react/widgets/WidgetConfigFields/HtmlAttributeRows",
+        "./react/widgets/WidgetConfigFields/MediaContentEditor",
+        "./react/widgets/WidgetConfigFields/WidgetConfigFields",
+        "./react/widgets/WidgetPickerDialog/WidgetPickerDialog",
+        "./react/media"
+      ],
+      "react-dom": ["./react/media"],
+      "sharp": ["./media/node"],
+      "kysely": [
+        "./entries/sql",
+        "./posts/sql",
+        "./posts/sql/repo",
+        "./publish/content/sql/raw-row-sqlite",
+        "./publish/transfer/sql/backstop-audit-repo",
+        "./taxonomy/sql",
+        "./trash/site/adapters/marker-sql",
+        "./trash/site/adapters/media",
+        "./trash/site/adapters/post",
+        "./trash/site/adapters/redirect",
+        "./trash/sql",
+        "./forms/sql"
+      ],
+      "express": ["./forms/express"]
+    },
     "optionalPeers": {
-      "react": "opt-in: react cms ui; import @jini-ai/cms/react/media \u2014 React CMS UI could not load react. Install react to enable this feature, or check its installed version.",
-      "react-dom": "opt-in: react cms ui; import @jini-ai/cms/react/media \u2014 React CMS UI could not load react-dom. Install react-dom to enable this feature, or check its installed version.",
-      "sharp": "opt-in: image transformations; import @jini-ai/cms/media/node \u2014 Image transformations could not load sharp. Install sharp to enable this feature, or check its installed version and native binaries.",
-      "kysely": "opt-in: sql storage adapters; import @jini-ai/cms/forms/sql \u2014 SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
-      "dompurify": "opt-in: svg sanitization; import @jini-ai/cms/media \u2014 SVG sanitization could not load dompurify. Install dompurify to enable this feature, or check its installed version and native binaries.",
-      "jsdom": "opt-in: server-side html and svg processing; import @jini-ai/cms/media \u2014 Server-side HTML and SVG processing could not load jsdom. Install jsdom to enable this feature, or check its installed version and native binaries.",
-      "express": "opt-in: express route adapters; import @jini-ai/cms/forms/express \u2014 Express route adapters could not load express. Install express to enable this feature, or check its installed version.",
-      "@cfworker/json-schema": "opt-in: json schema validation; import @jini-ai/cms/media/site-transform/image-ops \u2014 JSON Schema validation could not load @cfworker/json-schema. Install @cfworker/json-schema to enable this feature, or check its installed version and native binaries."
+      "jsdom": "opt-in: server-side html and svg processing; import @jini-ai/cms/media — Server-side HTML and SVG processing could not load jsdom. Install jsdom to enable this feature, or check its installed version and native binaries.",
+      "react": "opt-in: react cms ui; import @jini-ai/cms/publish/content/ui/PublishContentReportRow, import @jini-ai/cms/react/collections/CollectionEntryEditor, import @jini-ai/cms/react/media/ExternalProvidersPanel, import @jini-ai/cms/react/media/MediaEditDialog/MediaEditDialog, import @jini-ai/cms/react/media/MediaLoadMore, import @jini-ai/cms/react/media/MediaPickerDialog/*, import @jini-ai/cms/react/media/chrome-playback-note, import @jini-ai/cms/react/media/media-icons, import @jini-ai/cms/react/pages/PageExternalChangeBanner, import @jini-ai/cms/react/posts/PostCoverImage, import @jini-ai/cms/react/posts/editor/*, import @jini-ai/cms/react/posts/hooks/use-post-featured-image.hooks, import @jini-ai/cms/react/posts/hooks/use-post-url-dialog.hooks, import @jini-ai/cms/react/publish-content/PublishContentDialog, import @jini-ai/cms/react/publish-content/PublishSectionButton, import @jini-ai/cms/react/publish-content/hooks/use-publish-content-confirm.hooks, import @jini-ai/cms/react/widgets/EmbedInsertControl/*, import @jini-ai/cms/react/widgets/WidgetConfigFields/HtmlAttributeRows, import @jini-ai/cms/react/widgets/WidgetConfigFields/MediaContentEditor, import @jini-ai/cms/react/widgets/WidgetConfigFields/WidgetConfigFields, import @jini-ai/cms/react/widgets/WidgetPickerDialog/WidgetPickerDialog, import @jini-ai/cms/react/media — React CMS UI could not load react. Install react to enable this feature, or check its installed version.",
+      "react-dom": "opt-in: react cms ui; import @jini-ai/cms/react/media — React CMS UI could not load react-dom. Install react-dom to enable this feature, or check its installed version.",
+      "sharp": "opt-in: image transformations; import @jini-ai/cms/media/node — Image transformations could not load sharp. Install sharp to enable this feature, or check its installed version and native binaries.",
+      "kysely": "opt-in: sql storage adapters; import @jini-ai/cms/entries/sql, import @jini-ai/cms/posts/sql, import @jini-ai/cms/posts/sql/repo, import @jini-ai/cms/publish/content/sql/raw-row-sqlite, import @jini-ai/cms/publish/transfer/sql/backstop-audit-repo, import @jini-ai/cms/taxonomy/sql, import @jini-ai/cms/trash/site/adapters/marker-sql, import @jini-ai/cms/trash/site/adapters/media, import @jini-ai/cms/trash/site/adapters/post, import @jini-ai/cms/trash/site/adapters/redirect, import @jini-ai/cms/trash/sql, import @jini-ai/cms/forms/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
+      "express": "opt-in: express route adapters; import @jini-ai/cms/forms/express — Express route adapters could not load express. Install express to enable this feature, or check its installed version."
     }
   },
   "type": "module",
@@ -5848,36 +5890,37 @@
     "@types/jsdom": "^21.1.7",
     "@vitest/coverage-v8": "^3.2.6",
     "better-sqlite3": "^13.0.0",
-    "dompurify": "^3.4.17",
     "express": "^4.21.0",
     "fast-check": "4.3.0",
-    "jsdom": "^26.1.0",
     "kysely": "^0.29.6",
     "mammoth": "^1.13.0",
     "parse5": "^7.3.0",
     "sharp": "^0.35.5",
     "typescript": "^5.6.0",
     "unpdf": "^1.9.1",
-    "@cfworker/json-schema": "^4.1.1"
+    "jsdom": "^26.1.0"
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
     "@sindresorhus/slugify": "^3.0.1",
     "parse5": "^7.3.0",
     "unpdf": "^1.8.1",
-    "mammoth": "^1.12.3"
+    "mammoth": "^1.12.3",
+    "dompurify": "^3.4.12",
+    "@cfworker/json-schema": "^4.1.1"
   },
   "peerDependencies": {
     "react": "^18.3.0 || ^19.0.0",
     "react-dom": "^18.3.0 || ^19.0.0",
-    "dompurify": "^3.4.12",
     "express": "^4.21.0 || ^5.0.0",
-    "jsdom": "^25.0.1 || ^26.0.0 || ^27.0.0",
     "kysely": "^0.29.6",
     "sharp": "^0.35.3",
-    "@cfworker/json-schema": "^4.1.1"
+    "jsdom": "^25.0.1 || ^26.0.0 || ^27.0.0"
   },
   "peerDependenciesMeta": {
+    "jsdom": {
+      "optional": true
+    },
     "react": {
       "optional": true
     },
@@ -5890,16 +5933,7 @@
     "kysely": {
       "optional": true
     },
-    "dompurify": {
-      "optional": true
-    },
-    "jsdom": {
-      "optional": true
-    },
     "express": {
-      "optional": true
-    },
-    "@cfworker/json-schema": {
       "optional": true
     }
   }

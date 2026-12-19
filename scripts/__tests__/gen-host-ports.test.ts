@@ -36,6 +36,7 @@ it('renders one table per package and detects a stale file with --check', () => 
   const text = renderHostPorts({ entries: hostPortEntries({ root }) });
   expect(text).toContain('## @jini-ai/daemon');
   expect(text).toContain('| `LockPort` | port | interface | `packages/daemon/src/ports.ts:1` |');
+  expect(text.match(/\n+$/u)?.[0]).toBe('\n');
   expect(main(['--check'], { root })).toBe(1);
   expect(main([], { root })).toBe(0);
   expect(main(['--check'], { root })).toBe(0);

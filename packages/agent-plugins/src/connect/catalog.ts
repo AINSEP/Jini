@@ -11,6 +11,8 @@ export function agentPluginConnectAgentToolCatalogFor(required: { toolId: string
       description: required.description,
       sideEffects: "mutates-durable-state",
       authorization: { permission: required.permission },
+      inputExample: { pluginId: 'example-plugin' },
+      usageNotes: 'Use the ID of an installed Agent Plugin visible to the current user.',
       inputSchema: {
         type: "object",
         additionalProperties: false,

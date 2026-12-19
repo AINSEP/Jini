@@ -1,7 +1,9 @@
 import { type ToolRegistry, ToolInputError, type Principal, type RunRef, ToolInputNormalizationError } from '@jini-ai/core';
+import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { toolCandidates } from './core/tool-candidates.js';
 import type { ExecutionDelegate, ToolExecutionResult, AllowedInvocation } from './tool-executor-types.js';
 import { authorizeToolInvocation, type ToolInvocationAuthorization } from '@jini-ai/core/composition';
+import type { CommandInspection } from '@jini-ai/core/tool-command-validation';
 import type { createExecutionFailureResult, createExecutionOperationalFailure, createExecutionTerminal } from './tool-executor-output.js';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { createExecutionApprovalRefusal } from './tool-executor-approval.js';
@@ -22,7 +24,7 @@ export function assertKnownTool({ registry: invocationRegistry, toolId }: { regi
 }
 
 export function createExecutionAuthorize({ delegate }: { delegate: ExecutionDelegate }) {
-  function authorize({ principal, run, toolId, input, registry }: { principal: Principal; run: RunRef; toolId: string; input: unknown; registry: ToolRegistry }) {
+  function authorize({ principal, run, toolId, input, registry, validateCommandInput, commandContract }: { principal: Principal; run: RunRef; toolId: string; input: unknown; registry: ToolRegistry; validateCommandInput?: true | undefined; commandContract?: CommandInspection | undefined }) {
     // `.bind(delegate)` rather than passing the bare method reference: `ExecutionDelegate` is
     // declared with method syntax, so a host may legitimately implement it as a class instance
     // whose `onAuthorize` reads `this`. Handing the detached function to `@jini-ai/core` would
@@ -31,7 +33,7 @@ export function createExecutionAuthorize({ delegate }: { delegate: ExecutionDele
     // to `createToolExecutor`) so a delegate that gains `onAuthorize` after construction still
     // gets consulted, matching the pre-`authorizeToolInvocation` behaviour.
     const onAuthorize = delegate.onAuthorize?.bind(delegate);
-    return authorizeToolInvocation({ registry: registry, toolId: toolId, principal: principal, run: run, input: input }, onAuthorize === undefined ? {} : { delegate: { onAuthorize } }
+    return authorizeToolInvocation({ registry: registry, toolId: toolId, principal: principal, run: run, input: input }, { validateCommandInput, commandContract, ...(onAuthorize === undefined ? {} : { delegate: { onAuthorize } }) }
     );
   }
   return authorize;
@@ -60,7 +62,7 @@ export function createExecutionAdmitAuthorized({ terminal, appendEvent, approval
     if (signal?.aborted) return { refusal: terminal({ executionId, status: 'cancelled' }) };
     if (resolved.decision !== 'allow') return { refusal: terminal({ executionId, status: 'denied' }) };
     const { normalizationNotes } = resolved;
-    appendEvent(executionId, 'authorized', normalizationNotes.length ? `normalized: ${normalizationNotes.join('; ')}` : undefined);
+    appendEvent(executionId, 'authorized', formatNormalizationNotes(normalizationNotes));
     // Check after authorization awaits: an approval may have opened while this policy was pending.
     const refusal = approvalRefusal({ executionId, run, descriptor: resolved.descriptor });
     if (refusal) return { refusal };

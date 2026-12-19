@@ -6,6 +6,16 @@ import { reclassifyToolError } from "@jini-ai/core/model-facing-tool-errors";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { bindSiteBackupTools, createSiteBackupCatalog, createSiteBackupModelFacingErrors, siteBackupDerivedRisk, type SiteBackupToolDeps } from "../tool-registrations.js";
+import { expectAuthoredCommands } from "../../../__tests__/command-conformance.js";
+
+it("publishes authored examples for every backup and share command without registry quarantines", () => {
+  const outsideRegistration = () => { throw new Error("registration must not run any backup operation"); };
+  const bound = bindSiteBackupTools({ importDescription: "Import", commitDescription: "Commit", shareDescription: "Share",
+    catalogModule: "site-backup", toolMetadata: {}, modelFacingErrors: [], resolveDeps: outsideRegistration,
+    parseSiteImportInput: outsideRegistration, parseStaticExportInput: outsideRegistration,
+    parseSiteImportListQuery: outsideRegistration, planSiteBackup: outsideRegistration, pushSiteBackup: outsideRegistration });
+  expectAuthoredCommands(bound.buildSiteBackupRegistrations({ deps: {}, surfaces: {} as AssistantSurfaceDeps }));
+});
 
 it("classifies injected caller-safe errors while leaving secret-store failures for redaction", () => {
   class PermissionRefusal extends Error {}

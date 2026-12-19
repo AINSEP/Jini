@@ -77,21 +77,23 @@ export interface AgentRuntimeScript {
 }
 
 /** A full {@link AgentRuntimePort} for an executor test: the real binding, with the scripted members replaced. */
-export function agentRuntimeFixture(script: AgentRuntimeScript = {}, optional: { readonly env?: NodeJS.ProcessEnv } = {}): AgentRuntimePort {
+export function agentRuntimeFixture(script: AgentRuntimeScript = {}, optional: { readonly env?: NodeJS.ProcessEnv; readonly codexSessionStoreDir?: string | undefined } = {}): AgentRuntimePort {
   const native = createNativeAgentRuntime({ env: optional.env ?? process.env }, {
     ...(script.runtimeState ? { state: script.runtimeState } : {}),
     ...(script.codexDisablePlugins === undefined ? {} : { codex: { disablePlugins: script.codexDisablePlugins } }),
     ...(script.piGracefulShutdownMs === undefined ? {} : { pi: { gracefulShutdownMs: script.piGracefulShutdownMs } }),
   });
-  const real = createAgentRuntimeBindings({ runtime: native }) satisfies AgentRuntimePort;
+  const storeDir = optional.codexSessionStoreDir;
+  const real = createAgentRuntimeBindings({ runtime: native }, storeDir === undefined ? {} : { codexSessionStoreDir: storeDir }) satisfies AgentRuntimePort;
   const lookup = script.getAgentDef;
-  const bindScripted = script.runtimeState !== undefined || native.codex.disablePlugins === true;
+  const bindScripted = script.runtimeState !== undefined || native.codex.disablePlugins === true || storeDir !== undefined;
   return {
     ...real,
     defs: {
       ...real.defs,
       // The runtime's `get` hands out a definition bound to its state and policies. A scripted lookup is bound the same way only when
       // the script gives the runtime something to bind (an own state or the Codex plugin policy): binding wraps `buildArgs`, which a test of plain argv must not see.
+      // A fixture-provided Codex store also needs that binding for its SQLite argv override.
       ...(lookup ? { get: (required: { id: string }) => { const def = lookup(required); return def && bindScripted ? real.defs.bind({ def }) : (def ?? null); } } : {}),
       ...(script.capabilities ? { capabilities: script.capabilities } : {}),
       ...(script.ensureAgentCapabilities ? { ensureCapabilities: script.ensureAgentCapabilities } : {}),

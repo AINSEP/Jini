@@ -1,8 +1,8 @@
 import { EventType, type AGUIEvent, type RunAgentInput } from '@ag-ui/core';
 import { createAgUiAnswerOnce, createAgUiResumeInput, readAgUiConfirmationInterrupt,
   type AgUiConfirmationInterrupt } from './ag-ui-approval-relay.js';
-import { readApprovalCardAnswer, readApprovalCardInterrupt, type AgUiApprovalCardAnswerer,
-  type ApprovalCardAnswer, type ApprovalCardRequest } from '../ag-ui/approval-cards.js';
+import { readApprovalCardAnswer, readApprovalCardInterrupt, readApprovalCardRequest, type AgUiApprovalCardAnswerer,
+  type AgUiApprovalCardReopener, type ApprovalCardAnswer, type ApprovalCardReopenResult, type ApprovalCardRequest } from '../ag-ui/approval-cards.js';
 
 type Empty = Record<string, never>;
 type Decision = 'allow' | 'deny' | 'cancelled' | ApprovalCardAnswer;
@@ -22,6 +22,11 @@ export interface AgUiConfirmationSessionPorts {
   /** Opt-in card admission and a live-only view. Neither callback decides for the user. */
   readonly acceptApprovalCard?: (required: { card: ApprovalCardRequest }, optional: Empty) => boolean;
   readonly onApprovalCard?: (required: { card: ApprovalCardRequest | null }, optional: Empty) => void;
+  /** Authenticated human transport for a fresh answer right on the same parked call. */
+  readonly requestApprovalCardReopen?: (required: {
+    cardId: string; threadId: string; parentRunId: string; signal: AbortSignal;
+  }, optional: Empty) => Promise<ApprovalCardReopenResult>;
+  readonly onApprovalCardExpired?: (required: { card: ApprovalCardRequest }, optional: Empty) => void;
   /** Report/settle a thrown resume failure using host-safe copy. A false acceptance is already
    * reported by the host's HTTP refusal path and does not call this hook a second time. */
   readonly onResumeError: (required: { error: unknown }, optional: Empty) => void;
@@ -40,6 +45,8 @@ export interface AgUiConfirmationSegment {
 export interface AgUiConfirmationSession {
   beginSegment(required: SegmentIds, optional?: Empty): AgUiConfirmationSegment;
   answer(required: { interruptId: string; allow: boolean }, optional?: Empty): Promise<boolean>;
+  /** Keep an opted-in card visible after its answer deadline. */
+  expireCard(required: Empty, optional?: Empty): boolean;
   /** Stop/unmount competes for the pending interrupt with the same first-answer latch as clicks. */
   stop(required: Empty, optional?: Empty): void;
   /** Final settlement revokes live rights without posting cancellation. */
@@ -52,6 +59,9 @@ interface ParkedConfirmation {
   readonly card?: ApprovalCardRequest;
   readonly answer: ReturnType<typeof createAgUiAnswerOnce<Decision, boolean>>;
   claimed: boolean;
+  expired: boolean;
+  reopening: boolean;
+  retried: boolean;
 }
 interface SessionState {
   readonly signal: AbortSignal;
@@ -129,8 +139,8 @@ async function submit({ state, pending, decision }: {
 
 function park({ state, interrupt }: {
   state: SessionState; interrupt: AgUiConfirmationInterrupt;
-}, { card }: { card?: ApprovalCardRequest } = {}): void {
-  const pending: ParkedConfirmation = { interrupt, claimed: false, ...(card ? { card } : {}),
+}, { card, retried = false }: { card?: ApprovalCardRequest; retried?: boolean } = {}): void {
+  const pending: ParkedConfirmation = { interrupt, claimed: false, expired: false, reopening: false, retried, ...(card ? { card } : {}),
     answer: createAgUiAnswerOnce<Decision, boolean>({
       submit: ({ choice }) => submit({ state, pending, decision: choice }),
     }) };
@@ -191,9 +201,43 @@ function answerCard({ state, cardId, answer }: Parameters<AgUiApprovalCardAnswer
   state: SessionState;
 }): Promise<boolean> {
   const pending = state.pending;
-  if (state.disposed || !pending?.card || pending.card.id !== cardId) return Promise.resolve(false);
+  if (state.disposed || !pending?.card || pending.card.id !== cardId || pending.expired) return Promise.resolve(false);
   const choice = readApprovalCardAnswer({ card: pending.card, payload: answer });
   return choice ? pending.answer.answer({ choice }) : Promise.resolve(false);
+}
+
+function expireCard({ state }: { state: SessionState }): boolean {
+  const pending = state.pending;
+  const notify = state.ports.onApprovalCardExpired;
+  if (!pending?.card || pending.claimed || pending.retried || !notify || !state.ports.requestApprovalCardReopen) return false;
+  pending.expired = true;
+  notify({ card: pending.card }, {});
+  return true;
+}
+
+function acceptFreshCard({ state, pending, fresh }: {
+  state: SessionState; pending: ParkedConfirmation; fresh: ApprovalCardRequest;
+}): ApprovalCardReopenResult {
+  const card = readApprovalCardRequest({ value: fresh });
+  if (!card || state.seen.has(card.id) || !state.ports.acceptApprovalCard?.({ card }, {})) return { status: 'unavailable' };
+  if (state.pending !== pending || state.disposed) return { status: 'unavailable' };
+  park({ state, interrupt: { ...pending.interrupt, interruptId: card.id } }, { card, retried: true });
+  return { status: 'reopened', card };
+}
+
+async function reopenCard({ state, cardId }: { state: SessionState; cardId: string }): Promise<ApprovalCardReopenResult> {
+  const pending = state.pending;
+  const request = state.ports.requestApprovalCardReopen;
+  if (!request || !pending?.expired || pending.card?.id !== cardId || pending.reopening) return { status: 'unavailable' };
+  pending.reopening = true;
+  try {
+    const { threadId, parentRunId } = pending.interrupt;
+    const result = await request({ threadId, parentRunId, cardId, signal: state.signal }, {});
+    if (state.pending !== pending || state.disposed) return { status: 'unavailable' };
+    return result.status === 'reopened' ? acceptFreshCard({ state, pending, fresh: result.card }) : result;
+  } finally {
+    pending.reopening = false;
+  }
 }
 
 function beginSegment({ state, threadId, runId }: {
@@ -217,7 +261,7 @@ function beginSegment({ state, threadId, runId }: {
  */
 export function createAgUiConfirmationSession({ signal, ports }: {
   signal: AbortSignal; ports: AgUiConfirmationSessionPorts;
-}, _optional: Empty = {}): AgUiConfirmationSession & AgUiApprovalCardAnswerer {
+}, _optional: Empty = {}): AgUiConfirmationSession & AgUiApprovalCardAnswerer & AgUiApprovalCardReopener {
   const state: SessionState = { signal, ports, seen: new Set(), disposed: false, onAbort: () => {} };
   state.onAbort = () => stop({ state });
   signal.addEventListener('abort', state.onAbort, { once: true });
@@ -233,6 +277,8 @@ export function createAgUiConfirmationSession({ signal, ports }: {
       return pending.answer.answer({ choice: allow ? 'allow' : 'deny' });
     },
     answerCard: (required, _optional = {}) => answerCard({ state, ...required }),
+    expireCard: () => expireCard({ state }),
+    reopenCard: (required, _optional = {}) => reopenCard({ state, ...required }),
     stop(_required, _optional = {}): void { stop({ state }); },
     dispose(_required, _optional = {}): void { dispose({ state }); },
   };

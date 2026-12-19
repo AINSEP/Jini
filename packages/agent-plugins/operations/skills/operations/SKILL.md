@@ -1,0 +1,22 @@
+---
+name: operations
+description: Deliver and operate software with deployment, infrastructure as code, observability, incident response and recovery guidance.
+---
+
+# Operations
+
+Use when a task changes deployments or infrastructure, investigates a live incident, or plans backup and recovery. Establish environment, access and rollback before changing anything.
+
+## Route the work
+
+- Delivery: rollouts, infrastructure and signals — `devops-delivery`, `infrastructure-as-code`, `observability-implementation`, `role-devops`
+- Recovery: respond, restore and recover services — `incident-response`, `backup-strategy`, `disaster-recovery-planning`
+
+Prove recovery through restore or rollback exercises and make telemetry useful to the person responding to the next incident.
+
+
+<!-- ads:host-skills -->
+## Host skills
+
+- `jini-observability-boundaries` — Wire observability and error boundaries in Jini hosts. Use when choosing telemetry adapters, reporting unexpected failures, adding an error ID, or checking that instrumentation excludes user content.
+<!-- /ads:host-skills -->

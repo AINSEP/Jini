@@ -43,12 +43,17 @@ const pool = new hostPg.Pool({ connectionString, types: pgTypesFor({ pg: hostPg,
 
 | Entry point | Current signature and return |
 |---|---|
-| `openSqliteConnection` | `({ open, filePath }, { pragmas } = {}) => Connection` |
+| `openSqliteConnection` (injected) | `({ open, filePath }, { pragmas?, recover? } = {}) => Connection` |
+| `openSqliteConnection` (Node builtin) | `({ filePath }, { pragmas?, recover? } = {}) => NodeSqliteConnection` |
 | `SqliteDbOpsAdapter` | `new (deps: SqliteDbOpsAdapterDeps)`; implements DbOpsPort |
 | `inspectSqliteDatabase` | `({ db: SqliteDb, file: string }, {} = {}) => Promise<DaemonDbStatusReport>` |
 | `verifySqliteIntegrity` | `({ db: SqliteDb, quick?: boolean }: VerifyDbOptions) => DbIntegrityReport` |
 
-`OpenSqliteConnectionOptions` describes open/filePath and optional pragmas. `openSqliteConnection` takes open/filePath in its required object and pragmas in its optional object. `SqliteOpener(filePath, options: SqliteOpenOptions) => Connection`; options readonly?/fileMustExist?. `SqliteBackupSource.backup(destination) => Promise<unknown>`. Restore deps require connection (backup source), filePath, readWatermark; optional now() defaults Date.now.
+Both overloads run recovery before open and close the connection if pragma setup fails. Passing `pragmas` replaces the defaults, and `[]` applies none. An injected opener takes precedence and returns its exact handle unchanged.
+
+The builtin is loaded only when the Node overload is called. `NodeSqliteUnavailableError` (`code: 'NODE_SQLITE_UNAVAILABLE'`) distinguishes an absent or disabled builtin from open, pragma, and SQL failures. The caller owns the returned `NodeSqliteConnection`, which exposes `filePath`, `exec(sql)`, `prepare(sql)`, and `close()`. Its statements expose `all`, `get`, `run`, and `iterate` with positional bindings only.
+
+`SqliteOpener(filePath, options: SqliteOpenOptions) => Connection`; options readonly?/fileMustExist?. `SqliteBackupSource.backup(destination) => Promise<unknown>`. Restore deps require connection (backup source), filePath, readWatermark; optional now() defaults Date.now.
 
 `SqliteClient` structurally exposes memory/name/inTransaction, exec(sql), prepare(sql), pragma(sql), backup(path), close(). `SqliteStatement` exposes reader and positional all/run/iterate bindings; run returns changes/lastInsertRowid (number|bigint). `SqliteSyncClient` adds open, typed prepare/get/all/iterate, pragma(sql, { simple? }?), transaction(body). `SqliteSyncTransaction` is callable and supplies deferred/immediate/exclusive variants. `SqliteSyncOpener` preserves the richer host connection type; `SqliteDb` aliases SqliteSyncClient. These driver-compatible signatures remain positional.
 

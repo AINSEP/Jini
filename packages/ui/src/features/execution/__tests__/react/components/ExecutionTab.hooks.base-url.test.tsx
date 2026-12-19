@@ -96,13 +96,17 @@ it.each([false, true])('approves a picked preset only at its own default endpoin
   };
   const commitBaseUrl = vi.fn();
   const onConfigChange = vi.fn();
-  const { result } = renderHook(() => useByokPane({ config, onConfigChange, presets: [preset], selectedPreset: null, commitBaseUrl }));
+  const { result } = renderHook(() => useByokPane({
+    config, onConfigChange, presets: [preset], selectedPreset: null, commitBaseUrl,
+    canDiscoverModels: true, isBaseUrlApproved: () => false,
+  }));
   act(() => result.current.selectPreset(preset));
   expect(onConfigChange).toHaveBeenCalledTimes(1);
   expect(onConfigChange).toHaveBeenCalledWith({ ...config, byok: {
     ...config.byok, providerId: 'gateway', apiKey: saved ? 'saved-key' : '',
     baseUrl: saved ? 'https://saved.example/v1' : 'https://gateway.example/v1',
-    model: saved ? 'saved-model' : 'gateway-model', maxTokens: undefined, savedByProviderId: config.byok.savedByProviderId ?? {},
+    // Discovered models fill an empty field later. A restored draft keeps its own pick.
+    model: saved ? 'saved-model' : '', maxTokens: undefined, savedByProviderId: config.byok.savedByProviderId ?? {},
   } });
   if (saved) expect(commitBaseUrl).not.toHaveBeenCalled();
   else {

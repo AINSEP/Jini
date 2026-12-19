@@ -11,7 +11,7 @@
  * itself.
  */
 import { extname } from "node:path";
-import { planCmdShimInvocation, planCommandInvocation, type CommandInvocation, type CommandInvocationRequest } from "@jini-ai/core/contracts/runtime";
+import { planCmdShimInvocation, planCommandInvocation, type CommandInvocation, type CommandInvocationRequest } from "@jini-ai/core/contracts/runtime/command";
 
 const nodeLoadablePackageManagerExtensions: ReadonlySet<string> = new Set([".js", ".cjs", ".mjs"]);
 

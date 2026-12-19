@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/cookie-consent",
-  "version": "0.7.7",
+  "version": "0.7.20",
   "description": "Standalone, vendor-free cookie consent: a consent-state contract any banner can drive, a ~3 KB browser client, a pure-string banner renderer with owner CSS, web-standard receipts and open plugin slots.",
   "license": "Apache-2.0",
   "repository": {
@@ -12,6 +12,7 @@
     "domain": "capability",
     "kind": "consent",
     "runtime": "universal",
+    "packedBrowserAssets": ["./client.min.js", "./extensions.min.js"],
     "isolation": {
       "entries": {
         "./client.min.js": "client",
@@ -68,6 +69,10 @@
       "./site/document-assets": "universal",
       "./contract": "universal",
       "./site/runtime": "universal"
+    },
+    "optionalPeerEntries": {
+      "react": ["./react"],
+      "kysely": ["./site/revisions.repo"]
     },
     "optionalPeers": {
       "react": "opt-in: react consent settings; import @jini-ai/cookie-consent/react — React consent settings could not load react. Install react to enable this feature, or check its installed version.",

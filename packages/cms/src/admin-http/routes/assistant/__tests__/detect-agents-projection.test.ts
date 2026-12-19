@@ -53,6 +53,18 @@ test("toExecutionTabAgent forwards reasoningOptions, so a flag-based runtime's e
   ]);
 });
 
+test("toExecutionTabAgent forwards the agent and per-model default levels, so the picker preselects what a run gets", () => {
+  const projected = toExecutionTabAgent({ agent: buildAgent({
+      id: "claude",
+      name: "Claude Code",
+      defaultReasoning: "medium",
+      models: [{ id: "claude-opus-4-7", label: "Opus 4.7", defaultReasoning: "xhigh" }, { id: "sonnet", label: "Sonnet" }],
+    }) });
+  assert.equal(projected.defaultReasoning, "medium");
+  assert.deepEqual(projected.models, [{ id: "claude-opus-4-7", label: "Opus 4.7", defaultReasoning: "xhigh" }, { id: "sonnet", label: "Sonnet" }]);
+  assert.equal("defaultReasoning" in toExecutionTabAgent({ agent: buildAgent({}) }), false);
+});
+
 test("toExecutionTabAgent forwards reasoningInModelId, so the card can derive per-base-model effort levels", () => {
   const projected = toExecutionTabAgent({ agent: buildAgent({
       id: "antigravity",

@@ -1,3 +1,4 @@
+import { compileCommandValidator, expectCommandConformance } from "../../../__tests__/command-conformance.js";
 import { describe, expect, it, vi } from "vitest";
 import type { ImageCodecPort, MediaRecord } from "@jini-ai/core/contracts/site/cms-media";
 import type { ToolExecutionContext } from "@jini-ai/core";
@@ -223,6 +224,17 @@ it("refuses mutually exclusive replacement sources before reading either", async
   expect(deps.replacement.replace).not.toHaveBeenCalled();
 });
 
+it("publishes a replacement example accepted by the exclusive schema and replacement handler", async () => {
+  const { deps, ctx } = fixture();
+  const registration = buildMediaImportRegistrations({ deps, catalog }).find(({ descriptor }) => descriptor.id === "media_replace_file")!;
+  const { inputExample } = registration.descriptor;
+  expect(inputExample).toEqual({ mediaId: "example-media", url: "https://cdn.example.com/replacement.png" });
+  expect(compileCommandValidator(registration.descriptor, { generateExample: false }).validate(inputExample)).toEqual([]);
+  expect(await registration.handler(ctx(inputExample))).toMatchObject({ media: { id: media.id } });
+  expect(deps.replacement.findById).toHaveBeenCalledExactlyOnceWith({ id: "example-media" }, {});
+  expect(deps.source.readLocal).not.toHaveBeenCalled();
+});
+
 
 it("keeps omitted editorial properties in the storage input", async () => {
   const { deps, ctx, handler } = fixture();
@@ -348,4 +360,8 @@ it("an over-limit local file whose stream ends before its checked length is refu
   await expect(handler("media_import_local_file")(ctx({ root: "site", path: "clip.mov" }))).rejects.toThrow("Local file ended before its checked length.");
   expect(deps.source.withStagedFile).not.toHaveBeenCalled();
   expect(deps.storage.upload).not.toHaveBeenCalled();
+});
+
+it("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(buildMediaImportRegistrations({ deps: fixture().deps, catalog }));
 });

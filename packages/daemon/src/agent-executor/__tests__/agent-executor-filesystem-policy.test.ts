@@ -22,6 +22,72 @@ const claudeAgentDef = getAgentDef({ id: 'claude' })!;
 // Only the simulated Claude adapter attests per-run MCP isolation; no real CLI capability is claimed.
 // Codex grants personal MCP independently because this filesystem fixture stages no isolated home.
 describe('executor filesystem policy (owner 2026-10-23)', () => {
+  it('stages private Codex scratch when the host supplies no temp variables', async () => {
+    const site = mkdtempSync(join(tmpdir(), 'executor-codex-scratch-'));
+    const executable = join(site, 'codex');
+    writeFileSync(executable, 'fixture, never executed');
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+    let scratchExistedAtSpawn = false;
+    const runtime = runtimeFixture({ spawn: (_command, _args, { env }) => {
+      const temp = env?.TMPDIR;
+      scratchExistedAtSpawn = temp !== undefined && existsSync(temp);
+      throw new Error('fixture spawn failure');
+    } });
+    const spawnChild = vi.spyOn(runtime, 'spawn');
+    try {
+      const executor = createAgentExecutor({ lifecycle, runtime, hostEnv: { PATH: '/bin', HOME: site },
+        agentRuntime: agentRuntimeFixture({ resolveModelForLaunch: fixtureLaunchModel,
+          resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
+            launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
+          applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: async () => false }),
+      }, { logger: { warn: vi.fn() } });
+      const { run } = await lifecycle.start({ contextRef: 'codex-scratch' });
+      await expect(executor.run({ runId: run.id, agentId: 'codex', cwd: site, prompt: 'hello' }, {
+        filesystemRoot: site, nativeToolAccess: true, nativeCapabilities: { userMcp: true }, permissionMode: 'bypass', cliParity: true,
+      })).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
+      expect(spawnChild).toHaveBeenCalledOnce();
+      const env = spawnChild.mock.calls[0]?.[1]?.env;
+      const temp = env?.TMPDIR;
+      if (temp === undefined) throw new Error('fixture expected private scratch');
+      expect(temp.startsWith(join(realpathSync(site), '.agent-runtime', 'tmp-'))).toBe(true);
+      expect(env?.TMP).toBe(temp);
+      expect(env?.TEMP).toBe(temp);
+      expect(scratchExistedAtSpawn).toBe(true);
+      expect(existsSync(temp)).toBe(false);
+    } finally { rmSync(site, { recursive: true, force: true }); }
+  });
+
+  it.each(['missing-root', 'unsupported', 'unknown', 'missing-adapter'] as const)(
+    'refuses explicit local-full before spawn when protection is unavailable (%s)', async scenario => {
+      const site = mkdtempSync(join(tmpdir(), 'executor-local-full-'));
+      const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+      const probe = vi.fn(async () => scenario === 'unknown' ? undefined : scenario !== 'unsupported');
+      const agentRuntime = agentRuntimeFixture({ resolveModelForLaunch: fixtureLaunchModel,
+        resolveAgentLaunch: () => ({ selectedPath: process.execPath, pathResolvedPath: process.execPath, configuredOverridePath: null,
+          launchPath: process.execPath, launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
+        applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: probe });
+      const spawnChild = vi.fn(() => { throw new Error('unexpected spawn'); });
+      try {
+        const executor = createAgentExecutor({ lifecycle, hostEnv: { PATH: '/bin', HOME: site },
+          runtime: runtimeFixture({ spawn: spawnChild }),
+          agentRuntime: scenario === 'missing-adapter' ? { ...agentRuntime, strategies: { for: () => ({}) } } : agentRuntime });
+        const { run } = await lifecycle.start({ contextRef: 'local-full' });
+        const missingRoot = scenario === 'missing-root';
+        await expect(executor.run({ runId: run.id, agentId: 'claude', cwd: site, prompt: 'hello' }, {
+          ...(missingRoot ? {} : { filesystemRoot: site }), filesystemAccess: 'local-full',
+          nativeToolAccess: true, nativeCapabilities: { userMcp: true }, permissionMode: 'bypass', cliParity: true,
+        })).rejects.toMatchObject({
+          code: missingRoot ? 'FILESYSTEM_POLICY_INVALID' : 'FILESYSTEM_POLICY_UNSUPPORTED',
+          message: expect.stringContaining(missingRoot ? 'Open a folder' : 'use a supported agent version'),
+        });
+        expect(probe).toHaveBeenCalledTimes(missingRoot ? 0 : 1);
+        expect(existsSync(join(site, '.agent-runtime'))).toBe(false);
+        expect(spawnChild).not.toHaveBeenCalled();
+        expect((await lifecycle.get({ runId: run.id }))?.state).toBe('failed');
+      } finally { rmSync(site, { recursive: true, force: true }); }
+    },
+  );
+
   it.each(['outside-image', 'outside-directory', 'wrong-cwd', 'invalid-settings', 'unsupported-claude', 'codex', 'unknown-version', 'valid', 'configured-temp', 'long-configured-temp'] as const)('enforces %s through the real executor before spawn', async scenario => {
     const base = mkdtempSync(join(tmpdir(), 'executor-filesystem-'));
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -41,7 +107,8 @@ describe('executor filesystem policy (owner 2026-10-23)', () => {
       let runtimeTempMode: number | undefined;
       let runtimeTempRealpath: string | undefined;
       let capturedEnv: NodeJS.ProcessEnv | undefined;
-      const def: RuntimeAgentDef = { ...actualDef, ...(scenario === 'codex' ? {} : { mcpIsolation: { perRun: 'fixture@2026-11-05' } }), buildArgs: (required, optional) => {
+      // Claude carries its own verified per-run isolation claim (2026-12-10); no fixture claim is needed.
+      const def: RuntimeAgentDef = { ...actualDef, buildArgs: (required, optional) => {
         buildOptions = optional?.options;
         return actualDef.buildArgs(required, optional);
       } };
@@ -214,7 +281,7 @@ function scratchHarness({ failSecondSpawn = false }: { failSecondSpawn?: boolean
         else child.emit('spawn');
       });
       return child;
-    }) as unknown as typeof spawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => ({ ...claudeAgentDef, mcpIsolation: { perRun: 'fixture@2026-11-05' } }), resolveModelForLaunch: fixtureLaunchModel, resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
+    }) as unknown as typeof spawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => claudeAgentDef, resolveModelForLaunch: fixtureLaunchModel, resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
       launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: async () => true }) });
   return { children, environments, policies, lifecycle, stopProcesses,
     reply: async ({ index }: { index: number }, _options = {}) => {

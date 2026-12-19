@@ -20,14 +20,19 @@ test('runtime metadata and export targets agree for every code entry', async () 
     ['./lifecycle/tools', 'lifecycle/tools/index', 'node'],
     ['./admin-surfaces', 'admin-surfaces/index', 'universal'],
     ['./admin-surfaces/client', 'admin-surfaces/surface-client', 'universal'],
+    ['./plugin-ui', 'plugin-ui/index', 'universal'],
   ] as const) {
     expect(pkg.exports[subpath]).toEqual({ types: `./dist/${entry}.d.ts`, import: `./dist/${entry}.js`, default: `./dist/${entry}.js` });
     expect(pkg.jini.entries[subpath]).toBe(runtime);
     await access(new URL(`src/${entry}.ts`, packageRoot));
   }
   expect(Object.keys(pkg.jini.entries).sort()).toEqual(Object.keys(pkg.exports).sort());
-  expect(pkg.peerDependencies.yauzl).toBe('^3.4.0');
-  expect(pkg.peerDependenciesMeta.yauzl.optional).toBe(true);
+  // The archive reader, compatibility checks, and tool validation load their own runtime libraries.
+  for (const [dependency, range] of Object.entries({ yauzl: '^3.4.0', semver: '^7.6.2', '@cfworker/json-schema': '^4.1.1' })) {
+    expect(pkg.dependencies[dependency]).toBe(range);
+    expect(pkg.peerDependencies).not.toHaveProperty(dependency);
+    expect(pkg.peerDependenciesMeta).not.toHaveProperty(dependency);
+  }
 });
 
 test('barrels expose callable facades without leaking internal composition factories', () => {

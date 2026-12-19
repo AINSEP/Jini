@@ -6,5 +6,5 @@
   padding: var(--jini-admin-space-3, var(--jini-space-3)) 0;
 }
 .jini-settings-interface-text { min-width: 0; }
-.jini-settings-interface-label { font-weight: 600; color: var(--jini-admin-fg, var(--jini-text)); }
+.jini-settings-interface-label { font-weight: var(--weight-strong, var(--jini-font-weight-semibold)); color: var(--jini-admin-fg, var(--jini-text)); }
 .jini-settings-interface-hint { margin: 4px 0 0; color: var(--jini-admin-muted, var(--jini-text-muted)); font-size: var(--jini-admin-text-sm, var(--jini-font-size-sm, 0.875rem)); }

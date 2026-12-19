@@ -137,15 +137,20 @@ export function createDaemonDbToolRegistrations(requiredArgs: CreateDaemonDbTool
   readonly policy?: ToolPolicy;
   readonly requiresConfirmation?: boolean;
   readonly timeoutMs?: number;
+  /** Include these registrations in model discovery. Authorization still applies. */
+  readonly exposeToModel?: true;
 } = {}
 ): DaemonDbToolRegistrations {
   const { operations } = requiredArgs;
-  const { policy = denyAllDaemonDbPolicy, requiresConfirmation, timeoutMs } = optionalArgs;
+  const { policy = denyAllDaemonDbPolicy, requiresConfirmation, timeoutMs, exposeToModel } = optionalArgs;
   const descriptorExtras = {
+    ...(exposeToModel === true ? {} : { metadata: { callerScope: 'host-only' as const } }),
     ...(requiresConfirmation !== undefined ? { requiresConfirmation } : {}),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
   };
 
+  // Inspect and vacuum's trusted routes pass undefined. Keep their native registrations schema-free;
+  // the model command registry supplies their closed, zero-argument contract separately.
   return {
     inspect: {
       descriptor: {
@@ -160,6 +165,8 @@ export function createDaemonDbToolRegistrations(requiredArgs: CreateDaemonDbTool
       descriptor: {
         id: DB_VERIFY_TOOL_ID,
         description: 'Runs a SQLite integrity/foreign-key check against the daemon database.',
+        inputSchema: { type: 'object', additionalProperties: false, properties: { quick: { type: 'boolean' } } },
+        inputExample: { quick: true },
         ...descriptorExtras,
       },
       policy,

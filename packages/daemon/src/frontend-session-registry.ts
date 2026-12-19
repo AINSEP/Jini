@@ -1,3 +1,4 @@
+import { ToolInputError } from '@jini-ai/core';
 /**
  * `FrontendSessionRegistry` — the addressing layer between a run and an attached surface.
  *
@@ -98,7 +99,7 @@ export type FrontendInvocationDelivery = (required: { readonly runId: string; re
 /** A surface's answer. A refusal is an outcome, not a transport failure. */
 export type FrontendOutcome =
   | { readonly ok: true; readonly output: unknown }
-  | { readonly ok: false; readonly message: string };
+  | { readonly ok: false; readonly message: string; readonly onRefusal?: (toolCallId: string) => void };
 
 export interface FrontendSessionHandle {
   begin(required: { runId: string; invocationId: string }, optional?: Record<string, never>): boolean;
@@ -169,7 +170,7 @@ export interface FrontendSessionRegistry {
    * @throws If no surface is bound to `runId`, if the bound surface does not claim `capabilityId`,
    * if delivery fails, if the surface answers with a refusal, or if `signal` aborts first.
    */
-  invoke(args: { readonly runId: string; readonly capabilityId: string; readonly input: Record<string, unknown> }, optionalArgs?: { readonly signal?: AbortSignal; readonly onApprovalStateChange?: ToolExecutionOptions["onApprovalStateChange"] }
+  invoke(args: { readonly runId: string; readonly capabilityId: string; readonly input: Record<string, unknown> }, optionalArgs?: { readonly toolCallId?: string; readonly signal?: AbortSignal; readonly onApprovalStateChange?: ToolExecutionOptions["onApprovalStateChange"] }
   ): Promise<unknown>;
   /**
    * Settles a pending invocation with the surface's answer.
@@ -204,6 +205,7 @@ export interface CreateFrontendSessionRegistryOptions {
 }
 
 interface PendingInvocation {
+  readonly toolCallId?: string;
   readonly runId: string;
   /** Set only for opted-in delivery: the exact binding that delivered it, which alone may claim it. */
   readonly binding?: RunBinding;
@@ -409,7 +411,7 @@ function createFrontendInvoker(state: ReturnType<typeof createFrontendRegistrySt
   // every other failure here. Throwing synchronously out of a Promise-returning function would
   // make `invoke(...).catch(...)` an uncaught exception for exactly the fail-closed cases this
   // registry exists to report.
-  async function invoke({ runId, capabilityId, input }: { readonly runId: string; readonly capabilityId: string; readonly input: Record<string, unknown> }, { signal, onApprovalStateChange }: { readonly signal?: AbortSignal; readonly onApprovalStateChange?: ToolExecutionOptions["onApprovalStateChange"] } = {}
+  async function invoke({ runId, capabilityId, input }: { readonly runId: string; readonly capabilityId: string; readonly input: Record<string, unknown> }, { signal, toolCallId, onApprovalStateChange }: { readonly toolCallId?: string; readonly signal?: AbortSignal; readonly onApprovalStateChange?: ToolExecutionOptions["onApprovalStateChange"] } = {}
   ): Promise<unknown> {
     const binding = resolveTarget(runId, capabilityId, runBindings);
     const target = binding.session;
@@ -431,7 +433,7 @@ function createFrontendInvoker(state: ReturnType<typeof createFrontendRegistrySt
         return;
       }
       signal?.addEventListener('abort', onAbort, { once: true });
-      target.pending.set(invocationId, { runId, resolve, reject, dispose, ...(onApprovalStateChange ? { onApprovalStateChange } : {}),
+      target.pending.set(invocationId, { runId, resolve, reject, dispose, ...(toolCallId ? { toolCallId } : {}), ...(onApprovalStateChange ? { onApprovalStateChange } : {}),
         ...(binding.deliverInvocation ? { binding } : {}) });
 
       try {
@@ -473,7 +475,11 @@ function createFrontendSessionAccess(state: ReturnType<typeof createFrontendRegi
     entry.dispose();
     entry.onApprovalStateChange?.({ pending: false });
     if (outcome.ok) entry.resolve(outcome.output);
-    else entry.reject(new Error(outcome.message));
+    else if (outcome.onRefusal) {
+      // Only daemon-authored validation messages may cross the model-safe boundary.
+      entry.reject(new ToolInputError({ message: outcome.message }));
+      outcome.onRefusal(entry.toolCallId ?? invocationId);
+    } else entry.reject(new Error(outcome.message));
     return true;
   }
 

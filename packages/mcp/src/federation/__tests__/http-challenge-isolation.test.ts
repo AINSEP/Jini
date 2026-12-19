@@ -11,7 +11,7 @@ import { clientInfo, messages as federationMessages } from "./fixtures.js";
 
 const spec = { url: "https://example.invalid/mcp", headers: {} };
 const config = { connectionId: "hosted", label: "Hosted", allowedToolNames: ["inspect"],
-  writeAllowedToolNames: [], connectTimeoutMs: 100, callTimeoutMs: 100, maxResultBytes: 4096, maxTools: 1 };
+  writeAllowedToolNames: [], connectTimeoutMs: 100, callTimeoutMs: 100, maxResultBytes: 4096 };
 const diagnostic = "mcp-federation: authentication challenge hook failed";
 
 function deferred<T>() {

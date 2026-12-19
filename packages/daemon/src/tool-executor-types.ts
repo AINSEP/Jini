@@ -1,4 +1,7 @@
 import type { ToolFailureReporter } from './tool-recovery/observability.js';
+import type { CommandInputRecovery, ToolApprovalFormatter, ToolApprovalPresentation } from '@jini-ai/core';
+import type { CommandInspection } from '@jini-ai/core/tool-command-validation';
+import type { ToolInputFailureStage } from '@jini-ai/protocol';
 import type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 export type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 import type { ToolAuthorizationContext } from '@jini-ai/core';
@@ -11,10 +14,14 @@ export type ConfirmationDecision = 'confirm' | 'deny';
 
 export interface ToolConfirmationRequest {
   readonly executionId: string;
+  /** Close the prompt when its execution stops waiting. */
+  readonly signal?: AbortSignal;
   readonly principal: Principal;
   readonly run: RunRef;
   readonly tool: ToolDescriptor;
   readonly input: unknown;
+  /** Derived from the registered definition and validated arguments for the human card. */
+  readonly presentation?: ToolApprovalPresentation;
 }
 
 /**
@@ -80,12 +87,16 @@ export interface ToolExecutionResult {
   readonly normalizationNotes?: readonly string[];
   readonly executionId: string;
   readonly status: ToolExecutionStatus;
+  /** Only the human wait expired. An ordinary execution timeout cannot prove the action never ran. */
+  readonly approvalTimedOut?: true;
   readonly output?: unknown;
   readonly truncated?: boolean;
   readonly error?: string;
   readonly errorId?: string;
   /** Set only when `status === 'failed'` — see {@link ToolExecutionErrorKind}. */
   readonly errorKind?: ToolExecutionErrorKind;
+  readonly failureStage?: ToolInputFailureStage;
+  readonly inputRecovery?: CommandInputRecovery;
 }
 
 export interface ToolExecutor {
@@ -96,7 +107,7 @@ export interface ToolExecutor {
    * @param requireConfirmation - Strengthens this call only; cannot bypass a descriptor confirmation.
    * @throws {ToolInputError} If `toolId` isn't registered, with up to eight registered prefix matches.
    */
-  execute(args: { readonly principal: Principal; readonly run: RunRef; readonly toolId: string; readonly input: unknown; readonly operationId?: string }, optionalArgs?: { readonly signal?: AbortSignal; readonly emitSurface?: SurfaceEmitter; readonly requireConfirmation?: true }
+  execute(args: { readonly principal: Principal; readonly run: RunRef; readonly toolId: string; readonly input: unknown; readonly operationId?: string }, optionalArgs?: { readonly signal?: AbortSignal; readonly emitSurface?: SurfaceEmitter; readonly requireConfirmation?: true; readonly validateCommandInput?: true; readonly commandContract?: CommandInspection }
   ): Promise<ToolExecutionResult>;
   /** @throws If `executionId` has no confirmation currently pending (already resumed, never required one, or unknown). */
   resumeConfirmation(args: { readonly executionId: string; readonly decision: ConfirmationDecision }): void;
@@ -152,6 +163,7 @@ export interface AdmittedCall {
   readonly input: unknown;
   readonly descriptor: ToolDescriptor;
   readonly handler: ToolHandler;
+  readonly summarizeApproval?: ToolApprovalFormatter | undefined;
   readonly normalizationNotes: readonly string[];
   readonly invocationRegistry: ToolRegistry;
 }

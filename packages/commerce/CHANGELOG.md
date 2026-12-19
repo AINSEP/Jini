@@ -1,5 +1,15 @@
 # @jini-ai/commerce
 
+## 0.7.20
+
+- Align the package version with the 0.7.20 release. No API changes.
+
+## 0.7.19
+
+- Surface actionable validation refusals without internal details.
+
+- Document `kysely` as an opt-in peer for the catalog repository and SQL ledger entries.
+
 ## 0.7.2
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/daemon",
-  "version": "0.7.7",
+  "version": "0.7.28",
   "description": "The stateful agent daemon runtime: run lifecycle, durable event-log port, the tool-execution boundary, agent executor, terminal sessions, and routines.",
   "license": "Apache-2.0",
   "repository": {
@@ -21,6 +21,7 @@
       "./ports/runtime": "node",
       "./routines/sqlite": "node",
       "./routines/sql": "node",
+      "./live-chat/node": "node",
       "./host": "node",
       "./conversation-references": "universal",
       "./host/store/json": "node",
@@ -52,6 +53,7 @@
     },
     "isolation": {
       "entries": {
+        "./live-chat/node": "http",
         "./host": "http"
       },
       "domains": {
@@ -70,9 +72,9 @@
       ]
     },
     "optionalPeers": {
-      "better-sqlite3": "opt-in: sqlite storage \u2014 SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries.",
-      "@electric-sql/pglite": "opt-in: embedded postgresql storage \u2014 Embedded PostgreSQL storage could not load @electric-sql/pglite. Install @electric-sql/pglite to enable this feature, or check its installed version and native binaries.",
-      "pg": "opt-in: postgresql storage \u2014 PostgreSQL storage could not load pg. Install pg to enable this feature, or check its installed version and native binaries."
+      "better-sqlite3": "opt-in: sqlite storage — SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries.",
+      "@electric-sql/pglite": "opt-in: embedded postgresql storage — Embedded PostgreSQL storage could not load @electric-sql/pglite. Install @electric-sql/pglite to enable this feature, or check its installed version and native binaries.",
+      "pg": "opt-in: postgresql storage — PostgreSQL storage could not load pg. Install pg to enable this feature, or check its installed version and native binaries."
     }
   },
   "type": "module",
@@ -124,6 +126,11 @@
       "types": "./dist/routines/sql/routine-store.sqlite.d.ts",
       "import": "./dist/routines/sql/routine-store.sqlite.js",
       "default": "./dist/routines/sql/routine-store.sqlite.js"
+    },
+    "./live-chat/node": {
+      "types": "./dist/agent-executor/live-chat/node.d.ts",
+      "import": "./dist/agent-executor/live-chat/node.js",
+      "default": "./dist/agent-executor/live-chat/node.js"
     },
     "./host": {
       "types": "./dist/host/index.d.ts",
@@ -295,7 +302,6 @@
     "@electric-sql/pglite": "0.5.8",
     "pg": "^8.23.0",
     "@types/pg": "8.23.1",
-    "@jini-ai/http-kit": "workspace:*",
     "express": "^4.21.0",
     "@jini-ai/chat": "workspace:*",
     "@types/express": "^4.17.21",
@@ -307,7 +313,9 @@
     "@jini-ai/protocol": "workspace:^"
   },
   "dependencies": {
+    "@cfworker/json-schema": "^4.1.1",
     "@jini-ai/core": "workspace:^",
+    "@jini-ai/http-kit": "workspace:^",
     "@jini-ai/protocol": "workspace:^",
     "@jini-ai/agent-runtime": "workspace:^",
     "@jini-ai/platform": "workspace:^",

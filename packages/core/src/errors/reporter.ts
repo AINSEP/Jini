@@ -104,10 +104,8 @@ export interface ErrorReporter {
   operationAttributes?(required: { attributes: OperationAttributes | undefined }, optional?: Pick<DescribeFailureOptions, 'exactSecrets'>): OperationAttributes | undefined;
 }
 
-/** A UI host may provide its active operation tracker along with either reporter capability. */
-export type ActionFailureReporter = Pick<ErrorReporter, 'record'> & Partial<Pick<ErrorReporter, 'describe'>> & {
-  readonly tracker?: OperationTracker | undefined;
-};
+/** UI hosts record action failures and can optionally describe them for display. */
+export type ActionFailureReporter = Pick<ErrorReporter, 'record'> & Partial<Pick<ErrorReporter, 'describe'>>;
 
 /** Stands in when the host's ID port itself fails, so the record and the caller still agree on one value. */
 export const UNAVAILABLE_ERROR_ID = 'ERR-0000-0000-0000-0000';
@@ -122,15 +120,37 @@ export function formatIncidentCopy({ message, reference }: { message: string; re
   return reference === undefined ? message : `${message} (error ${reference})`;
 }
 
-/** Record a failure at a boundary that returns plain text, such as a job result or UI state. */
+/**
+ * Record a failure at a boundary that returns plain text, such as a job result or UI state.
+ * Use this only for an unknown or unsafe failure: a typed, caller-safe refusal answers with its own
+ * message and records nothing. With no usable reference the plain message is returned, never an
+ * all-zero id.
+ */
 export function recordFailureCopy(
   { error, step, operation, message }: { error: unknown; step: string; operation: string; message: string },
   { reporter }: { readonly reporter?: Pick<ErrorReporter, 'record'> | undefined } = {},
 ): string {
-  return formatIncidentCopy({ message, reference: recordFailureReference({ error, step, operation }, { reporter }) });
+  return recordFailureOutcome({ error, step, operation, message }, { reporter }).copy;
 }
 
-/** Record a failure when the output has its own separate reference field. */
+/**
+ * Record a failure once and return both the user copy and the reference, so a boundary that also
+ * needs the reference (a structured field, a rethrown error) carries it instead of recording again.
+ * `reference` is `undefined` when none could be obtained; the copy is then the plain message.
+ */
+export function recordFailureOutcome(
+  { error, step, operation, message }: { error: unknown; step: string; operation: string; message: string },
+  { reporter }: { readonly reporter?: Pick<ErrorReporter, 'record'> | undefined } = {},
+): { readonly copy: string; readonly reference: string | undefined } {
+  const reference = tryRecordFailureReference({ error, step, operation }, { reporter });
+  return { copy: formatIncidentCopy({ message, reference }), reference };
+}
+
+/**
+ * Record a failure when the output has its own separate reference field. Falls back to
+ * `UNAVAILABLE_ERROR_ID` because that field is required; never interpolate this value into user
+ * copy, use `recordFailureCopy` or `tryRecordFailureReference` there.
+ */
 export function recordFailureReference(
   { error, step, operation }: { error: unknown; step: string; operation: string },
   { reporter }: { readonly reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
@@ -145,8 +165,8 @@ export function tryRecordFailureReference(
 ): string | undefined {
   // An older host may have no reporter, and a host adapter may throw while recording.
   try {
-    const tracker = reporter?.tracker;
-    return reporter?.record({ error, step, operation, ...(tracker === undefined ? {} : { tracker }) }).errorId;
+    const reference = reporter?.record({ error, step, operation }).errorId;
+    return reference === UNAVAILABLE_ERROR_ID ? undefined : reference;
   } catch { /* Keep the fixed answer usable. */ }
   return undefined;
 }
@@ -157,7 +177,7 @@ export function describeActionFailureCopy(
   { reporter }: { reporter?: ActionFailureReporter | undefined } = {},
 ): string {
   const failure = attempt({ read: () => reporter?.describe?.({
-    error, step, operation, scope: operation.split('.', 1)[0]!, tracker: reporter.tracker ?? NOOP_OPERATION_TRACKER,
+    error, step, operation, scope: operation.split('.', 1)[0]!, tracker: NOOP_OPERATION_TRACKER,
     fallback: { message, action: '' },
   }), fallback: undefined });
   if (failure?.kind === 'refusal') {
@@ -509,6 +529,24 @@ export function endOnce(required: { tracker: OperationTracker; verdict: Operatio
   if (endedTrackers.has(tracker)) return;
   endedTrackers.add(tracker);
   settleTracker({ end: () => tracker.end(verdict) });
+}
+
+/** Trace work without classifying it as an incident here: the caller still owns failure reporting. */
+export async function runTracedOperation<T>(
+  { observability, name, work }: { observability?: Pick<ObservabilityPort, 'trackOperation'> | undefined; name: string; work: (tracker: OperationTracker) => Promise<T> },
+  { completed, failed }: { completed?: (value: T) => OperationTrackingOutcome; failed?: (error: unknown) => OperationTrackingOutcome | undefined } = {},
+): Promise<T> {
+  const tracker = startOperation({ observability, name });
+  try {
+    const value = await runInTracker({ tracker, work: () => work(tracker) });
+    endOnce({ tracker, verdict: completed?.(value) ?? COMPLETED });
+    return value;
+  } catch (error) {
+    // A verdict callback cannot replace the work's rejection.
+    const verdict = attempt({ read: () => failed?.(error), fallback: undefined });
+    endOnce({ tracker, verdict: verdict ?? { outcome: 'failed', failed: true } });
+    throw error;
+  }
 }
 
 /** Keep the ID in the words too, so consumers that retain only a message still receive it. */

@@ -151,6 +151,22 @@ describe('findFieldFillRefusal', () => {
     expect(findFieldFillRefusal({ field: { type: 'text', disabled: true } })).toBe('disabled');
   });
 
+  it('matches token and routing on whole segments, not substrings', () => {
+    for (const name of ['token', 'csrf_token', 'accessToken', 'api-token', 'x-auth-token', 'token_value',
+      'routingNumber', 'routing_no', 'routing-code', 'routing_transit', 'routingnumber']) {
+      expect(findFieldFillRefusal({ field: { type: 'text', name } })).toBe('suspicious-name');
+    }
+    for (const name of ['tokens', 'design_tokens', 'tokenizer', 'tokenCount', 'token_count', 'routing', 'routingRules', 'routing_rules']) {
+      expect(findFieldFillRefusal({ field: { type: 'text', name } })).toBeNull();
+      expect(findFieldReadRefusal({ field: { type: 'text', id: name } })).toBeNull();
+    }
+    expect(findFieldReadRefusal({ field: { type: 'text', accessibleLabels: ['Access token'] } })).toBe('suspicious-name');
+    expect(findFieldReadRefusal({ field: { type: 'text', accessibleLabels: ['Design tokens'] } })).toBeNull();
+    // Type and autocomplete checks are independent of the name relaxation.
+    expect(findFieldFillRefusal({ field: { type: 'password', name: 'design_tokens' } })).toBe('denied-type');
+    expect(findFieldFillRefusal({ field: { type: 'text', name: 'routingRules', autocomplete: 'one-time-code' } })).toBe('denied-autocomplete');
+  });
+
   it('refuses controls that hold no text, pointing at the verb that does work', () => {
     // Filling a checkbox sets the string it submits when ticked and leaves `checked` alone — a
     // write that succeeds and accomplishes nothing, which a caller never retries.

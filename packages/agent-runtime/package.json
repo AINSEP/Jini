@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/agent-runtime",
-  "version": "0.7.7",
+  "version": "0.7.28",
   "description": "Coding-agent runtime adapters: runtime registry, detection, launch, stream parsers, and the ACP/pi-rpc subprocess transport.",
   "license": "Apache-2.0",
   "repository": {
@@ -26,7 +26,8 @@
       "./cli-probe-cache": "node",
       "./custom-instructions": "universal",
       "./inventory": "universal",
-      "./providers/sse-decode": "universal"
+      "./providers/sse-decode": "universal",
+      "./stream-line-limit": "universal"
     },
     "isolation": {
       "forbidden": {
@@ -54,6 +55,11 @@
       "types": "./dist/native-permissions.d.ts",
       "import": "./dist/native-permissions.js",
       "default": "./dist/native-permissions.js"
+    },
+    "./stream-line-limit": {
+      "types": "./dist/core/bounded-line-stream.d.ts",
+      "import": "./dist/core/bounded-line-stream.js",
+      "default": "./dist/core/bounded-line-stream.js"
     },
     "./native-tool-policy": {
       "types": "./dist/native-tool-policy.d.ts",

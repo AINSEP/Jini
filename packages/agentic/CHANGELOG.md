@@ -1,4 +1,24 @@
+## 0.7.20
+
+- Align the package version with the 0.7.20 release. No API changes.
+
+## 0.7.16
+
+- Adds agent navigation over the host route table and clearer tool-routing hints.
+
+## 0.7.15
+
+- The `token` and `routing` credential guards match whole name segments, so names like `tokenCount` are no longer denied.
+
+## 0.7.19
+
+- Reject unclassified visitor actions even when the target element is published.
+
+- The package installs `@jini-ai/protocol` for its public render adapter types. Host React remains optional.
+
 ## Unreleased
+
+- Add shared hover, drag/reorder, checked-state, clear, and paginated visible-text page tools. Trusted desktop hosts can opt into size-capped screenshots delivered as model image blocks.
 
 - Report confirmed, unconfirmed or unsupported entity selection via a host's post-render acknowledgement.
 - Export motion-aware browser scroll and highlight effects with injected timers and immediate disposal.

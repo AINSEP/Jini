@@ -58,6 +58,13 @@ interface AppWindowPolicyOptions {
   appOrigin: string;
 
   openExternal: (args: { url: string }) => void;
+
+  /**
+   * Sign-in pages always open in the user's default browser, never an in-app window. Checked
+   * before the same-origin allowance, so an app-origin sign-in link is handed off too. Absent:
+   * behavior is unchanged.
+   */
+  isExternalSignInUrl?: ((args: { url: string }) => boolean) | undefined;
 }
 
 /**
@@ -98,7 +105,12 @@ function isExternalBrowserUrl({ raw }: { raw: string }): boolean {
  */
 /** Register popup, navigation and main-frame redirect boundaries against the initial app origin. @complexity O(1) registration; O(n) per URL. */
 function installAppWindowNavigationPolicy({ contents, ...options }: AppWindowPolicyOptions & { contents: NavigableContents }): void {
-  installNavigationBoundary({ contents, isInApp: (url) => isSameOrigin({ candidate: url, reference: options.appOrigin }), openExternal: options.openExternal });
+  const { isExternalSignInUrl } = options;
+  installNavigationBoundary({
+    contents,
+    isInApp: (url) => isExternalSignInUrl?.({ url }) !== true && isSameOrigin({ candidate: url, reference: options.appOrigin }),
+    openExternal: options.openExternal,
+  });
 }
 
 /**

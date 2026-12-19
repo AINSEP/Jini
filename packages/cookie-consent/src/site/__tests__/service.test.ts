@@ -147,6 +147,24 @@ it('does not mistake rendering failure for an empty scan and logs only through t
   expect(h.ports.reportConsentFailure.mock.calls).toEqual([[{ message: 'The page could not be rendered; readiness remains unavailable.', error }]]);
 });
 
+it('reports held scripts as warnings for the effective off policy and honors the draft opt-in', async () => {
+  const h = site();
+  const off = { ...config, enabled: false };
+  h.ports.readLegacy.mockResolvedValue(off);
+  h.ports.declarationEvidence.mockResolvedValue({ scripts: [{ src: '/stats.js?private=1', consent: ['analytics'] }], runtimeSlot: true });
+  const held = await h.service.readiness(editor);
+  expect(held.ready).toBe(true);
+  expect(held.blockingProblems).toEqual([]);
+  expect(held.warnings).toMatchObject([{ code: 'CONSENT_OFF_SCRIPT_HELD', source: '/stats.js' }]);
+
+  const optedIn = { ...off, heldWhenConsentOff: false };
+  await h.service.saveDraft({ ...editor, config: optedIn, expectedDraftId: null });
+  expect((await h.service.read(editor)).draft?.config).toMatchObject({ heldWhenConsentOff: false });
+  expect((await h.service.readiness(editor)).warnings).toEqual([]);
+  await h.service.publish({ ...editor, draftId: 'revision-1', expectedPublishedId: null });
+  expect((await h.service.read(editor)).effective).toMatchObject({ heldWhenConsentOff: false });
+});
+
 it('allows default-only and explicit off deployments but refuses invalid or unavailable enforcement', async () => {
   const h = site();
   const request = { ...editor, permission: 'deployments.publish' as const };

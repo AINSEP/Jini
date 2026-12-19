@@ -33,7 +33,6 @@ const CONFIG: FederatedMcpConnectionConfig = {
   connectTimeoutMs: 100,
   callTimeoutMs: 100,
   maxResultBytes: 1_024,
-  maxTools: 8,
 };
 
 const SCHEMA = { type: "object" };
@@ -296,7 +295,7 @@ describe("current-grant re-check", () => {
 });
 
 describe("admission gate", () => {
-  test("refusals are reported in check order and the cap counts only admitted tools", () => {
+  test("refusals are reported in check order and every allowlisted tool is admitted", () => {
     const tools: RemoteToolDescriptor[] = [
       { name: "bad name", inputSchema: SCHEMA },
       { name: "a", inputSchema: SCHEMA },
@@ -305,14 +304,13 @@ describe("admission gate", () => {
       { name: "b", inputSchema: [] },
       { name: "c", inputSchema: SCHEMA },
     ];
-    const report = admitRemoteTools({ tools, config: { ...CONFIG, maxTools: 1 } });
-    expect(report.admitted.map((tool) => tool.remoteName)).toEqual(["a"]);
+    const report = admitRemoteTools({ tools, config: CONFIG });
+    expect(report.admitted.map((tool) => tool.remoteName)).toEqual(["a", "c"]);
     expect(report.refused).toEqual([
       { remoteName: "bad name", reason: "invalid-remote-tool-name" },
       { remoteName: "a", reason: "duplicate-remote-tool-name" },
       { remoteName: "z", reason: "not-in-operator-allowlist" },
       { remoteName: "b", reason: "missing-or-invalid-input-schema" },
-      { remoteName: "c", reason: "connection-tool-cap-reached" },
     ]);
   });
 
@@ -384,9 +382,9 @@ describe("description and result boundaries", () => {
     );
   });
 
-  test("descriptions are capped at 600 characters with an ellipsis", () => {
+  test("a long description is published whole, not clipped", () => {
     const text = describeFederatedTool({ label: "L", remoteName: "a" }, { remoteDescription: "x".repeat(601) });
-    expect(text.endsWith(`${"x".repeat(600)}…`)).toBe(true);
+    expect(text.endsWith("x".repeat(601))).toBe(true);
   });
 
   test("a 600-character description is not clipped", () => {

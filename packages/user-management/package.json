@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/user-management",
-  "version": "0.7.7",
+  "version": "0.7.20",
   "description": "Runtime-separated user management contracts and Node authentication, authorization, and administration services.",
   "license": "Apache-2.0",
   "repository": {
@@ -170,11 +170,31 @@
       "./admin/adapters/memory": "universal",
       "./admin/conformance": "universal"
     },
+    "optionalPeerEntries": {
+      "@jini-ai/ui-kit": ["./admin/react"],
+      "kysely": [
+        "./identity/repo.authentication",
+        "./identity/repo.authorization",
+        "./project-keys/sql/attachments",
+        "./identity/repo"
+      ],
+      "argon2": ["./server"],
+      "react": [
+        "./admin/react",
+        "./react/auth/RecoveryCodesCard",
+        "./react/kit",
+        "./react/mail/Email",
+        "./react/mail/EmailProviderTab",
+        "./react/mail/EmailTemplateEditor",
+        "./react"
+      ],
+      "react-dom": ["./admin/react"]
+    },
     "optionalPeers": {
-      "kysely": "opt-in: sql storage adapters; import @jini-ai/user-management/identity/repo — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
-      "argon2": "opt-in: argon2 password hashing; import @jini-ai/user-management/server — Argon2 password hashing could not load argon2. Install argon2 to enable this feature, or check its installed version and native binaries.",
       "@jini-ai/ui-kit": "opt-in: ui kit integrations; import @jini-ai/user-management/admin/react — UI kit integrations could not load @jini-ai/ui-kit. Install @jini-ai/ui-kit to enable this feature, or check its installed version and native binaries.",
-      "react": "opt-in: react user-management ui; import @jini-ai/user-management/react — React user-management UI could not load react. Install react to enable this feature, or check its installed version.",
+      "kysely": "opt-in: sql storage adapters; import @jini-ai/user-management/identity/repo.authentication, import @jini-ai/user-management/identity/repo.authorization, import @jini-ai/user-management/project-keys/sql/attachments, import @jini-ai/user-management/identity/repo — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
+      "argon2": "opt-in: argon2 password hashing; import @jini-ai/user-management/server — Argon2 password hashing could not load argon2. Install argon2 to enable this feature, or check its installed version and native binaries.",
+      "react": "opt-in: react user-management ui; import @jini-ai/user-management/admin/react, import @jini-ai/user-management/react/auth/RecoveryCodesCard, import @jini-ai/user-management/react/kit, import @jini-ai/user-management/react/mail/Email, import @jini-ai/user-management/react/mail/EmailProviderTab, import @jini-ai/user-management/react/mail/EmailTemplateEditor, import @jini-ai/user-management/react — React user-management UI could not load react. Install react to enable this feature, or check its installed version.",
       "react-dom": "opt-in: react user-management ui; import @jini-ai/user-management/admin/react — React user-management UI could not load react-dom. Install react-dom to enable this feature, or check its installed version."
     },
     "isolation": {
@@ -1024,18 +1044,18 @@
     "otplib": "13.6.0"
   },
   "peerDependencies": {
-    "@jini-ai/ui-kit": "^0.7.7",
     "argon2": "^0.44.0",
     "kysely": "^0.29.6",
     "react": "^18.3.0 || ^19.0.0",
-    "react-dom": "^18.3.0 || ^19.0.0"
+    "react-dom": "^18.3.0 || ^19.0.0",
+    "@jini-ai/ui-kit": "^0.7.12"
   },
   "devDependencies": {
+    "@cfworker/json-schema": "^4.1.1",
     "@jini-ai/admin": "workspace:*",
     "@jini-ai/cms": "workspace:*",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/ui": "workspace:*",
-    "@jini-ai/ui-kit": "workspace:^",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.3.0",
     "@testing-library/user-event": "^14.5.0",
@@ -1052,16 +1072,17 @@
     "typescript": "^5.6.0",
     "vitest": "^3.2.6",
     "@jini-ai/platform": "workspace:*",
-    "@jini-ai/db": "workspace:*"
+    "@jini-ai/db": "workspace:*",
+    "@jini-ai/ui-kit": "workspace:^"
   },
   "peerDependenciesMeta": {
+    "@jini-ai/ui-kit": {
+      "optional": true
+    },
     "argon2": {
       "optional": true
     },
     "kysely": {
-      "optional": true
-    },
-    "@jini-ai/ui-kit": {
       "optional": true
     },
     "react": {

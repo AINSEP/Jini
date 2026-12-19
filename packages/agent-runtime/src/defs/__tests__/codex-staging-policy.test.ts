@@ -1,6 +1,20 @@
 import { expect, it } from 'vitest';
-import { buildCodexHomeConfigToml } from '../codex/home-config.js';
+import { applyCodexProfileConfig, buildCodexHomeConfigToml } from '../codex/home-config.js';
 import { CodexMcpIsolationError } from '../codex/isolation.js';
+
+it('rejects malformed inherited profile TOML without exposing the config text', () => {
+  const canary = 'fixture-only-secret-canary';
+  // TOML parse errors include the offending line, which can contain credentials.
+  const apply = () => applyCodexProfileConfig({
+    content: `model = = ${canary}`, profile: { sqliteHome: '/profile/sqlite', fileAuth: true },
+  }, { inheritRoot: true });
+  expect(apply).not.toThrow(canary);
+  expect(apply).not.toThrow(expect.objectContaining({ cause: expect.anything() }));
+  expect(apply).toThrow(expect.objectContaining({
+    code: 'CODEX_PROFILE_CONFIG_INVALID_TOML',
+    message: 'Fix the invalid TOML in your Codex config.toml before launching this profile.',
+  }));
+});
 
 it('keeps personal MCP and CLI settings independently selectable in Codex staging', () => {
   const existingRaw = 'model = "personal-model"\n[mcp_servers.chrome]\ncommand = "chrome"\n[features]\nmulti_agent = true\n';

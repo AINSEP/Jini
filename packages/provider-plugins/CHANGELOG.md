@@ -1,3 +1,60 @@
+## 0.7.28
+
+- Rebundle the @jini-ai/core 0.7.28 licence metadata in each provider plugin. No plugin code changes.
+
+## 0.7.27
+
+- Rebundle the @jini-ai/core 0.7.27 licence metadata in each provider plugin. No plugin code changes.
+
+## 0.7.26
+
+- Rebundle the @jini-ai/core 0.7.26 licence metadata in each provider plugin. No plugin code changes.
+
+## 0.7.24
+
+- Rebundles @jini-ai/core 0.7.24 licence metadata in each provider plugin; no plugin code changes.
+
+## 0.7.23
+
+- Rebundles @jini-ai/core 0.7.23 licence metadata in each provider plugin; no plugin code changes.
+
+## 0.7.22
+
+- Rebundles @jini-ai/core 0.7.22 licence metadata in each provider plugin; no plugin code changes.
+
+## 0.7.20
+
+- Recharts provider: draw multi-series bar and line charts, axis titles and number formats, size axes to their labels and keep the legend inside the card.
+
+## 0.7.19
+
+- Refresh provider bundles and keep the SQLite trace adapter aligned with core.
+
+## 0.7.18
+
+- Ships the SQLite trace provider documentation in the sealed distribution alongside the matching core and protocol peers.
+
+## 0.7.17
+
+- Re-bundles core 0.7.17 into the observability-opentelemetry, observability-sentry, observability-sqlite-trace and xai plugins. No API change; peers stay `^0.7.16`.
+
+## 0.7.16
+
+- Adds `@jini-ai/provider-plugins/observability-sqlite-trace`: a SQLite trace plugin with a host-supplied open factory, a timeline reader and the `trace-run` CLI.
+- Re-bundles core and protocol 0.7.16; peers `^0.7.16`.
+
+## 0.7.15
+
+- Re-bundles core and protocol 0.7.15; peers `^0.7.15`.
+
+## 0.7.14
+
+- Rebuilt against @jini-ai/core 0.7.14 (bundled).
+
+## 0.7.13
+
+- Rebuilt against @jini-ai/core 0.7.13 (bundled).
+
 ## 0.7.6
 
 ### Changes

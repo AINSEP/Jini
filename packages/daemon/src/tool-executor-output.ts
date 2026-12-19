@@ -1,11 +1,11 @@
-import { redactSecrets } from '@jini-ai/core';
+import { redactSecrets, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
+import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
-import { recordToolIncident, ReportedToolError, stampToolIncident, toolIncidentMessage } from './core/tool-incident.js';
+import { isToolIncidentId, recordToolIncident, ReportedToolError, stampToolIncident, toolIncidentMessage } from './core/tool-incident.js';
+import { APPROVAL_TIMEOUT_MESSAGE } from './tool-executor-approval.js';
 import type { CreateToolExecutorOptions } from './tool-executor-types.js';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { ToolExecutionResult, ToolExecutionErrorKind, ToolOutputValidation } from './tool-executor-types.js';
-import { withNormalizationNotes, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
-
 
 /**
  * Enforces `maxOutputBytes` in BYTES, which is what the option is named for.
@@ -27,9 +27,22 @@ function truncateOutput(output: unknown, maxOutputBytes: number | undefined): { 
   return { output: decoded.endsWith('�') ? decoded.slice(0, -1) : decoded, truncated: true };
 }
 
-export function createExecutionTerminal({ appendEvent }: { appendEvent: ReturnType<typeof createExecutionAppendEvent> }) {
-  /** Records a terminal transition that carries no detail and returns its bare result. */
-  function terminal({ executionId, status }: { executionId: string; status: 'cancelled' | 'denied' | 'confirmation-denied' | 'timed-out' }): ToolExecutionResult {
+export function createExecutionTerminal(
+  { appendEvent }: { appendEvent: ReturnType<typeof createExecutionAppendEvent> },
+  { reporter }: NonNullable<FailureReporting> = {},
+) {
+  function terminal({ executionId, status, approvalTimedOut }: {
+    executionId: string; status: 'cancelled' | 'denied' | 'confirmation-denied' | 'timed-out'; approvalTimedOut?: true;
+  }): ToolExecutionResult {
+    if (approvalTimedOut) {
+      const error = APPROVAL_TIMEOUT_MESSAGE;
+      appendEvent(executionId, status, error);
+      const result: ToolExecutionResult = { executionId, status, approvalTimedOut, error };
+      if (!reporter) return result;
+      const errorId = recordToolIncident({ executionId, error: new Error(error), step: 'Wait for tool approval' }, { reporter });
+      return isToolIncidentId({ value: errorId }) ? stampToolIncident({ result, errorId }) : result;
+    }
+    // Records a terminal transition that carries no detail and returns its bare result.
     appendEvent(executionId, status);
     return { executionId, status };
   }
@@ -114,7 +127,8 @@ function legacyFailureResult(
 ): { result: ToolExecutionResult; auditDetail: string } {
   const detail = err instanceof Error ? err.message : String(err);
   const text = redact ? redactSecrets({ input: detail }) : detail;
-  const auditDetail = withNormalizationNotes({ output: text, notes: normalizationNotes }) as string;
+  const notes = formatNormalizationNotes(normalizationNotes);
+  const auditDetail = notes === undefined ? text : `${text}\n${notes}`;
   const error = guidance ? `${auditDetail}\n\n${guidance}` : auditDetail;
   return { auditDetail, result: { executionId, status: 'failed', error, errorKind, ...(normalizationNotes.length ? { normalizationNotes } : {}) } };
 }
@@ -156,9 +170,9 @@ export function createExecutionSettleOutput(
   { outputValidation }: { outputValidation?: ToolOutputValidation | undefined } = {},
 ) {
   /**
-   * Turns a resolved handler output into the terminal result: `completed` with the (guidance-
-   * annotated, normalization-noted, truncated) output, or the terminal state the call already
-   * reached when the handler resolved after it.
+   * Turns a resolved handler output into the terminal result: `completed` with the guidance-
+   * annotated, truncated output and separate normalization notes, or the terminal state the call
+   * already reached when the handler resolved after it.
    */
   function settleOutput(
     { executionId, rawOutput, descriptor, timedOut, aborted }: { executionId: string; rawOutput: unknown; descriptor: ToolDescriptor; timedOut: boolean; aborted: boolean },
@@ -175,11 +189,11 @@ export function createExecutionSettleOutput(
       return terminal({ executionId, status: timedOut ? 'timed-out' : 'cancelled' });
     }
     // Bad tool output is a server contract problem, not bad caller input.
-    // The RAW value is checked, before guidance, notes or truncation decorate it.
+    // The RAW value is checked, before guidance or truncation decorate it. Notes stay separate.
     if (!acceptsDeclaredOutput({ descriptor, rawOutput }, { validation: outputValidation })) {
       return failureResult({ executionId, err: new Error(UNEXPECTED_RESULT), timedOut, aborted }, { guidance, normalizationNotes });
     }
-    const { output, truncated } = truncateOutput(withNormalizationNotes({ output: attachToolGuidance({ output: rawOutput, guidance }), notes: normalizationNotes }), descriptor.maxOutputBytes);
+    const { output, truncated } = truncateOutput(attachToolGuidance({ output: rawOutput, guidance }), descriptor.maxOutputBytes);
     appendEvent(executionId, 'completed');
     return { executionId, status: 'completed', output, truncated, ...(normalizationNotes.length ? { normalizationNotes } : {}) };
   }

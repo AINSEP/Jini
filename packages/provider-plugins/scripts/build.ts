@@ -145,6 +145,15 @@ async function addBrowserProviderFiles(required: { packageRoot: string; source: 
   return inputs;
 }
 
+/** Bundle the trace reader into the selected plugin before the artifact's file hashes are generated. */
+async function bundleTraceCli(required: { packageRoot: string; source: string; artifactRoot: string }): Promise<string[]> {
+  const result = await build({ absWorkingDir: required.packageRoot, entryPoints: [path.join(required.source, 'trace-run.ts')],
+    outfile: path.join(required.artifactRoot, 'trace-run.mjs'), bundle: true, platform: 'node', target: 'node24', format: 'esm',
+    metafile: true, legalComments: 'inline', sourcemap: false });
+  assertSelfContained({ metafile: result.metafile });
+  return Object.keys(result.metafile.inputs);
+}
+
 /** Bundle the selected entry and browser assets, retain their licenses, then seal the staged manifest.
  * Build/validation failures propagate before publication. Work scales with selected inputs and retained bytes. */
 async function buildArtifact(required: { packageRoot: string; destinationPackageRoot: string; staging: string; id: string; version: string }, _optional = {}): Promise<CatalogEntry> {
@@ -167,7 +176,8 @@ async function buildArtifact(required: { packageRoot: string; destinationPackage
   assertSelfContained({ metafile: result.metafile });
   if (required.id === 'analytics-posthog') await addPostHogBrowserFiles({ ...required, artifactRoot });
   const browserInputs = await addBrowserProviderFiles({ ...required, source, artifactRoot, declarations: manifest.browserProviders ?? [] });
-  await retainLicenses({ ...required, artifactRoot, inputs: [...Object.keys(result.metafile.inputs), ...browserInputs] });
+  const cliInputs = required.id === 'observability-sqlite-trace' ? await bundleTraceCli({ ...required, source, artifactRoot }) : [];
+  await retainLicenses({ ...required, artifactRoot, inputs: [...Object.keys(result.metafile.inputs), ...browserInputs, ...cliInputs] });
   // Preserve each provider's own provenance alongside bundled dependency licenses.
   for (const name of ['README.md', 'LICENSE', 'NOTICE', 'CHANGELOG.md']) {
     try { await copyFile(path.join(source, name), path.join(artifactRoot, name)); }

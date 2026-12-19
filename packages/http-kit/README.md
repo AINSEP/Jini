@@ -2,7 +2,8 @@
 
 Framework-level HTTP transport, guards and route-pack registration, with no domain.
 Request parsing, response serialization, same-origin validation and Express mounting
-are reusable primitives. The host mounts them onto its own app; the package opens no listener.
+are reusable primitives. Express hosts mount them on an existing app. Raw Node hosts
+can opt into a loopback listener with `createNodeListener`, which binds only when started.
 Daemon routes and their manifest now live in `@jini-ai/daemon/http`, and tool attenuation
 lives in `@jini-ai/daemon/read-only-tools`. CMS settings live in `@jini-ai/cms/http/settings`.
 
@@ -12,8 +13,9 @@ lives in `@jini-ai/daemon/read-only-tools`. CMS settings live in `@jini-ai/cms/h
 npm install @jini-ai/http-kit express
 ```
 
-Regular dependencies are core, platform and protocol. Express is supplied by the host and
-referenced only through erased types, so this package declares no Express runtime peer.
+HTTP Kit installs Core and Protocol. Its default route helper uses the host's Express
+parser for deferred body parsing. Express 4 or 5 is a required peer. Raw Node adapters
+do not import Express.
 There is no daemon, agent-runtime or CMS dependency.
 
 ## Surface
@@ -34,6 +36,96 @@ There is no daemon, agent-runtime or CMS dependency.
   Mount it after JSON parsing. The response factory receives `{ maxBytes, bodyBytes }`
   and returns the host's error envelope; oversized bodies receive status 413.
   The host parser still owns the limit on memory allocated while parsing.
+
+## Local access
+
+Import from `@jini-ai/http-kit/local-access`. Copy the [Local access guide](docs/guides/local-access.md)
+into the host guide. Bind to loopback only. A public proxy that rewrites Host
+can expose the open listener to remote clients. Forwarding headers carry no authority.
+
+```ts
+import {
+  createLocalAccessMiddleware, createLocalAccessModeStore, createLocalAccessPack,
+  createLocalAccessSecretStore, createLocalAccessUpgradeGuard,
+} from '@jini-ai/http-kit/local-access';
+
+const secret = createLocalAccessSecretStore();
+const modes = createLocalAccessModeStore({ checkpoint, confirmUnlock });
+const access = { origin: listenerOrigin, modes, secret };
+// Register public handlers first. All remaining routes require local access.
+app.use(createLocalAccessMiddleware({ ...access, isUpload }));
+server.on('upgrade', createLocalAccessUpgradeGuard({ ...access, accept }));
+const pack = createLocalAccessPack({ ...access, policy, tokenLocation, deliverToShell });
+```
+
+- Use the listener's canonical HTTP(S) origin including any nondefault port.
+  Register explicit public routes first. Mount the middleware on protected APIs
+  (including MCP) before parsers and CORS. A same-origin plain-text beacon on a JSON route
+  gets HTTP 415 (`JSON_REQUIRED`). Keep user authentication and authorization
+  on protected routes, including GETs, even when local access is locked.
+  In Node pass the same middleware a request, response and continuation. Make the upgrade guard the **only**
+  upgrade listener and pass the WebSocket handler as `accept`. Classify uploads
+  from trusted route definitions. Other writes default to JSON.
+- `decideLocalAccess(request, policy)` accepts `LocalAccessRequest` (method, rawHeaders,
+  optional route) and `LocalAccessPolicy` (origin, secret, optional mode and opaqueOrigin).
+  `LocalAccessOutcome` has either `ok: true` or `ok: false` with status, code and message.
+  Use raw pairs to preserve duplicate Host fields.
+- Share one `LocalAccessSecretStore` per launch. Deliver `secret.cookie({ origin })`
+  privately to the shell on locked startup. Display `secret.token()` only in the
+  trusted view identified by `tokenLocation`. Cookie names include the port.
+  Browsers still send cookies across ports on the same hostname.
+- Share one `LocalAccessModeStore` across listeners and tools. Its get/set/subscribe
+  interface defaults to open. Feed settings snapshots to `modes.observeDisk(value)`.
+  Supply a separate trusted synchronous checkpoint (read/write) to retain the
+  lock across restarts. Without it state lasts for this process only.
+- Compose the pack through `createDaemon` and `registerPackTools` with the host's
+  `createToolRegistry` and authorization policy. The set tool delivers its
+  Set-Cookie result synchronously through `deliverToShell` before locking.
+  Only mode and tokenLocation reach the agent. The host's `confirmUnlock`
+  must obtain a fresh authenticated human decision via the supplied execution
+  options. Missing confirmation denies unlock.
+
+### Opaque previews
+
+By default, `opaqueOrigin: 'refuse'` rejects `Origin: null` with HTTP 403
+(`ORIGIN_NULL`), even with a valid bearer. For a trusted sandboxed preview,
+set `opaqueOrigin: 'bearer-only'` on the policy or adapter options. In both
+open and locked modes, send `Authorization: Bearer <token>` with the current
+launch token. A missing or invalid bearer returns HTTP 401
+(`ORIGIN_NULL_TOKEN_REQUIRED`), even with a valid shell cookie.
+
+Browsers can mark opaque frames as `Sec-Fetch-Site: cross-site`. Only a
+bearer-authenticated `Origin: null` request gets this exception. Host and
+JSON checks still apply. The option grants no CORS permissions. A browser
+fetch with Authorization needs separate host handling for the CORS preflight,
+which carries no bearer.
+
+**Risk** — Unrelated sandboxed documents can also send `Origin: null`.
+Anyone who obtains the token can reuse it for the rest of the launch.
+Keep it out of untrusted preview code.
+
+## Raw Node listener
+
+```ts
+import { livenessRoute } from '@jini-ai/http-kit/health';
+import { createNodeDispatcher } from '@jini-ai/http-kit/node-bridge';
+import { createNodeListener } from '@jini-ai/http-kit/node-listener';
+
+const dispatcher = createNodeDispatcher({}, { metadataPolicy: {} });
+dispatcher.server.route(livenessRoute({ deps: { getVersion: () => '1.0.0' } }));
+
+const listener = createNodeListener({ port: 0, dispatcher });
+await listener.start();
+console.log(listener.origin());
+// Call await listener.stop() during host shutdown.
+```
+
+Port `0` selects a free loopback port. The listener caps header bytes, header
+count and concurrent work. Its `stop()` waits for active responses and closes
+remaining connections at the shutdown deadline. Set `maxBodyBytes` on routes
+that accept a body. For path-specific method restrictions, set
+`metadataPolicy.allowMethod` to a function of `{ path }` returning the permitted
+methods. A rejection includes those names in the `Allow` header.
 
 ## Replaceable seams
 

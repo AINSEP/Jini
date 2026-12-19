@@ -17,12 +17,17 @@ const layers: Readonly<Record<string, number>> = {
   platform: 2, oauth: 2, db: 2, diagnostics: 2, sandbox: 2, memory: 2,
   // Consent is a vendor-free, framework-free policy capability, shared by browser and server adapters.
   artifacts: 2, voice: 2, 'desktop-host': 2, vibecoding: 2, 'cookie-consent': 2,
+  theming: 2,
   'http-kit': 3, sidecar: 3, 'agent-runtime': 3, cli: 3, agentic: 3,
-  'capability-providers': 3, registry: 3,
+  'capability-providers': 3, registry: 3, 'file-processor': 3,
   daemon: 4, 'user-management': 4, cms: 4, 'cms-forms': 4, mcp: 4,
   integrations: 4, 'agent-plugins': 4, devops: 4, chat: 4, plugins: 4, analytics: 4,
   // The search contribution entry composes agent-plugins (L4), so L5 is its lowest valid layer.
   ui: 5, admin: 5, search: 5,
+  // Observe the existing chat and daemon ports (L4) without a reverse dependency.
+  'agent-door': 5,
+  // App-facing reusable modules: universal contracts plus an opt-in native view, peers only.
+  'rn-app-modules': 5,
   // OD-3 runtime-adapter packages bind platform functions to domain ports and may name those ports'
   // types, so they sit above every domain they bind; only a host or host preset imports them.
   'node-adapters': 5,
@@ -47,6 +52,7 @@ const sameLayerEdges = new Set(['cli→sidecar']);
 // Reviewed feature owners expose these contracts/catalogs without dispatch or service code.
 // Manifest declarations permit installation; each production import still needs its exact leaf/file.
 const leafEdges = [
+  { owner: 'mcp', target: 'daemon', spec: '@jini-ai/daemon/live-chat/node', sourcePath: 'src/server/mailbox.ts' },
   { owner: 'agent-runtime', target: 'integrations', spec: '@jini-ai/integrations/media-providers/catalog', sourcePath: 'src/model-discovery-adapters.ts' },
   { owner: 'db', target: 'platform', spec: '@jini-ai/platform/secrets/credential-sets/contracts', sourcePath: 'src/secrets-vault/repo.sql.ts' },
 ] as const;

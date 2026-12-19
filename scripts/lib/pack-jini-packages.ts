@@ -21,6 +21,7 @@ export interface PackageJson {
   readonly name?: string;
   readonly version?: string;
   readonly dependencies?: Record<string, string>;
+  readonly scripts?: Record<string, string>;
   readonly [key: string]: unknown;
 }
 
@@ -261,6 +262,7 @@ export function buildAndPackClosure(
 
   // Build each package's TypeScript project, producing the dist/ its own "files" field packs.
   for (const name of closure) {
+    if (!registry.get(name)!.pkg.scripts?.build) continue;
     execFileSync('pnpm', ['--filter', name, 'run', 'build'], { cwd: repoRoot, stdio: 'inherit' });
   }
 

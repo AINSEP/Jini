@@ -7,25 +7,25 @@ interface DropEntry {
   createReader?(): { readEntries(resolve: (entries: DropEntry[]) => void, reject: (error: Error) => void): void };
 }
 /** Thrown when a walk limit is hit before any SKILL.md showed up: the folder is not a skill, so it keeps the host's folder action. */
+// An unreadable entry before classification also leaves the folder with the host's folder action.
 const NOT_A_SKILL = Symbol("not-a-skill");
 
 /** Bounded browser directory walk; no host paths or desktop filesystem read permissions needed. */
 async function collect(entries: readonly DropEntry[]) {
   const files: File[] = [], paths: string[] = [];
   let total = 0, visited = 0, sawSkill = false;
-  const limit = ({ message }: { message: string }, _optional = {}) => sawSkill ? new Error(message) : NOT_A_SKILL;
   async function collectFile({ entry }: { entry: DropEntry }, _options = {}): Promise<void> {
     if (entry.name === "SKILL.md") sawSkill = true;
     const readFile = entry.file;
     if (!readFile) throw new Error(`skill file ${entry.name} cannot be read`);
     const file = await new Promise<File>((resolve, reject) => readFile.call(entry, resolve, reject));
     total += file.size;
-    if (files.length >= MAX_SKILL_FILES || total > MAX_SKILL_BYTES) throw limit({ message: SKILL_UPLOAD_LIMIT_MESSAGE });
+    if (files.length >= MAX_SKILL_FILES || total > MAX_SKILL_BYTES) throw new Error(SKILL_UPLOAD_LIMIT_MESSAGE);
     files.push(file); paths.push(entry.fullPath.replace(/^\/+/, ""));
   }
   function countVisit({ depth }: { depth: number }, _optional = {}): void {
     visited += 1;
-    if (visited > 512 || depth > 16) throw limit({ message: "Skill folder has too many entries or is too deep." });
+    if (visited > 512 || depth > 16) throw new Error("Skill folder has too many entries or is too deep.");
   }
   async function walk({ entry, depth }: { entry: DropEntry; depth: number }, _optional = {}): Promise<void> {
     countVisit({ depth });
@@ -42,7 +42,12 @@ async function collect(entries: readonly DropEntry[]) {
       for (const child of batch) await walk({ entry: child, depth: depth + 1 });
     }
   }
-  for (const entry of entries) await walk({ entry: entry, depth: 0 });
+  try {
+    for (const entry of entries) await walk({ entry, depth: 0 });
+  } catch (error) {
+    // Enumeration is only required to install a skill, not to stage an ordinary folder reference.
+    throw sawSkill ? error : NOT_A_SKILL;
+  }
   return { files, paths };
 }
 

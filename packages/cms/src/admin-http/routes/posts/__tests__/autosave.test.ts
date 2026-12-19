@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -123,8 +124,11 @@ function makePutDeps(optional: { lookupError?: Error; applied?: boolean; normali
   return { deps, writes, normalized };
 }
 
-const put = (deps: PostAutosavePutRouteDeps, body: unknown, optional: { postId?: string; authorize?: ReturnType<typeof recordingAuthorize>["authorize"] } = {}) =>
-  postAutosavePutRoute.handle({ input: { postId: optional.postId ?? "my-slug", body }, deps, context: PRINCIPAL, authorize: optional.authorize ?? recordingAuthorize().authorize }, { signal });
+const put = (deps: PostAutosavePutRouteDeps, body: unknown, optional: { postId?: string; authorize?: ReturnType<typeof recordingAuthorize>["authorize"]; reporter?: ReturnType<typeof createRecordingReporter>["reporter"] } = {}) =>
+  postAutosavePutRoute.handle({ input: { postId: optional.postId ?? "my-slug", body }, deps, context: PRINCIPAL, authorize: optional.authorize ?? recordingAuthorize().authorize }, { signal, reporter: optional.reporter });
+
+/** A recording reporter: a typed author refusal must record nothing. */
+const recording = () => createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
 
 const INVALID = { status: 400, body: { error: "invalid autosave body", code: "VALIDATION_ERROR" } };
 
@@ -176,9 +180,13 @@ describe("postAutosavePutRoute", () => {
     expect(writes).toEqual([]);
   });
 
-  it("the host's author validation error is a 400 with fixed copy and an incident reference; any other normalizer failure is rethrown", async () => {
+  it("the host's author validation error is a 400 with its own message, no incident id and no record; any other normalizer failure is rethrown", async () => {
     const { deps, writes } = makePutDeps();
-    expect(await refusalOf(() => put(deps, { ...HTML_BODY, author: "x".repeat(6) }))).toEqual({ status: 400, body: { error: "Check the draft author and try saving again. (error ERR-0000-0000-0000-0000)", code: "VALIDATION_ERROR" } });
+    const { reporter, reports } = recording();
+    const refusal = await refusalOf(() => put(deps, { ...HTML_BODY, author: "x".repeat(6) }, { reporter }));
+    expect(refusal).toEqual({ status: 400, body: { error: "author must be at most 5 characters", code: "VALIDATION_ERROR" } });
+    expect(JSON.stringify(refusal)).not.toContain("ERR-");
+    expect(reports).toHaveLength(0);
     await expect(put(makePutDeps({ normalizeError: new Error("boom") }).deps, { ...HTML_BODY, author: "Ann" })).rejects.toThrow("boom");
     expect(writes).toEqual([]);
   });
@@ -206,7 +214,9 @@ it("preserves a host-classified author validation string without saving a snapsh
   const failure = "invalid byline";
   deps.normalizeAuthor = () => { throw failure; };
   deps.isPostValidation = ({ err }) => err === failure;
-  expect(await refusalOf(() => put(deps, { ...DOC_BODY, author: "Ada" })))
-    .toStrictEqual({ status: 400, body: { error: "Check the draft author and try saving again. (error ERR-0000-0000-0000-0000)", code: "VALIDATION_ERROR" } });
+  const { reporter, reports } = recording();
+  expect(await refusalOf(() => put(deps, { ...DOC_BODY, author: "Ada" }, { reporter })))
+    .toStrictEqual({ status: 400, body: { error: "invalid byline", code: "VALIDATION_ERROR" } });
+  expect(reports).toHaveLength(0);
   expect(writes).toEqual([]);
 });

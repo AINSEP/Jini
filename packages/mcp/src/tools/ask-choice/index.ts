@@ -111,6 +111,7 @@ export function createAskChoiceTool({ toolId, description, permission, policy, p
   const descriptor = {
     id: toolId, name: toolId, description, sideEffects: 'none' as const,
     authorization: { permission }, inputSchema: ASK_CHOICE_INPUT_SCHEMA,
+    inputExample: { question: 'Which option should I use?', options: [{ label: 'First option' }, { label: 'Second option' }] },
   };
   return {
     descriptor,

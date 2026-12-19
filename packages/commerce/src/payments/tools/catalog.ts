@@ -63,6 +63,9 @@ function strict(properties: Readonly<Record<string, unknown>>, required: readonl
 }
 
 const APPROVAL = "Shows the human a confirmation card naming the payment, amount, mode (live/test) and idempotency key; nothing happens unless they confirm. Returns {ok:false, reason} when refused, declined, expired or abandoned.";
+const EXAMPLE_PAYMENT_ID = "example-payment-id";
+const PAYMENT_NOTES = "Replace the fictional payment ID with the actual ID for the intended payment in this account.";
+const PAYMENT_AMOUNT_NOTES = `${PAYMENT_NOTES} Replace the sample amount with the exact amount the operator requested, in the payment's currency and in whole minor units.`;
 
 /**
  * Builds the catalog with the host's permission names.
@@ -82,29 +85,34 @@ export function paymentsToolCatalog(
       name: PAYMENTS_TOOL_IDS.get,
       description: "Reads one payment of the run's payment account: status, amount, captured, refunded, held and disputed money, reference and any next action. Read-only.",
       sideEffects: "none", authorization: read, inputSchema: strict({ paymentId: PAYMENT_ID }, ["paymentId"]),
+      inputExample: { paymentId: EXAMPLE_PAYMENT_ID }, usageNotes: PAYMENT_NOTES,
     },
     {
       name: PAYMENTS_TOOL_IDS.listProviders,
       description: "Lists the registered payment providers and what each supports (refunds none/full/partial, capture auto/manual). Read-only; says nothing about credentials.",
       sideEffects: "none", authorization: read, inputSchema: strict({}, []),
+      inputExample: {},
     },
     {
       name: PAYMENTS_TOOL_IDS.refund,
       description: `Refunds money from a succeeded payment back to the payer. Irreversible. ${APPROVAL}`,
       sideEffects: "mutates-durable-state", authorization: manage, actorClassRule: human,
       inputSchema: strict({ paymentId: PAYMENT_ID, amount: AMOUNT, reason: REASON, idempotencyKey: IDEMPOTENCY_KEY }, ["paymentId", "amount"]),
+      inputExample: { paymentId: EXAMPLE_PAYMENT_ID, amount: { minorUnits: 1200, currency: "USD" } }, usageNotes: PAYMENT_AMOUNT_NOTES,
     },
     {
       name: PAYMENTS_TOOL_IDS.capture,
       description: `Captures (collects) an authorized manual-capture payment, up to the authorized amount. Irreversible. ${APPROVAL}`,
       sideEffects: "mutates-durable-state", authorization: manage, actorClassRule: human,
       inputSchema: strict({ paymentId: PAYMENT_ID, amount: AMOUNT, idempotencyKey: IDEMPOTENCY_KEY }, ["paymentId", "amount"]),
+      inputExample: { paymentId: EXAMPLE_PAYMENT_ID, amount: { minorUnits: 1200, currency: "USD" } }, usageNotes: PAYMENT_AMOUNT_NOTES,
     },
     {
       name: PAYMENTS_TOOL_IDS.void,
       description: `Voids (releases) an uncaptured authorization so the payer is never charged. Irreversible. ${APPROVAL}`,
       sideEffects: "mutates-durable-state", authorization: manage, actorClassRule: human,
       inputSchema: strict({ paymentId: PAYMENT_ID, idempotencyKey: IDEMPOTENCY_KEY }, ["paymentId"]),
+      inputExample: { paymentId: EXAMPLE_PAYMENT_ID }, usageNotes: PAYMENT_NOTES,
     },
   ];
 }

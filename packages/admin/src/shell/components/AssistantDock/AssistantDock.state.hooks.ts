@@ -333,7 +333,7 @@ function useDockRun({ props, t, execution, agent, transportState, composer, hook
  * needs no rename since only its `Seam` counterpart, not the bare hook, is imported here.
  */
 export function useAssistantDockState({ props, hooks, deps, kit }: DockProps, _optional = {}) {
-  const { ChatPane: ChatPaneView = kit.ChatPane, principalId, agentBridge = null } = props;
+  const { ChatPane: ChatPaneView = kit.ChatPane, principalId, agentBridge = null, onForkFromMessage } = props;
   const chrome = useDockChrome({ props, hooks, deps });
   const preferences = useDockPreferences({ props, t: chrome.t, hooks, deps });
   const execution = useDockExecution({ props, locale: chrome.locale, hooks, deps });
@@ -342,7 +342,8 @@ export function useAssistantDockState({ props, hooks, deps, kit }: DockProps, _o
   const composer = useDockComposer({ props, renderers: chrome.renderers, execution, agent, transportState: transport, hooks, deps });
   const run = useDockRun({ props, t: chrome.t, execution, agent, transportState: transport, composer, hooks, deps });
   useDockDeepLink({ props, deps, chats: transport.chats, principalId });
-  return { ChatPaneView, agentBridge, principalId, ...chrome, ...preferences, ...execution, ...transport, ...agent, ...composer, ...run };
+  return { ChatPaneView, agentBridge, principalId, ...chrome, ...preferences, ...execution, ...transport, ...agent, ...composer, ...run,
+    ...(onForkFromMessage === undefined ? {} : { onForkFromMessage }) };
 }
 
 function useDockDeepLink({ props, deps, chats, principalId }: {

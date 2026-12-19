@@ -1,5 +1,6 @@
 import { detectAcpModels } from '../acp-model-probe.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
+import { personalMcpExplicitlyOff } from '@jini-ai/core/contracts/agents';
 /** Small argument, transport and model-list helpers shared by CLI definitions. */
 import path from 'node:path';
 import { DEFAULT_MODEL_OPTION } from '../models.js';
@@ -49,9 +50,21 @@ export function buildClaudeMcpConfigArgs({ runtimeContext }: { runtimeContext: R
   return [...(userMcpLocked ? ['--strict-mcp-config'] : []), '--mcp-config', mcpJsonPath];
 }
 
+/** Claude flags whose next argv element is a value, never a flag of its own. */
+const CLAUDE_VALUE_FLAGS: ReadonlySet<string> = new Set(['--append-system-prompt', '--system-prompt', '--settings', '--mcp-config', '--model', '--effort', '--resume', '--session-id', '--permission-mode', '--input-format', '--output-format']);
+
+/** True when `--strict-mcp-config` is a flag of its own in this argv: not the value of a value-taking
+ * flag and not after a `--` separator. The prompt travels on stdin, so argv carries no prompt text.
+ * The per-run isolation verifier for Claude-compatible CLIs. Pure, O(n). */
+export function claudeArgsIsolateMcp(args: readonly string[], _optional: Record<string, never> = {}): boolean {
+  const end = args.indexOf('--');
+  const scoped = end === -1 ? args : args.slice(0, end);
+  return scoped.some((arg, index) => arg === '--strict-mcp-config' && !CLAUDE_VALUE_FLAGS.has(scoped[index - 1] ?? ''));
+}
+
 /** Explicit OFF and folder isolation retain their boundary; otherwise inherit personal MCP. Pure, O(1). */
 function claudeUserMcpLocked({ options }: { options: ClaudeMcpOptions }, _optional = {}): boolean {
-  return options.nativeToolAccess === false || options.nativeCapabilities?.userMcp === false ||
+  return personalMcpExplicitlyOff(options) ||
     (options.filesystemRoot !== undefined && options.nativeCapabilities?.userMcp !== true);
 }
 

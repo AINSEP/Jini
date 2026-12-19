@@ -26,6 +26,8 @@ interface WireAcpLifecycleContext extends TerminateChildTreeDeps {
   readonly model: string | undefined;
   readonly resumeSessionId?: string | null | undefined;
   readonly resumesViaAcpLoad?: boolean | undefined;
+  readonly coldStartContext?: string | undefined;
+  readonly shouldWarnUnsupportedModel?: (sessionId: string) => boolean;
   readonly effort?: string | undefined;
   readonly modelCatalog?: ModelCatalogSnapshot;
   readonly imagePaths: readonly string[];
@@ -58,6 +60,8 @@ interface WireAcpLifecycleContext extends TerminateChildTreeDeps {
 
 function acpRepairOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state: { descendantPids: number[] } }) {
   return { ...(ctx.resumesViaAcpLoad && ctx.resumeSessionId ? { resumeSessionId: ctx.resumeSessionId } : {}),
+    ...(ctx.coldStartContext !== undefined ? { coldStartContext: ctx.coldStartContext } : {}),
+    ...(ctx.shouldWarnUnsupportedModel ? { shouldWarnUnsupportedModel: ctx.shouldWarnUnsupportedModel } : {}),
     ...(ctx.effort ? { effort: ctx.effort } : {}),
     beforeRelease: () => recordDescendants({ ctx, state }) };
 }
@@ -108,8 +112,10 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
 
   if (ctx.model) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'starting_model', model: ctx.model! } } }));
 
-  child.stdout?.on('data', createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stdout' }));
-  child.stderr?.on('data', createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stderr' }));
+  const stdoutLog = createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stdout' });
+  const stderrLog = createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stderr' });
+  child.stdout?.on('data', stdoutLog);
+  child.stderr?.on('data', stderrLog);
   observeChildIo({ child, runId, reportIo: ctx.reportIo });
 
   let controller: ReturnType<WireAcpLifecycleContext['attachAcpSession']> | null = null;
@@ -120,6 +126,8 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
   } });
 
   child.on('close', (code, signal) => {
+    // Release a held final line or stderr tail onto the queue before the run's end is written.
+    stdoutLog.flush(); stderrLog.flush();
     void finishAcpOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal,
       getController: () => controller });
   });
@@ -207,12 +215,12 @@ function createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }: {
 
 type RunAcpDispatchInput = Pick<WireAcpLifecycleContext,
   'runId' | 'agentId' | 'child' | 'prompt' | 'cwd' | 'permissionMode' | 'cliParity' | 'model' |
-  'resumeSessionId' | 'resumesViaAcpLoad' | 'effort' | 'modelCatalog' | 'imagePaths' | 'envFormat'
+  'resumeSessionId' | 'resumesViaAcpLoad' | 'coldStartContext' | 'effort' | 'modelCatalog' | 'imagePaths' | 'envFormat'
 > & { readonly mcpBridge: McpBridgeDelivery | null };
 
 type RunAcpDispatchDeps = Pick<WireAcpLifecycleContext,
   keyof TerminateChildTreeDeps | 'registerMessageRelay' | 'lifecycle' | 'attachAcpSession' |
-  'identityKind' | 'onPermissionRequest' | 'onCleanupFailure' | 'reportIo' | 'cleanupStagedFiles' | 'journal' | 'classifyFailure'
+  'identityKind' | 'onPermissionRequest' | 'onCleanupFailure' | 'reportIo' | 'cleanupStagedFiles' | 'journal' | 'classifyFailure' | 'shouldWarnUnsupportedModel'
 > & {
   readonly releaseStagedResources: () => Promise<void>;
   readonly failBeforeSpawn: FailBeforeSpawn;

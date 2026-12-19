@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/diagnostics",
-  "version": "0.7.7",
+  "version": "0.7.20",
   "description": "Diagnostics-bundle tooling: JSON/text secret redaction, log-source collection, manifest building, and zip packaging for support exports.",
   "license": "Apache-2.0",
   "repository": {
@@ -30,6 +30,7 @@
       "./domain-dns": "node",
       "./local-text": "node",
       "./console-tee": "node",
+      "./log-file": "node",
       "./browser-diagnostics": "node",
       "./server-logs/read-server-logs": "universal",
       "./server-logs/agent-tools": "universal",
@@ -44,8 +45,16 @@
       "./redaction/repo-secret-scan.node": "node"
     },
     "runtime": "node",
+    "isolation": {
+      "entries": {
+        "./console-tee": "logging",
+        "./log-file": "logging"
+      }
+    },
+    "optionalPeerEntries": {
+      "kysely": ["./tool-audit/repo"]
+    },
     "optionalPeers": {
-      "parse5": "opt-in: page body projection; import @jini-ai/diagnostics/web-evidence/page-body — The page body projection could not load parse5. Install parse5@7.3.0 to enable this feature, or check its installed version.",
       "kysely": "opt-in: sql storage adapters; import @jini-ai/diagnostics/tool-audit/repo — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries."
     }
   },
@@ -144,6 +153,11 @@
       "import": "./dist/console-tee.js",
       "default": "./dist/console-tee.js"
     },
+    "./log-file": {
+      "types": "./dist/log-file.d.ts",
+      "import": "./dist/log-file.js",
+      "default": "./dist/log-file.js"
+    },
     "./browser-diagnostics": {
       "types": "./dist/browser-diagnostics.d.ts",
       "import": "./dist/browser-diagnostics.js",
@@ -232,22 +246,18 @@
     "@jini-ai/core": "workspace:^",
     "@vitest/coverage-v8": "^3.2.6",
     "jszip": "^3.10.1",
-    "kysely": "^0.29.6",
-    "parse5": "7.3.0"
+    "kysely": "^0.29.6"
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
     "js-tokens": "^9.0.1",
-    "jszip": "^3.10.1"
-  },
-  "peerDependencies": {
-    "kysely": "^0.29.6",
+    "jszip": "^3.10.1",
     "parse5": "7.3.0"
   },
+  "peerDependencies": {
+    "kysely": "^0.29.6"
+  },
   "peerDependenciesMeta": {
-    "parse5": {
-      "optional": true
-    },
     "kysely": {
       "optional": true
     }

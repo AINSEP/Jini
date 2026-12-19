@@ -67,6 +67,8 @@ export function selectUnadmittedConnections({ allConnections, admittedConnection
 export interface FederationReloadResult {
   /** Ids newly admitted or whose owner grants were refreshed by THIS reload pass. */
   readonly newlyAdmittedConnectionIds: readonly string[];
+  /** Roster source IDs withdrawn from the live registry during this reload. */
+  readonly removedConnectionIds?: readonly string[];
   /** This pass's own admission reports only, in `attachFederatedMcpTools`'s own shape — the caller
    *  (`agent-daemon-server.ts`) merges these into the running, boot-plus-every-reload accounting
    *  `GET /api/federation/admissions` serves; this module holds no history beyond `admittedConnectionIds`. */
@@ -167,13 +169,14 @@ interface FederationReloadState {
 async function runOnePass(state: FederationReloadState): Promise<FederationReloadResult> {
   const { coordDeps, admitted, awaitingGrants, attach } = state;
   const allConnections = await coordDeps.resolveConnections();
-  const refreshed = refreshFrozenFederationGrants({ registry: coordDeps.registry, connections: allConnections });
+  const { reports: refreshed, removedConnectionIds } = refreshFrozenFederationGrants({ registry: coordDeps.registry, connections: allConnections });
+  const withdrawals = removedConnectionIds.length > 0 ? { removedConnectionIds } : {};
   const eligibleIds = new Set(admitted);
   for (const connection of allConnections) {
     if (awaitingGrants.has(connection.config.connectionId) && connection.config.allowedToolNames.length > 0) eligibleIds.delete(connection.config.connectionId);
   }
   const unadmitted = selectUnadmittedConnections({ allConnections, admittedConnectionIds: eligibleIds });
-  if (unadmitted.length === 0) return { newlyAdmittedConnectionIds: refreshed.map(entry => entry.connectionId), reports: refreshed, connectFailures: [] };
+  if (unadmitted.length === 0) return { newlyAdmittedConnectionIds: refreshed.map(entry => entry.connectionId), reports: refreshed, connectFailures: [], ...withdrawals };
 
   // Empty, not omitted: omission resolves presets from the environment again, even though the
   // boot pass already admitted them. Reload concerns only the operator-editable roster;
@@ -188,6 +191,7 @@ async function runOnePass(state: FederationReloadState): Promise<FederationReloa
     newlyAdmittedConnectionIds: [...refreshed, ...attached.reports].map((entry) => entry.connectionId),
     reports: [...refreshed, ...attached.reports],
     connectFailures: attached.connectFailures,
+    ...withdrawals,
   };
 }
 

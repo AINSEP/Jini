@@ -1,3 +1,4 @@
+import { frontendCallIds } from './frontend-call-ids.js';
 import type { DelegatedResultCorrelation } from './delegated-result-correlation.js';
 /**
  * `DelegatedToolBridge` — the execution path for agents/protocols that ask
@@ -9,6 +10,7 @@ import type { DelegatedResultCorrelation } from './delegated-result-correlation.
  */
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import { type Principal, type RunRef, type SurfaceEmission } from '@jini-ai/core';
+import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { readDelegatedOperationReceipt, type RunAgentPayload } from '@jini-ai/protocol';
 import type { RunLifecycle } from './run-lifecycle.js';
 import { projectToolResultEvent } from './tool-result-media.js';
@@ -97,14 +99,15 @@ interface DelegatedCall {
  * Builds the abort controller handed to `ToolExecutor`, aborted by either a run cancellation or the
  * invocation's own transport signal. `dispose()` detaches both listeners once the call settles.
  */
-function linkCancellation({ lifecycle, runId }: Pick<DelegatedCall, 'lifecycle' | 'runId'>, { signal }: { readonly signal?: AbortSignal }): { controller: AbortController; dispose: () => void } {
+function linkCancellation({ lifecycle, runId }: Pick<DelegatedCall, 'lifecycle' | 'runId'>, { signal }: { readonly signal?: AbortSignal }) {
   const controller = new AbortController();
+  let runEnded = false;
   const unsubscribeCancel = lifecycle.onCancelRequested({ runId: runId, listener: () => controller.abort() });
   const terminalWatch = new AbortController();
   // A CLI can time out/exit without requesting cancellation. Its unanswered cards must stop
   // holding the daemon busy, while the exchange owner retains their safe restoration handle.
   void lifecycle.waitForTerminal({ runId }, { signal: terminalWatch.signal }).then(
-    () => controller.abort(),
+    () => { runEnded = true; controller.abort(); },
     () => { /* Disposal cancels only this observation; transport cancellation is wired below. */ },
   );
   const abortFromTransport = () => controller.abort();
@@ -112,6 +115,7 @@ function linkCancellation({ lifecycle, runId }: Pick<DelegatedCall, 'lifecycle' 
   else signal?.addEventListener('abort', abortFromTransport, { once: true });
   return {
     controller,
+    runEnded: () => runEnded,
     dispose: () => {
       unsubscribeCancel();
       terminalWatch.abort();
@@ -237,8 +241,11 @@ async function emitExecutedResult({ lifecycle, runId, toolUseId, delegatedResult
     },
   } });
   // Record only after the canonical result is saved; failed emission cannot hide an echo.
-  if (result.status === 'completed' && isContentEnvelope(result.output)) {
-    delegatedResultCorrelation?.record({ runId, toolUseId, content: result.output.content, isError: projection.isError === true });
+  if (delegatedResultCorrelation && result.status === 'completed' && isContentEnvelope(result.output)) {
+    // Fingerprint the appended MCP note too, or a repaired call's image will be shown again on echo.
+    const text = formatNormalizationNotes(result.normalizationNotes);
+    const content = text === undefined ? result.output.content : [...result.output.content, { type: 'text', text }];
+    delegatedResultCorrelation.record({ runId, toolUseId, content, isError: projection.isError === true });
   }
   return result;
 }
@@ -273,12 +280,15 @@ export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedTool
     const cancellation = linkCancellation(call, invocation);
     const seam = createSurfaceSeam(call);
     const run: RunRef = { id: runId };
+    frontendCallIds.set(run, toolUseId);
 
     try {
       try {
-        const executed = await toolExecutor.execute({ principal: principal, run: run, toolId: toolId, input: input, ...identity }, { signal: cancellation.controller.signal, emitSurface: seam.emitSurface }
+        const executed = await toolExecutor.execute({ principal: principal, run: run, toolId: toolId, input: input, ...identity }, { signal: cancellation.controller.signal, emitSurface: seam.emitSurface, validateCommandInput: true }
         );
         seam.settle();
+        // A terminal run has closed its event log. Its unanswered cards close with the run.
+        if (executed.status === 'cancelled' && cancellation.runEnded()) return executed;
         return await emitExecutedResult(call, { executed });
       } catch (error) {
         seam.settle();

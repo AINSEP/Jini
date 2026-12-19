@@ -6,6 +6,7 @@
  */
 import { readDelegatedResult } from '@jini-ai/protocol';
 import type { ClaudeStreamEvent } from './claude-stream.js';
+import type { ToolResultImage } from './json-event-stream-shared.js';
 
 export type EventSink = (event: ClaudeStreamEvent) => void;
 /** The first argument that is a string (possibly empty), or `undefined` when none is. */
@@ -296,23 +297,80 @@ export function stringifyToolResult({ content }: { content: unknown }, _optional
   return JSON.stringify(content);
 }
 
+function peerBlockText(content: unknown): string {
+  if (!Array.isArray(content)) return '';
+  return content.flatMap(block => isRecord(block) && block.type === 'text' && typeof block.text === 'string'
+    ? [block.text] : []).join('\n');
+}
+
+function emitPeerMessage({ obj, origin, onEvent }: {
+  obj: Record<string, unknown>; origin: Record<string, unknown>; onEvent: EventSink;
+}): void {
+  // A replay is untrusted text, even when a block resembles a tool result.
+  if (typeof obj.uuid !== 'string' || !obj.uuid) return;
+  const content = isRecord(obj.message) ? obj.message.content : undefined;
+  const text = firstString(origin.body, content) ?? peerBlockText(content);
+  const sender = firstString(origin.name, origin.from)?.trim().slice(0, 128) || 'Claude';
+  if (text) onEvent({ type: 'peer_message', uuid: obj.uuid, sender, text });
+}
+
+/**
+ * One image block of a Claude tool result, in the `media` shape: Anthropic's
+ * `{type:'image', source:{type:'base64', media_type, data}}` or an MCP `{type:'image', mimeType, data}`.
+ * A block missing its type or data is not an image this can show, so it stays in the text.
+ */
+function toolResultImage(block: unknown): ToolResultImage | undefined {
+  if (!isRecord(block) || block.type !== 'image') return undefined;
+  if (typeof block.data === 'string' && typeof block.mimeType === 'string') return { type: 'image', mimeType: block.mimeType, data: block.data };
+  const source = block.source;
+  if (isRecord(source) && source.type === 'base64' && typeof source.data === 'string' && typeof source.media_type === 'string') {
+    return { type: 'image', mimeType: source.media_type, data: source.data };
+  }
+  return undefined;
+}
+
+/**
+ * Splits a tool result's images out of its content, as Codex's `splitMcpResultImages` does: the
+ * text keeps no base64, and the pixels travel once, as `media`, where the daemon can save them to
+ * the host's store and chat shows them as pictures.
+ */
+function splitToolResultImages(content: unknown): { remainder: unknown; media: ToolResultImage[] } {
+  if (!Array.isArray(content)) return { remainder: content, media: [] };
+  const media: ToolResultImage[] = [];
+  const remainder = content.filter((block: unknown) => {
+    const image = toolResultImage(block);
+    if (image !== undefined) media.push(image);
+    return image === undefined;
+  });
+  return { remainder: media.length === 0 ? content : remainder, media };
+}
+
+function emitToolResult({ block, onEvent }: { block: Record<string, unknown>; onEvent: EventSink }): void {
+  const delegated = readDelegatedResult({ content: block.content });
+  const { remainder, media } = splitToolResultImages(block.content);
+  onEvent({
+    type: 'tool_result',
+    toolUseId: block.tool_use_id,
+    content: stringifyToolResult({ content: remainder }),
+    ...(media.length > 0 ? { media } : {}),
+    // Keep original pixels until the daemon verifies the run, outcome and digest: the
+    // correlation reads these untouched blocks, never the split `content`/`media` above.
+    ...(delegated ? { delegatedToolUseId: delegated.marker.toolUseId, delegatedResultContent: delegated.content } : {}),
+    isError: Boolean(block.is_error),
+  });
+}
+
 // `user` messages in a stream-json transcript are usually tool_result
 // wrappers from prior turns.
 export function handleUserMessage({ obj, onEvent }: { obj: Record<string, unknown>; onEvent: EventSink }, _optional: Record<string, never> = {}): void {
+  if (isRecord(obj.origin) && obj.origin.kind === 'peer') {
+    emitPeerMessage({ obj, origin: obj.origin, onEvent });
+    return;
+  }
   if (!isRecord(obj.message) || !Array.isArray(obj.message.content)) return;
   for (const block of obj.message.content) {
-    if (!isRecord(block)) continue;
-    if (block.type === 'tool_result') {
-      const delegated = readDelegatedResult({ content: block.content });
-      onEvent({
-        type: 'tool_result',
-        toolUseId: block.tool_use_id,
-        // Keep original pixels until the daemon verifies the run, outcome and digest.
-        content: stringifyToolResult({ content: block.content }),
-        ...(delegated ? { delegatedToolUseId: delegated.marker.toolUseId, delegatedResultContent: delegated.content } : {}),
-        isError: Boolean(block.is_error),
-      });
-    }
+    if (!isRecord(block) || block.type !== 'tool_result') continue;
+    emitToolResult({ block, onEvent });
   }
 }
 

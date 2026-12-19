@@ -1,0 +1,26 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "description": "Deliver and operate software with deployment, infrastructure as code, observability, incident response and recovery guidance.",
+  "extensions": {
+    "jini": {
+      "displayName": "Operations",
+      "id": "jini/operations",
+      "provides": [
+        "operations"
+      ],
+      "summary": "Deploy, observe and recover software and infrastructure."
+    }
+  },
+  "keywords": [
+    "operations",
+    "infrastructure",
+    "devops",
+    "observability",
+    "deployment",
+    "incident",
+    "recovery"
+  ],
+  "license": "Apache-2.0",
+  "name": "operations",
+  "version": "0.1.0"
+}

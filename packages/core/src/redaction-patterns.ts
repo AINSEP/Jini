@@ -1,3 +1,4 @@
+import { AGENT_FAILURE_SECRET_SHAPE_RE } from './secret-shapes.js';
 import { escapeRegExp } from './text/escape.js';
 export interface SecretRedactionPattern {
   name: string;
@@ -104,6 +105,7 @@ export const CATEGORY = {
   urlSecretParam: 'url_secret_param',
   opaqueToken: 'opaque_token',
   creditCard: 'credit_card',
+  ssn: 'ssn',
 } as const;
 
 // Only markers redact itself generates count as masked: arbitrary `[REDACTED:<text>]` would let
@@ -157,7 +159,8 @@ const SECRET_LABELS = 'authorization|bearer|api[-_]?key|access[-_]?token|refresh
 const SERIALIZED_SECRET_LABELS = `${SECRET_LABELS}|x[-_](?:goog[-_])?api[-_]?key|api key|token|set[-_]cookie|private[-_]?key`;
 export const EMPTY_QUOTED_ASSIGNMENT_RE = new RegExp(`\\b(?:${SERIALIZED_SECRET_LABELS})\\s*[:=]\\s*$`, 'i');
 export const LABELED_SECRET_RE = new RegExp(`\\b(${SECRET_LABELS})\\b\\s*[:=]\\s*\\S+`, 'gi');
-export const OPAQUE_TOKEN_RE = /[A-Za-z0-9_-]{20,}/g;
+const MIN_OPAQUE_TOKEN_LENGTH = 20;
+export const OPAQUE_TOKEN_RE = new RegExp(`[A-Za-z0-9_-]{${MIN_OPAQUE_TOKEN_LENGTH},}`, 'g');
 // Pattern parts, only ever used inside the anchored NON_SECRET_TOKEN_RE.
 const CORRELATION_ID = 'ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}';
 const UPPER_SNAKE_DIAGNOSTIC = '[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+';
@@ -171,7 +174,24 @@ export const NON_SECRET_TOKEN_RE = new RegExp(`^(?:${CORRELATION_ID}|delegated-t
 // the run per label: quadratic on `'api-key=x;'.repeat(n)`.
 // Bare URL key/token parameters already have owners; leave their empty values and categories
 // to those collectors instead of treating the following `&page=...` as a label's value.
-const RUNTIME_SECRET_LABELS = `${SERIALIZED_SECRET_LABELS}|(?<![?&])(?:key)`;
+// Schema-validation phrasing names a field, not a credential: `Unrecognized key: "x"` must stay
+// readable so a model can see which field it sent wrongly. Only the bare `key` label is guarded;
+// `api_key`, `secret key` and `key: "sk-..."` keep their credential treatment.
+// Check only the diagnostic's literal spacing and quoted field after a colon. Looking back
+// through arbitrary whitespace at every scan position is quadratic on long runs of spaces.
+// A quoted JSON label, an equals assignment or a new line after "Missing" can carry a secret.
+// An upstream can echo a credential as the rejected field. Stop below the opaque-token
+// threshold and reject even short vendor shapes because error messages can truncate keys.
+// Pair quotes without captures so the label scanner's group numbers stay stable.
+// Keep 1–19 character field names readable in Unknown, Missing, Duplicate and Unrecognized
+// key diagnostics so callers can fix schema errors. A short password echoed there stays
+// readable too, unless it matches an agent-failure secret shape.
+const MAX_SCHEMA_FIELD_LENGTH = MIN_OPAQUE_TOKEN_LENGTH - 1;
+const SCHEMA_FIELD = String.raw`(?!${AGENT_FAILURE_SECRET_SHAPE_RE.source})[\w.-]{1,${MAX_SCHEMA_FIELD_LENGTH}}`;
+const SCHEMA_KEY_DIAGNOSTIC = String.raw`(?<=\b(?:Unrecognized|Unknown|Missing|Duplicate) )key: (?:"${SCHEMA_FIELD}"|'${SCHEMA_FIELD}')`;
+const RUNTIME_SECRET_LABELS = `${SERIALIZED_SECRET_LABELS}|(?<![?&])(?!${SCHEMA_KEY_DIAGNOSTIC})key`;
+// Structured fields contain the name alone, with no surrounding prose or URL separators.
+export const STRUCTURED_SECRET_FIELD_RE = new RegExp(`^(?:${SERIALIZED_SECRET_LABELS}|key)$`, 'i');
 export const MASK_AWARE_LABELED_SECRET_RE = new RegExp(
   `(?<![\\w-])(["']?)(${RUNTIME_SECRET_LABELS})\\1\\s*[:=]\\s*`
     + `(?!Bearer\\s+\\S)(?!${GENERATED_MARKER}[;&])((?!&)\\S)`,

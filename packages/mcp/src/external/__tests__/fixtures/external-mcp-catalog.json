@@ -10,7 +10,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {}
-    }
+    },
+    "inputExample": {}
   },
   {
     "name": "external_mcp_save",
@@ -118,7 +119,12 @@
           "description": "Only needed when authMode is 'oauth', the grant is 'device_code', and oauthProviderId is unset."
         }
       }
-    }
+    },
+    "inputExample": {
+      "id": "example-server",
+      "enabled": false
+    },
+    "usageNotes": "This illustrates an access-only update. Use the actual saved server ID from acme_list_servers."
   },
   {
     "name": "external_mcp_test_connection",
@@ -141,7 +147,11 @@
           "description": "An already-configured server's id."
         }
       }
-    }
+    },
+    "inputExample": {
+      "id": "example-server"
+    },
+    "usageNotes": "Use the ID of a saved hosted server from the current workspace's external MCP list."
   },
   {
     "name": "external_mcp_oauth_connect",
@@ -164,7 +174,11 @@
           "description": "An already-configured server's id."
         }
       }
-    }
+    },
+    "inputExample": {
+      "id": "example-server"
+    },
+    "usageNotes": "Use the ID of a saved OAuth server from acme_list_servers."
   },
   {
     "name": "external_mcp_oauth_poll_device",
@@ -187,6 +201,10 @@
           "description": "An already-configured server's id."
         }
       }
-    }
+    },
+    "inputExample": {
+      "id": "example-server"
+    },
+    "usageNotes": "Use the same server ID whose device-code sign-in you started."
   }
 ]

@@ -13,9 +13,9 @@ export function validateFilesystemLaunch(required: {
   filesystemRoot: string; cwd: string; extraAllowedDirs?: readonly string[]; imagePaths?: readonly string[];
 }, _optional = {}): string {
   if (!isAbsolute(required.filesystemRoot)) throw new Error('filesystemRoot must be an absolute directory');
-  const root = realpathSync(required.filesystemRoot);
+  const root = canonical(required.filesystemRoot);
   if (!statSync(root).isDirectory()) throw new Error('filesystemRoot must be a directory');
-  if (realpathSync(required.cwd) !== root) throw new Error('Working directory must equal filesystemRoot');
+  if (canonical(required.cwd) !== root) throw new Error('Working directory must equal filesystemRoot');
   const reader = createGuardedFileReader({ rootPath: root, filesystem: createNodeGuardedReaderFilesystem({}),
     denyRules: { segments: new Set(), filenamePatterns: [] },
     limits: { maxFileBytes: 1, binarySniffBytes: 1, maxListedFiles: 1, maxWalkDepth: 32, maxWalkEntries: 1 },
@@ -23,7 +23,7 @@ export function validateFilesystemLaunch(required: {
   for (const path of [...(required.extraAllowedDirs ?? []), ...(required.imagePaths ?? [])]) {
     // Canonicalize first: root is a realpath, so a symlinked component such as macOS /var would
     // otherwise make every in-site path look outside. A broken link throws here and is refused.
-    reader.resolve({ relativePath: relative(root, realpathSync(resolve(required.cwd, path))) || '.' });
+    reader.resolve({ relativePath: relative(root, canonical(resolve(required.cwd, path))) || '.' });
   }
   return root;
 }
@@ -36,12 +36,12 @@ export function validateFilesystemLaunch(required: {
 export function validateReadOnlyExtraDirs(required: { filesystemRoot: string; dirs: readonly string[] }, {
   homeDir = homedir(),
 }: { homeDir?: string } = {}): string[] {
-  const site = realpathSync(required.filesystemRoot);
-  const home = realpathSync(homeDir);
+  const site = canonical(required.filesystemRoot);
+  const home = canonical(homeDir);
   return required.dirs.map((dir) => {
     if (!isAbsolute(dir)) throw new Error('Read-only directory must be absolute');
     if (lstatSync(dir).isSymbolicLink()) throw new Error('Read-only directory must not be a symlink');
-    const real = realpathSync(dir);
+    const real = canonical(dir);
     if (!statSync(real).isDirectory()) throw new Error('Read-only directory must be a directory');
     if ([home, site].some(path => isSameOrInside({ path, dir: real })) || isSameOrInside({ path: real, dir: site })) {
       throw new Error('Read-only directory must not contain home or the site, nor lie inside the site');
@@ -53,6 +53,10 @@ export function validateReadOnlyExtraDirs(required: { filesystemRoot: string; di
 /** Whether `path` equals `dir` or lies beneath it. `/` contains everything. Pure, O(p). */
 function isSameOrInside({ path, dir }: { path: string; dir: string }, _optional = {}): boolean {
   return path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
+}
+
+function canonical(path: string): string {
+  return process.platform === 'win32' ? realpathSync.native(path) : realpathSync(path);
 }
 
 /** Create one executor's probe cache; no filesystem access until the returned probe is called.
@@ -125,6 +129,13 @@ export function claudeFilesystemRuntimePaths(required: { launchPath: string }, _
   return [...new Set([resolve(required.launchPath), assets, realpathSync(process.execPath)])];
 }
 
+/** Both access levels require object settings so host hooks and denies can be merged. */
+function parseHostFilesystemSettings({ options }: { options: RuntimeBuildOptions }, _optional = {}): Record<string, unknown> {
+  const parsed = options.settings ? JSON.parse(options.settings) as Record<string, unknown> : {};
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Host settings must be a JSON object');
+  return parsed;
+}
+
 /** Host settings override widening fields even when a Full CLI grant is enabled.
  * Personal/project layers are excluded separately. Preserve host hooks and secret denies.
  * Phase 1 leaves network policy unconfigured; the CLI's sandbox network defaults still apply.
@@ -133,14 +144,19 @@ export function claudeFilesystemRuntimePaths(required: { launchPath: string }, _
  * realpath lookups; errors reject malformed settings, inaccessible or read-denied scratch.
  * @example claudeFilesystemSettings({ options: { filesystemRoot: '/site' } }, { platform: 'darwin', uid: 501 })
  */
-export function claudeFilesystemSettings(required: { options: RuntimeBuildOptions }, {
+export function claudeFilesystemSettings(required: { options: RuntimeBuildOptions; writeProtectedPaths?: readonly string[]; stagedConfigDir?: string; sourceConfigDir?: string }, {
   platform = process.platform, homeDir = homedir(), tempDir = tmpdir(), uid, realpath = realpathSync,
 }: { platform?: NodeJS.Platform; homeDir?: string; tempDir?: string; uid?: number | null | undefined; realpath?: (path: string) => string } = {}): string {
   const { options } = required;
   const runtimeTempPaths = claudeRuntimeTempPaths({ options, platform }, { uid, realpath });
-  const settings = options.settings ? JSON.parse(options.settings) as Record<string, unknown> : {};
-  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new Error('Host settings must be a JSON object');
+  const settings = parseHostFilesystemSettings({ options });
   const permissions = settings.permissions as Record<string, unknown> | undefined;
+  if (options.filesystemAccess === 'local-full') {
+    if (platform === 'win32') throw new Error('Local-full access requires the Claude shell sandbox on macOS or Linux');
+    return JSON.stringify(localFullSettings({ options, settings, writeProtectedPaths: required.writeProtectedPaths ?? [],
+      configDirs: { staged: required.stagedConfigDir, source: required.sourceConfigDir } },
+      { platform, homeDir }));
+  }
   const readOnlyDirs = expressibleReadOnlyDirs({ options }, {});
   return JSON.stringify({ ...settings, autoMemoryEnabled: false,
     permissions: { ...permissions, blockReadsOutsideWorkingDirectories: true, additionalDirectories: readOnlyDirs,
@@ -240,4 +256,103 @@ function filesystemSandboxPaths({ options, homeDir, tempDir, runtimeTempPaths, r
     allowWrite: [options.filesystemRoot!, privateTemp, ...runtimeTempPaths],
     // Additional working directories are sandbox-writable by default; the picked folder never is.
     ...(readOnlyDirs.length > 0 ? { denyWrite: [...readOnlyDirs] } : {}) };
+}
+
+/** Home-relative credential stores that stay unreadable AND unwritable at the `local-full` level.
+ * One list feeds both the permission deny rules (built-in file tools) and the sandbox deny lists
+ * (Bash and its children). Entries may be globs; every entry also covers its subtree.
+ */
+export const LOCAL_FULL_SECRET_PATHS: readonly string[] = [
+  '.ssh', '.aws', '.config/gcloud', '.azure', '.gnupg', '.okta', '.vault-token',
+  '.terraform.d/credentials.tfrc.json', '.terraformrc', '.terraform.rc',
+  '.claude/.credentials.json', '.claude/.credentials*', '.claude/.device-keys.json',
+];
+
+/** Home-relative Claude settings files; also denied writes, since the secret denies live in them. */
+const LOCAL_FULL_HOME_SETTINGS = ['.claude/settings.json', '.claude/settings.local.json', '.claude.json'] as const;
+/** Credential and settings names inside a relocated config dir (`CLAUDE_CONFIG_DIR`). */
+const LOCAL_FULL_CONFIG_DIR_SECRETS = ['.credentials.json', '.credentials*', '.device-keys.json'] as const;
+const LOCAL_FULL_CONFIG_DIR_SETTINGS = ['settings.json', 'settings.local.json', 'settings*.json', '.claude.json'] as const;
+/** Same files under the working root. */
+const LOCAL_FULL_PROJECT_SETTINGS = ['.claude/settings.json', '.claude/settings.local.json', '.mcp.json'] as const;
+/** System locations Claude Code reads managed settings from (macOS, then Linux). */
+const LOCAL_FULL_MANAGED_SETTINGS = ['/Library/Application Support/ClaudeCode', '/etc/claude-code'] as const;
+
+/** Permission rule specifier for an absolute path: `//` anchors it to the filesystem root. Pure, O(p). */
+function absoluteRule({ path }: { path: string }, _optional = {}): string {
+  return `/${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+/** Deny rules for each tool over a path and its subtree. Pure, O(t * p). */
+function denyRules({ tools, paths }: { tools: readonly string[]; paths: readonly string[] }, _optional = {}): string[] {
+  return paths.flatMap(path => tools.flatMap(tool => [`${tool}(${absoluteRule({ path })})`, `${tool}(${absoluteRule({ path })}/**)`]));
+}
+
+/** Preserve each host sandbox restriction in its own direction. Do not forward allowRead,
+ * which could reopen a credential subtree. Invalid path lists must fail before launch.
+ * Pure, O(n) in the combined path count. */
+function sandboxDenies({ required, host }: { required: readonly string[]; host: unknown }, _optional = {}): string[] {
+  if (host === undefined) return [...required];
+  if (!Array.isArray(host) || host.some(path => typeof path !== 'string' || !path.trim())) {
+    throw new Error('Host sandbox deny paths must be a list of nonempty strings');
+  }
+  return [...new Set([...required, ...host])];
+}
+
+/** The `local-full` access level: an owner-only local chat gets the whole machine except credentials.
+ * Reads and writes are open, network is not filtered by this policy and local ports may bind, and
+ * `open`/`osascript` work. Secret paths stay denied read and write; the agent's own settings and MCP
+ * config stay write-denied because the secret denies live in them. Deny rules hold in every
+ * permission mode including bypassPermissions and cover the built-in file tools; the sandbox
+ * (mandatory, like the strict level) covers Bash and its children. Host deny rules are preserved.
+ * `filesystemReadOnlyDirs` is moot here: reads and writes are already open.
+ * Pure, O(s + h) for s secret paths and h host deny rules.
+ */
+function localFullSettings({ options, settings, writeProtectedPaths, configDirs }: {
+  options: RuntimeBuildOptions; settings: Record<string, unknown>; writeProtectedPaths: readonly string[];
+  configDirs: { staged: string | undefined; source: string | undefined };
+}, { platform, homeDir }: { platform: NodeJS.Platform; homeDir: string }): Record<string, unknown> {
+  const permissions = settings.permissions as Record<string, unknown> | undefined;
+  // The staged per-run config dir may hold a copied login credential: deny it whole. The CLI process
+  // itself is not bound by tool deny rules or the Bash sandbox (strict mode already denies the shared
+  // temp dir it lives in), so it still reads it. A source dir moved off ~/.claude gets the same treatment as ~/.claude.
+  const source = configDirs.source;
+  const secrets = [...new Set([...LOCAL_FULL_SECRET_PATHS.map(path => resolve(homeDir, path)),
+    ...(configDirs.staged ? [resolve(configDirs.staged)] : []),
+    ...(source ? LOCAL_FULL_CONFIG_DIR_SECRETS.map(name => resolve(source, name)) : [])])];
+  const writeProtected = [...new Set([
+    ...LOCAL_FULL_HOME_SETTINGS.map(path => resolve(homeDir, path)),
+    ...(source ? LOCAL_FULL_CONFIG_DIR_SETTINGS.map(name => resolve(source, name)) : []),
+    ...(options.filesystemRoot ? LOCAL_FULL_PROJECT_SETTINGS.map(path => resolve(options.filesystemRoot!, path)) : []),
+    ...LOCAL_FULL_MANAGED_SETTINGS, ...writeProtectedPaths,
+  ])];
+  const hostDenies = Array.isArray(permissions?.deny) ? permissions.deny as string[] : [];
+  const deny = [...new Set([...hostDenies,
+    ...denyRules({ tools: ['Read', 'Edit', 'Write'], paths: secrets }),
+    ...denyRules({ tools: ['Edit', 'Write'], paths: writeProtected })])];
+  return { ...settings, autoMemoryEnabled: false,
+    permissions: { ...permissions, blockReadsOutsideWorkingDirectories: false, additionalDirectories: [], deny },
+    sandbox: localFullSandbox({ settings, secrets, writeProtected, platform }),
+  };
+}
+
+/** Merge host network and filesystem restrictions without inheriting sandbox exemptions. */
+function localFullSandbox({ settings, secrets, writeProtected, platform }: {
+  settings: Record<string, unknown>; secrets: readonly string[]; writeProtected: readonly string[]; platform: NodeJS.Platform;
+}, _optional = {}) {
+  const hostSandbox = settings.sandbox as Record<string, unknown> | undefined;
+  const hostFilesystem = hostSandbox?.filesystem as Record<string, unknown> | undefined;
+  const hostNetwork = hostSandbox?.network as Record<string, unknown> | undefined;
+  return { enabled: platform !== 'win32', failIfUnavailable: platform !== 'win32',
+      allowUnsandboxedCommands: platform === 'win32',
+      // `open` hands a path or URL to Launch Services, which a Seatbelt child cannot reach.
+      excludedCommands: platform === 'darwin' ? ['open'] : [],
+      // `osascript` stays sandboxed (so `do shell script` inherits the secret denies); this only lets it send Apple Events.
+      ...(platform === 'darwin' ? { allowAppleEvents: true } : {}),
+      network: { ...hostNetwork, allowLocalBinding: true },
+      // No allowRead: it would re-allow paths inside denyRead.
+      filesystem: { allowWrite: ['/'],
+        denyRead: sandboxDenies({ required: secrets, host: hostFilesystem?.denyRead }),
+        denyWrite: sandboxDenies({ required: [...secrets, ...writeProtected], host: hostFilesystem?.denyWrite }) },
+    };
 }

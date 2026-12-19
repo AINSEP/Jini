@@ -11,8 +11,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  full-suites:
+    uses: ./.github/workflows/nightly.yml
+
   release-candidate:
-    runs-on: ubuntu-latest
+    # The reusable workflow succeeds only after its checks and every workspace-tests matrix shard pass.
+    needs: full-suites
+    # Pinned: Playwright 1.58.2 cannot install Chromium on ubuntu-latest (26.04) — remove when Playwright supports it.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -31,17 +37,27 @@ jobs:
 
       - run: pnpm -r run build
 
+      - name: Install Chromium for the packed browser fixture
+        run: npx --yes --package=playwright@1.58.2 playwright install --with-deps chromium
+
       - name: Public tarball export contracts
         run: >-
           pnpm exec vitest run
           scripts/__tests__/api-surface.test.ts
           scripts/__tests__/canvas.packed.test.ts
+          scripts/__tests__/canvas-discovery.test.ts
           scripts/__tests__/manifest-export-keys.unit.test.ts
           scripts/__tests__/public-tarball-surface.integration.test.ts
+
+      - name: Canvas browser regression
+        env:
+          CANVAS_CHROMIUM_BIN: google-chrome
+        run: node --test scripts/browser-tests/canvas.test.mjs
 
       - run: pnpm exec tsx scripts/publish-pending.ts --plan
       - run: pnpm guard:plugins
       - run: pnpm guard:plugins:catalog
+      - run: pnpm check:packed-install
       - run: pnpm guard:plugins:packed
 
       - name: Pack candidate

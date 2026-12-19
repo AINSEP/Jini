@@ -68,6 +68,31 @@ test("a mixed public/private DNS answer refuses the entire target before transpo
     });
     assert.equal(transport.calls.length, 0);
 });
+
+test('streaming closes a redirect before refusing the next private address and never opens that hop', async () => {
+  const close = vi.fn();
+  const openPinned = vi.fn(async () => ({ status: 302, headers: { location: 'https://mixed.example/private' },
+    body: (async function* () { throw new Error('redirect body must not be consumed'); })(), close }));
+  const transport = { requestPinned: async () => { throw new Error('must not buffer'); }, openPinned };
+  const client = createHttpClient({ transport, policy: makePolicy(), dns, clock, userAgent: 'Fixture/1.0' });
+  await assert.rejects(() => client.withBody({ request: makeRequest(), consume: async () => 'bad' }), EgressRefusedError);
+  assert.equal(openPinned.mock.calls.length, 1);
+  assert.equal(close.mock.calls.length, 1);
+});
+
+test('streaming closes the pinned body when decoded bytes exceed the bound', async () => {
+  const close = vi.fn();
+  const transport = { requestPinned: async () => { throw new Error('must not buffer'); }, openPinned: async () => ({
+    status: 200, headers: {}, close, body: (async function* () { yield new Uint8Array(2); yield new Uint8Array(2); })(),
+  }) };
+  const client = createHttpClient({ transport, policy: makePolicy(), dns, clock, userAgent: 'Fixture/1.0' });
+  const sizes: number[] = [];
+  await assert.rejects(() => client.withBody({ request: makeRequest({ maxResponseBytes: 3 }), consume: async ({ body }) => {
+    for await (const chunk of body) sizes.push(chunk.byteLength);
+  } }), /size limit/);
+  assert.deepEqual(sizes, [2]);
+  assert.equal(close.mock.calls.length, 1);
+});
 for (const [url, port] of [["https://example.com/", 443], ["http://example.com/", 80], ["https://example.com:8443/", 8443]] as const) {
     test(`pins the correct port and authority for ${url}`, async () => {
         const transport = new ScriptedTransport([{ status: 200, headers: {}, bodyText: "ok" }]);

@@ -1,3 +1,4 @@
+import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import { expect, it, vi } from "vitest";
 import { buildPagesRegistrations, contributePagesTools, type PagesToolDeps } from "../tool-registrations.js";
 import { createPagesAgentToolCatalog } from "../agent-tools.js";
@@ -354,4 +355,9 @@ it("classifies conversion of a missing page as not-found instead of claiming an 
   expect(findById).toHaveBeenCalledExactlyOnceWith({ workspaceId: "w", id: "p" });
   expect(convert).toHaveBeenCalledExactlyOnceWith({ seedHtml: html, expectedVersion: 1 });
   expect(s.store.write).not.toHaveBeenCalled();
+});
+
+it("the registered commands each produce a validated discovery example", () => {
+  const f = setup();
+  expectCommandConformance(buildPagesRegistrations({ deps: f.deps, host: f.host }));
 });

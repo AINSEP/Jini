@@ -1,5 +1,6 @@
 import { useId, useMemo, type ReactNode } from 'react';
 import { Sidebar } from '../components/Sidebar.js';
+import { identifySidebarGroups, translateIdentifiedSidebarGroups } from '../components/sidebar-group-ids.js';
 import { resolveAdminShellModel, type AdminShellModel } from './model.js';
 import type { useShellDrawer } from './AdminShell.hooks.js';
 import { resolveShellHooks, resolveShellIds } from './shell-hooks.js';
@@ -17,6 +18,7 @@ type GateState = Exclude<AdminShellSessionState, { readonly status: 'authenticat
 function themeOptions(props: AdminShellBaseProps): ThemeOptions {
   return {
     ...(props.theme ? { theme: props.theme } : {}),
+    ...(props.themeMode ? { themeMode: props.themeMode } : {}),
     ...(props.colorScheme ? { colorScheme: props.colorScheme } : {}),
     ...(props.themeEnvironment ? { environment: props.themeEnvironment } : {}),
     ...(props.themePreferenceStore ? { preferenceStore: props.themePreferenceStore } : {}),
@@ -48,6 +50,24 @@ function renderRoutedPanel({ model, slots, slotArgs }: {
 
 interface ShellView { readonly model: AdminShellModel; readonly slotArgs: AdminShellSlotArgs; readonly nav: readonly AdminNavGroup[] }
 
+function ShellSidebarContent({ props, view }: { props: AdminShellBaseProps; view: ShellView }): ReactNode {
+  const nav = { groups: view.nav, soonLabel: props.labels.soon, collapsibleGroups: props.collapsibleGroups ?? [] };
+  const toggle = { expandLabel: props.labels.expandSidebar, collapseLabel: props.labels.collapseSidebar };
+  const footer = props.slots.sidebarFooter?.(view.slotArgs);
+  if (props.sidebarCustomization) {
+    return <Sidebar.CustomizableNav {...nav} {...toggle} customization={props.sidebarCustomization} footer={footer} />;
+  }
+  return (
+    <>
+      <Sidebar.Nav {...nav} />
+      <Sidebar.Footer>
+        <Sidebar.RailToggle {...toggle} />
+        {footer}
+      </Sidebar.Footer>
+    </>
+  );
+}
+
 /** The manifest-driven sidebar: header slot, nav groups, rail toggle and footer slot. */
 function ShellSidebar({ props, view, sidebarProps }: {
   readonly props: AdminShellBaseProps; readonly view: ShellView; readonly sidebarProps: AdminShellSidebarProps;
@@ -55,11 +75,7 @@ function ShellSidebar({ props, view, sidebarProps }: {
   return (
     <Sidebar {...sidebarProps}>
       {props.slots.sidebarHeader}
-      <Sidebar.Nav groups={view.nav} soonLabel={props.labels.soon} collapsibleGroups={props.collapsibleGroups ?? []} />
-      <Sidebar.Footer>
-        <Sidebar.RailToggle expandLabel={props.labels.expandSidebar} collapseLabel={props.labels.collapseSidebar} />
-        {props.slots.sidebarFooter?.(view.slotArgs)}
-      </Sidebar.Footer>
+      <ShellSidebarContent props={props} view={view} />
     </Sidebar>
   );
 }
@@ -71,6 +87,7 @@ function renderShellSidebar({ props, view, drawer, id }: {
   const sidebarProps: AdminShellSidebarProps = {
     activeId: view.model.route.panelId, base: props.adminBase, open: drawer.open, id, label: props.labels.navigation,
     railStorageKey: props.railStorageKey, railDefaultCollapsed: props.railDefaultCollapsed ?? false,
+    ...(props.navigation.href ? { routeHref: (routePath: string) => props.navigation.href!({ base: props.adminBase, routePath }) } : {}),
   };
   if (!props.slots.sidebar) return <ShellSidebar props={props} view={view} sidebarProps={sidebarProps} />;
   return props.slots.sidebar({ ...view.slotArgs, nav: view.nav, sidebarProps, setDrawerOpen: drawer.setOpen });
@@ -101,8 +118,9 @@ function ShellMainColumn({ props, view, drawer, ids }: {
           onClick={() => drawer.setOpen((open) => !open)}>
           <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true"><path d="M2.5 5h13M2.5 9h13M2.5 13h13" strokeLinecap="round" /></svg>
         </button>
+        {props.slots.topbarStart != null && <div className="jini-admin-topbar-start">{props.slots.topbarStart}</div>}
         <span className="jini-admin-topbar-title">{props.title}</span>
-        {props.slots.topbar}
+        {props.slots.topbarEnd == null ? props.slots.topbar : <div className="jini-admin-topbar-end">{props.slots.topbarEnd}</div>}
       </div>
       <main ref={props.mainRef} id={ids.main} className="jini-admin-content" tabIndex={-1} data-agent-page={model.agentPageId ?? undefined}>
         {renderRoutedPanel({ model, slots: props.slots, slotArgs })}
@@ -130,10 +148,16 @@ function renderAssistant(slots: AdminShellBaseProps['slots']): ReactNode {
  */
 function ShellLayout({ args }: { readonly args: ShellLayoutArgs }): ReactNode {
   const { props, context, controller, session, appearance, routePath, drawer, ids } = args;
-  const { panels, capabilities, defaultPanelId, translateNav } = props;
+  const { panels, capabilities, defaultPanelId, translateNav, sidebarCustomization } = props;
   const model = useMemo(() => resolveAdminShellModel({ panels, session, routePath, defaultPanelId }, capabilities ? { capabilities } : {}),
     [panels, capabilities, session, routePath, defaultPanelId]);
-  const nav = useMemo(() => (translateNav ? translateNav({ groups: model.nav }) : model.nav), [translateNav, model]);
+  const getGroupId = sidebarCustomization?.getGroupId;
+  const customize = Boolean(sidebarCustomization);
+  const nav = useMemo(() => {
+    if (!customize) return translateNav ? translateNav({ groups: model.nav }) : model.nav;
+    const groups = identifySidebarGroups({ groups: model.nav }, { getGroupId });
+    return translateNav ? translateIdentifiedSidebarGroups({ groups, translateNav }) : groups;
+  }, [customize, getGroupId, translateNav, model]);
   const slotArgs: AdminShellSlotArgs = {
     context, session, route: model.route, logout: controller.logout, refreshSession: controller.refresh,
     ...(appearance ? { appearance } : {}),
@@ -141,7 +165,13 @@ function ShellLayout({ args }: { readonly args: ShellLayoutArgs }): ReactNode {
   const view: ShellView = { model, slotArgs, nav };
   const layout = (
     <div className={['jini-admin-layout', props.className].filter(Boolean).join(' ')}>
-      <a href={`#${ids.main}`} className="jini-admin-skip-link">{props.labels.skipToContent}</a>
+      <a href={`#${ids.main}`} className="jini-admin-skip-link" onClick={props.navigation.href ? (event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        const main = event.currentTarget.ownerDocument.getElementById(ids.main);
+        if (!main) return;
+        event.preventDefault();
+        main.focus();
+      } : undefined}>{props.labels.skipToContent}</a>
       {renderShellSidebar({ props, view, drawer, id: ids.sidebar })}
       {props.slots.beforeMain}
       {drawer.open && <button type="button" className="jini-admin-sidebar-backdrop" aria-label={props.labels.closeNavigation} onClick={() => drawer.setOpen(false)} />}

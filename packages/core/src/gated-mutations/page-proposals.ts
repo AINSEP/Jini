@@ -1,16 +1,19 @@
 import { plan, confirm, execute, ForbiddenError, PlanStaleError, type GatewayDeps, type GatedMutationHooks } from './gateway.js';
 import type { PrincipalKind } from './ports.js';
+import type { ApprovalPrecondition } from '../approval-precondition.js';
 
 type Pad = Record<string, never>;
 export interface PageProposal { kind: 'page'; parentId: string; slug: string; title: string }
 export interface PageSidebarState {
+  /** Whole-sidebar revision for readers. Approval binds only the target parent's children revision. */
   revision: string;
-  parents: readonly { id: string; label: string }[];
+  parents: readonly { id: string; label: string; revision: string }[];
   pages: readonly { parentId: string; slug: string }[];
 }
 export interface PageProposalDetails {
   proposal: PageProposal;
   expectedRevision: string;
+  precondition: ApprovalPrecondition;
   preview: { parentLabel: string; title: string; slug: string };
 }
 export interface PageApprovalReceipt {
@@ -22,6 +25,7 @@ export interface PageProposalPorts {
   readState(required: { scopeId: string }, optional?: Pad): Promise<PageSidebarState>;
   resolveActorClassIdentity: GatedMutationHooks<unknown, unknown>['resolveActorClassIdentity'];
   /** Atomically enforce expectedRevision and parent/slug uniqueness, then persist page + receipt.
+   * Compare the target parent's children revision using the captured precondition token in that transaction.
    * Return an opaque undo handle bound to this exact write. Host undo must check current authority
    * and version before reverting, and must use its existing mutation/undo path. */
   apply(required: { scopeId: string; details: PageProposalDetails; receipt: PageApprovalReceipt }, optional?: Pad): Promise<{ pageId: string; undoId: string }>;
@@ -36,7 +40,8 @@ function validateProposal({ proposal, state }: { proposal: PageProposal; state: 
   const parent = state.parents.find(item => item.id === proposal.parentId);
   if (!parent) throw new Error('Page parent is not allowed.');
   if (state.pages.some(page => page.parentId === proposal.parentId && page.slug === proposal.slug)) throw new Error('Page slug already exists.');
-  return { proposal: { kind: 'page', parentId: proposal.parentId, slug: proposal.slug, title: proposal.title }, expectedRevision: state.revision,
+  return { proposal: { kind: 'page', parentId: proposal.parentId, slug: proposal.slug, title: proposal.title }, expectedRevision: parent.revision,
+    precondition: { resourceKey: `page-parent:${proposal.parentId}`, targetId: proposal.slug, token: parent.revision },
     preview: { parentLabel: parent.label, title: proposal.title, slug: proposal.slug } };
 }
 
@@ -48,6 +53,7 @@ function proposalHooks({ ports, proposal, receipt }: { ports: PageProposalPorts;
       const state = await ports.readState({ scopeId: ports.scopeId });
       const details = validateProposal({ proposal, state });
       // An exact canonical fingerprint binds approval to scope, input AND the sidebar revision.
+      // For a create this is the target parent's children revision, so unrelated writes do not stale the plan.
       return { planHash: JSON.stringify(['page-proposal', ports.scopeId, details]), details };
     },
     executeMutation: async ({ details }) => {

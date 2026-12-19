@@ -1,4 +1,5 @@
 /** Extracted from the host plugin lifecycle. Effects are supplied per host context. */
+import { readContained } from "./skill-file-reader.js";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createActivationModule } from "./activation.js";
@@ -40,6 +41,8 @@ import type { AgentPluginLifecyclePorts } from "./ports.js";
 export interface TrustedPluginPackage {
   readonly pluginId: string;
   readonly packageRoot: string;
+  /** Only active bundled verdicts can supply executable page assets. */
+  readonly readPageText?: (input: { readonly filename: string }) => Promise<string>;
 }
 
 export interface TrustedPluginPackagesQuery {
@@ -102,6 +105,26 @@ function createTrustedPluginReaders({ assertContainedOnDisk, readFile }: {
   return { readTrustedPluginFile, importContainedModule };
 }
 
+// Keep the capability out of serialized verdicts. Bind it to the checked root
+// so mutating a returned object cannot redirect later asset reads.
+function admitPage(
+  plugin: TrustedPluginPackage,
+  active: boolean,
+  ports: AgentPluginLifecyclePorts,
+) {
+  if (!active) return plugin;
+  const { packageRoot } = plugin;
+  const { assertContainedOnDisk } = createPackagePathsModule(ports);
+  return Object.defineProperty(plugin, "readPageText", {
+    value: async ({ filename }: { filename: string }) => {
+      const absolute = await assertContainedOnDisk(packageRoot, filename);
+      const result = await readContained(ports.filesystem, absolute);
+      if ("refusal" in result) throw new Error("Plugin file refused");
+      return result.text;
+    },
+  });
+}
+
 function buildModule(ports: AgentPluginLifecyclePorts) {
   const readFile = ports.filesystem.readFile.bind(ports.filesystem);
   const { resolveAgentPluginActivation } = createActivationModule(ports);
@@ -128,7 +151,7 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
       if (!plugin.files.includes(query.filename)) continue;
       const refusal = await trustRefusal(query, plugin, bundled.get(plugin.pluginId), layout.root);
       const trusted = { pluginId: plugin.pluginId, packageRoot: plugin.packageRoot };
-      if (refusal === null) verdicts.push({ trusted });
+      if (refusal === null) verdicts.push({ trusted: admitPage(trusted, query.requireActive, ports) });
       else if (refusal === "inactive") await query.onInactive?.({ plugin: trusted });
       else verdicts.push({ refusal: `${query.contribution} from '${plugin.pluginId}' were not loaded: ${refusal}` });
     }

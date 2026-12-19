@@ -105,6 +105,23 @@ describe("createFederationRuntime", () => {
     expect(resolved.map(c => [c.config.connectionId, c.config.origin?.kind])).toEqual([["preset-p", "preset"], ["roster-a", undefined], ["roster-b", undefined]]);
   });
 
+  test("a removed source leaves live admission accounting and invalidates discovery", async () => {
+    const onAdmitted = vi.fn();
+    const removed = { connectionId: "roster-a", report: report({ drift: ["ghost"] }), isPreset: false };
+    const retained = { connectionId: "roster-b", report: report({ admitted: 1 }), isPreset: false };
+    const { required, reloadResults } = setup({ boot: async () => ({ ...empty, reports: [removed, retained] }) });
+    const runtime = createFederationRuntime(required, { onAdmitted });
+    await runtime.start();
+    expect(runtime.refusalPrefix()).not.toBe("");
+
+    const withdrawn = { newlyAdmittedConnectionIds: [], reports: [], connectFailures: [], removedConnectionIds: ["roster-a"] };
+    reloadResults.push(withdrawn);
+    expect(await runtime.reload()).toEqual(withdrawn);
+    expect(runtime.reports()).toEqual([retained]);
+    expect(runtime.refusalPrefix()).toBe("");
+    expect(onAdmitted).toHaveBeenCalledExactlyOnceWith(withdrawn);
+  });
+
   test("an admitting reload replaces that connection's report, recomputes the prefix and notifies", async () => {
     const onAdmitted = vi.fn();
     const boot = vi.fn(async () => ({ ...empty, reports: [{ connectionId: "roster-a", report: report({ drift: ["ghost"] }), isPreset: false }] }));

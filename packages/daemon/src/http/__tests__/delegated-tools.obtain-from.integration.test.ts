@@ -5,8 +5,7 @@ import { createInMemoryEventLog, createRunLifecycle, createToolExecutor, type Ru
 import { delegatedToolExecuteRoute, type DelegatedToolsHttpDeps } from '../delegated-tools.js';
 
 const PRINCIPAL: Principal = { id: 'obtain-from-principal' };
-/** What the handler's own `requireString` says for an input without `themeId`. */
-const MISSING_TEXT = "'themeId' (non-empty string) is required";
+const MISSING_TEXT = 'Invalid command arguments. Resend the corrected input shown in the command contract.';
 
 const schemaOf = (themeId: Record<string, unknown>) => ({
   type: 'object', additionalProperties: false, required: ['themeId'], properties: { themeId },
@@ -19,7 +18,7 @@ function buildHarness({ themeId, withLister = true, failWith }: { themeId: Recor
   const registry: ToolRegistry = createToolRegistry({});
   if (withLister) registry.register({ descriptor: { id: 'theme_list', readOnly: true }, policy: { authorize: () => 'allow' }, handler: async () => [] });
   registry.register({
-    descriptor: { id: 'theme_open', readOnly: true, inputSchema: schemaOf(themeId) },
+    descriptor: { id: 'theme_open', readOnly: true, inputSchema: schemaOf(themeId), inputExample: { themeId: 'example-theme' } },
     policy: { authorize: () => 'allow' },
     handler: async ({ input }) => {
       if (failWith !== undefined) throw new ToolInputError({ message: failWith });
@@ -41,21 +40,25 @@ async function call(harness: Harness, request: { input: unknown; requireReadOnly
 
 const GATEWAYS = [{ name: 'unconstrained gateway', requireReadOnly: false }, { name: 'read-only gateway', requireReadOnly: true }] as const;
 
-describe('delegated tool route: a validation answer today (characterization)', () => {
-  it.each(GATEWAYS)('$name: an absent required themeId without obtainFrom answers 400 BAD_REQUEST with the handler text and nothing else', async ({ requireReadOnly }) => {
-    const harness = buildHarness({ themeId: { type: 'string' } });
-    expect(await call(harness, { input: {}, requireReadOnly })).toEqual({ ok: false, error: { code: 'BAD_REQUEST', message: MISSING_TEXT } });
+function missingTheme(schema: Record<string, string>, guidance?: string[]) {
+  return { ok: false, error: { code: 'BAD_REQUEST', message: MISSING_TEXT, details: { stage: 'invalid_command_arguments',
+    command: { id: 'theme_open', description: '', readOnly: true, inputSchema: schemaOf(schema), inputExample: { themeId: 'example-theme' } },
+    issues: [{ kind: 'missing', path: '/themeId', schema }], ...(guidance === undefined ? {} : { guidance }) } } };
+}
+
+describe('delegated tool route: nested command validation', () => {
+  it.each(GATEWAYS)('$name: an absent required themeId without obtainFrom answers 400 with the repair contract', async ({ requireReadOnly }) => {
+    const schema = { type: 'string' };
+    expect(await call(buildHarness({ themeId: schema }), { input: {}, requireReadOnly })).toEqual(missingTheme(schema));
   });
 });
 
 describe('delegated tool route: a missing argument that declares obtainFrom', () => {
   const GUIDED = { type: 'string', obtainFrom: 'theme_list' };
 
-  it.each(GATEWAYS)('$name: the handler text is followed by exactly one sentence naming the lister', async ({ requireReadOnly }) => {
+  it.each(GATEWAYS)('$name: recovery includes exactly one sentence naming the lister', async ({ requireReadOnly }) => {
     const harness = buildHarness({ themeId: GUIDED });
-    expect(await call(harness, { input: {}, requireReadOnly })).toEqual({
-      ok: false, error: { code: 'BAD_REQUEST', message: `${MISSING_TEXT} List valid values for \`themeId\` with theme_list.` },
-    });
+    expect(await call(harness, { input: {}, requireReadOnly })).toEqual(missingTheme(GUIDED, ['List valid values for `themeId` with theme_list.']));
   });
 
   it.each(GATEWAYS)('$name: a property that is present keeps the handler text byte for byte', async ({ requireReadOnly }) => {
@@ -65,11 +68,11 @@ describe('delegated tool route: a missing argument that declares obtainFrom', ()
 
   it.each(GATEWAYS)('$name: an obtainFrom naming a tool the route does not hold adds no clause', async ({ requireReadOnly }) => {
     const harness = buildHarness({ themeId: GUIDED, withLister: false });
-    expect(await call(harness, { input: {}, requireReadOnly })).toEqual({ ok: false, error: { code: 'BAD_REQUEST', message: MISSING_TEXT } });
+    expect(await call(harness, { input: {}, requireReadOnly })).toEqual(missingTheme(GUIDED));
   });
 
-  it.each(GATEWAYS)('$name: a failure about another field adds no clause even while themeId is absent', async ({ requireReadOnly }) => {
+  it.each(GATEWAYS)('$name: a handler failure with valid shape is not mislabeled as a schema violation', async ({ requireReadOnly }) => {
     const harness = buildHarness({ themeId: GUIDED, failWith: 'name must be shorter than 10 characters' });
-    expect(await call(harness, { input: {}, requireReadOnly })).toEqual({ ok: false, error: { code: 'BAD_REQUEST', message: 'name must be shorter than 10 characters' } });
+    expect(await call(harness, { input: { themeId: 'example-theme' }, requireReadOnly })).toEqual({ ok: false, error: { code: 'BAD_REQUEST', message: 'name must be shorter than 10 characters' } });
   });
 });

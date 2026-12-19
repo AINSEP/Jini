@@ -3,6 +3,8 @@
  * `content.read`, writing raw HTML is `pages.edit_html` (a template is raw HTML on Pages storage).
  */
 
+import type { AgentToolDefinition } from "@jini-ai/core";
+
 const FIELD_CONTRACT =
   "A template is a full HTML email document. Its <title> is the subject (it may use fields). Fill-in fields are " +
   "written {{name}} anywhere in the HTML or the subject and declared in the head as " +
@@ -36,6 +38,7 @@ const EMAIL_TEMPLATE_LIST_TOOL = {
 /** The read-only get tool: carries the field contract, which is static text. */
 const EMAIL_TEMPLATE_GET_TOOL = {
   name: "email_template_get",
+  inputExample: { id: "welcome-email" },
   description: `Reads one email template: {id,name,subject,fields,version,updatedAt,html,undeclaredFields}. Pass version back as expectedVersion when editing. ${FIELD_CONTRACT} Requires content.read.`,
   sideEffects: "none" as const,
   authorization: { permission: "content.read" },
@@ -56,10 +59,11 @@ const EMAIL_TEMPLATE_PREVIEW_TOOL = {
 };
 
 /** The create and edit tools: the only ones whose text and authorization name the host's edit-HTML permission. */
-function emailTemplateWriteTools({ copy }: { copy: EmailTemplatesHostCopy }) {
+function emailTemplateWriteTools({ copy }: { copy: EmailTemplatesHostCopy }): AgentToolDefinition[] {
   return [
   {
       name: "email_template_create",
+      inputExample: { name: "New member welcome", subject: "Welcome to the studio" },
       description: `Creates an HTML email template. Give html for the full document, or omit it to start from a simple starter email built from subject and fields. Returns the template as email_template_get does. ${FIELD_CONTRACT} Requires ${copy.editHtmlPermission}.`,
       sideEffects: "mutates-durable-state" as const,
       authorization: { permission: copy.editHtmlPermission },
@@ -77,6 +81,7 @@ function emailTemplateWriteTools({ copy }: { copy: EmailTemplatesHostCopy }) {
     },
   {
       name: "email_template_edit",
+      inputExample: { id: "welcome-email", html: "<!doctype html><html><body><p>Welcome to the studio.</p></body></html>", expectedVersion: 3 },
       description: `Replaces an email template's whole HTML document. Read it first with email_template_get and send its version as expectedVersion; a stale version writes nothing (EMAIL_TEMPLATES_VERSION_CONFLICT). Returns the saved template. ${FIELD_CONTRACT} Requires ${copy.editHtmlPermission}.`,
       sideEffects: "mutates-durable-state" as const,
       authorization: { permission: copy.editHtmlPermission },
@@ -94,6 +99,6 @@ function emailTemplateWriteTools({ copy }: { copy: EmailTemplatesHostCopy }) {
  * The email-template tool catalog, bound once by the host with its {@link EmailTemplatesHostCopy};
  * bound with the host's own permission name, the model-facing text is the host's original catalog text.
  */
-export function createEmailTemplatesAgentToolCatalog({ copy }: { copy: EmailTemplatesHostCopy }, _optional: Record<string, never> = {}) {
+export function createEmailTemplatesAgentToolCatalog({ copy }: { copy: EmailTemplatesHostCopy }, _optional: Record<string, never> = {}): AgentToolDefinition[] {
   return [EMAIL_TEMPLATE_LIST_TOOL, EMAIL_TEMPLATE_GET_TOOL, ...emailTemplateWriteTools({ copy }), EMAIL_TEMPLATE_PREVIEW_TOOL];
 }

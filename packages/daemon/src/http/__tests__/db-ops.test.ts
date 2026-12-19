@@ -125,6 +125,17 @@ function fakeExecutorResolving(result: Awaited<ReturnType<ToolExecutor['execute'
 }
 
 describe('createDaemonDbToolRegistrations', () => {
+  it('marks every registration host-only unless explicitly opted into model exposure', () => {
+    const operations = makeOperations();
+    const defaults = createDaemonDbToolRegistrations({ operations });
+    const optedIn = createDaemonDbToolRegistrations({ operations }, { exposeToModel: true });
+    for (const key of ['inspect', 'verify', 'vacuum'] as const) {
+      expect(defaults[key].descriptor.metadata?.callerScope).toBe('host-only');
+      expect(optedIn[key].descriptor.metadata?.callerScope).toBeUndefined();
+      expect(optedIn[key].policy).toBe(denyAllDaemonDbPolicy);
+    }
+  });
+
   it('honors optional policy and descriptor settings together, retaining deny by default', () => {
     const operations = makeOperations();
     const policy: ToolPolicy = { authorize: () => 'allow' };

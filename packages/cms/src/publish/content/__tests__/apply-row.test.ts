@@ -3,6 +3,7 @@ import { CONTENT_HASH_VERSION } from "../content-hash.js";
 import { publishContentItemIdempotencyKey } from "../idempotency.js";
 import type { PublishContentHandler } from "../type-registry.js";
 import { PublishContentApplyRowError, type PackedEntity } from "../../transfer/index.js";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it, vi } from "vitest";
 import { checkExistence, checkAgreement, applyOrdinaryRow, refreshNonWritingRow, applyRetiringRow, type ApplyRowContext, type ApplyRowStep, type InspectedRow } from "../apply-row.js";
 import type { PublishContentOutcomeRow } from "../plan-rows.js";
@@ -96,10 +97,12 @@ it("applies only the verified source replacement for the acting operator and syn
 
 it("leaves the baseline and change ledger unchanged when apply refuses the row", async () => {
   const f = rowFixture();
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
   f.apply.mockRejectedValueOnce(new PublishContentApplyRowError({ rowOutcome: "blocked", message: "The source blob is missing." }));
-  expect(await applyOrdinaryRow({ step: f.step })).toEqual({
-    row: { ...f.row, outcome: "blocked", writes: false, reason: "This item could not be applied. Check its requirements on the destination. (error ERR-0000-0000-0000-0000)" }, changeSetId: null, retiredChangeSetId: null,
+  expect(await applyOrdinaryRow({ step: { ...f.step, ctx: { ...f.ctx, reporter } } })).toEqual({
+    row: { ...f.row, outcome: "blocked", writes: false, reason: "This item could not be applied. Check its requirements on the destination. (error ERR-1111-1111-1111-0001)" }, changeSetId: null, retiredChangeSetId: null,
   });
+  expect(reports).toHaveLength(1);
   expect(f.recordContentApplied).not.toHaveBeenCalled();
   expect(await f.baselineRepo.findOne(f.baselineKey)).toBeNull();
 });

@@ -5,8 +5,8 @@ import type { AdminShellAppearance, AdminThemeEnvironment, AdminThemePreferenceS
 /** Keep effects inside the host's scope; storage reads/writes never use ambient browser state. */
 export function useAdminTheme({ userId, workspace }: {
   readonly userId: string | null; readonly workspace: Readonly<Record<string, string>>;
-}, { theme, colorScheme, environment, preferenceStore, onColorSchemeChange, useThemeKit = useAdminThemeKit }: {
-  readonly theme?: AdminTheme;
+}, { theme, themeMode, colorScheme, environment, preferenceStore, onColorSchemeChange, useThemeKit = useAdminThemeKit }: {
+  readonly theme?: AdminTheme; readonly themeMode?: 'inline' | 'stylesheet';
   readonly colorScheme?: ColorSchemePreference;
   readonly environment?: AdminThemeEnvironment;
   readonly preferenceStore?: AdminThemePreferenceStorePort;
@@ -31,8 +31,8 @@ export function useAdminTheme({ userId, workspace }: {
   useEffect(() => {
     if (!theme) return undefined;
     if (!environment) throw new TypeError('AdminShell theme requires a themeEnvironment port');
-    return applyAdminTheme({ theme }, environment);
-  }, [theme, environment, applyAdminTheme]);
+    return applyAdminTheme({ theme }, themeMode === undefined ? environment : { ...environment, themeMode });
+  }, [theme, themeMode, environment, applyAdminTheme]);
 
   useEffect(() => {
     if (!environment || preference !== 'system') return undefined;

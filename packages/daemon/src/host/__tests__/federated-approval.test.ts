@@ -150,7 +150,7 @@ it('pins ranked search and describe to host review even if the adapter advertise
       metadata: { approval: { class: 'read', confirmation: 'direct' } } }),
   } });
   expect(catalog.search({ query: 'External' })[0]).toEqual({
-    id: 'site.action', description: 'External action', source: 'site', score: 7, metadata,
+    id: 'site.action', description: 'External action', source: 'site', score: 7, metadata, inputSignature: 'call describe_tool for the arguments',
   });
   expect(catalog.describe({ id: 'site.action' })?.metadata).toEqual(metadata);
 });

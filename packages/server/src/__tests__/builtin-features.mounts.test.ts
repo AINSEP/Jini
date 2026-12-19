@@ -152,10 +152,10 @@ describe('principals and agent projection', () => {
     const minimal = { id: 'x', name: 'X', available: true, models: [{ id: 'm', label: 'M' }], modelsSource: 'static' } as unknown as DetectedAgent;
     expect(projectDetectedAgent(minimal)).toStrictEqual({ id: 'x', name: 'X', available: true, models: [{ id: 'm', label: 'M' }], modelsSource: 'static' });
     const full = { ...minimal, version: '1.2', authStatus: 'ok', supportsConcreteModelSelection: false, supportsCustomModel: false,
-      models: [{ id: 'm', label: 'M', identityKind: 'alias', resolvedId: 'm-1', extra: 'dropped' }], modelCatalog: { a: 1 }, defaultModelResolution: { b: 2 },
-      reasoningOptions: [{ id: 'r', label: 'R', hidden: true }], diagnostics: [{ message: 'needs login' }] } as unknown as DetectedAgent;
+      models: [{ id: 'm', label: 'M', identityKind: 'alias', resolvedId: 'm-1', defaultReasoning: 'xhigh', extra: 'dropped' }], modelCatalog: { a: 1 }, defaultModelResolution: { b: 2 },
+      reasoningOptions: [{ id: 'r', label: 'R', hidden: true }], defaultReasoning: 'medium', diagnostics: [{ message: 'needs login' }] } as unknown as DetectedAgent;
     expect(projectDetectedAgent(full)).toStrictEqual({ id: 'x', name: 'X', available: true, version: '1.2', authStatus: 'ok',
-      models: [{ id: 'm', label: 'M', identityKind: 'alias', resolvedId: 'm-1' }], modelCatalog: { a: 1 }, defaultModelResolution: { b: 2 },
-      supportsConcreteModelSelection: false, reasoningOptions: [{ id: 'r', label: 'R' }], modelsSource: 'static', supportsCustomModel: false, diagnostic: 'needs login' });
+      models: [{ id: 'm', label: 'M', identityKind: 'alias', resolvedId: 'm-1', defaultReasoning: 'xhigh' }], modelCatalog: { a: 1 }, defaultModelResolution: { b: 2 },
+      supportsConcreteModelSelection: false, reasoningOptions: [{ id: 'r', label: 'R' }], defaultReasoning: 'medium', modelsSource: 'static', supportsCustomModel: false, diagnostic: 'needs login' });
   });
 });

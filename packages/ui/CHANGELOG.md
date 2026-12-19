@@ -1,3 +1,29 @@
+## 0.7.23
+
+- Export FileTree and useFileTree for lists of file paths, with keyboard navigation, file icons and full path tooltips. Import @jini-ai/ui/styles/file-tree.css for default styling. The plugin viewer accepts a host-bound FileTree through AdminKit.fileTree and retains the existing viewer for older kits.
+
+## 0.7.22
+
+- Fix the charts data-table fallback staying visible beside a mounted chart: `.jini-ui-data-table-frame` and the pagination bar now honour the `hidden` attribute.
+
+## 0.7.21
+
+- Document that hosts must load `plugin-layers.css` first and declare its `@layer` order before any other `@layer`, so a host `overrides` layer is not sorted below `jini-plugin`. No API changes.
+
+## 0.7.20
+
+- Share one dashboard table style across `native.data-table`, `shadcn.data-table`, the chart data-table fallback and markdown tables, with an optional `totals` row.
+- Forward the reasoning default in picker projections.
+
+- Install Radix primitives with UI so hosts can use adapters with different Radix versions. React and React DOM remain peers.
+- Keep Zod 4 as an opt-in peer for A2UI, interactive manifests and chart entries that share `zod/v3` schemas with the host. The default UI entry does not require that peer.
+
+- UI installs `class-variance-authority`, `clsx`, `tailwind-merge`, and `parse5`. Hosts no longer install these libraries separately for the styled controls, schema, or artifact renderer.
+
+## 0.7.19
+
+- Export the plugin UI cascade layer order through the theme and core entry points and ship the optional layer declaration stylesheet.
+
 ## 0.7.6
 
 ### Changes

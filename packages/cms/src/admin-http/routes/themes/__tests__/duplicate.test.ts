@@ -31,46 +31,49 @@ describe("themeDuplicateRoute", () => {
   });
 
   it("parses the source id, stringifies newName and keeps only a non-empty string newId", () => {
-    expect(themeDuplicateRoute.parse(raw({ themeId: "src" }, { newName: "Copy", newId: "my-id" }))).toEqual({ ok: true, value: { sourceThemeId: "src", newName: "Copy", newId: "my-id" } });
-    expect(themeDuplicateRoute.parse(raw({ themeId: "src" }, { newName: 123, newId: 42 }))).toEqual({ ok: true, value: { sourceThemeId: "src", newName: "123", newId: undefined } });
+    expect(themeDuplicateRoute.parse(raw({ themeId: "src" }, { newName: "Copy", newId: "my-id" }))).toEqual({ ok: true, value: { sourceThemeId: "src", newName: "Copy", newId: "my-id", mode: "full" } });
+    expect(themeDuplicateRoute.parse(raw({ themeId: "src" }, { newName: 123, newId: 42 }))).toEqual({ ok: true, value: { sourceThemeId: "src", newName: "123", newId: undefined, mode: "full" } });
     for (const body of [undefined, null, [], { newName: null, newId: "" }]) {
-      expect(themeDuplicateRoute.parse(raw({}, body))).toEqual({ ok: true, value: { sourceThemeId: "", newName: "", newId: undefined } });
+      expect(themeDuplicateRoute.parse(raw({}, body))).toEqual({ ok: true, value: { sourceThemeId: "", newName: "", newId: undefined, mode: "full" } });
     }
+  });
+
+  it("keeps structure-only and refuses an unknown mode with the accepted names", () => {
+    expect(themeDuplicateRoute.parse(raw({ themeId: "src" }, { newName: "Copy", mode: "structure-only" }))).toEqual({ ok: true, value: { sourceThemeId: "src", newName: "Copy", newId: undefined, mode: "structure-only" } });
+    expect(themeDuplicateRoute.parse(raw({ themeId: "src" }, { newName: "Copy", mode: "styles-only" }))).toEqual({ ok: false, error: { code: "BAD_REQUEST", message: "mode must be 'full' or 'structure-only'" } });
+    expect(themeDuplicateRoute.parse(raw({ themeId: "src" }, { newName: "Copy", mode: null }))).toEqual({ ok: false, error: { code: "BAD_REQUEST", message: "mode must be 'full' or 'structure-only'" } });
   });
 
   it("authorizes theme.edit on theme, duplicates, refreshes previews, then answers the copy and the catalogue", async () => {
     const { authorize, calls } = recordingAuthorize();
     const order: string[] = [];
-    const input = { sourceThemeId: "src", newName: "Copy", newId: undefined };
+    const input = { sourceThemeId: "src", newName: "Copy", newId: undefined, mode: "full" as const };
     const result = await themeDuplicateRoute.handle({ input, deps: makeDeps(order), context: PRINCIPAL, authorize }, { signal });
     expect(calls).toEqual([{ permission: "theme.edit", entityType: "theme" }]);
-    expect(order).toEqual([`duplicate:${JSON.stringify({ sourceThemeId: "src", newName: "Copy" })}`, "refresh", "catalog"]);
+    expect(order).toEqual([`duplicate:${JSON.stringify({ sourceThemeId: "src", newName: "Copy", mode: "full" })}`, "refresh", "catalog"]);
     expect(result).toEqual({ ok: true, value: {
       theme: { id: "copy", name: "Copy", tier: "static", status: "valid", errors: [] }, sourceThemeId: "src", files: 7, availableThemeIds: ["src", "copy"],
     } });
   });
 
+  it("forwards structure-only to the host's duplication service", async () => {
+    const order: string[] = [];
+    const result = await themeDuplicateRoute.handle({ input: { sourceThemeId: "src", newName: "Copy", newId: undefined, mode: "structure-only" }, deps: makeDeps(order), context: PRINCIPAL, authorize: recordingAuthorize().authorize }, { signal });
+    expect(order).toEqual([`duplicate:${JSON.stringify({ sourceThemeId: "src", newName: "Copy", mode: "structure-only" })}`, "refresh", "catalog"]);
+    expect(result.ok).toBe(true);
+  });
+
   it("reports a copy discovery did not load as invalid with no errors", async () => {
     const deps = makeDeps([], { duplicateTheme: () => ({ result: { id: "c", name: "C", tier: "static", sourceThemeId: "s", files: 1 }, theme: undefined }) });
-    const result = await themeDuplicateRoute.handle({ input: { sourceThemeId: "s", newName: "C", newId: "c" }, deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize });
+    const result = await themeDuplicateRoute.handle({ input: { sourceThemeId: "s", newName: "C", newId: "c", mode: "full" }, deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize });
     expect(result.ok && result.value.theme).toEqual({ id: "c", name: "C", tier: "static", status: "invalid", errors: [] });
   });
 
-  const expectedDuplicateCopy: Record<string, string> = {
-  SOURCE_NOT_FOUND: "The source theme could not be found. Refresh the theme list.",
-  ID_TAKEN: "Choose a different ID. A theme already uses this one.",
-  INVALID_NAME: "Enter a valid name for the copy.",
-  INVALID_ID: "Enter a valid ID for the copy.",
-  SOURCE_NOT_COPYABLE: "The source theme cannot be copied. Choose a different theme.",
-  SYMLINK: "Remove symbolic links from the source theme before copying it.",
-  TOO_LARGE: "The source theme exceeds the copy size limit.",
-  BAD_MANIFEST: "Fix the source theme manifest before copying it.",
-  };
-
-  it.each(Object.entries(THEME_DUPLICATE_ERROR_STATUS))("maps refusal %s to its status with fixed copy and the existing code", async (code, status) => {
+  it.each(Object.entries(THEME_DUPLICATE_ERROR_STATUS))("maps refusal %s to its status with the refusal's own message, the existing code and no incident id", async (code, status) => {
     const deps = makeDeps([], { duplicateTheme: () => { throw new FakeDuplicateError(code as ThemeDuplicateRefusalCode); } });
-    expect(await refusalOf(() => themeDuplicateRoute.handle({ input: { sourceThemeId: "s", newName: "C", newId: undefined }, deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize })))
-      .toEqual({ status, body: { error: expectedDuplicateCopy[code] + " (error ERR-0000-0000-0000-0000)", code } });
+    const answer = await refusalOf(() => themeDuplicateRoute.handle({ input: { sourceThemeId: "s", newName: "C", newId: undefined, mode: "full" }, deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize }));
+    expect(answer).toEqual({ status, body: { error: `refused ${code}`, code } });
+    expect(JSON.stringify(answer)).not.toContain("ERR-");
   });
 
   it("pins the status table", () => {
@@ -81,12 +84,12 @@ describe("themeDuplicateRoute", () => {
 
   it("rethrows an unrecognized failure, including one from the preview refresh", async () => {
     const deps = makeDeps([], { refreshThemePreviews: () => { throw new Error("refresh failed"); } });
-    await expect(themeDuplicateRoute.handle({ input: { sourceThemeId: "s", newName: "C", newId: undefined }, deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize })).rejects.toThrow("refresh failed");
+    await expect(themeDuplicateRoute.handle({ input: { sourceThemeId: "s", newName: "C", newId: undefined, mode: "full" }, deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize })).rejects.toThrow("refresh failed");
   });
 
   it("copies nothing when authorization refuses, and fails closed without an authorizer", async () => {
     const order: string[] = [];
-    const input = { sourceThemeId: "s", newName: "C", newId: undefined };
+    const input = { sourceThemeId: "s", newName: "C", newId: undefined, mode: "full" as const };
     await expect(themeDuplicateRoute.handle({ input, deps: makeDeps(order), context: PRINCIPAL, authorize: recordingAuthorize(["theme.edit"]).authorize })).rejects.toThrow("denied");
     await expect(themeDuplicateRoute.handle({ input, deps: makeDeps(order), context: PRINCIPAL })).rejects.toThrow(/no authorizer/);
     expect(order).toEqual([]);
@@ -99,8 +102,10 @@ it("retains a recognized host refusal's string detail and does not refresh the p
     duplicateTheme: () => { throw "Destination already taken."; },
     duplicateThemeErrorCode: ({ err }) => err === "Destination already taken." ? "ID_TAKEN" : undefined,
   });
-  expect(await refusalOf(() => themeDuplicateRoute.handle({
-    input: { sourceThemeId: "src", newName: "Copy", newId: "taken" }, deps, authorize: recordingAuthorize().authorize, context: PRINCIPAL,
-  }))).toEqual({ status: 409, body: { error: "Choose a different ID. A theme already uses this one. (error ERR-0000-0000-0000-0000)", code: "ID_TAKEN" } });
+  const answer = await refusalOf(() => themeDuplicateRoute.handle({
+    input: { sourceThemeId: "src", newName: "Copy", newId: "taken", mode: "full" }, deps, authorize: recordingAuthorize().authorize, context: PRINCIPAL,
+  }));
+  expect(answer).toEqual({ status: 409, body: { error: "Destination already taken.", code: "ID_TAKEN" } });
+  expect(JSON.stringify(answer)).not.toContain("ERR-");
   expect(order).toEqual([]);
 });

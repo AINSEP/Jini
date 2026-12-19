@@ -183,6 +183,11 @@ passes; none of these modules imports a host module or ships a default hook.
 - `FolderDropConfirmation`, `FolderDropError`, `FolderDropPathHint`, `FolderPathButton`: kit icons
   (mount under `AdminKitProvider`) and a required `useTHook` (the host chat library's `useT`); they
   render `jini-folder-drop-notice*` / `jini-composer-folder-path`, styled by the host.
+- `useFolderDrop(input, deps)` defaults to `deps.mode: "filesystem-root"`. A host can set
+  `mode: "reference-only"` in the existing `folderDropDeps` passed to `useFolderDropBridge` to stage
+  dropped or picked folders as composer references without reading or setting the server's custom
+  filesystem root. When no native path is available, a browser drop can stage the directory name as
+  a label. The stock confirmation says the folder was referenced and no filesystem access was granted.
 - `shell/components/MediaPickerDialog/JiniMediaPicker.hooks`: `useJiniMediaPicker(args)` takes the
   host's mounted `picker` (or `null`), its media `port`, its `errorRedaction` policy and an
   `errorIdOf(cause)` reader; it uses the kit's `useCachedLoader`.
@@ -281,6 +286,21 @@ The shell requires `apiBase`, `workspace`, `adminBase`, `defaultPanelId`,
 supplies every product value. Its session port exposes `read(context)`,
 `logout(context)` and `onUnauthenticated({ ...context, onUnauthenticated })`.
 
+The built-in topbar accepts optional `slots.topbarStart` and `slots.topbarEnd`
+without moving the main column or assistant pane. A panel's `nav.title` and
+`nav.linkAttributes` add link metadata while the shell owns the URL, events
+and active state. `nav.parentId` supports one level only. Grandchildren and
+children of unlisted parents keep their own routes but do not appear in the sidebar.
+
+Pass `mode: 'hash'` to `createAdminShellNavigation` to route URLs such as
+`/console/#/records?tab=history` without server rewrites for each panel. The
+default remains path-based. For custom sidebar composition, spread
+`sidebarProps` into `Sidebar` to keep built-in links in the chosen mode.
+
+The library renders folder controls only when `MediaApiPort.folders` is
+provided. Folder listings are paginated by the same controller used by the
+regular media grid. Without that binding, the existing library stays flat.
+
 Entity screens consume the existing entity port through `EntityRegistryPort` and
 require translation and navigation ports. `createEntityPanel({ adminBase,
 panelId, navigate, registry, translate }, options)` returns an `AdminShellPanel`.
@@ -295,6 +315,77 @@ test sources and passes after the upstream agentic and UI declarations are rebui
 Runtime tests and packing remain deferred under the owner's execution directive. Active owners
 must still update Sidebar/RowMenu callers and the entity/menu port APIs before the
 package can be released. The integration handoff records the remaining changes.
+
+## Customizable sidebar
+
+The built-in sidebar is unchanged unless a host passes `sidebarCustomization` to
+`AdminShell`. In a custom sidebar composition, pass the same binding to
+`<Sidebar.CustomizableNav groups={groups} customization={sidebarCustomization} />`
+inside `<Sidebar>`. This replaces the usual nav and footer, including the rail
+toggle. Pass any extra footer content as its `footer` prop.
+
+```tsx
+import { createSidebarCustomization, type SidebarCustomizationKit } from '@jini-ai/admin/react/sidebar-customization';
+import { useSerialWrites } from '@jini-ai/ui/panel-kit';
+import { applySortableCommand, emptySortableOrder, mergeSortableOrder, parseSortableOrder } from '@jini-ai/ui/sortable';
+import { SortableGroup, SortableGroups, SortableItem } from '@jini-ai/ui/sortable/react';
+import '@jini-ai/ui/sortable/style.css';
+
+const kit = {
+  applySortableCommand, emptySortableOrder, mergeSortableOrder, parseSortableOrder,
+  SortableGroup, SortableGroups, SortableItem, useSerialWrites,
+} satisfies SidebarCustomizationKit;
+
+const sidebarCustomization = createSidebarCustomization({
+  port: {
+    load: async () => (await readPreferences()) ?? { order: emptySortableOrder(), hiddenItemIds: [] },
+    save: writePreferences,
+  },
+}, { kit });
+```
+
+Alternatively, provide `AdminKit.sidebarCustomization` at the shell's existing
+`AdminKitProvider` and call `createSidebarCustomization({ port })`. Admin only
+depends on the injected kit's shape. If the host uses the UI implementations
+shown here, install them and the sortable React adapter's peers in the host.
+The opt-in entry still needs its `@jini-ai/agentic` peer. Create the binding
+once per operator and scope. The port stores one snapshot containing the versioned
+`order` and `hiddenItemIds`. A failed load shows default links, displays a fixed
+notice, and disables editing until a new load succeeds. Jini does not store link
+preferences itself.
+
+Style the footer controls in the host theme. For example, keep the disclosure
+and toggle on one row, with a centered toggle when the sidebar is collapsed:
+
+```css
+.jini-admin-sidebar-controls {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.is-rail .jini-admin-sidebar-controls {
+  justify-content: center;
+}
+```
+
+Drag links or group headings, or focus them and press Alt+Up/Down. The **Sidebar
+links** disclosure has a checkbox for every link and a reset button that restores
+both the default order and visibility. Hiding a link does not change its route
+or permissions. The shell derives IDs from the manifest before `translateNav`
+runs, so localization does not affect saved moves. When passing already-localized
+groups to the compound component, give each group a stable `id` or set
+`getGroupId` when creating the binding. Empty and duplicate IDs are rejected.
+
+To expose the same mutations to a browser agent, pass
+`agent: { modelContext, isEnabled }` to `createSidebarCustomization` using the
+host's existing admin WebMCP registry and access predicate. The tools are scoped
+to the mounted sidebar:
+
+- `sidebar.reorder({ itemId, groupId?, index? })` takes a zero-based final index
+  in the current or named group, counting hidden links. Supply `groupId` without
+  an index to append to that group.
+- `sidebar.set_visibility({ itemId, visible })` shows or hides a link.
 
 ## Kernel contracts
 
@@ -381,6 +472,11 @@ inputs; Jini never names one.
   label, the error decoder (`@jini-ai/protocol`'s `decodeApiError`; this package does not depend on
   protocol) and the server codes a passive read answers while the assistant is not running.
   `isClipboardRefusal` is a plain export. The host calls the factory once in its composition module.
+
+## Email template editor styles
+
+The email template editor entry loads its bundled stylesheet. Hosts do not need a
+separate style import when using that entry.
 
 ## Opt-in assistant dock styles
 

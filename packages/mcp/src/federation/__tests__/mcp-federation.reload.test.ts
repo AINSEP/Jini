@@ -30,7 +30,6 @@ function connection(connectionId: string): ResolvedFederatedConnection {
     connectTimeoutMs: FEDERATED_CONNECTION_DEFAULTS.connectTimeoutMs,
     callTimeoutMs: FEDERATED_CONNECTION_DEFAULTS.callTimeoutMs,
     maxResultBytes: FEDERATED_CONNECTION_DEFAULTS.maxResultBytes,
-    maxTools: FEDERATED_CONNECTION_DEFAULTS.maxTools,
   };
   const launch: McpHttpLaunchSpec = { url: `https://example.invalid/${connectionId}`, headers: {} };
   return { config, launch };

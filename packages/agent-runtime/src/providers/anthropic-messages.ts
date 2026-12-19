@@ -188,7 +188,7 @@ export interface AnthropicTurnOptions {
   readonly onSchemaFallback?: (event: ProviderSchemaFallback) => void;
   readonly maxTokens: number;
   readonly temperature?: number;
-  /** Tool-loop iteration ceiling (a single request counts as one iteration once it returns `stop_reason: 'tool_use'`). Defaults to 8 — generous for a real agentic turn, bounded so a misbehaving tool/model pair cannot loop forever. */
+  /** Tool-loop iteration ceiling (a single request counts as one iteration once it returns `stop_reason: 'tool_use'`). Defaults to 100 — generous for a real agentic turn, bounded so a misbehaving tool/model pair cannot loop forever. */
   readonly maxToolTurns?: number;
   /** Omit to run a single request with no tool-result feedback loop (pending tool calls are still emitted as `tool_use` events; the turn simply ends after the first response). */
   readonly executeTool?: AnthropicToolExecutor;
@@ -227,7 +227,7 @@ export interface AnthropicTurnResult {
 /** The vendor's public API origin; live model discovery and the messages client both default to it. */
 export const DEFAULT_ANTHROPIC_BASE_URL = 'https://api.anthropic.com';
 const DEFAULT_ANTHROPIC_VERSION = '2023-06-01';
-const DEFAULT_MAX_TOOL_TURNS = 8;
+const DEFAULT_MAX_TOOL_TURNS = 100;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

@@ -76,7 +76,7 @@ export interface CommandMutation<TResult> {
  * The shape of the `authorize()` gate, kept generic here so
  * `core/commands` never imports the `identity` library (that would invert the
  * dependency direction — `features`/libraries depend on `core`, not the
- * reverse; see `packages/user-management/src/server/authorize.ts`'s file header). Composition roots
+ * reverse; see `packages/user-management/src/core/authorize.ts`'s file header). Composition roots
  * (the host's composition root) bind a closure over the real
  * `identity.authorize()` and its repos, and pass that closure as
  * `ExecuteCommandDeps.authorize`.

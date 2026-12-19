@@ -13,7 +13,9 @@ it('publishes speech subpaths with explicit runtime metadata and copies the nati
     './macos': ['macos/index', 'node'],
   };
   for (const [subpath, [entry, runtime]] of Object.entries(entries)) {
-    expect(manifest.exports[subpath]).toEqual({ types: `./dist/${entry}.d.ts`, import: `./dist/${entry}.js`, default: `./dist/${entry}.js` });
+    const expected = { types: `./dist/${entry}.d.ts`, import: `./dist/${entry}.js`, default: `./dist/${entry}.js` };
+    // The Electron condition lets the packed guard verify the preload file without running it in Node.
+    expect(manifest.exports[subpath]).toEqual(subpath === './desktop/preload' ? { ...expected, electron: expected.import } : expected);
     expect(manifest.jini.entries[subpath]).toBe(runtime);
   }
   expect(manifest.exports['./macos/speech-helper.swift']).toBe('./dist/macos/speech-helper.swift');

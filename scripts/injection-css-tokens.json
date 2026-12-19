@@ -100,6 +100,7 @@
     "--jini-font-display",
     "--jini-font-heading",
     "--jini-font-mono",
+    "--jini-font-sans",
     "--jini-font-size-2xs",
     "--jini-font-size-base",
     "--jini-font-size-lg",

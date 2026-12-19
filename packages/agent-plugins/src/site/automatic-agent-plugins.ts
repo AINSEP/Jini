@@ -6,6 +6,7 @@ import type { ChatDeleteSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-
 import type { PluginMaturity } from '../lifecycle/host-tools/index.js';
 import type { AgentPluginPreferencesPort } from './service-ports.js';
 import type { AgentPluginWorkspaceLayout } from '@jini-ai/core/contracts/headless/plugin-host';
+import type { AgentPluginGuidanceSelectionOptions } from '../lifecycle/resolve-agent-plugin-refs.js';
 
 export interface AutomaticPluginDeps {
   createAutomaticAgentPluginUse: typeof createAutomaticAgentPluginUse;
@@ -27,11 +28,27 @@ export interface AutomaticPluginDeps {
 }
 
 /** The feature's consent port; the assistant supplies its principal-bound exchange adapter. */
-export type AskAgentPluginChoice = (required: {
-  surfaces: ChatDeleteSurfaceDeps; principalId: string; emitSurface: SurfaceEmitter; signal: AbortSignal;
+export type AskAgentPluginChoice<Surfaces extends ChatDeleteSurfaceDeps | undefined = ChatDeleteSurfaceDeps> = (required: {
+  surfaces: Surfaces; principalId: string; emitSurface: SurfaceEmitter; signal: AbortSignal;
   workspaceId: string; conversationId: string; preferenceRevisionSeq: number; selected: readonly string[];
   matches: Parameters<AutomaticAgentPluginPorts['ask']>[0]['matches'];
 }, optional?: Record<string, never>) => ReturnType<AutomaticAgentPluginPorts['ask']>;
+
+type ScopedRunDeps = Omit<AutomaticPluginDeps, 'resolve'> & {
+  resolveForEntry(required: { workspaceId: string }): AutomaticPluginDeps['resolve'];
+};
+type ScopedRunInput = { deps: ScopedRunDeps } & (
+  | { surfaces: ChatDeleteSurfaceDeps; askAgentPluginChoice: AskAgentPluginChoice }
+  | { surfaces?: undefined; askAgentPluginChoice: AskAgentPluginChoice<undefined> }
+);
+type BoundConsent = (required: Omit<Parameters<AskAgentPluginChoice>[0], 'surfaces'>) => ReturnType<AskAgentPluginChoice>;
+
+function bindConsent(input: ScopedRunInput): BoundConsent {
+  // Hosts that do not use Jini's exchange still receive the same scoped consent context.
+  if (input.surfaces === undefined) return required => input.askAgentPluginChoice({ ...required, surfaces: undefined });
+  const { surfaces, askAgentPluginChoice } = input;
+  return required => askAgentPluginChoice({ ...required, surfaces });
+}
 
 export interface AutomaticPluginRun {
   principal: Principal; conversationId: string; state: ChatAgentPluginState; query: string; pinned: readonly string[];
@@ -76,14 +93,14 @@ type Entry = { turnId: string; controller: ReturnType<typeof createAutomaticAgen
 
   type OfferLiveness = Parameters<ReturnType<typeof createAutomaticAgentPluginUse>['offer']>[0]['isAttemptLive'];
   const attemptKey = (scope: AgentPluginGuidanceAttempt) => JSON.stringify([scope.runId, scope.attempt, scope.principalId]);
-function createPluginChoiceAsk({ deps, surfaces, askAgentPluginChoice, context, abort }: Parameters<typeof createScopedAutomaticPluginRuns>[0] & { context: AutomaticPluginRun; abort: AbortController }, { getEntry, approve }: { getEntry: () => Entry; approve: (revisionSeq: number) => void }): AutomaticAgentPluginPorts['ask'] {
+function createPluginChoiceAsk({ deps, askAgentPluginChoice, context, abort }: Pick<ScopedRunState, 'deps' | 'askAgentPluginChoice'> & { context: AutomaticPluginRun; abort: AbortController }, { getEntry, approve }: { getEntry: () => Entry; approve: (revisionSeq: number) => void }): AutomaticAgentPluginPorts['ask'] {
   return async ({ matches }) => {
         const entry = getEntry();
         entry.pending = true;
         try {
           const preference = await deps.preferences.snapshot({ workspaceId: deps.workspaceId, principalId: context.principal.id });
           if (preference.mode !== 'ask') throw new ToolInputError({ message: deps.copy.preferenceBeforeAnswer });
-          const answer = await askAgentPluginChoice({ surfaces, principalId: context.principal.id,
+          const answer = await askAgentPluginChoice({ principalId: context.principal.id,
             workspaceId: deps.workspaceId, conversationId: context.conversationId, preferenceRevisionSeq: preference.revisionSeq,
             selected: context.state.decision?.selected ?? [],
             // A retry can replace this attempt while the card is open; its receipt belongs to the
@@ -116,17 +133,19 @@ function createPluginChoiceAsk({ deps, surfaces, askAgentPluginChoice, context, 
  * authorization or delivery. O(1) plus one resolver read.
  */
 export function bindAutomaticGuidanceResolver<Layout extends Pick<AgentPluginWorkspaceLayout, 'packages' | 'root'>>(
-  { workspaceLayout, resolveGuidance }: { workspaceLayout: Layout; resolveGuidance: (required: { pluginRefIds: readonly string[]; workspaceLayout: Layout }, optional: Omit<Parameters<AutomaticAgentPluginPorts['resolve']>[0], 'pluginId'> & { deliveryMode: 'inject'; allowInactiveGuidance: boolean }) => ReturnType<AutomaticAgentPluginPorts['resolve']> },
-  _optional = {},
+  { workspaceLayout, resolveGuidance }: { workspaceLayout: Layout; resolveGuidance: (required: { pluginRefIds: readonly string[]; workspaceLayout: Layout }, optional: HostGuidanceOptions & Omit<Parameters<AutomaticAgentPluginPorts['resolve']>[0], 'pluginId'> & { deliveryMode: 'inject'; allowInactiveGuidance: boolean }) => ReturnType<AutomaticAgentPluginPorts['resolve']> },
+  options: HostGuidanceOptions = {},
 ): AutomaticAgentPluginPorts['resolve'] {
   return ({ pluginId, ...request }, { allowInactiveGuidance = false } = {}) => resolveGuidance(
     { pluginRefIds: [pluginId], workspaceLayout },
-    { ...request, deliveryMode: 'inject', allowInactiveGuidance },
+    { ...options, ...request, deliveryMode: 'inject', allowInactiveGuidance },
   );
 }
 
+type HostGuidanceOptions = Pick<AgentPluginGuidanceSelectionOptions, 'isEnabled' | 'useFirstDeclaredSkill'>;
+
   /** One logical turn's controller wired to the existing catalog, resolver, consent card and settings ports. */
-  function createEntry({ mode, context, turnId, runId }: { mode: ChatAgentPlugins; context: AutomaticPluginRun; turnId: string; runId: string }, { deps, surfaces, askAgentPluginChoice, lateAnswers }: Parameters<typeof createScopedAutomaticPluginRuns>[0] & { lateAnswers: Map<string, ChatAgentPluginState> }): Entry {
+  function createEntry({ mode, context, turnId, runId }: { mode: ChatAgentPlugins; context: AutomaticPluginRun; turnId: string; runId: string }, { deps, askAgentPluginChoice, lateAnswers }: Pick<ScopedRunState, 'deps' | 'askAgentPluginChoice' | 'lateAnswers'>): Entry {
     const abort = new AbortController();
     const maturities = new Map<string, PluginMaturity | undefined>();
     let approvedPreferenceRevisionSeq: number | undefined;
@@ -141,7 +160,7 @@ export function bindAutomaticGuidanceResolver<Layout extends Pick<AgentPluginWor
       },
       rank: (input) => deps.rank({ query: input.query.slice(0, 16000), candidates: input.candidates, limit: input.limit }, { automatic: true }),
       resolve: deps.resolveForEntry({ workspaceId: deps.workspaceId }),
-      ask: createPluginChoiceAsk({ deps, surfaces, askAgentPluginChoice, context, abort }, { getEntry: () => entry, approve: revisionSeq => { approvedPreferenceRevisionSeq = revisionSeq; } }),
+      ask: createPluginChoiceAsk({ deps, askAgentPluginChoice, context, abort }, { getEntry: () => entry, approve: revisionSeq => { approvedPreferenceRevisionSeq = revisionSeq; } }),
       saveAuto: () => deps.preferences.saveAuto({ workspaceId: deps.workspaceId, principalId: context.principal.id,
         ...(approvedPreferenceRevisionSeq !== undefined && { expectedRevisionSeq: approvedPreferenceRevisionSeq }) }),
       publish: async value => {
@@ -157,7 +176,7 @@ export function bindAutomaticGuidanceResolver<Layout extends Pick<AgentPluginWor
   // This small id loader uses the SAME trusted pinned-ref resolver as the capability backstop.
   
 
-function buildPluginGuidanceRegistration({ runs, turns, deps }: { runs: Map<string, Entry>; turns: Map<string, Entry>; deps: Parameters<typeof createScopedAutomaticPluginRuns>[0]['deps'] }, _optional = {}) {
+function buildPluginGuidanceRegistration({ runs, turns, deps }: { runs: Map<string, Entry>; turns: Map<string, Entry>; deps: ScopedRunDeps }, _optional = {}) {
   return buildDomainRegistrations({
     domain: 'agent-plugin-guidance', catalogModule: deps.catalogModule,
     catalog: indexCatalogById({ catalog: deps.catalog }),
@@ -169,7 +188,7 @@ function buildPluginGuidanceRegistration({ runs, turns, deps }: { runs: Map<stri
 
 
 
-async function loadPluginGuidance({ input: raw, run, principal, signal }: Parameters<ToolHandler>[0], { runs, turns, deps }: { runs: Map<string, Entry>; turns: Map<string, Entry>; deps: Parameters<typeof createScopedAutomaticPluginRuns>[0]['deps'] }) {
+async function loadPluginGuidance({ input: raw, run, principal, signal }: Parameters<ToolHandler>[0], { runs, turns, deps }: { runs: Map<string, Entry>; turns: Map<string, Entry>; deps: ScopedRunDeps }) {
       const input = requireInputRecord({ input: raw });
       const pluginId = requireString({ input, key: 'pluginId' });
       if (Object.keys(input).some(key => !['pluginId', 'skill', 'file'].includes(key))) throw new ToolInputError({ message: 'Only pluginId, skill and file are accepted' });
@@ -187,8 +206,8 @@ async function loadPluginGuidance({ input: raw, run, principal, signal }: Parame
    * throw before using consent. Settings/catalog effects stay in their existing ports.
    * @complexity O(1) ownership lookup plus the automatic-use owner's catalog work.
    */
-  async function bind({ runId, messageId, context }: { runId: string; messageId?: string | undefined; context: AutomaticPluginRun }, state: { deps: Parameters<typeof createScopedAutomaticPluginRuns>[0]['deps']; surfaces: ChatDeleteSurfaceDeps; askAgentPluginChoice: AskAgentPluginChoice; runs: Map<string, Entry>; turns: Map<string, Entry>; lateAnswers: Map<string, ChatAgentPluginState> }): Promise<Entry | undefined> {
-    const { deps, surfaces, askAgentPluginChoice, runs, turns, lateAnswers } = state;
+  async function bind({ runId, messageId, context }: { runId: string; messageId?: string | undefined; context: AutomaticPluginRun }, state: ScopedRunState): Promise<Entry | undefined> {
+    const { deps, askAgentPluginChoice, runs, turns, lateAnswers } = state;
     // core.interface definitions are in this existing boot chain, after the UI-tab definitions.
     await deps.siteTitleReady;
     const mode = await deps.preferences.mode({ workspaceId: deps.workspaceId, principalId: context.principal.id });
@@ -200,7 +219,7 @@ async function loadPluginGuidance({ input: raw, run, principal, signal }: Parame
     const existing = runs.get(runId) ?? turns.get(turnId);
     if (existing) return rejoin({ existing, runId, ...(messageId === undefined ? {} : { messageId }), context }, { runs });
     const current = withLateAnswer({ context }, lateAnswers);
-    const entry = createEntry({ mode, context: current, turnId, runId }, { deps, surfaces, askAgentPluginChoice, lateAnswers });
+    const entry = createEntry({ mode, context: current, turnId, runId }, { deps, askAgentPluginChoice, lateAnswers });
     turns.set(turnId, entry);
     runs.set(runId, entry);
     // An Off event clears an earlier usage strip without reading the catalog or loading guidance.
@@ -211,7 +230,7 @@ async function loadPluginGuidance({ input: raw, run, principal, signal }: Parame
     return entry;
   }
 
-  async function start({ runId, messageId, context }: { runId: string; messageId?: string; context: AutomaticPluginRun }, state: { deps: Parameters<typeof createScopedAutomaticPluginRuns>[0]['deps']; surfaces: ChatDeleteSurfaceDeps; askAgentPluginChoice: AskAgentPluginChoice; runs: Map<string, Entry>; turns: Map<string, Entry>; lateAnswers: Map<string, ChatAgentPluginState> }): Promise<string> {
+  async function start({ runId, messageId, context }: { runId: string; messageId?: string; context: AutomaticPluginRun }, state: ScopedRunState): Promise<string> {
     const { turns } = state;
     const entry = await bind({ runId, messageId, context }, state);
     if (!entry) return '';
@@ -224,7 +243,7 @@ async function loadPluginGuidance({ input: raw, run, principal, signal }: Parame
    * The first successful offer id is cached per attempt, so a repeated offer cannot re-key a receipt;
    * a replacement attempt has another key and never inherits it. @complexity O(1) plus the owner's draft.
    */
-  async function offer({ runId, messageId, context, scope, offerId, isAttemptLive }: { runId: string; messageId?: string | undefined; context: AutomaticPluginRun; scope: AgentPluginGuidanceAttempt; offerId: string; isAttemptLive: OfferLiveness }, state: { deps: Parameters<typeof createScopedAutomaticPluginRuns>[0]['deps']; surfaces: ChatDeleteSurfaceDeps; askAgentPluginChoice: AskAgentPluginChoice; runs: Map<string, Entry>; turns: Map<string, Entry>; lateAnswers: Map<string, ChatAgentPluginState> }): Promise<AgentPluginGuidanceOffer> {
+  async function offer({ runId, messageId, context, scope, offerId, isAttemptLive }: { runId: string; messageId?: string | undefined; context: AutomaticPluginRun; scope: AgentPluginGuidanceAttempt; offerId: string; isAttemptLive: OfferLiveness }, state: ScopedRunState): Promise<AgentPluginGuidanceOffer> {
     const { turns } = state;
     if (scope.runId !== runId || scope.principalId !== context.principal.id) throw new Error('Agent Plugin run is unavailable');
     const entry = await bind({ runId, messageId, context }, state);
@@ -239,14 +258,14 @@ async function loadPluginGuidance({ input: raw, run, principal, signal }: Parame
 
   /** Record the delivered ids of this attempt's offer. Only a live alias of the same principal may
    * commit; Jini refuses a retired, replaced or older attempt and replays a same-choice receipt. */
-  async function commit({ scope, offerId, deliveredIds }: { scope: AgentPluginGuidanceAttempt; offerId: string; deliveredIds: readonly string[] }, { signal }: { signal?: AbortSignal | undefined } = {}, { runs, turns }: { deps: Parameters<typeof createScopedAutomaticPluginRuns>[0]['deps']; surfaces: ChatDeleteSurfaceDeps; askAgentPluginChoice: AskAgentPluginChoice; runs: Map<string, Entry>; turns: Map<string, Entry>; lateAnswers: Map<string, ChatAgentPluginState> }): Promise<{ readonly guidanceIds: readonly string[] }> {
+  async function commit({ scope, offerId, deliveredIds }: { scope: AgentPluginGuidanceAttempt; offerId: string; deliveredIds: readonly string[] }, { signal }: { signal?: AbortSignal | undefined } = {}, { runs, turns }: ScopedRunState): Promise<{ readonly guidanceIds: readonly string[] }> {
     const entry = runs.get(scope.runId);
     if (!entry || entry.context.principal.id !== scope.principalId) throw new Error('Agent Plugin run is unavailable');
     try { return await entry.controller.commit({ scope, offerId, deliveredIds }, signal ? { signal } : {}); }
     finally { releaseDetached(entry, turns); }
   }
 
-  async function prepareGuidance({ run, tool, signal }: Parameters<PrepareToolGuidance>[0], { runs, turns, deps }: { deps: Parameters<typeof createScopedAutomaticPluginRuns>[0]['deps']; surfaces: ChatDeleteSurfaceDeps; askAgentPluginChoice: AskAgentPluginChoice; runs: Map<string, Entry>; turns: Map<string, Entry>; lateAnswers: Map<string, ChatAgentPluginState> }): Promise<string> {
+  async function prepareGuidance({ run, tool, signal }: Parameters<PrepareToolGuidance>[0], { runs, turns, deps }: ScopedRunState): Promise<string> {
     const entry = runs.get(run.id);
     if (!entry) return '';
     try { return await entry.controller.prepare({ ...(tool.metadata?.guidanceCapabilities ? { capabilities: tool.metadata.guidanceCapabilities } : {}), signal }); }
@@ -264,7 +283,7 @@ async function loadPluginGuidance({ input: raw, run, principal, signal }: Parame
   /** Dispose an attempt alias. Durable attempt replacement retains a pending exchange until its
    * answer/normal exchange expiry; explicit disposal aborts it. O(1), no persistent writes.
    */
-  function forget({ runId }: { runId: string }, { preservePending = false } = {}, { runs, turns }: { deps: Parameters<typeof createScopedAutomaticPluginRuns>[0]['deps']; surfaces: ChatDeleteSurfaceDeps; askAgentPluginChoice: AskAgentPluginChoice; runs: Map<string, Entry>; turns: Map<string, Entry>; lateAnswers: Map<string, ChatAgentPluginState> }): void {
+  function forget({ runId }: { runId: string }, { preservePending = false } = {}, { runs, turns }: ScopedRunState): void {
     const entry = runs.get(runId);
     if (!entry) return;
     runs.delete(runId);
@@ -273,16 +292,29 @@ async function loadPluginGuidance({ input: raw, run, principal, signal }: Parame
     entry.abort.abort();
     if (turns.get(entry.turnId) === entry) turns.delete(entry.turnId);
   }
+type ScopedRunState = { deps: ScopedRunDeps; askAgentPluginChoice: BoundConsent; runs: Map<string, Entry>;
+  turns: Map<string, Entry>; lateAnswers: Map<string, ChatAgentPluginState> };
+type ScopedPluginRuns = {
+  start(input: Parameters<typeof start>[0], optional?: Record<string, never>): ReturnType<typeof start>;
+  offer(input: Parameters<typeof offer>[0], optional?: Record<string, never>): ReturnType<typeof offer>;
+  commit(input: Parameters<typeof commit>[0], optional?: Parameters<typeof commit>[1]): ReturnType<typeof commit>;
+  prepareGuidance: PrepareToolGuidance;
+  loadRegistration: NonNullable<ReturnType<typeof buildPluginGuidanceRegistration>>;
+  forget(input: Parameters<typeof forget>[0], optional?: Parameters<typeof forget>[1]): void;
+  guidanceIds(input: { runId: string }, optional?: Record<string, never>): ReturnType<Entry['controller']['guidanceIds']>;
+};
+
 /** Logical-turn controllers share preflight and the actual authorized tool gate. Cleanup is explicit.
  * @returns start/forget, the read-only guidance loader and the tool preparation hook.
  * @complexity O(1) identity lookup; one controller per live turn, one late answer per chat.
  */
-export function createScopedAutomaticPluginRuns({ deps, surfaces, askAgentPluginChoice }: { deps: Omit<AutomaticPluginDeps, 'resolve'> & { resolveForEntry(required: { workspaceId: string }): AutomaticPluginDeps['resolve'] }; surfaces: ChatDeleteSurfaceDeps; askAgentPluginChoice: AskAgentPluginChoice }, _options = {}) {
+export function createScopedAutomaticPluginRuns(input: ScopedRunInput, _options = {}): ScopedPluginRuns {
+  const { deps } = input;
   const turns = new Map<string, Entry>();
   const runs = new Map<string, Entry>();
   // A terminal attempt cannot publish its late answer. Hand it to the next turn in this chat.
   const lateAnswers = new Map<string, ChatAgentPluginState>();
-  const state = { deps, surfaces, askAgentPluginChoice, runs, turns, lateAnswers };
+  const state = { deps, askAgentPluginChoice: bindConsent(input), runs, turns, lateAnswers };
   const loadRegistration = buildPluginGuidanceRegistration({ runs, turns, deps });
   if (loadRegistration === undefined) throw new Error('Agent Plugin guidance has no load tool registration');
   return {
@@ -296,6 +328,6 @@ export function createScopedAutomaticPluginRuns({ deps, surfaces, askAgentPlugin
   };
 }
 
-export function createAutomaticPluginRuns({ deps, surfaces, askAgentPluginChoice }: { deps: AutomaticPluginDeps; surfaces: ChatDeleteSurfaceDeps; askAgentPluginChoice: AskAgentPluginChoice }, _options = {}) {
+export function createAutomaticPluginRuns({ deps, surfaces, askAgentPluginChoice }: { deps: AutomaticPluginDeps; surfaces: ChatDeleteSurfaceDeps; askAgentPluginChoice: AskAgentPluginChoice }, _options = {}): ScopedPluginRuns {
   return createScopedAutomaticPluginRuns({ deps: { ...deps, resolveForEntry: () => deps.resolve }, surfaces, askAgentPluginChoice });
 }

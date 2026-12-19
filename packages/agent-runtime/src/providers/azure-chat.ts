@@ -109,7 +109,7 @@ export interface AzureTurnOptions {
   readonly temperature?: number;
   /** Defaults to 8192 when omitted or not a positive number — a token limit is always sent, matching OD's real `azure` proxy handler (see module doc). */
   readonly maxTokens?: number;
-  /** Same bound and rationale as `AnthropicTurnOptions.maxToolTurns`. Defaults to 8. */
+  /** Same bound and rationale as `AnthropicTurnOptions.maxToolTurns`. Defaults to 100. */
   readonly maxToolTurns?: number;
   readonly executeTool?: AzureToolExecutor;
   readonly onEvent: (event: AzureTurnEvent) => void;

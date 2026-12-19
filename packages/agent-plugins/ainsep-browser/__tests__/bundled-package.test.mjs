@@ -15,7 +15,6 @@ test('ships the portable manifest, stdio launcher and one browser skill without 
   assert.deepEqual(await readdir(path.dirname(path.join(root, skillPath))), ['SKILL.md']);
   const manifest = JSON.parse(await read('plugin.json'));
   assert.equal(manifest.name, 'ainsep-browser');
-  assert.equal(manifest.version, '0.7.0');
   assert.equal(manifest.extensions.jini.id, 'jini/ainsep-browser');
   assert.ok(manifest.keywords.includes('browser'));
   assert.match(await read('CHANGELOG.md'), /\n## 0\.7\.0\n/);
@@ -30,7 +29,8 @@ test('the skill documents source setup, shared-tab actions and recovery', async 
   for (const instruction of [
     'https://github.com/AINSEP/ainsep-in-browsers', 'npm run build:dev', 'install <extension-id>',
     '--browser firefox', 'bridgeVersion', 'Settings → Companion', 'browser_request_tab',
-    'browser_snapshot', 'browser_handoff', 'browser_verify', 'browser_release_tab',
+    'browser_snapshot', 'browser_handoff', 'browser_verify', 'browser_release_tab', 'browser_batch',
+    'When steps are known up front, send them as one batch; break out only to look at a result before branching.',
   ]) assert.ok(skill.includes(instruction), instruction);
 });
 

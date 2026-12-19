@@ -371,7 +371,8 @@ async function main(): Promise<void> {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
   };
-  const runtime = createNativeAgentRuntime({ env });
+  const runtime = createNativeAgentRuntime({ env }, { appDataDir: dataDir });
+  const agentRuntime = createAgentRuntimeBindings({ runtime }) satisfies AgentRuntimePort;
   const runtimeExecutorOptions = { runtimeState: runtime.state, hostEnv: runtime.hostEnv,
     codexDisablePlugins: runtime.codex.disablePlugins === true, piGracefulShutdownMs: runtime.pi.gracefulShutdownMs ?? 5000 };
   const mediaTaskStore = await createSqliteMediaTaskStore({ dbPath: resolve(dataDir, 'media-tasks.db') });
@@ -407,6 +408,7 @@ async function main(): Promise<void> {
   const frontendControl = createFrontendControl({
     setTimer: nodeSessionTimer,
     // The lab binds a DOM driver without a host file resolver.
+    // Only the native renderer's session claims page.screenshot. The daemon catalog is unscoped.
     capabilities: [...PAGE_CAPABILITIES.filter(({ id }) => id !== 'page.upload_file'), ...CHAT_CAPABILITIES, ...WEBMCP_LAB_CAPABILITIES],
     resolveBindToken: ({ request }) => {
       try {
@@ -582,7 +584,7 @@ async function main(): Promise<void> {
               decoded.project,
             );
             const executor = createAgentExecutor({ lifecycle, hostEnv: runtimeExecutorOptions.hostEnv, runtime: executorRuntimeFor({ hostEnv: runtimeExecutorOptions.hostEnv }),
-              agentRuntime: createAgentRuntimeBindings({ runtime }) satisfies AgentRuntimePort }, {
+              agentRuntime }, {
               // Gives the spawned CLI `execute_delegated_tool`, the agent-native route into the
               // same `ToolExecutor` gate `frontendControl` registers its capabilities behind.
               ...(mcpBridge !== undefined ? { mcpJsonInjection: mcpBridge } : {}),

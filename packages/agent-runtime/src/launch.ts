@@ -7,6 +7,7 @@ import path, { delimiter } from 'node:path';
 import { inspectAgentExecutableResolution, userToolchainBinDirs } from './executables.js';
 import type { AgentLaunchResolution, RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { trimCharsEnd } from '@jini-ai/core/text';
+import { defaultRuntimeState } from './runtime-state.js';
 import { resolveCodexLaunch } from './defs/codex/launch.js';
 
 export function resolveAgentLaunch({ def }: { def: RuntimeAgentDef }, options: ExecutableResolutionOptions & { configuredEnv?: Record<string, string> } = {}
@@ -18,9 +19,11 @@ export function resolveAgentLaunch({ def }: { def: RuntimeAgentDef }, options: E
   const childPathPrepend = path.isAbsolute(resolution.selectedPath)
     ? [path.dirname(resolution.selectedPath)]
     : [];
-  return { ...resolution, ...(def.id === 'codex' ? resolveCodexLaunch({ selectedPath: resolution.selectedPath, childPathPrepend }) : {
+  const launch: AgentLaunchResolution = { ...resolution, ...(def.id === 'codex' ? resolveCodexLaunch({ selectedPath: resolution.selectedPath, childPathPrepend }) : {
     launchPath: resolution.selectedPath, launchKind: 'selected', childPathPrepend, diagnostic: null,
   }) };
+  const cliVersion = (options.state ?? defaultRuntimeState).cliVersions.get(`${def.id}\u0000${launch.launchPath}`);
+  return cliVersion ? { ...launch, cliVersion } : launch;
 }
 
 export function applyAgentLaunchEnv({ env, launch }: { env: NodeJS.ProcessEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'> }, { nodeBinDir = path.dirname(process.execPath), appendPathDirs = userToolchainBinDirs() }: { nodeBinDir?: string; appendPathDirs?: string[] } = {}

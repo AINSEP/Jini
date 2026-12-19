@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/voice",
-  "version": "0.7.7",
+  "version": "0.7.20",
   "description": "Voice capture contracts, push-to-talk controls, and isolated browser and desktop speech adapters.",
   "license": "Apache-2.0",
   "repository": {
@@ -35,6 +35,10 @@
         "./desktop": ["react", "electron"]
       }
     },
+    "optionalPeerEntries": {
+      "react": ["./react"],
+      "electron": ["./desktop/preload"]
+    },
     "optionalPeers": {
       "react": "opt-in: push-to-talk UI; import @jini-ai/voice/react — Install react to use the Voice controls.",
       "electron": "opt-in: native speech preload; import @jini-ai/voice/desktop/preload — Run the host preload in Electron to expose the speech bridge."
@@ -68,6 +72,7 @@
     },
     "./desktop/preload": {
       "types": "./dist/desktop/preload/index.d.ts",
+      "electron": "./dist/desktop/preload/index.js",
       "import": "./dist/desktop/preload/index.js",
       "default": "./dist/desktop/preload/index.js"
     },

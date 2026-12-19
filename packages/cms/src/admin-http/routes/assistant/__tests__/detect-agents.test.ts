@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { assistantDetectAgentsRoute, toExecutionTabAgent } from "../detect-agents.js";
+import { agentDiscoveryPending, assistantDetectAgentsRoute, toExecutionTabAgent } from "../detect-agents.js";
 import { agent, PERMISSION, PRINCIPAL, raw, recordingAuthorize, WORKSPACE_ID } from "./execution-helpers.js";
 
-function deps(snapshot = { agents: [agent()], discoveryPending: false }) {
+type Snapshot = Awaited<ReturnType<Parameters<typeof assistantDetectAgentsRoute.handle>[0]["deps"]["detectAgents"]>>;
+
+function deps(snapshot: Snapshot = { agents: [agent()], discoveryPending: false }) {
   const forces: boolean[] = [];
   return {
     forces,
@@ -38,6 +40,26 @@ describe("assistantDetectAgentsRoute", () => {
       { id: "cli-a", label: "CLI A", installed: true, version: "1.2.3", path: "/bin/a", discoveryPending: true },
       { id: "cli-b", label: "CLI B", installed: false, discoveryPending: true },
     ] } });
+  });
+
+  // Regression: chat waited on "Waiting for the active model catalog" for the slowest CLI (aider 11.4 s)
+  // although Claude Code had answered in 0.2 s, because every row carried the scan-wide flag.
+  it("marks only the agents the host still lists as unsettled pending, so a fast agent is ready while a slow one probes", async () => {
+    const { deps: d } = deps({ agents: [agent({ id: "claude", name: "Claude" }), agent({ id: "aider", name: "Aider" })],
+      discoveryPending: true, pendingAgentIds: ["aider"] });
+    const result = await assistantDetectAgentsRoute.handle({ input: { force: false }, deps: d, context: PRINCIPAL, authorize: recordingAuthorize().authorize });
+    expect(result).toEqual({ ok: true, value: { data: [
+      { id: "claude", label: "Claude", installed: true, discoveryPending: false },
+      { id: "aider", label: "Aider", installed: true, discoveryPending: true },
+    ] } });
+  });
+
+  it("a finished scan is never pending, even when the host still names agents", () => {
+    const snapshot = { agents: [], discoveryPending: false, pendingAgentIds: ["aider"] };
+    expect(agentDiscoveryPending({ snapshot, agentId: "aider" })).toBe(false);
+    expect(agentDiscoveryPending({ snapshot: { ...snapshot, discoveryPending: true }, agentId: "aider" })).toBe(true);
+    expect(agentDiscoveryPending({ snapshot: { ...snapshot, discoveryPending: true }, agentId: "claude" })).toBe(false);
+    expect(agentDiscoveryPending({ snapshot: { agents: [], discoveryPending: true }, agentId: "claude" })).toBe(true);
   });
 
   it("a denied principal never reaches the detector", async () => {

@@ -78,10 +78,27 @@ describe("presentationPatchRoute", () => {
 
   it("maps validation and styling errors to a flat 400, a missing row to a flat 404, and rethrows the rest", async () => {
     const failing = (err: Error) => fakeDeps({ setActiveTheme: async () => { throw err; } }).deps;
-    expect(await refusalOf(() => run(failing(new PresentationSettingsValidationError({ message: "bad id ''" }))))).toEqual({ status: 400, body: { error: "Choose a valid theme and check its presentation settings. (error ERR-0000-0000-0000-0000)" } });
-    expect(await refusalOf(() => run(failing(new StylingRequired("needs styling"))))).toEqual({ status: 400, body: { error: "Choose a valid theme and check its presentation settings. (error ERR-0000-0000-0000-0000)" } });
-    expect(await refusalOf(() => run(failing(new PresentationSettingsNotFoundError({ message: "no row" }))))).toEqual({ status: 404, body: { error: "Presentation settings could not be found. Check that the site has been set up. (error ERR-0000-0000-0000-0000)" } });
+    // Typed refusals answer their own caller-safe message and carry no incident id.
+    const refusals = [
+      await refusalOf(() => run(failing(new PresentationSettingsValidationError({ message: "bad id ''" })))),
+      await refusalOf(() => run(failing(new StylingRequired("needs styling")))),
+      await refusalOf(() => run(failing(new PresentationSettingsNotFoundError({ message: "no row" })))),
+    ];
+    expect(refusals[0]).toEqual({ status: 400, body: { error: "bad id ''" } });
+    expect(refusals[1]).toEqual({ status: 400, body: { error: "needs styling" } });
+    expect(refusals[2]).toEqual({ status: 404, body: { error: "no row" } });
+    expect(JSON.stringify(refusals)).not.toContain("ERR-");
     await expect(run(failing(new Error("disk gone")))).rejects.toThrow("disk gone");
+  });
+
+  it("answers the styling refusal's own plain message even when the host wraps it in a generic validation error", async () => {
+    const plain = "This structure copy still needs styling. Ask the assistant to finish its design before activating it.";
+    const wrapped = new PresentationSettingsValidationError(
+      { message: "Choose a valid theme and check its presentation settings." },
+      { cause: new StylingRequired(plain) },
+    );
+    const refusal = await refusalOf(() => run(fakeDeps({ setActiveTheme: async () => { throw wrapped; } }).deps));
+    expect(refusal).toEqual({ status: 400, body: { error: plain } });
   });
 
   it("fails closed without an authorizer", async () => {

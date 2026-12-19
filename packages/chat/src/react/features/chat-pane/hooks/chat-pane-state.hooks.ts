@@ -130,7 +130,8 @@ export function usePaneState(options: UseChatPaneOptions, _optional = {}): PaneS
   };
 }
 
-export function usePaneControllers({ options, guard, useConversationHook }: {
+export function usePaneControllers({ options, guard, useConversationHook, pane }: {
+  pane: NonNullable<UseConversationOptions['pane']>;
   options: UseChatPaneOptions;
   guard: PaneState['guard'];
   useConversationHook: (options: UseConversationOptions) => UseConversationResult;
@@ -144,7 +145,7 @@ export function usePaneControllers({ options, guard, useConversationHook }: {
     workingDirectoryAccess: options.workingDirectoryAccess,
   } }));
   const { requestedSelection, selection, selectedAgent, readiness } = usePaneSelection({ options, internalSelection });
-  const conversation = useConversationHook(paneConversationOptions({ options, guard, selection, readiness }));
+  const conversation = useConversationHook({ ...paneConversationOptions({ options, guard, selection, readiness }), pane });
   useEffect(() => options.subscribeToSurfaces?.(emission => {
     // Browser-requested cards are not agent turns and cannot supply run/answer authority.
     const data = emission.channel === 'mcp-ui' ? emission.payload.resource : emission.payload;
@@ -241,21 +242,23 @@ export function usePaneComposerState({ options, state, controllers }: Pick<PaneE
 }
 
 function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 'options' | 'controllers'>, _optional = {}): PaneComposerState['setSelection'] {
-  const { composer, requestedSelection, selection, setInternalSelection } = controllers;
+  const { composer, requestedSelection, selection, setInternalSelection, readiness } = controllers;
   const selectionControlled = options.selection !== undefined;
   const setComposerAgent = composer.setAgent;
   useEffect(() => {
-    if (!selection.agentId) return;
+    // Provisional rows can omit the saved model. Only a settled catalog can replace it.
+    if (!selection.agentId || readiness.reason === 'model-resolving') return;
+    setComposerAgent(selection);
     if (
       requestedSelection.agentId === selection.agentId
       && requestedSelection.model === selection.model
       && requestedSelection.reasoning === selection.reasoning
     ) return;
     if (!selectionControlled) setInternalSelection(selection);
-    setComposerAgent(selection);
     options.onSelectionChange?.(selection);
   }, [
     setComposerAgent,
+    readiness.reason,
     options.onSelectionChange,
     selectionControlled,
     requestedSelection.agentId,

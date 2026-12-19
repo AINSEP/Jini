@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSearchEnricher } from '../search-enricher.js';
+import { createSearchEnricher } from '@jini-ai/core/tool-catalog-memory';
 
 const marker = ' | vocab: ';
 const enricher = createSearchEnricher({

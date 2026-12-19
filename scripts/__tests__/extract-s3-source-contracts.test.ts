@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
@@ -7,7 +7,6 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (file: string) => readFileSync(new URL('../../' + file, import.meta.url), 'utf8');
 const originalUi = execFileSync('git', ['show', '35c4961af718f0f30591c46d2ea2756c4484a731:packages/ui/package.json'], { cwd: root, encoding: 'utf8' });
 const optionalPeers = (source: string) => source.match(/"optionalPeers": \{[\s\S]*?\n    \}/)?.[0];
-
 // The A2 changeset was consumed by the 0.7.0 release (de6f836534), so its evidence now lives as the
 // c393010 entry under each package's 0.7.0 "Minor Changes" heading.
 const minorEntry = (pkg: string, commit: string) => {
@@ -56,11 +55,28 @@ it('F5 checker collects every import through one live collection branch', () => 
   expect(body.match(/specs\.add\(node\.moduleSpecifier\.text\)/g)).toHaveLength(1);
 });
 
+function peerLines({ source }: { source: string }): Map<string, string> {
+  const block = optionalPeers(source) ?? '';
+  return new Map([...block.matchAll(/^([ 	]*"([^"]+)": "[^\r\n]*"),?$/gm)]
+    .map(([, line, name]) => [name!, line!]));
+}
+
 it('F5 UI optional-peer strings preserve the original em-dash formatting exactly', () => {
-  expect(Object.keys(JSON.parse(originalUi).jini.optionalPeers)).toHaveLength(18);
+  const original = peerLines({ source: originalUi });
+  expect(original.size).toBe(18);
   // The lexical-rich-text-editor subpath and its three optional peers were deleted on purpose (0bf610e759);
   // Every surviving entry must still match the original bytes, em-dashes included.
-  const deleted = ['"@lexical/react"', '"@lexical/utils"', '"lexical"'];
-  const surviving = optionalPeers(originalUi)!.split('\n').filter(line => !deleted.some(name => line.trimStart().startsWith(name + ':'))).join('\n');
-  expect(optionalPeers(read('packages/ui/package.json'))).toBe(surviving);
+  const current = peerLines({ source: read('packages/ui/package.json') });
+  const surviving = [...original.keys()].filter(name => current.has(name));
+  expect(surviving).toEqual(expect.arrayContaining(['@tanstack/react-query', '@mcp-ui/client', 'shiki']));
+  for (const name of surviving) expect(current.get(name), name).toBe(original.get(name));
+});
+
+it('writes optional peer prose with literal UTF-8 em dashes in the published manifests', () => {
+  const packages = readdirSync(new URL('../../packages/', import.meta.url));
+  for (const directory of [...packages, 'cms/forms']) {
+    const file = `packages/${directory}/package.json`;
+    if (!existsSync(new URL('../../' + file, import.meta.url))) continue;
+    expect(optionalPeers(read(file)) ?? '', file).not.toContain('\\u2014');
+  }
 });

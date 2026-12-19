@@ -97,6 +97,7 @@ export const deploymentsAgentToolCatalog: AgentToolDefinition[] = [
     sideEffects: "mutates-durable-state",
     authorization: { permission: "system.export" },
     inputSchema: TRIGGER_EXPORT_SCHEMA,
+    inputExample: {},
   },
   {
     name: "deployment_diagnose_static_export",
@@ -105,6 +106,7 @@ export const deploymentsAgentToolCatalog: AgentToolDefinition[] = [
     sideEffects: "none",
     authorization: { permission: "system.read" },
     inputSchema: NO_INPUT_SCHEMA,
+    inputExample: {},
   },
   {
     name: "deployment_get_export_status",
@@ -113,6 +115,7 @@ export const deploymentsAgentToolCatalog: AgentToolDefinition[] = [
     sideEffects: "none",
     authorization: { permission: "system.read" },
     inputSchema: NO_INPUT_SCHEMA,
+    inputExample: {},
   },
   {
     name: "deployment_get_dockerfile",
@@ -121,6 +124,7 @@ export const deploymentsAgentToolCatalog: AgentToolDefinition[] = [
     sideEffects: "none",
     authorization: { permission: "system.read" },
     inputSchema: NO_INPUT_SCHEMA,
+    inputExample: {},
   },
   {
     name: "deployment_set_dockerfile",
@@ -129,5 +133,7 @@ export const deploymentsAgentToolCatalog: AgentToolDefinition[] = [
     sideEffects: "mutates-durable-state",
     authorization: { permission: "system.write" },
     inputSchema: SET_DOCKERFILE_SCHEMA,
+    inputExample: { contents: "FROM scratch\n", ifMatch: '"example-etag"' },
+    usageNotes: "Use the current etag from deployment_get_dockerfile and the complete Dockerfile contents you intend to save.",
   },
 ];

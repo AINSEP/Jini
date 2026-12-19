@@ -17,19 +17,23 @@ beforeAll(() => { audit = auditSubpathIsolation({ repoRoot }); }, 120_000);
 
 describe('platform OS helper import isolation', () => {
   // Local scanner/Windows hardening refactors reuse Core; pin their exact closures too.
-  const primitives = ['byte-limit', 'creator-kind', 'errors', 'http', 'ids', 'image-signatures', 'index', 'json', 'lazy-proxy', 'logger', 'node-shape',
+  // 07cdc6d5a added chat-observation, re-exported by the primitives barrel; it only has type imports, so no chat coupling loads.
+  const primitives = ['byte-limit', 'chat-observation', 'creator-kind', 'errors', 'http', 'ids', 'image-signatures', 'index', 'json', 'lazy-proxy', 'logger', 'node-shape',
     'paths', 'result', 'sse', 'tasks', 'time', 'trim-chars'].map(name => `packages/core/src/primitives/${name}.ts`);
+  // Before the narrow import:
   // 5f12a2970 moved command planning down into Core's runtime contracts; command.ts loads that barrel.
-  const runtimeContracts = ['command', 'environment', 'file-lock', 'fs', 'http', 'platform', 'process', 'terminal']
-    .map(name => `packages/core/src/contracts/runtime/${name}.ts`).concat('packages/core/src/contracts/runtime.ts');
+  // Keep only the command leaf now that it has a public entry.
+  const commandContract = 'packages/core/src/contracts/runtime/command.ts';
   // 9a2bcb954 made the primitives logger describe errors via model-facing-tool-errors, which labels ToolInputError.
   const errorLabels = ['model-facing-tool-errors', 'records', 'tool-input-envelope', 'tool-input-errors',
     'tool-input-normalization', 'tool-input-repairs', 'tool-registry'].map(name => `packages/core/src/${name}.ts`);
   // The core/text barrel gained pure helpers (ca2c66153, 6f8dc8c24, acde4493a, b97726192, 70b2a894d)
   // and redact.ts was split into sibling redaction modules (1ff48eb52).
-  const text = ['descriptor-i18n', 'dictionary-translator', 'escape', 'format-byte-size', 'format-timestamp', 'index',
-    'is-abort-error', 'line-tail', 'merge-locale-overlays', 'mime', 'redact-urls', 'resolve-active-tab-id',
-    'sanitize-untrusted-text', 'tagged-text-suppression', 'template-i18n', 'upload-limit-message']
+  // fd5a60e0a / 6a58b708f added the shared dashboard-table styles and cell rules to core/text.
+  const text = ['data-table-styles.generated', 'descriptor-i18n', 'dictionary-translator', 'escape', 'format-byte-size',
+    'format-timestamp', 'index', 'is-abort-error', 'line-tail', 'merge-locale-overlays', 'mime', 'redact-urls',
+    'resolve-active-tab-id', 'sanitize-untrusted-text', 'table-cells', 'tagged-text-suppression', 'template-i18n',
+    'upload-limit-message']
     .map(name => `packages/core/src/text/${name}.ts`)
     .concat(['redact', 'redaction-collectors', 'redaction-exact-secrets', 'redaction-labels', 'redaction-patterns',
       'redaction-spans', 'secret-shapes', 'primitives/byte-limit', 'primitives/trim-chars'].map(name => `packages/core/src/${name}.ts`));
@@ -37,7 +41,7 @@ describe('platform OS helper import isolation', () => {
     const entry = audit.closures.find(closure => closure.package === '@jini-ai/platform' && closure.subpath === `./${name}`);
     // Exact closure checks catch indirect barrel loads, including services without external deps.
     const files = [`packages/platform/src/${name}.ts`];
-    if (name === 'command' || name === 'process') files.push(...primitives, ...runtimeContracts, ...errorLabels);
+    if (name === 'command' || name === 'process') files.push(...primitives, commandContract, ...errorLabels);
     if (name === 'process' || name === 'proxy-env') files.push(...text);
     // de09c6ed1 split process.ts into probe and footprint siblings.
     if (name === 'process') files.push('packages/platform/src/command.ts', 'packages/platform/src/shell.ts',
@@ -65,9 +69,18 @@ describe('model-discovery policy import isolation', () => {
       'packages/agent-runtime/src/model-discovery-config.ts',
       'packages/agent-runtime/src/model-discovery-yaml.ts',
       'packages/agent-runtime/src/model-discovery.ts',
+      // The barrel re-exports shortAgentVersion, a pure leaf with no imports.
+      'packages/core/src/contracts/agents/agent-version.ts',
       // 1945f053c moved the agent vocabulary (RuntimeSelectionError, model catalog) to core/contracts/agents.
       'packages/core/src/contracts/agents/index.ts',
+      // Always on: the barrel re-exports resolveLiveChatCapability, a pure leaf with no imports.
+      'packages/core/src/contracts/agents/live-chat.ts',
       'packages/core/src/contracts/agents/model-catalog.ts',
+      // 1a5965e6e: the barrel re-exports personalMcpExplicitlyOff, a pure leaf with no imports.
+      'packages/core/src/contracts/agents/native-tool-policy.ts',
+      // Model discovery measures queue, probe and cache work, without loading the runtime barrel.
+      'packages/core/src/contracts/runtime/startup-timing.ts',
+      'packages/core/src/errors/idioms.ts',
     ]);
     expect(entry?.dependencies).toEqual(['@jini-ai/core']);
     const runtimeImports = entry!.files.flatMap(file => extractImports({ absFilePath: fileURLToPath(new URL(file, new URL('../../', import.meta.url))) }))

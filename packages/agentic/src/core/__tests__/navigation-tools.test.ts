@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { fromJSONSchema } from 'zod';
 import { createNavigationTools, NAVIGATION_CAPABILITIES, PAGE_CAPABILITIES, type NavigationPorts } from '../index.js';
 
 const pages = [
@@ -19,6 +20,13 @@ function fixture(options: Partial<NavigationPorts> = {}) {
   };
   return { ports, ...createNavigationTools({ ports }) };
 }
+
+describe('built-in frontend capability examples', () => {
+  it.each([...PAGE_CAPABILITIES, ...NAVIGATION_CAPABILITIES])('publishes a schema-valid example for $id', capability => {
+    expect(capability).toHaveProperty('inputExample');
+    expect(fromJSONSchema(capability.inputSchema as Parameters<typeof fromJSONSchema>[0]).safeParse(capability.inputExample).success).toBe(true);
+  });
+});
 
 describe('createNavigationTools', () => {
   it('publishes only opt-in session verbs and classifies opening as an unconfirmed view change', () => {

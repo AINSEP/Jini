@@ -1,3 +1,4 @@
+import { ToolInputError } from "@jini-ai/core";
 import type { RowMenuItem } from "../react/index.js";
 import type { Translate } from "@jini-ai/core/text";
 
@@ -91,15 +92,46 @@ export interface ThemePageRowMenuHandlers {
  * @complexity O(n) in `availableTemplates.length` — one bounded scan of the two shell candidates.
  */
 
+/**
+ * The id and slug a page handle carries, trimmed, refusing when the slug is unknown.
+ *
+ * A page row normally has both. A handle built from an unresolved id (the assistant asking for a
+ * page that no longer exists) has no slug, and template-building `undefined` into the path would
+ * navigate to a route that cannot exist and fail later with a generic error. The id is kept only
+ * for the one case that needs it — a page whose slug is the root alias, where it keeps that page
+ * distinct from the root page.
+ *
+ * @throws {ToolInputError} When neither handle is present, or the id has no slug to navigate to.
+ * @complexity O(1).
+ */
+function requirePageHandle({ page }: { page: PageAdminHandle | undefined }, _optional: Record<string, never> = {}): { id: string; slug: string } {
+  const id = typeof page?.id === "string" ? page.id.trim() : "";
+  const slug = typeof page?.slug === "string" ? page.slug.trim() : "";
+  if (!id && !slug) {
+    throw new ToolInputError({ message: "No page has an id or slug to open. List pages to get their ids." });
+  }
+  if (!slug) {
+    throw new ToolInputError({ message: `No page has the slug for the id '${id}'. List pages to get their ids.` });
+  }
+  return { id, slug };
+}
+
 export function createPageRouteRules({ deps }: { deps: {
   THEME_DEFAULT_SENTINEL: string;
   routeBase: string; rootAlias: string; shellNames: readonly string[];
   actions: { details: { key: string; label: string }; edit: { key: string; label: string } };
 } }, _optional = {}) {
   return {
-    pageAdminPath(page: PageAdminHandle, _optional = {}): string {
-      if (page.slug === "/") return `${deps.routeBase}/${deps.rootAlias}`;
-      return `${deps.routeBase}/${page.slug === deps.rootAlias ? page.id : page.slug}`;
+    pageAdminPath(page: PageAdminHandle | undefined, _optional = {}): string {
+      const { id, slug } = requirePageHandle({ page });
+      if (slug === "/") return `${deps.routeBase}/${deps.rootAlias}`;
+      if (slug === deps.rootAlias) {
+        if (!id) {
+          throw new ToolInputError({ message: `No page has the id for '${deps.rootAlias}'. The page using that address is missing its required id. List pages to get their ids.` });
+        }
+        return `${deps.routeBase}/${id}`;
+      }
+      return `${deps.routeBase}/${slug}`;
     },
     themePageRowMenuItems({ row, handlers, t }: { row: { pageId: string }; handlers: ThemePageRowMenuHandlers; t: Translate }, _optional = {}): RowMenuItem[] {
       return [

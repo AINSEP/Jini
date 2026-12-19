@@ -146,6 +146,7 @@ test('note tool uses the host permission and writes user notes, not learned fact
     const entryPath = 'project.md';
     const toolId = 'agent_plugin_write_note';
     expect(pluginNoteToolCatalog({ permission }).find(item => item.name === toolId)).toMatchObject({
+      inputExample: { pluginId: 'example-plugin', entryPath: 'notes/project.md', text: 'Prefer metric units.' },
       authorization: { permission }, sideEffects: 'mutates-durable-state',
       inputSchema: { required: ['pluginId', 'entryPath', 'text'], additionalProperties: false },
     });

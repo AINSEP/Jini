@@ -1,4 +1,5 @@
 import type { NativeCapabilities, NativeToolPolicyInput, RunConsentKey, RunPlan, RunPlanHost } from '@jini-ai/core/contracts/agents';
+import { personalMcpExplicitlyOff } from '@jini-ai/core/contracts/agents';
 /** Native fallback tools, independent of a host's catalog and identity policy. */
 export const NATIVE_FALLBACK_TOOLS: readonly string[] = Object.freeze([
   'Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'BashOutput', 'KillShell',
@@ -90,8 +91,10 @@ type PlanningDef = { name: string; supportsNativeToolAccess?: boolean; mcpIsolat
 function loadsOwnSources(def: PlanningDef, policy: NativeToolPolicyInput, blocked: boolean): boolean {
   const isolation = blocked ? 'none' : def.mcpIsolation;
   if (isolation === 'no-client') return false;
+  // A per-run claim isolates exactly when the shared predicate says personal MCP is off. Unset inherits
+  // personal MCP (owner 2026-11-30), so it loads own sources and still asks for consent.
   if (typeof isolation === 'object' && typeof isolation.perRun === 'string' && isolation.perRun.length > 0) {
-    return policy.nativeCapabilities?.userMcp === true;
+    return !personalMcpExplicitlyOff(policy);
   }
   return true;
 }

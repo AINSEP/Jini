@@ -2,6 +2,8 @@
 import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { AgentPluginMemoryPanel } from "../AgentPluginMemoryPanel.js";
 import type { AgentPluginMemoryPort, PluginMemoryListing } from "../hooks/agent-plugin-memory-port.hooks.js";
 import { useAgentPluginMemory } from "../hooks/use-agent-plugin-memory.hooks.js";
@@ -11,8 +13,8 @@ const listing = (pluginId: string, notes: PluginMemoryListing["notes"] = []): Pl
   pluginId, notes, learned: [], limits: { learned: 12, notes: 8, files: 16 },
 });
 const describeApiError = ({ e, fallback }: { e: unknown; fallback: string }) => `${fallback} ${String(e)}`;
-function mount(port: AgentPluginMemoryPort, pluginId = "planner") {
-  return renderHook(({ id }) => useAgentPluginMemory({ pluginId: id, port, t: english, describeApiError }), {
+function mount(port: AgentPluginMemoryPort, pluginId = "planner", { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {}) {
+  return renderHook(({ id }) => useAgentPluginMemory({ pluginId: id, port, t: english, describeApiError }, reporter ? { reporter } : {}), {
     initialProps: { id: pluginId }, wrapper: PluginQueryHarness,
   });
 }
@@ -160,8 +162,10 @@ it("keeps the editor disabled and exposes a status if a successful read has malf
   const badListing = { ...listing("planner"), notes: "not an array" } as unknown as PluginMemoryListing;
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
-    const { result } = mount({ read: async () => badListing, saveNote });
-    await waitFor(() => expect(result.current.status).toBe("Could not load memory. (error ERR-0000-0000-0000-0000)"));
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const { result } = mount({ read: async () => badListing, saveNote }, "planner", { reporter });
+    await waitFor(() => expect(result.current.status).toBe("Could not load memory. (error ERR-1111-1111-1111-0001)"));
+    expect(reports).toHaveLength(1);
     expect(result.current.editorDisabled).toBe(true);
     await act(async () => { await result.current.save(); });
     expect(saveNote).not.toHaveBeenCalled();

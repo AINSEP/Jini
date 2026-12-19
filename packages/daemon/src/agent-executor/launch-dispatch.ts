@@ -57,11 +57,12 @@ function runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }
   };
 }
 
-export function wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath, mcpBridge, httpMcp, resolveBridgeProbeEntry, newMessageId }: { scope: ExecutorScope;
+export function wireRunInput({ warm, scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath, mcpBridge, httpMcp, resolveBridgeProbeEntry, newMessageId, scratchSession }: { warm?: import('./live-chat/session.js').LiveTurn; scope: ExecutorScope;
   input: AgentExecutorRunInput; def: RuntimeAgentDef; streamFormat: SupportedStreamFormat; child: ChildProcess;
   modelCatalog: ModelCatalogSnapshot | undefined; cleanupStagedFiles: () => Promise<void>;
   writtenMcpJsonPath: string | undefined; mcpBridge: McpBridgeDelivery | null; httpMcp: boolean;
   newMessageId: () => string;
+  scratchSession?: boolean | undefined;
   resolveBridgeProbeEntry: () => Parameters<typeof wireChildLifecycle>[0]['bridgeProbeEntry'];
 }, _options = {}): StdinCloseHandle | null {
   const formatForStdin = { streamFormat };
@@ -71,6 +72,8 @@ export function wireRunInput({ scope, input, def, streamFormat, child, modelCata
         continuation: scope.options.continuation,
         ...runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }),
         runId: input.runId,
+        warm, scratchSession,
+        startupTrace: scope.startupTrace,
         def,
         streamFormat: formatForStdin.streamFormat,
         child,
@@ -89,7 +92,7 @@ export function wireRunInput({ scope, input, def, streamFormat, child, modelCata
   scope.liveRunInputs.set(runId, stdinHandle ? stdinHandle.sendUserMessage : async ({ text, id = newMessageId(), attachmentIds }, { imageContents } = {}) => {
     return scope.liveRunRelays.get(runId)?.enqueue({ id, text, hasAttachments: (attachmentIds?.length ?? 0) > 0 || (imageContents?.length ?? 0) > 0 }) ?? 'unsupported';
   });
-  child.once('close', () => { scope.liveRunInputs.delete(runId); scope.liveRunRelays.delete(runId); });
+  if (!warm) child.once('close', () => { scope.liveRunInputs.delete(runId); scope.liveRunRelays.delete(runId); });
   return stdinHandle;
 }
 
@@ -106,9 +109,8 @@ async function dispatchAcpPrompt({ scope, input, def, child, modelCatalog, clean
   // this call site deliberately sends the raw input prompt rather than the image-delivery
   // rewrite (see `resolveImageDeliveryAndArgvBudget`'s call site above — an ACP def delivers
   // images natively and must never also get `'prompt-path'`'s appended paths), and the prefix
-  // is the part of the overlay decision that applies to whatever prompt text a transport was
-  // already sending. `''` for `reasonix` (env-var) and any resumed ACP session, so those keep
-  // sending byte-identical text and never receive the overlay twice.
+  // is the part of the overlay decision that applies to either prompt. Defs that deliver the
+  // overlay separately, such as reasonix via env var, leave the prefix empty.
       prompt: `${overlayDelivery.promptPrefix}${input.prompt}`,
       cwd: input.cwd,
       permissionMode: input.permissionMode,
@@ -116,6 +118,7 @@ async function dispatchAcpPrompt({ scope, input, def, child, modelCatalog, clean
       model: input.model,
       effort: input.reasoning,
       resumeSessionId: input.resumeSessionId, resumesViaAcpLoad: def.resumesSessionViaAcpLoad === true,
+      coldStartContext: input.coldStartContext?.trim() ? `${overlayDelivery.promptPrefix}${input.coldStartContext}` : undefined,
       ...(modelCatalog ? { modelCatalog } : {}),
       imagePaths: input.imagePaths ?? [],
       envFormat: def.acpMcpEnvFormat,
@@ -123,6 +126,7 @@ async function dispatchAcpPrompt({ scope, input, def, child, modelCatalog, clean
     }, deps: {
       ...driverLifecycleDeps({ scope, cleanupStagedFiles }),
       attachAcpSession: (required, optional) => scope.agentRuntime.sessions.attachAcp(required, optional),
+      shouldWarnUnsupportedModel: sessionId => scope.shouldWarnAcpModelControl(def.id, sessionId),
       ...(canRegisterRunMessageRelay({ scope, def, mcpBridge, httpMcp: false }) ? { registerMessageRelay: (relay: RunMessageRelay) => scope.liveRunRelays.set(input.runId, relay) } : {}),
       onPermissionRequest: scope.options.acpPermissionHandler,
       releaseStagedResources,

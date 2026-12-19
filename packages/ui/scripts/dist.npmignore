@@ -1,0 +1,8 @@
+# Keep generated tests and maps out of the published UI package.
+**/*.test.js
+**/*.test.d.ts
+**/*.test.js.map
+**/*.test.d.ts.map
+**/__tests__/**
+**/test-support/**
+**/*.map

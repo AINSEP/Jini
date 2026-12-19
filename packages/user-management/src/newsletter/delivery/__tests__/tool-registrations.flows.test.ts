@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { expectDiscoverableCommands } from "../../../__tests__/command-conformance.js";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
@@ -80,7 +81,7 @@ function setup(options: Options = {}) {
     if (!found) throw new Error(`tool ${id} is not registered`);
     return found;
   };
-  return { tool, campaignRepo, permissions, cards, failures };
+  return { tool, campaignRepo, permissions, cards, failures, deps, surfaces };
 }
 
 function ctx(input: Record<string, unknown>, signal: AbortSignal = new AbortController().signal): ToolExecutionContext {
@@ -88,6 +89,11 @@ function ctx(input: Record<string, unknown>, signal: AbortSignal = new AbortCont
 }
 
 beforeEach(() => { vi.clearAllMocks(); });
+
+it("publishes usable command examples for the installed newsletter delivery tools", () => {
+  const { deps, surfaces } = setup({ status: "draft" });
+  expectDiscoverableCommands(buildNewsletterDeliveryRegistrations(deps, surfaces));
+});
 
 describe("newsletter_send_test", () => {
   it("sends only to the stored owner email and reports delivery", async () => {

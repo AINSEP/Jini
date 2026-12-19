@@ -1,6 +1,5 @@
-import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
-import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
-import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import { ClientFacingError, defineJsonRoute, err, ok, type Result } from "@jini-ai/core/contracts/server";
+import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 
 import { authorizeThemes, type ThemeRoutePrincipal } from "./shared.js";
 
@@ -20,35 +19,28 @@ export const THEME_DUPLICATE_ERROR_STATUS: Readonly<Record<ThemeDuplicateRefusal
   BAD_MANIFEST: 400,
 };
 
-/** The route's input after the body's coercion rules. */
-interface ThemeDuplicateInput { sourceThemeId: string; newName: string; newId: string | undefined }
+/** How much of the source theme a duplicate copies: everything, or only its templates and structure. */
+export type ThemeDuplicateMode = "full" | "structure-only";
+
+/** The route's input after the body's coercion rules; `mode` defaults to `"full"`. */
+interface ThemeDuplicateInput { sourceThemeId: string; newName: string; newId: string | undefined; mode: ThemeDuplicateMode }
 
 /**
  * The host's duplication service: copies one discovered theme into a new folder and rescans, so the
- * copy is already in the live theme list. `theme` is the copy as discovery loaded it (absent when it
- * did not load). Throws a refusal the host's {@link ThemeDuplicateRouteDeps.duplicateThemeErrorCode}
- * recognizes.
+ * copy is already in the live theme list. `mode` is `"structure-only"` when the caller asked for a
+ * copy without stylesheets or style tokens (absent means the ordinary full copy). `theme` is the copy
+ * as discovery loaded it (absent when it did not load). Throws a refusal the host's
+ * {@link ThemeDuplicateRouteDeps.duplicateThemeErrorCode} recognizes.
  */
 type ThemeDuplicateFn = (
   required: { sourceThemeId: string; newName: string },
-  optional: { newId?: string | undefined },
+  optional: { newId?: string | undefined; mode?: ThemeDuplicateMode | undefined },
 ) => {
   result: { id: string; name: string; tier: string; sourceThemeId: string; files: number };
   theme: { status: string; errors: readonly string[] } | undefined;
 };
 
 /** The 201 body: the copy's identity, its source, how many files were copied, and the refreshed catalogue. */
-const FAILURE_COPY = {
-  SOURCE_NOT_FOUND: "The source theme could not be found. Refresh the theme list.",
-  ID_TAKEN: "Choose a different ID. A theme already uses this one.",
-  INVALID_NAME: "Enter a valid name for the copy.",
-  INVALID_ID: "Enter a valid ID for the copy.",
-  SOURCE_NOT_COPYABLE: "The source theme cannot be copied. Choose a different theme.",
-  SYMLINK: "Remove symbolic links from the source theme before copying it.",
-  TOO_LARGE: "The source theme exceeds the copy size limit.",
-  BAD_MANIFEST: "Fix the source theme manifest before copying it.",
-} as const;
-
 interface ThemeDuplicateEnvelope {
   theme: { id: string; name: string; tier: string; status: string; errors: readonly string[] };
   sourceThemeId: string;
@@ -71,20 +63,31 @@ export interface ThemeDuplicateRouteDeps {
  * Keep the HTTP body's coercion rules separate from the duplication service's validation: a missing
  * or non-object body reads as no fields, `newName` is stringified (the service refuses `""`), and
  * only a non-empty string `newId` is passed on (anything else means "derive it from the name").
+ * `mode` is the one closed set: absent reads as `"full"`, and anything else (including an explicit
+ * `null`) is refused here with the accepted names rather than reaching the host as an unknown string.
  * @complexity O(1).
  */
-function duplicateInput({ body, sourceThemeId }: { body: unknown; sourceThemeId: unknown }, _optional: Record<string, never> = {}): ThemeDuplicateInput {
+function duplicateInput({ body, sourceThemeId }: { body: unknown; sourceThemeId: unknown }, _optional: Record<string, never> = {}): Result<ThemeDuplicateInput> {
   const record = (body ?? {}) as Record<string, unknown>;
-  return {
+  const mode = record.mode === undefined ? "full" : record.mode;
+  if (mode !== "full" && mode !== "structure-only") {
+    return err({ error: { code: "BAD_REQUEST", message: "mode must be 'full' or 'structure-only'" } });
+  }
+  return ok({ value: {
     sourceThemeId: String(sourceThemeId ?? ""),
     newName: String(record.newName ?? ""),
     newId: typeof record.newId === "string" && record.newId.length > 0 ? record.newId : undefined,
-  };
+    mode,
+  } });
 }
 
 /**
  * POST — duplicate one discovered theme into a new theme folder (the Themes screen's Duplicate
- * action). Body: `{ newName: string, newId?: string }`.
+ * action). Body: `{ newName: string, newId?: string, mode?: "full" | "structure-only" }`.
+ *
+ * `mode: "structure-only"` asks the host's service for the templates and structure without the
+ * source's stylesheets or style tokens, so the copy stays unstyled (the host marks it as such and
+ * activating it refuses until it is styled). Absent or `"full"` copies the whole theme.
  *
  * Calls the SAME duplication service the `theme_duplicate` agent tool calls — what id a copy gets and
  * what is refused cannot differ between the screen and the assistant. The service rescans before
@@ -97,11 +100,11 @@ function duplicateInput({ body, sourceThemeId }: { body: unknown; sourceThemeId:
 export const themeDuplicateRoute = defineJsonRoute<ThemeDuplicateInput, ThemeDuplicateEnvelope, ThemeDuplicateRouteDeps, ThemeRoutePrincipal>({
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/themes/:themeId/duplicate",
-  parse: (raw) => ok({ value: duplicateInput({ body: raw.body, sourceThemeId: raw.params.themeId }) }),
-  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
+  parse: (raw) => duplicateInput({ body: raw.body, sourceThemeId: raw.params.themeId }),
+  handle: async ({ input, deps, authorize }) => {
     await authorizeThemes({ authorize, permission: "theme.edit", entityType: "theme" });
     try {
-      const { result, theme } = deps.duplicateTheme({ sourceThemeId: input.sourceThemeId, newName: input.newName }, { newId: input.newId });
+      const { result, theme } = deps.duplicateTheme({ sourceThemeId: input.sourceThemeId, newName: input.newName }, { newId: input.newId, mode: input.mode });
       deps.refreshThemePreviews();
       return ok({ value: {
         theme: { id: result.id, name: result.name, tier: result.tier, status: theme?.status ?? "invalid", errors: theme?.errors ?? [] },
@@ -112,7 +115,7 @@ export const themeDuplicateRoute = defineJsonRoute<ThemeDuplicateInput, ThemeDup
     } catch (err) {
       const code = deps.duplicateThemeErrorCode({ err });
       if (code === undefined) throw err;
-      return rejectRoute({ status: THEME_DUPLICATE_ERROR_STATUS[code], error: recordFailureCopy({ error: err, step: "Duplicate theme", operation: "http.route", message: FAILURE_COPY[code] }, { reporter }), code });
+      return rejectClientFacing({ status: THEME_DUPLICATE_ERROR_STATUS[code], refusal: new ClientFacingError({ apiError: { code: code, message: err instanceof Error ? err.message : String(err) } }) });
     }
   },
 }, { successStatus: 201 });

@@ -1,33 +1,23 @@
 ---
 name: software-engineering
-description: Plan, implement, debug, test and review web app changes with explicit boundaries, secure input handling and honest verification. Use for coding, bug fixes, refactors, architecture and exploratory prototypes.
+description: Plan, implement, debug, test and review software changes with explicit boundaries and honest verification.
 ---
 
 # Software engineering
 
-## Start with the task
+Identify the outcome and acceptance criteria. Inspect the workspace, owner and callers. Follow permissions and repo conventions and keep the diff scoped.
 
-Use the host's guidance reader to load only the references needed. Discover available tools and follow host permissions. Shell commands and dependency setup apply only in an authorized coding checkout. Missing capabilities are limitations to report, never permission to bypass restrictions. Follow requirements and repository conventions; no external framework or approval ceremony is required.
-
-Identify the intended outcome, workspace and acceptance criteria. Inspect its manifests, lockfile, configuration, owner and callers before choosing stack guidance; root dependencies alone do not identify a monorepo's affected stack. Search for an existing owner and extend it. Preserve user work, keep the diff limited to the task and list unrelated findings without fixing them.
+Before writing a component, parser, script or metric, check the codebase and maintained libraries for an existing solution. Compare fit, dependencies, maintenance and licensing before choosing to reuse or build.
 
 ## Route the work
 
-- Quick exploratory web app or prototype: [prototyping](references/prototyping.md).
-- Feature or refactor: [implementation](references/implementation.md).
-- Architecture, unclear behavior or a meaningful boundary change: [planning](references/planning.md), then implementation for the selected slice.
-- Bug or unexpected behavior: [debugging](references/debugging.md), then implementation for the fix.
-- Authentication, authorization, untrusted input, secrets or external integrations: [security](references/security.md).
-- Tests, code review or completion: [verification](references/verification.md). Use it before claiming completion.
+- Spec and planning: scope, reuse and constraints — `spec-writing`, `reverse-spec`, `non-functional-requirements-discovery`, `superpowers-brainstorming`, `superpowers-writing-plans`, `role-red-team`
+- Architecture and API: contracts, seams and system design — `architecture-decisions`, `architecture-migration`, `backend-implementation`, `api-design`, `api-contracts`, `design-patterns`, `hexagonal-architecture`, `orc-bash`, `system-blueprint`, `system-design`, `package-extensibility`, `improve-codebase-architecture`, `role-software-architect`, `role-system-design`
+- Implementation: workflows and safe changes — `coding-foundations`, `implementation-guardrails`, `pattern-priming`, `syntax-aware-editing`, `change-management`, `vibe-coding`, `role-programmer`, `role-vibecoder`, `superpowers-dispatching-parallel-agents`, `superpowers-using-git-worktrees`, `superpowers-finishing-a-development-branch`
+- Verification: TDD, debugging and quality — `test-design`, `adversarial-test-design`, `e2e-test-architecture`, `focused-test`, `testable-design-patterns`, `systematic-debugging`, `performance-engineering`, `function-quality-assessment`, `role-tdd`, `role-qa-e2e`, `superpowers-verification-before-completion`
+- Review and refactor: code, behavior and trust boundaries — `code-inspection`, `refactor-patterns`, `secure-input-handling`, `security-review`, `role-code-inspection`, `role-refactor`, `role-security`, `superpowers-requesting-code-inspection`, `superpowers-receiving-code-inspection`
+- Docs: developer and inline documentation — `developer-documentation`, `inline-code-documentation`, `role-docs`
 
-Load individual references as needed, not the catalog. For UI work, discover available design and accessibility guidance; let it own visual direction and browser checks. Do not import or copy another plugin's files. Discover host memory/resource guidance when needed; keep its policy there.
+Keep one owner per rule. Inject effects at boundaries and separate decisions from orchestration. Validate before effects, authorize protected resources, and redact secrets. Bound I/O, retries and waits.
 
-## Keep changes understandable
-
-Keep one owner per rule. Inject clocks, randomness, configuration, storage and clients at effect boundaries. Separate decisions from I/O and keep orchestration thin. Use explicit named inputs and return/error contracts. Avoid mutating inputs and adding abstractions without a concrete requirement.
-
-Make decisions observable and effects replaceable even when feature tests are optional. Preserve useful validation, recovery and supported behavior. Validate untrusted input before effects and authorize each protected resource. Do not hide failures behind broad catches or success-shaped fallbacks.
-
-Errors name the failure, safe context and next action. Redact credentials, private data and raw vendor responses; keep safe details copyable. Bound collections, payloads, concurrency, retries and external call durations. Define cancellation and partial-failure behavior. Prefer bulk I/O and account for frequency × payload of added reads, writes and polls.
-
-Follow existing checks. Bugs start with a failing regression; added executable tests require scoped mutation testing. Missing checkers mean UNVERIFIED, never PASS. See verification for measurements and the narrow exhaustive-switch exception. Report changed behavior, exact commands/results and limitations.
+Start bugs with a failing regression. Mutate added executable guards. Report exactly what ran and what remains unverified.

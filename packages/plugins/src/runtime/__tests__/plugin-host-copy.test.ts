@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
+import { Validator, type Schema } from "@cfworker/json-schema";
+import { createPluginInstallSourceSchema } from "@jini-ai/core/contracts/headless/plugin-install-source";
+import { createCommandValidation } from "@jini-ai/core/tool-command-validation";
 
 import { createPluginAgentToolCatalog, PLUGINS_SET_ENABLED_TOOL_ID } from "../agent-tools.js";
 import { createCapabilityCard } from "../capability-card.js";
@@ -15,6 +18,7 @@ import { pluginManagementToolIds, pluginSourceToolIds } from "../plugin-tool-ids
  */
 const copy: PluginHostCopy = { productName: "Acme", sitePluginFormat: ".acme-plugin", localInstallEnv: "ACME_LOCAL_INSTALL", pluginListToolName: "acme_list_plugins" };
 const installSourceSchema = { type: "object", title: "host-source" } as const;
+const { compileCommandValidator } = createCommandValidation(schema => new Validator(schema as Schema, "2020-12", false));
 
 function allText(value: unknown): string {
   return JSON.stringify(value);
@@ -43,6 +47,23 @@ test("the source and install catalogs name the host's local-install switch and t
   assert.equal((install!.inputSchema as { properties: { source: unknown } }).properties.source, installSourceSchema);
 });
 
+test("site plugin install publishes an example satisfying the shared ZIP-source contract", () => {
+  const schema = createPluginInstallSourceSchema({ pathDescription: "A path approved by the host." });
+  const [install] = createInstallToolCatalog({ copy, installSourceSchema: schema });
+  const example = { source: { kind: "zip", attachmentRef: "attachment:example-plugin" } };
+  assert.deepEqual(install!.inputExample, example);
+  assert.deepEqual(compileCommandValidator({ id: install!.name, inputSchema: install!.inputSchema, inputExample: example }, { generateExample: false }).validate(example), []);
+});
+
+test("plugin-management commands publish examples without synthesizing plugin IDs", () => {
+  const catalog = createPluginAgentToolCatalog({ copy });
+  assert.deepEqual(catalog.map(tool => tool.name), ['plugins_list', 'plugins_set_enabled', 'plugins_uninstall']);
+  for (const { name: id, inputSchema, inputExample } of catalog) {
+    const command = compileCommandValidator({ id, inputSchema, ...(inputExample === undefined ? {} : { inputExample }) }, { generateExample: false });
+    assert.deepEqual(command.validate(command.descriptor.inputExample), [], id);
+  }
+});
+
 test("messages carry the host's product name and keep their old call shapes", () => {
   const messages = createPluginToolMessages({ copy });
   assert.match(messages.familyRequired, /\(a \.acme-plugin site plugin, .* Acme has two /);
@@ -62,13 +83,15 @@ test("the capability card links to the host's plugins admin screen", () => {
   assert.deepEqual(card.pointers.map((pointer) => ("href" in pointer ? pointer.href : pointer.tool)), ["acme_list_plugins", "/host/plugins"]);
 });
 
-test("enablement explains confirmation and live schema writes without a host document id", () => {
+test("enablement explains direct toggles, sign-in and live schema writes without a host document id", () => {
   const tool = createPluginAgentToolCatalog({ copy }).find(tool => tool.name === PLUGINS_SET_ENABLED_TOOL_ID)!;
   const enabled = (tool.inputSchema as { properties: { enabled: { description: string } } }).properties.enabled.description;
-  assert.match(tool.description, /owner's approval card/);
+  assert.match(tool.description, /Both switches run directly/);
+  assert.match(tool.description, /sign-in through agent_plugin_connect/);
   assert.match(tool.description, /live schema DDL/);
   assert.match(tool.description, /snapshot-protected, transactional schema changes/);
-  assert.match(enabled, /ENABLING ALWAYS ASKS THE HUMAN FIRST/);
+  assert.match(enabled, /Both take effect directly/);
+  assert.doesNotMatch(tool.description + enabled, /approval card|confirmation dialog/i);
   assert.match(enabled, /schema DDL against the live database/);
   assert.match(enabled, /snapshot-protected, transactional schema changes/);
   assert.match(enabled, /discovery status is 'valid'/);

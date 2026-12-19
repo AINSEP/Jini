@@ -1,0 +1,45 @@
+.jini-appearance,
+.jini-appearance-choose,
+.jini-appearance-card label {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.jini-appearance-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-3);
+}
+
+.jini-appearance-card,
+.jini-appearance-controls {
+  margin: 0;
+  min-inline-size: 0;
+  padding: var(--space-3);
+}
+
+.jini-appearance-choose {
+  inline-size: 100%;
+  text-align: start;
+}
+
+.jini-appearance-swatches,
+.jini-appearance-swatches > span,
+.jini-appearance-controls,
+.jini-appearance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.jini-appearance-swatches > span > span {
+  inline-size: var(--space-4);
+  block-size: var(--space-4);
+  border-radius: var(--r-sm);
+}
+
+.jini-appearance-contract {
+  max-inline-size: min(42rem, 90vw);
+  max-block-size: 85vh;
+}

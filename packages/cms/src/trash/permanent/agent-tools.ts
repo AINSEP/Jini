@@ -36,6 +36,7 @@ export function createPermanentDeleteAgentToolCatalog({ specs }: { readonly spec
       "Refuses without an interactive confirmation channel, on permission denial, a missing id, or a target changed while the card was open. There is no undo.",
     sideEffects: "mutates-durable-state" as AgentToolSideEffect,
     authorization: { permission: spec.permission },
+    inputExample: spec.key === null ? {} : { [spec.key]: `example-${spec.entityType}` },
     inputSchema: {
       type: "object",
       additionalProperties: false,

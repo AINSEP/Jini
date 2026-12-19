@@ -126,6 +126,7 @@ export function agentAcceptsHostMintedSessionId({ agentId, agents }: { agentId: 
   return Boolean(def?.resumesSessionViaCli) && !def?.capturesSessionIdFromStream;
 }
 /** CLI/ACP-resuming agents carry prior turns and may receive only the newest user message.
+ * ACP support is checked at launch. Keep the full prompt as `coldStartContext` until then.
  * Resolve capabilities synchronously through the port; no PATH probing is needed. */
 export function agentCarriesOwnMemory({ agentId, agents }: { agentId: string; agents: AgentCapabilityResolver }, _optional: Record<string, never> = {}): boolean {
   const def = agents.lookup({ agentId });

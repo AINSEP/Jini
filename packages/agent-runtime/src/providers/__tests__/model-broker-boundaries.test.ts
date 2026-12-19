@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { createModelBroker } from '../model-broker.js';
-import { call, chatBody, chatDone, chatFinish, chatTool, chatUsage, deferred, event, fixture, nativeResponse, secret, splitBytes } from './model-broker-fixture.js';
+import { call, chatBody, chatDone, chatFinish, chatTool, chatUsage, event, fixture, nativeResponse, secret, splitBytes, stalled } from './model-broker-fixture.js';
 
 it.each(['10.0.0.5', '127.0.0.1', '::1', '169.254.169.254'])('rejects mixed public and nonpublic DNS answers (%s)', async (address) => {
   const f = fixture();
@@ -84,17 +84,6 @@ it('denies a duplicate intent without sending again', async () => {
   expect(response.status).toBe(409);
   expect(f.sent).toEqual([]);
 });
-
-function stalled() {
-  const cancelled = deferred<void>();
-  const source: AsyncIterable<Uint8Array> = {
-    [Symbol.asyncIterator]: () => ({
-      next: () => new Promise<IteratorResult<Uint8Array>>(() => {}),
-      return: async () => { cancelled.resolve(); return { done: true, value: undefined }; },
-    }),
-  };
-  return { source, cancelled };
-}
 
 it.each(['disconnect', 'consumer cancel', 'idle', 'revoke', 'expire', 'deadline'] as const)(
   'aborts the idle upstream and returns its iterator on %s', async mode => {

@@ -20,7 +20,9 @@ Every package declares a canonical `jini` block in `package.json`:
 - `domain` is the conceptual folder: `engine`, `agent`, `server`, `platform`, `chat`, `admin`,
   `ui`, `capability`, `integration`, or `tooling`.
 - `kind` describes the package's role inside that domain.
-- `runtime` is `universal`, `node`, `browser`, or `desktop`.
+- `runtime` is `universal`, `node`, `browser`, `desktop`, or `react-native`. A
+  `react-native` entry is host-native code resolved through that export condition; it is never
+  `browser` or `universal`.
 
 `pnpm guard` validates this metadata. There is no `admission` tier and no import restriction
 between packages based on one — the locked/incubating/admitted gate (and the "23 packages vs. the
@@ -67,6 +69,14 @@ an optional `jini.entries` map alongside `runtime`:
 - `runtime` stays authoritative for anything that only reads the single-value field (tooling that
   hasn't been taught about `entries` yet); `entries` is additive detail, not a replacement.
 
+`@jini-ai/agent-door` exports its chat adapters and `mountAgentDoor` at the Node root.
+The host passes `startMcpHttpToolServer` and `publishDoor` from MCP and sidecar.
+Both Node and browser entries provide approval registries and card adapters.
+Use `./contracts` for the shared channel messages and `./browser` to observe mounted chat panes.
+Use the Node-only `./phone` entry for development device backends and sessions.
+All four entries work without Electron or Playwright. Those optional peers are reserved for
+the future `./electron` and `./web` drivers.
+
 ### Native compiled dependencies — what a consumer should expect
 
 Two packages ship real native (compiled) addons: `better-sqlite3` and `node-pty`. Both need a
@@ -94,7 +104,8 @@ Beyond the native addons above, several packages declare a heavy but *pure-JS* d
 optional peer rather than a hard `dependencies` entry. A runtime optional peer belongs behind an
 explicitly classified opt-in subpath that the default `.` entry cannot reach. Importing that subpath
 opts into installing its peers; static imports there are allowed without changing synchronous APIs.
-Default-entry runtime libraries require regular dependencies.
+Default-entry runtime libraries require regular dependencies. UI also installs its Radix
+primitives as dependencies of its interactive controls so hosts need not share a Radix version.
 
 | Package | Optional peer | Needed only for |
 |---|---|---|
@@ -102,12 +113,17 @@ Default-entry runtime libraries require regular dependencies.
 | `@jini-ai/capability-providers` | `better-sqlite3` | `./adapters/sqlite` (`SqliteDbProvider`) |
 | `@jini-ai/canvas` | `@excalidraw/excalidraw` | `./adapters/excalidraw` |
 | `@jini-ai/canvas` | `grapesjs`, `parse5` | `./adapters/grapesjs` |
+| `@jini-ai/canvas` | `html2canvas-pro` | `./adapters/browser-capture` |
+| `@jini-ai/canvas` | `kysely` | `./sql` |
+| `@jini-ai/canvas` | React | `./views` (host binds the shared A2UI renderer from UI) |
+| `@jini-ai/rn-app-modules` | `react`, `react-native` | `./notifications` (the thin native inbox/preferences view; universal entries need neither) |
 | `@jini-ai/ui` | `parse5` | `./renderers` (sandboxed document construction) |
-| `@jini-ai/ui` | `@radix-ui/react-checkbox`, `@radix-ui/react-label`, `@radix-ui/react-radio-group`, `@radix-ui/react-select`, `@radix-ui/react-slot` | `./interactive-ui` (shadcn provider components) |
 | `@jini-ai/ui` | `recharts` | `./interactive-ui` (chart provider components) |
 | `@jini-ai/ui` | `@mcp-ui/client` | `./mcp-ui` (`McpUiHost`) |
 | `@jini-ai/chat` | `@radix-ui/react-checkbox`, `@radix-ui/react-label`, `@radix-ui/react-radio-group`, `@radix-ui/react-select`, `@radix-ui/react-slot`, `recharts`, `@mcp-ui/client` | `./react*` surface cards (reachable through `./react`; `./react/chat-pane` and `./react/embed` do not import these cards) |
 | `@jini-ai/registry` | `better-sqlite3` | SQLite catalog storage |
+| `@jini-ai/file-processor` | `unpdf`, `mammoth`, `exceljs` | `./read/pdf`, `./read/docx`, `./read/xlsx`, respectively |
+| `@jini-ai/file-processor` | `pdf-lib`, `pptxgenjs`, `docx` | `./write/pdf`, `./write/pptx`, `./write/docx`, respectively |
 
 Host frameworks are peers, never `dependencies`: a second React copy under a library breaks
 hooks. Runtime reachability from each package's exports governs installation. `@jini-ai/ui` keeps
@@ -143,6 +159,20 @@ Static imports inside that subpath may report the native module loader's error w
 absent. Guarded deferred loaders retain their feature-specific messages and original causes.
 Type-only peers have no runtime load to guard. A classification or deferred-module annotation
 never exempts an optional load reachable from the default entry.
+
+`pnpm check:packed-install` installs the tarballs in standalone consumers. Only
+`jini.optionalPeers` can authorize a retry. Use `import @scope/package/subpath`
+before the classification's dash. Repeat `import` for additional entries or use
+`/family/*` for a family that opts in. The guard never retries the default entry. A subpath that needs a narrower host
+version can record a subset of the published range under `jini.optionalPeerRanges`
+for its exact opt-in subpath.
+In a React-only retry, a React host supplies its declared framework peers. Nothing
+else optional is added to the consumer. Other opt-in entries name their own peers
+and must also pass the second probe. This checks static imports, not call-time
+`import()`.
+
+Keep the package README useful to the host even though it cannot authorize a retry.
+A table of host install requirements can use short subpaths under an explicit package heading.
 
 The existing subpath guard rejects unclassified optional peers and default-entry reachability
 into their loads, including lazy CommonJS loads. Classification is required even when a package's
@@ -228,4 +258,4 @@ authorization and its opt-in React entry composes UI translation. Its canonical 
 `domain: capability`, `kind: commerce`, with a universal root and explicit node/browser entries.
 Subpath isolation still enforces each entry's source and installation boundaries.
 
-[Canvas](canvas/README.md) owns sketch, annotation and interactive HTML editing. Its browser entries are opt-in, and the root loads no browser dependencies.
+[Canvas](canvas/README.md) owns headless design commands, checkpoints and A2UI page documents, plus opt-in boards, sketch, annotation, interactive HTML editing, capture and page rendering. The root and `./views/core` load no browser or SQL dependencies.

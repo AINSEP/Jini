@@ -2,9 +2,19 @@ import { expect, test, vi } from 'vitest';
 import { ToolInputError } from '@jini-ai/core';
 import { buildDnsChangeRegistrations, contributeDomainDnsAndChangeTools, readDnsChangeInput } from '../dns-tools.js';
 import { dnsFixture, hostname, mailRequirement, publicNames, runTool, now } from './site-dns.fixture.js';
+import { expectAuthoredCommands } from '../../../__tests__/command-conformance.js';
 
 const aRecord = { type: 'A', name: hostname, value: '192.0.2.18' };
 const request = { hostname, requirements: [{ purpose: 'site', records: [aRecord] }] };
+
+test('publishes authored examples for every DNS and mail command without registry quarantines', () => {
+  const { deps } = dnsFixture();
+  const contributor = contributeDomainDnsAndChangeTools({
+    createDeps: () => ({ ...deps, publicNames, createChecks: () => { throw new Error('registration must not start checks'); } }),
+    createDnsDeps: () => deps,
+  });
+  expectAuthoredCommands(contributor.build({}, {}));
+});
 
 test('normalizes all DNS names, defaults the purpose owner, and preserves optional record data', () => {
   const result = readDnsChangeInput({ errorPrefix: 'dns_plan', publicNames, input: {

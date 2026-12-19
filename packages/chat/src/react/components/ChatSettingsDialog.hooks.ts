@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { HISTORY_COMPACTION_INFO } from '../../core/history-compaction.js';
 
 /** Structural display port: hosts pass the very same actions used by their quick settings menu. */
 export interface ChatSettingsSection {
@@ -18,6 +19,22 @@ export interface ChatPermissionsPort {
   capabilities: readonly { key: string; label: string; description: string; enabled: boolean }[];
   onChange(input: { key?: string; enabled: boolean }): void;
 }
+/**
+ * The chat's "Always on" setting: the agent stays up between messages, keeps its folder and peer
+ * address, and sleeps when idle. `locked` means the host turned it off for every chat.
+ */
+export interface ChatAlwaysOnPort {
+  on: boolean; locked?: boolean; busy?: boolean; error?: string | null;
+  onChange(input: { on: boolean }): void;
+}
+/**
+ * The host's chat history compaction setting (`createChatMaintenanceForKernel`'s
+ * `historyCompaction`, on by default). The switch's info tip carries `HISTORY_COMPACTION_INFO`.
+ */
+export interface ChatHistoryCompactionPort {
+  on: boolean; busy?: boolean; error?: string | null;
+  onChange(input: { on: boolean }): void;
+}
 type ChatSettingsTab = 'display' | 'permissions';
 
 /** Modal visibility only; display and permission state remain owned by the injected ports. */
@@ -32,6 +49,8 @@ export function useChatSettingsDialog(_required: Record<string, never>, _optiona
  */
 export function useChatSettingsView(required: {
   displaySections: readonly ChatSettingsSection[]; permissions: ChatPermissionsPort; t?: (key: string) => string;
+  alwaysOn?: ChatAlwaysOnPort | undefined;
+  historyCompaction?: ChatHistoryCompactionPort | undefined;
 }, _optional: Record<string, never> = {}) {
   const t = required.t ?? ((key: string) => key), permissions = required.permissions;
   const id = useId();
@@ -52,9 +71,32 @@ export function useChatSettingsView(required: {
     master: { label: t('Full CLI access'), checked: permissions.enabled, disabled, descriptionId: `${id}-master`,
       description: t('Turn every capability below on or off at once.'),
       onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) permissions.onChange({ enabled: checked }); } },
+    alwaysOn: alwaysOnView({ port: required.alwaysOn, t, descriptionId: `${id}-always-on` }),
+    historyCompaction: historyCompactionView({ port: required.historyCompaction, t, descriptionId: `${id}-history-compaction` }),
     capabilities: permissions.capabilities.map(item => ({ ...item, descriptionId: `${id}-${item.key}`,
       control: { label: item.label, checked: item.enabled, disabled,
         onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) permissions.onChange({ key: item.key, enabled: checked }); } },
     })),
   };
+}
+
+/** The Always on switch, absent when the host offers no port. A host lock shows it off and disabled. */
+function alwaysOnView({ port, t, descriptionId }: { port: ChatAlwaysOnPort | undefined; t: (key: string) => string; descriptionId: string }) {
+  if (!port) return undefined;
+  const disabled = !!port.locked || !!port.busy;
+  return { label: t('Always on'), checked: port.on && !port.locked, disabled, descriptionId,
+    description: port.locked ? t('Your host has turned Always on off for every chat.')
+      : t('Keeps the agent ready between messages, in the same folder and at the same peer address, so other agent sessions on this computer can message this chat. A peer can read whatever this chat sends it. The agent sleeps when idle and wakes on your next message.'),
+    busy: !!port.busy, error: port.error ?? null,
+    onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) port.onChange({ on: checked }); } };
+}
+
+/** The history compaction switch, absent when the host offers no port; disabled while saving. */
+function historyCompactionView({ port, t, descriptionId }: { port: ChatHistoryCompactionPort | undefined; t: (key: string) => string; descriptionId: string }) {
+  if (!port) return undefined;
+  const disabled = !!port.busy;
+  return { legend: t('Chat history'), label: t('Compact chat history'), checked: port.on, disabled, descriptionId,
+    description: t('Shrinks the saved history of finished chats. Chats that are still running are never touched.'),
+    tooltip: t(HISTORY_COMPACTION_INFO), busy: !!port.busy, saving: t('Saving…'), error: port.error ?? null,
+    onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) port.onChange({ on: checked }); } };
 }

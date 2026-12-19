@@ -69,3 +69,15 @@ it.each([false, true])('advertises component availability through the existing l
     }
   } finally { await f.close(); }
 });
+
+it.each([
+  [{}, { JINI_RUN_MANAGEMENT: '1', JINI_AGENT_LIST: '1' }],
+  [{ runManagement: false }, { JINI_RUN_MANAGEMENT: '0', JINI_AGENT_LIST: '1' }],
+  [{ agentList: false }, { JINI_RUN_MANAGEMENT: '1', JINI_AGENT_LIST: '0' }],
+] as const)('preserves default daemon run tools with independent launch opt-outs (%j)', async (launch, expected) => {
+  const f = await componentFixture({ launch });
+  try {
+    const options = f.make.mock.calls[0]![1]!.mcpJsonInjection!;
+    expect(buildMcpJsonServerEntry({ runId: 'run', options }).env).toMatchObject(expected);
+  } finally { await f.close(); }
+});

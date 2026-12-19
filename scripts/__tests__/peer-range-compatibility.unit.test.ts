@@ -53,6 +53,17 @@ describe('public workspace peer compatibility', () => {
     ] })).toThrow('@jini-ai/infra: invalid peer range for @jini-ai/db: workspace:^');
   });
 
+  it.each([['workspace:^', '^0.7.7'], ['workspace:~', '~0.7.7'], ['workspace:*', '0.7.7']])(
+    'resolves %s against the workspace peer without rewriting its manifest', (range, resolved) => {
+      const ui = { name: '@jini-ai/ui', version: '0.7.7' };
+      const canvas = { name: '@jini-ai/canvas', peerDependencies: { [ui.name]: range } };
+      expect(() => assertCompatiblePeerRanges({ packages: [canvas, ui] })).not.toThrow();
+      expect(() => assertCompatiblePeerRanges({ packages: [canvas, ui, { name: 'other', peerDependencies: { [ui.name]: '^0.8.0' } }] })).toThrow(
+        `@jini-ai/canvas (${resolved}) and other (^0.8.0) have no common version`);
+      expect(canvas.peerDependencies[ui.name]).toBe(range);
+    },
+  );
+
   it('passes on the real public workspace manifests', () => {
     expect(() => checkPeerRanges({ repoRoot: fileURLToPath(new URL('../../', import.meta.url)) })).not.toThrow();
   });

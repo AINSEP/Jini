@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/agent-plugins",
-  "version": "0.7.7",
+  "version": "0.7.24",
   "description": "Support for Agent Plugins: vendor-neutral manifest types and validators, installation, activation, digests and trusted contribution loading. Every Jini agent plugin ships here as its own subpath (@jini-ai/agent-plugins/<id>); resolving one never loads another plugin's files.",
   "license": "Apache-2.0",
   "repository": {
@@ -36,6 +36,10 @@
       "./persistent-state": "node",
       "./folder-zip": "universal",
       "./folder-zip/node": "node",
+      "./html-fragment": "universal",
+      "./plugin-ui": "universal",
+      "./calendar": "universal",
+      "./calendar/*": "universal",
       "./ffmpeg-transcode": "universal",
       "./ffmpeg-transcode/adapter": "node",
       "./ffmpeg-transcode/*": "universal",
@@ -109,6 +113,18 @@
       "./stripe/*": "universal",
       "./formspree": "universal",
       "./formspree/*": "universal",
+      "./ai-engineering": "universal",
+      "./ai-engineering/*": "universal",
+      "./database": "universal",
+      "./database/*": "universal",
+      "./design-taste": "universal",
+      "./design-taste/*": "universal",
+      "./expo-rn": "universal",
+      "./expo-rn/*": "universal",
+      "./operations": "universal",
+      "./operations/*": "universal",
+      "./react": "universal",
+      "./react/*": "universal",
       "./software-engineering": "universal",
       "./software-engineering/*": "universal",
       "./commerce": "universal",
@@ -189,11 +205,11 @@
         "src/lifecycle/exports.ts"
       ]
     },
+    "optionalPeerEntries": {
+      "react": ["./react/*", "./react/use-agent-plugins.hooks"]
+    },
     "optionalPeers": {
-      "yauzl": "opt-in: plugin zip import \u2014 Plugin ZIP import could not load yauzl. Install yauzl to enable this feature, or check its installed version and native binaries.",
-      "@cfworker/json-schema": "opt-in: json schema validation; import @jini-ai/agent-plugins/lifecycle/tools, import @jini-ai/agent-plugins/connect/executable \u2014 JSON Schema validation could not load @cfworker/json-schema. Install @cfworker/json-schema to enable this feature, or check its installed version and native binaries.",
-      "semver": "opt-in: plugin version compatibility; import @jini-ai/agent-plugins/lifecycle, import @jini-ai/agent-plugins/lifecycle/host-tools \u2014 Plugin version compatibility could not load semver. Install semver to enable this feature, or check its installed version and native binaries.",
-      "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/use-agent-plugins.hooks \u2014 React browser bindings could not load react. Install react to enable this feature, or check its installed version."
+      "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version."
     }
   },
   "type": "module",
@@ -324,6 +340,18 @@
       "import": "./dist/admin-surfaces/surface-client.js",
       "default": "./dist/admin-surfaces/surface-client.js"
     },
+    "./html-fragment": {
+      "types": "./dist/html-fragment.d.ts",
+      "import": "./dist/html-fragment.js",
+      "default": "./dist/html-fragment.js"
+    },
+    "./plugin-ui": {
+      "types": "./dist/plugin-ui/index.d.ts",
+      "import": "./dist/plugin-ui/index.js",
+      "default": "./dist/plugin-ui/index.js"
+    },
+    "./calendar": "./calendar/plugin.json",
+    "./calendar/*": "./calendar/*",
     "./ffmpeg-transcode": "./ffmpeg-transcode/plugin.json",
     "./ffmpeg-transcode/adapter": {
       "types": "./dist/ffmpeg-transcode/adapter.d.ts",
@@ -399,6 +427,18 @@
     "./stripe/*": "./stripe/*",
     "./formspree": "./formspree/plugin.json",
     "./formspree/*": "./formspree/*",
+    "./ai-engineering": "./ai-engineering/plugin.json",
+    "./ai-engineering/*": "./ai-engineering/*",
+    "./database": "./database/plugin.json",
+    "./database/*": "./database/*",
+    "./design-taste": "./design-taste/plugin.json",
+    "./design-taste/*": "./design-taste/*",
+    "./expo-rn": "./expo-rn/plugin.json",
+    "./expo-rn/*": "./expo-rn/*",
+    "./operations": "./operations/plugin.json",
+    "./operations/*": "./operations/*",
+    "./react": "./react/plugin.json",
+    "./react/*": "./react/*",
     "./software-engineering": "./software-engineering/plugin.json",
     "./software-engineering/*": "./software-engineering/*",
     "./commerce": "./commerce/plugin.json",
@@ -597,6 +637,7 @@
     "core",
     "ainsep-browser",
     "charts-echarts",
+    "calendar",
     "ffmpeg-transcode",
     "calendly",
     "charts-recharts",
@@ -624,6 +665,12 @@
     "site-compliance",
     "site-import",
     "slide-design",
+    "ai-engineering",
+    "database",
+    "design-taste",
+    "expo-rn",
+    "operations",
+    "react",
     "software-engineering",
     "supabase",
     "ui-ux-design",
@@ -645,21 +692,23 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "js-yaml": "^5.3.0"
+    "js-yaml": "^5.3.0",
+    "yauzl": "^3.4.0",
+    "semver": "^7.6.2",
+    "@cfworker/json-schema": "^4.1.1"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^3.2.6",
     "yazl": "^3.3.1",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/platform": "workspace:^",
-    "@cfworker/json-schema": "^4.1.1",
     "@jini-ai/cms": "workspace:^",
     "@jini-ai/plugins": "workspace:^",
     "@types/semver": "^7.5.8",
-    "semver": "^7.6.2",
     "@jini-ai/oauth": "workspace:^",
     "fast-check": "4.3.0",
     "jsdom": "^26.1.0",
+    "@types/jsdom": "^21.1.7",
     "esbuild": "^0.28.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
@@ -669,22 +718,10 @@
     "@jini-ai/ui": "workspace:^"
   },
   "peerDependencies": {
-    "yauzl": "^3.4.0",
-    "@jini-ai/core": "^0.7.7",
-    "@cfworker/json-schema": "^4.1.1",
-    "semver": "^7.6.2",
+    "@jini-ai/core": "^0.7.12",
     "react": "^18.3.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {
-    "yauzl": {
-      "optional": true
-    },
-    "@cfworker/json-schema": {
-      "optional": true
-    },
-    "semver": {
-      "optional": true
-    },
     "react": {
       "optional": true
     }

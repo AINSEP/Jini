@@ -25,6 +25,7 @@ export type IconName =
   | 'globe'
   | 'pencil'
   | 'copy'
+  | 'split'
   | 'external-link'
   | 'retry'
   | 'pin'
@@ -60,6 +61,8 @@ const ICON_GLYPHS: Record<IconName, ReactNode> = {
   pencil: <><path d="m16 3 5 5L8 21H3v-5L16 3Z" /><path d="m14 5 5 5" /></>,
   /** Per-message copy affordance (MessageRow.tsx). Two overlapping squares -- the conventional copy glyph. */
   copy: <><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></>,
+  /** Per-message fork affordance (ForkMessageButton.tsx): lucide's `split`, one path dividing in two. */
+  split: <><path d="M16 3h5v5" /><path d="M8 3H3v5" /><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3" /><path d="m15 9 6-6" /></>,
   /** The small "open in new tab" arrow after a link to the owner's own site or admin (MarkdownLink.tsx). */
   'external-link': <><path d="M7 17 17 7" /><path d="M8 7h9v9" /></>,
   /** A conversation row's pin toggle (ConversationList.tsx). Drawn as one closed head so a caller's

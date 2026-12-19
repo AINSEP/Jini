@@ -1,3 +1,4 @@
+import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
@@ -240,4 +241,8 @@ test("the site contributor adds discovery metadata and exposes a typed not-found
     error instanceof ToolInputError && error.message.startsWith("ENTRIES_NOT_FOUND:"),
   );
   assert.deepEqual(await entryRepo.listByWorkspace({ workspaceId: WORKSPACE_ID }), []);
+});
+
+test("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(harness().registrations);
 });

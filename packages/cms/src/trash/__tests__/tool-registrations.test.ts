@@ -1,3 +1,4 @@
+import { expectCommandConformance } from "../../__tests__/command-conformance.js";
 import { describe, expect, it } from "vitest";
 import { ToolInputError, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
 import { buildTrashAgentToolCatalog, buildTrashToolRegistrations, trashDerivedRisk, type TrashItem, type TrashPackageToolDeps, type TrashPort, type TrashToolPolicy } from "../index.js";
@@ -164,4 +165,8 @@ describe("buildTrashToolRegistrations", () => {
     kinds = ["post", "form"];
     expect(JSON.stringify(harness({ policy: { catalogKinds: policyKinds } }).registrations[0]!.descriptor.inputSchema)).toContain('"enum":["post","form"]');
   });
+});
+
+it("the registered commands each produce a validated discovery example", () => {
+  expectCommandConformance(harness().registrations);
 });

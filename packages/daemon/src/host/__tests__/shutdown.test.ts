@@ -1,6 +1,22 @@
 import { expect, it, vi } from 'vitest';
 import { boot, credential, finish, fixture, gate, PRIVATE, stubExecutor, URL } from './fixture.js';
 
+it('gives turn planning the future run id without admitting the run early', async () => {
+  const f = fixture();
+  const plan = f.plan.getMockImplementation()!;
+  f.plan.mockImplementationOnce(async (input) => {
+    expect(await f.eventLog.listRunIds({})).toEqual([]);
+    return plan(input);
+  });
+  const host = await boot(f.required, { makeAgentExecutor: stubExecutor(async ({ runId }, _, lifecycle) => {
+    await finish(lifecycle, runId, 'succeeded');
+  }) });
+  const { runId } = await host.startTurn({ agentId: 'agent-a', prompt: 'plan guidance' });
+  expect(f.plan.mock.calls[0]?.[0]).toMatchObject({ runId });
+  await host.lifecycle.waitForTerminal({ runId });
+  await host.close({});
+});
+
 it('leaves failed bind cleanup with the app and never builds an executor', async () => {
   const f = fixture();
   const error = new Error('bind refused');

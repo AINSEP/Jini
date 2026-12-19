@@ -8,7 +8,7 @@ async function fixture(required: { dispatch: DelegatedOperationDispatcher }, opt
   const registry = createToolRegistry({});
   const toolId = 'draft.publish';
   registry.register({
-    descriptor: { id: toolId, ...(options.decision ? { requiresConfirmation: true } : {}) },
+    descriptor: { id: toolId, inputSchema: { type: 'object' }, ...(options.decision ? { requiresConfirmation: true } : {}) },
     policy: { authorize: () => options.authorize ?? 'allow' },
     handler: createDelegatedOperationHandler({ toolId, dispatch: required.dispatch }),
   });

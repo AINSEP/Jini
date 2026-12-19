@@ -13,6 +13,8 @@ export interface AgentPluginMetadata {
   readonly vendorAliases?: readonly string[];
   /** Prefix the host puts on this plugin's client-setting names (upper-case letters, digits, underscores, ending in `_`). The host's own default applies when absent. */
   readonly clientNamespace?: string;
+  /** Declares that the plugin's default guidance is intended to be loaded on every turn. */
+  readonly alwaysLoaded?: boolean;
   readonly toolKeywords?: Readonly<Record<string, string>>;
   readonly hostSignals?: readonly AgentPluginHostSignal[];
   readonly deploymentAdvice?: string;
@@ -54,6 +56,8 @@ export function readAgentPluginMetadata(
     if (check(extension[key])) metadata[key] = extension[key];
     else warnings.push(`Invalid agent-plugin ${key} metadata was ignored.`);
   }
+  if (typeof extension.alwaysLoaded === 'boolean') metadata.alwaysLoaded = extension.alwaysLoaded;
+  else if (extension.alwaysLoaded !== undefined) warnings.push('Invalid agent-plugin alwaysLoaded metadata was ignored.');
   Object.assign(metadata, presentationMetadata({ extension, warnings }), keywordMetadata({ extension, warnings }));
   Object.assign(metadata, hostMetadata({ extension, warnings }));
   return { metadata: metadata as AgentPluginMetadata, warnings };

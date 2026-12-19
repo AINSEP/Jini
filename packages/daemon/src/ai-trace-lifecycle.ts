@@ -12,6 +12,7 @@
  * want prompt capture call `noteRunInput` with the text they sent. Resumed runs keep their
  * original trace closed; a resume is not re-traced in this prototype.
  */
+import { constants } from 'node:os';
 import {
   createAiTraceRecorder,
   type AiRunOutcome,
@@ -19,7 +20,9 @@ import {
   type AiTraceRecorderOptions,
   type AiTraceSink,
 } from '@jini-ai/core/contracts/ai-trace';
+import type { ObservabilityPort, TraceIds } from '@jini-ai/core/contracts/observability';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
+import { deriveRunErrorCode } from './run/core/result.js';
 import type { RunLifecycle } from './run-lifecycle.js';
 
 export interface AiTracingOptions extends Pick<AiTraceRecorderOptions, 'capture' | 'exactSecrets' | 'maxCapturedChars' | 'onSinkError' | 'now'> {
@@ -27,6 +30,8 @@ export interface AiTracingOptions extends Pick<AiTraceRecorderOptions, 'capture'
   readonly providerOf?: (args: { agentId: string }) => string | null;
   /** Host session/chat id for a run's opaque `contextRef`. Default: the contextRef itself. */
   readonly sessionOf?: (args: { contextRef: string }) => string | null;
+  /** Reads the active request trace when a run starts. */
+  readonly observability?: Pick<ObservabilityPort, 'activeTraceIds'> | undefined;
 }
 
 export interface TracedRunLifecycle extends RunLifecycle {
@@ -37,6 +42,7 @@ export interface TracedRunLifecycle extends RunLifecycle {
   dispose(): void;
 }
 
+interface TerminalTrace { runId: string; outcome: AiRunOutcome; fallbackErrorCode?: string | null }
 interface TraceEntry { recorder: AiTraceRecorder; unsubscribe?: () => void }
 
 /** Only tracing effects are contained; the underlying lifecycle's errors still propagate. */
@@ -48,12 +54,12 @@ function containTraceFailure({ action, onSinkError }: { action: () => void; onSi
 
 /** Finishes and releases one run's trace entry; a no-op for an unknown run. */
 function closeTrace(
-  { recorders, runId, outcome, safely }: { recorders: Map<string, TraceEntry>; runId: string; outcome: AiRunOutcome; safely: (args: { action: () => void }) => void },
+  { recorders, runId, outcome, fallbackErrorCode = null, safely }: TerminalTrace & { recorders: Map<string, TraceEntry>; safely: (args: { action: () => void }) => void },
 ): void {
   const entry = recorders.get(runId);
   if (!entry) return;
   try {
-    safely({ action: () => entry.recorder.finish({ outcome }) });
+    safely({ action: () => entry.recorder.finish({ outcome }, { fallbackErrorCode }) });
   } finally {
     recorders.delete(runId);
     safely({ action: () => entry.unsubscribe?.() });
@@ -74,6 +80,17 @@ function endOutcome({ event }: { event: Extract<RunProtocolEvent, { kind: 'end' 
   return status === 'canceled' ? 'cancelled' : status ?? 'failed';
 }
 
+/** Only an observed process result can fill a missing code. Always exclude stderr.
+ * Accept only the runtime's fixed signal names. */
+function terminalCode({ event }: { event: Extract<RunProtocolEvent, { kind: 'end' }> }): string | null {
+  const { code, signal, status } = event.payload;
+  if (status !== 'failed') return null;
+  const knownSignal = typeof signal === 'string' && Object.hasOwn(constants.signals, signal) ? signal : null;
+  const exitCode = Number.isSafeInteger(code) && code !== 0 ? code : null;
+  if (!knownSignal && exitCode === null) return null;
+  return deriveRunErrorCode({ status: { status, signal: knownSignal, exitCode } }) ?? null;
+}
+
 /** Feeds one non-terminal committed event to its run's recorder (agent and error events only). */
 function recordTraceEvent({ event, recorder }: { event: RunProtocolEvent; recorder: AiTraceRecorder | undefined }): void {
   if (event.kind === 'agent') recorder?.observe(event.payload as unknown as Record<string, unknown>);
@@ -89,22 +106,29 @@ function recordTraceEvent({ event, recorder }: { event: RunProtocolEvent; record
  */
 export function withAiTracing({ lifecycle, sink }: { lifecycle: RunLifecycle; sink: AiTraceSink }, options: AiTracingOptions = {}): TracedRunLifecycle {
   const recorders = new Map<string, TraceEntry>();
-  const { providerOf = ({ agentId }) => agentId, sessionOf = ({ contextRef }) => contextRef, ...recorderOptions } = options;
+  const { providerOf = ({ agentId }) => agentId, sessionOf = ({ contextRef }) => contextRef, observability, ...recorderOptions } = options;
   const teardown = new AbortController();
 
   const safely = ({ action }: { action: () => void }): void => containTraceFailure({ action, onSinkError: options.onSinkError });
 
-  function close({ runId, outcome }: { runId: string; outcome: AiRunOutcome }): void {
-    closeTrace({ recorders, runId, outcome, safely });
+  function close(terminal: TerminalTrace): void {
+    closeTrace({ recorders, ...terminal, safely });
   }
 
   function observe({ event }: { event: RunProtocolEvent }): void {
-    if (event.kind === 'end') return close({ runId: event.runId, outcome: endOutcome({ event }) });
+    if (event.kind === 'end') return close({ runId: event.runId, outcome: endOutcome({ event }), fallbackErrorCode: terminalCode({ event }) });
     recordTraceEvent({ event, recorder: recorders.get(event.runId)?.recorder });
   }
 
   async function open({ runId, contextRef, agentId }: { runId: string; contextRef: string; agentId: string }): Promise<void> {
-    const recorder = createAiTraceRecorder({ sink, runId, agentId }, { ...recorderOptions, provider: providerOf({ agentId }), sessionId: sessionOf({ contextRef }) });
+    let parentTrace: TraceIds | undefined;
+    safely({ action: () => {
+      const active = observability?.activeTraceIds?.({});
+      if (active) parentTrace = { traceId: active.traceId, spanId: active.spanId };
+    } });
+    const recorder = createAiTraceRecorder({ sink, runId, agentId }, {
+      ...recorderOptions, provider: providerOf({ agentId }), sessionId: sessionOf({ contextRef }), parentTrace,
+    });
     const entry: TraceEntry = { recorder };
     recorders.set(runId, entry);
     recorder.start({});

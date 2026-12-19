@@ -1,4 +1,78 @@
-## Unreleased
+## 0.7.28
+
+- Release 0.7.28. No functional change in this package; versions move together.
+
+## 0.7.27
+
+- Remove the dead `connection-tool-cap-reached` member from `AdminToolRefusalReason`; the per-connection tool cap was removed, so nothing emits it.
+
+## 0.7.26
+
+- A tool result's image can now be a reference to a stored file instead of inline base64: `ToolResultMediaBlock` gains `{type:'image', mimeType, url, byteLength?}`. The chat tool card loads it from its `url`, lazily, and only for http(s) or same-site paths. Inline images render as before.
+
+## 0.7.24
+
+- Add `shortAgentVersion({ raw })` (contracts/agents): the short display form of an agent CLI's `--version` line. It returns the first dotted release (`2026.9.24`, `2.1.0`), else a git build tag (`vgit.64a0dbb`), else the trimmed first line.
+
+## 0.7.23
+
+- `RoutineRow` gains optional `missedRun` and `tenant`, and `RoutineRunSummary` gains the `skipped` status with optional `missedCount` and `lastSlotAt`. All the additions are optional, so existing consumers keep compiling. (`RoutineSchedule` `once` and `cron` kinds shipped in 0.7.22.)
+
+## 0.7.22
+
+- Regenerate `DATA_TABLE_STYLES` so the dashboard table frame and pagination bar honour the `hidden` attribute.
+- `RoutineSchedule` gains `once` and `cron` kinds (type only; daemon support ships in 0.7.23). Exhaustive switches over `kind` need the two new cases.
+
+## 0.7.20
+
+- Add the live-chat contracts, a `defaultReasoning` field on agent and model contracts, and the shared dashboard table stylesheet (`DATA_TABLE_STYLES`) with number-formatting helpers in `@jini-ai/core/text`.
+
+## 0.7.18
+
+- Updates error ID handling and the cookie consent contract used by bundled providers.
+
+## 0.7.17
+
+- Adds optional `cliVersion` to `RuntimeBuildOptions` and `AgentLaunchResolution`: the first line of the last successful version probe for that host and executable.
+
+## 0.7.16
+
+- Adds the shared approval card contract: target preconditions and retry.
+- AI traces carry the host request trace as correlation.
+- Clearer tool-routing hints in descriptions; adds agent navigation types over the host route table.
+
+## 0.7.15
+
+- Raises `APPROVAL_WAIT_TIMEOUT_MS` to 30 minutes.
+- Caller-passed exact secrets are masked as whole tokens at any length; secrets of 12+ characters are also masked when glued into other text. Ordinary words are no longer mangled ("I [REDACTED]ded").
+- Adds frontend-control metadata for `page.scroll`, `press_key`, `go_back`, `wait_for` and `upload_file`.
+
+## 0.7.14
+
+- Adds filesystemAccess to RuntimeBuildOptions / AgentExecutorRunInput.
+
+## 0.7.13
+
+- Add `personalMcpExplicitlyOff`, the one shared check for "personal MCP is off". `mcpIsolation.perRun` claims now carry an `isolatedArgs` verifier.
+
+## 0.7.19
+
+- Align tool confirmation metadata and the published provider runtime.
+
+- Minted error ids always contain a letter, so redaction can no longer mask them as card numbers.
+
+- Weight ID, description, keywords and usage notes separately in enriched in-memory tool catalogs while preserving legacy ID-and-description scoring.
+
+- Preserve required single-call fields in discovery signatures for JSON-serialized batch schemas, regardless of schema alternative order.
+
+- Fix command validation and pilot registrations so missing or invalid examples never disable a tool with a valid input schema. Invalid examples are dropped with a host diagnostic. Invalid calls still report field problems in plain words before dispatch.
+
+- Allow tool registrations to declare literal capability names for catalog lookup.
+
+- Export `redactValue({ value }, options)` as the single structural redactor for tool results. It honors `toJSON`, converts BigInt to strings, and replaces circular references without dropping repeated non-circular values.
+- Generate command examples using shared property types and constraints across JSON Schema composition arms.
+- Redact string values and exact secrets in JSON keys. Under credential labels, preserve structure and mask non-empty strings and numbers, except in recognized authorization and cookie settings.
+- **Behavior change.** Batch items report input repair notes in an optional `notes` field beside their unchanged result or error.
 
 - Add optional post-render selection acknowledgement and host operation identity to shared page and tool contracts.
 

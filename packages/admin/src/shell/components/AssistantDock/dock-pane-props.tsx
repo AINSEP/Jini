@@ -14,7 +14,7 @@ type PaneProps = Partial<KitChatPaneProps>;
 /** The pane's transport, session selection and runtime-picker wiring. */
 export function chatPaneSessionProps({ dock, deps }: Parameters<typeof DockChatPane>[0], _optional = {}) {
   const { typedAnswerPoster, midRunMessagePoster, onSecretRedacted, subscribeToAdminPageSurfaces, hasUsableAdminKey } = deps;
-  const { principalId, t, agentPermissions, executionConfig, hasStoredAdminKey, handleExecutionModeChange, byokRuntime, handleByokModelChange, handleByokReasoningChange, localCliSelection, chats, daemonStarting, agentsPlaceholder, handleSelectionChange, failureSurface, refreshSignal } = dock;
+  const { principalId, t, agentPermissions, executionConfig, hasStoredAdminKey, handleExecutionModeChange, byokRuntime, handleByokModelChange, handleByokReasoningChange, localCliSelection, chats, daemonStarting, agentsPlaceholder, handleSelectionChange, failureSurface, refreshSignal, onForkFromMessage } = dock;
   return {
         transport: failureSurface.transport,
         sendingLabel: daemonStarting ? t({ key: "Starting assistant…" }) : undefined,
@@ -30,6 +30,7 @@ export function chatPaneSessionProps({ dock, deps }: Parameters<typeof DockChatP
         onSelectionChange: handleSelectionChange,
         initialMessages: failureSurface.initialMessages,
         subscribeToSurfaces: subscribeToAdminPageSurfaces,
+        ...(onForkFromMessage === undefined ? {} : { onForkFromMessage }),
         // `agents`, `conversationId`, `refreshSignal` and `composerHistoryScope` are passed only
         // when they hold a value — see `optionalChatPaneProps`. Recent prompt recall
         // (`composerHistoryScope`) is local to this signed-in admin, including in a new chat.

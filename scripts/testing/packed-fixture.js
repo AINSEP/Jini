@@ -1,11 +1,13 @@
 /** Offline packed imports use plain Node in a disposable directory, never workspace symlinks. */
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { parseNpmPackJson } from '../lib/npm-pack-json.js';
+const exec = promisify(execFile);
 export const packages = fileURLToPath(new URL('../../packages/', import.meta.url));
 export function fixture(prefix) {
     const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -13,12 +15,14 @@ export function fixture(prefix) {
     return dir;
 }
 /** Replaces any copied checkout with tarball files only: an overlay would mask a runtime file missing from `files`. */
-export function pack(dir, name) {
+export async function pack(dir, name) {
     const source = join(packages, name), dest = join(dir, 'node_modules', '@jini-ai', name);
     rmSync(dest, { recursive: true, force: true });
     mkdirSync(dest, { recursive: true });
-    const result = parseNpmPackJson({ stdout: execFileSync('npm', ['pack', '--offline', '--ignore-scripts', '--json', '--cache', join(dir, 'npm-cache'), '--pack-destination', dir], { cwd: source, encoding: 'utf8' }) });
-    execFileSync('tar', ['-xzf', join(dir, result.filename), '-C', dest, '--strip-components', '1']);
+    // Let the test runner service worker messages during archive creation and extraction.
+    const { stdout } = await exec('npm', ['pack', '--offline', '--ignore-scripts', '--json', '--cache', join(dir, 'npm-cache'), '--pack-destination', dir], { cwd: source, encoding: 'utf8' });
+    const result = parseNpmPackJson({ stdout });
+    await exec('tar', ['-xzf', join(dir, result.filename), '-C', dest, '--strip-components', '1']);
 }
 export function copyPackage(dir, name, source) {
     const dest = join(dir, 'node_modules', name), root = realpathSync(source);

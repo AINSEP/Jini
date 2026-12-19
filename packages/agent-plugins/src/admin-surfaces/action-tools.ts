@@ -60,6 +60,7 @@ export function buildAdminSurfaceActionTools(required: {
         name, description: `${descriptor.title}: ${action.name}. Browser sign-in actions return a URL to show the user.`,
         effect: action.effect ?? 'write',
         inputSchema: { type: 'object', properties: { payload: action.input }, required: ['payload'], additionalProperties: false },
+        ...(action.inputExample === undefined ? {} : { inputExample: { payload: action.inputExample } }),
         async handler({ auth, input, signal }: AgentPluginToolInvocation) {
           if (!auth.principalId) throw new ToolInputError({ message: 'Admin actions require an authenticated principal.' });
           const context: AdminSurfaceToolContext = { ...auth, principalId: auth.principalId, pluginId, surfaceId: descriptor.id, ...(signal === undefined ? {} : { signal }) };

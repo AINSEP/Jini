@@ -320,6 +320,8 @@ export interface CreateTerminalToolRegistrationsOptions {
   readonly policy?: ToolPolicy;
   readonly requiresConfirmation?: boolean;
   readonly timeoutMs?: number;
+  /** Include this registration in model discovery. Authorization still applies. */
+  readonly exposeToModel?: true;
 }
 
 export interface TerminalToolRegistrations {
@@ -335,10 +337,10 @@ export interface TerminalToolRegistrations {
  * audit trail (matching `db-ops.ts`'s `createDaemonDbToolRegistrations`
  * precedent).
  */
-export function createTerminalToolRegistrations(requiredArgs: Pick<CreateTerminalToolRegistrationsOptions, "manager">, optionalArgs: Pick<CreateTerminalToolRegistrationsOptions, "policy" | "requiresConfirmation" | "timeoutMs"> = {}
+export function createTerminalToolRegistrations(requiredArgs: Pick<CreateTerminalToolRegistrationsOptions, "manager">, optionalArgs: Omit<CreateTerminalToolRegistrationsOptions, "manager"> = {}
 ): TerminalToolRegistrations {
   const { manager } = requiredArgs;
-  const { policy = denyAllTerminalCreatePolicy, requiresConfirmation, timeoutMs } = optionalArgs;
+  const { policy = denyAllTerminalCreatePolicy, requiresConfirmation, timeoutMs, exposeToModel } = optionalArgs;
   const descriptorExtras = withoutUndefined({ source: { requiresConfirmation, timeoutMs } });
 
   return {
@@ -347,6 +349,18 @@ export function createTerminalToolRegistrations(requiredArgs: Pick<CreateTermina
         id: TERMINAL_CREATE_TOOL_ID,
         description:
           'Spawns an interactive shell session (a real PTY) rooted at a resolved working directory and returns its session id. Every subsequent write/resize/kill against that id is validated separately (see terminal-session.ts) rather than re-gated through this tool.',
+        inputSchema: {
+          type: 'object', additionalProperties: false, required: ['cwd'],
+          properties: {
+            cwd: { type: 'string', minLength: 1, description: 'The resolved workspace directory authorized by the host.' },
+            resourceRef: { type: ['string', 'null'] },
+            cols: { type: 'number' },
+            rows: { type: 'number' },
+            shell: { type: ['string', 'null'] },
+          },
+        },
+        inputExample: { cwd: '/path/to/workspace' },
+        ...(exposeToModel === true ? {} : { metadata: { callerScope: 'host-only' } }),
         ...descriptorExtras,
       },
       policy,

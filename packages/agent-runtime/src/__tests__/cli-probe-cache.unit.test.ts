@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
-import { createCliProbeCache, createCliProbeQueue } from "../cli-probe-cache.js";
+import { collectSettledAgents, createCliProbeCache, createCliProbeQueue, type CliProbeProgress } from "../cli-probe-cache.js";
 import { MODEL_CATALOG_TTL_MS, MODEL_NEGATIVE_TTL_MS } from "../model-discovery.js";
 
 afterEach(() => { vi.restoreAllMocks(); });
@@ -144,4 +144,87 @@ test("caches sharing one probe queue never run their probes concurrently", async
   await first.settled({}); await second.settled({});
   assert.equal(overlap, false);
   assert.deepEqual([await first.read({}), await second.read({})], [["next"], ["next"]]);
+});
+
+type Row = { id: string; v: string };
+
+/** A completion-order stream whose items are released one at a time by the test. */
+function controlledStream(): { stream: AsyncIterable<Row>; push: (row: Row) => void; end: () => void } {
+  const queue: (Row | null)[] = [];
+  let wake: (() => void) | undefined;
+  const notify = () => { wake?.(); wake = undefined; };
+  return {
+    push: (row) => { queue.push(row); notify(); },
+    end: () => { queue.push(null); notify(); },
+    stream: { async *[Symbol.asyncIterator]() {
+      for (;;) {
+        if (queue.length === 0) await new Promise<void>(resolve => { wake = resolve; });
+        const next = queue.shift()!;
+        if (next === null) return;
+        yield next;
+      }
+    } },
+  };
+}
+
+// Regression: the chat waited for the slowest CLI (aider 11.4 s) although Claude Code answered in
+// 0.2 s, because the inventory only knew "a scan is running", never which agent it was waiting for.
+test("a fast agent reads settled and served while a slow one is still probing", async () => {
+  const source = controlledStream();
+  const initial: Row[] = [{ id: "claude", v: "placeholder" }, { id: "aider", v: "placeholder" }];
+  const cache = createCliProbeCache<Row[]>({ probeQueue: createCliProbeQueue(), initial: () => initial,
+    probe: (_input, progress) => collectSettledAgents({ stream: source.stream, current: initial, progress }) });
+  await cache.read({});
+  assert.deepEqual([cache.isPending({ key: "claude" }), cache.isPending({ key: "aider" })], [true, true]);
+  await new Promise((resolve) => { setImmediate(resolve); });
+  source.push({ id: "claude", v: "live" });
+  await vi.waitFor(() => { assert.equal(cache.isPending({ key: "claude" }), false); });
+  assert.equal(cache.isPending({ key: "aider" }), true);
+  assert.equal(cache.isPending({}), true);
+  assert.deepEqual(await cache.read({}), [{ id: "claude", v: "live" }, { id: "aider", v: "placeholder" }]);
+  source.push({ id: "aider", v: "live" });
+  source.end();
+  await cache.settled({});
+  assert.deepEqual([cache.isPending({ key: "claude" }), cache.isPending({ key: "aider" }), cache.isPending({})], [false, false, false]);
+  assert.deepEqual(await cache.read({}), [{ id: "claude", v: "live" }, { id: "aider", v: "live" }]);
+});
+
+test("a new scan makes every key pending again until its probe publishes", async () => {
+  let scans = 0;
+  const gate = deferred<void>();
+  const cache = createCliProbeCache<string[]>({ probeQueue: createCliProbeQueue(), initial: () => [],
+    probe: async (_input, progress) => {
+      scans++;
+      if (scans === 1) { progress.publish({ snapshot: ["claude"], pendingKeys: [] }); return ["claude"]; }
+      await gate.promise;
+      return ["claude"];
+    } });
+  await cache.read({}); await cache.settled({});
+  assert.equal(cache.isPending({ key: "claude" }), false);
+  await cache.read({ force: true });
+  assert.equal(cache.isPending({ key: "claude" }), true);
+  gate.resolve();
+  await cache.settled({});
+  assert.equal(cache.isPending({ key: "claude" }), false);
+});
+
+test("a publish after its scan ended changes neither the snapshot nor the pending keys", async () => {
+  let late: CliProbeProgress<string[]> | undefined;
+  const cache = createCliProbeCache<string[]>({ probeQueue: createCliProbeQueue(), initial: () => ["initial"],
+    probe: async (_input, progress) => { late = progress; return ["settled"]; } });
+  await cache.read({}); await cache.settled({});
+  late!.publish({ snapshot: ["stale"], pendingKeys: ["claude"] });
+  assert.deepEqual(await cache.read({}), ["settled"]);
+  assert.equal(cache.isPending({ key: "claude" }), false);
+});
+
+test("collectSettledAgents keeps the current order, appends new ids, and drops rows the stream never answered", async () => {
+  const published: { snapshot: Row[]; pendingKeys: readonly string[] }[] = [];
+  const progress: CliProbeProgress<Row[]> = { publish: (update) => { published.push(update); } };
+  async function* stream() { yield { id: "b", v: "live" }; yield { id: "new", v: "live" }; }
+  const current = [{ id: "a", v: "old" }, { id: "b", v: "old" }];
+  const result = await collectSettledAgents({ stream: stream(), current, progress }, { expectedIds: ["a", "b", "new"] });
+  assert.deepEqual(published.map(update => update.pendingKeys), [["a", "new"], ["a"]]);
+  assert.deepEqual(published[0]!.snapshot, [{ id: "a", v: "old" }, { id: "b", v: "live" }]);
+  assert.deepEqual(result, [{ id: "b", v: "live" }, { id: "new", v: "live" }]);
 });

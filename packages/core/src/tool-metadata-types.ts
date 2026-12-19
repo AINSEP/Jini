@@ -17,7 +17,12 @@ export interface ToolMetadata<A extends ToolApprovalMetadata = ToolApprovalMetad
   readonly actionVerb?: string;
   /** Installed guidance capabilities needed by a writer; independent of permission and risk. */
   readonly guidanceCapabilities?: readonly string[];
-  readonly search?: { readonly keywords?: string; readonly queries?: readonly string[] };
+  readonly search?: {
+    readonly keywords?: string;
+    readonly queries?: readonly string[];
+    /** Literal capability names that can be looked up even without keyword enrichment. */
+    readonly names?: readonly string[];
+  };
   /** Host-verified connector discovery state; descriptive only, never an execution grant. */
   readonly connector?: { readonly id: string; readonly status: 'stale' | 'verified'; readonly verifiedAt: string };
   readonly approval?: A;
@@ -27,11 +32,17 @@ export interface ToolMetadata<A extends ToolApprovalMetadata = ToolApprovalMetad
   readonly example?: Readonly<Record<string, unknown>>;
   /** Tool id that reads the identifiers needed for the action. */
   readonly prerequisiteRead?: string;
-  /** Authenticated frontend tools belong to the bound session that owns their data. */
-  readonly callerScope?: 'host' | 'authenticated-frontend';
+  /** Authenticated frontend tools belong to the bound session that owns their data.
+   * Host-only tools never enter model discovery or dispatch. */
+  readonly callerScope?: 'host' | 'host-only' | 'authenticated-frontend';
   /** Name of the result field carrying the reference the caller can use next. */
   readonly resultReference?: string;
   readonly mcpUi?: { readonly redeemable?: boolean; readonly exchangeOnly?: boolean; readonly secretField?: { readonly secret: true } };
 }
 
 export type ToolMetadataById<A extends ToolApprovalMetadata = ToolApprovalMetadata> = Readonly<Record<string, ToolMetadata<A>>>;
+
+export interface ToolApprovalFact {
+  readonly label: string;
+  readonly value: string;
+}

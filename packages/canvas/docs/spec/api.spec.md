@@ -1,14 +1,65 @@
 # Canvas API
 
-The root currently exports no commands. It compiles and loads without DOM types, React, or drivers.
+The root exposes design commands and compiles without DOM types. It loads without React, drivers or editor vendors.
 
 | Entry | Public contract |
 |---|---|
+| Root | `createDesignCanvas`, `designCommandSchemas`, `stepFlow`, snapshot and checkpoint contracts, storage/source/render/artifact ports |
+| `/board` | `BoardCanvas`, `ScreenFrame`, scene projection/reconciliation, scene and document ports |
+| `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
+| `/adapters/browser-capture` | `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
 | `/annotation-canvas` | `AnnotationCanvas`, mark/drawing contracts and host capture/submission port |
 | `/html-editor` | `InteractiveHtmlEditor` with explicit `dependencies`, the HTML lifecycle hook, parser-indexed source helpers and integrity errors |
+| `/views/core` | `CanvasDocument`, `createCanvasCatalog`, `validateCanvas`, `compileCanvas`, `editCanvas`, `rebaseCanvas`, `normalizeCanvasRoot` |
+| `/views` | `ViewCanvas`, `CanvasEditor`, and renderer, editor, palette, settings, action and revision ports |
 | `/adapters/excalidraw` | Stock engine, `SketchEditor` with its default engine and an optional override, and `useWiredSketchSaveWorkflow` |
-| `/adapters/grapesjs` | Stock engine and range parser, bound editor and source utilities with their original calling conventions |
+| `/adapters/grapesjs` | Stock engine and range parser, bound editor and source utilities and an object-form stock editor hook |
+
+## Canvas editor composition
+
+`SketchEditorEnginePort` binds sketch rendering and image export. `HtmlEditorEnginePort` mounts prepared
+inert source and `HtmlEditorSourceRangePort` supplies authored source offsets. `AnnotationCanvasPort`
+keeps preview capture host-owned. Use the stock editor adapters at the host composition root, or pass
+your own ports. The Canvas root does not load any editor peers.
+
+## Design Canvas host composition
+
+| Port | Host responsibility |
+|---|---|
+| `CanvasStore` | Immutable asynchronous snapshots, compare-and-swap writes, and atomic before/after checkpoint records. |
+| `CanvasHtmlPort` | Stable ranges from the host's source parser. Bind the Vibecoding Node parser at composition. |
+| `CanvasRenderPort` | Resolve a pinned screen or host-composed board to PNG or PDF without accepting a caller URL. |
+| `CanvasOutputPort` | Store authorized bytes by board and revision, returning only an opaque reference. |
+| `BoardStorePort` | Snapshot subscription, authorized revision-fenced layout and thumbnail persistence. |
+| `BoardScenePort`, `BoardDocumentPort` | Editor surface, non-undoable reconciliation and isolated host-owned screen/asset rendering. |
+| `CapturePageScreenshot` | Resolve an authorized offline page and verify its revision before returning bounded PNG bytes. |
+
+## Design commands
+
+| IDs under `design.` | Rules |
+|---|---|
+| `checkpoint.list/diff/restore` | Report status/revisions and stable-ID additions, removals, and changes. Restore is a new compare-and-swap write after the executor's scoped, time-limited human confirmation. |
+| `flow.link/unlink/setStart/read` | An identified hotspot points to a handled source element. Navigate, back and one overlay are state transitions, not script execution. |
+| `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
+| `component.create/update/bind/detach/list` | Board-local linked text definitions. Attached elements may override their text, and detach materializes the current value. |
+| `token.list/set` | Typed board-local CSS variables. The host injects them into screen and board rendering. |
+| `board.arrange/saveLayout` | Arrange stable IDs using board-space coordinates, scale, or explicit base dimensions. The UI uses the same revision fence and injects its drawing save port. Host policy must restrict direct layout saves to human editor sessions. |
+| `export.png/pdf`, `markup.capture` | Pin by board, principal and expected revision. Return opaque references only. Markup geometry is CSS pixels from the origin, with scale and an explicit truncation flag. |
+
+The host injects audit and confirmation through the existing executor. The host owns board isolation,
+storage provisioning, run IDs, snapshot publication, offline asset resolution and artifact retention.
+Restore approval is bound to the executor's principal and normalized command object, and still fails
+if another writer advances the board before it commits. An expired confirmation is not reusable.
+
+`BoardStorePort.saveLayout` receives the current revision and must return success only after its
+authorized commit. `subscribe` publishes complete snapshots, including remote edits. Thumbnail
+writes must also compare the revision. Stored thumbnails remain valid while the screen's HTML, CSS,
+title, viewport width and board tokens are unchanged. In read-only and AI-driven modes the editor does not emit
+layout saves. Pass a `layoutRef` and await `flushLayout()` before closing the transport. A false
+result means the revision conflicted and the host should keep the editor open or ask the owner to
+reload. A normal unmount also starts a flush. Reconciliation applies authoritative updates outside local undo. The host binds image
+placement and decides whether it is allowed in its current mode.
 
 ## HTML composition
 
@@ -17,6 +68,44 @@ embed descriptions and styling. The editor reads defining inputs once per mount.
 `HtmlEditorEnginePort.mount` receives prepared inert source and `HtmlEditorSourceRangePort` indexes the exact supplied source.
 Use the stock adapter when migrating the old editor, or the plain editor and source helpers when binding ports yourself.
 The stock `findEditorBlockOpening` supplies exact offsets and the untouched opening-tag text for Admin's host kit.
+
+## Page documents
+
+Version 1 is `{ version: 1, catalogId, title, nodes, dataModel? }`. Each node is
+`{ id, component, props, children?, label? }`. Node IDs are unique and stable, the root is
+`root`, and child order is meaningful. Disconnected nodes, repeated parents, missing references
+and cycles are refused. Props and the data model are JSON values. `normalizeCanvasRoot` translates
+structural references without reassigning other IDs and refuses a collision with `root`.
+
+`compileCanvas` validates the tree against the active catalog and emits `createSurface`,
+`updateComponents` and, if a model is supplied, `updateDataModel`. `Row` and `Column` put ordered
+IDs in `children`. `Card` and `Button` use one `child`. `Text` has no children. Other component names
+must be admitted by host manifests. Custom containers supply a `CanvasChildSlot` that encodes
+every structural child into the component's actual wire fields and a renderer adapter that
+renders those IDs through the shared recursion. Raw wire child fields cannot override the tree.
+
+`createCanvasCatalog` takes a named manifest snapshot and UI's `buildA2uiCatalogFromRegistry`
+at composition. It returns the runtime catalog plus a query compatible with the daemon's
+component catalog port. Search returns ranked metadata only. Describe serializes the actual
+runtime Zod v3 props schema to JSON Schema. Discovery is not an authorization or mounting API.
+
+`editCanvas` validates atomic insert, configure, move, remove and title edits. `rebaseCanvas`
+compares object fields structurally and node identity by ID. If both sides append, it
+preserves the order on each side. Between shared IDs, remote-only additions precede local-only
+additions. Contradictory append orders, overlapping reorders and delete-versus-edit are conflicts.
+Merged documents are validated again.
+
+`CanvasPageStorePort.save` must compare and save in one atomic operation. A stale attempt returns
+the current revision without writing. The editor keeps the draft, rebases compatible edits, and
+requires another explicit save. For conflicts it offers copying the draft (when configured) or
+discarding it to load the newer version. The host implements the same revision check for non-UI edits.
+
+`ViewCanvas` binds a fresh interpreter to the injected renderer. Supply a new
+`resolvedData` snapshot when live values change, or provide a synchronous `resolveData` port.
+The host authorizes actions by opaque ID. `renderFailure` can render a typed issue instead of
+the specific default notice. Preview skips resolved data and action dispatch, is inert before
+hydration, and disables standard renderer inputs. Admitted host adapters must also honor the renderer's `interactive` flag
+and avoid side effects in preview.
 
 ## Moved API inventory
 

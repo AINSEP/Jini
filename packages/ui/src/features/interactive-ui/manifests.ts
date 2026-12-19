@@ -4,6 +4,8 @@
  * `./index.js`, which pull in React through the provider implementations. See README.md.
  */
 export type { InteractiveComponentManifest } from './types.js';
+// Headless discovery needs the same schema builder as the renderer without importing its React entry.
+export { buildA2uiCatalogFromRegistry } from '../a2ui/catalog-from-registry.js';
 export { nativeDataTableManifest, nativeDataTablePropsSchema } from './providers/native/data-table.manifest.js';
 export { shadcnDataTableManifest, shadcnDataTablePropsSchema } from './providers/shadcn/data-table.manifest.js';
 export { shadcnButtonManifest, shadcnButtonPropsSchema } from './providers/shadcn/action-button.manifest.js';

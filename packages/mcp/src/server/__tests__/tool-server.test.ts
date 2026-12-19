@@ -696,8 +696,9 @@ describe('run() context and transport options (characterization)', () => {
 
   it('builds a minimal tool context when no optional context fields are configured', async () => {
     const { seenCtx } = await runOnce({});
-    // Every call also carries its own callLocalTool gateway (a fresh closure per call, so it is matched by kind).
-    expect(seenCtx).toEqual({ baseUrl: 'http://d.example', fetchImpl: fetch, diagnosticToolIds: ['noop'], callLocalTool: expect.any(Function) });
+    // The server always installs example diagnostics and a per-call local gateway; match the closures by kind.
+    expect(seenCtx).toEqual({ baseUrl: 'http://d.example', fetchImpl: fetch, diagnosticToolIds: ['noop'],
+      callLocalTool: expect.any(Function), reportIgnoredExample: expect.any(Function) });
   });
 
   it('carries host diagnostic IDs into the tool context after the registered tool names', async () => {
@@ -772,5 +773,5 @@ it('discards pages produced by a transport that fails during startup and preserv
   await expect(host.run({ transport: new FakeTransport() })).rejects.toBe(startError);
   const page = await call('read_tool_result', { resultId });
   expect(page).toMatchObject({ isError: true });
-  expect(JSON.stringify(page)).toContain('Repeat the original tool call with a narrower query');
+  expect(JSON.stringify(page)).toContain('Do not repeat a write. Use a narrower read-only command.');
 });

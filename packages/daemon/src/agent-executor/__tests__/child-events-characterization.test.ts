@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { wireChildLifecycle } from '../child-lifecycle.js';
 import type { ChildProcess } from 'node:child_process';
 import { expect, it, vi } from 'vitest';
@@ -9,6 +10,32 @@ import type { ToolExecutionResult } from '../../tool-executor-types.js';
 import { createFakeChild, createDef, stopResult, flush } from './r8a-rig.js';
 import { agentRuntimeFixture } from './runtime-fixture.js';
 import type { AgentStreamSink } from '../../ports/agent-runtime.js';
+import type { ObjectStore } from '@jini-ai/core/object-store';
+
+const codexTimingLogger = vi.hoisted(() => {
+  const state = { enabled: false };
+  const log = vi.fn();
+  Object.defineProperty(log, 'enabled', {
+    configurable: true,
+    get: () => state.enabled,
+    set: (value: boolean) => { state.enabled = value; },
+  });
+  return {
+    log,
+    enable: () => { state.enabled = true; },
+    reset: () => { state.enabled = false; log.mockClear(); },
+  };
+});
+
+vi.mock('node:util', async importOriginal => {
+  const actual = await importOriginal<typeof import('node:util')>();
+  return {
+    ...actual,
+    debuglog: (section: string) => section === 'jini-codex'
+      ? codexTimingLogger.log as unknown as ReturnType<typeof actual.debuglog>
+      : actual.debuglog(section),
+  };
+});
 
 function deferred<T = void>() {
   let resolve!: (value: T) => void;
@@ -17,8 +44,8 @@ function deferred<T = void>() {
   return { promise, resolve, reject };
 }
 
-async function fixture(overrides: Partial<Parameters<typeof wireChildLifecycle>[0]> = {}) {
-  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+async function fixture(overrides: Partial<Parameters<typeof wireChildLifecycle>[0]> = {}, lifecycleOptions: Parameters<typeof createRunLifecycle>[1] = {}) {
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) }, lifecycleOptions);
   const { run } = await lifecycle.start({ contextRef: 'child-events' });
   const child = createFakeChild(7100);
   const events: RunProtocolEvent[] = [];
@@ -34,6 +61,37 @@ async function fixture(overrides: Partial<Parameters<typeof wireChildLifecycle>[
     collectProcessTreePids: () => [], stopProcesses: async () => stopResult, ...overrides,
   };
   return { ctx, child, lifecycle, runId: run.id, events };
+}
+
+const codexEventSequence: Record<string, unknown>[] = [
+  { type: 'text_delta', delta: 'before-spawn' },
+  { type: 'raw', line: 'raw-before-first' },
+  { type: 'text_delta', raw: '', delta: 'empty-raw' },
+  { type: 'text_delta', delta: 'first-eligible' },
+  { type: 'text_delta', delta: 'second-eligible' },
+];
+
+const expectedCodexPayloads = [
+  { type: 'text_delta', delta: 'before-spawn' },
+  { type: 'raw', line: 'raw-before-first' },
+  { type: 'text_delta', delta: 'empty-raw' },
+  { type: 'text_delta', delta: 'first-eligible' },
+  { type: 'text_delta', delta: 'second-eligible' },
+];
+
+async function codexTimingRig() {
+  const captured: { kind?: string; onEvent?: AgentStreamSink } = {};
+  const jsonEvents = ({ kind, onEvent }: { kind: string; onEvent: AgentStreamSink }) => {
+    captured.kind = kind;
+    captured.onEvent = onEvent;
+    return { feed: () => {}, flush: () => {} };
+  };
+  const rig = await fixture({
+    def: createDef({ eventParser: 'codex', streamFormat: 'json-event-stream' }),
+    streamFormat: 'json-event-stream',
+    streams: { ...agentRuntimeFixture().streams, jsonEvents },
+  });
+  return { rig, captured };
 }
 
 const structuredFormats = ['claude-stream-json', 'qoder-stream-json', 'json-event-stream'] as const;
@@ -108,6 +166,58 @@ it('child: cancel during close drain cancels the run and pairs unresolved tools'
     type: 'tool_result', toolUseId: 'unresolved', content: 'Tool execution cancelled.', isError: true,
   } }));
   expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { status: 'canceled' } });
+});
+
+// Mutation: drop the settleEmits wait in cancelUnresolvedToolCalls.
+it('child: a delegated result still saving its screenshot at cancel is not paired with a cancelled result too', async () => {
+  const gate = deferred();
+  const objects = new Map<string, Uint8Array>();
+  const store: ObjectStore = {
+    put: async ({ key, bytes }) => { await gate.promise; objects.set(key, bytes); return { written: true }; },
+    get: async ({ key }) => objects.get(key) ?? null,
+    head: async ({ key }) => (objects.has(key) ? { size: objects.get(key)!.byteLength } : null),
+    delete: async ({ key }) => { objects.delete(key); },
+  };
+  const rig = await fixture({}, { toolResultMedia: { store, putTimeoutMs: 5_000 } });
+  wireChildLifecycle(rig.ctx);
+  rig.child.stdout.emit('data', JSON.stringify({ type: 'assistant', message: {
+    id: 'm', content: [{ type: 'tool_use', id: 'delegated-1', name: 'screenshot', input: {} }],
+  } }) + '\n');
+  await vi.waitFor(() => { expect(rig.events.some(event => event.kind === 'agent' && event.payload.type === 'tool_use')).toBe(true); });
+  // What the delegated-tool bridge emits for a screenshot tool: its save waits on `gate`.
+  const delegated = rig.lifecycle.emit({ runId: rig.runId, input: { event: 'agent', data: {
+    type: 'tool_result', toolUseId: 'delegated-1', content: 'Screenshot taken',
+    media: [{ type: 'image', mimeType: 'image/png', data: randomBytes(8192).toString('base64') }],
+  } } });
+  await rig.lifecycle.cancel({ runId: rig.runId });
+  rig.child.emit('close', 0, null);
+  setTimeout(() => { gate.resolve(); }, 20);
+  await delegated;
+  expect((await rig.lifecycle.waitForTerminal({ runId: rig.runId })).state).toBe('cancelled');
+  const results = rig.events.filter(event => event.kind === 'agent' && event.payload.type === 'tool_result');
+  expect(results).toHaveLength(1);
+  expect(results[0]!.payload).toMatchObject({ toolUseId: 'delegated-1', content: 'Screenshot taken', media: [{ type: 'image', mimeType: 'image/png', byteLength: 8192 }] });
+  expect(objects.size).toBe(1);
+  expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { status: 'canceled' } });
+});
+
+// Mutation: let a rejecting settleEmits abort the cancellation pairing.
+it('child: a failed wait for pending emits is reported and the unresolved tool is still paired', async () => {
+  const rig = await fixture();
+  const failure = new Error('settle failed');
+  rig.lifecycle.settleEmits = vi.fn(async () => { throw failure; });
+  wireChildLifecycle(rig.ctx);
+  rig.child.stdout.emit('data', JSON.stringify({ type: 'assistant', message: {
+    id: 'm', content: [{ type: 'tool_use', id: 'unresolved', name: 'Bash', input: {} }],
+  } }) + '\n');
+  await vi.waitFor(() => { expect(rig.events.some(event => event.kind === 'agent' && event.payload.type === 'tool_use')).toBe(true); });
+  await rig.lifecycle.cancel({ runId: rig.runId });
+  rig.child.emit('close', 0, null);
+  expect((await rig.lifecycle.waitForTerminal({ runId: rig.runId })).state).toBe('cancelled');
+  expect(rig.ctx.onCleanupFailure).toHaveBeenCalledWith(expect.objectContaining({ phase: 'tool-cancellation', error: failure }));
+  expect(rig.events).toContainEqual(expect.objectContaining({ kind: 'agent', payload: {
+    type: 'tool_result', toolUseId: 'unresolved', content: 'Tool execution cancelled.', isError: true,
+  } }));
 });
 
 // Mutations: read child.pid or compute projectEcho before enqueueing its task.
@@ -268,4 +378,74 @@ it('reports a failed tool-event subscription without stranding the child lifecyc
   ]);
   expect(rig.ctx.onCleanupFailure).toHaveBeenCalledExactlyOnceWith({ runId: rig.runId, phase: 'tool-cancellation', pid: 7100, error: failure });
   expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { status: 'succeeded' } });
+});
+
+it('logs the first timing-eligible codex event once, after spawn', async () => {
+  codexTimingLogger.reset();
+  codexTimingLogger.enable();
+  try {
+    const { rig, captured } = await codexTimingRig();
+    wireChildLifecycle(rig.ctx);
+    expect(captured.kind).toBe('codex');
+    expect(captured.onEvent).toBeDefined();
+    const onEvent = captured.onEvent!;
+
+    onEvent(codexEventSequence[0]!);
+    expect(codexTimingLogger.log).not.toHaveBeenCalled();
+
+    rig.child.emit('spawn');
+    expect(codexTimingLogger.log).not.toHaveBeenCalled();
+
+    onEvent(codexEventSequence[1]!);
+    expect(codexTimingLogger.log).not.toHaveBeenCalled();
+
+    onEvent(codexEventSequence[2]!);
+    expect(codexTimingLogger.log).not.toHaveBeenCalled();
+
+    onEvent(codexEventSequence[3]!);
+    expect(codexTimingLogger.log).toHaveBeenCalledTimes(1);
+    const call = codexTimingLogger.log.mock.calls[0]!;
+    expect(call[0]).toBe('runId=%s spawnToFirstEventMs=%d');
+    expect(call[1]).toBe(rig.runId);
+    const elapsedMs: unknown = call[2];
+    expect(typeof elapsedMs).toBe('number');
+    expect(Number.isFinite(elapsedMs)).toBe(true);
+    expect(Number.isInteger(elapsedMs)).toBe(true);
+    expect(elapsedMs).toBeGreaterThanOrEqual(0);
+
+    onEvent(codexEventSequence[4]!);
+    expect(codexTimingLogger.log).toHaveBeenCalledTimes(1);
+
+    rig.child.emit('close', 0, null);
+    await rig.lifecycle.waitForTerminal({ runId: rig.runId });
+    await flush();
+    expect(rig.events.filter(event => event.kind === 'agent').map(event => event.payload)).toMatchObject(expectedCodexPayloads);
+    expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { status: 'succeeded' } });
+  } finally {
+    codexTimingLogger.reset();
+  }
+});
+
+it('forwards codex events without timing when jini-codex logging is disabled', async () => {
+  codexTimingLogger.reset();
+  try {
+    const { rig, captured } = await codexTimingRig();
+    wireChildLifecycle(rig.ctx);
+    expect(captured.kind).toBe('codex');
+    expect(captured.onEvent).toBeDefined();
+    const onEvent = captured.onEvent!;
+
+    onEvent(codexEventSequence[0]!);
+    rig.child.emit('spawn');
+    for (const event of codexEventSequence.slice(1)) onEvent(event);
+    expect(codexTimingLogger.log).not.toHaveBeenCalled();
+
+    rig.child.emit('close', 0, null);
+    await rig.lifecycle.waitForTerminal({ runId: rig.runId });
+    await flush();
+    expect(rig.events.filter(event => event.kind === 'agent').map(event => event.payload)).toMatchObject(expectedCodexPayloads);
+    expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { status: 'succeeded' } });
+  } finally {
+    codexTimingLogger.reset();
+  }
 });

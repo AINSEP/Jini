@@ -1,8 +1,9 @@
-import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, protocol, shell } from 'electron';
 import { randomBytes } from 'node:crypto';
 import { writeSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ToolInputError } from '@jini-ai/core';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
@@ -32,6 +33,7 @@ import {
   bindElectronShell,
   toBrowserWindowOptions,
 } from './electron-surfaces.js';
+import { captureDesktopScreenshot } from './page-screenshot.js';
 
 function writeIncident({ message }: { message: string }): void {
   writeSync(process.stderr.fd, `Jini Playground desktop: ${message}\n`);
@@ -146,6 +148,16 @@ function directoryExists({ path }: { path: unknown }): Promise<boolean> {
   return host.ports.shell.dirExists({ path: candidate });
 }
 
+function registerPageScreenshot(): void {
+  ipcMain.handle('jini:capture-page-screenshot', (event, input: unknown) => {
+    if (!isTrustedRendererFrame(event.senderFrame, rendererOrigin)) throw new ToolInputError({ message: 'Untrusted renderer IPC request' });
+    return runDesktopIpc({
+      work: () => captureDesktopScreenshot({ sender: event.sender, decode: data => nativeImage.createFromBuffer(data), input }),
+      step: 'Capture desktop page', message: 'The desktop app could not capture the requested area. Try capturing the visible viewport.',
+    }, { reporter });
+  });
+}
+
 function registerRendererBridge(): void {
   function handle<T>({ channel, message, step, work }: {
     channel: string; message: string; step: string; work: (argument: unknown) => T;
@@ -190,6 +202,7 @@ async function openMainWindow(): Promise<void> {
 if (ownsLock) {
   app.whenReady().then(() => {
     registerRendererBridge();
+    registerPageScreenshot();
     return openMainWindow();
   }).catch((error: unknown) => boundary.fatal({ error, step: 'Start the desktop playground' }));
 

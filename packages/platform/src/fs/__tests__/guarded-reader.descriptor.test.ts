@@ -179,7 +179,7 @@ it('preserves a stream construction failure when descriptor cleanup also throws'
 it.each([NaN, Infinity, -1, 0.5])('refuses an invalid descriptor size %s before reading', async size => {
   const f = fixture({ size });
   await expect(f.make().readBytes({ relativePath: 'file', maxBytes: 32 })).rejects.toThrow(
-    new FsFilePathError({ message: "file 'file' exceeds the 32-byte descriptor limit" }),
+    new FsFilePathError({ code: "too_large", message: "file 'file' exceeds the 32-byte descriptor limit" }),
   );
   expect(f.stream).not.toHaveBeenCalled();
   expect(f.close.mock.calls).toEqual([[71]]);

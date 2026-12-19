@@ -334,6 +334,17 @@ describe('L7-css-tokens', () => {
     expect(gate()).toEqual(['L7-css-tokens packages/ui/src/b.css', 'L7-css-tokens packages/ui/src/c.css']);
   });
 
+  it('only allows portable design tokens in the stylesheets that consume them', () => {
+    manifest('admin');
+    manifest('theming');
+    put('scripts/injection-css-tokens.json', { tokens: ['--jini-text'] });
+    put('packages/ui/src/features/settings/dialog/styles/settings-dialog.css', '.a { font-weight: var(--weight-body); }');
+    put('packages/admin/src/screens/settings/user-interface-settings.css', '.a { font-weight: var(--weight-strong); }');
+    put('packages/theming/src/react/appearance.css', '.a { gap: var(--space-2); }');
+    put('packages/admin/src/unrelated.css', '.a { gap: var(--space-2); }');
+    expect(gate()).toEqual(['L7-css-tokens packages/admin/src/unrelated.css']);
+  });
+
   it('rejects raw dock paint and spacing while allowing breakpoint and hit-target geometry', () => {
     manifest('admin');
     put('scripts/injection-css-tokens.json', { tokens: ['--jini-space-2'] });
@@ -389,6 +400,7 @@ describe('the real workspace baseline', () => {
     expect(entries.length).toBeGreaterThan(0);
     expect(entries.every(entry => entry.count > 0 && entry.lane.length > 0)).toBe(true);
     expect(loadExceptions({ root: REPO_ROOT }).every(entry => entry.ownerQuestion && entry.approved)).toBe(true);
+    expect(loadExceptions({ root: REPO_ROOT }).filter(entry => entry.target === 'file-processor')).toEqual([]);
     expect(checkPackageLayers({ repoRoot: REPO_ROOT }, { warn: () => undefined })).toEqual([]);
   }, 180_000);
 });

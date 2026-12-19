@@ -18,7 +18,17 @@ export type GuardedClock = Clock & { timeoutSignal(required: { timeoutMs: number
  * enforce idleTimeoutMs per socket, and honor request.signal through body completion. */
 // Re-resolving the original hostname would undo peer vetting and reopen a DNS-rebinding race.
 // The buffered response is bounded by byte/decompression caps; it is not a streaming response contract.
-export interface PinnedHttpTransport { requestPinned(required: { request: HttpRequest; peer: PinnedPeer }): Promise<HttpResponse>; }
+export interface PinnedHttpBody {
+  readonly status: number;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: AsyncIterable<Uint8Array>;
+  close(): void;
+}
+export interface PinnedHttpTransport {
+  requestPinned(required: { request: HttpRequest; peer: PinnedPeer }): Promise<HttpResponse>;
+  /** Optional pull-based response. Like requestPinned, never resolve the hostname again. */
+  openPinned?(required: { request: HttpRequest; peer: PinnedPeer }): Promise<PinnedHttpBody>;
+}
 /** Policy must cover IPv4 and IPv6, mapped-address/hostname normalization, URL credentials and
  * redirects. Re-verify each redirected peer and strip sensitive headers across origins. */
 export interface EgressPolicy {

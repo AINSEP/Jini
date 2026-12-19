@@ -11,144 +11,37 @@ import type { RoutineProjectTarget, RoutineSchedule, Weekday } from './types.js'
 
 // ---------- timezone math ----------
 
-/**
- * Returns the wall-clock parts of `atUtc` rendered in `timezone`. Uses `Intl.DateTimeFormat`. If
- * the timezone is invalid the formatter throws — callers catch upstream.
- *
- * Exported for the same reason as {@link tzWallToUtcCandidates}/{@link tzWallToUtcGapFallback}:
- * its two defensive fallbacks (an Intl-reported hour of `"24"` at local midnight in some
- * locale/zone combinations, and an unrecognized weekday abbreviation) are ICU-implementation
- * edge cases no timezone on this test runner's ICU data naturally triggers — directly testable
- * with a mocked `Intl.DateTimeFormat.prototype.formatToParts` instead of left unreachable.
- */
-export function partsInTimezone({ timezone, atUtc }: { readonly timezone: string; readonly atUtc: Date }
-): {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-  second: number;
-  weekday: Weekday;
-} {
-  const dtf = new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone,
-    hour12: false,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    weekday: 'short',
-  });
-  const parts = dtf.formatToParts(atUtc);
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '0';
-  const weekdayStr = get('weekday');
-  const weekdayMap: Record<string, Weekday> = {
-    Sun: 0,
-    Mon: 1,
-    Tue: 2,
-    Wed: 3,
-    Thu: 4,
-    Fri: 5,
-    Sat: 6,
-  };
-  let h = Number(get('hour'));
-  // Intl emits "24" at midnight in some locales/zones; normalize to 0.
-  if (h === 24) h = 0;
-  return {
-    year: Number(get('year')),
-    month: Number(get('month')),
-    day: Number(get('day')),
-    hour: h,
-    minute: Number(get('minute')),
-    second: Number(get('second')),
-    weekday: weekdayMap[weekdayStr] ?? 0,
-  };
-}
+// The helpers live in ./timezone.js (a leaf cron.ts can import); re-exported here unchanged.
+export { partsInTimezone, tzWallToUtcCandidates, tzWallToUtcGapFallback, tzWallToUtcGapTransition } from './timezone.js';
+import { partsInTimezone, tzWallToUtcCandidates, tzWallToUtcGapTransition } from './timezone.js';
+import { nextCronRunAt, parseCron } from './cron.js';
+import { RoutineScheduleError } from './routine-errors.js';
 
-/**
- * Returns every UTC instant at which the wall clock in `timezone` reads the requested Y-M-D h:m,
- * sorted ascending. Most days have exactly one match. On a fall-back transition day the requested
- * time inside the repeated hour has two matches (one before the transition, one after); outside
- * that hour it still has one. On a spring-forward gap the requested time inside the gap has zero
- * matches — callers fall back to {@link tzWallToUtcGapFallback} to land on a post-gap instant the
- * same day. Probes offsets at three reference points across the day so that both pre- and
- * post-transition offsets are sampled regardless of which side of the transition `tentative`
- * happens to land on. Returns `[]` if `timezone` is invalid.
- *
- * Exported (unlike this module's other low-level helpers) so its own `catch` branch is directly
- * unit-testable: {@link nextWallTimeMatching}, this function's only real caller, already calls
- * the unguarded `partsInTimezone` earlier in its own loop body, so an invalid timezone throws
- * there first — this function's defensive catch is otherwise unreachable through that call path.
- */
-export function tzWallToUtcCandidates({ timezone, year, month, day, hour, minute }: { readonly timezone: string; readonly year: number; readonly month: number; readonly day: number; readonly hour: number; readonly minute: number }
-): Date[] {
-  try {
-    const tentative = Date.UTC(year, month - 1, day, hour, minute, 0);
-    const probeOffsetsMs = [-12, 0, 12].map((h) => h * 60 * 60_000);
-    const seen = new Set<number>();
-    const out: Date[] = [];
-    for (const dms of probeOffsetsMs) {
-      const off = tzOffsetMinutes(timezone, new Date(tentative + dms));
-      const cand = new Date(tentative - off * 60_000);
-      const t = cand.getTime();
-      if (seen.has(t)) continue;
-      if (matchesWallClock(timezone, cand, year, month, day, hour, minute)) {
-        seen.add(t);
-        out.push(cand);
-      }
-    }
-    return out.sort((a, b) => a.getTime() - b.getTime());
-  } catch {
-    return [];
+type LocalDate = Pick<ReturnType<typeof partsInTimezone>, 'year' | 'month' | 'day'>;
+
+function startOfDateWithoutExactMidnight({ timezone, date, atUtc }: { timezone: string; date: LocalDate; atUtc: Date }): Date {
+  let upper = atUtc.getTime();
+  // Two days reach the previous date even across a long local day. Clamp to the Date range.
+  let lower = Math.max(-8_640_000_000_000_000, upper - 2 * 24 * 60 * 60_000);
+  while (lower < upper) {
+    const middle = lower + Math.floor((upper - lower) / 2);
+    const local = partsInTimezone({ timezone, atUtc: new Date(middle) });
+    const sameDate = local.year === date.year && local.month === date.month && local.day === date.day;
+    if (sameDate) upper = middle;
+    else lower = middle + 1;
   }
+  return new Date(lower);
 }
 
-/**
- * Spring-forward gap fallback: when the requested wall time doesn't exist in `timezone` on this
- * day (clocks jumped over it), return the later of the two probe candidates. That instant has
- * crossed the transition and renders as the first valid post-gap wall time, so a routine still
- * fires today instead of firing an hour early before the gap. Returns `null` if `timezone` is
- * invalid.
- *
- * Exported for the same reason as {@link tzWallToUtcCandidates} — its own `catch` branch is
- * otherwise unreachable through {@link nextWallTimeMatching}'s call path.
- */
-export function tzWallToUtcGapFallback({ timezone, year, month, day, hour, minute }: { readonly timezone: string; readonly year: number; readonly month: number; readonly day: number; readonly hour: number; readonly minute: number }
-): Date | null {
-  try {
-    const tentative = Date.UTC(year, month - 1, day, hour, minute, 0);
-    const t1 = tzOffsetMinutes(timezone, new Date(tentative));
-    const candidate1 = new Date(tentative - t1 * 60_000);
-    const t2 = tzOffsetMinutes(timezone, candidate1);
-    const candidate2 = new Date(tentative - t2 * 60_000);
-    return candidate1.getTime() > candidate2.getTime() ? candidate1 : candidate2;
-  } catch {
-    return null;
-  }
-}
-
-function matchesWallClock(
-  timezone: string,
-  at: Date,
-  year: number,
-  month: number,
-  day: number,
-  hour: number,
-  minute: number,
-): boolean {
-  const p = partsInTimezone({ timezone: timezone, atUtc: at });
-  const sameDate = p.year === year && p.month === month && p.day === day;
-  return sameDate && p.hour === hour && p.minute === minute;
-}
-
-/** Minutes east of UTC for `timezone` at instant `at`. e.g. Asia/Shanghai returns 480. */
-function tzOffsetMinutes(timezone: string, at: Date): number {
-  const p = partsInTimezone({ timezone: timezone, atUtc: at });
-  const asIfUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
-  return Math.round((asIfUtc - at.getTime()) / 60_000);
+/** The UTC instant of the local day's start. Invalid timezones or input dates throw as in {@link partsInTimezone}. */
+export function localDayStart({ timezone, atUtc }: { readonly timezone: string; readonly atUtc: Date }): Date | null {
+  const { year, month, day } = partsInTimezone({ timezone, atUtc });
+  const midnight = { timezone, year, month, day, hour: 0, minute: 0 };
+  // Use the first occurrence of an ambiguous midnight, or the post-gap instant if it was skipped.
+  const first = tzWallToUtcCandidates(midnight)[0];
+  if (first && partsInTimezone({ timezone, atUtc: first }).second === 0) return first;
+  // Routine scheduling rounds offsets to minutes, so find the actual boundary for historical gaps.
+  return startOfDateWithoutExactMidnight({ timezone, date: midnight, atUtc });
 }
 
 // ---------- next-fire calculation ----------
@@ -206,20 +99,15 @@ function resolveDayFireInstant(
   now: Date,
 ): DayResolution {
   const candidates = tzWallToUtcCandidates({ timezone: timezone, year: date.year, month: date.month, day: date.day, hour: hour, minute: minute });
-  if (candidates.length === 0) {
-    // Spring-forward gap: no valid wall instant exists today; pick the synthesized post-gap
-    // fallback so the routine still fires today.
-    const fallback = tzWallToUtcGapFallback({ timezone: timezone, year: date.year, month: date.month, day: date.day, hour: hour, minute: minute });
-    if (!fallback) return { kind: 'abandon' };
-    return fallback.getTime() > now.getTime() ? { kind: 'fire', at: fallback } : { kind: 'next-day' };
-  }
-  // Iterate candidates in ascending order so that on a fall-back overlap day, when `now`
-  // already passed the first occurrence (EDT), we still pick the second one (EST) before
-  // walking to the next day.
-  for (const candidate of candidates) {
-    if (candidate.getTime() > now.getTime()) return { kind: 'fire', at: candidate };
-  }
-  return { kind: 'next-day' };
+  // The cron DST rule (design §5 item 1), so `daily 01:30` and `30 1 * * *` fire at the same
+  // instants. Spring-forward gap: the wall time does not exist today, so fire at the transition
+  // instant, the first valid wall time after the gap (02:30 → 03:00 in Los Angeles). Fall-back
+  // fold: the wall time happens twice, so fire once, at the first occurrence.
+  const at = candidates.length === 0
+    ? tzWallToUtcGapTransition({ timezone: timezone, year: date.year, month: date.month, day: date.day, hour: hour, minute: minute })
+    : candidates[0]!;
+  if (!at) return { kind: 'abandon' };
+  return at.getTime() > now.getTime() ? { kind: 'fire', at } : { kind: 'next-day' };
 }
 
 export function nextWallTimeMatching({ timezone, time, predicate, now }: { readonly timezone: string; readonly time: string; readonly predicate: (weekday: Weekday) => boolean; readonly now: Date }
@@ -227,20 +115,24 @@ export function nextWallTimeMatching({ timezone, time, predicate, now }: { reado
   const wall = parseWallTime(time);
   if (!wall) return null;
 
-  // Walk day by day in the target timezone.
+  // Walk calendar day by calendar day in the target timezone, as cron does. Stepping `now` by 24
+  // hours instead skipped a whole local date when `now` sat in the last hour before a 23-hour
+  // spring-forward day (a daily 23:30 in New York, checked at 23:31 on 2026-03-07, came back as
+  // 2026-03-09, never firing on 2026-03-08).
+  const start = partsInTimezone({ timezone: timezone, atUtc: now });
   for (let offset = 0; offset < 14; offset += 1) {
-    const probe = new Date(now.getTime() + offset * 24 * 60 * 60_000);
-    const parts = partsInTimezone({ timezone: timezone, atUtc: probe });
-    if (!predicate(parts.weekday)) continue;
-    const resolution = resolveDayFireInstant(timezone, parts, wall.hour, wall.minute, now);
+    const date = new Date(Date.UTC(start.year, start.month - 1, start.day + offset));
+    if (!predicate(date.getUTCDay() as Weekday)) continue;
+    const day = { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+    const resolution = resolveDayFireInstant(timezone, day, wall.hour, wall.minute, now);
     if (resolution.kind === 'fire') return resolution.at;
-    // `abandon` means `tzWallToUtcGapFallback` returned null. Its own `catch` fires whenever the
+    // `abandon` means `tzWallToUtcGapTransition` returned null. Its own `catch` fires whenever the
     // Intl call inside it throws — which an invalid timezone causes, but so does an
     // unrepresentable instant. The latter is reachable from right here despite `timezone` being
-    // proven valid by the `partsInTimezone` call above: when `now` sits within a day of the
+    // proven valid by the `partsInTimezone` call before the loop: when `now` sits within a day of the
     // maximum representable `Date` (+275760-09-13), `Date.UTC(...)` for a later wall time that
     // same day overflows to `NaN`, `new Date(NaN)` makes `formatToParts` throw `RangeError`, and
-    // both `tzWallToUtcCandidates` (hence the empty candidate list) and `tzWallToUtcGapFallback`
+    // both `tzWallToUtcCandidates` (hence the empty candidate list) and `tzWallToUtcGapTransition`
     // swallow it. No later day can succeed either, so give up rather than spin the remaining
     // iterations. Covered by a direct test in schedule.test.ts.
     if (resolution.kind === 'abandon') return null;
@@ -261,6 +153,13 @@ export function nextRunAtForSchedule({ schedule }: { readonly schedule: RoutineS
   }
   if (schedule.kind === 'weekly') {
     return nextWallTimeMatching({ timezone: schedule.timezone, time: schedule.time, predicate: (w) => w === schedule.weekday, now: now });
+  }
+  if (schedule.kind === 'once') {
+    // A once routine has exactly one slot; at or after it there is no next run.
+    return schedule.at > now.getTime() ? new Date(schedule.at) : null;
+  }
+  if (schedule.kind === 'cron') {
+    return nextCronRunAt({ rule: parseCron(schedule.expression), timezone: schedule.timezone, now });
   }
   return null;
 }
@@ -308,7 +207,41 @@ function validateWallClockSchedule(schedule: WallClockSchedule): void {
   }
 }
 
-export function validateSchedule({ schedule }: { readonly schedule: RoutineSchedule }): void {
+/** The last instant a JavaScript `Date` can hold (+275760-09-13T00:00:00.000Z). */
+const MAX_DATE_MS = 8_640_000_000_000_000;
+
+function validateTimezone(timezone: string): void {
+  if (!isValidTimezone({ tz: timezone })) {
+    throw new Error(`Invalid timezone: ${timezone}`);
+  }
+}
+
+function validateOnceSchedule(schedule: Extract<RoutineSchedule, { kind: 'once' }>, now: Date | undefined): void {
+  const { at } = schedule;
+  if (typeof at !== 'number' || !Number.isSafeInteger(at) || at <= 0 || at > MAX_DATE_MS) {
+    throw new Error(`once.at must be a positive integer of epoch milliseconds no later than ${MAX_DATE_MS}; got ${String(at)}`);
+  }
+  validateTimezone(schedule.timezone);
+  if (now !== undefined && at <= now.getTime()) {
+    throw new RoutineScheduleError({ code: 'ROUTINE_SCHEDULE_IN_PAST',
+      detail: `once.at ${new Date(at).toISOString()} is not in the future (now ${now.toISOString()}); pick a later time` });
+  }
+}
+
+function validateCronSchedule(schedule: Extract<RoutineSchedule, { kind: 'cron' }>, now: Date | undefined): void {
+  const rule = parseCron(schedule.expression);
+  validateTimezone(schedule.timezone);
+  if (nextCronRunAt({ rule, timezone: schedule.timezone, now: now ?? new Date() }) === null) {
+    throw new RoutineScheduleError({ code: 'ROUTINE_CRON_NEVER_FIRES', detail: `"${rule.expression}" never matches a real date` });
+  }
+}
+
+/**
+ * Throws a specific error for a schedule that cannot be saved. Pass `now` when a person is creating
+ * or editing the schedule: a `once` time at or before it is refused with `ROUTINE_SCHEDULE_IN_PAST`.
+ * Leave it out when checking a stored row, which may legitimately hold a once time already passed.
+ */
+export function validateSchedule({ schedule }: { readonly schedule: RoutineSchedule }, { now }: { readonly now?: Date } = {}): void {
   if (!schedule || typeof schedule !== 'object') {
     throw new Error('schedule is required');
   }
@@ -318,6 +251,14 @@ export function validateSchedule({ schedule }: { readonly schedule: RoutineSched
   }
   if (schedule.kind === 'daily' || schedule.kind === 'weekdays' || schedule.kind === 'weekly') {
     validateWallClockSchedule(schedule);
+    return;
+  }
+  if (schedule.kind === 'once') {
+    validateOnceSchedule(schedule, now);
+    return;
+  }
+  if (schedule.kind === 'cron') {
+    validateCronSchedule(schedule, now);
     return;
   }
   throw new Error(`Unsupported schedule kind: ${(schedule as { kind: string }).kind}`);

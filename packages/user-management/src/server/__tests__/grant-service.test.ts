@@ -704,7 +704,7 @@ test("authorizeDepsFrom preserves the repositories used by the real authorizatio
   assert.equal(deps.rolePolicies, repos.rolePolicies);
   assert.equal(deps.principalPolicies, repos.principalPolicies);
   assert.equal(deps.policyPermissions, repos.policyPermissions);
-  const { authorize } = await import("../authorize.js");
+  const { authorize } = await import("../../core/authorize.js");
   assert.equal((await authorize({ deps, principalId: ownerPrincipalId, context: { workspaceId: WORKSPACE }, permission: "user.manage" })).allowed, true);
   assert.equal((await authorize({ deps, principalId: "missing", context: { workspaceId: WORKSPACE }, permission: "user.manage" })).allowed, false);
 });

@@ -64,7 +64,8 @@ describe('standalone Recharts vanilla lifecycle', () => {
 
   it('refuses unsupported specs rather than dropping data or silently expanding the grammar', () => {
     expect(supportsRechartsSpec({ spec })).toBe(true);
-    for (const candidate of [{ ...spec, kind: 'sankey' }, { ...spec, series: [...spec.series, { key: 'profit' }] }, { ...spec, format: { locale: 'fr-FR' } }]) {
+    for (const candidate of [{ ...spec, kind: 'sankey' }, { ...spec, series: [...spec.series, { key: 'profit' }] }]) {
+      // (`format` and `axes` are no longer refused: the provider draws both.)
       expect(supportsRechartsSpec({ spec: candidate })).toBe(false);
       expect(() => mount({ element: document.createElement('div'), spec: candidate, theme: { mode: 'light' } })).toThrow('Unsupported Recharts chart specification.');
     }

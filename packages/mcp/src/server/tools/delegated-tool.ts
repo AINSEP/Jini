@@ -34,11 +34,12 @@
  * {@link createExecuteReadonlyDelegatedToolTool} for the failure that motivated it.
  */
 import { delegatedResultMarker, readDelegatedOperationReceipt, type DelegatedOperationReceipt } from '@jini-ai/protocol';
-import { batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, type ExposedToolDescriptor } from '@jini-ai/core';
+import { isNonArrayRecord, isReadOnlyTool, projectFailedBatch, type ExposedToolDescriptor } from '@jini-ai/core';
 import { parseMcpToolInputSchema } from '../adapters/sdk-wire.js';
+import { inspectCommand } from '../command-validation.js';
 import { randomUUID } from 'node:crypto';
 import { postDaemonJson } from '../daemon-client.js';
-import { daemonCallOptions, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
+import { appendNormalizationNotes, daemonCallOptions, readNormalizationNotes, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 import { resolveMcpToolName } from '../tool-arguments.js';
 
 /** Response shape `POST /api/delegated-tool-calls` (`packages/daemon/src/http/delegated-tools.ts`) returns. */
@@ -48,16 +49,18 @@ interface DelegatedToolExecuteResponse {
 }
 
 /** Shared by legacy gateways and concrete definitions for every MCP-capable agent CLI. */
-const APPROVAL_GUIDANCE = 'Never say an action has started until its tool result explicitly says it started. An approval-gated action waiting for Confirm has not started. While approval is pending, other writes are refused with awaiting_approval and started:false; reads may continue. Wait for the final result before reporting an outcome.';
+const APPROVAL_GUIDANCE = 'Never say an action has started until its tool result explicitly says it started. An approval-gated action waiting for Confirm has not started. While approval is pending, other writes in the same run are refused with awaiting_approval and started:false; reads may continue. Wait for the final result before reporting an outcome.';
 
 /**
  * Unwraps a completed delegated call's `{executionId, status, output, ...}` envelope down to just
  * `output` when — and only when — `output` is itself an MCP content envelope (`{content: [...]}`).
- * Batches expose partial_failure/error and isError while retaining every item.
+ * Failed batches expose partial_failure/error and isError while retaining every item.
  * Every other shape (a non-completed status, a plain JSON `output` like a string or a list, no
  * `output` at all) is returned byte-identical to `result` — this is an additive unwrap, not a new
  * general response shape, so the existing "surfaces the result envelope unchanged" contract for an
  * ordinary tool call is untouched.
+ * Carry repairs from the daemon envelope on a private symbol for the MCP edge. Host output
+ * metadata is never a source of repairs.
  *
  * Why unwrap at all: `../tool-protocol.js`'s `okResult()` only recognizes an already-well-formed
  * content envelope AT THE TOP LEVEL of what a handler returns. Left wrapped inside
@@ -71,14 +74,16 @@ const APPROVAL_GUIDANCE = 'Never say an action has started until its tool result
 function unwrapMcpContentEnvelope(result: unknown): unknown {
   const checked = { value: result };
   if (!isNonArrayRecord(checked)) return result;
-  const record = checked.value;
-  const output = record['output'];
-  const outcome = batchOutcomeFor({ output });
-  if (outcome === 'partial_failure' || outcome === 'error') return { ...record, status: outcome, outcome, isError: true };
+  const { output, normalizationNotes, ...record } = checked.value;
+  const notes = readNormalizationNotes(normalizationNotes);
+  const failure = projectFailedBatch({ output });
+  if (failure) return failure.imageContent
+    ? appendNormalizationNotes({ ...failure.fields, batch: true, content: failure.imageContent }, notes)
+    : appendNormalizationNotes({ ...record, output, ...failure.fields }, notes);
   if (record['status'] !== 'completed') return result;
   const content = { value: output };
   if (!isNonArrayRecord(content) || !Array.isArray(content.value['content'])) return result;
-  return output;
+  return appendNormalizationNotes(content.value, notes);
 }
 
 /**
@@ -120,6 +125,8 @@ export interface CreateExecuteDelegatedToolToolRequiredArgs {
 
 /** Optional correlation-id source and deadline override. */
 export interface CreateExecuteDelegatedToolToolOptions {
+  /** Caller-scoped, host-owned dispatch used by the shared app surface. */
+  readonly dispatch?: (call: BoundCommandCall, ctx: McpToolContext) => Promise<unknown> | unknown;
   /** Generates each call's `toolUseId`. @default node:crypto randomUUID */
   readonly generateToolUseId?: (required: Record<string, never>) => string;
   /** Return the host's stable operation ID for this call, or undefined to use the legacy path. */
@@ -135,6 +142,14 @@ export interface CreateExecuteDelegatedToolToolOptions {
   readonly delegatedToolTimeoutMs?: number;
   /** Emit v1 metadata only when the host has enabled daemon/runtime echo correlation. Default off. */
   readonly delegatedResultMarkers?: boolean;
+}
+
+export interface BoundCommandCall {
+  readonly toolId: string;
+  readonly input: unknown;
+  readonly operationId?: string;
+  readonly requireReadOnly?: true;
+  readonly signal?: AbortSignal;
 }
 
 /**
@@ -190,7 +205,7 @@ function delegatedGatewayInputSchema(): McpToolDef['inputSchema'] {
     properties: {
       toolId: {
         type: 'string',
-        description: 'Jini registry tool id to invoke. Required.',
+        description: 'Required registry id.',
       },
       input: {
         // `type` is load-bearing, not decoration. Declared without one, an MCP client has no
@@ -205,8 +220,9 @@ function delegatedGatewayInputSchema(): McpToolDef['inputSchema'] {
         // arguments are objects, and widening it later (a union type, say) is additive.
         type: 'object',
         additionalProperties: true,
-        description: 'JSON object of input fields for the tool. Optional; omit for a tool that takes no input. Must be an object, not a JSON-encoded string.',
+        description: 'Command arguments as an object. Omit for no arguments.',
       },
+      operationId: { type: 'string', pattern: '\\S', description: 'Optional host operation id.' },
     },
     required: ['toolId'],
     additionalProperties: false,
@@ -225,35 +241,32 @@ function delegatedGatewayHandler(
     const toolId = requireString({ value: args.toolId, name: 'toolId' });
     const input = args.input ?? {};
     const target = resolveMcpToolName({ name: toolId }, { isRegistered: candidate => ctx.diagnosticToolIds?.includes(candidate) ?? false });
-    const operationId = options.getOperationId?.({ runId, toolId: target, input });
-    if (operationId === undefined) {
-      // Local tools are advertised by this MCP host, not registered in the daemon catalog.
-      // Use their existing handler/validator instead of inventing a second implementation there.
-      const local = await ctx.callLocalTool?.({ name: toolId, input: input as Record<string, unknown>,
-        requireReadOnly: readOnly }, {});
-      if (local !== undefined) return local;
-    }
-    // A host operation must cross the authenticated daemon boundary, never an MCP-local shortcut.
-    const toolUseId = generateToolUseId({});
-    const body: Record<string, unknown> = {
-      runId,
-      toolUseId,
-      toolId: target,
-      ...(operationId === undefined ? {} : { operationId }),
-      // The schema tells the model to omit `input` for a tool that takes none, but most tool
-      // handlers refuse an absent input ("input must be an object"). Sending `{}` makes the
-      // schema's promise true instead of costing a red failed call and a retry.
-      input,
-      // Sent as `requireReadOnly: true`, which is what makes `readOnlyHint: true` a fact rather
-      // than a claim. Omitted entirely by the unconstrained gateway.
-      ...(readOnly ? { requireReadOnly: true } : {}),
-    };
-    const data = await postDaemonJson<DelegatedToolExecuteResponse>({ baseUrl: ctx.baseUrl, route: '/api/delegated-tool-calls', body: body }, {
-      ...daemonCallOptions({ ctx }),
-      timeoutMs,
-    });
-    return delegatedGatewayResult({ data, toolUseId, operationId }, options);
+    const requestedId = typeof args.operationId === 'string' ? args.operationId : undefined;
+    const boundId = options.getOperationId?.({ runId, toolId: target, input });
+    const operationId = boundId ?? requestedId;
+    const call = commandCall({ toolId: target, input, operationId, readOnly });
+    if (options.dispatch) return options.dispatch({ ...call, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) }, ctx);
+    // A host operation must reach the authenticated dispatcher, never an MCP-local shortcut.
+    const local = operationId === undefined ? await ctx.callLocalTool?.({ name: toolId, input: input as Record<string, unknown>, requireReadOnly: readOnly }) : undefined;
+    if (local !== undefined) return local;
+    return postDelegatedGatewayCall({ ctx, runId, toolUseId: generateToolUseId({}), call, boundId, timeoutMs }, options);
   };
+}
+
+function commandCall({ toolId, input, operationId, readOnly }: { toolId: string; input: unknown; operationId: string | undefined; readOnly: boolean }): BoundCommandCall {
+  return { toolId, input, ...(operationId === undefined ? {} : { operationId }), ...(readOnly ? { requireReadOnly: true } : {}) };
+}
+
+async function postDelegatedGatewayCall({ ctx, runId, toolUseId, call, boundId, timeoutMs }: {
+  ctx: McpToolContext; runId: string; toolUseId: string; call: BoundCommandCall; boundId: string | undefined; timeoutMs: number | null;
+}, options: CreateExecuteDelegatedToolToolOptions): Promise<unknown> {
+  const allowPlainOperationResult = boundId === undefined && call.operationId !== undefined ? { allowPlainOperationResult: true } : {};
+  const data = await postDaemonJson<DelegatedToolExecuteResponse>({ baseUrl: ctx.baseUrl, route: '/api/delegated-tool-calls', body: { runId, toolUseId, ...call, ...allowPlainOperationResult } },
+    { ...daemonCallOptions({ ctx }), timeoutMs });
+  // An established server-owned binding still requires a matching receipt. Caller-supplied IDs
+  // that the host handled normally can also be used by dispatchers that return a plain result.
+  const operationId = boundId ?? (data.operation === undefined ? undefined : call.operationId);
+  return delegatedGatewayResult({ data, toolUseId, operationId }, options);
 }
 
 function delegatedGatewayResult(
@@ -268,7 +281,9 @@ function delegatedGatewayResult(
   const output = unwrapMcpContentEnvelope(data.result);
   // Only an unwrapped MCP envelope can correlate against the bridge's saved content digest.
   const checked = { value: output };
-  if (!delegatedResultMarkers || !isNonArrayRecord(checked) || !Array.isArray(checked.value.content)) return output;
+  if (!delegatedResultMarkers || !isNonArrayRecord(checked) || !Array.isArray(checked.value.content)
+    || (checked.value.batch === true && (checked.value.status === 'partial_failure' || checked.value.status === 'error'))) return output;
+  // Spreading the envelope keeps the private repair notes alongside the new marker.
   return { ...checked.value, content: [delegatedResultMarker({ toolUseId }), ...checked.value.content] };
 }
 
@@ -289,7 +304,7 @@ export function createExecuteDelegatedToolTool(requiredArgs: CreateExecuteDelega
       name: 'execute_delegated_tool',
       title: 'Execute a Jini-registered tool',
       description:
-        'Execute a Jini-registered tool (never an agent-vendor-specific tool name) against the current run, routed through the daemon\'s ToolExecutor deny-by-default gate — the same authorization/confirmation/audit path every other tool-execution mechanism in this host uses. On a completed outcome, returns {result} normally. Any other outcome surfaces as an HTTP error the caller must catch, not a status field in a 200 body: denied/confirmation-denied raise a 403 TOOL_OPERATION_DENIED; timed-out/cancelled/failed raise a 500 INTERNAL_ERROR.',
+        'Execute a Jini-registered tool (never an agent-vendor-specific tool name) against the current run, routed through the daemon\'s ToolExecutor deny-by-default gate — the same authorization/confirmation/audit path every other tool-execution mechanism in this host uses. On a completed outcome, returns {result} normally. A denial returns 403 TOOL_OPERATION_DENIED. An expired approval returns 408 TOOL_APPROVAL_TIMEOUT. Wait for a new request from the user before asking again. Other timeouts, cancellations and failures can return 500 INTERNAL_ERROR.',
       readOnly: false,
     },
   }, options);
@@ -349,14 +364,18 @@ export function createTypedDelegatedToolTool(
   options: CreateExecuteDelegatedToolToolOptions = {},
 ): McpToolDef {
   const { descriptor, wireName } = tool;
-  const inputSchema = parseMcpToolInputSchema({ inputSchema: descriptor.inputSchema, toolId: descriptor.id });
+  const inspection = inspectCommand(descriptor);
+  const schema = inspection.descriptor.inputSchema;
+  const inputSchema = parseMcpToolInputSchema({ inputSchema: schema, toolId: descriptor.id });
   const readOnly = isReadOnlyTool({ descriptor });
   const handle = delegatedGatewayHandler({ runId, readOnly }, options);
   return {
     name: wireName,
     description: `${descriptor.description ?? descriptor.id} ${APPROVAL_GUIDANCE}${operationGuidance(options)}`,
     // Parse to check the MCP boundary, but publish the original schema, including extensions.
-    inputSchema: descriptor.inputSchema as typeof inputSchema,
+    inputSchema: schema as typeof inputSchema,
+    commandDescriptor: inspection.descriptor,
+    ...('reason' in inspection ? { unavailableReason: inspection.reason } : {}),
     argumentNormalization: { schemaInput: true },
     annotations: delegatedAnnotations({ title: descriptor.id, readOnly }),
     // A published tool IS a daemon registry tool (it was described by the daemon's catalog). When the transport had to

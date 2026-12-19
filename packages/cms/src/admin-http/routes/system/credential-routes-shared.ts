@@ -58,6 +58,8 @@ export function credentialStoreRefusal({ err, rows }: { err: unknown; rows: read
   const row = err instanceof ToolInputError ? { status: 409, error: "KEY_IN_USE" }
     : rows.find((candidate) => err instanceof candidate.type);
   if (!row) return undefined;
+  // A 4xx is the store's own caller-safe message and records nothing; a 503 answers fixed copy and an incident reference.
+  if (row.status < 500) return { status: row.status, body: { error: row.error, detail: (err as Error).message } };
   const message = CREDENTIAL_FAILURE_COPY.get(row.error) ?? "Check the saved credential before trying again.";
   const detail = recordFailureCopy({ error: err, message, operation: "credentials.store", step: "Read or change credential" }, { reporter });
   return { status: row.status, body: { error: row.error, detail } };

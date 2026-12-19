@@ -77,6 +77,7 @@ vi.mock('../../client/client.js', () => ({
 import { createMcpToolServer, type McpToolServerRequiredArgs, type McpToolServerOptions, type McpTransportLike } from '../tool-server.js';
 import type { McpToolDef } from '../tool-protocol.js';
 import type { McpResourceDef } from '../resource-protocol.js';
+import { assembleRunToolHost } from '../run-tool-host.js';
 import { TOOL_CATALOG_TOOLS } from '../tools/tool-catalog-tools.js';
 import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool } from '../tools/delegated-tool.js';
 
@@ -154,11 +155,48 @@ async function bootWireServer(
     ...overrides,
   }));
   const runPromise = handle.run({});
-  onTestFinished(async () => { await serverTransport.close(); await runPromise; });
   const client = new Client({ name: 'wire-test-client', version: '0.0.0' });
-  await client.connect(clientTransport);
+  try {
+    await Promise.race([client.connect(clientTransport), runPromise.then(() => { throw new Error('MCP server closed before connecting'); })]);
+  } catch (error) {
+    await serverTransport.close();
+    await client.close();
+    throw error;
+  }
+  onTestFinished(async () => { await serverTransport.close(); await runPromise; });
   return { client, runPromise, serverTransport };
 }
+
+it('starts the batch tool host with only descriptors that can be called', async () => {
+  const descriptor = { id: 'a', inputSchema: { type: 'object' } };
+  const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ descriptors: [descriptor, { id: 'g' }] }));
+  const host = await assembleRunToolHost({ runId: 'run', resolveBaseUrl: () => 'http://d.example' }, {
+    credential: 'callback', startupToolIds: ['a', 'g'], batchToolDescriptors: true, fetchImpl,
+  });
+  expect(fetchImpl).toHaveBeenCalledExactlyOnceWith('http://d.example/api/tools/describe-batch', expect.objectContaining({ method: 'POST' }));
+  const { client } = await bootWireServer({ ...host.required, ...host.options, tools: [], resultPaging: false });
+  expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(['a']);
+});
+
+it.each([true, false])('retains a daemon-unavailable startup descriptor without publishing it (batch=%s)', async batch => {
+  const bad = { id: 'blocked', unavailableReason: 'Command blocked is unavailable: fix its input example.' };
+  const good = { id: 'ready', inputSchema: { type: 'object' }, inputExample: {} };
+  const fetchImpl = vi.fn<typeof fetch>(async url => {
+    if (String(url).endsWith('/describe-batch')) return Response.json({ descriptors: [bad, good] });
+    return Response.json(String(url).endsWith('/blocked') ? bad : good);
+  });
+  const { reporter } = createRecordingReporter({ ids: ['ERR-0163-0000-0000-0000'], iso: '2026-12-01T00:00:00Z' });
+  const host = await assembleRunToolHost({ runId: 'run', resolveBaseUrl: () => 'http://d.example' }, {
+    credential: 'callback', startupToolIds: [bad.id, good.id], batchToolDescriptors: batch, fetchImpl,
+  });
+  expect(host.options.delegatedTools?.initialTools).toEqual([bad, good]);
+  const { client } = await bootWireServer({ ...host.required, ...host.options, reporter, resultPaging: false });
+  const tools = (await client.listTools()).tools.map(tool => tool.name);
+  expect(tools).toContain(good.id);
+  expect(tools).not.toContain(bad.id);
+  const refused = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: bad.id } });
+  expect(refused).toMatchObject({ isError: true, content: [{ type: 'text', text: bad.unavailableReason }] });
+});
 
 /** Fires the (mocked) idle-exit controller to close the real transport pair down, and awaits `run()`'s resolution. */
 async function closeDown(runPromise: Promise<void>): Promise<void> {
@@ -310,7 +348,8 @@ const concreteSchema = {
 } as const;
 
 function operation(overrides: Partial<ToolDescriptor> = {}): ToolDescriptor {
-  return { id: 'content.read', description: 'Read one item', inputSchema: concreteSchema, readOnly: true, ...overrides };
+  return { id: 'content.read', description: 'Read one item', inputSchema: concreteSchema, readOnly: true,
+    ...(overrides.inputSchema === undefined ? { inputExample: { id: 'published-id' } } : {}), ...overrides };
 }
 
 function deferred<T>() {
@@ -365,6 +404,104 @@ async function describeOperation(client: Client, id = 'content.read') {
 }
 
 describe('typed delegated publication — real MCP wire and existing daemon owners', () => {
+  it('preserves a caller operation id without requiring a special receipt or dispatching invalid input', async () => {
+    const handler = vi.fn(async (ctx: Parameters<ToolRegistration['handler']>[0]) => ({ operationId: ctx.operationId }));
+    const fixture = await daemonFixture([{ descriptor: operation(), policy: { authorize: () => 'allow' }, handler }]);
+    const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl });
+    const operationId = ' opaque-key ';
+    const bad = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'content.read', operationId, input: {} } });
+    expect(bad.isError).toBe(true);
+    expect(handler).not.toHaveBeenCalled();
+    const good = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'content.read', operationId, input: { id: 'published-id' } } });
+    expect(good.isError).toBeUndefined();
+    expect(handler).toHaveBeenCalledOnce();
+    expect(handler.mock.calls[0]?.[0].operationId).toBe(operationId);
+  });
+
+  it('synthesizes an ordinary bounded value for a legacy descriptor without an authored example', async () => {
+    const schema = { type: 'object', properties: { limit: { type: 'integer', minimum: 1 } }, required: ['limit'], additionalProperties: false };
+    const handler = vi.fn<ToolRegistration['handler']>(async () => 'ok');
+    const fixture = await daemonFixture([{ descriptor: operation({ inputSchema: schema }), policy: { authorize: () => 'allow' }, handler }]);
+    const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl });
+    const result = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'content.read', input: {} } });
+    expect(result.structuredContent).toMatchObject({ command: { inputExample: { limit: 1 } } });
+    expect(handler).not.toHaveBeenCalled();
+    const retry = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'content.read', input: { limit: 1 } } });
+    expect(retry.isError).toBeUndefined();
+    expect(handler).toHaveBeenCalledOnce();
+    expect(handler.mock.calls[0]?.[0].input).toEqual({ limit: 1 });
+  });
+
+  it.each([
+    { shape: 'id', schema: concreteSchema, valid: { id: 'published-id' }, invalid: {}, missing: 'id', signature: 'id: string' },
+    { shape: 'url and tabId', schema: {
+      type: 'object', properties: { url: { type: 'string', minLength: 1 }, tabId: { type: 'integer', minimum: 1 } },
+      required: ['url', 'tabId'], additionalProperties: false,
+    }, valid: { url: 'https://example.test', tabId: 1 }, invalid: { url: 'https://example.test' },
+      missing: 'tabId', signature: 'url: string, tabId: integer' },
+  ])('publishes a legacy command requiring $shape without inventing input values', async ({ schema, valid, invalid, missing, signature }) => {
+    const descriptor = operation({ inputSchema: schema });
+    const handler = vi.fn<ToolRegistration['handler']>(async () => 'opened');
+    const fixture = await daemonFixture([{ descriptor, policy: { authorize: () => 'allow' }, handler }]);
+    const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl, delegatedTools: { runId: fixture.run.id } });
+    const described = await client.callTool({ name: 'describe_tool', arguments: { id: descriptor.id } });
+    expect(described.isError).toBeUndefined();
+    const declaration = JSON.parse((described.content as { text: string }[])[0]!.text);
+    expect(declaration).toMatchObject({ id: descriptor.id, callAs: 'direct', inputSchema: schema, inputSignature: signature });
+    expect(declaration).not.toHaveProperty('inputExample');
+    const typed = (await client.listTools()).tools.find(tool => tool.annotations?.title === descriptor.id)!;
+    expect(typed.inputSchema).toEqual(schema);
+    const denied = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: descriptor.id, input: invalid } });
+    expect(denied.isError).toBe(true);
+    expect((denied.content as { text: string }[])[0]?.text).toContain(`Missing required field "/${missing}".`);
+    expect(denied.structuredContent).toMatchObject({ command: { inputSchema: schema }, issues: [{ path: `/${missing}`, kind: 'missing' }] });
+    expect(denied.structuredContent).not.toHaveProperty('command.inputExample');
+    expect(handler).not.toHaveBeenCalled();
+    const invoked = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: descriptor.id, input: valid } });
+    expect(invoked.isError).toBeUndefined();
+    expect(handler).toHaveBeenCalledOnce();
+    expect(handler.mock.calls[0]?.[0].input).toEqual(valid);
+  });
+
+  it.each(['execute_delegated_tool', 'execute_readonly_delegated_tool'])('repairs a first %s call in the same result before confirmation or dispatch', async name => {
+    const schema = {
+      type: 'object', required: ['page'], additionalProperties: false,
+      properties: { page: { type: 'string', description: 'p'.repeat(7000) }, item: { type: 'string' } },
+    };
+    const inputExample = { page: 'memory', item: 'record-1' };
+    const usageNotes = 'Use a page and item published by the app.';
+    const onConfirm = vi.fn(() => 'confirm' as const);
+    const handler = vi.fn(async () => ({ opened: true }));
+    const fixture = await daemonFixture([{ descriptor: { ...operation({ id: 'fixture.open', inputSchema: schema, requiresConfirmation: true }), inputExample, usageNotes },
+      policy: { authorize: () => 'allow' }, handler }], { onConfirm });
+    const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl,
+      authHeaders: { Authorization: 'Bearer run-credential' }, resultPaging: true });
+    const outer = await client.callTool({ name, arguments: { input: { page: 'memory' } } });
+    expect(outer).toMatchObject({ isError: true, structuredContent: { failureStage: 'invalid_envelope' } });
+    expect(fixture.requests).toHaveLength(0);
+    const failed = await client.callTool({ name, arguments: { toolId: 'fixture.open', input: { item: { id: 'record-1' }, extra: true } } });
+    expect(failed.isError).toBe(true);
+    expect(failed.structuredContent).toMatchObject({ stage: 'invalid_command_arguments',
+      command: { id: 'fixture.open', inputSchema: schema, inputExample, usageNotes },
+      issues: expect.arrayContaining([
+        expect.objectContaining({ path: '/page', kind: 'missing' }),
+        expect.objectContaining({ path: '/extra', kind: 'unknown' }),
+        expect.objectContaining({ path: '/item', kind: 'wrong_type', schema: { type: 'string' } }),
+      ]),
+    });
+    expect(JSON.stringify(failed.content)).toContain('p'.repeat(7000));
+    expect(fixture.requests.map(({ init }) => init.method)).toEqual(['POST']);
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
+    const retried = await client.callTool({ name, arguments: { toolId: 'fixture.open', input: inputExample } });
+    expect(retried.isError).toBeUndefined();
+    expect(onConfirm).toHaveBeenCalledOnce();
+    expect(handler).toHaveBeenCalledOnce();
+    const described = await client.callTool({ name: 'describe_tool', arguments: { id: 'fixture.open' } });
+    const text = (described.content as { type: string; text: string }[])[0]!.text;
+    expect(JSON.parse(text)).toMatchObject((failed.structuredContent as { command: object }).command);
+  });
+
   it('describes, notifies, re-lists a concrete schema and executes using the trusted run and read-only metadata', async () => {
     const handler = vi.fn(async (ctx: Parameters<ToolRegistration['handler']>[0]) => ({ got: ctx.input, principal: ctx.principal.id }));
     const fixture = await daemonFixture([{ descriptor: operation(), policy: { authorize: () => 'allow' }, handler }]);
@@ -414,7 +551,7 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     release.resolve();
     expect((await Promise.all(pending)).every(result => result.isError === undefined)).toBe(true);
     expect(notifications).toBe(2);
-    descriptors = [operation({ inputSchema: { type: 'object', properties: { changed: { type: 'number' } } } })];
+    descriptors = [operation({ inputSchema: { type: 'object', properties: { changed: { type: 'number' } } }, inputExample: { changed: 1 } })];
     const typed = await describeOperation(client);
     expect(typed.inputSchema).toEqual(concreteSchema);
     expect(notifications).toBe(2);
@@ -438,7 +575,7 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
 
   it('does not publish failed, mismatched or malformed describes, or promote search results', async () => {
     let response = Response.json({ error: { message: 'denied' } }, { status: 403 });
-    const ids = ['ERR-0164-0000-0000-0000', 'ERR-0165-0000-0000-0000', 'ERR-0166-0000-0000-0000'];
+    const ids = ['ERR-0164-0000-0000-0000', 'ERR-0165-0000-0000-0000'];
     const { reporter, reports } = createRecordingReporter({ ids, iso: '2026-12-01T00:00:00Z' });
     const { client } = await bootWireServer({ tools: TOOL_CATALOG_TOOLS,
       fetchImpl: async () => response.clone(), delegatedTools: { runId: 'run' }, reporter });
@@ -450,17 +587,15 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect((await call()).isError).toBe(true);
     expect(reports.map(report => report.context.incidentId)).toEqual(ids.slice(0, 1));
     // `inputSchema: null` is a schema-less family (74791593): returned as info, never published — not malformed.
-    for (const [index, inputSchema] of ['invalid', { type: 'string' }].entries()) {
-      const errorId = ids[index + 1];
+    const reason = 'Command content.read is unavailable because its input schema is invalid.';
+    for (const inputSchema of ['invalid', { type: 'string' }]) {
       response = Response.json(operation({ inputSchema }));
       const malformed = await call();
       expect(malformed.isError).toBe(true);
-      expect(malformed.content).toEqual([{
-        type: 'text', text: `The tool could not finish. Share the error reference with support. (error ${errorId})`,
-      }]);
-      expect(reports[index + 1]?.error).toHaveProperty('message', expect.stringContaining('content.read.inputSchema'));
+      expect(malformed.content).toEqual([{ type: 'text', text: reason }]);
+      expect(reports[1]?.error).toHaveProperty('message', `${reason} Source: registry.`);
     }
-    response = Response.json({ hits: [{ id: 'content.read', score: 1 }] });
+    response = Response.json({ hits: [{ id: 'content.read', description: 'Read content', source: 'fixture', score: 1 }] });
     expect((await client.callTool({ name: 'search_tools', arguments: { query: 'read content' } })).isError).toBeUndefined();
     expect((await client.listTools()).tools).toHaveLength(2);
     expect(notified).not.toHaveBeenCalled();
@@ -481,6 +616,29 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect((await client.listTools()).tools).toEqual(listed);
   });
 
+  it('publishes both startup commands and logs once when one has an invalid example', async () => {
+    const bad = operation({ id: 'content.broken', inputExample: { id: 9 } });
+    const good = operation({ id: 'content.good', inputExample: { id: 'example' } });
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-0163-0000-0000-0000'], iso: '2026-12-01T00:00:00Z' });
+    const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ result: { status: 'completed', output: { opened: true } } }));
+    const tools = [...TOOL_CATALOG_TOOLS, createExecuteDelegatedToolTool({ runId: 'run' }), createExecuteReadonlyDelegatedToolTool({ runId: 'run' })];
+    const { client } = await bootWireServer({ tools, fetchImpl, reporter, delegatedTools: { runId: 'run', initialTools: [bad, good], maxTools: 2 } });
+    const listed = (await client.listTools()).tools;
+    for (const candidate of [bad, good]) {
+      const published = listed.find(tool => tool.annotations?.title === candidate.id)!;
+      expect(published.inputSchema).toEqual(candidate.inputSchema);
+      expect((await client.callTool({ name: published.name, arguments: { id: 'working' } })).isError).toBeUndefined();
+    }
+
+    for (const name of ['execute_delegated_tool', 'execute_readonly_delegated_tool']) {
+      const result = await client.callTool({ name, arguments: { toolId: bad.id, input: { id: 'working' }, operationId: 'opaque-operation' } });
+      expect(result.isError).toBeUndefined();
+    }
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    expect(reports).toHaveLength(1);
+    expect(reports[0]?.error).toHaveProperty('message', `${bad.id}: input example ignored — does not match field "/id" Source: registry.`);
+  });
+
   it('refuses typed MCP publication for an authenticated frontend registration', async () => {
     const draft = operation({ id: 'content_draft_state', metadata: { callerScope: 'authenticated-frontend' } });
     const { client } = await bootWireServer({ tools: TOOL_CATALOG_TOOLS,
@@ -494,7 +652,7 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
 
   it('keeps schema extensions and treats missing read-only classification conservatively', async () => {
     const schema = { ...concreteSchema, $defs: { label: { type: 'string' } }, 'x-contract': 'kept' };
-    const descriptor: ToolDescriptor = { id: 'unclassified', inputSchema: schema };
+    const descriptor: ToolDescriptor = { id: 'unclassified', inputSchema: schema, inputExample: { id: 'published-id' } };
     const fixture = await daemonFixture([{ descriptor, policy: { authorize: () => 'allow' }, handler: async ctx => ctx.input }]);
     const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl, delegatedTools: { runId: fixture.run.id } });
     const typed = await describeOperation(client, descriptor.id);
@@ -523,7 +681,7 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     const result = await client.callTool({ name: typed.name, arguments: { id: 'x' } });
     expect(result.isError).toBe(true);
     expect(result.content).toEqual([{
-      type: 'text', text: `The tool could not finish. Share the error reference with support. (error ${errorId})`,
+      type: 'text', text: `The wait for the tool's reply timed out. Check the chat or admin to see what happened before trying again. (error ${errorId})`,
     }]);
     expect(posts.map(({ path, method }) => ({ path, method }))).toEqual([{ path: '/api/delegated-tool-calls', method: 'POST' }]);
     expect(posts[0]?.signal.aborted).toBe(true);
@@ -567,7 +725,7 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     let invokeNested!: ToolRegistration['handler'];
     const outer: ToolRegistration = { descriptor: operation(), policy: { authorize: () => 'allow' },
       handler: ctx => invokeNested(ctx) };
-    const fixture = await daemonFixture([outer, { descriptor: operation({ id: 'content.write', readOnly: false, inputSchema: { type: 'object' } }), policy: { authorize: () => 'allow' }, handler: write }]);
+    const fixture = await daemonFixture([outer, { descriptor: operation({ id: 'content.write', readOnly: false, inputSchema: { type: 'object' }, inputExample: {} }), policy: { authorize: () => 'allow' }, handler: write }]);
     // A host's nested/recovery dispatch uses its existing constrained executor, retaining principal.
     invokeNested = ctx => fixture.toolExecutor.execute({ principal: ctx.principal, run: ctx.run, toolId: 'content.write', input: {} });
     const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl, delegatedTools: { runId: fixture.run.id } });
@@ -646,7 +804,7 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     onTestFinished(() => session.close({}));
     const { registrations } = await federateSession({ session, nativeToolIds: new Set(),
       config: { connectionId: 'frozen', label: 'Frozen', allowedToolNames: ['inspect', 'later'], writeAllowedToolNames: [],
-        connectTimeoutMs: 100, callTimeoutMs: 100, maxResultBytes: 4096, maxTools: 5, readOnlyRemoteNames: new Set(['inspect', 'later']) },
+        connectTimeoutMs: 100, callTimeoutMs: 100, maxResultBytes: 4096, readOnlyRemoteNames: new Set(['inspect', 'later']) },
       deps: { messages: defaultFederationMessages, errorCode: 'EXTERNAL_MCP', permissionGate: async () => {} },
     });
     expect(registrations).toHaveLength(1);

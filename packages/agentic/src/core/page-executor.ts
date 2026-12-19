@@ -24,15 +24,16 @@ import type {
 } from '@jini-ai/core/agent-handles';
 import {
   describeFieldReadRefusal,
-  describeFieldRefusal,
-  findFieldFillRefusal,
+  assertPageFieldWritable,
   findFieldReadRefusal,
   normalizeAgentLabel,
 } from './guards.js';
 import { PAGE_CAPABILITIES } from './page-capabilities.js';
 import { executePageInteraction, requireHandle } from './page-interactions.js';
-import type { PageNavigationInput, PageNavigationResult, PageSelectionAcknowledgement } from '@jini-ai/core/contracts/site/agentic-dom';
-import type { PageDriver, PageSummary } from './page-driver.js';
+import { executeTargetInteraction } from './page-target-interactions.js';
+import { capturePageImage } from './page-screenshot.js';
+import type { PageNavigationInput, PageNavigationResult, PageScreenshotPorts, PageSelectionAcknowledgement } from '@jini-ai/core/contracts/site/agentic-dom';
+import type { PageDriver, PageInteractionMethod, PageSummary } from './page-driver.js';
 
 /** Default marker lifetime, long enough to notice and short enough not to linger. */
 export const DEFAULT_HIGHLIGHT_MS = 3_000;
@@ -262,6 +263,8 @@ async function summarizePage(driver: PageDriver): Promise<PageActivitySnapshot> 
   };
 }
 
+type PageExecutionOptions = PageScreenshotPorts & { signal?: AbortSignal };
+
 /**
  * Runs one `page.*` capability.
  *
@@ -273,15 +276,32 @@ async function summarizePage(driver: PageDriver): Promise<PageActivitySnapshot> 
  * a field no automated caller may fill, or the page is not published. Refusals are errors on
  * purpose: a caller must be told why, not handed a silent no-op it will retry forever.
  */
-export async function executePageCapability({ driver, capabilityId, input }: { driver: PageDriver; capabilityId: string; input: Record<string, unknown> }, options: { signal?: AbortSignal } = {}
+export async function executePageCapability({ driver, capabilityId, input }: { driver: PageDriver; capabilityId: string; input: Record<string, unknown> }, options: PageExecutionOptions = {}
 ): Promise<unknown> {
   const capability = validatePageCapability({ capabilityId, input });
-  if (capability.driverMethod) {
-    return executePageInteraction({ driver, capabilityId, method: capability.driverMethod, input }, options);
-  }
+  if (capability.driverMethod === 'captureScreenshot') return capturePageImage({ driver, input }, options);
+  if (capability.driverMethod) return executeOptionalPageCapability({ driver, capabilityId, method: capability.driverMethod, input }, options);
   if (options.signal) driver = cancellablePageDriver({ driver, signal: options.signal });
   if (capabilityId === 'page.navigate') return navigatePage({ driver, input }, options);
   return executeOriginalPageCapability({ driver, capabilityId, input });
+}
+
+async function executeOptionalPageCapability(
+  { driver, capabilityId, method, input }: { driver: PageDriver; capabilityId: string; method: PageInteractionMethod; input: Record<string, unknown> },
+  options: { signal?: AbortSignal } = {},
+): Promise<unknown> {
+  switch (method) {
+    case 'scroll':
+    case 'pressKey':
+    case 'goBack':
+    case 'waitFor':
+    case 'uploadFile':
+      return executePageInteraction({ driver, capabilityId, method, input }, options);
+    default:
+      options.signal?.throwIfAborted();
+      if (typeof driver[method] !== 'function') throw new ToolInputError({ message: `This page does not offer ${capabilityId}` });
+      return executeTargetInteraction({ driver, method, input }, options);
+  }
 }
 
 async function executeOriginalPageCapability(
@@ -429,12 +449,7 @@ async function fillPageField(
 
   // Ask the page what this field actually is before writing to it. A handle proves the page
   // published the element; it says nothing about whether it holds a password.
-  const field = await driver.describeField({ handle });
-  if (field === null) throw new ToolInputError({ message: `"${handle}" is not a fillable field` });
-  const refusal = findFieldFillRefusal({ field });
-  if (refusal !== null) {
-    throw new ToolInputError({ message: `refusing to fill "${handle}": ${describeFieldRefusal({ refusal })}` });
-  }
+  assertPageFieldWritable({ field: await driver.describeField({ handle }), handle, verb: 'fill' });
 
   const observation = await observeWrite(driver, handle, () => driver.fill({ handle, text }));
   return { filled: handle, ...observation };

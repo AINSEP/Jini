@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 import { externalMcpOAuthDisconnectRoute, type ExternalMcpOAuthDisconnectRouteDeps } from "../oauth-disconnect.js";
 import {
@@ -17,8 +18,8 @@ function deps(outcome?: Error) {
   };
   return { d, asked };
 }
-const call = (d: ExternalMcpOAuthDisconnectRouteDeps, authorize = recordingAuthorize().authorize) =>
-  externalMcpOAuthDisconnectRoute.handle({ input: { serverId: "s1" }, deps: d, context: PRINCIPAL, authorize }, { signal });
+const call = (d: ExternalMcpOAuthDisconnectRouteDeps, authorize = recordingAuthorize().authorize, reporter?: ReturnType<typeof createRecordingReporter>["reporter"]) =>
+  externalMcpOAuthDisconnectRoute.handle({ input: { serverId: "s1" }, deps: d, context: PRINCIPAL, authorize }, { signal, reporter });
 
 describe("externalMcpOAuthDisconnectRoute", () => {
   it("keeps the method and path and reads :serverId, falling back to an empty id", () => {
@@ -38,17 +39,24 @@ describe("externalMcpOAuthDisconnectRoute", () => {
   });
 
   const cases: Array<[string, Error, number, unknown]> = [
-    ["an access-denied connection error", new FakeApiConnectionError("denied by vendor", "access-denied"), 403, { error: "Owner access required. (error ERR-0000-0000-0000-0000)", code: "access-denied" }],
-    ["another connection error", new FakeApiConnectionError("bad state", "invalid-state"), 400, { error: "Check the connection settings before trying again. (error ERR-0000-0000-0000-0000)", code: "invalid-state" }],
-    ["a validation error", new FakeValidationError("bad id", "credentialId"), 400, { error: "Check the highlighted server field and try again. (error ERR-0000-0000-0000-0000)", code: "INVALID_MCP_SERVER", details: { field: "credentialId" } }],
-    ["a reauth-required error", new FakeReauthError("sign in again"), 409, { error: "Sign in to this connection again in settings. (error ERR-0000-0000-0000-0000)", code: "EXTERNAL_MCP_REAUTH_REQUIRED", details: { retryable: false, settingsLink: "/settings/mcp" } }],
-    ["a missing secret store", new FakeSecretStoreError("no key"), 503, { error: "Set up or restore the site key before reconnecting. (error ERR-0000-0000-0000-0000)", code: "SECRET_STORE_UNCONFIGURED" }],
-    ["an unreachable provider", new FakeOAuthError("down", "OAUTH_PROVIDER_UNREACHABLE", true, "wait", 30), 502, { error: "Could not reach the sign-in provider. Check the connection or try again later. (error ERR-0000-0000-0000-0000)", code: "OAUTH_PROVIDER_UNREACHABLE", details: { retryable: true, operatorAction: "wait", retryAfterSeconds: 30 } }],
-    ["a provider refusal", new FakeOAuthError("no", "OAUTH_INVALID_CLIENT", false, "check id"), 400, { error: "The sign-in provider refused the request. Check its client configuration. (error ERR-0000-0000-0000-0000)", code: "OAUTH_INVALID_CLIENT", details: { retryable: false, operatorAction: "check id" } }],
+    ["an access-denied connection error", new FakeApiConnectionError("denied by vendor", "access-denied"), 403, { error: "denied by vendor", code: "access-denied" }],
+    ["another connection error", new FakeApiConnectionError("bad state", "invalid-state"), 400, { error: "bad state", code: "invalid-state" }],
+    ["a validation error", new FakeValidationError("bad id", "credentialId"), 400, { error: "bad id", code: "INVALID_MCP_SERVER", details: { field: "credentialId" } }],
+    ["a reauth-required error", new FakeReauthError("sign in again"), 409, { error: "sign in again", code: "EXTERNAL_MCP_REAUTH_REQUIRED", details: { retryable: false, settingsLink: "/settings/mcp" } }],
+    ["a missing secret store", new FakeSecretStoreError("no key"), 503, { error: "Set up or restore the site key before reconnecting. (error ERR-1111-1111-1111-0001)", code: "SECRET_STORE_UNCONFIGURED" }],
+    ["an unreachable provider", new FakeOAuthError("down", "OAUTH_PROVIDER_UNREACHABLE", true, "wait", 30), 502, { error: "Could not reach the sign-in provider. Check the connection or try again later. (error ERR-1111-1111-1111-0001)", code: "OAUTH_PROVIDER_UNREACHABLE", details: { retryable: true, operatorAction: "wait", retryAfterSeconds: 30 } }],
+    ["a provider refusal", new FakeOAuthError("no", "OAUTH_INVALID_CLIENT", false, "check id"), 400, { error: "no", code: "OAUTH_INVALID_CLIENT", details: { retryable: false, operatorAction: "check id" } }],
   ];
   for (const [name, error, status, body] of cases) {
+    // Typed 4xx refusals answer their own message and record nothing; the 5xx answers carry fixed
+    // copy and exactly one recorded incident reference.
     it(`maps ${name} to ${status}`, async () => {
-      expect(await refusalOf(() => call(deps(error).d))).toEqual({ status, body });
+      const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+      const refusal = await refusalOf(() => call(deps(error).d, undefined, reporter));
+      expect(refusal).toEqual({ status, body });
+      const recordsIncident = JSON.stringify(body).includes("(error ERR-");
+      expect(reports).toHaveLength(recordsIncident ? 1 : 0);
+      expect(JSON.stringify(refusal).includes("ERR-")).toBe(recordsIncident);
     });
   }
 

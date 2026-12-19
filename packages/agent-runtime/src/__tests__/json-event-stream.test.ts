@@ -246,6 +246,64 @@ describe('createJsonEventStreamHandler (codex)', () => {
     });
   });
 
+  it('moves a screenshot out of the result text into media, once', () => {
+    const data = 'iVBORw0KGgo'.repeat(30_000);
+    const events = feed('codex', [{ type: 'item.completed', item: {
+      id: 'shot', type: 'mcp_tool_call', server: 'playwright', tool: 'browser_take_screenshot', arguments: {},
+      result: { content: [{ type: 'text', text: 'Took the screenshot' }, { type: 'image', data, mimeType: 'image/png' }], structured_content: null },
+      error: null, status: 'completed' } }]);
+    const toolResult = events.find((e) => e.type === 'tool_result')!;
+    expect(toolResult.media).toEqual([{ type: 'image', mimeType: 'image/png', data }]);
+    expect(JSON.parse(toolResult.content as string)).toEqual({ content: [{ type: 'text', text: 'Took the screenshot' }], structured_content: null });
+  });
+
+  it('caps result text over 64 KiB with a marker naming kept and total bytes', () => {
+    const text = 'a'.repeat(200_000);
+    const events = feed('codex', [{ type: 'item.completed', item: {
+      id: 'big', type: 'mcp_tool_call', server: 'playwright', tool: 'browser_snapshot', arguments: {},
+      result: { content: [{ type: 'text', text }], structured_content: null }, error: null, status: 'completed' } }]);
+    const content = events.find((e) => e.type === 'tool_result')!.content as string;
+    const total = JSON.stringify({ content: [{ type: 'text', text }], structured_content: null }).length;
+    expect(content).toBe(`${JSON.stringify({ content: [{ type: 'text', text }], structured_content: null }).slice(0, 65_536)}\n[jini: tool text truncated in the run log, kept 65536 of ${total} bytes; the agent received all of it]`);
+  });
+
+  it('cutting a long argument string never leaves half a surrogate pair', () => {
+    const text = `${'b'.repeat(4095)}\u{1F600}${'b'.repeat(100_000)}`;
+    const events = feed('codex', [{ type: 'item.started', item: {
+      id: 'w', type: 'mcp_tool_call', server: 'jini', tool: 'execute_delegated_tool', status: 'in_progress',
+      arguments: { toolId: 'files.write', input: { path: 'a.txt', text } } } }]);
+    expect(events.find((e) => e.type === 'tool_use')!.input).toEqual({ toolId: 'files.write', input: {
+      path: 'a.txt', text: `${'b'.repeat(4095)}… [jini: truncated in the run log, kept 4095 of ${text.length} characters]` } });
+  });
+
+  it('cuts only the long strings of arguments over 64 KiB, so the tool card still finds toolId', () => {
+    const events = feed('codex', [{ type: 'item.started', item: {
+      id: 'w', type: 'mcp_tool_call', server: 'jini', tool: 'execute_delegated_tool', status: 'in_progress',
+      arguments: { toolId: 'files.write', input: { path: 'a.txt', text: 'b'.repeat(100_000) } } } }]);
+    expect(events.find((e) => e.type === 'tool_use')!.input).toEqual({ toolId: 'files.write', input: {
+      path: 'a.txt', text: `${'b'.repeat(4096)}… [jini: truncated in the run log, kept 4096 of 100000 characters]` } });
+  });
+
+  it('replaces arguments still over 64 KiB after cutting strings with one notice', () => {
+    const numbers = Array.from({ length: 20_000 }, (_, i) => i);
+    const events = feed('codex', [{ type: 'item.started', item: {
+      id: 'n', type: 'mcp_tool_call', server: 'x', tool: 'y', status: 'in_progress', arguments: { numbers } } }]);
+    const total = JSON.stringify({ numbers }).length;
+    expect(events.find((e) => e.type === 'tool_use')!.input).toEqual({ jiniTruncated: `tool input of ${total} bytes exceeded the 65536-byte run log limit; the agent received all of it` });
+  });
+
+  it('passes a delegated result marker on so the daemon can verify the echo', () => {
+    const marker = { type: 'text', text: JSON.stringify({ jiniDelegatedResult: { version: 1, toolUseId: 'bridge-1' } }) };
+    const image = { type: 'image', data: 'AAAA', mimeType: 'image/png' };
+    const events = feed('codex', [{ type: 'item.completed', item: {
+      id: 'd', type: 'mcp_tool_call', server: 'jini', tool: 'execute_delegated_tool', arguments: {},
+      result: { content: [marker, image] }, error: null, status: 'completed' } }]);
+    const toolResult = events.find((e) => e.type === 'tool_result')!;
+    expect(toolResult.delegatedToolUseId).toBe('bridge-1');
+    expect(toolResult.delegatedResultContent).toEqual([image]);
+    expect(toolResult.media).toEqual([image]);
+  });
+
   // Source-shaped fixtures, not captured logs: installed Codex 0.161.0's exec schema and mapper
   // preserve result.content/structured_content independently of error and status.
   // https://github.com/openai/codex/blob/rust-v0.161.0/codex-rs/exec/src/exec_events.rs#L243
@@ -384,6 +442,21 @@ describe('createJsonEventStreamHandler (codex)', () => {
       { type: 'item.updated', item: { id: 'x', type: 'reasoning' } },
     ]);
     expect(notTodo).toEqual([{ type: 'raw', line: JSON.stringify({ type: 'item.updated', item: { id: 'x', type: 'reasoning' } }) }]);
+  });
+
+  it('parses item.updated progress for an MCP or shell call as the running call, never as raw', () => {
+    // A running call's updates repeat its arguments; as raw lines they were stored whole, once per update.
+    const call = { id: 'm1', type: 'mcp_tool_call', server: 'playwright', tool: 'browser_take_screenshot', arguments: { fullPage: true }, status: 'in_progress' };
+    const shell = { id: 'c1', type: 'command_execution', command: 'ls', aggregated_output: 'a', status: 'in_progress' };
+    const events = feed('codex', [
+      { type: 'item.updated', item: call },
+      { type: 'item.updated', item: call },
+      { type: 'item.updated', item: shell },
+      { type: 'item.completed', item: { ...call, status: 'completed', result: { content: [{ type: 'text', text: 'ok' }] } } },
+    ]);
+    expect(events.filter(event => event.type === 'raw')).toEqual([]);
+    expect(events.filter(event => event.type === 'tool_use').map(event => (event as { id: string }).id)).toEqual(['m1', 'c1']);
+    expect(events.filter(event => event.type === 'tool_result').map(event => (event as { toolUseId: string }).toolUseId)).toEqual(['m1']);
   });
 
   it('emits a TodoWrite tool_use for an item.completed todo_list', () => {
@@ -589,6 +662,150 @@ describe('createJsonEventStreamHandler (opencode)', () => {
     ]);
     const toolResult = events.find((e) => e.type === 'tool_result');
     expect(toolResult).toEqual({ type: 'tool_result', toolUseId: 'call_12', content: '', isError: false });
+  });
+
+  it('reports an error-state tool as one fixed failed tool_result without forwarding its error or output', () => {
+    const events = feed('opencode', [
+      {
+        type: 'tool_use',
+        sessionID: 'ses_err',
+        part: {
+          tool: 'bash',
+          callID: 'call_err',
+          state: {
+            status: 'error',
+            input: { command: 'false' },
+            error: { name: 'ProviderAuthError', data: { message: 'ERROR_SENTINEL_raw_detail' } },
+            output: 'unexpected-output-on-error',
+            time: { start: 1, end: 2 },
+          },
+        },
+      },
+    ]);
+    expect(events).toEqual([
+      { type: 'tool_use', id: 'call_err', name: 'bash', input: { command: 'false' } },
+      { type: 'tool_result', toolUseId: 'call_err', content: 'OpenCode reported that this tool call failed.', isError: true },
+    ]);
+    expect(JSON.stringify(events)).not.toContain('ERROR_SENTINEL');
+    expect(JSON.stringify(events)).not.toContain('unexpected-output-on-error');
+    expect(events.some((event) => event.type === 'error')).toBe(false);
+  });
+
+  it('reports a progress-then-error tool once and resumes plain text and usage afterwards', () => {
+    const events = feed('opencode', [
+      {
+        type: 'tool_use',
+        sessionID: 'ses_progress',
+        part: { tool: 'bash', callID: 'call_progress', state: { input: { command: 'sleep 1' }, status: 'pending' } },
+      },
+      {
+        type: 'tool_use',
+        sessionID: 'ses_progress',
+        part: { tool: 'bash', callID: 'call_progress', state: { input: { command: 'sleep 1' }, status: 'error', error: 'raw-terminal-detail' } },
+      },
+      { type: 'text', part: { text: 'Continuing after the failed tool.' } },
+      { type: 'step_finish', part: { tokens: { input: 7, output: 3 }, cost: 0.02 } },
+    ]);
+    expect(events).toEqual([
+      { type: 'tool_use', id: 'call_progress', name: 'bash', input: { command: 'sleep 1' } },
+      { type: 'tool_result', toolUseId: 'call_progress', content: 'OpenCode reported that this tool call failed.', isError: true },
+      { type: 'text_delta', delta: 'Continuing after the failed tool.' },
+      { type: 'usage', usage: { input_tokens: 7, output_tokens: 3 }, costUsd: 0.02 },
+    ]);
+    expect(events.some((event) => event.type === 'error')).toBe(false);
+    expect(JSON.stringify(events)).not.toContain('raw-terminal-detail');
+  });
+
+  it('emits exactly one failed tool_result per session+call identity across repeated error frames', () => {
+    const failedFrame = (sessionID: string) => ({
+      type: 'tool_use',
+      sessionID,
+      part: { tool: 'bash', callID: 'call_failed', state: { status: 'error', input: {}, error: 'raw' } },
+    });
+    const events = feed('opencode', [
+      failedFrame('ses_a'),
+      failedFrame('ses_a'),
+      failedFrame('ses_b'),
+      failedFrame('ses_b'),
+    ]);
+    expect(events.filter((event) => event.type === 'tool_result')).toEqual([
+      { type: 'tool_result', toolUseId: 'call_failed', content: 'OpenCode reported that this tool call failed.', isError: true },
+      { type: 'tool_result', toolUseId: 'call_failed', content: 'OpenCode reported that this tool call failed.', isError: true },
+    ]);
+    expect(events.filter((event) => event.type === 'tool_use')).toHaveLength(2);
+    expect(events.some((event) => event.type === 'error')).toBe(false);
+  });
+
+  it('reports an error-state tool as one fixed failed tool_result without forwarding its error or output', () => {
+    const events = feed('opencode', [
+      {
+        type: 'tool_use',
+        sessionID: 'ses_err',
+        part: {
+          tool: 'bash',
+          callID: 'call_err',
+          state: {
+            status: 'error',
+            input: { command: 'false' },
+            error: { name: 'ProviderAuthError', data: { message: 'ERROR_SENTINEL_raw_detail' } },
+            output: 'unexpected-output-on-error',
+            time: { start: 1, end: 2 },
+          },
+        },
+      },
+    ]);
+    expect(events).toEqual([
+      { type: 'tool_use', id: 'call_err', name: 'bash', input: { command: 'false' } },
+      { type: 'tool_result', toolUseId: 'call_err', content: 'OpenCode reported that this tool call failed.', isError: true },
+    ]);
+    expect(JSON.stringify(events)).not.toContain('ERROR_SENTINEL');
+    expect(JSON.stringify(events)).not.toContain('unexpected-output-on-error');
+    expect(events.some((event) => event.type === 'error')).toBe(false);
+  });
+
+  it('reports a progress-then-error tool once and resumes plain text and usage afterwards', () => {
+    const events = feed('opencode', [
+      {
+        type: 'tool_use',
+        sessionID: 'ses_progress',
+        part: { tool: 'bash', callID: 'call_progress', state: { input: { command: 'sleep 1' }, status: 'pending' } },
+      },
+      {
+        type: 'tool_use',
+        sessionID: 'ses_progress',
+        part: { tool: 'bash', callID: 'call_progress', state: { input: { command: 'sleep 1' }, status: 'error', error: 'raw-terminal-detail' } },
+      },
+      { type: 'text', part: { text: 'Continuing after the failed tool.' } },
+      { type: 'step_finish', part: { tokens: { input: 7, output: 3 }, cost: 0.02 } },
+    ]);
+    expect(events).toEqual([
+      { type: 'tool_use', id: 'call_progress', name: 'bash', input: { command: 'sleep 1' } },
+      { type: 'tool_result', toolUseId: 'call_progress', content: 'OpenCode reported that this tool call failed.', isError: true },
+      { type: 'text_delta', delta: 'Continuing after the failed tool.' },
+      { type: 'usage', usage: { input_tokens: 7, output_tokens: 3 }, costUsd: 0.02 },
+    ]);
+    expect(events.some((event) => event.type === 'error')).toBe(false);
+    expect(JSON.stringify(events)).not.toContain('raw-terminal-detail');
+  });
+
+  it('emits exactly one failed tool_result per session+call identity across repeated error frames', () => {
+    const failedFrame = (sessionID: string) => ({
+      type: 'tool_use',
+      sessionID,
+      part: { tool: 'bash', callID: 'call_failed', state: { status: 'error', input: {}, error: 'raw' } },
+    });
+    const events = feed('opencode', [
+      failedFrame('ses_a'),
+      failedFrame('ses_a'),
+      failedFrame('ses_b'),
+      failedFrame('ses_b'),
+    ]);
+    expect(events.filter((event) => event.type === 'tool_result')).toEqual([
+      { type: 'tool_result', toolUseId: 'call_failed', content: 'OpenCode reported that this tool call failed.', isError: true },
+      { type: 'tool_result', toolUseId: 'call_failed', content: 'OpenCode reported that this tool call failed.', isError: true },
+    ]);
+    expect(events.filter((event) => event.type === 'tool_use')).toHaveLength(2);
+    expect(events.some((event) => event.type === 'error')).toBe(false);
   });
 
   it('emits a tool_use with null input and no tool_result when there is no state part', () => {

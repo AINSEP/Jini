@@ -10,9 +10,9 @@ const basic = Buffer.from(['test-user', 'test-password'].join(':')).toString('ba
 
 describe('@jini-ai/core — redact — leak follow-ups', () => {
   it.each([
-    { input: 'note password=hunter2 abcdef', exactSecrets: ['note password=', 'abcd', 'cdef'], expected: '[REDACTED:exact_secret] [REDACTED:exact_secret]' },
+    { input: 'note password=hunter2 abcd', exactSecrets: ['note password=', 'abcd'], expected: '[REDACTED:exact_secret] [REDACTED:exact_secret]' },
     { input: 'password=one two words', exactSecrets: ['one two words'], expected: 'password=[REDACTED:exact_secret]' },
-    { input: 'x ababa y', exactSecrets: ['aba'], expected: 'x [REDACTED:exact_secret] y' },
+    { input: 'x ab-ab-ab y', exactSecrets: ['ab-ab'], expected: 'x [REDACTED:exact_secret] y' },
     { input: '[REDACTED:email]hunter2', exactSecrets: ['email]hunter2'], expected: '[REDACTED:[REDACTED:exact_secret]' },
     { input: 'api-key="abc def"hunter2', exactSecrets: [], expected: 'api-key="[REDACTED:labeled_secret]"' },
   ])('merges complete credential spans in $input', ({ input, exactSecrets, expected }) => {

@@ -1,4 +1,5 @@
 import { listInstalledPackageRoots, INSTALLED_PLUGIN_DIGEST_PATTERN } from "./installed-package-roots.js";
+import { orFallback } from "@jini-ai/core/errors/idioms";
 /**
  * @file Resolves a run's pinned Agent Plugin refs (`pluginRefIds` — `run-start-context.ts`'s
  * decoded `contextRef` field, itself sourced from the composer's `pluginRefId` chips,
@@ -71,6 +72,16 @@ import type { InstalledAgentPlugin, AgentPluginWorkspaceLayout } from "@jini-ai/
 /** A declared skill and a file relative to that skill's folder; omitted file means SKILL.md. */
 export interface AgentPluginSkillRequest { readonly skill?: string; readonly file?: string }
 
+export type CheckAgentPluginEnablement<Scope> = (required: Scope & { pluginId: string }) => boolean | Promise<boolean>;
+export interface AgentPluginGuidanceSelectionOptions extends AgentPluginSkillRequest {
+  deliveryMode?: AgentPluginDeliveryMode;
+  allowInactiveGuidance?: boolean;
+  /** Uses the host's enablement store. Package identity and bundled-digest checks still apply. */
+  isEnabled?: CheckAgentPluginEnablement<{ workspaceRoot: string }>;
+  /** An explicit skill never falls back. Otherwise prefer the eponymous skill, then the first declared skill. */
+  useFirstDeclaredSkill?: boolean;
+}
+
 export type { AgentPluginDeliveryMode } from "./types.js";
 
 /** Trust refusals carry a machine-readable code so hosts need not parse diagnostic prose. */
@@ -121,9 +132,10 @@ async function resolveAgentPluginRefs({ ports, pluginRefIds, workspaceLayout }: 
 // refuses on a corrupt/unreadable file instead of reading it as "nothing recorded". Run pinning
 // still requires activation; explicit read-only discovery can inspect an off plugin's guidance
 // without granting its tools. An unreadable activation record never becomes consent.
+// A host-owned enablement reader can replace that record without replacing package trust checks.
 async function resolveAgentPluginSelection(
   { ports, pluginRefIds, workspaceLayout }: { ports: AgentPluginLifecyclePorts; pluginRefIds: readonly string[]; workspaceLayout: Pick<AgentPluginWorkspaceLayout, "packages" | "root"> },
-  { deliveryMode = resolveAgentPluginDeliveryMode(ports), allowInactiveGuidance = false, ...request }: AgentPluginSkillRequest & { deliveryMode?: AgentPluginDeliveryMode; allowInactiveGuidance?: boolean } = {},
+  { deliveryMode = resolveAgentPluginDeliveryMode(ports), allowInactiveGuidance = false, isEnabled, ...request }: AgentPluginGuidanceSelectionOptions = {},
 ): Promise<ResolveAgentPluginRefsResult> {
   if (pluginRefIds.length === 0) return { ok: true, promptPrefix: "" };
 
@@ -132,7 +144,7 @@ async function resolveAgentPluginSelection(
   const sections: string[] = [];
   for (const pluginRefId of pluginRefIds) {
 
-    const activation = await createActivationModule(ports).resolveAgentPluginActivation(workspaceLayout.root, pluginRefId);
+    const activation = await readGuidanceActivation({ ports, workspaceRoot: workspaceLayout.root, pluginId: pluginRefId }, { isEnabled });
     const inactiveRead = allowInactiveGuidance && activation.verdict === 'inactive';
     const refusal = activationRefusal({ ports, pluginRefId, verdict: activation }, { allowInactiveGuidance });
     if (refusal !== undefined) return { ok: false, reason: refusal };
@@ -145,6 +157,20 @@ async function resolveAgentPluginSelection(
   return { ok: true, promptPrefix: sections.join("\n\n") };
 }
 
+type GuidanceActivationVerdict = AgentPluginActivationVerdict | { readonly verdict: 'host-undetermined' };
+
+async function readGuidanceActivation({ ports, workspaceRoot, pluginId }: {
+  ports: AgentPluginLifecyclePorts; workspaceRoot: string; pluginId: string;
+}, { isEnabled }: { isEnabled?: AgentPluginGuidanceSelectionOptions['isEnabled'] } = {}): Promise<GuidanceActivationVerdict> {
+  if (!isEnabled) return createActivationModule(ports).resolveAgentPluginActivation(workspaceRoot, pluginId);
+  // A failed host check is not a confirmed off state, which would allow read-only discovery.
+  return orFallback<GuidanceActivationVerdict>({
+    work: async () => ({ verdict: await isEnabled({ workspaceRoot, pluginId }) ? 'active' : 'inactive' }),
+    fallback: { verdict: 'host-undetermined' },
+    step: 'Read host plugin enablement',
+  });
+}
+
 /** The run-start refusal for one ref's activation verdict, or `undefined` when it may be injected.
  *  @complexity O(1). */
 // A distinct reason from "not installed", because the operator's remedy is different: the bytes
@@ -154,12 +180,15 @@ async function resolveAgentPluginSelection(
 function activationRefusal({ ports, pluginRefId, verdict }: {
   ports: AgentPluginLifecyclePorts;
   pluginRefId: string;
-  verdict: AgentPluginActivationVerdict;
+  verdict: GuidanceActivationVerdict;
 }, { allowInactiveGuidance = false }: {
   allowInactiveGuidance?: boolean;
 } = {}): string | undefined {
   if (verdict.verdict === "active") return undefined;
   if (allowInactiveGuidance && verdict.verdict === 'inactive') return undefined;
+  if (verdict.verdict === 'host-undetermined') {
+    return `Agent Plugin '${pluginRefId}' was not loaded: the host could not confirm whether it is enabled. Check the host's plugin enablement store.`;
+  }
   if (verdict.verdict === "undetermined") {
     // Native activation-read diagnostics can name the host path; the model needs only the remedy.
     return (
@@ -252,7 +281,7 @@ async function resolveOnePluginRef({ ports, pluginRefId, packagesDir, deliveryMo
   deliveryMode: AgentPluginDeliveryMode;
   bundledDigests: BundledAgentPluginDigests;
 }, { request = {} }: {
-  request?: AgentPluginSkillRequest;
+  request?: Pick<AgentPluginGuidanceSelectionOptions, 'skill' | 'file' | 'useFirstDeclaredSkill'>;
 } = {}): Promise<{ readonly ok: true; readonly section: string } | Extract<ResolveAgentPluginRefsResult, { ok: false }>> {
 
   const installed = createBundledDigestsModule(ports).preferBundledAgentPluginDigests(await listInstalledPlugins({ ports, workspaceRoot: packagesDir }), bundledDigests);
@@ -296,15 +325,21 @@ async function instructionNotes({ ports, workspaceRoot, pluginId, file }: {
   return createPersistentStateModule(ports).memory({ workspaceRoot, pluginId }).list({ kind: 'notes' });
 }
 
+function selectGuidanceSkill({ plugin, preferred }: { plugin: InstalledAgentPlugin; preferred: string }, { fallback = false } = {}): InstalledAgentPlugin['skills'][number] | undefined {
+  return plugin.skills.find(candidate => candidate.name === preferred) ?? (fallback ? plugin.skills[0] : undefined);
+}
+
 /** Read the default instructions or a declared skill's file; retain the reader's safe refusals.
  * User notes accompany instructions only. O(b + entries), bounded by the skill-file reader.
  */
 async function buildInjectedSection(ports: AgentPluginLifecyclePorts, 
   { pluginRefId, packagesDir, plugin }: { readonly pluginRefId: string; readonly packagesDir: string; readonly plugin: InstalledAgentPlugin },
-  { skill = pluginRefId, file }: AgentPluginSkillRequest = {},
+  { skill: requestedSkill, file, useFirstDeclaredSkill }: Pick<AgentPluginGuidanceSelectionOptions, 'skill' | 'file' | 'useFirstDeclaredSkill'> = {},
 ): Promise<{ readonly ok: true; readonly section: string } | { readonly ok: false; readonly reason: string }> {
-  const selected = plugin.skills.find(candidate => candidate.name === skill);
-  if (!selected) return { ok: false, reason: `Agent Plugin '${pluginRefId}' has no readable 'skills/${skill}/SKILL.md' in its installed package: no such skill folder` };
+  const preferred = requestedSkill ?? pluginRefId;
+  const selected = selectGuidanceSkill({ plugin, preferred }, { fallback: requestedSkill === undefined && useFirstDeclaredSkill === true });
+  if (!selected) return { ok: false, reason: `Agent Plugin '${pluginRefId}' has no readable 'skills/${preferred}/SKILL.md' in its installed package: no such skill folder` };
+  const skill = selected.name;
   const skillPath = selected.skillPath;
   let skillMarkdown: string;
   let files: readonly string[];

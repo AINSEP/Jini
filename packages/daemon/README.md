@@ -9,6 +9,26 @@ running process: a `RunLifecycle` you can `start`/`emit`/`cancel`/`resume`/`stre
 `ToolExecutor` that is the *only* thing allowed to invoke a registered tool's handler, and an
 `AgentExecutor` that spawns and streams a real agent CLI into that lifecycle.
 
+## Always on for local owner chats
+
+Keep one `AssistantHost` for the lifetime of the app. Pass the conversation ID you already use for the transcript.
+
+```ts
+await host.startTurn({ agentId: 'claude', prompt }, { conversationId });
+```
+
+The host combines that ID with the trusted workspace and principal. Eligible Claude processes sleep after 15 idle minutes. A sleeping chat keeps its local mailbox address for seven days after the last owner turn. Incompatible launches use the ordinary one-shot path. Calls without a conversation ID remain one-shot.
+
+In kernel security mode `host`, process reuse stays on by default while the shared mailbox stays off. Only set `security: { mode: "host", singlePrincipal: true }` when the app serves one principal and trusts other processes on the OS account.
+
+**Multi-principal deployments must set `liveChats: { multiPrincipal: true }` before the first turn.** Put it in `run.executorOptions` for AssistantHost or `agentExecutor` for the local daemon. Processes sharing an OS account can see local peer addresses. Either this flag or `allow: false` disables reuse and the mailbox. An unexpected second principal also drains the executor and locks it for its remaining lifetime.
+
+Use `await host.deleteConversation({ id })` for custom transcript stores. The built-in JSON and SQLite stores also notify the host when you call `remove` directly. Call `await host.close({})` at shutdown.
+
+The builtin run handler forwards `liveChat` from the trusted `resolveRunInput` result. Durable acceptance and recovery supply this identity to the launch callback from committed ownership. A custom dispatcher must forward that value to the executor. Never accept the identity from a request body or prompt.
+
+The Node entry `@jini-ai/daemon/live-chat/node` exports the local inbox and SQLite adapters. The server borrows the kernel database for peer history. AssistantHost stores peer exchanges under `~/.jini/live-chats` per work directory. Each SQLite database retains 1,024 peer exchanges, evicting completed history first. Deleting a conversation removes its exchanges. The MCP CLI imports the same Node entry through its daemon peer dependency.
+
 Package `typecheck` and `build` compile source and tests together; runtime test execution remains a separate command.
 Packed-consumer fixtures are local to this package. PostgreSQL test declarations come from the development dependency `@types/pg`.
 
@@ -52,6 +72,12 @@ With `@jini-ai/server`, pass that loader as `featureOptions.terminal.loadSpawnPt
 - **Agent executor** — `createAgentExecutor`, `AgentExecutorError` — wires
   `@jini-ai/agent-runtime`'s registry/launch/stream-parsers into a real `node:child_process` spawn
   that drives `RunLifecycle.emit()`/`finish()`.
+
+  The server preset supplies an app data directory for Codex by default. Direct daemon hosts
+  can pass `appDataDir` to `createNativeAgentRuntime` or override the store with
+  `codexSessionStoreDir` at runtime composition or binding. Without a root, a staged Codex home
+  uses scratch rollouts and SQLite and cannot publish or accept a resume reference. This does
+  not change unstaged native launches.
 - **Delegated tool bridge** — `createDelegatedToolBridge` lets an agent's protocol ask Jini to run
   a registered tool on its behalf, through `ToolExecutor`.
 - **Frontend capability routing** — `createFrontendSessionRegistry` (addresses a run's attached
@@ -61,7 +87,13 @@ With `@jini-ai/server`, pass that loader as `featureOptions.terminal.loadSpawnPt
   session manager built on `@jini-ai/platform`'s generic ring-buffer engine, plus session-token
   gating. The optional native `loadRealSpawnPty` adapter lives at `@jini-ai/server/adapters/node-pty`.
 - **Routines** — `RoutineService`, `createInMemoryRoutineStore` (`routines/`) — a DST-safe
-  wall-clock scheduler plus CRUD + run-history store port.
+  wall-clock scheduler plus CRUD + run-history store port. A wall time inside a spring-forward gap
+  fires at the transition instant, and a repeated fall-back wall time fires once. Pass `store` (the
+  routine store) to `RoutineService` if any routine is a `once` routine: the service turns a once
+  routine off through it after its run. Without it the routine stays enabled with no next run, and
+  the service logs `ROUTINES_ONCE_WITHOUT_STORE` once. A routine's `missedRun` setting is
+  `catch-up-one` (the default: one late run for all missed slots) or `skip` (no run, one `skipped`
+  run record with the missed count).
 - **Run-orchestration helpers** (`run/`) — `runResultFromStatus`, `deriveRunErrorCode`,
   `decideSafeRunRetry`, `classifyProcessExitFailure`, `resumableFromProcessExit`, and the
   `SAFE_RUN_RETRY_STRATEGY`/backoff constants — product-neutral retry/failure classification.
@@ -100,6 +132,19 @@ const executor = createToolExecutor({ registry });
 const { run } = await lifecycle.start({ contextRef: 'workspace-42' });
 await lifecycle.emit({ runId: run.id, input: { event: 'stdout', data: { chunk: 'hello' } } });
 await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
+```
+
+### Local calendar days
+
+Use `localDayStart` to get the UTC instant when the calendar date containing `atUtc` began in an
+IANA timezone. If midnight repeats, it picks the earlier midnight. If midnight is skipped, it
+picks the first instant on that local date. An invalid timezone or input date throws `RangeError`.
+
+```ts
+import { localDayStart } from '@jini-ai/daemon';
+
+const start = localDayStart({ timezone: 'Asia/Kathmandu', atUtc: new Date('2026-01-01T04:00:00Z') });
+// 2025-12-31T18:15:00.000Z
 ```
 
 ## What's swappable
@@ -169,7 +214,7 @@ The same host accepts optional `componentCatalog: ComponentCatalogQuery` (also e
 `propsSchema` already converted to JSON Schema. The bridge mounts the existing
 `/api/components/search` and `/api/components/:id` routes behind its live-run bearer and
 same-origin guards. Search returns manifest summaries; describe preserves the injected full
-schema. Catalog errors use the route reporter without falling back to another catalog.
+schema. Catalog errors use the route reporter without falling back to another catalog. For Canvas pages, pass the query from `createCanvasCatalog` to share the runtime A2UI schemas with both routes and the MCP tools.
 
 Without `componentCatalog`, neither component route is mounted and the host sets
 `mcpJsonInjection.componentCatalog` to `false`. The existing launch-entry builder carries this
@@ -249,6 +294,11 @@ See [API.md](https://github.com/AINSEP/Jini/blob/main/packages/daemon/API.md) fo
   The host injects the same audited `execute` used for the frontend invocation and its own
   `navigationQuery` string (a `page.find_elements` query that matches no element, so the
   revision read stays cheap). Only `page.click` gets a context port.
+- **Page batching** — The frontend control registers `page.batch` when there
+  are page capabilities and no existing batch tool. Give it ordered steps
+  shaped as `{ toolId, input? }`. It returns the outcome of each attempted
+  step and stops at the first failure. The normal tool policy applies to the
+  batch and each step retains its original authorization and approval gates.
 - **Per-run active screen** (`@jini-ai/daemon/http`'s `createRunActiveContextStore`): the host
   records each run's validated page context at run start (`record({ runId, pageContext })`),
   forgets it at run end, and serves `store.read()` from its own token-guarded `GET /api/active`
@@ -319,6 +369,15 @@ catalog/executor invocation (such as invalid credentials, malformed requests or
 unknown tools rejected by the HTTP route) remain transport diagnostics. Existing
 conversation tool-gap persistence remains independent. Omit the port to preserve
 existing behavior and storage requirements.
+
+### Run ID during turn planning
+
+`createAssistantHost` from `@jini-ai/daemon/host` reserves a `runId` before preflight
+and passes it to `turn.plan({ input, scope, signals, workDir, runId })`. Planning runs
+after signal collection and before MCP preparation and durable run admission. Use the
+ID to correlate planning with the eventual run, but do not treat it as proof the turn
+started. If planning or preflight fails, the run is not admitted. A successful
+`host.startTurn` returns the same ID.
 
 ### Engine capability queries
 

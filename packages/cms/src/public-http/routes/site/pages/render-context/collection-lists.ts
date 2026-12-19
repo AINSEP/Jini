@@ -238,7 +238,7 @@ async function resolveOneCollectionMarker({ deps, marker, pagePath }: { deps: Pi
  * up to `MAX_DISTINCT_COLLECTION_MARKERS_PER_PAGE` independent `resolveOneCollectionMarker` calls run
  * concurrently via `Promise.all` — never one query per marker OCCURRENCE, only per distinct config.
  */
-export async function resolveCollectionListsForRender({ deps, html, pagePath }: { deps: Pick<CollectionListsRenderDeps, "workspaceId" | "contentTypeRepo" | "entryRepo" | "listingBatch" | "entryListAttribute" | "collaborators" | "warn"> & Partial<Pick<CollectionListsRenderDeps, "siteTimeZone">>; html: string; pagePath: string }, _optional = {}): Promise<ReadonlyMap<string, string | undefined>> {
+export async function resolveCollectionListsForRender({ deps, html, pagePath }: { deps: Pick<CollectionListsRenderDeps, "workspaceId" | "contentTypeRepo" | "entryRepo" | "listingBatch" | "entryListAttribute" | "collaborators" | "warn"> & Partial<Pick<CollectionListsRenderDeps, "siteTimeZone" | "reporter">>; html: string; pagePath: string }, _optional = {}): Promise<ReadonlyMap<string, string | undefined>> {
   const { markersOfType, COLLECTION_MARKER_TYPE } = deps.collaborators.markers;
   const { collectionMarkerKey } = deps.collaborators.listing;
   const markers = markersOfType({ html: html, type: COLLECTION_MARKER_TYPE });

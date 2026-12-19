@@ -90,7 +90,7 @@ describe("userUpdateRoute", () => {
     const vanishing: typeof deps.updateUser = async (required, optional) => { seen.push([required.input, optional]); return { user: aliceUser }; };
     const refusal = await refusalOf(() => userUpdateRoute.handle({ input: input("ghost-3", { email: "g@example.test" }), deps: { ...deps, updateUser: vanishing }, context: { id: alice } }));
     expect(seen).toEqual([[{ workspaceId: WORKSPACE_ID, callerPrincipalId: alice, principalId: "ghost-3" }, { email: "g@example.test", username: undefined, expectedVersion: undefined }]]);
-    expect(refusal).toEqual({ status: 404, body: { error: "This account or access record could not be found. Refresh the list. (error ERR-0000-0000-0000-0000)", code: "RESOURCE_NOT_FOUND" } });
+    expect(refusal).toEqual({ status: 404, body: { error: "principal 'ghost-3' was not found", code: "RESOURCE_NOT_FOUND" } });
   });
 
   it("rethrows an unmapped failure and fails closed without a principal", async () => {
@@ -103,7 +103,7 @@ describe("userUpdateRoute", () => {
     const { deps, ownerId, alice } = await updateDeps();
     const throwing = { ...deps, isInTrash: async () => { throw new HostInTrashError("trashed"); } };
     expect(await refusalOf(() => userUpdateRoute.handle({ input: input(alice), deps: throwing, context: { id: ownerId } }))).toEqual({
-      status: 409, body: { error: "Restore the account from Trash before making this change. (error ERR-0000-0000-0000-0000)", code: "USER_IN_TRASH" },
+      status: 409, body: { error: "trashed", code: "USER_IN_TRASH" },
     });
   });
 });

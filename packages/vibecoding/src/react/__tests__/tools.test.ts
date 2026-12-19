@@ -32,6 +32,35 @@ const PRINCIPAL: Principal = { id: 'test-user' };
 const RUN: RunRef = { id: 'run-1' };
 
 describe('createVibecodingToolRunner', () => {
+  test('multiple stock edit calls record one receipt at the trusted turn boundary', async () => {
+    const target = makeTarget({ a: 'old', b: 'start' });
+    const session = createVibecodingSession({ target }, { historyOptions: { guardedReplay: {
+      read: async ({ ids }) => new Map(ids.map(id => [id, target.parts.get(id) ?? null])),
+      apply: async ({ changes }) => {
+        const conflicts = changes.filter(({ id, before }) => (target.parts.get(id) ?? null) !== before).map(({ id }) => id);
+        if (conflicts.length) return { conflicts };
+        for (const { id, after } of changes) {
+          if (after === null) target.parts.delete(id);
+          else target.parts.set(id, after);
+        }
+        return { conflicts };
+      },
+    } } });
+    await session.withTurn({ turnId: 'trusted-turn', work: async (turnSession) => {
+      const runner = createVibecodingToolRunner({ session: turnSession });
+      const toolId = VIBECODING_TOOL_IDS.PROPOSE_EDITS;
+      await runner.run({ toolId, input: { edits: [{ id: 'a', content: 'first' }] } });
+      expect(session.history.entries()).toEqual([]);
+      await runner.run({ toolId, input: { edits: [{ id: 'a', content: 'last' }, { id: 'b', content: 'done' }] } });
+      expect(session.history.entries()).toEqual([]);
+    } });
+    expect(session.history.entries().map(entry => entry.receipt)).toEqual([{ turnId: 'trusted-turn', changes: [
+      { id: 'a', before: 'old', after: 'last' }, { id: 'b', before: 'start', after: 'done' },
+    ] }]);
+    await session.undo();
+    expect(Object.fromEntries(target.parts)).toEqual({ a: 'old', b: 'start' });
+  });
+
   test('exposes all five tool ids as descriptors, discoverable without a hardcoded list', () => {
     const runner = createVibecodingToolRunner({ session: createVibecodingSession({ target: makeTarget() }) });
 

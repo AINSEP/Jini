@@ -2,6 +2,9 @@ import type { RunErrorPayload } from './errors.js';
 
 export const RUN_PROTOCOL_VERSION = 1;
 
+/** The boundary that refused tool input, independent of its error wording. */
+export type ToolInputFailureStage = 'invalid_envelope' | 'invalid_command_arguments';
+
 /**
  * Transport-neutral run-event envelope. HTTP/SSE, CLI JSON-lines, MCP
  * notifications, and the sidecar wire format are each a projection of this
@@ -85,6 +88,13 @@ export type RunAgentPayload =
       /** Agent CLI session/thread locator, reported early so hosts can checkpoint before terminal end. */
       sessionId?: string;
     }
+  /**
+   * The chat's "Always on" process, as of this run. `awake`: the agent stays up after the run and
+   * answers peers; `asleep`: no process, peer mail waits for the next owner turn; `busy`: the shared
+   * pool is full, so this run ends its process; `unavailable`: the runtime can not stay up (`reason` says why).
+   * `peerTurns` says how peers are handled: `gated` (answered with tools off) or `record-only`.
+   */
+  | { type: 'live_chat_status'; state: 'awake' | 'asleep' | 'busy' | 'unavailable'; peerTurns: 'gated' | 'record-only'; address?: string; reason?: string }
   | { type: 'text_delta'; delta: string }
   | { type: 'thinking_start' }
   | { type: 'thinking_delta'; delta: string }
@@ -118,6 +128,8 @@ export type RunAgentPayload =
    */
   | {
       type: 'tool_result'; toolUseId: string; content: string; isError?: boolean; media?: unknown;
+      /** A validated wrapper or command-input refusal. Omitted for unrelated failures. */
+      failureStage?: ToolInputFailureStage;
       /** The call may or may not have run; `@jini-ai/chat` keeps a repeat blocked until verified. */
       outcome?: 'unknown';
       /** Optional v1 echo hint; only a daemon-verified match may replace content with a note. */

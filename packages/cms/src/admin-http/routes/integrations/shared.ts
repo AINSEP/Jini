@@ -1,6 +1,7 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
-import type { JsonRouteAuthorize, JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { ClientFacingError, type JsonRouteAuthorize, type JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { clientFacingRefusalBody } from "../../../core/client-facing-refusal.js";
 import { RecordVersionConflictError, versionConflictBody } from "@jini-ai/core/optimistic-concurrency";
 
 import type { WebhookDeliveryRow, WebhookSubscriptionRow } from "../../http/integrations.js";
@@ -39,16 +40,15 @@ export interface WebhookErrorMapping {
   readonly body: (required: { err: unknown }, optional?: { reporter?: Pick<ErrorReporter, "record"> | undefined }) => unknown;
 }
 
-/**
- * A host-owned failure answered as `{ error: <its own message> }` in the hand-written route.
- * The new message is fixed and the envelope still has no code, as the hand-written route sent.
- */
+/** The carrier's code for a message-only webhook refusal; `includeCode: false` keeps it off the wire. */
+const UNCODED_WEBHOOK_REFUSAL = "WEBHOOK_REFUSED";
+
+/** A host-owned failure answered as `{ error: <its own message> }` — no code, as the hand-written route sent. */
 export function webhookMessageMapping({ matches, status }: { matches: WebhookFailureMatcher; status: number }, _optional: Record<string, never> = {}): WebhookErrorMapping {
-  const message = status === 404 ? "This webhook subscription could not be found. Refresh the list."
-    : "Check the webhook label and destination before saving.";
-  return { matches, status, body: ({ err }, optional = {}) => ({
-    error: recordFailureCopy({ error: err, message, operation: "webhook.write", step: "Save webhook subscription" }, optional),
-  }) };
+  // `body` runs only for a value `matches` accepted: the host's own caller-safe failure, disclosed through the carrier.
+  return { matches, status, body: ({ err }, _o = {}) => clientFacingRefusalBody({
+    refusal: new ClientFacingError({ apiError: { code: UNCODED_WEBHOOK_REFUSAL, message: err instanceof Error ? err.message : String(err) } }),
+  }, { includeCode: false }) };
 }
 
 /**

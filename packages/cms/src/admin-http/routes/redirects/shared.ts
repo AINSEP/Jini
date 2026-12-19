@@ -1,5 +1,6 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
-import type { JsonRouteAuthorize, JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { ClientFacingError, type JsonRouteAuthorize, type JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
+import { clientFacingRefusalBody } from "../../../core/client-facing-refusal.js";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import { EntityNotLiveError } from "../../../core/entity-liveness.js";
@@ -26,29 +27,19 @@ export interface RedirectErrorMapping {
 }
 
 /**
- * The first matching mapping's status/code with fixed recovery copy, or `undefined` when none
+ * The first matching mapping's status/code with the error's own message, or `undefined` when none
  * match (the caller then treats it as an unexpected failure).
  *
  * @complexity O(n) in the mapping table length, which is a small fixed list per caller.
  */
-const REDIRECT_FAILURE_COPY: Readonly<Record<string, string>> = {
-  ENTITY_IN_TRASH: "Restore this redirect from Trash before editing it.",
-  REDIRECT_VALIDATION_ERROR: "Check the redirect source, destination and status code.",
-  REDIRECT_TARGET_NOT_ALLOWED: "Choose an allowed destination for this redirect.",
-  REDIRECT_CONFLICT: "A redirect with this source already exists. Edit that rule or choose a different source.",
-  REDIRECT_LOOP_DETECTED: "Choose a destination that does not redirect back to the source.",
-  REDIRECT_NOT_FOUND: "This redirect could not be found. Refresh the list.",
-};
-
 export function matchRedirectError(
   { err, mappings }: { err: unknown; mappings: readonly RedirectErrorMapping[] },
-  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
+  _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): { status: number; error: string; code: string } | undefined {
   const mapping = mappings.find((candidate) => candidate.matches({ err }));
   if (!mapping) return undefined;
-  const message = REDIRECT_FAILURE_COPY[mapping.code] ?? "Check the redirect rule before trying again.";
-  const copy = recordFailureCopy({ error: err, message, operation: "redirects.write", step: "Save redirect rule" }, { reporter });
-  return { status: mapping.status, error: copy, code: mapping.code };
+  const refusal = new ClientFacingError({ apiError: { code: mapping.code, message: err instanceof Error ? err.message : String(err) } });
+  return { status: mapping.status, ...clientFacingRefusalBody({ refusal }, { includeCode: false }), code: refusal.apiError.code };
 }
 
 /**
@@ -57,8 +48,8 @@ export function matchRedirectError(
  *
  * @complexity O(n) in the mapping table length.
  */
-export function rejectRedirectError({ err, mappings }: { err: unknown; mappings: readonly RedirectErrorMapping[] }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
-  const refusal = matchRedirectError({ err, mappings }, { reporter });
+export function rejectRedirectError({ err, mappings }: { err: unknown; mappings: readonly RedirectErrorMapping[] }, optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
+  const refusal = matchRedirectError({ err, mappings }, optional);
   if (refusal) rejectRoute(refusal);
   throw err;
 }

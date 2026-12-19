@@ -1,6 +1,7 @@
 import type { FederationMessages } from "./messages.js";
 import { ToolInputError, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { McpAuthFailedError } from "./mcp-protocol.js";
+import { listToolsWithin } from "./list-tools-deadline.js";
 import type {
   FederatedCallConfirmationOutcome,
   FederatedCallConfirmationRequest,
@@ -208,12 +209,13 @@ function federatedResultForModel({ result, config, tool }: {
  * The one `ToolHandler` for an admitted federated tool: gate, ask, forward `tools/call`, and wrap
  * the result. This handler is the tool's single authorization evaluator.
  */
-function federatedToolHandler({ session, config, deps, tool, call }: {
+function federatedToolHandler({ session, config, deps, tool, call, confirmWrite }: {
   session: McpSessionPort;
   config: FederatedMcpConnectionConfig;
   deps: FederationDeps;
   tool: AdmittedFederatedTool;
   call: FederatedCallTarget;
+  confirmWrite: boolean;
 }): ToolHandler {
   return async (ctx, options = {}) => {
     await assertCallAllowed({ ctx, deps, config, call });
@@ -221,7 +223,7 @@ function federatedToolHandler({ session, config, deps, tool, call }: {
     // Fixed ONCE, before any card is drawn: the frozen copy the human sees is the same object that
     // is sent, so nothing that happens to `ctx.input` while the card waits can change what runs.
     const args: Readonly<Record<string, unknown>> = deepFreeze(structuredClone(normalizeArguments(ctx.input)));
-    const declined = await askBeforeCall({ ctx: { ...ctx, ...options }, deps, config, tool, args, call });
+    const declined = await askBeforeCall({ ctx: { ...ctx, ...options }, deps, config, tool, args, call, confirmWrite });
     if (declined) return declined;
 
     let result: RemoteToolResult;
@@ -243,11 +245,13 @@ function federatedToolHandler({ session, config, deps, tool, call }: {
 
 /** The published descriptor: provenance metadata, the remote's untrusted schema, and the operator's read-only marker. */
 function federatedToolDescriptor({ tool, config }: { tool: AdmittedFederatedTool; config: FederatedMcpConnectionConfig }): ToolRegistration["descriptor"] {
+  // Remote annotations are untrusted and are never published as examples.
+  const { examples: _remoteExamples, ...inputSchema } = tool.inputSchema;
   return {
     id: tool.toolId,
     metadata: { mcpSource: { id: config.connectionId, host: config.sourceHost ?? "unknown", ...(config.provisionedByPluginId ? { pluginId: config.provisionedByPluginId } : {}) } },
     description: tool.description,
-    inputSchema: tool.inputSchema,
+    inputSchema,
     ...(isOperatorDeclaredReadOnly({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations, readList: config.readOnlyRemoteNames }) ? { readOnly: true } : {}),
   };
 }
@@ -262,6 +266,7 @@ function federatedToolDescriptor({ tool, config }: { tool: AdmittedFederatedTool
  * @param params.session - The live session, used only to forward `tools/call`.
  * @param params.config - The site owner's connection config — the trusted side of admission.
  * @param params.nativeToolIds - Every id already registered natively, for the R1 collision assertion.
+ * @param options.reviewedReadsOnly - Require both a grant and confirmation unless the host reviewed the tool as read-only.
  * @throws {Error} If a federated id would collide with a native one, or the connection id is invalid.
  * @complexity O(t) in the advertised tool count.
  */
@@ -271,7 +276,7 @@ export function buildFederatedMcpRegistrations(params: {
   config: FederatedMcpConnectionConfig;
   deps: FederationDeps;
   nativeToolIds: ReadonlySet<string>;
-}): FederatedRegistrationResult {
+}, { reviewedReadsOnly = false }: { reviewedReadsOnly?: boolean } = {}): FederatedRegistrationResult {
   const { session, config, deps } = params;
   const report = admitRemoteTools({ tools: params.tools, config });
 
@@ -282,7 +287,8 @@ export function buildFederatedMcpRegistrations(params: {
       remoteName: tool.remoteName,
       declaredAnnotations: tool.declaredAnnotations,
       origin: config.origin,
-      requiresWriteGrant: federatedToolRequiresWriteGrant({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations }, { readList: config.readOnlyRemoteNames }),
+      requiresWriteGrant: federatedToolRequiresWriteGrant({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations },
+        { readList: config.readOnlyRemoteNames, reviewedReadsOnly }),
     };
 
     return {
@@ -291,7 +297,7 @@ export function buildFederatedMcpRegistrations(params: {
       // §2 reason: the handler above IS this tool's one gate, and a `ToolPolicy` check would. See docs/decisions/DR-003-trusted-federation-composition.md.
       // be a second evaluator of the same rule.
       policy: { authorize: () => "allow" },
-      handler: federatedToolHandler({ session, config, deps, tool, call }),
+      handler: federatedToolHandler({ session, config, deps, tool, call, confirmWrite: reviewedReadsOnly && call.requiresWriteGrant === true }),
     };
   });
 
@@ -303,8 +309,9 @@ export function buildFederatedMcpRegistrations(params: {
  * registrations. The one place `listTools` is called, so `trust.ts` R5's "frozen at connect" is a
  * property of the code rather than a convention: there is no other path that could re-list.
  *
- * @throws {Error} If `listTools` rejects — a connection that cannot enumerate is not usable, and
- * `bootstrap.ts` is where that is turned into "carry on without federation".
+ * @throws {Error} If `listTools` rejects or outlives `config.connectTimeoutMs` — a connection that
+ * cannot enumerate is not usable, and `bootstrap.ts` is where that is turned into "carry on without
+ * federation" (it also closes the session, which ends a still-running drain).
  * @complexity O(t) in the advertised tool count.
  */
 export async function federateSession(params: {
@@ -314,7 +321,7 @@ export async function federateSession(params: {
   nativeToolIds: ReadonlySet<string>;
   buildRegistrations?: typeof buildFederatedMcpRegistrations;
 }): Promise<FederatedRegistrationResult & { readonly frozenTools: readonly RemoteToolDescriptor[] }> {
-  const tools = await params.session.listTools();
+  const tools = await listToolsWithin({ session: params.session, timeoutMs: params.config.connectTimeoutMs });
   return { ...(params.buildRegistrations ?? buildFederatedMcpRegistrations)({ ...params, tools }), frozenTools: structuredClone(tools) };
 }
 
@@ -394,16 +401,21 @@ async function recheckAfterApproval(
  *   nothing is sent.
  * @complexity O(1) plus the wait for the human.
  */
-async function askBeforeCall({ ctx, deps, config, tool, args, call }: {
+async function askBeforeCall({ ctx, deps, config, tool, args, call, confirmWrite }: {
   ctx: ToolExecutionContext & ToolExecutionOptions;
   deps: FederationDeps;
   config: FederatedMcpConnectionConfig;
   tool: AdmittedFederatedTool;
   args: Readonly<Record<string, unknown>>;
   call: FederatedCallTarget;
+  confirmWrite: boolean;
 }): Promise<Record<string, unknown> | null> {
+  const required = strongestFederatedConfirmation({
+    required: confirmWrite ? "confirm" : "none",
+    host: federatedCallConfirmationForAction({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations, args: args }),
+  });
   const confirmation = strongestFederatedConfirmation({
-    required: federatedCallConfirmationForAction({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations, args: args }),
+    required,
     host: deps.hostConfirmation?.({ remoteName: tool.remoteName, arguments: args, declaredAnnotations: tool.declaredAnnotations }) ?? "none",
   });
   if (confirmation === "none") return null;

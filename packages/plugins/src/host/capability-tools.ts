@@ -530,6 +530,8 @@ function capabilityCatalogEntry<TPost extends PluginCapabilityPost, TDraft, TFam
     description: source.description,
     sideEffects: "none",
     authorization: { permission: access.permission },
+    inputExample: { postId: "example-entry" },
+    usageNotes: "Use the actual entry ID from the host's content catalog.",
     inputSchema: {
       type: "object",
       additionalProperties: false,

@@ -1,5 +1,5 @@
 import { frontendBinding } from "./transport-prompt.js";
-import { guardTerminalOutcome } from "./terminal-outcome.js";
+import { guardTerminalOutcome, segmentResult } from "./terminal-outcome.js";
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 /**
  * @module assistant-transport-ag-ui
@@ -278,6 +278,15 @@ function isDurableSegmentEnd({ event }: { event: AgUiEvent }): boolean {
   return event.type === EventType.RUN_FINISHED || event.type === EventType.RUN_ERROR;
 }
 
+function observeAcceptedFrame(turn: AgUiRunTurn, ports: AgUiClientPorts, event: AgUiEvent, runId: string, threadId: string): void {
+  if (event.type === EventType.RUN_FINISHED && event.outcome?.type === "interrupt"
+      && event.runId === runId && event.threadId === threadId) {
+    turn.handlers.onTurnState?.("interrupted");
+  }
+  ports.onLiveEvent?.({ event });
+  if (isDurableSegmentEnd({ event })) settleRunOnce({ turn });
+}
+
 /** Durable mode settles start only on acceptance; returns the canonical ID once, else undefined. */
 function durableStartEvent(
   { turn, event, runAgentInput, ports }: { turn: AgUiRunTurn; event: AgUiEvent; runAgentInput: RunAgentInput; ports: AgUiClientPorts },
@@ -286,8 +295,7 @@ function durableStartEvent(
   const durable = turn.durable;
   if (!durable) return { drop: false };
   if (durable.accepted) {
-    ports.onLiveEvent?.({ event });
-    if (isDurableSegmentEnd({ event })) settleRunOnce({ turn });
+    observeAcceptedFrame(turn, ports, event, durable.accepted.accepted.runId, runAgentInput.threadId);
     return { drop: true };
   }
   if (event.type !== EventType.RUN_STARTED) return { drop: false };
@@ -337,6 +345,8 @@ function subscribeRun(
       reject(error ?? new DOMException("Run cancelled", "AbortError"));
     };
     const failed = (error: unknown): void => {
+      // runStreamError records an incident before finish can check settlement.
+      if (turn.settled) return;
       finish(segmentAborted(turn) || turn.durable?.accepted ? undefined : runStreamError({ failure: error }, { reporter: ports.reporter }));
     };
     try {
@@ -361,6 +371,28 @@ function observeFrame(
   return durableStartEvent({ turn, event, runAgentInput, ports });
 }
 
+/** A delivery-only turn has no saved row. Its validated, correlated wire outcome
+ * is evidence. For a durable turn only the follower may report terminal state. */
+function observeSegmentOutcome(turn: AgUiRunTurn, input: RunAgentInput, event: AgUiEvent): void {
+  if (event.type === EventType.RUN_ERROR) {
+    turn.handlers.onTurnState?.(event.code === "abort" ? "canceled" : "failed");
+    return;
+  }
+  if (event.type !== EventType.RUN_FINISHED) return;
+  if (!matchesSegment(input, event)) return;
+  if (event.outcome?.type === "interrupt") { turn.handlers.onTurnState?.("interrupted"); return; }
+  turn.handlers.onTurnState?.(segmentResult(event.result));
+}
+
+function matchesSegment(input: RunAgentInput, event: { threadId: string; runId: string }): boolean {
+  return event.threadId === input.threadId && event.runId === input.runId;
+}
+
+function canceledBeforeFrame(turn: AgUiRunTurn, frame: AgUiEvent): boolean {
+  // A late start still needs to be observed so the accepted run can be canceled.
+  return turn.signal.aborted && frame.type !== EventType.RUN_STARTED;
+}
+
 function receiveFrame(
   { turn, runAgentInput, state, ports, frame: raw, started, noteStart, finish }: SegmentSubscription & {
     frame: unknown; started: boolean; noteStart: (id: string) => void; finish: (error?: Error) => void;
@@ -368,11 +400,12 @@ function receiveFrame(
 ): void {
   if (turn.settled) return;
   const frame = raw as AgUiEvent;
-  if (turn.signal.aborted && frame.type !== EventType.RUN_STARTED) { finish(); return; }
+  if (canceledBeforeFrame(turn, frame)) { finish(); return; }
   const step = observeFrame({ turn, event: frame, runAgentInput, ports });
   if (step.accepted) noteStart(step.accepted.runId);
   if (step.drop) return;
   if (segmentAborted(turn)) { finish(); return; }
+  if (started) observeSegmentOutcome(turn, runAgentInput, frame);
   const error = streamFrameError(frame);
   if (error) { finish(error); return; }
   if (!started) {
@@ -538,6 +571,7 @@ function runClient(
         return turn.durable.pendingCancel;
       }
       turn?.agent.abortRun();
+      turn?.handlers.onTurnState?.("canceled");
     },
   };
 }

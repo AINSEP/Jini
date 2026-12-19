@@ -16,6 +16,7 @@
  * equivalent; see `archived provenance ledger`.
  */
 import { parseHttpUrl } from './http-url.js';
+export { parseExactOrigin } from './http-url.js';
 
 import type { Logger } from "./primitives/index.js";
 

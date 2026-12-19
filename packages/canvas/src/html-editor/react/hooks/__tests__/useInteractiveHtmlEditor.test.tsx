@@ -125,15 +125,16 @@ const { useInteractiveHtmlEditor } = await import('../../../../adapters/grapesjs
 const { applyCanvasContentWrapper } = await import('../../../canvas-content-wrapper.js');
 const { applyCanvasEmbedPlaceholders } = await import('../../../canvas-embed-placeholders.js');
 const { InteractiveHtmlEditor } = await import('../../../../adapters/grapesjs/index.js');
+type EditorOptions = NonNullable<Parameters<typeof useInteractiveHtmlEditor>[1]>;
 
 function TestHarness({
   canvasStyling,
   describeEmbedPlaceholder,
 }: {
-  canvasStyling?: Parameters<typeof useInteractiveHtmlEditor>[3];
-  describeEmbedPlaceholder?: Parameters<typeof useInteractiveHtmlEditor>[4];
+  canvasStyling?: EditorOptions['canvasStyling'];
+  describeEmbedPlaceholder?: EditorOptions['describeEmbedPlaceholder'];
 }) {
-  const { containerRef } = useInteractiveHtmlEditor(RAW_HTML, () => {}, undefined, canvasStyling, describeEmbedPlaceholder);
+  const { containerRef } = useInteractiveHtmlEditor({ html: RAW_HTML, onChange: () => {} }, { canvasStyling, describeEmbedPlaceholder });
   return <div ref={containerRef} />;
 }
 
@@ -253,7 +254,7 @@ function buildSpliceComponentTree() {
 }
 
 function SpliceTestHarness({ html, onChange }: { html: string; onChange: (html: string) => void }) {
-  const { containerRef } = useInteractiveHtmlEditor(html, onChange);
+  const { containerRef } = useInteractiveHtmlEditor({ html, onChange });
   return <div ref={containerRef} />;
 }
 
@@ -551,8 +552,10 @@ describe('useInteractiveHtmlEditor — canvas hidden until theme stylesheets set
 // every structural edit, so a deleted embed never leaves a ghost card and a moved or restored one is
 // never left bare.
 describe('useInteractiveHtmlEditor — embed markers are selectable atomic blocks', () => {
-  function ProtectedHarness({ describeEmbedPlaceholder }: { describeEmbedPlaceholder?: Parameters<typeof useInteractiveHtmlEditor>[4] }) {
-    const { containerRef } = useInteractiveHtmlEditor(RAW_HTML, () => {}, el => el.getAttribute('data-embed-config') !== null, {}, describeEmbedPlaceholder);
+  function ProtectedHarness({ describeEmbedPlaceholder }: { describeEmbedPlaceholder?: EditorOptions['describeEmbedPlaceholder'] }) {
+    const { containerRef } = useInteractiveHtmlEditor({ html: RAW_HTML, onChange: () => {} }, {
+      isProtectedElement: el => el.getAttribute('data-embed-config') !== null, describeEmbedPlaceholder,
+    });
     return <div ref={containerRef} />;
   }
 
@@ -732,7 +735,7 @@ describe('useInteractiveHtmlEditor — flush() (Interactive edit-loss fix)', () 
   let capturedFlush: (() => Promise<string | undefined>) | undefined;
 
   function FlushHarness({ html, onChange }: { html: string; onChange: (html: string) => void }) {
-    const { containerRef, flush } = useInteractiveHtmlEditor(html, onChange);
+    const { containerRef, flush } = useInteractiveHtmlEditor({ html, onChange });
     capturedFlush = flush;
     return <div ref={containerRef} />;
   }
@@ -839,11 +842,12 @@ describe('useInteractiveHtmlEditor — integrity failures and lifecycle edges', 
   let capturedFlush: (() => Promise<string | undefined>) | undefined;
 
   function EdgeHarness({ html = SPLICE_ORIGINAL_HTML, onChange = () => {}, attach = true, translate, onRequestEditHtml, describeEmbedPlaceholder }: {
-    describeEmbedPlaceholder?: Parameters<typeof useInteractiveHtmlEditor>[4];
+    describeEmbedPlaceholder?: EditorOptions['describeEmbedPlaceholder'];
     html?: string; onChange?: (html: string) => void; attach?: boolean; translate?: (text: string) => string;
     onRequestEditHtml?: RequestEditHtml;
   }) {
-    const { containerRef, flush, sourceError } = useInteractiveHtmlEditor(html, onChange, undefined, undefined, describeEmbedPlaceholder, {
+    const { containerRef, flush, sourceError } = useInteractiveHtmlEditor({ html, onChange }, {
+      describeEmbedPlaceholder,
       ...(translate ? { translate } : {}), ...(onRequestEditHtml ? { onRequestEditHtml } : {}),
     });
     capturedFlush = flush;

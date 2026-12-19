@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
 import { SettingsRevisionConflictError } from "@jini-ai/core/settings";
 import type { PluginCredentialCard } from "@jini-ai/core/contracts/credentials";
@@ -6,6 +7,7 @@ import type { MailProviderConfiguration, MailProviderConfigurationReport } from 
 import { activateMailProvider, MailProviderOperationError, planMailProviderCredential, saveMailProviderCredential, type MailProviderControl } from "../provider-operations.js";
 import { asToolInputError, buildMailProviderRegistrations, contributeMailProviderTools, currentLanesDetail, readCurrentLanes, mailProviderDerivedRisk, type MailProviderToolDeps } from "../provider-tool-registrations.js";
 import { mailProviderAgentToolCatalog } from "../provider-agent-tools.js";
+import { expectDiscoverableCommands } from "../../../__tests__/command-conformance.js";
 
 function provider(id: string, overrides: Partial<MailProviderConfiguration> = {}): MailProviderConfiguration {
   return { id, label: id.toUpperCase(), origin: "plugin", hosted: true, lanes: [], capabilities: { feedback: false, domainVerification: false },
@@ -24,8 +26,12 @@ function tools(deps: Partial<MailProviderToolDeps> = {}) {
     loadPluginCredentialCardsSafely: async () => [], issueCredentialSetup: (required) => { issued.push(required); return { setupToolId: required.setupToolId, prefill: required.prefill }; }, ...deps };
   const regs = buildMailProviderRegistrations(all);
   const call = (id: string, input: unknown) => regs.find((r) => r.descriptor.id === id)!.handler(ctx(input));
-  return { call, issued };
+  return { call, issued, regs };
 }
+
+it("publishes usable command examples for the installed mail provider tools", () => {
+  expectDiscoverableCommands(tools().regs);
+});
 
 describe("mail_list_providers", () => {
   it.each([undefined, null, "A mail adapter"])("normalizes a plugin description of %s", async (description) => {
@@ -106,8 +112,10 @@ describe("lanes helpers", () => {
     expect(await readCurrentLanes({ control: { check: async () => ({ ok: true, label: "x" }), select: async () => {} } })).toBeUndefined();
     expect(await readCurrentLanes({ control: control([]) })).toEqual({ transactional: "smtp", bulk: "smtp" });
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await readCurrentLanes({ control: control([], { describe: async () => { throw new Error("down"); } }) })).toBeUndefined();
-    expect(logged.mock.calls[0]?.[0]).toBe("[mail] Could not read the current provider lanes. (error ERR-0000-0000-0000-0000)");
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    expect(await readCurrentLanes({ control: control([], { describe: async () => { throw new Error("down"); } }) }, { reporter })).toBeUndefined();
+    expect(logged.mock.calls[0]?.[0]).toBe("[mail] Could not read the current provider lanes. (error ERR-1111-1111-1111-0001)");
+    expect(reports).toHaveLength(1);
     logged.mockRestore();
   });
 

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { RoutineService } from '../scheduler.js';
 import type { Routine, RoutinePersistence } from '../types.js';
 
@@ -83,9 +84,10 @@ describe('RoutineService — F1 lifecycle guards', () => {
 
 // F1 re-score kills (routines/scheduler.ts:226,258-265,289,322-323).
 describe('RoutineService.runNow — F1 persistence of prepared ids and completions', () => {
-  function manual(handler: Parameters<RoutineService['setRunHandler']>[0]['handler'], insertRun: RoutinePersistence['insertRun'] = vi.fn(() => true)) {
+  function manual(handler: Parameters<RoutineService['setRunHandler']>[0]['handler'], insertRun: RoutinePersistence['insertRun'] = vi.fn(() => true),
+    reporter?: ReturnType<typeof createRecordingReporter>['reporter']) {
     const persistence: RoutinePersistence = { list: () => [routine()], insertRun, updateRun: vi.fn(), getLatestRun: () => null };
-    const svc = new RoutineService({ persistence }, { now: () => NOW, newId: () => 'id' });
+    const svc = new RoutineService({ persistence }, { now: () => NOW, newId: () => 'id', ...(reporter ? { reporter } : {}) });
     svc.setRunHandler({ handler });
     return { svc, persistence };
   }
@@ -123,10 +125,12 @@ describe('RoutineService.runNow — F1 persistence of prepared ids and completio
   });
 
   it('a failing prepare() without a discard callback still finalizes the row as failed', async () => {
-    const { svc, persistence } = manual(async () => ({ ...base(), prepare: () => { throw new Error('prep'); } }));
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
+    const { svc, persistence } = manual(async () => ({ ...base(), prepare: () => { throw new Error('prep'); } }), vi.fn(() => true), reporter);
     await expect(svc.runNow({ routineId: 'r1' })).rejects.toThrow('prep');
     const failed = (persistence.updateRun as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0]).find((u: { patch: { status?: string } }) => u.patch.status === 'failed');
-    expect(failed.patch).toMatchObject({ status: 'failed', error: 'Could not prepare the routine run. Check the routine and try again. (error ERR-0000-0000-0000-0000)', errorCode: null, summary: null, completedAt: NOW });
+    expect(failed.patch).toMatchObject({ status: 'failed', error: 'Could not prepare the routine run. Check the routine and try again. (error ERR-1111-1111-1111-0001)', errorCode: null, summary: null, completedAt: NOW });
+    expect(reports).toHaveLength(1);
   });
 
   it('completion fields absent → persisted as null; present → persisted verbatim', async () => {

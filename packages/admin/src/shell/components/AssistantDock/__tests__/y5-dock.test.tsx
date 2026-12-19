@@ -14,7 +14,8 @@ import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { subscribeStoredKeyRefresh } from "../hooks/execution-config-refresh.js";
 import { useAssistantTransportSeam } from "../hooks/assistant-transport.hooks.js";
-import { visibleAssistantRuntimePreferences, REPLY_LENGTH_OPTIONS } from "../assistant-runtime-preferences.js";
+import { visibleAssistantRuntimePreferences } from "../assistant-runtime-preferences.js";
+import { REPLY_LENGTH_OPTIONS } from "@jini-ai/core/contracts/agents/reply-length";
 import { resolveSkillsAvailable } from "../hooks/composer-files.hooks.js";
 import { FailureSurfaceContext } from "../AgentFailureCard.hooks.js";
 import { DockLeadingAccessory } from "../DockLeadingAccessory.js";
@@ -445,6 +446,17 @@ test("bound execution config turns a dock mode pick into the stored mode and wir
   expect(keyRevalidate).toHaveBeenCalledOnce();
   unmount();
   for (const unsubscribe of unsubscribes) expect(unsubscribe).toHaveBeenCalledOnce();
+});
+
+test("the composed dock forwards the message fork callback when supplied", () => {
+  const Dock = bindAssistantDockShell({ state: input, pane: paneInput });
+  const ChatPane = vi.fn((_props: KitChatPaneProps) => null);
+  const onForkFromMessage = vi.fn();
+  const { rerender } = render(<Dock {...input.props} ChatPane={ChatPane} onForkFromMessage={onForkFromMessage} />);
+  expect(ChatPane.mock.lastCall?.[0].onForkFromMessage).toBe(onForkFromMessage);
+
+  rerender(<Dock {...input.props} ChatPane={ChatPane} />);
+  expect(ChatPane.mock.lastCall?.[0]).not.toHaveProperty("onForkFromMessage");
 });
 
 test.each([false, true])("the composed dock shares one cleanup between settings and switcher (binding overrides=%s)", (override) => {

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { scopeNestedSchemaRefs } from '../schema-ref-scope.js';
+import { scopeNestedSchemaRefs } from '@jini-ai/core/tool-command-validation';
 
 it('keeps external and unresolved references unchanged without an enclosing definitions scope', () => {
   const schema = { anyOf: [{ $ref: '#/$defs/missing' }, { $ref: 'https://example.com/schema#/$defs/name' }, false] };

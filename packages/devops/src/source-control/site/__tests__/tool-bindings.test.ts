@@ -5,6 +5,7 @@ import { bindSourceControlTools, buildSourceControlCredentialHandler, buildSourc
 import { ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
 import type { SourceControlCredentialSetRecord } from "@jini-ai/core/contracts/site/source-control-credentials";
 import type { SourceControlProviderRegistry } from "../store.js";
+import { expectAuthoredCommands } from "../../../__tests__/command-conformance.js";
 
 function fixture() {
   const catalog = createSourceControlAgentToolCatalog({ credentialSaveToolId: "credential_save" });
@@ -34,6 +35,10 @@ function fixture() {
     input: { provider: "git", owner: "owner", repo: "repo", commitMessage: "Export", dryRun: true } };
   return { catalog, tools, ctx, authorize, open, askThenReport, previewCommitExport, commitSiteToSourceControl, binding, deps, surfaces };
 }
+
+test("publishes authored examples for both source-control commands without registry quarantines", () => {
+  expectAuthoredCommands(fixture().tools);
+});
 
 test("the full catalog has both tools and uses the supplied credential guidance ID", () => {
   const catalog = createSourceControlAgentToolCatalog({ credentialSaveToolId: "save_connection" });

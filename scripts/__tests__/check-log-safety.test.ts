@@ -37,11 +37,26 @@ describe('log-safety selectors', () => {
     for (const filename of sanctionedConsoleModules) expect(categories('console.warn("plain words");', filename)).toEqual([]);
   });
 
-  test('allows stream controller errors but still flags raw errors sent to loggers', () => {
-    expect(categories('controller.error(reason);')).toEqual([]);
+  test('allows the broker stream controller error but still flags non-stream calls', () => {
     // The broker forwards the abort signal's reason to its ReadableStream controller.
-    expect(categories('controller.error(lifetime.signal.reason);')).toEqual([]);
-    expect(categories('streamController.error(reason);')).toEqual([]);
+    expect(categories(`function brokerStream() {
+      return new ReadableStream({ start(controller) {
+        const abort = () => controller.error(lifetime.signal.reason);
+        lifetime.signal.addEventListener('abort', abort);
+      } });
+    }`)).toEqual([]);
+    expect(categories('controller.error(reason);')).toEqual(['raw-error']);
+    expect(categories('streamController.error(reason);')).toEqual(['raw-error']);
+    expect(categories('function brokerStream(controller) { controller.error(lifetime.signal.reason); }')).toEqual(['raw-error']);
+  });
+
+  test('allows stream controller errors but still flags raw errors sent to loggers', () => {
+    expect(categories('controller.error(reason);')).toEqual(['raw-error']);
+    expect(categories('auditController.error(lifetime.signal.reason);')).toEqual(['raw-error']);
+    expect(categories('new ReadableStream({ start(streamController) { streamController.error(reason); } });')).toEqual([]);
+    expect(categories('new ReadableStream({ start(controller) { const auditController = sink; auditController.error(reason); } });')).toEqual(['raw-error']);
+    expect(categories('function boot(ReadableStream) { new ReadableStream({ start(controller) { controller.error(reason); } }); }')).toEqual(['raw-error']);
+    expect(categories('new ReadableStream({ start(controller) { controller = sink; controller.error(reason); } });')).toEqual(['raw-error']);
     expect(categories('streamController.warn(err);')).toEqual(['raw-error']);
     expect(categories('console.error(err);')).toEqual(['console', 'raw-error']);
     expect(categories('logger.error(err);')).toEqual(['raw-error']);

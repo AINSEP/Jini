@@ -23,9 +23,9 @@
   {
     "file": "packages/chat/src/react/features/chat-pane/hooks/useChatPaneRuntimeInventory.hooks.ts",
     "function": "useChatPaneRuntimeInventory",
-    "line": 59,
+    "line": 75,
     "rule": "max-lines-per-function",
-    "value": 134
+    "value": 92
   },
   {
     "file": "packages/chat/src/react/features/chat-pane/hooks/useChatPaneWorkingDirectory.hooks.ts",
@@ -54,13 +54,6 @@
     "line": 23,
     "rule": "max-lines-per-function",
     "value": 90
-  },
-  {
-    "file": "packages/daemon/src/agent-executor/launch.ts",
-    "function": "<file>",
-    "line": 770,
-    "rule": "max-lines",
-    "value": 670
   },
   {
     "file": "packages/diagnostics/src/web-evidence/page-structure-script.ts",

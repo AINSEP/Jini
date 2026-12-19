@@ -10,6 +10,11 @@
  */
 import { isNonArrayRecord } from './records.js';
 
+/** Render value-free input repairs only when there is something to tell the caller. */
+export function formatNormalizationNotes(notes: readonly string[] = []): string | undefined {
+  return notes.length ? `normalized: ${notes.join('; ')}` : undefined;
+}
+
 /** Deepest object nesting the walks follow; a deeper property is neither clamped nor checked. */
 const MAX_DEPTH = 6;
 

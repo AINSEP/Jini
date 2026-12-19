@@ -97,6 +97,7 @@ import {
   type Routine,
   type RoutineContextSelection,
   type RoutineCreateInput,
+  type RoutineMissedRun,
   type RoutineProjectTarget,
   type RoutineRun,
   type RoutineSchedule,
@@ -137,9 +138,10 @@ function parseOptionalNullableString(body: Record<string, unknown>, field: strin
   return ok({ value });
 }
 
+/** Validates a schedule a person is creating or editing, so `now` is passed: a `once` time already past is refused. */
 function parseSchedule(value: unknown): Result<RoutineSchedule> {
   try {
-    validateSchedule({ schedule: value as RoutineSchedule });
+    validateSchedule({ schedule: value as RoutineSchedule }, { now: new Date() });
   } catch (error) {
     return err({ error: validationError({ message: errorMessageOf({ error }) }) });
   }
@@ -200,7 +202,16 @@ const ROUTINE_FIELD_PARSERS: ReadonlyArray<readonly [keyof RoutineCreateInput, (
     return parsed.ok && parsed.value && parsed.value.length > 200 ? err({ error: validationError({ message: 'model must be at most 200 characters' }) }) : parsed; }],
   ['context', (body) => parseContextSelection(body.context)],
   ['enabled', (body) => readOptionalBoolean({ body, key: 'enabled' })],
+  ['missedRun', (body) => parseMissedRun(body.missedRun)],
 ];
+
+const MISSED_RUN_VALUES: readonly unknown[] = ['catch-up-one', 'skip'] satisfies RoutineMissedRun[];
+
+/** `missedRun` is optional; when given it must be one of the two settings. */
+function parseMissedRun(value: unknown): Result<RoutineMissedRun | undefined> {
+  if (value === undefined || MISSED_RUN_VALUES.includes(value)) return ok({ value: value as RoutineMissedRun | undefined });
+  return err({ error: validationError({ message: "missedRun must be 'catch-up-one' or 'skip' when provided" }) });
+}
 
 /**
  * Parses supplied routine fields in table order, omitting values that parse to `undefined`.
@@ -369,20 +380,12 @@ type RoutineFailureOptions = {
   reporter?: Pick<ErrorReporter, 'record'> | undefined;
 };
 
-const ROUTINE_REFUSAL_COPY: ReadonlyMap<string, string> = new Map([
-  ['ROUTINES_UNAVAILABLE', 'The routine scheduler is unavailable. Wait a moment and try again.'],
-  ['ROUTINES_LIMIT', 'Remove a routine before creating another one.'],
-  ['ROUTINE_CHANGED', 'This routine changed. Refresh it before trying again.'],
-  ['UNAUTHORIZED', 'Sign in as a trusted creator to create a routine.'],
-]);
-
 function clientFacingFailure(error: unknown, copy: RouteCopy, mapActive: boolean): RouteFailure | null {
   if (error instanceof ClientFacingError) {
     const reason = (error.apiError.details as { reason?: string } | undefined)?.reason;
-    const key = reason ?? error.apiError.code;
-    const message = (Object.hasOwn(copy, key) ? copy[key] : undefined)
-      ?? ROUTINE_REFUSAL_COPY.get(key) ?? 'Check the routine settings and its current status before trying again.';
-    return err({ error: { ...error.apiError, message } });
+    // The host-localized copy for this reason, else the typed error's own caller-safe message (never recorded).
+    const localized = reason !== undefined && Object.hasOwn(copy, reason) ? copy[reason] : undefined;
+    return err({ error: localized === undefined ? error.apiError : { ...error.apiError, message: localized } });
   }
   if (mapActive && error instanceof RoutineActiveError) return err({ error: { code: 'CONFLICT', message: copy.ROUTINE_RUN_ACTIVE ?? 'Routine already has an active run', details: { reason: 'ROUTINE_RUN_ACTIVE' } } });
   return null;
@@ -390,8 +393,11 @@ function clientFacingFailure(error: unknown, copy: RouteCopy, mapActive: boolean
 
 /** Shared catch-block mapping for every routine route: client-facing errors and SQLite busy/full become wire errors; anything else is rethrown. `mapActive` is set only by run-now, the one route that can surface `RoutineActiveError`. */
 function mapRoutineError(error: unknown, copy: RouteCopy, { mapActive = false, reporter }: RoutineFailureOptions = {}): RouteFailure {
-  const mapped = clientFacingFailure(error, copy, mapActive) ?? sqliteFailure(error, copy);
+  const refusal = clientFacingFailure(error, copy, mapActive);
+  if (refusal) return refusal;
+  const mapped = sqliteFailure(error, copy);
   if (!mapped || mapped.ok) throw error;
+  // Storage busy/full is an infrastructure fault: fixed copy plus an incident reference.
   const message = recordFailureCopy({ error, message: mapped.error.message, operation: 'routines.route', step: 'Read or change routine' }, { reporter });
   return err({ error: { ...mapped.error, message } });
 }

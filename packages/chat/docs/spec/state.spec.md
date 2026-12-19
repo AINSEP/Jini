@@ -36,8 +36,8 @@ The public artifact parser owns an incremental buffer and open artifact state pe
 
 Evidence: store source and transaction/paging contracts; useRunStream/useConversation tests; composer-draft and attachment-preview cache tests; registry/bridge tests. No runtime checks were executed for this specification.
 
-## Embed and finalizer lifecycle
+## Embed and Fetch-SSE lifecycle
 
-Each finalizer owns current run watches, checkpoints and reconnect work; idle({}) waits for current watches. Durable status/message atomicity belongs to RunLedger, not the watcher. Fetch-SSE runs own controllers, event buffers/listeners and reader lifetimes; settling/canceling clears them without persistent server replay.
+Fetch-SSE runs own controllers, event buffers/listeners and reader lifetimes; settling/canceling clears them without persistent server replay.
 
 An embed owns open/messages, a pane reset key, pending proposal and processed-message IDs. Session ports persist only bounded open/transcript state and one action. Unmount clears highlighting; reset clears processed IDs and local proposal. Page-action controllers retain one highlight/listener/timer, protect against stale timers/descendant animation events and use host motion policy. Remount for a new session/agent; changing a port does not reinterpret mounted initial state.

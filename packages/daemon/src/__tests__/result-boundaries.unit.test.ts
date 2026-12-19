@@ -49,11 +49,11 @@ describe('diagnostic framing boundaries', () => {
 
   it('bounds standalone frames and flushes a dropped tail only once', () => {
     expect(projectDiagnosticFrame({ line: 'oversized' }, { maxFrameChars: 8 }))
-      .toBe('[diagnostic frame exceeded image projection limit]');
+      .toBe('[jini] agent output line of 9 characters exceeded the 8-character diagnostic line limit; its text is not kept in the run log');
     const projection = createToolResultDiagnosticProjection({}, { maxFrameChars: 8 });
     expect(projection.feed({ chunk: '12345678' })).toBe('');
     expect(projection.feed({ chunk: '9more' })).toBe('');
-    expect(projection.flush({})).toBe('[diagnostic frame exceeded image projection limit]');
+    expect(projection.flush({})).toBe('[jini] agent output line of 13 characters exceeded the 8-character diagnostic line limit; its text is not kept in the run log');
     expect(projection.flush({})).toBe('');
     expect(projection.feed({ chunk: '\n12345678\n' })).toBe('\n12345678\n');
   });

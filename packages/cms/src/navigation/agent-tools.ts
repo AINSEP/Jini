@@ -177,6 +177,11 @@ const ITEMS_TREE_SCHEMA = {
   $defs: { navItem: NAV_ITEM_NODE_SCHEMA },
 } as const;
 
+const EXAMPLE_MENU_ITEMS = [{
+  id: "example-home", label: "Home", target: { kind: "url", href: "/" },
+  children: [{ id: "example-contact", label: "Contact", target: { kind: "url", href: "/contact" } }],
+}];
+
 /**
  * The Navigation domain's fixed agent-tool catalog — the 5 operations a host's admin HTTP surface
  * (`server/routes/admin/menus/*.ts`) exposes that are safe to wrap, out of its 6 total (see file
@@ -188,6 +193,7 @@ const ITEMS_TREE_SCHEMA = {
 export const menusAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "menus_list_menus",
+    inputExample: {},
     description: "Lists every menu in the workspace (id, slug, title, status, item tree, locations, version). Read-only. To delete a menu, use trash_item with entityType 'menu' (it moves to the Trash and can be restored).",
     sideEffects: "none",
     authorization: { permission: "admin.menus.read" },
@@ -200,6 +206,7 @@ export const menusAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "menus_get_menu",
+    inputExample: { menuId: "example-menu" },
     description: "Reads one menu by id, including its full item tree and current version.",
     sideEffects: "none",
     authorization: { permission: "admin.menus.read" },
@@ -218,6 +225,7 @@ export const menusAgentToolCatalog: AgentToolDefinition[] = [
       "To delete a menu, use trash_item with entityType 'menu' (it moves to the Trash and can be restored).",
     sideEffects: "mutates-durable-state",
     authorization: { permission: "admin.menus.create" },
+    inputExample: { title: "Example menu", slug: "example-menu", items: EXAMPLE_MENU_ITEMS },
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -240,6 +248,8 @@ export const menusAgentToolCatalog: AgentToolDefinition[] = [
       "'html' (and 'mode': 'html') and omit 'items' to keep the stored tree. To delete a menu, use trash_item with entityType 'menu' (it moves to the Trash and can be restored).",
     sideEffects: "mutates-durable-state",
     authorization: { permission: "admin.menus.update" },
+    inputExample: { id: "example-menu", expectedVersion: 1, items: EXAMPLE_MENU_ITEMS },
+    usageNotes: "Read the menu for its current ID and version, and include every item you intend to keep in the replacement tree.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -257,6 +267,7 @@ export const menusAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "menus_assign_location",
+    inputExample: { menuId: "example-menu", locationKey: "primary" },
     description:
       "Assigns a menu to a theme location, making it appear on the live site at that location. If the location was " +
       "already bound to a DIFFERENT menu, that menu is displaced (last-writer-wins) — its own 'locations' field loses " +
