@@ -1,64 +1,162 @@
-import { getDocumentProxy } from 'unpdf';
+import { getDocumentProxy, getResolvedPDFJS } from 'unpdf';
 import { observed } from '@jini-ai/core/errors/idioms';
-import type { ExtractedContent, FileExtractor, FileOperationOptions, FileReadLimits } from '../base/contracts.js';
+import { FileProcessingError, type FileExtractor, type FileOperationOptions, type FileReadLimits } from '../base/contracts.js';
 import { nextPage, requireWithin } from '../base/limits.js';
 
 type Pdf = Awaited<ReturnType<typeof getDocumentProxy>>;
 
-async function extractPdfPageText({ pdf, index }: { pdf: Pdf; index: number }): Promise<string> {
-  const page = await pdf.getPage(index + 1);
+type PdfPage = Awaited<ReturnType<Pdf['getPage']>>;
+type TextItems = Awaited<ReturnType<PdfPage['getTextContent']>>['items'];
+type TextItem = Extract<TextItems[number], { str: string }>;
+type Viewport = ReturnType<PdfPage['getViewport']>;
+
+export interface PdfTextRun {
+  readonly text: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface PdfPageLayout {
+  readonly page: number;
+  readonly width: number;
+  readonly height: number;
+  readonly scanned: boolean;
+  /** Text boxes in fractions of the rotated page, measured from the top left. */
+  readonly runs: readonly PdfTextRun[];
+}
+
+interface PdfReadOptions extends FileOperationOptions {
+  readonly cursor?: number;
+  /** One-based page numbers, in the desired output order. */
+  readonly pages?: readonly number[];
+  readonly layout?: boolean;
+}
+
+interface PdfExtraction {
+  readonly kind: 'pages';
+  readonly pages: readonly string[];
+  readonly nextCursor?: string;
+  readonly layout?: readonly PdfPageLayout[];
+}
+
+function viewerText(items: TextItems): string {
+  let text = '';
+  let separator = '';
+  for (const item of items) {
+    if (!('str' in item)) continue;
+    // PDF.js can split adjacent words across font runs or emit a separate space item.
+    if (item.str) {
+      text += /^\s/u.test(item.str) && separator === ' ' ? item.str : separator + item.str;
+      separator = /\s$/u.test(item.str) ? '' : ' ';
+    }
+    if (item.hasEOL) separator = '\n';
+  }
+  return text.trim();
+}
+
+function textRun(item: TextItem, viewport: Viewport, userUnit: number): PdfTextRun[] {
+  const [a = 0, b = 0, , , tx = 0, ty = 0] = item.transform;
+  const scale = Math.hypot(a, b);
+  if (!scale || !item.str.trim()) return [];
+  const [x = 0, y = 0] = viewport.convertToViewportPoint(tx, ty);
+  const [endX = 0, endY = 0] = viewport.convertToViewportPoint(tx + a * item.width / scale, ty + b * item.width / scale);
+  const size = item.height * userUnit;
+  // Rotated text can advance vertically in the viewer.
+  const horizontal = Math.abs(endX - x) >= Math.abs(endY - y);
+  return [{
+    text: item.str.trim(),
+    x: Math.max(0, horizontal ? Math.min(x, endX) : x - size) / viewport.width,
+    y: Math.max(0, horizontal ? y - size : Math.min(y, endY)) / viewport.height,
+    width: (horizontal ? Math.abs(endX - x) : size) / viewport.width,
+    height: (horizontal ? size : Math.abs(endY - y)) / viewport.height,
+  }];
+}
+
+async function hasImage(page: PdfPage): Promise<boolean> {
+  const { OPS } = await getResolvedPDFJS();
+  const images = new Set<number>([OPS.paintImageXObject, OPS.paintInlineImageXObject,
+    OPS.paintInlineImageXObjectGroup, OPS.paintImageXObjectRepeat]);
+  const { fnArray } = await page.getOperatorList();
+  return fnArray.some(operator => images.has(operator));
+}
+
+async function extractPdfPage(pdf: Pdf, number: number, layout: boolean) {
+  const page = await pdf.getPage(number);
   try {
     const { items } = await page.getTextContent();
-    return items.map(item => 'str' in item ? item.str + (item.hasEOL ? '\n' : '') : '').join('').trimEnd();
+    const text = viewerText(items);
+    if (!layout) return { text };
+    const viewport = page.getViewport({ scale: 1 });
+    const runs = items.flatMap(item => 'str' in item ? textRun(item, viewport, page.userUnit) : []);
+    return { text, layout: { page: number, width: viewport.width, height: viewport.height,
+      scanned: !text && await hasImage(page), runs } };
   } finally {
     page.cleanup();
   }
 }
 
-async function readPages(
-  { pdf, limits, cursor }: { pdf: Pdf; limits: FileReadLimits; cursor: number }, { signal }: FileOperationOptions = {},
-): Promise<ExtractedContent> {
+function validateSelection(pages: readonly number[] | undefined, total: number): void {
+  if (pages === undefined) return;
+  if (!pages.length || pages.some(page => !Number.isSafeInteger(page) || page < 1 || page > total)) {
+    throw new FileProcessingError({ code: 'denied', message: `Select one or more PDF pages between 1 and ${total}.` });
+  }
+  if (new Set(pages).size !== pages.length) {
+    throw new FileProcessingError({ code: 'denied', message: 'Selected PDF page numbers must be unique.' });
+  }
+}
+
+async function readPages({ pdf, limits }: { pdf: Pdf; limits: FileReadLimits },
+  { cursor = 0, pages: selection, layout = false, signal }: PdfReadOptions): Promise<PdfExtraction> {
+  validateSelection(selection, pdf.numPages);
   const pages: string[] = [];
+  const layouts: PdfPageLayout[] = [];
   let bytes = 0;
-  const end = Math.min(pdf.numPages, cursor + limits.maxPages);
-  // Request only the visible range. Extract-all would decode every page before applying the cap.
+  const total = selection?.length ?? pdf.numPages;
+  const end = Math.min(total, cursor + limits.maxPages);
+  // Only decode the selected window so a cursor never scans preceding pages.
   for (let index = cursor; index < end; index++) {
     signal?.throwIfAborted();
-    const text = await extractPdfPageText({ pdf, index });
-    bytes += Buffer.byteLength(text);
+    const result = await extractPdfPage(pdf, selection?.[index] ?? index + 1, layout);
+    bytes += Buffer.byteLength(result.text);
     if (bytes > limits.maxOutputBytes && pages.length) break;
     requireWithin({ count: bytes, max: limits.maxOutputBytes, message: 'A PDF page exceeds the text output limit.' });
-    pages.push(text);
+    pages.push(result.text);
+    if (result.layout) layouts.push(result.layout);
   }
-  return { kind: 'pages', pages, ...nextPage({ offset: cursor, returned: pages.length, total: pdf.numPages }) };
+  return { kind: 'pages', pages, ...nextPage({ offset: cursor, returned: pages.length, total }),
+    ...(layout ? { layout: layouts } : {}) };
 }
 
 async function readCancelable(
-  required: { pdf: Pdf; limits: FileReadLimits; cursor: number }, { signal }: FileOperationOptions = {},
-): Promise<ExtractedContent> {
+  required: { pdf: Pdf; limits: FileReadLimits }, options: PdfReadOptions,
+): Promise<PdfExtraction> {
   const { pdf } = required;
+  const { signal } = options;
   let destruction: Promise<void> | undefined;
   const destroy = () => destruction ??= pdf.loadingTask.destroy();
   const abort = () => observed({ promise: destroy() });
   signal?.addEventListener('abort', abort, { once: true });
   try {
     signal?.throwIfAborted();
-    return await readPages(required, signal === undefined ? {} : { signal });
+    return await readPages(required, options);
   } finally {
     signal?.removeEventListener('abort', abort);
     await destroy();
   }
 }
 
-export const pdfExtractor: FileExtractor = {
+export const pdfExtractor = {
   types: ['application/pdf'],
-  async extract({ bytes, limits }, { cursor = 0, signal } = {}): Promise<ExtractedContent> {
+  async extract({ bytes, limits }: Parameters<FileExtractor['extract']>[0], options: PdfReadOptions = {}): Promise<PdfExtraction> {
+    const { signal } = options;
     signal?.throwIfAborted();
     requireWithin({ count: bytes.byteLength, max: limits.maxInputBytes, message: 'The PDF exceeds the input byte limit.' });
     // PDF.js can transfer its input. Disable XFA and external font/Wasm fetches.
     const pdf = await getDocumentProxy(Uint8Array.from(bytes), {
-      enableXfa: false, verbosity: 0, useSystemFonts: false, disableFontFace: true, useWorkerFetch: false, useWasm: false, maxImageSize: 0,
+      enableXfa: false, isEvalSupported: false, verbosity: 0, useSystemFonts: false, disableFontFace: true, useWorkerFetch: false, useWasm: false, maxImageSize: options.layout ? 4_000_000 : 0,
     });
-    return readCancelable({ pdf, limits, cursor }, signal === undefined ? {} : { signal });
+    return readCancelable({ pdf, limits }, options);
   },
-};
+} satisfies FileExtractor;
