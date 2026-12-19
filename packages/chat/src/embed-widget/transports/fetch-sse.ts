@@ -51,10 +51,22 @@ export function mapJsonChatSseFrame({ frame, directiveEventName, streamError }: 
       if (typeof obj.delta !== 'string') throw new Error('Invalid text frame');
       return { event: { kind: 'text', text: obj.delta } };
     case 'error': return { error: new Error(nonEmptyString(obj.message) ?? streamError) };
-    case 'end': return { done: true };
+    case 'end': return mapEndFrame(obj, streamError);
     default: return frame.event === directiveEventName ? { event: { kind: 'ext', name: directiveEventName, data } } : {};
   }
 }
+const UNSUCCESSFUL_ENDS = new Set<unknown>(['failed', 'cancelled', 'canceled']);
+
+/** An unsuccessful terminal frame can be the only failure notice a transport receives. */
+export function resolveChatEndError({ status, message }: { status: unknown; message: string }): Error | undefined {
+  return UNSUCCESSFUL_ENDS.has(status) ? new Error(message) : undefined;
+}
+
+function mapEndFrame(frame: Record<string, unknown>, streamError: string): FetchSseFrameResult {
+  const error = resolveChatEndError({ status: frame.status ?? frame.reason, message: nonEmptyString(frame.message) ?? streamError });
+  return error === undefined ? { done: true } : { done: true, error };
+}
+
 const nonEmptyString = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
 async function* responseChunks(body: ReadableStream<Uint8Array>, signal: AbortSignal): AsyncGenerator<Uint8Array> {
   const reader = body.getReader();
@@ -123,6 +135,7 @@ interface ActiveRun {
   readonly handlers: RunHandlers;
   readonly collected: AgentEvent[];
   isSettled(): boolean;
+  reportedError(): boolean;
   finish(): void;
   report(error: Error): void;
 }
@@ -147,6 +160,7 @@ function openRun({ controller, input, handlers }: { controller: AbortController;
   { observe, release }: { observe: (phase: RunPhase) => void; release: () => void }): ActiveRun {
   const collected: AgentEvent[] = [];
   let settled = false;
+  let reported = false;
   const signals = [input.signal, ...(input.cancelSignal ? [input.cancelSignal] : [])];
   const finish = () => {
     if (settled) return;
@@ -163,8 +177,8 @@ function openRun({ controller, input, handlers }: { controller: AbortController;
   for (const signal of signals) signal.addEventListener('abort', abort, { once: true });
   observe('started');
   if (signals.some(signal => signal.aborted)) abort();
-  const report = (error: Error) => { observe('error'); handlers.onError(error); };
-  return { controller, handlers, collected, isSettled: () => settled, finish, report };
+  const report = (error: Error) => { reported = true; observe('error'); handlers.onError(error); };
+  return { controller, handlers, collected, isSettled: () => settled, reportedError: () => reported, finish, report };
 }
 
 /** Performs the POST and streams frames; always settles the run exactly once when it returns. */
@@ -201,7 +215,8 @@ async function reportHttpFailure({ run, response, requestFailed }: {
 function dispatchFrame({ run, result }: { run: ActiveRun; result: FetchSseFrameResult }): boolean {
   if (result.event) { run.collected.push(result.event); run.handlers.onEvent(result.event); }
   if (run.isSettled()) return false;
-  if (result.error) run.report(result.error);
+  // A failed end frame is a fallback for a server that did not already send an error.
+  if (result.error && !(result.done && run.reportedError())) run.report(result.error);
   if (run.isSettled() || result.done) { run.finish(); return false; }
   return true;
 }

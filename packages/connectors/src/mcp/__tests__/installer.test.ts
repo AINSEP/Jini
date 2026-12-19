@@ -210,8 +210,10 @@ async function captureError(run: Promise<unknown>): Promise<ConnectorError> {
 it('installs a catalog connector through the real tool handler and resumes its saved sign-in', async () => {
   const { installer, repo, oauth } = setup();
   const item = listing({ auth: 'oauth' });
+  const askHuman = vi.fn(async () => ({ confirmed: true as const }));
+  const deliverAuthUrl = vi.fn<(delivery: { serverId: string; authUrl: string }) => Promise<void>>(async () => undefined);
   const handlers = createConnectorToolHandlers({
-    installer,
+    installer, askHuman, deliverAuthUrl,
     catalog: { find: async ({ id }) => id === item.id ? item : undefined,
       list: async () => ({ listings: [item], nextCursor: null, dropped: 0, stale: false }) },
   });
@@ -219,13 +221,18 @@ it('installs a catalog connector through the real tool handler and resumes its s
     executionId: 'install-docs', principal: { id: 'principal-1' }, run: { id: 'run-1' },
     input: { id: item.id }, signal: new AbortController().signal,
   };
-  const expected = { status: 'needs_auth', serverId: DOCS_ID, authUrl: `https://auth.example/start?server=${DOCS_ID}` };
+  const expected = { status: 'needs_auth', serverId: DOCS_ID };
   await expect(handlers.connect_connector!(context)).resolves.toEqual(expected);
   expect(await installer.list()).toEqual([{
     id: DOCS_ID, title: 'Docs', transport: 'remote', url: item.remoteUrl, auth: 'oauth', status: 'needs_auth',
   }]);
   await expect(handlers.connect_connector!(context)).resolves.toEqual(expected);
   expect(await repo.listByWorkspaceId(WORKSPACE)).toHaveLength(1);
+  expect(askHuman).toHaveBeenCalledTimes(2);
+  expect(deliverAuthUrl).toHaveBeenCalledTimes(2);
+  for (const [delivery] of deliverAuthUrl.mock.calls) {
+    expect(delivery).toMatchObject({ serverId: DOCS_ID, authUrl: `https://auth.example/start?server=${DOCS_ID}` });
+  }
   expect(oauth?.beginConnect).toHaveBeenCalledTimes(2);
 });
 
@@ -357,7 +364,7 @@ describe('createMcpFederationInstaller connect', () => {
 
   it('needs auth for a header listing until the host can supply a token, writing nothing', async () => {
     const { installer, repo } = setup();
-    const result = await installer.connect({ listing: listing({ auth: 'headers', requiredHeaders: ['X-Api-Key'] }) });
+    const result = await installer.connect({ listing: listing({ auth: 'headers', requiredHeaders: ['authorization'] }) });
     expect(result).toEqual({ status: 'needs_auth', serverId: DOCS_ID });
     expect(await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID })).toBeNull();
   });
@@ -367,7 +374,7 @@ describe('createMcpFederationInstaller connect', () => {
     await installer.connect({ listing: listing() });
     const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID });
     await repo.upsert({ ...row!, authMode: 'static_env', sealedOAuth: null });
-    expect(await installer.connect({ listing: listing({ auth: 'headers', requiredHeaders: ['X-Api-Key'] }) })).toEqual({
+    expect(await installer.connect({ listing: listing({ auth: 'headers', requiredHeaders: ['authorization'] }) })).toEqual({
       status: 'needs_auth',
       serverId: DOCS_ID,
     });
@@ -376,7 +383,7 @@ describe('createMcpFederationInstaller connect', () => {
   it('stores a host-supplied header token', async () => {
     const headerToken = vi.fn(() => 'sk_live_token');
     const { installer, repo } = setup({ headerToken });
-    expect(await installer.connect({ listing: listing({ auth: 'headers', requiredHeaders: ['X-Api-Key'] }) })).toEqual({
+    expect(await installer.connect({ listing: listing({ auth: 'headers', requiredHeaders: ['authorization'] }) })).toEqual({
       status: 'connected',
       serverId: DOCS_ID,
     });
@@ -498,8 +505,101 @@ it('builds a local hosted store input with wire arguments and connection grants'
     listing: localListing(), serverId: 'local-store', launch: { command: 'connector', args: ['--mode', 'local'] },
     headerToken: undefined, deps: { workspaceId: WORKSPACE, principalId: 'principal-1', allowedToolNames: ['list', 'read'] },
   })).toStrictEqual({
-    workspaceId: WORKSPACE, serverId: 'local-store', label: 'Docs', transport: 'stdio', authMode: 'none', enabled: true,
+    workspaceId: WORKSPACE, serverId: 'local-store', label: 'Docs', transport: 'stdio', authMode: 'none', enabled: true, expectedVersion: 0,
     command: 'connector', url: '', args: '--mode local', allowedToolNames: 'list,read', writeAllowedToolNames: '',
     principalId: 'principal-1',
+  });
+});
+
+it.each(['registry', 'curated', 'url'] as const)('applies endpoint policy to %s before requesting credentials', async (source) => {
+  const headerToken = vi.fn(() => 'test-token');
+  const { installer, repo } = setup({ headerToken });
+  const url = 'http://localhost/mcp';
+  const request = source === 'url' ? { url } : { listing: listing({ source, remoteUrl: url, auth: 'headers' }) };
+  await expect(installer.connect(request)).rejects.toMatchObject({ code: 'CONNECTOR_INVALID_URL' });
+  expect(headerToken).not.toHaveBeenCalled();
+  expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
+});
+
+describe('hosted connector creation and resume', () => {
+  it.each([false, true])('preserves the winning record when a competing create differs in endpoint: %s', async (differentEndpoint) => {
+    const { installer, repo } = setup();
+    const find = repo.findByServerId.bind(repo);
+    let observe!: () => void;
+    const observed = new Promise<void>((resolve) => { observe = resolve; });
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    vi.spyOn(repo, 'findByServerId').mockImplementationOnce(async (key) => {
+      const row = await find(key);
+      observe();
+      await released;
+      return row;
+    });
+
+    const remoteUrl = differentEndpoint ? 'https://other.example/sse' : 'https://mcp.example/sse';
+    const competing = installer.connect({ listing: listing({ title: 'Second choice', remoteUrl }) });
+    await observed;
+    const winning = await installer.connect({ listing: listing() });
+    const key = { workspaceId: WORKSPACE, serverId: DOCS_ID };
+    const before = await find(key);
+    release();
+
+    if (differentEndpoint) {
+      await expect(competing).rejects.toMatchObject({ code: 'CONNECTOR_ID_CONFLICT' });
+    } else {
+      await expect(competing).resolves.toEqual(winning);
+    }
+    expect(before).toMatchObject({ label: 'Docs', version: 1 });
+    expect(await find(key)).toEqual(before);
+  });
+
+  it('round trips the exact approved local arguments through the memory store', async () => {
+    const args = ['', 'two words', ' leading and trailing ', 'a	b', '--name="docs"', 'C:\\Users\\John Smith\\docs'];
+    const { installer, repo } = setup({ allowLocal: true, localLaunch: () => ({ command: 'npx', args }) });
+    const request = { listing: localListing() };
+    const first = await installer.connect(request);
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID });
+    expect(row?.args).toBe(JSON.stringify(args));
+    await expect(installer.connect(request)).resolves.toEqual(first);
+  });
+
+  it.each([['"literal"'], ['a "quoted" argument'], ['a\u0000b'], ['"unterminated']])('rejects an unrepresentable argument (%j)', async (arg) => {
+    const { installer, repo } = setup({ allowLocal: true, localLaunch: () => ({ command: 'npx', args: [arg] }) });
+    await expect(installer.connect({ listing: localListing() })).rejects.toMatchObject({
+      code: 'CONNECTOR_INVALID_ARGUMENTS',
+    });
+    expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
+  });
+
+  it('refuses unsupported headers before requesting a token or saving', async () => {
+    const headerToken = vi.fn(() => 'test-token');
+    const { installer, repo } = setup({ headerToken });
+    await expect(installer.connect({ listing: listing({ auth: 'headers', requiredHeaders: ['Authorization', 'X-Api-Key', 'X-Workspace'] }) }))
+      .rejects.toMatchObject({ code: 'CONNECTOR_UNSUPPORTED_HEADERS', message: expect.stringMatching(/X-Api-Key.*X-Workspace/) });
+    expect(headerToken).not.toHaveBeenCalled();
+    expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
+  });
+
+  it('reports a disabled unauthenticated row consistently and leaves it disabled', async () => {
+    const { installer, repo } = setup();
+    await installer.connect({ listing: listing() });
+    const key = { workspaceId: WORKSPACE, serverId: DOCS_ID };
+    const row = await repo.findByServerId(key);
+    await repo.upsert({ ...row!, enabled: false });
+    const before = await repo.findByServerId(key);
+    expect(await installer.list()).toMatchObject([{ id: DOCS_ID, status: 'disabled' }]);
+    await expect(installer.connect({ listing: listing() })).resolves.toEqual({ status: 'disabled', serverId: DOCS_ID });
+    expect(await repo.findByServerId(key)).toEqual(before);
+  });
+
+  it('refuses to resume a stored connection with a different authentication mode', async () => {
+    const { installer, repo, oauth } = setup();
+    await installer.connect({ listing: listing() });
+    const before = await repo.listByWorkspaceId(WORKSPACE);
+    await expect(installer.connect({ listing: listing({ auth: 'oauth' }) })).rejects.toMatchObject({
+      code: 'CONNECTOR_AUTH_MODE_CONFLICT',
+    });
+    expect(oauth?.beginConnect).not.toHaveBeenCalled();
+    expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual(before);
   });
 });

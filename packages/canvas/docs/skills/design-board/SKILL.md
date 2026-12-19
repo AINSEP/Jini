@@ -7,6 +7,10 @@ Read the current revision and stable screen or item IDs before writing. Use the 
 command to move or scale a screen, image or note. Use the viewport command to change responsive
 layout without changing its frame on the board.
 
+Use `design.screen.setGrid` and `design.screen.setGuides` to save screen alignment metadata
+in document CSS pixels. Send the complete list with the current board revision and stable
+screen ID. Send an empty list to clear the settings.
+
 Inspect published element handles before requesting a patch. A text edit replaces one leaf with
 escaped text. Use the layout allowlist for spacing edits. Prototype links describe navigation,
 back or one overlay. They do not execute page scripts.
@@ -17,7 +21,9 @@ declare each slot as text or boolean; set per-instance values instead of editing
 markup. Detach when an instance should keep its current materialized value but no longer follow
 later definition edits.
 
-If a write is stale, read again and reevaluate the user's intent. Do not resend it with a guessed
+If a write returns `canvas.revision.stale` or `canvas.commit.conflict`, read again and reevaluate
+the user's intent. For `canvas.screen.missing`, check the screen ID against the current board.
+For `canvas.input.field`, correct the named field. Do not resend a stale write with a guessed
 revision. To restore, list and diff the checkpoint, then request approval for the exact board,
 checkpoint and revision. Do not report a restore before the confirmed tool returns success.
 

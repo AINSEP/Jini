@@ -56,6 +56,8 @@ export interface ChartProvider<E = unknown> extends ResourcePort<ChartMountInput
 
 /** Legacy host registration, adapted to a lazy provider entry by the UI registry. */
 export interface ChartProviderEntry<E = unknown> {
+  readonly label?: string;
+  readonly default?: boolean;
   readonly id: string;
   readonly kinds: readonly ChartKind[];
   readonly enabled: boolean;

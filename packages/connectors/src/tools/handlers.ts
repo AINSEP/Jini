@@ -7,20 +7,31 @@
  */
 
 import {
+  createApprovalHandler,
   optionalBoolean,
   optionalString,
   requireInputRecord,
   requireString,
   ToolInputError,
+  type ApprovalSteps,
+  type ToolExecutionContext,
+  type ToolExecutionOptions,
   type ToolHandler,
 } from '@jini-ai/core';
 import { ConnectorError } from '../core/errors.js';
+import { connectorListingFromUrl } from '../core/listing-from-url.js';
+import { displayConnectorEndpoint } from '../core/url.js';
+import { describeConnectorTarget, findConnectorListing, type ConnectorApprovalPreview } from './approval.js';
 import type { ConnectResult, ConnectorCatalogPort, ConnectorInstaller, ConnectorListing } from '../ports/index.js';
 
 /** What the handlers read: the catalog capability and the installation port. */
 export interface ConnectorToolDeps {
   readonly catalog: ConnectorCatalogPort;
   readonly installer: ConnectorInstaller;
+  /** Host-owned human confirmation transport for the prepared connector. */
+  readonly askHuman?: ApprovalSteps<unknown, ConnectorApprovalPreview>['askHuman'];
+  /** Deliver a private sign-in link directly to the human through the host UI. */
+  readonly deliverAuthUrl?: (required: { ctx: ToolExecutionContext; serverId: string; authUrl: string }, options: ToolExecutionOptions) => Promise<void>;
 }
 
 /** The model-safe projection of a listing: header NAMES only, no values, no credentials. */
@@ -49,7 +60,7 @@ export function toConnectorToolView({ listing }: { listing: ConnectorListing }):
     description: listing.description,
     version: listing.version,
     transport: listing.transport,
-    url: listing.remoteUrl ?? null,
+    url: displayConnectorEndpoint({ url: listing.remoteUrl }) ?? null,
     auth: listing.auth,
     requiredHeaders: listing.requiredHeaders,
     verifiedPublisher: listing.verifiedPublisher,
@@ -75,11 +86,10 @@ export function findConnectorHandler({ catalog }: ConnectorToolDeps, _optional =
   };
 }
 
-function connectResult({ result }: { result: ConnectResult }): Record<string, unknown> {
-  if (result.status === 'needs_auth' && result.authUrl !== undefined) {
-    return { status: result.status, serverId: result.serverId, authUrl: result.authUrl };
-  }
-  return { status: result.status, serverId: result.serverId };
+function publicAuthUrl(authUrl: string): boolean {
+  if (!URL.canParse(authUrl)) return false;
+  const parsed = new URL(authUrl);
+  return parsed.protocol === 'https:' && !parsed.username && !parsed.password && !parsed.search && !parsed.hash;
 }
 
 function checkInstallCancellation(signal: AbortSignal): void {
@@ -92,30 +102,75 @@ function checkInstallCancellation(signal: AbortSignal): void {
   }
 }
 
-async function install(
-  { catalog, installer, id, url }: ConnectorToolDeps & { id: string | undefined; url: string | undefined },
-  signal: AbortSignal,
-): Promise<ConnectResult> {
-  checkInstallCancellation(signal);
-  if (id !== undefined) {
-    let listing: ConnectorListing | undefined;
-    try {
-      listing = await catalog.find({ id });
-    } finally {
-      // The catalog read can outlive the caller's cancellation.
-      checkInstallCancellation(signal);
-    }
-    if (listing === undefined) {
-      throw new ConnectorError({
-        code: 'CONNECTOR_NOT_FOUND',
-        message: `connector '${id}' was not found in the catalog`,
-      });
-    }
-    return installer.connect({ listing });
-  }
-  if (url !== undefined) return installer.connect({ url });
-  throw new ToolInputError({ message: "connect_connector takes exactly one of 'id' or 'url'." });
+async function connectResult({ result, ctx, options, deliverAuthUrl }: {
+  result: ConnectResult;
+  ctx: ToolExecutionContext;
+  options: ToolExecutionOptions;
+  deliverAuthUrl: ConnectorToolDeps['deliverAuthUrl'];
+}): Promise<Record<string, unknown>> {
+  const response = { status: result.status, serverId: result.serverId };
+  if (result.status !== 'needs_auth' || result.authUrl === undefined) return response;
+  const { authUrl, serverId } = result;
+  if (publicAuthUrl(authUrl)) return { ...response, authUrl };
+  // Parameterized sign-in links still reach the human through the host's private delivery port.
+  await deliverAuthUrl?.({ ctx, serverId, authUrl }, options);
+  return response;
 }
+
+type ApprovedConnectorTarget =
+  | { readonly listing: ConnectorListing; readonly catalogId: string }
+  | { readonly listing: ConnectorListing; readonly url: string };
+
+async function prepareTarget(catalog: ConnectorCatalogPort, input: unknown): Promise<ApprovedConnectorTarget> {
+  const record = requireInputRecord({ input });
+  const id = optionalString({ input: record, key: 'id' });
+  const url = optionalString({ input: record, key: 'url' });
+  // Keep the same normalized URL for both the preview and the eventual request.
+  if (id === undefined && url !== undefined) {
+    const listing = connectorListingFromUrl({ url });
+    return { listing, url: listing.remoteUrl ?? url };
+  }
+  if (id === undefined || url !== undefined) {
+    throw new ToolInputError({ message: "connect_connector takes exactly one of 'id' or 'url'." });
+  }
+  const listing = await findConnectorListing({ catalog, id });
+  if (listing === undefined) {
+    throw new ConnectorError({ code: 'CONNECTOR_NOT_FOUND', message: `connector '${id}' was not found in the catalog` });
+  }
+  return { catalogId: id, listing: Object.freeze({ ...listing, requiredHeaders: Object.freeze([...listing.requiredHeaders]) }) };
+}
+
+function targetIdentity(listing: ConnectorListing): string {
+  return JSON.stringify([
+    listing.id, listing.name, listing.title, listing.publisher, listing.verifiedPublisher,
+    listing.transport, listing.remoteUrl, listing.auth, listing.requiredHeaders, listing.source, listing.version,
+  ]);
+}
+
+function staleApproval(): ConnectorError {
+  return new ConnectorError({
+    code: 'CONNECTOR_APPROVAL_STALE',
+    message: 'the connector target changed during approval; review the current listing before connecting',
+  });
+}
+
+async function revalidateTarget(catalog: ConnectorCatalogPort, id: string, approved: ConnectorListing): Promise<void> {
+  let current: ConnectorListing | undefined;
+  try {
+    current = await findConnectorListing({ catalog, id });
+  } catch (error) {
+    // A listing that no longer meets endpoint policy can no longer be approved.
+    if (error instanceof ConnectorError && error.code === 'CONNECTOR_INVALID_URL') throw staleApproval();
+    throw error;
+  }
+  if (current === undefined || targetIdentity(current) !== targetIdentity(approved)) throw staleApproval();
+}
+
+const APPROVAL_REFUSAL_CODES = {
+  declined: 'CONNECTOR_APPROVAL_DECLINED',
+  expired: 'CONNECTOR_APPROVAL_EXPIRED',
+  abandoned: 'CONNECTOR_APPROVAL_ABANDONED',
+} as const;
 
 /**
  * `connect_connector` — one install, by listing id or URL.
@@ -124,16 +179,37 @@ async function install(
  * @throws {ConnectorError} `CONNECTOR_NOT_FOUND` when the id is not in the catalog.
  * @complexity O(catalog lookup) plus the installer's own work.
  */
-export function connectConnectorHandler({ catalog, installer }: ConnectorToolDeps, _optional = {}): ToolHandler {
-  return async (ctx) => {
-    const input = requireInputRecord({ input: ctx.input });
-    const id = optionalString({ input, key: 'id' });
-    const url = optionalString({ input, key: 'url' });
-    if (id !== undefined && url !== undefined) {
-      throw new ToolInputError({ message: "connect_connector takes exactly one of 'id' or 'url'." });
-    }
-    return connectResult({ result: await install({ catalog, installer, id, url }, ctx.signal) });
-  };
+export function connectConnectorHandler({ catalog, installer, askHuman, deliverAuthUrl }: ConnectorToolDeps, _optional = {}): ToolHandler {
+  return createApprovalHandler<ApprovedConnectorTarget, ConnectorApprovalPreview>({
+    async prepare({ ctx }) {
+      try {
+        return await prepareTarget(catalog, ctx.input);
+      } finally {
+        // The catalog read can outlive the caller's cancellation.
+        checkInstallCancellation(ctx.signal);
+      }
+    },
+    describe: ({ prepared }) => ({ ask: true, description: describeConnectorTarget(prepared.listing) }),
+    askHuman: askHuman ?? (() => {
+      throw new ConnectorError({
+        code: 'CONNECTOR_APPROVAL_UNAVAILABLE',
+        message: 'the host has no connector confirmation transport',
+      });
+    }),
+    async run({ ctx, prepared }, options) {
+      const request = 'url' in prepared ? { url: prepared.url } : { listing: prepared.listing };
+      // Pasted endpoints are already fixed by the prepared input. Only catalog IDs are mutable.
+      if ('catalogId' in prepared) await revalidateTarget(catalog, prepared.catalogId, prepared.listing);
+      checkInstallCancellation(ctx.signal);
+      return connectResult({ result: await installer.connect(request), ctx, options, deliverAuthUrl });
+    },
+    notConfirmed({ reason }) {
+      throw new ConnectorError({
+        code: APPROVAL_REFUSAL_CODES[reason],
+        message: `connector confirmation was ${reason}`,
+      });
+    },
+  });
 }
 
 /**

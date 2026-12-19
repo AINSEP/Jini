@@ -50,10 +50,10 @@ jobs:
           scripts/__tests__/manifest-export-keys.unit.test.ts
           scripts/__tests__/public-tarball-surface.integration.test.ts
 
-      - name: Canvas browser regression
+      - name: Canvas and Diagram browser regressions
         env:
           CANVAS_CHROMIUM_BIN: google-chrome
-        run: node --test scripts/browser-tests/canvas.test.mjs
+        run: node --test scripts/browser-tests/canvas.test.mjs scripts/browser-tests/diagram.test.mjs
 
       - run: pnpm exec tsx scripts/publish-pending.ts --plan
       - run: pnpm guard:plugins

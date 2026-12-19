@@ -93,6 +93,31 @@ it('bounds distinct font styles before Mammoth scans them for every run', async 
     .rejects.toMatchObject({ code: 'too_large', message: 'The Word document contains too many distinct run styles.' });
 });
 
+it('supports editor-sized run sets and a separate HTML character limit', async () => {
+  const paragraphs = Array.from({ length: 257 }, (_, i) => `<p><span style="font-family: Font ${i}">word</span></p>`).join('');
+  const { bytes } = await docxExporter.write({ document: { html: paragraphs }, limits: {} });
+  const html = await readDocxHtml({ bytes, html: { maxRunStyles: 257 } });
+  expect(html.match(/<span style="font-family:/gu)).toHaveLength(257);
+  expect(html).toContain('<span style="font-family: Font 256">word</span>');
+  const smaller = await docxExporter.write({ document: { html: '<p>Café</p>' }, limits: {} });
+  await expect(readDocxHtml({ bytes: smaller.bytes, html: { maxHtmlCharacters: 11 } })).resolves.toBe('<p>Café</p>');
+  await expect(readDocxHtml({ bytes: smaller.bytes, html: { maxHtmlCharacters: 10 } }))
+    .rejects.toMatchObject({ code: 'too_large', message: 'Word HTML exceeds the character limit.' });
+});
+
+it('can leave decoding of declared raster data to the editor', async () => {
+  const { bytes } = await docxExporter.write({
+    document: { html: `<p><img src="data:image/png;base64,${pixel}" alt="Raster"></p>` }, limits: {},
+  });
+  const zip = await JSZip.loadAsync(bytes);
+  const name = Object.keys(zip.files).find(path => /^word\/media\/.*\.png$/u.test(path))!;
+  zip.file(name, 'fallback raster bytes');
+  const original = await zip.generateAsync({ type: 'uint8array' });
+  expect(await readDocxHtml({ bytes: original })).toBe('<p></p>');
+  expect(await readDocxHtml({ bytes: original, html: { rasterValidation: 'declared-type' } }))
+    .toContain('src="data:image/png;base64,ZmFsbGJhY2sgcmFzdGVyIGJ5dGVz"');
+});
+
 it.each([
   { html: '<p>é</p>', limits: { maxInputBytes: 8 }, message: 'The Word HTML source exceeds the input byte limit.' },
   { html: '<p>first</p><p>second</p>', limits: { maxBlocks: 1 }, message: 'The Word HTML contains too many blocks.' },

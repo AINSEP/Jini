@@ -1,0 +1,124 @@
+import { createHash, createHmac } from 'node:crypto';
+import type { AiTraceEvent, AiTraceRunStarted } from '@jini-ai/core/contracts/ai-trace';
+import type { OperationAttributes } from '@jini-ai/core/contracts/observability';
+import type { ResourceSampleRecord, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
+import { isIdentityAttribute, isTracePseudonym, mask } from './redaction.js';
+
+const MAX_ID_LENGTH = 4096;
+const NON_OPAQUE = /[\s\p{Cc}\p{Cf}\p{Cs}]/u;
+
+class InvalidTraceIdentifierError extends TypeError {
+  readonly code = 'sqlite_trace_invalid_identifier' as const;
+
+  constructor(field: string) {
+    super(`SQLite trace identifier ${field} must be a non-empty opaque identifier of at most ${MAX_ID_LENGTH} characters.`);
+  }
+}
+
+type ProtectId = (field: string, value: string) => string;
+
+function protectId({ tags, secrets }: { tags: SqliteTraceTags; secrets: readonly string[] }): ProtectId {
+  // Independent writers in the same scope share the same key regardless of secret list order.
+  const key = createHash('sha256').update(JSON.stringify([
+    'jini.sqlite-trace.identifiers.v1', tags.app, tags.scenario, tags.commit, [...new Set(secrets)].sort(),
+  ])).digest();
+  return (field, value) => {
+    if (typeof value !== 'string' || value.length === 0 || value.length > MAX_ID_LENGTH
+      || NON_OPAQUE.test(value)) {
+      throw new InvalidTraceIdentifierError(field);
+    }
+    // Reserve the pseudonym namespace so an input cannot collide with a stored alias.
+    if (isTracePseudonym(value)) throw new InvalidTraceIdentifierError(field);
+    // Exact secrets must also match inside composite identifiers such as turn IDs.
+    if (secrets.some(secret => secret.length > 0 && value.includes(secret)) || mask({ text: value, secrets }) !== value) {
+      return `~${createHmac('sha256', key).update(value).digest('base64url')}`;
+    }
+    return value;
+  };
+}
+
+function optionalId<T extends null | undefined>(protect: ProtectId, field: string, value: string | T): string | T {
+  return value == null ? value : protect(field, value);
+}
+
+function traceTurn<T extends { traceId: string; turnId: string }>(input: T, protect: ProtectId): T {
+  return { ...input, traceId: protect('traceId', input.traceId), turnId: protect('turnId', input.turnId) };
+}
+
+function runStart(event: AiTraceRunStarted, protect: ProtectId): AiTraceRunStarted {
+  const { parentTrace } = event;
+  return {
+    ...event,
+    traceId: protect('traceId', event.traceId),
+    runId: protect('runId', event.runId),
+    agentId: protect('agentId', event.agentId),
+    sessionId: optionalId(protect, 'sessionId', event.sessionId),
+    // A resumed run can point at an independently recorded span.
+    ...(parentTrace === undefined ? {} : { parentTrace: {
+      traceId: protect('parentTrace.traceId', parentTrace.traceId),
+      spanId: protect('parentTrace.spanId', parentTrace.spanId),
+    } }),
+  };
+}
+
+function aiEvent(event: AiTraceEvent, protect: ProtectId): AiTraceEvent {
+  switch (event.kind) {
+    case 'run_started': return runStart(event, protect);
+    case 'model_turn': return traceTurn(event, protect);
+    case 'tool_call': return { ...traceTurn(event, protect), toolCallId: protect('toolCallId', event.toolCallId) };
+    case 'run_finished': return { ...event, traceId: protect('traceId', event.traceId) };
+  }
+}
+
+function attributes(input: OperationAttributes | undefined, protect: ProtectId): OperationAttributes | undefined {
+  if (input === undefined) return undefined;
+  // Preserve general span attributes. Only well-known identity fields participate in joins.
+  return Object.fromEntries(Object.entries(input).map(([name, value]) => [
+    name, isIdentityAttribute(name) && typeof value === 'string' ? protect(name, value) : value,
+  ]));
+}
+
+function sample(input: ResourceSampleRecord, protect: ProtectId): ResourceSampleRecord {
+  return {
+    ...input,
+    traceId: optionalId(protect, 'traceId', input.traceId),
+    runId: optionalId(protect, 'runId', input.runId),
+    turnId: optionalId(protect, 'turnId', input.turnId),
+  };
+}
+
+function details(input: TraceErrorRecord['details'], protect: ProtectId): TraceErrorRecord['details'] {
+  // Free-form details are handled by the text redactor. Structured guard data shares the same IDs.
+  if (input === undefined || typeof input === 'string') return input;
+  return {
+    samples: input.samples.map(reading => sample(reading, protect)),
+    holders: { ...input.holders, openChatId: optionalId(protect, 'openChatId', input.holders.openChatId) },
+  };
+}
+
+export function createTraceIdentifiers(settings: { tags: SqliteTraceTags; secrets: readonly string[] }) {
+  const protect = protectId(settings);
+  return {
+    event: (event: AiTraceEvent) => aiEvent(event, protect),
+    turn: <T extends { traceId: string; turnId: string }>(input: T) => traceTurn(input, protect),
+    sample: (input: ResourceSampleRecord) => sample(input, protect),
+    span: (input: SpanStart): SpanStart => ({
+      ...input,
+      spanId: protect('spanId', input.spanId),
+      traceId: optionalId(protect, 'traceId', input.traceId),
+      parentSpanId: optionalId(protect, 'parentSpanId', input.parentSpanId),
+      attributes: attributes(input.attributes, protect),
+    }),
+    spanEnd: (input: SpanEnd): SpanEnd => ({
+      ...input, spanId: protect('spanId', input.spanId), attributes: attributes(input.attributes, protect),
+    }),
+    error: (input: TraceErrorRecord): TraceErrorRecord => ({
+      ...input,
+      errorId: protect('errorId', input.errorId),
+      traceId: optionalId(protect, 'traceId', input.traceId),
+      spanId: optionalId(protect, 'spanId', input.spanId),
+      attributes: attributes(input.attributes, protect),
+      details: details(input.details, protect),
+    }),
+  };
+}

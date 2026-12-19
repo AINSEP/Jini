@@ -41,12 +41,12 @@ export interface InstalledConnector {
   readonly transport: 'remote' | 'local';
   readonly url: string | null;
   readonly auth: 'oauth' | 'headers' | 'none';
-  readonly status: 'connected' | 'needs_auth';
+  readonly status: 'connected' | 'needs_auth' | 'disabled';
 }
 
 /** What a connect attempt produced. A refusal throws a `ConnectorError` instead. */
 export type ConnectResult =
-  | { readonly status: 'connected'; readonly serverId: string }
+  | { readonly status: 'connected' | 'disabled'; readonly serverId: string }
   | { readonly status: 'needs_auth'; readonly serverId: string; readonly authUrl?: string };
 
 /** The host-bound installation port: connect a listing or URL, list what is stored, disconnect one. */

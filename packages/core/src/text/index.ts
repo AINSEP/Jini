@@ -6,7 +6,7 @@ export { trimChars, trimCharsEnd, trimCharsStart } from "../primitives/trim-char
 export { captureLineTail } from "./line-tail.js";
 export { parseDescriptorI18n } from "./descriptor-i18n.js";
 export type { DescriptorI18n } from "./descriptor-i18n.js";
-export { createDictionaryTranslator } from './dictionary-translator.js';
+export { createDictionaryTranslator, createStandaloneTranslate } from './dictionary-translator.js';
 export type { Translate, DictionaryTranslator, LocaleDictionary } from './dictionary-translator.js';
 export { mergeLocaleOverlays } from './merge-locale-overlays.js';
 export { interpolate, splitOnPlaceholders, pickPlural, localeEntry } from './template-i18n.js';
@@ -27,3 +27,4 @@ export {
   numericTextColumns, tableCellTitle, tableColumnFractionDigits,
 } from './table-cells.js';
 export { DATA_TABLE_STYLES } from './data-table-styles.generated.js';
+export { interpolateTranslation, translateKey } from './translation-interpolation.js';

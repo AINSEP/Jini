@@ -106,6 +106,8 @@ export interface ResourceSampleRecord extends ProcessMemoryReading {
 /** One cap that cut or dropped data. `budget` is a fixed dotted label (`event_log`, `line_reassembly`). */
 export interface BudgetRecord {
   readonly budget: string;
+  /** Explicit owner for a per-run cut, including cuts reported outside an active span. */
+  readonly runId?: string | undefined;
   readonly originalBytes: number;
   readonly keptBytes: number;
   readonly attributes?: OperationAttributes | undefined;

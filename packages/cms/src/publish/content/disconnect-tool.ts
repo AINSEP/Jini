@@ -1,4 +1,4 @@
-import { buildDomainRegistrations, indexCatalogById, ToolInputError, type AgentToolDefinition, type AgentToolSideEffect, type ToolContributor, type ToolRegistration } from "@jini-ai/core";
+import { buildDomainRegistrations, defineTool, indexCatalogById, ToolInputError, type AgentToolDefinition, type AgentToolSideEffect, type ToolContributor, type ToolRegistration } from "@jini-ai/core";
 import type { Clock } from "@jini-ai/core/primitives";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { disconnectAndForgetDestination, type GrantReverseResult } from "./connect-destination.js";
@@ -29,13 +29,23 @@ export interface PublishContentDisconnectHost<D extends PublishContentDisconnect
   readonly settingsWriteFailure: { isInstance(required: { error: unknown }, optional?: Record<string, never>): boolean; readonly message: string };
 }
 
-export const catalog: readonly AgentToolDefinition[] = [{
+export const catalog: readonly AgentToolDefinition[] = [defineTool({
   name: "publish_content_disconnect",
-  description: "Disconnects this computer from its connected live publish destination, forgetting the connected peer and reversing its local deploy-config grant together. Call to stop publishing to that site; reconnect with publish_content_connect to undo. Returns {connected:false, site:null, candidateUrl, message, nextStep}; nextStep describes a deploy still needed for the grant change. Does not delete remote content or saved credential peers, revoke the live site's immediate deny list, or publish content. A settings write failure is refused with recovery guidance.",
+  purpose: "Disconnect this computer from its current public publishing destination.",
+  description: [
+    "Disconnect this computer from its current public publishing destination.",
+    "Use when: The user wants this computer to stop publishing to the connected site.",
+    "Don't use when: You want to repair or establish the connection. Use publish_content_connect.",
+    "Arguments: No arguments are required. The tool targets this computer’s current connection.",
+    "Returns: The disconnected state and the nextStep for deploying the grant change.",
+    "Side effects: Forgets the current destination and reverses the local publishing grant. Saved credentials and public content remain in place.",
+    "Fails when: The grant or local settings cannot be changed, or access is denied.",
+  ].join("\n"),
+  inputExample: {},
   sideEffects: "mutates-durable-state",
   authorization: { permission: "publish_content.apply" },
   inputSchema: { type: "object", additionalProperties: false, properties: {} },
-}];
+})];
 export const derivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map([
   // disconnectAndForgetDestination -> peer delete/compensating restore + the host's grant reversal (config write).
   ["publish_content_disconnect", "mutates-durable-state"],

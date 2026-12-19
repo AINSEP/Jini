@@ -159,7 +159,7 @@ describe('createRegistryClient failures', () => {
     expect(error).toBeInstanceOf(ConnectorError);
     expect((error as ConnectorError).code).toBe('CONNECTOR_REGISTRY_UNAVAILABLE');
     expect((error as ConnectorError).message).toContain(BASE_URL);
-    expect((error as ConnectorError).message).toContain('offline');
+    expect((error as ConnectorError).message).toContain('the request or response read failed');
   });
 
   it('throws when the cached value is unreadable', async () => {
@@ -281,4 +281,26 @@ describe('registry budgets and cache isolation', () => {
     await expect(registry.list()).rejects.toThrow('HTTP 503');
     expect(report.mock.calls.map(([diagnostic]) => diagnostic.code)).toEqual(['CONNECTOR_CACHE_WRITE_FAILED', 'CONNECTOR_CACHE_READ_FAILED']);
   });
+});
+
+it('retains transport exceptions only in host diagnostics', async () => {
+  const cause = new Error('fixture-secret');
+  const onDiagnostic = vi.fn();
+  const deps = { fetch: fakeFetch({ kind: 'throw', error: cause }).fetch, onDiagnostic };
+  const error = await createRegistryClient(deps).list().catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(ConnectorError);
+  expect(JSON.stringify(error, Object.getOwnPropertyNames(error))).not.toContain('fixture-secret');
+  expect(onDiagnostic).toHaveBeenCalledWith({ code: 'CONNECTOR_REGISTRY_UNAVAILABLE', cause });
+});
+
+it('drops registry rows with disallowed endpoints', async () => {
+  const body = {
+    servers: [
+      { server: { name: 'com.acme/insecure', version: '1', remotes: [{ type: 'streamable-http', url: 'http://localhost/mcp' }] } },
+      ...VALID_BODY.servers,
+    ],
+  };
+  const page = await client(fakeFetch({ kind: 'ok', body }).fetch).list();
+  expect(page.dropped).toBe(1);
+  expect(page.listings.map(({ id }) => id)).not.toContain('com.acme/insecure');
 });

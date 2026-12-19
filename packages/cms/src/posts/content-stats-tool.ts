@@ -1,6 +1,6 @@
 import { toolMetadata } from '@jini-ai/core/tool-metadata/post';
 import { adaptLegacyAuthorize } from "../core/index.js";
-import { ToolInputError } from "@jini-ai/core";
+import { arg, defineTool, ToolInputError } from "@jini-ai/core";
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, type AgentToolSideEffect, type ToolRegistration } from "@jini-ai/core";
 import { requireToolPermission } from "../core/index.js";
 import type { ToolContributor } from "@jini-ai/core";
@@ -26,16 +26,24 @@ export interface ContentStatsToolDeps {
   blobStore: { get(input: { storageKey: string }): Promise<Uint8Array> };
 }
 
-export const contentStatsAgentToolCatalog = [{
+export const contentStatsAgentToolCatalog = [defineTool({
   name: "content_stats",
-  description: "Counts posts, pages, collection entries and media by status, with word counts. Use for 'how many posts do I have', 'posts vs pages', 'how long are my articles', and before drawing a chart of the site's content. Does not list the items themselves — use the host's content read tool for that. Counts live content, excluding trash. Returns posts/pages totals and byStatus, optional words (total, average, longest), entries by contentType, and media totals (images, videos, other). Requires content.read; denied admin.collections.read or media.read sections are omitted and named in omitted. Word counts use the listing's plain text extraction, including its document text cap.",
+  purpose: "Count posts, pages, collection entries, and media on the site.",
+  description: `Count posts, pages, collection entries, and media on the site.
+Use when: You need totals, a breakdown by status, or word counts for a content report.
+Don't use when: You want the individual posts or pages. Use content_post_list.
+Arguments: Use includeWordCounts to choose whether to count text. Use longest to set the size of the longest-content list.
+Returns: Read posts and pages for totals, counts by status, and optional word statistics. The response can also include entries by content type, media totals, and omitted for sections you cannot read.
+Side effects: Reads saved content outside the Trash. It changes no records.
+Fails when: An option is invalid or you lack access to read content.`,
+  inputExample: { includeWordCounts: true, longest: 5 },
   sideEffects: "none" as const,
   authorization: { permission: "content.read" },
   inputSchema: { type: "object", additionalProperties: false, properties: {
-    includeWordCounts: { type: "boolean", default: true },
-    longest: { type: "integer", minimum: 0, maximum: 20, default: 5 },
+    includeWordCounts: { ...arg.boolean({ description: "Count words in saved posts and pages." }), default: true },
+    longest: { ...arg.number({ description: "How many longest posts or pages to list." }, { integer: true, minimum: 0, maximum: 20 }), default: 5 },
   } },
-}];
+})];
 
 export const contentStatsDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
   // -> postRepo.list, contentTypeRepo/entryRepo.listByWorkspace, mediaRepo.list,

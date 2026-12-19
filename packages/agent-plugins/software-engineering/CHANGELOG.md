@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.4
+
+- Document how to run the shared static checks on generated application source.
+
 ## 0.4.3
 
 - `system-design` no longer carries the requirements-and-capacity and distributed-systems-patterns references, which were adapted from yennanliu/CS_basics (no licence). Its workflow, decision triggers, operational depth patterns, architecture-spec template and Apple-platform reference remain.

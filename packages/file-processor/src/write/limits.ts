@@ -5,7 +5,12 @@ import type { WriteBudget } from '../base/write-budget.js';
 export { writeBudget } from '../base/write-budget.js';
 
 export type InputBlock = string | Uint8Array | readonly string[];
+const encoder = new TextEncoder();
 const maxTableCells = 10_000;
+
+function byteLength(part: string | Uint8Array): number {
+  return typeof part === 'string' ? encoder.encode(part).byteLength : part.byteLength;
+}
 
 export function checkInputs({ inputs, budget }: { inputs: Iterable<InputBlock>; budget: WriteBudget }): void {
   let count = 0;
@@ -22,7 +27,7 @@ export function checkInputs({ inputs, budget }: { inputs: Iterable<InputBlock>; 
       requireWithin({ count: cells, max: maxTableCells, message: 'The Word document contains too many table cells.' });
     }
     for (const part of isTableRow ? input : [input]) {
-      bytes += Buffer.byteLength(part);
+      bytes += byteLength(part);
       requireWithin({ count: bytes, max: budget.maxInputBytes, message: 'The source content exceeds the input byte limit.' });
     }
   }

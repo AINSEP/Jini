@@ -1,3 +1,4 @@
+import type { ApprovalActivation } from './gated-mutations/approval-scopes.js';
 /**
  * Shared surface-exchange ABI. The daemon owns the store and ask/report implementation;
  * consumers inject those ports without depending on the daemon runtime.
@@ -173,7 +174,7 @@ export interface SurfaceExchangeStore {
    * messages cannot reach anybody is a guaranteed deadlock, and taking the emitter here is what makes
    * that state unrepresentable rather than merely discouraged.
    */
-  open(args: { binding: SurfaceExchangeBinding; emit: SurfaceEmitter }, optional?: { onApprovalReceipt?: ApprovalReceiptObserver }): SurfaceExchange;
+  open(args: { binding: SurfaceExchangeBinding; emit: SurfaceEmitter }, optional?: { onApprovalReceipt?: ApprovalReceiptObserver; approvalActivation?: ApprovalActivation }): SurfaceExchange;
   /**
    * Routes one inbound message to the exchange it names, queueing it if nothing is waiting yet.
    * See {@link SurfaceDeliverySpec} for why `toolId` is optional rather than part of

@@ -225,6 +225,39 @@ For `local-full`, supply the workspace root and a supported Claude Code installa
 The daemon refuses launch if it cannot confirm support or apply the policy. Host sandbox read and write
 denials are retained independently. An omitted access level keeps the existing provider fallback.
 
+### OpenCode model provenance
+
+OpenCode catalogs can expose `configuredProviders` as provider IDs with source
+`config-file`. Jini verifies the IDs with `opencode debug config` in the launch
+scope so OpenCode applies its own config layers. Read the fields from
+`probeAgentModels().catalog` or a detected agent's `modelCatalog`. A successful config probe with
+no providers yields an empty array. The field is omitted when verification is
+unavailable. Provider settings and credentials are never returned.
+
+`recentModel` reports the last model recorded by OpenCode with source `history`.
+It stays separate from configured providers and catalog rows. A recent model can
+still supply the default selection when settings leave it unspecified and the
+catalog verifies the model ID.
+
+### OpenCode startup timing
+
+Replay an OpenCode CLI run's `startup-timing` events from the daemon run log.
+Each mark includes a phase and monotonic `elapsedMs` since launch began.
+`model.discovery` brackets Jini's model selection, including cache hits and
+cold probes. CLI-parity runs that delegate selection emit
+`model.discovery-skipped`. `process.spawn` brackets the spawn request and
+confirmation. `stream.first-stdout` marks the first byte, and
+`stream.first-provider-output` marks the first parsed model text or tool call.
+OpenCode's JSON stream can buffer model output, so this measures when Jini
+observes the first output. Hosts can also receive marks through `startupSpanSink`.
+
+On a dev machine with an installed, authenticated OpenCode CLI, run
+`node packages/agent-runtime/scripts/time-opencode.mjs "Reply with exactly: OK"`.
+This runs bare `opencode run` twice in the current directory and prints spawn,
+first stdout, and total elapsed milliseconds for each invocation. The first
+sample is cold relative to the second. Existing CLI and provider caches are
+left in place.
+
 ## Delete approval before execution
 
 Opt in at the executor boundary. Hosts that omit the binding keep their current dispatch.
@@ -439,3 +472,15 @@ The whole turn has a five-minute deadline by default, including approvals.
 Expiry emits `EXTERNAL_DRIVER_TIMEOUT` and fails the run. Other session failures
 emit `EXTERNAL_DRIVER_FAILED`. Completion, cancellation, disposal and timeout
 close the listener and remove the ticket.
+
+## External-driver provider for host-owned chat steps
+
+Import `startExternalDriverRun` from `@jini-ai/agent-runtime/providers/external-driver` to let a local process supply model replies directly to a host-owned chat loop. Start one listener per host chat run, deliver its `url` and `token` to that process through a private channel, and close the listener in the host's run cleanup. The listener chooses an ephemeral IPv4 loopback port. The default deadline is 30 seconds per pending model step, configurable as `turnTimeoutMs`.
+
+Call `run.requestTurn({ system, messages, tools, previousToolResults }, { signal })` for each model step. The call resolves to `{ turnId, reply }`. When the reply requests tools, the host matches calls to its exposed tools and executes them through its existing permission and validation checks. Feed the results back in the next request using the originating `turnId` and each call's zero-based `callIndex`.
+
+The driver can use `createExternalDriverClient({ url, token }, { signal })` or call the HTTP endpoints directly. Every request uses `Authorization: Bearer <token>`.
+
+- `GET /turns/next` returns the pending request or HTTP 204 while idle. Polling leaves the request pending.
+- `POST /turns/{turnId}/reply` takes JSON with either `{ "text": "..." }` or `{ "toolCalls": [{ "name": "...", "input": {} }] }`. HTTP 204 confirms acceptance. HTTP 404 indicates the turn already settled or never existed.
+- Malformed replies receive HTTP 400 and fail the active step with `ExternalDriverError` code `malformed-reply`. An invalid token receives HTTP 401 with `bad-token` and leaves the active step pending. An unanswered step fails in the host with `timeout`.

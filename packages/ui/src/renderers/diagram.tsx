@@ -14,7 +14,14 @@ import type { ArtifactViewSlot } from './react/components/ArtifactView.js';
 
 export type DiagramArtifactParse =
   | { readonly ok: true; readonly spec: DiagramSpec }
-  | { readonly ok: false; readonly message: string };
+  | {
+      readonly ok: false;
+      readonly code: 'DIAGRAM_ARTIFACT_EMPTY' | 'DIAGRAM_ARTIFACT_INVALID_JSON'
+        | 'DIAGRAM_ARTIFACT_INVALID_SHAPE' | 'DIAGRAM_ARTIFACT_INVALID_REFERENCE';
+      readonly message: string;
+      readonly path?: string;
+      readonly cause?: unknown;
+    };
 
 /** Parse an artifact body as a DiagramSpec: JSON first, then the wire schema, then referential
  * integrity, each failure naming what is wrong.
@@ -23,17 +30,36 @@ export type DiagramArtifactParse =
 export function parseDiagramArtifact(
   { content }: { content: string | undefined }, _options: Record<string, never> = {},
 ): DiagramArtifactParse {
-  if (content === undefined || content.trim() === '') return { ok: false, message: 'The diagram artifact is empty.' };
+  // Whitespace-only files have no JSON value to diagnose.
+  if (content === undefined || content.trim() === '') {
+    return { ok: false, code: 'DIAGRAM_ARTIFACT_EMPTY', message: 'The diagram artifact is empty.' };
+  }
   let value: unknown;
   try {
     value = JSON.parse(content);
-  } catch (error) {
-    return { ok: false, message: `The diagram artifact is not valid JSON: ${error instanceof Error ? error.message : String(error)}` };
+  } catch (cause) {
+    return {
+      ok: false, code: 'DIAGRAM_ARTIFACT_INVALID_JSON', cause,
+      message: `The diagram artifact is not valid JSON: ${cause instanceof Error ? cause.message : String(cause)}`,
+    };
   }
   const parsed = diagramSpecSchema.safeParse(value);
-  if (!parsed.success) return { ok: false, message: diagramArtifactSchemaMessage(parsed.error.issues[0]) };
+  // The wire parser owns field paths and diagnostics for structurally invalid input.
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return {
+      ok: false, code: 'DIAGRAM_ARTIFACT_INVALID_SHAPE', cause: parsed.error,
+      path: issue?.path.join('.') ?? '', message: diagramArtifactSchemaMessage(issue),
+    };
+  }
   const problem = validateDiagramSpec({ spec: parsed.data })[0];
-  if (problem) return { ok: false, message: `The diagram artifact is invalid: ${problem.message}` };
+  // Referential problems carry an id-based path from the shared DiagramSpec validator.
+  if (problem) {
+    return {
+      ok: false, code: 'DIAGRAM_ARTIFACT_INVALID_REFERENCE', path: problem.path,
+      message: `The diagram artifact is invalid at "${problem.path}": ${problem.message}`,
+    };
+  }
   return { ok: true, spec: parsed.data };
 }
 
@@ -53,10 +79,10 @@ export interface DiagramArtifactRendererOptions {
 export function createDiagramArtifactRenderer({ registry }: DiagramArtifactRendererOptions = {}): ArtifactViewSlot {
   return function DiagramArtifact({ file }: { file: { content?: string | undefined } }): ReactNode {
     const parsed = parseDiagramArtifact({ content: file.content });
-    if (!parsed.ok) return <div className="jini-diagram-artifact-error" role="status">{parsed.message}</div>;
+    if (!parsed.ok) return <div className="jini-diagram-artifact-error" role="status" data-error-code={parsed.code}>{parsed.message}</div>;
     if (!registry) return <DiagramHost spec={parsed.spec} registry={fallbackProviders} />;
     const entry = registry.resolveById({ id: DIAGRAM_COMPONENT_ID });
-    if (!entry) return <div className="jini-diagram-artifact-error" role="status">{`No "${DIAGRAM_COMPONENT_ID}" component is registered.`}</div>;
+    if (!entry) return <div className="jini-diagram-artifact-error" role="status" data-error-code="DIAGRAM_COMPONENT_UNREGISTERED">{`No "${DIAGRAM_COMPONENT_ID}" component is registered.`}</div>;
     // The registry narrows every entry to the generic record props; the Diagram entry is the one
     // component whose props are a DiagramSpec, so re-narrow it here (the documented variance cast).
     const DiagramComponent = entry.Component as unknown as ComponentType<DiagramSpec>;

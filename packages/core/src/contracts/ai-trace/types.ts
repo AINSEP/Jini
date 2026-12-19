@@ -108,6 +108,8 @@ export interface AiTraceToolCall {
   /** Which validation boundary failed, when reported rather than inferred from prose. */
   readonly failureStage?: AiToolInputFailureStage;
   readonly startedAt: number;
+  /** Finalized without a tool result because the owning run ended. */
+  readonly abandoned?: true;
   /** `null` when the run ended before the tool reported a result. */
   readonly endedAt: number | null;
   /** Images the result carried alongside its text, and the encoded inline bytes or saved image bytes.

@@ -5,8 +5,11 @@ import type { RegistryClientDeps } from './registry-client.js';
 const DEFAULT_MAX_BYTES = 4 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 15_000;
 
+// Only this module creates response errors whose messages are suitable for callers.
+export class RegistryResponseError extends ConnectorError {}
+
 function invalidResponse(message: string, cause?: unknown): ConnectorError {
-  return new ConnectorError({ code: 'CONNECTOR_REGISTRY_INVALID_RESPONSE', message, cause });
+  return new RegistryResponseError({ code: 'CONNECTOR_REGISTRY_INVALID_RESPONSE', message, cause });
 }
 
 async function readBody(body: ReadableStream<Uint8Array>, maxBytes: number, signal: AbortSignal): Promise<string> {
@@ -24,7 +27,7 @@ async function readBody(body: ReadableStream<Uint8Array>, maxBytes: number, sign
       if (done) return text + decoder.decode();
       bytes += value.byteLength;
       if (bytes > maxBytes) {
-        throw new ConnectorError({
+        throw new RegistryResponseError({
           code: 'CONNECTOR_REGISTRY_TOO_LARGE',
           message: `The connector registry response exceeds ${maxBytes} bytes`,
         });
@@ -50,7 +53,7 @@ function validatePage(text: string): RegistryResponse {
   const parsed = RegistryResponseSchema.safeParse(payload);
   if (parsed.success) return parsed.data;
   if (parsed.error.issues.some((issue) => issue.code === 'too_big' && issue.path[0] === 'servers')) {
-    throw new ConnectorError({
+    throw new RegistryResponseError({
       code: 'CONNECTOR_REGISTRY_TOO_LARGE',
       message: `The connector registry page exceeds ${MAX_REGISTRY_ROWS} entries`,
     });
@@ -64,7 +67,10 @@ async function fetchBody(deps: RegistryClientDeps, url: string, signal: AbortSig
     // Release unused bodies on HTTP failures and on transports that return after cancellation.
     void response.body?.cancel().catch(() => undefined);
     signal.throwIfAborted();
-    throw new Error(`the registry responded with HTTP ${response.status}`);
+    throw new RegistryResponseError({
+      code: 'CONNECTOR_REGISTRY_UNAVAILABLE',
+      message: `the registry responded with HTTP ${response.status}`,
+    });
   }
   if (response.body === null || response.body === undefined) {
     throw invalidResponse('The connector registry transport returned no readable response body');
@@ -78,7 +84,7 @@ export async function readRegistryPage(deps: RegistryClientDeps, url: string): P
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
-      const error = new ConnectorError({
+      const error = new RegistryResponseError({
         code: 'CONNECTOR_REGISTRY_TIMEOUT',
         message: `The connector registry did not finish responding within ${timeoutMs} ms`,
       });

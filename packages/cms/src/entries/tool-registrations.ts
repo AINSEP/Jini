@@ -1,7 +1,7 @@
 import type { IdGenerator } from "@jini-ai/core/primitives";
 import type { Clock } from "@jini-ai/core/primitives";
 /**
- * @file Entries' half of the shared agent-tool-registration convention: maps `agent-tools.ts`'s 5
+ * @file Entries' half of the shared agent-tool-registration convention: maps `agent-tools.ts`'s
  * catalog entries onto `write-service.ts`'s create/update/publish/unpublish and `list.ts`'s read, as
  * `ToolRegistration`s. The entire catalog is wired — there is no delete/purge function to exclude
  * and no cleanup ceremony in this domain (see `agent-tools.ts`'s own header for the 3 deliberate
@@ -16,10 +16,10 @@ import type { Clock } from "@jini-ai/core/primitives";
  * inline check itself, mirroring `entries/list.ts`'s admin route.
  */
 import type { AuthorizeFn, OutboxPort } from "@jini-ai/core/contracts/events";
-import { AGENT_TOOL_PRINCIPAL_KIND, buildDomainRegistrations, fromResult, indexCatalogById, optionalString, requireInputRecord, requireNumber, requireString, withSchemaOnRejection } from "@jini-ai/core/registration-kit";
-import type { AgentToolSideEffect, DerivedRiskByToolId, ToolHandler, ToolRegistration } from "@jini-ai/core";
+import { AGENT_TOOL_PRINCIPAL_KIND, buildDomainRegistrations, fromResult, indexCatalogById, optionalOneOf, optionalString, requireInputRecord, requireNumber, requireString, withSchemaOnRejection } from "@jini-ai/core/registration-kit";
+import { ToolInputError, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
-import { entriesAgentToolCatalog } from "./agent-tools.js";
+import { entriesAgentToolCatalog, entryVisibilityActions } from "./agent-tools.js";
 import { EntryFieldValidationError } from "./errors.js";
 import type { EntryListPort } from "./list.js";
 import type { EntryRecord, EntryStatus } from "./types.js";
@@ -65,6 +65,8 @@ export const entriesDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new 
   ["collections_entry_publish", "mutates-durable-state"],
   // -> unpublishEntry (write-service.ts): status flip, save + appendRevision.
   ["collections_entry_unpublish", "mutates-durable-state"],
+  // Dispatches one of the two versioned visibility transitions above.
+  ["collection_entry_set_visibility", "mutates-durable-state"],
 ]);
 
 /**
@@ -145,6 +147,23 @@ function entryStatusHandler(
   };
 }
 
+function entryVisibilityHandlers(routeDeps: EntriesToolDeps): Record<string, ToolHandler> {
+  const transitions = {
+    publish: entryStatusHandler({ routeDeps, transition: publishEntry }),
+    unpublish: entryStatusHandler({ routeDeps, transition: unpublishEntry }),
+  };
+  return {
+    collections_entry_publish: transitions.publish,
+    collections_entry_unpublish: transitions.unpublish,
+    collection_entry_set_visibility: async ctx => {
+      const action = optionalOneOf({ input: requireInputRecord({ input: ctx.input }), key: "action", values: entryVisibilityActions });
+      // A direct caller can bypass schema validation, and this operation has no safe default.
+      if (action === undefined) throw new ToolInputError({ message: "Choose publish or unpublish for action." });
+      return transitions[action](ctx);
+    },
+  };
+}
+
 function createEntryCreationHandler(routeDeps: EntriesToolDeps): ToolHandler {
   return async (ctx) => {
       const input = requireInputRecord({ input: ctx.input });
@@ -198,9 +217,7 @@ export function buildEntriesRegistrations(routeDeps: EntriesToolDeps): ToolRegis
         ) });
     },
 
-    collections_entry_publish: entryStatusHandler({ routeDeps, transition: publishEntry }),
-
-    collections_entry_unpublish: entryStatusHandler({ routeDeps, transition: unpublishEntry }),
+    ...entryVisibilityHandlers(routeDeps),
   };
 
   // No `unwiredToolIds`: Entries wires its ENTIRE catalog, same tripwire discipline as Widgets/Forms.
