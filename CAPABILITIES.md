@@ -8,6 +8,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 
 | I want to… | Entry point | Use |
 |---|---|---|
+| Send a stored media operation to a strict legacy validator | `@jini-ai/integrations/media-providers` | `projectAsyncOperationRecord` keeps the original error shape for validation |
 | Close waiting plugin decisions when their activation is revoked | `@jini-ai/daemon/surface-exchanges` | `createSurfaceExchangeStore` with the approval activation passed to open |
 | Preview a command against its captured target revision | `@jini-ai/core` | `applyApprovalPolicy`, `ApprovalPreconditionPort` |
 | Save bounded undo and redo history in a revision transaction | `@jini-ai/core` | `createCommandHistoryRecorder`, `commandHistorySizeBytes` |
@@ -68,6 +69,15 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Save chat conversations | `@jini-ai/chat/store/sqlite` | `createSqliteChatStore` |
 | Track runs and gate tool calls behind approval | `@jini-ai/daemon` | `createRunLifecycle`, `createToolExecutor` |
 | Format single-line run and bridge diagnostics | `@jini-ai/daemon` | `formatRunLogLine` |
+| Let the owner list redacted native tool use and tool gaps through the shared audit reader. | `@jini-ai/diagnostics/tool-audit/tool-registrations` | `buildToolGapsRegistrations`, `toolGapsAgentToolCatalog`, `toolGapsDerivedRisk` |
+| Keep saving and finalize an assistant run after the client disconnects. | `@jini-ai/chat/server/run-finalizer` | `createAssistantRunFinalizer`, `assistantRunFinalizerFor` |
+| Start the scripted MCP fixture as a Node subprocess. | `@jini-ai/agent-runtime/eval/fake-mcp-cli` | Resolve this entry and pass it to Node to start the stdio fixture. |
+| Run a scripted stdio MCP fixture and read its tool-call log. | `@jini-ai/agent-runtime/eval/fake-mcp` | `runFakeMcpServer`, `fakeMcpCalls` |
+| Generate or inspect GenerateContent fixture responses. | `@jini-ai/agent-runtime/eval/fake-model/generate-content` | `googleTurnSse`, `generateContentWire` |
+| Generate or inspect Messages API fixture responses. | `@jini-ai/agent-runtime/eval/fake-model/messages` | `anthropicTurnSse`, `messagesWire` |
+| Serve scripted model turns on loopback and inspect returned tool results. | `@jini-ai/agent-runtime/eval/fake-model` | `startFakeModelServer`, `toolResultsIn` |
+| Run an agent eval scenario, handle approval cards, and collect evidence. | `@jini-ai/agent-runtime/eval` | `scenario`, `ask`, `dumpEvidence`, `summarizeEvalReport` |
+| Coordinate SQLite copy publication and readers, count sidecar bytes, and prune after verifying the newest copy. | `@jini-ai/db/sqlite` | `createCopyCoordinator`, `listMigrationCopies`, `pruneMigrationCopies`, `quickCheckSqliteCopy` |
 | Keep owner chat sessions on a local host | `@jini-ai/daemon/host` | `createAssistantHost` |
 | Let outside agents drive your app, with approvals | `@jini-ai/agent-door` | `mountAgentDoor`, `createApprovalRegistry`, `createRunObserver` |
 | Expose page controls to an agent (WebMCP) | `@jini-ai/agentic` | `toWebMcpTools`, `executePageCapability` |
@@ -791,6 +801,8 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 
 ## canvas · `@jini-ai/canvas`
 
+Board, screen and input guards report specific error codes through `ToolExecutor`.
+
 [README](packages/canvas/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aicanvas)
 
 | Entry point | What it does | Key exports |
@@ -1098,6 +1110,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/registry` | Resolve versioned registry entries and initialize tables. | `parseRegistrySpecifier`, `resolveRegistryEntryVersion`, `ensureRegistryTables` |
+| `@jini-ai/registry/tool-catalog-builder` | Build/search catalog snapshots with host sources, storage and enrichment. Refresh on registry or host revision changes. Rank separate action entries under one tool while keeping existing action names callable. Verify declared queries rank their tool in the top three. | `buildToolCatalogQuery`, `createRefreshingToolCatalogQuery`, `listToolCatalogEntries`, `assertToolCatalogFindability`, `checkToolCatalogFindability` |
 | `@jini-ai/registry/tool-catalog-builder` | Build/search catalog snapshots with host sources, storage and enrichment. Refresh on registry or host revision changes. Verify declared queries rank their tool in the top three. | `buildToolCatalogQuery`, `createRefreshingToolCatalogQuery`, `listToolCatalogEntries`, `assertToolCatalogFindability`, `checkToolCatalogFindability` |
 | `@jini-ai/registry/tool-catalog-builder/sqlite` | SQLite catalog snapshots that reactivate on search and describe using a shared connection. | `createSqliteCatalogStoreFactory` |
 | `@jini-ai/registry/tool-catalog/sqlite` | Atomic reseeding on a borrowed handle and search through the shared ranker. | `ensureToolCatalogTables`, `reseedToolCatalog`, `getToolCatalogEntry`, `searchToolCatalog` |
@@ -1465,7 +1478,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 |`observability`|`node` `tool-registrations`|
 |`redaction`|`repo-secret-scan` `repo-secret-scan.node` `secrets-only`|
 |`server-logs`|`agent-tools` `read-server-logs` `tool-registrations`|
-|`tool-audit`|`repo` `repo.memory` `tool-gaps.repo`|
+|`tool-audit`|`repo` `repo.memory` `tool-gaps.repo` `tool-registrations`|
 |`web-evidence`|`agent-tools` `capture-budget` `capture-clock` `live-url` `page-body` `playwright` `playwright-page-capture` `published-page` `site-path-policy` `testing` `web-screenshot/agent-tools` `web-screenshot/tool-registrations`|
 
 ## tooling · `@jini-ai/plugins`

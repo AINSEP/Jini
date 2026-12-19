@@ -7,9 +7,10 @@ test('mail status exposes the provider verdict while authorized verify starts tr
   const f = dnsFixture();
   const verdict = { state: 'pending', domain: hostname, providerId: 'mailer' } as const;
   const regs = buildMailDnsRegistrations({ ...f.deps, mailRequirements: async () => mailRequirement, senderDomainVerification: async () => verdict });
+  const emptySchema = { type: 'object', description: "Uses the site's configured mail sender.", additionalProperties: false, properties: {}, required: [] };
   expect(regs.map(({ descriptor }) => [descriptor.id, descriptor.inputSchema])).toEqual([
-    ['mail_dns_status', { type: 'object', additionalProperties: false, properties: {} }],
-    ['mail_dns_verify', { type: 'object', additionalProperties: false, properties: {} }],
+    ['mail_dns_status', emptySchema],
+    ['mail_dns_verify', emptySchema],
   ]);
   expect(await runTool(regs, 'mail_dns_status', {})).toMatchObject({
     state: 'checked', providerVerification: verdict, dns: { hostname, persisted: false, tracking: null },

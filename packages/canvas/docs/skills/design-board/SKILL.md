@@ -17,7 +17,9 @@ declare each slot as text or boolean; set per-instance values instead of editing
 markup. Detach when an instance should keep its current materialized value but no longer follow
 later definition edits.
 
-If a write is stale, read again and reevaluate the user's intent. Do not resend it with a guessed
+If a write returns `canvas.revision.stale` or `canvas.commit.conflict`, read again and reevaluate
+the user's intent. For `canvas.screen.missing`, check the screen ID against the current board.
+For `canvas.input.field`, correct the named field. Do not resend a stale write with a guessed
 revision. To restore, list and diff the checkpoint, then request approval for the exact board,
 checkpoint and revision. Do not report a restore before the confirmed tool returns success.
 

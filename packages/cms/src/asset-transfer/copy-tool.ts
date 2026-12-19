@@ -1,5 +1,5 @@
 import { basename, matchesGlob } from "node:path";
-import { ToolInputError, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, withSchemaOnRejection, type AgentToolDefinition, type HumanConfirmer, type ToolContributor, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration , type AgentToolSideEffect } from "@jini-ai/core";
+import { ToolInputError, buildDomainRegistrations, defineTool, indexCatalogById, requireInputRecord, requireString, withSchemaOnRejection, type AgentToolDefinition, type HumanConfirmer, type ToolContributor, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration , type AgentToolSideEffect } from "@jini-ai/core";
 import type { AssistantSurfaceDeps, HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
 import type { AssetFile, AssetSourceSchema, AssetTheme, OverwritePolicy, PreparedAssetBatch, PreparedAssets } from "@jini-ai/core/contracts/site/asset-transfer-tool-ports";
@@ -52,27 +52,39 @@ export function buildFilesCopyAgentToolCatalog(
   { sourceSchema, fsReadPermission }: { sourceSchema: AssetSourceSchema; fsReadPermission: string },
   _optional: Record<string, never> = {},
 ): AgentToolDefinition[] {
-const catalog: AgentToolDefinition = {
-  name: "files_copy",
-  description: "Copy/import assets without Bash cp or Python. sources:[{root:'picked'|'site'|'theme'|'media',path,themeId?,glob?}|{root:'url',url,path?}]. " +
-    "For a folder, glob filters paths relative to that folder (e.g. '**/*.{png,woff2}'); directory structure is preserved. No glob means one file. " +
-    "destination:{kind:'theme',themeId,path:'assets'} | {kind:'site',path:'public/images'} | {kind:'media'} | {kind:'library'}. path is a destination folder for site/theme only. " +
-    "Save documents from picked/site/theme files to the private, assistant-only Library with kind:'library'; never publishes them. Supports the Library document allow-list (.md, .txt, .pdf, .docx, etc.), at most 50 MiB/document; filesystem .key files (including Keynote) are refused by the secret guard. Folder paths are flattened to filenames. URL sources remain image/font imports and cannot target Library. For generated text use library_save_attachment {name,content}. " +
-    "overwrite:'skip' (default), 'overwrite' or 'rename' for site/theme paths; media and Library documents are always added as new items. " +
-    "Returns written/skipped paths, private documents, media URLs or theme status. Theme/media/Library edits use their existing permissions; site files use fs_write_files batch approval. Never writes to picked folders: use fs_write_files. " +
-    "All sources are checked before writing; secrets, symlinks, escapes and truncated folder listings are refused. URLs use the existing SSRF-guarded image/font fetch. " +
-    `Caps: ${FILES_COPY_LIMITS.maxFiles} files, ${FILES_COPY_LIMITS.maxFileBytes} bytes/asset, ${FILES_COPY_LIMITS.maxTotalBytes} bytes total (Library: 50 MiB/file and 50 MiB/batch); one non-glob video copied into Media may use the host video byte cap; site writer additionally caps 2 MiB/file and 10 MiB/batch.`,
-  sideEffects: "mutates-durable-state", authorization: { permission: fsReadPermission },
-  inputSchema: { type: "object", additionalProperties: false, required: ["sources", "destination"], properties: {
-    sources: { type: "array", minItems: 1, maxItems: FILES_COPY_LIMITS.maxFiles, items: { type: "object", additionalProperties: false, required: ["root"], properties: {
-      ...sourceSchema.properties, root: { type: "string", enum: [...sourceSchema.properties.root.enum, "url"] },
-      url: { type: "string", minLength: 1 }, glob: { type: "string", minLength: 1, maxLength: 256 },
-    } } },
-    destination: { type: "object", additionalProperties: false, required: ["kind"], properties: { kind: { type: "string", enum: ["site", "theme", "media", "library"] }, path: { type: "string", minLength: 1 }, themeId: { type: "string", minLength: 1 } } },
-    overwrite: { type: "string", enum: ["skip", "overwrite", "rename"] },
-  } },
-};
-  return [catalog];
+  return [defineTool({
+    name: "files_copy",
+    purpose: "Copy files into a site, theme, media library, or private document library.",
+    description: [
+      "Copy files into a site, theme, media library, or private document library.",
+      "Use when: You want to move copies of existing site or local assets, import images or fonts by URL, or save documents to the private library.",
+      "Don't use when: You want to create files in the folder the user picked. Use fs_write_files.",
+      "Arguments: Specify source paths and a destination. Use glob for files under a folder, with patterns relative to that folder. Site and theme copies preserve folder structure. Use overwrite to keep, replace, or rename conflicts. The media and private libraries create new entries. URLs support image and font imports. To save newly written text, use library_save_attachment.",
+      "Returns: Written or skipped paths, private document records, media URLs, or the theme import result.",
+      "Side effects: Writes to the chosen destination using its existing permissions. Site files need batch approval. Private documents stay in the assistant's library and folder paths become filenames.",
+      `Fails when: A source looks like a secret, crosses the allowed folder, uses a symbolic link, has an incomplete directory listing, or exceeds the limits. Up to ${FILES_COPY_LIMITS.maxFiles} files, ${FILES_COPY_LIMITS.maxFileBytes} bytes per asset, and ${FILES_COPY_LIMITS.maxTotalBytes} bytes total. The private library allows up to 50 MiB per file and batch, site writes allow 2 MiB per file and 10 MiB per batch, and a single video copied into Media can use the host's video limit.`,
+    ].join("\n"),
+    sideEffects: "mutates-durable-state",
+    authorization: { permission: fsReadPermission },
+    inputExample: { sources: [{ root: "url", url: "https://example.com/image.png" }], destination: { kind: "media" } },
+    inputSchema: { type: "object", additionalProperties: false, required: ["sources", "destination"], properties: {
+      sources: { type: "array", minItems: 1, maxItems: FILES_COPY_LIMITS.maxFiles, description: "Files or folders to copy.", items: {
+        type: "object", additionalProperties: false, required: ["root"], description: "One source for files.",
+        properties: {
+          ...sourceSchema.properties,
+          root: { type: "string", enum: [...sourceSchema.properties.root.enum, "url"], description: "Approved folder or URL source." },
+          url: { type: "string", minLength: 1, description: "URL of an image or font when root is url." },
+          glob: { type: "string", minLength: 1, maxLength: 256, description: "Optional file pattern relative to the source folder." },
+        },
+      } },
+      destination: { type: "object", additionalProperties: false, required: ["kind"], description: "Where to copy the files.", properties: {
+        kind: { type: "string", enum: ["site", "theme", "media", "library"], description: "Copy into site files, a theme, public media, or the private document library." },
+        path: { type: "string", minLength: 1, description: "Relative folder at a site or theme destination." },
+        themeId: { type: "string", minLength: 1, description: "The target theme id for a theme destination." },
+      } },
+      overwrite: { type: "string", enum: ["skip", "overwrite", "rename"], description: "How to handle an existing site or theme path. Defaults to skip." },
+    } },
+  })];
 }
 export const filesCopyDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([["files_copy", "mutates-durable-state"]]);
 const callerError = <Theme extends AssetTheme>({ error, deps }: { error: unknown; deps: FilesCopyToolDeps<Theme> }, _optional = {}) => {
