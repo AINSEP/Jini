@@ -117,6 +117,37 @@ For pnpm, use the equivalent selector
 specific to the stock adapter. React 19 hosts can also use `@jini-ai/canvas/sketch-editor`
 with an injected compatible engine.
 
+Canvas installs Excalidraw and its Mermaid tree only when the host opts in to
+the stock adapter by installing Excalidraw. Excalidraw 0.18.1 pins Nano ID
+3.3.3 and its Mermaid adapter pins Nano ID 4.0.2. Mermaid's parser tree can
+also resolve affected Lodash ES versions. Installing a newer Mermaid at the host
+root does not replace the adapter's Mermaid 11 dependency.
+
+For npm, merge these overrides into the host's root `package.json` and reinstall
+to update the lockfile. Keep the Radix Tabs override too if you use React 19.
+
+```json
+{
+  "overrides": {
+    "@excalidraw/excalidraw": { "nanoid": "3.3.19" },
+    "@excalidraw/mermaid-to-excalidraw": { "nanoid": "5.1.16" },
+    "lodash-es": "4.18.1"
+  }
+}
+```
+
+For pnpm, merge the equivalent overrides into the host's root
+`pnpm-workspace.yaml` and run `pnpm install`.
+
+```yaml
+overrides:
+  '@excalidraw/excalidraw>nanoid': 3.3.19
+  '@excalidraw/mermaid-to-excalidraw>nanoid': 5.1.16
+  lodash-es: 4.18.1
+```
+
+Run your package manager's production audit after regenerating the lockfile.
+
 The adapter imports Excalidraw's public stylesheet
 `@excalidraw/excalidraw/index.css`. Your browser bundler resolves it using Excalidraw's
 `production` or `development` export condition. Excalidraw uses browser globals during
