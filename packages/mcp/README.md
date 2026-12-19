@@ -570,7 +570,11 @@ releases, so an existing lockfile can retain them.
 ### Chat attachments for plugin MCP tools
 
 Bind `FederationDeps.chatAttachments` once with the engine attachment lookup and
-the trusted attachment refs of the invoking execution. A plugin-provisioned
+the trusted attachment refs of the invoking execution. Daemon-backed federation
+can use `createRemoteAttachmentLookup` from `@jini-ai/daemon/http` for the store
+and `readDaemonCallContext()?.attachmentRefs` from the authenticated daemon
+call context for `grantedRefs`. The execution context supplies the run ID.
+A plugin-provisioned
 server can declare a string `jiniAttachmentId` tool argument. On an approved
 call, federation resolves that ID against the run grant and sends
 `{ id, name, mediaType, base64 }` under the MCP request metadata key
