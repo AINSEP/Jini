@@ -98,7 +98,7 @@ function pageGeometry(page: RichPageSetup, embedded: ReturnType<typeof readSetup
   const { width, height } = paper[requested];
   const orientation = page.orientation ?? embedded.orientation ?? 'portrait';
   // Both writers need a concrete orientation to calculate the printable rectangle.
-  if (orientation !== 'portrait' && orientation !== 'landscape') {
+  if (!['portrait', 'landscape'].includes(orientation)) {
     throw new FileProcessingError({ code: 'denied', message: 'The page orientation is unsupported.' });
   }
   const margins = marginValues(page.margins ?? marginPresets[embedded.margin ?? 'normal']);

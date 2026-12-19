@@ -179,3 +179,26 @@ A custom `spawn(workerUrl, forkOptions)` can adapt Node's `fork` to a desktop ho
 Preserve advanced IPC serialization and the heap flag, and ship the compiled
 worker alongside the entry point. The limit applies to V8 old space only.
 Process isolation contains parser crashes but provides no OS permissions sandbox.
+
+### Document editors and browser export
+
+- Use `readWordText({ bytes, format: 'docx', docxText: 'word-extractor' })`
+  for WordExtractor whole-body and paragraph spacing. Both DOCX text modes
+  run in a worker with a 12-second deadline and a 96 MiB old-generation heap limit.
+- Use `preflightDocxArchive({ bytes, maxEntries, maxExpandedBytes })` to inspect
+  declared sizes before decompression. Full readers also verify payload sizes.
+- `readDocxHtml` takes an optional `html` object for run-style, node, sibling,
+  table-cell, and UTF-16 character budgets. Set `rasterValidation: 'declared-type'`
+  to delegate PNG, JPEG, GIF, and WebP decoding to the editor.
+- For rich output, pass `{ html, title, page }` to `/write/docx` or
+  `/write/pdf/html`. Page options take paper size, orientation, margins in points,
+  and optional header and footer HTML. The exporters also read `data-page-size`,
+  `data-orientation`, `data-page-margin`, `data-page-region`, and `data-page-break`
+  markers from the fragment. PDFs repeat the regions as selectable text.
+- In a browser, use `/write/pdf/browser` for positioned graphics and inline image
+  bytes. Its default font is Helvetica. Use `/write/pptx` in Node or the browser
+  and pass `canvas: { width, height }` in inches to set the slide size.
+- To export onto an Excel workbook, pass `{ sheets, original }` to `/write/xlsx`.
+  Existing cell number formats are retained unless overridden. Supply formula
+  results in `value` to write their cached values. Saving rewrites the file with
+  ExcelJS and preserves its supported workbook features.
