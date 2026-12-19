@@ -510,7 +510,7 @@ export function createFetchMcpHttpExchange(
           ...(signal === undefined ? {} : { signal }),
           redirect: "error",
         });
-        const text = await readText({ response: withBodySignal(response, signal) }, textReadOptions);
+        const text = await readText({ response: withBodySignal(response, signal), ...signalOption(signal) }, textReadOptions);
         signal?.throwIfAborted();
         return toMcpHttpResponse(response, text);
       } catch (error) {
@@ -520,4 +520,9 @@ export function createFetchMcpHttpExchange(
       }
     },
   };
+}
+
+function signalOption(signal?: AbortSignal): { signal?: AbortSignal } {
+  // Some fetch and reader ports distinguish an omitted signal from explicit undefined.
+  return signal === undefined ? {} : { signal };
 }

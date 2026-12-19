@@ -12,7 +12,7 @@ import type { RoutineProjectTarget, RoutineSchedule, Weekday } from './types.js'
 // ---------- timezone math ----------
 
 // The helpers live in ./timezone.js (a leaf cron.ts can import); re-exported here unchanged.
-export { partsInTimezone, tzWallToUtcCandidates, tzWallToUtcGapFallback, tzWallToUtcGapTransition } from './timezone.js';
+export { localDateStart, partsInTimezone, tzWallToUtcCandidates, tzWallToUtcGapFallback, tzWallToUtcGapTransition } from './timezone.js';
 import { fixedWallTime, partsInTimezone, tzWallToUtcCandidates } from './timezone.js';
 import { nextCronRunAt, parseCron } from './cron.js';
 import { Cron } from 'croner';

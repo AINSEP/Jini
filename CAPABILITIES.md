@@ -55,11 +55,14 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Drive a test chat from Codex Cloud without a model key | `@jini-ai/agent-runtime` | `createNativeAgentRuntime`, `createAgentRuntimeBindings` and the [external driver](packages/agent-runtime/README.md#running-ai-tests-in-codex-cloud) |
 | Run one tool-calling turn on an API key, no CLI | `@jini-ai/agent-runtime/providers/tool-turn` | `runProviderToolTurn` |
 | Proxy a model request with a host-held key and record usage and cost | `@jini-ai/agent-runtime/providers/model-broker` | `createModelBroker` |
+| Let a local test process answer chat turns over an authenticated loopback port without a model key | `@jini-ai/agent-runtime/providers/external-driver` | `startExternalDriverRun`, `createExternalDriverClient` |
 | Use an API key the user typed for one request, or a stored key | `@jini-ai/agent-runtime/providers/credentials` | `createRequestSuppliedExecutionCredentialPort`, `createStoredExecutionCredentialPort` |
 | Ask for an API key inside the chat and save it | `@jini-ai/ui/mcp-ui/credential-card` | `buildPluginCredentialForm`, `applyPluginCredentialCard` |
 | Show a card only a human can type a secret into | `@jini-ai/ui/mcp-ui/secret-card` | `defineSecretCardTool` |
 | Encrypt stored secrets | `@jini-ai/platform/secrets` | `AesGcmSecretSealer`, `sealWithPassphrase` |
 | Let the agent search tools instead of loading every schema | `@jini-ai/mcp` | `createToolCatalogTools` |
+| Set or clear the working directory for a local MCP server in Admin | `@jini-ai/admin/screens/settings/rules` | Optional Working directory control for stdio connections |
+| Verify a saved local MCP command before granting access | `@jini-ai/mcp/federation/external-mcp-probe` | `createExternalMcpProbe` with host-bound stdio verification and the access review's workspace-scoped listing cache |
 | Verify a saved local MCP command before granting access | `@jini-ai/mcp/federation/external-mcp-probe` | `createExternalMcpProbe` with `createExternalMcpStdioVerification` for host approval, saved credentials, local launch, and the access review cache |
 | Resolve run-granted chat attachments for plugin MCP calls | `@jini-ai/mcp/federation` | `resolvePluginChatAttachment`, `FederationChatAttachmentPorts` |
 | Permit an approved credential-free MCP endpoint on the LAN | `@jini-ai/mcp/federation/hosted` | Bind `HostedMcpStorePorts.allowLanHttp` for the exact endpoint at save and resolution |
@@ -106,6 +109,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Run untrusted code in a worker | `@jini-ai/sandbox/node-worker` | `runInWorkerSandbox` |
 | Sign in with OAuth and PKCE | `@jini-ai/oauth` | `createPkcePair` |
 | Report a [vendor or CLI failure](docs/failure-record.md) in a run or chat notice | `@jini-ai/core/redaction` | `FailureRecord`, `fromHttpResponse`, `fromChildExit`, `fromThrown`, `failureReason` |
+| Import the SQLite trace server entry across plugin releases | `@jini-ai/provider-plugins/observability-sqlite-trace/server` | The exact server module sealed by the installed manifest |
 | Read a run's trace timeline (SQLite trace plugin) | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | `readTraceTimeline` |
 | Theme tokens and a light/dark appearance setting | `@jini-ai/theming` | `themeTokens`, `defaultTheme`, `defaultAppearance` |
 | Read process census results and failures | `@jini-ai/platform/process` | `readProcessCensus` |
@@ -216,6 +220,12 @@ steward a one-line spec.
 
 | Task | Entry point | Use |
 |---|---|---|
+| Cancel a stalled bounded MCP response read | `@jini-ai/mcp/federation` | `createFetchMcpHttpExchange` |
+| Bind surface callbacks to MCP UI and choose the undelivered status | `@jini-ai/daemon/http` | `deliverSurfaceCallback` |
+| Distinguish SQLite transaction start failures from body failures | `@jini-ai/db/sqlite` | `SqliteClientError`, `withSqliteTransaction` |
+| Replay SQLite events in bounded pages and find a retained event by id | `@jini-ai/daemon/store/event-log/sqlite` | `createKernelSqliteEventLog`, `createSqliteEventLog` |
+| Find the start of a requested local date, including skipped dates | `@jini-ai/daemon` | `localDateStart` |
+| Give an authorized plugin page its workspace timezone | `@jini-ai/http-kit/agent-plugin-pages` | `createAgentPluginPageHandler`, `registerAgentPluginPageRoutes` |
 | Read a plugin ZIP with an injected yauzl module | `@jini-ai/agent-plugins/lifecycle/yauzl` | `createYauzlAgentPluginArchiveReader` |
 | Read a bounded plugin archive and reject special entries | `@jini-ai/plugins/host/node/archive-reader` | `createPluginArchiveReader` |
 | Read a document ZIP | `@jini-ai/cms/media/site/document-archive` | `createDocumentArchiveReader` |
@@ -255,6 +265,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/core/contracts/agents/legacy-warm-chat` | Retain the warm-chat pool and option aliases for existing hosts. | `createWarmClaudePool`, `WarmClaudeOptions` |
 | `@jini-ai/core/contracts/agents/live-chat-session` | Bind live runtime wire sessions and warm-chat compatibility to a process host. | `RuntimeLiveChatWire`, `RuntimeLiveSessionFactory`, `LiveChatLaunchError`, `createLiveChatPool` |
 | `@jini-ai/core/redaction` | Scrub secrets and bound failure evidence for apps and traces. | `redactSecrets`, `FailureRecord`, `fromHttpResponse`, `fromChildExit`, `fromThrown`, `failureReason`, `failureError` |
+| `@jini-ai/core/redaction` | Redact environment values, paths and opaque credentials before returning a bounded diagnostic line. | `redactDiagnosticDetail` |
 | `@jini-ai/core/errors/error-id` | Mint a portable ERR incident ID | `mintToolErrorId` |
 | `@jini-ai/core/contracts/diagrams` | Diagram provider resource port and referential validation shared across hosts. | `diagramPort`, `validateDiagramSpec`, `DiagramSpec`, `DiagramProvider` |
 | `@jini-ai/core/contracts/server` | Read bounded raw or JSON request bodies, with typed 413 replies and optional stream cancellation. | `readBodyBytes`, `readJsonBody`, `payloadTooLargeError` |
@@ -321,20 +332,25 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/agent-runtime` | Detect, probe and launch coding CLIs. Find `RuntimeAgentDef` in `@jini-ai/core/contracts/agents`. | `createNativeAgentRuntime`, `createAgentRuntimeBindings`, `detectAgents`, `probeAgentModels`, `resolveAgentLaunch`, `runProviderToolTurn` |
+| `@jini-ai/agent-runtime` | Restrict executable lookup to absolute PATH directories, including quoted directories. | `resolveOnPath` |
 | `@jini-ai/agent-runtime` | Gate native inventory admission and version, help, auth and model subprocesses for opt-in scans. | `detectAgentsStream`, `NativeDiscoveryPolicy`, `DiscoveryStage` |
 | `@jini-ai/agent-runtime` | Reuse admitted agent discovery and model catalogs for equivalent scans until a forced refresh. | `detectAgentsStream` |
 | `@jini-ai/agent-runtime/cli-probe-cache` | Queue and cache CLI and model probes. | `createCliProbeQueue`, `createCliProbeCache`, `collectSettledAgents` |
+| `@jini-ai/agent-runtime/cli-probe-cache` | Await one shared CLI probe for cold or forced reads and receive its result or failure. | `createCliProbeCache` |
 | `@jini-ai/agent-runtime/custom-instructions` | Resolve and cache user custom instructions and format them as a prompt overlay. | `resolveCustomInstructions`, `formatCustomInstructionsOverlay`, `createCustomInstructionsCache` |
 | `@jini-ai/agent-runtime/inventory` | Build a summarized inventory of detected agents. | `createAgentInventory`, `summarizeAgent` |
+| `@jini-ai/agent-runtime/inventory` | Distinguish subscription sign-in from API keys and classify stored credentials apart from environment listings. | `classifyCliAuth` |
 | `@jini-ai/agent-runtime/model-catalog/cache` | Cache discovered models per instance and merge model lists. | `ModelCatalogCache`, `unionModels` |
 | `@jini-ai/agent-runtime/model-catalog/live-discovery` | Fetch live model lists from vendor APIs with a host-supplied key and merge them with probed lists. | `createLiveModelDiscovery`, `fetchLiveClaudeModels`, `unionModels` |
 | `@jini-ai/agent-runtime/model-discovery` | Pick a model with caching and an offline fallback. | `createAgentModelDiscovery`, `modelDiscoveryForDef`, `resolveModelForLaunch`, `offlineSnapshot` |
+| `@jini-ai/agent-runtime/model-discovery` | Keep a listed model alias, fall back to the first concrete model, or require an exact catalog match. | `resolveModelForLaunch`, `selectCatalogLaunchModel`, `CatalogModelUnavailableError` |
 | `@jini-ai/agent-runtime/model-selection` | Build picker options and validate model and reasoning choices. | `concreteModelOptions`, `pickerReasoningLevels`, `defaultReasoningFor`, `validateRuntimeModelSelection` |
 | `@jini-ai/agent-runtime/native-permissions` | Fill, validate, project and patch layered native permission snapshots. | `fillNativePermissions`, `validateNativePermissionSnapshot`, `projectNativePermissions`, `patchNativePermissionLayer` |
 | `@jini-ai/agent-runtime/native-tool-policy` | Plan native CLI tool access. | `resolveNativeToolPolicy`, `assessNativeToolPolicy`, `planRun` |
 | `@jini-ai/agent-runtime/native-tool-policy` | Configure an MCP-only run with native tools and user configuration disabled. | `createMcpOnlyToolPolicy` or `resolveNativeToolPolicy` with `preset: "mcp-only"` |
 | `@jini-ai/agent-runtime/native-tool-policy` | Configure an MCP-only run with native tools and user configuration disabled. | `createMcpOnlyToolPolicy` |
 | `@jini-ai/agent-runtime/provider-env` | Hold credential-shaped env names out of CLI children and forward only each CLI's owner-opted names (login shell first, then a boot-held map). | `createProviderEnvResolver`, `holdProviderEnvironment`, `createProviderEnvPolicy`, `withoutCredentialEnv` |
+| `@jini-ai/agent-runtime/provider-env` | Build a launch environment from an exact case-sensitive allowlist. | `withoutCredentialEnv` |
 | `@jini-ai/agent-runtime/providers/credentials` | Execution-credential ports for a request-supplied key or a stored credential. | `createRequestSuppliedExecutionCredentialPort`, `createStoredExecutionCredentialPort` |
 | `@jini-ai/agent-runtime/providers/model-broker` | Pass through one native streaming request using a host-held key, an optional admitted same-origin endpoint, and an optional strict usage evidence requirement. | `createModelBroker`, `providerWire`, `parseModelBrokerRequest` |
 | `@jini-ai/agent-runtime/providers/sse-decode` | Re-exports core framing and parses provider JSON objects | `parseSseJsonRecord`, `decodeSseStream` |
@@ -386,6 +402,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/daemon` | Retention, timeouts and slow-run alerts (run-lifecycle-timers) | `computeRetentionDelayMs`, `armWatchdogIfConfigured`, `armSlowRunWatchdogIfConfigured` |
 | `@jini-ai/daemon/http` | Deliver surface answers on the store's default or a host-selected channel, with an optional delayed retry. | `deliverSurfaceCallback`, `SurfaceCallbackOptions`, `InvalidSurfaceCallbackBackoffError` |
 | `@jini-ai/daemon/store/agent-sessions` | Fence native resume by launch identity over host-locked storage. | `createFencedAgentSessionStore`, `ResumeBindingPort` |
+| `@jini-ai/daemon/surface-exchanges/window-binding` | Register a window for a same-origin owner session and verify its expiring credential before routing an exchange. | `createWindowExchangeBinding` |
 | `@jini-ai/daemon/surface-exchanges` | Bind one decision through the store’s openWindowDecision method and deliver it across authorized owner windows. | `createWindowExchangeDelivery`, `createSurfaceExchangeStore`, `SurfaceWindowDecision`, `OwnerSurface` |
 
 | Prefix | Subpaths |
@@ -565,6 +582,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 |---|---|---|
 | `@jini-ai/file-processor` | Model-independent file reads with CSV delimiter detection and override, shared Office ZIP validation, and formula-safe CSV export. | `createFileReader`, `buildFileReadTool`, `guardOfficeArchive`, `csvExporter`, `FileExtractor`, `FileExporter` |
 | `@jini-ai/file-processor/captions` | Parse and write bounded SRT and WebVTT caption cues. | `parseCaptions`, `writeCaptions` |
+| `@jini-ai/file-processor/captions` | Accept arrows in WebVTT title text when requested and distinguish size limits (RangeError) from malformed captions (TypeError). | `parseCaptions`, `ParseCaptionsOptions` |
 | `@jini-ai/file-processor/isolated` | Extract host-approved attachments in queued Node child processes with timeouts and heap limits. | `createIsolatedFileReader`, `IsolatedFileReaderError` |
 | `@jini-ai/file-processor/metadata/image` | Strip raster image metadata and preserve visual orientation. | `stripImageMetadata` |
 | `@jini-ai/file-processor/metadata/pdf` | Remove PDF document information and XMP metadata. | `stripPdfMetadata` |
@@ -573,6 +591,16 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/file-processor/read/xlsx` | Opt-in Excel (.xlsx) extractor. | `xlsxExtractor` |
 | `@jini-ai/file-processor/write/docx` | Export content to Word (.docx). | `docxExporter` |
 | `@jini-ai/file-processor/write/pdf` | Export PDF graphics and selectable Unicode text, flatten forms, and merge selected, scaled pages with title metadata. | `pdfExporter`, `flattenPdf`, `mergePdfs` |
+| `@jini-ai/file-processor/write/pdf` | Merge streamed PDF captures in order and resize each selected page to exact dimensions. | `mergePdfs` |
+| `@jini-ai/file-processor/write/pdf` | Flow selectable Unicode text across PDF pages with margins, leading and blank lines. | `createTextPdf` |
+| `@jini-ai/file-processor/write/pdf` | Rotate, reorder or delete pages and place images while keeping surviving PDF widgets and annotations. | `editPdfPages` |
+| `@jini-ai/file-processor/read/pdf-raster` | Render PDF pages to bounded PNG or JPEG bytes and return pixel dimensions. | `openPdfRaster` |
+| `@jini-ai/file-processor/read/pdf/browser` | Read PDF text and signing layout with browser-hosted PDF.js worker and assets. | `createPdfViewerReader` |
+| `@jini-ai/file-processor/read/pdf` | Open PDF viewer text and layout with classified loading failures and rule geometry. | `openPdfViewer` |
+| `@jini-ai/file-processor/read/pdf` | Find candidate signature and date lines in printed PDF layout. | `findPdfSignatureLines` |
+| `@jini-ai/file-processor/write/pdf` | Inspect and fill PDF form fields with caller fonts and hybrid AcroForm fallback. | `inspectPdfForm`, `fillPdfForm` |
+| `@jini-ai/file-processor/write/pdf` | Split a PDF into separate outputs from inclusive page ranges. | `splitPdf` |
+| `@jini-ai/file-processor/write/pdf` | Discover signature widgets and compose a visual signed PDF copy with an optional audit section. | `findPdfSignatureWidgets`, `signPdfCopy` |
 | `@jini-ai/file-processor/write/pptx` | Export PowerPoint decks with styled, editable graphics, notes, and image alt text. | `pptxExporter` |
 | `@jini-ai/file-processor/read/docx` | Read bounded whole Word bodies (.docx and .doc) and import rich DOCX as sanitized HTML. | `docxExtractor`, `readWordText`, `readDocxHtml` |
 | `@jini-ai/file-processor/read/docx` | Check a DOCX ZIP directory against caller-defined part and expanded-byte limits before decompressing it. | `preflightDocxArchive` |
@@ -808,6 +836,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/canvas` | Authorize design commands, revision writes, restore, prototype flow, linked content, tokens and artifact output. | `createDesignCanvas`, `CanvasDesignCommands`, `stepFlow`, `createCanvasHtmlPort` |
+| `@jini-ai/canvas` | Let hosts choose the duplicate title, starting screen revision, duplicate spacing and scale, and whether unchanged patches advance revisions. | `bindCanvasDesignCommands`, `CanvasDesignCommandPolicy` |
 | `@jini-ai/canvas/document-editor` | Edit Markdown and paged rich text with formatting, source mode, host-resolved images and revision-checked HTML updates. | `RichTextEditor`, `RichTextEditorProps`, `EditorImage`, `EditorImageSource`, `EditorIcon`, `EditorTranslate`, `WordProcessor`, `WordProcessorHandle`, `ToolMenu`, `MenuAction` |
 | `@jini-ai/canvas/document-editor/style.css` | Style the editor toolbar and document content. | |
 | `@jini-ai/canvas/views` | Edit Canvas pages with incoming revision rebases. | `CanvasEditor`, `CanvasIncomingRevisionPort` |
@@ -828,6 +857,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/ui` | React boards, versions, dialogs, menus, dropzones and i18n. | `ResourceBoard`, `AssetGrid`, `AssetTreeBrowser`, `VersionManagerModal`, `RevisionDiffCard`, `IframeKeepAliveProvider`, `TabbedDialog`, `CommandPalette` |
 | `@jini-ai/ui/app-shell` | Expanded mode, deletion prompts and stored preferences | `useExpandedMode`, `useDeleteConfirmation`, `readStoredPreference` |
 | `@jini-ai/ui/browser` | Browser interaction hooks, including disableable file drops with directory expansion or native files. | `useFileDropTarget` |
+| `@jini-ai/ui/browser` | Await one native file drop at a time and expose busy state while the host validates and uploads it. | `useFileDropTarget` with `mode: 'native-files'` |
 | `@jini-ai/ui/sortable` | Re-export of `@jini-ai/core/sortable` for UI consumers. | `parseSortableOrder`, `mergeSortableOrder`, `applySortableCommand` |
 | `@jini-ai/ui/tab-strip` | Controlled tabs with horizontal or vertical keyboard navigation, groups, mounted panels, and host-defined layout. | `TabBar`, `resolveTabBarKeyTarget` |
 | `@jini-ai/ui` | Trace render failures with an incident reference, host-rendered or hidden recovery, and route retry. | `TracedErrorBoundary` |
@@ -1489,6 +1519,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 |---|---|---|
 | `@jini-ai/plugins/glue` | Validate and route host attachments. Hosts supply the loader. | `validateGlueManifest`, `resolveCallSiteDispatch`, `buildGlueCapabilityGate` |
 | `@jini-ai/plugins/host/node/archive-reader` | Bind bounded in-memory ZIP policy and special-entry refusals to an injected streaming reader. | `createPluginArchiveReader`, `PluginArchiveReadPort`, `CreatePluginArchiveReaderRequired` |
+| `@jini-ai/plugins/host/node/archive-reader` | List ZIP metadata and stream selected entries from a path or open handle under caller limits. | `openLazyZip`, `ZipLimitError` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -1503,3 +1534,15 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 - **Media folders** — `@jini-ai/cms/media` supplies paged folder reads and tools over a host repository. The repository owns scope and permissions, and folder moves must validate the tree and write in one transaction. The Admin library enables its folder bar only with the optional binding.
 - **Saved visualizations** — `@jini-ai/agentic/core` stores chart and table snapshots via an injected `ChartStore` and renders the stored data when reopened. Scope and revision checks stay in the store. Optional `folderId` is an opaque host identifier, not a second folder system.
 - **Download saves** — `@jini-ai/cms/media` can save a guarded URL or an existing browser capture/blob after approval. Use the optional sink `contentScan` for additional checks. JSON and archives must be named in the destination MIME allowlist. Folder sinks must anchor paths to the approved directory, refuse symlink traversal, and publish atomically without clobbering an existing file.
+
+### Scoped settings, records and integration behavior
+
+| Capability | Entry point | Use |
+|---|---|---|
+| Read a complete empty HTTP 204 as JSON null | `@jini-ai/integrations/credentialed-http` | `makeCredentialedRequest` in JSON mode |
+| Sort JSON keys in RFC 8785 order or reproduce legacy bytes | `@jini-ai/core/records` | `canonicalJson` with the optional key-order setting |
+| Track each erasure participant’s status, removal count and retained evidence | `@jini-ai/infra/subject-erasure` | `createSubjectErasure` with a progress-capable repository |
+| Store durable settings per owner, workspace and key in SQLite | `@jini-ai/core/settings/sqlite` | `createSqliteOwnerSettings` |
+| Switch browser backends atomically while preserving the stop-all latch | `@jini-ai/core/settings/browser-settings` | `createBrowserSettings` with fail-closed reads |
+| Read the installed core package version | `@jini-ai/core/package.json` | Package metadata JSON asset |
+| Use a shared fallback for empty list slugs and suffix collisions | `@jini-ai/core/agent-handles` | `buildAgentListHandles` with the empty-slug fallback option |
