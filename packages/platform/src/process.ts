@@ -269,12 +269,26 @@ export async function listProcessSnapshots(
   input: ProcessUsagePorts = {},
   options: ProcessUsageOptions & { commandLines?: boolean } = {},
 ): Promise<ProcessSnapshot[]> {
+  const census = await readProcessCensus(input, options);
+  return census.ok ? census.snapshots : [];
+}
+
+/**
+ * Enumerate process snapshots with explicit failure evidence for cleanup callers.
+ * The command and parse failure reasons intentionally contain no raw process output.
+ */
+export async function readProcessCensus(
+  input: ProcessUsagePorts = {},
+  options: ProcessUsageOptions & { commandLines?: boolean } = {},
+): Promise<{ ok: true; snapshots: ProcessSnapshot[] } | { ok: false; reason: "probe-failed" | "invalid-output" }> {
   try {
-    return (input.platform ?? process.platform) === "win32"
+    const snapshots = (input.platform ?? process.platform) === "win32"
       ? await listWindowsProcessSnapshots(input, options)
       : await listPosixProcessSnapshots(input, options);
+    // A completed census can legitimately return zero rows.
+    return snapshots === null ? { ok: false, reason: "probe-failed" } : { ok: true, snapshots };
   } catch {
-    return [];
+    return { ok: false, reason: "invalid-output" };
   }
 }
 
