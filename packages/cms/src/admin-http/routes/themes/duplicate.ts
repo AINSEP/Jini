@@ -67,6 +67,24 @@ function isOptionalScalar(value: unknown): value is string | number | boolean | 
     typeof value === "number" || typeof value === "boolean";
 }
 
+/** Parse the scalar fields after the duplication mode has been resolved. */
+function parseDuplicateFields(
+  { sourceThemeId, newName, newId, mode }: { sourceThemeId: unknown; newName: unknown; newId: unknown; mode: ThemeDuplicateMode },
+): Result<ThemeDuplicateInput> {
+  // Keep scalar defaults and conversions while refusing structured input on every identifier field.
+  for (const [field, value] of Object.entries({ themeId: sourceThemeId, newName, newId })) {
+    if (!isOptionalScalar(value)) {
+      return err({ error: { code: "BAD_REQUEST", message: `${field} must be a scalar value` } });
+    }
+  }
+  return ok({ value: {
+    sourceThemeId: String(sourceThemeId ?? ""),
+    newName: String(newName ?? ""),
+    newId: typeof newId === "string" && newId.length > 0 ? newId : undefined,
+    mode,
+  } });
+}
+
 /**
  * Keep the HTTP body's coercion rules separate from the duplication service's validation: a missing
  * or non-object body reads as no fields. Scalar names are stringified (the service refuses `""`),
@@ -81,19 +99,7 @@ function duplicateInput({ body, sourceThemeId }: { body: unknown; sourceThemeId:
   if (mode !== "full" && mode !== "structure-only") {
     return err({ error: { code: "BAD_REQUEST", message: "mode must be 'full' or 'structure-only'" } });
   }
-  const { newName, newId } = record;
-  // Keep scalar defaults and conversions while refusing structured input on every identifier field.
-  for (const [field, value] of Object.entries({ themeId: sourceThemeId, newName, newId })) {
-    if (!isOptionalScalar(value)) {
-      return err({ error: { code: "BAD_REQUEST", message: `${field} must be a scalar value` } });
-    }
-  }
-  return ok({ value: {
-    sourceThemeId: String(sourceThemeId ?? ""),
-    newName: String(newName ?? ""),
-    newId: typeof newId === "string" && newId.length > 0 ? newId : undefined,
-    mode,
-  } });
+  return parseDuplicateFields({ sourceThemeId, newName: record.newName, newId: record.newId, mode });
 }
 
 /**

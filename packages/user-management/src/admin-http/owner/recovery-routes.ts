@@ -70,14 +70,14 @@ function publicRecoveryError(error: unknown): OwnerRecoveryStoreMissingError | O
 function recoveryFailure({ error, action }: { error: unknown; action: Action }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): Response {
   const expected = error instanceof IdentityValidationError || error instanceof OwnerRequiredError;
   const status = error instanceof OwnerRequiredError ? 403 : expected ? 400 : 503;
-  const recoveryError = publicRecoveryError(error);
+  const { code, message: publicMessage } = publicRecoveryError(error) ?? {};
   // A typed refusal answers with its own message and records nothing; only the unexpected 503 gets fixed copy and an id.
   // A catalogued operational failure supplies the fixed copy for its 503.
   const message = expected ? error.message : recordFailureCopy({ error, step: `Recover owner (${action})`, operation: "owner.recovery",
-    message: recoveryError?.message ?? "Owner recovery could not be saved. Retry once, then ask the host operator to check the identity database." }, { reporter });
+    message: publicMessage ?? "Owner recovery could not be saved. Retry once, then ask the host operator to check the identity database." }, { reporter });
   return jsonReply({ status, body: {
     error: message,
-    code: recoveryError?.code ?? (expected ? 'RECOVERY_REFUSED' : 'RECOVERY_UNAVAILABLE'),
+    code: code ?? (expected ? 'RECOVERY_REFUSED' : 'RECOVERY_UNAVAILABLE'),
     details: { operation: `owner-recovery-${action}` },
   } });
 }
