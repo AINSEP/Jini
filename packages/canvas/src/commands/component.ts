@@ -3,7 +3,7 @@ import type { CanvasElement, CanvasHtmlPort, CanvasSourceNode, CanvasSourceRange
 import { renderComponentHtml, requireAnalysis, validateComponent } from './component-html.js';
 import { diagnosticLabel, fieldError, id, rejectInput, string } from './input.js';
 import type { Mutation } from './mutations.js';
-import { readVariantKey, sameAxes, sameVariant, variantError, variantRow } from './variant.js';
+import { readVariantKey, sameAxes, sameVariant, variantRow } from './variant.js';
 import { assertComponentEdit, elementByHandle, elementsFor, escapeText, screenById } from './screen.js';
 
 type ComponentMutation = { board: CanvasSnapshot; html: CanvasHtmlPort; definition: CanvasComponent };
@@ -383,8 +383,14 @@ export function addComponentVariant({ board, input, html }: Mutation): CanvasSna
   if (definition.html === undefined) rejectInput('canvas.component.variant', `Give component ${diagnosticLabel(definition.id)} base HTML before adding a variant.`);
   const rows = definition.variants ?? [];
   if (rows.length >= 32) fieldError('variants', 'a matrix of at most 32 rows', 'Cannot add another variant.');
-  // The first row defines the matrix axes. Every row must be unique and complete.
-  if (!sameAxes(rows[0]?.key ?? key, key) || rows.some(row => sameVariant(row.key, key))) variantError(key, 'Choose the same axes and a new combination.');
+  // The first row defines the matrix axes. Later rows must match that shape.
+  if (!sameAxes(rows[0]?.key ?? key, key)) {
+    rejectInput('canvas.component.variant', `Choose the same axes as the existing variants of ${diagnosticLabel(definition.id)}.`);
+  }
+  // Matching every choice would make selection ambiguous.
+  if (rows.some(row => sameVariant(row.key, key))) {
+    rejectInput('canvas.component.variant', `Variant ${diagnosticLabel(JSON.stringify(key))} already exists.`);
+  }
   const variant = { key, html: source };
   validateVariantHtml(definition, variant, html);
   return replaceDefinition(board, { ...definition, variants: [...rows, variant] });

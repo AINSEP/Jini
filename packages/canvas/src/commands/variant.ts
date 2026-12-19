@@ -23,14 +23,11 @@ export function sameVariant(left: CanvasVariantKey | undefined, right: CanvasVar
   return sameAxes(left, right) && Object.keys(left).every(axis => left[axis] === right[axis]);
 }
 
-export function variantError(key: CanvasVariantKey, hint = ''): never {
-  const label = diagnosticLabel(JSON.stringify(key));
-  rejectInput('canvas.component.variant', `Variant ${label} must match exactly one available row.${hint ? ` ${hint}` : ''}`);
-}
-
 export function variantRow(definition: CanvasComponent, key: CanvasVariantKey): CanvasComponentVariant {
   const matches = definition.variants?.filter(row => sameVariant(row.key, key));
   // Persisted content may be loaded by a host. Never guess when a row is missing or ambiguous.
-  if (matches?.length !== 1) variantError(key);
+  if (matches?.length !== 1) {
+    rejectInput('canvas.component.variant', `Variant ${diagnosticLabel(JSON.stringify(key))} must match exactly one available row.`);
+  }
   return matches[0]!;
 }
