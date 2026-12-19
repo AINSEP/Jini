@@ -3657,6 +3657,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
+| `@jini-ai/sandbox/browser-worker` | `startBrowserFetchWorker`, `WorkerFetchRequest`, `BrowserFetchWorker` | browser | — |
 | `@jini-ai/sandbox/core` | `SandboxOperationError`, `SandboxErrorCategory`, `BootOptions`, `CommandResult`, `FileChangeEvent`, `FileChangeKind`, `PreviewTarget`, `ProcessHandle`, `ProcessOutputChunk`, `RunCommandOptions`, `SandboxFile`, `SandboxProviderPort`, `SandboxSession`, `Unsubscribe` | universal | — |
 | `@jini-ai/sandbox/e2b` | `createE2bSandboxProvider`, `mapE2bFileChangeKind`, `wrapE2bSandbox`, `E2bProviderConfig`, `DEFAULT_VITE_REACT_TEMPLATE`, `E2bSessionConfig`, `categorizeE2bError`, `toArrayBuffer`, `shellQuote`, `E2bCommandHandle`, `E2bCommandResult`, `E2bCommands`, `E2bEntryInfo`, `E2bFilesystem`, `E2bFileType`, `E2bFilesystemEvent`, `E2bFilesystemEventType`, `E2bRunOptions`, `E2bSandboxHandle`, `E2bWatchHandle`, `E2bWriteEntry` | node | — |
 | `@jini-ai/sandbox/node-worker` | `runInWorkerSandbox`, `renderInWorkerSandbox`, `createNodeWorkerFactory`, `WorkerSubscription`, `WorkerHandle`, `WorkerFactory`, `WorkerScheduler`, `WorkerCapacity`, `WorkerCapacityError`, `createWorkerCapacity`, `WorkerSandboxRequired`, `WorkerSandboxOptions`, `SandboxRenderResult`, `resolveDefaultTimeoutMs`, `NodeWorkerFactoryOptions`, `createNodeWorkerScheduler` | node | Tovu |
