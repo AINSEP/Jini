@@ -32,7 +32,19 @@ export interface CanvasDesignCommands {
     Promise<{ boardRevision: number; value: CommandValue }>;
 }
 
+export interface CanvasDesignCommandPolicy {
+  duplicateTitle?: (sourceTitle: string) => string;
+  /** Initial revision of both added and duplicated screens. */
+  startingRevision?: number;
+  /** Horizontal gap in canvas pixels, independent of the source scale. */
+  duplicateGapPx?: number;
+  /** Use the source's rendered width when placing its duplicate. */
+  scaleDuplicateWidth?: boolean;
+  bumpRevisionOnNoOpPatch?: boolean;
+}
+
 export interface CanvasDesignCommandPorts {
+  policy?: CanvasDesignCommandPolicy;
   ids: IdGenerator;
   /** Authenticate and authorize the app/board pair, then return its canonical store turn. */
   authorize(input: BoardRef & { operation: 'read' | DesignMutation['command'] }, options: Options): Promise<CanvasTurn>;
@@ -81,7 +93,9 @@ function nextId(board: CanvasSnapshot, ids: IdGenerator): string {
 }
 
 type Change = { board: CanvasSnapshot; value: CommandValue };
-type MutationContext = { board: CanvasSnapshot; input: Input; ids: IdGenerator; now: () => number };
+type MutationContext = {
+  board: CanvasSnapshot; input: Input; ids: IdGenerator; now: () => number; policy: CanvasDesignCommandPolicy;
+};
 
 function appendScreen(board: CanvasSnapshot, screen: Screen): Change {
   return { board: { ...board, screens: [...board.screens, screen] }, value: screen };
@@ -91,7 +105,7 @@ function screenRoom(board: CanvasSnapshot): void {
   if (board.screens.length >= 50) invalid('This board already has 50 active screens.');
 }
 
-function addScreen({ board, input, ids }: MutationContext): Change {
+function addScreen({ board, input, ids, policy }: MutationContext): Change {
   screenRoom(board);
   only(input, ['command', ...screenKeys]);
   const value = {
@@ -99,27 +113,38 @@ function addScreen({ board, input, ids }: MutationContext): Change {
     x: input.x === undefined ? 0 : number(input, 'x', position),
     y: input.y === undefined ? 0 : number(input, 'y', position),
   };
-  return appendScreen(board, { ...value, id: nextId(board, ids), revision: 0 });
+  return appendScreen(board, { ...value, id: nextId(board, ids), revision: policy.startingRevision ?? 0 });
 }
 
-function updateScreen({ board, input }: MutationContext): Change {
+function updateScreen({ board, input, policy }: MutationContext): Change {
   only(input, ['command', 'screenId', 'revision', 'patch']);
   const screen = selectScreen(board, input);
   const patch = patchFields(record(input.patch));
-  // Empty or identical patches leave both revision counters unchanged.
-  if (Object.entries(patch).every(([key, value]) => record(screen)[key] === value)) return { board, value: screen };
+  // Skip the write by default, but let hosts treat every patch as a revision event.
+  const unchanged = Object.entries(patch).every(([key, value]) => record(screen)[key] === value);
+  if (unchanged && !policy.bumpRevisionOnNoOpPatch) return { board, value: screen };
   const updated = { ...screen, ...patch, revision: screen.revision + 1 };
   return { board: { ...board, screens: board.screens.map(row => row.id === screen.id ? updated : row) }, value: updated };
 }
 
-function duplicateScreen({ board, input, ids }: MutationContext): Change {
+function duplicateX(screen: Screen, { duplicateGapPx = 32, scaleDuplicateWidth = false }: CanvasDesignCommandPolicy): number {
+  const offset = screen.width * (scaleDuplicateWidth ? (screen.scale ?? 1) : 1) + duplicateGapPx;
+  const right = screen.x + offset;
+  // Prefer the right side, then the left, while preserving position bounds for signed gaps.
+  const target = right <= position.max ? right : screen.x - offset;
+  return Math.min(position.max, Math.max(position.min, target));
+}
+
+function duplicateScreen({ board, input, ids, policy }: MutationContext): Change {
   screenRoom(board);
   only(input, ['command', 'screenId', 'revision']);
   const screen = selectScreen(board, input);
-  const right = screen.x + screen.width + 32;
-  const left = screen.x - screen.width - 32;
-  const x = right <= position.max ? right : Math.max(position.min, left);
-  return appendScreen(board, { ...screen, id: nextId(board, ids), revision: 0, title: `${screen.title ?? 'Screen'} copy`, x });
+  const sourceTitle = screen.title ?? 'Screen';
+  return appendScreen(board, {
+    ...screen, id: nextId(board, ids), revision: policy.startingRevision ?? 0,
+    title: policy.duplicateTitle?.(sourceTitle) ?? `${sourceTitle} copy`,
+    x: duplicateX(screen, policy),
+  });
 }
 
 function removeScreen({ board, input, now }: MutationContext): Change {
@@ -172,6 +197,11 @@ const mutations = {
 };
 
 export function bindCanvasDesignCommands(dependencies: DesignCanvasDependencies, ports: CanvasDesignCommandPorts): CanvasDesignCommands {
+  const policy = { ...ports.policy };
+  revision({ expectedRevision: policy.startingRevision ?? 0 });
+  // A non-finite gap cannot produce a persistable canvas coordinate.
+  if (!Number.isFinite(policy.duplicateGapPx ?? 32)) invalid('The duplicate gap must be finite.');
+
   async function load(input: BoardRef, operation: Parameters<typeof ports.authorize>[0]['operation'], options: Options) {
     options.signal?.throwIfAborted();
     const turn = await ports.authorize({ appId: id(record(input), 'appId'), boardId: id(record(input), 'boardId'), operation }, options);
@@ -190,7 +220,7 @@ export function bindCanvasDesignCommands(dependencies: DesignCanvasDependencies,
       const { board, turn } = await load(input, command, options);
       const expectedRevision = revision({ expectedRevision: input.expectedBoardRevision ?? board.revision });
       assertRevision({ board, expected: expectedRevision });
-      const change = mutations[command]({ board, input: record(input.mutation), ids: ports.ids, now: dependencies.now ?? Date.now });
+      const change = mutations[command]({ board, input: record(input.mutation), ids: ports.ids, now: dependencies.now ?? Date.now, policy });
       if (change.board === board) return { boardRevision: board.revision, value: change.value };
       const next = { ...change.board, revision: board.revision + 1 };
       // The store accepts this revision atomically or rejects it. Never replay a command on a miss.

@@ -597,6 +597,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/canvas` | Authorize design commands, revision writes, restore, prototype flow, linked content, tokens and artifact output. | `createDesignCanvas`, `CanvasDesignCommands`, `stepFlow`, `createCanvasHtmlPort` |
+| `@jini-ai/canvas` | Let hosts choose the duplicate title, starting screen revision, duplicate spacing and scale, and whether unchanged patches advance revisions. | `bindCanvasDesignCommands`, `CanvasDesignCommandPolicy` |
 | `@jini-ai/canvas/views` | Edit Canvas pages with incoming revision rebases. | `CanvasEditor`, `CanvasIncomingRevisionPort` |
 | `@jini-ai/canvas/views/core` | Rebase Canvas documents with configurable order for concurrent child appends. | `rebaseCanvas` |
 

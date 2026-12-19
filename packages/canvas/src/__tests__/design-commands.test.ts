@@ -59,3 +59,51 @@ it('arranges only selected records and retains a removed screen ID in Trash', as
   });
   expect((await commands.readScreen({ ...board, screenId: 'start' })).revision).toBe(0);
 });
+
+it('applies the host title, initial revision, scale and gap to persisted screen commands', async () => {
+  const { dependencies } = designFixture();
+  let allocated = 'new-screen';
+  const { commands } = createDesignCanvas(dependencies, {
+    designCommands: {
+      ids: { newId: () => allocated },
+      authorize: async ({ boardId }) => ({ boardId, principal: dependencies.principal, run: { id: 'policy-turn' } }),
+      policy: {
+        duplicateTitle: title => title.slice(0, 93) + ' (copy)',
+        startingRevision: 1,
+        scaleDuplicateWidth: true,
+        duplicateGapPx: 48,
+        bumpRevisionOnNoOpPatch: true,
+      },
+    },
+  });
+  const board = { appId: 'app', boardId: 'demo' };
+  const title = 'A'.repeat(100);
+  expect(await commands.mutate({ ...board, mutation: { command: 'screen.add', title, frame: 'phone', html: '<h1>Screen</h1>', x: 25 } }))
+    .toMatchObject({ boardRevision: 1, value: { id: allocated, revision: 1 } });
+  await commands.mutate({ ...board, mutation: { command: 'board.arrange', items: [{ id: allocated, x: 25, y: 0, scale: 0.5 }] } });
+  expect(await commands.mutate({ ...board, mutation: { command: 'screen.update', screenId: allocated, revision: 2, patch: { title } } }))
+    .toMatchObject({ boardRevision: 3, value: { revision: 3, title } });
+  const sourceId = allocated;
+  allocated = 'new-copy';
+  expect(await commands.mutate({ ...board, mutation: { command: 'screen.duplicate', screenId: sourceId, revision: 3 } }))
+    .toMatchObject({ boardRevision: 4, value: { id: allocated, title: 'A'.repeat(93) + ' (copy)', revision: 1, x: 268 } });
+  expect(await commands.readScreen({ ...board, screenId: allocated }))
+    .toMatchObject({ title: 'A'.repeat(93) + ' (copy)', revision: 1, x: 268, html: '<h1>Screen</h1>' });
+});
+
+it.each([false, true])('keeps a no-op patch unchanged and places a copy with a custom gap (scale width: %s)', async scaleDuplicateWidth => {
+  const { dependencies } = designFixture();
+  const { commands } = createDesignCanvas(dependencies, {
+    designCommands: {
+      ids: { newId: () => 'copy' },
+      authorize: async ({ boardId }) => ({ boardId, principal: dependencies.principal, run: { id: 'layout-turn' } }),
+      policy: { duplicateGapPx: 12.5, scaleDuplicateWidth },
+    },
+  });
+  const board = { appId: 'app', boardId: 'demo' };
+  await commands.mutate({ ...board, mutation: { command: 'board.arrange', items: [{ id: 'start', x: 0, y: 0, scale: 0.5 }] } });
+  expect(await commands.mutate({ ...board, mutation: { command: 'screen.update', screenId: 'start', revision: 1, patch: {} } }))
+    .toMatchObject({ boardRevision: 1, value: { revision: 1 } });
+  expect(await commands.mutate({ ...board, mutation: { command: 'screen.duplicate', screenId: 'start', revision: 1 } }))
+    .toMatchObject({ boardRevision: 2, value: { x: scaleDuplicateWidth ? 412.5 : 812.5, revision: 0 } });
+});
