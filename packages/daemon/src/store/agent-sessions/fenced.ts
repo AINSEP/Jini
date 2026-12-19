@@ -66,9 +66,12 @@ function matchingSession(
   if (!row || row.kind === 'attempt' || !input.previousReplyId || row.replyId !== input.previousReplyId) return null;
   if (typeof row.sessionId !== 'string' || !row.sessionId) return null;
   if (row.kind === 'current') return row.fence === encoded ? row.sessionId : null;
+  return matchesLegacyKey(row, legacyKey?.(input)) ? row.sessionId : null;
+}
+
+function matchesLegacyKey(row: ResumeBindingRow, expectedKey: string | undefined): boolean {
   // Incomplete or unrecognized durable rows must miss even when the encoder returns undefined.
-  if (row.kind !== 'legacy' || typeof row.key !== 'string' || !row.key) return null;
-  return row.key === legacyKey?.(input) ? row.sessionId : null;
+  return row.kind === 'legacy' && typeof row.key === 'string' && row.key !== '' && row.key === expectedKey;
 }
 
 export function createFencedAgentSessionStore({ storage, ids, legacyKey }: FencedSessionOptions): FencedAgentSessionStore {

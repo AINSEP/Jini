@@ -20,7 +20,7 @@ function fixture(key = legacyKey({ fence: { ...fence, reasoning: 'default' } }),
     },
   };
   const connect = () => createFencedAgentSessionStore({
-    storage, ids: { newId: () => String(++sequence) }, legacyKey,
+    storage, ids: { newId: () => String(++sequence) }, legacyKey: input => omitKey ? undefined : legacyKey(input),
   });
   return { connect, rows: () => rows };
 }
