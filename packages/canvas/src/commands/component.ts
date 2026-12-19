@@ -45,7 +45,8 @@ function materialize({ board, html, definition, instance }: ComponentMutation & 
   const fragment = renderComponentHtml({ source: definition.html, properties: definition.properties, props: instance.props, analyze, contextTag });
   assertHandles({ screen, html, fragment, range });
   const replacement = { ...screen, html: screen.html.slice(0, range.start) + fragment + screen.html.slice(range.end) };
-  // TODO(job 04): verify the final tree outside the slot and ownership of all linked descendants.
+  // TODO(job 04): verify the final tree outside the slot, including discarded closing tags
+  // that fragment analysis does not report, and ownership of all linked descendants.
   const handles = new Set(elementsFor({ screen: replacement, html }).map(row => row.handle));
   const orphan = [...board.instances, ...board.hotspots].find(row => row.screenId === screen.id && !handles.has(row.handle));
   if (orphan) rejectInput('canvas.component.referenced-handle', `The component HTML would remove the referenced element "${diagnosticLabel(orphan.handle)}".`);

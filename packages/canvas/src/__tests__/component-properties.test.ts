@@ -244,6 +244,30 @@ it('does not mistake an unquoted slash in a boolean input attribute for a tag de
   );
 });
 
+it('keeps a slash delimiter separate from a neighboring unquoted value when removing hidden', async () => {
+  const { call, store, seed } = htmlFixture();
+  await call('design.component.create', {
+    ...initial, ...target, html: '<input data-prop=visible value=tail hidden/>',
+    properties: { visible: 'boolean' }, props: { visible: true },
+  });
+  expect((await store.read({ boardId: seed.id }))?.screens[0]?.html).toBe(
+    '<h1 data-agent-element="title"><input data-prop=visible value=tail /></h1><!-- keep -->',
+  );
+});
+
+it('checks slot ranges in the linked element’s fragment context', async () => {
+  const { call, store, seed, dependencies } = htmlFixture();
+  const select = '<select data-agent-element="title"><option>Keep</option></select>';
+  await store.commit({ boardId: seed.id, principal: dependencies.principal, run: { id: 'seed' }, expectedRevision: 0,
+    next: { ...seed, revision: 1, screens: [{ ...seed.screens[0]!, html: select }] } });
+  const before = await store.read({ boardId: seed.id });
+  await expect(call('design.component.create', {
+    ...initial, ...target, expectedRevision: 1, html: '<span data-prop="label">Default</span>',
+    properties: { label: 'text' },
+  })).rejects.toMatchObject({ code: 'canvas.component.unused-property' });
+  expect(await store.read({ boardId: seed.id })).toEqual(before);
+});
+
 it.each([
   ['<script data-prop="slot">"x"</script>', 'explicit source boundaries'],
   ['<style data-prop="slot">p {color: red}</style>', 'explicit source boundaries'],
@@ -255,6 +279,7 @@ it.each([
   ['<span data-prop="slot" title=">', 'eof-in-tag'],
   ['<!-- >', 'eof-in-comment'],
   ['<!doctype', 'eof-in-doctype'],
+  ['<span data-prop="slot">Default</span><div>', 'closing boundary'],
 ])('rejects unsafe component source %s before committing', async (html, message) => {
   const { call, store, seed } = htmlFixture();
   const before = await store.read({ boardId: seed.id });

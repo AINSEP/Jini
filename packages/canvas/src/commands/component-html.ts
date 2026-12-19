@@ -66,12 +66,13 @@ function makeSlot({ node, parent, name, properties, ancestry }: {
   return { name, type, node, opening };
 }
 
-function componentSlots({ source, properties, analyze, contextTag }: {
-  source: string; properties: CanvasComponent['properties']; analyze: CanvasSourceAnalyzer; contextTag?: string;
-}): readonly Slot[] {
-  const { nodes, problems } = analyze({ html: source, ...(contextTag && { contextTag }) });
-  const error = problems.find(row => row.code !== 'canvas.source.recovered');
+function checkSyntax(source: string, problems: ReturnType<CanvasSourceAnalyzer>['problems']): void {
+  // The tokenizer emits a literal '<' for this diagnostic. Preserve it in adjacent text.
+  const error = problems.find(row => row.code !== 'canvas.source.recovered' && row.code !== 'canvas.source.invalid-first-character-of-tag-name');
   if (error) rejectSyntax(error.code, source, error.range?.start ?? 0);
+}
+
+function collectSlots(nodes: readonly CanvasSourceNode[], properties: CanvasComponent['properties']): ReadonlyMap<string, Slot> {
   const slots = new Map<string, Slot>();
   const ancestors: Ancestry[] = [];
   for (const node of nodes) {
@@ -83,6 +84,19 @@ function componentSlots({ source, properties, analyze, contextTag }: {
     const slot = makeSlot({ node, parent: nodes[parent], name, properties, ancestry });
     if (slots.has(name)) rejectInput('canvas.component.duplicate-property', 'The component HTML repeats the property "' + diagnosticLabel(name) + '".');
     slots.set(name, slot);
+  }
+  return slots;
+}
+
+function componentSlots({ source, properties, analyze, contextTag }: {
+  source: string; properties: CanvasComponent['properties']; analyze: CanvasSourceAnalyzer; contextTag?: string;
+}): readonly Slot[] {
+  const { nodes, problems } = analyze({ html: source, ...(contextTag && { contextTag }) });
+  checkSyntax(source, problems);
+  const slots = collectSlots(nodes, properties);
+  // An authored element with an inferred end cannot safely delimit a reusable fragment.
+  if (nodes.some(node => node.opening && !node.outer)) {
+    rejectInput('canvas.component.context', 'Component HTML contains an element without an explicit closing boundary.');
   }
   const unused = Object.keys(properties ?? {}).find(name => !slots.has(name));
   if (unused) rejectInput('canvas.component.unused-property', 'The component declares the property "' + diagnosticLabel(unused) + '" but its HTML has no matching data-prop element.');
@@ -107,7 +121,13 @@ function beforeDelimiter(source: string, slot: Slot): number {
   // An unquoted value may end in slash without having a self-closing delimiter.
   const slashIsValue = slot.node.attributes.some(row => (row.range?.end ?? 0) > slash);
   const end = source[slash] === '/' && !slashIsValue ? slash : bracket;
-  return slot.opening.start + source.slice(slot.opening.start, end).replace(/[\t\n\f\r ]+$/u, '').length;
+  return beforeWhitespace(source, end, slot.opening.start);
+}
+
+function beforeWhitespace(source: string, end: number, bound: number): number {
+  // Match only HTML whitespace. Non-ASCII spaces can be part of an unquoted value.
+  while (end > bound && /[\t\n\f\r ]/u.test(source[end - 1]!)) end--;
+  return end;
 }
 
 function visibilityEdit(source: string, slot: Slot, visible: boolean): Edit | undefined {
@@ -116,8 +136,8 @@ function visibilityEdit(source: string, slot: Slot, visible: boolean): Edit | un
   // A decoded attribute alone cannot authorize deleting bytes.
   if (hidden && !range) rejectInput('canvas.port.invalid', 'CanvasHtmlPort.analyze returned invalid hidden attribute offsets.');
   if (visible && range) {
-    let start = range.start;
-    while (start > slot.opening.start && /[\t\n\f\r ]/u.test(source[start - 1]!)) start--;
+    // Keep a separator before a slash so it cannot become part of a neighboring unquoted value.
+    const start = source[range.end] === '/' ? range.start : beforeWhitespace(source, range.start, slot.opening.start);
     return { start, end: range.end, html: '' };
   }
   if (visible || hidden) return undefined;
@@ -139,6 +159,15 @@ function applyEdits(source: string, edits: Edit[]): string {
   return source.slice(0, end) + chunks.reverse().join('');
 }
 
+function slotEdit(source: string, slot: Slot, value: string | boolean | undefined): Edit | undefined {
+  // Stored instances with no applicable value keep their authored slot defaults.
+  if (slot.type === 'text' && typeof value === 'string' && slot.node.inner) {
+    return { ...slot.node.inner, html: escapeText(value) };
+  }
+  if (slot.type === 'boolean' && typeof value === 'boolean') return visibilityEdit(source, slot, value);
+  return undefined;
+}
+
 export function renderComponentHtml({ source, properties, props, analyze, contextTag }: {
   source: string; properties: CanvasComponent['properties']; props: Readonly<Record<string, string | boolean>> | undefined;
   analyze: CanvasSourceAnalyzer; contextTag: string;
@@ -146,13 +175,8 @@ export function renderComponentHtml({ source, properties, props, analyze, contex
   const edits: Edit[] = [];
   for (const slot of componentSlots({ source, properties, analyze, contextTag })) {
     const value = props && Object.hasOwn(props, slot.name) ? props[slot.name] : undefined;
-    // Stored instances with no applicable value keep their authored slot defaults.
-    if (slot.type === 'text' && typeof value === 'string' && slot.node.inner) {
-      edits.push({ ...slot.node.inner, html: escapeText(value) });
-    } else if (slot.type === 'boolean' && typeof value === 'boolean') {
-      const edit = visibilityEdit(source, slot, value);
-      if (edit) edits.push(edit);
-    }
+    const edit = slotEdit(source, slot, value);
+    if (edit) edits.push(edit);
   }
   return applyEdits(source, edits);
 }
