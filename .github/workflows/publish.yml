@@ -35,7 +35,7 @@ on:
         required: false
         default: ''
       force:
-        description: 'Publish without a successful Release candidate run, and do not stop on failed checks (owner emergency release only).'
+        description: 'Publish without a successful Release candidate run and skip the packaging checks; a failed build does not stop it (owner emergency release only).'
         type: boolean
         required: false
         default: false
@@ -96,20 +96,20 @@ jobs:
       # Run even for filtered releases: a core package must never publish plugin payloads.
       # Catalog generation validates completed manifests and integrity without loading vendor code.
       - run: pnpm guard:plugins
-        continue-on-error: ${{ inputs.force == true }}
+        if: ${{ inputs.force != true }}
       - run: pnpm guard:plugins:catalog
-        continue-on-error: ${{ inputs.force == true }}
+        if: ${{ inputs.force != true }}
       - run: pnpm check:packed-install
-        continue-on-error: ${{ inputs.force == true }}
+        if: ${{ inputs.force != true }}
       - run: pnpm exec vitest run scripts/__tests__/check-plugin-isolation.test.ts scripts/__tests__/plugin-package-gates.test.ts scripts/__tests__/agent-plugin-subpaths.test.ts scripts/__tests__/retired-plugin-packages.test.ts scripts/__tests__/standalone-agent-plugin.integration.test.ts
-        continue-on-error: ${{ inputs.force == true }}
+        if: ${{ inputs.force != true }}
       - run: pnpm test:plugins:artifacts
-        continue-on-error: ${{ inputs.force == true }}
+        if: ${{ inputs.force != true }}
       # Plugin-folder node:test suites; no vitest config collects them (see ci.yml).
       - run: pnpm test:agent-plugins:content
-        continue-on-error: ${{ inputs.force == true }}
+        if: ${{ inputs.force != true }}
       - run: pnpm guard:plugins:packed
-        continue-on-error: ${{ inputs.force == true }}
+        if: ${{ inputs.force != true }}
 
       # Passed through env, not interpolated into the script, so the input cannot inject shell.
       - run: |
