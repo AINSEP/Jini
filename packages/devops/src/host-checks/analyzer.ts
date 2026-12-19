@@ -43,6 +43,7 @@ function qualify(base: string, counts: Map<string, number>): string {
   return count === 1 ? base : base + '#' + count
 }
 
+/** Index function ranges and their lexical names once per file, in O(nodes) time and space. */
 export function functionRanges(source: ts.SourceFile): Range[] {
   const ranges: Range[] = []
   const counts = new Map<string, number>()

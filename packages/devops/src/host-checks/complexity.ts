@@ -72,6 +72,7 @@ function changed(record: Violation, prior: Violation | undefined): Finding[] {
   return []
 }
 
+/** Compare actual violations with permitted values; duplicates cannot share an allowance. */
 export function compareComplexity(
   base: ReadonlyMap<string, Violation>,
   head: ReadonlyMap<string, Violation>,
