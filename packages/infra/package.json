@@ -20,6 +20,11 @@
       "./events/outbox-trace-parent": "node",
       "./subject-erasure": "universal",
       "./notifications": "node"
+    },
+    "isolation": {
+      "entries": {
+        "./notifications": "events"
+      }
     }
   },
   "type": "module",
