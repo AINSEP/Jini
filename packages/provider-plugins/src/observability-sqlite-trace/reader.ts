@@ -1,12 +1,15 @@
 import { serializeTraceAccess } from './contract.js';
 import type { SqliteTraceDatabase, SqliteTraceRow, SqliteTraceTags, SqlValue } from './contract.js';
+import { mergePages, queryPage, timeKeys, TracePage } from './reader-page.js';
+import type { TraceContinuation, TracePageOptions, TraceQuery, TraceScopeQuery } from './reader-page.js';
+
+export type { TraceContinuation, TracePageOptions } from './reader-page.js';
 
 export type TraceTimelineSelector =
   | { readonly incidentId: string; readonly runId?: never; readonly traceId?: never }
   | { readonly runId: string; readonly incidentId?: never; readonly traceId?: never }
   | { readonly traceId: string; readonly incidentId?: never; readonly runId?: never };
 
-type TraceQuery = Pick<SqliteTraceDatabase, 'query'>;
 type TagFilter = Partial<SqliteTraceTags>;
 
 const EVENTS = {
@@ -22,7 +25,11 @@ const TRACE_TABLES = ['runs', ...Object.values(EVENTS).map(event => event.table)
 
 export type TraceTimelineEvent = SqliteTraceRow & { readonly kind: EventKind };
 
+type TimelineSection = 'traces' | 'run' | 'events';
+type MemorySection = 'traces' | 'run' | 'turns' | 'samples' | 'toolCalls' | 'budgets' | 'errors';
+
 export interface TraceTimeline {
+  readonly continuation?: TraceContinuation<TimelineSection>;
   readonly traces: readonly string[];
   readonly run: readonly SqliteTraceRow[];
   readonly events: readonly TraceTimelineEvent[];
@@ -31,6 +38,7 @@ export interface TraceTimeline {
 
 /** One run's memory evidence: the RSS/heap samples, tool payload sizes, budget cuts and guard rows. */
 export interface TraceMemoryView {
+  readonly continuation?: TraceContinuation<MemorySection>;
   readonly traces: readonly string[];
   readonly run: readonly SqliteTraceRow[];
   readonly turns: readonly SqliteTraceRow[];
@@ -57,18 +65,19 @@ const SCOPE_COLUMNS = 'app, scenario, "commit", trace_id';
 function findMatches({ db, by, filter, errorColumns }: { db: TraceQuery; by: TraceTimelineSelector; filter: TagFilter; errorColumns: string }) {
   const scope = scopeFilter(filter);
   if (by.incidentId !== undefined) {
-    return db.query({ sql: `SELECT ${errorColumns} FROM errors WHERE error_id = ?${scope.sql}`, params: [by.incidentId, ...scope.params] });
+    return db.query({ sql: `SELECT ${errorColumns} FROM errors WHERE error_id = ?${scope.sql} LIMIT 2`, params: [by.incidentId, ...scope.params] });
   }
   if (by.runId !== undefined) {
     return db.query({
-      sql: `SELECT ${SCOPE_COLUMNS} FROM runs WHERE run_id = ?${scope.sql} ORDER BY started_at IS NULL, started_at, trace_id`,
+      sql: `SELECT app, scenario, "commit", min(trace_id) AS trace_id FROM runs WHERE run_id = ?${scope.sql}
+        GROUP BY app, scenario, "commit" LIMIT 2`,
       params: [by.runId, ...scope.params],
     });
   }
   // The observability port can record a trace even when there is no AI sink or run row.
   const select = TRACE_TABLES.map(table => `SELECT app, scenario, "commit", trace_id FROM ${table} WHERE trace_id = ?${scope.sql}`);
   select.push(`SELECT app, scenario, "commit", parent_trace_id AS trace_id FROM runs WHERE parent_trace_id = ?${scope.sql}`);
-  return db.query({ sql: select.join(' UNION '), params: select.flatMap(() => [by.traceId, ...scope.params]) });
+  return db.query({ sql: select.join(' UNION ') + ' LIMIT 2', params: select.flatMap(() => [by.traceId, ...scope.params]) });
 }
 
 function sameScope(a: SqliteTraceRow, b: SqliteTraceRow): boolean {
@@ -111,37 +120,23 @@ const TRACE_LINKS = `
     SELECT child, parent FROM edges UNION ALL SELECT parent, child FROM edges
   )`;
 
-async function traceChain({ db, traceId, tags }: { db: TraceQuery; traceId: string; tags: readonly SqlValue[] }): Promise<string[]> {
+function traceChain(traceId: string, tags: readonly SqlValue[]): TraceScopeQuery {
   // UNION visits each id once, including when a broken parent link forms a cycle.
-  const rows = await db.query({
-    sql: `WITH RECURSIVE ${TRACE_LINKS}, linked(trace_id) AS (
+  return {
+    cte: `WITH RECURSIVE ${TRACE_LINKS}, linked(trace_id) AS (
       VALUES (?)
       UNION
       SELECT target FROM linked JOIN adjacent ON source = linked.trace_id
-    ) SELECT trace_id FROM linked ORDER BY trace_id`,
-    params: [...tags, ...tags, ...tags, traceId],
-  });
-  return rows.map(row => row.trace_id as string);
+    ), partition(app, scenario, "commit") AS (VALUES (?, ?, ?))`,
+    params: [...tags, ...tags, ...tags, traceId, ...tags],
+  };
 }
+
+const LINKED = `r.trace_id IN (SELECT trace_id FROM linked)
+  AND (r.app, r.scenario, r."commit") IN (SELECT * FROM partition)`;
 
 function asEvent(row: SqliteTraceRow, kind: EventKind): TraceTimelineEvent {
   return kind === 'span' ? { ...row, span_kind: row.kind, kind } : { ...row, kind };
-}
-
-function compareIds(a: unknown, b: unknown): number {
-  const left = String(a);
-  const right = String(b);
-  if (left === right) return 0;
-  return left < right ? -1 : 1;
-}
-
-function compareEvents(a: TraceTimelineEvent, b: TraceTimelineEvent): number {
-  const left = EVENTS[a.kind];
-  const right = EVENTS[b.kind];
-  const timeA = Number(a[left.time] ?? Infinity);
-  const timeB = Number(b[right.time] ?? Infinity);
-  if (timeA !== timeB) return timeA - timeB;
-  return left.order - right.order || compareIds(a[left.id], b[right.id]) || compareIds(a.trace_id, b.trace_id);
 }
 
 interface RunEvidence { model?: string; toolError?: true }
@@ -155,82 +150,123 @@ function summarizeRun(row: SqliteTraceRow, evidence: RunEvidence = {}): SqliteTr
   return { ...row, model, summary };
 }
 
-/** Also covers older trace files and in-progress runs with no terminal totals yet. */
-function summarizeRuns({ runs, events }: { runs: readonly SqliteTraceRow[]; events: Iterable<TraceTimelineEvent> }): SqliteTraceRow[] {
-  const evidence = new Map<unknown, RunEvidence>();
-  for (const event of events) {
-    const facts = evidence.get(event.trace_id) ?? {};
-    if (event.kind === 'turn' && typeof event.model === 'string' && event.model.trim()) facts.model ??= event.model;
-    if (event.kind === 'tool_call' && event.is_error === 1) facts.toolError = true;
-    evidence.set(event.trace_id, facts);
-  }
-  return runs.map(row => summarizeRun(row, evidence.get(row.trace_id)));
+type ReaderInput = { readonly db: TraceQuery; readonly by: TraceTimelineSelector };
+type ScopeNotice = { notice: string; incident?: SqliteTraceRow };
+
+async function disconnectedRun(db: TraceQuery, runId: string, tags: string[], scope: TraceScopeQuery): Promise<boolean> {
+  const rows = await db.query({
+    sql: `${scope.cte} SELECT 1 FROM runs WHERE ${SAME_TAGS} AND run_id = ?
+      AND trace_id NOT IN (SELECT trace_id FROM linked) LIMIT 1`,
+    params: [...scope.params, ...tags, runId],
+  });
+  return rows.length > 0;
 }
 
-async function resolveScope({ db, by, filter, errorColumns = '*' }: {
-  db: TraceQuery; by: TraceTimelineSelector; filter: TagFilter; errorColumns?: string;
-}): Promise<{ notice: string; incident?: SqliteTraceRow } | { traces: string[]; where: string; params: SqlValue[] }> {
-  const matches = await findMatches({ db, by, filter, errorColumns });
-  const [match] = matches;
-  if (match === undefined) {
-    return { notice: 'No matching incident, run, or trace was found.' };
-  }
-  if (!matches.every(row => sameScope(row, match))) {
+async function resolveScope({ db, by }: ReaderInput, filter: TagFilter, errorColumns = '*'): Promise<ScopeNotice | TraceScopeQuery> {
+  const [match, other] = await findMatches({ db, by, filter, errorColumns });
+  if (match === undefined) return { notice: 'No matching incident, run, or trace was found.' };
+  // At most one match per partition is needed to detect ambiguity.
+  if (other && !sameScope(match, other)) {
     return { notice: 'The ID matches multiple tag sets. Narrow the lookup by app, scenario, or commit.' };
   }
+  // Older files can contain incidents without any trace to follow.
   if (match.trace_id === null) {
     return { incident: match, notice: 'This incident was recorded outside a traced run.' };
   }
   const tags = [match.app, match.scenario, match.commit] as string[];
-  const traces = await traceChain({ db, traceId: match.trace_id as string, tags });
-  const linked = new Set(traces);
-  if (matches.some(row => !linked.has(row.trace_id as string))) {
+  const scope = traceChain(match.trace_id as string, tags);
+  // A shared run ID alone cannot join unrelated trace chains.
+  if (by.runId !== undefined && await disconnectedRun(db, by.runId, tags, scope)) {
     return { notice: 'The run ID matches disconnected traces. Use a trace or incident ID.' };
   }
-  // Bind the id list as one value so long resume chains cannot hit SQLite's placeholder limit.
-  const where = `WHERE ${SAME_TAGS} AND trace_id IN (SELECT value FROM json_each(?))`;
-  const params = [...tags, JSON.stringify(traces)];
-  return { traces, where, params };
+  return scope;
+}
+
+// SQLite's one-argument trim only strips spaces. Match the reader's JS model fallback.
+const MODEL_WHITESPACE = 'char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279)';
+const FROM_SAME_TRACE = 'e.app = r.app AND e.scenario = r.scenario AND e."commit" = r."commit" AND e.trace_id = r.trace_id';
+const RUN_EVIDENCE = `
+  (SELECT e.model FROM turns e WHERE ${FROM_SAME_TRACE} AND trim(e.model, ${MODEL_WHITESPACE}) <> ''
+    ORDER BY e.started_at IS NULL, e.started_at, e.turn_id LIMIT 1) AS _evidence_model,
+  EXISTS (SELECT 1 FROM tool_calls e WHERE ${FROM_SAME_TRACE} AND e.is_error = 1) AS _evidence_tool_error`;
+
+function projectRun({ _evidence_model, _evidence_tool_error, ...row }: SqliteTraceRow): SqliteTraceRow {
+  return summarizeRun(row, { model: _evidence_model as string, toolError: _evidence_tool_error === 1 ? true : undefined });
+}
+
+async function pageMetadata(
+  db: TraceQuery, scope: TraceScopeQuery, columns: string, page: TracePage<TimelineSection> | TracePage<MemorySection>,
+) {
+  const traces = await page.take('traces', 1, after => queryPage(db, scope, {
+    table: 'linked', columns: 'r.trace_id', keys: ['r.trace_id'],
+  }, after), row => row.trace_id as string);
+  const keys = [...timeKeys('r.started_at'), 'r.trace_id'];
+  const run = await page.take('run', keys.length, after => queryPage(db, scope, {
+    table: 'runs', columns: `${columns}, ${RUN_EVIDENCE}`, keys, predicate: LINKED,
+  }, after), projectRun);
+  return { traces, run };
 }
 
 async function hasResourceSamples(db: TraceQuery): Promise<boolean> {
   return (await db.query({ sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'resource_samples'" })).length > 0;
 }
 
-/** Reads the memory evidence of one run alongside its timeline: samples, payload sizes, budget cuts
- * and guard incidents, all scoped to the same resumed trace chain. */
-export async function readTraceMemory({ db, by }: { readonly db: TraceQuery; readonly by: TraceTimelineSelector }, filter: TagFilter = {}): Promise<TraceMemoryView> {
+const identity = (row: SqliteTraceRow) => row;
+
+function memorySources(hasSamples: boolean, errorColumns: string) {
+  // Keep the v1 projection and select metrics only, without pulling captured payloads into JS.
+  const turnMetrics = hasSamples ? ', raw_frames, raw_bytes, events_json_bytes' : '';
+  const toolMetrics = hasSamples ? ', input_bytes, output_bytes, image_count, image_bytes' : '';
+  return {
+    turns: { table: 'turns', columns: `trace_id, turn_id, started_at, ended_at, model${turnMetrics}`,
+      keys: [...timeKeys('started_at'), 'turn_id', 'trace_id'] },
+    toolCalls: { table: 'tool_calls', columns: `trace_id, turn_id, tool_call_id, name, started_at, ended_at, is_error${toolMetrics}`,
+      keys: [...timeKeys('started_at'), 'tool_call_id', 'trace_id'] },
+    samples: { table: 'resource_samples', columns: 'r.*',
+      keys: ['ts', 'role', 'pid', 'trace_id', "coalesce(run_id, '')", "coalesce(turn_id, '')"] },
+    budgets: { table: 'spans', columns: 'trace_id, span_id, kind, name, started_at, attributes',
+      keys: ['started_at', 'span_id'], predicate: "(kind = 'budget' OR name LIKE 'budget.%')" },
+    errors: { table: 'errors', columns: errorColumns, keys: ['occurred_at', 'error_id'] },
+  };
+}
+
+export async function readTraceMemory(
+  input: ReaderInput, filter: TagFilter = {}, options: TracePageOptions<MemorySection> = {},
+): Promise<TraceMemoryView> {
+  const { db } = input;
   return serializeTraceAccess(db, async () => {
     const hasSamples = await hasResourceSamples(db);
     const errorColumns = `${SCOPE_COLUMNS}, error_id, operation, occurred_at, message${hasSamples ? ', code, details' : ''}`;
-    const scope = await resolveScope({ db, by, filter, errorColumns });
-    if ('notice' in scope) {
-      return { traces: [], run: [], turns: [], samples: [], toolCalls: [], budgets: [],
-        errors: scope.incident ? [asEvent(scope.incident, 'error')] : [], notice: scope.notice };
-    }
-    const { traces, where, params } = scope;
-    // Project metrics in SQLite so a large captured prompt or tool result never enters JS.
-    const runs = await db.query({ sql: `SELECT ${SCOPE_COLUMNS}, run_id, model, started_at, ended_at, outcome, tool_errors
-      FROM runs ${where} ORDER BY started_at IS NULL, started_at, trace_id`, params });
-    const turns = await db.query({ sql: `SELECT trace_id, turn_id, started_at, ended_at, model
-      ${hasSamples ? ', raw_frames, raw_bytes, events_json_bytes' : ''}
-      FROM turns ${where} ORDER BY started_at IS NULL, started_at, turn_id`, params });
-    const toolCalls = await db.query({ sql: `SELECT trace_id, turn_id, tool_call_id, name, started_at, ended_at, is_error
-      ${hasSamples ? ', input_bytes, output_bytes, image_count, image_bytes' : ''}
-      FROM tool_calls ${where} ORDER BY started_at IS NULL, started_at, tool_call_id`, params });
-    function* evidence() {
-      for (const row of turns) yield asEvent(row, 'turn');
-      for (const row of toolCalls) yield asEvent(row, 'tool_call');
-    }
-    return {
-      traces, run: summarizeRuns({ runs, events: evidence() }), turns, toolCalls,
-      samples: hasSamples ? await db.query({ sql: `SELECT * FROM resource_samples ${where} ORDER BY ts, role, pid`, params }) : [],
-      budgets: await db.query({ sql: `SELECT trace_id, span_id, kind, name, started_at, attributes FROM spans ${where}
-        AND (kind = 'budget' OR name LIKE 'budget.%') ORDER BY started_at, span_id`, params }),
-      errors: await db.query({ sql: `SELECT ${errorColumns} FROM errors ${where} ORDER BY occurred_at, error_id`, params }),
-      ...(hasSamples ? {} : { notice: 'This trace file has no memory samples (schema v1); open it once with a current app to migrate it.' }),
-    };
+    const scope = await resolveScope(input, filter, errorColumns);
+    // Untraced incidents still have one diagnostic row even though there is no chain to page.
+    if ('notice' in scope) return emptyMemory(scope);
+    return readMemoryPage({ db, scope, hasSamples, errorColumns, page: new TracePage(options) });
   });
+}
+
+function emptyMemory(scope: ScopeNotice): TraceMemoryView {
+  return { traces: [], run: [], turns: [], samples: [], toolCalls: [], budgets: [],
+    errors: scope.incident ? [asEvent(scope.incident, 'error')] : [], notice: scope.notice };
+}
+
+async function readMemoryPage({ db, scope, hasSamples, errorColumns, page }: {
+  db: TraceQuery; scope: TraceScopeQuery; hasSamples: boolean; errorColumns: string; page: TracePage<MemorySection>;
+}): Promise<TraceMemoryView> {
+  const metadata = await pageMetadata(db, scope, `${SCOPE_COLUMNS}, run_id, model, started_at, ended_at, outcome, tool_errors`, page);
+  const sources = memorySources(hasSamples, errorColumns);
+  const take = (section: keyof typeof sources) => {
+    const source = sources[section];
+    const predicate = 'predicate' in source ? `${LINKED} AND ${source.predicate}` : LINKED;
+    return page.take(section, source.keys.length, after => queryPage(db, scope, { ...source, predicate }, after), identity);
+  };
+  return {
+    ...metadata, turns: await take('turns'), toolCalls: await take('toolCalls'),
+    // A v1 trace lacks the sample table until a writer migrates it.
+    samples: hasSamples ? await take('samples') : [],
+    budgets: await take('budgets'), errors: await take('errors'),
+    ...(hasSamples ? {} : { notice: 'This trace file has no memory samples (schema v1); open it once with a current app to migrate it.' }),
+    ...page.continuation,
+  };
 }
 
 /** Archived files have no tag partitions, so only explicit, unscoped incident lookups apply. */
@@ -255,24 +291,34 @@ async function archivedIncident(db: TraceQuery, by: TraceTimelineSelector, filte
   };
 }
 
-/** Reads one conversation using only the database's query port. Tags narrow the lookup and scope every resumed segment. */
-export async function readTraceTimeline({ db, by }: { readonly db: TraceQuery; readonly by: TraceTimelineSelector }, filter: TagFilter = {}): Promise<TraceTimeline> {
+async function timelineEvents(db: TraceQuery, scope: TraceScopeQuery, after?: readonly (string | number)[]) {
+  const pages = [];
+  for (const kind of EVENT_KINDS) {
+    const { table, time, id, order } = EVENTS[kind];
+    const keys = [...timeKeys(time), String(order), id, 'trace_id'];
+    const rows = await queryPage(db, scope, { table, columns: 'r.*', keys, predicate: LINKED }, after);
+    pages.push(rows.map(entry => ({ ...entry, row: asEvent(entry.row, kind) })));
+  }
+  return mergePages(pages);
+}
+
+/** Reads a bounded page of a conversation. Pass its continuation with the same selector and tags. */
+export async function readTraceTimeline(
+  input: ReaderInput, filter: TagFilter = {}, options: TracePageOptions<TimelineSection> = {},
+): Promise<TraceTimeline> {
+  const { db, by } = input;
   return serializeTraceAccess(db, async () => {
     const archived = await archivedIncident(db, by, filter);
     if (archived) return archived;
-    const scope = await resolveScope({ db, by, filter });
+    const scope = await resolveScope(input, filter);
+    // Untraced incidents still have one diagnostic row even though there is no chain to page.
     if ('notice' in scope) {
       return { traces: [], run: [], events: scope.incident ? [asEvent(scope.incident, 'error')] : [], notice: scope.notice };
     }
-    const { traces, where, params } = scope;
-    const run = await db.query({ sql: `SELECT * FROM runs ${where} ORDER BY started_at IS NULL, started_at, trace_id`, params });
-    const events: TraceTimelineEvent[] = [];
-    for (const kind of EVENT_KINDS) {
-      const rows = await db.query({ sql: `SELECT * FROM ${EVENTS[kind].table} ${where}`, params });
-      for (const row of rows) events.push(asEvent(row, kind));
-    }
-    events.sort(compareEvents);
-    return { traces, run: summarizeRuns({ runs: run, events }), events };
+    const page = new TracePage(options);
+    const metadata = await pageMetadata(db, scope, 'r.*', page);
+    const events = await page.take('events', 5, after => timelineEvents(db, scope, after), row => row as TraceTimelineEvent);
+    return { ...metadata, events, ...page.continuation };
   });
 }
 
