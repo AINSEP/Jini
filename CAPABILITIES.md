@@ -79,6 +79,7 @@ steward a one-line spec.
 | Capture push-to-talk microphone input | `@jini-ai/voice/react` | `usePushToTalk` | push to talk |
 | Stream job events using server-sent events (SSE) | `@jini-ai/http-kit` | `createSseChannel` | job events, server sent events, sse channel |
 | Record command execution history | `@jini-ai/core` | `CommandHistoryRecorder` | command history, history recorder |
+| Store and refresh OAuth tokens in a vault | `@jini-ai/integrations/api-connections` | `createVaultOAuthTokenStore` | oauth token store, oauth store |
 | Load Jini's Recharts chart provider | `@jini-ai/agent-plugins/charts-recharts` | | charts recharts, recharts source |
 | Load Jini's ECharts chart provider | `@jini-ai/agent-plugins/charts-echarts` | | charts echarts |
 | Check app changes for reusable Jini capabilities | `@jini-ai/devops/jini-first` | `loadCapabilities`, `createCapabilityMatcher` | jini first guard |

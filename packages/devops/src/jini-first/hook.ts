@@ -1,8 +1,7 @@
 import { existsSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { applyAllowlist } from './allowlist.js';
-import { dependencyFinding, isTestFile, sourceFinding, type Finding } from './findings.js';
-import { dependencyName } from './findings.js';
+import { dependencyFinding, dependencyName, isTestFile, manifestFindings, sourceFinding, type Finding } from './findings.js';
 import type { CapabilityMatcher } from './index.js';
 
 interface ToolInput {
@@ -42,6 +41,8 @@ function fileFindings(root: string, cwd: string, input: ToolInput, matcher: Capa
   // Claude sometimes shares a hook across projects. Ignore writes beyond this app.
   if (isAbsolute(path) || path.startsWith('../') || isTestFile(path) || existsSync(absolute)) return [];
   const content = input.content ?? input.new_string ?? input.new_source ?? input.edits?.map(edit => edit.new_string ?? '').join('\n') ?? '';
+  // A partial Edit payload is source text, so only parse a complete new manifest.
+  if (/(?:^|\/)package\.json$/.test(path) && input.content) return manifestFindings(path, '{}', content, matcher);
   const sourcePath = path.replace(/\.ipynb$/, '.ts');
   const findings = sourceFinding(sourcePath, content, matcher);
   return findings.map(finding => ({ ...finding, path, message: path + finding.message.slice(sourcePath.length) }));
@@ -49,7 +50,7 @@ function fileFindings(root: string, cwd: string, input: ToolInput, matcher: Capa
 
 const ARG = /"(?:[^"\\]|\\.)*"|'[^']*'|&&|\|\||[;&|\n]|[^\s;&|'"]+/g;
 const SEPARATOR = /^(?:&&|\|\||[;&|\n])$/;
-const VALUE_FLAGS = new Set(['--filter', '-F', '--workspace', '-w', '--cwd', '-C', '--registry', '--tag']);
+const VALUE_FLAGS = new Set(['--filter', '-F', '--workspace', '--cwd', '-C', '--registry', '--tag']);
 const MANAGERS = new Set(['npm', 'pnpm', 'yarn']);
 
 function argumentsFor(command: string): string[][] {

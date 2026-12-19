@@ -7,6 +7,7 @@ export interface Capability {
   wraps: string[];
   importLine: string;
   guardKeywords: string[];
+  guardIdentifiers: string[];
 }
 
 export function loadCapabilities(): Capability[] {
@@ -21,6 +22,7 @@ export interface CapabilityMatcher {
   search(query: string): Capability[];
   strong(query: string): Capability | undefined;
   dependency(name: string): Capability | undefined;
+  entry(specifier: string): Capability | undefined;
 }
 
 function frequency(words: string[]): Map<string, number> {
@@ -38,6 +40,13 @@ export function createCapabilityMatcher(capabilities: Capability[]): CapabilityM
     const words = tokens([capability.capability, ...capability.keywords, ...capability.guardKeywords].join(' '));
     return { capability, length: words.length, counts: frequency(words) };
   });
+  const entries = new Map(capabilities.map(capability => [capability.entryPoint, capability]));
+  const wrappers = new Map<string, Capability>();
+  // Reviewed entries have a specific import for the isolated capability.
+  const byIntent = [...capabilities].sort((a, b) => Number(Boolean(b.guardKeywords.length)) - Number(Boolean(a.guardKeywords.length)));
+  for (const entry of byIntent) {
+    for (const name of entry.wraps) if (!wrappers.has(name)) wrappers.set(name, entry);
+  }
   const frequencies = frequency(documents.flatMap(document => [...document.counts.keys()]));
   const average = documents.reduce((total, document) => total + document.length, 0) / documents.length || 1;
 
@@ -62,8 +71,9 @@ export function createCapabilityMatcher(capabilities: Capability[]): CapabilityM
       // A reviewed phrase supplies intent. Generic words like “model” and “history”
       // occur throughout the catalog and can score highly on product code.
       return rank(query).find(({ capability, score }) =>
-        score >= 3 && capability.guardKeywords.some(phrase => matchesPhrase(normalized, phrase)))?.capability;
+        score >= 3 && [...capability.guardKeywords, ...capability.guardIdentifiers].some(phrase => matchesPhrase(normalized, phrase)))?.capability;
     },
-    dependency: name => capabilities.find(capability => capability.wraps.includes(name)),
+    dependency: name => wrappers.get(name),
+    entry: specifier => entries.get(specifier),
   };
 }

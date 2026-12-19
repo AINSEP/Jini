@@ -29,7 +29,7 @@ export function dependencyFinding(path: string, name: string, matcher: Capabilit
 
 function isStdioServer(path: string, content: string): boolean {
   if (/^rpc\.[cm][jt]s$/.test(basename(path))) return true;
-  return /\bstdin\b/.test(content) && /\bstdout\b/.test(content) && /\bjsonrpc\b/i.test(content);
+  return /\bstdin\b/.test(content) && /\b(?:stdout|console\.log)\b/.test(content) && /\bjsonrpc\b/i.test(content);
 }
 
 function importedModules(content: string): string[] {
@@ -57,8 +57,8 @@ export function sourceFinding(path: string, content: string, matcher: Capability
   if (isTestFile(path) || !SOURCE.test(path) || /\.d\.[cm]?ts$/.test(path)) return [];
   const modules = importedModules(content);
   // A thin RPC entry that delegates transport to Jini is the intended use.
-  if (isStdioServer(path, content) && !modules.includes(MCP)) {
-    const capability = matcher.search('createMcpToolServer').find(entry => entry.entryPoint === MCP);
+  if (isStdioServer(path, content) && !(modules.includes(MCP) && /\bcreateMcpToolServer\b/.test(content))) {
+    const capability = matcher.entry(MCP);
     if (capability) return [finding(path, 'stdio-jsonrpc', 'new stdio JSON-RPC server', capability)];
   }
   const capability = sourceCapability(path, content, matcher);
@@ -79,7 +79,7 @@ function dependencyEntries(text: string): [string, string][] {
 }
 
 export function dependencyName(spec: string): string {
-  return /^(?:npm:)?(@[^/@\s]+\/[^@\s]+|[^@:/\s]+)(?:@|$)/.exec(spec)?.[1] ?? '';
+  return /^(?:npm:)?(@[^/@\s]+\/[^@\s]+|[^@:/\s]+)(?:@|$)/.exec(spec.includes('@npm:') ? spec.split('@npm:')[1]! : spec)?.[1] ?? '';
 }
 
 export function manifestFindings(path: string, before: string, after: string, matcher: CapabilityMatcher): Finding[] {

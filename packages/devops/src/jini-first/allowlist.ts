@@ -11,7 +11,7 @@ interface AllowEntry {
 }
 
 function validPath(path: unknown): path is string {
-  return typeof path === 'string' && path.length > 0 && path !== '.' && !path.startsWith('../')
+  return typeof path === 'string' && path.length > 0 && path !== '.' && path !== '..' && !path.startsWith('../')
     && !path.includes('\\') && !posix.isAbsolute(path) && posix.normalize(path) === path;
 }
 

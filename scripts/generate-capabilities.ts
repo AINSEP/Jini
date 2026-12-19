@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import ts from 'typescript';
 import type { Capability } from '../packages/devops/src/jini-first/index.js';
@@ -58,7 +58,11 @@ function wraps(entry: PublicEntry, manifest: Manifest, cache: Map<string, string
   // Chart agent plugins activate the matching published browser provider.
   if (provider && providers.has(provider)) return [provider];
   const used = new Set(dependencies(entry.sourceFile, cache));
-  return dependencyNames(manifest).filter(name => peerEntry(name, manifest, entry) || used.has(name)).sort();
+  return dependencyNames(manifest).filter(name => {
+    // Explicit opt-in routing beats incidental use through a broad barrel.
+    if (manifest.jini?.optionalPeerEntries?.[name]) return peerEntry(name, manifest, entry);
+    return peerEntry(name, manifest, entry) || used.has(name);
+  }).sort();
 }
 
 function importLine(specifier: string, file: string | undefined, name: string | undefined, typeOnly: boolean): string {
@@ -84,6 +88,7 @@ function capabilityEntry(entry: PublicEntry, context: GenerationContext): Capabi
     wraps: wraps(entry, manifest, context.imports, context.providers),
     importLine: importLine(entry.specifier, entry.sourceFile, name, names.find(item => item.name === name)?.typeOnly ?? false),
     guardKeywords: reviewed?.guardKeywords ?? [],
+    guardIdentifiers: name && /^(?:create|use|build|start|register|mount|open|make)[A-Z][a-z]+[A-Z]/.test(name) ? [name] : [],
   };
 }
 
@@ -100,9 +105,12 @@ export function generateCapabilities(repoRoot = REPO_ROOT): string {
   const manifests = new Map(packages.map(pkg => [pkg.manifestFile, readManifest(join(repoRoot, pkg.manifestFile))]));
   const descriptions = ['CAPABILITIES.md', 'CAPABILITIES-INDEX.md'].flatMap(file =>
     parseDoc(readFileSync(join(repoRoot, file), 'utf8')).descriptions);
+  const providerPackage = manifests.get('packages/provider-plugins/package.json');
   const context: GenerationContext = {
     rows: Map.groupBy(descriptions, row => row.specifier), manifests, resolver: workspaceResolver(packages),
-    imports: new Map(), providers: new Set(dependencyNames(manifests.get('packages/provider-plugins/package.json')!)),
+    imports: new Map(),
+    // Browser provider bundles embed their chart engines at build time.
+    providers: new Set(Object.keys({ ...providerPackage?.dependencies, ...providerPackage?.devDependencies })),
   };
   const entries = packages.flatMap(pkg => pkg.entries).filter(entry => !entry.specifier.includes('*'))
     .map(entry => capabilityEntry(entry, context)).sort((a, b) => a.entryPoint < b.entryPoint ? -1 : 1);
@@ -110,7 +118,8 @@ export function generateCapabilities(repoRoot = REPO_ROOT): string {
 }
 
 export function checkCapabilityManifest(repoRoot: string): Violation[] {
-  if (readFileSync(join(repoRoot, FILE), 'utf8') === generateCapabilities(repoRoot)) return [];
+  const file = join(repoRoot, FILE);
+  if (existsSync(file) && readFileSync(file, 'utf8') === generateCapabilities(repoRoot)) return [];
   return [{ rule: 'CAP-manifest-stale', file: FILE, reason: 'Run node --import tsx scripts/generate-capabilities.ts and commit the generated manifest.' }];
 }
 

@@ -218,9 +218,6 @@
   },
   "type": "module",
   "sideEffects": false,
-  "bin": {
-    "jini-first": "./dist/jini-first/cli.js"
-  },
   "exports": {
     "./jini-first": {
       "types": "./dist/jini-first/index.d.ts",
@@ -1103,6 +1100,7 @@
     }
   },
   "bin": {
+    "jini-first": "./dist/jini-first/cli.js",
     "jini-check-package-lock": "./dist/bin/check-package-lock.js",
     "jini-host-checks": "./dist/bin/host-checks.js"
   },
