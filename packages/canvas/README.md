@@ -120,11 +120,14 @@ with an injected compatible engine.
 Canvas installs Excalidraw and its Mermaid tree only when the host opts in to
 the stock adapter by installing Excalidraw. Excalidraw 0.18.1 pins Nano ID
 3.3.3 and its Mermaid adapter pins Nano ID 4.0.2. Mermaid's parser tree can
-also resolve affected Lodash ES versions. Installing a newer Mermaid at the host
-root does not replace the adapter's Mermaid 11 dependency.
+also resolve affected Lodash ES versions through Chevrotain. The adapter still
+uses its Mermaid 11 dependency when the host installs a newer Mermaid version.
+Package managers apply overrides from the host root, so Canvas cannot ship
+overrides for these dependencies. Hosts with their own sketch engine can omit
+Excalidraw.
 
-For npm, merge these overrides into the host's root `package.json` and reinstall
-to update the lockfile. Keep the Radix Tabs override too if you use React 19.
+Until Excalidraw ships a fixed dependency tree, merge these npm overrides into
+the host's root `package.json` and reinstall to update the lockfile. Keep the Radix Tabs override too if you use React 19.
 
 ```json
 {

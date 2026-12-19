@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { CredentialWarning } from "./credential-warnings.js";
 import { SiteShareExportFailure, type SiteShareExportStep } from "./share-export-failure.js";
 import { SiteBackupPushJobs, type PushJobKey, type PushJobWait, type SiteBackupPushProgress } from "../push-jobs.js";
-import type { StaticSitePorts, StaticSiteCopy } from "./static-copy.js";
+import { staticCopyLimitations, type StaticSitePorts, type StaticSiteCopy } from "./static-copy.js";
 import { isShareExpired, isShareExpiryChoice, shareExpiresAt, type ShareExpiryHost } from "./share-expiry.js";
 import type { StaticExportOptions } from "./static-export-selection.js";
 import { SAVED_KEYS_PATH, type SiteSavedKeysPort } from "./saved-keys-port.js";
@@ -76,7 +76,8 @@ export interface SiteShareBackend {
 }
 export type SiteShareView = Omit<SiteShareRecord, "token" | "storage" | "sealedPassword"> & { downloadUrl: string; credentialWarnings: readonly CredentialWarning[]; needsAcknowledgement: boolean };
 /** A finished export, with what was left out of it (the share's scope notes) for the exporter only. */
-type ExportedShare = SiteShareRecord & { readonly notes?: readonly string[] };
+type OfflineCompatibility = readonly { theme: string; findings: readonly string[] }[];
+type ExportedShare = SiteShareRecord & { readonly notes?: readonly string[]; readonly offlineCompatibility?: OfflineCompatibility | undefined };
 
 const DOMAINLESS_DISCOVERY_NOTICE = "No domain was given, so sitemap.xml and feed.xml were left out.";
 
@@ -110,10 +111,10 @@ function view(row: SiteShareRecord, host: SiteShareHost): SiteShareView {
 }
 
 /** What a create caller sees for one wait: the finished share, a cancellation, or in-flight progress. */
-function createOutcome(required: { waited: PushJobWait<ExportedShare>; jobId: string; format?: "static" | undefined; host: SiteShareHost }, _options = {}): unknown {
+function createOutcome(required: { waited: PushJobWait<ExportedShare>; jobId: string; format?: "static" | undefined; offlineCompatibility?: OfflineCompatibility | undefined; host: SiteShareHost }, _options = {}): unknown {
   const { waited, host } = required;
   if (waited.state === "done") {
-    if (required.format === "static") return { ...view(waited.result, host), message: (waited.result.notices?.includes(DOMAINLESS_DISCOVERY_NOTICE) ? DOMAINLESS_DISCOVERY_NOTICE + " " : "") + "Extract the ZIP, then open index.html inside the extracted folder in your browser; it lists every exported theme and page. No local server is needed to view the exported pages. README.txt lists features that need a server." };
+    if (required.format === "static") return { ...view(waited.result, host), offlineCompatibility: required.offlineCompatibility, message: (waited.result.notices?.includes(DOMAINLESS_DISCOVERY_NOTICE) ? DOMAINLESS_DISCOVERY_NOTICE + " " : "") + "Extract the ZIP, then open index.html inside the extracted folder in your browser; it lists every exported theme and page. No local server is needed to view the exported pages. README.txt lists features that need a server." };
     return { ...view(waited.result, host), ...(waited.result.url ? {} : { message: host.zipOnlyMessage }) };
   }
   if (waited.state === "abandoned") throw new SiteShareRefusal({ code: "CANCELLED", message: "Share export was cancelled." });
@@ -213,7 +214,11 @@ async function exportStaticShare({ ctx, input, bounded, stage }: { ctx: ShareBac
   stage.step = "archive";
   const archive = await host.buildStaticSiteZip({ ...selection, zip: required.zip }, { signal: bounded, progress: input.progress, notices, credentialWarnings });
   stage.step = "delivery";
-  return await host.createSiteShare({ registry: required.registry, site: required.site, name: copy.filename, archive }, { signal: bounded, filename: copy.filename, expiresAt: input.expiresAt, notices, credentialWarnings });
+  const record = await host.createSiteShare({ registry: required.registry, site: required.site, name: copy.filename, archive }, { signal: bounded, filename: copy.filename, expiresAt: input.expiresAt, notices, credentialWarnings });
+  const offlineCompatibility = selection.copies.map(({ metadata, publicOrigin }) => ({
+    theme: metadata.theme, findings: staticCopyLimitations({ metadata, publicOrigin }, { download: true }),
+  }));
+  return { ...record, offlineCompatibility };
 }
 
 /** The full-backup flavour of an export: prepare the content, archive and deliver it. */
@@ -303,7 +308,9 @@ async function createShare({ ctx, input, options }: { ctx: ShareBackendContext; 
   const job = jobs.find(key) ?? startExport({ ctx, startRequired: { key, resumedJobId: input.jobId, expiresAt: await newShareExpiry({ ctx, input }), format: input.format, themeIds: selection.themeIds, publicUrl: selection.publicUrl, includeSavedKeys: input.includeSavedKeys } });
   const waited = await jobs.wait({ job, signal: input.signal, budgetMs: options.waitMs ?? 1500 });
   const outcome = waited.state === "done" ? { ...waited, result: await required.registry.get({ site: required.site, shareId: waited.result.shareId }) ?? waited.result } : waited;
-  return createOutcome({ waited: outcome, jobId, format: input.format, host: required.host });
+  // The registry refresh supplies current status; the completed job owns compatibility findings.
+  const offlineCompatibility = waited.state === "done" ? waited.result.offlineCompatibility : undefined;
+  return createOutcome({ waited: outcome, jobId, format: input.format, offlineCompatibility, host: required.host });
 }
 
 async function acknowledgeShare({ ctx, shareId }: { ctx: ShareBackendContext; shareId: string }, _optional = {}): Promise<SiteShareView> {

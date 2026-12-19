@@ -48,8 +48,8 @@
 import type { EditTarget } from "./target.js";
 import type { PartId, Snapshot } from "./types.js";
 import { ToolInputError } from "@jini-ai/core";
-import { createTurnChangeReceipt, TurnChangeConflictError, undoTurnChangeReceipt,
-  type TurnChangeReceipt, type TurnChangeUndoPort } from "./turn-change-receipts.js";
+import { createTurnChangeReceipt, TurnChangeConflictError, TurnDeleteUndoApprovalRequiredError, redoTurnChangeReceipt, undoTurnChangeReceipt,
+  type TurnChangeReceipt, type TurnChangeUndoOptions, type TurnChangeUndoPort } from "./turn-change-receipts.js";
 
 export const DEFAULT_HISTORY_LIMIT = 50;
 
@@ -129,7 +129,7 @@ export interface EditHistory {
    *
    * @returns the entry that was reverted, or `null` when there is nothing to undo.
    */
-  undo(): Promise<HistoryEntry | null>;
+  undo(options?: TurnChangeUndoOptions): Promise<HistoryEntry | null>;
 
   /**
    * Re-apply the most recently undone entry, writing each part's `after` content in order.
@@ -289,22 +289,30 @@ function runTransaction<T>(
   });
 }
 
-async function replayEntry(state: HistoryState, entry: HistoryEntry, side: "before" | "after"): Promise<void> {
+async function replayGuarded({ receipt, port, side }: {
+  receipt: TurnChangeReceipt; port: TurnChangeUndoPort; side: "before" | "after";
+}, options?: TurnChangeUndoOptions): Promise<void> {
+  // Redo is the same conditional replay with proof of the inverse state.
+  // It replays the forward changes and cannot turn a creation into a delete restoration.
+  const result = side === "before"
+    ? await undoTurnChangeReceipt({ receipt, port }, options)
+    : await redoTurnChangeReceipt({ receipt, port });
+  if (result.status === "unverified") throw new TurnChangeConflictError(result);
+  // Keep the stack entry in place so the host can confirm and retry the same undo.
+  if (result.status === "approval-required") throw new TurnDeleteUndoApprovalRequiredError(result.deletedIds);
+}
+
+async function replayEntry(state: HistoryState, entry: HistoryEntry, side: "before" | "after", options?: TurnChangeUndoOptions): Promise<void> {
   const { receipt } = entry;
   if (receipt && state.guardedReplay) {
-    // Redo is the same conditional replay with proof of the inverse state.
-    const expected = side === "before" ? receipt : {
-      ...receipt, changes: receipt.changes.map(change => ({ ...change, before: change.after, after: change.before })),
-    };
-    const result = await undoTurnChangeReceipt({ receipt: expected, port: state.guardedReplay });
-    if (result.status === "unverified") throw new TurnChangeConflictError(result);
+    await replayGuarded({ receipt, port: state.guardedReplay, side }, options);
     return;
   }
   const changes = side === "before" ? [...entry.changes].reverse() : entry.changes;
   await replayChanges({ target: state.target, changes, side });
 }
 
-async function undoLast(state: HistoryState): Promise<HistoryEntry | null> {
+async function undoLast(state: HistoryState, options?: TurnChangeUndoOptions): Promise<HistoryEntry | null> {
   const { undoStack, redoStack } = state;
   // Peeked, not popped: a `replacePart` that throws partway through leaves the earlier parts
   // already rewound, and popping first would strand that half-applied entry in NEITHER stack —
@@ -316,7 +324,7 @@ async function undoLast(state: HistoryState): Promise<HistoryEntry | null> {
   // Identified turns instead replay one atomic batch and leave the entire entry in place on conflict.
   const entry = undoStack[undoStack.length - 1];
   if (!entry) return null;
-  await replayEntry(state, entry, "before");
+  await replayEntry(state, entry, "before", options);
   undoStack.pop();
   redoStack.push(entry);
   return entry;
@@ -382,7 +390,7 @@ export function createEditHistory(
 
     canUndo: () => undoStack.length > 0,
     canRedo: () => redoStack.length > 0,
-    undo: () => mutate(() => undoLast(state)),
+    undo: options => mutate(() => undoLast(state, options)),
     redo: () => mutate(() => redoLast(state)),
     restore: ({ snapshot }: { readonly snapshot: Snapshot }) => mutate(() => restoreSnapshot(state, snapshot)),
 
