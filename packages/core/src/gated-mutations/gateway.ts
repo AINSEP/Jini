@@ -256,6 +256,8 @@ export async function confirm(
     throw new TokenExpiredError({ message: "The issued card has expired or was already confirmed." });
   }
   await deps.tokens.save({ record: token });
+  // Uninstall can win while the backing store is saving the token.
+  hooks.approvalBinding?.activation?.signal.throwIfAborted();
   return token;
 }
 
