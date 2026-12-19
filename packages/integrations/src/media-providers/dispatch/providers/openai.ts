@@ -40,7 +40,9 @@ import {
   OPENAI_TTS_VOICES,
   withRequestInit,
 } from '../openai-compatible.js';
-import { createRawBytesParser, readDirectOpenAIImageBytes } from '../response-parsers.js';
+import { createRawBytesParser } from '../response-parsers.js';
+import { imageCount, imageMultipart, imageSize, MAX_IMAGE_RESPONSE_BYTES, readImageBatch } from '../image-batch.js';
+import { MediaProviderError, mediaTransportError } from '../provider-error.js';
 import type { MediaSpeechFormat, ProviderCredentials, RenderContext, RenderResult } from '../types.js';
 import { dispatchVendorRequest, requireApiKey } from '../vendor-adapter.js';
 import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
@@ -110,58 +112,64 @@ function resolveSpeechVoice({ voice }: { voice: string | undefined }): { voiceId
 interface OpenAIImageMeta {
   readonly tag: OpenAITag;
   readonly wireModel: string;
+  readonly count: number;
+}
+
+function openAIImageFields(ctx: RenderContext, azure: boolean): Record<string, unknown> {
+  const n = imageCount(ctx.count);
+  // DALL-E 3 only accepts one image per request, including for aliased deployments.
+  if (ctx.model === 'dall-e-3' && n !== 1) {
+    throw new MediaProviderError('invalid_request', 'OpenAI DALL-E 3 supports one image per request.');
+  }
+  const fields: Record<string, unknown> = {
+    prompt: ctx.prompt || 'A high-quality reference image.',
+    n,
+    size: imageSize(ctx.size, openaiSizeFor({ model: ctx.model }, { aspect: ctx.aspect })),
+    quality: 'medium',
+  };
+  // The Azure deployment path supplies the model.
+  if (!azure) fields.model = ctx.wireModel;
+  // The older DALL-E wire format uses different quality names and requires response_format.
+  if (ctx.model.startsWith('dall-e-')) {
+    fields.response_format = 'b64_json';
+    fields.quality = ctx.model === 'dall-e-3' ? 'hd' : 'standard';
+  }
+  return fields;
 }
 
 const openAIImageAdapter: VendorAdapter<OpenAIImageMeta> = {
-  requireCredential: requireApiKey({ message: OPENAI_IMAGE_NO_CREDENTIAL_MESSAGE }),
+  transportError: (cause, ctx) => mediaTransportError("OpenAI image", cause, ctx.signal),
+  requireCredential({ credentials }) {
+    if (!credentials.apiKey) throw new MediaProviderError('missing_credential', OPENAI_IMAGE_NO_CREDENTIAL_MESSAGE);
+  },
 
-  buildRequest({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): VendorRequest<OpenAIImageMeta> {
+  buildRequest({ ctx, credentials }) {
     const { rawBase, azure, tag, headers } = resolveOpenAITarget({ credentials });
-    const url = buildOpenAIImageUrl({ baseUrl: rawBase, isAzure: azure });
-
-    const body: Record<string, unknown> = {
-      prompt: ctx.prompt || 'A high-quality reference image.',
-      n: 1,
-      size: openaiSizeFor({ model: ctx.model }, { aspect: ctx.aspect }),
-    };
-    // For non-Azure calls, include `model` in the body. Azure infers it from
-    // the deployment in the path so omitting it keeps payloads compatible
-    // across both flavors. The wire-name (post-alias) goes on the body so a
-    // host's model-aliasing layer, if any, reaches the API.
-    if (!azure) {
-      body.model = ctx.wireModel;
-    }
-    // Capability branches key off the CATALOG id (not the wire alias) so a
-    // host that aliased `dall-e-3` to a custom Azure/proxy deployment still
-    // gets the DALL-E-specific quality + response_format flags.
-    if (ctx.model.startsWith('dall-e-')) {
-      body.response_format = 'b64_json';
-      body.quality = ctx.model === 'dall-e-3' ? 'hd' : 'standard';
-    } else {
-      // gpt-image-* accepts quality 'high' | 'medium' | 'low'.
-      body.quality = 'high';
-    }
-
+    const fields = openAIImageFields(ctx, azure);
+    const reference = ctx.imageRefs[0] ?? ctx.imageRef;
+    // DALL-E 3 has no edits endpoint. Preserve its existing text generation.
+    const edit = reference !== null && ctx.model !== 'dall-e-3';
+    const url = buildOpenAIImageUrl({ baseUrl: rawBase, isAzure: azure }, { edit });
     return {
       url,
       init: withRequestInit(ctx, {
         method: 'POST',
         headers,
-        body: JSON.stringify(body),
+        ...(edit ? {} : { body: JSON.stringify(fields) }),
         signal: AbortSignal.timeout(OPENAI_IMAGE_TIMEOUT_MS),
       }),
-      meta: { tag, wireModel: ctx.wireModel },
+      ...(edit ? { multipart: imageMultipart(fields, reference.dataUrl) } : {}),
+      maxResponseBytes: MAX_IMAGE_RESPONSE_BYTES,
+      meta: { tag, wireModel: ctx.wireModel, count: Number(fields.n) },
     };
   },
 
-  async parseResponse({ resp, ctx, request }: { resp: Response; ctx: RenderContext; request: VendorRequest<OpenAIImageMeta> }): Promise<RenderResult> {
-    const bytes = await readDirectOpenAIImageBytes({ resp, ctx, providerTag: 'openai' }, { statusTag: request.meta.tag });
-
-    return {
-      bytes,
-      providerNote: `${request.meta.tag}/${request.meta.wireModel} · ${ctx.aspect} · ${bytes.length} bytes`,
-      suggestedExt: '.png',
-    };
+  async parseResponse({ resp, ctx, request }) {
+    const { count, tag, wireModel } = request.meta;
+    const images = (await readImageBatch({ resp, ctx, count, provider: 'openai', statusTag: tag }))
+      .map((bytes) => ({ bytes, suggestedExt: '.png' }));
+    const { bytes, suggestedExt } = images[0]!;
+    return { bytes, suggestedExt, images, providerNote: [tag + '/' + wireModel, ctx.aspect, bytes.length + ' bytes'].join(' · ') };
   },
 };
 

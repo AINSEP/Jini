@@ -293,3 +293,58 @@ vi.mock('@jini-ai/platform/http/guarded', async (importOriginal) => {
   const { testNodeGuardedHttpPorts } = await import('../../__tests__/outbound-fixtures.js');
   return { ...original, createNodeGuardedHttpPorts: testNodeGuardedHttpPorts };
 });
+
+describe('OpenAI image batches and edits', () => {
+    it.each(['1024x1024', '1536x1024', '1024x1536'])('sends medium quality and exact %s dimensions for four images', async (size) => {
+        const outputs = ['one', 'two', 'three', 'four'];
+        const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+            expect(url).toBe('https://api.openai.com/v1/images/generations');
+            expect(JSON.parse(init.body as string)).toEqual({ model: 'gpt-image-2', prompt: 'a red bicycle', n: 4, size, quality: 'medium' });
+            return Response.json({ data: outputs.map((text) => ({ b64_json: Buffer.from(text).toString('base64') })) });
+        });
+        vi.stubGlobal('fetch', fetchMock);
+        const result = await renderOpenAIImage({ ctx: baseCtx({ count: 4, size }), credentials: { apiKey: 'sk-test' } });
+        expect(result.bytes.toString()).toBe('one');
+        expect(result.images?.map((image) => image.bytes.toString())).toEqual(outputs);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends binary image bytes and text settings in the multipart edit request', async () => {
+        const source = Buffer.from([0, 128, 255]);
+        const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+            expect(url).toBe('https://api.openai.com/v1/images/edits');
+            expect(init.redirect).toBe('error');
+            expect(new Headers(init.headers).get('authorization')).toBe('Bearer sk-test');
+            const form = await new Response(init.body, { headers: init.headers }).formData();
+            expect(Object.fromEntries([...form].filter(([key]) => key !== 'image'))).toEqual({
+                model: 'gpt-image-2', prompt: 'a red bicycle', n: '1', size: '1024x1536', quality: 'medium',
+            });
+            const image = form.get('image') as File;
+            expect(image.name).toBe('reference.png');
+            expect(image.type).toBe('image/png');
+            expect(Buffer.from(await image.arrayBuffer())).toEqual(source);
+            return Response.json({ data: [{ b64_json: source.toString('base64') }] });
+        });
+        vi.stubGlobal('fetch', fetchMock);
+        const ctx = baseCtx({ size: '1024x1536', imageRef: { dataUrl: 'data:image/png;base64,' + source.toString('base64') } });
+        const result = await renderOpenAIImage({ ctx, credentials: { apiKey: 'sk-test' } });
+        expect(result.bytes).toEqual(source);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([0, 1.5, 5])('rejects invalid count %s before any request', async (count) => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+        await expect(renderOpenAIImage({ ctx: baseCtx({ count }), credentials: { apiKey: 'sk-test' } })).rejects.toMatchObject({
+            code: 'invalid_request', message: 'Image count must be an integer from 1 to 4.',
+        });
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('rejects an incomplete batch with a typed response error', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => Response.json({ data: [{ b64_json: 'eA==' }] })));
+        await expect(renderOpenAIImage({ ctx: baseCtx({ count: 2 }), credentials: { apiKey: 'sk-test' } })).rejects.toMatchObject({
+            code: 'invalid_response', message: 'openai returned a different number of images than requested.',
+        });
+    });
+});

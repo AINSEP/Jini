@@ -8,7 +8,8 @@ export type MediaOutboundRequestInit = MediaWireRequestInit;
 export interface MediaGuardedFetchOptions {
   readonly method?: HttpRequest['method'];
   readonly headers?: ConstructorParameters<typeof Headers>[0];
-  readonly body?: string | URLSearchParams;
+  readonly body?: string | URLSearchParams | Uint8Array;
+  readonly maxResponseBytes?: number;
   readonly signal?: AbortSignal;
   readonly redirect?: RequestRedirect;
   /** Deadline over DNS, redirects and the complete decoded body. */
@@ -51,20 +52,35 @@ export const defaultMediaOutboundMessages = {
  */
 export async function fetchMediaOutbound(
   { url, timeoutMs, httpClient, guardedFetch }: { url: string; timeoutMs: number; httpClient: HttpClientPort; guardedFetch: MediaGuardedFetch },
-  { init = {}, outboundMessages }: Omit<MediaOutboundOptions, 'httpClient' | 'guardedFetch'> & { init?: MediaOutboundRequestInit } = {},
+  { init = {}, outboundMessages, multipart, maxResponseBytes }: Omit<MediaOutboundOptions, 'httpClient' | 'guardedFetch'> & { init?: MediaOutboundRequestInit; multipart?: FormData; maxResponseBytes?: number } = {},
 ): Promise<Response> {
   const messages = { ...defaultMediaOutboundMessages, ...outboundMessages };
   // Every wire refusal happens before any I/O starts.
   const { method, body } = validateMediaWireRequest({ init, messages });
   const client = requireMediaHttpClient({ httpClient });
+  const payload = await outboundPayload(init, body, multipart);
   return requireMediaGuardedFetch({ guardedFetch })({ client, url, timeoutMs }, {
     method,
-    ...(init.headers === undefined ? {} : { headers: init.headers }),
-    ...(body == null ? {} : { body }),
+    ...payload,
+    ...(maxResponseBytes === undefined ? {} : { maxResponseBytes }),
     ...(init.signal == null ? {} : { signal: init.signal }),
     totalDeadlineMs: timeoutMs,
     redirect: 'error',
   });
+}
+
+async function outboundPayload(
+  init: MediaOutboundRequestInit, body: string | URLSearchParams | null | undefined, multipart?: FormData,
+): Promise<Pick<MediaGuardedFetchOptions, 'headers' | 'body'>> {
+  // Only the adapter-supplied multipart field may introduce binary uploads.
+  if (multipart === undefined) return {
+    ...(init.headers === undefined ? {} : { headers: init.headers }),
+    ...(body == null ? {} : { body }),
+  };
+  const encoded = new Response(multipart);
+  const headers = new Headers(init.headers);
+  headers.set('content-type', encoded.headers.get('content-type')!);
+  return { headers, body: new Uint8Array(await encoded.arrayBuffer()) };
 }
 
 /** Refuse, in this order: a raw dispatcher, a method outside the guarded client's set, a non-text body.

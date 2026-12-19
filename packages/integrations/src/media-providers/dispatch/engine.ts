@@ -158,6 +158,7 @@ export function createMediaDispatchEngine({ registry, httpClient, guardedFetch }
       const ctx: RenderContext = {
         ...buildRenderContext({ request, resolvedAudioKind, length, duration }),
         httpClient,
+        ...(signal === undefined ? {} : { signal }),
         guardedFetch: signal === undefined ? boundGuardedFetch : bindMediaCallSignal({ guardedFetch: boundGuardedFetch, signal }),
         ...(options.allowPrivateNetwork === undefined ? {} : { allowPrivateNetwork: options.allowPrivateNetwork }),
         ...(options.outboundMessages === undefined ? {} : { outboundMessages: options.outboundMessages }),

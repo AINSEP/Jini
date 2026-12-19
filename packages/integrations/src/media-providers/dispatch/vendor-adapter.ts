@@ -55,7 +55,10 @@ export async function dispatchVendorRequest<Meta = undefined>({ adapter, ctx, cr
   // still applies unchanged; `GENERATE` (10min) matches what those two vendors already picked
   // deliberately for the same reason — media generation genuinely finishes on that order, not in
   // seconds, so anything shorter would abort a legitimately still-generating request.
-  const resp = await fetchMediaOutbound({ url: request.url, timeoutMs: FETCH_TIMEOUT_MS.GENERATE, httpClient: requireMediaHttpClient(ctx), guardedFetch: requireMediaGuardedFetch(ctx) }, { ...ctx, init: request.init });
+  const resp = await fetchMediaOutbound({ url: request.url, timeoutMs: FETCH_TIMEOUT_MS.GENERATE, httpClient: requireMediaHttpClient(ctx), guardedFetch: requireMediaGuardedFetch(ctx) }, { ...ctx, init: request.init,
+    ...(request.multipart === undefined ? {} : { multipart: request.multipart }),
+    ...(request.maxResponseBytes === undefined ? {} : { maxResponseBytes: request.maxResponseBytes }),
+  }).catch((cause: unknown) => { throw adapter.transportError?.(cause, ctx) ?? cause; });
   return adapter.parseResponse({ resp: resp, ctx: ctx, request: request });
 }
 

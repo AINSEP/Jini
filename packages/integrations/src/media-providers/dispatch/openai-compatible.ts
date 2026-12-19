@@ -167,8 +167,8 @@ export function buildOpenAICompatibleGenerationUrl({ baseUrl, endpoint }: { base
 }
 
 /** Builds the `/images/generations` URL, appending the default Azure `api-version` when the caller didn't supply one. */
-export function buildOpenAIImageUrl({ baseUrl, isAzure }: { baseUrl: string; isAzure: boolean }, _optional: Record<string, never> = {}): string {
-  const url = buildOpenAICompatibleGenerationUrl({ baseUrl, endpoint: 'images' });
+export function buildOpenAIImageUrl({ baseUrl, isAzure }: { baseUrl: string; isAzure: boolean }, { edit = false }: { edit?: boolean } = {}): string {
+  const url = buildOpenAICompatibleUrl(baseUrl, 'images', edit ? 'edits' : 'generations');
   let parsed: URL;
   try {
     parsed = new URL(url);

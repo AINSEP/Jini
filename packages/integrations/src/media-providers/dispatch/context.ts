@@ -55,5 +55,8 @@ export function buildRenderContext({ request, resolvedAudioKind, length, duratio
     requestInit: request.requestInit || {},
     speechFormat: resolveSpeechFormat({ requested: request.speechFormat }),
     onProgress: request.onProgress,
+    ...(request.count === undefined ? {} : { count: request.count }),
+    ...(request.size === undefined ? {} : { size: request.size }),
+    ...(request.seed === undefined ? {} : { seed: request.seed }),
   };
 }
