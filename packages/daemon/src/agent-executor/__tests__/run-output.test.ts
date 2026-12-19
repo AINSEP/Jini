@@ -54,7 +54,7 @@ describe('observeRunOutput settle', () => {
     const guard = observeRunOutput({ lifecycle, runId, agentName: 'Fixture' });
     await emitAll(lifecycle, runId, [text('partial'), { event: 'error', data: { message: 'upstream broke' } }]);
     expect(await guard.settle({ status: 'succeeded' })).toBe('failed');
-    expect(await errorMessages(lifecycle, runId)).toEqual(['upstream broke', 'Fixture ended with an error.']);
+    expect(await errorMessages(lifecycle, runId)).toEqual(['upstream broke']);
   });
 
   it('keeps the typed no-reply diagnostic as the only run error even with a stderr denial', async () => {

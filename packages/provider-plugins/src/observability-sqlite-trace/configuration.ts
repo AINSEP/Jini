@@ -1,11 +1,13 @@
 import { PluginProviderStartupError } from '@jini-ai/core/contracts/plugin-sdk';
 import type { AiContentCapture } from '@jini-ai/core/contracts/ai-trace';
+import type { TraceRetention } from './retention.js';
 import type { SqliteTraceTags } from './contract.js';
 
 /** The settings shared by both provider entries of this plugin. */
 export interface SqliteTraceSettings extends SqliteTraceTags {
   readonly path: string;
   readonly capture: AiContentCapture;
+  readonly retention?: TraceRetention;
 }
 
 /** A host registered the plugin without a required binding. Plain words; `details` is what Copy details shows. */
@@ -30,12 +32,37 @@ function captureOf({ value }: { value: unknown }): AiContentCapture {
   throw new TypeError("capture must be 'off', 'metadata' or 'full'");
 }
 
+class SqliteTraceRetentionConfigError extends RangeError {
+  readonly code = 'sqlite_trace_invalid_retention' as const;
+}
+
+function positiveSetting(value: unknown, name: string, fallback: number): number {
+  if (value === undefined || value === '') return fallback;
+  // The settings dialog supplies decimal text; programmatic hosts may pass a number.
+  const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+  if (typeof number !== 'number' || !Number.isSafeInteger(number) || number < 1) {
+    throw new SqliteTraceRetentionConfigError(`${name} must be a positive integer.`);
+  }
+  return number;
+}
+
+function readRetention(settings: Readonly<Record<string, unknown>>): TraceRetention | undefined {
+  const { maxAgeMs, maxBytes } = settings;
+  if ([maxAgeMs, maxBytes].every(value => value === undefined || value === '')) return;
+  return {
+    maxAgeMs: positiveSetting(maxAgeMs, 'maxAgeMs', 7 * 24 * 60 * 60 * 1_000),
+    maxBytes: positiveSetting(maxBytes, 'maxBytes', 50 * 1024 * 1024),
+  };
+}
+
 /** Reads the manifest settings, defaulting only the tags (`app`, `scenario`, `commit`). */
 export function readSqliteTraceConfiguration(required: { readonly settings: Readonly<Record<string, unknown>> }, _optional: Record<string, never> = {}): SqliteTraceSettings {
   const { settings } = required;
   const path = textOf({ value: settings.path, name: 'path' });
+  const retention = readRetention(settings);
   return {
     path,
+    ...(retention === undefined ? {} : { retention }),
     app: textOf({ value: settings.app, name: 'app' }, { fallback: 'jini' }),
     scenario: textOf({ value: settings.scenario, name: 'scenario' }, { fallback: 'default' }),
     commit: textOf({ value: settings.commit, name: 'commit' }, { fallback: 'unknown' }),

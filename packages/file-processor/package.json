@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/file-processor",
-  "version": "0.7.30",
+  "version": "0.7.31",
   "description": "Guarded file and conversation attachment reading with opt-in document extractors and exporters.",
   "license": "Apache-2.0",
   "repository": {
@@ -15,6 +15,7 @@
     "entries": {
       ".": "node",
       "./captions": "universal",
+      "./isolated": "node",
       "./read/pdf": "node",
       "./read/docx": "node",
       "./read/xlsx": "node",
@@ -71,6 +72,10 @@
       "import": "./dist/captions/index.js",
       "default": "./dist/captions/index.js"
     },
+    "./isolated": {
+      "types": "./dist/isolated/index.d.ts",
+      "node": "./dist/isolated/index.js"
+    },
     "./read/pdf": {
       "types": "./dist/read/pdf.d.ts",
       "import": "./dist/read/pdf.js",
@@ -120,6 +125,8 @@
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
+    "@pdf-lib/fontkit": "1.1.1",
+    "dejavu-fonts-ttf": "2.37.3",
     "file-type": "22.3.0",
     "image-size": "2.3.0",
     "papaparse": "5.7.1",

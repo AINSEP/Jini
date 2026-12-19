@@ -1,3 +1,8 @@
+## 0.7.31
+
+- Publish Higgsfield Media 1.2.1 with the OAuth host contribution, async media guidance, and a standalone stdio proxy for hosted tool discovery and calls.
+- Advance Calendar to 0.1.3 and Cloudflare to 0.3.7 to publish their existing bundled payload changes.
+
 ## 0.7.24
 
 - The Agent Plugin tools file parser (`parseAgentPluginToolsFile`) no longer limits the number of declarations (was 128), the description length (was 8000 characters) or the input schema size (was 64 KiB). Oversized schema `examples` are kept instead of being dropped with a diagnostic. The name pattern, the `.mjs` module rule, the object-schema rule, the non-empty description and the at-least-one-declaration rule still apply. The refusal texts changed to `tools must list at least one declaration` and `tool '<name>' needs a non-empty description`.

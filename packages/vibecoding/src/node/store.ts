@@ -138,15 +138,19 @@ function checkManifestFile({ file, paths, limits }: { file: ManifestFile; paths:
   if (!isByteCount(file.size, limits.maxFileBytes)) corrupt('invalid manifest size');
 }
 function checkCurrent({ value, root }: { value: unknown; root: string }): Current {
-  const current = value as Current | null;
+  const current = value as (Current & { readonly prior?: readonly string[] }) | null;
   if (current?.version !== 1 || current.root !== root) corrupt('stateDir belongs to another root or schema');
   assertHash(current.revision);
   if (!Number.isSafeInteger(current.generation) || current.generation < 1) corrupt('invalid generation');
   checkPending(current.pending);
   checkObserved(current.observed);
+  const { prior, priorRevisions: canonical, ...journal } = current;
+  // Jenzi wrote durable restore points as `prior` in version 1 journals.
+  const priorRevisions = canonical === undefined ? prior : canonical;
   // Version 1 pointers written before durable retention have no prior revisions.
-  if (current.priorRevisions !== undefined) checkPriorRevisions(current.priorRevisions);
-  return current;
+  if (priorRevisions === undefined) return journal;
+  checkPriorRevisions(priorRevisions);
+  return { ...journal, priorRevisions };
 }
 function checkPriorRevisions(revisions: readonly string[]): void {
   if (!Array.isArray(revisions) || revisions.length > MAX_DURABLE_REVISIONS) corrupt('invalid prior revisions');

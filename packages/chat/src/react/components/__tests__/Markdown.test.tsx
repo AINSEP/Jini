@@ -136,6 +136,40 @@ describe('Markdown', () => {
     expect(container.textContent).toBe(text);
   });
 
+  it.each(['.', ',', ';', ':', '!', '?', ')', '?!', ').'])(
+    'leaves trailing %s outside a bare autolink',
+    (suffix) => {
+      const href = 'https://example.com/docs';
+      const text = `See ${href}${suffix} Then continue.`;
+      const { container } = render(<Markdown>{text}</Markdown>);
+      expect(screen.getByRole('link', { name: href })).toHaveAttribute('href', href);
+      expect(container.textContent).toBe(text);
+    },
+  );
+
+  it('keeps the balanced parentheses of a bare Wikipedia URL inside an enclosing sentence', () => {
+    const href = 'https://en.wikipedia.org/wiki/Mercury_(planet)';
+    const text = `Read the article (${href}).`;
+    const { container } = render(<Markdown>{text}</Markdown>);
+    expect(screen.getByRole('link', { name: href })).toHaveAttribute('href', href);
+    expect(container.textContent).toBe(text);
+  });
+
+  it('keeps nested parentheses and interior query punctuation in a bare URL', () => {
+    const href = 'https://example.com/item_(part_(2))?q=hello,world&next=a:b';
+    const text = `See ${href}!`;
+    const { container } = render(<Markdown>{text}</Markdown>);
+    expect(screen.getByRole('link', { name: href })).toHaveAttribute('href', href);
+    expect(container.textContent).toBe(text);
+  });
+
+  it('leaves a bare scheme with only sentence punctuation as text', () => {
+    const text = 'Example: https://.';
+    const { container } = render(<Markdown>{text}</Markdown>);
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(container.textContent).toBe(text);
+  });
+
   it('gives another website no new-tab icon: the link itself already opens a new tab', () => {
     render(<Markdown>{'see [docs](https://example.com/docs) and https://example.com/more'}</Markdown>);
     expect(screen.queryByRole('link', { name: 'Open in new tab' })).toBeNull();

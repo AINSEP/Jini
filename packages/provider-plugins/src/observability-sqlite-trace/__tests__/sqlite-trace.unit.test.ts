@@ -61,7 +61,7 @@ describe('sqlite trace store', () => {
     await store.flush({});
     expect(open).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledWith({ path: '/tmp/trace.sqlite' });
-    expect(fake.version()).toBe(2);
+    expect(fake.version()).toBe(3);
     expect(fake.statements.some(entry => entry.sql.includes('CREATE TABLE IF NOT EXISTS runs'))).toBe(true);
     store.recordAiTrace({ event: { kind: 'run_finished', traceId: 't1', at: 2, outcome: 'succeeded', error: null, totals: { turns: 1, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null } } });
     await store.flush({});
@@ -116,7 +116,7 @@ describe('sqlite trace store', () => {
   });
 
   it('closes an incompatible connection and retries opening on the next write', async () => {
-    const incompatible = recordingDatabase({ initialVersion: 3 });
+    const incompatible = recordingDatabase({ initialVersion: 4 });
     const working = recordingDatabase({});
     const open = openOf(working).mockResolvedValueOnce(incompatible.db);
     const onFailure = vi.fn();
@@ -124,7 +124,7 @@ describe('sqlite trace store', () => {
     store.recordAiTrace({ event: runStarted({}) });
     await store.flush({});
     expect(incompatible.closed()).toBe(1);
-    expect(incompatible.version()).toBe(3);
+    expect(incompatible.version()).toBe(4);
     expect(incompatible.writes()).toHaveLength(0);
     expect(onFailure).toHaveBeenCalledTimes(1);
 
@@ -133,8 +133,9 @@ describe('sqlite trace store', () => {
     store.recordAiTrace({ event: runStarted({ runId: 'r3' }) });
     await closing;
     expect(open).toHaveBeenCalledTimes(2);
-    expect(working.writes()).toHaveLength(1);
+    expect(working.writes()).toHaveLength(2);
     expect(working.writes()[0]?.params).toContain('r2');
+    expect(working.writes()[1]?.params).toEqual([1]);
     expect(working.closed()).toBe(1);
   });
 });

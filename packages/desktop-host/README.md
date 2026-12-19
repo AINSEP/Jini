@@ -153,7 +153,8 @@ const controller = createAutoUpdateController({
 
 The default Node timer adapter is also exported as `createNodeUpdateTimers()`. Default timing is 30 seconds before the first check, 15-minute ticks, four-hour checks, 45-minute stale presence and a two-minute install fallback. Partial timing overrides inherit the other values. `defaultUpdateMessages` is the single exported controller copy object; a host can replace it as a whole through `options.messages`.
 
-`./electron/navigation-policy` accepts raw `webContents`, including `setWindowOpenHandler(handler)` and native navigation/redirect listeners. Origin and scheme checks stay the same.
+`./electron/navigation-policy` accepts raw `webContents`, including `setWindowOpenHandler(handler)`,
+`will-navigate`, `will-frame-navigate` and `will-redirect`.
 
 `NavigableContents` still accepts native and legacy object navigation registrations. Popup-only
 contents receive a callable handler that also supports the old `{ handler }` destructuring ABI.
@@ -165,10 +166,15 @@ Window navigation, guest admission and remembered bounds have one implementation
 except `./shell/find-menu`, which only adapts Electron's positional window shape to `./electron/usability`'s Find menu.
 `./shell/guest-navigation` builds on the same navigation-policy API.
 
-Third-party pages and sign-ins open in the system default browser via `openExternal`, never in
-an embedded app window or webview.
+App and renderer policies open external HTTP(S) popups and main-frame navigations in the default
+browser via `openExternal` by default. Set `externalNavigation: 'deny'` to block those requests
+without opening the browser. By default, preview frames can navigate and redirect across origins.
+Deny mode applies the window's URL restrictions to subframes too. Both modes allow
+`about:blank` and `about:srcdoc` in subframes. Subframes never trigger browser handoff.
+During development, pass `devServerOrigin` to allow one exact HTTP(S) origin, including its scheme
+and port. The allowance defaults to off.
 
-- **Needs injected:** `openExternal`, the app origin or renderer file URL, an `isSupervisedGuestUrl` /
+- **Needs injected:** `openExternal` for browser handoff, the app origin or renderer file URL, an `isSupervisedGuestUrl` /
   `isAllowedSource` predicate, the guest `preloadPath`, and for bounds a `BoundsStorePort`
   (`read`/`write` keyed by path), the bounds file name and a `joinPath`.
 - **Provides:** popup/navigation/redirect boundaries, the sender check `isShellPageUrl`

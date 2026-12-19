@@ -57,11 +57,11 @@ subpath**. Installing only the base package does not install any of these option
 
 | Import from `@jini-ai/file-processor` | Install in your app | What it does |
 | --- | --- | --- |
-| `/read/pdf` | `npm install unpdf` | `pdfExtractor` reads bounded pages of embedded text, with no OCR |
+| `/read/pdf` | `npm install unpdf` | `pdfExtractor` reads selected PDF pages with optional text boxes and scan detection |
 | `/read/docx` | `npm install mammoth` | `docxExtractor` reads paged Word text |
 | `/read/xlsx` | `npm install exceljs` | `xlsxExtractor` reads named sheets, headers and rows |
-| `/write/pdf` | `npm install pdf-lib` | `pdfExporter` writes blank or image pages, and `mergePdfs` combines inputs in order |
-| `/write/pptx` | `npm install pptxgenjs` | `pptxExporter` writes slides with titles, positioned text and images, and speaker notes |
+| `/write/pdf` | `npm install pdf-lib` | `pdfExporter` writes graphics and selectable Unicode text. `flattenPdf` flattens form fields, and `mergePdfs` combines selected and scaled pages in order |
+| `/write/pptx` | `npm install pptxgenjs` | `pptxExporter` writes slides with editable text and graphics, image alt text, and speaker notes |
 | `/write/docx` | `npm install docx` | `docxExporter` writes headings, paragraphs, bullet lists, tables and images |
 
 ```ts
@@ -79,7 +79,9 @@ with a small shared ZIP library before opening the documents.
 The exporters are host APIs. There is no agent write tool. Each subpath exports its own
 document type. Pass `{ document, limits: {} }` for the default budgets or override the relevant
 input bytes, output bytes and item caps. Output is `{ mime, bytes }` and is never written to disk
-by the exporter. PDF sizes are points, PowerPoint positions are inches, and Word image sizes
+by the exporter. Pass one-based `pages` to `pdfExtractor.extract` and set `layout: true` for normalized boxes and scan detection. Pass `{ bytes, pages, scale }` entries to `mergePdfs` when an input needs selection or scaling. Both exporters accept a document title. PDF text uses an embedded DejaVu Sans font by default, and the PDF document can supply font bytes for other glyphs.
+
+PDF sizes are points, PowerPoint positions are inches, and Word image sizes
 are pixels. Supply image bytes directly as PNG or JPEG. This package does not resize images.
 
 <!--
@@ -103,3 +105,43 @@ const guardedText = (request: { rootPath: string; relativePath: string }) =>
 Pass that function as `guardedText` in the CMS tool dependencies. Without it, CMS calls
 the existing `readFsFile` directly. This does not enable the general tool or change the
 legacy listing and write tools.
+
+## Isolated attachment reads in Node
+
+Create one reader per authorization scope and reuse it so reads share the FIFO queue.
+The host resolves each opaque string handle, checks access, enforces `maxBytes` while
+opening, and returns `{ bytes, size, mime, name }` with a filename only.
+
+```ts
+import { createIsolatedFileReader } from '@jini-ai/file-processor/isolated';
+
+const reader = createIsolatedFileReader({
+  openApprovedBytes: (handle, { maxBytes }) => bridge.openApprovedBytes(handle, { maxBytes }),
+  maxConcurrent: 2,
+  timeoutMs: 30_000,
+  maxOldSpaceMb: 256,
+});
+const { text, truncated, kind } = await reader.read({ handle }, { signal });
+```
+
+The example shows the defaults. The timeout starts on admission and covers opening
+and extraction. Aborting a queued request skips opening entirely. A late host result
+is discarded. Use `read` for isolated extraction. The standard `AttachmentReader`
+method `resolveAttachment({ id, maxBytes }, { signal })` only resolves approved bytes.
+
+Each read forks a fresh worker. Only bytes, filename and MIME hint cross IPC.
+The worker uses the existing attachment reader with empty roots and loads the
+optional parser for the detected format. Install the corresponding peers above.
+`kind` matches the reader's content kind. Pages and sheets are separated by blank
+lines, table cells by tabs. Images have empty text. `truncated` indicates more
+pages, rows, sheets or lines are available.
+
+Catch `IsolatedFileReaderError` for `TIMEOUT`, `ABORTED`, `CRASHED` or `OOM`.
+Timeout and abort kill a running child. OOM requires a V8 memory diagnostic.
+An unexplained exit, including an external kill, reports CRASHED. Reader refusals
+retain `FileProcessingError` codes. Host opening errors propagate to the caller.
+
+A custom `spawn(workerUrl, forkOptions)` can adapt Node's `fork` to a desktop host.
+Preserve advanced IPC serialization and the heap flag, and ship the compiled
+worker alongside the entry point. The limit applies to V8 old space only.
+Process isolation contains parser crashes but provides no OS permissions sandbox.

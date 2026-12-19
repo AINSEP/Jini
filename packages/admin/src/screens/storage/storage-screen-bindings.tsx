@@ -1,3 +1,4 @@
+import { describeErrorForLog } from '@jini-ai/core';
 import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { ButtonHTMLAttributes, ComponentType, ReactNode } from "react";
 import { StorageScreen, type StorageScreenProps } from "./StorageScreen.js";
@@ -35,7 +36,7 @@ export function createStorageReporter({ deps }: { deps: {
     const message = recordFailureCopy({
       error, step: "Use storage controls", operation: "admin.storage", message: deps.failureCopy,
     }, { reporter: deps.reporter });
-    deps.log(deps.failureLog, message);
+    deps.log(deps.failureLog, `${message} [${describeErrorForLog({ err: error })}]`);
     return message;
   };
 }
