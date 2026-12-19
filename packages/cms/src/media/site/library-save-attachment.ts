@@ -1,6 +1,6 @@
 import { captureMediaUploaded } from "./analytics.js";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
-import { requireInputRecord, requireString, ToolInputError, type ToolRegistration } from '@jini-ai/core';
+import { defineTool, requireInputRecord, requireString, ToolInputError, type ToolRegistration } from '@jini-ai/core';
 import { adaptLegacyAuthorize, requireToolPermission } from '../../core/index.js';
 import { MAX_DOCUMENT_BYTES, MediaValidationError, uploadMedia, documentContentType, documentDisplayFilename, type MediaToolDeps, type DocumentArchiveReaderPort } from '../index.js';
 import { toolMetadata } from '@jini-ai/core/tool-metadata/media';
@@ -58,9 +58,17 @@ export function buildLibrarySaveAttachmentTool(required: {
 }, _optional: Record<string, never> = {}): ToolRegistration {
   const { deps } = required;
   return {
-    descriptor: {
+    descriptor: defineTool({
       id: 'library_save_attachment', metadata: toolMetadata.library_save_attachment,
-      description: required.description,
+      purpose: "Save an attached document or generated text to the private Library.",
+      description: `Save an attached document or generated text to the private Library.
+Use when: You want to keep a document from the current message or save drafted Markdown or plain text for future use.
+Don't use when: You want a public media asset. Use media_promote_chat_attachment for an attached image or video.
+Arguments: Use the current message’s attachment reference, or provide a plain .md or .txt filename with the text.
+${required.description.replace(/^/gm, "> ").trim()}
+Returns: Read document for the saved id, filename, type, size, and recorded uploader. It has no public URL.
+Side effects: Saves a private document on the current site.
+Fails when: The reference is from another message, the document is unsupported, the name is invalid, the size exceeds the limit, or you lack permission.`,
       inputExample: { name: 'notes.txt', content: 'Example project notes.' },
       usageNotes: 'Use a plain .md or .txt filename for generated content, or pass only an attachment ref from the current message.',
       inputSchema: { type: 'object', additionalProperties: false, oneOf: [
@@ -71,7 +79,7 @@ export function buildLibrarySaveAttachmentTool(required: {
         name: { type: 'string', minLength: 1, maxLength: 255, description: 'Generated document filename, e.g. BRAND.md or notes.txt; no folder paths.' },
         content: { type: 'string', minLength: 1, maxLength: MAX_DOCUMENT_BYTES, description: 'Generated Markdown or plain text; at most 50 MiB encoded as UTF-8.' },
       } },
-    },
+    }),
     policy: { authorize: () => 'allow' },
     handler: async ctx => {
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: 'media.upload' }, { entityType: 'media' });
