@@ -69,3 +69,11 @@ it('rejects download bytes above the cap even if an injected transport returns t
   });
   expect(send).toHaveBeenCalledTimes(2);
 });
+
+it('rejects unrecognized image bytes instead of labelling them PNG', async () => {
+  const send = vi.fn<HttpClientPort['send']>().mockResolvedValue(json({ data: [{ b64_json: Buffer.from('not an image').toString('base64') }] }));
+  await expect(setup(send).generate({ surface: 'image', model })).rejects.toMatchObject({
+    code: 'invalid_response', message: 'DeepInfra returned an unsupported image format.',
+  });
+  expect(send).toHaveBeenCalledTimes(1);
+});

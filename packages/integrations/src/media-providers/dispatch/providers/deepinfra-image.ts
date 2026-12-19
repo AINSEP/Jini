@@ -1,5 +1,5 @@
 import { imageCount, imageMultipart, imageSize, MAX_IMAGE_RESPONSE_BYTES, readImageBatch } from '../image-batch.js';
-import { buildOpenAICompatibleGenerationUrl, buildOpenAIImageEditUrl, openaiSizeFor, sniffImageExt, withRequestInit } from '../openai-compatible.js';
+import { buildOpenAICompatibleGenerationUrl, buildOpenAIImageEditUrl, openaiSizeFor, knownImageExt, withRequestInit } from '../openai-compatible.js';
 import { MediaProviderError, mediaTransportError } from '../provider-error.js';
 import type { VendorAdapter } from '../types.js';
 import { deepInfraSeed, requireDeepInfraCredential } from './deepinfra-shared.js';
@@ -50,7 +50,9 @@ export const deepInfraImageAdapter: VendorAdapter<{ count: number }> = {
   async parseResponse({ resp, ctx, request }) {
     const images = (await readImageBatch({ resp, ctx, count: request.meta.count, provider: 'DeepInfra' }, assertImageUrl))
       .map((bytes) => {
-        const suggestedExt = sniffImageExt({ bytes });
+        const suggestedExt = knownImageExt(bytes);
+        // Unknown vendor bytes must never be mislabeled as a generated PNG.
+        if (!suggestedExt) throw new MediaProviderError('invalid_response', 'DeepInfra returned an unsupported image format.');
         return { bytes, suggestedExt };
       });
     return { ...images[0]!, images, providerNote: 'deepinfra/' + ctx.wireModel };

@@ -275,12 +275,12 @@ describe('renderOpenAIImage request/response shape (pinned before refactor)', ()
         }));
         const result = await renderOpenAIImage({ ctx: baseCtx({ prompt: '', aspect: '1:1' }), credentials: { apiKey: 'k1' } });
         expect(seen!.headers).toEqual({ authorization: 'Bearer k1', 'content-type': 'application/json', 'User-Agent': 'media-provider' });
-        expect(seen!.body).toEqual({ prompt: 'A high-quality reference image.', n: 1, size: '1024x1024', model: 'gpt-image-2', quality: 'high' });
+        expect(seen!.body).toEqual({ prompt: 'A high-quality reference image.', n: 1, size: '1024x1024', model: 'gpt-image-2', quality: 'medium' });
         expect(result.providerNote).toBe('openai/gpt-image-2 · 1:1 · 2 bytes');
     });
-    it('throws a TypeError on a JSON null body instead of a tagged error (reported, not fixed)', async () => {
+    it('rejects a JSON null body with a typed, provider-specific error', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => new Response('null', { status: 200 })));
-        await expect(renderOpenAIImage({ ctx: baseCtx(), credentials: { apiKey: 'k1' } })).rejects.toThrow(TypeError);
+        await expect(renderOpenAIImage({ ctx: baseCtx(), credentials: { apiKey: 'k1' } })).rejects.toMatchObject({ code: 'invalid_response', message: 'openai response had no data[0]' });
     });
     it('keeps the non-JSON error untagged even for an Azure endpoint', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => new Response('oops', { status: 200 })));
