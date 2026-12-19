@@ -31,6 +31,9 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Preserve an admitted model alias or pick the first concrete catalog model for a new launch | `@jini-ai/agent-runtime/model-discovery` | `resolveModelForLaunch` with `context.launchPolicy: "preserve-or-first-concrete"` |
 | Pick the model to launch, with an offline fallback | `@jini-ai/agent-runtime/model-discovery` | `createAgentModelDiscovery`, `resolveModelForLaunch` |
 | Cache and queue slow CLI probes | `@jini-ai/agent-runtime/cli-probe-cache` | `createCliProbeCache`, `createCliProbeQueue` |
+| Review all delete targets in one assistant message | `@jini-ai/agent-runtime` | `runProviderToolTurn`, `prepareDeleteMessage`, `DeleteApprovalPort`, `readDeleteRevision`, `createNativeDeleteHook`, `createMcpDeleteHook` |
+| Check shell and native file deletes before launch | `@jini-ai/agent-runtime/native-tool-policy` | `executeNativeWithPolicy`, `classifyDeleteShell` |
+| Gate direct and delegated MCP deletes before dispatch | `@jini-ai/mcp` | `createMcpToolServer`, `assembleRunToolHost` |
 | Start a restricted OpenCode run with a fresh config home and an admitted provider map | `@jini-ai/daemon` | `openCodeIsolatedProviders` |
 | Disable all Claude Code built-ins for an MCP-only run | `@jini-ai/daemon`, `@jini-ai/agent-runtime` | `disableNativeBuiltins: true` |
 | Let an agent manage routines through the host scheduler and approval policy | `@jini-ai/daemon/http` | `createRoutineToolRegistrations` |

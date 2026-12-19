@@ -143,3 +143,4 @@ export const LOCAL_HOST_DEFAULT_PERMISSIONS = Object.freeze({
   capabilities: Object.freeze({ shell: true, fileWrite: true, userMcp: true, subagents: true,
     userSettings: true, web: true, workflows: true, loginEnvironment: true }),
 });
+export * from './native-delete-policy.js';

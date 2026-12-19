@@ -158,7 +158,7 @@ export interface AnthropicToolResult {
 }
 
 /** Host-owned tool execution. This module only knows how to run the wire-protocol loop — what a tool actually *does* is always the caller's business (matching `@jini-ai/http-kit`'s `RunHttpDeps.onStarted`/`db-ops.ts`'s injected `DaemonDbOperations` "the collaborator is always supplied" convention). */
-export type AnthropicToolExecutor = (call: AnthropicToolCall) => Promise<AnthropicToolResult>;
+export type AnthropicToolExecutor = ((call: AnthropicToolCall) => Promise<AnthropicToolResult>) & { prepareMessage?: (calls: readonly AnthropicToolCall[]) => Promise<void> };
 
 /** Why a `runAnthropicToolTurn` call ended its event stream. */
 export type AnthropicTurnEndReason = TurnEndReason;
@@ -654,6 +654,7 @@ export function buildAnthropicAssistantContent({ text, toolCalls }: { text: stri
 export async function executeAnthropicToolCalls({ executeTool, calls, onEvent }: { executeTool: AnthropicToolExecutor; calls: readonly AnthropicToolCall[]; onEvent: (event: AnthropicTurnEvent) => void }, _optional: Record<string, never> = {}
 ): Promise<AnthropicToolResultBlockParam[]> {
   const toolResultBlocks: AnthropicToolResultBlockParam[] = [];
+  await executeTool.prepareMessage?.(calls);
   for (const call of calls) {
     const rawResult = await executeTool(call);
     const result = guardToolResult({ result: rawResult });

@@ -225,6 +225,90 @@ For `local-full`, supply the workspace root and a supported Claude Code installa
 The daemon refuses launch if it cannot confirm support or apply the policy. Host sandbox read and write
 denials are retained independently. An omitted access level keeps the existing provider fallback.
 
+## Delete approval before execution
+
+Opt in at the executor boundary. Hosts that omit the binding keep their current dispatch.
+Use a fresh signal per turn and abort it on cancellation, disconnect or turn completion.
+The Node entry exports the following contracts and factories.
+
+```ts
+import {
+  createMcpDeleteHook, createNativeDeleteHook, executeNativeWithPolicy,
+  type DeleteApprovalPort, type DeleteBinding,
+} from '@jini-ai/agent-runtime';
+
+function bindDeletes(port: DeleteApprovalPort, workspaceRoot: string, turnId: string, signal: AbortSignal) {
+  const binding: DeleteBinding = {
+    port, workspaceRoot, turnId, signal,
+    paths({ name, input }) {
+      if (name === 'list_files') return null;
+      if (name !== 'delete_files') throw new Error('Unknown operation');
+      const paths = (input as { paths?: unknown }).paths;
+      if (!Array.isArray(paths) || !paths.every(p => typeof p === 'string')) throw new Error('Invalid paths');
+      return paths;
+    },
+    singleInput: (_, realPath) => ({ paths: [realPath] }),
+  };
+  return {
+    provider: { deleteApproval: binding },
+    mcp: { deleteApproval: createMcpDeleteHook(binding) },
+    native: { deleteApproval: createNativeDeleteHook(binding) },
+  };
+}
+```
+
+Pass `provider` as the options to `runProviderToolTurn`. The built-in adapters prepare all
+published calls in one assistant message before ordered dispatch. Custom adapters should
+await `executeTool.prepareMessage?.(calls)` and execute those same call objects in order.
+An adapter with only one call and an MCP transport with only one `tools/call` each get
+one decision for that request, including all its paths. Pass `mcp` to `createMcpToolServer`
+or `assembleRunToolHost`. A bridge with access to a complete message can call
+`prepareDeleteMessage(calls, binding)` directly and invoke each returned action once with
+its single-target executor. Explicit null selects ordinary dispatch. Never infer a batch
+from time, concurrent requests or model-generated IDs. Each subsequent round-trip gets
+a fresh check. A provider decision can include `allowDirectoryForTurn` with the absolute canonical path
+of an ancestor of an approved target inside the workspace. Only descendants are covered.
+Validation and freshness checks still run. The grant expires on turn end or abort.
+
+The trusted tool catalog owns path extraction and reconstruction. Classify every operation,
+including aliases, reject malformed input, preserve required options and validate each
+single-target request. Preserve normal authorization and audit in the executor. Only bind
+handlers that delete the specified directory entry without following links, report failures
+by throwing or returning a tool error, and can accept an absolute path.
+
+`DeleteApprovalPort.requestApproval(proposal, { turnId, workspaceRoot, signal })` returns
+a promise of `{ approved: boolean, reason?: string }`. Withdraw the card when the signal
+fires. Only literal true authorizes execution. Optional `validatePath(realPath, workspaceRoot)`
+returns a promise of `{ ok: true }` or `{ ok: false, path, code, reason }` after the engine's
+containment check. A validation failure rejects the set before prompting. A targets card
+lists requested and canonical paths, source, existence, kind, byte size or directory entry
+count, link text for symlinks and a device/inode/mtime revision. It never reads file contents.
+The resolver canonicalizes parents, rejects traversal and uses lstat on the last segment.
+`readDeleteRevision(target)` uses nanosecond mtime precision. Changed entries return
+`fingerprint-changed` with code `CHANGED`. Other outcomes are `deleted`, `missing`,
+`error` and `cancelled`. Approved items run independently without rollback.
+
+### Native tools
+
+Call `executeNativeWithPolicy({ operation, execute }, native)` **before** launching a tool.
+Supply `{ kind: 'native', tool, paths }` for native file deletes or
+`{ kind: 'shell', command, cwd }` for shell requests. The callback receives the approved
+operation and its targets. Execute only the supplied operation, which may have been split
+and rewritten to one canonical operand. Throw on failure. Never replay the original command
+after the hook returns. Empty outcomes represent a completed command without enumerated
+targets. For overwrites, deleted refers to replacement of the previous state.
+
+The shell classifier is an approval aid. **The sandbox is the security boundary.** Only a
+small literal read-only grammar passes. Simple removals and overwrites use targets.
+Computed sets such as Git worktree changes and recursive find expressions, expansion,
+interpreters, pipelines and unknown syntax require a `raw-command` card showing the
+verbatim command, cwd and reason. Raw approval has no per-path guarantees. Never grant it
+from directory consent. Deny it when the sandbox cannot constrain its effects. A host must
+enforce no-follow semantics at the actual syscall, including ancestor confinement. A revision
+check before a remote handler or subprocess launch cannot make that later syscall atomic.
+Post-execution receipts cannot implement this port. Disable unsupported native fallbacks
+when pre-launch control is required.
+
 ### Native tool consent in headless hosts
 
 Call `planRun` before preparing credentials, MCP mounts, or a child process. An
