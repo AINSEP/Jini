@@ -130,3 +130,38 @@ export const LOCAL_HOST_DEFAULT_PERMISSIONS = Object.freeze({
   capabilities: Object.freeze({ shell: true, fileWrite: true, userMcp: true, subagents: true,
     userSettings: true, web: true, workflows: true, loginEnvironment: true }),
 });
+
+const MCP_ONLY_NATIVE_DENIES = [
+  'Read', 'Glob', 'Grep', 'LS', 'NotebookRead', 'LSP', 'PowerShell', 'Monitor', 'REPL', 'Skill',
+  'TaskOutput', 'TaskStop', 'TaskCreate', 'TaskGet', 'TaskList', 'TaskUpdate', 'TodoWrite',
+  'EnterPlanMode', 'ExitPlanMode', 'AskUserQuestion', 'ScheduleWakeup', 'SendMessage', 'ListAgents',
+  'TeamCreate', 'TeamDelete', 'SubagentHandback', 'Artifact', 'CodeHost', 'PushNotification',
+  'SendFeedback', 'SendUserFile', 'ShareOnboardingGuide', 'ReportFindings', 'ListPlugins', 'ListSkills',
+  'SearchPlugins', 'SearchSkills', 'SuggestPluginInstall', 'SuggestSkills', 'propose_skills',
+  'ListMcpResourcesTool', 'ReadMcpResourceTool', 'McpEvents', 'ToolSearch', 'WaitForMcpServers',
+] as const;
+
+/** Build restricted launch options for a runtime that supports native tool deny selectors.
+ * The host supplies the explicit MCP bridge config and enforces its own tool authorization. */
+export function createMcpOnlyToolPolicy(
+  { allowedTools }: { allowedTools: readonly string[] },
+  { disallowedTools = [] }: { disallowedTools?: readonly string[] } = {},
+) {
+  // Only bridge selectors belong on the preapproval list.
+  if (!allowedTools.every(tool => /^mcp__[\w-]+__[\w*-]+$/u.test(tool))) {
+    throw new TypeError('Expected MCP tool selectors');
+  }
+  return {
+    permissionMode: 'restricted',
+    cliParity: false,
+    nativeToolAccess: false,
+    nativeCapabilities: {
+      shell: false, fileWrite: false, web: false, workflows: false, subagents: false,
+      userMcp: false, userSettings: false, loginEnvironment: false,
+    } satisfies NativeCapabilities,
+    allowedTools: [...allowedTools],
+    disallowedTools: [...new Set([...MCP_ONLY_NATIVE_DENIES, ...disallowedTools])],
+    chromeIntegration: false,
+    settingSources: [],
+  } as const;
+}
