@@ -65,9 +65,9 @@ async function checkCandidate<Entry extends ProviderEntry<unknown>>(
   }
 }
 
-function actionableRefusal<Entry>(
-  result: Exclude<ProviderResult<Entry>, { status: 'ok' }>,
-): ProviderResult<Entry> | undefined {
+type ProviderRefusal = Exclude<ProviderResult<never>, { status: 'ok' }>;
+
+function actionableRefusal(result: ProviderRefusal): ProviderRefusal | undefined {
   return result.error.code === 'not_configured' || result.error.code === 'unsupported' ? result : undefined;
 }
 
@@ -75,7 +75,7 @@ async function selectAutomaticProvider<Entry extends ProviderEntry<unknown>>(
   registry: ProviderRegistry<Entry>, options: SelectProviderOptions<Entry>,
 ): Promise<ProviderResult<RegisteredProvider<Entry>>> {
   // Preserve the preferred actionable reason when no candidate works.
-  let refusal: ProviderResult<RegisteredProvider<Entry>> | undefined;
+  let refusal: ProviderRefusal | undefined;
   const preferred = registry.getDefault();
   if (preferred) {
     const result = await checkCandidate(preferred, registry.contract, options);
