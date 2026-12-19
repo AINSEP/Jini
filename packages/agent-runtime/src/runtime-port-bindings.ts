@@ -22,7 +22,7 @@ import { createJsonEventStreamHandler } from './json-event-stream.js';
 import { applyAgentLaunchEnv } from './launch.js';
 import { prepareAgentLogFile } from './log-file.js';
 import { getRuntimeModelDiscoveryDeps } from './model-discovery-adapters.js';
-import { resolveModelForLaunch } from './model-discovery-native.js';
+import { resolveModelForLaunch, type ModelLaunchOptions } from './model-discovery-native.js';
 import { planRun, resolveNativeToolPolicy } from './native-tool-policy.js';
 import type { NativeAgentRuntime } from './native-runtime.js';
 import { checkPromptArgvBudget, checkWindowsCmdShimCommandLineBudget, checkWindowsDirectExeCommandLineBudget } from './prompt-budget.js';
@@ -124,7 +124,7 @@ function assembleAgentRuntimeBindings({ runtime, store }: { runtime: NativeAgent
     filesystem: bindFilesystem({}),
     strategies: bindStrategies({ store }),
     models: {
-      resolveForLaunch: (required: { def: RuntimeAgentDef; context: ModelDiscoveryContext; effort?: string }, optional: { signal?: AbortSignal; startupTrace?: StartupTrace | undefined } = {}) =>
+      resolveForLaunch: (required: { def: RuntimeAgentDef; context: ModelDiscoveryContext; effort?: string }, optional: ModelLaunchOptions = {}) =>
         resolveModelForLaunch(required, { ...optional, deps: getRuntimeModelDiscoveryDeps({ state }) }),
       identityKind: ({ id }: { id: string }) => modelIdentityKind({ id }),
     },

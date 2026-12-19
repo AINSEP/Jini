@@ -16,7 +16,7 @@ import type {
 import type { AgentDiscoveryConfiguration, ModelDiscoveryProbes } from './model-discovery-types.js';
 import { RuntimeSelectionError } from '@jini-ai/core/contracts/agents';
 import { readModelConfiguration } from './model-discovery-config.js';
-import { ModelProbeError, ProbeTimeout, validateRuntimeModelSelection, modelIdentityKind, normalizeReasoningSelection, normalizeDiscoveredModels, withModelProbeTimeout } from './core/model-discovery-shared.js';
+import { ModelProbeError, ProbeTimeout, validateRuntimeModelSelection, modelIdentityKind, modelReasoningOptions, normalizeReasoningSelection, normalizeDiscoveredModels, withModelProbeTimeout } from './core/model-discovery-shared.js';
 export { ModelProbeError, modelIdentityKind, normalizeDiscoveredModels, withModelProbeTimeout } from './core/model-discovery-shared.js';
 export type * from './model-discovery-types.js';
 export const MODEL_CATALOG_TTL_MS = 15 * 60_000;
@@ -402,20 +402,36 @@ export async function resolveModelForLaunch(
   const catalog = await discovery.discoverModels({ context }, { ...probeOptions, deps, staleWhileRevalidate: catalogSelection !== 'require-listed' });
   const resolution = await launchResolution({ def, context, catalog, deps, discovery }, optional);
   if (resolution.status !== 'resolved') throw new Error(resolution.reason);
-  const launchEffort = launchEffortFor({ def, catalog, resolution, effort });
+  const launchEffort = launchEffortFor({ def, catalog, resolution, effort }, { selectedFromCatalog: Boolean(catalogSelection && context.model) });
   return { model: resolution.id, catalog, resolution, ...(launchEffort ? { effort: launchEffort } : {}) };
 }
 /** The effort level a launch runs at, or a refusal when the caller named a level the model does not offer. */
-function launchEffortFor({ def, catalog, resolution, effort }: { def: ModelDiscoveryDefinition; catalog: ModelCatalogSnapshot; resolution: Extract<DefaultModelResolution, { status: 'resolved' }>; effort: string | undefined }): string | undefined {
+function launchEffortFor({ def, catalog, resolution, effort }: { def: ModelDiscoveryDefinition; catalog: ModelCatalogSnapshot; resolution: Extract<DefaultModelResolution, { status: 'resolved' }>; effort: string | undefined },
+  { selectedFromCatalog }: { selectedFromCatalog: boolean },
+): string | undefined {
   // A missing or legacy effort ('default', 'max', ...) launches at the model's own default level,
   // named explicitly, so the argv always says which level the run gets.
   const agent = { ...def, models: catalog.models, defaultModelResolution: resolution };
-  const launchEffort = normalizeReasoningSelection({ agent, model: catalog.models.find(row => row.id === resolution.id), effort });
+  const model = catalog.models.find(row => row.id === resolution.id);
+  const launchEffort = normalizeReasoningSelection({ agent, model, effort });
   // Only a caller's own explicit level is validated: a derived default is an offered level by
   // construction, and a custom model outside the catalog still launches at the agent's default.
   if (launchEffort && launchEffort === effort?.trim()) {
-    const refusal = validateRuntimeModelSelection({ agent, agentId: def.id ?? 'runtime', modelId: resolution.id, effort: launchEffort });
+    const agentId = def.id ?? 'runtime';
+    // A listed alias has already passed ID validation and can advertise its own reasoning levels.
+    const refusal = selectedFromCatalog && model
+      ? catalogEffortRefusal({ agent, model, agentId, effort: launchEffort })
+      : validateRuntimeModelSelection({ agent, agentId, modelId: resolution.id, effort: launchEffort });
     if (refusal) throw new RuntimeSelectionError(refusal);
   }
   return launchEffort;
+}
+
+
+function catalogEffortRefusal({ agent, model, agentId, effort }: Parameters<typeof modelReasoningOptions>[0]
+  & { agentId: string; effort: string }): string | null {
+  const levels = modelReasoningOptions({ agent, model });
+  // Preserve the exact model ID while rejecting effort values outside its advertised levels.
+  if (levels.some(level => level.id === effort)) return null;
+  return `Unknown effort '${effort}' for '${agentId}'. Available effort levels: ${levels.map(level => level.id).join(', ')}.`;
 }

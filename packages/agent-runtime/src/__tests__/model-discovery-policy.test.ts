@@ -766,3 +766,14 @@ describe('catalog launch selection', () => {
       .rejects.toMatchObject({ code: 'AGENT_MODEL_UNRESOLVED', model: 'ALIAS', message: 'The catalog does not list model "ALIAS".' });
   });
 });
+
+it('validates effort using a catalog alias without substituting its resolved ID', async () => {
+  const def = { fallbackModels: [{ id: 'family-latest', label: 'Family', identityKind: 'alias' as const,
+    resolvedId: 'family-v2', reasoning: [{ id: 'high', label: 'High' }] }] };
+  const required = { def, context: { ...context, model: 'family-latest' }, deps: hostDeps() };
+  const options = { catalogSelection: 'require-listed' as const };
+  expect(await resolveModelForLaunch({ ...required, effort: 'high' }, options))
+    .toMatchObject({ model: 'family-latest', effort: 'high' });
+  await expect(resolveModelForLaunch({ ...required, effort: 'low' }, options))
+    .rejects.toThrow("Unknown effort 'low' for 'runtime'. Available effort levels: high.");
+});
