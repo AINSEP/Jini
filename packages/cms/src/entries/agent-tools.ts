@@ -1,4 +1,4 @@
-import type { AgentToolDefinition } from "@jini-ai/core";
+import { arg, defineTool, type AgentToolDefinition } from "@jini-ai/core";
 /**
  * @file The Entries agent-tool catalog — this domain's instance of the per-domain `agent-tools.ts`
  * convention `packages/cms/src/content-types/agent-tools.ts`, `packages/core/src/settings/agent-tools.ts`, and every
@@ -82,17 +82,28 @@ const FIELDS_JSON_SCHEMA = {
     "The entry's field-extension bag, wrapped as { ext: { site: {...} } } envelope. Must conform to the owning content type's CURRENT field schema — an unrecognized key, a wrong-kind value, or a missing required field is rejected with every failing field named, before anything is written.",
 } as const;
 
+const ENTRY_VISIBILITY_TOOL = "collection_entry_set_visibility";
+export const entryVisibilityActions = ["publish", "unpublish"] as const;
+export const entryVisibilityCoverage = {
+  collections_entry_publish: { tool: ENTRY_VISIBILITY_TOOL, args: { action: "publish" } },
+  collections_entry_unpublish: { tool: ENTRY_VISIBILITY_TOOL, args: { action: "unpublish" } },
+} as const;
+
 /** The Entries domain's fixed agent-tool catalog: the Collections authoring surface's 4 writes
  * (create/update/publish/unpublish) plus its 1 read (list) — see this file's header for the
  * Pages/Posts naming disclosure and the 3 deliberate scope exclusions. */
 export const entriesAgentToolCatalog: AgentToolDefinition[] = [
-  {
+  defineTool({
     name: "collections_entry_list",
     inputExample: { type: "books" },
-    description:
-      "Lists Collection entries in the workspace (id, type, slug, status, title, fieldsJson, bodyJson, publishedAt, timestamps, version). " +
-      "Optionally narrowed to one content type. Mirrors the admin Collections list screen exactly — no status/date/limit filter is available " +
-      "here because the admin route itself does not expose one.",
+    purpose: "List the saved records in one or all collections.",
+    description: `List the saved records in one or all collections.
+Use when: You want to browse a collection or get an entry id and version before editing.
+Don't use when: You want to see the collection types or the fields they accept. Use collections_content_type_list.
+Arguments: The type is the collection’s key. Omit it to include every collection. This list has no date, status, or size filter.
+Returns: Read items for each entry’s id, status, fields, body, and version.
+Side effects: Reads saved records without making changes.
+Fails when: You lack permission to read collection records or the list cannot be loaded.`,
     sideEffects: "none",
     authorization: { permission: "admin.collections.read" },
     inputSchema: {
@@ -103,14 +114,18 @@ export const entriesAgentToolCatalog: AgentToolDefinition[] = [
         type: { type: "string", description: "Narrow the list to one content type's entries (its 'key'). Omit to list every type." },
       },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "collections_entry_create",
     inputExample: { type: "books", slug: "the-secret-garden", title: "The Secret Garden", fieldsJson: { author: "Frances Hodgson Burnett" } },
-    description:
-      "Creates a new draft Collection entry under an existing, ACTIVE content type. Rejected if the content type does not exist in this " +
-      "workspace, is deprecated/tombstoned, if fieldsJson fails the type's current field schema, or if (type, slug) is already taken. " +
-      "The new entry always starts in 'draft' status — use collections_entry_publish afterward to publish it.",
+    purpose: "Create a draft record in an existing collection.",
+    description: `Create a draft record in an existing collection.
+Use when: You have a new product, event, testimonial, or other item to add.
+Don't use when: You first need to define a collection or change its fields. Use collections_content_type_define or collections_content_type_update_fields.
+Arguments: Get the key and current field rules from collections_content_type_list. Choose a URL name that is unique in that collection.
+Returns: Read entry for the new id and version. Use collections_entry_publish when it is ready to go live.
+Side effects: Saves a new draft. The draft stays off the public site until published.
+Fails when: The collection is missing or retired, the URL name is taken, a required field is missing, or you lack permission.`,
     sideEffects: "mutates-durable-state",
     authorization: { permission: "admin.collections.manage" },
     inputSchema: {
@@ -120,19 +135,23 @@ export const entriesAgentToolCatalog: AgentToolDefinition[] = [
       properties: {
         type: { type: "string", minLength: 1, description: "The owning content type's key. Must be an ACTIVE content type already registered in this workspace." },
         slug: { type: "string", minLength: 1, description: "URL-safe slug, unique per (type). A second entry with the same (type, slug) is rejected as a conflict." },
-        title: { type: "string", minLength: 1, description: "Human-readable title." },
+        title: arg.string({ description: "The name displayed for this item." }, { minLength: 1 }),
         fieldsJson: { ...FIELDS_JSON_SCHEMA, description: `${FIELDS_JSON_SCHEMA.description} Omit for an empty { ext: { site: {} } } envelope.` },
         bodyJson: { description: "Optional rich-text body document (TipTap JSON). Not schema-validated." },
       },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "collections_entry_update",
     inputExample: { id: "example-book", expectedVersion: 1, title: "The Secret Garden" },
-    description:
-      "Updates an existing entry's title and/or fieldsJson (only the fields supplied change). Rejected if the entry does not exist, if its " +
-      "owning content type is tombstoned (a deprecated owning type does NOT block this), if fieldsJson fails the type's current schema, or if " +
-      "expectedVersion is stale. Cannot change an entry's bodyJson through this tool — the Collections admin editor itself does not expose that.",
+    purpose: "Change the title or fields of an existing collection record.",
+    description: `Change the title or fields of an existing collection record.
+Use when: You need to correct or replace values on a saved item.
+Don't use when: You want to create an item or change whether it is public. Use collections_entry_create, collections_entry_publish, or collections_entry_unpublish.
+Arguments: Get the current id and version from collections_entry_list. If you supply fieldsJson, include the complete set of values you want to keep.
+Returns: Read entry for the saved values and current version.
+Side effects: Updates the title or the submitted field values without changing the rich-text body or publishing status.
+Fails when: The entry is missing, its collection is marked for deletion, the values are invalid, the version is stale, or you lack permission. A retired collection still allows edits.`,
     sideEffects: "mutates-durable-state",
     authorization: { permission: "admin.collections.manage" },
     inputSchema: {
@@ -146,13 +165,18 @@ export const entriesAgentToolCatalog: AgentToolDefinition[] = [
         fieldsJson: { ...FIELDS_JSON_SCHEMA, description: `COMPLETE replacement field-extension bag. ${FIELDS_JSON_SCHEMA.description} Omit to leave fields unchanged.` },
       },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "collections_entry_publish",
     inputExample: { id: "example-book", expectedVersion: 1 },
-    description:
-      "Flips an entry to 'published' (sets publishedAt to now). Rejected only if the owning content type is tombstoned, or if " +
-      "expectedVersion is stale. A deprecated owning type does not block this. Fully reversible via collections_entry_unpublish.",
+    purpose: "Make a saved collection record public.",
+    description: `Make a saved collection record public.
+Use when: A product listing, testimonial, event, or another collection item is ready to go live.
+Don't use when: You need to edit the saved fields first. Use collections_entry_update.
+Arguments: Get the item’s id and version from collections_entry_list.
+Returns: Read entry for the published status, publish time, and new version.
+Side effects: Makes the record public and sets its publish time to now. It can later be unpublished.
+Fails when: The entry is missing, its collection is marked for deletion, the version is stale, or you lack permission.`,
     sideEffects: "mutates-durable-state",
     authorization: { permission: "admin.collections.manage" },
     inputSchema: {
@@ -161,13 +185,18 @@ export const entriesAgentToolCatalog: AgentToolDefinition[] = [
       required: ["id", "expectedVersion"],
       properties: { id: ENTRY_ID_SCHEMA, expectedVersion: EXPECTED_VERSION_SCHEMA },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "collections_entry_unpublish",
     inputExample: { id: "example-book", expectedVersion: 1 },
-    description:
-      "Flips an entry to 'unpublished' (publishedAt is left as-is; only the status changes). Rejected only if the owning content type is " +
-      "tombstoned, or if expectedVersion is stale. A deprecated owning type does not block this. Fully reversible via collections_entry_publish.",
+    purpose: "Take a collection record offline without deleting it.",
+    description: `Take a collection record offline without deleting it.
+Use when: You want to hide a public product, event, testimonial, or other item and keep its data.
+Don't use when: You want to edit the item while it remains available. Use collections_entry_update.
+Arguments: Get the item’s id and version from collections_entry_list.
+Returns: Read entry for its unpublished status and new version.
+Side effects: Removes the item from public view. It keeps the original publish time and can be published again.
+Fails when: The entry is missing, its collection is marked for deletion, the version is stale, or you lack permission.`,
     sideEffects: "mutates-durable-state",
     authorization: { permission: "admin.collections.manage" },
     inputSchema: {
@@ -176,5 +205,38 @@ export const entriesAgentToolCatalog: AgentToolDefinition[] = [
       required: ["id", "expectedVersion"],
       properties: { id: ENTRY_ID_SCHEMA, expectedVersion: EXPECTED_VERSION_SCHEMA },
     },
-  },
+  }),
+  defineTool({
+    name: ENTRY_VISIBILITY_TOOL,
+    purpose: "Publish or unpublish a saved collection record.",
+    description: `Publish or unpublish a saved collection record.
+Use when: You want a product, event, testimonial, or another collection item to go live or come offline.
+Don't use when: You need to change the item’s values. Use collections_entry_update.
+Arguments: Read the item’s id and version from collections_entry_list.
+Returns: Read entry for the new status, publish time, and version.
+Side effects: Publish makes the item public and sets its publish time to now. Unpublish takes it offline and preserves that time.
+Fails when: The entry is missing, its collection is marked for deletion, the version is stale, or you lack permission.`,
+    sideEffects: "mutates-durable-state",
+    authorization: { permission: "admin.collections.manage" },
+    inputSchema: arg.object({ description: "A collection item and its new public visibility.", properties: {
+      id: ENTRY_ID_SCHEMA,
+      expectedVersion: EXPECTED_VERSION_SCHEMA,
+      action: arg.enum({ values: entryVisibilityActions, description: "publish makes the item public now. unpublish takes it offline and keeps its data." }),
+    } }),
+    inputExample: { id: "example-book", expectedVersion: 1, action: "publish" },
+    metadata: {
+      title: "Set collection item visibility",
+      actionVariants: { inputKey: "action", values: entryVisibilityActions },
+      approval: { class: "edit", confirmation: "direct" },
+      search: {
+        aliases: Object.keys(entryVisibilityCoverage),
+        keywords: "publish unpublish collection entry item product listing public live hide offline visibility release",
+        queries: [
+          "Publish this collection item on the site.",
+          "Take this collection record offline without deleting it.",
+          "Change whether this product listing is visible to visitors.",
+        ],
+      },
+    },
+  }),
 ];

@@ -1,7 +1,7 @@
 import type { CallToolResult } from './adapters/sdk-wire.js';
 import type { MessageRelayVia, RelayedUserMessage } from '@jini-ai/protocol';
 import { postDaemonJson } from './daemon-client.js';
-import { daemonCallOptions, type McpToolContext, type McpToolDef } from './tool-protocol.js';
+import { daemonCallOptions, defineMcpTool, type McpToolContext, type McpToolDef } from './tool-protocol.js';
 
 export interface McpMessageRelay { readonly runId: string; readonly nonce: string }
 
@@ -63,9 +63,28 @@ export async function prependRunUserMessages({ result, relay, ctx }: { result: C
 
 /** Read-only for application data, non-idempotent only because each poll consumes a new prefix. */
 export function createCheckMessagesTool(relay: McpMessageRelay, _options = {}): McpToolDef {
-  return {
+  const purpose = 'Check for new messages the user sent while the current run was working.';
+  return defineMcpTool({
     name: 'check_messages',
-    description: 'Call check_messages directly to return pending user messages immediately, or "none". Never waits for new input. A daemon connection failure returns a tool error. ' + messageRelayInstructions(relay),
+    purpose,
+    description: [
+      purpose,
+      'Use when: You are between steps, coming back from a long operation, or about to finish the run.',
+      "Don't use when: You want to look up older conversation messages. Use the conversation history tool.",
+      `Arguments: No arguments are needed. ${messageRelayInstructions(relay)}`,
+      'Returns: Pending user messages in order, or none if the queue is empty. The call returns immediately.',
+      'Side effects: Marks returned messages as delivered so another check does not return them again.',
+      'Fails when: The connection to the message service fails.',
+    ].join('\n'),
+    inputExample: {},
+    metadata: { title: 'Check new user messages', search: {
+      keywords: 'check messages user new pending steer update interruption unread current run poll',
+      queries: [
+        'Did the user send another message while I was working?',
+        'Check the current run for pending user updates.',
+        'See if the user sent follow-up instructions before I finish.',
+      ],
+    } },
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     handler: async ({ ctx }) => {
@@ -73,5 +92,5 @@ export function createCheckMessagesTool(relay: McpMessageRelay, _options = {}): 
       const content = messageBlock({ messages, nonce: relay.nonce });
       return { content: content.length ? content : [{ type: 'text', text: 'none' }] };
     },
-  };
+  });
 }

@@ -1,3 +1,4 @@
+import { defineTool } from "@jini-ai/core";
 import type { AgentToolDefinition as SharedAgentToolDefinition, AgentToolSideEffect } from "@jini-ai/core";
 /**
  * @file Publishing readiness, connection, and human-confirmed pulls from the live site.
@@ -41,87 +42,109 @@ export const PUBLISH_CONTENT_EXECUTE_PULL_TOOL_ID = "publish_content_execute_pul
 const NO_ARGUMENTS_SCHEMA = { type: "object", additionalProperties: false, properties: {} } as const;
 
 export const publishContentAgentToolCatalog: AgentToolDefinition[] = [
-  {
+  defineTool({
     name: PUBLISH_CONTENT_PUBLISH_TOOL_ID,
     inputExample: { items: ["page:example-page"] },
-    description: "Publishes pending local content to the connected live site immediately, through the same plan/confirm/execute gateway as the Publish dialog. " +
-      "Call publish_content_status first to check whether publishing is ready. If asked to publish a specific item, resolve its exact key and pass it in items, such as \"page:<id>\"; types and items (exact title, slug, id or type:id) select only named items and excludeItems removes named items. If several destinations are saved, pass the chosen peerId; otherwise omit it for the connected destination. Publish everything pending only when the owner explicitly asks for everything. " +
-      "Set overwrite:true ONLY when the user explicitly asks to replace conflicting live content; defaults to skipping conflicts and reporting why. " +
-      "Waits for a human confirmation card (owner 2026-10-07). Returns published items with live publicUrl, skipped items with reasons, unchanged items, and verification problems. " +
-      "Give the live publicUrl first in your reply; an admin edit link is secondary. Never invent a live link or claim unverified items landed.",
+    purpose: "Publish selected local content to the connected public site.",
+    description: [
+      "Publish selected local content to the connected public site.",
+      "Use when: You want to send local changes live. Call publish_content_status before choosing items.",
+      "Don't use when: You want to bring live changes back to this computer. Use publish_content_plan_pull.",
+      "Arguments: To publish a specific item, resolve its exact key and pass it in items, such as \"page:<id>\". Use types to select content kinds and excludeItems to leave specific entries out. Choose peerId if there is more than one destination. Publish everything pending only when the owner explicitly asks for everything. Set overwrite:true ONLY when the user explicitly asks to replace conflicting live content; defaults to skipping conflicts and reporting why. ",
+      "Returns: Waits for a human confirmation card (owner 2026-10-07). Returns published items with live publicUrl, skipped items with reasons, unchanged items, and verification problems. Give the live publicUrl first in your reply; an admin edit link is secondary. Never invent a live link or claim unverified items landed.",
+      "Side effects: Sends approved content to the public site and may replace conflicting content if the user requested it.",
+      "Fails when: Confirmation is declined, the destination is not ready, the selection cannot be verified, or access is denied.",
+    ].join("\n"),
     sideEffects: "mutates-durable-state",
     authorization: { permission: "publish_content.apply" },
     inputSchema: { type: "object", additionalProperties: false, properties: {
-      peerId: { type: "string", minLength: 1 },
-      types: { type: "array", maxItems: 1000, items: { type: "string", minLength: 1 } },
-      items: { type: "array", maxItems: 1000, items: { type: "string", minLength: 1 } },
-      excludeItems: { type: "array", maxItems: 1000, items: { type: "string", minLength: 1 } },
+      peerId: { type: "string", minLength: 1, description: "Saved destination id. Omit for the connected site." },
+      types: { type: "array", description: "Kinds of content to publish.", maxItems: 1000, items: { type: "string", minLength: 1, description: "A content kind." } },
+      items: { type: "array", description: "Exact content identifiers to publish.", maxItems: 1000, items: { type: "string", minLength: 1, description: "An exact title, slug, id, or type:id." } },
+      excludeItems: { type: "array", description: "Exact content identifiers to leave out.", maxItems: 1000, items: { type: "string", minLength: 1, description: "An exact title, slug, id, or type:id." } },
       overwrite: { type: "boolean", description: "Only true when the user explicitly requested overwriting live conflicts." },
     } },
-  },
-  { name: PUBLISH_BACKSTOP_GAPS_TOOL_ID, inputExample: {},
-    description: "Read which kinds of site items people have sent by hand because normal publishing does not cover them yet. Returns gap labels, send counts and the last reason. Use this to suggest new normal publish types. The assistant can only read this history. A person must confirm every manual send; never fill their live-address confirmation.",
-    sideEffects: "none", authorization: { permission: "publish_content.read" }, inputSchema: NO_ARGUMENTS_SCHEMA },
-  {
+  }),
+  defineTool({ name: PUBLISH_BACKSTOP_GAPS_TOOL_ID, inputExample: {},
+    purpose: "Read which kinds of content people had to send by hand.",
+    description: [
+      "Read which kinds of content people had to send by hand.",
+      "Use when: You want to see where regular publishing lacks coverage.",
+      "Don't use when: You need to check whether the live site is connected. Use publish_content_status.",
+      "Arguments: No arguments are required. A person has to confirm every manual send and enter any required live address.",
+      "Returns: The types sent by hand, how often they were sent, and the latest reason.",
+      "Side effects: Reads the history without starting a manual send.",
+      "Fails when: Access is denied or the history cannot be read.",
+    ].join("\n"),
+    sideEffects: "none", authorization: { permission: "publish_content.read" }, inputSchema: NO_ARGUMENTS_SCHEMA }),
+  defineTool({
     name: PUBLISH_CONTENT_PLAN_PULL_TOOL_ID,
     inputExample: {},
-    description: "Fetches the live site's content and shows what pulling it down would change here; changes no content yet. " +
-      "Call to pull, download or sync live content back to this computer. Omit peerId for the connected destination; " +
-      "several destinations require choosing a saved peerId. Returns bundleId, expiresAt, peerLabel, create/update/unchanged/blocked counts, " +
-      "up to 50 conflicts with entityKey/title/reason, and unavailable/deferred blobs. Stages an expiring bundle and stores verified blob bytes. " +
-      "Use publish_content_execute_pull to apply it. To push local changes live, use publish_content_publish.",
+    purpose: "Preview changes from pulling public site content to this computer.",
+    description: [
+      "Preview changes from pulling public site content to this computer.",
+      "Use when: You want to review what would change locally before bringing back site content.",
+      "Don't use when: You already reviewed a current pull plan and want to apply it. Use publish_content_execute_pull. To send changes live, use publish_content_publish.",
+      "Arguments: Omit peerId to use the connected destination. Choose a saved peerId if there is more than one destination.",
+      "Returns: A bundleId, expiration, source label, change counts, up to 50 conflicts, and unavailable or deferred files.",
+      "Side effects: Saves a temporary plan and verified files without replacing local content.",
+      "Fails when: The live site is unavailable, no destination can be chosen, or access is denied.",
+    ].join("\n"),
     sideEffects: "mutates-durable-state",
     authorization: { permission: "publish_content.apply" },
-    inputSchema: { type: "object", additionalProperties: false, properties: { peerId: { type: "string", minLength: 1 } } },
-  },
-  {
+    inputSchema: { type: "object", additionalProperties: false, properties: { peerId: { type: "string", minLength: 1, description: "Saved destination id. Omit for the connected site." } } },
+  }),
+  defineTool({
     name: PUBLISH_CONTENT_EXECUTE_PULL_TOOL_ID,
     inputExample: { bundleId: "example-pull-bundle" },
-    description: "Applies a planned pull after the owner confirms in a dialog; overwrites the listed local items. " +
-      "Call after publish_content_plan_pull, with its bundleId and optional overwriteEntityKeys chosen from its conflicts. " +
-      "Shows a fresh summary and overwritten titles; an expired plan, changed local content or unavailable backup refuses apply. " +
-      "Nothing in tool input confirms. Decline or no answer returns executed:false; success returns executed:true, counts and per-entity outcomes. " +
-      "To push local changes live, use publish_content_publish.",
+    purpose: "Apply a reviewed plan to pull public site content to this computer.",
+    description: [
+      "Apply a reviewed plan to pull public site content to this computer.",
+      "Use when: You have a current pull plan and the owner wants to bring the planned changes back.",
+      "Don't use when: You want to see the proposed changes first. Use publish_content_plan_pull.",
+      "Arguments: Pass the bundleId and any overwriteEntityKeys from the plan. Confirmation must come from the owner through the dialog.",
+      "Returns: executed true with totals and item results, or executed false if the owner declines or does not answer.",
+      "Side effects: After confirmation, applies planned changes and replaces the selected local items.",
+      "Fails when: The plan has expired, local content changed, a backup cannot be made, or authorization fails.",
+    ].join("\n"),
     sideEffects: "mutates-durable-state",
     authorization: { permission: "publish_content.apply" },
     actorClassRule: "confirmer-must-equal-own-delegatedBy",
     inputSchema: { type: "object", additionalProperties: false, required: ["bundleId"], properties: {
-      bundleId: { type: "string", minLength: 1 },
-      overwriteEntityKeys: { type: "array", maxItems: 1000, items: { type: "string", minLength: 1 } },
+      bundleId: { type: "string", minLength: 1, description: "The bundleId returned by publish_content_plan_pull." },
+      overwriteEntityKeys: { type: "array", description: "Keys of planned conflicts the user wants replaced.", maxItems: 1000, items: { type: "string", minLength: 1, description: "An entity key from the plan conflicts." } },
     } },
-  },
-  {
+  }),
+  defineTool({
     name: PUBLISH_CONTENT_STATUS_TOOL_ID,
     inputExample: {},
-    description:
-      "Reports whether THIS installation can copy its content to the site's live, public deployment, " +
-      "and if not, what is missing — in plain sentences meant to be repeated to a non-technical " +
-      "person verbatim. Call this before publishing, and whenever someone asks whether publishing is " +
-      "set up, why publishing is not working, or where this site publishes to. " +
-      "It distinguishes four situations: publishing works; there is a live site but this computer has " +
-      "never been connected to it; this site has never been put online at all; and this site has " +
-      "nothing publishable yet. " +
-      "READS ONLY — it changes nothing, contacts no other site, and never reveals or produces any " +
-      "credential. Its `summary`/`missing`/`nextStep` strings are already written for a person; do " +
-      "not translate them into technical terms.",
+    purpose: "Check whether this computer can publish content to the connected site.",
+    description: [
+      "Check whether this computer can publish content to the connected site.",
+      "Use when: You want to check readiness before publishing or find out why publishing is unavailable.",
+      "Don't use when: You need to connect this computer to the public site. Use publish_content_connect.",
+      "Arguments: No arguments are required.",
+      "Returns: Whether publishing works, the destination if known, and plain-language summary, missing details, and nextStep. Relay those fields as written.",
+      "Side effects: Reads local readiness without contacting another site or exposing credentials.",
+      "Fails when: Access to publishing status is denied or the status cannot be read.",
+    ].join("\n"),
     sideEffects: "none",
     authorization: { permission: "publish_content.read" },
     inputSchema: NO_ARGUMENTS_SCHEMA,
-  },
-  {
+  }),
+  defineTool({
     name: PUBLISH_CONTENT_CONNECT_TOOL_ID,
     inputExample: { siteUrl: "https://www.example.com" },
-    description:
-      "Sets up — or repairs — this installation's ability to publish to the site's live deployment. " +
-      "Call it when `publish_content_status` reports that this computer is not connected, or when a " +
-      "publish fails because the live site does not recognise this computer. " +
-      "With no argument it uses the address already written in this repository's own deployment " +
-      "configuration, which is the normal case; pass `siteUrl` only when the person names a different " +
-      "site. It is SAFE TO REPEAT: running it again replaces this computer's own entry and leaves " +
-      "every other computer's alone, so 'try connecting again' is always a valid suggestion. " +
-      "It mints nothing a person has to keep, shows no secret, and asks for no identifier. " +
-      "It does NOT publish anything, and it does NOT take effect on the live site until this " +
-      "repository is deployed once more — the returned `nextStep` says so in one sentence; relay it.",
+    purpose: "Connect this computer to the public site so it can publish changes.",
+    description: [
+      "Connect this computer to the public site so it can publish changes.",
+      "Use when: Publishing status says this computer is not connected or the public site no longer recognizes it.",
+      "Don't use when: You already have a working connection and need to publish content. Use publish_content_publish.",
+      "Arguments: Usually omit siteUrl to use the saved deployment address. Set it only if the user names a different site.",
+      "Returns: The connection outcome and nextStep. Relay the returned instruction after connecting.",
+      "Side effects: Replaces this computer’s own connection details and preserves other computers. Deploy once more before the connection takes effect. This call does not publish content.",
+      "Fails when: The destination is invalid or unavailable, or you lack permission to connect.",
+    ].join("\n"),
     sideEffects: "mutates-durable-state",
     authorization: { permission: "publish_content.apply" },
     inputSchema: {
@@ -137,5 +160,5 @@ export const publishContentAgentToolCatalog: AgentToolDefinition[] = [
         },
       },
     },
-  },
+  }),
 ];

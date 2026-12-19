@@ -4,8 +4,9 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
 export const toolMetadata = {
 
   "collections_entry_create": {
+    title: "Create a collection record",
     search: {
-      keywords: "entry create new record item content add",
+      keywords: "collection entry create draft new record item data fields add product event testimonial",
       queries: [
         "How do I add a new entry to a collection?",
         "Can you create a draft record under the 'Testimonials' type?",
@@ -18,8 +19,9 @@ export const toolMetadata = {
   },
 
   "collections_entry_list": {
+    title: "List saved collection records",
     search: {
-      keywords: "entries records items content list all",
+      keywords: "collection entries records items list browse all inventory ids slugs products draft",
       queries: [
         "Show me all the entries for our 'Product' collection.",
         "What draft entries do we have in this collection type?",
@@ -33,8 +35,9 @@ export const toolMetadata = {
 
   // Products and listings are operator vocabulary for collection entries.
   "collections_entry_publish": {
+    title: "Publish a collection record",
     search: {
-      keywords: "publish live go public release draft entry post article product products listing",
+      keywords: "collection entry publish live public release draft product listing visible publish time",
       queries: [
         "How do I make this draft entry go live?",
         "Can you publish this collection item?",
@@ -47,13 +50,14 @@ export const toolMetadata = {
   },
 
   "collections_entry_unpublish": {
+    title: "Take a collection record offline",
     search: {
-      keywords: "unpublish hide draft retract take down entry post",
+      keywords: "collection entry unpublish hide retract offline take down item product listing keep",
       queries: [
         "How do I take this entry down without deleting it?",
         "Can you pull this published item back to unpublished?",
         "I want to hide this entry from the site but keep it around.",
-        "How do I revert something back to draft after publishing it?",
+        "Hide this published product listing and keep its fields.",
         "Can you unpublish this collection item temporarily?",
       ],
     },
@@ -61,8 +65,9 @@ export const toolMetadata = {
   },
 
   "collections_entry_update": {
+    title: "Edit an existing collection record",
     search: {
-      keywords: "entry record item content edit change save update field value",
+      keywords: "collection entry record item edit change save update field values title version",
       queries: [
         "How do I change the title on an existing collection entry?",
         "I need to update some fields on this entry without touching the rest.",

@@ -427,5 +427,14 @@
    "contributeWebScreenshotTools": "function:b040bc0f61",
    "webScreenshotDerivedRisk": "variable:5be9b862e9"
   }
+ },
+ "./tool-audit/tool-registrations": {
+  "types": "./dist/tool-audit/tool-registrations.d.ts",
+  "symbols": {
+   "ToolGapsRegistrationOptions": "interface:d69418e5f6",
+   "buildToolGapsRegistrations": "function:28e7dc11f6",
+   "toolGapsAgentToolCatalog": "variable:d8e38d6425",
+   "toolGapsDerivedRisk": "variable:a84d5ed77c"
+  }
  }
 }

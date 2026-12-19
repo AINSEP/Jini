@@ -1,3 +1,4 @@
+import { defineTool } from "@jini-ai/core";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/media';
 /**
  * @file `chat_list_pending_attachments` — lets the assistant discover a chat attachment it was never
@@ -94,18 +95,23 @@ export function buildListPendingChatAttachmentsTool(deps: {
   };
 
   return {
-    descriptor: {
+    descriptor: defineTool({
       id: CHAT_LIST_PENDING_ATTACHMENTS_TOOL_ID,
       metadata: toolMetadata[CHAT_LIST_PENDING_ATTACHMENTS_TOOL_ID],
-      description:
-        "Lists files attached to this exact message, including files already claimed by this run. Each result's attachmentRef can be " +
-        "passed to media_promote_chat_attachment, plugins_install or agent_plugins_install. Files from other conversations or messages are " +
-        "excluded; an empty list means this message has no pending attachments.",
+      purpose: "List the files attached to the current chat message.",
+      description: `List the files attached to the current chat message.
+Use when: You need the attachment reference for an image, video, document, or other file the user sent.
+Don't use when: You need the contents of an attachment. Use read_file. For a file already saved to the site, use library_list or media_list_assets.
+Arguments: This checks the current message only and takes no arguments.
+Returns: Read attachments for each attachmentRef, filename, type, size, and upload time. An empty list means the current message has no available attachments.
+Side effects: Lists files without claiming, saving, or deleting them.
+Fails when: The attachment list is unavailable for the current session.`,
+      inputExample: {},
       inputSchema: INPUT_SCHEMA,
       // `listPendingForOwner` only filters the store's in-memory records; it claims, prunes and
       // deletes nothing, so the read-only delegated-tool gateway may run this.
       readOnly: true,
-    },
+    }),
     handler,
     // Pass-through `allow`, same reasoning as `media_promote_chat_attachment`'s own registration:
     // the real access decision is `listPendingForOwner`'s own scoping to `ctx.principal.id` (see

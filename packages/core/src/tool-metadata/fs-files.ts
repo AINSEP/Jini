@@ -4,6 +4,7 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
 export const toolMetadata = {
   // Folder-content questions must discover filesystem tools (SPEC-053).
   "fs_list_files": {
+    title: "List files in a folder",
     search: {
       keywords: "folder directory local computer machine desktop dropped path browse inside contents list files explore shallow recursive depth cursor pagination",
       queries: [
@@ -17,6 +18,7 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "fs_read_file": {
+    title: "Open a local text file",
     search: {
       keywords: "folder directory local computer machine desktop dropped path open view read show file contents text",
       queries: [
