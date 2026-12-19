@@ -176,7 +176,8 @@ export async function createAssistantHost<Scope, Signals, Message>(
       principal: identity.principal, scope: identity.auditWorkspaceId,
       reporter, correlation: run.executorOptions.delegatedResultCorrelation,
     });
-    executor = bindExecutor({ services, run, peerTurns, launch: mcp.launch, daemonUrl, credentials, helpers, prepareHttp, componentCatalog: required.componentCatalog !== undefined });
+    executor = bindExecutor({ services, run, peerTurns, launch: mcp.launch, daemonUrl, credentials, helpers,
+      prepareHttp, componentCatalog: required.componentCatalog !== undefined });
     const closeConversation = async ({ id }: { id: string }) => {
       const chat = { chatId: id, principalId: identity.principal.id };
       try { await executor?.closeLiveChats?.(chat); }

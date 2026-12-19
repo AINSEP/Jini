@@ -78,7 +78,7 @@ export type SenderDomainVerification =
   | { state: "no_sender"; providerId: string | null }
   | { state: "no_provider"; domain: string; providerId: string | null }
   | { state: "unsupported"; domain: string; providerId: string }
-  | { state: "unknown"; domain?: string; providerId: string | null; reason: string };
+  | { state: "unknown"; domain?: string; providerId: string | null; reason: string; failure?: import("../../failure-record.js").FailureRecord };
 
 export interface MailStatusReport extends MailStatus {
   readonly senderDomainVerification?: SenderDomainVerification;

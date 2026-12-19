@@ -204,13 +204,14 @@ class McpStdioSession implements McpSessionPort {
    * @complexity O(s*b) beyond the remote round-trip for s credentials and b bounded result bytes.
    */
   async callTool(request: McpToolCallRequiredArgs, options: McpToolCallOptions = {}): Promise<RemoteToolResult> {
-    const result = await this.request("tools/call", { name: request.name, arguments: request.arguments }, options.signal);
+    const { name, arguments: args, _meta } = request;
+    const result = await this.request("tools/call", { name, arguments: args, _meta }, options.signal);
     return parseCallToolResult({ result: scrubFederatedResponseValue({ value: result, secrets: this.secretValues }) });
   }
 
   async close(_required: Record<string, never>): Promise<void> {
     this.handleClose(this.messages.closedByHost);
-    this.channel.close({});
+    await this.channel.close({});
   }
 
   /** Sends the handshake. Separate from the constructor because it is the one part that can fail,
@@ -402,6 +403,7 @@ export function spawnMcpStdioChannel(resolved: ResolvedStdioLaunch & { messages:
 
   attachStdioDiagnostics(child, { secretValues, stderrTail, emitClose, onExit: () => { exited = true; } });
 
+  const stop = createStdioShutdown(child);
   return {
     send({ message }: { message: string }): void {
       if (closed || exited) throw new Error("mcp-federation: cannot write to a closed stdio channel");
@@ -413,11 +415,35 @@ export function spawnMcpStdioChannel(resolved: ResolvedStdioLaunch & { messages:
     onClose({ listener }) {
       closeListeners.push(listener);
     },
-    close(_required: Record<string, never>): void {
+    close(_required: Record<string, never>): Promise<void> {
       emitClose(resolved.messages.closedByHost);
-      child.stdin.end();
-      child.kill();
+      return stop();
     },
+  };
+}
+
+/** Give stdin-driven servers a chance to finish before terminating a stubborn child. */
+function createStdioShutdown(child: ChildProcessWithoutNullStreams): () => Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  let stopping = false;
+  let settled = false;
+  const finished = new Promise<void>(resolve => {
+    const finish = () => {
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    child.once("exit", finish);
+    // A failed spawn emits close instead of exit.
+    child.once("close", finish);
+  });
+  return () => {
+    // Concurrent close calls share the first shutdown and its completion.
+    if (stopping || settled) return finished;
+    stopping = true;
+    child.stdin.end();
+    timer = setTimeout(() => child.kill("SIGKILL"), 250);
+    return finished;
   };
 }
 
@@ -459,6 +485,10 @@ function attachStdioDiagnostics(child: ChildProcessWithoutNullStreams, context: 
     stderrTail.append({ chunk: chunk });
   });
 
+  child.stdin.on("error", (error: Error) => {
+    // EPIPE races child exit. Keep its more specific stderr and exit status.
+    if ((error as NodeJS.ErrnoException).code !== "EPIPE") emitClose(`child stdin error: ${error.message}`);
+  });
   child.on("error", (error: Error) => emitClose(`child process error: ${error.message}`));
   child.on("exit", (code, signal) => {
     onExit();

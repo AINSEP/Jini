@@ -37,7 +37,7 @@ export interface ProviderCredentials extends MediaProviderCredentials {
 
 /** Legacy fetch dispatcher shape. Network dispatch refuses it because it can replace the
  * DNS-pinned socket; configure pooling/timeouts on the injected guarded `httpClient` instead. */
-export type MediaGenerationRequestInit = Pick<RequestInit, 'dispatcher'>;
+export type MediaGenerationRequestInit = MediaRenderContext['requestInit'];
 
 /** A reference image already resolved to a base64 data URL — generation dispatch performs no filesystem I/O (see `video-request.ts`'s `VideoBuildInput.imageRef` for the same convention). The separate filesystem staging adapter may copy local files before dispatch. */
 export interface MediaImageReference {
@@ -88,6 +88,9 @@ export interface MediaGenerationRequest {
   readonly speechFormat?: MediaSpeechFormat;
   readonly requestInit?: MediaGenerationRequestInit;
   readonly onProgress?: (message: string) => void;
+  readonly count?: number;
+  readonly size?: string;
+  readonly seed?: number;
 }
 
 export interface MediaGenerationResult extends RenderResult {
@@ -160,10 +163,15 @@ export interface RenderContext extends MediaOutboundOptions, MediaRenderContext 
   readonly requestInit: MediaGenerationRequestInit;
   readonly speechFormat: MediaSpeechFormat;
   readonly onProgress?: ((message: string) => void) | undefined;
+  readonly count?: number | undefined;
+  readonly size?: string | undefined;
+  readonly seed?: number | undefined;
+  readonly signal?: AbortSignal;
 }
 
 /** Dispatch supplies the guarded client and vendor-specific request fields to built-ins. */
 export interface VendorAdapter<Meta = undefined> extends MediaVendorAdapter<Meta, RenderContext, ProviderCredentials> {
+  readonly transportError?: (cause: unknown, ctx: RenderContext) => Error;
   readonly buildRequest: VendorRequestBuilder<Meta>;
   readonly parseResponse: VendorResponseParser<Meta>;
 }

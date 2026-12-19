@@ -104,7 +104,7 @@ export interface AssistantHostRequired<Scope, Signals, Message> {
   conversations: ConversationStorePort<Message>;
   credentials: Pick<CredentialCryptoPort, 'mintToken' | 'digest'>;
   mcp: {
-    /** Mount the authenticated command surface for a native HTTP MCP launch. */
+    /** Opt in to a host mount for the per-run command surface on native HTTP MCP launches. */
     mountCommandSurface?: import('./command-surface.js').MountRunCommandSurface;
     /** Run management and agent discovery default on. Disable either if the app does not serve it. */
     launch: Pick<NonNullable<ExecutorOptions['mcpJsonInjection']>,

@@ -8,6 +8,7 @@ import { agentRuntimeFixture, nodeRuntime } from '../../agent-executor/__tests__
 import { createToolExecutor } from '../../tool-executor.js';
 import type { RunLifecycle } from '../../run-lifecycle.js';
 import * as toolGaps from '../tool-gaps.js';
+import type { RunCommandSurfaceBinding } from '../command-surface.js';
 import { boot, credential, finish, fixture, gate, PRIVATE, stubExecutor, URL } from './fixture.js';
 
 const turn = { agentId: 'agent-a', prompt: 'ask' };
@@ -311,6 +312,7 @@ it('publishes a safe start failure and finishes even if publishing the error fai
   const { runId } = await host.startTurn(turn);
   expect((await host.lifecycle.waitForTerminal({ runId })).state).toBe('failed');
   expect(refused).toHaveBeenCalledExactlyOnceWith({
+    failure: { code: 'INTERNAL_ERROR', vendorMessage: 'The assistant could not start this turn.', runId },
     message: 'The assistant could not start this turn.',
     error: { code: 'INTERNAL_ERROR', message: 'The assistant could not start this turn.', requestId: 'ERR-AAAA-BBBB-CCCC-0001' },
   });

@@ -86,9 +86,10 @@ export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions,
   const approvalRefusal = createExecutionApprovalRefusal({ approvalWaits, appendEvent });
   const openAudit = createExecutionOpenAudit({ audits, appendEvent });
   const authorize = createExecutionAuthorize({ delegate });
-  const terminal = createExecutionTerminal({ appendEvent }, options.failureReporting);
-  const operationalFailure = createExecutionOperationalFailure({ appendEvent }, options.failureReporting);
-  const failureResult = createExecutionFailureResult({ terminal, appendEvent }, { failureReporting: options.failureReporting });
+  const failureReporting = options.failureReporting && { ...options.failureReporting, ownershipOf: (executionId: string) => audits.get(executionId) };
+  const terminal = createExecutionTerminal({ appendEvent }, failureReporting);
+  const operationalFailure = createExecutionOperationalFailure({ appendEvent }, failureReporting);
+  const failureResult = createExecutionFailureResult({ terminal, appendEvent }, { failureReporting });
   const resumeConfirmation = createExecutionResumeConfirmation({ pendingConfirmations });
   const cancel = createExecutionCancel({ activeControllers });
   const watchTransportAbort = createExecutionWatchTransportAbort({ cancel });

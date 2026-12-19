@@ -100,6 +100,18 @@ describe('dispatchVendorRequest', () => {
         };
         await expect(dispatchVendorRequest({ adapter: adapter, ctx: baseCtx(), credentials: {} })).rejects.toThrow(/vendor x 500/);
     });
+    it('removes a credential echoed without a recognizable prefix from the error and its record', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('rejected private-value', { status: 403 })));
+        const adapter: VendorAdapter = {
+            buildRequest: () => ({ url: 'https://example.com/x', init: {}, meta: undefined }),
+            parseResponse: async ({ resp }) => {
+                throw Object.assign(new Error(await resp.text()), { code: 'E_ACCESS', status: resp.status });
+            },
+        };
+        await expect(dispatchVendorRequest({ adapter, ctx: baseCtx(), credentials: { apiKey: 'private-value' } }))
+          .rejects.toMatchObject({ code: 'E_ACCESS', message: 'rejected [REDACTED:exact_secret]',
+            failure: { status: 403, code: 'E_ACCESS', vendorMessage: 'rejected [REDACTED:exact_secret]' } });
+    });
     it('passes the exact request (url + init) buildRequest constructed into fetch', async () => {
         const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
             expect(url).toBe('https://example.com/custom');

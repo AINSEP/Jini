@@ -40,6 +40,7 @@ import { checkKyselyIsolation } from './check-kysely-isolation.js';
 import { checkModelFallbackFreshness } from './check-model-fallback-freshness.js';
 import { checkProtocolPurity } from './check-protocol-purity.js';
 import { checkRuntimeCycles } from './check-runtime-cycles.js';
+import { checkToolDescriptions } from './check-tool-descriptions.js';
 import { checkSourceNeutrality } from './lib/source-neutrality.js';
 import { checkPackageLayers } from './check-package-layers.js';
 import { checkPluginPackages } from './check-plugin-packages.js';
@@ -177,6 +178,10 @@ async function main(): Promise<void> {
     ...drift,
     ...checkKyselyIsolation({ repoRoot: REPO_ROOT }, debtBase),
     ...checkModuleContract({ repoRoot: REPO_ROOT }, debtBase),
+    ...checkToolDescriptions({ repoRoot: REPO_ROOT }, {
+      baseRef: process.env.TOOL_DESCRIPTION_BASE_REF,
+      firstCommit: process.env.TOOL_DESCRIPTION_FIRST_PUSH_COMMIT,
+    }),
   ];
 
   if (removed.length > 0) {

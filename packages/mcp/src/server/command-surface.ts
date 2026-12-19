@@ -134,7 +134,10 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
     scopeOf: (ctx: HostContext) => resultScopeFor(host, contextOf(ctx), ctx[boundScopeKey]),
     delegated: true,
   });
-  const snapshot = commandSnapshots({ source: host.commands, schema, report: reportCommandDiagnostic, reservedId: pages.tool.name });
+  const snapshot = commandSnapshots(
+    { source: host.commands, schema, report: reportCommandDiagnostic, reservedId: pages.tool.name },
+    { engine: host.searchEngine },
+  );
   const scopeOf = (ctx: HostContext) => createCommandScope({
     snapshot: snapshot(),
     host, context: contextOf(ctx), signal: ctx.signal, legacy,

@@ -1,5 +1,5 @@
 import { decodeStrictBase64 } from '@jini-ai/core/contracts/site/strict-base64';
-import { asRecord, fontSizeError, isWoff2, maxPackageFontBytes, maxPackageFonts } from '../manifest.js';
+import { asRecord, fontSizeError, isWoff2, maxPackageFontBytes, maxPackageFonts, maxPackageTotalFontBytes, totalFontSizeError } from '../manifest.js';
 import { toBase64 } from '../package.js';
 import type { ImportedTheme } from '../appearance.js';
 import { fontKey, refuse, type AppearanceStore } from './storage.js';
@@ -17,7 +17,10 @@ export function decodeFonts(input: unknown): Record<string, Uint8Array> {
   if (!raw) return refuse('Package fonts must be a map of file names to base64.');
   const paths = Object.keys(raw);
   if (paths.length > maxPackageFonts) return refuse('A design system can bring up to 8 font files.');
-  return Object.fromEntries(paths.map(path => [path, decodeFont(raw[path])]));
+  const entries = paths.map(path => [path, decodeFont(raw[path])] as const);
+  const bytes = entries.reduce((total, [, data]) => total + data.byteLength, 0);
+  if (bytes > maxPackageTotalFontBytes) return refuse(totalFontSizeError, 'font-too-large');
+  return Object.fromEntries(entries);
 }
 
 export async function readFonts(store: AppearanceStore, theme: ImportedTheme): Promise<Record<string, string>> {

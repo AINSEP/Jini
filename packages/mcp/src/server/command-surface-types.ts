@@ -1,4 +1,5 @@
 import type { InvocationKey, CommandInputIssue, ToolDescriptor, ToolInputNormalizer, ToolMetadata } from '@jini-ai/core';
+import type { ToolSearchEngine } from '@jini-ai/core/tool-search-ranker';
 import type { CallToolResult } from './adapters/sdk-wire.js';
 import type { BoundCommandCall } from './tools/delegated-tool.js';
 
@@ -19,7 +20,7 @@ export interface ToolCatalogSearchResponse {
 
 export type ToolCatalogHit = ToolCatalogSearchResponse['hits'][number];
 type CatalogRead<T> = T | null | undefined | Promise<T | null | undefined>;
-export type ToolCatalogDescriptor = Pick<ToolDescriptor, 'id' | 'description' | 'readOnly' | 'inputSchema' | 'inputExample' | 'usageNotes' | 'unavailableReason'> & {
+export type ToolCatalogDescriptor = Pick<ToolDescriptor, 'id' | 'description' | 'purpose' | 'readOnly' | 'inputSchema' | 'inputExample' | 'usageNotes' | 'unavailableReason'> & {
   readonly sideEffects?: NonNullable<ToolDescriptor['sideEffects']> | 'unknown';
 };
 
@@ -32,6 +33,7 @@ export interface ToolCatalogBinding {
 export interface CommandDefinition<Input = unknown> {
   readonly id: string;
   readonly description: string;
+  readonly purpose?: string;
   readonly input: Input;
   readonly example?: NonNullable<ToolDescriptor['inputExample']>;
   readonly readOnly?: boolean;
@@ -97,6 +99,9 @@ export interface CommandSurfaceHost<Ctx = undefined> {
   /** Search and describe must be scoped to the same caller as dispatch.
    * An optional ranked index never grants discovery or execution permission. */
   readonly catalog?: ToolCatalogBinding;
+  /** Scoring engine for the built-in command index (used when `catalog` is absent). The shared
+   * ranker still owns tokenizing, stopwords, phrase bonus and tie order; defaults to BM25F. */
+  readonly searchEngine?: ToolSearchEngine;
   /** The same authorization/approval/audit/undo/idempotency path the host already uses.
    * The host also owns input-dependent authorization. */
   readonly dispatch: (call: CommandDispatch<Ctx>, context: Ctx) => unknown | Promise<unknown>;

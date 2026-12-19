@@ -1,4 +1,4 @@
-import type { TranscriptionPort } from "../contracts/wav-transcription.js";
+import type { TranscriptionPort } from "../index.js";
 import { resolveTranscriptionPort, type TranscriptionMessages } from "./transcription-port.js";
 import type { MacTranscriberDeps } from "./mac-on-device-transcriber.js";
 import { createNativeMacTranscriptionPort, type NativeMacTranscriberConfig } from "./native-mac-transcriber.js";

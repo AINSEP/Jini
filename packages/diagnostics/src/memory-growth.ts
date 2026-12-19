@@ -9,6 +9,50 @@ interface MemoryGrowthDetector {
 }
 const MB = 1_000_000;
 
+function indexProcessRows<T extends { pid: number; ppid: number }>(rows: readonly T[]) {
+  const byPid = new Map<number, T>();
+  const children = new Map<number, T[]>();
+  for (const row of rows) {
+    const { pid } = row;
+    // The first valid row owns its PID throughout this snapshot.
+    if (!Number.isSafeInteger(pid) || pid <= 0 || byPid.has(pid)) continue;
+    byPid.set(pid, row);
+    const { ppid } = row;
+    const siblings = children.get(ppid) ?? [];
+    siblings.push(row);
+    children.set(ppid, siblings);
+  }
+  return { byPid, children };
+}
+
+/** Select original rows breadth-first from one process snapshot, in stable sibling order.
+ * Exclusion prunes a subtree. Hosts supply any excluded sampler PID.
+ * @complexity O(p + e) time and space for p rows and e exclusions.
+ */
+export function selectProcessTree<T extends { pid: number; ppid: number }>(
+  { rows, rootPid }: { rows: readonly T[]; rootPid: number },
+  { excludePids }: { excludePids?: readonly number[] } = {},
+): T[] {
+  const { byPid, children } = indexProcessRows(rows);
+  const root = byPid.get(rootPid);
+  const visited = new Set(excludePids);
+  // Descendants cannot stand in for a missing or explicitly excluded root.
+  if (!root || visited.has(rootPid)) return [];
+
+  const selected = [root];
+  visited.add(rootPid);
+  // Use the result as a queue without shifting or copying earlier rows.
+  for (const row of selected) {
+    for (const child of children.get(row.pid) ?? []) {
+      // Skipping enqueue prunes exclusions and also terminates cycles.
+      if (visited.has(child.pid)) continue;
+      visited.add(child.pid);
+      selected.push(child);
+    }
+  }
+  return selected;
+}
+
 /** Aggregate before rounding, deduplicating process IDs; no identity leaves the summary.
  * @returns One row per process kind. @complexity O(p) time and space for p processes.
  */

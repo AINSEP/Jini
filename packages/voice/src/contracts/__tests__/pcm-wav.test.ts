@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { encodeMonoWav } from '../../desktop/pcm-wav-encoder.js';
+import { encodeMonoWav } from '../../macos/desktop/pcm-wav-encoder.js';
 import { validateMonoPcmWav } from '../../index.js';
 
 const limits = { maxBytes: 2 * 1024 * 1024, maxDurationMs: 12_000 };

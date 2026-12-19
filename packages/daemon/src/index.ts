@@ -82,6 +82,7 @@ export * from './event-log.js';
 export * from './close-status.js';
 export * from './idle-monitor.js';
 export * from './run-lifecycle.js';
+export { formatRunLogLine } from './run-log-lines.js';
 export { createDaemonRunServices, type DaemonRunServices } from './run-services.js';
 export {
   DEFAULT_TERMINAL_RETENTION_MS,
@@ -119,7 +120,8 @@ export * from './frontend-session-registry.js';
 export * from './frontend-capability-tools.js';
 export * from './page-approval-context.js';
 export * from './agent-executor/index.js';
-export { chatPeerIdentity, createWarmClaudePool, type WarmClaudeOptions } from './agent-executor/warm-claude.js';
+export { chatPeerIdentity } from './agent-executor/live-chat/identity.js';
+export * from '@jini-ai/core/contracts/agents/legacy-warm-chat';
 export { createLiveChatPool, liveChatPoolFullDetail, DEFAULT_LIVE_CHAT_LIMIT, type LiveChatPool, type LiveChatSlot } from './agent-executor/live-chat/pool.js';
 export { LiveChatLaunchError, type LiveChatErrorCode } from './agent-executor/live-chat/errors.js';
 export { DEFAULT_LIVE_CHAT_IDLE_MS, DEFAULT_DORMANT_LEASE_MS, DEFAULT_PEER_POLL_MS, type LiveChatsOptions } from './agent-executor/live-chat/options.js';

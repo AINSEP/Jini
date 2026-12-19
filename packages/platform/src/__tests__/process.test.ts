@@ -13,11 +13,18 @@ import {
   isProcessAlive,
   spawnBackgroundProcess,
   spawnLoggedProcess,
+  spawnPipedProcess,
   stopProcesses,
   waitForProcessExit,
 } from '../process.js';
 import { collectProcessTreePids } from '@jini-ai/core/contracts/runtime';
 
+
+// Route promise timers through the same clock as Date.now during fake-timer tests.
+vi.mock('node:timers/promises', async importOriginal => ({
+  ...await importOriginal<typeof import('node:timers/promises')>(),
+  setTimeout: (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds)),
+}));
 
 function makeFakeChild(options: { emitError?: Error; pid?: number } = {}): EventEmitter & { pid?: number; unref: () => void } {
   const child = new EventEmitter() as EventEmitter & { pid?: number; unref: () => void };
@@ -322,14 +329,32 @@ describe('@jini-ai/platform — process — stopProcesses', () => {
     }
   });
 
-  it('rethrows a non-ESRCH error from the initial SIGTERM (e.g. EPERM)', async () => {
-    const spy = vi.spyOn(process, 'kill').mockImplementation(() => {
-      throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+  it('reports signal failures and continues stopping other PIDs', async () => {
+    vi.useFakeTimers();
+    const denied = 555_556;
+    const stopped = 555_555;
+    const error = Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+    const spy = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      if (pid === denied) throw error;
+      if (signal === 0) throw Object.assign(new Error('no such process'), { code: 'ESRCH' });
+      return true;
     });
     try {
-      await expect(stopProcesses([555_555])).rejects.toThrow(/operation not permitted/);
+      const stopping = stopProcesses([denied, stopped], { gracePeriodMs: 25 });
+      await vi.advanceTimersByTimeAsync(24);
+      expect(spy).not.toHaveBeenCalledWith(denied, 'SIGKILL');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(spy).toHaveBeenCalledWith(stopped, 'SIGTERM');
+      expect(spy).toHaveBeenCalledWith(denied, 'SIGKILL');
+      await vi.advanceTimersByTimeAsync(5000);
+      await expect(stopping).resolves.toEqual({
+        alreadyStopped: false, forcedPids: [denied], matchedPids: [denied, stopped],
+        remainingPids: [denied], stoppedPids: [stopped],
+        signalFailures: [{ pid: denied, signal: 'SIGTERM', error }, { pid: denied, signal: 'SIGKILL', error }],
+      });
     } finally {
       spy.mockRestore();
+      vi.useRealTimers();
     }
   });
 
@@ -381,9 +406,35 @@ describe('@jini-ai/platform — process — stopProcesses', () => {
       expect(result.remainingPids).toEqual([]);
       expect(result.alreadyStopped).toBe(false);
     },
-    // The first SIGTERM-wait window is a real, hardcoded 5s poll inside
-    // stopProcesses (not parameterized), so this test genuinely takes that
+    // The first SIGTERM-wait window uses the default 5s poll inside
+    // stopProcesses, so this test genuinely takes that
     // long to reach the SIGKILL escalation branch.
     10_000,
   );
+});
+
+describe('spawnPipedProcess', () => {
+  it('exposes both startup streams synchronously and preserves output through exit', async () => {
+    const child = spawnPipedProcess({
+      command: process.execPath,
+      args: ['-e', 'process.stdout.write("ready\\n"); process.stderr.write("diagnostic\\n");'],
+    });
+    const stdout: Buffer[] = [];
+    const stderr: Buffer[] = [];
+    child.stdout.on('data', (chunk: Buffer) => stdout.push(chunk));
+    child.stderr.on('data', (chunk: Buffer) => stderr.push(chunk));
+    const status = await new Promise<number | null>((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', resolve);
+    });
+    expect(status).toBe(0);
+    expect(Buffer.concat(stdout).toString()).toBe('ready\n');
+    expect(Buffer.concat(stderr).toString()).toBe('diagnostic\n');
+  });
+
+  it('lets the caller subscribe to native spawn errors immediately', async () => {
+    const child = spawnPipedProcess({ command: 'this-command-does-not-exist-anywhere-xyz', args: [] });
+    const error = await new Promise<Error>(resolve => child.once('error', resolve));
+    expect(error).toMatchObject({ code: 'ENOENT' });
+  });
 });

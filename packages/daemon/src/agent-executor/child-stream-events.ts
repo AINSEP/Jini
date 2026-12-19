@@ -1,3 +1,5 @@
+import { observeStartupPayload } from './startup-timing.js';
+import { fromChildExit } from '@jini-ai/core/redaction';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { orFallback } from '@jini-ai/core/errors/idioms';
@@ -7,7 +9,7 @@ import { MCP_BRIDGE_UNAVAILABLE, unavailableJiniBridgeStatus, bridgeUnavailableM
 import { terminateChildTreeBestEffort } from './event-cleanup.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { RunAgentPayload } from '@jini-ai/protocol';
-import type { StreamHandler, JsonStreamFormat } from './contracts.js';
+import type { AgentRuntimeEventTranslation, StreamHandler, JsonStreamFormat } from './contracts.js';
 import type { WireChildLifecycleContext, ChildRunSignals, ChildBridgeState } from './child-lifecycle.js';
 import type { createRunEventQueue } from './event-io.js';
 import type { createChildInput } from './child-input.js';
@@ -70,6 +72,7 @@ export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, in
     }
     const translation = translateAgentRuntimeEvent({ rawEvent: durableSessionEvent({ ctx, rawEvent }) });
     if (translation.kind === 'agent') {
+      observeStartupPayload({ trace: ctx.startupTrace, payload: translation.payload });
       const receipt = modelReceipt(translation.payload);
       if (receipt) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: receipt } }));
       applyAgentTranslationSideEffects({ payload: translation.payload, sessionId: translation.sessionId, sink: {
@@ -94,8 +97,15 @@ export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, in
     if (translation.kind === 'turn-end') {
       input.handleTurnEnd(translation.stopReason);
     }
+    const terminalReason = translatedRunEndReason(translation);
+    if (terminalReason !== undefined) signals.terminalReason = terminalReason;
   } });
   return containParserErrors({ parser, ctx, enqueueEmit });
+}
+
+// Only a run-end frame can supply the terminal reason saved by the close handler.
+export function translatedRunEndReason(translation: AgentRuntimeEventTranslation): string | undefined {
+  return translation.kind === 'run-end' ? translation.reason : undefined;
 }
 
 /** The status frame is a resume checkpoint, so scratch IDs must not appear there or at end. */
@@ -125,6 +135,16 @@ function containParserErrors({ parser, ctx, enqueueEmit }: {
   };
 }
 
+function projectBridgeToolUse({ ctx, payload, rawEvent }: {
+  ctx: WireChildLifecycleContext; payload: Extract<RunAgentPayload, { type: 'tool_use' }>; rawEvent: Record<string, unknown>;
+}): RunAgentPayload {
+  const { delegatedToolUseId: toolUseId, delegatedResultContent: content } = rawEvent;
+  // A CLI name or marker alone is not proof. Only the exact result saved by the bridge can attest to this wrapper.
+  if (typeof toolUseId !== 'string' || !Array.isArray(content)) return payload;
+  const verified = ctx.delegatedResultCorrelation?.matches({ runId: ctx.runId, toolUseId, content, isError: false });
+  return verified ? { ...payload, delegatedToolUseId: toolUseId } : payload;
+}
+
 /**
  * A `raw` line is a frame no parser recognized, kept only so a parser gap stays diagnosable. It never
  * feeds the model or a typed event, so it is always projected: images summarized, base64 and long
@@ -132,6 +152,7 @@ function containParserErrors({ parser, ctx, enqueueEmit }: {
  * vouch for it. Verify against an already-saved call in this run; unverified metadata preserves all output.
  */
 function projectEcho({ ctx, payload, rawEvent }: { ctx: WireChildLifecycleContext; payload: RunAgentPayload; rawEvent: Record<string, unknown> }, _options = {}): RunAgentPayload {
+  if (payload.type === 'tool_use') return projectBridgeToolUse({ ctx, payload, rawEvent });
   if (payload.type === 'raw') return { ...payload, line: projectDiagnosticFrame({ line: payload.line }) };
   if (!ctx.delegatedResultCorrelation) return payload;
   if (payload.type !== 'tool_result' || !payload.delegatedToolUseId || !Array.isArray(rawEvent.delegatedResultContent)) return payload;
@@ -183,6 +204,7 @@ function stopForUnavailableBridge({ ctx, bridge, enqueueEmit, initStatus, bridge
       exitCode: probe.exitCode, signal: probe.signal, stderrTail: probe.stderrTail, elapsedMs: probe.elapsedMs,
     } : undefined;
     await lifecycle.emit({ runId, input: { event: 'error', data: {
+      failure: fromChildExit({ ...probe, vendorMessage: message }, { code: MCP_BRIDGE_UNAVAILABLE, runId }),
       message, error: { code: MCP_BRIDGE_UNAVAILABLE, message, ...(details ? { details } : {}) },
     } } });
   });

@@ -1,0 +1,79 @@
+import { expect, it } from 'vitest';
+import { migrate } from '../schema.js';
+import { createSqliteTraceStore } from '../store.js';
+import { createFlushWaiter } from '../write-queue.js';
+import { openTestTraceDatabase } from './trace-database.js';
+
+const tags = { app: 'test', scenario: 'queue', commit: 'one' };
+const sample = (ts: number) => ({ ts, role: 'daemon' as const, pid: 1, rss: 1 });
+
+it('bounds ordinary writes and reserves capacity for incident causes', async () => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags });
+  for (let i = 0; i < 2_050; i++) store.recordResourceSample(sample(i));
+  for (let i = 0; i < 130; i++) {
+    store.recordError({ errorId: String(i), operation: 'dispatch', message: 'cause', occurredAt: i });
+  }
+  expect(store.droppedWrites({})).toBe(132);
+  await store.flush({});
+  expect(await db.query({ sql: 'SELECT count(*) AS count FROM resource_samples' })).toEqual([{ count: 1_920 }]);
+  expect(await db.query({ sql: 'SELECT count(*) AS count FROM errors' })).toEqual([{ count: 128 }]);
+  expect(await db.query({ sql: 'SELECT value FROM trace_counters WHERE name = ?', params: ['dropped'] })).toEqual([{ value: 132 }]);
+  await store.close({});
+});
+
+it('rolls back the whole failed batch and commits a later batch', async () => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  await migrate({ db });
+  await db.exec({ sql: `CREATE TRIGGER reject_sample BEFORE INSERT ON resource_samples
+    WHEN NEW.ts = 2 BEGIN SELECT RAISE(ABORT, 'rejected for rollback test'); END` });
+  const failures: unknown[] = [];
+  const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags }, {
+    onFailure: ({ error }) => failures.push(error),
+  });
+  store.recordResourceSample(sample(1));
+  store.recordResourceSample(sample(2));
+  await store.flush({});
+  expect(await db.query({ sql: 'SELECT ts FROM resource_samples' })).toEqual([]);
+  expect(failures).toHaveLength(1);
+  expect(failures[0]).toMatchObject({ code: 'sqlite_trace_batch_failed', cause: { message: 'rejected for rollback test' } });
+  expect(store.droppedWrites({})).toBe(2);
+  store.recordResourceSample(sample(3));
+  await store.flush({});
+  expect(await db.query({ sql: 'SELECT ts FROM resource_samples' })).toEqual([{ ts: 3 }]);
+  expect(await db.query({ sql: 'SELECT value FROM trace_counters' })).toEqual([{ value: 2 }]);
+  await store.close({});
+});
+
+it('flush waits for the writes already admitted without waiting for all later batches', async () => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  await migrate({ db });
+  const enteredLaterBatch = createFlushWaiter();
+  const releaseLaterBatch = createFlushWaiter();
+  const store = createSqliteTraceStore({
+    tags, path: ':memory:', open: () => ({
+      ...db,
+      async run(statement) {
+        if (statement.params?.includes(200)) {
+          enteredLaterBatch.resolve();
+          await releaseLaterBatch.promise;
+        }
+        return db.run(statement);
+      },
+    }),
+  });
+  try {
+    store.recordResourceSample(sample(1));
+    const firstFlush = store.flush({});
+    for (let i = 200; i < 203; i++) store.recordResourceSample(sample(i));
+    await enteredLaterBatch.promise;
+    await firstFlush;
+    expect(await db.query({ sql: 'SELECT ts FROM resource_samples' })).toEqual([{ ts: 1 }]);
+  } finally {
+    releaseLaterBatch.resolve();
+    await store.close({});
+  }
+});

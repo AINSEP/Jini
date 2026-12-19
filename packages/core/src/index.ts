@@ -30,6 +30,7 @@ export { createDaemon } from './daemon.js';
 export type { PackDisposalFailure } from './pack-lifecycle.js';
 export { disposePacks, registerPackTools } from './pack-lifecycle.js';
 export * from './redact.js';
+export * from './failure-record.js';
 export {
   type SecretShapePattern,
   PEM_PATTERN_NAME,
@@ -98,6 +99,8 @@ export * from './object-store.js';
 export * from './naming.js';
 
 export type { AgentToolSideEffect, AgentToolActorClassRule, AgentToolDefinition } from './agent-tools.js';
+export { checkToolDescription, defineTool } from './tool-description.js';
+export { arg } from './tool-arguments.js';
 
 export * from "./registration-kit.js";
 export {

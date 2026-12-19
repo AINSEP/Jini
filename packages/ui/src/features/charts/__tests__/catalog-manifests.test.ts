@@ -75,24 +75,26 @@ describe('chartCatalogManifests per provider set', () => {
   });
 
   it('never lists one id twice, even when a provider id equals a legacy prefix', () => {
-    const list = ids([{ id: 'recharts', kinds: ['bar'] }, { id: 'recharts', kinds: ['bar', 'line'] }]);
+    const list = ids([{ id: 'recharts', kinds: ['bar', 'line'] }]);
     expect(new Set(list).size).toBe(list.length);
     expect(byId([{ id: 'recharts', kinds: ['bar'] }]).get('recharts.bar-chart')).toEqual({ ...rechartsBarChartManifest, provider: 'recharts' });
   });
 
-  it('uses the last registration for a duplicate provider id and moves it to the end', () => {
+  it('rejects duplicates by default and moves an explicit replacement to the end', () => {
     const providers = [
       { id: 'plugin.repeat', kinds: ['retired'] },
       { id: 'plugin.first', kinds: ['bar', 'line'] },
       { id: 'plugin.repeat', kinds: ['line', 'calendar'] },
     ];
-    const manifests = byId(providers);
+    expect(() => byId(providers)).toThrow('Duplicate chart provider id: plugin.repeat');
+    const replaced = (siteProvider?: string) => chartCatalogManifests({ providers }, { replace: true, siteProvider });
+    const manifests = new Map(replaced().map(manifest => [manifest.id, manifest]));
     expect(manifests.has('plugin.repeat.retired-chart')).toBe(false);
-    expect(ids(providers).filter((id) => id.endsWith('.line-chart'))).toEqual([
+    expect([...manifests.keys()].filter((id) => id.endsWith('.line-chart'))).toEqual([
       'plugin.first.line-chart', 'plugin.repeat.line-chart', 'recharts.line-chart',
     ]);
     expect(manifests.get(CHART_SPEC_COMPONENT_ID)?.provider).toBe('plugin.first');
-    expect(byId(providers, 'plugin.repeat').get('recharts.line-chart')?.provider).toBe('plugin.repeat');
+    expect(replaced('plugin.repeat').find(entry => entry.id === 'recharts.line-chart')?.provider).toBe('plugin.repeat');
   });
 });
 

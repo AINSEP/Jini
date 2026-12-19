@@ -1,3 +1,4 @@
+import { terminalMessageNotice } from "../../../core/durable-projection.js";
 import { durableLaunch } from "../accept.js";
 import { describe, expect, it } from "vitest";
 import type { DurableRun, DurableRunStore, RecoveryPorts, RunProbe } from "../../../core/durable-runs/ports.js";
@@ -74,7 +75,7 @@ describe("durable recovery: plugin Ask state belongs to the logical turn", () =>
     expect(await h.recovery.recover({ messageId: 'answer', trigger }, {})).toBe('finalized');
     expect(h.launches).toEqual([]);
     expect(h.settlements).toHaveLength(1);
-    expect(h.settlements[0]!.events).toEqual([card, { kind: 'status', label: 'Stopped by inactivity watchdog' }, { kind: 'status', label: AWAITING_ANSWER_NOTICE }]);
+    expect(h.settlements[0]!.events).toEqual([card, { kind: 'status', label: 'Stopped by inactivity watchdog' }, { kind: 'status', code: 'run_terminal_answer_interrupted', label: AWAITING_ANSWER_NOTICE }]);
     expect(await h.recovery.recover({ messageId: 'answer', trigger: 'browser' }, {})).toBe('terminal');
     expect(h.settlements).toHaveLength(1);
   });
@@ -215,7 +216,7 @@ describe("durable recovery: successful CLI summaries are not failure diagnostics
     expect(h.launches).toEqual([]);
     expect(h.settlements).toHaveLength(1);
     expect(h.settlements[0]!.status).toBe("failed");
-    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", label: EXHAUSTED_NOTICE, detail: failure.line });
+    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", code: "run_terminal_permanent_failure", label: "The assistant could not continue after a non-retryable failure. Saved work is above.", detail: failure.line });
   });
 });
 
@@ -257,11 +258,43 @@ describe("durable recovery: diagnostics over persisted events", () => {
     expect(persistedEvents(base)).toHaveLength(base.length - 1);
     const h = harness({ probe: "dead", run: { attemptBase: base }, events });
     expect(await h.recovery.recover({ messageId: "answer", trigger: "attempt-failed" }, {})).toBe("finalized");
-    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", label: EXHAUSTED_NOTICE, detail: failure.line });
+    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", code: "run_terminal_permanent_failure", label: "The assistant could not continue after a non-retryable failure. Saved work is above.", detail: failure.line });
   });
 });
 
 describe("durable recovery: terminal failure details", () => {
+  it.each([
+    [{ code: 17 }, "exit code 17, signal none, resumable no"],
+    [{ signal: "SIGTERM", resumable: true }, "exit code none, signal SIGTERM, resumable yes"],
+  ] as const)("keeps a saved process exit alongside later diagnostics: %j", async (end, exit) => {
+    const terminal = translateRunFrame({ kind: "end", notices, raw: JSON.stringify({ payload: { status: "failed", ...end } }) });
+    const reason = "HTTP 503: service unavailable";
+    const h = harness({ probe: "dead", run: { recoveryCount: RECOVERY_LIMIT }, events: [...persistedEvents([
+      ...terminal.events, { kind: "status", label: reason },
+    ])] });
+
+    expect(await h.recovery.recover({ messageId: "answer", trigger: "boot" }, {})).toBe("finalized");
+    const settled = h.settlements[0]!;
+    expect(settled.status).toBe("failed");
+    expect(settled.events.at(-1)).toEqual({
+      kind: "status", code: "run_terminal_recovery_exhausted", label: EXHAUSTED_NOTICE, detail: `${reason}\n${exit}`,
+    });
+    expect(terminalMessageNotice({ message: { id: settled.messageId, role: "assistant", content: settled.content, runStatus: settled.status, events: [...settled.events] } }))
+      .toBe(`The assistant could not continue within its recovery limits. Saved work is above. ${reason}\n${exit}`);
+  });
+
+  it("does not duplicate the exit when it is already the last diagnostic", async () => {
+    const detail = "exit code 2, signal none, resumable no";
+    const h = harness({ probe: "dead", run: { recoveryCount: RECOVERY_LIMIT }, events: [
+      { kind: "status", label: "Run failed", detail },
+    ] });
+
+    expect(await h.recovery.recover({ messageId: "answer", trigger: "boot" }, {})).toBe("finalized");
+    expect(h.settlements[0]!.events.at(-1)).toEqual({
+      kind: "status", code: "run_terminal_recovery_exhausted", label: EXHAUSTED_NOTICE, detail,
+    });
+  });
+
   it("keeps the last non-empty diagnostic line, trimmed and capped, without answer or tool content", async () => {
     const reason = `context_length_exceeded: ${"x".repeat(400)}`;
     const h = harness({ probe: "dead", events: [
@@ -272,7 +305,7 @@ describe("durable recovery: terminal failure details", () => {
     ] });
 
     expect(await h.recovery.recover({ messageId: "answer", trigger: "attempt-failed" }, {})).toBe("finalized");
-    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", label: EXHAUSTED_NOTICE, detail: reason.slice(0, 300) });
+    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", code: "run_terminal_permanent_failure", label: "The assistant could not continue after a non-retryable failure. Saved work is above.", detail: reason.slice(0, 300) });
     expect(h.launches).toEqual([]);
   });
 
@@ -287,7 +320,7 @@ describe("durable recovery: terminal failure details", () => {
     ] });
 
     expect(await h.recovery.recover({ messageId: "answer", trigger: "boot" }, {})).toBe("finalized");
-    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", label: EXHAUSTED_NOTICE, detail: "HTTP 503: service unavailable" });
+    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", code: "run_terminal_recovery_exhausted", label: EXHAUSTED_NOTICE, detail: "HTTP 503: service unavailable" });
     expect(h.launches).toEqual([]);
   });
 
@@ -301,12 +334,12 @@ describe("durable recovery: terminal failure details", () => {
     ] });
 
     expect(await h.recovery.recover({ messageId: "answer", trigger: "boot" }, {})).toBe("finalized");
-    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", label: EXHAUSTED_NOTICE, detail });
+    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", code: "run_terminal_recovery_exhausted", label: EXHAUSTED_NOTICE, detail });
   });
 
   it("does not reuse an earlier attempt's diagnostics as the exhausted detail", async () => {
     const base: AgentEvent[] = [
-      { kind: "status", label: "HTTP 503: earlier attempt" },
+      { kind: "status", label: "HTTP 503: earlier attempt", detail: "exit code 42, signal none, resumable no" },
       { kind: "status", code: "run_recovering", label: "Continuing…" },
     ];
     const h = harness({ probe: "dead", run: { recoveryCount: RECOVERY_LIMIT, attemptBase: base }, events: [
@@ -314,7 +347,7 @@ describe("durable recovery: terminal failure details", () => {
     ] });
 
     expect(await h.recovery.recover({ messageId: "answer", trigger: "boot" }, {})).toBe("finalized");
-    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", label: EXHAUSTED_NOTICE, detail: `Tried ${RECOVERY_LIMIT} times` });
+    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", code: "run_terminal_recovery_exhausted", label: EXHAUSTED_NOTICE, detail: `Tried ${RECOVERY_LIMIT} times` });
   });
 });
 
@@ -329,7 +362,7 @@ describe("durable recovery: stale runs waiting on the owner", () => {
     const h = harness({ probe: "dead", events: card, run: { lastProgressAt: TIME - RUN_STALENESS_MS } });
 
     expect(await h.recovery.recover({ messageId: "answer", trigger: "boot" }, {})).toBe("finalized");
-    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", label: AWAITING_ANSWER_NOTICE });
+    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", code: "run_terminal_answer_interrupted", label: AWAITING_ANSWER_NOTICE });
     expect(h.settlements[0]!.events.slice(0, -1)).toEqual(card);
     expect(h.launches).toEqual([]);
   });
@@ -341,7 +374,7 @@ describe("durable recovery: stale runs waiting on the owner", () => {
     const h = harness({ probe: "dead", events, run: { lastProgressAt: TIME - RUN_STALENESS_MS } });
 
     expect(await h.recovery.recover({ messageId: "answer", trigger: "boot" }, {})).toBe("finalized");
-    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", label: SAVED_WORK_NOTICE });
+    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", code: "run_terminal_recovery_stale", label: SAVED_WORK_NOTICE });
     expect(h.launches).toEqual([]);
   });
 });
@@ -361,7 +394,7 @@ describe("durable recovery: bridge failure is permanent", () => {
     expect(h.launches).toEqual([]);
     expect(h.settlements).toHaveLength(1);
     expect(h.settlements[0]!.status).toBe("failed");
-    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", label: message });
+    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", code: "run_terminal_bridge_unavailable", label: message, detail: "exit code 1, signal none, resumable no" });
     expect(await h.recovery.recover({ messageId: "answer", trigger: "browser" }, {})).toBe("terminal");
     expect(h.settlements).toHaveLength(1);
   });

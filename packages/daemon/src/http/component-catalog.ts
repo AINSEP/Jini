@@ -18,6 +18,8 @@
 import { createApiError } from '@jini-ai/protocol';
 import { defineJsonRoute, err, ok } from '@jini-ai/core/contracts/server';
 import { parseCatalogDescribeInput, parseCatalogSearchInput } from './catalog-route-input.js';
+
+const DEFAULT_COMPONENT_SEARCH_LIMIT = 10;
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 
@@ -64,7 +66,7 @@ export const componentCatalogSearchRoute = defineJsonRoute<
   { query: string; limit: number },
   { hits: readonly ComponentCatalogSearchHit[] },
   ComponentCatalogHttpDeps
->({ method: 'get', path: '/api/components/search', parse: (input) => parseCatalogSearchInput({ input }), handle: ({ input, deps }) => ok({ value: { hits: deps.catalog.search({ query: input.query }, { limit: input.limit }) } }) }, { requireSameOrigin: true });
+>({ method: 'get', path: '/api/components/search', parse: (input) => parseCatalogSearchInput({ input, defaultLimit: DEFAULT_COMPONENT_SEARCH_LIMIT }), handle: ({ input, deps }) => ok({ value: { hits: deps.catalog.search({ query: input.query }, { limit: input.limit }) } }) }, { requireSameOrigin: true });
 
 
 /**

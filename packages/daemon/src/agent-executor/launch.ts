@@ -1,3 +1,4 @@
+import { legacyWarmOption } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { replyLengthGuidance } from '@jini-ai/core/contracts/agents/reply-length';
 import { redactSecrets } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
@@ -11,7 +12,9 @@ import {
   type RuntimeAgentDef,
 } from '@jini-ai/core/contracts/agents';
 import type { CommandInvocation, StartupTrace } from '@jini-ai/core/contracts/runtime';
+import { dispatchExternalDriver } from './external-driver.js';
 import { traceAgentLaunch } from './startup-timing.js';
+import { stageOpenCodeConfigHome } from './opencode-config-home.js';
 import { selectRunModel } from './launch-model.js';
 import type { ImagePromptDelivery } from '../image-prompt-delivery.js';
 import {
@@ -96,7 +99,7 @@ interface LaunchResources extends LaunchMcpResources {
    * copied login credential) to remove. Cleared as it is consumed, matching `preparedRunHome`'s
    * identical single-removal discipline. Only a `claude`-id run stages a directory this way.
    */
-  preparedClaudeConfigDir: StagedConfigDir | null;
+  preparedConfigDir: StagedConfigDir | null;
   /**
    * Set once `prepareSystemPromptOverlayFileIfNeeded` has actually staged this run's overlay file
    * for a `'config-instructions-file'` def, so `cleanupStagedFiles` knows there is a temp
@@ -149,7 +152,8 @@ export interface ExecutorScope {
   readonly createCommandInvocation: ReturnType<typeof createCommandPlanner>;
   readonly onCleanupFailure: ReturnType<typeof resolveMiscExecutorDeps>['onCleanupFailure'];
   readonly bufferedStdoutMaxBytes: ReturnType<typeof resolveMiscExecutorDeps>['bufferedStdoutMaxBytes'];
-  readonly claudeConfigDirIsolationEnabled: boolean;
+  readonly configDirIsolationEnabled: boolean;
+  readonly configDirIsolation: CreateAgentExecutorOptions['claudeConfigDirIsolation'];
 }
 
 
@@ -222,6 +226,11 @@ async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope:
   return { input, ...resolved };
 }
 
+function openCodePolicyNeedsIsolation({ input, def, isolatedConfigHome }: { input: MutableRunInput; def: RuntimeAgentDef; isolatedConfigHome: boolean }): boolean {
+  // An OpenCode allow-list cannot be enforced if ambient settings or plugins can add rules afterward.
+  return def.id === 'opencode' && input.allowedTools !== undefined && input.permissionMode === 'restricted' && !isolatedConfigHome;
+}
+
 async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }, _options = {}) {
   Object.assign(input, scope.agentRuntime.launch.resolveNativeToolPolicy({ def, policy: input }));
   // Never silently ignore a host's locked native-tool policy on another CLI.
@@ -229,8 +238,17 @@ async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorS
   input.cliParity = input.cliParity === true && input.permissionMode === 'bypass' && input.nativeToolAccess !== false;
   // Hosts show ASK as an owner card before calling the executor. This backstop must
   // run before HTTP preparation or environment inheritance can mint/expose a run token.
+  const isolatedConfigHome = def.id === 'opencode' && input.openCodeIsolatedProviders !== undefined;
+  if (openCodePolicyNeedsIsolation({ input, def, isolatedConfigHome })) {
+    await scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',
+      message: 'An OpenCode native tool allow-list needs an isolated provider configuration.' });
+  }
+  await enforcePlan({ scope, input, def, isolatedConfigHome });
+}
+
+async function enforcePlan({ scope, input, def, isolatedConfigHome }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; isolatedConfigHome: boolean }): Promise<void> {
   if (input.nativeToolAccess === undefined && input.nativeCapabilities === undefined) return;
-  const plan = scope.agentRuntime.launch.planRun({ def, policy: input });
+  const plan = scope.agentRuntime.launch.planRun({ def, policy: input, ...(isolatedConfigHome ? { host: { isolatedConfigHome } } : {}) });
   if (plan.verdict !== 'RUN') {
     const keys = plan.verdict === 'ASK' ? plan.keys.join(', ') : plan.reason;
     await scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',
@@ -297,11 +315,19 @@ async function resolveRunLaunch({ scope, input, def }: { scope: ExecutorScope; i
   const launch = await resolveLaunch({ input: { runId: input.runId, def, resolvedEnv }, deps: { resolveAgentLaunch: (required, optional) => scope.agentRuntime.launch.resolve(required, optional), failBeforeSpawn: scope.failBeforeSpawn } }
   );
 
-  const spawnEnv = scope.agentRuntime.launch.applyEnv({ env: { ...resolvedEnv }, launch });
-  return { launch, spawnEnv };
+  const openCodeIsolation = await stageOpenCodeConfigHome({ scope, input, def });
+  try {
+    const spawnEnv = scope.agentRuntime.launch.applyEnv({
+      env: { ...resolvedEnv }, launch, agentId: def.id, ...(openCodeIsolation ? { openCodeIsolation: { ...openCodeIsolation, policy: input } } : {}),
+    });
+    return { launch, spawnEnv };
+  } catch {
+    // Composing admitted config may fail on non-JSON host data. Release the scratch home before reporting.
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'Could not prepare the agent launch environment.' });
+  }
 }
 
-async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope; requiredArgs: RunRequired; optionalArgs: RunOptions }, _optional: NoOptions = {}): Promise<AdmittedLaunch> {
+async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope; requiredArgs: RunRequired; optionalArgs: RunOptions }, _optional: NoOptions = {}): Promise<AdmittedLaunch | undefined> {
   const { input, def, streamFormat } = await prepareRunContext({ scope, requiredArgs, optionalArgs }, {});
 
   if (scope.warm) input.prompt = await scope.warm.preparePrompt({ input, def });
@@ -321,6 +347,11 @@ async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: Execu
   );
   await enforceFilesystemPaths({ scope, input, imageDelivery }, {});
 
+  if (def.externalMcpInjection === 'external-driver') {
+    const { systemPromptOverlay } = resolveRunOverlay({ scope, input, def, imageDelivery });
+    await dispatchExternalDriver({ scope, input, system: systemPromptOverlay });
+    return;
+  }
   const { launch, spawnEnv } = await resolveRunLaunch({ scope, input, def }, {});
   await enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv });
   const modelCatalog = await selectRunModel({ scope, input, def, launch, spawnEnv }, {});
@@ -335,7 +366,7 @@ async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: Execu
 }
 
 function createLaunchResources({ runId, preparedPromptFile, preparedLogFile }: { runId: string; preparedPromptFile: StagedPromptFile; preparedLogFile: StagedLogFile }, _optional: NoOptions = {}): LaunchResources {
-  return { runId, preparedPromptFile, preparedLogFile, preparedHttpMcp: null, preparedPersonalMcp: null, writtenMcpJsonPath: undefined, preparedRunHome: null, preparedClaudeConfigDir: null, preparedSystemPromptOverlayFile: null };
+  return { runId, preparedPromptFile, preparedLogFile, preparedHttpMcp: null, preparedPersonalMcp: null, writtenMcpJsonPath: undefined, preparedRunHome: null, preparedConfigDir: null, preparedSystemPromptOverlayFile: null };
 }
 
 // Cleaned up after the child exits (wireChildLifecycle/wireAcpLifecycle/wirePiRpcLifecycle's
@@ -368,9 +399,9 @@ function createLaunchCleanup({ resources, cleanupFilesystemTemp, removeMcpJsonFi
       resources.preparedRunHome = null;
       await runHomeToRemove.cleanup();
     }
-    if (resources.preparedClaudeConfigDir) {
-      const stagedConfigDirToRemove = resources.preparedClaudeConfigDir;
-      resources.preparedClaudeConfigDir = null;
+    if (resources.preparedConfigDir) {
+      const stagedConfigDirToRemove = resources.preparedConfigDir;
+      resources.preparedConfigDir = null;
       await stagedConfigDirToRemove.cleanup();
     }
     if (resources.preparedSystemPromptOverlayFile) {
@@ -488,10 +519,10 @@ function createLaunchFailure({ lifecycle, cleanupFilesystemTemp }: Pick<Executor
 /** Apply host defaults once at binding, preserving legacy-only bindings and their idle policy. */
 export function liveChatBinding(options: NonNullable<Parameters<typeof createAgentExecutor>[1]>,
   revoke?: (input: { runId: string }) => void, peerTurns?: import('./live-chat/ports.js').PeerTurnStore) {
-  const { liveChats, warmClaude } = options;
-  const onRevoke = liveChats ? liveChats.revoke : warmClaude?.revoke;
+  const { liveChats, [legacyWarmOption]: legacyWarm } = options;
+  const onRevoke = liveChats ? liveChats.revoke : legacyWarm?.revoke;
   const hooks = revoke ? { revoke(input: { runId: string }) { revoke(input); onRevoke?.(input); } } : {};
-  if (warmClaude && !liveChats) return { warmClaude: { ...warmClaude, ...hooks } };
+  if (legacyWarm && !liveChats) return { [legacyWarmOption]: { ...legacyWarm, ...hooks } };
   return { liveChats: defaultLiveChats({ ...liveChats, peerTurns: liveChats?.peerTurns ?? peerTurns, ...hooks }) };
 }
 
@@ -504,10 +535,10 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
   const processTree = createProcessTreeDeps({ processes: runtime.processes });
   const { onCleanupFailure, bufferedStdoutMaxBytes } = resolveMiscExecutorDeps(options);
   validateStdoutJournalOptions(options);
-  const claudeConfigDirIsolationEnabled = options.claudeConfigDirIsolationEnabled ?? false;
+  const configDirIsolationEnabled = options.claudeConfigDirIsolationEnabled ?? false;
   const filesystemTemps = new Map<string, string[]>();
   const logger = options.logger ?? createConsoleLogger({ prefix: '[agent-executor]' });
-  const liveChats = resolveLiveChatsOptions({ liveChats: options.liveChats, warmClaude: options.warmClaude });
+  const liveChats = resolveLiveChatsOptions({ liveChats: options.liveChats, [legacyWarmOption]: options[legacyWarmOption] });
   const cleanupFilesystemTemp = createFilesystemCleanup({ filesystemTemps, logger, reporter: options.reporter });
   const failBeforeSpawn = createLaunchFailure({ lifecycle, cleanupFilesystemTemp });
   /**
@@ -522,7 +553,9 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
   const warnedAcpSessions = new Set<string>();
   return {
     options, logger, lifecycle, agentRuntime, runtime, hostEnv, failBeforeSpawn, cleanupFilesystemTemp,
-    ...(liveChats ? { warm: createLiveChatRegistry(liveChats, { logger }) } : {}),
+    ...(liveChats ? { warm: createLiveChatRegistry(liveChats, {
+      logger, supportsLiveWire: def => Boolean(agentRuntime.strategies.for({ def }).liveChatWire),
+    }) } : {}),
     filesystemTemps, liveRunInputs, liveRunRelays,
     shouldWarnAcpModelControl: (agentId, sessionId) => {
       const key = JSON.stringify([agentId, sessionId]);
@@ -533,7 +566,8 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
     },
     processTree, createCommandInvocation,
     onCleanupFailure, bufferedStdoutMaxBytes,
-    claudeConfigDirIsolationEnabled,
+    configDirIsolationEnabled,
+    configDirIsolation: options.claudeConfigDirIsolation,
   };
 }
 
@@ -566,7 +600,7 @@ function createExecutorMessaging({ scope }: { scope: ExecutorScope }, _optional 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "liveChats" | "warmClaude" | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const scope = createExecutorScope({ options });
   const messaging = createExecutorMessaging({ scope });
@@ -585,6 +619,7 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
       const runScope = startupTrace ? { ...scope, startupTrace } : scope;
       try {
         const admitted = await admitLaunch({ scope: runScope, requiredArgs, optionalArgs });
+        if (!admitted) return;
         const prepared = await prepareLaunchInputs({ scope: runScope, admitted });
         const configuration = await stageLaunchConfiguration({ scope: runScope, prepared });
         const staged = await prepareLaunchInvocation({ scope: runScope, prepared, ...configuration });

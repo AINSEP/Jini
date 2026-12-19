@@ -178,7 +178,7 @@ export function createExecutionExecute({ commandInvocation, registry, openAudit,
     // closed — that gate still runs, still unconditionally, inside the call below.
     assertKnownTool({ registry: invocationRegistry, toolId });
 
-    const executionId = openAudit(principal, run, toolId);
+    const executionId = openAudit(principal, run, toolId, operationId);
 
     // Observes `signal` for this execution's ENTIRE remaining lifetime, not just the handler-run
     // phase. `requestConfirmation()`'s wait used to be unbounded — it settled only when a human

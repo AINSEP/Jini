@@ -38,4 +38,6 @@ export interface MediaModel {
   /** Capability tags, e.g. `t2i`/`i2i`/`inpaint`/`t2v`/`i2v`/`tts`. Open-ended by design — see `archived provenance ledger`. */
   readonly caps: readonly string[];
   readonly default?: boolean;
+  /** Exact supported integer duration range in seconds, when the model uses one. */
+  readonly videoLengthRange?: readonly [minimum: number, maximum: number];
 }

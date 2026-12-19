@@ -3,27 +3,16 @@ import type { AgentExecutorRunInput } from '../contracts.js';
 import type { ExecutorScope, StagedLaunch } from '../launch.js';
 import type { LiveChatIdentity } from './identity.js';
 import type { ResolvedLiveChats } from './options.js';
-import type { LiveChatSlot } from './pool.js';
 
-export type Frame = Record<string, unknown>;
+export type { Frame } from '@jini-ai/core/contracts/agents/live-chat-session';
+import type { BoundLiveTurn as RuntimeBoundLiveTurn, Frame, RuntimeLiveChatWire, RuntimeLiveSession, RuntimeLiveSessionFactory, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
 
-/** Where a bound owner turn writes the child's output. Supplied by the run's lifecycle wiring. */
-export type LiveTurnSink = {
-  stdout(line: string): void;
-  stderr(chunk: Buffer): void;
-  fail(message: string): void;
-  finish(code: number | null, signal: NodeJS.Signals | null): Promise<void>;
-};
-
-/** One owner turn bound to a live process. */
-export interface LiveTurn {
-  ownerMessageId: string;
-  sessionId: string | undefined;
-  attach(sink: LiveTurnSink): void;
-  complete(): void;
-  peer(event: Frame): void;
-  stop(): Promise<void>;
-}
+type LivePlatform = { child: ChildProcess; stderr: Buffer; signal: NodeJS.Signals };
+export type BoundLiveTurn = RuntimeBoundLiveTurn<LivePlatform>;
+export type LiveTurn = BoundLiveTurn['turn'];
+export type LiveChatWire = RuntimeLiveChatWire<LivePlatform>;
+export type LiveWirePorts = RuntimeLiveSessionPorts<LivePlatform>;
+type LiveSessionFactory = RuntimeLiveSessionFactory<LivePlatform>;
 
 /** What an adapter's launch resolution yields: the comparable policy and the command to spawn. */
 export interface LiveLaunch {
@@ -33,23 +22,12 @@ export interface LiveLaunch {
   readonly config: string;
   readonly invocation: StagedLaunch['invocation'];
   readonly servers: Frame;
+  readonly createSession?: LiveSessionFactory;
   readonly setOwner: (input: { active: boolean }) => void;
 }
 
-export type LiveBinding = { input: AgentExecutorRunInput; launch: LiveLaunch; staged: StagedLaunch };
-export type BoundLiveTurn = { child: ChildProcess; turn: LiveTurn };
-
-/** The registry's view of one chat's live process. Adapters implement it per transport. */
-export interface LiveSession extends LiveChatSlot {
-  readonly chat: LiveChatIdentity;
-  active(): boolean;
-  /** Resolves once no owner turn holds the process (or it stopped). */
-  whenIdle(): Promise<void>;
-  compatible(input: Pick<LiveBinding, 'launch' | 'input'>): boolean;
-  start(input: { child: ChildProcess; runId: string; release(): void }): void;
-  bind(input: LiveBinding): Promise<BoundLiveTurn | undefined>;
-  stop(exited?: boolean): Promise<void>;
-}
+export type LiveBinding = Parameters<RuntimeLiveSession<LivePlatform>['bind']>[0] & { input: AgentExecutorRunInput; launch: LiveLaunch };
+export type LiveSession = RuntimeLiveSession<LivePlatform>;
 
 /** Everything a session gets from its registry. */
 export interface LiveSessionPorts {
@@ -58,6 +36,7 @@ export interface LiveSessionPorts {
   address: string;
   config: string;
   setOwner: LiveLaunch['setOwner'];
+  createSession: LiveSessionFactory | undefined;
   live: ResolvedLiveChats;
   /** Called once when the session is gone. `crashed` is true when the child exited on its own. */
   forget(input: { crashed: boolean }): void;

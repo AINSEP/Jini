@@ -26,9 +26,12 @@ export type AiToolInputFailureStage = 'invalid_envelope' | 'invalid_command_argu
 
 export type AiRunOutcome = 'succeeded' | 'failed' | 'cancelled';
 
-/** Captured text after the capture mode and redaction ran. `text` is present only in `full` mode. */
+/** Captured text after the capture mode and redaction ran. `text` is present only in `full` mode.
+ * `chars` counts UTF-16 code units; `bytes` is the UTF-8 size of the original text, kept even in
+ * `metadata` mode so a sink can record payload weight without keeping the payload. */
 export interface AiCapturedText {
   readonly chars: number;
+  readonly bytes?: number;
   readonly text?: string;
   readonly truncated?: boolean;
   /** Per-category redaction counts (`{ email: 1 }`), so a reviewer sees what was stripped. */
@@ -93,6 +96,9 @@ export interface AiTraceToolCall {
   /** Request-scoped trace identity; provider ids may repeat on the next request. */
   readonly toolCallId: string;
   /** The model turn that requested the call. */
+  /** Canonical bridge identity and its verified CLI echo reference. */
+  readonly bridgeToolUseId?: string;
+  readonly delegatedToolUseId?: string;
   readonly turnId: string;
   readonly name: string;
   readonly input: AiCapturedText | null;
@@ -104,6 +110,21 @@ export interface AiTraceToolCall {
   readonly startedAt: number;
   /** `null` when the run ended before the tool reported a result. */
   readonly endedAt: number | null;
+  /** Images the result carried alongside its text, and the encoded inline bytes or saved image bytes.
+   * Absent when the result carried none (or the stream did not report media). */
+  readonly imageCount?: number;
+  readonly imageBytes?: number;
+}
+
+/** Host-measured payload sizes the AI trace vocabulary cannot see: raw transport frames and the
+ * persisted event JSON a chat turn holds after its last checkpoint. A sink stores them on the
+ * turn row; a sink without that column ignores them. */
+export interface AiTracePayloadSizes {
+  readonly traceId: string;
+  readonly turnId: string;
+  readonly rawFrames?: number | null;
+  readonly rawBytes?: number | null;
+  readonly eventsJsonBytes?: number | null;
 }
 
 export interface AiTraceTotals {
@@ -120,7 +141,7 @@ export interface AiTraceRunFinished {
   readonly traceId: string;
   readonly at: number;
   readonly outcome: AiRunOutcome;
-  readonly error: { readonly message: string; readonly code: string | null; readonly content?: AiCapturedText | null } | null;
+  readonly error: { readonly message: string; readonly code: string | null; readonly failure?: import('../../failure-record.js').FailureRecord; readonly content?: AiCapturedText | null } | null;
   readonly totals: AiTraceTotals;
 }
 
@@ -134,6 +155,11 @@ export interface AiTraceSink {
   /** Requested content policy. Absent means metadata; fan-out preserves each sink's policy. */
   readonly capture?: AiContentCapture;
   record(event: AiTraceEvent): void;
+  /** Fired once when the recorder opens a turn, before its completed model_turn event. */
+  turnStarted?(input: { readonly traceId: string; readonly turnId: string }): void;
+  /** Host-measured sizes for an already-recorded turn. Optional: only a sink with a place for
+   * them stores them, and a host calls it only when it measured something. */
+  recordPayload?(input: AiTracePayloadSizes): void;
   flush?(): Promise<void>;
   shutdown?(): Promise<void>;
 }
