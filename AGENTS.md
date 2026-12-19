@@ -148,6 +148,7 @@ A general-purpose, reusable, headless, agent-drivable engine extracted from Open
 - `@jini-ai/protocol` MUST NOT import any OD DTO (downward-only edge).
 - No product-identity strings (`Open Design`, `OD_`, `--od-stamp`, `/tmp/open-design`) in `packages/@jini-ai/**`.
 - `foundry/automation/**` MUST NOT share domain types with the engine (vocabulary firewall: engine {Run, Agent, Tool} vs automation {PipelineRun, WorkItem, JobAttempt, Persona}). It MAY consume `@jini-ai/agent-runtime` only as a pinned leaf subprocess library.
+- **Platform and provider variants are optional subpaths, never separate packages (owner hard rule, 2026-12-19).** One capability = one package. Its per-platform or per-provider adapters ship as optional subpath exports of that package (`@jini-ai/voice/ios`, `/android`, `/macos`, `/windows`, `/whisper`), with each variant's heavy dependencies as optional `peerDependencies`, and a root entry that imports none of them. A host imports only the variant it needs. Never create `@jini-ai/<pkg>-<platform>` packages, and never publish one: a design note or debate transcript saying otherwise does not override this. (Voice was wrongly split into five packages on 12-19 and published; they were unpublished and folded back.)
 
 ## Commands
 
