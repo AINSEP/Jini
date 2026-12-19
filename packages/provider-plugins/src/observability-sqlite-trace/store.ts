@@ -71,6 +71,28 @@ function schedule<T>(open: OpenSqliteTraceDatabase, work: () => Promise<T>): Pro
   return next;
 }
 
+const PAYLOAD_COUNTERS = ['rawFrames', 'rawBytes', 'eventsJsonBytes'] as const;
+
+class InvalidTracePayloadSize extends RangeError {
+  readonly code = 'INVALID_TRACE_PAYLOAD_SIZE';
+}
+
+function hasPayloadMeasurements(input: AiTracePayloadSizes, report: FailureReporter): boolean {
+  let measured = false;
+  for (const field of PAYLOAD_COUNTERS) {
+    const value = input[field];
+    // Omitted counters preserve stored values, while an explicit null clears them.
+    if (value === undefined) continue;
+    if (value !== null && (!Number.isSafeInteger(value) || value < 0)) {
+      // Reject the whole report before it can roll back neighboring writes in SQLite.
+      report({ error: new InvalidTracePayloadSize(field + ' must be a non-negative safe integer or null') });
+      return false;
+    }
+    measured = true;
+  }
+  return measured;
+}
+
 function admitIdentifiers(report: FailureReporter) {
   return <Input>(normalize: (input: Input) => Input, write: (input: Input) => void) => (input: Input) => {
     // Validate before batching so an invalid identity cannot roll back unrelated records.
@@ -142,7 +164,10 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     finishSpan: admit(ids.spanEnd, input => queue.write(() => spanEndStatement({ input, settings }))),
     recordError: admit(ids.error, input => queue.write(() => errorStatement({ input, settings }), true)),
     recordResourceSample: admit(ids.sample, input => queue.write(() => resourceSampleStatement({ input, settings }))),
-    recordTurnPayload: admit(ids.turn<AiTracePayloadSizes>, input => queue.write(() => turnPayloadStatement({ payload: input, settings }))),
+    recordTurnPayload: admit(ids.turn<AiTracePayloadSizes>, input => {
+      // An IDs-only report has no SQL assignments to enqueue.
+      if (hasPayloadMeasurements(input, report)) queue.write(() => turnPayloadStatement({ payload: input, settings }));
+    }),
     flush: queue.flush,
     droppedWrites: queue.droppedWrites,
     close: () => { sampler?.stop(); return queue.close(); },

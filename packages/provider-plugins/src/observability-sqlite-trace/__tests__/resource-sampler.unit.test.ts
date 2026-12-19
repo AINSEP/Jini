@@ -143,3 +143,65 @@ it('omits unsupported process counters and preserves zero counters', () => {
     .toStrictEqual({ heapUsed: 0, arrayBuffers: 24 });
   expect(optionalProcessMemory({ rss: 100, external: 5 })).toStrictEqual({ external: 5 });
 });
+
+it('contains clock failures at boundaries and on ticks and keeps active sampling', () => {
+  const timers = fakeTimers();
+  const failure = new Error('clock disconnected');
+  const now = vi.fn(() => 42).mockImplementationOnce(() => { throw failure; })
+    .mockImplementationOnce(() => { throw failure; });
+  const report = vi.fn(() => { throw new Error('reporter disconnected'); });
+  const record = vi.fn();
+  const sampler = createResourceSampler({ role: 'daemon', now, record, onFailure: report,
+    readMemory: () => ({ rss: 100 }), schedule: timers.schedule });
+  expect(() => sampler.runStarted({ traceId: 'a', runId: 'one' })).not.toThrow();
+  expect(() => timers.fire()).not.toThrow();
+  expect(record).not.toHaveBeenCalled();
+  expect(report.mock.calls).toEqual(Array.from({ length: 2 }, () => [{ error: expect.objectContaining({
+    code: 'sqlite_trace_sample_failed', message: 'Resource sampling failed while reading the sampling clock', cause: failure,
+  }) }]));
+  expect(timers.delays()).toEqual([10_000]);
+  timers.fire();
+  expect(record).toHaveBeenCalledExactlyOnceWith({ ts: 42, role: 'daemon', pid: process.pid, rss: 100,
+    traceId: 'a', runId: 'one', turnId: null });
+  sampler.stop();
+  expect(timers.delays()).toEqual([]);
+});
+
+it('attempts every overlapping run when an earlier sample write throws', () => {
+  const timers = fakeTimers();
+  const failure = new Error('write rejected');
+  const onFailure = vi.fn();
+  const record = vi.fn<(sample: ResourceSampleRecord) => void>();
+  const sampler = createResourceSampler({ role: 'daemon', now: () => 42, record, onFailure,
+    readMemory: () => ({ rss: 100 }), schedule: timers.schedule });
+  sampler.runStarted({ traceId: 'a', runId: 'one' });
+  sampler.runStarted({ traceId: 'b', runId: 'two' });
+  record.mockClear().mockImplementationOnce(() => { throw failure; });
+  expect(() => timers.fire()).not.toThrow();
+  expect(record.mock.calls.map(([sample]) => sample.runId)).toEqual(['one', 'two']);
+  expect(onFailure).toHaveBeenCalledExactlyOnceWith({ error: expect.objectContaining({
+    code: 'sqlite_trace_sample_failed', message: 'Resource sampling failed while recording a sample', cause: failure,
+  }) });
+  sampler.stop();
+  expect(timers.delays()).toEqual([]);
+});
+
+it.each(['activeIntervalMs', 'idleIntervalMs'] as const)('checks the native timer range for %s', field => {
+  vi.useFakeTimers();
+  try {
+    const options = { role: 'daemon', record: vi.fn() } as const;
+    const sampler = createResourceSampler({ ...options, [field]: 2_147_483_647 });
+    expect(vi.getTimerCount()).toBe(1);
+    sampler.stop();
+    expect(() => createResourceSampler({ ...options, [field]: 2_147_483_648 })).toThrow(expect.objectContaining({
+      code: 'sqlite_trace_invalid_sampling', message: 'resourceSampling.' + field + ' must not exceed 2147483647 ms with the native scheduler',
+    }));
+    expect(vi.getTimerCount()).toBe(0);
+    const timers = fakeTimers();
+    const custom = createResourceSampler({ ...options, idleIntervalMs: 2_147_483_648, schedule: timers.schedule });
+    expect(timers.delays()).toEqual([2_147_483_648]);
+    custom.stop();
+  } finally {
+    vi.useRealTimers();
+  }
+});

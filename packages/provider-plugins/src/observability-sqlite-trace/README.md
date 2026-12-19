@@ -278,7 +278,7 @@ A memory incident is read back from the same file as a failing run.
 - **`resource_samples`** — one row per reading: `ts`, `role` (`site-server`, `daemon`,
   `renderer`, `main`, `cli-child`), `pid`, `rss`, `heap_used`, `external`, `array_buffers`,
   `sqlite_memory_used`, `event_log_retained_bytes`, and `trace_id`/`run_id`/`turn_id` while a
-  run is active. Pass `resourceSampling` to the provider options to sample every 10 s during
+  run is active. Pass `resourceSampling` to the `ai_trace/sqlite_trace` provider options to sample every 10 s during
   a run, every 60 s idle, and at each run/turn boundary:
 
   ```ts
@@ -293,8 +293,8 @@ A memory incident is read back from the same file as a failing run.
   ```
 
   `readMemory` defaults to `process.memoryUsage()` where a Node process exists; a renderer
-  injects its own. `schedule` is a timer port for tests. Enable it on one provider per
-  process, or samples double. When runs overlap, each active trace gets a row from
+  injects its own. `schedule` is a timer port for tests. Configure one AI trace provider per process for sampling. The observability
+  provider rejects this option because only the AI trace provider receives run boundaries. When runs overlap, each active trace gets a row from
   the same timer reading. A completed turn clears only its own trace's turn ID.
 
 - **Payload sizes** — `tool_calls.input_bytes`/`output_bytes` come from the captured text's

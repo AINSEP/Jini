@@ -44,17 +44,37 @@ interface ActiveRun { traceId: string; runId: string; turnId: string | null }
 
 const PROCESS_ROLES: ReadonlySet<string> = new Set(['site-server', 'daemon', 'renderer', 'main', 'cli-child']);
 
-function positiveMs({ value, name }: { readonly value: number | undefined; readonly name: string }): number | undefined {
+export function describeInvalidValue(value: unknown): string {
+  // Invalid host values can be huge or circular. Describe objects without serializing them.
+  if (typeof value === 'string') return JSON.stringify(value.slice(0, 64));
+  if (typeof value === 'number') return String(value);
+  if (value === null) return 'null';
+  return typeof value;
+}
+
+export class InvalidResourceSampling extends RangeError {
+  readonly code = "sqlite_trace_invalid_sampling";
+}
+
+class ResourceSamplingFailure extends Error {
+  readonly code = "sqlite_trace_sample_failed";
+}
+
+function positiveMs({ value, name, native }: { readonly value: number | undefined; readonly name: string; readonly native: boolean }): number | undefined {
   if (value === undefined) return undefined;
   if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new RangeError(`${name} must be a positive integer of milliseconds, got ${String(value)}`);
+    throw new InvalidResourceSampling(`${name} must be a positive integer of milliseconds, got ${describeInvalidValue(value)}`);
+  }
+  // Node coerces oversized native delays to 1 ms. Custom schedulers own their limits.
+  if (native && value > 2_147_483_647) {
+    throw new InvalidResourceSampling(name + " must not exceed 2147483647 ms with the native scheduler");
   }
   return value;
 }
 
 function optionalFunction<Fn>({ value, name }: { readonly value: unknown; readonly name: string }): Fn | undefined {
   if (value === undefined) return undefined;
-  if (typeof value !== 'function') throw new TypeError(`${name} must be a function`);
+  if (typeof value !== 'function') throw new InvalidResourceSampling(`${name} must be a function`);
   return value as Fn;
 }
 
@@ -66,8 +86,12 @@ function defaultReadMemory(): ProcessMemoryReading | undefined {
   return { rss: memory.rss, heapUsed: memory.heapUsed, external: memory.external, arrayBuffers: memory.arrayBuffers };
 }
 
-function defaultPid(): number {
-  return (globalThis as { process?: { pid?: number } }).process?.pid ?? 0;
+function samplePid(pid: number | undefined): number {
+  // Validate explicit PIDs before they can be written into every batch.
+  if (pid !== undefined && (!Number.isSafeInteger(pid) || pid < 0)) {
+    throw new InvalidResourceSampling("resourceSampling.pid must be a non-negative safe integer");
+  }
+  return pid ?? (globalThis as { process?: { pid?: number } }).process?.pid ?? 0;
 }
 
 /** Unref'd native timer: sampling must never keep a process alive by itself. */
@@ -77,12 +101,39 @@ function defaultSchedule({ delayMs, work }: { readonly delayMs: number; readonly
   return () => { clearTimeout(timer); };
 }
 
-function readOnce({ read, report }: {
-  readonly read: (() => number | undefined) | undefined;
-  readonly report: (required: { readonly error: unknown }) => void;
-}): number | undefined {
-  if (read === undefined) return undefined;
-  try { return read(); } catch (error) { report({ error }); return undefined; }
+function trySample<T>(step: string, work: () => T, report: (required: { readonly error: unknown }) => void): T | undefined {
+  try { return work(); } catch (cause) {
+    // A host failure only invalidates the reading or write that depended on that host callback.
+    report({ error: new ResourceSamplingFailure('Resource sampling failed while ' + step, { cause }) });
+    return undefined;
+  }
+}
+
+function meterBindings(options: ResourceSamplerOptions) {
+  return {
+    now: optionalFunction<() => number>({ value: options.now, name: 'resourceSampling.now' }) ?? Date.now,
+    readMemory: optionalFunction<() => ProcessMemoryReading | undefined>({
+      value: options.readMemory, name: 'resourceSampling.readMemory',
+    }) ?? defaultReadMemory,
+    readSqliteMemory: optionalFunction<() => number | undefined>({
+      value: options.readSqliteMemory, name: 'resourceSampling.readSqliteMemory',
+    }),
+    readEventLogRetainedBytes: optionalFunction<() => number | undefined>({
+      value: options.readEventLogRetainedBytes, name: 'resourceSampling.readEventLogRetainedBytes',
+    }),
+  };
+}
+
+function timerBindings(options: ResourceSamplerOptions) {
+  const schedule = optionalFunction<ResourceSampleSchedule>({
+    value: options.schedule, name: 'resourceSampling.schedule',
+  }) ?? defaultSchedule;
+  const native = schedule === defaultSchedule;
+  return {
+    schedule,
+    activeIntervalMs: positiveMs({ value: options.activeIntervalMs, name: 'resourceSampling.activeIntervalMs', native }) ?? 10_000,
+    idleIntervalMs: positiveMs({ value: options.idleIntervalMs, name: 'resourceSampling.idleIntervalMs', native }) ?? 60_000,
+  };
 }
 
 // Keep unsupported memory counters absent from the stored sample.
@@ -102,39 +153,48 @@ export function optionalProcessMemory(memory: ProcessMemoryReading): Omit<Proces
 export function createResourceSampler(required: { record: (sample: ResourceSampleRecord) => void } & ResourceSamplerOptions): ResourceSampler {
   const { record } = required;
   if (!PROCESS_ROLES.has(required.role)) {
-    throw new TypeError(`resourceSampling.role must be one of ${[...PROCESS_ROLES].join(', ')}, got ${JSON.stringify(required.role)}`);
+    throw new InvalidResourceSampling(`resourceSampling.role must be one of ${[...PROCESS_ROLES].join(', ')}, got ${describeInvalidValue(required.role)}`);
   }
-  const now = optionalFunction<() => number>({ value: required.now, name: 'resourceSampling.now' }) ?? Date.now;
-  const readMemory = optionalFunction<() => ProcessMemoryReading | undefined>({ value: required.readMemory, name: 'resourceSampling.readMemory' }) ?? defaultReadMemory;
-  const schedule = optionalFunction<ResourceSampleSchedule>({ value: required.schedule, name: 'resourceSampling.schedule' }) ?? defaultSchedule;
-  const activeIntervalMs = positiveMs({ value: required.activeIntervalMs, name: 'resourceSampling.activeIntervalMs' }) ?? 10_000;
-  const idleIntervalMs = positiveMs({ value: required.idleIntervalMs, name: 'resourceSampling.idleIntervalMs' }) ?? 60_000;
-  const readSqliteMemory = optionalFunction<() => number | undefined>({ value: required.readSqliteMemory, name: 'resourceSampling.readSqliteMemory' });
-  const readEventLogRetainedBytes = optionalFunction<() => number | undefined>({ value: required.readEventLogRetainedBytes, name: 'resourceSampling.readEventLogRetainedBytes' });
-  const pid = required.pid ?? defaultPid();
+  const { now, readMemory, readSqliteMemory, readEventLogRetainedBytes } = meterBindings(required);
+  const { schedule, activeIntervalMs, idleIntervalMs } = timerBindings(required);
+  const pid = samplePid(required.pid);
+  const onFailure = optionalFunction<ResourceSamplerOptions["onFailure"]>({
+    value: required.onFailure, name: "resourceSampling.onFailure",
+  });
   const runs = new Map<string, ActiveRun>();
   let cancel: (() => void) | undefined;
   let stopped = false;
   const report = ({ error }: { readonly error: unknown }): void => {
-    try { required.onFailure?.({ error }); } catch { /* A failing reporter cannot stop sampling. */ }
+    try { onFailure?.({ error }); } catch { /* A failing reporter cannot stop sampling. */ }
   };
 
-  function sample(boundary?: ActiveRun): void {
-    if (stopped) return;
-    let memory: ProcessMemoryReading | undefined;
-    try { memory = readMemory(); } catch (error) { report({ error }); return; }
-    if (memory === undefined) return;
-    const sqliteMemoryUsed = readOnce({ read: readSqliteMemory, report });
-    const eventLogRetainedBytes = readOnce({ read: readEventLogRetainedBytes, report });
-    const reading = {
-      ts: now(), role: required.role, pid, rss: memory.rss,
+  function readSample() {
+    const memory = readMemory();
+    // The process meter can be unavailable in a renderer without an injected meter.
+    if (memory === undefined) return undefined;
+    const ts = trySample('reading the sampling clock', now, report);
+    // A missing timestamp cannot identify a resource sample.
+    if (ts === undefined) return undefined;
+    const sqliteMemoryUsed = trySample('reading SQLite memory', () => readSqliteMemory?.(), report);
+    const eventLogRetainedBytes = trySample('reading retained event-log bytes', () => readEventLogRetainedBytes?.(), report);
+    return {
+      ts, role: required.role, pid, rss: memory.rss,
       ...optionalProcessMemory(memory),
       ...(sqliteMemoryUsed === undefined ? {} : { sqliteMemoryUsed }),
       ...(eventLogRetainedBytes === undefined ? {} : { eventLogRetainedBytes }),
     };
-    if (boundary) record({ ...reading, ...boundary });
-    else if (runs.size === 0) record(reading);
-    else for (const run of runs.values()) record({ ...reading, ...run });
+  }
+
+  function sample(boundary?: ActiveRun): void {
+    if (stopped) return;
+    const reading = trySample('reading process memory', readSample, report);
+    // Skip this reading if a required meter failed or was unavailable.
+    if (reading === undefined) return;
+    const write = (run?: ActiveRun) => trySample('recording a sample', () => record({ ...reading, ...run }), report);
+    // All concurrent runs get the same reading except at an individual run boundary.
+    if (boundary) write(boundary);
+    else if (runs.size === 0) write();
+    else for (const run of runs.values()) write(run);
   }
 
   function reschedule(): void {
@@ -143,7 +203,8 @@ export function createResourceSampler(required: { record: (sample: ResourceSampl
     if (stopped) return;
     cancel = schedule({ delayMs: runs.size === 0 ? idleIntervalMs : activeIntervalMs, work: () => {
       // A throwing writer must not end the cadence; the next reading is still scheduled.
-      try { sample(); } finally { reschedule(); }
+      sample();
+      reschedule();
     } });
   }
 
