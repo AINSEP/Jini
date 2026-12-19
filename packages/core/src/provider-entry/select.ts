@@ -31,13 +31,13 @@ async function checkCandidate<Entry extends ProviderEntry<unknown>>(
     const ready = entry.credentialKeys.every(key => typeof credentialsPresent === 'function'
       ? credentialsPresent(key, id) : credentialsPresent?.has(key));
     if (!ready) return providerRejected({ code: 'not_configured', message: `Missing credentials for ${id}.` });
-    if ('request' in options && entry.supports && !entry.supports(options.request)) {
+    if (entry.supports && entry.supports(options.request) !== true) {
       return providerRejected({ code: 'unsupported', message: `Provider ${id} does not support this request.` });
     }
-    if (probe) {
+    if (probe && (typeof probe === 'function' || entry.isAvailable)) {
       const result = typeof probe === 'function' ? await probe(candidate) : await entry.isAvailable?.(probe);
       if (result?.status === 'rejected') return result;
-      if (result?.status === 'unknown') {
+      if (result?.status !== 'ok' || result.value !== true) {
         return providerRejected({ code: 'provider_error', message: `Could not confirm availability of ${id}.` });
       }
     }

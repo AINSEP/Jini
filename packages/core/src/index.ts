@@ -75,6 +75,7 @@ export { createContributionRegistry } from './contribution-registry.js';
 export type { ContributionRegistry, ToolContributor, DerivedToolContributor, ToolContributions } from './contribution-registry.js';
 export * from './provider-registry.js';
 export * from './provider-entry.js';
+export { runProviderEntryConformance, type ProviderEntryConformance } from './provider-entry/testkit.js';
 export * from './object-store.js';
 export * from './naming.js';
 
@@ -139,4 +140,3 @@ export type { MediaProviderCatalogPolicy, MediaProviderOption, ProviderPreset, P
 
 export { ToolRegistryToken } from './tool-tokens.js';
 export type { CommandHistoryRecorder, CommandHistoryStep } from './contracts/command-history.js';
-export { runProviderEntryConformance, type ProviderEntryConformance } from './provider-entry/testkit.js';

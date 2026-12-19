@@ -84,3 +84,15 @@ test('aliases resolve only declared legacy ids at get and selection without chan
   expect(() => createProviderIdAliases({ 'old-id': 'new-id' })).toThrow(/valid target/);
   expect(() => createProviderIdAliases({ canonical: 'other' })).toThrow(/hyphenated/);
 });
+
+test('absence of request data cannot override a provider veto, and failed probes reject pins', async () => {
+  const registry = registryFor([entry('default', { supports: () => false }), entry('local')]);
+  expect(await selectProvider(registry)).toEqual(providerOk({ value: registry.get({ id: 'local' }) }));
+  expect(await selectProvider(registry, { settingId: 'default' })).toMatchObject({
+    status: 'rejected', error: { code: 'unsupported' },
+  });
+  const refusal = providerRejected({ code: 'unauthorized', message: 'Access denied' });
+  expect(await selectProvider(registry, { explicitId: 'local', probe: async () => refusal })).toBe(refusal);
+  expect(await selectProvider(registry, { explicitId: 'local', probe: async () => { throw new Error('private'); } }))
+    .toEqual(providerRejected({ code: 'provider_error', message: 'Could not check provider local.' }));
+});

@@ -65,7 +65,7 @@ export function runProviderEntryConformance<Port, Capability extends string>(
     if (new Set(capabilities).size !== capabilities.length) throw new Error('Duplicate capability');
     for (const capability of capabilities) {
       const request = sampleRequest(capability);
-      if (provider.supports && !provider.supports(request)) throw new Error(`Unsupported advertised capability: ${capability}`);
+      if (provider.supports && provider.supports(request) !== true) throw new Error(`Unsupported advertised capability: ${capability}`);
     }
   });
 }
