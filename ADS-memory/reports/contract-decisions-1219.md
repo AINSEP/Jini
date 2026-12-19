@@ -90,7 +90,7 @@ Copying those assumptions can silently remove another repository's code from rev
 
 **Evidence.** `scripts/check-complexity.mjs:3` keys debt by file, qualified function and rule. `scripts/check-complexity.mjs:146` loads trusted base debt. `scripts/check-why-comments.mjs:18` configures report exclusions and sibling discovery. #214 (`8ccf39ba5`) supplies the profile in `packages/devops/src/host-checks/profile.ts:3` and parser at `packages/devops/src/host-checks/profile.ts:111`.
 
-The message-based identity at `packages/devops/src/checks/complexity-debt.ts:13` cannot safely match the script's qualified functions. Keep that existing comparator available for its original callers.
+The message-based identity at `packages/devops/src/checks/complexity-debt.ts:12` cannot safely match the script's qualified functions. Keep that existing comparator available for its original callers.
 
 **Decision.** Adopt #214's Node entry `@jini-ai/devops/host-checks` for these two checks. Use its existing HostProfile type, shown structurally below. The host wrapper supplies reviewed JSON, workspace root, immutable base/head commit IDs, pinned analyzers and explicit corpus mappings. Keep existing scripts and defaults through parity testing.
 
