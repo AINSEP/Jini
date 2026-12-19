@@ -237,3 +237,22 @@ unavailable. Provider settings and credentials are never returned.
 It stays separate from configured providers and catalog rows. A recent model can
 still supply the default selection when settings leave it unspecified and the
 catalog verifies the model ID.
+
+### OpenCode startup timing
+
+Replay an OpenCode CLI run's `startup-timing` events from the daemon run log.
+Each mark includes a phase and monotonic `elapsedMs` since launch began.
+`model.discovery` brackets Jini's model selection, including cache hits and
+cold probes. CLI-parity runs that delegate selection emit
+`model.discovery-skipped`. `process.spawn` brackets the spawn request and
+confirmation. `stream.first-stdout` marks the first byte, and
+`stream.first-provider-output` marks the first parsed model text or tool call.
+OpenCode's JSON stream can buffer model output, so this measures when Jini
+observes the first output. Hosts can also receive marks through `startupSpanSink`.
+
+On a dev machine with an installed, authenticated OpenCode CLI, run
+`node packages/agent-runtime/scripts/time-opencode.mjs "Reply with exactly: OK"`.
+This runs bare `opencode run` twice in the current directory and prints spawn,
+first stdout, and total elapsed milliseconds for each invocation. The first
+sample is cold relative to the second. Existing CLI and provider caches are
+left in place.

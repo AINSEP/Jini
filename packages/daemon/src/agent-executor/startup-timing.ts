@@ -1,13 +1,35 @@
 import type { ChildProcess } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
-import { createStartupTrace, type StartupTrace } from '@jini-ai/core/contracts/runtime';
+import { createStartupTrace, type StartupSpan, type StartupSpanSink, type StartupTrace } from '@jini-ai/core/contracts/runtime';
 import type { CreateAgentExecutorOptions } from './contracts.js';
 
-export function traceAgentLaunch<T>({ runId, options, work }: {
-  runId: string; options: Pick<CreateAgentExecutorOptions, 'startupSpanSink' | 'startupNowMs'>;
+function emitStartupTiming({ lifecycle, span }: { lifecycle: CreateAgentExecutorOptions['lifecycle']; span: StartupSpan }): void {
+  const { runId, ...data } = span;
+  // Finish already records the terminal event. A background catalog refresh may outlive the run.
+  if (span.name === 'run.complete') return;
+  void lifecycle.emit({ runId, input: { event: 'startup-timing', data } }).catch(() => {});
+}
+
+function startupSpanSinkFor({ agentId, options }: {
+  agentId: string;
+  options: Pick<CreateAgentExecutorOptions, 'lifecycle' | 'startupSpanSink'>;
+}): StartupSpanSink | undefined {
+  const { lifecycle, startupSpanSink } = options;
+  // OpenCode timings are available to log readers even when no external sink is configured.
+  if (agentId !== 'opencode') return startupSpanSink;
+  return span => {
+    emitStartupTiming({ lifecycle, span });
+    startupSpanSink?.(span);
+  };
+}
+
+export function traceAgentLaunch<T>({ runId, agentId, options, work }: {
+  runId: string; agentId: string;
+  options: Pick<CreateAgentExecutorOptions, 'lifecycle' | 'startupSpanSink' | 'startupNowMs'>;
   work: (trace?: StartupTrace) => Promise<T>;
 }, _optional: Record<string, never> = {}): Promise<T> {
-  const { startupSpanSink, startupNowMs = () => performance.now() } = options;
+  const { startupNowMs = () => performance.now() } = options;
+  const startupSpanSink = startupSpanSinkFor({ agentId, options });
   if (!startupSpanSink) return work();
   const emit = createStartupTrace({ runId, nowMs: startupNowMs, sink: startupSpanSink });
   const trace = onceComplete({ emit });

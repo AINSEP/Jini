@@ -252,7 +252,16 @@ export type RunAgentPayload =
   /** CLI task outcomes, including unconfirmed loss of externally hosted work. */
   | { type: 'background_task'; id: string; status: 'running' | 'completed' | 'failed' | 'stopped' | 'unknown'; taskRunId?: string; description?: string; detail?: string };
 
+/** Monotonic timing relative to the start of this run in the emitting process. */
+export interface RunStartupTimingPayload {
+  readonly name: string;
+  readonly phase: 'start' | 'end' | 'point';
+  readonly elapsedMs: number;
+  readonly count?: number;
+}
+
 export type RunProtocolEvent =
+  | RunEvent<'startup-timing', RunStartupTimingPayload>
   | RunEvent<'start', RunStartPayload>
   | RunEvent<'agent', RunAgentPayload>
   | RunEvent<'stdout', RunChunkPayload>

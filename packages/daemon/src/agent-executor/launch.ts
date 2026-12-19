@@ -586,7 +586,7 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
    * @overallScore 100/100
    */
   const run: AgentExecutor['run'] = (requiredArgs, optionalArgs = {}) => traceAgentLaunch({
-    runId: requiredArgs.runId, options, work: async startupTrace => {
+    runId: requiredArgs.runId, agentId: requiredArgs.agentId, options, work: async startupTrace => {
       const runScope = startupTrace ? { ...scope, startupTrace } : scope;
       try {
         const admitted = await admitLaunch({ scope: runScope, requiredArgs, optionalArgs });

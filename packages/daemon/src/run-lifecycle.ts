@@ -21,6 +21,7 @@ import type {
   RunChunkPayload,
   RunErrorPayload,
   RunProtocolEvent,
+  RunStartupTimingPayload,
   RunStatus,
 } from '@jini-ai/protocol';
 import type { EventLog, EventLogReplayResult } from './event-log.js';
@@ -115,6 +116,7 @@ export type DriverEmittableInput =
   | { readonly event: 'agent'; readonly data: RunAgentPayload }
   | { readonly event: 'stdout'; readonly data: RunChunkPayload }
   | { readonly event: 'stderr'; readonly data: RunChunkPayload }
+  | { readonly event: 'startup-timing'; readonly data: RunStartupTimingPayload }
   | { readonly event: 'error'; readonly data: RunErrorPayload };
 
 export type Unsubscribe = () => void;

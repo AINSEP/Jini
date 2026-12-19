@@ -27,7 +27,11 @@ export async function selectRunModel({ scope, input, def, launch, spawnEnv }: {
   // Locked runs pin the picker's concrete ID before any prompt is sent. Trusted parity keeps
   // the CLI's configured default unless an explicit effort needs the same advertised-choice check.
   if (input.cliParity && input.model === 'default') delete input.model;
-  if (input.cliParity && !input.reasoning) return undefined;
+  if (input.cliParity && !input.reasoning) {
+    // CLI parity delegates model selection to OpenCode, so there is no discovery interval to time.
+    if (def.id === 'opencode') scope.startupTrace?.({ name: 'model.discovery-skipped', phase: 'point' });
+    return undefined;
+  }
   try {
     const trace = scope.startupTrace;
     const required = { def, context: launchModelContext({ input, launch, spawnEnv }), ...(input.reasoning === undefined ? {} : { effort: input.reasoning }) };

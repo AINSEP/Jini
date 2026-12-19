@@ -1,4 +1,5 @@
 import { dispatchFrame, extractErrorMessage, getRecord, nonEmptyString, optionalNumber, pickUsage, safeParseJson, stringifyContent } from '../../json-event-stream-shared.js';
+import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import type { FrameHandler, JsonObject, ParserState, StreamEventHandler, Usage, UsageFields } from '../../json-event-stream-shared.js';
 
 export type OpenCodeStreamState = { toolUses: Set<string>; toolErrors: Set<string> };
@@ -147,3 +148,15 @@ export function handleOpenCodeEvent(
   return dispatchFrame({ handlers: OPENCODE_FRAME_HANDLERS, obj, onEvent, state });
 }
 
+
+export function openCodeStartupParser({ trace }: { trace: StartupTrace }, _optional: Record<string, never> = {}): typeof handleOpenCodeEvent {
+  let seen = false;
+  return ({ obj, onEvent, state }) => handleOpenCodeEvent({ obj, state, onEvent: event => {
+    // Session setup and CLI errors can arrive before the provider has produced any output.
+    if (!seen && (event.type === 'text_delta' || event.type === 'tool_use')) {
+      seen = true;
+      trace({ name: 'stream.first-provider-output', phase: 'point' });
+    }
+    onEvent(event);
+  } });
+}

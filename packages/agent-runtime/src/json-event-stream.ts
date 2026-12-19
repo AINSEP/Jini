@@ -4,7 +4,7 @@ import { createBoundedLineStream } from './core/bounded-line-stream.js';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { handleAntigravityEvent } from './defs/antigravity/event-stream.js';
 import { codexStartupParser, createCodexStreamState, handleCodexEvent } from './defs/codex/event-stream.js';
-import { createOpenCodeStreamState, emitOpenCodeModelReceipt, handleOpenCodeEvent } from './defs/opencode/event-stream.js';
+import { createOpenCodeStreamState, emitOpenCodeModelReceipt, handleOpenCodeEvent, openCodeStartupParser } from './defs/opencode/event-stream.js';
 import { createLegacyGoogleStreamState, flushPendingArtifactText, handleLegacyGoogleStreamEvent } from './defs/gemini/event-stream.js';
 import { handleKimiEvent } from './defs/kimi/event-stream.js';
 import { createCursorStreamState, handleCursorEvent } from './defs/cursor-agent/event-stream.js';
@@ -33,6 +33,11 @@ const PARSERS_BY_KIND: ReadonlyMap<string, (required: { obj: unknown; onEvent: S
   ['codex', handleCodexEvent],
 ]);
 
+const STARTUP_PARSERS = new Map([
+  ['codex', codexStartupParser],
+  ['opencode', openCodeStartupParser],
+]);
+
 export function createJsonEventStreamHandler({ kind, onEvent }: { kind: string; onEvent: StreamEventHandler },
   { startupTrace }: { startupTrace?: StartupTrace | undefined } = {},
 ): { feed(required: { chunk: string }): void; flush(): void } {
@@ -47,7 +52,8 @@ export function createJsonEventStreamHandler({ kind, onEvent }: { kind: string; 
     codex: createCodexStreamState(),
     legacyGoogle: createLegacyGoogleStreamState(),
   };
-  const parse = kind === 'codex' && startupTrace ? codexStartupParser({ trace: startupTrace }) : PARSERS_BY_KIND.get(kind);
+  const traced = startupTrace ? STARTUP_PARSERS.get(kind)?.({ trace: startupTrace }) : undefined;
+  const parse = traced ?? PARSERS_BY_KIND.get(kind);
 
   function handleLine(line: string): void {
     let obj: unknown;
