@@ -15,7 +15,21 @@ export type IssuanceV2 = {
   scopes: readonly string[];
 };
 
-export type GrantVersion = { editVersion: number; grantRevision: number; sealedOAuth: SealedSecret };
+export type GrantRevision = { editVersion: number; grantRevision: number };
+export type GrantVersion = GrantRevision & { sealedOAuth: SealedSecret };
+export type GrantState = 'usable' | 'blocked' | 'in-flight';
+
+export type GrantRead =
+  | { kind: 'sealed'; envelope: SealedSecret; revision: GrantRevision; schema: 1 | 2; state: GrantState }
+  | { kind: 'empty'; revision: GrantRevision }
+  | { kind: 'corrupt'; revision: GrantRevision }
+  | { kind: 'unavailable'; cause: unknown; retryable: true };
+
+export type GrantWrite =
+  | { sealedOAuth: SealedSecret; schema: 2 }
+  | { blocked: true }
+  | { inFlight: true }
+  | { revoked: true };
 export type GrantCutover = 'migrated' | 'current' | 'reauthorize' | 'conflict';
 
 export interface IssuanceSource {
@@ -25,10 +39,10 @@ export interface IssuanceSource {
 
 export interface GrantFence {
   exclusive<T>(key: GrantKey, work: (epoch: number) => Promise<T>): Promise<T>;
-  read(key: GrantKey): Promise<GrantVersion & { schema: 1 | 2 }>;
+  read(key: GrantKey): Promise<GrantRead>;
   replace(
-    key: GrantKey, epoch: number, prior: GrantVersion,
-    next: { sealedOAuth: SealedSecret; schema: 2 } | { blocked: true },
+    key: GrantKey, epoch: number, prior: Extract<GrantRead, { kind: 'sealed' | 'empty' }>,
+    next: GrantWrite,
   ): Promise<boolean>;
 }
 
