@@ -52,9 +52,32 @@
  * call sites should import from this subpath, never the root barrel.
  */
 import type { TextReadOptions } from "@jini-ai/core/net";
-import { readFetchResponseText } from "@jini-ai/core/fetch";
+import { readFetchResponseText as readCoreResponseText } from "@jini-ai/core/fetch";
 
-export { readFetchResponseText, ResponseLimitExceededError } from "@jini-ai/core/fetch";
+export { ResponseLimitExceededError } from "@jini-ai/core/fetch";
+
+/** Keep platform's established overloads and pass only the supported legacy options through. */
+type DetailedResponseInput = {
+  response: Response;
+  maxResponseBytes: number;
+  result: "details";
+  onLimit?: "reject" | "truncate";
+  strictUtf8?: boolean;
+  signal?: AbortSignal;
+};
+export function readFetchResponseText(input: DetailedResponseInput): Promise<{ text: string; byteLength: number; truncated: boolean }>;
+export function readFetchResponseText(input: { response: Response }, options?: TextReadOptions): Promise<string>;
+export function readFetchResponseText(
+  input: { response: Response } | DetailedResponseInput,
+  { maxResponseBytes, strictUtf8 }: TextReadOptions = {},
+) {
+  // Only the details overload has always opted into a supplied cancellation signal.
+  if ('result' in input && input.result === 'details') return readCoreResponseText(input);
+  return readCoreResponseText(input, {
+    ...(maxResponseBytes === undefined ? {} : { maxResponseBytes }),
+    ...(strictUtf8 === undefined ? {} : { strictUtf8 }),
+  });
+}
 
 
 /** Thrown in place of the platform's generic abort error specifically when the timeout — not a
@@ -182,7 +205,7 @@ export async function fetchTextWithTimeout(
     init: required.init ?? {},
     consume: async ({ response, signal }) => {
       // Race body reads because an injected fetch's stream may ignore the deadline signal.
-      const text = await readFetchResponseText({ response }, { ...optional, signal });
+      const text = await readCoreResponseText({ response }, { ...optional, signal });
       return { response, text };
     },
   }, optional);
