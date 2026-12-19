@@ -35,6 +35,90 @@ describe('A2uiSurfaceCard', () => {
     expect(document.querySelector('.a2ui-column')).not.toBeNull();
   });
 
+  it('lays out a nested row and column with catalog alignment and distribution in a narrow pane', () => {
+    const events = [createSurfaceMessage('s1', [
+      { id: 'root', component: 'Column', children: ['row'], align: 'end', justify: 'center' },
+      { id: 'row', component: 'Row', children: ['first', 'second'], align: 'center', justify: 'spaceBetween' },
+      { id: 'first', component: 'Text', text: 'First' },
+      { id: 'second', component: 'Text', text: 'Second' },
+    ])];
+    const { container } = renderWithChatSurfaces(<div style={{ width: 240 }}>
+      <A2uiSurfaceCard name="a2ui" clock={testClock} events={events} runStreaming={false} runSucceeded runId="run-1" />
+    </div>);
+    expect(container.querySelector('.a2ui-column')).toHaveStyle({
+      display: 'flex', flexDirection: 'column', alignItems: 'flex-end', justifyContent: 'center',
+    });
+    expect(container.querySelector('.a2ui-row')).toHaveStyle({
+      display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    });
+    expect(screen.getByText('First').parentElement).toBe(screen.getByText('Second').parentElement);
+  });
+
+  it('loads an admitted image only after the host approves its resolved URL', () => {
+    const host = fakeChatSurfaces();
+    const allowImageUrl = vi.fn(({ url }: { url: string }) => url.startsWith('https://assets.example/'));
+    const surfaces = { ...host, a2ui: { ...host.a2ui, allowImageUrl } };
+    const events = [createSurfaceMessage('s1', [
+      { id: 'root', component: 'Row', children: ['safe', 'unsafe'] },
+      { id: 'safe', component: 'Image', url: { path: '/image' }, description: 'Plan chart', fit: 'scaleDown' },
+      { id: 'unsafe', component: 'Image', url: 'https://other.example/image.png', description: 'Untrusted image' },
+    ]), {
+      version: 'v1.0',
+      updateDataModel: { surfaceId: 's1', value: { image: 'https://assets.example/chart.png' } },
+    }];
+    renderWithChatSurfaces(<A2uiSurfaceCard name="a2ui" clock={testClock} events={events}
+      runStreaming={false} runSucceeded runId="run-1" />, { surfaces });
+    const image = screen.getByRole('img', { name: 'Plan chart' });
+    expect(image).toHaveAttribute('src', 'https://assets.example/chart.png');
+    expect(image).toHaveStyle({ objectFit: 'scale-down' });
+    expect(allowImageUrl).toHaveBeenCalledWith({ surfaceId: 's1', url: 'https://assets.example/chart.png' });
+    expect(screen.getAllByRole('img')).toEqual([image]);
+    expect(screen.getByText('Image unavailable')).toBeInTheDocument();
+  });
+
+  it('does not load an image when the host has no URL policy', () => {
+    const events = [createSurfaceMessage('s1', [
+      { id: 'root', component: 'Image', url: 'https://assets.example/chart.png' },
+    ])];
+    renderWithChatSurfaces(<A2uiSurfaceCard name="a2ui" clock={testClock} events={events}
+      runStreaming={false} runSucceeded runId="run-1" />);
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByText('Image unavailable')).toBeInTheDocument();
+  });
+
+  it('accounts for the renderer or fallback of every component in the basic catalog', () => {
+    const fixtures: Record<string, { props: Record<string, unknown>; selector: string }> = {
+      Text: { props: { text: 'hello' }, selector: 'span.a2ui-text' },
+      Image: { props: { url: '/image.png' }, selector: '[data-a2ui-status="image-refused"]' },
+      Row: { props: { children: [] }, selector: '.a2ui-row' },
+      Column: { props: { children: [] }, selector: '.a2ui-column' },
+      Card: { props: { child: 'label' }, selector: '.a2ui-card' },
+      Button: { props: { child: 'label', action: { event: { name: 'click' } } }, selector: 'button.a2ui-button' },
+      TextField: { props: { label: 'Amount', variant: 'number' }, selector: 'input[type="number"]' },
+      Icon: { props: { name: 'add' }, selector: '' },
+      Video: { props: { url: '/video.mp4' }, selector: '' },
+      AudioPlayer: { props: { url: '/audio.mp3' }, selector: '' },
+      List: { props: { children: [] }, selector: '' },
+      Tabs: { props: { tabs: [{ title: 'Tab', child: 'label' }] }, selector: '' },
+      Modal: { props: { trigger: 'label', content: 'label' }, selector: '' },
+      Divider: { props: {}, selector: '' },
+      CheckBox: { props: { label: 'Confirm', value: false }, selector: '' },
+      ChoicePicker: { props: { options: [], value: [] }, selector: '' },
+      Slider: { props: { max: 10, value: 1 }, selector: '' },
+      DateTimeInput: { props: { label: 'Date', value: '2026-12-18' }, selector: '' },
+    };
+    expect(Object.keys(fixtures).sort()).toEqual([...createLabCatalog({}).components.keys()].sort());
+    for (const [component, { props, selector }] of Object.entries(fixtures)) {
+      const events = [createSurfaceMessage('s1', [
+        { id: 'root', component, ...props }, { id: 'label', component: 'Text', text: 'Label' },
+      ])];
+      const view = renderWithChatSurfaces(<A2uiSurfaceCard name="a2ui" clock={testClock} events={events}
+        runStreaming={false} runSucceeded runId="run-1" />);
+      expect(view.container.querySelector(selector || '[data-a2ui-status="unrenderable-type"]'), component).toBeInTheDocument();
+      view.unmount();
+    }
+  });
+
   it('uses the host catalog with the supplied registry on mount and rebuilds on remount in Strict Mode', () => {
     const host = fakeChatSurfaces();
     const catalogFromRegistry = vi.fn(host.a2ui.catalogFromRegistry);

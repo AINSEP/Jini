@@ -4,7 +4,7 @@ export {
   type CanvasIssue, type CanvasIssueCode, type CanvasJsonObject, type CanvasNode, type CanvasResult,
 } from './document.js';
 export { compileCanvas, validateCanvas, type CanvasCompilation } from './validate.js';
-export { rebaseCanvas } from './rebase-canvas.js';
+export { rebaseCanvas, type CanvasAppendOrder } from './rebase-canvas.js';
 export { canvasParent, editCanvas, type CanvasEdit } from './canvas-draft.js';
 export {
   createCanvasCatalog, type CanvasCatalogBuilder, type CanvasCatalogDescription,

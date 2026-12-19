@@ -115,6 +115,7 @@
    "nodeRequestHeaders": "function:0fb47c7701",
    "readBoundedBytes": "function:a7bdb0b950",
    "sendBoundedBodyRefusal": "function:616cf1d233",
+   "sendFileResponse": "function:58d34a25c1",
    "sendWebResponse": "function:acf54277f6"
   }
  },

@@ -13,6 +13,7 @@ export type ToolCallDetailNote =
   | 'Waiting for the result or answer…'
   | 'No result was recorded for this call.'
   | 'The run ended before this call returned a result.'
+  | 'The tool did not confirm whether the call completed.'
   | 'Finished with no output.'
   | 'Failed without an error message.';
 
@@ -53,7 +54,7 @@ const DEFAULT_MAX_CHARS = 10_000;
  * @complexity O(n) in the serialized input plus result length.
  */
 export function describeToolCallDetail(
-  { input, result }: { readonly input: unknown; readonly result?: { readonly content: string; readonly isError?: boolean } | undefined },
+  { input, result }: { readonly input: unknown; readonly result?: { readonly content: string; readonly isError?: boolean; readonly outcome?: 'unknown' } | undefined },
   { runStreaming = false, runSucceeded = false, maxChars = DEFAULT_MAX_CHARS, redact = redactUserText, resultPresentation = 'display' }: ToolCallDetailOptions = {},
 ): ToolCallDetail {
   const inputText = showSafely({ text: serializeInput(input), redact, maxChars });
@@ -75,6 +76,11 @@ function selectOutputOrNote(
   _optional = {},
 ): { text: string | null; noteKey: ToolCallDetailNote | null } {
   if (!result) return { text: null, noteKey: missingResultNote({ runStreaming, runSucceeded }) };
+  // A transport interruption can carry diagnostics without establishing a tool outcome.
+  if (result.outcome === 'unknown') return {
+    text: result.content.trim() ? resultText({ result, resultPresentation }) : null,
+    noteKey: 'The tool did not confirm whether the call completed.',
+  };
   if (!result.content.trim()) return { text: null, noteKey: result.isError ? 'Failed without an error message.' : 'Finished with no output.' };
   return { text: resultText({ result, resultPresentation }), noteKey: null };
 }
@@ -124,7 +130,32 @@ export function describeCollapsedToolCall(
   options: ToolCallDetailOptions = {},
 ): string {
   const detail = describeToolCallDetail(required, { maxChars: COLLAPSED_DETAIL_MAX_CHARS, ...options });
-  return [detail.inputText, detail.outputText ?? detail.noteKey].filter((part): part is string => part !== null).join('\n');
+  const output = collapsedOutput({ result: required.result, detail, options });
+  return [detail.inputText, output, detail.noteKey].filter((part): part is string => part !== null).join('\n');
+}
+
+function collapsedOutput({ result, detail, options }: {
+  result: Parameters<typeof describeToolCallDetail>[0]['result'];
+  detail: ToolCallDetail;
+  options: ToolCallDetailOptions;
+}): string | null {
+  const max = options.maxChars ?? COLLAPSED_DETAIL_MAX_CHARS;
+  // Inspect only a truncated display result. Preserve diagnostic copy and compact results verbatim.
+  if (options.resultPresentation === 'copy-diagnostic' || !result || detail.outputText?.length !== max) return detail.outputText;
+  return orFallbackSync({
+    work: () => summarizeStructuredOutput(result.content, max) ?? detail.outputText,
+    fallback: detail.outputText,
+    step: 'Summarize tool output',
+  });
+}
+
+function summarizeStructuredOutput(content: string, max: number): string | null {
+  const first = content.trimStart()[0];
+  if (first !== '{' && first !== '[') return null;
+  const value = JSON.parse(content) as Record<string, unknown> | unknown[];
+  // Counts convey the shape without mounting fields or values from the tool result.
+  const summary = Array.isArray(value) ? `List with ${value.length} items` : `Object with ${Object.keys(value).length} fields`;
+  return truncateToolText({ text: summary, max });
 }
 
 function missingResultNote({ runStreaming, runSucceeded }: { runStreaming: boolean; runSucceeded: boolean }): ToolCallDetailNote {

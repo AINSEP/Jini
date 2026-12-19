@@ -35,6 +35,7 @@ export interface RunStreamState {
   status: RunStreamStatus;
   events: AgentEvent[];
   error: Error | null;
+  endedAt?: number;
   /** Ephemeral live tool-input fragments, keyed by tool-use id. Never persisted. */
   toolInputDeltas: Record<string, string>;
 }
@@ -162,7 +163,7 @@ function makeHandlers({ session, generation }: { session: RunStreamSession; gene
       if (isStale()) return;
       acceptRunCheckpoint({ session, message });
       if (message.runStatus === 'succeeded' || message.runStatus === 'failed' || message.runStatus === 'canceled') {
-        onTerminal({ status: message.runStatus, events: message.events ?? [] });
+        onTerminal({ status: message.runStatus, events: message.events ?? [], endedAt: message.endedAt });
       }
     },
     onEvent: ev => {
@@ -214,6 +215,7 @@ function settleTerminalRun({ session, event }: { session: RunStreamSession; even
   releaseTerminalRun({ refs });
   const statuses = { succeeded: 'done', failed: 'error', canceled: 'canceled' } as const;
   setState(previous => ({ ...previous, runId: event.runId ?? previous.runId, status: statuses[event.status],
+    ...(event.endedAt === undefined ? {} : { endedAt: event.endedAt }),
     error: event.error ?? (event.status === 'failed' ? previous.error : null),
     events: mergeRunEvents({ saved: previous.events, incoming: event.events }, {}), toolInputDeltas: {},
   }));

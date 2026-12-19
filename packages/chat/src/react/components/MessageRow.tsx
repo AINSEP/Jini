@@ -263,7 +263,7 @@ export function AssistantMessageFooter(
       {usageEvent ? <UsageSummary usage={usageEvent} showTotal={showUsageTotal} message={message}
         awaitingAnswer={isAwaitingAnswer({ events: message.events }, { isAnsweredCard })} /> : null}
       {terminalNotice ? <div className={terminalNoticeClassName(message.runStatus)} role="status">{t(terminalNotice)}</div> : null}
-      {runInProgress ? <RunActivityLine events={message.events} active={pending || (runStreaming === true && runInProgress)} isAnsweredCard={isAnsweredCard}
+      {runInProgress ? <RunActivityLine runKey={message.runId} startedAt={message.startedAt} events={message.events} active={pending || (runStreaming === true && runInProgress)} isAnsweredCard={isAnsweredCard}
         sending={runSending} sendingLabel={sendingLabel} /> : null}
   </>;
 }
@@ -469,9 +469,9 @@ type RunActivityLineHooks = typeof defaultRunActivityLineHooks;
  * Kept a separate component so its one-second tick re-renders only this line, not the whole row.
  * A host's already-localized sending label is used verbatim until acceptance.
  */
-function RunActivityLine({ events, active, isAnsweredCard, sending, sendingLabel, hooks = defaultRunActivityLineHooks }: { events: AgentEvent[] | undefined; active: boolean; isAnsweredCard: IsAnsweredCard; sending: boolean; sendingLabel: string | undefined } & { hooks?: RunActivityLineHooks | undefined }) {
+function RunActivityLine({ events, active, startedAt, runKey, isAnsweredCard, sending, sendingLabel, hooks = defaultRunActivityLineHooks }: { events: AgentEvent[] | undefined; active: boolean; startedAt: number | undefined; runKey: string | undefined; isAnsweredCard: IsAnsweredCard; sending: boolean; sendingLabel: string | undefined } & { hooks?: RunActivityLineHooks | undefined }) {
   const t = hooks.useT();
-  const activityLabel = hooks.useRunActivity({ events: events, active: active }, { isAnsweredCard });
+  const activityLabel = hooks.useRunActivity({ events, active, startedAt, runKey }, { isAnsweredCard });
   // Until the server accepts the start the turn is still on its way: "Thinking…" there read as the
   // model working while the text had not even arrived (owner, 2026-10-27). No timeout.
   const label = active && sending ? sendingLabel ?? t('Sending…') : continuingRunNotice({ events, active }, {}) ?? activityLabel;
