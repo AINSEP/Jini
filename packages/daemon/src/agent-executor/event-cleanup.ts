@@ -132,8 +132,9 @@ const SURVIVING_PROCESSES_MESSAGE = 'process tree stop settled with surviving pr
  * SIGKILL escalation, via the injected `stopProcesses` port).
  * @param deps - The process-snapshot/tree-collection/stop ports (the host's `AgentExecutorRuntimePorts.processes`, bound by the launcher).
  * @param child - The child whose descendant tree should be terminated.
- * The PIDs the stop port reported as still running after escalation are reported
- * as a cleanup failure. If `child.pid` was never assigned, spawn never actually started.
+ * The PIDs the stop port reported as still running after escalation (empty when nothing survived)
+ * determine whether cleanup reports a failure. This wrapper returns immediately as a no-op if
+ * `child.pid` was never assigned — spawn never actually started.
  * @complexity O(p) in the number of live OS processes (`listProcessSnapshots`'s own cost) plus O(1) escalation rounds.
  *
  * Fire-and-forget-safe wrapper around {@link stopProcessTree} for the cancellation paths
