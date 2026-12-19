@@ -1,4 +1,4 @@
-import type { AgentToolDefinition } from "@jini-ai/core";
+import { arg, defineTool, type AgentToolDefinition } from "@jini-ai/core";
 
 const ADMIN_TAXONOMY_MANAGE = "admin.taxonomy.manage";
 const MUTATES_DURABLE_STATE = "mutates-durable-state";
@@ -98,7 +98,7 @@ function assignmentInputSchema({ contentIdDescription, termIdsDescription }: { c
     properties: {
       contentType: CONTENT_TYPE_SCHEMA,
       contentId: { type: "string", minLength: 1, description: contentIdDescription },
-      termIds: { type: "array", items: { type: "string" }, description: termIdsDescription },
+      termIds: arg.array({ description: termIdsDescription, items: arg.string({ description: "One existing tag or category id." }) }),
     },
   };
 }
@@ -113,24 +113,41 @@ function mergeInputSchema({ fromDescription, intoDescription }: { fromDescriptio
   };
 }
 
-/** The Taxonomy domain's fixed agent-tool catalog: 7 wired (1 read, 5 ordinary writes, 1 gated-plan
- * read) + 1 declared-but-never-wired destructive tool — see this file's header for the full
- * `mergeTerm` safety analysis. */
+export const termAssignmentActions = ["assign", "unassign"] as const;
+const TERM_ASSIGNMENT_TOOL = "taxonomy_set_term_assignments";
+export const termAssignmentCoverage = {
+  taxonomy_assign_terms: { tool: TERM_ASSIGNMENT_TOOL, args: { action: "assign" } },
+  taxonomy_unassign_terms: { tool: TERM_ASSIGNMENT_TOOL, args: { action: "unassign" } },
+} as const;
+
+/** The base catalog includes the merge planner and the separate confirmation-gated executor. */
 export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
-  {
+  defineTool({
     name: "taxonomy_list",
     inputExample: {},
-    description: "Lists every taxonomy in the workspace together with its terms — the Categories & Tags screen's own two-pane source.",
+    purpose: "List the site’s groups of tags and categories and all their terms.",
+    description: `List the site’s groups of tags and categories and all their terms.
+Use when: You want to see which labels exist and how they are organized.
+Don't use when: You need the labels applied to one piece of content. Use taxonomy_get_assigned_terms.
+Arguments: This lists the current site’s taxonomy. It takes no arguments.
+Returns: Read items for each taxonomy and its terms, including their ids.
+Side effects: Reads the groups and terms without changing assignments.
+Fails when: You lack permission to read taxonomy data or it cannot be loaded.`,
     sideEffects: "none",
     authorization: { permission: ADMIN_TAXONOMY_MANAGE },
     inputSchema: { type: "object", additionalProperties: false, required: [], properties: {} },
-  },
-  {
+  }),
+  defineTool({
     name: "taxonomy_create_taxonomy",
     inputExample: {"name": "Topics", "hierarchical": true},
-    description:
-      "Creates a new taxonomy (a 'category'-shaped hierarchical grouping, or a 'tag'-shaped flat one — same shared table, distinguished only " +
-      "by the hierarchical flag).",
+    purpose: "Create a new group for categories or tags.",
+    description: `Create a new group for categories or tags.
+Use when: Content needs a new way to be organized, such as nested topics or a flat list of tags.
+Don't use when: You want to add a label to an existing group. Use taxonomy_create_term.
+Arguments: Choose whether the group allows terms nested under parents.
+Returns: Read taxonomy for the new group’s id and settings.
+Side effects: Creates a group. It adds no terms or assignments.
+Fails when: The group name or options are invalid, or you lack permission.`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ADMIN_TAXONOMY_MANAGE },
     inputSchema: {
@@ -142,14 +159,18 @@ export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
         hierarchical: { type: "boolean", description: "true = category-shaped (terms may nest under a parent); false = tag-shaped (flat, no parentId allowed)." },
       },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "taxonomy_create_term",
     inputExample: {"taxonomyId": "example-taxonomy", "name": "News"},
-    description:
-      "Creates a new term under an existing taxonomy. If parentId is supplied, the taxonomy must be hierarchical, the parent must exist and " +
-      "belong to the SAME taxonomy, and assigning it must not create a cycle — a freshly-created term has no descendants yet, so a cycle can " +
-      "never actually occur here, but the same validation chain runs regardless.",
+    purpose: "Add a new tag or category to an existing group.",
+    description: `Add a new tag or category to an existing group.
+Use when: You need a new label such as News or a subcategory under an existing label.
+Don't use when: You want to use a label that already exists. Use taxonomy_set_term_assignments.
+Arguments: Get the group id from taxonomy_list. A parent must belong to the same group, and the group must allow nesting.
+Returns: Read term for the new label’s id, name, and parent.
+Side effects: Saves a term without applying it to content.
+Fails when: The group or parent is missing, nesting is disallowed, the name is invalid, or you lack permission.`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ADMIN_TAXONOMY_MANAGE },
     inputSchema: {
@@ -162,11 +183,18 @@ export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
         parentId: { type: "string", description: "An existing term id in the SAME taxonomy to nest this term under. Omit for a top-level term (required to be omitted for a non-hierarchical taxonomy)." },
       },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "taxonomy_rename_term",
     inputExample: {"termId": "example-term", "newName": "Announcements"},
-    description: "Renames an existing term in place (its id, taxonomy, parent, and status are unchanged).",
+    purpose: "Change the displayed name of an existing tag or category.",
+    description: `Change the displayed name of an existing tag or category.
+Use when: You need to fix a typo or relabel a term already in use.
+Don't use when: You need to combine two terms. Use taxonomy_plan_merge_term first.
+Arguments: Get the term id from taxonomy_list or taxonomy_get_term.
+Returns: Read term for the new name and saved details.
+Side effects: Changes the name while keeping the id, group, parent, and assignments.
+Fails when: The term is missing, the name is invalid, or you lack permission.`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ADMIN_TAXONOMY_MANAGE },
     inputSchema: {
@@ -175,59 +203,73 @@ export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
       required: ["termId", "newName"],
       properties: { termId: TERM_ID_SCHEMA, newName: { type: "string", minLength: 1, description: "The term's new name." } },
     },
-  },
-  {
+  }),
+  defineTool({
     name: "taxonomy_assign_terms",
     inputExample: {"contentType": "post", "contentId": "example-post", "termIds": ["example-term"]},
-    description:
-      "Assigns one or more existing terms to a piece of content (the same <TermPicker> operation the Collections editor and the Categories & " +
-      "Tags screen both use). This call ADDS assignments; calling it twice with the same term is a no-op (idempotent). Use " +
-      "taxonomy_unassign_terms to remove an assignment. Every termId is validated (must exist; its taxonomy must be applicable to contentType) " +
-      "before ANY row is written, so a bad id in the list rejects the whole call rather than partially assigning.",
+    purpose: "Add existing tags or categories to one item.",
+    description: `Add existing tags or categories to one item.
+Use when: You want to label a post, page, or eligible collection entry with existing terms.
+Don't use when: You want to remove labels. Use taxonomy_unassign_terms.
+Arguments: Get term ids from taxonomy_list and the item id from its content read tool.
+Returns: Read assignedTermIds for the terms requested and applied.
+Side effects: Adds assignments while keeping existing labels. Repeating the same assignment makes no extra copy.
+Fails when: Any term or content id is invalid, the taxonomy cannot be applied to this content, or you lack permission. The entire list is checked before any write.`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ADMIN_TAXONOMY_MANAGE },
     inputSchema: assignmentInputSchema({
       contentIdDescription: "The id of the content row to assign terms to.",
       termIdsDescription: "Term ids to assign. May be empty (a no-op).",
     }),
-  },
-  {
+  }),
+  defineTool({
     name: "taxonomy_unassign_terms",
     inputExample: {"contentType": "post", "contentId": "example-post", "termIds": ["example-term"]},
-    description:
-      "Removes one or more previously-assigned terms from a piece of content. Idempotent — removing a term that isn't currently assigned is a " +
-      "no-op, not an error. Every termId is validated the same way taxonomy_assign_terms validates them (must exist; its taxonomy must be " +
-      "applicable to contentType) before anything is removed.",
+    purpose: "Remove existing tags or categories from one item.",
+    description: `Remove existing tags or categories from one item.
+Use when: You want to take labels off a post, page, or collection entry while preserving the labels themselves.
+Don't use when: You want to add labels. Use taxonomy_assign_terms.
+Arguments: Get the item id and the term ids from taxonomy_get_assigned_terms.
+Returns: Read unassignedTermIds for removals and notAssignedTermIds for terms already absent.
+Side effects: Removes assignments without deleting the terms. Repeating a removal has no additional effect.
+Fails when: Any term or content id is invalid, its taxonomy cannot be used for this content, or you lack permission. The entire list is checked before any write.`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ADMIN_TAXONOMY_MANAGE },
     inputSchema: assignmentInputSchema({
       contentIdDescription: "The id of the content row to unassign terms from.",
       termIdsDescription: "Term ids to unassign. May be empty (a no-op).",
     }),
-  },
-  {
+  }),
+  defineTool({
     name: "taxonomy_plan_merge_term",
     inputExample: {"fromTermId": "example-old-term", "intoTermId": "example-term"},
-    description:
-      "Previews merging one term into another: recomputes and returns the current overlap-loss disclosure (how many pieces of content are " +
-      "already assigned to BOTH terms, whose duplicate assignment would be silently lost by the merge's own dedup step) plus a planId/planHash " +
-      "a human can use in the admin UI's own merge confirmation ceremony. Read-only — performs no merge. Rejects immediately if fromTermId " +
-      "equals intoTermId, before computing anything. To actually merge, call taxonomy_execute_merge_term, which asks the user to confirm first.",
+    purpose: "Preview the impact of combining two tags or categories.",
+    description: `Preview the impact of combining two tags or categories.
+Use when: You want to review affected assignments before combining two labels.
+Don't use when: You are ready to request the approved merge. Use taxonomy_execute_merge_term.
+Arguments: Provide the source term and the term that would receive its assignments. Get both ids from taxonomy_list.
+Returns: Read details for how many items already have both tags and would lose a duplicate assignment. The result includes planId and planHash.
+Side effects: Computes the plan without changing terms or assignments.
+Fails when: The source and destination are the same, the ids are invalid, or you lack permission.`,
     sideEffects: "none",
     authorization: { permission: ADMIN_TAXONOMY_MANAGE },
     inputSchema: mergeInputSchema({
       fromDescription: "The term that would be merged away (deprecated) and re-pointed from.",
       intoDescription: "The term that would receive every re-pointed assignment.",
     }),
-  },
-  {
+  }),
+  defineTool({
     // Asks the human first — see this file's header.
     name: "taxonomy_execute_merge_term",
     inputExample: {"fromTermId": "example-old-term", "intoTermId": "example-term"},
-    description:
-      "Merges one term into another: every piece of content tagged with fromTermId is re-tagged with intoTermId, and fromTermId is " +
-      "deprecated. Shows the user a confirm dialog first and only merges if they confirm. The merge can't be undone. Call " +
-      "taxonomy_plan_merge_term first to see how many items are affected.",
+    purpose: "Combine one tag or category into another after human confirmation.",
+    description: `Combine one tag or category into another after human confirmation.
+Use when: You reviewed the merge plan and want to move all affected content to the surviving term.
+Don't use when: You only want to see the impact. Use taxonomy_plan_merge_term.
+Arguments: Provide the same source and destination ids you reviewed in the plan.
+Returns: Read merged and mergedCount for the outcome and number of moved assignments. A declined request reports cancellation.
+Side effects: Moves assignments to the destination, removes duplicates, and retires the source term. This cannot be undone.
+Fails when: The terms are invalid, the plan cannot be confirmed, or the user declines the confirmation.`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ADMIN_TAXONOMY_MANAGE },
     inputSchema: mergeInputSchema({
@@ -235,25 +277,71 @@ export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
       intoDescription: "The term that receives every assignment.",
     }),
     actorClassRule: "confirmer-must-equal-own-delegatedBy",
-  },
+  }),
+  defineTool({
+    name: TERM_ASSIGNMENT_TOOL,
+    purpose: "Add or remove tags and categories on one piece of content.",
+    description: `Add or remove tags and categories on one piece of content.
+Use when: You want to organize a post, page, or collection entry using existing labels.
+Don't use when: You need a label that does not exist yet. Use taxonomy_create_term.
+Arguments: Get the item type and id from its content read tool. Get available term ids from taxonomy_list and assigned ids from taxonomy_get_assigned_terms.
+Returns: Read assignedTermIds after adding labels, or unassignedTermIds and notAssignedTermIds after taking them off.
+Side effects: Changes the supplied assignments only. It leaves the labels and the content itself intact.
+Fails when: A term or target is missing, a taxonomy cannot be used on that content, or you lack permission. The whole list is checked before changing assignments.`,
+    sideEffects: MUTATES_DURABLE_STATE,
+    authorization: { permission: ADMIN_TAXONOMY_MANAGE },
+    inputSchema: arg.object({ description: "An item and the labels to add or remove.", properties: {
+      ...assignmentInputSchema({ contentIdDescription: "The id of the content item.", termIdsDescription: "The labels to add or remove. An empty list leaves assignments unchanged." }).properties,
+      action: arg.enum({ values: termAssignmentActions, description: "assign adds the specified labels. unassign removes them without deleting the labels." }),
+    } }),
+    inputExample: { contentType: "post", contentId: "example-post", termIds: ["example-term"], action: "assign" },
+    metadata: {
+      title: "Change tags and categories",
+      approval: { class: "edit", confirmation: "direct" },
+      actionVariants: { inputKey: "action", values: termAssignmentActions },
+      search: {
+        aliases: Object.keys(termAssignmentCoverage),
+        keywords: "add remove assign unassign tags categories labels terms categorize content post page collection",
+        queries: [
+          "Add the News category to this post.",
+          "Remove the sale tag from this page.",
+          "Change which labels are attached to this collection record.",
+        ],
+      },
+    },
+  }),
 ];
 
 export function createTaxonomyAgentToolCatalog({ termListToolId }: { termListToolId: string }, _optional: Record<string, never> = {}): AgentToolDefinition[] {
-  return [...taxonomyAgentToolCatalog, {
+  return [...taxonomyAgentToolCatalog, defineTool({
     name: "taxonomy_get_term",
     inputExample: {"termId": "example-term"},
-    description: `Reads one live term by termId, including its taxonomyId, parentId, name, status and version. Use for a tag or category's details before renaming or assigning it. Returns {term}; missing or trashed terms are refused. Requires admin.taxonomy.manage. Use ${termListToolId} to list available terms.`,
+    purpose: "Read the details of one tag or category.",
+    description: `Read the details of one tag or category.
+Use when: You have a term id and want to see its name, parent, or status.
+Don't use when: You need all available terms. Use ${termListToolId}.
+Arguments: Get the term id from the list of terms.
+Returns: Read term for the name, taxonomy id, parent id, status, and version.
+Side effects: Reads one term without changing it.
+Fails when: The term is missing or in the Trash, or you lack permission.`,
     sideEffects: "none", authorization: { permission: "admin.taxonomy.manage" },
-    inputSchema: { type: "object", additionalProperties: false, required: ["termId"], properties: { termId: { type: "string", minLength: 1 } } },
-  }, {
+    inputSchema: { type: "object", additionalProperties: false, required: ["termId"], properties: { termId: TERM_ID_SCHEMA } },
+  }), defineTool({
     name: "taxonomy_get_assigned_terms",
     inputExample: {"contentType": "post", "contentId": "example-post"},
-    description: "Reads which tags, categories or taxonomy terms are assigned to a post, page or live collection entry. Use to show the tags on this post or categories on this page before changing them. Returns {contentType, contentId, terms:[{termId,name,slug,taxonomyId,taxonomyName}]} sorted by taxonomy then term name; untagged content returns an empty terms array. Slugs are derived from term names, since terms have no stored slug. Does not change assignments. Requires admin.taxonomy.manage and the content's edit permission; unknown content types are refused. Use taxonomy_list for all available terms, taxonomy_assign_terms to add them.",
+    purpose: "Read the tags and categories attached to one item.",
+    description: `Read the tags and categories attached to one item.
+Use when: You want to see how a post, page, or collection entry is currently labeled.
+Don't use when: You want available labels across the site. Use taxonomy_list.
+Arguments: Use the item’s type and id from its content read tool.
+Returns: Read terms for the assigned names, ids, URL names, and groups, sorted by group and term. An item with no labels has an empty list.
+Side effects: Reads assignments without changing them.
+Fails when: The content type is unknown or you lack permission to manage terms and edit the content.`,
     sideEffects: "none",
     authorization: { permission: "admin.taxonomy.manage" },
     inputSchema: { type: "object", additionalProperties: false, required: ["contentType", "contentId"], properties: {
       contentType: CONTENT_TYPE_SCHEMA,
-      contentId: { type: "string", minLength: 1 },
+      contentId: arg.string({ description: "The id of the item whose tags and categories you want to read." }, { minLength: 1 }),
     } },
-  }];
+  })];
 }

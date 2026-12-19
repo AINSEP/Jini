@@ -5,6 +5,15 @@ import { jsonByteLength } from './content.js';
 import { checkCellLengths, spreadsheetLimits, type SpreadsheetValue } from './spreadsheet.js';
 import { writeBudget } from './write-budget.js';
 
+export interface CsvReadOptions {
+  /** Preserve physically empty records, or skip them while keeping quoted empty fields. */
+  blankRecords: 'keep' | 'skip';
+  /** Maximum UTF-8 source bytes per record, excluding its terminating newline. */
+  maxRecordBytes?: number;
+  /** Maximum UTF-16 code units per decoded field. */
+  maxCellChars?: number;
+}
+
 type CsvContent = Extract<FileContent, { kind: 'csv' }>;
 type CsvPage = { header?: string[]; rows: string[][]; index: number; bytes: number; hasNext: boolean; position: number; malformedAt?: number; error?: FileProcessingError };
 
@@ -72,8 +81,8 @@ function appendRow(
 }
 
 function recordCsvRow(
-  { result, parser, page, offset, limits }: {
-    result: ParseStepResult<string[]>; parser: Parser; page: CsvPage; offset: number; limits: FileReadLimits;
+  { result, parser, page, offset, limits, keepBlank = false }: {
+    result: ParseStepResult<string[]>; parser: Parser; page: CsvPage; offset: number; limits: FileReadLimits; keepBlank?: boolean;
   },
 ): void {
   if (result.errors.length) {
@@ -83,7 +92,8 @@ function recordCsvRow(
   }
   page.position = result.meta.cursor;
   // Match Papa's empty-row rule while tracking the input position through skipped records.
-  if (result.data.length === 1 && result.data[0] === '') return;
+  // Explicit CsvReadOptions already decided which blank records to keep.
+  if (!keepBlank && result.data.length === 1 && result.data[0] === '') return;
   if (page.header === undefined) {
     page.header = result.data;
     // Reserve room for a safe-integer row cursor, JSON escaping, and the repeated header.
@@ -111,13 +121,44 @@ export function looksLikeCsv(text: string, delimiter: CsvDelimiter): boolean {
   return header !== undefined && header > 1 && header === sample;
 }
 
+function acceptCsvRecord(
+  { source, newline, fields, options }: { source: string; newline: string; fields: string[]; options: CsvReadOptions },
+): boolean {
+  // Papa emits a zero-width record after a trailing separator. A physical blank consumes a newline.
+  if (source.length === 0 || (options.blankRecords === 'skip' && source === newline)) return false;
+  const record = source.endsWith(newline) ? source.slice(0, -newline.length) : source;
+  requireWithin({ count: Buffer.byteLength(record), max: options.maxRecordBytes ?? Infinity, message: 'A CSV record exceeds the input byte limit.' });
+  for (const field of fields) {
+    requireWithin({ count: field.length, max: options.maxCellChars ?? Infinity, message: 'A CSV field exceeds the text length limit.' });
+  }
+  return true;
+}
+
 export function pageCsv(
-  { text, offset, limits, delimiter }: { text: string; offset: number; limits: FileReadLimits; delimiter: CsvDelimiter },
+  { text, offset, limits, delimiter, options }: {
+    text: string; offset: number; limits: FileReadLimits; delimiter: CsvDelimiter; options?: CsvReadOptions | undefined;
+  },
 ): CsvContent | FileReadRefusal {
+  // Papa strips a leading BOM. Account for it before using its character cursors to bound source records.
+  const sourceText = text.startsWith('\uFEFF') ? text.slice(1) : text;
   // Stream logical records, not newline fragments. Look ahead only one row to tell whether to page.
   const page: CsvPage = { rows: [], index: 0, bytes: 0, hasNext: false, position: 0 };
+  let start = 0;
   Papa.parse<string[]>(text, { delimiter,
-    step: (result, parser) => recordCsvRow({ result, parser, page, offset, limits }) });
+    step(result, parser) {
+      // With explicit blank handling, source offsets distinguish an empty line from an empty quoted field.
+      if (options !== undefined) {
+        const { cursor, linebreak } = result.meta;
+        const source = sourceText.slice(start, cursor);
+        start = cursor;
+        if (!acceptCsvRecord({ source, newline: linebreak, fields: result.data, options })) {
+          page.position = cursor;
+          return;
+        }
+      }
+      recordCsvRow({ result, parser, page, offset, limits, keepBlank: options !== undefined });
+    },
+  });
   // Report the physical line where the malformed record starts, even after a multiline field.
   if (page.malformedAt !== undefined) {
     const line = text.slice(0, page.malformedAt).split(/\r\n|[\r\n]/).length;

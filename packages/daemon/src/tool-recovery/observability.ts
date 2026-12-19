@@ -205,7 +205,9 @@ interface ToolCallObservation {
  * record path below is identical with tracing on or off. */
 async function observeToolCall({ observation, required, options }: { observation: ToolCallObservation; required: Parameters<ToolExecutor["execute"]>[0]; options: Parameters<ToolExecutor["execute"]>[1] }): Promise<ToolExecutionResult> {
   const { inner, reporter, observability, isRegisteredTool, observabilityEnabled } = observation;
-  const attributes = { "tool.id": toolCallLabel({ toolId: required.toolId }, { isRegisteredTool }), "agent.run.id": required.run.id, "user.id": pseudonymousUserId({ principal: required.principal }) };
+  const attributes = { "tool.id": toolCallLabel({ toolId: required.toolId }, { isRegisteredTool }), "agent.run.id": required.run.id,
+    "user.id": pseudonymousUserId({ principal: required.principal }),
+    ...(required.operationId === undefined ? {} : { "tool.operation_id": required.operationId }) };
   const observed = observability !== undefined && (observabilityEnabled?.() ?? true);
   const tracker = observed ? startOperation({ observability, name: TOOL_CALL_OPERATION, attributes }) : NOOP_OPERATION_TRACKER;
   const settlement: ToolCallSettlement = { reporter, tracker, attributes, ...(observed ? { metrics: observability } : {}) };

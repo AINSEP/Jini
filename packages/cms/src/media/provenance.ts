@@ -1,3 +1,4 @@
+import { canonicalJson } from '@jini-ai/core/records';
 import { MediaValidationError, type MediaProvenance } from './types.js';
 
 /** Keep only a relative origin label; reject absolute, encoded traversal and control characters.
@@ -33,6 +34,23 @@ function generatedOrigin({ source }: { source: Extract<MediaProvenance, { kind: 
   };
 }
 
+/** Capture bounded, public derivation settings and detach the lineage from caller state. */
+function derivedOrigin({ source }: { source: Extract<MediaProvenance, { kind: 'derived' }> }): MediaProvenance {
+  const operation = generatorLabel({ label: source.operation });
+  // Bound fan-out and reject paths or non-catalog values in IDs.
+  if (source.sourceIds.length > 128 || source.sourceIds.some(id => !/^[a-zA-Z0-9_-]{1,200}$/u.test(id))) {
+    throw new MediaValidationError({ message: 'derived media source IDs must be stable asset identifiers' });
+  }
+  try {
+    const params = canonicalJson({ value: source.params });
+    // The record may be returned to an agent. Only persist public operation settings.
+    if (new TextEncoder().encode(params).byteLength > 16 * 1024) throw new Error('metadata too large');
+    return { kind: 'derived', operation, sourceIds: [...source.sourceIds], params: JSON.parse(params) };
+  } catch {
+    throw new MediaValidationError({ message: 'derived media settings must be bounded JSON' });
+  }
+}
+
 /** Strip credentials, query and fragment from an HTTP(S) origin URL.
  * @throws MediaValidationError for an invalid URL or non-HTTP(S) protocol. */
 function safeUrlOrigin({ source }: { source: Extract<MediaProvenance, { kind: 'url' }> }, _options = {}): MediaProvenance {
@@ -52,6 +70,7 @@ export function safeMediaProvenance({ source }: { source?: MediaProvenance | und
   if (!source) return { kind: 'upload' };
   if (source.kind === 'url') return safeUrlOrigin({ source });
   if (source.kind === 'picked-folder') return { kind: source.kind, path: relativeOrigin({ path: source.path }) };
+  if (source.kind === 'derived') return derivedOrigin({ source });
   if (source.kind === 'generated') return generatedOrigin({ source });
   if (source.kind === 'upload') {
     return source.path === undefined ? { kind: source.kind } : { kind: source.kind, path: relativeOrigin({ path: source.path }) };

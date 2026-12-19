@@ -1,28 +1,19 @@
 import { useImperativeHandle, useRef, type ReactElement, type ReactNode } from 'react';
-import { SmartGuides } from '../guides/GuidesOverlay.js';
 import { useBoardRuntime, useBoardSnapshot } from './board-hooks.js';
 import { useCanvasGuards } from './canvas-guards.js';
 import { ScreenFrame } from './ScreenFrame.js';
-import type { BoardCanvasProps, BoardLayoutHandle, BoardMark, BoardSceneElement } from './ports.js';
-
-// Keep absent host integrations out of frame props so the frame can use its defaults.
-export function screenFrameOptions(
-  marks: readonly BoardMark[] | undefined, { snap, measurements }: Pick<BoardCanvasProps, 'snap' | 'measurements'>,
-) {
-  return { ...(marks ? { marks } : {}), ...(snap ? { snap } : {}), ...(measurements ? { measurements } : {}) };
-}
+import type { BoardCanvasProps, BoardLayoutHandle, BoardSceneElement } from './ports.js';
 
 function content({ element, props }: { element: BoardSceneElement; props: BoardCanvasProps }): ReactNode {
   const { board, documents } = props;
   if (element.kind === 'note') return <div style={{ whiteSpace: 'pre-wrap', padding: 8 }}>{element.text}</div>;
-  if (element.kind === 'vector' || element.kind === 'image') return documents.renderImage?.({ element, board });
+  if (element.kind === 'image') return documents.renderImage?.({ element, board });
   if (element.kind !== 'screen') return null;
   const screen = board.screens.find(row => row.id === element.id);
   if (!screen) return null;
   if (documents.renderScreen) return documents.renderScreen({ screen, element, board });
   const marks = documents.marks?.({ screenId: screen.id, board });
-  return <ScreenFrame screen={screen} element={element} body={documents.resolveDocument({ screen, board })}
-    {...screenFrameOptions(marks, props)} />;
+  return <ScreenFrame screen={screen} element={element} body={documents.resolveDocument({ screen, board })} {...(marks ? { marks } : {})} />;
 }
 
 function conflictNotice({ props, handle }: { props: BoardCanvasProps; handle: BoardLayoutHandle }): ReactNode {
@@ -51,7 +42,6 @@ function MountedBoard({
   return <div ref={root} className={props.className} style={{ position: 'relative', width: '100%', height: '100%' }}>
     <Surface boardId={board.id} mode={runtime.layoutConflict ? 'read-only' : props.mode} initialScene={runtime.initialScene} onConnect={runtime.onConnect} onChange={runtime.onChange}
       renderItem={element => <div style={{ width: '100%', height: '100%', pointerEvents: props.interactiveCards ? 'auto' : 'none' }}>{content({ element, props: liveProps })}</div>} />
-    <SmartGuides guides={runtime.guides} />
     {runtime.layoutConflict ? conflictNotice({ props, handle: runtime.handle }) : null}
     {props.renderCopy?.({ board, selectedIds: runtime.selectedIds })}
   </div>;

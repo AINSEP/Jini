@@ -186,6 +186,7 @@ function toPublicSession({ session }: { session: InternalSession }, _optional = 
 export function createTerminalService(options: CreateTerminalServiceOptions): TerminalService {
   const {
     loadSpawnPty,
+    environmentForSession = () => process.env as Record<string, string>,
     maxEvents = 2_000,
     maxBufferBytes = 512 * 1024,
     exitTailBytes = 64 * 1024,
@@ -199,7 +200,7 @@ export function createTerminalService(options: CreateTerminalServiceOptions): Te
   const loadPty = createPtyLoader(loadSpawnPty);
   const { emit, flushData } = createTerminalEventBuffer(maxBufferBytes, maxEvents);
   const finish = createTerminalFinisher({ sessions, flushData, emit }, { ttlMs, exitTailBytes });
-  const create = createTerminalSessionCreator({ sessions, loadPty, flushData, finish }, { flushThresholdBytes, flushIntervalMs });
+  const create = createTerminalSessionCreator({ sessions, loadPty, flushData, finish, environmentForSession }, { flushThresholdBytes, flushIntervalMs });
   const { get, list, attach, detach } = createTerminalSessionReaders(sessions);
   const { write, resize, kill } = createTerminalSessionControls(sessions, finish);
   const shutdownActive = createTerminalShutdown(sessions, finish, shutdownGraceMs);
@@ -318,20 +319,21 @@ function createTerminalFinisher({ sessions, flushData, emit }: { sessions: Map<s
   return finish;
 }
 
-function createTerminalSessionCreator({ sessions, loadPty, flushData, finish }: { sessions: Map<string, InternalSession>; loadPty: () => Promise<PtySpawn>; flushData: (session: InternalSession) => void; finish: ReturnType<typeof createTerminalFinisher> }, { flushThresholdBytes, flushIntervalMs }: { flushThresholdBytes: number; flushIntervalMs: number }) {
+function createTerminalSessionCreator({ sessions, loadPty, flushData, finish, environmentForSession }: { sessions: Map<string, InternalSession>; loadPty: () => Promise<PtySpawn>; flushData: (session: InternalSession) => void; finish: ReturnType<typeof createTerminalFinisher>; environmentForSession: NonNullable<CreateTerminalServiceOptions['environmentForSession']> }, { flushThresholdBytes, flushIntervalMs }: { flushThresholdBytes: number; flushIntervalMs: number }) {
   const create = async (createOptions: CreateTerminalOptions): Promise<TerminalSession> => {
     const spawnPty = await loadPty();
     const now = Date.now();
     const id = randomUUID();
     const cols = clampDimension(createOptions.cols, DEFAULT_COLS);
     const rows = clampDimension(createOptions.rows, DEFAULT_ROWS);
-    const shell = resolveShell({}, { requested: createOptions.shell });
+    const env = { ...environmentForSession(createOptions) };
+    const shell = resolveShell({}, { requested: createOptions.shell, env });
     const pty = spawnPty(shell, [], {
       name: 'xterm-color',
       cols,
       rows,
       cwd: createOptions.cwd,
-      env: { ...process.env } as Record<string, string>,
+      env,
     });
     const session = newInternalSession({ id, createOptions, shell, cols, rows, pty, now });
     sessions.set(id, session);

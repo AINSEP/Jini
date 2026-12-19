@@ -1,4 +1,4 @@
-import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
+import { arg, defineTool, type AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
 import type { AgentToolSideEffect } from "@jini-ai/core";
 
 /**
@@ -115,9 +115,16 @@ export function buildMediaImportAgentToolCatalog(
   const LOCAL_IMPORT_SCHEMA = localImportSchema({ fsRootIds, fsFolderReadRecovery });
   const [root] = fsRootIds;
   return [
-    {
+    defineTool({
       name: "media_replace_file",
-      description: "Replace the file bytes of an existing media item in place from an https URL or a local file. Keeps its id, slug, metadata and all page references; increments its version and refreshes its /m/ renditions, just like Replace file in Admin Media. Use this when the owner wants a different image under the same media entry, rather than creating another entry. Pass mediaId and either url or root plus path (the same roots as fs_list_files). Returns {media:{id,slug,version,sha256,publicUrl}}. Requires media.update. Refuses trashed items, concurrent edits, unavailable replacement storage, unsafe URLs or paths, and oversized or unsupported bytes. No deletion confirmation is needed.",
+      purpose: "Replace the file behind an existing media asset.",
+      description: `Replace the file behind an existing media asset.
+Use when: You need a different image or clip at the same asset id and slug.
+Don't use when: You want to edit alt text, captions, or credits. Use media_update_metadata. To create a separate asset, use the import tools.
+Arguments: Find the asset id and send either an HTTPS URL or an approved folder and relative path.
+Returns: Read media for the original id and slug, new version and checksum, and public URL.
+Side effects: Replaces the file and refreshes its generated copies while preserving metadata and references.
+Fails when: The asset is in the Trash, the source is unsafe or unavailable, the format or size is unsupported, another edit intervenes, or you lack permission.`,
       sideEffects: "mutates-durable-state",
       authorization: { permission: "media.update" },
       inputExample: { mediaId: "example-media", url: "https://cdn.example.com/replacement.png" },
@@ -125,7 +132,7 @@ export function buildMediaImportAgentToolCatalog(
       inputSchema: {
         type: "object", additionalProperties: false, required: ["mediaId"],
         properties: {
-          mediaId: { type: "string", minLength: 1 },
+          mediaId: arg.string({ description: "The existing media asset id from media_list_assets." }, { minLength: 1 }),
           url: IMPORT_SCHEMA.properties.url,
           root: LOCAL_IMPORT_SCHEMA.properties.root,
           path: LOCAL_IMPORT_SCHEMA.properties.path,
@@ -133,24 +140,37 @@ export function buildMediaImportAgentToolCatalog(
         oneOf: [{ required: ["url"], not: { anyOf: [{ required: ["root"] }, { required: ["path"] }] } },
           { required: ["root", "path"], not: { required: ["url"] } }],
       },
-    },
-    {
+    }),
+    defineTool({
       name: "media_import_local_file",
       ...(root === undefined ? {} : { inputExample: { root, path: "images/banner.png" } }),
-      description:
-        "Put an image or video saved in this site or the owner-picked folder into the media library. Find the file with fs_list_files first, then pass the same root and relative path that fs_read_file takes. Use site for a logo in a theme folder, or custom for assets in the folder picked from the chat composer. For an https link use media_import_from_url. Accepts PNG, JPEG, GIF, WebP, AVIF, SVG, MP4 and WebM, detected from the actual bytes. Images use the ordinary media upload ceiling; videos may use the configured video ceiling. SVG is sanitized before storage; SVG fonts are refused. Returns { media: ImportedMediaView }, the same media object as media_import_from_url (id, slug, title, alt, caption, credit, sha256, status, version, publicUrl, sourceUrl); sourceUrl is empty for local files. Identical bytes share one stored blob. Unpicked folders, secrets, denied files, and oversized or unsupported files are refused. " + fsFolderReadRecovery,
+      purpose: "Import an image or video from an approved local folder.",
+      description: `Import an image or video from an approved local folder.
+Use when: You have a photo, logo, or video in the site folder or a folder selected by the user.
+Don't use when: You have an HTTPS link. Use media_import_from_url.
+Arguments: Find the file with fs_list_files and pass the same folder and relative path.
+${fsFolderReadRecovery.replace(/^/gm, "> ").trim()}
+Returns: Read media for the new id, title, version, checksum, and public URL. Local imports have no source URL.
+Side effects: Adds a library asset and reuses stored data when the same bytes already exist. It cleans SVGs before saving them.
+Fails when: A path is outside the allowed folders, the file is protected, the format is unsupported, the configured size limit is exceeded, or you lack permission. SVG fonts are refused.`,
       sideEffects: "mutates-durable-state",
       authorization: { permission: "media.upload" },
       inputSchema: LOCAL_IMPORT_SCHEMA,
-    },
-    {
+    }),
+    defineTool({
       name: "media_import_from_url",
       inputExample: { url: "https://cdn.example.com/banner.png" },
-      description:
-        "THIS IS HOW TO SAVE AN IMAGE OR VIDEO YOU ONLY HAVE A URL FOR — the missing third way into the media library, alongside media_upload_asset (which needs base64 bytes you are already holding) and media_promote_chat_attachment (which needs a file a human attached to this chat). Call this whenever you have a link to an image or video and want it in the media library: an image another tool or an external MCP server just generated and returned a URL for, an image on a page you are working from, a stock/CDN image or video clip the human pointed you at. You do NOT need to download the file, read it, or convert it to base64 first — pass the URL and the server fetches the bytes itself. Requires an absolute https URL; the fetch is size-bounded, time-bounded, and blocked from reaching private/internal addresses. The file's real format is detected from its actual bytes, not from what the server claims, and only PNG, JPEG, GIF, WebP, AVIF, SVG, MP4 and WebM are accepted — SVG is sanitized before storage; a URL that returns HTML or a PDF is rejected rather than saved as a broken asset. On success the returned `media` object (id, title, alt, caption, credit, sha256, status, version, publicUrl) is the SAME shape media_upload_asset/media_generate_asset/" + mediaAssetReadToolId + " return, so the id can go straight into media_update_metadata/media_trash_asset and `publicUrl` (when present) can be used to embed the asset in a post or page immediately. Importing the same file twice is safe and cheap — identical bytes are de-duplicated to one stored blob. A 403 or 404 usually means a signed URL has already expired: ask for a fresh URL instead of retrying the same one.",
+      purpose: "Import an image or video from an HTTPS link.",
+      description: `Import an image or video from an HTTPS link.
+Use when: You have a link to an existing photo or clip on a site, file host, or image service and want it in the media library.
+Don't use when: You want to import an approved local file, save an attached file, or upload bytes you already have. Use media_import_local_file, media_promote_chat_attachment, or media_upload_asset.
+Arguments: Pass the complete HTTPS URL. The tool fetches the file and checks its actual format.
+Returns: Read media for the new id and publicUrl when available, like ${mediaAssetReadToolId}. You can use the id to edit asset details.
+Side effects: Adds an asset to the media library and reuses identical stored bytes. SVGs are cleaned before storage.
+Fails when: The request times out, the URL is unsafe or returns an unsupported file, or the file exceeds its size limit. For an expired download link returning 403 or 404, request a fresh link.`,
       sideEffects: "mutates-durable-state",
       authorization: { permission: "media.upload" },
       inputSchema: IMPORT_SCHEMA,
-    },
+    }),
   ];
 }

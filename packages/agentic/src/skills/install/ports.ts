@@ -52,16 +52,26 @@ export type SkillSourceFetchPort<Source extends object = object> = (
 /** Pure, fail-closed check of provider-owned JSON provenance; never authorizes an installation. */
 export type SkillSourceValidatorPort = (required: { source: unknown }, optional?: Record<string, never>) => boolean;
 
-export interface SkillInstallDeps<Source extends object = GitHubSkillSource> {
-  layout: SkillLayoutPort;
-  filesystem: SkillFilesystemPort;
+/** A host catalog resolves URLs and validates its own provenance. */
+export interface SkillSourceCatalog<Source extends object = GitHubSkillSource> {
+  fetchSource: SkillSourceFetchPort<Source>;
+  validateSource: SkillSourceValidatorPort;
+}
+
+export interface SkillPreparationDeps<Source extends object = GitHubSkillSource> {
   archiveReader: ArchiveReaderPort;
   yamlReader: YamlReaderPort;
   /** @deprecated Supply fetchSource and validateSource instead. Used only for legacy githubUrl input. */
   fetch?: SkillFetchPort;
   fetchSource?: SkillSourceFetchPort<Source>;
   validateSource?: SkillSourceValidatorPort;
-  ids: { next(required: Record<string, never>): string };
+  sourceCatalog?: SkillSourceCatalog<Source>;
   toolId: (required: { name: string }) => string;
+}
+
+export interface SkillInstallDeps<Source extends object = GitHubSkillSource> extends SkillPreparationDeps<Source> {
+  layout: SkillLayoutPort;
+  filesystem: SkillFilesystemPort;
+  ids: { next(required: Record<string, never>): string };
   toolSourceLoader: ToolSourceLoaderPort;
 }
