@@ -311,7 +311,7 @@ describe('createFrontendControl', () => {
       const available = (toolId: string) => control.advertisesTool({ runId: run.id, toolId });
       const authorize = (toolId: string) => {
         const registration = control.toolRegistrations.find(({ descriptor }) => descriptor.id === toolId)!;
-        return registration.policy.authorize({ run, tool: registration.descriptor, principal: { id: 'owner', kind: 'user' }, input: {} });
+        return registration.policy.authorize({ run, tool: registration.descriptor, principal: { id: 'owner' }, input: {} });
       };
       expect(available('page.click')).toBe(false);
       control.bindOnStarted(startContext(run.id, surface.bindToken));
