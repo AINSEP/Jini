@@ -229,8 +229,7 @@ export class S3BlobStorage implements BlobStorage<Buffer> {
     }
 
     const headers: Record<string, string> = { host };
-    const upload = args.body === undefined ? undefined : toFetchUpload(args.body);
-    const body = upload ?? Buffer.alloc(0);
+    const body = args.body ?? Buffer.alloc(0);
     const now = this.options.now ? this.options.now() : new Date();
     signSigV4({
       method: args.method,
@@ -246,19 +245,15 @@ export class S3BlobStorage implements BlobStorage<Buffer> {
 
     const query = args.extraQuery ? `?${args.extraQuery}` : '';
     const url = `${trimCharsEnd({ text: base, chars: '/' })}${pathSegment}${query}`;
-    const init: RequestInit = {
-      method: args.method,
-      headers,
-      ...(upload ? { body: upload } : {}),
-    };
+    // Typed to build under the DOM lib's RequestInit as well as Node's: a consumer that compiles
+    // Jini inside a workspace whose @types pull in the DOM lib (jsdom does) gets that RequestInit.
+    // There, a conditional spread widens to `{ body?: Buffer }`, which `exactOptionalPropertyTypes`
+    // rejects, and BodyInit has no Buffer member, so set the body only when there is one and pass
+    // it as a fresh ArrayBuffer (`new Uint8Array(buffer)` copies, which is safe for a pooled slice).
+    const init: RequestInit = { method: args.method, headers };
+    if (args.body) init.body = new Uint8Array(args.body).buffer;
     return this.fetchFn(url, init);
   }
-}
-
-/** Fetch cannot use a SharedArrayBuffer-backed view as a request body. */
-function toFetchUpload(body: Buffer): Buffer<ArrayBuffer> {
-  // Ordinary Buffers already satisfy Fetch and can be passed through without copying.
-  return body.buffer instanceof ArrayBuffer ? body as Buffer<ArrayBuffer> : Buffer.from(body);
 }
 
 /** Builds the ListObjectsV2 query string with keys sorted, as SigV4's canonical query requires. */

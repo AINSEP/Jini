@@ -277,18 +277,11 @@ describe('S3BlobStorage — writeFile', () => {
     const store = new S3BlobStorage(s3Options({}, fetchFn));
     const meta = await store.writeFile('ns1', 'f.txt', Buffer.from('hello'));
     expect(meta).toEqual({ path: 'f.txt', size: 5, mtimeMs: expect.any(Number) });
-    expect(fetchFn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ method: 'PUT', body: Buffer.from('hello') }));
-  });
-
-  it('uses a fetch-compatible copy of a shared-buffer upload', async () => {
-    const fetchFn = vi.fn().mockResolvedValue(mockResponse({ ok: true, status: 200 }));
-    const store = new S3BlobStorage(s3Options({}, fetchFn));
-    const bytes = Buffer.from(new SharedArrayBuffer(4), 1, 2);
-    bytes.set([0, 255]);
-    await store.writeFile('ns1', 'f.bin', bytes);
-    const body = fetchFn.mock.calls[0]?.[1]?.body as Buffer;
-    expect(body).toEqual(Buffer.from([0, 255]));
-    expect(body.buffer).toBeInstanceOf(ArrayBuffer);
+    expect(fetchFn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ method: 'PUT' }));
+    // The body goes to fetch as an ArrayBuffer (undici's BodyInit has no Buffer member): exactly the five bytes.
+    const sent = (fetchFn.mock.calls[0]![1] as RequestInit).body;
+    expect(sent).toBeInstanceOf(ArrayBuffer);
+    expect(Buffer.from(sent as ArrayBuffer).toString('utf8')).toBe('hello');
   });
 
   it('throws IO on failure', async () => {
