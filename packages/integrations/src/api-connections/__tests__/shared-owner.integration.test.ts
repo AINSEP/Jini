@@ -6,7 +6,8 @@ import { InMemoryVaultRepo, SecretsVaultService, createVaultMetaParsers } from '
 import { ApiConnectionError } from '../errors.js';
 import { parseApiConnectionDescriptor } from '../descriptor.js';
 import { realCallbackFieldRules } from './fixtures/real-capabilities.js';
-import { createSharedOAuthLabels, createSharedOAuthOwnerStorage, type SharedOAuthIssuingContext } from '../shared-owner.js';
+import { createSharedOAuthLabels, createSharedOAuthOwnerStorage, readSharedOAuthContext, type SharedOAuthIssuingContext } from '../shared-owner.js';
+import type { GrantKey, IssuanceV2 } from '../index.js';
 import type { ApiConnectionRecord } from '../types.js';
 import { createApiConnectionVaultRecordStore, createApiConnectionVaultTokenStore, type ApiConnectionVaultPolicy } from '../vault-stores.js';
 
@@ -170,4 +171,36 @@ test('labels show the unavailable text until the account exists, then the projec
   assert.equal(await label({ keyId: 'saved' }), 'original:Ada');
   assert.deepEqual(seen, [{ context, connection: { credentialId: 'saved', identity: context.identity, generation: 3, status: 'connected',
     account: { accountId: 'acct-1', displayName: 'Ada' }, grantedScopes: ['read'] } }]);
+});
+
+test('an opted-in shared read requires sealed issuance for the selected grant', async () => {
+  const { required } = ownerFixture();
+  const { vault, saveContext } = createSharedOAuthOwnerStorage(required);
+  const context = issuingContext();
+  const key: GrantKey = { owner: required.ownerWorkspaceId, server: 'server', incarnation: 'first', grant: 'first-grant' };
+  const issuance: IssuanceV2 = { schema: 2, key, issuer: 'https://issuer.example', client: context.client,
+    tokenEndpoint: context.identity.tokenEndpoint, registration: { kind: 'static', revision: 'initial' }, resource: null, scopes: ['read'] };
+  const input = { ...required, vault, credentialId: context.credentialId };
+  const sealedContext = { ...context, issuance };
+  await saveContext({ credentialId: context.credentialId, context: sealedContext });
+
+  assert.deepEqual(await readSharedOAuthContext(input, { grantKey: key }), sealedContext);
+  await assert.rejects(readSharedOAuthContext(input, { grantKey: { ...key, owner: 'consumer' } }), unavailable);
+  await assert.rejects(readSharedOAuthContext(input, { grantKey: { ...key, incarnation: 'replacement' } }), unavailable);
+});
+
+test('an opted-in shared read refuses an unproven resource and a contradictory issuing client', async () => {
+  const key: GrantKey = { owner: 'project', server: 'server', incarnation: 'first', grant: 'first-grant' };
+  const context = issuingContext();
+  const contradictory = { ...context, issuance: { schema: 2, key, issuer: 'https://issuer.example',
+    client: { ...context.client, clientId: 'different' }, tokenEndpoint: context.identity.tokenEndpoint,
+    registration: { kind: 'static', revision: 'initial' }, resource: null, scopes: ['read'] } };
+  for (const value of [context, contradictory]) {
+    const { required } = ownerFixture();
+    const { vault, saveContext } = createSharedOAuthOwnerStorage(required);
+    const input = { ...required, vault, credentialId: context.credentialId };
+    await saveContext({ credentialId: context.credentialId, context: value });
+    assert.deepEqual(await readSharedOAuthContext(input), value);
+    await assert.rejects(readSharedOAuthContext(input, { grantKey: key }), unavailable);
+  }
 });

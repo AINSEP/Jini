@@ -1,3 +1,5 @@
+import type { SealedSecret } from "@jini-ai/core/contracts/vault";
+import type { GrantFence, GrantKey, GrantRead, GrantWrite } from "../issuance.js";
 import { applyInternalChange } from "@jini-ai/core/optimistic-concurrency";
 import type { ExternalMcpOAuthRuntimePatch, ExternalMcpServerKey, ExternalMcpServerRecord, ExternalMcpServerRepoPort } from "@jini-ai/core/contracts/hosted-mcp";
 import type { HostedMcpSignInPorts } from "./contracts.js";
@@ -65,4 +67,75 @@ export async function updateRowOnce(
     return next === null ? null : { ...next, version: current.version + 1 };
   },
     write: ({ current, next }) => repo.updateIfVersion({ record: next, expectedVersion: current.version, replaces: { sealedEnv: current.sealedEnv, sealedOAuth: current.sealedOAuth } }) });
+}
+
+/** Read the authentication outcome without exposing envelope or storage errors in logs. */
+export type GrantReadDiagnostic = { code: "OAUTH_GRANT_CORRUPT" };
+
+export type StoredGrant = Extract<GrantRead, { kind: "empty" | "sealed" | "corrupt" }>;
+type ReplaceableGrant = Extract<StoredGrant, { kind: "empty" | "sealed" }>;
+
+/** The host owns persistence and must apply the comparison inside the writer transaction.
+ * A lease must have a fresh epoch for each claim, renew while held, and release only its epoch.
+ */
+export interface HostedGrantWriter {
+  exclusive<T>(key: GrantKey, work: (epoch: number) => Promise<T>): Promise<T>;
+  read(key: GrantKey): Promise<StoredGrant>;
+  compareAndWrite(
+    key: GrantKey,
+    epoch: number,
+    decide: (current: StoredGrant) => StoredGrant | null,
+  ): Promise<boolean>;
+}
+
+function sameEnvelope(left: SealedSecret, right: SealedSecret): boolean {
+  return left.keyId === right.keyId && left.alg === right.alg
+    && left.nonce === right.nonce && left.ciphertext === right.ciphertext;
+}
+
+function sameGrant(current: StoredGrant, prior: ReplaceableGrant): boolean {
+  // Compare both revisions because an edit can change issuance inputs without rotating tokens.
+  if (current.revision.editVersion !== prior.revision.editVersion
+    || current.revision.grantRevision !== prior.revision.grantRevision) return false;
+  // First writes are fenced too, even when neither snapshot contains a ciphertext.
+  if (current.kind === "empty") return prior.kind === "empty";
+  return current.kind === "sealed" && prior.kind === "sealed"
+    && current.schema === prior.schema && current.state === prior.state
+    && sameEnvelope(current.envelope, prior.envelope);
+}
+
+function applyGrantWrite(current: ReplaceableGrant, write: GrantWrite): StoredGrant | null {
+  const revision = { ...current.revision, grantRevision: current.revision.grantRevision + 1 };
+  // A revocation keeps the revision so an older empty snapshot cannot install a grant again.
+  if ("revoked" in write) return { kind: "empty", revision };
+  // New issuance and completed rotation both publish a sealed envelope and clear the marker.
+  if ("sealedOAuth" in write) {
+    return { kind: "sealed", envelope: write.sealedOAuth, schema: write.schema, revision, state: "usable" };
+  }
+  // There is no rotation or evidence to block when the record is empty.
+  if (current.kind === "empty") return null;
+  // Only an authenticated, usable v2 snapshot can become a pending provider send.
+  if ("inFlight" in write && (current.schema !== 2 || current.state !== "usable")) return null;
+  return { ...current, revision, state: "blocked" in write ? "blocked" : "in-flight" };
+}
+
+/** Adapt the host writer transaction to the integrations grant fence. */
+export function createHostedGrantFence(writer: HostedGrantWriter, log: (diagnostic: GrantReadDiagnostic) => void): GrantFence {
+  return {
+    exclusive: (key, work) => writer.exclusive(key, work),
+    async read(key) {
+      let result: StoredGrant;
+      try {
+        result = await writer.read(key);
+      } catch (cause) {
+        // A storage error carries no evidence about whether a grant exists.
+        return { kind: "unavailable", cause, retryable: true };
+      }
+      // Emit only the typed code, since diagnostics must never contain secret material.
+      if (result.kind === "corrupt") log({ code: "OAUTH_GRANT_CORRUPT" });
+      return result;
+    },
+    replace: (key, epoch, prior, next) => writer.compareAndWrite(key, epoch, current =>
+      sameGrant(current, prior) ? applyGrantWrite(prior, next) : null),
+  };
 }
