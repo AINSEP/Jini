@@ -18,6 +18,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | `/views` | Render or edit a page using host ports and the shared A2UI renderer | React, host-supplied Jini UI renderer |
 | `/adapters/excalidraw` | Use the stock sketch editor and board scene | React, React DOM, Jini UI, Excalidraw |
 | `/adapters/grapesjs` | Use the stock HTML editor and bound source helpers | React, Jini UI, GrapesJS |
+| `/adapters/grida-snap` | Snap and measure points for the vendor-free guides overlay | @grida/cmath |
 
 ## Compose the design tools
 
@@ -53,6 +54,12 @@ files must survive reloads. The host stages those bytes before accepting a layou
 Keep visual card IDs and prototype hotspots separate. Use the
 [Event schedule](examples/event-schedule.json) or [Resource checkout](examples/resource-checkout.json)
 fixture to bootstrap a board with `store.insertBoard({ board })`.
+
+Pass `snap={gridaSnapPort}` from `@jini-ai/canvas/adapters/grida-snap` to `BoardCanvas`
+to align dragged selections with other objects, ruler guides and visible layout grids.
+Matches within five viewport pixels show guide lines until release. Custom scene drivers
+set `dragging` on selection moves and clear it on release or cancellation. Excalidraw's
+own grid and object snapping remain independent options in `initialAppState`.
 
 A host with a separate store can import `arrangeBoard` and `saveBoardLayout` from the headless
 entry or `/board`. These pure helpers validate and project changes. The host still authorizes

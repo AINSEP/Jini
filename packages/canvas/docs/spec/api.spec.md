@@ -15,6 +15,7 @@ The root exposes design commands and compiles without DOM types. It loads withou
 | `/views` | `ViewCanvas`, `CanvasEditor`, and renderer, editor, palette, settings, action and revision ports |
 | `/adapters/excalidraw` | Stock engine, `SketchEditor` with its default engine and an optional override, and `useWiredSketchSaveWorkflow` |
 | `/adapters/grapesjs` | Stock engine and range parser, bound editor and source utilities and an object-form stock editor hook |
+| `/adapters/grida-snap` | `createGridaSnapPort` and the `CanvasSnapPort` contract used by the vendor-free guides overlay |
 
 ## Canvas editor composition
 
@@ -41,7 +42,7 @@ your own ports. The Canvas root does not load any editor peers.
 |---|---|
 | `checkpoint.list/diff/restore` | Report status/revisions and stable-ID additions, removals, and changes. Restore is a new compare-and-swap write after the executor's scoped, time-limited human confirmation. |
 | `flow.link/unlink/setStart/read` | An identified hotspot points to a handled source element. Navigate, back and one overlay are state transitions, not script execution. |
-| `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
+| `screen.elements/patchElement/setViewport/setGrid/setGuides` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. Grids and guides validate counts, ranges, colors and stable IDs, then replace the screen's optional lists. |
 | `component.create/update/bind/detach/list` | Board-local linked text definitions. Attached elements may override their text, and detach materializes the current value. |
 | `token.list/set` | Typed board-local CSS variables. The host injects them into screen and board rendering. |
 | `board.arrange/saveLayout` | Arrange stable IDs using board-space coordinates, scale, or explicit base dimensions. The UI uses the same revision fence and injects its drawing save port. Host policy must restrict direct layout saves to human editor sessions. |

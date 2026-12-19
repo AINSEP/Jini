@@ -631,6 +631,9 @@ importers:
       '@excalidraw/excalidraw':
         specifier: 0.18.1
         version: 0.18.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.1.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@grida/cmath':
+        specifier: 0.2.4
+        version: 0.2.4
       '@jini-ai/daemon':
         specifier: workspace:^
         version: link:../daemon
@@ -2874,6 +2877,9 @@ packages:
 
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
+
+  '@grida/cmath@0.2.4':
+    resolution: {integrity: sha512-ya/2j1UQcIs6GS/LPC847MTrOns2L4lxbkOtYQhjbnMnzvLj1t/Oe/i3tj+N0wPPbENLU9We6y/gFGS0HVzJ/Q==}
 
   '@hexagon/base64@1.1.28':
     resolution: {integrity: sha512-lhqDEAvWixy3bZ+UOYbPwUbBkwBq5C1LAJ/xPC8Oi+lL54oyakv/npbA0aU2hgCsx/1NUd4IBvV03+aUBWxerw==}
@@ -9646,6 +9652,8 @@ snapshots:
       react-dom: 19.2.7(react@19.2.7)
 
   '@floating-ui/utils@0.2.12': {}
+
+  '@grida/cmath@0.2.4': {}
 
   '@hexagon/base64@1.1.28': {}
 
