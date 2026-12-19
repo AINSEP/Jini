@@ -1,3 +1,7 @@
+## 0.7.29
+
+- Add the Node-only `@jini-ai/diagnostics/log-file` entry with a bounded log ring, a rotating redacted log file sink, a tail reader that spans rotated files, and one-call console log capture (#160).
+
 ## 0.7.20
 
 - Align the package version with the 0.7.20 release. No API changes.

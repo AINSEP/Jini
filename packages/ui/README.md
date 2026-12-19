@@ -571,3 +571,23 @@ gallery layout and selection treatment. Supply decorative, noninteractive
 previews and apply the selected theme from `onSelect`.
 
 Sketch, annotation and interactive HTML editing live in [Canvas](../canvas/README.md). To add an overlay to an artifact, pass a `wrapContent` callback in `ArtifactView`'s slots. UI's sandboxed document renderer still uses its optional HTML parser.
+
+### Bind an MCP-UI confirmation
+
+Build the document with `buildConfirmationSurface` on the server and pass its resource HTML to
+`McpUiHost`. In the browser, construct `sandboxProxyUrl` with
+`new URL(buildSandboxProxyDataUrl({ hostOrigin: window.location.origin }))`. This gives the view an
+opaque origin while allowing its proxy to receive the document from the embedding app. Use a
+resource URI or exchange identifier as the host's `sessionKey`. Hosts that disallow `data:`
+frames can serve `buildIsolatedSandboxProxyHtml({ hostOrigin })` from a separate, cookieless
+origin and pass its HTTPS URL instead. Keep that origin dedicated to sandbox content.
+
+Bind `onToolCall` to the pending exchange for that resource. Validate the tool name, decision,
+principal, scope, token, and expiry on the server and consume the token atomically. Return the
+typed answer to the iframe. The rendered confirmation controls require a trusted click and the
+affirmative dwell. Keep those controls outside agent discovery and keep the exchange handler
+separate from general tool dispatch.
+
+The [confirmation host fixture](src/react/mcp-ui/__tests__/confirmation-host.fixture.tsx)
+shows the resource, isolated sandbox binding, and one-time answer handler together. It uses an
+in-memory exchange for the test.

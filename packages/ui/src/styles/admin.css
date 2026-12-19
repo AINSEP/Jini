@@ -253,6 +253,12 @@
 
 .jini-ui-tab-bar { display: flex; flex-wrap: wrap; gap: 0.3rem; border-bottom: 1px solid var(--jini-border); margin-bottom: 1.3rem; }
 
+.jini-ui-tab-bar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
+.jini-ui-tab-bar-group-label { font-size: var(--jini-font-size-2xs); color: var(--jini-text-disabled); }
+.jini-ui-tab-bar[aria-orientation="vertical"],
+.jini-ui-tab-bar[aria-orientation="vertical"] .jini-ui-tab-bar-group { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+.jini-ui-tab-bar[aria-orientation="vertical"] .jini-ui-tab-bar-item { text-align: start; }
+
 .jini-ui-tab-bar-item {
   display: inline-flex; align-items: center;
   background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0;

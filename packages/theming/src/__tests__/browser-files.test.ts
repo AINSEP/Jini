@@ -1,8 +1,8 @@
 import { zipSync } from 'fflate';
 import { expect, it } from 'vitest';
 import { createJiniFallbackCss, createThemeSheet, themeBridgeCss } from '../fallback.js';
-import { maxPackageFontBytes } from '../index.js';
-import { readThemeUpload } from '../react/files.js';
+import { maxManifestBytes, maxPackageFontBytes, maxPackageFonts, maxThemeCssBytes } from '../index.js';
+import { readThemeUpload } from '../react/index.js';
 import { css, fontBytes, fontPath, themeOptions, uploadWithFont } from './fixtures.js';
 
 const manifest = JSON.stringify(uploadWithFont().manifest);
@@ -32,6 +32,30 @@ it('reads only bounded zip entries and rejects oversized manifest or ambiguous d
   for (const zip of [large, ambiguous]) {
     await expect(readThemeUpload([new File([Uint8Array.from(zip)], 'design.zip')])).resolves.toEqual(fail);
   }
+});
+
+it('refuses an archive above the total upload budget', async () => {
+  const maxZipBytes = maxManifestBytes + maxThemeCssBytes + maxPackageFonts * maxPackageFontBytes + 65_536;
+  const zip = zipSync({ 'padding.bin': new Uint8Array(maxZipBytes) }, { level: 0 });
+  const file = new File([Uint8Array.from(zip)], 'design.zip');
+  await expect(readThemeUpload([file])).resolves.toEqual({
+    ok: false,
+    error: 'The design-system zip is larger than the package allows.',
+  });
+});
+
+it('refuses CSS declarations outside the theme token grammar in a picked folder', async () => {
+  const files = [
+    folderFile('design/manifest.json', manifest),
+    folderFile('design/theme.css', ':root { color: red; }'),
+    folderFile(`design/${fontPath}`, fontBytes()),
+  ];
+  await expect(readThemeUpload(files)).resolves.toEqual({
+    ok: false,
+    error: 'theme.css: Theme CSS may only set custom properties (--tokens) inside :root, ' +
+      ':root[data-color-scheme="light"] or :root[data-color-scheme="dark"] blocks. ' +
+      'Do not use reserved --jini- tokens, !important or resource functions.',
+  });
 });
 
 it('puts font imports first, then the unlayered fallback and bridge, then theme rules', () => {

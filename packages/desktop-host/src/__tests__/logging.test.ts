@@ -8,6 +8,7 @@ import {
   createFileLogger,
   installFatalExceptionHandlers,
   isHarmlessSocketOptionError,
+  type RendererProcessGoneDetails,
 } from '../logging.js';
 
 describe('isHarmlessSocketOptionError', () => {
@@ -38,6 +39,31 @@ describe('isHarmlessSocketOptionError', () => {
     weird.message = 123;
     expect(isHarmlessSocketOptionError({ value: weird })).toBe(false);
   });
+});
+
+it('observes a renderer exit without terminating the host and detaches on uninstall', async () => {
+  const renderer = new EventEmitter();
+  const unbindFatal = vi.fn();
+  const exit = vi.fn();
+  const recover = vi.fn(async () => { throw new Error('Recovery failed'); });
+  const logger = { error: vi.fn(), info: vi.fn(), warn: vi.fn() };
+  const uninstall = installFatalExceptionHandlers({
+    logger,
+    bindFatalEvents: () => unbindFatal,
+    bindRenderProcessGone: (listener: (details: RendererProcessGoneDetails) => void) => {
+      renderer.on('render-process-gone', listener);
+      return () => { renderer.off('render-process-gone', listener); };
+    },
+  }, { exit, onRenderProcessGone: recover });
+  const details = { reason: 'crashed', exitCode: 1 };
+  renderer.emit('render-process-gone', details);
+  await expect(recover.mock.results[0]?.value).rejects.toThrow('Recovery failed');
+  expect(recover).toHaveBeenCalledExactlyOnceWith(details);
+  expect(exit).not.toHaveBeenCalled();
+  expect(logger.error).not.toHaveBeenCalled();
+  uninstall();
+  expect(unbindFatal).toHaveBeenCalledOnce();
+  expect(renderer.listenerCount('render-process-gone')).toBe(0);
 });
 
 describe('appendLogLine', () => {
