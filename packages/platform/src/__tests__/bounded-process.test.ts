@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { expect, test } from 'vitest';
-import { ProgramFailure, ProgramRefusal, runProgram, type ProgramInput, type ProgramRequest } from '../process.js';
+import { ProgramRefusal, runProgram, type ProgramInput, type ProgramRequest } from '../process.js';
 
 function run(script: string, options: Partial<ProgramRequest> = {}) {
   return runProgram({
@@ -43,9 +43,9 @@ test('caps byte output in both buffered and streamed mode', async () => {
 
 test('distinguishes input refusal, launch error, signal, and unexpected exit with bounded stderr', async () => {
   await expect(run('process.exitCode = 3')).rejects.toMatchObject({ reason: 'refused', message: 'invalid input' });
-  await expect(run("process.exitCode = 3; process.stderr.write('0'.repeat(9000) + 'XYZ')", { refuses: () => false })).rejects.toEqual(
-    new ProgramFailure('Test program exited with code 3.', '0'.repeat(8189) + 'XYZ'),
-  );
+  await expect(run("process.exitCode = 3; process.stderr.write('0'.repeat(9000) + 'XYZ')", { refuses: () => false })).rejects.toMatchObject({
+    name: 'ProgramFailure', message: 'Test program exited with code 3.', stderr: '0'.repeat(8189) + 'XYZ',
+  });
   await expect(run("process.kill(process.pid, 'SIGKILL')")).rejects.toMatchObject({ name: 'ProgramFailure', message: expect.stringContaining('SIGKILL') });
   await expect(run('', { command: process.execPath + '-does-not-exist' })).rejects.toMatchObject({ code: 'ENOENT' });
 });

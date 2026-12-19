@@ -3475,6 +3475,9 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/platform/object-store/site/setting` | `readMediaObjectStoreSetting`, `ensureMediaObjectStoreSetting`, `STORAGE_SETTINGS_NAMESPACE`, `MEDIA_OBJECT_STORE_KEY` | node | Tovu |
 | `@jini-ai/platform/process` | `readFlagValue`, `createProcessStampArgs`, `readProcessStamp`, `ProcessPrivateMemory`, `ProcessUsage`, `SpawnProcessRequest`, `ProcessUsagePorts`, `ProcessUsageOptions`, `readProcessStampFromCommand`, `matchesProcessStamp`, `matchesStampedProcess`, `spawnBackgroundProcess`, `spawnLoggedProcess`, `isProcessAlive`, `waitForProcessExit`, `listProcessSnapshots`, `listProcessUsage`, `parseProcessFootprint`, `sampleProcessPrivateMemory`, `stopProcesses`, `bindProcessFatalEvents`, `installProcessFatalHandlers`, `launchChild`, `watchParentAndExit`, `watchParentDeath`, `WatchParentDeathOptions`, `stopAll`, `stopLaunchedChild`, `QUIT_SIGNALS`, `startOwnParentWatchdog`, `stopProcessTree`, `stopDetachedProcessTree`, `stopSpawnedChild`, `ParentWatchdogEvent`, `ParentWatchdogPorts`, `StoppableChild`, `ChildStopFailure`, `ChildStopRequired`, `ChildStopOptions`, `TreeStopOptions`, `LaunchedChild`, `LaunchOptions`, `ChildSpec`, `StopOptions`, `runProgram`, `ProgramRefusal`, `ProgramFailure` | node | Tovu, OM, DIFM, Jenzi, Sanaa |
 | `@jini-ai/platform/installer` | `installPinnedRelease`, `ReleaseInstallError`, `ReleaseInstallErrorCode`, `PinnedRelease`, `InstallReleaseOptions`, `DownloadTimeouts`, `UrlPolicy`, `UnpackLimits` | node | — |
+| `@jini-ai/platform/sandbox` | `platformSandbox`, `createConfinement`, `runConfined`, `SandboxUnavailable` | node | — |
+| `@jini-ai/platform/sandbox/macos` | `macSandbox`, `macProfile`, `literal` | node | — |
+| `@jini-ai/platform/sandbox/linux` | `linuxSandbox`, `lockdownSource` | node | — |
 | `@jini-ai/platform/proxy-env` | `parseMacosScutilProxyOutput`, `parseWindowsInternetSettingsProxyOutput`, `resolveSystemProxyEnv`, `SystemProxyCommandRunner`, `ResolveSystemProxyEnvOptions`, `mergeProxyAwareEnv` | node | — |
 | `@jini-ai/platform/retention` | `createRetentionRunner`, `createCleanupPreviewStore`, `measureStorageTree`, `RetentionMeasurement`, `RetentionPassResult`, `RetentionPolicy`, `RetentionPolicyKind`, `RetentionPolicyOutcome`, `RetentionRunner`, `RetentionScheduler`, `RetentionSweepResult`, `nodeStorageTreeFs`, `StorageTally`, `StorageTarget`, `StorageTreeFs` | node | Tovu |
 | `@jini-ai/platform/retention/routes` | `createStorageRoutes` | node | Tovu |
@@ -3505,6 +3508,9 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | Entry point | Capability |
 |---|---|
 | `@jini-ai/platform/installer` | Stream and verify a pinned HTTPS release, safely unpack tar.gz and publish the checked installation. |
+| `@jini-ai/platform/sandbox` | Confine locally launched programs and watch their process-tree memory and staged disk use. |
+| `@jini-ai/platform/sandbox/macos` | Build and run a macOS Seatbelt profile for explicitly allowed read and write paths. |
+| `@jini-ai/platform/sandbox/linux` | Run local programs in Bubblewrap after probing Linux Landlock and seccomp confinement. |
 | `@jini-ai/platform/process` | Run an absolute executable with an empty PATH, bounded stdout, a timeout and POSIX process-group cleanup. |
 | `@jini-ai/platform` | Process supervision, PTYs, readiness and public URL/DNS guards. |
 | `@jini-ai/platform/fetch-with-timeout` | Fetch with bounded deadlines and a recognizable timeout error. |
