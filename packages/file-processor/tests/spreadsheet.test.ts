@@ -151,6 +151,22 @@ describe('Excel range preflight', () => {
     }]);
   });
 
+  it('writes a date-only display format while preserving a non-midnight timestamp', async () => {
+    const date = new Date('2031-03-01T14:30:00Z');
+    const document: XlsxSheet[] = [{
+      name: 'Data', rows: 2, columns: 4, cells: [
+        ...['Date', 'Number', 'Ready', 'Note'].map((value, column) => ({ row: 0, column, value })),
+        { row: 1, column: 0, value: date },
+        { row: 1, column: 1, value: 7 },
+        { row: 1, column: 2, value: true },
+      ],
+    }];
+    const { bytes } = await xlsxExporter.write({ document, limits: {} }, { dateFormat: 'yyyy-mm-dd' });
+    const styles = (await JSZip.loadAsync(bytes)).file('xl/styles.xml');
+    expect(await styles?.async('string')).toMatch(/formatCode="yyyy-mm-dd"/u);
+    expect(await readXlsx({ bytes })).toEqual(document);
+  });
+
   it('accepts a highly compressible workbook within explicit archive byte budgets', async () => {
     const repeated = '<'.repeat(31_000);
     const values = Array.from({ length: 120 }, (_, index) => repeated + index);

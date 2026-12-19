@@ -102,33 +102,40 @@ function excelValue({ value, formula, formulaRange }: XlsxCell): CellValue {
   return { formula: formula.slice(1), ...result, ...range };
 }
 
-function putCell(worksheet: Worksheet, source: XlsxCell): void {
+export interface XlsxWriteOptions extends FileOperationOptions {
+  /** Excel number format for Date values. It changes the display, leaving the serial timestamp intact. */
+  dateFormat?: string;
+}
+
+function putCell(worksheet: Worksheet, source: XlsxCell, dateFormat: string): void {
   const cell = worksheet.getCell(source.row + 1, source.column + 1);
   cell.value = excelValue(source);
   // Excel serial dates need a number format for date types to survive reading and writing.
-  if (source.value instanceof Date) cell.numFmt = 'yyyy-mm-dd hh:mm:ss';
+  if (source.value instanceof Date) cell.numFmt = dateFormat;
 }
 
-async function encodeXlsx(sheets: readonly XlsxSheet[], { signal }: FileOperationOptions): Promise<Uint8Array> {
+async function encodeXlsx(sheets: readonly XlsxSheet[], { signal, dateFormat = 'yyyy-mm-dd hh:mm:ss' }: XlsxWriteOptions): Promise<Uint8Array> {
   const workbook = new ExcelJS.Workbook();
   workbook.calcProperties.fullCalcOnLoad = true;
   for (const sheet of sheets) {
     const worksheet = workbook.addWorksheet(sheet.name);
     for (const source of sheet.cells) {
       signal?.throwIfAborted();
-      putCell(worksheet, source);
+      putCell(worksheet, source, dateFormat);
     }
   }
   // Stored parts keep highly repetitive legitimate sheets within the Office reader's expansion ratio.
   return new Uint8Array(await workbook.xlsx.writeBuffer({ zip: { compression: 'STORE' } }));
 }
 
-export const xlsxExporter: FileExporter<readonly XlsxSheet[]> = {
+export const xlsxExporter = {
   types: [mime],
-  async write({ document: sheets, limits }, options = {}) {
+  async write({ document: sheets, limits }, options: XlsxWriteOptions = {}) {
     options.signal?.throwIfAborted();
     const budget = writeBudget({ maxBlocks: spreadsheetLimits.maxCells, maxOutputBytes: spreadsheetLimits.maxOutputBytes, ...limits });
+    // A custom number format contributes styles XML even for a workbook with very few cells.
+    requireWithin({ count: options.dateFormat?.length ?? 0, max: 255, message: 'The Excel date format is too long.' });
     assertWorkbook({ sheets, budget });
     return writeBounded({ mime, format: 'Excel workbook', budget, encode: () => encodeXlsx(sheets, options) }, options);
   },
-};
+} satisfies FileExporter<readonly XlsxSheet[]>;
