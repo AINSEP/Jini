@@ -80,7 +80,7 @@ export const getRunTool: McpToolDef = defineMcpTool({
     "Use when: You need to know whether a run is queued, running, completed, failed, or cancelled.",
     "Don't use when: You want to stop the run. Use cancel_run.",
     "Arguments: Use the run id returned by start_run.",
-    "Returns: The run record, including its current state.",
+    "Returns: The run record. Its state is one of queued|starting|running|succeeded|failed|cancelled.",
     "Side effects: Reads the run without changing it.",
     "Fails when: The run id is missing or unknown, access is refused, or the run service is unavailable.",
   ].join('\n'),
