@@ -245,11 +245,13 @@ export class S3BlobStorage implements BlobStorage<Buffer> {
 
     const query = args.extraQuery ? `?${args.extraQuery}` : '';
     const url = `${trimCharsEnd({ text: base, chars: '/' })}${pathSegment}${query}`;
-    const init: RequestInit = {
-      method: args.method,
-      headers,
-      ...(args.body ? { body: args.body } : {}),
-    };
+    // Typed to build under the DOM lib's RequestInit as well as Node's: a consumer that compiles
+    // Jini inside a workspace whose @types pull in the DOM lib (jsdom does) gets that RequestInit.
+    // There, a conditional spread widens to `{ body?: Buffer }`, which `exactOptionalPropertyTypes`
+    // rejects, and BodyInit has no Buffer member, so set the body only when there is one and pass
+    // it as a fresh ArrayBuffer (`new Uint8Array(buffer)` copies, which is safe for a pooled slice).
+    const init: RequestInit = { method: args.method, headers };
+    if (args.body) init.body = new Uint8Array(args.body).buffer;
     return this.fetchFn(url, init);
   }
 }
