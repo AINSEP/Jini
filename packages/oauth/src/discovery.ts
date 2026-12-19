@@ -125,6 +125,10 @@ function noMetadataError(host: string, failure: FailureRecord | undefined): OAut
         message: `no OAuth authorization server metadata could be discovered for ${host}`,
         operatorAction: 'This server publishes no OAuth discovery document — type its OAuth endpoints in the connection settings.' }, { failure });
 }
+function discoveryFailure(error: unknown, previous: FailureRecord | undefined): FailureRecord | undefined {
+    if (isTerminalDiscoveryFailure(error)) throw error;
+    return error instanceof OAuthError ? error.failure ?? previous : previous;
+}
 export async function fetchAuthorizationServerMetadata(requiredArgs: OAuthDiscoveryDeps & {
     readonly issuer: string;
 }, optionalArgs: {
@@ -141,8 +145,7 @@ export async function fetchAuthorizationServerMetadata(requiredArgs: OAuthDiscov
         try {
             document = await fetchMetadataDocument({ deps: requiredArgs, candidate, timeoutMs: optionalArgs.timeoutMs ?? DISCOVERY_TIMEOUT_MS });
         } catch (error) {
-            if (isTerminalDiscoveryFailure(error)) throw error;
-            if (error instanceof OAuthError && error.failure) failure = error.failure;
+            failure = discoveryFailure(error, failure);
             continue;
         }
         // A policy failure is terminal and sees the unmodified document, before facade narrowing.
@@ -191,8 +194,7 @@ export async function discoverAuthorizationServer(requiredArgs: OAuthRequiredArg
             const server = await fetchAuthorizationServerMetadata({ ...requiredArgs, issuer }, optionalArgs);
             return { server, resourceScopes, resource: metadata?.resource ?? undefined };
         } catch (error) {
-            if (isTerminalDiscoveryFailure(error)) throw error;
-            if (error instanceof OAuthError && error.failure) failure = error.failure;
+            failure = discoveryFailure(error, failure);
         }
     }
     throw noMetadataError(resource.host, failure);

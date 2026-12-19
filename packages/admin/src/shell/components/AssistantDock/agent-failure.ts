@@ -85,17 +85,27 @@ function isMeaningfulLine(line: string): boolean {
   return Boolean(line) && (!STRUCTURE.test(line) || /^(?:error|failure):/i.test(line)) && !GENERIC.test(line);
 }
 
+function eventEvidence(event: AgentEvent): FailureRecord | undefined {
+  if (event.kind === 'status') return event.failure;
+  if (event.kind !== 'ext' || event.name !== 'error' || !event.data || typeof event.data !== 'object') return undefined;
+  if ('failure' in event.data) return fromThrown({ error: event.data });
+  if ('code' in event.data && extErrorMessage({ data: event.data }).length) return fromThrown({ error: event.data });
+  return undefined;
+}
+
+function structuredAgentFailure(evidence: FailureRecord, agentId: string | undefined): AgentFailure {
+  const failure = fromThrown({ error: evidence });
+  const details = redactAgentFailure({ text: failureReason({ failure }) });
+  const reason = redactAgentFailure({ text: failure.vendorMessage || failure.stderrTail || failure.code });
+  return { failure, reason: reason.slice(0, 600), details, ...agentIdField({ agentId }) };
+}
+
 /** The last error sentence wins over trailing informational lines or an exception object dump. */
 export function extractAgentFailure(
   { events, agentId }: { events: readonly AgentEvent[] | undefined; agentId?: string }, _optional = {},
 ): AgentFailure | null {
-  const evidence = events?.findLast(event => event.kind === 'status' && event.failure);
-  if (evidence?.kind === 'status' && evidence.failure) {
-    const failure = fromThrown({ error: evidence.failure });
-    const details = redactAgentFailure({ text: failureReason({ failure }) });
-    const reason = redactAgentFailure({ text: failure.vendorMessage || failure.stderrTail || failure.code });
-    return { failure, reason: reason.slice(0, 600), details, ...agentIdField({ agentId }) };
-  }
+  const evidence = events?.map(eventEvidence).findLast(Boolean);
+  if (evidence) return structuredAgentFailure(evidence, agentId);
   const sources = (events ?? []).flatMap(eventFailureSources);
   const details = redactAgentFailure({ text: sources.join("\n") }, {}).trim();
   const lines = details.split(/\r?\n/).map(line => line.trim()).filter(line => !NOISE.test(line)).filter(isMeaningfulLine);
@@ -117,7 +127,14 @@ export function suggestedFailureAgent(
   return hint?.suggestedAgentId ? agents.find(agent => agent.id === hint.suggestedAgentId && agent.available === true) : undefined;
 }
 
+function safeExtensionError(event: Extract<AgentEvent, { kind: 'ext' }>) {
+  const failure = eventEvidence(event);
+  const text = extErrorMessage({ data: event.data })[0] ?? failure?.vendorMessage ?? '';
+  return { message: redactAgentFailure({ text }).slice(0, 2048), ...(failure && { code: failure.code, failure }) };
+}
+
 function safeEvent(event: AgentEvent): AgentEvent {
+  if (event.kind === 'ext' && event.name === 'error') return { ...event, data: safeExtensionError(event) };
   if (event.kind === "raw") return { ...event, line: redactAgentFailure({ text: event.line }, {}) };
   if (event.kind === "status") return { ...event, ...(event.failure && { failure: fromThrown({ error: event.failure }) }), label: redactAgentFailure({ text: event.label }, {}),
     ...(event.detail === undefined ? {} : { detail: redactAgentFailure({ text: event.detail }, {}) }) };
@@ -155,7 +172,8 @@ const NO_RUN_ID = "";
 
 function redactedError({ error }: { error: unknown }, _options: Record<string, never> = {}): Error {
   const failure = fromThrown({ error });
-  const safe = new Error(redactAgentFailure({ text: failure.vendorMessage ?? failure.code }, {}));
+  const text = error instanceof Error ? error.message : failure.vendorMessage ?? '';
+  const safe = new Error(redactAgentFailure({ text }, {}).slice(0, 2048));
   return failure.code === 'UNKNOWN_ERROR' ? safe : Object.assign(safe, { code: failure.code, failure });
 }
 

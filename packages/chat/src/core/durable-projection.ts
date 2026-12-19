@@ -81,6 +81,11 @@ export function preserveAssistantContent({ saved, incoming }: { saved: string; i
   return incoming.length >= saved.length ? incoming : saved;
 }
 
+function lastTerminalNotice(events: ChatMessage['events']) {
+  return events?.findLast((event) => event.kind === 'status' &&
+    (event.code === 'run_terminal' || /failed|stopped|restarted|could not|not logged in|cancell?ed/i.test(event.label)));
+}
+
 /** Terminal failure belongs to the message. Legacy resend instructions are display-only;
  * changing this copy must never execute or reopen an old terminal run. */
 export function terminalMessageNotice({ message }: { message: ChatMessage }, _optional = {}): string | null {
@@ -89,8 +94,7 @@ export function terminalMessageNotice({ message }: { message: ChatMessage }, _op
   if (message.runStatus === 'failed' && evidence?.kind === 'status') {
     return failureReason({ failure: fromThrown({ error: evidence.failure }) });
   }
-  const notice = message.events?.filter((event) => event.kind === 'status' &&
-    (event.code === 'run_terminal' || /failed|stopped|restarted|could not|not logged in|cancell?ed/i.test(event.label))).at(-1);
+  const notice = lastTerminalNotice(message.events);
   if (notice?.kind === 'status') return terminalStatusText({ notice, canceled: message.runStatus === 'canceled' });
   return message.runStatus === 'failed' ? 'This turn failed.' : 'Stopped.';
 }
