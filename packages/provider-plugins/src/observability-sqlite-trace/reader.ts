@@ -77,7 +77,8 @@ function sameScope(a: SqliteTraceRow, b: SqliteTraceRow): boolean {
 
 // Tool execution and budget cuts can be recorded independently. Only explicit owner claims
 // from scoped observations can associate them with a run. Never connect two existing
-// run chains or guess from timestamps. Attribute strings of 512 characters may be truncated.
+// run chains or guess from timestamps. Generic attributes may have been truncated at 512
+// characters. Explicit budget owners use the separate opaque identifier limit.
 const TRACE_LINKS = `
   scoped_runs AS (
     SELECT trace_id, run_id, parent_trace_id FROM runs WHERE ${SAME_TAGS}
@@ -89,7 +90,7 @@ const TRACE_LINKS = `
     UNION ALL
     SELECT trace_id, attributes, 'agent.run.id' FROM errors WHERE ${SAME_TAGS} AND operation = 'tool.call'
   ), claims AS (
-    SELECT trace_id, CASE WHEN attr.type = 'text' THEN attr.value END AS run_id
+    SELECT trace_id, owner_key, CASE WHEN attr.type = 'text' THEN attr.value END AS run_id
     FROM observations JOIN json_each(CASE WHEN json_valid(attributes) THEN attributes ELSE '{}' END) AS attr
       ON attr.key = observations.owner_key
     WHERE trace_id IS NOT NULL AND trace_id <> ''
@@ -102,7 +103,8 @@ const TRACE_LINKS = `
     GROUP BY trace_id
     HAVING count(DISTINCT run_id) = 1 AND count(*) = count(run_id)
       AND length(trim(min(run_id))) > 0
-      AND length(min(run_id)) < 512 AND instr(upper(min(run_id)), '[REDACTED') = 0
+      AND max(CASE WHEN owner_key = 'budget.run_id' THEN 0 ELSE length(run_id) END) < 512
+      AND instr(upper(min(run_id)), '[REDACTED') = 0
   ), owners AS (
     SELECT run_id, min(trace_id) AS run_trace FROM scoped_runs GROUP BY run_id HAVING count(*) = 1
   ), edges(child, parent) AS (

@@ -8,16 +8,16 @@ import { openTestTraceDatabase } from './trace-database.js';
 const tags = { app: 'test', scenario: 'budget-links', commit: 'one' };
 const other = { ...tags, commit: 'two' };
 
-async function cutRun(onBudget: (report: EventLogBudgetReport) => void, global = false) {
+async function cutRun(onBudget: (report: EventLogBudgetReport) => void, global = false, runId = 'run') {
   const log = createInMemoryEventLog({}, {
     ...(global ? { maxTotalBytes: 1_000 } : { maxBytesPerRun: 1_000 }),
     terminalRetentionMs: null, onBudget,
   });
-  await log.append({ runId: 'run', event: 'agent', data: {
+  await log.append({ runId, event: 'agent', data: {
     type: 'tool_result', toolUseId: 'shot', content: '{"content":[]}',
     media: [{ type: 'image', mimeType: 'image/png', data: 'A'.repeat(10_000) }],
   } });
-  await log.append({ runId: 'run', event: 'end', data: { status: 'succeeded' } });
+  await log.append({ runId, event: 'end', data: { status: 'succeeded' } });
 }
 
 function fixture(db: ReturnType<typeof openTestTraceDatabase>['db'], scope = tags) {
@@ -84,4 +84,19 @@ it('keeps an actual whole-log cut unassigned even inside an agent-run span', asy
   expect(await db.query({ sql: "SELECT name, parent_span_id FROM spans WHERE kind = 'budget'" }))
     .toEqual([{ name: 'budget.event_log.total', parent_span_id: null }]);
   expect((await readTraceMemory({ db, by: { traceId: 'target' } })).budgets).toEqual([]);
+});
+
+
+it('links a valid explicit owner whose ID exceeds the generic attribute limit', async () => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  const trace = fixture(db);
+  const runId = 'run-'.repeat(140);
+  trace.start('target', runId);
+  await cutRun(report => trace.port.recordBudget(report), false, runId);
+  await trace.flush();
+
+  const view = await readTraceMemory({ db, by: { runId } }, tags);
+  expect(view.budgets).toMatchObject([{ name: 'budget.event_log.run' }]);
+  expect(JSON.parse(String(view.budgets[0]?.attributes))['budget.run_id']).toBe(runId);
 });
