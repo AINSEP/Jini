@@ -650,6 +650,7 @@ test("settles the first verified owner attempt even when its mutation fails", as
   const hooks = { ...makeHooks(), async executeMutation() { calls.push("apply"); throw failure; } };
   const ctx = { deps, hooks, principalId: "owner", principalKind: "user" as const };
   const card = await plan(ctx);
+  await assert.rejects(confirm({ ...ctx, ...card, principalId: "other-user" }), ForbiddenError);
   const token = await confirm({ ...ctx, ...card });
   const input = { ...ctx, confirmationToken: token.confirmationToken };
   await assert.rejects(execute({ ...input, principalKind: "agent" }), ForbiddenError);

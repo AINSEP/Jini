@@ -45,6 +45,9 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Sign in with OAuth and PKCE | `@jini-ai/oauth` | `createPkcePair` |
 | Read a run's trace timeline (SQLite trace plugin) | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | `readTraceTimeline` |
 | Theme tokens and a light/dark appearance setting | `@jini-ai/theming` | `themeTokens`, `defaultTheme`, `defaultAppearance` |
+| Read process census results and failures | `@jini-ai/platform/process` | `readProcessCensus` |
+| Capture bounded binary stdout | `@jini-ai/platform/shell` | `execFileBufferedBytes` |
+| Guard a raw Node HTTP listener and upgrades | `@jini-ai/http-kit/local-access` | `createNodeLocalAccess` |
 | Spawn processes on Node | `@jini-ai/node-adapters/process` | `createSpawnPort`, `createProcessControlPort` |
 | Launch your server as a desktop sidecar | `@jini-ai/desktop-host` | `createNodeSidecarLauncher` |
 | Publish a deploy | `@jini-ai/devops/deploy` | `publishDeploy` |

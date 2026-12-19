@@ -19,6 +19,12 @@ import {
 import { collectProcessTreePids } from '@jini-ai/core/contracts/runtime';
 
 
+// Route promise timers through the same clock as Date.now during fake-timer tests.
+vi.mock('node:timers/promises', async importOriginal => ({
+  ...await importOriginal<typeof import('node:timers/promises')>(),
+  setTimeout: (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds)),
+}));
+
 function makeFakeChild(options: { emitError?: Error; pid?: number } = {}): EventEmitter & { pid?: number; unref: () => void } {
   const child = new EventEmitter() as EventEmitter & { pid?: number; unref: () => void };
   // `exactOptionalPropertyTypes` treats "assign undefined" differently from

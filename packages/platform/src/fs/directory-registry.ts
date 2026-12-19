@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { isDeepStrictEqual } from "node:util";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import type { DurableJsonFile } from "./durable-json.js";
 
@@ -6,7 +6,6 @@ export interface DirectoryRecord {
   id: string; name: string; path: string; createdBy: string; lastOpened: string | null;
   metadata?: JsonObject;
 }
-const metadataSchema = z.record(z.string(), z.json());
 interface RegistryState { version: 1; entries: DirectoryRecord[]; migrations: string[]; }
 export interface DirectoryRegistry {
   hasMigration(required: { migration: string }, options?: {}): boolean;
@@ -148,5 +147,16 @@ function validRecord(entry: unknown): entry is DirectoryRecord {
   const row = entry as DirectoryRecord;
   return [row.id, row.name, row.path, row.createdBy].every((value) => typeof value === "string" && value.length > 0) &&
     (row.lastOpened === null || (typeof row.lastOpened === "string" && Number.isFinite(Date.parse(row.lastOpened)))) &&
-    (row.metadata === undefined || metadataSchema.safeParse(row.metadata).success);
+    (row.metadata === undefined || isJsonMetadata(row.metadata));
+}
+
+function isJsonMetadata(value: unknown): boolean {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  try {
+    // Reject values a JSON write would silently change, including undefined and non-finite numbers.
+    return isDeepStrictEqual(value, JSON.parse(JSON.stringify(value)));
+  } catch {
+    // Cyclic metadata cannot be persisted.
+    return false;
+  }
 }

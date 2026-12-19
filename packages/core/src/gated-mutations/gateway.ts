@@ -44,6 +44,7 @@ interface IssuedApproval {
   scopeId: string;
   scopeKind: "workspace" | "instance";
   issuedAt: string;
+  ownerPrincipalId: string;
 }
 
 export interface GatewayDeps {
@@ -158,14 +159,23 @@ export async function plan(
 
   const { planHash, details } = await hooks.computePlan({});
   const planId = deps.idGen.newId();
-  await deps.issuedApprovals?.save({
-    planId, planHash, domain: hooks.domain, scopeId: hooks.scopeId,
-    scopeKind: hooks.scopeKind ?? "workspace", issuedAt: nowIso({ clock: deps.clock }),
-  });
+  // The card belongs to the current user/agent owner, not any other authorized principal.
+  if (deps.issuedApprovals) {
+    const ownerPrincipalId = await hooks.resolveActorClassIdentity({ principalId, principalKind: required.principalKind });
+    if (ownerPrincipalId === null) {
+      throw new ForbiddenError({ message: "Cannot issue an approval card without an owner.", reasonCode: "OWNER_REQUIRED" });
+    }
+    await deps.issuedApprovals.save({
+      planId, planHash, domain: hooks.domain, scopeId: hooks.scopeId, ownerPrincipalId,
+      scopeKind: hooks.scopeKind ?? "workspace", issuedAt: nowIso({ clock: deps.clock }),
+    });
+  }
   return { domain: hooks.domain, planId, planHash, details };
 }
 
-async function approvalIssuance(deps: GatewayDeps, hooks: GatedMutationHooks<unknown, unknown>, planId: string, planHash: string): Promise<string> {
+async function approvalIssuance({ deps, hooks, planId, planHash, principalId }: {
+  deps: GatewayDeps; hooks: GatedMutationHooks<unknown, unknown>; planId: string; planHash: string; principalId: string;
+}): Promise<string> {
   const store = deps.issuedApprovals;
   if (!store) return nowIso({ clock: deps.clock });
   const card = await store.find(planId);
@@ -173,6 +183,10 @@ async function approvalIssuance(deps: GatewayDeps, hooks: GatedMutationHooks<unk
   if (!card || card.planHash !== planHash || card.domain !== hooks.domain ||
     card.scopeId !== hooks.scopeId || card.scopeKind !== (hooks.scopeKind ?? "workspace")) {
     throw new PlanStaleError({ message: "Confirmation does not match an issued approval card." });
+  }
+  // An otherwise authorized user cannot spend another owner's card.
+  if (card.ownerPrincipalId !== principalId) {
+    throw new ForbiddenError({ message: "This approval card belongs to another principal.", reasonCode: "ACTOR_CLASS_MISMATCH" });
   }
   return card.issuedAt;
 }
@@ -203,7 +217,7 @@ export async function confirm(
   if (deps.issuedApprovals && principalKind !== "user") {
     throw new ForbiddenError({ message: "An issued card requires direct owner confirmation.", reasonCode: "OWNER_REQUIRED" });
   }
-  const issuedAt = await approvalIssuance(deps, hooks, planId, planHash);
+  const issuedAt = await approvalIssuance({ deps, hooks, planId, planHash, principalId });
   const token = mintToken({
     planId,
     planHash,

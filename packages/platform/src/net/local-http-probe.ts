@@ -29,6 +29,13 @@ function matchResponse(response: IncomingMessage, predicate: ResponsePredicate, 
   });
 }
 
+function validatePredicate(predicate: ResponsePredicate | undefined): void {
+  // Reject invalid limits up front so a streaming response always has a finite bound.
+  if (predicate && (!Number.isSafeInteger(predicate.maxBytes) || predicate.maxBytes < 0)) {
+    throw new RangeError('responsePredicate.maxBytes must be a non-negative safe integer');
+  }
+}
+
 /**
  * Probe a loopback service once, accepting only HTTP 200 without following redirects.
  * @param required Absolute HTTP(S) URL. Non-loopback targets are refused before connecting.
@@ -42,10 +49,7 @@ export function probeLoopbackHttp(
   { url }: { url: string },
   { certificate, servername, timeoutMs = 1500, responsePredicate }: { certificate?: string | Buffer | undefined; servername?: string | undefined; timeoutMs?: number; responsePredicate?: ResponsePredicate } = {},
 ): Promise<boolean> {
-  // Reject invalid limits up front so a streaming response always has a finite bound.
-  if (responsePredicate && (!Number.isSafeInteger(responsePredicate.maxBytes) || responsePredicate.maxBytes < 0)) {
-    throw new RangeError('responsePredicate.maxBytes must be a non-negative safe integer');
-  }
+  validatePredicate(responsePredicate);
   const target = new URL(url);
   if (!isLoopbackHostname({ hostname: target.hostname })) return Promise.resolve(false);
   if (target.protocol !== 'http:' && target.protocol !== 'https:') return Promise.resolve(false);
