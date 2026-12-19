@@ -3,7 +3,7 @@ import { pageText } from '../base/content.js';
 import { requireWithin, resolveLimits } from '../base/limits.js';
 import { guardOfficeArchive, inspectOfficeArchive } from '../base/office-archive.js';
 import { isolatedWordText } from './legacy-word.js';
-import { cleanDocxHtml } from './docx-html.js';
+import { cleanDocxHtml, type DocxHtmlStructureLimits } from './docx-html.js';
 import { convertRichDocx } from './docx-rich.js';
 
 /** Check declared ZIP sizes without decompressing Word parts. Readers still verify payloads. */
@@ -45,15 +45,39 @@ function wordParser(format: WordInput['format'], docxText: 'mammoth' | 'word-ext
   return format === 'docx' && docxText === 'mammoth' ? 'mammoth' : format;
 }
 
+export interface DocxHtmlReadOptions extends DocxHtmlStructureLimits {
+  /** Let the editor decode images declared as PNG, JPEG, GIF, or WebP. Signature checks are the default. */
+  readonly rasterValidation?: 'signature' | 'declared-type';
+  readonly maxRunStyles?: number;
+  /** Optional editor limit measured in UTF-16 code units. */
+  readonly maxHtmlCharacters?: number;
+}
+
+function checkHtmlLimits(options: DocxHtmlReadOptions): void {
+  const { maxNodes, maxSiblings, maxTableCells, maxRunStyles, maxHtmlCharacters } = options;
+  for (const limit of [maxNodes, maxSiblings, maxTableCells, maxRunStyles, maxHtmlCharacters]) {
+    // Only supplied limits override the defaults. Invalid caps must never disable the budget.
+    if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) {
+      throw new FileProcessingError({ code: 'denied', message: 'Word HTML limits must be positive integers.' });
+    }
+  }
+}
+
 /** Import a bounded, sanitized HTML fragment for an editor. Linked media and embedded style maps are disabled. */
-export async function readDocxHtml({ bytes, limits }: Omit<WordInput, 'format'>, { signal }: FileOperationOptions = {}): Promise<string> {
+export async function readDocxHtml(
+  { bytes, limits, html = {} }: Omit<WordInput, 'format'> & { html?: DocxHtmlReadOptions },
+  { signal }: FileOperationOptions = {},
+): Promise<string> {
+  checkHtmlLimits(html);
+  const { rasterValidation = 'signature', maxRunStyles = 256, maxHtmlCharacters = Number.MAX_SAFE_INTEGER } = html;
   const budget = resolveLimits(limits ?? {});
   const buffer = await guardOfficeArchive({ bytes, limits: budget, format: 'docx' }, { signal });
   try {
-    const { source, generatedStyles } = await convertRichDocx({ buffer, maxOutputBytes: budget.maxOutputBytes }, { signal });
+    const { source, generatedStyles } = await convertRichDocx({ buffer, maxOutputBytes: budget.maxOutputBytes, rasterValidation, maxRunStyles }, { signal });
     signal?.throwIfAborted();
     requireWithin({ count: Buffer.byteLength(source), max: budget.maxOutputBytes, message: 'Word HTML exceeds the output byte limit.' });
-    const result = cleanDocxHtml({ source, generatedStyles, externalLinks: true });
+    const result = cleanDocxHtml({ source, generatedStyles, externalLinks: true, rasterValidation, structure: html });
+    requireWithin({ count: result.length, max: maxHtmlCharacters, message: 'Word HTML exceeds the character limit.' });
     requireWithin({ count: Buffer.byteLength(result), max: budget.maxOutputBytes, message: 'Word HTML exceeds the output byte limit.' });
     return result;
   } catch (cause) {
