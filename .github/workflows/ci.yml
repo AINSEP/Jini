@@ -145,6 +145,9 @@ jobs:
       - name: integration workspace tests
         run: pnpm --filter @jini-ai/integration-tests run test
 
+      - name: File processor tests
+        run: pnpm --filter @jini-ai/file-processor run test
+
       - name: Canvas design and editor tests
         run: pnpm --filter @jini-ai/canvas run test
 

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
@@ -126,6 +126,18 @@ describe('general file reader', () => {
     expect(await reader.read({ attachmentId: 'visible' }, { attachments: attachment(png, 'data.csv') })).toEqual({
       ok: true, name: 'data.csv', mime: 'image/png', size: png.length,
       content: { kind: 'image', width: 1, height: 1 },
+    });
+  });
+
+  it('reads a JPEG file through the guarded root and returns only image metadata', async () => {
+    const root = folder();
+    const fixture = new URL('./fixtures/solid.jpg', import.meta.url);
+    copyFileSync(fixture, join(root, 'photo'));
+    const reader = createFileReader({ roots: { work: root } }, { openGuardedRoot });
+
+    expect(await reader.read({ root: 'work', path: 'photo' })).toEqual({
+      ok: true, name: 'photo', mime: 'image/jpeg', size: 286,
+      content: { kind: 'image', width: 3, height: 2 },
     });
   });
 
