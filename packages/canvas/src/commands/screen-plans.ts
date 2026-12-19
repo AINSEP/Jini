@@ -86,6 +86,7 @@ export function planAddScreen({ board, input }: ScreenInput): (candidate: string
 export function planUpdateScreen({ board, input }: ScreenInput, bumpRevisionOnNoOpPatch = false): ScreenPlan {
   only(input, ['command', 'screenId', 'revision', 'patch']);
   const screen = selectScreen(board, input);
+  // The caller guards referenced handles and linked content on host HTML patches before commit.
   const patch = patchFields(record(input.patch, 'patch'));
   const unchanged = Object.entries(patch).every(([key, value]) => record(screen)[key] === value);
   // Empty or identical patches leave both revision counters unchanged.
@@ -104,6 +105,7 @@ export function prepareDuplicateScreen({ board, input }: ScreenInput): Revisione
 export function planDuplicateScreen({ board, screen, screenId, title, offset, startingRevision }: {
   board: CanvasSnapshot; screen: RevisionedScreen; screenId: string; title: string; offset: number; startingRevision: number;
 }): ScreenPlan {
+  // Tool copies use scaled, collision-aware placement, handle checks, and link modes in duplicateScreen.
   // Host callbacks also have to return a persistable coordinate.
   if (!Number.isFinite(offset)) rejectInput('canvas.input.field', 'The duplicate offset must be finite.');
   const right = screen.x + offset;

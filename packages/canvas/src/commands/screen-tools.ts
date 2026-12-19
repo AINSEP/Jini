@@ -1,5 +1,6 @@
 import type { CanvasHotspot, CanvasPosition, CanvasScreen, CanvasSnapshot } from '../contracts.js';
 import type { CanvasHtmlPort } from '../ports.js';
+import { copyCanvasValue } from '../store-records.js';
 import { positionBesideScreen } from './board.js';
 import { choice, diagnosticLabel, number, rejectInput, string, type Input } from './input.js';
 import { elementsFor } from './screen.js';
@@ -41,7 +42,7 @@ function brokenReference(screenId: string, handle: string): never {
 }
 
 function sourceReferences(board: CanvasSnapshot, screen: CanvasScreen, html: CanvasHtmlPort) {
-  const handles = new Map(elementsFor({ screen, html }).map(element => [element.handle, element]));
+  const handles = new Set(elementsFor({ screen, html }).map(element => element.handle));
   const instances = board.instances.filter(row => row.screenId === screen.id);
   const hotspots = board.hotspots.filter(row => row.screenId === screen.id);
   for (const row of instances) {
@@ -80,9 +81,8 @@ export function duplicateScreen({ board, input, html, newId }: PlanInput) {
     ...(source.guides && { guides: source.guides.map(guide => ({ ...guide })) }),
   };
   const plan = appendScreen(board, { ...source, ...placement, ...metadata, id, title, revision: 0 });
-  const instances = references.instances.map(row => ({
-    ...row, screenId: id, ...(row.props && { props: { ...row.props } }),
-  }));
+  // Instance overrides belong to each copy even though definitions remain shared.
+  const instances = references.instances.map(row => ({ ...copyCanvasValue(row), screenId: id }));
   const hotspots = links === 'none' ? [] : references.hotspots.map(link => copyHotspot({ board, link, id, links, newId, pending }));
   // TODO(row 10): Reuse this plan with one working snapshot for an atomic explore batch.
   return { ...plan, board: { ...plan.board, instances: [...board.instances, ...instances], hotspots: [...board.hotspots, ...hotspots] } };
@@ -91,10 +91,7 @@ export function duplicateScreen({ board, input, html, newId }: PlanInput) {
 function copyHotspot({ board, link, id, links, newId, pending }: {
   board: CanvasSnapshot; link: CanvasHotspot; id: string; links: 'copy' | 'self'; newId: () => string; pending: Set<string>;
 }): CanvasHotspot {
+  // Ordinary copy keeps each target on the original flow.
   const selfTarget = links === 'self' && link.targetId === link.screenId;
-  return {
-    ...link, id: toolId(board, newId, pending), screenId: id,
-    ...(selfTarget && { targetId: id }),
-    ...(link.transition && { transition: { ...link.transition } }),
-  };
+  return { ...copyCanvasValue(link), id: toolId(board, newId, pending), screenId: id, ...(selfTarget && { targetId: id }) };
 }
