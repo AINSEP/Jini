@@ -11,31 +11,53 @@ function rejectMetadata({ message }: { message: string }, options: { cause?: unk
   }, options);
 }
 
+function parseMetadataEndpoint({ endpoint, label }: {
+  endpoint: unknown; label: string;
+}, { guard }: DiscoveryPolicyOptions): URL {
+  const invalid = `${label} is not an absolute ${guard ? 'URL' : 'HTTPS URL'}`;
+  if (typeof endpoint !== 'string') rejectMetadata({ message: invalid });
+  try {
+    guard?.assertSafeUrl({ raw: endpoint, label });
+  } catch (cause) {
+    rejectMetadata({ message: `${label} was rejected by the URL guard` }, { cause });
+  }
+  // Discovery uses the advertised string, so a guard cannot substitute a safer URL.
+  try {
+    return new URL(endpoint);
+  } catch {
+    rejectMetadata({ message: invalid });
+  }
+}
+
+function allowsMetadataScheme({ protocol, hostname }: {
+  protocol: string; hostname: string;
+}, { guard }: DiscoveryPolicyOptions): boolean {
+  if (protocol === 'https:') return true;
+  if (!guard || protocol !== 'http:') return false;
+  // URL.hostname canonicalizes IPv4 and retains brackets around IPv6.
+  return hostname === 'localhost' || hostname === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(hostname);
+}
+
 function assertMetadataEndpoint({ endpoint, key, origin }: {
   endpoint: unknown; key: string; origin: string;
-}, { guard }: DiscoveryPolicyOptions = {}): void {
+}, options: DiscoveryPolicyOptions): void {
   if (endpoint === undefined || endpoint === null) return;
   const label = `OAuth metadata ${key}`;
-  if (typeof endpoint !== 'string')
-    rejectMetadata({ message: `${label} is not an absolute ${guard ? 'URL' : 'HTTPS URL'}` });
-  let url: URL;
-  try {
-    url = guard ? guard.assertSafeUrl({ raw: endpoint, label }) : new URL(endpoint);
-  } catch (cause) {
-    if (guard) rejectMetadata({ message: `${label} was rejected by the URL guard` }, { cause });
-    rejectMetadata({ message: `${label} is not an absolute HTTPS URL` });
+  const url = parseMetadataEndpoint({ endpoint, label }, options);
+  const httpsOriginError = `${label} does not share the issuer's HTTPS origin`;
+  if (!allowsMetadataScheme(url, options)) {
+    rejectMetadata({ message: options.guard ? `${label} must use HTTPS or loopback HTTP` : httpsOriginError });
   }
-  if ((!guard && url.protocol !== 'https:') || url.origin !== origin || url.username || url.password) {
-    rejectMetadata({ message: guard
+  if (url.origin !== origin || url.username || url.password) {
+    rejectMetadata({ message: options.guard
       ? `${label} must share the issuer's origin and contain no userinfo`
-      : `${label} does not share the issuer's HTTPS origin` });
+      : httpsOriginError });
   }
 }
 
 /**
  * Require an exact issuer match and same-origin endpoints without userinfo.
- * Endpoints require HTTPS by default. An optional guard decides which schemes
- * to allow, including loopback HTTP when explicitly enabled for development.
+ * Endpoints require HTTPS. Only an explicit guard can permit loopback HTTP.
  */
 export function createIssuerBoundDiscoveryPolicy(
   _requiredArgs: OAuthEmptyArgs, options: DiscoveryPolicyOptions = {},

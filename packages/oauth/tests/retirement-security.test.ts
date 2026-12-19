@@ -75,6 +75,46 @@ describe('issuer-bound discovery with a URL guard', () => {
   const document = { issuer: local, authorization_endpoint: `${local}/authorize`, token_endpoint: `${local}/token` };
   const localGuard = createOAuthUrlGuard({ assertAllowed: () => {} }, { allowLoopbackHttp: true });
   const localPolicy = createIssuerBoundDiscoveryPolicy({}, { guard: localGuard });
+  // Exercise the policy independently of createOAuthUrlGuard's own scheme checks.
+  const permissivePolicy = createIssuerBoundDiscoveryPolicy({}, {
+    guard: { assertSafeUrl: ({ raw }) => new URL(raw) },
+  });
+
+  it.each([
+    ['http://auth.example.com', 'token_endpoint'],
+    ['http://127.0.0.1.example.com', 'registration_endpoint'],
+    ['http://localhost.example.com', 'token_endpoint'],
+    ['http://128.0.0.1', 'registration_endpoint'],
+    ['ftp://localhost', 'token_endpoint'],
+  ])('rejects %s for %s even with a permissive guard', (origin, key) => {
+    expect(() => permissivePolicy.assertMetadata({
+      issuer: origin, document: { issuer: origin, [key]: `${origin}/endpoint` },
+    })).toThrow(expect.objectContaining({
+      code: 'OAUTH_UNSAFE_ENDPOINT', message: `OAuth metadata ${key} must use HTTPS or loopback HTTP`,
+    }));
+  });
+
+  it.each(['http://127.255.255.255:8080', 'http://[::1]:8080', 'http://localhost:8080'])
+    ('allows same-origin HTTP on %s with a permissive guard', origin => {
+      expect(() => permissivePolicy.assertMetadata({
+        issuer: origin, document: { issuer: origin, token_endpoint: `${origin}/token`, registration_endpoint: `${origin}/register` },
+      })).not.toThrow();
+    });
+
+  it('allows same-origin HTTPS with a permissive guard', () => {
+    expect(() => permissivePolicy.assertMetadata({ issuer, document: metadata })).not.toThrow();
+  });
+
+  it('checks the advertised URL even when a guard returns a different HTTPS URL', () => {
+    const rewritingPolicy = createIssuerBoundDiscoveryPolicy({}, {
+      guard: { assertSafeUrl: () => new URL(metadata.token_endpoint) },
+    });
+    expect(() => rewritingPolicy.assertMetadata({
+      issuer, document: { issuer, token_endpoint: 'http://auth.example.com/token' },
+    })).toThrow(expect.objectContaining({
+      code: 'OAUTH_UNSAFE_ENDPOINT', message: 'OAuth metadata token_endpoint must use HTTPS or loopback HTTP',
+    }));
+  });
 
   it('keeps same-origin loopback HTTP disabled by default', () => {
     expect(() => policy.assertMetadata({ issuer: local, document })).toThrow(expect.objectContaining({
