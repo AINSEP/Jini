@@ -31,6 +31,7 @@ export * from './diagnostics.js';
 export * from './detection.js';
 export * from './prompt-budget.js';
 export * from './prompt-file.js';
+export { stageCliImages, type CliImage } from './cli-attachments.js';
 export * from './log-file.js';
 export * from './model-catalog-cache.js';
 
