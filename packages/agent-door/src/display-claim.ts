@@ -27,8 +27,8 @@ export function prepareDisplayClaim<T>(
       // Even a refusal or an exception in the host's plan comparison spends this card.
       consumed = true;
       if (decision === 'deny') return { ok: false, reason: 'denied' };
-      // This form also refuses a non-finite or invalid deadline.
-      if (!Number.isFinite(expiresAt) || !(ports.now() < expiresAt)) return { ok: false, reason: 'expired' };
+      // An invalid clock or non-finite deadline must refuse the claim.
+      if (!Number.isFinite(expiresAt) || !(expiresAt - ports.now() > 0)) return { ok: false, reason: 'expired' };
       if (!input.equals(current, structuredClone(plan))) return { ok: false, reason: 'changed' };
       return { ok: true, requestId: id, plan };
     },
