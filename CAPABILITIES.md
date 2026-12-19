@@ -394,6 +394,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/admin` | Framework-free panel, route and transport contracts. | `AdminPanel`, `resolvePanels`, `buildNav` |
+| `@jini-ai/admin/screens/settings/settings-ui-bindings` | Bind host UI components and version details to the settings dialog. | `createSettingsUiKitAdapters`, `bindSettingsAboutPanel` |
 
 | Prefix | Subpaths |
 |---|---|
