@@ -21,11 +21,12 @@ function existingStyle({ html, start, end }: { html: string; start: number; end:
 }
 
 function matchingInner(region: ScannedRegion, node: CanvasSourceNode | null | undefined): boolean {
-  const { inner, outer, opening } = node ?? {};
-  // A matching handle alone cannot confirm that both parsers found the same source span.
-  if (node?.handle !== region.handle || node.tag !== region.tag) return false;
+  // No match or more than one node at the opening cannot confirm the scan range.
+  if (!node) return false;
+  const { inner, outer, opening } = node;
+  const sameElement = node.handle === region.handle && node.tag === region.tag;
   const sameBoundary = opening?.end === region.innerStart && outer?.end === region.end;
-  return sameBoundary && inner?.start === region.innerStart && inner.end === region.innerEnd;
+  return sameElement && sameBoundary && inner?.start === region.innerStart && inner.end === region.innerEnd;
 }
 
 function innerRange(region: ScannedRegion, byStart?: ReadonlyMap<number, CanvasSourceNode | null>): CanvasSourceRange | undefined {

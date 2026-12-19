@@ -96,9 +96,9 @@ function isRecovered(
   standalone: boolean,
 ): boolean {
   const source = element.sourceCodeLocation;
-  const opening = source?.startTag;
   // Implied boundaries and cloned openings cannot independently delimit the element.
-  if (!source || !opening) return true;
+  if (!source?.startTag) return true;
+  const opening = source.startTag;
   const unclosed = !source.endTag && !standalone;
   const cloned = counts.get(opening.startOffset) !== 1;
   const moved = siblingsOverlap || outsideParent(element, entries[parent ?? -1]?.element);
