@@ -204,7 +204,8 @@ export function TabBar({
 }: TabBarProps) {
   const prefix = useId();
   assertUniqueTabs(tabs);
-  // Generate missing associations only when this component owns the panels.
+  // Host-authored DOM associations are used when the host owns panel rendering.
+  // Generate only missing associations when the bar mounts the panels itself.
   const linkedTabs = renderPanel ? linkPanels(tabs, prefix) : tabs;
   const selection = renderPanel ? panelSelection(tabs, activeId) : activeId;
   const keyboardActiveId = selection ?? activeId;
