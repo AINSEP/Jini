@@ -157,6 +157,9 @@ export interface McpToolDef<Args extends Record<string, unknown> = Record<string
     name: string; ctx: McpToolContext; input: unknown; result: CallToolResult; durationMs: number;
   }) => void | Promise<void>;
 
+  readonly purpose?: ToolDescriptor['purpose'];
+  readonly metadata?: ToolDescriptor['metadata'];
+  readonly inputExample?: ToolDescriptor['inputExample'];
   readonly name: string;
   readonly description: string;
   readonly annotations?: Tool['annotations'];
