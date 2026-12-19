@@ -100,7 +100,6 @@ function useSortableGroups(props: SortableGroupsProps, root: RefObject<HTMLDivEl
   const merged = useMemo(() => mergeSortableOrder({ saved: props.order, defaults: layout }), [props.order, layout]);
   const { t, status, commit } = useCommit({ props, layout, merged, collected, root });
   const drag = useDrag({ merged, closed: collected.closed, onDrop: (command, target, before) => commit(command, target, { before }) });
-  const dragContext = useSortableDragContext(drag);
   const [menu, setMenu] = useState<MenuRequest>();
   const nav: SortableNavValue = {
     groups: drag.groups, items: collected.items, labels: collected.labels, closed: collected.closed, disabled: Boolean(props.disabled),
@@ -110,26 +109,27 @@ function useSortableGroups(props: SortableGroupsProps, root: RefObject<HTMLDivEl
     if (menu && restore) rowFocusable(rowElement(root.current, sortableHandle(menu.target)))?.focus();
     setMenu(undefined);
   };
-  return { collected, nav, drag, dragContext, status, menu: props.disabled ? undefined : menu, closeMenu };
+  return { collected, nav, drag, status, menu: props.disabled ? undefined : menu, closeMenu };
 }
 
 /** Read release coordinates before the dnd-kit sensor dispatches its end event. */
-function useDropRelease(collision: ReturnType<typeof createSortableCollision>) {
-  const listener = useRef<AbortController>(undefined);
-  const missed = useRef(false);
-  useEffect(() => () => listener.current?.abort(), []);
-  const stop = () => listener.current?.abort();
+function createDragSession() {
+  const collision = createSortableCollision();
+  let listener: AbortController | undefined;
+  let missed = false;
+  const stop = () => listener?.abort();
   const start = ({ activatorEvent }: DragStartEvent) => {
     stop();
-    missed.current = false;
+    collision.reset();
+    missed = false;
     const target = activatorEvent.target;
     // Keyboard drags have no release point and continue using the sensor's target.
     if (!(target instanceof Element)) return;
     const controller = new AbortController();
-    listener.current = controller;
+    listener = controller;
     const options = { capture: true, once: true, signal: controller.signal };
     const check = (point: { clientX: number; clientY: number }) => {
-      missed.current = collision.misses({ x: point.clientX, y: point.clientY });
+      missed = collision.misses({ x: point.clientX, y: point.clientY });
     };
     // The mouse sensor listens on the document; touch stays on its original target.
     if (activatorEvent.type === 'mousedown') target.ownerDocument.addEventListener('mouseup', check, options);
@@ -139,24 +139,8 @@ function useDropRelease(collision: ReturnType<typeof createSortableCollision>) {
       if (point) check(point);
     }, options);
   };
-  const missedDrop = ({ over }: Pick<DragEndEvent, 'over'>) => missed.current || over === null;
-  return { start, stop, missedDrop };
-}
-
-function useSortableDragContext(drag: ReturnType<typeof useDrag>) {
-  const [collision] = useState(createSortableCollision);
-  const release = useDropRelease(collision);
-  const handlers = {
-    ...drag.handlers,
-    onDragStart: (event: DragStartEvent) => { collision.reset(); release.start(event); drag.handlers.onDragStart(event); },
-    onDragEnd: (event: DragEndEvent) => {
-      release.stop();
-      // Treat a missed release as having no target before the drag turns it into a command.
-      drag.handlers.onDragEnd(release.missedDrop(event) ? { ...event, over: null } : event);
-    },
-    onDragCancel: () => { release.stop(); drag.handlers.onDragCancel(); },
-  };
-  return { detect: collision.detect, handlers, missedDrop: release.missedDrop };
+  const missedDrop = ({ over }: Pick<DragEndEvent, 'over'>) => missed || over === null;
+  return { detect: collision.detect, start, stop, missedDrop };
 }
 
 /**
@@ -169,15 +153,27 @@ export function SortableGroups(props: SortableGroupsProps): ReactNode {
   const { useSortableGroupsHook = useSortableGroups } = props;
   const root = useRef<HTMLDivElement>(null);
   const sensors = (props.useSensorsHook ?? useSortableSensors)();
-  const { collected, nav, drag, dragContext, status, menu, closeMenu } = useSortableGroupsHook(props, root);
+  const { collected, nav, drag, status, menu, closeMenu } = useSortableGroupsHook(props, root);
+  const [release] = useState(createDragSession);
+  useEffect(() => release.stop, [release]);
+  const handlers = {
+    ...drag.handlers,
+    onDragStart: (event: DragStartEvent) => { release.start(event); drag.handlers.onDragStart(event); },
+    onDragEnd: (event: DragEndEvent) => {
+      release.stop();
+      // Treat a missed release as having no target before the drag turns it into a command.
+      drag.handlers.onDragEnd(release.missedDrop(event) ? { ...event, over: null } : event);
+    },
+    onDragCancel: () => { release.stop(); drag.handlers.onDragCancel(); },
+  };
   const accessibility = {
-    announcements: dragAnnouncements(collected, nav.translate, dragContext.missedDrop),
+    announcements: dragAnnouncements(collected, nav.translate, release.missedDrop),
     screenReaderInstructions: dragInstructions(nav.translate),
   };
   return <SortableNavContext.Provider value={nav}>
     <div ref={root} role="group" aria-label={props.label} className={['jini-sortable', props.className].filter(Boolean).join(' ')} data-part="root"
       data-dragging={drag.active ? drag.active.kind : undefined} data-disabled={props.disabled || undefined} onDragStart={preventNativeDrag}>
-      <DndContext sensors={sensors} collisionDetection={dragContext.detect} measuring={measuring} accessibility={accessibility} {...dragContext.handlers}>
+      <DndContext sensors={sensors} collisionDetection={release.detect} measuring={measuring} accessibility={accessibility} {...handlers}>
         <SortableContext items={nav.groups.map(({ id }) => sortableHandle({ kind: 'group', id }))} strategy={verticalListSortingStrategy}>
           {nav.groups.map(({ id }) => collected.groups.get(id))}
         </SortableContext>
