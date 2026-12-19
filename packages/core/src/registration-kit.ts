@@ -606,6 +606,7 @@ function registrationFor(
   return {
     descriptor: {
       id,
+      ...(catalogEntry.purpose === undefined ? {} : { purpose: catalogEntry.purpose }),
       description: catalogEntry.description,
       inputSchema: catalogEntry.inputSchema,
       ...(inputExample === undefined ? {} : { inputExample }),

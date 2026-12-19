@@ -77,6 +77,8 @@ export * from './object-store.js';
 export * from './naming.js';
 
 export type { AgentToolSideEffect, AgentToolActorClassRule, AgentToolDefinition } from './agent-tools.js';
+export { checkToolDescription, defineTool } from './tool-description.js';
+export { arg } from './tool-arguments.js';
 
 export * from "./registration-kit.js";
 export {
