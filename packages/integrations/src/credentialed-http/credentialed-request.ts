@@ -321,25 +321,24 @@ export async function probeCredentialConnection(
     // URL parse errors may contain their input; probe failures must never echo caller values.
     throw new CredentialedRequestValidationError({ message: "credential probe requires an absolute HTTP(S) URL without embedded credentials" });
   }
-  return classifyCredentialProbeStatus(await sendCredentialGet({ ...required, url }, { strict: true }));
+  return classifyCredentialProbeStatus(await sendCredentialGet({ ...required, url }));
 }
 
 /** One bodyless authenticated GET shared by the probe and verification. Returns the HTTP status,
  * or 0 when the transport failed; transport errors are dropped because they can echo request values.
- * `strict` refuses redirects and bounds the whole operation (the probe contract); verification omits
- * it to keep its original follow-redirect, idle-timeout-only policy so its results do not change.
+ * Both authenticated and anonymous requests refuse redirects and have a total deadline.
  * @complexity One HTTP send plus O(r) auth matching for r scheme rules. */
 async function sendCredentialGet(
   required: { connection: CredentialConnection; url: URL; schemes: readonly CredentialSchemeRule[]; httpClient: HttpClientPort },
-  optional: { strict?: boolean } = {},
+  optional: { anonymous?: boolean } = {},
 ): Promise<number> {
   try {
     const response = await required.httpClient.send({ request: {
       method: "GET", url: required.url.href,
-      headers: { Authorization: buildAuthorizationHeader(required) },
+      headers: optional.anonymous ? {} : { Authorization: buildAuthorizationHeader(required) },
       timeoutMs: CREDENTIALED_REQUEST_TIMEOUT_MS,
-      ...(optional.strict ? { totalDeadlineMs: CREDENTIALED_REQUEST_TIMEOUT_MS } : {}),
-    } }, optional.strict ? { redirect: "error" } : undefined);
+      totalDeadlineMs: CREDENTIALED_REQUEST_TIMEOUT_MS,
+    } }, { redirect: "error" });
     return response.status;
   } catch {
     return 0;
@@ -397,7 +396,7 @@ function resolveVerificationUrl(baseUrl: string, path: unknown): URL {
  * @param optional Optional relative path and existing diagnostic mapping policy.
  * @returns The existing valid/invalid/unreachable result, without response bodies or secrets.
  * @throws CredentialedRequestValidationError for invalid labels/paths; resolver/registry errors propagate.
- * @complexity One credential resolution, registry load and bounded HTTP probe; O(r) scheme matching.
+ * @complexity One credential resolution, registry load and up to two bounded HTTP requests; O(r) scheme matching.
  * @example await verifyCustomCredential({ deps, input }, { path: "/user" });
  */
 // Probe the primary saved origin to answer whether the credential works at all, rather than trying
@@ -412,14 +411,19 @@ export async function verifyCustomCredential(required: { deps: CredentialedReque
   const auditBase: AuditBase = { label, host: url.hostname, method: "GET", bodyBytes: 0, at: checkedAt };
   const schemes = await deps.schemeRegistry.load({ workspaceId: input.workspaceId });
 
-  const status = await sendCredentialGet({ connection, url, schemes, httpClient: deps.httpClient });
+  const probe = { connection, url, schemes, httpClient: deps.httpClient };
+  const status = await sendCredentialGet(probe);
   deps.audit.record({ entry: auditEntry(auditBase, status) });
   if (status === 0) {
     return { status: "unreachable", message: `Could not reach '${label}' to verify this credential — this does not necessarily mean the credential is bad.`, checkedAt };
   }
 
   const outcomes = { ok: "valid", refused: "invalid", unavailable: "unreachable" } as const;
-  const outcome = outcomes[classifyCredentialProbeStatus(status)];
+  const classification = classifyCredentialProbeStatus(status);
+  // A public success page proves nothing about the credential. The same guarded endpoint
+  // must affirmatively reject a request that carries no Authorization header.
+  const outcome = classification === "ok" && !isAuthRejectionStatus(await sendCredentialGet(probe, { anonymous: true }))
+    ? "unreachable" : outcomes[classification];
   const authDiagnostic = isAuthRejectionStatus(status) ? mapAuthDiagnostic(connection, status, schemes, optional) : undefined;
   return { status: outcome, message: buildVerificationMessage(label, status, outcome), checkedAt, ...(authDiagnostic ? { authDiagnostic } : {}) };
 }
