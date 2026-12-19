@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test, vi, onTestFinished } from "vitest";
 
 import { APPROVAL_WAIT_TIMEOUT_MS, type SurfaceEmission } from "@jini-ai/core";
+import { createApprovalScopes } from "@jini-ai/core/gated-mutations";
 import * as exchanges from "../surface-exchanges.js";
 
 import {
@@ -533,4 +534,36 @@ test("default exchange ids are distinct UUIDv4 values while multiple exchanges r
     assert.deepEqual(store.deliver({ exchangeId: guessed, principalId: "p", toolId: "t", params: {} }), { ok: false, reason: "unknown-or-closed" });
   }
   assert.equal(store.size(), exchanges.length, "guesses must leave every real pending exchange intact");
+});
+
+test("uninstall revocation settles waiting and buffered decisions for only that activation", async () => {
+  let id = 0;
+  const scopes = createApprovalScopes({ ids: { newId: () => String(++id) } });
+  const store = exchanges.createSurfaceExchangeStore({
+    idGenerator: { newId: () => String(++id) },
+    clock: { nowMs: () => 0 },
+    scheduler: { schedule: () => () => {} },
+    defaultChannel: "mcp-ui",
+  });
+  const scope = { workspaceId: "workspace", pluginId: "plugin" };
+  const activation = scopes.activate(scope);
+  const other = scopes.activate({ ...scope, pluginId: "other" });
+  const open = (approvalActivation: typeof activation) =>
+    store.open({ binding: { toolId: "tool", principalId: "person" }, emit: recordingEmitter().emit }, { approvalActivation });
+  const waiting = open(activation);
+  const buffered = open(activation);
+  const unrelated = open(other);
+  const answer = (exchangeId: string) => store.deliver({ exchangeId, principalId: "person", params: { decision: "confirm" } });
+  const pending = waiting.receive({});
+  assert.deepEqual(answer(buffered.id), { ok: true });
+  scopes.revoke(scope);
+  assert.deepEqual(await pending, { status: "abandoned" });
+  assert.deepEqual(await buffered.receive({}), { status: "abandoned" });
+  assert.deepEqual(await open(activation).receive({}), { status: "abandoned" });
+  assert.deepEqual(answer(waiting.id), { ok: false, reason: "unknown-or-closed" });
+  for (const active of [unrelated, open(scopes.activate(scope))]) {
+    assert.deepEqual(answer(active.id), { ok: true });
+    assert.deepEqual(await active.receive({}), { status: "received", params: { decision: "confirm" } });
+    active.close({});
+  }
 });

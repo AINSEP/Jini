@@ -39,7 +39,7 @@ import { parseMcpToolInputSchema } from '../adapters/sdk-wire.js';
 import { inspectCommand } from '../command-validation.js';
 import { randomUUID } from 'node:crypto';
 import { postDaemonJson } from '../daemon-client.js';
-import { appendNormalizationNotes, daemonCallOptions, defineMcpTool, readNormalizationNotes, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
+import { appendNormalizationNotes, daemonCallOptions, defineMcpTool, dispatchWithDeleteApproval, readNormalizationNotes, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 import { resolveMcpToolName } from '../tool-arguments.js';
 
 /** Response shape `POST /api/delegated-tool-calls` (`packages/daemon/src/http/delegated-tools.ts`) returns. */
@@ -192,7 +192,7 @@ function createDelegatedGateway(
   options: CreateExecuteDelegatedToolToolOptions,
 ): McpToolDef {
   return defineMcpTool({
-    name: variant.name,
+    name: variant.name, resolvesDeleteTarget: true,
     purpose: variant.purpose,
     description: delegatedGatewayDescription({ variant, options }),
     metadata: { title: variant.discoveryTitle, search: variant.search },
@@ -265,12 +265,17 @@ function delegatedGatewayHandler(
     const requestedId = typeof args.operationId === 'string' ? args.operationId : undefined;
     const boundId = options.getOperationId?.({ runId, toolId: target, input });
     const operationId = boundId ?? requestedId;
-    const call = commandCall({ toolId: target, input, operationId, readOnly });
-    if (options.dispatch) return options.dispatch({ ...call, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) }, ctx);
     // A host operation must reach the authenticated dispatcher, never an MCP-local shortcut.
-    const local = operationId === undefined ? await ctx.callLocalTool?.({ name: toolId, input: input as Record<string, unknown>, requireReadOnly: readOnly }) : undefined;
-    if (local !== undefined) return local;
-    return postDelegatedGatewayCall({ ctx, runId, toolUseId: generateToolUseId({}), call, boundId, timeoutMs }, options);
+    // Local tools perform their own check after schema normalization.
+    if (!options.dispatch && operationId === undefined) {
+      const local = await ctx.callLocalTool?.({ name: toolId, input: input as Record<string, unknown>, requireReadOnly: readOnly });
+      if (local !== undefined) return local;
+    }
+    return dispatchWithDeleteApproval({ name: target, input, ctx }, async single => {
+      const call = commandCall({ toolId: target, input: single, operationId, readOnly });
+      if (options.dispatch) return options.dispatch({ ...call, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) }, ctx);
+      return postDelegatedGatewayCall({ ctx, runId, toolUseId: generateToolUseId({}), call, boundId, timeoutMs }, options);
+    });
   };
 }
 
@@ -409,7 +414,7 @@ export function createTypedDelegatedToolTool(
   const readOnly = isReadOnlyTool({ descriptor });
   const handle = delegatedGatewayHandler({ runId, readOnly }, options);
   return {
-    name: wireName,
+    name: wireName, resolvesDeleteTarget: true,
     description: `${descriptor.description ?? descriptor.id} ${APPROVAL_GUIDANCE}${operationGuidance(options)}`,
     // Parse to check the MCP boundary, but publish the original schema, including extensions.
     inputSchema: schema as typeof inputSchema,

@@ -30,10 +30,12 @@ deadline. An explicit `method` is accepted only when it is `"GET"`; other method
 URLs throw value-free `CredentialedRequestValidationError`s. The caller owns plugin trust and
 must resolve the declared probe URL under the saved base origin before calling this primitive.
 
-`verifyCustomCredential({ deps, input }, { path: "/user" })` shares the probe's GET while keeping
-its existing redirect/timeout policy, verification result, diagnostics and audit metadata. `path` must be relative to
-the saved `baseUrl` and remain on its primary origin; absolute URLs and authority references
-are rejected even when they name a saved host. Omitting `path` retains the origin-root probe.
+`verifyCustomCredential({ deps, input }, { path: "/user" })` sends a bounded, redirect-refusing GET
+to the trusted relative path on the saved origin (or its root by default). A successful response
+only verifies the credential when the same endpoint rejects a second GET without Authorization
+with HTTP 401 or 403. Public successes and redirects are inconclusive (`unreachable`). The audit
+records the credentialed attempt only. An authenticated HTTP 401 or 403 still reports `invalid`
+with the existing authentication diagnostic.
 
 `audit.record` receives only label, host, method, status, request-body byte count and time.
 Transport failures use status zero. Credential lookup/shape failures occur before transport and
@@ -58,3 +60,15 @@ for Error causes; message text is preserved.
 Audit adapters implement `record({ entry })`; the entry DTO keeps its optional egress-refusal
 field. `ConsoleCredentialedRequestAuditLog` requires `{ prefix, log }`, and calls `log({ line })`.
 The line format and in-memory entry shape remain unchanged.
+
+### Bounded signed uploads
+
+`sendCredentialedOnce` uses an injected strict HTTPS guard and explicit byte
+limits, deadline, and abort signal. Pass a string for UTF-8 or supply bytes as a
+`Uint8Array` or a single-use async iterable of byte chunks. The request checks
+the saved target before reading the source, then resolves the credential only
+after the guard pins the peer. Custom signers receive a copy of the canonical
+message and return only headers approved by the guard's `authHeaderNames`.
+
+The upload is sent once. A failed connection can leave the remote outcome
+unknown. A deliberate resubmission requires a fresh source and authorization.

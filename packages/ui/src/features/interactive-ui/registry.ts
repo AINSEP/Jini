@@ -26,6 +26,11 @@ export class InteractiveUiRegistry<Entry extends InteractiveComponentManifest = 
   private readonly entries: readonly Entry[];
 
   constructor({ entries }: { entries: readonly NoInfer<Entry>[] }, _options: Record<string, never> = {}) {
+    const ids = new Set<string>();
+    for (const { id } of entries) {
+      if (ids.has(id)) throw new Error(`Duplicate interactive component id: ${id}`);
+      ids.add(id);
+    }
     this.entries = Object.freeze([...entries]);
   }
 
@@ -41,9 +46,10 @@ export class InteractiveUiRegistry<Entry extends InteractiveComponentManifest = 
     return this.entries.filter((entry) => entry.capabilities.includes(capability));
   }
 
-  /** Returns a new registry with `entry` appended (or replacing an existing entry of the same id). */
-  register({ entry }: { entry: Entry }, _options: Record<string, never> = {}): InteractiveUiRegistry<Entry> {
-    const withoutExisting = this.entries.filter((item) => item.id !== entry.id);
-    return new InteractiveUiRegistry<Entry>({ entries: [...withoutExisting, entry] });
+  /** Returns a new registry with `entry` appended (or replacing an existing entry of the same id).
+   * Replacement is opt-in and moves the new entry to the end of the preference order. */
+  register({ entry }: { entry: Entry }, { replace = false }: { replace?: boolean } = {}): InteractiveUiRegistry<Entry> {
+    const retained = replace ? this.entries.filter(item => item.id !== entry.id) : this.entries;
+    return new InteractiveUiRegistry<Entry>({ entries: [...retained, entry] });
   }
 }

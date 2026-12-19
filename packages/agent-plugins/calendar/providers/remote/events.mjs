@@ -1,0 +1,111 @@
+import { randomUUID } from 'node:crypto';
+
+import { timeZone } from '../../lib/validate.mjs';
+import { calendarId as checkId, eventsPath, request } from './http.mjs';
+import { eventTiming, range } from './time.mjs';
+
+const fields = 'id,etag,summary,start,end,location,status,transparency';
+
+function eventRow(event, calendarId) {
+  // The ID and ETag are required to select the event for an optimistic update.
+  if (!event?.id || !event.etag || !event.start || !event.end) throw new Error('The provider returned incomplete event data.');
+  return {
+    calendarId, eventId: event.id, etag: event.etag, title: event.summary ?? '(Untitled event)',
+    start: event.start.dateTime ?? event.start.date, end: event.end.dateTime ?? event.end.date,
+    allDay: Boolean(event.start.date), location: event.location ?? '', status: event.status,
+    transparency: event.transparency,
+  };
+}
+
+function validPageToken(value) {
+  return typeof value === 'string' && value.length >= 1 && value.length <= 2048;
+}
+
+function listQuery({ timeMin, timeMax, timeZone: zone, limit = 20, pageToken }) {
+  range(timeMin, timeMax);
+  if (zone !== undefined) timeZone(zone);
+  // Bind the provider page and preserve its opaque continuation token.
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error('Use a page size from 1 to 50.');
+  if (pageToken !== undefined && !validPageToken(pageToken)) {
+    throw new Error('Use the page token from the previous list call.');
+  }
+  return {
+    timeMin, timeMax, maxResults: String(limit), singleEvents: 'true', showDeleted: 'false',
+    orderBy: 'startTime', fields: 'timeZone,nextPageToken,items(' + fields + ')',
+    ...(zone === undefined ? {} : { timeZone: zone }), ...(pageToken === undefined ? {} : { pageToken }),
+  };
+}
+
+export async function listEvents(input, context) {
+  const { calendarId = 'primary' } = input;
+  const data = await request({ path: eventsPath(calendarId), query: listQuery(input) }, context);
+  const visible = (data.items ?? []).filter(event => event.status !== 'cancelled');
+  return { calendarId, timeZone: data.timeZone, events: visible.map(event => eventRow(event, calendarId)),
+    nextPageToken: data.nextPageToken ?? null };
+}
+
+function textField(value, label, limit) {
+  if (value === undefined) return;
+  if (typeof value !== 'string' || value.length > limit) throw new Error('Use a shorter event ' + label + '.');
+  return value;
+}
+
+function eventText({ title, description, location }, required) {
+  const summary = textField(title, 'title', 160)?.trim();
+  // An empty title is invalid on creation and when explicitly edited.
+  if ((required || title !== undefined) && !summary) throw new Error('Supply an event title.');
+  return { summary, description: textField(description, 'description', 1200), location: textField(location, 'location', 240) };
+}
+
+function guestAddresses(value = []) {
+  if (!Array.isArray(value) || value.length > 20) throw new Error('Supply up to 20 attendee email addresses.');
+  const valid = email => typeof email === 'string' && email.length <= 254 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/u.test(email);
+  if (!value.every(valid)) throw new Error('Supply valid attendee email addresses.');
+  return [...new Set(value)];
+}
+
+function notificationMode(value) {
+  if (!['all', 'externalOnly', 'none'].includes(value)) throw new Error('Choose which guests to notify.');
+  return value;
+}
+
+export function proposeEvent(input, { uuid = randomUUID } = {}) {
+  const { calendarId = 'primary', start, end, timeZone: zone } = input;
+  checkId(calendarId);
+  const { summary: title, description, location } = eventText(input, true);
+  const timing = eventTiming(input);
+  const attendees = guestAddresses(input.attendees);
+  const sendUpdates = notificationMode(input.sendUpdates ?? (attendees.length ? 'all' : 'none'));
+  return { status: 'draft', draft: { calendarId, eventId: uuid().replaceAll('-', ''), title, start, end,
+    timeZone: zone, allDay: Boolean(timing.start.date), description, location, attendees, sendUpdates } };
+}
+
+export async function createEvent(input, context) {
+  const { calendarId, eventId, sendUpdates } = input;
+  // Reuse the proposed ID so retrying a reviewed create cannot duplicate the event.
+  if (typeof eventId !== 'string' || !/^[0-9a-v]{5,64}$/u.test(eventId)) throw new Error('Use the proposed event ID.');
+  const attendees = guestAddresses(input.attendees).map(email => ({ email }));
+  const body = { id: eventId, ...eventText(input, true), ...eventTiming(input), attendees };
+  const query = { sendUpdates: notificationMode(sendUpdates), fields };
+  const event = await request({ path: eventsPath(calendarId), query, method: 'POST', body }, context);
+  return { status: 'created', event: eventRow(event, calendarId) };
+}
+
+function changedFields(input) {
+  const changes = eventText(input, false);
+  // Time edits replace both bounds so the provider never receives a partial time range.
+  if (input.start !== undefined || input.end !== undefined || input.timeZone !== undefined) {
+    Object.assign(changes, eventTiming(input));
+  }
+  if (Object.values(changes).every(value => value === undefined)) throw new Error('Supply at least one event change.');
+  return changes;
+}
+
+export async function updateEvent(input, context) {
+  const { calendarId, eventId, etag, sendUpdates } = input;
+  if (typeof etag !== 'string' || !/^"[\x21\x23-\x7e]{1,160}"$/u.test(etag)) throw new Error('Use the current ETag from the event listing.');
+  const query = { sendUpdates: notificationMode(sendUpdates), fields };
+  const path = eventsPath(calendarId, checkId(eventId));
+  const event = await request({ path, query, method: 'PATCH', body: changedFields(input), etag }, context);
+  return { status: 'updated', event: eventRow(event, calendarId) };
+}

@@ -1,4 +1,20 @@
-import { QUIT_SIGNALS, stopAll } from "@jini-ai/platform/process";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
+
+const QUIT_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
+// Older hosts can already have live children before they provide an explicit shutdown port.
+const childrenKey = Symbol.for("@jini-ai/platform/process/children/v1");
+
+async function stopRegisteredChildren(): Promise<void> {
+  const host = process as NodeJS.Process & {
+    [childrenKey]?: { live: ReadonlyMap<object, { stop(): Promise<void> }> };
+  };
+  const live = host[childrenKey]?.live;
+  if (live === undefined) return;
+  await Promise.all(Array.from(live.values(), lifetime => lifetime.stop().catch(error => {
+    createConsoleLogger({ prefix: "" }).warn({ message: "Could not stop a registered child" }, { error });
+  })));
+}
 
 /**
  * Chromium's POSIX quit handler is one-shot: it resets the signal to its default disposition,
@@ -20,6 +36,7 @@ interface QuitSignalInput {
 
 interface QuitSignalOptions {
   setTimer?: QuitTimer;
+  stopAll?: () => Promise<void>;
 }
 
 /** Register persistent signal listeners. The first signal arms an unreferenced force-exit deadline and requests graceful quit exactly once. Register after the host is ready. @complexity O(1). */
@@ -31,7 +48,7 @@ function routeQuitSignals(input: QuitSignalInput, options: QuitSignalOptions = {
     if (requested) return;
     requested = true;
     setTimer({ fn: input.forceExit, ms: input.deadlineMs }).unref?.();
-    void stopAll();
+    void (options.stopAll ?? stopRegisteredChildren)();
     input.quit();
   };
 

@@ -1,5 +1,7 @@
-/** @agent-note Types only. What chart providers implement; generic over the host element type
- * so this entry carries no DOM lib. */
+/** Element type belongs to the host so the contract needs no DOM library. */
+import type { DomainModel } from './model.js';
+import type { ResourceHandle, ResourceMountOptions, ResourcePort } from '../provider-entry.js';
+export { resourceMethods as chartMethods, resourcePort as chartPort } from '../provider-entry.js';
 
 export type ChartKind = 'bar' | 'line' | 'pie' | (string & {});
 export type ChartValue = string | number | boolean | null | ChartValue[] | { [key: string]: ChartValue };
@@ -22,28 +24,40 @@ export interface ChartSpec {
   provider?: string | undefined;
 }
 
+/** The provider model. Existing saved ChartSpec inputs are version 1. */
+export interface ChartModel extends DomainModel, ChartSpec {
+  readonly schemaVersion: 1;
+}
+
 /** CSS token names are common across providers; no library props cross this boundary. */
 export interface ChartTheme {
   readonly mode: 'light' | 'dark' | 'auto';
   readonly tokens?: Readonly<Record<string, string>>;
 }
 export interface ChartRenderInput { readonly spec: ChartSpec; readonly theme: ChartTheme }
-export interface ChartMountOptions {
-  /** Reports errors occurring after mount returns (for example a React commit failure). */
-  readonly onError?: (error: unknown) => void;
-}
-export interface ChartInstance {
+/** The shared resource mount options. Its onError reports errors occurring after mount returns (for example a React commit failure). */
+export type ChartMountOptions = Partial<ResourceMountOptions>;
+export interface ChartInstance extends ResourceHandle<ChartRenderInput> {
   /** Hosts retain the fallback until an asynchronous first render completes. */
   readonly ready?: Promise<void>;
   update(input: ChartRenderInput, options?: Record<string, never>): void | Promise<void>;
-  destroy(input: Record<string, never>, options?: Record<string, never>): void;
+  destroy(input?: Record<string, never>, options?: Record<string, never>): void;
 }
 /** Applies the theme's tokens to the element a provider draws into; the host supplies it at mount. */
 export type ChartThemeApplier<E = unknown> = (input: { element: E; theme: ChartTheme }, options?: Record<string, never>) => void;
-export interface ChartProvider<E = unknown> {
-  mount(input: ChartRenderInput & { readonly element: E; readonly applyTheme: ChartThemeApplier<E> }, options?: ChartMountOptions): ChartInstance;
+export interface ChartUpdate extends ChartRenderInput { readonly spec: ChartModel }
+export interface ChartMountInput<E> extends ChartUpdate {
+  readonly element: E;
+  readonly applyTheme: ChartThemeApplier<E>;
 }
+export interface ChartProvider<E = unknown> extends ResourcePort<ChartMountInput<E>, ChartUpdate> {
+  mount(input: ChartMountInput<E>, options: ResourceMountOptions): ChartInstance;
+}
+
+/** Legacy host registration, adapted to a lazy provider entry by the UI registry. */
 export interface ChartProviderEntry<E = unknown> {
+  readonly label?: string;
+  readonly default?: boolean;
   readonly id: string;
   readonly kinds: readonly ChartKind[];
   readonly enabled: boolean;

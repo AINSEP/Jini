@@ -98,6 +98,33 @@ uses `taskkill /T /F`. A kill-on-close Job Object remains a follow-up for
 stronger Windows guarantees. Reserve `detached: 'user'` for independent apps
 such as an editor. They get no registry, parent watch or group kill.
 
+### Bundling a host
+
+Keep the supervisor as a separate Node entry point when bundling the host into one file.
+Use `import.meta.resolve('@jini-ai/platform/process/supervisor')` to locate the installed
+script without running it, then pass the absolute path to the launcher.
+
+```js
+import { fileURLToPath } from 'node:url';
+import { launchChild } from '@jini-ai/platform/process';
+
+const supervisorPath = fileURLToPath(import.meta.resolve('@jini-ai/platform/process/supervisor'));
+launchChild({ command: 'tool', args: [] }, { wrapper: 'sibling', supervisorPath });
+```
+
+A daemon host can pass `processSupervisor: { supervisorPath }` in the optional
+`createAgentExecutor` arguments. For a deployment without the installed package, bundle the
+supervisor separately with its dependencies and copy the output as `supervisor.js`
+next to the host bundle in a directory configured for ESM. An output named
+`supervisor.mjs` also works with an explicit `supervisorPath`.
+
+If the sibling guard fails before it reports readiness, the process emits a
+`SupervisorStartupError` warning with code `SUPERVISOR_STARTUP_FAILED` and the
+script path. The CLI keeps running. Hosts that intentionally deploy without a
+guard can pass `wrapper: 'none'` or, at the daemon level,
+`processSupervisor: { wrapper: 'none' }`. Explicit stop and normal shutdown
+still clean up the group. Abrupt host death has no sibling guard in that mode.
+
 ## What's swappable
 
 `PtySpawn`/`PtyProcess` are ports: `createTerminalService` takes a `loadSpawnPty: () => Promise<PtySpawn>` factory
@@ -312,3 +339,12 @@ have been removed.
 - `@jini-ai/platform/image/png-encode` (node): `renderSolidColorPng({ width, height, color })` returns a real,
   decodable 8-bit truecolor PNG `Buffer` of one solid color (dependency-free, `node:zlib` only). Hosts use it for
   deterministic typed-image fixtures; it validates dimensions and channels and throws with the exact field named.
+
+### Confined native programs
+
+Use `runProgram` from `@jini-ai/platform/process` to run an absolute executable with literal arguments and an empty PATH. It bounds stdout and runtime, retains only a stderr tail for unexpected failures, and signals the whole process group on POSIX.
+
+Use `createConfinement` and `runConfined` from `@jini-ai/platform/sandbox` to apply OS isolation and sample memory and files under writable directories. Create job directories under the configured work root and pass their paths in the launch scope. The host controls the executable, installer, staging directories, and sandbox options. Resource watches sample usage and do not enforce hard quotas.
+
+- macOS uses `/usr/bin/sandbox-exec`. The `@jini-ai/platform/sandbox/macos` entry also exposes the Seatbelt profile builder.
+- Linux x86-64 uses Bubblewrap and a lockdown helper. Compile the source file located at `lockdownSource` from `@jini-ai/platform/sandbox/linux` on the deployment target, for example with `cc -std=c11 -O2 -Wall -Wextra -Werror -fstack-protector-strong -fPIE -pie -Wl,-z,relro,-z,now,-z,noexecstack "$source" -o "$helper"`. Pass the absolute path of the resulting trusted executable as the `helper` option. The helper requires a compatible glibc loader and Linux 5.12+ with user namespaces and seccomp user notification. The readiness probe exercises the actual sandbox and fails closed if the host cannot provide it.

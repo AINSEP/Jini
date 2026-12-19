@@ -1,4 +1,5 @@
-import { buildDomainRegistrations, indexCatalogById, optionalNumber, optionalString, requireInputRecord, ToolInputError, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration, type AgentToolDefinition } from "@jini-ai/core";
+import { hostToolDiscovery } from './discovery-metadata.js';
+import { defineTool, buildDomainRegistrations, indexCatalogById, optionalNumber, optionalString, requireInputRecord, ToolInputError, type AgentToolSideEffect, type ToolHandler, type ToolRegistration, type AgentToolDefinition, type ToolMetadataById } from "@jini-ai/core";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { describeAgentPluginCompatibility, agentPluginDependentWarnings } from "../compatibility.js";
 import { projectAgentPluginSearchPage } from "../search-projection.js";
@@ -103,17 +104,20 @@ export interface AgentPluginSearchToolDeps {
  * @complexity O(1).
  */
 function searchAgentPluginLocalDescription(names: HostSearchToolNames = {}): string {
-  return "Find an Agent Plugin by the task, capability, skill or MCP server you need. Searches local " +
-    "agent-plugins.org packages (plugin.json, skills and optional mcp.json) in this workspace, including " +
-    "inactive packages. " + (names.inventory ? `For the full plugin inventory, use ${names.inventory}. ` : "") + "Empty, omitted or " +
-    "whitespace query returns every local Agent Plugin in plugin-id order, including enabled status. " +
-    "Nonblank queries return ranked matches. " +
-    "Results are byte-bounded: id, pluginId, enabled, maturity when declared, and a short description. " +
-    (names.setEnabled ? `${names.setEnabled} changes enabled status. ` : "") +
-    "An installed, off result is only a catalog entry. Offer its enable card (never for a coming-soon result, which cannot be turned on), then read its guidance before connecting or requesting credentials; never guess its sign-in method. " +
-    "Local packages only — never a marketplace or the web. Once you have the right id, " +
-    (names.loadGuidance ? `call ${names.loadGuidance} for that plugin's full guidance. ` : "load that plugin's full guidance. ") +
-    "Page with the returned nextOffset as offset, keeping query and limit unchanged.";
+  return [
+    "Find an installed plugin by what you want to do, including plugins that are off.",
+    "Use when: You need to see which installed plugins can help with a task.",
+    "Don't use when: You know which plugin you need and want its full instructions." +
+      (names.loadGuidance ? ` Use ${names.loadGuidance} to open the guidance.` : ""),
+    "Arguments: Leave the query empty to list all installed plugins in plugin ID order. " +
+      "Use the returned nextOffset as offset to continue, keeping the query and limit unchanged." +
+      (names.inventory ? ` For the full plugin inventory, use ${names.inventory}.` : ""),
+    "Returns: Matching plugins with their IDs, short descriptions, enabled status, and maturity when known.",
+    "Side effects: Searches local packages only and leaves them as they are." +
+      (names.setEnabled ? ` ${names.setEnabled} changes enabled status.` : "") +
+      " Offer to enable an off plugin unless it is coming soon. Read its guidance before connecting or requesting credentials.",
+    "Fails when: The input is invalid, permission is denied, or installed plugin information is unavailable.",
+  ].join("\n");
 }
 
 const SEARCH_AGENT_PLUGIN_LOCAL_SCHEMA = {
@@ -141,15 +145,21 @@ const SEARCH_AGENT_PLUGIN_LOCAL_SCHEMA = {
  *  so `assistant/__tests__/tool-registrations.contracts.test.ts`'s `CATALOGS_BY_DOMAIN` — which
  *  cross-checks every wired domain's published schema/risk/actor-class contract against this SAME
  *  source of truth — can import it the same way it imports every sibling domain's `<domain>AgentToolCatalog`. */
-export function agentPluginSearchToolCatalog(required: { readonly permission: string }, optional: { readonly messages?: HostToolMessages | undefined } = {}): AgentToolDefinition[] {
+export function agentPluginSearchToolCatalog(required: { readonly permission: string }, optional: { readonly messages?: HostToolMessages | undefined; readonly metadata?: ToolMetadataById | undefined } = {}): AgentToolDefinition[] {
   return [
-    {
+    defineTool({
       name: SEARCH_AGENT_PLUGIN_LOCAL_TOOL_ID,
+      purpose: "Find installed plugins by task, skill, or capability.",
+      metadata: hostToolDiscovery(SEARCH_AGENT_PLUGIN_LOCAL_TOOL_ID, { title: "Find installed plugins", search: {
+        keywords: "find search installed plugins extensions capability skill integration list local",
+        queries: ["Which installed plugin can help deploy a web app?", "Find a local plugin for accessibility guidance.", "Show me the plugins already installed here."],
+      } }, optional.metadata),
+      inputExample: { query: "deploy a web app" },
       description: searchAgentPluginLocalDescription(optional.messages?.searchHostTools),
       sideEffects: "none",
       authorization: { permission: required.permission },
       inputSchema: SEARCH_AGENT_PLUGIN_LOCAL_SCHEMA,
-    },
+    }),
   ];
 }
 
@@ -324,7 +334,7 @@ export function buildAgentPluginSearchRegistrations(routeDeps: AgentPluginSearch
   return buildDomainRegistrations({ ...(routeDeps.ports.metadata ? { metadata: routeDeps.ports.metadata } : {}),
     domain: "agent-plugin-search",
     catalogModule: "lifecycle/host-tools/search-tool.ts",
-    catalog: indexCatalogById({ catalog: agentPluginSearchToolCatalog({ permission: routeDeps.ports.permissions.use }, { messages: routeDeps.ports.messages }) }),
+    catalog: indexCatalogById({ catalog: agentPluginSearchToolCatalog({ permission: routeDeps.ports.permissions.use }, { messages: routeDeps.ports.messages, metadata: routeDeps.ports.metadata }) }),
     handlers,
     derivedRisk: agentPluginSearchDerivedRisk,
   });

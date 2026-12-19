@@ -8,4 +8,6 @@ import type { ChildProcess, SpawnOptions } from 'node:child_process';
 export type ProcessSpawnPort = (
   required: { readonly command: string; readonly args: readonly string[] },
   optional?: SpawnOptions,
+  /** Node adapters register managed group shutdown for agent launches. A bundled host can name its own sibling guard script. */
+  supervision?: { readonly onStop: (stop: () => Promise<void>) => void; readonly supervisorPath?: string },
 ) => ChildProcess;
