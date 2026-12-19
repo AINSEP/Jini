@@ -26,9 +26,9 @@ export const waitTool: McpToolDef = defineMcpTool({
       'The response says to poll again in thirty seconds. Wait that long.',
     ],
   } },
-  inputSchema: arg.object({ description: 'How long to wait before checking the job.', properties: {
+  inputSchema: { type: 'object', required: ['seconds'], additionalProperties: false, properties: {
     seconds: arg.number({ description: 'Seconds to pause. Repeat for longer intervals.' }, { minimum: 0, maximum: 60 }),
-  } }),
+  } },
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   async handler({ args, ctx }) {
     // handleToolCall validates the duration before this handler is reached.

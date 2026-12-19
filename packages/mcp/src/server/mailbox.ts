@@ -30,7 +30,7 @@ export const mailboxTools = [
       keywords: 'list peers assistants sessions chats available names mailbox recipients sleeping',
       queries: ['What other local assistant sessions can I message?', 'Find the mailbox name of the chat I want to contact.', 'Which registered peers are asleep?'],
     } },
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    inputSchema: { type: 'object' as const, properties: {}, additionalProperties: false },
     inputExample: {},
   }),
   defineTool({
@@ -50,12 +50,12 @@ export const mailboxTools = [
       keywords: 'send message note text reply forward peer assistant chat recipient mailbox',
       queries: ['Send a note to another assistant session.', 'Reply to this peer inbox message.', 'Forward these details to the chat named design.'],
     } },
-    inputSchema: arg.object({ description: 'Address and contents of the peer message.', properties: {
+    inputSchema: { type: 'object' as const, required: ['to', 'text'], additionalProperties: false, properties: {
       to: identifier('Exact recipient name from list_peers.'),
       text: arg.string({ description: 'Text to send.' }, { minLength: 1, maxLength: MAX_TEXT }),
-      id: arg.optional(identifier('Message id to reuse if the same send is retried.')),
-      replyTo: arg.optional(identifier('Id of the message being answered or forwarded.')),
-    } }),
+      id: identifier('Message id to reuse if the same send is retried.'),
+      replyTo: identifier('Id of the message being answered or forwarded.'),
+    } },
     inputExample: { to: 'design', text: 'The review is ready.' },
   }),
   defineTool({
@@ -75,12 +75,12 @@ export const mailboxTools = [
       keywords: 'read inbox mail incoming pending messages peers assistants acknowledge ack notices',
       queries: ['Check my inbox for messages from other assistants.', 'Read incoming peer mail.', 'Acknowledge the mailbox messages I already handled.'],
     } },
-    inputSchema: arg.object({ description: 'Read or acknowledge incoming peer messages.', properties: {
-      ack: arg.optional(arg.array({
+    inputSchema: { type: 'object' as const, additionalProperties: false, properties: {
+      ack: arg.array({
         description: 'IDs of messages already handled.',
         items: identifier('Inbox message id.'),
-      }, { maxItems: 8 })),
-    } }),
+      }, { maxItems: 8 }),
+    } },
     inputExample: {},
   }),
 ] satisfies Pick<McpToolDef, 'name' | 'description' | 'inputSchema'>[];
