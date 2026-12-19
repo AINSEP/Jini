@@ -1350,6 +1350,7 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/mcp/federation` | Lease a federated MCP session while in use and close it after idleness. | `createIdleMcpSession`, `IdleMcpSession` |
 | `@jini-ai/mcp` | Serve MCP tools and resources, discover browsers and delegate runs. Saved stdio servers support argv, sealed env, an optional working directory, and a host-enabled tool-list probe. Saved tool grants have no count limit. Delegated publication defaults to 64 tools and 256 KiB of schemas, is configurable via `delegatedTools`, and warns on startup omissions. | `createMcpToolServer`, `RUN_TOOLS`, `bindBrowserBridgeTools`, `readMcpConfig`, `planAgentInstall` |
 | `@jini-ai/mcp` | Bound JSON POST bodies at the Node listener and format typed malformed or oversized refusals. | `createNodeMcpHttpHandler`, `NodeMcpHttpHandlerOptions` |
+| `@jini-ai/mcp` | Page catalog results within the caller’s scope, including results beyond the in-memory page store. Saved reads use Unicode-safe UTF-16 cursors and return coded cursor errors. | `createMcpToolServer`, `createCommandSurface`, `read_tool_result` (MCP tool) |
 
 | Prefix | Subpaths |
 |---|---|
