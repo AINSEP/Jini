@@ -78,6 +78,10 @@ describe('dependency and transport checks', () => {
     expect(sourceFinding('plugins/rpc.mts', "import { createMcpToolServer } from '@jini-ai/mcp'; createMcpToolServer({});", matcher)).toEqual([]);
   });
 
+  it('allows a new app adapter that imports the suggested named capability', () => {
+    expect(sourceFinding('src/use-push-to-talk.ts', "import { usePushToTalk as capture } from '@jini-ai/voice/react'; export { capture };", matcher)).toEqual([]);
+  });
+
   it('returns at most five ranked results and includes the push-to-talk import', () => {
     const results = matcher.search('push to talk microphone');
     expect(results).toHaveLength(5);

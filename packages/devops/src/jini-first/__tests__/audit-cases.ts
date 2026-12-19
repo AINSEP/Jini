@@ -1,15 +1,16 @@
-// Minimal source excerpts reconstructed from the reported app audit paths and
-// dependencies. These fixtures exercise the signals available in a PR or hook.
+// Paths and distinguishing symbols from the app audits. Keep source snippets
+// minimal so changes to unrelated app implementation do not affect calibration.
 export const auditSources = [
-  ['OM CSV lead import', 'src/lead-import.ts', "import Papa from 'papaparse'; export function importLeads() {}", '@jini-ai/file-processor'],
+  ['OM CSV lead import', 'apps/server/src/composition/lead-import.ts', "import Papa from 'papaparse'; import { createFileReader } from '@jini-ai/file-processor'; export function bindLeadImport() {}", '@jini-ai/file-processor'],
   ['OM spreadsheet plugin', 'plugins/spreadsheets/index.ts', "import * as aq from 'arquero'; export function queryRows() {}", '@jini-ai/file-processor/read/xlsx'],
-  ['DIFM agent plugin RPC', 'plugins/agent/calendar/rpc.mjs', "process.stdin.on('data', () => process.stdout.write(JSON.stringify({ jsonrpc: '2.0' })))", '@jini-ai/mcp'],
-  ['DIFM scheduler', 'packages/scheduler/index.ts', "import { Cron } from 'croner'; export function scheduleRun() {}", '@jini-ai/daemon'],
-  ['DIFM memory', 'packages/memory/index.ts', 'export function openMemory() {}', '@jini-ai/memory'],
-  ['Tovu voice', 'src/use-push-to-talk.ts', 'export function usePushToTalk() {}', '@jini-ai/voice/react'],
-  ['Tovu Recharts provider', 'src/charts-recharts-source.ts', 'export const chartsRechartsSource = {};', '@jini-ai/agent-plugins/charts-recharts'],
-  ['Sanaa job events', 'http/job-events.ts', "export function jobEvents(res) { res.setHeader('Content-Type', 'text/event-stream'); }", '@jini-ai/http-kit'],
-  ['Sanaa history', 'src/history.ts', 'export function recordCommandHistory() {}', '@jini-ai/core'],
+  ['DIFM agent plugin RPC', 'plugins/agent/apply-to-jobs/rpc.mjs', '', '@jini-ai/mcp'],
+  ['DIFM scheduler', 'packages/scheduler/src/adapters/cron.ts', "import { Cron } from 'croner'; export function nextOccurrence() {}", '@jini-ai/daemon'],
+  ['DIFM memory', 'packages/memory/src/index.ts', "export { createMemory } from './memory.js';", '@jini-ai/memory'],
+  ['Tovu voice', 'apps/admin/src/features/voice-input/hooks/use-push-to-talk.hooks.ts', "import { describeAvailability } from '@jini-ai/voice/react'; export function usePushToTalk() {}", '@jini-ai/voice/react'],
+  ['Tovu Recharts provider', 'apps/website/src/server/runtime/composition/charts-recharts-source.ts', 'export const RECHARTS_RUNTIME_SOURCE = {};', '@jini-ai/agent-plugins/charts-recharts'],
+  ['Sanaa job events', 'apps/server/src/http/job-events.ts', "export function jobEvents(res) { res.writeHead(200, { 'content-type': 'text/event-stream' }); }", '@jini-ai/http-kit'],
+  ['Sanaa canvas history', 'features/canvas/src/history.ts', 'export type StoredHistory = unknown; export function record() {} export function historyActions() {}', '@jini-ai/core'],
+  ['Sanaa project history', 'features/project/src/history.ts', 'export function remember() {} export function historyActions() {}', '@jini-ai/core'],
 ] as const;
 
 export const appSources = [

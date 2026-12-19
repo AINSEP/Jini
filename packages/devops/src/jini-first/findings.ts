@@ -16,6 +16,7 @@ const EXPORT = /\bexport\s+(?:default\s+)?(?:async\s+)?(?:abstract\s+)?(?:functi
 const REEXPORT = /\bexport\s+(?:type\s+)?\{([^}]+)\}/g;
 const MODULE = /\b(?:from\s*|import\s*\(\s*|require\s*\(\s*|import\s*)['"]([^'"]+)['"]/g;
 const MCP = '@jini-ai/mcp';
+const NAMED_IMPORT = /\bimport\s+(?:type\s+)?\{([^}]+)\}\s*from\s*['"]([^'"]+)['"]/g;
 
 function finding(path: string, rule: Finding['rule'], evidence: string, capability: Capability): Finding {
   const { entryPoint, importLine } = capability;
@@ -53,16 +54,27 @@ function sourceCapability(path: string, content: string, matcher: CapabilityMatc
   return matcher.strong([path.replace(SOURCE, ''), ...exportedIdentifiers(content), ...hints].join(' '));
 }
 
+function delegatesTo(capability: Capability, content: string, modules: string[]): boolean {
+  // Importing a wrapped package directly is still duplicate work even if the
+  // same file also imports a Jini adapter for another part of its workflow.
+  if (modules.some(name => capability.wraps.includes(dependencyName(name)))) return false;
+  const named = /\{\s*([\w$]+)\s*\}/.exec(capability.importLine)?.[1];
+  if (!named) return modules.includes(capability.entryPoint);
+  return [...content.matchAll(NAMED_IMPORT)].some(match =>
+    match[2] === capability.entryPoint && match[1]!.split(',').some(part =>
+      part.trim().replace(/^type\s+/, '').split(/\s+/)[0] === named));
+}
+
 export function sourceFinding(path: string, content: string, matcher: CapabilityMatcher): Finding[] {
   if (isTestFile(path) || !SOURCE.test(path) || /\.d\.[cm]?ts$/.test(path)) return [];
   const modules = importedModules(content);
   // A thin RPC entry that delegates transport to Jini is the intended use.
-  if (isStdioServer(path, content) && !(modules.includes(MCP) && /\bcreateMcpToolServer\b/.test(content))) {
+  if (isStdioServer(path, content)) {
     const capability = matcher.entry(MCP);
-    if (capability) return [finding(path, 'stdio-jsonrpc', 'new stdio JSON-RPC server', capability)];
+    if (capability && !delegatesTo(capability, content, modules)) return [finding(path, 'stdio-jsonrpc', 'new stdio JSON-RPC server', capability)];
   }
   const capability = sourceCapability(path, content, matcher);
-  if (!capability || modules.includes(capability.entryPoint)) return [];
+  if (!capability || delegatesTo(capability, content, modules)) return [];
   return [finding(path, 'capability', `new source overlaps ${capability.capability}`, capability)];
 }
 

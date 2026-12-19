@@ -33,19 +33,27 @@ function appRoot(cwd: string): string {
   return current;
 }
 
-function fileFindings(root: string, cwd: string, input: ToolInput, matcher: CapabilityMatcher): Finding[] {
-  const file = input.file_path ?? input.notebook_path;
-  if (!file) return [];
+function newFilePath(root: string, cwd: string, file: string | undefined): string | undefined {
+  if (!file) return undefined;
   const absolute = resolve(cwd, file);
   const path = relative(root, absolute).split(sep).join('/');
   // Claude sometimes shares a hook across projects. Ignore writes beyond this app.
-  if (isAbsolute(path) || path.startsWith('../') || isTestFile(path) || existsSync(absolute)) return [];
-  const content = input.content ?? input.new_string ?? input.new_source ?? input.edits?.map(edit => edit.new_string ?? '').join('\n') ?? '';
+  if (isAbsolute(path) || path.startsWith('../') || isTestFile(path) || existsSync(absolute)) return undefined;
+  return path;
+}
+
+function toolContent(input: ToolInput): string {
+  return input.content ?? input.new_string ?? input.new_source ?? input.edits?.map(edit => edit.new_string ?? '').join('\n') ?? '';
+}
+
+function fileFindings(root: string, cwd: string, input: ToolInput, matcher: CapabilityMatcher): Finding[] {
+  const path = newFilePath(root, cwd, input.file_path ?? input.notebook_path);
+  if (!path) return [];
   // A partial Edit payload is source text, so only parse a complete new manifest.
-  if (/(?:^|\/)package\.json$/.test(path) && input.content) return manifestFindings(path, '{}', content, matcher);
+  if (/(?:^|\/)package\.json$/.test(path) && input.content) return manifestFindings(path, '{}', input.content, matcher);
   const sourcePath = path.replace(/\.ipynb$/, '.ts');
-  const findings = sourceFinding(sourcePath, content, matcher);
-  return findings.map(finding => ({ ...finding, path, message: path + finding.message.slice(sourcePath.length) }));
+  return sourceFinding(sourcePath, toolContent(input), matcher)
+    .map(finding => ({ ...finding, path, message: path + finding.message.slice(sourcePath.length) }));
 }
 
 const ARG = /"(?:[^"\\]|\\.)*"|'[^']*'|&&|\|\||[;&|\n]|[^\s;&|'"]+/g;
@@ -77,14 +85,19 @@ function addFindings(input: ToolInput, root: string, cwd: string, matcher: Capab
     .flatMap(name => dependencyFinding(path, name, matcher));
 }
 
-export function hook(payload: HookPayload, cwd: string, matcher: CapabilityMatcher): Finding[] {
+function toolFindings(payload: HookPayload, root: string, cwd: string, matcher: CapabilityMatcher): Finding[] {
   const input = payload.tool_input ?? {};
+  const tool = payload.tool_name;
+  if (tool === 'Bash') return addFindings(input, root, cwd, matcher);
+  if (!['Write', 'Edit', 'MultiWrite', 'MultiEdit', 'NotebookEdit'].includes(tool)) return [];
+  return (input.files ?? input.writes ?? [input]).flatMap(file => fileFindings(root, cwd, file, matcher));
+}
+
+export function hook(payload: HookPayload, cwd: string, matcher: CapabilityMatcher): Finding[] {
   const project = payload.cwd ?? cwd;
   const root = appRoot(project);
-  const tool = payload.tool_name;
-  if (tool === 'Bash') return applyAllowlist(join(root, 'jini-first.allow.json'), addFindings(input, root, project, matcher));
-  if (!['Write', 'Edit', 'MultiWrite', 'MultiEdit', 'NotebookEdit'].includes(tool)) return [];
-  const findings = (input.files ?? input.writes ?? [input]).flatMap(file => fileFindings(root, project, file, matcher));
-  // Existing files and test writes stay unblocked even when an unrelated exception is stale.
+  const findings = toolFindings(payload, root, project, matcher);
+  // Existing files, test writes, and unrelated commands stay unblocked even
+  // when an exception elsewhere in the repository is stale.
   return findings.length ? applyAllowlist(join(root, 'jini-first.allow.json'), findings) : findings;
 }
