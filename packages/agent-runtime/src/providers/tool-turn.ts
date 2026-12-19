@@ -1,4 +1,4 @@
-import { prepareDeleteMessage, type DeleteAction } from '../delete-message.js';
+import { bindDeleteTurn, prepareDeleteMessage, type DeleteAction } from '../delete-message.js';
 import { runAnthropicToolTurn, type AnthropicMessageParam, type AnthropicToolCall, type AnthropicToolResultContentBlock, type AnthropicToolDef } from './anthropic-messages.js';
 import { runAzureToolTurn } from './azure-chat.js';
 import { runGoogleToolTurn, type GoogleContent, type GoogleToolCall, type GoogleToolDef, type GoogleToolResultPart } from './google-messages.js';
@@ -401,9 +401,7 @@ export async function runProviderToolTurn(required: ProviderToolTurnInput, optio
   const binding = input.deleteApproval;
   const signal = AbortSignal.any([controller.signal, binding.signal, ...(input.signal ? [input.signal] : [])]);
   try {
-    return await dispatchTurn({ ...input, deleteApproval: {
-      ...binding, signal, paths: call => binding.paths(call), singleInput: (call, path) => binding.singleInput(call, path),
-    }, onEvent(event) {
+    return await dispatchTurn({ ...input, deleteApproval: bindDeleteTurn(binding, signal), onEvent(event) {
       // An adapter can finish or disconnect while a custom executor is still waiting.
       if (event.type === 'end') controller.abort();
       input.onEvent(event);

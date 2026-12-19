@@ -17,6 +17,8 @@ export type DeleteApprovalProposal =
   | { readonly mode: 'raw-command'; readonly command: string; readonly cwd: string; readonly reason: string };
 export interface DeleteApprovalDecision {
   readonly approved: boolean;
+  /** Optional canonical ancestor of an approved provider target, for this turn only. */
+  readonly allowDirectoryForTurn?: string;
   readonly reason?: string;
 }
 export interface DeleteContext {

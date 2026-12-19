@@ -266,8 +266,9 @@ or `assembleRunToolHost`. A bridge with access to a complete message can call
 `prepareDeleteMessage(calls, binding)` directly and invoke each returned action once with
 its single-target executor. Explicit null selects ordinary dispatch. Never infer a batch
 from time, concurrent requests or model-generated IDs. Each subsequent round-trip gets
-a fresh check. A host can remember an explicit directory grant only for that turn, bound
-to the canonical root and turn signal. Clear it on abort or completion.
+a fresh check. A provider decision can include `allowDirectoryForTurn` with the absolute canonical path
+of an ancestor of an approved target inside the workspace. Only descendants are covered.
+Validation and freshness checks still run. The grant expires on turn end or abort.
 
 The trusted tool catalog owns path extraction and reconstruction. Classify every operation,
 including aliases, reject malformed input, preserve required options and validate each

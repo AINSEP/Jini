@@ -1,4 +1,5 @@
-import { askDeleteApproval, assertDeleteFresh, DeleteApprovalError, resolveDeleteTarget,
+import { realpath } from 'node:fs/promises';
+import { withinWorkspace, askDeleteApproval, assertDeleteFresh, DeleteApprovalError, resolveDeleteTarget,
   type DeleteScope, type ResolvedDeleteTarget } from './delete-approval.js';
 
 export interface DeleteCall { readonly name: string; readonly input: unknown }
@@ -83,4 +84,34 @@ export function createMcpDeleteHook(binding: DeleteBinding) {
     });
     return action === null ? null : action!(execute);
   };
+}
+
+
+/** Each provider invocation owns this closure, even when the host reuses its binding. */
+export function bindDeleteTurn(binding: DeleteBinding, signal: AbortSignal): DeleteBinding {
+  let grant: string | undefined;
+  signal.addEventListener('abort', () => { grant = undefined; }, { once: true });
+  const port: DeleteScope['port'] = {
+    ...(binding.port.validatePath ? { validatePath: (path, root) => binding.port.validatePath!(path, root) } : {}),
+    async requestApproval(proposal, context) {
+      // No directory grant can describe the effects of an opaque command.
+      if (proposal.mode === 'raw-command') return binding.port.requestApproval(proposal, context);
+      const paths = proposal.targets.map(target => target.realPath);
+      const current = grant;
+      if (current && paths.every(path => path !== current && withinWorkspace(current, path))) return { approved: true };
+      const answer = await binding.port.requestApproval(proposal, context);
+      const directory = answer?.allowDirectoryForTurn;
+      if (answer?.approved === true && directory && await validGrant(directory, binding.workspaceRoot, paths)) {
+        if (!signal.aborted) grant = directory;
+      }
+      return answer;
+    },
+  };
+  return { ...binding, port, signal, paths: c => binding.paths(c), singleInput: (c, path) => binding.singleInput(c, path) };
+}
+
+async function validGrant(directory: string, root: string, paths: readonly string[]) {
+  // A malformed or unrelated extension never broadens the signed-off target set.
+  return withinWorkspace(await realpath(root), directory) && await realpath(directory) === directory &&
+    paths.some(path => path !== directory && withinWorkspace(directory, path));
 }

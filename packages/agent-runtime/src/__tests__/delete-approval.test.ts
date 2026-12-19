@@ -144,3 +144,61 @@ it.each(['rm *', 'rm $file', 'rm $(pwd)', 'python -c pass', 'node -e x', 'perl -
   expect(result[0]?.code).toBe('DENIED');
   expect(existsSync(path('a'))).toBe(true);
 });
+
+it.each([true, false])('limits explicit serial grants to this turn and workspace, valid=%s', async valid => {
+  let prompts = 0;
+  const deleteApproval = binding(async () => {
+    prompts++;
+    return { approved: true, allowDirectoryForTurn: valid ? root : tmpdir() };
+  });
+  const validated: string[] = [];
+  deleteApproval.port.validatePath = async target => { validated.push(target); return { ok: true }; };
+  async function run(names: string[]) {
+    await runProviderToolTurn({
+      protocol: 'openai', apiKey: 'key', system: '', model: 'model', messages: [], tools: [{ id: 'remove' }],
+      onEvent: () => {}, executeTool: async request => {
+        await remove(request.input as Record<string, unknown>);
+        return { content: 'ok' };
+      },
+      adapters: { ...providerTurnAdapters, openai: async (_, options) => {
+        for (const id of names) {
+          await options!.executeTool!({ id, ...call(id) });
+          expect(existsSync(path(id))).toBe(false);
+        }
+        return { finishReason: 'stop', toolTurns: names.length };
+      } },
+    }, { deleteApproval });
+  }
+  await run(['a', 'b']);
+  expect(prompts).toBe(valid ? 1 : 2);
+  await run(['c']);
+  expect(prompts).toBe(valid ? 2 : 3);
+  expect(validated).toEqual(['a', 'b', 'c'].map(path));
+});
+
+it.each(['rmdir a', 'unlink a', 'truncate -s 0 a', 'shred -u a', 'mv b a', 'cp b a', 'echo x > a'])(
+  'proposes concrete destructive operands before %s', async command => {
+    const cards: DeleteApprovalProposal[] = [];
+    const hook = createNativeDeleteHook(binding(async proposal => { cards.push(proposal); return { approved: false }; }));
+    await hook({ kind: 'shell', command, cwd: root }, async () => { unlinkSync(path('a')); });
+    expect(cards).toMatchObject([{ mode: 'targets', targets: expect.arrayContaining([
+      expect.objectContaining({ realPath: path('a'), source: { kind: 'shell', command } }),
+    ]) }]);
+    expect(existsSync(path('a'))).toBe(true);
+  },
+);
+
+it('keeps going after a native executor error and refuses a swapped symlink', async () => {
+  const hook = createNativeDeleteHook(binding(async () => {
+    unlinkSync(path('a'));
+    symlinkSync('b', path('a'));
+    return { approved: true };
+  }));
+  const outcomes = await hook({ kind: 'native', tool: 'delete', paths: ['a', 'b', 'c'] }, async op => {
+    if (op.kind !== 'native' || op.paths[0] === path('b')) throw new Error('executor failure');
+    unlinkSync(op.paths[0]!);
+  });
+  expect(outcomes.map(o => o.status)).toEqual(['fingerprint-changed', 'error', 'deleted']);
+  expect(readFileSync(path('a'), 'utf8')).toBe('secret');
+  expect(existsSync(path('c'))).toBe(false);
+});
