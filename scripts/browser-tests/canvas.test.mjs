@@ -1,11 +1,47 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createToolRegistry } from '@jini-ai/core';
 import { launchChromium, runElectron, serveCanvasFixture } from './canvas-runtime.mjs';
 import { click, drag, selectTool, visibleCard } from './canvas-gestures.mjs';
 
 // Run against the built Canvas entries. Set CANVAS_CHROMIUM_BIN when Chromium is not on PATH.
 const timeout = 90_000;
 const geometry = { x: 0, y: 0, width: 200, height: 600, scale: 2, truncated: false };
+
+async function checkComponent(browser) {
+  const { createDesignCanvas, createCanvasHtmlPort } = await import('../../packages/canvas/dist/index.js');
+  const { createSourceAnalysis } = await import('../../packages/canvas/dist/adapters/parse5/index.js');
+  const { createMemoryCanvasStore } = await import('../../packages/canvas/dist/test-support/memory-store.js');
+  const { createToolExecutor } = await import('../../packages/daemon/dist/index.js');
+  const { scanHtmlRegions } = await import('../../packages/vibecoding/dist/html/node/index.js');
+  const boardId = 'component-preview';
+  const screenId = 'demo';
+  const handle = 'card';
+  const seed = { id: boardId, revision: 0, items: [], drawing: [], components: [], instances: [], hotspots: [], tokens: [],
+    screens: [{ id: screenId, html: '<section data-agent-element="card">Seed</section>', x: 0, y: 0, width: 320, height: 480, viewportWidth: 320 }] };
+  const store = createMemoryCanvasStore({ boards: [seed] });
+  const principal = { id: 'owner', kind: 'user', roles: [] };
+  const canvas = createDesignCanvas({ store, principal, policy: { authorize: () => 'allow' },
+    html: createCanvasHtmlPort({ scan: scanHtmlRegions, analyze: createSourceAnalysis() }) });
+  const registry = createToolRegistry({});
+  canvas.register({ registry });
+  const executor = createToolExecutor({ registry }, { delegate: {} });
+  const turn = { boardId, principal, run: { id: 'component-preview' } };
+  const execute = (toolId, expectedRevision, body) => executor.execute({
+    ...turn, toolId, input: { boardId, screenId, handle, expectedRevision, ...body },
+  });
+
+  assert.deepEqual((await execute('design.component.create', 0, {
+    componentId: 'card', text: 'Card', html: '<b data-prop="title">Default</b><span data-prop="badge">Badge</span>',
+    properties: { title: 'text', badge: 'boolean' }, props: { title: '<em>literal</em>', badge: false },
+  })).output, { revision: 1 });
+  const inspect = async () => browser.eval('window.canvasSmoke.componentPreview(' +
+    JSON.stringify((await store.read({ boardId })).screens[0].html) + ')');
+  assert.deepEqual(await inspect(), { display: 'none', title: '<em>literal</em>', elements: 0 });
+  assert.deepEqual((await execute('design.component.resetProps', 1, { names: ['badge'] })).output, { revision: 2 });
+  await canvas.finishTurn({ ...turn, status: 'completed' });
+  assert.deepEqual(await inspect(), { display: 'inline', title: '<em>literal</em>', elements: 0 });
+}
 
 async function checkBoard(browser) {
   await browser.waitFor('window.canvasSmoke?.cards().length === 3');
@@ -36,6 +72,7 @@ test('Chromium edits the real board, replays a persisted stroke, and captures be
   const browser = await launchChromium(t);
   await browser.open(url);
   await checkBoard(browser);
+  await checkComponent(browser);
   const drawing = await persistDrawing(browser);
   const firstLoad = await browser.eval('performance.timeOrigin');
   await browser.reload();

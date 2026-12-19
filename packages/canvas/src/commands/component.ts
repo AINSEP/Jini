@@ -12,7 +12,7 @@ function componentTarget({ element, nodes }: {
   const range = element.inner;
   const matches = nodes.filter(node => node.opening?.start === element.start);
   const node = matches[0];
-  // Only scan-supplied inner spans confirmed by the parser can authorize replacements.
+  // The scan must supply the writable span. Analysis confirms its context and exact boundaries.
   if (!range || matches.length !== 1 || !node || !matchesTarget(node, element, range)) {
     rejectInput('canvas.component.inner-range', 'The linked element has no safe inner source range for component HTML.');
   }
@@ -20,7 +20,7 @@ function componentTarget({ element, nodes }: {
 }
 
 function matchesTarget(node: CanvasSourceNode, element: CanvasElement, range: CanvasSourceRange): boolean {
-  return node.handle === element.handle && node.opening?.end === element.openEnd &&
+  return node.outer !== undefined && node.handle === element.handle && node.opening?.end === element.openEnd &&
     node.inner?.start === range.start && node.inner.end === range.end;
 }
 
@@ -28,7 +28,6 @@ type ComponentEdit = { element: CanvasElement; range: CanvasSourceRange; fragmen
 
 const screenLimit = 256 * 1024;
 const operationLimit = 2 * 1024 * 1024;
-
 
 function expansionLimit(limit: number): never {
   return rejectInput('canvas.component.limit', `Expansion exceeds ${limit} bytes.`);
@@ -79,11 +78,16 @@ function assertNodeContext(node: CanvasSourceNode, edits: readonly ComponentEdit
   if (root && !matchesRenderedRoot(node, root)) contextChanged(root.element.handle);
 }
 
+const tableContexts = new Set(['table', 'tbody', 'thead', 'tfoot', 'tr', 'colgroup']);
+
 function matchesRenderedRoot(node: CanvasSourceNode, root: ComponentEdit): boolean {
+  if (node.inner) return matchesTarget(node, root.element, root.range);
+  // A table insertion context can foster-parent literal text outside the root.
+  if (tableContexts.has(node.tag)) return false;
   // Literal less-than text accepted by the slot analyzer can mark the parent recovered.
   // The final parse still provides the explicit outer end, which must be the original close.
   return node.handle === root.element.handle && node.opening?.end === root.range.start &&
-    node.outer?.end === root.range.end + root.closingLength!;
+    node.outer?.end === root.range.end + root.closingLength! && /<[^a-zA-Z!/?]/u.test(root.fragment);
 }
 
 function outsideTree(nodes: readonly CanvasSourceNode[], edits: readonly ComponentEdit[]) {
@@ -194,6 +198,8 @@ function utf8Length(source: string): number {
 }
 
 function checkExpansion(source: string, previous: number): number {
+  // UTF-8 cannot use fewer bytes than the source has UTF-16 code units.
+  if (source.length > screenLimit) expansionLimit(screenLimit);
   const bytes = utf8Length(source);
   if (bytes > screenLimit) expansionLimit(screenLimit);
   if (previous + bytes > operationLimit) expansionLimit(operationLimit);
@@ -249,8 +255,8 @@ function withCheckedProps({ definition, instance }: { definition: CanvasComponen
 
 function validateDefinition({ definition, html }: { definition: CanvasComponent; html: CanvasHtmlPort }): void {
   const nodes = validateComponent(definition, html);
-  // The scan still validates authored handle boundaries. Analysis detects duplicate parsed handles.
   checkRenderedHandles(nodes, []);
+  // The host parser is the authority on whether authored HTML is safely addressable.
   if (definition.html !== undefined) html.elements({ html: definition.html });
 }
 

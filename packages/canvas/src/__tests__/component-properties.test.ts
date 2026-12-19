@@ -127,14 +127,22 @@ describe('component properties', () => {
   });
 
   it('allows a nested element handle that does not collide with the screen', async () => {
-    const { call, store, seed } = htmlFixture();
+    const { call, store, seed, dependencies } = htmlFixture();
+    const source = seed.screens[0]!.html + '<section data-agent-element="other">Other</section>';
+    await store.commit({ boardId: seed.id, principal: dependencies.principal, run: { id: 'seed' }, expectedRevision: 0,
+      next: { ...seed, revision: 1, screens: [{ ...seed.screens[0]!, html: source }] } });
     await call('design.component.create', {
       componentId: 'nested', text: 'Nested', html: '<span data-agent-element="badge">Nested</span>',
-      screenId: 'start', handle: 'title', expectedRevision: 0,
+      screenId: 'start', handle: 'title', expectedRevision: 1,
     });
     const saved = await store.read({ boardId: seed.id });
     expect(saved?.screens[0]?.html).toContain('<span data-agent-element="badge">Nested</span>');
     expect(saved?.instances).toHaveLength(1);
+    const second = { componentId: 'nested', screenId: 'start', handle: 'other', expectedRevision: 2 };
+    await expect(call('design.component.bind', { ...second, override: 'Ignored' }))
+      .rejects.toMatchObject({ code: 'canvas.component.override', message: 'HTML component nested cannot use a text override. Details: canvas.component.override' });
+    await expect(call('design.component.bind', second)).rejects.toMatchObject({ code: 'canvas.component.handle-collision' });
+    expect(await store.read({ boardId: seed.id })).toEqual(saved);
   });
 
   it('rejects slots and declarations that do not agree', async () => {
