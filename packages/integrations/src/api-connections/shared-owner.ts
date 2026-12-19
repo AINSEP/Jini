@@ -6,6 +6,7 @@ import type { SharedOAuthConnection } from './shared.js';
 import type { OAuthClient } from "@jini-ai/core/contracts/oauth";
 import type { KeyringPort, SecretSealerPort, VaultRepoPort, VaultMeta, VaultContext } from '@jini-ai/core/contracts/vault';
 import type { SecretsVaultService } from '@jini-ai/core/contracts/site/secrets-credential-sets';
+import { matchesIssuance, type GrantKey } from './issuance.js';
 import type { ApiConnectionRecordStore, ApiConnectionTokenStore } from './ports.js';
 
 /** Issuing configuration is sealed in the owner store; a consuming site's client cannot replace it. */
@@ -27,11 +28,21 @@ function assertIssuingContext(context: SharedOAuthIssuingContext, unavailable: (
   if (context.descriptor.pluginId !== context.identity.pluginId || context.descriptor.connectionId !== context.identity.connectionId) throw unavailable();
 }
 
+function matchesSharedIssuance(context: SharedOAuthIssuingContext & { issuance?: unknown }, key: GrantKey): boolean {
+  const { issuance, client, identity } = context;
+  // The owner snapshot must corroborate the complete requesting client and endpoint.
+  return matchesIssuance(issuance, key)
+    && issuance.client.clientId === client.clientId
+    && issuance.client.authMethod === client.authMethod
+    && issuance.client.clientSecret === client.clientSecret
+    && issuance.tokenEndpoint === identity.tokenEndpoint;
+}
+
 /** Opens one sealed issuing context, refusing a copied context or mismatched issuing client.
  * @complexity One selected owner-vault read; no inventory or polling.
  */
 export async function readSharedOAuthContext(required: { vault: SecretsVaultService; credentialId: string; ownerWorkspaceId: string;
-  apiConnectionVaultScope(input: { workspaceId: string }): VaultContext; contextId(input: { credentialId: string }): string; unavailable(): ApiConnectionError }, _optional = {}): Promise<SharedOAuthIssuingContext | null> {
+  apiConnectionVaultScope(input: { workspaceId: string }): VaultContext; contextId(input: { credentialId: string }): string; unavailable(): ApiConnectionError }, options: { grantKey?: GrantKey } = {}): Promise<SharedOAuthIssuingContext | null> {
   const { apiConnectionVaultScope, contextId, unavailable, ownerWorkspaceId } = required;
   const found = await required.vault.get({ ...apiConnectionVaultScope({ workspaceId: ownerWorkspaceId }), id: contextId({ credentialId: required.credentialId }) });
   if (!found) return null;
@@ -39,6 +50,9 @@ export async function readSharedOAuthContext(required: { vault: SecretsVaultServ
   const context = found.payload?.value as unknown as SharedOAuthIssuingContext | undefined;
   if (!context || context.credentialId !== required.credentialId) throw unavailable();
   assertIssuingContext(context, unavailable);
+  const key = options.grantKey;
+  // Opted-in reads fail closed when the sealed context lacks evidence for this grant.
+  if (key && (key.owner !== ownerWorkspaceId || !matchesSharedIssuance(context, key))) throw unavailable();
   return context;
 }
 

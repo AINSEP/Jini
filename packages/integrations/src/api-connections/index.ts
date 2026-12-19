@@ -54,3 +54,5 @@ export { startApiConnectionSignIn, runApiConnectionConnect, type ApiConnectionCo
 
 // Archive adapters use the same codec as live token reads and writes.
 export { buildTokenPayload, parseTokenPayload } from './token-store/record.js';
+
+export type { GrantKey, IssuanceV2, GrantVersion, GrantCutover, IssuanceSource, GrantFence } from './issuance.js';

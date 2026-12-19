@@ -1,0 +1,112 @@
+import type { OAuthClient, RegisteredOAuthClient } from '@jini-ai/core/contracts/oauth';
+import type { SealedSecret } from '@jini-ai/core/contracts/vault';
+
+export type GrantKey = { owner: string; server: string; incarnation: string; grant: string };
+
+export type IssuanceV2 = {
+  schema: 2;
+  key: GrantKey;
+  issuer: string;
+  client: OAuthClient;
+  registration: { kind: 'static'; revision: string } |
+    { kind: 'dynamic'; endpoint: string; registered: RegisteredOAuthClient };
+  tokenEndpoint: string;
+  resource: string | null;
+  scopes: readonly string[];
+};
+
+export type GrantVersion = { editVersion: number; grantRevision: number; sealedOAuth: SealedSecret };
+export type GrantCutover = 'migrated' | 'current' | 'reauthorize' | 'conflict';
+
+export interface IssuanceSource {
+  /** Authenticates issuance against this exact grant and sealed version before returning evidence. */
+  verified(key: GrantKey, prior: GrantVersion): Promise<IssuanceV2 | null>;
+}
+
+export interface GrantFence {
+  exclusive<T>(key: GrantKey, work: (epoch: number) => Promise<T>): Promise<T>;
+  read(key: GrantKey): Promise<GrantVersion & { schema: 1 | 2 }>;
+  replace(
+    key: GrantKey, epoch: number, prior: GrantVersion,
+    next: { sealedOAuth: SealedSecret; schema: 2 } | { blocked: true },
+  ): Promise<boolean>;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isNonemptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function exactKey(value: unknown, key: GrantKey): boolean {
+  // Each coordinate is required because a valid envelope may belong to a different grant.
+  const coordinates = ['owner', 'server', 'incarnation', 'grant'] as const;
+  return isRecord(value) && coordinates.every(coordinate =>
+    isNonemptyString(value[coordinate]) && value[coordinate] === key[coordinate]);
+}
+
+function absoluteUrl(value: unknown): URL | null {
+  // URL parsing strips whitespace and normalizes backslashes. Retain only unambiguous evidence.
+  if (!isNonemptyString(value) || /[\u0000-\u0020\u007f\\#]/u.test(value)) return null;
+  return URL.canParse(value) ? new URL(value) : null;
+}
+
+function isEndpoint(value: unknown): boolean {
+  // The URL parser accepts special-scheme forms without an authority delimiter.
+  if (typeof value !== 'string' || !/^https:\/\//iu.test(value)) return false;
+  const url = absoluteUrl(value);
+  return url !== null && url.username === '' && url.password === '';
+}
+
+function isClient(value: unknown): value is OAuthClient {
+  // The auth method determines whether there must be a secret and how it is sent.
+  if (!isRecord(value) || !isNonemptyString(value.clientId)) return false;
+  const hasSecret = typeof value.clientSecret === 'string' && value.clientSecret.length > 0;
+  if (value.authMethod === 'none') return value.clientSecret === undefined || hasSecret;
+  return (value.authMethod === 'client_secret_basic' || value.authMethod === 'client_secret_post') && hasSecret;
+}
+
+function isRegistrationTime(value: unknown): boolean {
+  return value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
+}
+
+function isRegistrationResponse(value: unknown, client: OAuthClient): boolean {
+  return isRecord(value)
+    && value.clientId === client.clientId
+    && value.clientSecret === (client.clientSecret ?? null)
+    && value.tokenEndpointAuthMethod === client.authMethod
+    && (value.registrationClientUri === null || isEndpoint(value.registrationClientUri))
+    && isRegistrationTime(value.clientIdIssuedAt)
+    && isRegistrationTime(value.clientSecretExpiresAt);
+}
+
+function isRegistration(value: unknown, client: OAuthClient): boolean {
+  // A static configuration revision cannot stand in for the original dynamic response.
+  if (!isRecord(value)) return false;
+  if (value.kind === 'static') return isNonemptyString(value.revision);
+  return value.kind === 'dynamic' && isEndpoint(value.endpoint) && isRegistrationResponse(value.registered, client);
+}
+
+function isScopeList(value: unknown): boolean {
+  return Array.isArray(value) && Array.from(value).every(scope =>
+    typeof scope === 'string' && /^[\x21\x23-\x5b\x5d-\x7e]+$/u.test(scope));
+}
+
+function isResource(value: unknown): boolean {
+  // Only a proven omission may use null. RFC 8707 also permits non-HTTP absolute URIs.
+  if (value === null) return true;
+  const url = absoluteUrl(value);
+  return url !== null && url.username === '' && url.password === '';
+}
+
+/** Validates authenticated evidence before it can be sealed or used. The host authenticates its source
+ * and enforces egress policy independently at send time.
+ */
+export function matchesIssuance(value: unknown, key: GrantKey): value is IssuanceV2 {
+  return isRecord(value) && value.schema === 2 && exactKey(value.key, key)
+    && isEndpoint(value.issuer) && isEndpoint(value.tokenEndpoint)
+    && isClient(value.client) && isRegistration(value.registration, value.client)
+    && isResource(value.resource) && isScopeList(value.scopes);
+}
