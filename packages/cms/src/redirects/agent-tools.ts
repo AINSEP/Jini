@@ -1,5 +1,5 @@
 import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
-import { hostReadRef } from "@jini-ai/core";
+import { defineTool, hostReadRef } from "@jini-ai/core";
 import { MAX_IMPORT_BATCH_SIZE, MAX_PRIORITY, MAX_TARGET_LENGTH, MIN_PRIORITY, MIN_TARGET_LENGTH, VALID_STATUS_CODES } from "./redirects.js";
 import { REDIRECT_MATCH_TYPES, REDIRECT_SOURCES, REDIRECT_STATUSES } from "./types.js";
 
@@ -139,7 +139,7 @@ const IMPORT_SCHEMA = {
       type: "array",
       minItems: 1,
       maxItems: MAX_IMPORT_BATCH_SIZE,
-      description: `1-${MAX_IMPORT_BATCH_SIZE} redirect rules to create. Each rule is validated and written through the identical chokepoint a single redirects_create call uses (own pattern/target-allowlist/duplicate/cycle checks); one invalid rule does not abort the rest of the batch — check the response's 'failed' list.`,
+      description: `Between 1 and ${MAX_IMPORT_BATCH_SIZE} new redirect rules. The result lists any rejected rules in failed.`,
       items: CREATE_SCHEMA,
     },
   },
@@ -166,70 +166,117 @@ const UPDATE_SCHEMA = {
   },
 } as const;
 
-const REDIRECTS_LIST_TOOL: AgentToolDefinition = {
+const REDIRECTS_LIST_TOOL: AgentToolDefinition = defineTool({
   name: "redirects_list",
   inputExample: { status: "active" },
-  description: "Lists the workspace's redirect rules, optionally filtered by status/source/matchType. Rules in the Trash (removed with redirects_tombstone) are not listed; 'disabled' rules here are ones switched off, not removed. Read-only.",
+  purpose: "List the site’s URL redirect rules.",
+  description: `List the site’s URL redirect rules.
+Use when: You want to audit existing forwarding rules or see which ones are active or switched off.
+Don't use when: You already have the id of a specific rule. Use redirects_get.
+Arguments: With no filters, the list includes every rule outside the Trash.
+Returns: Read rules for each source, destination, status, and id.
+Side effects: Reads redirect rules without changing site routing.
+Fails when: The filters are invalid or you cannot manage redirects.`,
   sideEffects: "none",
   authorization: { permission: MANAGE_REDIRECTS_PERMISSION },
   inputSchema: LIST_SCHEMA,
-};
+});
 
-const REDIRECTS_GET_TOOL: AgentToolDefinition = {
+const REDIRECTS_GET_TOOL: AgentToolDefinition = defineTool({
   name: "redirects_get",
   inputExample: { id: "example-redirect" },
-  description: "Fetches a single redirect rule by id. Read-only.",
+  purpose: "Read the source and destination of one redirect rule.",
+  description: `Read the source and destination of one redirect rule.
+Use when: You have a rule id and need to see what matches it, where it sends visitors, or its response code.
+Don't use when: You want traffic counts. Use redirects_get_hits.
+Arguments: Get the id from redirects_list or an earlier redirect result.
+Returns: Read rule for the source pattern, destination, status code, and whether it is enabled.
+Side effects: Reads the rule without changing it.
+Fails when: The id is missing, the rule cannot be found, or you cannot manage redirects.`,
   sideEffects: "none",
   authorization: { permission: MANAGE_REDIRECTS_PERMISSION },
   inputSchema: REDIRECT_ID_SCHEMA,
-};
+});
 
-const REDIRECTS_GET_HITS_TOOL: AgentToolDefinition = {
+const REDIRECTS_GET_HITS_TOOL: AgentToolDefinition = defineTool({
   name: "redirects_get_hits",
   inputExample: { id: "example-redirect" },
-  description: "Fetches aggregate hit stats (total hit count, last-hit time) for a redirect rule by id. Read-only. Returns hitCount:0 if the rule has never been hit.",
+  purpose: "Check how often one redirect has been used.",
+  description: `Check how often one redirect has been used.
+Use when: You are deciding whether an old redirect still receives traffic.
+Don't use when: You want to see where the redirect points. Use redirects_get.
+Arguments: Get the redirect id from redirects_list or an earlier redirect result.
+Returns: Read stats.hitCount and stats.lastHitAt. A rule with no recorded use has a count of zero.
+Side effects: Reads traffic totals without changing the rule.
+Fails when: The rule cannot be found or you cannot manage redirects.`,
   sideEffects: "none",
   authorization: { permission: MANAGE_REDIRECTS_PERMISSION },
   inputSchema: REDIRECT_ID_SCHEMA,
-};
+});
 
-const REDIRECTS_CREATE_TOOL: AgentToolDefinition = {
+const REDIRECTS_CREATE_TOOL: AgentToolDefinition = defineTool({
   name: "redirects_create",
   inputExample: { matchType: "exact", fromPattern: "/old-about", toTarget: "/about", statusCode: 301 },
-  description:
-    "Creates a new manual redirect rule. Rejects an unsafe/disallowed absolute target, collapses a one-hop chain onto an existing active rule's own target, and rejects a resulting cycle. Rejects a duplicate exact-match rule for the same fromPattern.",
+  purpose: "Create a redirect from an old URL to a new destination.",
+  description: `Create a redirect from an old URL to a new destination.
+Use when: You moved a page or need a new forwarding rule for one URL or pattern.
+Don't use when: You want to change an existing rule or add many rules. Use redirects_update or redirects_import.
+Arguments: Choose a matching rule and use a public site path or an approved external address. A one-hop chain can be shortened to the final destination.
+Returns: Read rule for the saved redirect, including its id and destination.
+Side effects: Saves a new rule that can forward matching public requests.
+Fails when: Duplicate exact matches, loops, protected paths, disallowed targets, or insufficient permission prevent the write.`,
   sideEffects: "mutates-durable-state",
   authorization: { permission: MANAGE_REDIRECTS_PERMISSION },
   inputSchema: CREATE_SCHEMA,
-};
+});
 
-const REDIRECTS_UPDATE_TOOL: AgentToolDefinition = {
+const REDIRECTS_UPDATE_TOOL: AgentToolDefinition = defineTool({
   name: "redirects_update",
   inputExample: { id: "example-redirect", status: "disabled" },
-  description: "Edits one or more fields on an existing redirect rule. Only provided fields change; omitted fields keep their current value. Same validation as redirects_create.",
+  purpose: "Change an existing URL redirect rule.",
+  description: `Change an existing URL redirect rule.
+Use when: You want to change a destination, status code, or whether a redirect is switched on.
+Don't use when: You want to add a new rule or move a rule to the Trash. Use redirects_create or redirects_tombstone.
+Arguments: Get the rule id from redirects_list. Supply only the fields you want to change.
+Returns: Read rule for the updated source, destination, and status.
+Side effects: Saves the fields you provide. Omitted fields stay as they were.
+Fails when: The rule is missing, the proposed redirect is invalid or unsafe, or you lack permission.`,
   sideEffects: "mutates-durable-state",
   authorization: { permission: MANAGE_REDIRECTS_PERMISSION },
   inputSchema: UPDATE_SCHEMA,
-};
+});
 
-const REDIRECTS_TOMBSTONE_TOOL: AgentToolDefinition = {
+const REDIRECTS_TOMBSTONE_TOOL: AgentToolDefinition = defineTool({
   name: "redirects_tombstone",
   inputExample: { id: "example-redirect" },
-  description: "Removes a redirect rule by moving it to the Trash: it stops matching and leaves the redirect rule list (only the Trash shows it). Works on an active or a switched-off rule. Restore it from the Trash, or with redirects_update status 'active'. Idempotent: removing a rule already in the Trash is a no-op.",
+  purpose: "Move a URL redirect to the Trash.",
+  description: `Move a URL redirect to the Trash.
+Use when: You want to remove a redirect from the rule list and keep it restorable.
+Don't use when: You want to switch a rule off while keeping it listed. Use redirects_update with disabled status.
+Arguments: Use the rule id from redirects_list. You can restore it from the Trash or set its status to active with redirects_update.
+Returns: Read rule for the removed rule and tombstoned for its removal status.
+Side effects: Stops matching public requests and moves the rule to the Trash. Repeating the removal has no additional effect.
+Fails when: The rule cannot be found or the removal is not allowed.`,
   sideEffects: "mutates-durable-state",
   authorization: { permission: MANAGE_REDIRECTS_PERMISSION },
   inputSchema: REDIRECT_ID_SCHEMA,
-};
+});
 
-const REDIRECTS_IMPORT_TOOL: AgentToolDefinition = {
+const REDIRECTS_IMPORT_TOOL: AgentToolDefinition = defineTool({
   name: "redirects_import",
   inputExample: { rules: [{ matchType: "exact", fromPattern: "/old-about", toTarget: "/about", statusCode: 301 }] },
-  description:
-    `Creates up to ${MAX_IMPORT_BATCH_SIZE} redirect rules in one call. Each rule gets the identical validation a single redirects_create call gets (pattern/target-allowlist/duplicate/cycle checks); a per-rule failure is reported in 'failed' and does not abort the rest of the batch.`,
+  purpose: "Create several URL redirects in one batch.",
+  description: `Create several URL redirects in one batch.
+Use when: You moved many URLs and have the old and new addresses for each.
+Don't use when: You need to edit existing redirects or add only one rule. Use redirects_update or redirects_create.
+Arguments: Pass an array of rules. Each rule needs the same details you would use to create one redirect.
+Returns: Read created for saved rules and failed for individual rows that could not be saved.
+Side effects: Saves each accepted redirect. A rejected row does not undo other saved rows.
+Fails when: A malformed array, too many rows, or insufficient permission prevents the batch. Invalid individual redirects are reported in failed.`,
   sideEffects: "mutates-durable-state",
   authorization: { permission: MANAGE_REDIRECTS_PERMISSION },
   inputSchema: IMPORT_SCHEMA,
-};
+});
 
 /**
  * The Redirects domain's fixed agent-tool catalog — see this file's header for the one

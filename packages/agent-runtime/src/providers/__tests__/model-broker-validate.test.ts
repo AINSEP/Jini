@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateAnthropic, validateGoogle, validateOpenAi } from '../model-broker-validate.js';
+import { parseModelBrokerRequest } from '../model-broker.js';
 import { chatBody, fixture } from './model-broker-fixture.js';
 
 const binding = (protocol: 'anthropic' | 'openai' | 'google') => fixture({ binding: { protocol } }).binding;
@@ -327,5 +328,29 @@ describe('validateGoogle tools and config', () => {
 
   it('rejects a nonimage direct inlineData', () => {
     expect(google(googleWith({ contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'text/plain', data: 'abc' } }] }] }))).toBe(false);
+  });
+});
+
+describe('binding-free route parsing', () => {
+  it('presents a valid model and limit without granting either', () => {
+    const body = { ...anthropicBody, model: 'other-model', max_tokens: Number.MAX_SAFE_INTEGER };
+    expect(parseModelBrokerRequest({ protocol: 'anthropic', body })).toEqual({
+      protocol: 'anthropic', body, model: 'other-model', maxOutputTokens: Number.MAX_SAFE_INTEGER,
+    });
+    expect(anthropic(body)).toBe(false);
+    expect(anthropic({ ...body, model: anthropicBody.model })).toBe(false);
+    expect(anthropic({ ...anthropicBody, model: 'other-model' })).toBe(false);
+  });
+
+  it('parses the Google output limit without inventing a body model', () => {
+    expect(parseModelBrokerRequest({ protocol: 'google', body: googleBody })).toEqual({
+      protocol: 'google', body: googleBody, maxOutputTokens: 30,
+    });
+  });
+
+  it('refuses ambiguous OpenAI token limit aliases at the route boundary', () => {
+    expect(parseModelBrokerRequest({
+      protocol: 'openai', body: { ...chatBody, max_tokens: 1, max_completion_tokens: 1 },
+    })).toBeUndefined();
   });
 });

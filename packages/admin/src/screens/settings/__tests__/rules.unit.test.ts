@@ -303,6 +303,7 @@ describe("buildExternalMcpFieldSpecs — exhaustive coverage of the PUT route's 
     transport: true,
     enabled: true,
     command: true,
+    cwd: true,
     url: true,
     args: true,
     allowedToolNames: true,

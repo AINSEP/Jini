@@ -82,6 +82,8 @@ export * from './object-store.js';
 export * from './naming.js';
 
 export type { AgentToolSideEffect, AgentToolActorClassRule, AgentToolDefinition } from './agent-tools.js';
+export { checkToolDescription, defineTool } from './tool-description.js';
+export { arg } from './tool-arguments.js';
 
 export * from "./registration-kit.js";
 export {
@@ -142,3 +144,5 @@ export type { MediaProviderCatalogPolicy, MediaProviderOption, ProviderPreset, P
 
 export { ToolRegistryToken } from './tool-tokens.js';
 export type { CommandHistoryRecorder, CommandHistoryStep } from './contracts/command-history.js';
+
+export { createCommandHistoryRecorder, commandHistorySizeBytes, type CommandHistory, type CommandHistoryPort } from './command-history.js';

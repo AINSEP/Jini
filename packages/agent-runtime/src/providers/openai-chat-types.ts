@@ -55,7 +55,7 @@ export interface OpenAiToolResult {
 }
 
 /** Host-owned tool execution — same "the collaborator is always supplied" convention as `anthropic-messages.ts#AnthropicToolExecutor`. */
-export type OpenAiToolExecutor = (call: OpenAiToolCall) => Promise<OpenAiToolResult>;
+export type OpenAiToolExecutor = ((call: OpenAiToolCall) => Promise<OpenAiToolResult>) & { prepareMessage?: (calls: readonly OpenAiToolCall[]) => Promise<void> };
 
 export type OpenAiTurnEndReason = TurnEndReason;
 

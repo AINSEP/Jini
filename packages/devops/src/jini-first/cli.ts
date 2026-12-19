@@ -1,0 +1,63 @@
+#!/usr/bin/env node
+import { readFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import { check } from './check.js';
+import { hook } from './hook.js';
+import type { LabelEvent } from './review-policy.js';
+import { createCapabilityMatcher, loadCapabilities, type CapabilityMatcher } from './index.js';
+
+const USAGE = 'Usage: jini-first check [--base <ref>] [--label-events <file>] [--json] | hook [--warn] | search "<words>"';
+
+function reportCheck(base: string, json: boolean | undefined, matcher: CapabilityMatcher, eventFile?: string): number {
+  const events: LabelEvent[] = eventFile ? JSON.parse(readFileSync(eventFile, 'utf8')) as LabelEvent[] : [];
+  const findings = check(process.cwd(), base, matcher, events);
+  if (json) console.log(JSON.stringify(findings));
+  else for (const finding of findings) console.error(finding.message);
+  return Number(findings.length > 0);
+}
+
+function reportHook(matcher: CapabilityMatcher, warn = false): number {
+  const findings = hook(JSON.parse(readFileSync(0, 'utf8')), process.cwd(), matcher);
+  if (!findings.length) return 0;
+  const message = findings.map(finding => finding.message).join('\n');
+  // Claude adds advisory context before the tool runs without changing permissions.
+  const decision = warn ? { additionalContext: message }
+    : { permissionDecision: 'deny', permissionDecisionReason: message };
+  console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', ...decision } }));
+  return 0;
+}
+
+function main(): number {
+  const { positionals, values } = parseArgs({
+    allowPositionals: true, options: { base: { type: 'string' }, 'label-events': { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean' }, warn: { type: 'boolean' } },
+  });
+  const [command, ...args] = positionals;
+  if (values.help) {
+    console.log(USAGE);
+    return 0;
+  }
+  const matcher = createCapabilityMatcher(loadCapabilities());
+  switch (command) {
+    case 'check':
+      return reportCheck(values.base ?? args[0] ?? 'origin/main', values.json, matcher, values['label-events']);
+    case 'search': {
+      for (const result of matcher.search(args.join(' '))) {
+        console.log(`${result.entryPoint} — ${result.capability}\n  ${result.importLine}`);
+      }
+      return 0;
+    }
+    case 'hook':
+      return reportHook(matcher, values.warn);
+    default:
+      throw new Error(USAGE);
+  }
+}
+
+try {
+  process.exitCode = main();
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error);
+  if (process.argv.includes('--json')) console.log(JSON.stringify([{ rule: 'error', message }]));
+  else console.error(`jini-first: ${message}`);
+  process.exitCode = 1;
+}

@@ -90,7 +90,7 @@ function registration({ toolId, dependencies, approvalMs, revisionedScreens }: {
       const input = commandInput({ toolId, raw: context.input });
       const boardId = id(input, 'boardId');
       const turn = { boardId, principal: context.principal, run: context.run };
-      const board = await readBoard({ dependencies, boardId });
+      const board = await readBoard({ dependencies, boardId, signal: context.signal });
       return commands[toolId]({ dependencies, board, input, turn, context, revisionedScreens });
     },
   };

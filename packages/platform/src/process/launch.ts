@@ -2,6 +2,7 @@ import { ChildProcess, spawn, type SpawnOptions, type StdioOptions } from "node:
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createCommandInvocation } from "../command.js";
+import { readProcessEnvironment } from "../windows-system-tools.js";
 import { register, stopLaunchedChild, type StopOptions } from "./registry.js";
 import { killWindowsTree, type TreeStopOptions } from "./tree.js";
 
@@ -17,7 +18,9 @@ export interface ChildSpec {
 export interface LaunchOptions extends TreeStopOptions {
   detached?: "user";
   /** Use a sibling guard when the caller must receive native CLI spawn errors and the original pid. */
-  wrapper?: boolean | "sibling";
+  wrapper?: boolean | "sibling" | "none";
+  /** Absolute path to a Node supervisor script shipped outside the host bundle. */
+  supervisorPath?: string | undefined;
   spawn?: (spec: { command: string; args: readonly string[] }, options: SpawnOptions) => ChildProcess;
 }
 
@@ -28,12 +31,25 @@ export interface LaunchedChild {
   stop(options?: StopOptions): Promise<void>;
 }
 
-function supervisorArgs(args: string[]): string[] {
-  // Source checkouts run through tsx. Published packages use only Node.
-  if (import.meta.url.endsWith(".ts")) {
-    return ["--import", pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href, fileURLToPath(new URL("./supervisor.ts", import.meta.url)), ...args];
+export class SupervisorStartupError extends Error {
+  readonly code = "SUPERVISOR_STARTUP_FAILED";
+
+  constructor(readonly supervisorPath: string, detail: string, cause?: unknown) {
+    super(`Process supervisor at "${supervisorPath}" failed to start: ${detail}`, { cause });
+    this.name = "SupervisorStartupError";
   }
-  return [fileURLToPath(new URL("./supervisor.js", import.meta.url)), ...args];
+}
+
+function supervisorPath(): string {
+  return fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "./supervisor.ts" : "./supervisor.js", import.meta.url));
+}
+
+function supervisorArgs(path: string, args: string[], useSource: boolean): string[] {
+  // Only the default script in a source checkout needs tsx. An explicit path is a Node entry point.
+  if (useSource && path.endsWith(".ts")) {
+    return ["--import", pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href, path, ...args];
+  }
+  return [path, ...args];
 }
 
 function withChannel(stdio: StdioOptions = "pipe"): StdioOptions {
@@ -43,22 +59,42 @@ function withChannel(stdio: StdioOptions = "pipe"): StdioOptions {
   return streams;
 }
 
-function startSibling(pid: number, force: () => void): () => void {
-  const guard = spawn(process.execPath, supervisorArgs(["guard", String(pid)]), {
-    detached: true, windowsHide: true, stdio: ["ignore", "ignore", "inherit", "ipc"],
-    env: { SystemRoot: process.env.SystemRoot, ELECTRON_RUN_AS_NODE: "1" },
-  });
-  let armed = true;
-  guard.on("error", error => process.emitWarning(error));
-  guard.once("close", () => {
-    if (armed) {
-      try { force(); } catch (error) { process.emitWarning(String(error)); }
+function watchSibling(guard: ChildProcess, path: string, force: () => void): () => void {
+  let ready = false;
+  let disarmed = false;
+  let spawnError: Error | undefined;
+  guard.on("message", message => { ready ||= message === "ready"; });
+  guard.on("error", error => { spawnError = error; });
+  guard.once("close", (code, signal) => {
+    // Report a startup failure even if the CLI itself was short-lived.
+    if (!ready) {
+      process.emitWarning(new SupervisorStartupError(path,
+        spawnError?.message ?? `exited before reporting ready (code ${code}, signal ${signal})`, spawnError));
+      return;
     }
+    // A completed launch no longer owns the target PID. It may already have been recycled.
+    if (disarmed) return;
+    try { force(); } catch (error) { process.emitWarning(String(error)); }
   });
   return () => {
-    armed = false;
+    disarmed = true;
     if (guard.connected) guard.send("done");
   };
+}
+
+function startSibling(pid: number, force: () => void, options: LaunchOptions, env = readProcessEnvironment()): (() => void) | undefined {
+  const path = options.supervisorPath ?? supervisorPath();
+  try {
+    const guard = spawn(process.execPath, supervisorArgs(path, ["guard", String(pid)], options.supervisorPath === undefined), {
+      detached: true, windowsHide: true, stdio: ["ignore", "ignore", "inherit", "ipc"],
+      env: { SystemRoot: env.SystemRoot, ELECTRON_RUN_AS_NODE: "1" },
+    });
+    return watchSibling(guard, path, force);
+  } catch (error) {
+    // The CLI has already spawned. Preserve its native PID and report the guard failure independently.
+    process.emitWarning(new SupervisorStartupError(path, String(error), error));
+    return undefined;
+  }
 }
 
 function signalGroup(pid: number, signal: NodeJS.Signals | 0, options: LaunchOptions): boolean {
@@ -76,15 +112,7 @@ function manageGroup(child: ChildProcess, pid: number, options: LaunchOptions, n
     if (windows) killWindowsTree(pid, options.execFileSync);
     else signalGroup(pid, "SIGKILL", options);
   };
-  let disarm: (() => void) | undefined;
-  if (native && options.wrapper === "sibling") {
-    try { disarm = startSibling(pid, force); }
-    catch (error) {
-      // The original spawn has succeeded. Keep its stream and error listeners intact.
-      process.emitWarning(String(error));
-      force();
-    }
-  }
+  const disarm = native && options.wrapper === "sibling" ? startSibling(pid, force, options) : undefined;
   let stopping: Promise<void> | undefined;
   let finish: (() => void) | undefined;
   function stop({ graceMs = 2000 }: StopOptions = {}): Promise<void> {
@@ -114,34 +142,36 @@ function manageGroup(child: ChildProcess, pid: number, options: LaunchOptions, n
   };
 }
 
-function resolveCommandInvocation(spec: ChildSpec) {
+function resolveCommandInvocation(spec: ChildSpec, env: NodeJS.ProcessEnv) {
   return spec.windowsVerbatimArguments === undefined
-    ? createCommandInvocation({ command: spec.command, args: [...(spec.args ?? [])], env: spec.env ?? process.env })
+    ? createCommandInvocation({ command: spec.command, args: [...(spec.args ?? [])], env: spec.env ?? env })
     : { command: spec.command, args: [...(spec.args ?? [])], windowsVerbatimArguments: spec.windowsVerbatimArguments };
 }
 
 function childSpawnOptions(
   spec: ChildSpec,
   options: LaunchOptions,
-  { user, channel, windowsVerbatimArguments }: { user: boolean; channel: boolean; windowsVerbatimArguments: boolean | undefined },
+  env: NodeJS.ProcessEnv,
+  { user, windowsVerbatimArguments }: { user: boolean; windowsVerbatimArguments: boolean | undefined },
 ): SpawnOptions {
+  // The sibling owns its IPC channel. An explicit opt-out gives the CLI no channel.
+  const channel = !user && options.wrapper !== "sibling" && options.wrapper !== "none";
   return {
     cwd: spec.cwd, detached: user || (options.platform ?? process.platform) !== "win32",
-    env: channel ? { ...(spec.env ?? process.env), JINI_WATCH_PARENT: "1" } : spec.env,
+    env: channel ? { ...(spec.env ?? env), JINI_WATCH_PARENT: "1" } : spec.env,
     stdio: channel ? withChannel(spec.stdio) : spec.stdio ?? (user ? "ignore" : "pipe"),
     windowsVerbatimArguments,
   };
 }
 
-function spawnCommand(spec: ChildSpec, options: LaunchOptions): ChildProcess {
+function spawnCommand(spec: ChildSpec, options: LaunchOptions, env = readProcessEnvironment()): ChildProcess {
   const user = options.detached === "user";
   const wrapped = !user && options.wrapper === true;
-  const channel = !user && options.wrapper !== "sibling";
-  const invocation = resolveCommandInvocation(spec);
+  const invocation = resolveCommandInvocation(spec, env);
   const verbatim = spec.windowsVerbatimArguments ?? invocation.windowsVerbatimArguments;
   const command = wrapped ? process.execPath : invocation.command;
-  const args = wrapped ? supervisorArgs([verbatim ? "verbatim" : "wrap", invocation.command, ...invocation.args]) : invocation.args;
-  const settings = childSpawnOptions(spec, options, { user, channel, windowsVerbatimArguments: wrapped ? false : verbatim });
+  const args = wrapped ? supervisorArgs(options.supervisorPath ?? supervisorPath(), [verbatim ? "verbatim" : "wrap", invocation.command, ...invocation.args], options.supervisorPath === undefined) : invocation.args;
+  const settings = childSpawnOptions(spec, options, env, { user, windowsVerbatimArguments: wrapped ? false : verbatim });
   return options.spawn ? options.spawn({ command, args }, settings) : spawn(command, args, settings);
 }
 

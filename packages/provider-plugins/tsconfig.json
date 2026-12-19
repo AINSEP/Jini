@@ -2,6 +2,6 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "noEmit": true, "resolveJsonModule": true, "lib": ["ES2023", "DOM"] },
   "include": ["src", "scripts"],
-  // Chart provider sources are JSX: tsconfig.charts.json checks them with the JSX setting scoped to them.
-  "exclude": ["src/charts-*"]
+  // Chart and diagram provider sources are JSX or DOM-typed: tsconfig.charts.json checks them with the JSX setting scoped to them.
+  "exclude": ["src/charts-*", "src/diagram-*"]
 }

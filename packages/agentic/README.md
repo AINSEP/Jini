@@ -137,3 +137,34 @@ the A2UI spec-parity gap list. Apache-2.0, inherited from Open Design — see th
 
 The navigation descriptor contains its neutral description. Hosts replace copy through the existing `CapabilityDef.description` before projecting model tools;
 IDs, schemas and capability policy remain intact. Both UI interpreters accept core `Clock`.
+
+### Skill registry publishing
+
+`createSkillInstaller` stages validated skill files and renames them into the
+workspace by default. For a registry-backed install, pass the preparation ports
+(`archiveReader`, `yamlReader`, `toolId`, and any remote source ports) and a
+`publish` callback in the second argument.
+
+```ts
+const installer = createSkillInstaller(
+  { archiveReader, yamlReader, toolId, sourceCatalog },
+  {
+    checkCompatibility: ({ workspaceId, prepared }) =>
+      policy.allows(workspaceId, prepared),
+    publish: async (installed) => registry.insert(installed),
+  },
+);
+await installer.installSkill({ workspaceId, url });
+```
+
+The optional `sourceCatalog` pairs `fetchSource` with `validateSource` and takes
+precedence over the individual remote source ports. `checkCompatibility` runs
+before either persistence path for direct installs and prepared commits.
+Returning `false` or throwing rejects the install.
+
+The publisher receives the workspace ID, managed skill metadata, and validated
+file bytes. The installer awaits publication before returning the metadata or
+calling `onChanged`. The registry owns atomic persistence and duplicate
+handling. With only preparation ports, the installer exposes prepare, commit,
+and direct install. Supply the workspace ports to retain the existing
+filesystem-backed list, enable, and uninstall methods.
