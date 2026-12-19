@@ -40,6 +40,12 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Track runs and gate tool calls behind approval | `@jini-ai/daemon` | `createRunLifecycle`, `createToolExecutor` |
 | Format single-line run and bridge diagnostics | `@jini-ai/daemon` | `formatRunLogLine` |
 | Let the owner list redacted native tool use and tool gaps through the shared audit reader. | `@jini-ai/diagnostics/tool-audit/tool-registrations` | `buildToolGapsRegistrations`, `toolGapsAgentToolCatalog`, `toolGapsDerivedRisk` |
+| Start the scripted MCP fixture as a Node subprocess. | `@jini-ai/agent-runtime/eval/fake-mcp-cli` | Resolve this entry and pass it to Node to start the stdio fixture. |
+| Run a scripted stdio MCP fixture and read its tool-call log. | `@jini-ai/agent-runtime/eval/fake-mcp` | `runFakeMcpServer`, `fakeMcpCalls` |
+| Generate or inspect GenerateContent fixture responses. | `@jini-ai/agent-runtime/eval/fake-model/generate-content` | `googleTurnSse`, `generateContentWire` |
+| Generate or inspect Messages API fixture responses. | `@jini-ai/agent-runtime/eval/fake-model/messages` | `anthropicTurnSse`, `messagesWire` |
+| Serve scripted model turns on loopback and inspect returned tool results. | `@jini-ai/agent-runtime/eval/fake-model` | `startFakeModelServer`, `toolResultsIn` |
+| Run an agent eval scenario, handle approval cards, and collect evidence. | `@jini-ai/agent-runtime/eval` | `scenario`, `ask`, `dumpEvidence`, `summarizeEvalReport` |
 | Coordinate SQLite copy publication and readers, count sidecar bytes, and prune after verifying the newest copy. | `@jini-ai/db/sqlite` | `createCopyCoordinator`, `listMigrationCopies`, `pruneMigrationCopies`, `quickCheckSqliteCopy` |
 | Keep owner chat sessions on a local host | `@jini-ai/daemon/host` | `createAssistantHost` |
 | Let outside agents drive your app, with approvals | `@jini-ai/agent-door` | `mountAgentDoor`, `createApprovalRegistry`, `createRunObserver` |
