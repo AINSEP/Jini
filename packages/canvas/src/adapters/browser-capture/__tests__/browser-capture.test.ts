@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CapturePageScreenshot } from '@jini-ai/core/contracts/site/agentic-dom';
-import { createBrowserCapture, createBrowserCaptureScreenshot } from '../index.js';
+import { createBrowserCapture, createBrowserCaptureScreenshot, createBrowserCaptureSvg, serializeCaptureSvg } from '../index.js';
+import { stripCaptureAttribute } from '../svg.js';
 
 const { rasterize } = vi.hoisted(() => ({ rasterize: vi.fn() }));
 vi.mock('html2canvas-pro', () => ({ default: rasterize }));
@@ -141,4 +142,160 @@ describe('browser capture', () => {
     expect(rasterize).not.toHaveBeenCalled();
     expect(document.querySelector('iframe')).toBeNull();
   });
+});
+
+describe('browser capture SVG', () => {
+  const decode = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
+  const svgNamespace = 'http://www.w3.org/2000/svg';
+  const xhtmlNamespace = 'http://www.w3.org/1999/xhtml';
+
+  function parseSvg(markup: string) {
+    const parsed = new DOMParser().parseFromString(markup, 'image/svg+xml');
+    expect(parsed.querySelector('parsererror')).toBeNull();
+    expect(parsed.documentElement.localName).toBe('svg');
+    expect(parsed.documentElement.namespaceURI).toBe(svgNamespace);
+    return parsed;
+  }
+
+  it('serializes the full document region through a foreignObject and keeps only embedded resources', async () => {
+    frameHarness((doc) => {
+      Object.defineProperty(doc.documentElement, 'scrollHeight', { value: 300 });
+      doc.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="/remote.css"><style>p{background-image:url(/remote.png)}.keep{background-image:url(data:image/png;base64,AA==)}</style>');
+      doc.body.innerHTML = '<img src="/asset.png"><img src="data:image/png;base64,AA=="><p style="background-image:url(/inline.png)">Content</p>';
+    });
+    const result = await createBrowserCaptureSvg({ document })({ source: source(), fullPage: true });
+    expect(result).toMatchObject({ mime: 'image/svg+xml', width: 200, height: 300, geometry: { x: 0, y: 0, width: 200, height: 300, scale: 1, truncated: false } });
+    const markup = decode(result.bytes);
+    expect(markup.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
+    expect(markup).toContain('<svg');
+    expect(markup).toContain('foreignObject');
+    expect(markup).toContain('viewBox="0 0 200 300"');
+    expect(markup).toContain('data:image/png;base64,AA==');
+    expect(markup).not.toContain('/asset.png');
+    expect(markup).not.toContain('/remote.png');
+    expect(markup).not.toContain('/remote.css');
+    expect(markup).not.toContain('/inline.png');
+    const parsed = parseSvg(markup);
+    const region = parsed.getElementsByTagNameNS(svgNamespace, 'foreignObject')[0]!;
+    expect(region.parentElement).toBe(parsed.documentElement);
+    expect([region.getAttribute('width'), region.getAttribute('height')]).toEqual(['200', '300']);
+    expect(region.firstElementChild!.namespaceURI).toBe(xhtmlNamespace);
+    expect(region.getElementsByTagNameNS(xhtmlNamespace, 'p')[0]!.textContent).toBe('Content');
+    expect([...region.querySelectorAll('img')].map(img => img.getAttribute('src'))).toEqual([null, 'data:image/png;base64,AA==']);
+    expect(region.querySelector('style')!.textContent).toContain('url(data:image/png;base64,AA==)');
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it('removes active attributes, external resources and SVG mutations even when serialized directly', () => {
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    try {
+      const doc = frame.contentDocument!;
+      doc.documentElement.setAttribute('onpointerdown', 'run()');
+      doc.documentElement.setAttribute('xmlns', xhtmlNamespace);
+      doc.body.innerHTML = `
+        <a href="java&#x09;script:run()" ping="/ping" onclick="run()">Label</a>
+        <a href="data:text/html,unsafe">Document</a>
+        <form action="/submit"><input name="attributes"><button formaction="/other">Submit</button></form>
+        <img src="/photo" srcset="/large 2x" onerror="run()">
+        <video src="/movie" poster="/still"><source src="/clip"><track src="/subtitles"></video>
+        <svg xmlns="${svgNamespace}" xmlns:xlink="http://www.w3.org/1999/xlink" onload="run()" xml:base="https://external.test/">
+          <a xlink:href="javascript:run()"><set attributeName="href" to="/navigation"/></a>
+          <use href="/icons#icon"/><use xlink:href="#icon"/>
+          <path id="icon" fill="url(#paint)" filter="url(/filters#blur)"/>
+          <image href="data:image/png;base64,AA=="/><feImage xlink:href="/texture"/>
+        </svg>`;
+      const bytes = serializeCaptureSvg({
+        doc, viewport: source().viewport, geometry: { x: 0, y: 0, width: 200, height: 100, scale: 1, truncated: false },
+      });
+      const parsed = parseSvg(decode(bytes));
+      expect(parsed.querySelector('[onpointerdown], [onclick], [onerror], [onload], [ping], [action], [formaction], [src], [srcset], [poster], set')).toBeNull();
+      expect(parsed.querySelector('a')!.textContent).toBe('Label');
+      const xlink = 'http://www.w3.org/1999/xlink';
+      for (const link of parsed.querySelectorAll('a, feImage')) {
+        expect(link.getAttribute('href')).toBeNull();
+        expect(link.getAttributeNS(xlink, 'href')).toBeNull();
+      }
+      const uses = parsed.querySelectorAll('use');
+      expect(uses[0]!.getAttribute('href')).toBeNull();
+      expect(uses[1]!.getAttributeNS(xlink, 'href')).toBe('#icon');
+      expect(uses[1]!.parentElement!.hasAttribute('xml:base')).toBe(false);
+      expect(parsed.querySelector('path')!.getAttribute('fill')).toBe('url(#paint)');
+      expect(parsed.querySelector('path')!.getAttribute('filter')).toBe('none');
+      expect(parsed.querySelector('image')!.getAttribute('href')).toBe('data:image/png;base64,AA==');
+      expect(doc.body.querySelector('img')!.getAttribute('src')).toBe('/photo');
+    } finally { frame.remove(); }
+  });
+
+  it('keeps local paint and embedded CSS images while blocking network CSS outside the sandbox', async () => {
+    const pinned = source();
+    pinned.html = String.raw`<!doctype html>
+      <style>@import "/theme.css"; .sample { color: blue; background: url("/remote.png"); fill: url('#paint') }</style>
+      <style>.sample { background: u\72l(/escaped.png) }</style>
+      <style>.sample { background: image-set("/large.png" 2x) }</style>
+      <div class="sample" style="background: url('data:image/png;base64,AA==')">Sample</div>
+      <video poster="data:image/png;base64,AA=="></video>
+      <img src="&nbsp;data:image/png;base64,AA==">`;
+    frameHarness();
+    const result = await createBrowserCaptureSvg({ document })({ source: pinned });
+    const parsed = parseSvg(decode(result.bytes));
+    const css = [...parsed.querySelectorAll('style')].map(style => style.textContent).join('');
+    expect(css).toContain('color: blue');
+    expect(css).toContain("fill: url('#paint')");
+    expect(css).not.toMatch(/theme\.css|remote\.png|escaped\.png|large\.png/u);
+    expect(parsed.querySelector('.sample')!.getAttribute('style')).toContain('data:image/png;base64,AA==');
+    expect(parsed.querySelector('video')!.getAttribute('poster')).toBe('data:image/png;base64,AA==');
+    expect(parsed.querySelector('img')!.hasAttribute('src')).toBe(false);
+  });
+
+  it('offsets a published handle region to the SVG origin', async () => {
+    frameHarness((doc) => {
+      const node = doc.createElement('p');
+      node.setAttribute('data-agent-element', 'visible');
+      node.getBoundingClientRect = () => ({ left: 10, top: 80, right: 40, bottom: 150 }) as DOMRect;
+      doc.body.append(node);
+    });
+    const result = await createBrowserCaptureSvg({ document })({ source: source(), handle: 'visible' });
+    const markup = decode(result.bytes);
+    expect(markup).toContain('width="30"');
+    expect(markup).toContain('height="20"');
+    expect(markup).toContain('left:-10px;top:-80px');
+    const parsed = parseSvg(markup);
+    expect(parsed.documentElement.getAttribute('viewBox')).toBe('0 0 30 20');
+    const offset = parsed.getElementsByTagNameNS(xhtmlNamespace, 'div')[1] as HTMLElement;
+    expect([offset.style.left, offset.style.top, offset.style.width]).toEqual(['-10px', '-80px', '200px']);
+    expect(offset.querySelector('[data-agent-element="visible"]')!.localName).toBe('p');
+  });
+
+  it('rejects a raster scale because SVG capture is resolution independent', async () => {
+    await expect(createBrowserCaptureSvg({ document })({ source: source(), scale: 2 })).rejects.toThrow('resolution independent');
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it('rejects an SVG above the byte cap and cleans up the frame', async () => {
+    frameHarness();
+    await expect(createBrowserCaptureSvg({ document }, { maxBytes: 1 })({ source: source() })).rejects.toThrow('byte budget');
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it('does not return SVG for a revision that became stale while serializing', async () => {
+    frameHarness();
+    const pinned = source();
+    let calls = 0;
+    pinned.assertCurrent.mockImplementation(async () => ++calls === 1);
+    await expect(createBrowserCaptureSvg({ document })({ source: pinned })).rejects.toThrow('changed');
+    expect(pinned.assertCurrent).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+});
+
+it('drops active and conflicting namespace attributes while preserving ordinary attributes', () => {
+  expect(stripCaptureAttribute({ name: 'onload', namespaceURI: null }, 'onload')).toBe(true);
+  expect(stripCaptureAttribute({ name: 'srcset', namespaceURI: null }, 'srcset')).toBe(true);
+  expect(stripCaptureAttribute({ name: 'xml:base', namespaceURI: 'http://www.w3.org/XML/1998/namespace' }, 'base')).toBe(true);
+  expect(stripCaptureAttribute({ name: 'xmlns', namespaceURI: null }, 'xmlns')).toBe(true);
+  expect(stripCaptureAttribute({ name: 'xmlns:xlink', namespaceURI: null }, 'xmlns:xlink')).toBe(true);
+  expect(stripCaptureAttribute({ name: 'xlink:href', namespaceURI: null }, 'xlink:href')).toBe(true);
+  expect(stripCaptureAttribute({ name: 'xlink:href', namespaceURI: 'http://www.w3.org/1999/xlink' }, 'href')).toBe(false);
+  expect(stripCaptureAttribute({ name: 'style', namespaceURI: null }, 'style')).toBe(false);
 });

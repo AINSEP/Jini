@@ -1,4 +1,4 @@
-import { createBrowserCapture } from '@jini-ai/canvas/adapters/browser-capture';
+import { createBrowserCapture, createBrowserCaptureSvg } from '@jini-ai/canvas/adapters/browser-capture';
 
 const html = `<!doctype html><style>
   html { scrollbar-width: none } body { margin: 0 }
@@ -16,15 +16,35 @@ async function belowFoldPixel(bytes: Uint8Array): Promise<readonly number[]> {
   } finally { bitmap.close(); }
 }
 
+async function renderSvg(bytes: Uint8Array) {
+  // A data URL lets Chromium read back pixels painted by the SVG's foreignObject.
+  const image = new Image();
+  image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new TextDecoder().decode(bytes));
+  await image.decode();
+  const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
+  const context = canvas.getContext('2d')!;
+  context.drawImage(image, 0, 0);
+  return {
+    width: canvas.width, height: canvas.height,
+    aboveFoldPixel: [...context.getImageData(40, 50, 1, 1).data],
+    belowFoldPixel: [...context.getImageData(40, 275, 1, 1).data],
+  };
+}
+
 export async function captureSample(): Promise<{
   width: number;
   height: number;
   geometry: Awaited<ReturnType<ReturnType<typeof createBrowserCapture>>>['geometry'];
   belowFoldPixel: readonly number[];
   signature: string;
+  svg: Awaited<ReturnType<typeof renderSvg>>;
 }> {
   const capture = createBrowserCapture({ document });
   const source = { html, viewport: { width: 200, height: 100 }, assertCurrent: () => true };
   const { bytes, width, height, geometry } = await capture({ source, fullPage: true, scale: 2 });
-  return { width, height, geometry, belowFoldPixel: await belowFoldPixel(bytes), signature: bytes.subarray(0, 8).join(',') };
+  const svg = await createBrowserCaptureSvg({ document })({ source, fullPage: true });
+  return {
+    width, height, geometry, belowFoldPixel: await belowFoldPixel(bytes), signature: bytes.subarray(0, 8).join(','),
+    svg: await renderSvg(svg.bytes),
+  };
 }

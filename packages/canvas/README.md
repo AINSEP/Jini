@@ -10,7 +10,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | Root | Board design commands, flow, snapshots and checkpoints | None |
 | `/board` | Editable multi-screen board with injected scene and document ports | React |
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
-| `/adapters/browser-capture` | Offline PNG and the incoming `page.screenshot` port | html2canvas-pro |
+| `/adapters/browser-capture` | Offline PNG and SVG capture and the incoming `page.screenshot` port | html2canvas-pro |
 | `/sketch-editor` | Inject your own sketch engine | React, Jini UI |
 | `/annotation-canvas` | Draw marks over host content and inject capture/submission | React, React DOM, Jini UI |
 | `/html-editor` | Inject the editing engine and source-range parser | React, Jini UI |
@@ -73,7 +73,9 @@ alongside `flushLayout()`. Custom scene drivers may omit zoom and refresh suppor
 
 For export, resolve only documents authorized at the requested board revision. The host can bind
 its existing desktop `RenderService.renderToPdf` and PNG capture, including a composed board.
-Use `createBrowserCapture` for full-page markup and its revision geometry. CSS coordinates are
+Use `createBrowserCapture` for full-page markup and its revision geometry, or
+`createBrowserCaptureSvg` for the same region as a vector `foreignObject` document.
+CSS coordinates are
 relative to the upper-left document origin, with `scale` converting them to raster pixels.
 To enable the existing agentic page tool, pass
 `{ captureScreenshot: createBrowserCaptureScreenshot({ document, resolveDocument }) }`

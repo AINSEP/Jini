@@ -29,6 +29,7 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.board.saveLayout': 'Save human board-item layout and free drawing JSON together. Requires the host to authorize direct editing.',
   'design.export.png': 'Render a pinned screen or host-composed board to an opaque PNG artifact reference.',
   'design.export.pdf': 'Render a pinned screen or host-composed board to an opaque PDF artifact reference.',
+  'design.export.svg': 'Render a pinned screen or host-composed board to a vector SVG artifact reference.',
   'design.markup.capture': 'Render a pinned screen to a full-page PNG reference with CSS-pixel geometry, scale and truncation.',
 };
 
