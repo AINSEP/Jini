@@ -15,7 +15,7 @@ function quote({ name }: { name: string }): string {
 }
 
 /** One row as an upsert; `undefined` fields are absent, never written as NULL. */
-export function upsert<Row extends Readonly<Record<string, unknown>>>({ table, conflictOn, row }: { table: string; conflictOn: readonly string[]; row: Row }): Statement {
+export function upsert<Row extends Readonly<Record<string, unknown>>>({ table, conflictOn, row, updateWhere }: { table: string; conflictOn: readonly string[]; row: Row; updateWhere?: string }): Statement {
   const columns = Object.keys(row).filter(column => row[column] !== undefined);
   const updates = columns.filter(column => !conflictOn.includes(column));
   const names = columns.map(column => quote({ name: column })).join(', ');
@@ -24,7 +24,7 @@ export function upsert<Row extends Readonly<Record<string, unknown>>>({ table, c
   const assignment = updates.map(column => `${quote({ name: column })} = excluded.${quote({ name: column })}`).join(', ');
   return {
     sql: `INSERT INTO ${quote({ name: table })} (${names}) VALUES (${columns.map(() => '?').join(', ')})`
-      + (updates.length === 0 ? ' ON CONFLICT DO NOTHING' : ` ON CONFLICT${conflict} DO UPDATE SET ${assignment}`),
+      + (updates.length === 0 ? ' ON CONFLICT DO NOTHING' : ` ON CONFLICT${conflict} DO UPDATE SET ${assignment}${updateWhere === undefined ? '' : ` WHERE ${updateWhere}`}`),
     params: columns.map(column => row[column] as SqlValue),
   };
 }

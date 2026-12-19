@@ -1,6 +1,11 @@
 import type { SqliteTraceDatabase } from './contract.js';
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
+const TABLES = ['runs', 'turns', 'tool_calls', 'spans', 'errors', 'resource_samples'] as const;
+
+class UnsupportedTraceSchemaError extends RangeError {
+  readonly code = 'sqlite_trace_unsupported_schema' as const;
+}
 /** Five tables, one per trace concept; every one carries the tag columns. */
 const SCHEMA_V1: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS runs (app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NOT NULL, trace_id TEXT NOT NULL,
@@ -59,15 +64,31 @@ const SCHEMA_V2: readonly string[] = [
   `ALTER TABLE errors ADD COLUMN details TEXT`,
 ];
 
+// Recreate the owned tables from the canonical definitions with the same column order.
+const V2_STATEMENTS = [...SCHEMA_V1, ...SCHEMA_V2];
+const STRICT_TABLES = V2_STATEMENTS.filter(sql => sql.startsWith('CREATE TABLE')).map(sql => `${sql} STRICT`);
+const INDEXES = V2_STATEMENTS.filter(sql => sql.includes(' INDEX '));
+const SCHEMA_V3 = [
+  ...TABLES.map(table => `ALTER TABLE ${table} RENAME TO trace_v2_${table}`),
+  ...STRICT_TABLES,
+  ...SCHEMA_V2.filter(sql => sql.startsWith('ALTER TABLE')),
+  ...TABLES.flatMap(table => [
+    `INSERT INTO ${table} SELECT * FROM trace_v2_${table}`,
+    `DROP TABLE trace_v2_${table}`,
+  ]),
+  ...INDEXES,
+  'ALTER TABLE errors ADD COLUMN synthetic INTEGER NOT NULL DEFAULT 0 CHECK (synthetic IN (0, 1))',
+];
+
 /** Every schema version's statements, applied in order from the file's stored `user_version`. */
-const MIGRATIONS: Readonly<Record<number, readonly string[]>> = { 1: SCHEMA_V1, 2: SCHEMA_V2 };
+const MIGRATIONS: Readonly<Record<number, readonly string[]>> = { 1: SCHEMA_V1, 2: SCHEMA_V2, 3: SCHEMA_V3 };
 
 /** The file's schema version; a version this build does not know is refused, never guessed at. */
 async function storedVersion({ db }: { db: SqliteTraceDatabase }): Promise<number> {
   const rows = await db.query({ sql: 'PRAGMA user_version' });
   const version = Number(rows[0]?.user_version ?? 0);
   if (!Number.isInteger(version) || version < 0 || version > SCHEMA_VERSION) {
-    throw new RangeError(`Unsupported SQLite trace schema version: ${version}`);
+    throw new UnsupportedTraceSchemaError(`Unsupported SQLite trace schema version: ${version}`);
   }
   return version;
 }

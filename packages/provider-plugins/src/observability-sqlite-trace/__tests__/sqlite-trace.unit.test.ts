@@ -61,7 +61,7 @@ describe('sqlite trace store', () => {
     await store.flush({});
     expect(open).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledWith({ path: '/tmp/trace.sqlite' });
-    expect(fake.version()).toBe(2);
+    expect(fake.version()).toBe(3);
     expect(fake.statements.some(entry => entry.sql.includes('CREATE TABLE IF NOT EXISTS runs'))).toBe(true);
     store.recordAiTrace({ event: { kind: 'run_finished', traceId: 't1', at: 2, outcome: 'succeeded', error: null, totals: { turns: 1, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null } } });
     await store.flush({});

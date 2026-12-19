@@ -51,7 +51,7 @@ CREATE TABLE errors (app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NO
   PRIMARY KEY (app, scenario, "commit", error_id));
 PRAGMA user_version = 1;`;
 
-describe('schema v2 migration', () => {
+describe('versioned schema migration', () => {
   it('keeps v1 rows, adds the memory table and payload columns, and runs only once', async () => {
     using database = openTestTraceDatabase();
     const { db } = database;
@@ -62,7 +62,12 @@ describe('schema v2 migration', () => {
     await migrate({ db });
     await migrate({ db });
 
-    expect(await db.query({ sql: 'PRAGMA user_version' })).toEqual([{ user_version: 2 }]);
+    expect(await db.query({ sql: 'PRAGMA user_version' })).toEqual([{ user_version: 3 }]);
+    expect((await db.query({ sql: 'PRAGMA table_list' })).filter(row => row.schema === 'main' && row.name !== 'sqlite_schema')
+      .map(row => [row.name, row.strict]).sort()).toEqual([
+        ['errors', 1], ['resource_samples', 1], ['runs', 1], ['spans', 1], ['tool_calls', 1], ['turns', 1],
+      ]);
+    expect(() => db.run({ sql: "UPDATE turns SET raw_bytes = 'invalid'" })).toThrow('cannot store TEXT value');
     expect(await db.query({ sql: 'SELECT output_text FROM turns' })).toEqual([{ output_text: 'kept' }]);
     expect((await db.query({ sql: 'PRAGMA table_info(tool_calls)' })).map(row => row.name))
       .toEqual(expect.arrayContaining(['input_bytes', 'output_bytes', 'image_count', 'image_bytes']));
