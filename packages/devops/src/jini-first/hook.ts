@@ -58,8 +58,8 @@ function fileFindings(root: string, cwd: string, input: ToolInput, matcher: Capa
 
 const ARG = /"(?:[^"\\]|\\.)*"|'[^']*'|&&|\|\||[;&|\n]|[^\s;&|'"]+/g;
 const SEPARATOR = /^(?:&&|\|\||[;&|\n])$/;
-const VALUE_FLAGS = new Set(['--filter', '-F', '--workspace', '--cwd', '-C', '--registry', '--tag']);
-const MANAGERS = new Set(['npm', 'pnpm', 'yarn']);
+const VALUE_FLAGS: readonly string[] = ['--filter', '-F', '--workspace', '--cwd', '-C', '--registry', '--tag'];
+const MANAGERS: readonly string[] = ['npm', 'pnpm', 'yarn'];
 
 function argumentsFor(command: string): string[][] {
   const groups: string[][] = [[]];
@@ -72,8 +72,8 @@ function argumentsFor(command: string): string[][] {
 
 function packageArguments(args: string[]): string[] {
   const manager = args.findIndex(arg => !/^(?:env|command|\w+=.*)$/.test(arg));
-  if (!MANAGERS.has(args[manager]!)) return [];
-  const words = args.slice(manager + 1).filter((word, index, all) => !word.startsWith('-') && !VALUE_FLAGS.has(all[index - 1]!));
+  if (!MANAGERS.includes(args[manager]!)) return [];
+  const words = args.slice(manager + 1).filter((word, index, all) => !word.startsWith('-') && !VALUE_FLAGS.includes(all[index - 1]!));
   // Avoid matching scripts or command arguments merely containing “add”.
   if (words[0] !== 'add') return [];
   return words.slice(1).map(dependencyName).filter(Boolean);
