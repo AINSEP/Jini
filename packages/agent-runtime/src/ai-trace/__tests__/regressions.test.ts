@@ -52,8 +52,8 @@ describe('error capture policy (review #1)', () => {
       expect(turn.errorContent).toBeNull();
       expect(finished.error).toEqual({ message: 'run_error', code: 'RATE_LIMITED', content: null });
     } else if (capture === 'metadata') {
-      expect(turn.errorContent).toEqual({ chars: message.length });
-      expect(finished.error).toEqual({ message: 'run_error', code: 'RATE_LIMITED', content: { chars: message.length } });
+      expect(turn.errorContent).toEqual({ chars: message.length, bytes: message.length });
+      expect(finished.error).toEqual({ message: 'run_error', code: 'RATE_LIMITED', content: { chars: message.length, bytes: message.length } });
     } else {
       expect(turn.error).toContain('[REDACTED:');
       expect(turn.errorContent?.chars).toBe(message.length);

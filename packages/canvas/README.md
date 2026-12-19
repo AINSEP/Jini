@@ -138,16 +138,17 @@ For pnpm, use the equivalent selector
 specific to the stock adapter. React 19 hosts can also use `@jini-ai/canvas/sketch-editor`
 with an injected compatible engine.
 
-Excalidraw 0.18.1 is the latest stable release and still pins Nano ID 3.3.3.
-Its Mermaid adapter pins Nano ID 4.0.2, and the Mermaid dependency tree resolves
-affected Lodash ES versions through Chevrotain. These dependencies are only
-installed by hosts that opt in to the stock adapter. Package managers apply
-overrides from the host root, so Canvas cannot ship an override that changes
-those resolutions.
+Canvas installs Excalidraw and its Mermaid tree only when the host opts in to
+the stock adapter by installing Excalidraw. Excalidraw 0.18.1 pins Nano ID
+3.3.3 and its Mermaid adapter pins Nano ID 4.0.2. Mermaid's parser tree can
+also resolve affected Lodash ES versions through Chevrotain. The adapter still
+uses its Mermaid 11 dependency when the host installs a newer Mermaid version.
+Package managers apply overrides from the host root, so Canvas cannot ship
+overrides for these dependencies. Hosts with their own sketch engine can omit
+Excalidraw.
 
-Until Excalidraw releases a fixed dependency tree, a host can use the following
-npm overrides and regenerate its lockfile. Merge these entries into any existing
-overrides, including the Radix Tabs override if applicable.
+Until Excalidraw ships a fixed dependency tree, merge these npm overrides into
+the host's root `package.json` and reinstall to update the lockfile. Keep the Radix Tabs override too if you use React 19.
 
 ```json
 {
@@ -159,9 +160,17 @@ overrides, including the Radix Tabs override if applicable.
 }
 ```
 
-For pnpm, put the equivalent selectors `@excalidraw/excalidraw>nanoid`,
-`@excalidraw/mermaid-to-excalidraw>nanoid`, and `lodash-es` in the host's
-root overrides. Hosts that supply their own sketch engine can omit Excalidraw.
+For pnpm, merge the equivalent overrides into the host's root
+`pnpm-workspace.yaml` and run `pnpm install`.
+
+```yaml
+overrides:
+  '@excalidraw/excalidraw>nanoid': 3.3.19
+  '@excalidraw/mermaid-to-excalidraw>nanoid': 5.1.16
+  lodash-es: 4.18.1
+```
+
+Run your package manager's production audit after regenerating the lockfile.
 
 The adapter imports Excalidraw's public stylesheet
 `@excalidraw/excalidraw/index.css`. Your browser bundler resolves it using Excalidraw's

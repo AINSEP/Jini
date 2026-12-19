@@ -22,7 +22,7 @@ export function digest(value: unknown): string {
  * The address omits the agent, so switching the chat's agent keeps its peer address (design §12.7);
  * the process key keeps it, so two agents never share one process.
  * @complexity O(1). @overallScore 100
- * @example chatPeerIdentity({ cwd: '/w', chat: { workspaceId: 'w', principalId: 'p', chatId: 'c', label: 'My Site' }, agentId: 'claude' })
+ * @example chatPeerIdentity({ cwd: '/w', chat: { workspaceId: 'w', principalId: 'p', chatId: 'c', label: 'My Site' }, agentId: 'agent' })
  */
 export function chatPeerIdentity({ cwd, chat, agentId }: { cwd: string; chat: LiveChatIdentity; agentId: string }) {
   const key = digest([cwd, chat.workspaceId, chat.principalId, chat.chatId, agentId]);
@@ -35,7 +35,7 @@ export function chatPeerIdentity({ cwd, chat, agentId }: { cwd: string; chat: Li
 /**
  * The address 0.7.19 gave the same chat: the agent was part of it. Held as an alias for one release,
  * so peers that saved the old name still reach the chat (design §12.7).
- * @deprecated Remove with the `warmClaude` alias.
+ * @deprecated Remove with the legacy warm-chat alias.
  * @complexity O(1). @overallScore 100
  */
 export function legacyPeerName({ key, name }: { key: string; name: string }) {

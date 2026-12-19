@@ -53,18 +53,10 @@ export function truncate({ s, n }: { s: unknown; n: number }, _optional: Record<
 }
 
 /** Merges a per-request `requestInit` (e.g. a caller-supplied `dispatcher`) under an explicit `init`, so per-call overrides win. */
-export function withRequestInit(
-  ctx: Pick<RenderContext, 'requestInit'>,
-  init?: RequestInit,
-): RequestInit;
 // Pure merging also accepts opaque legacy values; only the outbound guard may consume them.
 export function withRequestInit(
-  ctx: { readonly requestInit: Pick<MediaOutboundRequestInit, 'dispatcher'> },
-  init?: RequestInit,
-): MediaOutboundRequestInit;
-export function withRequestInit(
-  ctx: { readonly requestInit: Pick<MediaOutboundRequestInit, 'dispatcher'> },
-  init: RequestInit = {},
+  ctx: Pick<RenderContext, 'requestInit'>,
+  init: MediaOutboundRequestInit = {},
 ): MediaOutboundRequestInit {
   return {
     ...ctx.requestInit,
@@ -73,9 +65,7 @@ export function withRequestInit(
 }
 
 /** `withRequestInit` for the common JSON POST: bearer auth when `apiKey` is given, JSON content type, serialized `body`. */
-export function jsonPostInit(required: { ctx: Pick<RenderContext, 'requestInit'>; body: unknown }, optional?: { apiKey?: string; headers?: Readonly<Record<string, string>> }): RequestInit;
-export function jsonPostInit(required: { ctx: { readonly requestInit: Pick<MediaOutboundRequestInit, 'dispatcher'> }; body: unknown }, optional?: { apiKey?: string; headers?: Readonly<Record<string, string>> }): MediaOutboundRequestInit;
-export function jsonPostInit({ ctx, body }: { ctx: { readonly requestInit: Pick<MediaOutboundRequestInit, 'dispatcher'> }; body: unknown }, { apiKey, headers = {} }: { apiKey?: string; headers?: Readonly<Record<string, string>> } = {}): MediaOutboundRequestInit {
+export function jsonPostInit({ ctx, body }: { ctx: Pick<RenderContext, 'requestInit'>; body: unknown }, { apiKey, headers = {} }: { apiKey?: string; headers?: Readonly<Record<string, string>> } = {}): MediaOutboundRequestInit {
   return withRequestInit(ctx, { method: 'POST', headers: { ...(apiKey === undefined ? {} : { authorization: `Bearer ${apiKey}` }), 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
 }
 

@@ -72,9 +72,12 @@ it("a 'local-full' run stages the config dir before buildArgs, hands its path ov
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const agentRuntime = agentRuntimeFixture({ getAgentDef: () => def, resolveModelForLaunch: fixtureLaunchModel,
     assertClaudeFilesystemSupport: async () => true, resolveAgentLaunch: launchAt('/fake/bin'), applyAgentLaunchEnv: ({ env }) => env });
-  const executor = createAgentExecutor({ lifecycle, hostEnv: { PATH: '/bin' },
+  const executor = createAgentExecutor({ lifecycle, hostEnv: { PATH: '/bin', FIXTURE_CONFIG: ' /operator/config ' },
     runtime: runtimeFixture({ spawn: () => { throw new Error('spawn failed'); } }),
-    agentRuntime: { ...agentRuntime, strategies: { for: () => ({
+    agentRuntime: { ...agentRuntime,
+      // A runtime must declare its config key so the host env filter can forward it.
+      launch: { ...agentRuntime.launch, hostEnvNames: () => ['FIXTURE_CONFIG'] },
+      strategies: { for: () => ({
       filesystem: { supported: ({ input }) => { order.push('policy'); expect(input.filesystemAccess).toBe('local-full'); } },
       configDir: { envKey: 'FIXTURE_CONFIG', stage: async () => {
         order.push('stage-config'); return { path: '/fake/config', cleanup: cleanupConfig };
@@ -88,7 +91,7 @@ it("a 'local-full' run stages the config dir before buildArgs, hands its path ov
       filesystemRoot: cwd, filesystemAccess: 'local-full',
     })).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
     expect(order).toEqual(['policy', 'stage-config', 'build-args', 'cleanup-config']);
-    expect(seen[0]).toMatchObject({ stagedConfigDir: '/fake/config' });
+    expect(seen[0]).toMatchObject({ stagedConfigDir: '/fake/config', sourceConfigDir: '/operator/config' });
     expect(cleanupConfig).toHaveBeenCalledTimes(1);
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });

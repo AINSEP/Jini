@@ -37,7 +37,7 @@ export interface ProviderCredentials extends MediaProviderCredentials {
 
 /** Legacy fetch dispatcher shape. Network dispatch refuses it because it can replace the
  * DNS-pinned socket; configure pooling/timeouts on the injected guarded `httpClient` instead. */
-export type MediaGenerationRequestInit = Pick<RequestInit, 'dispatcher'>;
+export type MediaGenerationRequestInit = MediaRenderContext['requestInit'];
 
 /** A reference image already resolved to a base64 data URL — generation dispatch performs no filesystem I/O (see `video-request.ts`'s `VideoBuildInput.imageRef` for the same convention). The separate filesystem staging adapter may copy local files before dispatch. */
 export interface MediaImageReference {
