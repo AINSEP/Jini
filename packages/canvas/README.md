@@ -217,6 +217,23 @@ The adapter imports Excalidraw's public stylesheet
 `production` or `development` export condition. Excalidraw uses browser globals during
 initialization, so the packed-install guard bundles this entry rather than running it in Node.
 
+To enable **Export drawing SVG**, add the optional host save callback. The bundled adapter
+renders the same live drawing and files used for PNG export. A custom engine can opt in
+with `exportToSvg` on `SketchEditorEnginePort`. Existing hosts can keep their PNG callback.
+
+```tsx
+import { SketchEditor } from '@jini-ai/canvas/adapters/excalidraw';
+
+<SketchEditor {...editorProps} onExportSvg={async ({ bytes, mime }) => {
+  await saveDownload('diagram.svg', bytes, mime);
+}} />;
+```
+
+Drawing SVG contains editable sketch shapes and text. The file uses viewer fonts and
+supports local drawing references and embedded raster images. Active markup and external
+references fail before the save callback. Label browser-viewable HTML exports
+**Screen snapshot SVG** and use **Drawing SVG** for sketch exports.
+
 For `@jini-ai/canvas/adapters/grapesjs`, install `grapesjs`, `@jini-ai/ui`, and `react`.
 Let the browser bundler resolve vendor assets and keep any host asset-path configuration.
 The editor entries do not load the vendor runtimes. The legacy engine model type names
