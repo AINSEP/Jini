@@ -47,10 +47,10 @@ export const searchComponentsTool: McpToolDef = defineMcpTool({
     ],
   } },
   inputExample: { query: 'tabular list of records that a user can open by clicking a row' },
-  inputSchema: arg.object({ description: 'Search for components by what they display or do.', properties: {
+  inputSchema: { type: 'object', required: ['query'], additionalProperties: false, properties: {
     query: arg.string({ description: 'Describe what the user should see or do. Example: let the user pick one date from a range.' }),
-    limit: arg.optional(arg.number({ description: 'Maximum number of results, defaulting to 10.' }, { integer: true, minimum: 1, maximum: 25 })),
-  } }),
+    limit: arg.number({ description: 'Maximum number of results, defaulting to 10.' }, { integer: true, minimum: 1, maximum: 25 }),
+  } },
   annotations: { ...READ_ONLY_ANNOTATIONS, title: 'Search the interactive-UI component catalog' },
   handler: async ({ args, ctx }) => {
     const query = requireString({ value: args.query, name: 'query' });
@@ -86,9 +86,9 @@ export const describeComponentTool: McpToolDef = defineMcpTool({
     ],
   } },
   inputExample: { id: 'chart' },
-  inputSchema: arg.object({ description: 'Look up an exact display component id.', properties: {
+  inputSchema: { type: 'object', required: ['id'], additionalProperties: false, properties: {
     id: arg.string({ description: 'Component id returned by search_components.' }),
-  } }),
+  } },
   annotations: { ...READ_ONLY_ANNOTATIONS, title: 'Describe an interactive-UI component' },
   handler: async ({ args, ctx }) => {
     const id = requireString({ value: args.id, name: 'id' });

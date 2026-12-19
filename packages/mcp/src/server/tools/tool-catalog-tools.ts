@@ -311,7 +311,7 @@ const daemonDescribeTool: McpToolDef = {
     properties: {
       id: arg.string({ description: 'Tool id returned by search_tools. Supply id, toolId, tool_id, or name.' }),
       toolId: arg.string({ description: 'Another name for id, used by the tool execution commands.' }),
-      tool_id: arg.string({ description: 'Another name for id.' }),
+      tool_id: arg.string({ description: 'Alias of id in snake case.' }),
       name: arg.string({ description: 'Another name for id.' }),
     },
     anyOf: [{ required: ['id'] }, { required: ['toolId'] }, { required: ['tool_id'] }, { required: ['name'] }],

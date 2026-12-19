@@ -161,6 +161,7 @@ export interface BoundCommandCall {
 interface DelegatedGatewayVariant {
   readonly name: string;
   readonly title: string;
+  readonly discoveryTitle: string;
   readonly purpose: string;
   readonly useWhen: string;
   readonly dontUseWhen: string;
@@ -194,7 +195,7 @@ function createDelegatedGateway(
     name: variant.name,
     purpose: variant.purpose,
     description: delegatedGatewayDescription({ variant, options }),
-    metadata: { title: variant.title, search: variant.search },
+    metadata: { title: variant.discoveryTitle, search: variant.search },
     inputExample: { toolId: variant.readOnly ? 'get_run' : 'cancel_run', input: { runId: 'run-42' } },
     argumentNormalization: { foldIntoInput: true },
     inputSchema: delegatedGatewayInputSchema(),
@@ -322,7 +323,8 @@ export function createExecuteDelegatedToolTool(requiredArgs: CreateExecuteDelega
     runId: requiredArgs.runId,
     variant: {
       name: 'execute_delegated_tool',
-      title: 'Run a tool with changes',
+      title: 'Execute a Jini-registered tool',
+      discoveryTitle: 'Run a tool with changes',
       purpose: 'Run a known tool that can make changes.',
       useWhen: 'You have chosen a tool to create, update, delete, send, or publish something.',
       dontUseWhen: 'The chosen tool only reads. Use execute_readonly_delegated_tool.',
@@ -371,7 +373,8 @@ export function createExecuteReadonlyDelegatedToolTool(requiredArgs: CreateExecu
     runId: requiredArgs.runId,
     variant: {
       name: 'execute_readonly_delegated_tool',
-      title: 'Run a read-only tool',
+      title: 'Execute a read-only Jini-registered tool',
+      discoveryTitle: 'Run a read-only tool',
       purpose: 'Run a known tool that only reads information.',
       useWhen: 'The selected tool is marked read-only and you are ready to call it.',
       dontUseWhen: 'The chosen tool can make changes. Use execute_delegated_tool.',
