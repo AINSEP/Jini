@@ -4,9 +4,10 @@
  * shared because importing them would have closed a runtime import cycle. A module that imports
  * nothing can be imported from anywhere.
  *
- * A single replacement pass escapes only the original characters, so it cannot double-escape
- * the `&` introduced by an entity. The apostrophe becomes the numeric `&#39;` in HTML,
- * because `&apos;` is undefined in HTML4/XHTML1.
+ * In the old replacement chains, `&` was replaced first: it is the escape character for every entity
+ * after it, so replacing any other character first would double-escape the `&` that replacement
+ * introduced. A single replacement pass only visits the original characters. The apostrophe
+ * becomes the numeric `&#39;` in HTML, because `&apos;` is undefined in HTML4/XHTML1.
  */
 
 /** Exactly the characters {@link SPECIAL} can match, so every match has an entity in both tables. */
@@ -40,7 +41,7 @@ function escapeMarkup(
   return text.replace(special, (char) => namedEntities[char as SpecialChar]);
 }
 
-/** Escapes HTML text. With the default options, escapes all five markup characters. @complexity O(text length). */
+/** By default, escapes `& < > " '` for HTML text or a quoted attribute value. @complexity O(text length). */
 export function escapeHtml({ text }: { text: string }, options: EscapeMarkupOptions = {}): string {
   return escapeMarkup(text, HTML_ENTITIES, options);
 }
