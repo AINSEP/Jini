@@ -2856,6 +2856,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/db/migrate` | Apply ordered, checksum-checked migrations to the host's ledger. |
 | `@jini-ai/db/pglite` | Manage an embedded Postgres owner, private socket and owner lock. |
 | `@jini-ai/db/recovery/tool-registrations` | Bind recovery tools to injected gateway, authorization, lock and confirmation ports. |
+| `@jini-ai/db/secrets-vault` | Create a fresh vault with host-owned foreign keys on SQLite or Postgres. |
 | `@jini-ai/db/sqlite` | Inject/open SQLite handles; inspection, integrity and restore operations. |
 | `@jini-ai/db/tools` | Read/restore/transfer tool catalogs and handlers with injected authorization and surfaces. |
 | `@jini-ai/db/transfer` | Plan complete snapshots and transactional Postgres COPY using explicit host layouts. |
@@ -3376,6 +3377,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/mcp/bin` | Serve one run or connect stdio to a running agent door. |
 | `@jini-ai/mcp/federation` | Admit federated servers; sessions, trust, fingerprints, reload and call orchestration. |
 | `@jini-ai/mcp/federation/approvals` | Human confirmation, remembered approvals and safe destructive-call rules. |
+| `@jini-ai/mcp/federation/external-mcp-probe` | Let the host approve and probe a saved stdio server, then publish its tools to the access review cache. |
 | `@jini-ai/mcp/federation/stdio` | Launch stdio sessions with child environment, CWD and trusted toolchain resolution. |
 | `@jini-ai/mcp/federation/testing` | In-memory approvals/sessions and scripted transports; some production hosts use memory repos. |
 | `@jini-ai/mcp/react/external-mcp/ExternalMcpAdmissionsBanner` | Injected external MCP admissions/form behavior. |
@@ -3635,6 +3637,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 | Entry point | Capability |
 |---|---|
+| `@jini-ai/provider-plugins/charts-recharts/runtime` | Use a reviewed Recharts release as a built-in provider, with staged installation lookup and a table when unavailable. |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Read one failing conversation by incident, run, or trace ID, including resumed segments. |
 
 ## `@jini-ai/registry`
