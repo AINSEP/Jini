@@ -1,7 +1,8 @@
 import { errorMessageOf } from '@jini-ai/core/primitives';
 /** Tavily default adapter. Request limits, timeout and secret-redaction policy remain here. */
 import { redactSecrets } from '@jini-ai/core';
-import type { ResearchProvider, ResearchProviderCredentials, ResearchSearchRequest, ResearchSource } from './research.js';
+import { createResearchProviderEntry, type ResearchProviderCredentials, type ResearchTransport } from './research-entry.js';
+import type { ResearchSearchRequest, ResearchSource } from '@jini-ai/core/contracts/web-search';
 import { trimCharsEnd } from '@jini-ai/core/text';
 import type { BaseUrlGuardPort } from '@jini-ai/core/contracts/agents';
 const DEFAULT_TAVILY_BASE_URL = 'https://api.tavily.com';
@@ -114,8 +115,8 @@ function toTavilyFailure(error: unknown, { apiKey, timedOut }: { apiKey: string;
 
 /**
  * Calls Tavily's real `POST /search` endpoint directly — see research.ts's module doc for the port's exact
- * scope/provenance. Throws (never a `Result`) on any failure; the route handler in research.ts is the one
- * place that converts a thrown error into the package's SEC-005 response shape.
+ * scope/provenance. The compatibility transport throws internally. The provider entry contains
+ * these failures and keeps redacted transport detail on the daemon incident channel.
  *
  * `apiKey` is a separate, non-optional parameter rather than being read off `credentials`, so the
  * "credential is present" invariant is carried by the type system instead of by a runtime guard.
@@ -165,7 +166,16 @@ async function tavilySearch(
   return output;
 }
 
-/** Creates today's transport with a host-owned fetch port and the host-bound base-URL guard (required: the guard is the SSRF check). */
-export function createTavilyResearchProvider({ baseUrlGuard }: { baseUrlGuard: BaseUrlGuardPort }, options: { fetch?: typeof globalThis.fetch } = {}): ResearchProvider {
+/** Compatibility transport for existing daemon hosts. New registrations use createTavilyWebSearchEntry. */
+export function createTavilyResearchProvider({ baseUrlGuard }: { baseUrlGuard: BaseUrlGuardPort }, options: { fetch?: typeof globalThis.fetch } = {}): ResearchTransport {
   return { id: 'tavily', search: (input) => tavilySearch({ ...input, baseUrlGuard }, options) };
+}
+
+/** Bind one workspace's Tavily credentials without putting them on the entry. */
+export function createTavilyWebSearchEntry(
+  { baseUrlGuard, credentials }: { baseUrlGuard: BaseUrlGuardPort; credentials: ResearchProviderCredentials },
+  options: { fetch?: typeof globalThis.fetch; onFailure?: (error: Error) => void } = {},
+) {
+  const transport = createTavilyResearchProvider({ baseUrlGuard }, options);
+  return createResearchProviderEntry({ transport, credentials }, options);
 }
