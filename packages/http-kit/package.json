@@ -20,6 +20,7 @@
       "./observability": "node",
       "./request-id": "node",
       "./html-response": "node",
+      "./agent-plugin-pages": "node",
       "./range": "universal",
       "./node-bridge": "node",
       "./node-listener": "node",
@@ -69,6 +70,11 @@
       "types": "./dist/request-id.d.ts",
       "import": "./dist/request-id.js",
       "default": "./dist/request-id.js"
+    },
+    "./agent-plugin-pages": {
+      "types": "./dist/agent-plugin-pages.d.ts",
+      "import": "./dist/agent-plugin-pages.js",
+      "default": "./dist/agent-plugin-pages.js"
     },
     "./html-response": {
       "types": "./dist/html-response.d.ts",

@@ -533,3 +533,8 @@ From the workspace root, run `ADS_TOOLKIT_ROOT=/path/to/toolkit scripts/sync-age
 The script reads the toolkit ref and manifest overlays in `scripts/agent-plugins/`.
 Use `--cache DIR` for existing pinned clones and `--check` to detect payload drift.
 Host-owned notices, documentation and package tests are preserved.
+
+A plugin with a host-mounted fragment declares `extensions.jini.page.html` in
+`plugin.json`. The generic `registerAgentPluginPageRoutes` registrar in
+`@jini-ai/http-kit/agent-plugin-pages` serves the fragment and the assets listed
+in its `data-assets` attribute using the `html-fragment` readers.

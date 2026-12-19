@@ -302,7 +302,7 @@ export interface McpClientInfo { readonly name: string; readonly version: string
 export type RemoteToolDescriptorAnnotations = RemoteToolDescriptor["annotations"];
 
 /** Required wire payload and optional per-call cancellation. */
-export interface McpToolCallRequiredArgs { readonly name: string; readonly arguments: Record<string, unknown> }
+export interface McpToolCallRequiredArgs { readonly name: string; readonly arguments: Record<string, unknown>; readonly _meta?: Record<string, unknown> }
 export interface McpToolCallOptions { readonly signal?: AbortSignal | undefined }
 export interface McpHttpRequestRequiredArgs {
   readonly url: string; readonly method: "POST" | "DELETE"; readonly headers: Readonly<Record<string, string>>;
