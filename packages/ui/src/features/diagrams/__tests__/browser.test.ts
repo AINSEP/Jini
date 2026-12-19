@@ -160,6 +160,24 @@ function entry(id: string, mount: DiagramProvider<HTMLElement>['mount']): Diagra
   return { id, kinds: ['diagram'], enabled: true, load: async () => ({ mount }) };
 }
 
+it('preserves a provider diagnostic field path when falling back', async () => {
+  const cause = Object.assign(new Error('Invalid diagram edge'), {
+    code: 'DIAGRAM_PROVIDER_UNSUPPORTED_SPEC', path: 'edges.0',
+  });
+  const provider = entry('bad', () => { throw cause; });
+  const element = host();
+  const onProviderError = vi.fn();
+  const registry = createDiagramProviderRegistry({ providers: [provider] });
+  const mounted = mountDiagram({ element, spec, registry }, { onProviderError });
+  await mounted.ready;
+  expect(onProviderError).toHaveBeenCalledWith({
+    provider: 'bad',
+    error: expect.objectContaining({ code: cause.code, path: cause.path, cause, message: cause.message }),
+  });
+  expect(fallbackOf(element).hidden).toBe(false);
+  mounted.destroy();
+});
+
 it('reports a throwing support check and still mounts an eligible provider', async () => {
   const cause = new Error('Cannot check capabilities');
   const good = entry('good', ({ element }) => {

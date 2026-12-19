@@ -125,7 +125,12 @@ function providerFailure(entry: RegisteredDiagramProvider, cause: unknown, code:
   // Provider codes carry more specific recovery information when available.
   if (cause instanceof Error && 'code' in cause && typeof cause.code === 'string') code = cause.code;
   const message = cause instanceof Error ? cause.message : String(cause);
-  return Object.assign(new Error(message, { cause }), { code, provider: entry.id });
+  const error = Object.assign(new Error(message, { cause }), { code, provider: entry.id });
+  // The diagnostic wrapper must retain the provider's field location for host observers.
+  if (cause instanceof Error && 'path' in cause && typeof cause.path === 'string') {
+    Object.assign(error, { path: cause.path });
+  }
+  return error;
 }
 
 type DiagramFailure = ReturnType<typeof providerFailure>;
@@ -133,7 +138,7 @@ type DiagramFailure = ReturnType<typeof providerFailure>;
 function runUntilClosed(frame: DiagramFrame, work: () => void | Promise<void>): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     const { signal } = frame.lifetime;
-    const release = (): void => { signal.removeEventListener('abort', release); };
+    const release = (): void => { signal.removeEventListener('abort', abort); };
     const abort = (): void => { release(); resolve(); };
     signal.addEventListener('abort', abort, { once: true });
     // Keep observing a provider's promise after teardown so its rejection is handled.
