@@ -35,12 +35,12 @@ it('lays out selectable rich PDF text on landscape pages with repeating regions'
   expect(mime).toBe('application/pdf');
   expect(pdf.getTitle()).toBe('Paged report');
   expect(pdf.getPages().map(page => page.getSize())).toEqual([{ width: 1008, height: 612 }, { width: 1008, height: 612 }]);
-  const extracted = await pdfExtractor.extract({ bytes, limits: resolveLimits({}) });
+  const extracted = await pdfExtractor.extract({ bytes, name: 'paged.pdf', limits: resolveLimits({}) });
   expect(extracted).toMatchObject({
     kind: 'pages',
     pages: [
-      { text: expect.stringMatching(/First page[\s\S]*Repeating header[\s\S]*Repeating footer/u) },
-      { text: expect.stringMatching(/Second page[\s\S]*Repeating header[\s\S]*Repeating footer/u) },
+      'First page\nRepeating header\nRepeating footer',
+      'Second page\nRepeating header\nRepeating footer',
     ],
   });
 });

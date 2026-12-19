@@ -395,6 +395,11 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/file-processor/write/pptx` | Export PowerPoint (.pptx) with deck metadata, image alt text, editable styled text and shapes. | `pptxExporter`, `PptxDeck`
 | `@jini-ai/file-processor/write/xlsx` | Write typed Excel workbooks with formulas and cached results. | `xlsxExporter` |
 | `@jini-ai/file-processor/write/xlsx` | Update an original Excel workbook with typed cells, retaining supported number formats and cached formula values. | `xlsxExporter` |
+| `@jini-ai/file-processor/read/xlsx` | Keep worksheet dimensions contributed by merged ranges while exposing only the cells that own values. | `readXlsx` |
+| `@jini-ai/file-processor/read/xlsx` | Read highly compressible Excel workbooks under explicit input and expanded byte caps. | `readXlsx` |
+| `@jini-ai/file-processor/write/xlsx` | Choose how Excel displays dates while preserving the full cell timestamp. | `xlsxExporter` |
+| `@jini-ai/file-processor/write/xlsx` | Compress Excel exports with deflate under source and output byte limits. | `xlsxExporter` |
+| `@jini-ai/file-processor` | Import bounded CSV records with original field values and configurable handling of empty lines. | `createFileReader` |
 
 ## platform · `@jini-ai/sidecar`
 

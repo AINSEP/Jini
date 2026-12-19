@@ -111,7 +111,14 @@ function excelValue({ value, formula, formulaRange }: XlsxCell): CellValue {
   return { formula: formula.slice(1), ...result, ...range };
 }
 
-function putCell(worksheet: Worksheet, source: XlsxCell): void {
+export interface XlsxWriteOptions extends FileOperationOptions {
+  /** Excel number format for Date values. It changes the display, leaving the serial timestamp intact. */
+  dateFormat?: string;
+  /** Opt into ZIP deflate for compact output. Highly compressible files may need a byte-budget reader. */
+  compression?: 'store' | 'deflate';
+}
+
+function putCell(worksheet: Worksheet, source: XlsxCell, dateFormat?: string): void {
   const cell = worksheet.getCell(source.row + 1, source.column + 1);
   // Assigning to a merged follower would overwrite its master through ExcelJS.
   if (cell.isMerged && cell.master !== cell) {
@@ -120,10 +127,10 @@ function putCell(worksheet: Worksheet, source: XlsxCell): void {
   cell.value = excelValue(source);
   // Keep template formats unless explicitly overridden or a new date needs a format.
   if (source.numberFormat !== undefined) cell.numFmt = source.numberFormat;
-  else if (source.value instanceof Date && !cell.numFmt) cell.numFmt = 'yyyy-mm-dd hh:mm:ss';
+  else if (source.value instanceof Date && (dateFormat !== undefined || !cell.numFmt)) cell.numFmt = dateFormat ?? 'yyyy-mm-dd hh:mm:ss';
 }
 
-function applySheet(worksheet: Worksheet, sheet: XlsxSheet, signal?: AbortSignal): void {
+function applySheet(worksheet: Worksheet, sheet: XlsxSheet, { signal, dateFormat }: XlsxWriteOptions): void {
   const positions = new Set(sheet.cells.map(({ row, column }) => `${row}:${column}`));
   worksheet.eachRow((line, row) => line.eachCell((cell, column) => {
     // Omitted cells are removed from the requested snapshot. Never clear a merge through a follower.
@@ -131,7 +138,7 @@ function applySheet(worksheet: Worksheet, sheet: XlsxSheet, signal?: AbortSignal
   }));
   for (const source of sheet.cells) {
     signal?.throwIfAborted();
-    putCell(worksheet, source);
+    putCell(worksheet, source, dateFormat);
   }
 }
 
@@ -140,14 +147,14 @@ async function loadTemplate(original: Uint8Array | undefined, signal?: AbortSign
   // Workbooks without a template use the existing blank-workbook path.
   if (original === undefined) return workbook;
   const checked = await preflightXlsxArchive({
-    bytes: original, limits: resolveLimits({ maxInputBytes: original.byteLength }), inspectMerges: true, signal,
+    bytes: original, limits: resolveLimits({ maxInputBytes: original.byteLength }), xlsxByteBudget: true, signal,
   });
   await workbook.xlsx.load(new Uint8Array(checked).buffer);
   return workbook;
 }
 
-async function encodeXlsx({ sheets, original }: XlsxExportDocument, { signal }: FileOperationOptions): Promise<Uint8Array> {
-  const workbook = await loadTemplate(original, signal);
+async function encodeXlsx({ sheets, original }: XlsxExportDocument, options: XlsxWriteOptions): Promise<Uint8Array> {
+  const workbook = await loadTemplate(original, options.signal);
   workbook.calcProperties.fullCalcOnLoad = true;
   const names = new Set(sheets.map(sheet => sheet.name));
   for (const worksheet of workbook.worksheets) {
@@ -156,23 +163,27 @@ async function encodeXlsx({ sheets, original }: XlsxExportDocument, { signal }: 
   }
   for (const sheet of sheets) {
     const worksheet = workbook.getWorksheet(sheet.name) ?? workbook.addWorksheet(sheet.name);
-    applySheet(worksheet, sheet, signal);
+    applySheet(worksheet, sheet, options);
   }
   // Stored parts keep highly repetitive legitimate sheets within the Office reader's expansion ratio.
-  return new Uint8Array(await workbook.xlsx.writeBuffer({ zip: { compression: 'STORE' } }));
+  const zip = options.compression === 'deflate'
+    ? { compression: 'DEFLATE' as const, compressionOptions: { level: 3 } }
+    : { compression: 'STORE' as const };
+  return new Uint8Array(await workbook.xlsx.writeBuffer({ zip }));
 }
 
 function asWorkbook(document: readonly XlsxSheet[] | XlsxExportDocument): XlsxExportDocument {
   return 'sheets' in document ? document : { sheets: document };
 }
 
-export const xlsxExporter: FileExporter<readonly XlsxSheet[] | XlsxExportDocument> = {
+export const xlsxExporter = {
   types: [mime],
-  async write({ document, limits }, options = {}) {
+  async write({ document, limits }, options: XlsxWriteOptions = {}) {
     options.signal?.throwIfAborted();
     const model = asWorkbook(document);
     const budget = writeBudget({ maxBlocks: spreadsheetLimits.maxCells, maxOutputBytes: spreadsheetLimits.maxOutputBytes, ...limits });
+    requireWithin({ count: options.dateFormat?.length ?? 0, max: 255, message: 'The Excel date format is too long.' });
     assertWorkbook({ sheets: model.sheets, budget, originalBytes: model.original?.byteLength ?? 0 });
     return writeBounded({ mime, format: 'Excel workbook', budget, encode: () => encodeXlsx(model, options) }, options);
   },
-};
+} satisfies FileExporter<readonly XlsxSheet[] | XlsxExportDocument>;

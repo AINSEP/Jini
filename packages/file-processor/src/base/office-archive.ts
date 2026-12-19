@@ -6,7 +6,7 @@ import { requireWithin, resolveLimits } from './limits.js';
 type Zip = Awaited<ReturnType<typeof yauzl.fromBufferPromise>>;
 type Entry = Parameters<Zip['openReadStreamPromise']>[0];
 const mainParts = { docx: 'word/document.xml', xlsx: 'xl/workbook.xml', pptx: 'ppt/presentation.xml' };
-type OfficeInput = { bytes: Uint8Array; limits?: Partial<FileReadLimits>; format?: keyof typeof mainParts };
+type OfficeInput = { bytes: Uint8Array; limits?: Partial<FileReadLimits>; format?: keyof typeof mainParts; xlsxByteBudget?: boolean | undefined };
 
 function deny(message: string): never {
   throw new FileProcessingError({ code: 'denied', message });
@@ -24,7 +24,6 @@ function checkEntry(entry: Entry, names: Set<string>): void {
   const key = path.toLowerCase();
   if (names.has(key)) deny('The Office archive contains duplicate parts.');
   names.add(key);
-  requireWithin({ count: entry.uncompressedSize, max: entry.compressedSize * 100, message: 'An Office part exceeds the 100:1 expansion ratio.' });
 }
 
 async function verifyStream({ zip, entry }: { zip: Zip; entry: Entry }, { signal }: FileOperationOptions): Promise<Buffer> {
@@ -42,17 +41,24 @@ async function verifyStream({ zip, entry }: { zip: Zip; entry: Entry }, { signal
   return Buffer.concat(chunks);
 }
 
+function checkExpansionRatio({ entry, expanded, inputBytes }: { entry: Entry; expanded: number; inputBytes: number }): void {
+  requireWithin({ count: entry.uncompressedSize, max: entry.compressedSize * 100, message: 'An Office part exceeds the 100:1 expansion ratio.' });
+  // Overlapping compressed ranges can defeat a per-entry ratio alone.
+  requireWithin({ count: expanded, max: inputBytes * 100, message: 'The Office archive exceeds the 100:1 expansion ratio.' });
+}
+
 async function scan(zip: Zip, input: OfficeInput, limits: FileReadLimits, options: FileOperationOptions): Promise<Buffer> {
   requireWithin({ count: zip.entryCount, max: 2048, message: 'The Office archive has too many parts.' });
   const names = new Set<string>();
   const clean = new JSZip();
   let expanded = 0;
+  const enforceRatio = input.format !== 'xlsx' || !input.xlsxByteBudget;
   for await (const entry of zip.eachEntry()) {
     checkEntry(entry, names);
     expanded += entry.uncompressedSize;
     requireWithin({ count: expanded, max: limits.maxExpandedBytes, message: 'The Office archive exceeds the expanded byte limit.' });
-    // Overlapping compressed ranges can defeat a per-entry ratio alone.
-    requireWithin({ count: expanded, max: input.bytes.length * 100, message: 'The Office archive exceeds the 100:1 expansion ratio.' });
+    // Explicit XLSX byte budgets still bound total verified expansion even for overlapping ranges.
+    if (enforceRatio) checkExpansionRatio({ entry, expanded, inputBytes: input.bytes.length });
     const data = await verifyStream({ zip, entry }, options);
     clean.file(entry.fileName, data, { createFolders: false });
   }

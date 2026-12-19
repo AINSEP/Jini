@@ -46,6 +46,19 @@ changed. Binary type comes from byte sniffing. For UTF-8, matching comma records
 identify a CSV without a hint. A CSV name or MIME hint covers ambiguous one-column files. Text and table values are secret-redacted
 before tool output.
 
+## Host CSV imports
+
+Use a dedicated `createFileReader` with `cellMode: 'raw'` to preserve the contents of CSV
+fields. Configure `csv: { blankRecords: 'keep' }` to preserve physical blank records as
+`['']`, or use `'skip'` to skip them. Both settings preserve quoted empty fields and
+ragged rows. A record separator at end of file does not add another record.
+
+The first record is returned as `header`. Read `rows` and follow `nextCursor` until the
+import is complete, or reject a paged result when the host requires the import to fit one
+page. Set `maxInputBytes`, `maxRows`, `maxColumns`, and `maxOutputBytes` in the reader
+limits. The CSV options also support `maxRecordBytes` for the encoded record and
+`maxCellChars` for each decoded field. Use the default redacted reader for agent tools.
+
 ## Opt-in document formats
 
 To enable a format, **add its parser to your app's own `package.json` and import the matching
@@ -82,6 +95,25 @@ The exporters are host APIs. There is no agent write tool. Each subpath exports 
 document type. Pass `{ document, limits: {} }` for the default budgets or override the relevant
 input bytes, output bytes and item caps. Output is `{ mime, bytes }` and is never written to disk
 by the exporter. Pass one-based `pages` to `pdfExtractor.extract` and set `layout: true` for normalized boxes and scan detection. Pass `{ bytes, pages, scale }` entries to `mergePdfs` when an input needs selection or scaling. Both exporters accept a document title. PDF text uses an embedded DejaVu Sans font by default, and the PDF document can supply font bytes for other glyphs.
+
+For typed XLSX imports, `readXlsx` includes merged ranges in the sheet dimensions
+and emits the master cell's value only. The default Office policy includes a 100:1 ratio
+check. For highly compressible files, pass both caps explicitly:
+
+```ts
+const archiveBudget = { maxInputBytes: 12 * 1024 ** 2, maxExpandedBytes: 48 * 1024 ** 2 };
+const sheets = await readXlsx({ bytes, archiveBudget });
+const exported = await xlsxExporter.write(
+  { document: sheets, limits: { maxOutputBytes: 12 * 1024 ** 2 } },
+  { dateFormat: 'yyyy-mm-dd', compression: 'deflate' },
+);
+```
+
+The absolute XLSX policy still verifies the archive and checks its expanded byte count.
+Exporter deflate is opt-in and subject to source and encoded output budgets. Use the
+absolute read policy for compressed workbooks that exceed the default ratio check.
+The date format changes only the spreadsheet display. The underlying serial stores the
+full timestamp.
 
 PDF sizes are points, PowerPoint positions are inches, and Word image sizes
 are pixels. Supply image bytes directly as PNG or JPEG. This package does not resize images.

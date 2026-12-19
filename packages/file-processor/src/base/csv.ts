@@ -5,6 +5,15 @@ import { jsonByteLength } from './content.js';
 import { checkCellLengths, spreadsheetLimits, type SpreadsheetValue } from './spreadsheet.js';
 import { writeBudget } from './write-budget.js';
 
+export interface CsvReadOptions {
+  /** Preserve physically empty records, or skip them while keeping quoted empty fields. */
+  blankRecords: 'keep' | 'skip';
+  /** Maximum UTF-8 source bytes per record, excluding its terminating newline. */
+  maxRecordBytes?: number;
+  /** Maximum UTF-16 code units per decoded field. */
+  maxCellChars?: number;
+}
+
 type CsvContent = Extract<FileContent, { kind: 'csv' }>;
 type CsvPage = { header?: string[]; rows: string[][]; index: number; bytes: number; hasNext: boolean; error?: FileProcessingError };
 
@@ -53,11 +62,39 @@ export function looksLikeCsv(text: string): boolean {
   return header.length > 1 && header.length === sample.length;
 }
 
-export function pageCsv({ text, offset, limits }: { text: string; offset: number; limits: FileReadLimits }): CsvContent {
+function acceptCsvRecord(
+  { source, newline, fields, options }: { source: string; newline: string; fields: string[]; options: CsvReadOptions },
+): boolean {
+  // Papa emits a zero-width record after a trailing separator. A physical blank consumes a newline.
+  if (source.length === 0 || (options.blankRecords === 'skip' && source === newline)) return false;
+  const record = source.endsWith(newline) ? source.slice(0, -newline.length) : source;
+  requireWithin({ count: Buffer.byteLength(record), max: options.maxRecordBytes ?? Infinity, message: 'A CSV record exceeds the input byte limit.' });
+  for (const field of fields) {
+    requireWithin({ count: field.length, max: options.maxCellChars ?? Infinity, message: 'A CSV field exceeds the text length limit.' });
+  }
+  return true;
+}
+
+export function pageCsv(
+  { text, offset, limits, options }: { text: string; offset: number; limits: FileReadLimits; options?: CsvReadOptions | undefined },
+): CsvContent {
+  // Papa strips a leading BOM. Account for it before using its character cursors to bound source records.
+  const sourceText = text.startsWith('\uFEFF') ? text.slice(1) : text;
   // Stream logical records, not newline fragments. Look ahead only one row to tell whether to page.
   const page: CsvPage = { rows: [], index: 0, bytes: 0, hasNext: false };
-  Papa.parse<string[]>(text, { delimiter: ',', skipEmptyLines: true,
-    step: (result, parser) => recordCsvRow({ result, parser, page, offset, limits }) });
+  let start = 0;
+  Papa.parse<string[]>(text, { delimiter: ',', skipEmptyLines: options === undefined,
+    step(result, parser) {
+      // With explicit blank handling, source offsets distinguish an empty line from an empty quoted field.
+      if (options !== undefined) {
+        const { cursor, linebreak } = result.meta;
+        const source = sourceText.slice(start, cursor);
+        start = cursor;
+        if (!acceptCsvRecord({ source, newline: linebreak, fields: result.data, options })) return;
+      }
+      recordCsvRow({ result, parser, page, offset, limits });
+    },
+  });
   if (page.error) throw page.error;
   const header = page.header ?? [];
   requireWithin({ count: header.length, max: limits.maxColumns, message: 'The CSV header has too many columns.' });

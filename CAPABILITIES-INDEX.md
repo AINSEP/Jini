@@ -3169,7 +3169,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
-| `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool`, `guardOfficeArchive`, `csvExporter`, `FileExtractor`, `FileExporter`, `AttachmentReader`, `ExtractedContent`, `FileAttachment`, `FileContent`, `FileOperationOptions`, `FileReader`, `FileReadLimits`, `FileReadRequest`, `FileReadResult`, `FileReadRefusal`, `FileWriteLimits`, `FileRefusalCode`, `WrittenFile`, `FileProcessingError`, `readGuardedText`, `GuardedTextHost`, `OpenGuardedRoot`, `fileReadToolDescriptor` | node | OM, DIFM |
+| `@jini-ai/file-processor` | `createFileReader`, `FileReaderOptions`, `buildFileReadTool`, `guardOfficeArchive`, `csvExporter`, `FileExtractor`, `FileExporter`, `AttachmentReader`, `ExtractedContent`, `FileAttachment`, `FileContent`, `FileOperationOptions`, `FileReader`, `FileReadLimits`, `FileReadRequest`, `FileReadResult`, `FileReadRefusal`, `FileWriteLimits`, `FileRefusalCode`, `WrittenFile`, `FileProcessingError`, `readGuardedText`, `GuardedTextHost`, `OpenGuardedRoot`, `fileReadToolDescriptor` | node | OM, DIFM |
 | `@jini-ai/file-processor/captions` | `parseCaptions`, `writeCaptions`, `CaptionFormat`, `CaptionCue` | universal | — |
 | `@jini-ai/file-processor/isolated` | `createIsolatedFileReader`, `IsolatedFileReaderError`, `IsolatedFileResult`, `IsolatedFileReaderOptions`, `IsolatedFileReader` | node | unscanned |
 | `@jini-ai/file-processor/read/docx` | `docxExtractor`, `readWordText`, `readDocxHtml`, `DocxHtmlReadOptions`, `preflightDocxArchive` | node | — |
@@ -3181,6 +3181,11 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/file-processor/write/pdf/browser` | `pdfExporter`, `PdfText`, `PdfGraphic`, `PdfPage`, `PdfExportDocument` | browser | — |
 | `@jini-ai/file-processor/write/pptx` | `pptxExporter`, `PptxGraphic`, `PptxSlide`, `PptxDocument`, `PptxDeck` | universal | — |
 | `@jini-ai/file-processor/write/xlsx` | `xlsxExporter`, `XlsxExportDocument`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet` | node | — |
+| `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor`, `readXlsx`, `XlsxArchiveBudget`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet` | node | OM |
+| `@jini-ai/file-processor/write/docx` | `docxExporter`, `DocxBlock`, `DocxHtmlDocument` | node | — |
+| `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `flattenPdf`, `mergePdfs`, `PdfText`, `PdfGraphic`, `PdfPage`, `PdfExportDocument`, `PdfMergeInput` | node | — |
+| `@jini-ai/file-processor/write/pptx` | `pptxExporter`, `PptxGraphic`, `PptxSlide`, `PptxDocument`, `PptxDeck` | node | — |
+| `@jini-ai/file-processor/write/xlsx` | `xlsxExporter`, `XlsxWriteOptions`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet` | node | — |
 
 </details>
 
@@ -3204,6 +3209,11 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/file-processor/write/pptx` | Export PowerPoint decks with metadata, styled editable text, shapes and graphics, notes, and image alt text. |
 | `@jini-ai/file-processor/write/xlsx` | Export typed Excel cells and formulas. |
 | `@jini-ai/file-processor/write/xlsx` | Update an original Excel workbook with typed cells, retaining supported number formats and cached formula values. |
+| `@jini-ai/file-processor/read/xlsx` | Keep worksheet dimensions contributed by merged ranges while exposing only the cells that own values. |
+| `@jini-ai/file-processor/read/xlsx` | Read highly compressible Excel workbooks under explicit input and expanded byte caps. |
+| `@jini-ai/file-processor/write/xlsx` | Choose how Excel displays dates while preserving the full cell timestamp. |
+| `@jini-ai/file-processor/write/xlsx` | Compress Excel exports with deflate under source and output byte limits. |
+| `@jini-ai/file-processor` | Import bounded CSV records with original field values and configurable handling of empty lines. |
 
 ## `@jini-ai/http-kit`
 

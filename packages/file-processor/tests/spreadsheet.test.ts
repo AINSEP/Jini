@@ -2,7 +2,7 @@ import ExcelJS, { type Worksheet } from 'exceljs';
 import JSZip from 'jszip';
 import Papa from 'papaparse';
 import { describe, expect, it } from 'vitest';
-import { csvExporter } from '../src/base/index.js';
+import { createFileReader, csvExporter } from '../src/base/index.js';
 import { resolveLimits } from '../src/base/limits.js';
 import { readXlsx, xlsxExtractor, type XlsxSheet } from '../src/read/xlsx.js';
 import { xlsxExporter } from '../src/write/xlsx.js';
@@ -147,16 +147,77 @@ describe('Excel range preflight', () => {
       kind: 'workbook', totalSheets: 1, sheets: [{ name: 'Data', header: ['Merged', 'Merged'], rows: [] }],
     });
     expect(await readXlsx({ bytes })).toEqual([{
-      name: 'Data', rows: 1, columns: 1, cells: [{ row: 0, column: 0, value: 'Merged' }],
+      name: 'Data', rows: 1, columns: 2, cells: [{ row: 0, column: 0, value: 'Merged' }],
+    }]);
+  });
+
+  it('writes a date-only display format while preserving a non-midnight timestamp', async () => {
+    const date = new Date('2031-03-01T14:30:00Z');
+    const document: XlsxSheet[] = [{
+      name: 'Data', rows: 2, columns: 4, cells: [
+        ...['Date', 'Number', 'Ready', 'Note'].map((value, column) => ({ row: 0, column, value })),
+        { row: 1, column: 0, value: date },
+        { row: 1, column: 1, value: 7 },
+        { row: 1, column: 2, value: true },
+      ],
+    }];
+    const { bytes } = await xlsxExporter.write({ document, limits: {} }, { dateFormat: 'yyyy-mm-dd' });
+    const styles = (await JSZip.loadAsync(bytes)).file('xl/styles.xml');
+    expect(await styles?.async('string')).toMatch(/formatCode="yyyy-mm-dd"/u);
+    expect(await readXlsx({ bytes })).toEqual(document);
+  });
+
+  it('accepts a highly compressible workbook within explicit archive byte budgets', async () => {
+    const repeated = '<'.repeat(31_000);
+    const values = Array.from({ length: 120 }, (_, index) => repeated + index);
+    const bytes = await fixture(sheet => {
+      sheet.addRow(['Text']);
+      for (const value of values) sheet.addRow([value]);
+    });
+    const archiveBudget = { maxInputBytes: 12 * 1024 ** 2, maxExpandedBytes: 48 * 1024 ** 2 };
+    await expect(readXlsx({ bytes })).rejects.toMatchObject({ code: 'too_large', message: expect.stringContaining('100:1') });
+    const [sheet] = await readXlsx({ bytes, archiveBudget });
+    expect(sheet?.cells.map(({ value }) => value)).toEqual(['Text', ...values]);
+    await expect(readXlsx({ bytes, archiveBudget: { ...archiveBudget, maxInputBytes: bytes.byteLength - 1 } }))
+      .rejects.toMatchObject({ code: 'too_large', message: 'The Office file exceeds the input byte limit.' });
+    await expect(readXlsx({ bytes, archiveBudget: { ...archiveBudget, maxExpandedBytes: 12 * 1024 ** 2 } }))
+      .rejects.toMatchObject({ code: 'too_large', message: 'The Office archive exceeds the expanded byte limit.' });
+  }, 60_000);
+
+  it('deflates XML-escaped text to fit the workbook output limit', async () => {
+    const repeated = '<'.repeat(31_000);
+    const values = ['Text', ...Array.from({ length: 120 }, (_, index) => repeated + index)];
+    const document: XlsxSheet[] = [{
+      name: 'Data', rows: values.length, columns: 1,
+      cells: values.map((value, row) => ({ row, column: 0, value })),
+    }];
+    const maxOutputBytes = 12 * 1024 ** 2;
+    await expect(xlsxExporter.write({ document, limits: { maxOutputBytes } }))
+      .rejects.toMatchObject({ code: 'too_large', message: 'The encoded Excel workbook exceeds the output byte limit.' });
+    const { bytes } = await xlsxExporter.write({ document, limits: { maxOutputBytes } }, { compression: 'deflate' });
+    expect(bytes.byteLength).toBeLessThan(maxOutputBytes);
+    expect(await readXlsx({ bytes, archiveBudget: { maxInputBytes: maxOutputBytes, maxExpandedBytes: 48 * 1024 ** 2 } }))
+      .toEqual(document);
+    await expect(xlsxExporter.write({ document, limits: { maxOutputBytes: 256 } }, { compression: 'deflate' }))
+      .rejects.toMatchObject({ code: 'too_large', message: 'The encoded Excel workbook exceeds the output byte limit.' });
+  }, 60_000);
+
+  it('keeps the full dimensions of a sparse four-by-three merged worksheet', async () => {
+    const bytes = await fixture(sheet => {
+      sheet.getCell('A1').value = 'Title';
+      sheet.getCell('A4').value = 'Last';
+      sheet.mergeCells('A1:C3');
+    });
+    expect(await readXlsx({ bytes })).toEqual([{
+      name: 'Data', rows: 4, columns: 3,
+      cells: [{ row: 0, column: 0, value: 'Title' }, { row: 3, column: 0, value: 'Last' }],
     }]);
   });
 
   it('bounds expansion of merged cells before the paged reader constructs worksheet cells', async () => {
     const bytes = await modifyXlsx(worksheetPart, xml => xml.replace('<mergeCell ref="A1:B1"', '<mergeCell ref="A1&#58;GR1001"'));
     await expect(displayXlsx(bytes)).rejects.toMatchObject({ code: 'too_large', message: 'The Excel worksheets contain too many merged cells.' });
-    expect(await readXlsx({ bytes })).toEqual([{
-      name: 'Data', rows: 1, columns: 1, cells: [{ row: 0, column: 0, value: 'Merged' }],
-    }]);
+    await expect(readXlsx({ bytes })).rejects.toMatchObject({ code: 'too_large', message: 'The Excel worksheets contain too many merged cells.' });
   });
 
   it('bounds overlap work for many individually small merge ranges', async () => {
@@ -244,4 +305,21 @@ it('updates an original workbook while retaining cell formats and formula result
   expect([sheet.getCell('A1').value, sheet.getCell('A1').numFmt]).toEqual([0.5, '0.0%']);
   expect(sheet.getCell('B1').value).toBeNull();
   expect([sheet.getCell('A2').value, sheet.getCell('A2').numFmt]).toEqual([{ formula: 'A1*2', result: 1 }, '0.00']);
+});
+
+it('preserves workbook cells for trusted imports through the file reader', async () => {
+  const bytes = await fixture(sheet => {
+    sheet.addRow(['Contact']);
+    sheet.addRow(['ada@example.com']);
+  });
+  const options = { attachments: { resolveAttachment: () => ({ name: 'data.xlsx', bytes }) } };
+  const source = { attachmentId: 'workbook' };
+  const raw = createFileReader({ roots: {} }, { extractors: [xlsxExtractor], cellMode: 'raw' });
+  const redacted = createFileReader({ roots: {} }, { extractors: [xlsxExtractor] });
+  expect(await raw.read(source, options)).toMatchObject({
+    ok: true, content: { kind: 'workbook', sheets: [{ name: 'Data', header: ['Contact'], rows: [['ada@example.com']] }] },
+  });
+  expect(await redacted.read(source, options)).toMatchObject({
+    ok: true, content: { kind: 'workbook', sheets: [{ name: 'Data', header: ['Contact'], rows: [['[REDACTED:email]']] }] },
+  });
 });
