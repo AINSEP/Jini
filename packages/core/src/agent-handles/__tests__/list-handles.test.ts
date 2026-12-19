@@ -25,6 +25,14 @@ describe('buildAgentListHandles', () => {
     expect(buildAgentListHandles({ prefix: 'mcp-server', ids: ['***', '…'] })).toEqual(['mcp-server-1', 'mcp-server-2']);
   });
 
+  it('uses the shared item fallback and resolves collisions with actual slugs', () => {
+    const handles = buildAgentListHandles(
+      { prefix: 'entry', ids: ['item', 'item-2', '…', '***', 'valid'] },
+      { emptySlugFallback: 'item' },
+    );
+    expect(handles).toEqual(['entry-item', 'entry-item-2', 'entry-item-3', 'entry-item-4', 'entry-valid']);
+  });
+
   it('keeps two ids that slugify identically apart', () => {
     expect(buildAgentListHandles({ prefix: 'mcp-server', ids: ['My_Server', 'my.server'] })).toEqual([
       'mcp-server-my-server',
