@@ -269,6 +269,8 @@ export interface AgentExecutorRunInput {
   readonly disallowedTools?: readonly string[];
   /** Same mechanism as {@link disallowedTools}, forwarded to `RuntimeBuildOptions.allowedTools`. */
   readonly allowedTools?: readonly string[];
+  /** Claude Code only. Disable all built-in tools for an MCP-only launch. */
+  readonly disableNativeBuiltins?: boolean;
   /** Forwarded verbatim to `RuntimeBuildOptions.settingSources` (an empty list = load none of the CLI's settings layers). */
   readonly settingSources?: readonly string[];
   /** Forwarded verbatim to `RuntimeBuildOptions.settings` (extra settings JSON or file path for this run). */
@@ -295,7 +297,7 @@ export interface AgentExecutor {
    * underlying run is always already transitioned to `'failed'` via
    * `lifecycle.finish()` before this rejects (see index.ts module doc's Invariant).
    */
-  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength">): Promise<void>;
+  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "disableNativeBuiltins" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength">): Promise<void>;
   /**
    * Delivers a message the human sent while `runId` is going straight into its live agent process
    * (see {@link UserMessageDelivery} for each outcome). A stream-json agent queues the message

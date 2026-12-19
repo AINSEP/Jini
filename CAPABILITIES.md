@@ -17,6 +17,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Fetch the live model list from a vendor API | `@jini-ai/agent-runtime/model-catalog/live-discovery` | `createLiveModelDiscovery`, `fetchLiveClaudeModels` |
 | Pick the model to launch, with an offline fallback | `@jini-ai/agent-runtime/model-discovery` | `createAgentModelDiscovery`, `resolveModelForLaunch` |
 | Cache and queue slow CLI probes | `@jini-ai/agent-runtime/cli-probe-cache` | `createCliProbeCache`, `createCliProbeQueue` |
+| Disable all Claude Code built-ins for an MCP-only run | `@jini-ai/daemon`, `@jini-ai/agent-runtime` | `disableNativeBuiltins: true` |
 | Decide which native tools and permissions a CLI run gets | `@jini-ai/agent-runtime/native-tool-policy` | `resolveNativeToolPolicy`, `assessNativeToolPolicy` |
 | Run a chat turn with tools through a local daemon (CLI or API key) | `@jini-ai/server` | `createLocalNodeDaemon` |
 | Run one tool-calling turn on an API key, no CLI | `@jini-ai/agent-runtime/providers/tool-turn` | `runProviderToolTurn` |

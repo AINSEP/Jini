@@ -107,6 +107,8 @@ export type RuntimeBuildOptions = NativeToolPolicyInput & {
    * `undefined`/empty means no restriction, same as today.
    */
   allowedTools?: readonly string[];
+  /** Claude Code only. Disable all built-in tools for an MCP-only launch. */
+  disableNativeBuiltins?: boolean;
   /**
    * Which of the CLI's own settings layers to load — today `claude`'s `--setting-sources`
    * (`user`, `project`, `local`). An EMPTY list loads none: no settings-file hooks, no plugins the

@@ -115,6 +115,8 @@ function claudeToolPolicyArgs(options: RuntimeBuildOptions): string[] {
       ...(options.disallowedTools !== undefined ? { denied: options.disallowedTools } : {}) }, {}) }, {});
   const allowedTools = options.allowedTools ?? [];
   return [
+    // Disable the entire built-in catalog so new tools cannot escape a static deny list.
+    ...(options.disableNativeBuiltins ? ['--tools', ''] : []),
     ...(deniedTools.length > 0 ? ['--disallowedTools', ...deniedTools] : []),
     ...(allowedTools.length > 0 ? ['--allowedTools', ...allowedTools] : []),
   ];
