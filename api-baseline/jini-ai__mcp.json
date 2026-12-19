@@ -437,6 +437,14 @@
    "createInMemoryConversationToolApprovalStore": "function:a110afe621"
   }
  },
+ "./plugin-stdio": {
+  "types": "./dist/server/plugin-stdio.d.ts",
+  "symbols": {
+   "StdioPluginOptions": "interface:d0172a8a56",
+   "StdioPluginTool": "interface:e898063d7a",
+   "servePluginStdio": "function:19333692ba"
+  }
+ },
  "./react/external-mcp/ExternalMcpAdmissionsBanner": {
   "types": "./dist/react/external-mcp/ExternalMcpAdmissionsBanner.d.ts",
   "symbols": {

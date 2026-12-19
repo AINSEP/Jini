@@ -17,12 +17,16 @@ export interface ButtonProps extends BaseProps {
   readonly variant?: 'primary' | 'secondary' | 'danger' | 'warning' | 'ghost'; readonly type?: 'button' | 'submit' | 'reset';
   readonly ref?: Ref<HTMLButtonElement>;
 }
-export interface IconButtonProps extends Omit<ButtonProps, 'onPress'> {
+export interface IconButtonProps extends ButtonProps {
   readonly label: string;
   /** Native tooltip text. Defaults to the accessible label. */
   readonly title?: string;
-  /** Receives the original React click event while currentTarget is the button. */
-  readonly onPress?: MouseEventHandler<HTMLButtonElement>;
+  /**
+   * Receives the original React click event while currentTarget is the button. `onPress` keeps the
+   * shared `ActionPort` shape every kit contract (including `@jini-ai/admin`'s AdminKit) binds to; when
+   * both are given, `onPress({})` runs first, then `onClick(event)`. Neither runs while disabled or pending.
+   */
+  readonly onClick?: MouseEventHandler<HTMLButtonElement>;
 }
 export interface TextFieldProps extends BaseProps {
   readonly label: string; readonly value: string; readonly onValueChange: ValuePort<string>;

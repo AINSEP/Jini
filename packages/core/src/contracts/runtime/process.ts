@@ -10,6 +10,7 @@ export type StopProcessesResult = {
   matchedPids: number[];
   remainingPids: number[];
   stoppedPids: number[];
+  signalFailures?: Array<{ pid: number; signal: "SIGTERM" | "SIGKILL"; error: unknown }>;
 };
 
 /**
@@ -46,6 +47,6 @@ export function collectProcessTreePids(
 
 export interface ProcessControlPort {
   listProcessSnapshots(required?: Record<string, never>, optional?: { timeoutMs?: number; commandLines?: boolean }): Promise<ProcessSnapshot[]>;
-  stopProcesses(required: { readonly pids: ReadonlyArray<number | null | undefined> }): Promise<StopProcessesResult>;
+  stopProcesses(required: { readonly pids: ReadonlyArray<number | null | undefined> }, optional?: { gracePeriodMs?: number }): Promise<StopProcessesResult>;
   waitForProcessExit(required: { readonly pid: number | null | undefined }, optional?: { timeoutMs?: number }): Promise<boolean>;
 }

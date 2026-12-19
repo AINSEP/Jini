@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { atomicCopyFile, readLogTail } from '../fs.js';
+import { atomicCopyFile, pathContains, readLogTail } from '../fs.js';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
@@ -117,5 +117,18 @@ describe('readLogTail', () => {
     await inTempDirectory(async (directory) => {
       expect(await readLogTail({ filePath: join(directory, 'absent.log') })).toEqual([]);
     });
+  });
+});
+
+
+describe('pathContains', () => {
+  it('accepts equality and children whose names start with two dots', () => {
+    expect(pathContains({ root: 'downloads', target: 'downloads' })).toBe(true);
+    expect(pathContains({ root: 'downloads', target: 'downloads/..cache/file' })).toBe(true);
+  });
+
+  it('rejects the parent directory and targets outside the root', () => {
+    expect(pathContains({ root: 'downloads', target: 'downloads/..' })).toBe(false);
+    expect(pathContains({ root: 'downloads', target: 'downloads/../other/file' })).toBe(false);
   });
 });

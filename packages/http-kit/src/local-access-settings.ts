@@ -15,6 +15,8 @@ export interface LocalAccessApproval {
 }
 
 export interface LocalAccessModeOptions {
+  /** Explicit compatibility setting for hosts without local agents. Defaults to locked. */
+  initialMode?: LocalAccessMode;
   /** Separate trusted storage survives edits to the ordinary settings file across restarts. */
   checkpoint?: { read(): unknown; write(change: { mode: LocalAccessMode }): void };
   /** As with protected settings, only the host's authenticated approval card may return true. */
@@ -54,7 +56,7 @@ async function approve({ config, invocation }: { config: LocalAccessModeOptions;
 /** An editable settings file can tighten access. Only an authenticated decision can relax it. */
 export function createLocalAccessModeStore(config: LocalAccessModeOptions = {}) {
   const saved = config.checkpoint?.read();
-  let mode: LocalAccessMode = saved === undefined ? 'open' : readMode(saved);
+  let mode: LocalAccessMode = readMode(saved === undefined ? config.initialMode ?? 'locked' : saved);
   let revision = 0;
   const listeners = new Set<(mode: LocalAccessMode) => void>();
 

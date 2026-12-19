@@ -3,6 +3,7 @@ export { DEFAULT_SCHEDULE_KINDS, DEFAULT_WEEKDAYS } from './constants.js';
 export {
   clampMinute,
   formatTime12h,
+  onceScheduleLabel,
   decomposeSchedule,
   describeScheduleSummary,
   defaultScheduleEditorState,
@@ -11,6 +12,18 @@ export {
   showsWeekdayGrid,
   showsTimeFields,
 } from './rules.js';
+
+export {
+  CRON_SEARCH_DAYS,
+  CronExpressionError,
+  cronExpressionError,
+  cronPreview,
+  formatCronRunTime,
+  nextCronRunTimes,
+  nextRunsForRule,
+  parseCronExpression,
+} from './cron.js';
+export type { CronExpressionErrorCode, CronPreview, CronRule } from './cron.js';
 
 export { useRecurringSchedulePicker } from './react/hooks/useRecurringSchedulePicker.js';
 

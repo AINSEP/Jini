@@ -21,7 +21,16 @@ const saveInputs = { metadata: {}, toolId: 'studio_secret', categories: ['genera
 it('F2 second host owns provider description, schema, settings-card tool and filter refusals', async () => {
   const tools = createProviderStatusTools(statusInputs);
   const catalog = tools.providerStatusAgentToolCatalog[0]!;
-  expect(catalog.description).toBe(statusInputs.messages.description);
+  expect(catalog.description).toBe([
+    'Check which installed providers are configured and ready to use.',
+    statusInputs.messages.description,
+    'Use when: You want to see whether a provider is configured.',
+    "Don't use when: You need to change a provider’s settings. Open its setup controls.",
+    'Arguments: Omit the plugin ID to see all providers.',
+    'Returns: Provider setup and availability details.',
+    'Side effects: Reads settings without changing them.',
+    'Fails when: The provider is unknown, permission is denied, or the request has unexpected fields.',
+  ].join('\n'));
   expect(JSON.stringify(catalog.inputSchema)).toContain(statusInputs.messages.pluginIdDescription);
   const row: ProviderStatusRow = { pluginId: 'metrics', settingsCard: { tool: 'studio_secret', input: { kind: 'provider-settings', target: 'metrics' } },
     enabled: true, configured: false, missing: ['Key'], store: 'project', appliesAt: 'now', usedByThisSite: false, usedBy: [] };

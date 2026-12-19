@@ -1,7 +1,7 @@
 import { childControlAttrs } from '../agent-attrs.hooks.js';
 import type { ToastProps } from '../types.js';
 import { createElement, useId, useState } from 'react';
-import type { ChangeEvent } from 'react';
+import type { ChangeEvent, MouseEvent } from 'react';
 import { secretControlAttrs } from '@jini-ai/core/agent-handles';
 import { useControlAttrs } from '../agent-attrs.hooks.js';
 import type { BaseProps, ButtonProps, IconButtonProps, TextFieldProps, TextAreaProps, SelectProps, CheckboxProps, NoticeProps, SpinnerProps, BadgeProps } from '../types.js';
@@ -17,7 +17,7 @@ export function useNativeButton(required: ButtonProps, _optional: Record<string,
     ...attrs } };
 }
 export function useNativeIconButton(required: IconButtonProps, _optional: Record<string, never> = {}) {
-  const { onPress, ...button } = required;
+  const { onPress, onClick, ...button } = required;
   const vm = useNativeButton(button);
   return { ...vm, props: {
     ...vm.props,
@@ -25,7 +25,11 @@ export function useNativeIconButton(required: IconButtonProps, _optional: Record
     'aria-label': button.label,
     title: button.title ?? button.label,
     // Disabled and pending share the native disabled state used by Button.
-    onClick: vm.props.disabled ? undefined : onPress,
+    onClick: (event: MouseEvent<HTMLButtonElement>) => {
+      if (vm.props.disabled) return;
+      onPress?.({});
+      onClick?.(event);
+    },
   } };
 }
 function useField(required: BaseProps & { label: string; disabled?: boolean; required?: boolean; onValueChange: TextFieldProps['onValueChange'] }, _optional: Record<string, never> = {}) {
