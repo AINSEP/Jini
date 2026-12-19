@@ -90,7 +90,7 @@ export function createPostPreviewAgentToolCatalog({ fetchPublishedPageToolId, fe
   description: `Preview a post or page using its theme without saving changes.
 Use when: You want to inspect a draft, try unsaved edits, or compare different templates before publishing.
 Don't use when: You need to see the already published page. Use ${fetchPublishedPageToolId} for the local site or ${fetchLiveUrlToolId} for the live site.
-Arguments: Use the actual entry id for a draft. For visual checks, use available browser widths and report the widths you checked.
+Arguments: Preview a draft by entry ID. A public-route screenshot checks only the page served at that address. For visual checks, use available browser widths and report the widths you checked.
 Returns: Read body for the rendered content, or matches and matchCount when find is supplied. Read availableTemplates to choose a template you can save with content_post_update.
 Side effects: Renders a preview without saving the content or publishing it.
 Fails when: The id or slug is unknown, an option is invalid, or the selected preview needs an active theme.`,
