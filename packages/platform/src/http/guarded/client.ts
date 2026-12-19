@@ -461,7 +461,7 @@ function strictLimits(required: StrictGuardDeps, request: StrictSend): StrictSen
 function prepareStrictSend(required: StrictGuardDeps, request: StrictSend, url: URL, authNames: Set<string>): StrictSend {
   const limits = strictLimits(required, request);
   // Snapshot only after checking the cap, before DNS or authorization can yield to the caller.
-  if (request.redirect !== "error" || request.bytes.byteLength > limits.upload) {
+  if (request.redirect !== "error" || !(request.bytes instanceof Uint8Array) || request.bytes.byteLength > limits.upload) {
     throw strictRefusal("Invalid strict HTTP upload or redirect mode.");
   }
   return {

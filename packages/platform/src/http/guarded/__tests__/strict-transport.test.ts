@@ -298,3 +298,17 @@ it("accepts a safe-integer deadline larger than a Node timer without expiring ea
     expect(sends()).toBe(1);
   });
 });
+
+it.each([
+  ["host upload cap", new Uint8Array(5)],
+  ["untyped array", [0, 1] as unknown as Uint8Array],
+])("refuses an upload outside the %s before signing or lookup", async (_name, bytes) => {
+  await withSocket((_request, response) => response.end(), async (peer, sends) => {
+    const { guard, lookups } = strictGuardFor(peer);
+    const authorize = async () => { throw new Error("unexpected signer call"); };
+    const request = requestFor(peer, { headers: {}, bytes, limits: { upload: 8, encoded: 4, decoded: 4 } });
+    await expect(guard.send(request, authorize)).rejects.toBeInstanceOf(EgressRefusedError);
+    expect(lookups).toEqual([]);
+    expect(sends()).toBe(0);
+  });
+});
