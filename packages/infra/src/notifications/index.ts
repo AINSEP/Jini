@@ -1,4 +1,4 @@
-import { processFencedOutbox, type DispatchResult, type OutboxWorkerArgs } from '@jini-ai/infra/events/outbox';
+import { processFencedOutbox, type DispatchResult, type OutboxWorkerArgs } from '../events/outbox/index.js';
 import type { NotificationEvent, NotificationPreferences, NotificationStore, QuietHours } from './sqlite.js';
 
 export { createNotificationMigrations, notificationOutboxTable } from './migrations.js';

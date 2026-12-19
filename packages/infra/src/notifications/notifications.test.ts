@@ -1,9 +1,9 @@
 import { DatabaseSync, backup, type SQLInputValue } from 'node:sqlite';
 import { sqliteKernel, withSyncSqliteTransaction } from '@jini-ai/db/kernel/sqlite';
 import { withOwnedKernelTransaction } from '@jini-ai/db/kernel';
-import { migrate } from '@jini-ai/db/migrate';
-import { createNodeOutboxScheduler } from '@jini-ai/infra/events/outbox';
-import { createSqlFencedOutbox } from '@jini-ai/infra/events/outbox/sql';
+import { executeDdl, migrate, sourceChecksum } from '@jini-ai/db/migrate';
+import { createNodeOutboxScheduler } from '../events/outbox/index.js';
+import { createSqlFencedOutbox } from '../events/outbox/sql/index.js';
 import { expect, test } from 'vitest';
 import { createDesktopNotifications, createNotificationMigrations,
   createSqliteNotificationStore, notificationOutboxTable, type NotificationChannel } from './index.js';
@@ -36,13 +36,13 @@ function setupKernel(db: DatabaseSync) {
 
 async function setup(db: DatabaseSync) {
   const kernel = setupKernel(db);
-  await migrate({ kernel, ledgerTable: 'notification_migrations', steps: createNotificationMigrations() });
+  await migrate({ kernel, ledgerTable: 'notification_migrations', steps: createNotificationMigrations({ executeDdl, sourceChecksum }) });
   const outbox = createSqlFencedOutbox<typeof event>({
     kernel, table: notificationOutboxTable, createId: () => 'claim-token',
     runOwnedTransaction: work => withOwnedKernelTransaction({ kernel, work }),
   });
   let next = 0;
-  const store = createSqliteNotificationStore({ db, outbox, createId: () => `delivery-${++next}` });
+  const store = createSqliteNotificationStore({ db, outbox, transaction: withSyncSqliteTransaction, createId: () => `delivery-${++next}` });
   const sent: { deliveryId: string; event: typeof event }[] = [];
   let minute = 23 * 60;
   const ports: Parameters<typeof createDesktopNotifications<typeof event>>[0] = {

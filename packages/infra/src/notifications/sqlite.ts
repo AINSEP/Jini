@@ -1,7 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { withSyncSqliteTransaction } from '@jini-ai/db/kernel/sqlite';
-import { createSyncSqliteFencedEnqueue } from '@jini-ai/infra/events/outbox/sql';
-import type { FencedOutboxPort, FencedOutboxStatus } from '@jini-ai/infra/events/outbox';
+import { createSyncSqliteFencedEnqueue } from '../events/outbox/sql/index.js';
+import type { FencedOutboxPort, FencedOutboxStatus } from '../events/outbox/index.js';
 import { notificationOutboxTable as table } from './migrations.js';
 
 export const notificationSeverities = ['critical', 'high', 'normal', 'low'] as const;
@@ -79,10 +78,12 @@ function bindInbox<E extends NotificationEvent>(db: DatabaseSync) {
   };
 }
 
-function bindRecord<E extends NotificationEvent>(db: DatabaseSync, createId: () => string): NotificationStore<E>['record'] {
+type Transaction = <T>(required: { db: DatabaseSync; work: () => T }, options: { mode: 'savepoint' }) => T;
+
+function bindRecord<E extends NotificationEvent>(db: DatabaseSync, createId: () => string, transaction: Transaction): NotificationStore<E>['record'] {
   const insertEvent = db.prepare('INSERT INTO notifications_events (id, event, at) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING');
   const enqueue = createSyncSqliteFencedEnqueue<E>({ db, table, createId });
-  return ({ event, channels, now }) => withSyncSqliteTransaction({ db, work: () => {
+  return ({ event, channels, now }) => transaction({ db, work: () => {
     // Replays keep the original inbox item and its original delivery IDs.
     if (!insertEvent.run(event.id, JSON.stringify(event), event.at).changes) return false;
     const nextAttemptAt = new Date(now).toISOString();
@@ -96,8 +97,8 @@ function bindRecord<E extends NotificationEvent>(db: DatabaseSync, createId: () 
 }
 
 /** Use the host's migrated notification tables and fenced worker on the borrowed SQLite handle. */
-export function createSqliteNotificationStore<E extends NotificationEvent>({ db, createId, outbox }: {
-  db: DatabaseSync; createId: () => string; outbox: FencedOutboxPort<E>;
+export function createSqliteNotificationStore<E extends NotificationEvent>({ db, createId, outbox, transaction }: {
+  db: DatabaseSync; createId: () => string; outbox: FencedOutboxPort<E>; transaction: Transaction;
 }): NotificationStore<E> {
   const get = db.prepare('SELECT value FROM notifications_preferences WHERE slot = 1');
   const put = db.prepare(`INSERT INTO notifications_preferences(slot, value) VALUES (1, ?)
@@ -106,7 +107,7 @@ export function createSqliteNotificationStore<E extends NotificationEvent>({ db,
     attempts_before_retry = attempts_before_retry + attempts, attempts = 0 WHERE scope = ? AND idempotency_key = ? AND status = 'failed'`);
   return {
     outbox,
-    record: bindRecord<E>(db, createId),
+    record: bindRecord<E>(db, createId, transaction),
     ...bindInbox<E>(db),
     getPreferences: () => {
       const row = get.get();

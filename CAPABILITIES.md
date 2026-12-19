@@ -46,7 +46,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Install, activate and remove plugins | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
 | Serve an agent plugin over stdio | `@jini-ai/agent-plugins/lifecycle` | `servePluginStdio` |
 | Queue a fenced delivery in a synchronous SQLite transaction | `@jini-ai/infra/events/outbox/sql` | `createSyncSqliteFencedEnqueue` writes to the same table as the fenced worker. |
-| Keep a desktop notification inbox and route clicks | `@jini-ai/desktop-host/notifications` | `createDesktopNotifications` and `createSqliteNotificationStore` preserve read state, honor quiet hours, and resolve stable delivery IDs. |
+| Keep a desktop notification inbox and route clicks | `@jini-ai/infra/notifications` | `createDesktopNotifications` and `createSqliteNotificationStore` preserve read state, honor quiet hours, and resolve stable delivery IDs. |
 | Keep legacy plugin stdio error responses | `@jini-ai/agent-plugins/lifecycle` | Pass `legacyErrors: true` to `servePluginStdio`. |
 | Read PDF, Word or Excel files for the agent | `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool` |
 | Export a PDF | `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `mergePdfs` |
