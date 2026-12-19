@@ -57,7 +57,10 @@ test('ignores nonstring stderr and unrelated details', () => {
     expect(formatRunLogLine({
       entry: {
         kind: 'error', runId: run.runId,
-        payload: { message: 'failed', error: { code: 'START_FAILED', message: 'failed', details } },
+        payload: {
+          message: 'failed',
+          error: { code: 'START_FAILED', message: 'failed', ...(details === undefined ? {} : { details }) },
+        },
       },
       redact: unchanged,
     }, includeStderr)).toBe('run run-17 error: START_FAILED: failed');
