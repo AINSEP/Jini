@@ -22,9 +22,9 @@ function packagedHost(env: RuntimeEnv): boolean {
     || (Boolean(process.versions.electron) && !('defaultApp' in process && process.defaultApp === true));
 }
 
-export function driverEnabled(env: RuntimeEnv, options: ExternalDriverOptions, processEnv: RuntimeEnv): boolean {
+export function driverEnabled(env: RuntimeEnv, options: ExternalDriverOptions, hostEnv: RuntimeEnv): boolean {
   if (options.allowExternalDriver !== true || env.JINI_EXTERNAL_DRIVER !== '1') return false;
-  if (options.isPackaged || packagedHost(env) || packagedHost(processEnv)) throw new ExternalDriverDisabledError();
+  if (options.isPackaged || packagedHost(env) || packagedHost(hostEnv)) throw new ExternalDriverDisabledError();
   return true;
 }
 
