@@ -52,10 +52,6 @@ function routineCatalog(permission: string) {
     inputSchema: { type: "object", additionalProperties: false, required: ["id", "revision"], properties: { id: { type: "string" }, revision: { type: "integer" } } } },
 ] });
 }
-const routineDerivedRisk: DerivedRiskByToolId = new Map([
-  [ROUTINE_LIST_TOOL_ID, "none"], [ROUTINE_CREATE_TOOL_ID, "mutates-durable-state"],
-  [ROUTINE_SET_ENABLED_TOOL_ID, "mutates-durable-state"], [ROUTINE_DELETE_TOOL_ID, "mutates-durable-state"],
-]);
 
 type ScheduleValidator = (required: { schedule: never }, optional?: Record<string, never>) => void;
 /** Who may see and use the tools: the live owner of this mounted workspace, resolved from the trusted principal only. */
@@ -250,6 +246,10 @@ export function createRoutineToolDiscovery({ resolveOwnerActor, availability }: 
 export function contributeRoutineTools(required: RoutineToolsRequired, _optional = {}): ToolContributor<RoutineToolDeps, ChatDeleteSurfaceDeps> {
   const { requireHumanConfirm, permission, ...host } = required;
   const catalog = routineCatalog(permission);
+  const routineDerivedRisk: DerivedRiskByToolId = new Map([
+    [ROUTINE_LIST_TOOL_ID, "none"], [ROUTINE_CREATE_TOOL_ID, "mutates-durable-state"],
+    [ROUTINE_SET_ENABLED_TOOL_ID, "mutates-durable-state"], [ROUTINE_DELETE_TOOL_ID, "mutates-durable-state"],
+  ]);
   const guard = makeGuards(host);
   return {
     domain: DOMAIN, risk: routineDerivedRisk,
