@@ -48,6 +48,13 @@ function remoteEndpointOrigin({ url }: { url: string | null }, _optional = {}): 
   }
 }
 
+function addedGrantNames(proposed: readonly string[], previous: readonly string[], enabling: boolean): readonly string[] {
+  // On enablement all grants become active. For an active connection only additions need discovery.
+  if (enabling) return proposed;
+  const existing = new Set(previous);
+  return proposed.filter(name => !existing.has(name));
+}
+
 /** New permissions must name tools actually advertised by this exact admitted endpoint.
  * Existing grants may still be removed or disabled without starting optional remote discovery.
  * `refusal` replaces the default copy when the caller knows a more precise, value-free cause.
@@ -60,13 +67,20 @@ function requireKnownMcpAccess({ routeDeps, record, previous, access }: {
   access: { enabled: boolean; allowedToolNames: readonly string[]; writeAllowedToolNames: readonly string[] };
 }, { refusal }: { refusal?: string } = {}): void {
   const enabling = !previous.enabled && access.enabled;
-  const newNames = enabling ? [...access.allowedToolNames, ...access.writeAllowedToolNames]
-    : [...access.allowedToolNames.filter(name => !previous.allowedToolNames.includes(name)),
-      ...access.writeAllowedToolNames.filter(name => !previous.writeAllowedToolNames.includes(name))];
-  if (newNames.length === 0) return;
+  const newNames = [...addedGrantNames(access.allowedToolNames, previous.allowedToolNames, enabling),
+    ...addedGrantNames(access.writeAllowedToolNames, previous.writeAllowedToolNames, enabling)];
+  // Enabling a local command can start a process even when the verified catalog is empty.
+  const verifyLaunch = enabling && record.transport === 'stdio';
+  if (newNames.length === 0 && !verifyLaunch) return;
   const known = routeDeps.externalMcpKnownToolNames?.({ serverId: record.serverId, admissionRevision: routeDeps.externalMcpAccessSnapshot({ record }).admissionRevision });
-  const names = new Set(known ?? []);
-  if (!newNames.every(name => names.has(name))) throw new ToolInputError({ message: refusal ?? routeDeps.unverifiedAccessMessage({ serverId: record.serverId }) });
+  if (!listingCoversGrants(known, newNames)) throw new ToolInputError({ message: refusal ?? routeDeps.unverifiedAccessMessage({ serverId: record.serverId }) });
+}
+
+function listingCoversGrants(known: readonly string[] | null | undefined, requested: readonly string[]): boolean {
+  // An empty verified listing is different from a missing listing.
+  if (known == null) return false;
+  const names = new Set(known);
+  return requested.every(name => names.has(name));
 }
 
 /** Configuration cards carry the same fresh person and management checks as access cards.
@@ -86,7 +100,9 @@ export function requireKnownMcpSave({ routeDeps, record, input }: {
 }): void {
   const access = { enabled: input.enabled, allowedToolNames: routeDeps.parseAllowedToolNames({ raw: input.allowedToolNames }), writeAllowedToolNames: routeDeps.parseWriteAllowedToolNames({ raw: input.writeAllowedToolNames }) };
   if (!record) {
-    if (access.allowedToolNames.length + access.writeAllowedToolNames.length > 0) throw new routeDeps.ExternalMcpValidationError(routeDeps.unverifiedConnectionMessage, 'allowedToolNames');
+    // A new local command must be saved disabled so the host can approve its stored target.
+    const launchesUnverified = input.transport === 'stdio' && input.enabled;
+    if (launchesUnverified || access.allowedToolNames.length + access.writeAllowedToolNames.length > 0) throw new routeDeps.ExternalMcpValidationError(routeDeps.unverifiedConnectionMessage, 'allowedToolNames');
     return;
   }
   const { target, previous, refusal } = mcpSaveBasis({ routeDeps, record, input });

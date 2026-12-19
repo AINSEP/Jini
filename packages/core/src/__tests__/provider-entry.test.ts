@@ -159,3 +159,15 @@ test('registration rejects invalid ids, incomplete metadata and substituted meth
   expect(registry.list().map(item => item.id)).toEqual(['valid']);
   expect(load).not.toHaveBeenCalled();
 });
+
+test('reports the first malformed optional field in validation order', () => {
+  const bad = { supports: false, isAvailable: false, dispose: false, remote: 'false', paid: 'false' };
+  const definition = { ...spec, ...bad };
+  const validate = () => defineProviderEntry(definition as unknown as typeof spec);
+  for (const field of ['supports', 'isAvailable', 'dispose', 'remote', 'paid'] as const) {
+    expect(validate).toThrow(expect.objectContaining({
+      code: 'invalid_provider', message: `Invalid provider entry ${field}.`,
+    }));
+    Reflect.deleteProperty(definition, field);
+  }
+});

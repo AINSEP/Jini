@@ -61,3 +61,14 @@ test('stops before accessing rows beyond either budget', () => {
     });
   }
 });
+
+test('ignores inherited columns and stops when existing columns cannot fit another row', () => {
+  const first = Object.assign(Object.create({ inherited: 'ignored' }), { a: 1, b: 2 });
+  const input = [first];
+  Object.defineProperty(input, 1, { get() { throw new Error('outside budget'); } });
+
+  expect(toTableData(input, { maxCells: 3 })).toEqual({
+    schemaVersion: 1, columns: [{ name: 'a', type: 'number' }, { name: 'b', type: 'number' }],
+    rows: [[1, 2]], truncated: true,
+  });
+});

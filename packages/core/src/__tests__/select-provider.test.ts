@@ -128,3 +128,27 @@ test('even with opt-in, unconfigured vendors never get probed or selected', asyn
     .toEqual(providerOk({ value: registry.get({ id: 'local' }) }));
   expect(probe).toHaveBeenCalledExactlyOnceWith(registry.get({ id: 'local' }));
 });
+
+test('requires a literal true value from a host availability check', async () => {
+  const isAvailable = vi.fn(async () => providerOk<true>({ value: true }))
+    .mockResolvedValueOnce(providerOk({ value: false as unknown as true }));
+  const registry = registryFor([entry('default', { isAvailable })]);
+
+  expect(await selectProvider(registry, { explicitId: 'default', probe: ctx })).toEqual(providerRejected({
+    code: 'provider_error', message: 'Could not confirm availability of default.',
+  }));
+  expect(await selectProvider(registry, { explicitId: 'default', probe: ctx }))
+    .toEqual(providerOk({ value: registry.get({ id: 'default' }) }));
+  expect(isAvailable.mock.calls).toEqual([[ctx], [ctx]]);
+});
+
+test('keeps the first actionable refusal when the default and fallback both fail', async () => {
+  const registry = registryFor([
+    entry('first', { credentialKeys: ['token'] }),
+    entry('default', { supports: () => false }),
+  ]);
+
+  expect(await selectProvider(registry)).toEqual(providerRejected({
+    code: 'unsupported', message: 'Provider default does not support this request.',
+  }));
+});
