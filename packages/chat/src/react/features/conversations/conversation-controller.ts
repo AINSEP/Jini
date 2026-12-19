@@ -25,7 +25,9 @@ import { createConsoleLogger } from '@jini-ai/core/primitives';
 import type { ChatMessage } from '../../../core/messages.js';
 import { persistableMessages } from '../../../core/assistant-client/messages.js';
 import type {
+  ConversationBatchDeleteResult,
   ConversationController,
+  ConversationStartup,
   ConversationLog,
   ConversationState,
   ConversationStorePort,
@@ -57,6 +59,9 @@ interface ControllerCore<S extends ConversationSummaryLike = ConversationSummary
   /** Conversations this controller deleted. The store refuses writes to them, so a message the old
    *  pane settles before `remove`'s follow-up `select` lands is dropped with the thread it belonged to. */
   readonly deleted: Set<string>;
+  listRequest: number;
+  edits: Promise<unknown>;
+  readonly serializeEdits: boolean;
 }
 
 const INITIAL_STATE: ConversationState<never> = { conversations: [], activeId: null, paneKey: 'new', initialMessages: [] };
@@ -71,7 +76,8 @@ const INITIAL_STATE: ConversationState<never> = { conversations: [], activeId: n
  */
 export function createConversationController<S extends ConversationSummaryLike = ConversationSummaryLike>(
   { bridge }: { bridge: ConversationStorePort<S> | undefined },
-  { log = defaultConversationLog(), onChange, reporter }: {
+  { log = defaultConversationLog(), onChange, reporter, serializeEdits = false }: {
+    serializeEdits?: boolean;
     log?: ConversationLog;
     reporter?: Pick<ErrorReporter, "record"> | undefined;
     onChange?: (state: ConversationState<S>) => void;
@@ -80,15 +86,18 @@ export function createConversationController<S extends ConversationSummaryLike =
   const core: ControllerCore<S> = {
     bridge, log, reporter, onChange, listeners: new Set(), state: INITIAL_STATE, written: new Map(),
     switchSeq: 0, navigating: false, adopting: null, adoptionGen: 0, paneNonce: 0, deleted: new Set(),
+    listRequest: 0, edits: Promise.resolve(), serializeEdits,
   };
   return {
     getState: () => core.state,
     subscribe: ({ listener }) => subscribe({ core, listener }),
     refresh: () => refresh<S>(core),
-    select: ({ id }) => select({ core, id }),
+    initialize: startup => initialize(core, startup),
+    removeMany: ({ ids }) => edit(core, () => removeMany(core, ids)),
+    select: ({ id }) => { void select({ core, id }); },
     create: () => create(core),
-    remove: ({ id }) => remove({ core, id }),
-    rename: ({ id, title }) => rename({ core, id, title }),
+    remove: ({ id }) => edit(core, () => remove({ core, id })),
+    rename: ({ id, title }) => edit(core, () => rename({ core, id, title })),
     onMessagesChange: ({ messages }) => onMessagesChange({ core, messages }),
   };
 }
@@ -140,25 +149,51 @@ function beginSwitch<S extends ConversationSummaryLike>(core: ControllerCore<S>,
  * lands stale: the optimistic filter it just published is already in that list.
  */
 async function refresh<S extends ConversationSummaryLike>(core: ControllerCore<S>): Promise<readonly S[]> {
-  if (core.bridge === undefined) return core.state.conversations;
+  return await loadList(core) ?? core.state.conversations;
+}
+
+async function loadList<S extends ConversationSummaryLike>(core: ControllerCore<S>): Promise<readonly S[] | null> {
+  if (core.bridge === undefined) return null;
+  const request = ++core.listRequest;
   try {
     // A list requested before deletion may finish afterwards. Tombstones govern every
     // publication, not only remove's own follow-up request.
     const list = (await core.bridge.listConversations()).filter(c => !core.deleted.has(c.id));
+    // A stale refresh must not overwrite a newer list or drive startup navigation.
+    if (request !== core.listRequest) return null;
     publish({ core, patch: { conversations: list } });
     return list;
   } catch (err) {
     reportConversationFailure({ core, failure: err, step: 'Load conversations', message: 'Could not load conversations. Refresh the conversation list.' });
-    return core.state.conversations;
+    return null;
   }
 }
 
-function select<S extends ConversationSummaryLike>({ core, id }: { core: ControllerCore<S>; id: string }, _options: Record<string, never> = {}): void {
+async function initialize<S extends ConversationSummaryLike>(core: ControllerCore<S>, startup: ConversationStartup): Promise<void> {
+  const switchSeq = core.switchSeq;
+  const list = await loadList(core);
+  // Fetching the list is independent of navigation. A failed read or newer selection owns the pane.
+  if (!list || core.switchSeq !== switchSeq || core.navigating || core.state.activeId !== null) return;
+  const restored = list.find(item => item.id === startup.restoreId);
+  const next = restored ?? (startup.whenMissing === 'restore-latest' ? list[0] : undefined);
+  if (next) await select({ core, id: next.id });
+  else if (startup.whenMissing === 'create') await create(core);
+}
+
+function edit<S extends ConversationSummaryLike, T>(core: ControllerCore<S>, work: () => Promise<T>): Promise<T> {
+  if (!core.serializeEdits) return work();
+  // A rejected edit must still release the next queued mutation.
+  const result = core.edits.then(work, work);
+  core.edits = result;
+  return result;
+}
+
+function select<S extends ConversationSummaryLike>({ core, id }: { core: ControllerCore<S>; id: string }, _options: Record<string, never> = {}): Promise<void> {
   const bridge = core.bridge;
-  if (bridge === undefined || core.deleted.has(id)) return;
+  if (bridge === undefined || core.deleted.has(id)) return Promise.resolve();
   const seq = beginSwitch(core);
   const commit = (messages: ChatMessage[]) => commitSelection({ core, id, seq, messages });
-  void bridge
+  return bridge
     .loadConversationMessages({ conversationId: id })
     .then(commit)
     // A failed load still switches, to an empty pane — leaving the user on the previous
@@ -209,25 +244,51 @@ async function create<S extends ConversationSummaryLike>(core: ControllerCore<S>
 }
 
 async function remove<S extends ConversationSummaryLike>({ core, id }: { core: ControllerCore<S>; id: string }, _options: Record<string, never> = {}): Promise<void> {
-  const bridge = core.bridge;
-  if (bridge === undefined) return;
-  await bridge.deleteConversation({ id });
+  if (!core.bridge) return;
+  await deleteOne(core, id);
+  await finishDelete(core);
+}
+
+async function deleteOne<S extends ConversationSummaryLike>(core: ControllerCore<S>, id: string): Promise<void> {
+  await core.bridge!.deleteConversation({ id });
   core.written.delete(id);
   core.deleted.add(id);
   // The delete succeeded, so the thread leaves the switcher now — and is filtered out of what
   // `refresh` returns, whose failure fallback is the list still on screen (deleted row included).
-  publish({ core, patch: { conversations: core.state.conversations.filter((c) => c.id !== id) } });
-  const list = (await refresh(core)).filter((c) => c.id !== id);
-  if (core.state.activeId !== id) return;
-  const next = list[0]?.id ?? null;
-  if (next === null) {
-    landOnFreshPane(core);
-    return;
+  publish({ core, patch: { conversations: core.state.conversations.filter(c => c.id !== id) } });
+}
+
+async function removeMany<S extends ConversationSummaryLike>(
+  core: ControllerCore<S>, ids: readonly string[],
+): Promise<ConversationBatchDeleteResult> {
+  const deleted: string[] = [];
+  const failed: { id: string; error: unknown }[] = [];
+  if (!core.bridge) return { deleted, failed };
+  for (const id of new Set(ids)) {
+    // Keep prior successes and attempt later ids even when a single delete fails.
+    try {
+      await deleteOne(core, id);
+      deleted.push(id);
+    } catch (error) {
+      failed.push({ id, error });
+    }
   }
+  if (deleted.length) await finishDelete(core);
+  return { deleted, failed };
+}
+
+async function finishDelete<S extends ConversationSummaryLike>(core: ControllerCore<S>): Promise<void> {
+  const switchSeq = core.switchSeq;
+  const list = await refresh(core);
+  const activeId = core.state.activeId;
+  // Only replace a deleted active pane if the person has not made a newer navigation choice.
+  if (activeId === null || !core.deleted.has(activeId) || switchSeq !== core.switchSeq) return;
+  const next = list[0];
   // `select`, deliberately, not a raw publish of `activeId: next` — see `commitSelection`'s doc:
   // only `select` publishes id, transcript and written-ids together, in the order that keeps a
   // remount from ever showing an empty pane under a non-empty switcher entry.
-  select({ core, id: next });
+  if (next) void select({ core, id: next.id });
+  else landOnFreshPane(core);
 }
 
 /** `remove` of the open thread when no other thread is left. */
@@ -254,7 +315,8 @@ async function rename<S extends ConversationSummaryLike>({ core, id, title }: { 
   } catch (err) {
     reportConversationFailure({ core, failure: err, step: 'Rename conversation', message: 'Could not rename the conversation. Try again.' });
   }
-  void refresh(core);
+  if (core.serializeEdits) await refresh(core);
+  else void refresh(core);
 }
 
 /** Writes whatever in `messages` has settled and is not already stored, into `conversationId`. */

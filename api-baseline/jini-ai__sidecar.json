@@ -42,6 +42,7 @@
    "SpawnedDaemonProcess": "interface:b694768ea1",
    "SupervisorEvent": "type:3c4aae3e1a",
    "SupervisorScheduler": "interface:b7787d913a",
+   "WatchParentDeathOptions": "interface:1fe47d1de4",
    "allocatePort": "function:1f911d22f6",
    "createChildEntries": "function:e212f91dd9",
    "createChildTransitions": "function:6a75e1ad1e",
@@ -70,6 +71,7 @@
    "resolveSidecarBase": "function:3f8e13305e",
    "resolveSourceRuntimeRoot": "function:0eeb6cc28b",
    "startOwnParentWatchdog": "function:a293973fa1",
+   "watchParentDeath": "function:a83eb50dda",
    "writeDaemonRegistryRecord": "function:318b4fc9a8",
    "writeJsonFile": "function:da1cfcfdc3"
   }

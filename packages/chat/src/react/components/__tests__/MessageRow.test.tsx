@@ -99,6 +99,33 @@ describe('MessageRow', () => {
     expect(screen.queryByText(/Running Content Post List/)).not.toBeInTheDocument();
   });
 
+  it('uses admitted tool titles and keeps elapsed time across delegated discovery', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(10_000);
+      const discovery = {
+        kind: 'tool_use', id: 'discovery', name: 'mcp__jini__execute_readonly_delegated_tool',
+        input: { toolId: 'search_tools' },
+      } as const;
+      const message: ChatMessage = {
+        id: 'elapsed', role: 'assistant', content: '', runStatus: 'running', startedAt: 5_000,
+        events: [discovery],
+      };
+      const { rerender, container } = render(<MessageRow message={message} runStreaming />);
+      expect(screen.getByText('Finding the right tool… 5 s')).toBeInTheDocument();
+      expect(container.querySelector('[data-agent-element="tool-call-discovery"]')).toBeNull();
+      act(() => { vi.advanceTimersByTime(2_000); });
+      rerender(<MessageRow message={{ ...message, events: [
+        discovery,
+        { kind: 'tool_result', toolUseId: discovery.id, content: 'found', isError: false },
+        { kind: 'tool_use', id: 'fill', name: 'page.fill', title: 'Fill out form', input: {} },
+      ] }} runStreaming />);
+      expect(screen.getByText('Running Fill out form… 7 s')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('ticks the activity clock once a second', () => {
     vi.useFakeTimers();
     try {

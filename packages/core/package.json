@@ -30,6 +30,8 @@
       "./tool-input-repairs": "universal",
       "./contribution-registry": "universal",
       "./provider-registry": "universal",
+      "./provider-entry": "universal",
+      "./provider-entry/testkit": "universal",
       "./object-store": "universal",
       "./contracts/server": "universal",
       "./contracts/server/verified-origin": "universal",
@@ -81,6 +83,8 @@
       "./admin-runtime": "universal",
       "./contracts/forms": "universal",
       "./contracts/charts": "universal",
+      "./contracts/model": "universal",
+      "./contracts/table": "universal",
       "./contracts/plugin-sdk": "universal",
       "./contracts/site/core-runtime-mode": "universal",
       "./contracts/site/daemon-surface-exchanges": "universal",
@@ -320,6 +324,8 @@
         "./settings": "settings",
         "./operator-locale": "settings",
         "./provider-registry": "providers",
+        "./provider-entry": "providers",
+        "./provider-entry/testkit": "providers",
         "./object-store": "providers",
         "./contracts/site/deployment-admin": "core",
         "./contracts/site/content-editor-ports": "core",
@@ -479,6 +485,16 @@
       "types": "./dist/provider-registry.d.ts",
       "import": "./dist/provider-registry.js",
       "default": "./dist/provider-registry.js"
+    },
+    "./provider-entry": {
+      "types": "./dist/provider-entry.d.ts",
+      "import": "./dist/provider-entry.js",
+      "default": "./dist/provider-entry.js"
+    },
+    "./provider-entry/testkit": {
+      "types": "./dist/provider-entry/testkit.d.ts",
+      "import": "./dist/provider-entry/testkit.js",
+      "default": "./dist/provider-entry/testkit.js"
     },
     "./object-store": {
       "types": "./dist/object-store.d.ts",
@@ -739,6 +755,16 @@
       "types": "./dist/contracts/charts.d.ts",
       "import": "./dist/contracts/charts.js",
       "default": "./dist/contracts/charts.js"
+    },
+    "./contracts/model": {
+      "types": "./dist/contracts/model.d.ts",
+      "import": "./dist/contracts/model.js",
+      "default": "./dist/contracts/model.js"
+    },
+    "./contracts/table": {
+      "types": "./dist/contracts/table.d.ts",
+      "import": "./dist/contracts/table.js",
+      "default": "./dist/contracts/table.js"
     },
     "./contracts/plugin-sdk": {
       "types": "./dist/contracts/plugin-sdk.d.ts",

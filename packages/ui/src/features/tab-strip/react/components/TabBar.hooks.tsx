@@ -1,7 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { nextTabListIndex } from '../../scrollable.js';
-import type { TabBarTab } from "./TabBar.js";
+import type { TabBarProps, TabBarTab } from "./TabBar.js";
 
 /**
  * @file TabBar's derived props and WAI-ARIA automatic-activation keyboard behavior.
@@ -75,6 +75,14 @@ export function resolveTabBarTabIndex({ tabs, activeId, tab }: { tabs: readonly 
   return firstEnabled?.id === tab.id ? 0 : -1;
 }
 
+function navigationKey(key: string, orientation: 'horizontal' | 'vertical'): string {
+  // Reuse the horizontal index resolver but leave perpendicular arrows available for scrolling.
+  if (orientation === 'horizontal') return key;
+  if (key === 'ArrowUp') return 'ArrowLeft';
+  if (key === 'ArrowDown') return 'ArrowRight';
+  return key === 'Home' || key === 'End' ? key : '';
+}
+
 export interface TabBarKeyboardHandlers {
   onKeyDown: (e: ReactKeyboardEvent<HTMLDivElement>) => void;
 }
@@ -92,7 +100,7 @@ export interface TabBarKeyboardHandlers {
  * @complexity O(n) time and space in `tabs.length` per keydown (bounded by the on-screen tab count).
  * @example useTabBarKeyboard({ tabs, activeId, onChange });
  */
-export function useTabBarKeyboard({ tabs, activeId, onChange }: { tabs: readonly TabBarTab[]; activeId: string; onChange: (id: string) => void }, _optional: Record<string, never> = {}): TabBarKeyboardHandlers {
+export function useTabBarKeyboard({ tabs, activeId, onChange }: { tabs: readonly TabBarTab[]; activeId: string; onChange: (id: string) => void }, { orientation = 'horizontal' }: Pick<TabBarProps, 'orientation'> = {}): TabBarKeyboardHandlers {
   function onKeyDown(e: ReactKeyboardEvent<HTMLDivElement>): void {
     // A tablist may legitimately hold a control that is NOT a tab — `AccessTokensTab.tsx`'s
     // "+ Add custom provider" button sits inside its `role="tablist"` div and is Tab-reachable.
@@ -101,7 +109,7 @@ export function useTabBarKeyboard({ tabs, activeId, onChange }: { tabs: readonly
     // silently moving the operator off the control they were standing on.
     // Controls inside the strip that are not tabs keep their own navigation keys.
     if (!(e.target instanceof Element) || !e.target.closest('[role="tab"]')) return;
-    const target = resolveTabBarKeyTarget({ tabs: tabs, activeId: activeId, key: e.key });
+    const target = resolveTabBarKeyTarget({ tabs, activeId, key: navigationKey(e.key, orientation) });
     if (target === null) return;
     e.preventDefault();
     onChange(tabs[target]!.id);

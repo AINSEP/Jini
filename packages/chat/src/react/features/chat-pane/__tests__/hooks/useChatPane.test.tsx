@@ -50,6 +50,29 @@ describe('useChatPane', () => {
     expect(onSelectionChange).toHaveBeenCalledTimes(1);
   });
 
+  it('emits a normalized selection once when the resolver permanently drops the requested reasoning', () => {
+    const transport = createFakeChatTransport();
+    const onSelectionChange = vi.fn();
+    const agent = (): ChatPaneAgent => ({ id: 'codex', name: 'Codex', available: true, models: [{ id: 'm1', label: 'M1' }, { id: 'm2', label: 'M2' }] });
+    const { result, rerender } = renderHook(({ model }) => useChatPane({
+      transport, agents: [agent()], selection: { agentId: 'codex', model, reasoning: 'default' },
+      // A fresh callback every render, as an inline host handler is: it re-runs the sync effect each time.
+      onSelectionChange: (next) => onSelectionChange(next),
+    }), { initialProps: { model: 'm1' } });
+    expect(result.current.selection.reasoning).toBeUndefined();
+    expect(onSelectionChange).toHaveBeenCalledExactlyOnceWith({ agentId: 'codex', model: 'm1' });
+    rerender({ model: 'm1' });
+    rerender({ model: 'm1' });
+    act(() => result.current.composer.setDraft('typing'));
+    expect(onSelectionChange).toHaveBeenCalledTimes(1);
+    // A real change in the resolved value still emits.
+    rerender({ model: 'm2' });
+    expect(onSelectionChange).toHaveBeenCalledTimes(2);
+    expect(onSelectionChange).toHaveBeenLastCalledWith({ agentId: 'codex', model: 'm2' });
+    rerender({ model: 'm2' });
+    expect(onSelectionChange).toHaveBeenCalledTimes(2);
+  });
+
   it('waits for a settled catalog before replacing a model missing from provisional rows', () => {
     const transport = createFakeChatTransport();
     const onSelectionChange = vi.fn();

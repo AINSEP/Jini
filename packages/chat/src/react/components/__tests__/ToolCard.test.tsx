@@ -716,9 +716,15 @@ describe('ToolCard', () => {
   });
 
   describe('ResultBadge', () => {
-    it('shows an error badge when there is no result and the run did not succeed', () => {
+    it('shows an interrupted badge when there is no result and the run did not succeed', () => {
       render(<ToolCard use={{ kind: 'tool_use', id: 'rb1', name: 'CustomTool', input: {} }} />);
-      expect(screen.getByTitle('Error')).toBeInTheDocument();
+      expect(screen.getByTitle('Interrupted')).toBeInTheDocument();
+    });
+
+    it('shows an unknown outcome for an unpaired call even when the run succeeded', () => {
+      render(<ToolCard use={{ kind: 'tool_use', id: 'unpaired', name: 'CustomTool', input: {} }} runSucceeded />);
+      expect(screen.getByTitle('Outcome unknown')).toBeInTheDocument();
+      expect(screen.queryByTitle('Done')).toBeNull();
     });
 
     it('shows an error badge with the result content as the title when the result errored', () => {

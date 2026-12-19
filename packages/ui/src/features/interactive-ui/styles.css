@@ -9,6 +9,7 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @import "./data-table.css";
+@import "./content-card.css";
 @import "./checkbox-field.css";
 @import "./radio-group-field.css";
 @source "./providers/**/*.{ts,tsx}";
@@ -19,6 +20,8 @@
   --color-ring: var(--jini-primary);
   --color-background: var(--jini-bg);
   --color-foreground: var(--jini-text);
+  --color-card: var(--jini-bg-panel);
+  --color-card-foreground: var(--jini-text);
   --color-primary: var(--jini-primary);
   --color-primary-foreground: var(--jini-primary-ink);
   --color-secondary: var(--jini-surface);
