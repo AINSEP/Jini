@@ -67,7 +67,7 @@ const pack = createLocalAccessPack({ ...access, policy, tokenLocation, deliverTo
   upgrade listener and pass the WebSocket handler as `accept`. Classify uploads
   from trusted route definitions. Other writes default to JSON.
 - `decideLocalAccess(request, policy)` accepts `LocalAccessRequest` (method, rawHeaders,
-  optional route) and `LocalAccessPolicy` (origin, secret, optional mode).
+  optional route) and `LocalAccessPolicy` (origin, secret, optional mode and opaqueOrigin).
   `LocalAccessOutcome` has either `ok: true` or `ok: false` with status, code and message.
   Use raw pairs to preserve duplicate Host fields.
 - Share one `LocalAccessSecretStore` per launch. Deliver `secret.cookie({ origin })`
@@ -84,6 +84,25 @@ const pack = createLocalAccessPack({ ...access, policy, tokenLocation, deliverTo
   Only mode and tokenLocation reach the agent. The host's `confirmUnlock`
   must obtain a fresh authenticated human decision via the supplied execution
   options. Missing confirmation denies unlock.
+
+### Opaque previews
+
+By default, `opaqueOrigin: 'refuse'` rejects `Origin: null` with HTTP 403
+(`ORIGIN_NULL`), even with a valid bearer. For a trusted sandboxed preview,
+set `opaqueOrigin: 'bearer-only'` on the policy or adapter options. In both
+open and locked modes, send `Authorization: Bearer <token>` with the current
+launch token. A missing or invalid bearer returns HTTP 401
+(`ORIGIN_NULL_TOKEN_REQUIRED`), even with a valid shell cookie.
+
+Browsers can mark opaque frames as `Sec-Fetch-Site: cross-site`. Only a
+bearer-authenticated `Origin: null` request gets this exception. Host and
+JSON checks still apply. The option grants no CORS permissions. A browser
+fetch with Authorization needs separate host handling for the CORS preflight,
+which carries no bearer.
+
+**Risk** — Unrelated sandboxed documents can also send `Origin: null`.
+Anyone who obtains the token can reuse it for the rest of the launch.
+Keep it out of untrusted preview code.
 
 ## Raw Node listener
 
