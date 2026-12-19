@@ -547,6 +547,8 @@ function redactExecutedBody(
 ): string {
   if (options.responseFormat === "json") {
     if (response.bodyTruncated || response.bodyBytesTruncated) throw new CredentialedRequestValidationError({ message: "JSON response must be complete" });
+    // A complete 204 carries no representation; expose its JSON equivalent.
+    if (response.status === 204 && response.bodyText === "") return "null";
     try {
       return redactJsonResponseBody({ bodyText: response.bodyText, token: redaction.connection.token, secrets: redaction.secrets });
     } catch {

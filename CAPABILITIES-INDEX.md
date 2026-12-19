@@ -4236,3 +4236,9 @@ decodes the encrypted backup (`readLegacyOwnerBackup`) and holds the legacy keyr
 | Selected Library files, notes and draft citations in one chat | `@jini-ai/daemon/conversation-references` | `createConversationReferences`, `buildConversationReferenceTools`; injected host selection verification, source reader and revocable grant storage |
 | Boards / asset grids / tree browsers | `@jini-ai/ui` | ResourceBoard, AssetGrid, AssetTreeBrowser (see [UI](CAPABILITIES.md#ui--jini-aiui)) |
 | Versions / revisions / iframe reuse | `@jini-ai/ui` | VersionManagerModal, RevisionDiffCard, IframeKeepAliveProvider (see [UI](CAPABILITIES.md#ui--jini-aiui)) |
+
+### Credentialed HTTP responses
+
+| Capability | Entry point | Use |
+|---|---|---|
+| Read a complete empty HTTP 204 as JSON null | `@jini-ai/integrations/credentialed-http` | `makeCredentialedRequest` in JSON mode |
