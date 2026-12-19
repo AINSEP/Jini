@@ -164,7 +164,7 @@ function unreachableTransportError({ cause }: { readonly cause: TypeError }, _op
  * @complexity O(h) in the total header count across sources.
  */
 export function mergeHeaders(
-  { sources }: { readonly sources: readonly (HeadersInit | undefined)[] },
+  { sources }: { readonly sources: readonly ConstructorParameters<typeof Headers>[0][] },
   _optional: Record<string, never> = {},
 ): Record<string, string> {
   const merged = new Map<string, readonly [string, string]>([['content-type', ['Content-Type', 'application/json']]]);
