@@ -196,4 +196,55 @@ describe("idle MCP session", () => {
     expect(session.close).toHaveBeenCalledTimes(1);
     expect(onFailure.mock.calls).toEqual([[cancellation], [shutdown]]);
   });
+
+  it("accepts timer handles without unref and still closes if the eviction callback throws", async () => {
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    const timer = 23 as unknown as ReturnType<typeof setTimeout>;
+    timers.mockReturnValueOnce(timer);
+    const clear = vi.spyOn(globalThis, "clearTimeout");
+    const { session, onExpire, onFailure } = fixture();
+    const eviction = new Error("eviction failed");
+    onExpire.mockImplementation(() => { throw eviction; });
+    const lease = createIdleMcpSession({ open: Promise.resolve(session), idleMs: 10, onExpire, onFailure });
+    expect(onFailure).not.toHaveBeenCalled();
+    await lease.close();
+    lease.touch();
+    expect(timers).toHaveBeenCalledTimes(1);
+    expect(clear).toHaveBeenLastCalledWith(timer);
+    expect(onExpire).toHaveBeenCalledTimes(1);
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith(eviction);
+    expect(session.close).toHaveBeenCalledExactlyOnceWith({});
+  });
+
+  it("reports a timer setup fault and allows a later touch to restore the timer", async () => {
+    const setup = new Error("timer setup failed");
+    vi.spyOn(globalThis, "setTimeout").mockImplementationOnce(() => { throw setup; });
+    const { session, onExpire, onFailure } = fixture();
+    const open = Promise.resolve(session);
+    const lease = createIdleMcpSession({ open, idleMs: 10, onExpire, onFailure });
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith(setup);
+    expect(vi.getTimerCount()).toBe(0);
+    await open;
+    lease.touch();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(onExpire).toHaveBeenCalledTimes(1);
+    expect(session.close).toHaveBeenCalledExactlyOnceWith({});
+  });
+
+  it("does not rearm a timer if reporting a cancellation fault closes the lease", async () => {
+    const { session, onExpire, onFailure } = fixture();
+    const open = Promise.resolve(session);
+    const lease = createIdleMcpSession({ open, idleMs: 10, onExpire, onFailure });
+    onFailure.mockImplementation(() => { void lease.close(); });
+    const cancellation = new Error("timer cancellation failed");
+    vi.spyOn(globalThis, "clearTimeout").mockImplementationOnce(() => { throw cancellation; });
+    await open;
+    lease.touch();
+    expect(onExpire).toHaveBeenCalledTimes(1);
+    // Only the uncancelled stale timer remains queued.
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith(cancellation);
+    expect(session.close).toHaveBeenCalledExactlyOnceWith({});
+  });
 });
