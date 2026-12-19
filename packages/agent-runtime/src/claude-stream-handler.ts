@@ -7,6 +7,7 @@
 import { createBoundedLineStream } from './core/bounded-line-stream.js';
 import { createRoleMarkerGuard, type RoleMarkerGuard } from './role-marker-guard.js';
 import { createClaudeSegmentUsage } from './claude-segment-usage.js';
+import { cliTurnLimitVerdict } from './turn-limit.js';
 import {
   applyInputJsonDelta,
   artifactOpenCandidateLength,
@@ -392,8 +393,14 @@ function handleAssistantMessage(s: StreamCtx, { obj }: { obj: Record<string, unk
 
 function handleResultMessage(s: StreamCtx, { obj }: { obj: Record<string, unknown> }): void {
   // The first non-empty string of `stop_reason`, then `terminal_reason`; otherwise null.
-  const stopReason: string | null =
+  const reportedStopReason: string | null =
     [obj.stop_reason, obj.terminal_reason].find((reason): reason is string => typeof reason === 'string' && reason !== '') ?? null;
+  // A CLI that ends at its own turn ceiling reports that out of band (Claude Code's
+  // `error_max_turns` result subtype), often with no stop reason at all. Normalize it to the
+  // verdict the direct-provider loop emits, so the ending is not read as a finished answer and
+  // the host can offer "Continue" instead.
+  const turnLimit = cliTurnLimitVerdict({ stopReason: reportedStopReason, subtype: typeof obj.subtype === 'string' ? obj.subtype : null });
+  const stopReason = turnLimit ?? reportedStopReason;
   // Claude Code 2.1.201 does not always emit a terminal
   // stream_event/message_delta. In that wire shape, the top-level result
   // is the only frame carrying `end_turn`. Surface it as a turn boundary
@@ -406,6 +413,9 @@ function handleResultMessage(s: StreamCtx, { obj }: { obj: Record<string, unknow
     ...s.segmentUsage.finish({ result: obj, interrupted: stopReason?.startsWith('aborted') === true }),
     stopReason,
   });
+  // The same terminal event the direct-provider loop emits for a capped turn. The daemon carries
+  // its reason onto the run's end payload, which is what a host reads to offer "Continue".
+  if (turnLimit) s.onEvent({ type: 'end', reason: turnLimit });
 }
 
 function handleObject(s: StreamCtx, { obj }: { obj: unknown }) {

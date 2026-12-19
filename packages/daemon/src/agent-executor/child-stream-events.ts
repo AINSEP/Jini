@@ -7,7 +7,7 @@ import { MCP_BRIDGE_UNAVAILABLE, unavailableJiniBridgeStatus, bridgeUnavailableM
 import { terminateChildTreeBestEffort } from './event-cleanup.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { RunAgentPayload } from '@jini-ai/protocol';
-import type { StreamHandler, JsonStreamFormat } from './contracts.js';
+import type { AgentRuntimeEventTranslation, StreamHandler, JsonStreamFormat } from './contracts.js';
 import type { WireChildLifecycleContext, ChildRunSignals, ChildBridgeState } from './child-lifecycle.js';
 import type { createRunEventQueue } from './event-io.js';
 import type { createChildInput } from './child-input.js';
@@ -94,8 +94,15 @@ export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, in
     if (translation.kind === 'turn-end') {
       input.handleTurnEnd(translation.stopReason);
     }
+    const terminalReason = translatedRunEndReason(translation);
+    if (terminalReason !== undefined) signals.terminalReason = terminalReason;
   } });
   return containParserErrors({ parser, ctx, enqueueEmit });
+}
+
+// Only a run-end frame can supply the terminal reason saved by the close handler.
+export function translatedRunEndReason(translation: AgentRuntimeEventTranslation): string | undefined {
+  return translation.kind === 'run-end' ? translation.reason : undefined;
 }
 
 /** The status frame is a resume checkpoint, so scratch IDs must not appear there or at end. */
