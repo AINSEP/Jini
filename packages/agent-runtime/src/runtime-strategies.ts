@@ -28,7 +28,7 @@ type McpHomeSlot = {
   readonly deliveryKind: 'codex-toml';
   buildDelivery<E>(required: { serverEntry: E }): { readonly kind: 'codex-toml'; readonly serverEntry: E };
   withStagedHome(required: { env: NodeJS.ProcessEnv; homeDir: string }): NodeJS.ProcessEnv;
-  turnsOffPersonalConfig(required: { nativeCapabilities?: Partial<NativeCapabilities> }): boolean;
+  turnsOffPersonalConfig(required: { nativeToolAccess?: boolean | undefined; nativeCapabilities?: Partial<NativeCapabilities> }): boolean;
   stage: typeof stageCodexHome;
   stageWithoutBridge?: typeof stageCodexHome;
 };

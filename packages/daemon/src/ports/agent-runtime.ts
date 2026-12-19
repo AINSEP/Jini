@@ -153,7 +153,7 @@ export interface AgentRuntimeStrategies {
     buildDelivery<E>(required: { serverEntry: E }): { readonly kind: StagedHomeStrategy; readonly serverEntry: E };
     withStagedHome(required: { env: NodeJS.ProcessEnv; homeDir: string }): NodeJS.ProcessEnv;
     /** True when the run turns off personal config, which only a staged home can do: with no staging available the host refuses the start. */
-    turnsOffPersonalConfig(required: { nativeCapabilities?: Partial<NativeCapabilities> }): boolean;
+    turnsOffPersonalConfig(required: { nativeToolAccess?: boolean | undefined; nativeCapabilities?: Partial<NativeCapabilities> }): boolean;
     stage(required: RunHomeStageInput & {
       entry: { readonly command: string; readonly args: readonly string[]; readonly env: Readonly<Record<string, string>> } | { readonly url: string; readonly token: string };
     }): Promise<RunHomeStageResult>;
