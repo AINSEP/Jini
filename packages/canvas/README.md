@@ -39,6 +39,15 @@ const canvas = createDesignCanvas({
 canvas.register({ registry });
 ```
 
+### Inspect a screen element
+
+Call `design.screen.inspect` with `{ boardId, screenId, handle }` through the host's executor.
+The response includes the board revision, ordered inline declarations, exact CSS variable
+references, probable literal token matches and any component instance with its explicit props.
+`ancestors` lists handled ancestors outermost first. Bind source analysis for parser ancestry and
+decoded attributes. Scan-only hosts report proven enclosing ranges with `ancestryComplete: false`.
+Inspection needs no browser and reports authored CSS only.
+
 ### Opt into HTML source analysis
 
 HTML component writes require an analyzer. Add it to the existing host binding as shown below.
