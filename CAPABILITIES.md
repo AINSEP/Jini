@@ -923,6 +923,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/vibecoding` | Validate conversational edits and undo snapshots. **Keep by owner request (10-07).** | `EditTarget`, `applyEdits`, `createEditHistory` |
+| `@jini-ai/vibecoding/node` | Open file-tree projects with journal recovery and bounded durable restore points. | `openFileTreeProject` |
 
 | Prefix | Subpaths |
 |---|---|
