@@ -109,7 +109,7 @@ describe('versioned schema migration', () => {
     await migrate({ db });
     await migrate({ db });
 
-    expect(await db.query({ sql: 'PRAGMA user_version' })).toEqual([{ user_version: 4 }]);
+    expect(await db.query({ sql: 'PRAGMA user_version' })).toEqual([{ user_version: 5 }]);
     expect((await db.query({ sql: 'PRAGMA table_list' })).filter(row => row.schema === 'main' && row.name !== 'sqlite_schema')
       .map(row => [row.name, row.strict]).sort()).toEqual([
         ['errors', 1], ['resource_samples', 1], ['runs', 1], ['spans', 1], ['tool_calls', 1], ['trace_counters', 1], ['turns', 1],

@@ -310,10 +310,19 @@ export async function listSessionTraces(
 }
 
 const BATCH_SIZE = 100;
-const CLOSED_CHILDREN = ['turns', 'tool_calls', 'spans'].map(table =>
-  `NOT EXISTS (SELECT 1 FROM ${table} child WHERE child.app = runs.app
+function openChild(table: string): string {
+  // Older recorder rows carry no abandonment flag. A terminal run and a result-less tool
+  // started before it ended give the same evidence, including when pruning an unmigrated file.
+  const abandoned = table === 'tool_calls'
+    ? `AND (runs.outcome IS NULL OR runs.outcome NOT IN ('succeeded', 'failed', 'cancelled')
+      OR child.started_at > runs.ended_at OR child.is_error <> 0 OR child.output_chars IS NOT NULL)`
+    : '';
+  return `NOT EXISTS (SELECT 1 FROM ${table} child WHERE child.app = runs.app
     AND child.scenario = runs.scenario AND child."commit" = runs."commit"
-    AND child.trace_id = runs.trace_id AND child.ended_at IS NULL)`).join(' AND ');
+    AND child.trace_id = runs.trace_id AND child.ended_at IS NULL ${abandoned})`;
+}
+
+const CLOSED_CHILDREN = ['turns', 'tool_calls', 'spans'].map(openChild).join(' AND ');
 
 const STANDALONE_TIMES: Readonly<Record<string, string>> = {
   spans: 'ended_at', turns: 'ended_at', tool_calls: 'ended_at', errors: 'occurred_at', resource_samples: 'ts',

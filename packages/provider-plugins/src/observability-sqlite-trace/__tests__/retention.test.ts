@@ -1,3 +1,9 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createAiTraceRecorder } from '@jini-ai/core/contracts/ai-trace';
+import { createSqliteAiTraceSink } from '../ai-trace-sink.js';
+import { pruneCompletedTraces } from '../reader.js';
 import { expect, it, vi } from 'vitest';
 import { createSqliteObservabilityProvider } from '../index.js';
 import { serializeTraceAccess } from '../contract.js';
@@ -73,5 +79,66 @@ it('continues after a bounded maintenance pass when the file still exceeds its b
   } finally {
     await store.close({});
     vi.useRealTimers();
+  }
+});
+
+
+async function recordPendingRuns(path: string) {
+  using database = openTestTraceDatabase(path);
+  const store = createSqliteTraceStore({ tags, open: () => database.db, path });
+  const sink = createSqliteAiTraceSink({ store });
+  const cancelled = createAiTraceRecorder({ sink, runId: 'cancelled', agentId: 'agent' }, { now: () => 10 });
+  cancelled.observe({ type: 'tool_use', id: 'slow', name: 'tool', input: {} });
+  cancelled.finish({ outcome: 'cancelled' });
+  const live = createAiTraceRecorder({ sink, runId: 'live', agentId: 'agent' }, { now: () => 11 });
+  live.observe({ type: 'tool_use', id: 'ongoing', name: 'tool', input: {} });
+  for (const traceId of [cancelled.traceId, live.traceId]) {
+    store.recordResourceSample({ ts: 11, role: 'daemon', pid: 1, traceId });
+  }
+  await store.close({});
+}
+
+function seedLegacyAndOtherScope(db: ReturnType<typeof openTestTraceDatabase>['db']) {
+  return db.exec({ sql: `
+    INSERT INTO runs (app, scenario, "commit", trace_id, started_at, ended_at, outcome) VALUES
+      ('test', 'retention', 'one', 'legacy', 1, 10, 'cancelled'),
+      ('test', 'retention', 'other', 'cancelled', 1, 10, 'cancelled');
+    INSERT INTO tool_calls (app, scenario, "commit", trace_id, tool_call_id, turn_id, name, started_at)
+      VALUES ('test', 'retention', 'one', 'legacy', 'old', 'old-turn', 'tool', 2);
+    INSERT INTO resource_samples (app, scenario, "commit", ts, role, pid, trace_id)
+      VALUES ('test', 'retention', 'one', 11, 'daemon', 1, 'legacy'),
+             ('test', 'retention', 'other', 11, 'daemon', 1, 'cancelled');
+  ` });
+}
+
+async function assertRetainedScopes(db: ReturnType<typeof openTestTraceDatabase>['db']) {
+  const survivors = [{ commit: 'one', trace_id: 'live' }, { commit: 'other', trace_id: 'cancelled' }];
+  expect(await db.query({ sql: 'SELECT "commit", trace_id FROM runs ORDER BY "commit", trace_id' })).toEqual(survivors);
+  expect(await db.query({ sql: 'SELECT "commit", trace_id FROM resource_samples ORDER BY "commit", trace_id' })).toEqual(survivors);
+  expect(await db.query({ sql: 'SELECT trace_id FROM tool_calls' })).toEqual([]);
+}
+
+it.each([
+  { mode: 'age', maxAgeMs: 20, pressure: false },
+  { mode: 'pressure', maxAgeMs: 200, pressure: true },
+])('prunes cancelled tool work after reopening under $mode retention', async ({ maxAgeMs, pressure }) => {
+  const dir = mkdtempSync(join(tmpdir(), 'trace-abandoned-'));
+  try {
+    const path = join(dir, 'trace.sqlite');
+    await recordPendingRuns(path);
+    using reopened = openTestTraceDatabase(path);
+    const { db } = reopened;
+    expect(await db.query({ sql: 'SELECT ended_at, abandoned, output_text, is_error FROM tool_calls' }))
+      .toEqual([{ ended_at: null, abandoned: 1, output_text: null, is_error: 0 }]);
+    await seedLegacyAndOtherScope(db);
+    const usedBytes = async () => {
+      const [row] = await db.query({ sql: "SELECT count(*) AS count FROM tool_calls WHERE \"commit\" = 'one'" });
+      return pressure && row?.count ? 200 : 0;
+    };
+    expect(await pruneCompletedTraces({ db, tags, nowMs: 100, maxAgeMs, maxBytes: 100, usedBytes, includeStandalone: true }))
+      .toEqual({ removed: 2, overBudget: false });
+    await assertRetainedScopes(db);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
