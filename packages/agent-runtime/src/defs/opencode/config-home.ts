@@ -18,12 +18,13 @@ function managedConfigExists(programData: string | undefined): boolean {
 export function planConfigHome({ def, policy }: { def: RuntimeAgentDef; policy: AgentConfigHomePolicy }): boolean | string {
   const restricted = policy.permissionMode === 'restricted';
   const supported = def.id === 'opencode';
-  // Ambient settings and plugins can add rules after an allow-list is applied.
+  // An OpenCode allow-list cannot be enforced if ambient settings or plugins can add rules afterward.
+  // An explicit host provider map opts in. Existing runs retain access to their configured login and sessions.
   if (policy.openCodeIsolatedProviders === undefined) {
     return supported && restricted && policy.allowedTools !== undefined
       ? 'An OpenCode native tool allow-list needs an isolated provider configuration.' : false;
   }
-  // Session tokens point into the original data store and cannot be used in a private home.
+  // The data store is private too, so a resume token from another home cannot be honored.
   return supported && restricted && !policy.resumeSessionId
     ? true : 'An isolated OpenCode configuration requires a new restricted OpenCode session.';
 }

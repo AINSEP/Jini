@@ -85,6 +85,7 @@ const MCP_HOME_BY_STRATEGY: ReadonlyMap<string, McpHomeSlot> = new Map([
 ]);
 
 /** Each delivery declaration owns its environment variable and merge handler together. */
+/** `'opencode-env-content'` / `'mimo-env-content'` (opencode, mimo): one spawn-env variable carrying the serialised config. */
 const ENV_CONTENT_BY_STRATEGY: ReadonlyMap<string, { envContentVar: string; envContent: EnvContentSlot }> = new Map([
   ['opencode-env-content', { envContentVar: OPENCODE_CONFIG_ENV, envContent: { mergeMcp: mergeEnvContentMcpConfig } }],
   ['mimo-env-content', { envContentVar: MIMO_CONFIG_ENV, envContent: { mergeMcp: mergeEnvContentMcpConfig } }],
@@ -218,9 +219,10 @@ export function strategiesForDef({ def }: { def: StrategyDef }, _optional: Recor
     ...declaredSlots({ def }),
     ...stagingSlotsForDef({ def }),
     ...idSlots({ def }),
-    // This dialect reports the observed model separately and does not attest to tool identity by name.
+    // OpenCode's launch argument is a request. Only its assistant metadata establishes the first observed model.
+    // Tool identity on that stream requires correlation evidence.
     ...(def.id === 'opencode' ? { reportedModelOnly: true, catalogNamesRequireEvidence: true } : {}),
-    // Both stream dialects publish a dedicated terminal event.
+    // These two JSON dialects have an explicit normal-completion frame.
     ...(def.id === 'opencode' || def.eventParser === 'codex' ? { expectsTerminalFrame: true } : {}),
     // A shared filesystem hook does not attest to protection for explicit local access.
     ...(localAccessProtection === undefined ? {} : { localAccessProtection }),
