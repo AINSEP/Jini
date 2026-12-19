@@ -91,7 +91,7 @@ function isOwnedTabEvent({ target, currentTarget }: ReactKeyboardEvent<HTMLDivEl
   const tab = target.closest('[role="tab"]');
   if (!tab || tab.closest('[role="tablist"]') !== currentTarget) return false;
   // Decorative descendants share their tab's keys. Interactive descendants own their own.
-  const control = target.closest('button, a[href], input, select, textarea, [contenteditable], [tabindex], [role]');
+  const control = target.closest('button, a[href], input, select, textarea, [contenteditable], [tabindex]');
   return !control || !tab.contains(control) || control === tab;
 }
 

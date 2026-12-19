@@ -10,8 +10,9 @@ function transfer(files: File[] = [], types = ['Files']) {
 }
 
 function drag(dataTransfer: ReturnType<typeof transfer>, currentTarget = document.createElement('div'), relatedTarget: Node | null = null) {
-  return { dataTransfer, currentTarget, relatedTarget, preventDefault: vi.fn(), stopPropagation: vi.fn() }
-    as unknown as DragEvent<Element>;
+  return {
+    dataTransfer, currentTarget, relatedTarget, preventDefault: vi.fn(), stopPropagation: vi.fn(),
+  } as unknown as DragEvent<Element>;
 }
 
 it('captures native drops and delivers the original order synchronously without directory access', () => {
