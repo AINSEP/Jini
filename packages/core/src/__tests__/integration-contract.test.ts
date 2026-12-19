@@ -13,7 +13,7 @@ describe('integrated package entry points', () => {
   it('publishes each extraction with matching universal runtime metadata', async () => {
     const manifest = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
     for (const subpath of ['gated-mutations', 'model-facing-tool-errors', 'contribution-registry', 'naming',
-      'provider-entry', 'provider-entry/testkit', 'contracts/table']) {
+      'provider-entry', 'provider-entry/testkit', 'contracts/model', 'contracts/table']) {
       expect(manifest.exports[`./${subpath}`]).toEqual({
         types: `./dist/${subpath}.d.ts`, import: `./dist/${subpath}.js`, default: `./dist/${subpath}.js`,
       });
@@ -31,6 +31,9 @@ describe('integrated package entry points', () => {
     expect(core.defineProviderEntry).toBe(entries.defineProviderEntry);
     expect(core.ProviderRejection).toBe(entries.ProviderRejection);
     expect(core.runProviderEntryConformance).toBe(kit.runProviderEntryConformance);
+    expect(core.assertSharedRender).toBe(kit.assertSharedRender);
+    expect(core.resourcePort).toBe(entries.resourcePort);
+    expect(core.providerEntryValidator).toBe(entries.providerEntryValidator);
     expect(core.toTableData).toBe(table.toTableData);
     expect(core.deriveDuplicateName).toBe(naming.deriveDuplicateName);
     expect(core).not.toHaveProperty('authorizeToolInvocation');
@@ -139,6 +142,6 @@ it('selects a plugin by legacy id and invokes its port with no vendor dependency
   const result = await core.invokeProvider(selected.value, 'read', port => port.read());
   if (result.status !== 'ok') throw new Error(result.error.message);
   expect(core.toTableData(result.value)).toEqual({
-    columns: [{ name: 'value', type: 'string' }], rows: [["'=value"]], truncated: false,
+    schemaVersion: 1, columns: [{ name: 'value', type: 'string' }], rows: [["'=value"]], truncated: false,
   });
 });

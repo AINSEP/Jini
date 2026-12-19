@@ -1,9 +1,11 @@
+import type { DomainModel } from './model.js';
 import { isNonArrayRecord } from '../records.js';
 
 export type TableCell = string | number | boolean | null;
 export type TableColumnType = 'string' | 'number' | 'boolean' | 'null' | 'mixed';
 
-export interface TableData {
+export interface TableData extends DomainModel {
+  readonly schemaVersion: 1;
   readonly columns: readonly { readonly name: string; readonly type: TableColumnType }[];
   readonly rows: readonly (readonly TableCell[])[];
   readonly truncated: boolean;
@@ -85,7 +87,7 @@ export function toTableData(value: unknown, limits: TableLimits = {}): TableData
     return value;
   }));
   return {
-    columns, rows, truncated: truncated || records.length < items.length,
+    schemaVersion: 1, columns, rows, truncated: truncated || records.length < items.length,
     ...(limits.sourceRef === undefined ? {} : { sourceRef: limits.sourceRef }),
   };
 }

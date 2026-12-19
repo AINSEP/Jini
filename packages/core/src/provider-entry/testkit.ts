@@ -1,4 +1,5 @@
 /** Runner-independent checks. Supply the runner's test/it function, as in search/testkit. */
+import type { DomainModel } from '../contracts/model.js';
 import { PROVIDER_ID_PATTERN, providerOk, type ProviderDefinition } from '../provider-registry.js';
 import { checkMethods, type ProviderEntry } from './entry.js';
 import { invokeProvider } from './invoke.js';
@@ -69,4 +70,15 @@ export function runProviderEntryConformance<Port, Capability extends string>(
       if (provider.supports && provider.supports(request) !== true) throw new Error(`Unsupported advertised capability: ${capability}`);
     }
   });
+}
+
+/** Supply a domain probe that renders and verifies the expected content. Filter keys
+ * before copying values so even a getter for an adapter namespace stays untouched. */
+export async function assertSharedRender<Model extends DomainModel>(
+  model: Model, render: (shared: Omit<Model, 'native'>) => boolean | Promise<boolean>,
+): Promise<void> {
+  const shared = Object.fromEntries(Object.keys(model)
+    .filter(key => key !== 'native')
+    .map(key => [key, Reflect.get(model, key)])) as Omit<Model, 'native'>;
+  if (await render(shared) !== true) throw new Error('Could not render from shared fields alone.');
 }
