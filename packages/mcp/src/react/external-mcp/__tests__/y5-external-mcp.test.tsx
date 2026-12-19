@@ -548,9 +548,10 @@ test("hydrates, updates and clears the saved stdio working directory", async () 
 
   await act(async () => {
     const edit = await port.updateSource("saved", { fields: { cwd: updated.cwd } });
-    expect(edit.fields.cwd).toBe(updated.cwd);
+    expect(edit?.fields.cwd).toBe(updated.cwd);
     const cleared = await port.updateSource("saved", { fields: { cwd: "" } });
-    expect(cleared.fields).not.toHaveProperty("cwd");
+    expect(cleared).toMatchObject({ id: "saved", fields: { version: "9" } });
+    expect(cleared?.fields).not.toHaveProperty("cwd");
   });
   expect(ports.saveExternalMcpServer.mock.calls.map(([{ serverId, body }]) =>
     ({ serverId, cwd: body.cwd, expectedVersion: body.expectedVersion }),
