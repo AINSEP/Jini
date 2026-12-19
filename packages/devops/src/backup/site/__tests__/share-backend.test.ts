@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import { createSiteShareBackend, type SiteShareHost, type SiteShareContent, type SiteShareBackendRequired } from "../share-backend.js";
 import { SiteShareRefusal } from "../share-refusal.js";
 import { SiteShareExportFailure } from "../share-export-failure.js";
+import { readmeText } from "../static-copy.js";
 
 const SEALED = { keyId: "k1", ciphertext: "c2VhbGVk", iv: "aXY=", alg: "aes-256-gcm" } as unknown as NonNullable<SiteShareRecord["sealedPassword"]>;
 const row = (overrides: Partial<SiteShareRecord> = {}): SiteShareRecord => ({ shareId: "share-1", token: "TOKENTOKENTOKENA", site: "site-a", file: "site.zip", bytes: 3, sha256: "a".repeat(64), url: null,
@@ -106,14 +107,21 @@ const captureContext: NonNullable<SiteShareBackendRequired["staticSite"]> = {
   themes: () => [{ themeId: "a", title: "Gallery A" }, { themeId: "b", title: "Gallery B" }],
 };
 
-it("captures selected themes in order, accounts for shared media once, and returns the static-download instructions", async () => {
+it("captures selected themes in order, shares media and returns README findings with the download", async () => {
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
   const capture = vi.fn<SiteShareHost["captureStaticSite"]>(async (ports, { themeId, publicUrl }) => {
+    await held;
     const snapshot = await ports.context();
     if (snapshot.themeId !== themeId || ports.now() !== fixedTime || publicUrl !== "https://gallery.example") throw new Error("Lost capture context");
     return { filename: `theme-${themeId}.zip`, themeId, files: [
       { path: "index.html", content: Buffer.from(snapshot.theme) },
       { path: "m/photo/cover.webp", content: Buffer.from(themeId === "b" ? "first bytes" : "other bytes") },
-    ], metadata: { exportedAt: fixedTime.toISOString(), theme: snapshot.theme, routes: ["/"], failed: { routes: [], assets: [] }, skipped: { routes: [], assets: [], references: [] } } };
+    ], ...(themeId === "a" ? { publicOrigin: "https://gallery.example" } : {}),
+      metadata: { exportedAt: fixedTime.toISOString(), theme: snapshot.theme, routes: ["/"], failed: { routes: [], assets: [] },
+        skipped: { routes: [], assets: [], references: themeId === "b"
+          ? [{ page: "/", url: "/signin", attribute: "href", reason: "needs-server" }]
+          : [{ page: "/contact", url: "/forms/contact/main", attribute: "action", reason: "needs-server" }] } } };
   });
   const allocate = vi.fn<SiteShareHost["allocateStaticExportThemes"]>(({ themeIds }) => themeIds.map(id => ({ themeId: id, name: `theme-${id}` })));
   const limits: Array<Array<{ path: string; bytes: number }>> = [];
@@ -121,14 +129,18 @@ it("captures selected themes in order, accounts for shared media once, and retur
   const create = vi.fn<SiteShareHost["createSiteShare"]>(async ({ site, name }, options) => row({
     shareId: "static-share", site, file: name, ...(options.notices ? { notices: options.notices } : {}),
   }));
-  const b = backend({ staticSite: captureContext, host: {
+  const stored = row({ shareId: "static-share", file: "theme-b.zip", notices: ["No domain was given, so sitemap.xml and feed.xml were left out."] });
+  const b = backend({ staticSite: captureContext, rows: [stored], host: {
     allocateStaticExportThemes: allocate, buildStaticSiteZip: build, captureStaticSite: capture, createSiteShare: create,
     checkShareLimits: ({ files }) => { limits.push(files.map(file => ({ ...file }))); },
     parseStaticExportInput: () => ({ themeIds: ["b", "a"], publicUrl: "https://gallery.example" }),
   } });
 
   expect(await b.staticOptions({})).toEqual({ activeThemeId: "a", themes: [{ themeId: "a", name: "Gallery A" }, { themeId: "b", name: "Gallery B" }] });
-  const result = await b.create({ principalId: "owner", format: "static", signal: new AbortController().signal }, { waitMs: 5000 });
+  const args = { principalId: "owner", format: "static" as const, signal: new AbortController().signal };
+  const { jobId } = await b.create(args, { waitMs: 0 }) as { jobId: string };
+  release();
+  const result = await b.create({ ...args, jobId }, { waitMs: 5000 });
   expect(capture.mock.calls.map(([, options]) => options)).toEqual([
     { themeId: "b", publicUrl: "https://gallery.example" }, { themeId: "a", publicUrl: "https://gallery.example" },
   ]);
@@ -143,6 +155,20 @@ it("captures selected themes in order, accounts for shared media once, and retur
     ["b", "first bytes"], ["a", "first bytes"],
   ]);
   expect(create.mock.calls.map(([args]) => [args.site, args.name, args.archive.toString()])).toEqual([["site-a", "theme-b.zip", "zip"]]);
+  const offlineCompatibility = [
+    { theme: "Gallery B", findings: [
+      "Needs a server (does not work in this copy): Sign in on /.",
+      "No public domain is set, so sitemap.xml was left out.",
+      "The Sitemap line in robots.txt was removed and feed.xml was left out because both need absolute public URLs.",
+      "Canonical and og:url metadata and JSON-LD url/@id values were removed.",
+    ] },
+    { theme: "Gallery A", findings: ["Needs a server (does not work in this copy): Contact form on /contact."] },
+  ];
+  expect(result).toHaveProperty("offlineCompatibility", offlineCompatibility);
+  for (const [index, copy] of packaged.copies.entries()) {
+    const readme = readmeText({ name: "Gallery", metadata: copy.metadata, rendered: copy }, { downloadTheme: copy.themeId }).toString();
+    for (const line of offlineCompatibility[index]!.findings) expect(readme.split("\n")).toContain(line);
+  }
   expect(result).toMatchObject({
     downloadUrl: "/download/site-a/static-share",
     message: "No domain was given, so sitemap.xml and feed.xml were left out. Extract the ZIP, then open index.html inside the extracted folder in your browser; it lists every exported theme and page. No local server is needed to view the exported pages. README.txt lists features that need a server.",

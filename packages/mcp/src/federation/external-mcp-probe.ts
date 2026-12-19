@@ -1,11 +1,11 @@
 /** Saved-server probe used by the admin route and assistant tools. Jini's hosted probe resolves, connects once and
  * classifies; this file binds the host's store read and HTTP session and keeps the host's response contract: statuses,
- * legacy codes, copy and settings links. Never spawns local commands or invokes remote tools (D-7). */
+ * legacy codes, copy and settings links. Local verification requires a host opt-in. Neither path invokes tools. */
 import type { ExternalMcpServerConfig, ExternalMcpConfigFailure, ExternalMcpServerRepoPort } from "@jini-ai/core/contracts/hosted-mcp";
 import type { UUID } from "@jini-ai/core/primitives";
 import { createFetchMcpHttpExchange } from "./adapter.http.js";
 import type { McpHttpExchange, McpHttpLaunchSpec, McpSessionPort } from "./ports.js";
-import { probeExternalMcpServer as probeHostedMcpServer, type ExternalMcpProbeFailure, type ExternalMcpProbeSessionFactory } from "./hosted/probe.js";
+import { probeExternalMcpServer as probeHostedMcpServer, type ExternalMcpProbeFailure, type ExternalMcpProbeSessionFactory, type ExternalMcpStdioVerification } from "./hosted/probe.js";
 
 /** The deps slice the probe itself reads. The host's own deps type (its store sealer, its OAuth service)
  *  extends this and reaches the store only through {@link ExternalMcpProbeHost.readEnabledConfigs}. */
@@ -15,6 +15,7 @@ export interface ExternalMcpProbeBaseDeps {
   readonly externalMcpServerRepo: Pick<ExternalMcpServerRepoPort, "findByServerId">;
   /** Defaults to the real hosted MCP client. See {@link ExternalMcpProbeSessionFactory}. */
   readonly connect?: ExternalMcpProbeSessionFactory;
+  readonly stdioVerification?: ExternalMcpStdioVerification;
 }
 
 /** What a reauthorization error built by the host exposes to the 409 body. Its stored message never crosses into the
@@ -114,6 +115,7 @@ export function createExternalMcpProbe<Deps extends ExternalMcpProbeBaseDeps>({ 
         repo: deps.externalMcpServerRepo,
         readEnabledConfigs: ({ workspaceId }) => host.readEnabledConfigs({ deps, workspaceId }),
         connect: deps.connect ?? defaultProbeConnect,
+        ...(deps.stdioVerification === undefined ? {} : { stdio: deps.stdioVerification }),
       },
       workspaceId: deps.workspaceId,
       serverId,

@@ -204,7 +204,9 @@
         "src/lifecycle/metadata.ts",
         "src/lifecycle/credential-card-metadata.ts",
         "src/lifecycle/compatibility-metadata.ts",
-        "src/lifecycle/exports.ts"
+        "src/lifecycle/exports.ts",
+        "src/lifecycle/package-paths.ts",
+        "src/lifecycle/bounded-read.ts"
       ]
     },
     "optionalPeerEntries": {
