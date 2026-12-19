@@ -47,6 +47,33 @@ function asRecord(value: unknown): Record<string, unknown> {
   return isNonArrayRecord(holder) ? holder.value : holder;
 }
 
+function collectNewColumns(record: Record<string, unknown>, keys: ReadonlySet<string>, width: number) {
+  const added: string[] = [];
+  for (const key in record) {
+    if (!Object.hasOwn(record, key) || keys.has(key)) continue;
+    if (keys.size + added.length === width) return { added, overflowed: true };
+    added.push(key);
+  }
+  return { added, overflowed: false };
+}
+
+function collectTablePrefix(items: readonly unknown[], maxRows: number, maxCells: number) {
+  const records: Record<string, unknown>[] = [];
+  const keys = new Set<string>();
+  for (let index = 0; index < items.length; index++) {
+    const next = index + 1;
+    const width = Math.floor(maxCells / next);
+    if (next > maxRows || width === 0 || keys.size > width) break;
+    const record = asRecord(items[index]);
+    const { added, overflowed } = collectNewColumns(record, keys, width);
+    if (overflowed && records.length > 0) return { records, keys, overflowed };
+    for (const key of added) keys.add(key);
+    records.push(record);
+    if (overflowed) return { records, keys, overflowed };
+  }
+  return { records, keys, overflowed: false };
+}
+
 /**
  * Normalize a JSON tool value. Keep a rectangular prefix in first-seen key order.
  * Adding a column also consumes padding in every earlier row. Stop before a row
@@ -56,28 +83,7 @@ export function toTableData(value: unknown, limits: TableLimits = {}): TableData
   const maxRows = budget(limits.maxRows ?? 1_000);
   const maxCells = budget(limits.maxCells ?? 10_000);
   const items: readonly unknown[] = Array.isArray(value) ? value : [value];
-  const records: Record<string, unknown>[] = [];
-  const keys = new Set<string>();
-  let truncated = false;
-  for (let index = 0; index < items.length; index++) {
-    const next = index + 1;
-    const width = Math.floor(maxCells / next);
-    if (next > maxRows || width === 0 || keys.size > width) break;
-    const record = asRecord(items[index]);
-    const added: string[] = [];
-    for (const key in record) {
-      if (!Object.hasOwn(record, key) || keys.has(key)) continue;
-      if (keys.size + added.length === width) {
-        truncated = true;
-        break;
-      }
-      added.push(key);
-    }
-    if (truncated && records.length > 0) break;
-    for (const key of added) keys.add(key);
-    records.push(record);
-    if (truncated) break;
-  }
+  const { records, keys, overflowed } = collectTablePrefix(items, maxRows, maxCells);
   const names = [...keys];
   const columns = names.map(name => ({ name: literal(name), type: 'null' as TableColumnType }));
   const rows = records.map(record => names.map((name, index) => {
@@ -87,7 +93,7 @@ export function toTableData(value: unknown, limits: TableLimits = {}): TableData
     return value;
   }));
   return {
-    schemaVersion: 1, columns, rows, truncated: truncated || records.length < items.length,
+    schemaVersion: 1, columns, rows, truncated: overflowed || records.length < items.length,
     ...(limits.sourceRef === undefined ? {} : { sourceRef: limits.sourceRef }),
   };
 }
