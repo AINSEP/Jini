@@ -12,6 +12,7 @@ overrides:
   '@chevrotain/cst-dts-gen>lodash-es': 4.18.1
   '@chevrotain/gast>lodash-es': 4.18.1
   '@excalidraw/excalidraw>nanoid': 3.3.19
+  '@excalidraw/mermaid-to-excalidraw>nanoid': 5.1.16
   e2b>undici8: npm:undici@8.12.2
   vitest>vite: ^6.4.4
   vite-node>vite: ^6.4.4
@@ -1008,9 +1009,6 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
-      '@jini-ai/core':
-        specifier: workspace:^
-        version: link:../core
       '@jini-ai/mcp':
         specifier: workspace:^
         version: link:../mcp
@@ -1041,9 +1039,6 @@ importers:
       vitest:
         specifier: ^3.2.6
         version: 3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@26.1.0)(lightningcss@1.33.0)(sass@1.51.0)(tsx@4.23.1)(yaml@2.9.0)
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
 
   packages/cookie-consent:
     dependencies:
@@ -7584,11 +7579,6 @@ packages:
     engines: {node: ^10 || ^12 || ^13.7 || ^14 || >=15.0.1}
     hasBin: true
 
-  nanoid@4.0.2:
-    resolution: {integrity: sha512-7ZtY5KTCNheRGfEFxnedV5zFiORN1+Y1N6zvPTnHQd8ENUvfaDBeuJDZb2bN/oXwXxu3qkTXDzy57W5vAmDTBw==}
-    engines: {node: ^14 || ^16 || >=18}
-    hasBin: true
-
   nanoid@5.1.16:
     resolution: {integrity: sha512-kVrnsrJqMR8+oLJnGEmSWw9BivK5mt7H3FZatVRjrc5wGqFYuBxX1yG7+A7Gi5AefkX6t/oCkizcQgpu0cY1dQ==}
     engines: {node: ^18 || >=20}
@@ -9705,7 +9695,7 @@ snapshots:
       '@excalidraw/markdown-to-text': 0.1.2
       '@mermaid-js/parser': 0.6.3
       mermaid: 11.16.0
-      nanoid: 4.0.2
+      nanoid: 5.1.16
 
   '@excalidraw/random-username@1.1.0': {}
 
@@ -14677,8 +14667,6 @@ snapshots:
   mustache@4.2.0: {}
 
   nanoid@3.3.19: {}
-
-  nanoid@4.0.2: {}
 
   nanoid@5.1.16: {}
 
