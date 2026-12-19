@@ -3,7 +3,7 @@
  * The two backend-free sinks: `noop` (tracing off costs one no-op call per event) and
  * `recording` (in-memory; tests, local debugging, and the swap-proof reference).
  */
-import type { AiCapturedText, AiContentCapture, AiTraceEvent, AiTraceSink } from './types.js';
+import type { AiCapturedText, AiContentCapture, AiTraceEvent, AiTracePayloadSizes, AiTraceSink } from './types.js';
 
 /** Preserve each destination's content policy when another sink opts into full capture.
  * No prompt, response, reasoning, tool text or error prose crosses a metadata-only boundary.
@@ -91,6 +91,23 @@ export function traceQueueEventCount(item: AiTraceEvent | TurnStart): number {
   return 'kind' in item ? 1 : 0;
 }
 
+type Notification =
+  | { type: 'event'; value: AiTraceEvent }
+  | { type: 'turn'; value: TurnStart }
+  | { type: 'payload'; value: AiTracePayloadSizes };
+
+class InvalidAiTraceQueueLimit extends RangeError {
+  readonly code = 'INVALID_AI_TRACE_QUEUE_LIMIT';
+}
+
+function sendNotification(target: AiTraceSink, item: Notification): void {
+  switch (item.type) {
+    case 'event': target.record(item.value); break;
+    case 'turn': target.turnStarted?.(item.value); break;
+    case 'payload': target.recordPayload?.(item.value); break;
+  }
+}
+
 const DEFAULT_LAZY_SINK_QUEUE = 1_000;
 
 /** Reporting is best effort too: a host logger must never turn a tracing failure into a run failure. */
@@ -109,25 +126,27 @@ export function reportError({ error, onError }: { error: unknown; onError: ((err
  * @complexity O(q) replay and overflow eviction for a queue bounded to q events; O(1) live delivery.
  */
 export function createLazyAiTraceSink({ load }: { load: () => Promise<AiTraceSink> }, { maxQueued = DEFAULT_LAZY_SINK_QUEUE, onLoadError, onSinkError }: { maxQueued?: number; onLoadError?: (error: unknown) => void; onSinkError?: (error: unknown) => void } = {}): AiTraceSink & { readonly ready: Promise<void>; readonly dropped: () => number } {
+  // Invalid limits could leave the queue unbounded while the backend initializes.
+  if (!Number.isSafeInteger(maxQueued) || maxQueued < 0) {
+    throw new InvalidAiTraceQueueLimit('maxQueued must be a non-negative safe integer');
+  }
   let target: AiTraceSink | null = null;
-  let queue: (AiTraceEvent | TurnStart)[] = [];
+  let queue: Notification[] = [];
   let queuedEvents = 0;
   let dropped = 0;
-  function deliver(item: AiTraceEvent | TurnStart): void {
+  function deliver(item: Notification): void {
     if (target) {
       try {
-        if ('kind' in item) target.record(item);
-        else target.turnStarted?.(item);
+        sendNotification(target, item);
       } catch (error) { reportError({ error, onError: onSinkError }); }
       return;
     }
-    // Turn notifications accompany events without consuming the event budget or drop count.
+    // Bound all notifications while preserving the event-only budget and drop count.
     queue.push(item);
-    queuedEvents += traceQueueEventCount(item);
+    queuedEvents += Number(item.type === 'event');
     while (queuedEvents > maxQueued || queue.length > 2 * maxQueued) {
       const oldest = queue.shift();
-      if (!oldest) break;
-      const removedEvents = traceQueueEventCount(oldest);
+      const removedEvents = Number(oldest?.type === 'event');
       queuedEvents -= removedEvents;
       dropped += removedEvents;
     }
@@ -149,8 +168,9 @@ export function createLazyAiTraceSink({ load }: { load: () => Promise<AiTraceSin
   return {
     ready,
     dropped: () => dropped,
-    record: deliver,
-    turnStarted: deliver,
+    record: value => deliver({ type: 'event', value }),
+    turnStarted: value => deliver({ type: 'turn', value }),
+    recordPayload: value => deliver({ type: 'payload', value }),
     flush: async () => {
       await ready;
       try { await target?.flush?.(); } catch (error) { reportError({ error, onError: onSinkError }); }

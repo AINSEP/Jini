@@ -1,4 +1,4 @@
-import { createAiTraceRecorder } from '@jini-ai/core/contracts/ai-trace';
+import { createAiTraceRecorder, createFanOutAiTraceSink, createLazyAiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { describe, expect, it } from 'vitest';
 import { createSqliteAiTraceSink } from '../ai-trace-sink.js';
 import { createSqliteTraceObservabilityPort } from '../observability-port.js';
@@ -216,6 +216,48 @@ describe('memory observability rows', () => {
     await store.flush({});
     expect(await db.query({ sql: 'SELECT turn_id, raw_frames, raw_bytes, events_json_bytes FROM turns' }))
       .toEqual([{ turn_id: 'turn-1', raw_frames: 3, raw_bytes: 900, events_json_bytes: 5_000 }]);
+  });
+
+  it('retains neighboring SQLite writes around an empty payload and applies partial lazy updates', async () => {
+    using database = openTestTraceDatabase();
+    const { db } = database;
+    const errors: unknown[] = [];
+    const store = createSqliteTraceStore({ tags, open: () => db, path: ':memory:' }, {
+      onFailure: ({ error }) => errors.push(error),
+    });
+    const sink = createLazyAiTraceSink({
+      load: async () => createFanOutAiTraceSink({ sinks: [createSqliteAiTraceSink({ store })] }),
+    });
+    const ids = { traceId: 'trace-1', turnId: 'turn-1' };
+    const turn = { kind: 'model_turn', ...ids, index: 0, startedAt: 1, endedAt: 2,
+      model: null, input: null, output: null, reasoning: null, usage: null, costUsd: null,
+      costSource: null, ttftMs: null, stopReason: null, error: null } as const;
+    sink.record(turn);
+    store.recordTurnPayload(ids);
+    sink.recordPayload?.({ ...ids, rawFrames: 0, rawBytes: 900, eventsJsonBytes: 5_000 });
+    sink.record({ ...turn, turnId: 'turn-2' });
+    await sink.ready;
+    sink.recordPayload?.({ ...ids, rawBytes: null });
+    await sink.flush?.();
+    expect(errors).toEqual([]);
+    expect(await db.query({ sql: 'SELECT turn_id, raw_frames, raw_bytes, events_json_bytes FROM turns ORDER BY turn_id' }))
+      .toEqual([
+        { turn_id: 'turn-1', raw_frames: 0, raw_bytes: null, events_json_bytes: 5_000 },
+        { turn_id: 'turn-2', raw_frames: null, raw_bytes: null, events_json_bytes: null },
+      ]);
+  });
+
+  it.each([-1, NaN, Infinity, 0.5])('refuses an invalid payload counter %s before batching', value => {
+    using database = openTestTraceDatabase();
+    const errors: unknown[] = [];
+    const store = createSqliteTraceStore({ tags, open: () => database.db, path: ':memory:' }, {
+      onFailure: ({ error }) => errors.push(error),
+    });
+    store.recordTurnPayload({ traceId: 'trace-1', turnId: 'turn-1', rawBytes: value });
+    expect(errors).toEqual([expect.objectContaining({
+      code: 'INVALID_TRACE_PAYLOAD_SIZE',
+      message: 'rawBytes must be a non-negative safe integer or null',
+    })]);
   });
 
   it('records a budget cut as a budget.* span with original and kept bytes', async () => {
