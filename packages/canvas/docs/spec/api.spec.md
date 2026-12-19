@@ -250,6 +250,8 @@ For child sizing, use `{ sizing: 'hug' }` to fit content, `{ sizing: 'fill' }`
 to stretch into the available space, or `{ sizing: 'fixed', width, height }` to
 set both dimensions. Child-only sizing preserves the element’s display. Numeric lengths
 use integer CSS pixels from 0 to 9999. A successful write returns the new `revision`.
+An edit without a container or child returns `canvas.layout.empty`. A conflicting
+authored declaration returns `canvas.layout.conflict` with the affected property and handle.
 
 ### Board snap math
 
