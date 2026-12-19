@@ -1,9 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { join } from 'node:path';
-import { applyAllowlist } from './allowlist.js';
-import { baselineFindings, manifestFindings, signalFindings, sourceFinding, type Finding } from './findings.js';
+import { ALLOW_FILE } from './allowlist.js';
+import { baselineFindings, isTestFile, manifestFindings, signalFindings, sourceFinding, type Finding } from './findings.js';
 import { GUARD_FILE, parseGuardPolicy } from './guard-policy.js';
+import { actualImports } from './imports.js';
 import type { CapabilityMatcher } from './index.js';
+import { GAP_FILE, newAllowEntries, ownerApproved, requiresOwner, reviewFindings, type LabelEvent } from './review-policy.js';
+
+const SOURCE = /\.[cm]?[jt]sx?$/;
+type Change = { path: string; before: string; after: string; added: boolean };
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -18,43 +22,82 @@ function optionalBlob(root: string, revision: string, path: string): string | un
   return tracked === path ? blob(root, revision, path) : undefined;
 }
 
-function modifiedSource(root: string, base: string, path: string, matcher: CapabilityMatcher, baseline: Set<string>): Finding[] {
-  const before = blob(root, base, path);
-  const after = blob(root, 'HEAD', path);
+function relevant(path: string): boolean {
+  return SOURCE.test(path) || /(?:^|\/)package\.json$/.test(path);
+}
+
+function changesSince(root: string, base: string): Change[] {
+  // Treat rename destinations as new source, independently of Git configuration.
+  const fields = git(root, 'diff', '--name-status', '-z', '--no-renames', '--diff-filter=AM', base, 'HEAD', '--')
+    .split('\0').slice(0, -1);
+  const changes: Change[] = [];
+  for (let i = 0; i < fields.length; i += 2) {
+    const path = fields[i + 1]!;
+    if (!relevant(path)) continue;
+    const added = fields[i] === 'A';
+    changes.push({ path, added, before: added ? '' : blob(root, base, path), after: blob(root, 'HEAD', path) });
+  }
+  return changes;
+}
+
+function changedFindings({ path, before, after, added }: Change, matcher: CapabilityMatcher, baseline: Set<string>): Finding[] {
+  if (!SOURCE.test(path)) return manifestFindings(path, added ? '{}' : before, after, matcher);
+  if (added) return sourceFinding(path, after, matcher);
+  // Existing operations and exports remain grandfathered. Check their additions.
   return [
     ...signalFindings(path, after, matcher, before),
     ...(baseline.has(path) ? baselineFindings(path, before, after, matcher) : []),
   ];
 }
 
-function changedFindings(root: string, base: string, matcher: CapabilityMatcher, baseline: Set<string>): Finding[] {
-  // Disabling rename inference keeps results independent of Git configuration and
-  // treats the newly introduced path as new source.
-  const changes = git(root, 'diff', '--name-status', '-z', '--no-renames', '--diff-filter=AM', base, 'HEAD', '--')
-    .split('\0').slice(0, -1);
-  const findings = [];
-  for (let index = 0; index < changes.length; index += 2) {
-    const [status, path] = [changes[index], changes[index + 1]!];
-    if (/(?:^|\/)package\.json$/.test(path)) {
-      findings.push(...manifestFindings(path, status === 'A' ? '{}' : blob(root, base, path), blob(root, 'HEAD', path), matcher));
-    } else if (status === 'A' && /\.[cm]?[jt]sx?$/.test(path)) {
-      findings.push(...sourceFinding(path, blob(root, 'HEAD', path), matcher));
-    } else if (/\.[cm]?[jt]sx?$/.test(path)) {
-      // Existing raw operations are grandfathered; new calls and URLs are checked.
-      findings.push(...modifiedSource(root, base, path, matcher, baseline));
-    }
-  }
-  return findings;
+function newImports({ path, before, after }: Change): string[] {
+  if (!SOURCE.test(path) || isTestFile(path)) return [];
+  const prior = actualImports(path, before);
+  return [...actualImports(path, after)].filter(name => !prior.has(name));
 }
 
-export function check(cwd: string, baseRef: string, matcher: CapabilityMatcher): Finding[] {
+function matchesImport(name: string, specifier: string): boolean {
+  const packageRoot = /^@jini-ai\/[^/\s]+$/.test(name);
+  return name.startsWith('@jini-ai/') && (specifier === name || (packageRoot && specifier.startsWith(`${name}/`)));
+}
+
+function trailerFindings(root: string, base: string, changes: Change[]): Finding[] {
+  const trailers = git(root, 'log', '--format=%(trailers:key=Jini-Check,valueonly,unfold)', `${base}..HEAD`).trim().split('\n').map(line => line.trim()).filter(Boolean);
+  if (!trailers.length) return [];
+  const imports = changes.flatMap(newImports);
+  return [...new Set(trailers)].filter(name => !imports.some(specifier => matchesImport(name, specifier)))
+    .map(name => ({ path: 'HEAD', rule: 'trailer', message: `Jini-Check: ${name} needs an added import in the PR diff` }));
+}
+
+function exceptionFindings(root: string, mergeBase: string, approved: boolean): Finding[] {
+  const before = (path: string) => optionalBlob(root, mergeBase, path);
+  const after = (path: string) => optionalBlob(root, 'HEAD', path);
+  const basePolicy = parseGuardPolicy(before(GUARD_FILE));
+  const headPolicy = parseGuardPolicy(after(GUARD_FILE));
+  // Validate proposed allowlist entries even when the PR cannot use them yet.
+  const addsAllow = newAllowEntries(before(ALLOW_FILE), after(ALLOW_FILE));
+  if (approved) return [];
+  const addedBaseline = headPolicy.baseline.some(path => !basePolicy.baseline.includes(path));
+  const addedCopies = headPolicy.copies.some(path => !basePolicy.copies.includes(path));
+  return [
+    ...(addsAllow ? [requiresOwner(ALLOW_FILE)] : []),
+    ...(addedBaseline || addedCopies ? [requiresOwner(GUARD_FILE)] : []),
+  ];
+}
+
+export function check(cwd: string, baseRef: string, matcher: CapabilityMatcher, events: LabelEvent[] = []): Finding[] {
   const root = git(cwd, 'rev-parse', '--show-toplevel').trimEnd();
-  // Resolve and verify the user-provided ref before handing it to any other Git command.
-  const baseCommit = git(root, 'rev-parse', '--verify', '--end-of-options', `${baseRef}^{commit}`).trim();
-  const base = git(root, 'merge-base', baseCommit, 'HEAD').trim();
-  const policy = parseGuardPolicy(optionalBlob(root, baseCommit, GUARD_FILE));
-  const findings = changedFindings(root, base, matcher, new Set([...policy.baseline, ...policy.copies]));
-  // Grandfathering covers the old exports only, even if a directory is allowlisted.
-  return [...applyAllowlist(join(root, 'jini-first.allow.json'), findings.filter(item => item.rule !== 'baseline')),
-    ...findings.filter(item => item.rule === 'baseline')];
+  // Verify the ref before using it to read any policy or compute the merge base.
+  const base = git(root, 'rev-parse', '--verify', '--end-of-options', `${baseRef}^{commit}`).trim();
+  const mergeBase = git(root, 'merge-base', base, 'HEAD').trim();
+  const policy = parseGuardPolicy(optionalBlob(root, base, GUARD_FILE));
+  const approved = ownerApproved(events, policy.ownerIds);
+  const changes = changesSince(root, mergeBase);
+  const baseline = new Set([...policy.baseline, ...policy.copies]);
+  const findings = changes.flatMap(change => changedFindings(change, matcher, baseline));
+  return [
+    ...exceptionFindings(root, mergeBase, approved),
+    ...trailerFindings(root, mergeBase, changes),
+    ...reviewFindings(optionalBlob(root, base, ALLOW_FILE), optionalBlob(root, base, GAP_FILE), approved, findings),
+  ];
 }
