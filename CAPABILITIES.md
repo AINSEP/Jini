@@ -386,14 +386,15 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 
 | Entry point | What it does | Key exports |
 |---|---|---|
-| `@jini-ai/file-processor` | Model-independent reads of approved paths and conversation attachments, plus opt-in document extraction and export. | `createFileReader`, `buildFileReadTool`, `FileExtractor`, `FileExporter` |
+| `@jini-ai/file-processor` | Model-independent file reads, shared Office ZIP validation, and formula-safe CSV export. | `createFileReader`, `buildFileReadTool`, `guardOfficeArchive`, `csvExporter`, `FileExtractor`, `FileExporter` |
 | `@jini-ai/file-processor/captions` | Parse and write bounded SRT and WebVTT caption cues. | `parseCaptions`, `writeCaptions` |
-| `@jini-ai/file-processor/read/docx` | Opt-in Word (.docx) text extractor. | `docxExtractor` |
+| `@jini-ai/file-processor/read/docx` | Read bounded whole Word bodies (.docx and .doc) and import rich DOCX as sanitized HTML. | `docxExtractor`, `readWordText`, `readDocxHtml` |
 | `@jini-ai/file-processor/read/pdf` | Opt-in PDF text extractor for the file reader. | `pdfExtractor` |
-| `@jini-ai/file-processor/read/xlsx` | Opt-in Excel (.xlsx) extractor. | `xlsxExtractor` |
-| `@jini-ai/file-processor/write/docx` | Export content to Word (.docx). | `docxExporter` |
+| `@jini-ai/file-processor/read/xlsx` | Read paged Excel display values or a typed workbook with formulas and cached results. | `xlsxExtractor`, `readXlsx` |
+| `@jini-ai/file-processor/write/docx` | Export Word (.docx) with styles, lists, tables, and images from blocks or sanitized HTML. | `docxExporter`, `DocxHtmlDocument` |
 | `@jini-ai/file-processor/write/pdf` | Export content to PDF and merge PDFs. | `pdfExporter`, `mergePdfs` |
-| `@jini-ai/file-processor/write/pptx` | Export content to PowerPoint (.pptx). | `pptxExporter` |
+| `@jini-ai/file-processor/write/pptx` | Export PowerPoint (.pptx) with deck metadata, image alt text, editable styled text and shapes. | `pptxExporter`, `PptxDeck`
+| `@jini-ai/file-processor/write/xlsx` | Write typed Excel workbooks with formulas and cached results. | `xlsxExporter` |
 
 ## platform · `@jini-ai/sidecar`
 
