@@ -15,10 +15,11 @@ interface WindowOpenDetails {
 type WindowOpenResponse = { action: "allow" } | { action: "deny" };
 
 interface NavigationEvent {
+  url?: string;
   preventDefault(): void;
 }
 
-interface RedirectEvent extends NavigationEvent {
+interface FrameNavigationEvent extends NavigationEvent {
   url: string;
   isMainFrame: boolean;
 }
@@ -27,14 +28,15 @@ interface RedirectEvent extends NavigationEvent {
 interface ElectronNavigableContents {
   setWindowOpenHandler(handler: (details: WindowOpenDetails) => WindowOpenResponse): void;
   on(event: "will-navigate", listener: (event: NavigationEvent, url: string) => void): unknown;
-  on(event: "will-redirect", listener: (details: RedirectEvent) => void): unknown;
+  on(event: "will-frame-navigate", listener: (details: FrameNavigationEvent) => void): unknown;
+  on(event: "will-redirect", listener: (details: FrameNavigationEvent) => void): unknown;
 }
 
 /** Object-shaped registration remains accepted until existing host glue is removed. */
 interface LegacyNavigableContents {
   setWindowOpenHandler({ handler }: { handler: (details: WindowOpenDetails) => WindowOpenResponse }): void;
   on({ event, listener }: { event: "will-navigate"; listener: (args: { event: NavigationEvent; url: string }) => void }): unknown;
-  on({ event, listener }: { event: "will-redirect"; listener: (details: RedirectEvent) => void }): unknown;
+  on({ event, listener }: { event: "will-frame-navigate" | "will-redirect"; listener: (details: FrameNavigationEvent) => void }): unknown;
 }
 
 type NavigableContents = ElectronNavigableContents | LegacyNavigableContents;
@@ -53,11 +55,17 @@ function registerWindowOpen({ contents, handler }: { contents: WindowOpenContent
   contents.setWindowOpenHandler(Object.assign(handler, { handler }));
 }
 
-interface AppWindowPolicyOptions {
+interface NavigationRouting {
+  /** Deny native popup creation, including same-origin URLs. */
+  popups?: "same-origin" | "deny";
+  /** In deny mode, also enforce the in-app policy on sub-frame navigation. */
+  externalNavigation?: "open" | "deny";
+  openExternal: (args: { url: string }) => void;
+}
+
+interface AppWindowPolicyOptions extends NavigationRouting {
 
   appOrigin: string;
-
-  openExternal: (args: { url: string }) => void;
 
   /**
    * Sign-in pages always open in the user's default browser, never an in-app window. Checked
@@ -72,13 +80,19 @@ interface AppWindowPolicyOptions {
  * That shared string cannot prove two pages have the same origin.
  */
 function parseOrigin(raw: string): string | null {
-  let origin;
+  const origin = parseCredentialFreeUrl(raw)?.origin;
+  return origin && origin !== "null" ? origin : null;
+}
+
+function parseCredentialFreeUrl(raw: string): URL | null {
   try {
-    origin = new URL(raw).origin;
+    const url = new URL(raw);
+    // Userinfo can disguise the actual destination and must stay out of the browser handoff.
+    return url.username || url.password ? null : url;
   } catch {
+    // A malformed URL cannot establish origin or qualify for handoff.
     return null;
   }
-  return origin === "null" ? null : origin;
 }
 
 /** Compare parsed, non-opaque origins; malformed URLs fail closed. @complexity O(n) in URL lengths. */
@@ -89,12 +103,7 @@ function isSameOrigin({ candidate, reference }: { candidate: string; reference: 
 
 /** Admit only parseable HTTP and HTTPS browser URLs. @complexity O(n) in URL length. */
 function isExternalBrowserUrl({ raw }: { raw: string }): boolean {
-  let protocol;
-  try {
-    protocol = new URL(raw).protocol;
-  } catch {
-    return false;
-  }
+  const protocol = parseCredentialFreeUrl(raw)?.protocol;
   return protocol === "http:" || protocol === "https:";
 }
 
@@ -102,6 +111,7 @@ function isExternalBrowserUrl({ raw }: { raw: string }): boolean {
  * Pin checks to the window creation origin, never its current location. Server-side 30x
  * redirects do not emit will-navigate, so will-redirect closes that bypass too. Only main
  * frames inherit the window preload; a cross-origin subframe is outside this boundary.
+ * Hosts that select deny mode also apply the origin policy to embedded frames.
  */
 /** Register popup, navigation and main-frame redirect boundaries against the initial app origin. @complexity O(1) registration; O(n) per URL. */
 function installAppWindowNavigationPolicy({ contents, ...options }: AppWindowPolicyOptions & { contents: NavigableContents }): void {
@@ -109,7 +119,7 @@ function installAppWindowNavigationPolicy({ contents, ...options }: AppWindowPol
   installNavigationBoundary({
     contents,
     isInApp: (url) => isExternalSignInUrl?.({ url }) !== true && isSameOrigin({ candidate: url, reference: options.appOrigin }),
-    openExternal: options.openExternal,
+    ...options,
   });
 }
 
@@ -119,47 +129,67 @@ function installAppWindowNavigationPolicy({ contents, ...options }: AppWindowPol
  * are opaque, so this boundary compares the complete renderer URL rather than its origin.
  */
 /** Allow only the renderer file itself, ignoring query and fragment. Foreign web URLs open externally. @complexity O(1) registration; O(n) per URL. */
-function installRendererNavigationPolicy({ contents, ...options }: { contents: NavigableContents; rendererFileUrl: string; openExternal: (args: { url: string }) => void }): void {
+function installRendererNavigationPolicy({ contents, ...options }: NavigationRouting & { contents: NavigableContents; rendererFileUrl: string }): void {
   const renderer = withoutQueryOrHash(options.rendererFileUrl);
-  installNavigationBoundary({ contents, isInApp: (url) => renderer !== null && withoutQueryOrHash(url) === renderer, openExternal: options.openExternal });
+  installNavigationBoundary({ contents, ...options, isInApp: (url) => renderer !== null && withoutQueryOrHash(url) === renderer });
 }
 
-function installNavigationBoundary({ contents, isInApp, openExternal }: { contents: NavigableContents; isInApp: (url: string) => boolean; openExternal: (args: { url: string }) => void }): void {
+function installNavigationBoundary({ contents, isInApp, openExternal, popups, externalNavigation }: NavigationRouting & { contents: NavigableContents; isInApp: (url: string) => boolean }): void {
   const handOff = (url: string) => {
-    if (isExternalBrowserUrl({ raw: url })) openExternal({ url });
+    // The OS only receives URLs the host allows and the browser can safely interpret.
+    if (externalNavigation !== "deny" && isExternalBrowserUrl({ raw: url })) openExternal({ url });
   };
 
   registerWindowOpen({ contents, handler: ({ url }) => {
-    if (isInApp(url)) return { action: "allow" };
+    // A denied same-origin popup stays closed without turning into a browser launch.
+    if (isInApp(url)) return { action: popups === "deny" ? "deny" : "allow" };
     handOff(url);
     return { action: "deny" };
   } });
 
   const onNavigate = (event: NavigationEvent, url: string) => {
+    // Trusted navigation remains in the original window.
     if (isInApp(url)) return;
     event.preventDefault();
     handOff(url);
   };
 
-  const onRedirect = (details: RedirectEvent) => {
-    if (!details.isMainFrame || isInApp(details.url)) return;
+  const onSubframe = (details: FrameNavigationEvent) => {
+    // Inline documents are needed even when the host restricts embedded network navigation.
+    if (/^about:(?:blank|srcdoc)(?:[?#]|$)/u.test(details.url)) return;
+    // Default mode preserves embeds, but userinfo is refused in either mode.
+    if (parseCredentialFreeUrl(details.url) && (externalNavigation !== "deny" || isInApp(details.url))) return;
     details.preventDefault();
-    handOff(details.url);
   };
+
+  const onFrameNavigate = (details: FrameNavigationEvent) => {
+    // Main frames also emit will-navigate, which owns the external handoff.
+    if (!details.isMainFrame) onSubframe(details);
+  };
+  const onRedirect = (details: FrameNavigationEvent) => {
+    // Redirects can reach either frame without a separate will-navigate event.
+    if (details.isMainFrame) onNavigate(details, details.url);
+    else onSubframe(details);
+  };
+  // Preserve the registration ABI of both Electron and older host adapters.
   if (isNativeContents(contents)) {
-    contents.on("will-navigate", onNavigate);
+    contents.on("will-navigate", (event, url) => onNavigate(event, event.url ?? url));
+    contents.on("will-frame-navigate", onFrameNavigate);
     contents.on("will-redirect", onRedirect);
   } else {
     contents.on({ event: "will-navigate", listener: ({ event, url }) => onNavigate(event, url) });
+    contents.on({ event: "will-frame-navigate", listener: onFrameNavigate });
     contents.on({ event: "will-redirect", listener: onRedirect });
   }
 }
 
 interface GuestWindowOpenOptions {
 
-  // Keep supervised pages separate from other browser links so the host trust decision
-  // stays visible; supervised URLs already satisfy the HTTP(S) browser scheme rule.
+  /** Existing host classification. All external links also pass browser URL safety checks. */
   isSupervisedGuestUrl: (args: { url: string }) => boolean;
+
+  /** Optional filter for HTTP(S) links sent to the browser. */
+  allowExternalUrl?: (args: { url: string }) => boolean;
 
   openExternal: (args: { url: string }) => void;
 }
@@ -172,13 +202,14 @@ interface GuestWindowOpenOptions {
 /** Deny every in-guest popup; forward permitted browser links through the supplied host port. Failed handoffs still deny. @complexity O(1) registration. */
 function installGuestWindowOpenPolicy({ contents, ...options }: GuestWindowOpenOptions & { contents: WindowOpenContents }): void {
   registerWindowOpen({ contents, handler: ({ url }) => {
-    if (options.isSupervisedGuestUrl({ url }) || isExternalBrowserUrl({ raw: url })) {
-      try {
+    try {
+      // A host predicate can further restrict browser URLs, but cannot bypass scheme or userinfo checks.
+      if (isExternalBrowserUrl({ raw: url }) && options.allowExternalUrl?.({ url }) !== false) {
         options.openExternal({ url });
-      // A browser handoff failure must not escape the guest callback and blank its window.
-      } catch {
-
       }
+    // A browser handoff failure must not escape the guest callback and blank its window.
+    } catch {
+      // A throwing host predicate must also return a denial.
     }
     return { action: "deny" };
   } });
@@ -190,12 +221,9 @@ interface ShellPages {
 }
 
 function withoutQueryOrHash(raw: string): string | null {
-  let url;
-  try {
-    url = new URL(raw);
-  } catch {
-    return null;
-  }
+  const url = parseCredentialFreeUrl(raw);
+  // Exact file matching requires a parseable URL without credentials.
+  if (url === null) return null;
   url.search = "";
   url.hash = "";
   return url.href;
@@ -208,6 +236,8 @@ function withoutQueryOrHash(raw: string): string | null {
  */
 /** Trust supervised pages, the optional attach origin or the exact renderer file for host IPC. @complexity O(n) in URL length. */
 function isShellPageUrl({ raw, pages }: { raw: string; pages: ShellPages }, { attachUrl }: { attachUrl?: string | undefined } = {}): boolean {
+  // The supervised predicate cannot bypass the credential boundary.
+  if (parseCredentialFreeUrl(raw) === null) return false;
   if (pages.isSupervisedSite({ url: raw })) return true;
   if (attachUrl && isSameOrigin({ candidate: raw, reference: attachUrl })) return true;
   const page = withoutQueryOrHash(raw);
