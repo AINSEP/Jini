@@ -83,6 +83,7 @@
       "./admin-runtime": "universal",
       "./contracts/forms": "universal",
       "./contracts/charts": "universal",
+      "./contracts/web-search": "universal",
       "./contracts/model": "universal",
       "./contracts/table": "universal",
       "./contracts/plugin-sdk": "universal",
@@ -755,6 +756,11 @@
       "types": "./dist/contracts/charts.d.ts",
       "import": "./dist/contracts/charts.js",
       "default": "./dist/contracts/charts.js"
+    },
+    "./contracts/web-search": {
+      "types": "./dist/contracts/web-search.d.ts",
+      "import": "./dist/contracts/web-search.js",
+      "default": "./dist/contracts/web-search.js"
     },
     "./contracts/model": {
       "types": "./dist/contracts/model.d.ts",
