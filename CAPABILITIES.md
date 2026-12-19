@@ -382,6 +382,12 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/file-processor/write/pdf` | Merge streamed PDF captures in order and resize each selected page to exact dimensions. | `mergePdfs` |
 | `@jini-ai/file-processor/write/pdf` | Flow selectable Unicode text across PDF pages with margins, leading and blank lines. | `createTextPdf` |
 | `@jini-ai/file-processor/write/pdf` | Rotate, reorder or delete pages and place images while keeping surviving PDF widgets and annotations. | `editPdfPages` |
+| `@jini-ai/file-processor/read/pdf-raster` | Render PDF pages to bounded PNG or JPEG bytes and return pixel dimensions. | `openPdfRaster` |
+| `@jini-ai/file-processor/read/pdf/browser` | Read PDF text and signing layout with browser-hosted PDF.js worker and assets. | `createPdfViewerReader` |
+| `@jini-ai/file-processor/read/pdf` | Open PDF viewer text and layout with classified loading failures and rule geometry. | `openPdfViewer` |
+| `@jini-ai/file-processor/read/pdf` | Find candidate signature and date lines in printed PDF layout. | `findPdfSignatureLines` |
+| `@jini-ai/file-processor/write/pdf` | Inspect and fill PDF form fields with caller fonts and hybrid AcroForm fallback. | `inspectPdfForm`, `fillPdfForm` |
+| `@jini-ai/file-processor/write/pdf` | Split a PDF into separate outputs from inclusive page ranges. | `splitPdf` |
 | `@jini-ai/file-processor/write/pptx` | Export PowerPoint decks with styled, editable graphics, notes, and image alt text. | `pptxExporter` |
 | `@jini-ai/file-processor/read/docx` | Read bounded whole Word bodies (.docx and .doc) and import rich DOCX as sanitized HTML. | `docxExtractor`, `readWordText`, `readDocxHtml` |
 | `@jini-ai/file-processor/read/pdf` | Opt-in PDF text extractor for the file reader. | `pdfExtractor` |

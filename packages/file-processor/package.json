@@ -22,7 +22,9 @@
       "./write/pdf": "node",
       "./write/pptx": "node",
       "./write/docx": "node",
-      "./write/xlsx": "node"
+      "./write/xlsx": "node",
+      "./read/pdf-raster": "node",
+      "./read/pdf/browser": "browser"
     },
     "neutralEntries": [
       "src/base"
@@ -39,12 +41,29 @@
       }
     },
     "optionalPeerEntries": {
-      "docx": ["./write/docx"],
-      "exceljs": ["./read/xlsx", "./write/xlsx"],
-      "mammoth": ["./read/docx"],
-      "pdf-lib": ["./write/pdf"],
-      "pptxgenjs": ["./write/pptx"],
-      "unpdf": ["./read/pdf"]
+      "docx": [
+        "./write/docx"
+      ],
+      "exceljs": [
+        "./read/xlsx",
+        "./write/xlsx"
+      ],
+      "mammoth": [
+        "./read/docx"
+      ],
+      "pdf-lib": [
+        "./write/pdf"
+      ],
+      "pptxgenjs": [
+        "./write/pptx"
+      ],
+      "unpdf": [
+        "./read/pdf",
+        "./read/pdf-raster"
+      ],
+      "@napi-rs/canvas": [
+        "./read/pdf-raster"
+      ]
     },
     "optionalPeers": {
       "docx": "opt-in: Word export; import @jini-ai/file-processor/write/docx — Install docx in your app for this format adapter.",
@@ -52,7 +71,8 @@
       "mammoth": "opt-in: Word reading; import @jini-ai/file-processor/read/docx — Install mammoth in your app for this format adapter.",
       "pdf-lib": "opt-in: PDF export and merging; import @jini-ai/file-processor/write/pdf — Install pdf-lib in your app for this format adapter.",
       "pptxgenjs": "opt-in: PowerPoint export; import @jini-ai/file-processor/write/pptx — Install pptxgenjs in your app for this format adapter.",
-      "unpdf": "opt-in: PDF reading; import @jini-ai/file-processor/read/pdf — Install unpdf in your app for this format adapter."
+      "unpdf": "opt-in: PDF reading; import @jini-ai/file-processor/read/pdf — Install unpdf in your app for this format adapter.",
+      "@napi-rs/canvas": "opt-in: PDF page rendering; import @jini-ai/file-processor/read/pdf-raster — Install @napi-rs/canvas in your app."
     }
   },
   "type": "module",
@@ -111,6 +131,15 @@
       "types": "./dist/write/xlsx.d.ts",
       "import": "./dist/write/xlsx.js",
       "default": "./dist/write/xlsx.js"
+    },
+    "./read/pdf-raster": {
+      "types": "./dist/read/pdf-raster.d.ts",
+      "node": "./dist/read/pdf-raster.js"
+    },
+    "./read/pdf/browser": {
+      "types": "./dist/read/pdf-viewer.d.ts",
+      "import": "./dist/read/pdf-viewer.js",
+      "default": "./dist/read/pdf-viewer.js"
     }
   },
   "files": [
@@ -152,7 +181,8 @@
     "pdf-lib": "1.17.1",
     "pptxgenjs": "4.0.1",
     "unpdf": "1.9.1",
-    "vitest": "^3.2.6"
+    "vitest": "^3.2.6",
+    "@napi-rs/canvas": "1.2.1"
   },
   "peerDependencies": {
     "docx": "^9.5.1",
@@ -160,7 +190,8 @@
     "mammoth": "^1.13.0",
     "pdf-lib": "^1.17.1",
     "pptxgenjs": "^4.0.1",
-    "unpdf": "^1.9.1"
+    "unpdf": "^1.9.1",
+    "@napi-rs/canvas": "^1.2.1"
   },
   "peerDependenciesMeta": {
     "docx": {
@@ -179,6 +210,9 @@
       "optional": true
     },
     "unpdf": {
+      "optional": true
+    },
+    "@napi-rs/canvas": {
       "optional": true
     }
   }

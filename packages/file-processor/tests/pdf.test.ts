@@ -4,6 +4,7 @@ import { expect, it } from 'vitest';
 import { getDocumentProxy, getResolvedPDFJS } from 'unpdf';
 import { resolveLimits } from '../src/base/limits.js';
 import { pdfExtractor } from '../src/read/pdf.js';
+import { openPdfRaster } from '../src/read/pdf-raster.js';
 import { createTextPdf, editPdfPages, flattenPdf, mergePdfs, pdfExporter } from '../src/write/pdf.js';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64');
@@ -290,4 +291,26 @@ it('edits the original page leaves and keeps surviving widgets and unrelated ann
     const operators = await (await proxy.getPage(1)).getOperatorList();
     expect(operators.fnArray).toContain(OPS.paintImageXObject);
   } finally { await proxy.loadingTask.destroy(); }
+});
+
+it('rasterizes a rotated PDF page as PNG and JPEG with bounded dimensions', async () => {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([200, 100]);
+  page.setRotation(degrees(90));
+  page.drawRectangle({ x: 0, y: 0, width: 100, height: 100 });
+  const opened = await openPdfRaster({ bytes: await doc.save() });
+  try {
+    expect(opened.pageCount).toBe(1);
+    const image = await opened.raster({ page: 1, longEdge: 120, format: 'png' });
+    expect([image.width, image.height]).toEqual([60, 120]);
+    expect(Array.from(image.bytes.slice(0, 8))).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+    const jpeg = await opened.raster({ page: 1, longEdge: 9000 });
+    expect([jpeg.width, jpeg.height]).toEqual([400, 800]);
+    expect(Array.from(jpeg.bytes.slice(0, 3))).toEqual([255, 216, 255]);
+    await expect(opened.raster({ page: 2 })).rejects.toMatchObject({ code: 'denied' });
+  } finally { await opened.close(); }
+  const capped = await openPdfRaster({ bytes: await doc.save(), limits: { maxOutputBytes: 8 } });
+  try {
+    await expect(capped.raster({ page: 1, format: 'png' })).rejects.toMatchObject({ code: 'too_large' });
+  } finally { await capped.close(); }
 });
