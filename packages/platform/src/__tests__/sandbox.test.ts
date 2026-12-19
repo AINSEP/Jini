@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { lstat, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -116,7 +116,7 @@ test('Linux lockdown helper builds and the real probe either confirms isolation 
     return;
   }
   const helper = join(root, 'lockdown');
-  await promisify(execFile)('cc', ['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', lockdownSource, '-o', helper]);
+  await promisify(execFile)('cc', ['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', lockdownSource, '-o', helper], { timeout: 10_000 });
   const sandbox = linuxSandbox({ helper });
   let unavailable: unknown;
   try { await sandbox.ready!(); }
@@ -129,7 +129,7 @@ test('Linux lockdown helper builds and the real probe either confirms isolation 
     const wrapped = await sandbox.wrap({ command: '/bin/true', args: [] }, scope);
     await expect(runProgram(request(wrapped))).resolves.toBe('');
   }
-});
+}, 30_000);
 
 function request(command: { command: string; args: readonly string[] }): ProgramRequest {
   return { ...command, label: 'Test job', signal: new AbortController().signal, timeout: 5000, maxStdout: 4096,
@@ -190,3 +190,56 @@ test('Seatbelt permits native reads within staging and denies sibling files when
     stderr: expect.stringMatching(/Operation not permitted|Permission denied/),
   });
 });
+
+
+test('Linux lockdown allows writes only to the scoped output overlay', async () => {
+  if (process.platform !== 'linux' || process.arch !== 'x64') {
+    await expect(linuxSandbox().ready!()).rejects.toMatchObject({ code: 'unavailable' });
+    return;
+  }
+  const work = join(root, 'work');
+  const staging = join(work, 'job');
+  const output = join(staging, 'out');
+  const source = join(root, 'program.c');
+  const executable = join(root, 'program');
+  const helper = join(root, 'lockdown');
+  const stagedFile = join(staging, 'input.txt');
+  const outsideFile = join(root, 'private.txt');
+  const result = join(output, 'result.txt');
+  await mkdir(output, { recursive: true });
+  await writeFile(stagedFile, 'read only');
+  await writeFile(outsideFile, 'private');
+  await writeFile(source, `
+    #include <stdio.h>
+    int main(int argc, char **argv) {
+      if (argc != 4) return 1;
+      FILE *input = fopen(argv[1], "r");
+      if (!input || fgetc(input) != 'r' || fclose(input) != 0) return 2;
+      if (fopen(argv[1], "a") || fopen(argv[2], "r")) return 3;
+      FILE *output = fopen(argv[3], "w");
+      if (!output || fputs("written", output) < 0 || fclose(output) != 0) return 4;
+      return 0;
+    }
+  `);
+  const cc = promisify(execFile);
+  await Promise.all([
+    cc('cc', ['-std=c11', '-Wall', '-Wextra', '-Werror', lockdownSource, '-o', helper], { timeout: 10_000 }),
+    cc('cc', ['-std=c11', '-Wall', '-Wextra', '-Werror', source, '-o', executable], { timeout: 10_000 }),
+  ]);
+  const invocation = { command: executable, args: [stagedFile, outsideFile, result] };
+  const scope = { staging, readable: [staging], writable: [output] };
+  const sandbox = linuxSandbox({ work, helper });
+  try {
+    await sandbox.ready!();
+  } catch (error) {
+    expect(error).toBeInstanceOf(SandboxUnavailable);
+    await expect(sandbox.wrap(invocation, scope)).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(readFile(result)).rejects.toMatchObject({ code: 'ENOENT' });
+    return;
+  }
+  const wrapped = await sandbox.wrap(invocation, scope);
+  await expect(runProgram(request(wrapped))).resolves.toBe('');
+  await expect(readFile(result, 'utf8')).resolves.toBe('written');
+  await expect(readFile(stagedFile, 'utf8')).resolves.toBe('read only');
+  await expect(readFile(outsideFile, 'utf8')).resolves.toBe('private');
+}, 30_000);
