@@ -28,17 +28,15 @@ function formatError({ runId, payload }: Extract<RunLogInput, { kind: 'error' }>
 }
 
 function assembleLine(entry: RunLogInput, includeStderr: boolean): string {
-  switch (entry.kind) {
-    case 'end': return formatEnd(entry);
-    case 'error': return formatError(entry, includeStderr);
-    case 'probe': {
-      const { result } = entry;
-      // The successful probe reports latency and leaves stderr out.
-      if (result.ok) return `bridge preflight ok (${result.elapsedMs}ms)`;
-      const tail = includeStderr ? result.stderrTail : undefined;
-      return `bridge preflight FAILED (exit=${result.exitCode}, signal=${result.signal})${stderrSuffix(tail, ': ')}`;
-    }
-  }
+  if (entry.kind === 'end') return formatEnd(entry);
+  if (entry.kind === 'error') return formatError(entry, includeStderr);
+
+  const { result } = entry;
+  // The successful probe reports latency and leaves stderr out.
+  if (result.ok) return `bridge preflight ok (${result.elapsedMs}ms)`;
+  // Failed probes also require explicit opt-in to show their diagnostic tail.
+  const tail = includeStderr ? result.stderrTail : undefined;
+  return `bridge preflight FAILED (exit=${result.exitCode}, signal=${result.signal})${stderrSuffix(tail, ': ')}`;
 }
 
 /** Format a single diagnostic line for a host to log. */
