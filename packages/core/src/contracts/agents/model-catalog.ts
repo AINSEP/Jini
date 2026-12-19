@@ -118,13 +118,22 @@ export interface ProviderModelsQuery extends ProviderModelsRequest {
   fetchFn?: typeof fetch;
 }
 
-export type ModelSource = 'cli' | 'rpc' | 'provider-api' | 'cli-cache' | 'config-file' | 'offline-fallback';
+export type ModelSource = 'cli' | 'rpc' | 'provider-api' | 'cli-cache' | 'config-file' | 'history' | 'offline-fallback';
 export interface DiscoveredModel extends RuntimeModelOption {
   identityKind: ModelIdentityKind;
   resolvedId?: string;
   provider?: string;
 }
+export interface ConfiguredModelProvider {
+  readonly id: string;
+  readonly source: 'config-file';
+}
+
 export interface ModelCatalogSnapshot {
+  /** Provider IDs verified from the CLI's merged settings. Absent when verification is unavailable. */
+  configuredProviders?: readonly ConfiguredModelProvider[];
+  /** Most recent OpenCode selection, independent of configured providers and catalog rows. */
+  recentModel?: { readonly id: string; readonly source: 'history' };
   models: DiscoveredModel[];
   source: ModelSource;
   freshness: 'fresh' | 'stale' | 'offline-fallback';

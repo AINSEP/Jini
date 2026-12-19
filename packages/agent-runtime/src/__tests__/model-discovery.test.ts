@@ -61,6 +61,41 @@ describe('every registered definition has discovery and default-resolution capab
   }
 });
 
+describe('OpenCode discovery provenance', () => {
+  it('reports merged provider IDs independently of recent model history', async () => {
+    const fake = fakeDeps();
+    const scope = { ...context, env: { ...context.env, OPENCODE_CONFIG_CONTENT: '{"provider":{"inline":{}}}' } };
+    fake.files.set('/workspace/opencode.json', '{"provider":{"raw-only":{}}}');
+    fake.files.set('/home/fake/.local/state/opencode/model.json', '{"recent":[{"providerID":"previous","modelID":"used"}]}');
+    const commands: string[][] = [];
+    fake.deps.process.run = async ({ args, context: actual }) => {
+      expect(actual).toEqual(scope);
+      commands.push([...args]);
+      return { stdout: args[0] === 'models' ? 'merged/current\nprevious/used\n'
+        : '{"provider":{"merged":{"options":{"apiKey":"secret"}},"inline":{}}}', stderr: '' };
+    };
+    const def = AGENT_DEFS.find(row => row.id === 'opencode')!;
+    const catalog = await def.discoverModels!({ context: scope }, { deps: fake.deps });
+    expect(commands).toEqual([['debug', 'config'], ['models']]);
+    expect(catalog.configuredProviders).toEqual([
+      { id: 'inline', source: 'config-file' }, { id: 'merged', source: 'config-file' },
+    ]);
+    expect(catalog.recentModel).toEqual({ id: 'previous/used', source: 'history' });
+    expect(catalog.models.map(({ id }) => id)).toEqual(['merged/current', 'previous/used']);
+    expect(await def.resolveDefaultModel!({ context: scope, catalog }, { deps: fake.deps }))
+      .toMatchObject({ status: 'resolved', id: 'previous/used', source: 'history' });
+    expect(await def.discoverModels!({ context: scope }, { deps: fake.deps })).toEqual(catalog);
+    expect(commands).toHaveLength(2);
+
+    fake.files.set('/workspace/opencode.json', '{"model":"merged/current","provider":{"raw-only":{}}}');
+    const configured = await def.discoverModels!({ context: scope }, { deps: fake.deps });
+    expect(configured.configuredProviders).toEqual(catalog.configuredProviders);
+    expect(configured.recentModel).toEqual(catalog.recentModel);
+    expect(await def.resolveDefaultModel!({ context: scope, catalog: configured }, { deps: fake.deps }))
+      .toMatchObject({ status: 'resolved', id: 'merged/current', source: 'config-file' });
+  });
+});
+
 describe('shared adapter conformance', () => {
   it('includes Gemini 4 Argon variants in the offline Antigravity catalog', async () => {
     const fake = fakeDeps();
@@ -285,7 +320,9 @@ describe('launch compatibility and cache recovery', () => {
       fake.files.set(configPath, id === 'codex' ? 'model = "gpt-cached"' : JSON.stringify({ model }));
       fake.files.set(diskPath, id === 'codex' ? '{"models":[{"slug":"gpt-cached"}]}' : id === 'opencode' ? '{"openai":{"models":{"gpt-cached":{}}}}' : JSON.stringify({ model, additionalModelOptionsCache: [{ value: model }] }));
       let finish!: (result: { stdout: string; stderr: string }) => void;
-      fake.deps.process.run = () => new Promise(resolve => { finish = resolve; });
+      fake.deps.process.run = ({ args }) => args[0] === 'debug'
+        ? Promise.resolve({ stdout: '{}', stderr: '' })
+        : new Promise(resolve => { finish = resolve; });
       try {
         const result = await resolveModelForLaunch({ def, context }, { deps: fake.deps });
         expect(result.model).toBe(model);

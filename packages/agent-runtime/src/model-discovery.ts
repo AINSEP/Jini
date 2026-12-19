@@ -30,7 +30,17 @@ const NO_CONCRETE_EVIDENCE = 'The configured selection has no concrete model evi
 const RESUMED_MODEL_REQUIRED: DefaultModelResolution = { status: 'unresolved', reason: 'Resumed session model metadata is required.' };
 
 type Diagnostic = ModelCatalogSnapshot['diagnostics'][number];
-type ScopedConfiguration = { selection?: string; fingerprintMaterial: string };
+type ScopedConfiguration = Awaited<ReturnType<typeof readModelConfiguration>>;
+
+function recentModel(config: ScopedConfiguration): Pick<ModelCatalogSnapshot, 'recentModel'> {
+  return config.history ? { recentModel: { id: config.history, source: 'history' } } : {};
+}
+
+function selectionSource(catalog: ModelCatalogSnapshot, config: ScopedConfiguration, selection: string) {
+  // Explicit settings win even when they happen to name the same model as history.
+  if (config.selection === selection) return 'config-file';
+  return config.history === selection && !config.selection ? 'history' : catalog.source;
+}
 
 /** Hash all launch-affecting state, including env credentials; none of the raw material escapes. */
 export function modelLaunchFingerprint({ context }: { context: ModelDiscoveryContext }, { configMaterial = '' }: { configMaterial?: string | undefined } = {}): string {
@@ -135,16 +145,16 @@ function isOfflineLabelMatch({ catalog, row, selection }: { catalog: ModelCatalo
 }
 /** Resolve a scoped catalog's selection to concrete launch evidence. Pure. */
 function resolveFromCatalog(
-  { context, catalog, configSelection, fingerprint, resolvedAt }: { context: ModelDiscoveryContext; catalog: ModelCatalogSnapshot; configSelection: string | undefined; fingerprint: string; resolvedAt: string },
+  { context, catalog, config, fingerprint, resolvedAt }: { context: ModelDiscoveryContext; catalog: ModelCatalogSnapshot; config: ScopedConfiguration; fingerprint: string; resolvedAt: string },
 ): DefaultModelResolution {
   if (missingResumedModel(context)) return RESUMED_MODEL_REQUIRED;
-  const selection = context.model || context.resumedModelId || catalog.defaultSelectionId || configSelection;
+  const selection = context.model || context.resumedModelId || catalog.defaultSelectionId || config.selection;
   if (!selection) return { status: 'unresolved', reason: 'Native metadata did not resolve a default; pick a concrete model.' };
   const row = findRow(catalog.models, selection);
   if (isOfflineLabelMatch({ catalog, row, selection })) return { status: 'unresolved', selectionId: selection, reason: 'Offline hints cannot resolve a display name or alias.' };
   const id = rowEvidence(row);
   if (!isConcreteId(id)) return { status: 'unresolved', selectionId: selection, reason: NO_CONCRETE_EVIDENCE };
-  return { status: 'resolved', id, selectionId: selection, source: configSelection === selection ? 'config-file' : catalog.source, resolvedAt, launchFingerprint: fingerprint };
+  return { status: 'resolved', id, selectionId: selection, source: selectionSource(catalog, config, selection), resolvedAt, launchFingerprint: fingerprint };
 }
 /** The agent-scoped ports every discovery step reads; bound once by `createAgentModelDiscovery`. */
 interface DiscoveryEnv {
@@ -162,6 +172,10 @@ async function scoped(env: DiscoveryEnv, { context, deps, signal }: { context: M
   return { config, key, fingerprint: key.slice(agentId.length + 1) };
 }
 
+function withSelection(selection: string | undefined): Pick<ModelCatalogSnapshot, 'defaultSelectionId'> {
+  return selection ? { defaultSelectionId: selection } : {};
+}
+
 async function readDiskCatalog(env: DiscoveryEnv, { context, deps, signal, fingerprint, config, now }: Scope): Promise<ModelCatalogSnapshot | undefined> {
   try {
     const disk = await withModelProbeTimeout({ work: active => env.probes.cliCache({ agentId: env.agentId, context, deps, signal: active }), timeoutMs: 1000 }, { parent: signal });
@@ -170,7 +184,8 @@ async function readDiskCatalog(env: DiscoveryEnv, { context, deps, signal, finge
     return { models, source: 'cli-cache', coverage: disk.coverage,
       freshness: 'stale', fetchedAt: new Date(now).toISOString(), expiresAt: new Date(now).toISOString(),
       launchFingerprint: fingerprint, diagnostics: [],
-      ...(config.selection ? { defaultSelectionId: config.selection } : {}) };
+      ...recentModel(config),
+      ...withSelection(config.selection || config.history) };
   } catch { /* No usable disk cache: keep the bounded cold-probe path below. */ return undefined; }
 }
 
@@ -200,21 +215,36 @@ async function probeAndStore(env: DiscoveryEnv, scope: Scope): Promise<ModelCata
   const result: ModelProbeResult = await boundedProbe({ deps, work }, { signal, trace: scope.trace });
   const models = normalizeDiscoveredModels({ models: result.models });
   if (models.length === 0) throw new ModelProbeError('malformed-response');
-  const selection = pickSelection({ agentId, context, configSelection: scope.config.selection, result });
+  const selection = pickSelection({ agentId, context, configSelection: scope.config.selection || scope.config.history, result });
   const snapshot = liveSnapshot({ models, result, fingerprint: scope.fingerprint, selection, fetched: deps.clock.now() });
-  cached.good = snapshot; delete cached.retryAt; delete cached.failed;
+  delete cached.retryAt; delete cached.failed;
   return snapshot;
+}
+
+async function configuredProviders(env: DiscoveryEnv, { context, deps, signal }: Scope) {
+  const probe = env.configuration.configuredProviders;
+  if (!probe) return undefined;
+  // Older CLIs can lack the command. Preserve discovery and omit unverified evidence.
+  try {
+    return await withModelProbeTimeout({ work: active => probe({ context, deps, signal: active }), timeoutMs: 2_000 }, { parent: signal });
+  } catch { return undefined; }
 }
 
 async function refresh(env: DiscoveryEnv, scope: Scope): Promise<ModelCatalogSnapshot> {
   const { deps, cached } = scope;
   let snapshot: ModelCatalogSnapshot;
+  // Run inside the coalesced refresh so warm catalogs do not launch a second CLI.
+  const providers = configuredProviders(env, scope);
   try { snapshot = await probeAndStore(env, scope); }
   catch (error) {
     cached.retryAt = deps.clock.now() + MODEL_NEGATIVE_TTL_MS;
     snapshot = failureSnapshot(env, scope, error);
-    cached.failed = snapshot;
-  } finally { delete cached.pending; }
+  }
+  const verified = await providers;
+  snapshot = { ...snapshot, ...recentModel(scope.config), ...(verified === undefined ? {} : { configuredProviders: verified }) };
+  if (cached.retryAt) cached.failed = snapshot;
+  else cached.good = snapshot;
+  delete cached.pending;
   return snapshot;
 }
 
@@ -262,7 +292,7 @@ async function resolveDefault(
   let state: Awaited<ReturnType<typeof scoped>>;
   try { state = await scoped(env, { context, deps, signal }); } catch { return { status: 'unresolved', reason: 'Launch configuration could not be read.' }; }
   if (state.fingerprint !== catalog.launchFingerprint) return { status: 'unresolved', reason: 'Launch configuration changed; refresh the catalog.' };
-  return resolveFromCatalog({ context, catalog, configSelection: state.config.selection, fingerprint: state.fingerprint, resolvedAt: new Date(deps.clock.now()).toISOString() });
+  return resolveFromCatalog({ context, catalog, config: state.config, fingerprint: state.fingerprint, resolvedAt: new Date(deps.clock.now()).toISOString() });
 }
 
 /** Bind supplied effect ports and probes without loading their native implementations. */

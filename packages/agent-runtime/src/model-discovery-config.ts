@@ -107,13 +107,17 @@ function configuredSelection(agentId: string, context: ModelDiscoveryContext, se
   return launchSelection || envSelection(agentId, context.env) || inlineSelection(agentId, context.env) || fileSelection(agentId, contents, context.profile);
 }
 
-export async function readModelConfiguration({ agentId, context, deps, signal }: { agentId: string; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; signal: AbortSignal }, _optional: Record<string, never> = {}): Promise<{ selection?: string; fingerprintMaterial: string }> {
+export async function readModelConfiguration({ agentId, context, deps, signal }: { agentId: string; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; signal: AbortSignal }, _optional: Record<string, never> = {}): Promise<{ selection?: string; history?: string; fingerprintMaterial: string }> {
   context = await withProjectRoot(agentId, context, deps, signal);
   const files = modelConfigFiles({ agentId, context });
   const contents = await Promise.all(files.map(async (file) => ({ file, raw: await deps.fs.read(file.path, { signal }) })));
   const settingsRaw = await CONFIG_FILES.get(agentId)?.settingsRaw?.(context, deps, signal);
   const settingsModel = settingsRaw ? scalar({ value: parseSettingsJson({ raw: settingsRaw })?.model }) : undefined;
-  const selection = configuredSelection(agentId, context, { settingsModel, contents });
+  // OpenCode's state file is fallback evidence, never a settings layer.
+  const settings = contents.filter(({ file }) => file.key !== 'recent');
+  const recent = contents.find(({ file }) => file.key === 'recent');
+  const history = recent?.raw ? parseConfiguredModel({ file: recent.file, raw: recent.raw }) : undefined;
+  const selection = configuredSelection(agentId, context, { settingsModel, contents: settings });
   // Material is hashed by the orchestration layer and is never exposed over HTTP.
-  return { ...(selection ? { selection } : {}), fingerprintMaterial: JSON.stringify([contents.map(({ file, raw }) => [file.path, raw]), settingsRaw || '']) };
+  return { ...(selection ? { selection } : {}), ...(history ? { history } : {}), fingerprintMaterial: JSON.stringify([contents.map(({ file, raw }) => [file.path, raw]), settingsRaw || '']) };
 }

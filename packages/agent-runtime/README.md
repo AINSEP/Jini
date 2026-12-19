@@ -224,3 +224,16 @@ const { env, diagnostics } = await runtime.providerEnv!.credentialEnv({ agentId:
 For `local-full`, supply the workspace root and a supported Claude Code installation on macOS or Linux.
 The daemon refuses launch if it cannot confirm support or apply the policy. Host sandbox read and write
 denials are retained independently. An omitted access level keeps the existing provider fallback.
+
+### OpenCode model provenance
+
+OpenCode catalogs can expose `configuredProviders` as provider IDs with source
+`config-file`. Jini verifies the IDs with `opencode debug config` in the launch
+scope so OpenCode applies its own config layers. A successful config probe with
+no providers yields an empty array. The field is omitted when verification is
+unavailable. Provider settings and credentials are never returned.
+
+`recentModel` reports the last model recorded by OpenCode with source `history`.
+It stays separate from configured providers and catalog rows. A recent model can
+still supply the default selection when settings leave it unspecified and the
+catalog verifies the model ID.
