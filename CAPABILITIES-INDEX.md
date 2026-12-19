@@ -8,8 +8,6 @@ The **Static imports** column records direct TypeScript and JavaScript import an
 
 Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx scripts/check-capabilities.ts --suggest` before adding a new path for a suggested index row. Replace “unscanned” after inspecting the apps. Add any missing names to the matching entry here. The guard checks names in both files.
 
-For PDF forms, `@jini-ai/file-processor/write/pdf` provides `flattenPdf` to make field values permanent on the page and remove interactive widgets.
-
 ## `@jini-ai/admin`
 
 <details><summary>Show entries</summary>
@@ -3178,7 +3176,7 @@ For PDF forms, `@jini-ai/file-processor/write/pdf` provides `flattenPdf` to make
 | `@jini-ai/file-processor/read/pdf` | `pdfExtractor`, `PdfTextRun`, `PdfPageLayout` | node | OM |
 | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor`, `readXlsx`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet` | node | OM |
 | `@jini-ai/file-processor/write/docx` | `docxExporter`, `DocxBlock`, `DocxHtmlDocument` | node | — |
-| `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `flattenPdf`, `mergePdfs`, `PdfText`, `PdfGraphic`, `PdfPage`, `PdfExportDocument`, `PdfMergeInput` | node | — |
+| `@jini-ai/file-processor/write/pdf` | `flattenPdf` makes field values permanent on each page and removes interactive widgets. `pdfExporter`, `mergePdfs`, `PdfText`, `PdfGraphic`, `PdfPage`, `PdfExportDocument`, `PdfMergeInput` | node | — |
 | `@jini-ai/file-processor/write/pptx` | `pptxExporter`, `PptxGraphic`, `PptxSlide`, `PptxDocument`, `PptxDeck` | node | — |
 | `@jini-ai/file-processor/write/xlsx` | `xlsxExporter`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet` | node | — |
 
@@ -3369,7 +3367,7 @@ For PDF forms, `@jini-ai/file-processor/write/pdf` provides `flattenPdf` to make
 | `@jini-ai/mcp/react/external-mcp/hooks/use-external-mcp.hooks` | `useExternalMcp`, `bindExternalMcp`, `describeStoredCredentials`, `toAccessTokenWriteBody`, `ExternalMcpController`, `ExternalMcpPort` | browser | Tovu, Jenzi |
 | `@jini-ai/mcp/testing` | `createCommandSurfaceFixture`, `scoreCommandSearch`, `assertCommandSurface`, `CommandSurfaceFixtureRequest`, `CommandSurfaceFixtureResult`, `CommandSurfaceUnderTest`, `CommandSurfaceFixtureMount`, `MountCommandSurfaceFixture`, `CommandSurfaceFixture`, `checkToolFindability` | node | — |
 | `@jini-ai/mcp/tools/ask-choice` | `createAskChoiceTool`, `createAskChoiceAnswerTicketStore`, `AskChoiceSelect`, `AskChoiceQuestion`, `AskChoiceMessages`, `AskChoiceMessage`, `AskChoiceEmission`, `AskChoiceEmitter`, `AskChoiceExchange`, `AskChoiceExchangeStore`, `AskChoicePendingStore`, `AskChoiceCall`, `AskChoicePolicy`, `AskChoiceForm`, `AskChoicePresentation`, `ASK_CHOICE_ANSWER_TICKET_PARAM`, `ASK_CHOICE_INPUT_SCHEMA`, `CustomAnswerCall`, `CustomAnswerCopy`, `addCustomAnswerFields`, `CUSTOM_ANSWER_PARAM`, `CUSTOM_CHOICE_VALUE`, `customAnswerExchanges`, `mergeCustomAnswer`, `splitCustomAnswer`, `askChoice`, `SURFACE_EXCHANGE_ID_PARAM`, `SURFACE_DISMISSED_PARAM`, `SURFACE_TYPED_ANSWER_PARAM` | universal | Tovu, DIFM, Jenzi |
-| `@jini-ai/mcp/plugin-stdio` | `servePluginStdio`, `StdioPluginTool`, `StdioPluginOptions` | node | — |
+| `@jini-ai/mcp/plugin-stdio` | `servePluginStdio` serves local plugin handlers over MCP stdio. `StdioPluginTool`, `StdioPluginOptions` | node | — |
 | `@jini-ai/mcp/zod` | `defineCommand`, `createCommandSurface`, `CommandDefinition`, `CommandAdmission`, `UnavailableTool`, `CommandDispatch`, `CommandSurfaceHost` | node | DIFM, Jenzi, Sanaa |
 
 </details>
