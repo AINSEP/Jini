@@ -1,4 +1,8 @@
-import { createMcpToolServer } from '@jini-ai/mcp';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
+// Resolve the MCP runtime installed by the host, including detached plugin archives.
+const { createMcpToolServer } = await import(pathToFileURL(createRequire(import.meta.url).resolve('@jini-ai/mcp')).href);
 
 const identifier = { type: 'string', minLength: 1, maxLength: 128 };
 const object = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });

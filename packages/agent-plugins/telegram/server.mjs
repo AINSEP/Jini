@@ -1,6 +1,10 @@
-import { createMcpToolServer } from '@jini-ai/mcp';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import manifest from './plugin.json' with { type: 'json' };
 import { createChannelTools } from './rpc.mjs';
+
+// Resolve the MCP runtime installed by the host, including detached plugin archives.
+const { createMcpToolServer } = await import(pathToFileURL(createRequire(import.meta.url).resolve('@jini-ai/mcp')).href);
 
 const tools = createChannelTools({
   credential: process.env.JINI_TELEGRAM_BOT_TOKEN,

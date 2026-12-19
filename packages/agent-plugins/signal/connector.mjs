@@ -13,12 +13,16 @@ function endpoint(value) {
   return url.origin;
 }
 
+function validBearer(value) {
+  return typeof value === 'string' && /^[\w.~+/=-]{1,2048}$/u.test(value);
+}
+
 export function parseCredential(value) {
   try {
     const { baseUrl, number, bearerToken } = JSON.parse(value);
     // Refuse malformed account and header values before making a request.
     if (!phone(number) && !accountId(number)) throw new Error('Invalid account');
-    if (bearerToken !== undefined && !/^[\w.~+/=-]{1,2048}$/u.test(bearerToken)) throw new Error('Invalid token');
+    if (bearerToken !== undefined && !validBearer(bearerToken)) throw new Error('Invalid token');
     return { origin: endpoint(baseUrl), number: number.toLowerCase(), bearerToken };
   } catch {
     // A URL parser may include the supplied credential in its error.

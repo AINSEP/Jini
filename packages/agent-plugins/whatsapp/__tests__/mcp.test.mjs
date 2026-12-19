@@ -1,17 +1,37 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { cp, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+async function stageDetachedPlugin(t) {
+  const root = await mkdtemp(join(tmpdir(), 'channel-mcp-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const nodeModules = join(root, 'host', 'node_modules');
+  const namespace = join(nodeModules, '@jini-ai');
+  await mkdir(namespace, { recursive: true });
+  const mcp = fileURLToPath(new URL('../../../mcp/', import.meta.url));
+  await symlink(mcp, join(namespace, 'mcp'), 'junction');
+  const directory = join(root, 'plugins', 'whatsapp');
+  await cp(fileURLToPath(new URL('../', import.meta.url)), directory, {
+    recursive: true,
+    filter: path => !path.endsWith('__tests__'),
+  });
+  return { entry: join(directory, 'rpc.mjs'), nodeModules };
+}
+
 async function openServer(t) {
+  const { entry, nodeModules } = await stageDetachedPlugin(t);
   const vault = JSON.stringify({
     phoneNumberId: '2468', accessToken: 'test-access-token-seeded',
     appSecret: 'a'.repeat(32), verifyToken: 'b'.repeat(32),
   });
-  const child = spawn(process.execPath, [fileURLToPath(new URL('../rpc.mjs', import.meta.url))], {
-    env: { JINI_WHATSAPP_CREDENTIAL: vault },
+  const child = spawn(process.execPath, [entry], {
+    env: { JINI_WHATSAPP_CREDENTIAL: vault, NODE_PATH: nodeModules },
   });
   const closed = once(child, 'close');
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();

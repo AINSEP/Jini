@@ -1,6 +1,10 @@
-import { createMcpToolServer } from '@jini-ai/mcp';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import manifest from './plugin.json' with { type: 'json' };
 import { createMailboxTools } from './tools.mjs';
+
+// Resolve the MCP runtime installed by the host, including detached plugin archives.
+const { createMcpToolServer } = await import(pathToFileURL(createRequire(import.meta.url).resolve('@jini-ai/mcp')).href);
 
 const accessToken = process.env.JINI_GMAIL_ACCESS_TOKEN;
 let approvedTool = process.env.JINI_GMAIL_APPROVED_TOOL;

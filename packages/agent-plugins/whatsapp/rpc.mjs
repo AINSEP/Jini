@@ -1,5 +1,9 @@
-import { createMcpToolServer } from '@jini-ai/mcp';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { channelTools } from './tools.mjs';
+
+// Resolve the MCP runtime installed by the host, including detached plugin archives.
+const { createMcpToolServer } = await import(pathToFileURL(createRequire(import.meta.url).resolve('@jini-ai/mcp')).href);
 
 const tools = channelTools(process.env);
 // The server only needs the captured grant. Keep secrets out of later process environments.

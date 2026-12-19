@@ -1,7 +1,11 @@
-import { createMcpToolServer } from '@jini-ai/mcp';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 
 import manifest from './plugin.json' with { type: 'json' };
 import { remoteCalendarTools } from './providers/remote/tools.mjs';
+
+// Resolve the MCP runtime installed by the host, including detached plugin archives.
+const { createMcpToolServer } = await import(pathToFileURL(createRequire(import.meta.url).resolve('@jini-ai/mcp')).href);
 
 const token = process.env.JINI_CALENDAR_ACCESS_TOKEN;
 let approvedTool = process.env.JINI_CALENDAR_APPROVED_TOOL;
@@ -23,4 +27,4 @@ await createMcpToolServer({
   version: manifest.version,
   resolveBaseUrl: () => 'https://www.googleapis.com',
   tools,
-}, { resultPaging: false }).run();
+}, { resultPaging: false }).run({});
