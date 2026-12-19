@@ -76,7 +76,9 @@ describe('MCP-only tool policy', () => {
     const denied = args.slice(args.indexOf('--disallowedTools') + 1, args.indexOf('--allowedTools'));
     expect(denied).toEqual(expect.arrayContaining(['Read', 'Glob', 'Bash', 'Write', 'Agent', 'ExtraNativeTool']));
     expect(denied.filter(tool => tool === 'Read')).toEqual(['Read']);
-    expect(args.slice(args.indexOf('--allowedTools') + 1)).toEqual(['mcp__bridge__*']);
+    const start = args.indexOf('--allowedTools') + 1;
+    const end = args.findIndex((arg, index) => index >= start && arg.startsWith('--'));
+    expect(args.slice(start, end === -1 ? undefined : end)).toEqual(['mcp__bridge__*']);
     expect(args).toContain('--strict-mcp-config');
     expect(args).toContain('/run/bridge.json');
     expect(args).toContain('--disable-slash-commands');
