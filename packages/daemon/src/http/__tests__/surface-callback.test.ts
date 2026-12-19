@@ -43,6 +43,29 @@ describe('terminal surface callback delivery', () => {
     } finally { exchange.close({}); }
   });
 
+  it('binds callbacks to MCP UI explicitly and lets the host choose the refusal status', async () => {
+    const store = createSurfaceExchangeStore({
+      scheduler: createTimeoutScheduler({}), clock: { nowMs: Date.now },
+      idGenerator: { newId: () => globalThis.crypto.randomUUID() }, defaultChannel: 'other',
+    });
+    const binding = { toolId: 'neutral_connect', principalId: 'reader' };
+    const unrelated = store.open({ binding, emit: async () => {} });
+    const ui = store.open({ binding: { ...binding, channel: 'mcp-ui' }, emit: async () => {} });
+    const input = { ...hostParts(), ...binding, store, params: { decision: 'skip' }, admit: () => true };
+    const options = { channel: 'mcp-ui', undeliveredStatus: 403 } as const;
+    try {
+      expect(await answered(await deliverSurfaceCallback({ ...input, exchangeId: unrelated.id }, options)))
+        .toEqual({ status: 403, body: { error: 'that dialog is no longer waiting for an answer', code: 'SURFACE_NOT_PENDING', reason: 'binding-mismatch' } });
+      const receiving = ui.receive({});
+      expect(await answered(await deliverSurfaceCallback({ ...input, exchangeId: ui.id }, options)))
+        .toEqual({ status: 202, body: { delivered: true } });
+      expect(await receiving).toEqual({ status: 'received', params: input.params });
+    } finally {
+      unrelated.close({});
+      ui.close({});
+    }
+  });
+
   it('refuses typed secrets and unadmitted tools before store access', async () => {
     const store = makeStore();
     const deliver = vi.spyOn(store, 'deliver');

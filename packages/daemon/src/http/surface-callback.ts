@@ -32,8 +32,8 @@ export interface SurfaceCallbackInput {
 }
 
 /** A callback no open exchange took: a late answer may still be restored; otherwise the dialog is simply no longer waiting. */
-async function answerUndelivered({ reason, restoring, params, restoreOnMiss }: {
-  readonly reason: string; readonly restoring: Parameters<typeof restoreSurface>[0]; readonly params: Record<string, unknown>; readonly restoreOnMiss: boolean;
+async function answerUndelivered({ reason, restoring, params, restoreOnMiss, status }: {
+  readonly reason: string; readonly restoring: Parameters<typeof restoreSurface>[0]; readonly params: Record<string, unknown>; readonly restoreOnMiss: boolean; readonly status: number;
 }): Promise<Response> {
   if (reason === 'unknown-or-closed' && restoreOnMiss) {
     const restored = await restoreSurface(restoring, { params });
@@ -43,7 +43,7 @@ async function answerUndelivered({ reason, restoring, params, restoreOnMiss }: {
   // one waiting on you" — a second click, a reload of stale scrollback, or an expired form.
   // The distinction between them is not the human's to act on, and reporting it would only
   // describe server state they cannot change.
-  return jsonResponse({ status: 409, body: surfaceNotPendingBody({ reason }) });
+  return jsonResponse({ status, body: surfaceNotPendingBody({ reason }) });
 }
 
 /** Terminal exchange delivery only: there is deliberately no arbitrary tool executor here.
@@ -53,8 +53,16 @@ async function answerUndelivered({ reason, restoring, params, restoreOnMiss }: {
  * @overallScore 100
  */
 export async function deliverSurfaceCallback({ store, admit, scheduler, signal, ...input }: SurfaceCallbackInput,
-  options: { restoreOnly?: boolean; restoreOnMiss?: boolean } = {},
+  options: {
+    restoreOnly?: boolean;
+    restoreOnMiss?: boolean;
+    /** Bind delivery to MCP UI explicitly, regardless of the store's default channel. */
+    channel?: 'mcp-ui';
+    /** HTTP status for an undelivered exchange. Defaults to 409. */
+    undeliveredStatus?: number;
+  } = {},
 ): Promise<Response> {
+  const undeliveredStatus = options.undeliveredStatus ?? 409;
   const typedAnswer = isTypedSurfaceAnswer({ params: input.params });
   if (!admit({ toolId: input.toolId, answersAnExchange: true, typedAnswer })) {
     return jsonResponse({ status: 403, body: surfaceCallbackRefusalBody({ toolId: input.toolId, typedAnswer }) });
@@ -62,12 +70,17 @@ export async function deliverSurfaceCallback({ store, admit, scheduler, signal, 
   const restoring = { store, scheduler, signal, exchangeId: input.exchangeId, principalId: input.principalId, toolId: input.toolId };
   if (options.restoreOnly) {
     const restored = await restoreSurface(restoring);
-    return restored.handled ? restored.response : jsonResponse({ status: 409, body: { code: 'SURFACE_NOT_PENDING' } });
+    return restored.handled ? restored.response : jsonResponse({ status: undeliveredStatus, body: { code: 'SURFACE_NOT_PENDING' } });
   }
-  const delivered = store.deliver(input, { toolId: input.toolId });
-  if (!delivered.ok) return answerUndelivered({ reason: delivered.reason, restoring, params: input.params, restoreOnMiss: options.restoreOnMiss === true });
+  const delivered = store.deliver(input, { toolId: input.toolId, ...channelBinding(options.channel) });
+  if (!delivered.ok) return answerUndelivered({ reason: delivered.reason, restoring, params: input.params, restoreOnMiss: options.restoreOnMiss === true, status: undeliveredStatus });
   // Deliberately not the tool's result. The agent's own call is what returns that, to the
   // model, where it belongs — echoing it here would make this response a second copy of an
   // answer the human already gave, and hand the iframe output it has no use for.
   return jsonResponse({ status: 202, body: { delivered: true } });
+}
+
+function channelBinding(channel?: 'mcp-ui'): { channel?: 'mcp-ui' } {
+  // Omission lets existing callers continue to use their store's default channel.
+  return channel === undefined ? {} : { channel };
 }
