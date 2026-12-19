@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { createToolResultPages } from '../tool-result-pages.js';
 import { handleToolCall } from '../tool-protocol.js';
@@ -192,11 +192,37 @@ it('a single response beyond the retained character budget is an explicit error'
   expect(text(result)).not.toContain('resultId');
 });
 
-it('returns an oversized catalog read whole when asked, while an ordinary result keeps the explicit refusal', () => {
-  const pages = createToolResultPages({});
-  const result = { content: [{ type: 'text' as const, text: 'x'.repeat(2_000_001) }] };
-  expect(pages.project({ result, oversize: 'inline' })).toBe(result);
-  expect(pages.project({ result })).toMatchObject({ isError: true });
+it('preserves a catalog envelope across bounded pages and refuses the same oversized ordinary result', async () => {
+  const pages = createToolResultPages({}, { generateId: () => 'saved-catalog', scopeOf: ctx => ctx.baseUrl });
+  onTestFinished(() => pages.clear({}));
+  const ctx = { baseUrl: 'owner', fetchImpl: fetch };
+  const result: CallToolResult = {
+    content: Array.from({ length: 33 }, (_, index) => ({ type: 'text', text: `Field ${index}: ${'🚀'.repeat(300)}` })),
+    structuredContent: { count: 33 },
+  };
+  const projected = pages.project({ result, ctx, oversize: 'catalog' });
+  expect(projected.isError).toBeUndefined();
+  expect(projected.content).toHaveLength(1);
+  expect(text(projected)).toContain('catalog tool result envelope (JSON)');
+  expect(text(projected)).toContain('"resultId":"saved-catalog"');
+  expect(JSON.stringify(projected).length).toBeLessThan(12_000);
+  expect(pages.project({ result, ctx })).toMatchObject({ isError: true, structuredContent: { code: 'TOOL_RESULT_LIMIT_EXCEEDED' } });
+
+  const read = (offset: number) => handleToolCall({
+    name: pages.tool.name, tools: new Map([[pages.tool.name, pages.tool]]), ctx,
+  }, { rawArgs: { resultId: 'saved-catalog', offset } });
+  let recovered = '';
+  let nextOffset: number | null = 0;
+  for (let index = 0; index < 8 && nextOffset !== null; index++) {
+    const page = text(await read(nextOffset));
+    const newline = page.indexOf('\n');
+    nextOffset = (JSON.parse(page.slice(0, newline)) as { nextOffset: number | null }).nextOffset;
+    recovered += Buffer.from(page.slice(newline + 1), 'utf8').toString('utf8');
+  }
+  expect(nextOffset).toBeNull();
+  expect(JSON.parse(recovered)).toEqual(result);
+  pages.clear({});
+  expect(await read(0)).toMatchObject({ isError: true, structuredContent: { code: 'TOOL_RESULT_UNAVAILABLE' } });
 });
 
 it('pages a large structured result instead of leaving the JSON body inline', async () => {

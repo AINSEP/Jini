@@ -834,3 +834,125 @@ it('binds all four tool/resource verbs and propagates adapted closure', async ()
   // The SDK's linked InMemoryTransport pair closes its peer, which closes this side back once more.
   expect(close).toHaveBeenCalled();
 });
+
+function resultText(result: Awaited<ReturnType<Client['callTool']>>): string {
+  const [block] = result.content as { type: string; text?: string }[];
+  expect(block?.type).toBe('text');
+  return block!.text!;
+}
+
+async function savedTextClient(original: string) {
+  const { client } = await bootWireServer({ resultPaging: true, tools: [echoTool({ handler: () => original })] });
+  const save = () => client.callTool({ name: 'echo' });
+  const pointer = resultText(await save());
+  const resultId = pointer.match(/"resultId":"([^"]+)"/u)?.[1];
+  expect(resultId).toEqual(expect.any(String));
+  const read = (offset: number, limit?: number) => client.callTool({
+    name: 'read_tool_result', arguments: { resultId, offset, ...(limit === undefined ? {} : { limit }) },
+  });
+  return { resultId, read, save };
+}
+
+it('reports saved-result ranges and evictions with actionable wire codes', async () => {
+  const original = 'x'.repeat(15_000);
+  const { resultId, read, save } = await savedTextClient(original);
+  const negative = await read(-1);
+  expect(negative.isError).toBe(true);
+  expect(resultText(negative)).toContain('change `offset`');
+  const offset = original.length + 1;
+  const failed = await read(offset);
+  const message = `Saved-result offset ${offset} is outside the valid range 0 to ${original.length}.`;
+  expect(failed).toMatchObject({ isError: true, structuredContent: { code: 'TOOL_RESULT_OFFSET_INVALID', message } });
+  expect(resultText(failed)).toContain(message);
+  const eof = await read(original.length);
+  expect(eof.isError).toBeUndefined();
+  expect(resultText(eof)).toBe(`${JSON.stringify({ resultId, offset: original.length, nextOffset: null, totalChars: original.length })}\n`);
+  for (let index = 0; index < 32; index++) await save();
+  const unavailable = await read(0);
+  expect(unavailable).toMatchObject({ isError: true, structuredContent: { code: 'TOOL_RESULT_UNAVAILABLE' } });
+  expect(resultText(unavailable)).toContain('Saved result is unavailable in this run.');
+});
+
+it('keeps each saved-result page independently UTF-8 encodable and repairs split offsets', async () => {
+  const original = 'x'.repeat(3999) + '🚀' + 'z'.repeat(12_000);
+  const { resultId, read } = await savedTextClient(original);
+  const one = await read(3999, 1);
+  expect(one.isError).toBeUndefined();
+  expect(resultText(one)).toBe(`${JSON.stringify({ resultId, offset: 3999, nextOffset: 4001, totalChars: original.length })}\n🚀`);
+  const split = await read(4000);
+  expect(split).toMatchObject({ isError: true, structuredContent: {
+    code: 'TOOL_RESULT_OFFSET_INVALID', userAction: 'Resume at offset 3999 to read the full character.',
+  } });
+  expect(resultText(split)).toContain('offset 4000 splits a Unicode character');
+  let recovered = '';
+  let offset: number | null = 0;
+  for (let index = 0; offset !== null && index < 6; index++) {
+    const result = await read(offset);
+    expect(result.isError).toBeUndefined();
+    const [metadata, ...lines] = resultText(result).split('\n');
+    offset = (JSON.parse(metadata!) as { nextOffset: number | null }).nextOffset;
+    recovered += Buffer.from(lines.join('\n'), 'utf8').toString('utf8');
+  }
+  expect(offset).toBeNull();
+  expect(recovered).toBe(original);
+});
+
+async function collectCatalogResult(client: Client, result: Awaited<ReturnType<Client['callTool']>>, totalChars: number) {
+  expect(result.isError).toBeUndefined();
+  const pointer = resultText(result);
+  expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThan(12_000);
+  const resultId = pointer.match(/"resultId":"([^"]+)"/u)?.[1];
+  expect(resultId).toEqual(expect.any(String));
+  const chunks: string[] = [];
+  let offset: number | null = 0;
+  for (let index = 0; offset !== null && index <= Math.ceil(totalChars / 8000) + 1; index++) {
+    const page = await client.callTool({ name: 'read_tool_result', arguments: { resultId, offset, limit: 8000 } });
+    expect(page.isError).toBeUndefined();
+    expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(12_000);
+    const [meta, ...lines] = resultText(page).split('\n');
+    const cursor = JSON.parse(meta!) as { resultId: string; offset: number; nextOffset: number | null; totalChars: number };
+    expect(cursor).toMatchObject({ resultId, offset, totalChars });
+    chunks.push(lines.join('\n'));
+    offset = cursor.nextOffset;
+  }
+  expect(offset).toBeNull();
+  return chunks.join('');
+}
+
+it('applies the same complete, bounded catalog delivery to direct and local gateway calls', async () => {
+  const id = 'content.read';
+  const inputSchema = { type: 'object', properties: { id: { type: 'string', description: 'Field guidance. '.repeat(125_001) } } };
+  const descriptor = operation({ id, inputSchema });
+  const fixture = await daemonFixture([{ descriptor, policy: { authorize: () => 'allow' }, handler: vi.fn() }]);
+  const { client: unpaged } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl });
+  const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl, resultPaging: true });
+  const direct = { name: 'describe_tool', arguments: { id } };
+  const nested = { name: 'execute_readonly_delegated_tool', arguments: { toolId: 'describe_tool', input: { id } } };
+  const complete = resultText(await unpaged.callTool(direct));
+  expect(complete.length).toBeGreaterThan(2_000_000);
+  const directResult = await client.callTool(direct);
+  const nestedResult = await client.callTool(nested);
+  expect(directResult.isError).toBe(nestedResult.isError);
+  expect(await collectCatalogResult(client, directResult, complete.length)).toBe(complete);
+  expect(await collectCatalogResult(client, nestedResult, complete.length)).toBe(complete);
+  expect(fixture.requests.map(request => request.init.method)).toEqual(['GET', 'GET', 'GET']);
+});
+
+it('keeps oversized ordinary writes refused through direct and delegated calls', async () => {
+  const handler = vi.fn(() => 'result'.repeat(340_000));
+  const write = echoTool({ name: 'write_record', handler });
+  const tools = [write, createExecuteDelegatedToolTool({ runId: 'run' }), createExecuteReadonlyDelegatedToolTool({ runId: 'run' })];
+  const { client } = await bootWireServer({ tools, resultPaging: true });
+  const direct = await client.callTool({ name: write.name });
+  const delegated = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: write.name } });
+  for (const result of [direct, delegated]) {
+    expect(result).toMatchObject({ isError: true, structuredContent: { code: 'TOOL_RESULT_LIMIT_EXCEEDED' } });
+    expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThan(12_000);
+    expect(resultText(result)).toContain('Do not repeat a write.');
+    expect(resultText(result)).not.toContain('resultId');
+  }
+  const readonly = await client.callTool({ name: 'execute_readonly_delegated_tool', arguments: { toolId: write.name } });
+  expect(readonly.isError).toBe(true);
+  expect(resultText(readonly)).toContain('Tool "write_record" is not declared read-only');
+  expect(handler).toHaveBeenCalledTimes(2);
+});

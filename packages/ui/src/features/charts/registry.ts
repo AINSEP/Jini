@@ -8,7 +8,7 @@ import { createProviderRegistry, type RegisteredProvider } from '@jini-ai/core/p
 import { orderChartProviders } from './provider-order.js';
 
 type ChartEntry = ProviderEntry<ChartProvider<HTMLElement>>;
-export type RegisteredChartProvider = InteractiveComponentManifest & ChartEntry & Pick<ChartProviderEntry, "label" | "default"> & {
+export type RegisteredChartProvider = InteractiveComponentManifest & ChartEntry & Pick<ChartProviderEntry, 'label' | 'default'> & {
   readonly kinds: readonly ChartKind[];
   readonly enabled: boolean;
   readonly definition: RegisteredProvider<ChartEntry>;
@@ -56,9 +56,9 @@ export function createChartProviderRegistry(
     return {
       ...definition.provider, definition, id: source.id, provider: source.id,
       kinds, enabled: source.enabled, propsSchema: z.object({}),
-      // Keep manifest metadata so callers can display the label and order eligible defaults.
-      ...(source.label === undefined ? {} : { label: source.label }),
-      ...(source.default === undefined ? {} : { default: source.default }),
+      // The resource definition holds invocation data. Keep authored UI metadata on the registry entry.
+      ...(source.label !== undefined && { label: source.label }),
+      ...(source.default !== undefined && { default: source.default }),
     };
   });
   return new InteractiveUiRegistry<RegisteredChartProvider>({ entries });

@@ -21,6 +21,16 @@ export interface ConnectorCardProps {
   readonly onDisconnect?: ((installedId: string) => void) | undefined;
 }
 
+function resumeSignIn({ listing, copy, onConnect }: Pick<ConnectorCardProps, 'listing' | 'copy' | 'onConnect'>): ReactNode {
+  // A standalone display-only card may not have an installer.
+  if (onConnect === undefined) return <span className="jini-connectors-card__status">{copy.needsAuthStatus}</span>;
+  return (
+    <button type="button" className="jini-connectors-card__action" onClick={() => onConnect(listing)}>
+      {copy.needsAuthStatus}
+    </button>
+  );
+}
+
 function cardActions({
   listing,
   copy,
@@ -48,9 +58,7 @@ function cardActions({
     );
   }
   if (state === 'needs_auth') {
-    return authUrl === undefined ? (
-      <span className="jini-connectors-card__status">{copy.needsAuthStatus}</span>
-    ) : (
+    return authUrl === undefined ? resumeSignIn({ listing, copy, onConnect }) : (
       <a className="jini-connectors-card__action" href={authUrl} target="_blank" rel="noreferrer noopener">
         {copy.needsAuthStatus}
       </a>

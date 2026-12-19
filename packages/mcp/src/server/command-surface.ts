@@ -187,11 +187,10 @@ function toolMetadata({ name, description, annotations, inputSchema }: McpToolDe
 
 /** A catalog read answers the caller's own question, so an oversized answer goes through the same
  * saved-result pages as a delegated result instead of reaching the agent as one huge text block.
- * Small answers are unchanged: `project` returns them as they were. A read too large for the page
- * store is returned whole, never refused for size. */
+ * Small answers are unchanged: `project` returns them as they were. */
 function pagedCatalogTool(tool: McpToolDef, pages: ReturnType<typeof createToolResultPages>): McpToolDef {
   return { ...tool, handler: async request =>
-    pages.project({ result: okResult({ payload: await tool.handler(request) }), ctx: request.ctx, oversize: 'inline' }) };
+    pages.project({ result: okResult({ payload: await tool.handler(request) }), ctx: request.ctx, oversize: 'catalog' }) };
 }
 
 function bindContext(tool: McpToolDef, bind: (ctx: McpToolContext) => McpToolContext): McpToolDef {

@@ -58,6 +58,27 @@ describe.each(Object.entries(factories))('%s canvas store', (_name, create) => {
     ]);
   }, databaseTestTimeout);
 
+  it('round-trips legacy and timed hotspots alongside the checkpoint', async () => {
+    const { seed, dependencies, call } = designFixture();
+    const { store, reopen } = await create();
+    const canvas = createDesignCanvas({ ...dependencies, store });
+    const address = { screenId: 'start', handle: 'title', action: 'overlay', targetId: 'detail' };
+    await call('design.flow.link', { ...address, hotspotId: 'legacy', expectedRevision: 0 }, canvas);
+    const options = { trigger: 'after-delay', delayMs: 60000, transition: { kind: 'smart', durationMs: 1, easing: 'linear' } };
+    await call('design.flow.link', { ...address, ...options, hotspotId: 'timed', expectedRevision: 1 }, canvas);
+    const boardId = seed.id;
+    await canvas.finishTurn({ boardId, principal: dependencies.principal, run: { id: 'turn' }, status: 'completed' });
+    const restarted = reopen();
+    const expected = [
+      { id: 'legacy', ...address },
+      { id: 'timed', ...address, ...options },
+    ];
+    expect((await restarted.read({ boardId }))?.hotspots).toEqual(expected);
+    const history = await restarted.checkpoints({ boardId });
+    expect(history).toHaveLength(1);
+    expect(history[0]?.after.hotspots).toEqual(expected);
+  }, databaseTestTimeout);
+
   it('round-trips optional overlays in current screens and checkpoints', async () => {
     const { seed, dependencies, call } = designFixture();
     const { store, reopen } = await create();
