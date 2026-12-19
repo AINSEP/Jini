@@ -229,7 +229,8 @@ export class S3BlobStorage implements BlobStorage<Buffer> {
     }
 
     const headers: Record<string, string> = { host };
-    const body = args.body ?? Buffer.alloc(0);
+    const upload = args.body === undefined ? undefined : toFetchUpload(args.body);
+    const body = upload ?? Buffer.alloc(0);
     const now = this.options.now ? this.options.now() : new Date();
     signSigV4({
       method: args.method,
@@ -248,10 +249,16 @@ export class S3BlobStorage implements BlobStorage<Buffer> {
     const init: RequestInit = {
       method: args.method,
       headers,
-      ...(args.body ? { body: args.body } : {}),
+      ...(upload ? { body: upload } : {}),
     };
     return this.fetchFn(url, init);
   }
+}
+
+/** Fetch cannot use a SharedArrayBuffer-backed view as a request body. */
+function toFetchUpload(body: Buffer): Buffer<ArrayBuffer> {
+  // Ordinary Buffers already satisfy Fetch and can be passed through without copying.
+  return body.buffer instanceof ArrayBuffer ? body as Buffer<ArrayBuffer> : Buffer.from(body);
 }
 
 /** Builds the ListObjectsV2 query string with keys sorted, as SigV4's canonical query requires. */

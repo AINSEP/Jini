@@ -280,6 +280,17 @@ describe('S3BlobStorage — writeFile', () => {
     expect(fetchFn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ method: 'PUT', body: Buffer.from('hello') }));
   });
 
+  it('uses a fetch-compatible copy of a shared-buffer upload', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(mockResponse({ ok: true, status: 200 }));
+    const store = new S3BlobStorage(s3Options({}, fetchFn));
+    const bytes = Buffer.from(new SharedArrayBuffer(4), 1, 2);
+    bytes.set([0, 255]);
+    await store.writeFile('ns1', 'f.bin', bytes);
+    const body = fetchFn.mock.calls[0]?.[1]?.body as Buffer;
+    expect(body).toEqual(Buffer.from([0, 255]));
+    expect(body.buffer).toBeInstanceOf(ArrayBuffer);
+  });
+
   it('throws IO on failure', async () => {
     const fetchFn = vi.fn().mockResolvedValue(mockResponse({ ok: false, status: 403, statusText: 'Forbidden' }));
     const store = new S3BlobStorage(s3Options({}, fetchFn));
