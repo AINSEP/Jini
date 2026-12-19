@@ -229,7 +229,8 @@ denials are retained independently. An omitted access level keeps the existing p
 
 OpenCode catalogs can expose `configuredProviders` as provider IDs with source
 `config-file`. Jini verifies the IDs with `opencode debug config` in the launch
-scope so OpenCode applies its own config layers. A successful config probe with
+scope so OpenCode applies its own config layers. Read the fields from
+`probeAgentModels().catalog` or a detected agent's `modelCatalog`. A successful config probe with
 no providers yields an empty array. The field is omitted when verification is
 unavailable. Provider settings and credentials are never returned.
 

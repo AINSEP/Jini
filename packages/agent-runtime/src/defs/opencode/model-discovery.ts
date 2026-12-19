@@ -1,3 +1,4 @@
+import type { ConfiguredModelProvider, ModelDiscoveryContext, ModelDiscoveryDeps } from '@jini-ai/core/contracts/agents';
 import type { ModelConfigAdapter } from '../../model-discovery-config-types.js';
 import { join } from 'node:path';
 import { json, parseSettingsJson, qualified, scalar } from '../../model-discovery-config-types.js';
@@ -19,10 +20,10 @@ export const opencodeModelConfig: ModelConfigAdapter = {
 
 /** Ask OpenCode to apply its own layer precedence, substitutions, and project-config policy. */
 export async function probeOpenCodeConfiguredProviders({ context, deps, signal }: {
-  context: import('@jini-ai/core/contracts/agents').ModelDiscoveryContext;
-  deps: import('@jini-ai/core/contracts/agents').ModelDiscoveryDeps;
+  context: ModelDiscoveryContext;
+  deps: ModelDiscoveryDeps;
   signal: AbortSignal;
-}, _optional: Record<string, never> = {}): Promise<readonly import('@jini-ai/core/contracts/agents').ConfiguredModelProvider[] | undefined> {
+}, _optional: Record<string, never> = {}): Promise<readonly ConfiguredModelProvider[] | undefined> {
   const { stdout } = await deps.process.run({ context, args: ['debug', 'config'], signal, timeoutMs: 2_000 });
   const settings = parseSettingsJson({ raw: stdout });
   // Unavailable or malformed output must never become evidence of an empty provider map.

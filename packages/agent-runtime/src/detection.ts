@@ -243,7 +243,7 @@ export type ProbedAgentModels = {
  *
  * @returns `source: 'live'` when the CLI supplied a list; otherwise the def's `fallbackModels` with
  * `source: 'fallback'` (including when the binary is not found). Never rejects.
- * @complexity At most one model-listing spawn, bounded by the def's own timeout.
+ * @complexity One bounded catalog listing, with an optional bounded probe for effective provider configuration.
  */
 export async function probeAgentModels({ def }: { def: RuntimeAgentDef }, { configuredEnv = {}, amrProfileResolver = noopAmrProfileResolver, context, version, deps, force = false, state = defaultRuntimeState, env = process.env }: { state?: AgentRuntimeState; env?: NodeJS.ProcessEnv; configuredEnv?: Record<string, string>; amrProfileResolver?: AmrProfileResolver; context?: ModelDiscoveryContext; version?: string | null; deps?: ModelDiscoveryDeps; force?: boolean } = {}
 ): Promise<ProbedAgentModels> {
