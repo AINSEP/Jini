@@ -8,6 +8,13 @@ Full capture by default. Captured content and observability text pass through
 Never point `path` at the application database. The plugin opens its own file on first
 write, runs `PRAGMA user_version` migrations, and closes it once on dispose.
 
+## Failed runs
+
+Full capture writes a `run.failure` incident for each failed trace carrying a
+[shared failure record](../../../../docs/failure-record.md). Find it by run ID in
+`readTraceTimeline` and parse the error event’s `attributes` JSON. Metadata and off
+modes omit this incident. The daemon’s local failure trace works without this plugin.
+
 ## Headless Node host
 
 Install `@jini-ai/plugins` and `@jini-ai/provider-plugins`. Resolve the manifest from the
