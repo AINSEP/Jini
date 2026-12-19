@@ -12,7 +12,7 @@ const processTestBudgetMs = 30_000;
 const launch = (script: string, readyTimeoutMs = 15_000) => launcher.launchIpc({
   command: process.execPath, args: ['-e', script], readyTimeoutMs,
   parseReady: message => message === 'ready' ? message : undefined,
-}, processTestBudgetMs);
+});
 
 it('ignores unrelated IPC messages and reports native close after disconnect-first shutdown', async () => {
   const handle = await launch(`
