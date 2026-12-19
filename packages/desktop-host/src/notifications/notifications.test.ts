@@ -8,7 +8,7 @@ import { expect, test } from 'vitest';
 import { createDesktopNotifications, createNotificationMigrations,
   createSqliteNotificationStore, notificationOutboxTable } from './index.js';
 
-const event = { id: 'event', name: 'notice', title: 'Ready', body: 'The report is ready.', severity: 'high', at: 10 } as const;
+const event = { id: 'event', name: 'notice', title: 'Ready', body: 'The report is ready.', severity: 'high', at: 10 } satisfies import("./index.js").NotificationEvent;
 
 function setupKernel(db: DatabaseSync) {
   return sqliteKernel({
@@ -48,7 +48,7 @@ async function setup(db: DatabaseSync) {
     channels: new Map([['desktop', { send: async input => { sent.push(input); return { kind: 'delivered' }; } }]]),
     localMinute: () => minute, eligible: () => true,
     clock: { nowMs: () => 100 }, random: () => 0.5,
-    scheduler: createNodeOutboxScheduler(), logger: { info: () => {}, warn: () => {}, error: () => {} },
+    scheduler: createNodeOutboxScheduler({}), logger: { info: () => {}, warn: () => {}, error: () => {} },
   };
   return { ports, sent, setMinute: (value: number) => { minute = value; }, service: createDesktopNotifications(ports) };
 }
@@ -94,4 +94,52 @@ test('persists quiet hours, delivers at the end boundary and resolves a scoped c
   expect(reopened.inbox({ channel, limit: 10 })).toEqual({
     unread: 0, entries: [{ event, readAt: 100, status: 'delivered', attempts: 1 }],
   });
+});
+
+test('retries only failed deliveries and keeps the same click ID and total attempt count', async () => {
+  using db = new DatabaseSync(':memory:');
+  const { ports } = await setup(db);
+  const channel = 'desktop';
+  const ids: string[] = [];
+  const service = createDesktopNotifications({
+    ...ports,
+    channels: new Map([[channel, {
+      send: async ({ deliveryId }) => {
+        ids.push(deliveryId);
+        return { kind: ids.length === 1 ? 'permanent-failure' : 'delivered' };
+      },
+    }]]),
+  });
+  expect(service.enqueue({ event })).toBe(true);
+  expect(service.retry({ channel, id: event.id })).toBe(false);
+  expect(await service.drain({ channel })).toBe(1);
+  expect(service.inbox({ channel, limit: 10 }).entries).toEqual([
+    { event, status: 'failed', attempts: 1, readAt: null },
+  ]);
+  expect(service.retry({ channel: 'other', id: event.id })).toBe(false);
+  expect(service.retry({ channel, id: event.id })).toBe(true);
+  expect(await service.drain({ channel })).toBe(1);
+  expect(ids).toEqual(['delivery-1', 'delivery-1']);
+  expect(service.inbox({ channel, limit: 10 }).entries).toEqual([
+    { event, status: 'delivered', attempts: 2, readAt: null },
+  ]);
+});
+
+test('applies trigger changes before dispatch and permits explicitly requested notices', async () => {
+  using db = new DatabaseSync(':memory:');
+  const { ports, sent, service } = await setup(db);
+  const channel = 'desktop';
+  expect(service.enqueue({ event })).toBe(true);
+  service.savePreferences({ preferences: { quietHours: null, triggers: { notice: false } } });
+  const next = { ...event, id: 'explicit' };
+  expect(service.enqueue({ event: next })).toBe(false);
+  expect(await service.drain({ channel })).toBe(1);
+  expect(service.inbox({ channel, limit: 10 }).entries).toEqual([
+    { event, status: 'denied', attempts: 1, readAt: null },
+  ]);
+  expect(sent).toEqual([]);
+  const explicit = createDesktopNotifications({ ...ports, explicit: notice => notice.id === next.id });
+  expect(explicit.enqueue({ event: next, channels: [channel, channel] })).toBe(true);
+  expect(await explicit.drain({ channel })).toBe(1);
+  expect(sent).toEqual([{ deliveryId: 'delivery-2', event: next }]);
 });

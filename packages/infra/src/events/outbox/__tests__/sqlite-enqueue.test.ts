@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3';
 import { sqliteKernel, withSyncSqliteTransaction } from '@jini-ai/db/kernel/sqlite';
+import { migrate } from '@jini-ai/db/migrate';
 import { expect, test } from 'vitest';
 import { createSyncSqliteFencedEnqueue } from '../sql/index.js';
 import { sqlMigrations, sqlStore } from './fenced-sql-fixtures.js';
@@ -8,7 +9,7 @@ test('sync fenced enqueue shares the caller transaction and the async worker sch
   const db = new Database(':memory:');
   const kernel = sqliteKernel({ source: db });
   try {
-    for (const step of sqlMigrations('outbox')) await step.up(kernel);
+    await migrate({ kernel, ledgerTable: 'outbox_test_migrations', steps: sqlMigrations('outbox') });
     const enqueue = createSyncSqliteFencedEnqueue({ db, table: 'outbox', createId: () => 'delivery' });
     const input = { intent: { scope: 'desktop', idempotencyKey: 'key', event: { name: 'notice', count: 1 } } };
     expect(() => enqueue(input)).toThrow('requires an active SQLite transaction');

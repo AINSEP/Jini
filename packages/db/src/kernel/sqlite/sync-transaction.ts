@@ -6,7 +6,6 @@ export interface SyncSqliteConnection {
 }
 
 type TransactionMode = "immediate" | "deferred" | "savepoint";
-let nextSavepoint = 0;
 
 /** Open a write transaction, or contain a nested failure in a SQLite savepoint. */
 export function withSyncSqliteTransaction<T>(
@@ -16,7 +15,8 @@ export function withSyncSqliteTransaction<T>(
   const active = () => db.isTransaction ?? db.inTransaction;
   // Preserve a caller-owned transaction and isolate errors that its caller catches.
   const nested = mode === "savepoint" || active();
-  const name = `jini_sync_${++nextSavepoint}`;
+  // SQLite resolves reused savepoint names to the innermost matching savepoint.
+  const name = "jini_sync";
   db.exec(nested ? `SAVEPOINT ${name}` : mode === "deferred" ? "BEGIN" : "BEGIN IMMEDIATE");
   try {
     const result = work();

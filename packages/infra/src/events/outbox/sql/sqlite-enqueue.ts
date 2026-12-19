@@ -7,7 +7,7 @@ export interface SyncFencedEnqueueSqlite {
   readonly isTransaction?: boolean;
   readonly inTransaction?: boolean;
   prepare(sql: string): {
-    run(...values: string[]): { changes: number | bigint };
+    run(...values: (string | number)[]): { changes: number | bigint };
     get(...values: string[]): unknown;
   };
 }
