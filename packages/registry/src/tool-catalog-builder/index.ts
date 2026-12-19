@@ -6,3 +6,4 @@ export { createMemoryCatalogStoreFactory } from './memory.js';
 export { createVersionedToolCatalog, toolRegistryCatalogSource } from './versioned.js';
 export type { VersionedToolCatalog, VersionedToolCatalogOptions, VersionedToolDescriptorSource } from './versioned.js';
 export * from './scoped-query.js';
+export { assertToolCatalogFindability, checkToolCatalogFindability } from './findability.js';

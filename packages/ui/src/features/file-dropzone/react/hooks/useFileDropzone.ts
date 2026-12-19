@@ -23,6 +23,8 @@ export interface UseFileDropzoneParams {
   onProcessingStart?: (() => () => void) | undefined;
   /** Listens for a page-wide clipboard paste (ignoring one that lands on a text-entry target) and stages any pasted files directly — bypasses the processing-affordance heuristic, matching the origin (a paste is never a directory, so it's never large enough to need one). */
   enablePaste?: boolean | undefined;
+  /** Disables new file drops and clipboard intake. */
+  disabled?: boolean;
 }
 
 export interface UseFileDropzoneResult {
@@ -87,9 +89,11 @@ function useClipboardFilePaste({ enablePaste, stageFiles }: { enablePaste: boole
 }
 
 /** Latest-callback refs plus the stable `stageFiles` that clears the error and hands files to the host. */
-function useFileStaging({ onFiles, onError }: Pick<UseFileDropzoneParams, 'onFiles' | 'onError'>, _options = {}) {
+function useFileStaging({ onFiles, onError, disabled }: Pick<UseFileDropzoneParams, 'onFiles' | 'onError' | 'disabled'>, _options = {}) {
   const onFilesRef = useRef(onFiles);
   onFilesRef.current = onFiles;
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
 
@@ -97,6 +101,8 @@ function useFileStaging({ onFiles, onError }: Pick<UseFileDropzoneParams, 'onFil
   // listener) already guards a non-empty selection before reaching here, so
   // this has no empty-array case to handle.
   const stageFiles = useCallback((nextFiles: File[]) => {
+    // Large selections can finish processing after the host disables intake.
+    if (disabledRef.current) return;
     onErrorRef.current?.(null);
     onFilesRef.current(nextFiles);
   }, []);
@@ -171,10 +177,10 @@ function createFilePickerHandlers({ inputRef, onZoneClick, dialogTrackingRef, pr
  * writeup and which origin file contributed which piece.
  */
 export function useFileDropzone({
-  onFiles, onZoneClick, onError, onProcessingStart, enablePaste = false,
+  onFiles, onZoneClick, onError, onProcessingStart, enablePaste = false, disabled = false,
 }: UseFileDropzoneParams): UseFileDropzoneResult {
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const { stageFiles, onErrorRef } = useFileStaging({ onFiles, onError });
+  const { stageFiles, onErrorRef } = useFileStaging({ onFiles, onError, disabled });
 
   const dialogTracking = useFileDialogTracking(onProcessingStart);
   const dialogTrackingRef = useRef(dialogTracking);
@@ -182,7 +188,7 @@ export function useFileDropzone({
 
   const processSelectedFiles = createSelectedFilesProcessor({ stageFiles, onProcessingStart });
 
-  const dragTarget = useFileDropTarget((droppedFiles) => processSelectedFiles(droppedFiles));
+  const dragTarget = useFileDropTarget((droppedFiles) => processSelectedFiles(droppedFiles), { disabled });
 
   // Mirrors the drag-target's own read-error state into the `onError` prop
   // so a host that already has a single error-display slot (matching the
@@ -196,7 +202,7 @@ export function useFileDropzone({
   const picker = createFilePickerHandlers({ inputRef, onZoneClick, dialogTrackingRef, processSelectedFiles });
 
   useDialogCancelListener({ inputRef, dialogTrackingRef, enabled: Boolean(onProcessingStart) });
-  useClipboardFilePaste({ enablePaste, stageFiles });
+  useClipboardFilePaste({ enablePaste: enablePaste && !disabled, stageFiles });
 
   return {
     inputRef,

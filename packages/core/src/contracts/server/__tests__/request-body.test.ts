@@ -69,3 +69,19 @@ it('parses JSON media types irrespective of case and parameters', async () => {
   expect(await readJsonBody({ request: jsonRequest('{"note":"reçu"}', { 'content-type': 'Application/Problem+JSON; charset=UTF-8' }) }))
     .toEqual({ ok: true, value: { note: 'reçu' } });
 });
+
+it.each([false, true])('controls stream cancellation on overflow (%s)', async cancelOnOverflow => {
+  let cancellations = 0;
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(new Uint8Array(5)); },
+    cancel() { cancellations++; },
+  });
+  const init = { method: 'POST', body, duplex: 'half' } as const;
+  const request = new Request('http://local/x', init);
+  expect(await readJsonBody({ request }, { maxBytes: 4, cancelOnOverflow })).toEqual({
+    ok: false,
+    error: { code: 'PAYLOAD_TOO_LARGE', message: 'The request body is larger than the 4 bytes this address accepts. Send less data.' },
+  });
+  expect(cancellations).toBe(Number(cancelOnOverflow));
+  expect(request.body?.locked).toBe(false);
+});

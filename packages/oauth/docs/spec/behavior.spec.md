@@ -9,12 +9,12 @@ spec_mode: reverse_spec
 
 ## Safety and ordering
 
-- The high-level client shall delegate endpoint trust to the supplied guard before fetch. `createOAuthUrlGuard` shall require HTTPS unless `allowLoopbackHttp` explicitly permits HTTP for literal `localhost`, `127.0.0.1` or `[::1]`; the host policy shall still run. Scheme checks alone do not reject private addresses or URL userinfo.
+- The high-level client shall delegate endpoint trust to the supplied guard before fetch. `createOAuthUrlGuard` shall require HTTPS unless `allowLoopbackHttp` explicitly permits HTTP for loopback hosts. The host policy shall still run. Scheme checks alone do not reject private addresses or URL userinfo.
 - WHEN a policy throws a non-OAuth error, the guard shall wrap it as `OAUTH_UNSAFE_ENDPOINT`; WHEN it throws `OAuthError`, the guard shall preserve it. The policy receives a URL copy and cannot mutate the URL returned to the caller.
 - WHEN device links embed userinfo, `assertSafeUserFacingUrl` shall reject them before display.
 - The high-level fetch operations shall request `redirect: 'error'` and an abort deadline; they shall make one grant/registration attempt. Discovery alone tries multiple candidate documents. Fetch adapters must honor these settings.
 - WHERE DNS-pinned transport is used, socket lookup shall snapshot and validate every resolved address before returning any of them. Empty/mixed forbidden answers shall fail; the validated addresses shall be used without a second resolution. Each fetch shall use the instance dispatcher and reject visible 3xx/opaque redirects, cancelling the body.
-- WHERE issuer-bound policy is supplied, a present metadata issuer shall equal the requested string exactly, and present non-null endpoints shall be credential-free HTTPS URLs on the issuer origin. An absent issuer is accepted. Without this optional policy, discovery does not enforce issuer equality or endpoint-origin consistency.
+- Discovery uses the issuer-bound policy by default. A present metadata issuer shall equal the requested string exactly. An absent issuer is accepted. Present non-null endpoints shall share the issuer origin and contain no userinfo. The policy requires HTTPS. It may accept HTTP only for `localhost`, `127.0.0.0/8` or `[::1]` when an explicit URL guard accepts the endpoint. A guard rejection shall produce `OAUTH_UNSAFE_ENDPOINT` naming the endpoint key.
 
 ## Discovery precedence
 

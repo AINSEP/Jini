@@ -1,7 +1,9 @@
+import { legacyWarmLaunchSlot } from '@jini-ai/core/contracts/agents/live-chat-session';
+import type { LiveChatWire } from '../agent-executor/live-chat/session.js';
 /** @file Everything `@jini-ai/daemon` needs from an agent runtime, stated as one port. The host binds it (usually
  * `createAgentRuntimeBindings` from `@jini-ai/agent-runtime`) and proves the match with `satisfies AgentRuntimePort`.
  * Vocabulary comes from `@jini-ai/core/contracts/agents`; the Node-typed session types are in `./agent-runtime-sessions.ts`.
- * The binding owns the runtime state, the host env and the per-vendor definition policies (Codex plugins, Pi shutdown
+ * The binding owns the runtime state, the host env and the per-vendor definition policies (plugin loading, process shutdown
  * grace): the daemon passes none of them. */
 import type {
   AgentLaunchResolution, ExternalDriverPort, DefaultModelResolution, ModelCatalogSnapshot, ModelDiscoveryContext, ModelIdentityKind,
@@ -23,6 +25,8 @@ export interface AgentStreamHandler { feed(required: { chunk: string }): void; f
 export type AgentStreamSink = (event: Record<string, unknown>) => void;
 
 type LaunchProbe = { agentId: string; launchPath: string; env: RuntimeEnv };
+/** {@link AgentRuntimePort.filesystem.localFullSupport}'s answer: positive evidence, a known refusal, or no answer yet. */
+export type LocalFullSupportStatus = 'protected' | 'unsupported' | 'unknown';
 type McpServerDocument = Readonly<Record<string, unknown>>;
 type ReadMcpConfig = (required: { readonly path: string }) => Promise<string>;
 type StagedMcpConfig = { path: string; cleanup: () => Promise<void> };
@@ -88,10 +92,17 @@ export interface AgentRuntimeStrategies {
    * when this launch can not stay up. `setOwner` opens and closes the tool gate around owner turns. */
   liveChatLaunch?: LiveChatLaunchStrategy;
   /** @deprecated One-release alias of `liveChatLaunch`. */
-  warmClaudeLaunch?: LiveChatLaunchStrategy;
+  [legacyWarmLaunchSlot]?: LiveChatLaunchStrategy;
+  /** Opens the definition's live wire session. The daemon supplies process and persistence effects. */
+  readonly liveChatWire?: LiveChatWire;
   readonly mcpBridgeMechanism?: McpBridgeMechanism;
   /** Re-shapes one parsed stream event so a native tool call carries its bridge-correlation candidate; absent: events pass unchanged. */
   readonly toolCallReceipt?: (required: { event: Record<string, unknown> }) => Record<string, unknown>;
+  /** Optional diagnostic sink for latency from child spawn to the first parsed event. */
+  readonly firstEventTiming?: {
+    readonly enabled: boolean;
+    report(required: { runId: string; elapsedMs: number }): void;
+  };
   /** For a `*-env-content` MCP delivery: the env variable that carries the serialised config document. */
   readonly mcpDelivery?: { readonly envContentVar: string };
   /** Persists whatever the CLI itself requires before an MCP bridge launch (e.g. a permission grant in its own settings file).
@@ -112,6 +123,8 @@ export interface AgentRuntimeStrategies {
   };
   /** Merges a run-scoped HTTP MCP endpoint into the spawn env's config document (`envVar` names it, from `mcpDelivery`); absent: the spawn env is kept. */
   readonly httpMcpEnv?: (required: { env: NodeJS.ProcessEnv; endpoint: { readonly url: string; readonly token: string }; envVar: string; serverName: string }) => NodeJS.ProcessEnv;
+  /** The definition's declared protection for explicit local access. */
+  readonly localAccessProtection?: NonNullable<RuntimeAgentDef['localAccessProtection']>;
   /** The CLI's private filesystem policy hooks around a folder-limited launch: acquire a runtime temp, degrade when the
    * CLI cannot confine itself, apply the shared read-block and settings policy. `supported` alone is bound for every
    * definition so the policy still applies to a definition whose probe reports support; `prepare`/`unsupported` are
@@ -209,6 +222,9 @@ export interface AgentRuntimePort {
     validateReadOnlyExtraDirs(required: { filesystemRoot: string; dirs: readonly string[] }, optional?: { homeDir?: string }): string[];
     /** Uses one probe cache per bound runtime. */
     assertSupport(required: LaunchProbe): Promise<boolean | void>;
+    /** Read-only pre-launch query over the same cached probe: whether `local-full` can actually protect this
+     * launch. A host can ask before starting a run instead of hardcoding which agents are supported. */
+    localFullSupport(required: LaunchProbe): Promise<LocalFullSupportStatus>;
     /** A probe with its own cache, for a caller that must not share the runtime's. */
     createSupportProbe(): (required: LaunchProbe) => Promise<boolean | void>;
     runtimePaths(required: { launchPath: string }): readonly string[];

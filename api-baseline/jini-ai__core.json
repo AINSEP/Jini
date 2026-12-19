@@ -1183,7 +1183,13 @@
    "omitEnvironmentKeys": "function:6cd109c7af",
    "planCmdShimInvocation": "function:c979a89fb2",
    "planCommandInvocation": "function:332b35b2f9",
-   "TerminalSession": "interface:8945cd8764"
+   "TerminalSession": "interface:8945cd8764",
+   "WireLimits": "type:583d666355",
+   "WireMessage": "type:55d39003d1",
+   "StrictSend": "type:159fa4be07",
+   "WireReply": "type:105d8b92c8",
+   "StrictPinnedTransport": "interface:601ef929d7",
+   "StrictGuard": "interface:e607d566cc"
   }
  },
  "./contracts/runtime/testing": {
@@ -3370,19 +3376,20 @@
   "symbols": {
    "DescriptorI18n": "type:82724553c3",
    "DictionaryTranslator": "type:fa800faa0a",
+   "EscapeMarkupOptions": "interface:6edb221ead",
    "LocaleDictionary": "type:f3e45492e9",
    "SanitizeTextOptions": "interface:001fc141ce",
    "Translate": "type:4b61368f02",
    "captureLineTail": "function:15a4f3c27f",
    "createDictionaryTranslator": "function:83239cd4d6",
    "describeUploadOverLimit": "function:23033ca241",
-   "escapeHtml": "function:fcdc3efda0",
+   "escapeHtml": "function:127f6fd712",
    "escapeRegExp": "function:1b3bf284cc",
-   "escapeXml": "function:da7d208da9",
+   "escapeXml": "function:ec0338a85c",
    "extensionForMimeType": "function:c3635bb0e2",
    "formatByteSize": "function:d228db2c8c",
    "formatTimestamp": "function:47e9f4843c",
-   "interpolate": "function:cbed639c5c",
+   "interpolate": "function:d9781a17ed",
    "isAbortError": "function:f0712c11c5",
    "localeEntry": "function:4c64e8490c",
    "mergeLocaleOverlays": "function:288d4c4a85",

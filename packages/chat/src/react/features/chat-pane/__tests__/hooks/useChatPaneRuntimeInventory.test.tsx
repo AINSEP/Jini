@@ -233,8 +233,9 @@ describe('useChatPaneRuntimeInventory', () => {
 
   // 2026-09-28: a failed first load used to be final for the life of the pane — the daemon
   // restarting under an open chat left it on "No usable CLI is selected" until a hard reload.
-  // Real timers with millisecond delays: React 19's async `act` stalls under vitest fake timers.
   it('retries a failed initial load with backoff and reports connecting until an answer arrives', async () => {
+    // Control each retry deadline so a slow CI worker cannot observe the third reply during the second retry.
+    vi.useFakeTimers();
     const listAgents = vi
       .fn<ChatPaneRuntimeAccess['listAgents']>()
       .mockRejectedValueOnce(new Error('GET /api/agents answered 500'))
@@ -252,15 +253,21 @@ describe('useChatPaneRuntimeInventory', () => {
     expect(result.current.connectingAgents).toBe(true);
     expect(result.current.agents).toEqual([]);
 
-    await waitFor(() => expect(listAgents).toHaveBeenCalledTimes(2));
+    await act(async () => vi.advanceTimersByTimeAsync(19));
+    expect(listAgents).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(listAgents).toHaveBeenCalledTimes(2);
     expect(result.current.connectingAgents).toBe(true);
 
-    await waitFor(() => expect(result.current.agents).toEqual([{ id: 'claude', name: 'Claude' }]));
+    await act(async () => vi.advanceTimersByTimeAsync(39));
+    expect(listAgents).toHaveBeenCalledTimes(2);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
     expect(listAgents).toHaveBeenCalledTimes(3);
+    expect(result.current.agents).toEqual([{ id: 'claude', name: 'Claude' }]);
     expect(result.current.connectingAgents).toBe(false);
     expect(result.current.runtimeInventoryError).toBeNull();
 
-    await sleep(100);
+    await act(async () => vi.advanceTimersByTimeAsync(100));
     expect(listAgents).toHaveBeenCalledTimes(3);
   });
 

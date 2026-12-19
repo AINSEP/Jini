@@ -43,6 +43,7 @@ it('emits the budget notice before the terminal classification and durable failu
   expect(outcome.events).toEqual([{ ...notices.toolStepLimit, code: 'max_tool_turns' }, { kind: 'status', label: 'Run failed', detail: 'exit code 7, signal SIGTERM, resumable yes' }]);
   expect(outcome.terminal).toBe('failed');
   expect(outcome.error?.message).toBe('The agent process exited without answering (exit code 7, signal SIGTERM, resumable yes).');
+  expect(outcome.error).toHaveProperty('code', 'CHAT_AGENT_PROCESS_EXITED');
   expect(translateRunFrame({ kind: 'end', raw: JSON.stringify({ payload: { status: 'canceled' } }), notices }).error).toBeUndefined();
 });
 

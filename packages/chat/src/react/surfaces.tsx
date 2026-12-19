@@ -38,6 +38,8 @@ export interface ChatSurfaces {
   readonly mcpUi: { readonly Host: ComponentType<McpUiHostProps> };
   readonly interactiveUi: { readonly defaultRegistry: ChatSurfaceRegistry };
   readonly a2ui: {
+    /** Approve a resolved A2UI image URL before the browser can request it. Defaults to deny. */
+    allowImageUrl?(required: { url: string; surfaceId: string }): boolean;
     catalogFromRegistry(required: { registry: Pick<ChatSurfaceRegistry, 'list'>; catalogId: string }, optional?: { base?: Catalog }): Catalog;
   };
   readonly page: {

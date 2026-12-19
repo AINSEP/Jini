@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/voice",
-  "version": "0.7.20",
-  "description": "Voice capture contracts, push-to-talk controls, and isolated browser and desktop speech adapters.",
+  "version": "0.7.31",
+  "description": "Voice capture and transcription contracts, push-to-talk controls, and opt-in platform adapters.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -17,31 +17,44 @@
       "./react": "browser",
       "./react/styles.css": "browser",
       "./browser": "browser",
+      "./testing": "universal",
       "./desktop": "desktop",
       "./desktop/preload": "desktop",
       "./macos": "node",
       "./macos/speech-helper.swift": "node",
-      "./providers/elevenlabs": "node"
+      "./providers/deepgram": "node",
+      "./providers/elevenlabs": "node",
+      "./android": "universal",
+      "./ios": "universal",
+      "./whisper": "node",
+      "./windows": "universal",
+      "./macos/desktop": "desktop",
+      "./macos/desktop/preload": "desktop"
     },
     "isolation": {
       "entries": {
         ".": "core",
-        "./desktop/preload": "preload"
+        "./desktop/preload": "preload",
+        "./macos/desktop": "desktop",
+        "./macos/desktop/preload": "preload"
       },
-      "shared": ["src/desktop/preload/channels.ts"],
+      "shared": ["src/macos/desktop/preload/channels.ts"],
       "forbidden": {
         ".": ["react", "electron", "node:"],
         "./desktop/preload": ["react", "node:"],
-        "./desktop": ["react", "electron"]
+        "./desktop": ["react", "electron"],
+        "./macos/desktop": ["react", "electron"],
+        "./macos/desktop/preload": ["react", "node:"],
+        "./macos": ["react", "electron"]
       }
     },
     "optionalPeerEntries": {
       "react": ["./react"],
-      "electron": ["./desktop/preload"]
+      "electron": ["./desktop/preload", "./macos/desktop/preload"]
     },
     "optionalPeers": {
       "react": "opt-in: push-to-talk UI; import @jini-ai/voice/react — Install react to use the Voice controls.",
-      "electron": "opt-in: native speech preload; import @jini-ai/voice/desktop/preload — Run the host preload in Electron to expose the speech bridge."
+      "electron": "opt-in: native speech preload; import @jini-ai/voice/macos/desktop/preload — Run the host preload in Electron to expose the speech bridge."
     }
   },
   "type": "module",
@@ -65,16 +78,21 @@
       "import": "./dist/browser/index.js",
       "default": "./dist/browser/index.js"
     },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js",
+      "default": "./dist/testing/index.js"
+    },
     "./desktop": {
-      "types": "./dist/desktop/index.d.ts",
-      "import": "./dist/desktop/index.js",
-      "default": "./dist/desktop/index.js"
+      "types": "./dist/macos/desktop/index.d.ts",
+      "import": "./dist/macos/desktop/index.js",
+      "default": "./dist/macos/desktop/index.js"
     },
     "./desktop/preload": {
-      "types": "./dist/desktop/preload/index.d.ts",
-      "electron": "./dist/desktop/preload/index.js",
-      "import": "./dist/desktop/preload/index.js",
-      "default": "./dist/desktop/preload/index.js"
+      "types": "./dist/macos/desktop/preload/index.d.ts",
+      "electron": "./dist/macos/desktop/preload/index.js",
+      "import": "./dist/macos/desktop/preload/index.js",
+      "default": "./dist/macos/desktop/preload/index.js"
     },
     "./macos": {
       "types": "./dist/macos/index.d.ts",
@@ -82,10 +100,46 @@
       "default": "./dist/macos/index.js"
     },
     "./macos/speech-helper.swift": "./dist/macos/speech-helper.swift",
+    "./providers/deepgram": {
+      "types": "./dist/providers/deepgram.d.ts",
+      "import": "./dist/providers/deepgram.js",
+      "default": "./dist/providers/deepgram.js"
+    },
     "./providers/elevenlabs": {
       "types": "./dist/providers/elevenlabs.d.ts",
       "import": "./dist/providers/elevenlabs.js",
       "default": "./dist/providers/elevenlabs.js"
+    },
+    "./android": {
+      "types": "./dist/android/index.d.ts",
+      "import": "./dist/android/index.js",
+      "default": "./dist/android/index.js"
+    },
+    "./ios": {
+      "types": "./dist/ios/index.d.ts",
+      "import": "./dist/ios/index.js",
+      "default": "./dist/ios/index.js"
+    },
+    "./whisper": {
+      "types": "./dist/whisper/index.d.ts",
+      "import": "./dist/whisper/index.js",
+      "default": "./dist/whisper/index.js"
+    },
+    "./windows": {
+      "types": "./dist/windows/index.d.ts",
+      "import": "./dist/windows/index.js",
+      "default": "./dist/windows/index.js"
+    },
+    "./macos/desktop": {
+      "types": "./dist/macos/desktop/index.d.ts",
+      "import": "./dist/macos/desktop/index.js",
+      "default": "./dist/macos/desktop/index.js"
+    },
+    "./macos/desktop/preload": {
+      "types": "./dist/macos/desktop/preload/index.d.ts",
+      "electron": "./dist/macos/desktop/preload/index.js",
+      "import": "./dist/macos/desktop/preload/index.js",
+      "default": "./dist/macos/desktop/preload/index.js"
     }
   },
   "files": [
@@ -110,7 +164,7 @@
     "@jini-ai/core": "workspace:^"
   },
   "peerDependencies": {
-    "electron": ">=30.0.0",
+    "electron": ">=43.8.1",
     "react": "^18.3.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {

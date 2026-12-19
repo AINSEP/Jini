@@ -2,6 +2,22 @@
   "version": 1,
   "allow": [
     {
+      "id": "64ce0b5d6de2",
+      "reason": "PR #189 supersedes verification's redirect-following, idle-timeout-only behavior. The fixture now requires redirect refusal and a total deadline on both GETs because a public redirect must never count as verified access."
+    },
+    {
+      "id": "71e813dc6044",
+      "reason": "PR #189 removes the legacy verification exception to redirect refusal and total deadlines. The replacement helper comment preserves value-free transport failure handling and documents the shared policy for both GETs."
+    },
+    {
+      "id": "bbfed6a7336d",
+      "reason": "Catalog refresh now accepts host composite revisions alongside registry revisions. The updated comment documents both revision sources and retains the rationale for reusing the backend."
+    },
+    {
+      "id": "316310dcde21",
+      "reason": "Independent snapshots now share one SQLite connection and activate before use. The updated comment retains connection ownership and explains the new indexing behavior."
+    },
+    {
       "id": "8ef891aad093",
       "reason": "Valid top-level examples now belong in tools/list as well as command discovery. The replacement comment explains why only schema compilation excludes all examples."
     },
@@ -2352,6 +2368,142 @@
     {
       "id": "f9d11a34fa83",
       "reason": "multi-principal warning replaced by a lock in #144; notePrincipal's new comment ('Lock before the first mailbox read') explains it."
+    },
+    {
+      "id": "0a8ade3f44f1",
+      "reason": "BrowserSpec in packages/provider-plugins/src/__tests__/artifact.integration.test.ts now supports both chart and diagram declarations. The artifact test defaults an omitted kind to chart and verifies the explicit diagram kind for diagram-dagre."
+    },
+    {
+      "id": "b31e8ca5bb2e",
+      "reason": "The saved working directory now contributes to admission identity when configured. The replacement comment preserves the original hash contract for records without a working directory."
+    },
+    {
+      "id": "9cbb07b949b4",
+      "reason": "Local launches are now supported through an explicit host connector. The replacement comment explains the remaining defensive check: refuse to switch transports if the saved row changes between reads."
+    },
+    {
+      "id": "aa8ffeefe899",
+      "reason": "Legacy rows (no keywords or usage notes) no longer have their own scoring path: every row is ranked by the shared BM25F ranker over the same four fields, so there is no combined id+description legacy field left to explain."
+    },
+    {
+      "id": "aee6321d564b",
+      "reason": "The memory catalog no longer mirrors SQLite's bm25() column weights by hand. Both stores now rank through @jini-ai/core/tool-search-ranker, whose TOOL_SEARCH_FIELDS holds the one weight list (id 6, description 1, keywords 4, usage notes 0.5)."
+    },
+    {
+      "id": "b4d93ddf5615",
+      "reason": "The word-start regex it explained was deleted. The shared ranker matches whole analyzed tokens only, so a short query term can never match inside a longer word."
+    },
+    {
+      "id": "47e615b31102",
+      "reason": "createMemoryCatalog no longer ranks by word-prefix or substring evidence. Its doc comment was rewritten to describe the shared BM25F ranking, registration-order ties and the @complexity of the new index."
+    },
+    {
+      "id": "af75ee95efe1",
+      "reason": "Empty keywords/usageNotes no longer select between weighted and legacy substring scoring, because legacy scoring was removed. The replacement comment says why every row still carries both fields."
+    },
+    {
+      "id": "02445831fbac",
+      "reason": "createMemoryCatalogStoreFactory no longer ranks by matched substrings. Its doc comment was rewritten for the shared ranker and the swappable engine, keeping the no-storage note and an updated @complexity."
+    },
+    {
+      "id": "5e9cb8c9f637",
+      "reason": "The module header was rewritten, not dropped: the snapshot, no-migrate.ts and external-content paragraphs remain. The FTS5 + bm25() ranking paragraph was replaced, because ranking now comes from the shared ranker and FTS5 is only kept for a future pre-filter."
+    },
+    {
+      "id": "f3799e23563e",
+      "reason": "The FTS5 MATCH-string tokenizer it explained was deleted. Queries no longer build FTS5 syntax; the shared ranker reads them as plain words, as the rewritten module header states."
+    },
+    {
+      "id": "c6d3d6064aae",
+      "reason": "The FTS5 proximity/OR term lists it explained were deleted. The shared ranker's parseToolSearchQuery now owns the query-term handling, including the phrase and NEAR terms."
+    },
+    {
+      "id": "95212987f164",
+      "reason": "The SQLite OR/phrase/NEAR work bound it explained was deleted along with the FTS5 query. The 16-term limit now lives in the shared ranker (MAX_QUERY_TERMS) and is documented there and in the module header."
+    },
+    {
+      "id": "206c535225c3",
+      "reason": "The SQL CASE phrase/NEAR boost it explained was deleted. The 1.5 phrase and 1.35 NEAR boosts are now applied by the shared ranker after the engine, where their mutual exclusion is documented."
+    },
+    {
+      "id": "a9244a2c5cb0",
+      "reason": "searchToolCatalog's doc comment was rewritten, not dropped: the candidates-only and no-empty-query sentences remain verbatim. The OR-vs-AND FTS5 paragraph was replaced, because FTS5 no longer ranks."
+    },
+    {
+      "id": "0692e63c323b",
+      "reason": "The bm25() cost inversion it explained was deleted with the FTS5 query. Shared-ranker scores are positive by construction."
+    },
+    {
+      "id": "e07bc7cfb4fb",
+      "reason": "The one-database-per-snapshot requirement is obsolete because each snapshot now activates its rows before reading. The replacement module comment retains the ownership, ranking parity, and Node subpath rationale."
+    },
+    {
+      "id": "3f837aa8a335",
+      "reason": "The test-local simplified IDF helper was replaced by shared-ranker parity and independent exact scores in the registry tests."
+    },
+    {
+      "id": "980ec0e5dc68",
+      "reason": "The simplified scorer assertion helper was replaced by exact shared-ranker parity for whole hits."
+    },
+    {
+      "id": "f5f81285cea6",
+      "reason": "The ScoredRow type was used only by the retired simplified scorer assertion helper."
+    },
+    {
+      "id": "67ecc9ee031d",
+      "reason": "The replacement case uses the whole word alphabet and separately asserts that alpha has no prefix match."
+    },
+    {
+      "id": "8a0bff7f9888",
+      "reason": "Legacy scoring was replaced by shared BM25F. The replacement test still pins the blank-query score and registration order."
+    },
+    {
+      "id": "a7ce1bcbb6f8",
+      "reason": "The whole-word analyzer replaces word-prefix matching so the example filler no longer matches letters.alpha."
+    },
+    {
+      "id": "e5ab012205be",
+      "reason": "Legacy substring matching was replaced by the same whole-word analyzer for all rows."
+    },
+    {
+      "id": "9c37e0c8053e",
+      "reason": "The whole-word analyzer treats punctuation as separators, so the replacement case pins both C and C++ at equal scores."
+    },
+    {
+      "id": "17b86ebb6ddd",
+      "reason": "The memory catalog uses the shared BM25F index, and its replacement doc comment explains the indexed fields, tie order and query cost."
+    },
+    {
+      "id": "22adb6eeecf9",
+      "reason": "The per-term text scan was replaced by a postings index. The IDF calculation is now alongside the BM25F scorer."
+    },
+    {
+      "id": "43501cb196a8",
+      "reason": "An adjacent assertion comment pins the updated BM25F score, including the usage-notes weight and saturation."
+    },
+    {
+      "id": "33e95985f90a",
+      "reason": "The rewritten doc comment explains both registry and host revisions, preserving the borrowed connection and cache-hit rationale."
+    },
+    {
+      "id": "bfa7bd5e7991",
+      "reason": "The rewritten module header retains host ownership and the Node subpath rationale and describes the shared ranker and snapshot activation."
+    },
+    {
+      "id": "d1d5677a5f64",
+      "reason": "The daemon routines/timezone.ts no longer implements timezone math or depends directly on Intl.DateTimeFormat. It re-exports the shared implementation in packages/core/src/routine-schedule/timezone.ts."
+    },
+    {
+      "id": "3deb47584609",
+      "reason": "RecurringSchedulePicker.tsx now edits once and cron schedules alongside the presets. Its ScheduleValue in schedule-picker/types.ts aliases the neutral RoutineSchedule contract, replacing the standalone union described by the old comment."
+    },
+    {
+      "id": "ccdd75c4edc8",
+      "reason": "ScheduleFields.tsx now sends once schedules to OnceFields for date, time, and timezone, and cron schedules to CronFields for an expression, timezone, and preview. The old time-plus-timezone claim no longer covers every non-hourly kind."
+    },
+    {
+      "id": "85be8536a756",
+      "reason": "schedule-picker/types.ts now aliases RoutineSchedule from @jini-ai/core/contracts/site/routines, which includes once and cron. The separate four-kind union and host mapping it described are gone."
     }
   ]
 }

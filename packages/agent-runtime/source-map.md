@@ -51,3 +51,114 @@ and policy checks. The callback client uses the same scoped catalog and delegate
 execution routes as the MCP server in `packages/mcp/src/bin/serve.ts`.
 `packages/daemon/src/delegated-tool-bridge.ts` owns the canonical tool events
 and the call to ToolExecutor. See the [driver protocol](README.md#external-driver-protocol).
+
+## Launch adapter provenance
+
+The daemon now reads runtime config keys and delivery details through the bound
+launch strategies. These notes record the vendor-specific behavior that led to
+those slots. References to old symbols, rollout phases, and defaults describe
+the original extraction, including the config isolation rollout before it
+became opt-in.
+
+### Child cleanup
+
+Removes every temp file `run()` staged for this run — a `promptViaFile`
+def's prompt file (grok-build) and a `needsAgentLogFile` def's log file
+(antigravity) — after the child exits. Deliberately one composed closure
+rather than one field per file: the two are staged at the same point and
+must be released on the same set of paths, and a second parallel field
+is exactly how one of them ends up forgotten on a path the other covers.
+A no-op default when neither was staged — see `run()`'s
+`preparePromptFileForAgent`/`prepareAgentLogFile` call sites.
+
+### Environment merge order
+
+Phase 6a/10c: the subprocess environment every env-riding mechanism uses — mechanism 3+4
+(`'opencode-env-content'`/`'mimo-env-content'`, merged into whatever the host already set there,
+never a CLI argument: the config embeds `JINI_DAEMON_TOKEN`, and process arguments are readable
+by any other local user through `ps`), mechanism 5 (`'codex-toml'`, `CODEX_HOME` relocation),
+mechanism 6 (`'env-passthrough'`, the bridge entry's flat env vars set directly with no carrier
+document — see {@link McpBridgeDelivery}'s own doc), a
+`systemPromptDelivery: 'env-var'` def's overlay (`reasonix`'s `REASONIX_ACP_SYSTEM_APPEND` today
+— see `resolveSystemPromptOverlayDelivery`'s own doc), and a `'config-instructions-file'` def's
+staged overlay file (`opencode` today — see `mergeEnvContentInstructions`'s own doc (agent-runtime opencode def)). Pure
+— `stagedHome` and `stagedInstructionsFile` arrive already staged by
+{@link prepareRunHomeIfNeeded} and {@link prepareSystemPromptOverlayFileIfNeeded} respectively,
+the only parts of this mechanism that are NOT pure (real `mkdtemp`/`writeFile` calls).
+@param spawnEnv - The env every other spawn-time step (launch-path resolution, `applyAgentLaunchEnv`) already computed.
+@param mcpBridge - This run's resolved bridge delivery, or `null` for an unconfigured host / no-strategy def.
+@param stagedHome - The staged scratch home path for a `'codex-toml'` def with the runtime's `withStagedHome` that points the child at it, or `undefined` for every other run (including a `'codex-toml'` def when `mcpJsonInjection` was never configured — see `prepareRunHomeIfNeeded`'s own gate).
+@param systemPromptEnvOverrides - `resolveSystemPromptOverlayDelivery`'s `envOverrides` — `{}` (default) for every def but an `'env-var'`-strategy one with an overlay present, in which case it carries that one var. Applied after `stagedHome`, so it can never be shadowed by it — the two never share a key (`CODEX_HOME` vs. e.g. `REASONIX_ACP_SYSTEM_APPEND`), so the ordering is a documentation choice, not a correctness one.
+@param stagedInstructionsFile - `varName` (from the def's own `systemPromptDelivery` declaration) and the staged overlay file's `path`, or `undefined` for every def but a `'config-instructions-file'` one with an overlay present. Merged into `varName`'s value AFTER the `mcp` merge above (reading `envContentApplied`, not the original `spawnEnv`, for that same key) so both a `mcp` entry and an `instructions` entry from the two mechanisms survive together in one document — confirmed live this coexistence is safe (see `mergeEnvContentInstructions`'s doc (agent-runtime opencode def)).
+@complexity O(1) plus `mergeEnvContentMcpConfig`'s and `mergeEnvContentInstructions`'s own `JSON.parse`/`JSON.stringify` cost.
+@overallScore 100/100
+
+`'env-passthrough'` (antigravity): no document, no named carrier variable — the bridge
+entry's own `env` keys (`JINI_RUN_ID`/`JINI_DAEMON_URL`/`JINI_DAEMON_TOKEN`) are set directly
+on the child's environment, for the spawned CLI to inherit down to its own globally
+pre-registered MCP child in turn. See `McpBridgeDelivery`'s own doc for why this def has no
+config document to merge into at all.
+
+Finding 1 of SEC-assistant-env-isolation-2026-09-07: same "only set when staged" shape as
+codexHomeApplied above — mutually exclusive with it in practice (stagedHome is only ever set
+for a 'codex-toml' bridge, claudeConfigDir only ever for a `claude`-id run), so both existing
+side by side here is a documentation convenience, not a real collision risk.
+
+### Build arguments and system instructions
+
+Matches claude.ts buildArgs' own `typeof x === 'string' && x` truthiness check, so an empty
+string or explicit `null` (no resume target yet) is treated as absent here too, rather than
+manufacturing a context that carries a session field the def would ignore anyway.
+
+Phase 10b1: `systemPromptDelivery: { strategy: 'config-instructions-file' }`'s one effect —
+stages the computed overlay to a fresh, run-scoped temp file, so `computeChildEnv` has a real
+path to merge into that def's `instructions` config array (see
+`mergeEnvContentInstructions`'s own doc (agent-runtime opencode def) for the live verification this mechanism rests on).
+`null` for every other strategy, an unset `systemPromptDelivery`, or no overlay present at all —
+byte-identical to before this mechanism existed, matching {@link writeMcpJsonIfNeeded}'s and
+{@link prepareRunHomeIfNeeded}'s identical no-op-when-inapplicable gate.
+
+`opencode`'s `instructions` field only accepts a file path or a remote URL — confirmed live
+(2026-09-01): a literal instruction string in the array is silently ignored (no error, just never
+honored), so an inline-text shortcut is not available and this staging step is load-bearing, not
+a defensive extra.
+@param input.def - Only used for its `id`, in the failure message, and its `systemPromptDelivery` declaration.
+@param input.overlay - The computed `PromptAugmenter.systemOverlay()` result for this run.
+@param deps.mkdtemp - Creates the run-scoped directory from a prefix; default a fresh `mkdtemp` under `os.tmpdir()`.
+@complexity O(1) plus one directory creation and one file write.
+@overallScore 100/100
+
+### MCP and config isolation staging
+
+Supply the HTTP endpoint to this CLI's run-scoped home staging. `codex` receives the HTTP MCP endpoint through its staged home; every other def gets nothing extra.
+A def with a staged home receives the HTTP MCP endpoint through it, so the runtime's `mcpHome` slot is the gate.
+
+Finding 1 of SEC-assistant-env-isolation-2026-09-07's one effect — stage this run's scratch
+`CLAUDE_CONFIG_DIR` directory. Unconditional for a `claude`-id run (unlike CODEX_HOME above,
+this does not depend on `mcpJsonInjection` being configured at all — see
+`prepareClaudeConfigDirIfNeeded`'s own doc for why). Placed here only to stay adjacent to the
+other pre-`computeChildEnv` staging steps; `claude.ts`'s `buildArgs` needs no argv change for
+this (CLAUDE_CONFIG_DIR is an env var, not a flag), same as CODEX_HOME.
+
+Mechanism 1 of 5's one effect — stage this run's own MCP config file (run-scoped, see
+`buildClaudeMcpDelivery`) before spawn so the `--mcp-config <path>` argv buildArgs just produced
+points at a real file. Skipped entirely for the other four mechanisms and whenever no bridge
+was resolved at all. `writtenMcpJsonPath` is set only once the write actually happens, so
+`cleanupStagedFiles` knows there is a live-token file to remove afterward.
+If personal MCP already supplied the argv path, skip the project-local write entirely.
+
+Mechanism 5 of 5's one effect — stage this run's scratch `CODEX_HOME` directory. Skipped
+entirely for the other four mechanisms and whenever no bridge was resolved at all.
+`codex.ts`'s `buildArgs` needs no argv change for this (CODEX_HOME is an env var, not a flag),
+so — unlike the `.mcp.json` staging above — this can run after `buildArgs` with no ordering
+constraint of its own; it is placed here only to keep the two staging steps adjacent.
+App-owned state also needs a home without a bridge. Staging reads the host env even in CLI
+parity, since the filtered spawn env can omit the native login location.
+
+Computed only now, not right after `mcpBridge` resolution: mechanism 5's directory path is
+not known until the staging step directly above actually runs `mkdtemp` (see
+`McpBridgeDelivery`'s `'codex-toml'` variant doc for why it cannot be pre-computed the way
+`'claude-mcp-json'`'s deterministic path is). Nothing between the old, earlier call site and
+here ever read `childEnv`, so moving the call cost nothing.
+
+- Legacy daemon option rationale: Reply length for a native Claude or Codex run with an explicit systemPromptOverlay. Defaults to Short.

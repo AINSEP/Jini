@@ -103,7 +103,7 @@ function harness(
   } = {}) => runProviderToolTurn({
     protocol, adapters, apiKey: 'test-key', model: 'test-model', system: 'system instruction',
     messages: [{ role: 'user', content: 'original question' }], tools, executeTool, onEvent: event => events.push(event),
-  }, { baseUrl: 'https://provider.example', ...(getToolSnapshot ? { getToolSnapshot } : {}), onSchemaFallback: event => fallbacks.push(event) });
+  }, { baseUrl: 'https://provider.example', datePrompt: false, ...(getToolSnapshot ? { getToolSnapshot } : {}), onSchemaFallback: event => fallbacks.push(event) });
   return { run, requests, events, fallbacks };
 }
 

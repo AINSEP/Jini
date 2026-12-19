@@ -4,12 +4,16 @@ import * as core from '../index.js';
 import * as gated from '../gated-mutations.js';
 import * as errors from '../model-facing-tool-errors.js';
 import * as contributions from '../contribution-registry.js';
+import * as entries from '../provider-entry.js';
+import * as kit from '../provider-entry/testkit.js';
+import * as table from '../contracts/table.js';
 import * as naming from '../naming.js';
 
 describe('integrated package entry points', () => {
   it('publishes each extraction with matching universal runtime metadata', async () => {
     const manifest = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
-    for (const subpath of ['gated-mutations', 'model-facing-tool-errors', 'contribution-registry', 'naming']) {
+    for (const subpath of ['gated-mutations', 'model-facing-tool-errors', 'contribution-registry', 'naming',
+      'provider-entry', 'provider-entry/testkit', 'contracts/model', 'contracts/table']) {
       expect(manifest.exports[`./${subpath}`]).toEqual({
         types: `./dist/${subpath}.d.ts`, import: `./dist/${subpath}.js`, default: `./dist/${subpath}.js`,
       });
@@ -24,6 +28,13 @@ describe('integrated package entry points', () => {
     expect(core.TokenExpiredError).toBe(gated.TokenExpiredError);
     expect(core.reclassifyToolError).toBe(errors.reclassifyToolError);
     expect(core.createContributionRegistry).toBe(contributions.createContributionRegistry);
+    expect(core.defineProviderEntry).toBe(entries.defineProviderEntry);
+    expect(core.ProviderRejection).toBe(entries.ProviderRejection);
+    expect(core.runProviderEntryConformance).toBe(kit.runProviderEntryConformance);
+    expect(core.assertSharedRender).toBe(kit.assertSharedRender);
+    expect(core.resourcePort).toBe(entries.resourcePort);
+    expect(core.providerEntryValidator).toBe(entries.providerEntryValidator);
+    expect(core.toTableData).toBe(table.toTableData);
     expect(core.deriveDuplicateName).toBe(naming.deriveDuplicateName);
     expect(core).not.toHaveProperty('authorizeToolInvocation');
     const denied = new gated.ForbiddenError({ message: 'denied', reasonCode: 'DENIED' });
@@ -107,5 +118,30 @@ describe('remaining object argument contracts', () => {
       exhaustionMessage: () => 'fallback',
     }, { maxAttempts: 2, onExhausted })).rejects.toBe(error);
     expect(onExhausted).toHaveBeenCalledWith({ base: 'name', maxAttempts: 2 });
+  });
+});
+
+it('selects a plugin by legacy id and invokes its port with no vendor dependency in the tool', async () => {
+  const registry = core.createProviderRegistry<entries.ProviderEntry<{ read(): Promise<core.ProviderResult<string[]>> }, 'read'>>(
+    { contract: 'demo' },
+  );
+  const provider = entries.defineProviderEntry({
+    contract: 'demo', port: { kind: 'operation', methods: ['read'] }, version: 1, credentialKeys: [], capabilities: ['read'],
+    supports: request => request === 'read',
+    load: async () => ({ read: async () => core.providerOk({ value: ['=value'] }) }),
+  });
+  expect(registry.contribute({
+    contract: 'demo', pluginId: 'sample', definition: { id: 'demo_vendor', provider },
+  })).toBe(true);
+  const selected = await core.selectProvider(registry, {
+    aliases: core.createProviderIdAliases({ 'demo-vendor': 'demo_vendor' }),
+    explicitId: 'demo-vendor', request: 'read',
+  });
+  if (selected.status !== 'ok') throw new Error(selected.error.message);
+  expect(selected.value).toMatchObject({ id: 'demo_vendor', origin: 'plugin', pluginId: 'sample' });
+  const result = await core.invokeProvider(selected.value, 'read', port => port.read());
+  if (result.status !== 'ok') throw new Error(result.error.message);
+  expect(core.toTableData(result.value)).toEqual({
+    schemaVersion: 1, columns: [{ name: 'value', type: 'string' }], rows: [["'=value"]], truncated: false,
   });
 });

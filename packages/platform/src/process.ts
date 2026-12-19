@@ -8,7 +8,8 @@
  * Uses `command` for invocation construction and a bounded shared probe for usage samples.
  */
 import { errorCodeOf } from "@jini-ai/core/primitives";
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess, type ChildProcessByStdio, type StdioOptions } from "node:child_process";
+import type { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import { windowsPowerShell } from "./windows-system-tools.js";
 
@@ -182,20 +183,42 @@ async function waitForChildSpawn(child: ChildProcess): Promise<void> {
   });
 }
 
+/** Shared invocation and spawn options for logged, detached and piped children. */
+function prepareProcess(request: SpawnProcessRequest, detached: boolean) {
+  const invocation = createCommandInvocation(request);
+  return {
+    ...invocation,
+    options: {
+      cwd: request.cwd,
+      detached: request.detached ?? detached,
+      env: request.env,
+      windowsHide: process.platform === "win32",
+      windowsVerbatimArguments: invocation.windowsVerbatimArguments,
+    },
+  };
+}
+
 /** Shared spawn setup; the public wrappers own their PID errors and unref behavior. */
 async function spawnPreparedProcess({ request, detached }: { request: SpawnProcessRequest; detached: boolean }): Promise<{ child: ChildProcess; command: string }> {
-  const invocation = createCommandInvocation(request);
+  const { command, args, options } = prepareProcess(request, detached);
   const { logFd } = request;
-  const child = spawn(invocation.command, invocation.args, {
-    cwd: request.cwd,
-    detached: request.detached ?? detached,
-    env: request.env,
-    stdio: logFd == null ? ["ignore", "ignore", "ignore"] : ["ignore", logFd, logFd],
-    windowsHide: process.platform === "win32",
-    windowsVerbatimArguments: invocation.windowsVerbatimArguments,
-  });
+  const stdio: StdioOptions = logFd == null ? ["ignore", "ignore", "ignore"] : ["ignore", logFd, logFd];
+  const child = spawn(command, args, { ...options, stdio });
   await waitForChildSpawn(child);
-  return { child, command: invocation.command };
+  return { child, command };
+}
+
+/**
+ * Launch a child with separate stdout and stderr pipes, available in the same
+ * turn so the caller can attach readiness, exit and error handlers immediately.
+ * The caller owns stream consumption and the child's lifetime.
+ */
+export function spawnPipedProcess(
+  request: Omit<SpawnProcessRequest, "logFd">,
+  _optional: Record<string, never> = {},
+): ChildProcessByStdio<null, Readable, Readable> {
+  const { command, args, options } = prepareProcess(request, false);
+  return spawn(command, args, { ...options, stdio: ["ignore", "pipe", "pipe"] });
 }
 
 /**
@@ -436,3 +459,11 @@ export function installProcessFatalHandlers(
   });
   return { fatal, uninstall };
 }
+
+export { startOwnParentWatchdog, type ParentWatchdogEvent, type ParentWatchdogPorts } from "./process/parent-watchdog.js";
+export { stopSpawnedChild, type StoppableChild, type ChildStopFailure, type ChildStopRequired, type ChildStopOptions } from "./process/child-stop.js";
+export { stopDetachedProcessTree, stopProcessTree, type TreeStopOptions } from "./process/tree.js";
+export { launchChild, type LaunchedChild, type LaunchOptions, type ChildSpec } from "./process/launch.js";
+export { watchParentAndExit, watchParentDeath, type WatchParentDeathOptions } from "./process/parent-watchdog.js";
+export { QUIT_SIGNALS, stopAll, stopLaunchedChild, type StopOptions } from "./process/registry.js";
+export { ProgramFailure, ProgramRefusal, runProgram, type ProgramInput, type ProgramRequest } from "./process/bounded.js";

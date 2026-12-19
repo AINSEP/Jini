@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/sandbox",
-  "version": "0.7.12",
+  "version": "0.7.30",
   "description": "Execution/sandbox sibling to @jini-ai/vibecoding's edit loop: boot an environment, mount files, install deps, run commands, preview, and tear down — behind one interface with a driver-neutral core. Import `./core` with no adapter installed; add `./e2b` for the E2B (Firecracker microVM) backend.",
   "license": "Apache-2.0",
   "repository": {
@@ -13,6 +13,7 @@
     "kind": "execution-adapter",
     "entries": {
       "./core": "universal",
+      "./browser-worker": "browser",
       "./e2b": "node",
       "./node-worker": "node",
       "./node-worker/per-call-runner": "node"
@@ -31,6 +32,16 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./browser-worker": {
+      "import": {
+        "types": "./dist/browser-worker/index.d.ts",
+        "default": "./dist/browser-worker/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/browser-worker/index.d.ts",
+        "default": "./dist/cjs/browser-worker/index.js"
+      }
+    },
     "./core": {
       "import": {
         "types": "./dist/core/index.d.ts",
@@ -74,6 +85,9 @@
   },
   "typesVersions": {
     "*": {
+      "browser-worker": [
+        "./dist/browser-worker/index.d.ts"
+      ],
       "node-worker": [
         "./dist/node-worker.d.ts"
       ],
@@ -108,6 +122,7 @@
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.cjs.json && node -e \"require('fs').writeFileSync('dist/cjs/package.json','{\\\"type\\\":\\\"commonjs\\\"}')\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
+    "test:browser": "node --test browser-tests/browser-worker.chromium.mjs",
     "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {

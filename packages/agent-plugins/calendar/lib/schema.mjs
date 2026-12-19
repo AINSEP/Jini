@@ -26,6 +26,13 @@ export function migrateCalendar({ db }) {
         INSERT INTO agent_plugin_calendar_migrations (version) VALUES (1);
       `);
     }
+    // Existing events remain live because the added tombstone column defaults to NULL.
+    if (!db.prepare('SELECT 1 FROM agent_plugin_calendar_migrations WHERE version = 2').get()) {
+      db.exec(`
+        ALTER TABLE agent_plugin_calendar_events ADD COLUMN deleted_at TEXT;
+        INSERT INTO agent_plugin_calendar_migrations (version) VALUES (2);
+      `);
+    }
     db.exec('RELEASE calendar_schema');
   } catch (error) {
     db.exec('ROLLBACK TO calendar_schema; RELEASE calendar_schema');

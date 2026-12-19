@@ -17,7 +17,9 @@ import { createSqlitePeerTurnStore } from '@jini-ai/daemon/live-chat/node';
 import { openSqliteConnection } from '@jini-ai/db/sqlite';
 import { observeNativeSqlite, type NativeSqliteObservability, type SqliteClient, type SqliteDb, type SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
 import { join } from 'node:path';
-import { createAgentRuntimeBindings, createNativeAgentRuntime, type AgentRuntimeState, type ExternalDriverOptions, type NativeAgentRuntime } from '@jini-ai/agent-runtime';
+import {
+  createAgentRuntimeBindings, createHostedAgentRuntime, type HostedAgentRuntimeOptions, type NativeAgentRuntime,
+} from '@jini-ai/agent-runtime';
 import type { AgentRuntimePort } from '@jini-ai/daemon/ports/agent-runtime';
 import { type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 
@@ -87,13 +89,8 @@ export interface JiniKernelBase {
   close(): Promise<void>;
 }
 
-/** What the preset builds its native agent runtime from: an owned state and the Codex / Pi definition policies. The executor takes the bound runtime, never these. */
-export interface KernelAgentRuntimeOptions extends ExternalDriverOptions {
-  readonly runtimeState?: AgentRuntimeState;
-  readonly codexDisablePlugins?: boolean;
-  readonly piGracefulShutdownMs?: number;
-  /** Host-owned Codex state root. Defaults to a subdirectory of the host's persistent kernel data directory. */
-  readonly codexSessionStoreDir?: string;
+/** The preset delegates native policies to the runtime adapter and passes the executor a bound port. */
+export interface KernelAgentRuntimeOptions extends HostedAgentRuntimeOptions {
   /** Binds the preset's native runtime to the executor's port; default `createAgentRuntimeBindings`. A host decorating the port (or a test scripting one member) wraps the default binding it is handed. */
   readonly bindAgentRuntime?: (required: { runtime: NativeAgentRuntime; binding?: AgentRuntimePort }, optional?: Parameters<typeof createAgentRuntimeBindings>[1]) => AgentRuntimePort;
 }
@@ -157,30 +154,14 @@ async function closeFailedAcquisition(
   await Promise.allSettled(opened.map(async (log) => log.close?.({})));
 }
 
-function kernelRuntimeOverrides(
-  { agentExecutor }: Pick<CreateJiniKernelBaseOptions, 'agentExecutor'>,
-): Pick<NonNullable<Parameters<typeof createNativeAgentRuntime>[1]>, 'state' | 'codex' | 'pi'> {
-  const { runtimeState, codexDisablePlugins, piGracefulShutdownMs } = agentExecutor ?? {};
-  // Only absence inherits the native policy. Explicit false and zero are intentional overrides.
-  return {
-    ...(runtimeState ? { state: runtimeState } : {}),
-    ...(codexDisablePlugins !== undefined ? { codex: { disablePlugins: codexDisablePlugins } } : {}),
-    ...(piGracefulShutdownMs !== undefined ? { pi: { gracefulShutdownMs: piGracefulShutdownMs } } : {}),
-  };
-}
-
 function createKernelAgentRuntime(
   { options }: { options: CreateJiniKernelBaseOptions },
   _optional: Record<string, never> = {},
-): NativeAgentRuntime {
-  return createNativeAgentRuntime({ env: options.agentExecutor?.hostEnv ?? process.env }, {
+) {
+  const hostOptions = options.agentExecutor ?? {};
+  return createHostedAgentRuntime({ env: hostOptions.hostEnv ?? process.env, hostOptions }, {
     // Memory-only composition has no persistent directory to delegate unless the host supplies one.
     appDataDir: options.storage.kind === 'sqlite' ? options.storage.dataDir : undefined,
-    codexSessionStoreDir: options.agentExecutor?.codexSessionStoreDir,
-    allowExternalDriver: options.agentExecutor?.allowExternalDriver,
-    isPackaged: options.agentExecutor?.isPackaged,
-    externalDriverTimeoutMs: options.agentExecutor?.externalDriverTimeoutMs,
-    ...kernelRuntimeOverrides(options),
   });
 }
 
@@ -286,22 +267,20 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
 }
 
 function bindKernelExecutor(
-  { options, agentRuntime, services, journal }: {
-    options: CreateJiniKernelBaseOptions; agentRuntime: NativeAgentRuntime;
+  { osPorts, hostedRuntime, services, journal }: {
+    osPorts: KernelOsPorts; hostedRuntime: ReturnType<typeof createKernelAgentRuntime>;
     services: DaemonRunServices; journal: KernelStorageHandles['journal'];
   },
   _optional: Record<string, never> = {},
 ): AgentExecutor {
+  const { runtime: agentRuntime, executorOptions: configured, bindingOptions } = hostedRuntime;
   // The preset binds the host's injected OS ports unless the caller supplies a whole runtime.
   const {
-    runtime = hostAgentExecutorRuntime({ hostEnv: agentRuntime.hostEnv, osPorts: options.osPorts }),
-    runtimeState: _state, codexDisablePlugins: _codex, piGracefulShutdownMs: _pi, codexSessionStoreDir: _store,
-    allowExternalDriver: _allowDriver, isPackaged: _packaged, externalDriverTimeoutMs: _driverTimeout,
+    runtime = hostAgentExecutorRuntime({ hostEnv: agentRuntime.hostEnv, osPorts }),
     bindAgentRuntime, ...executorOptions
-  } = options.agentExecutor ?? {};
+  } = configured;
   const binding: AgentRuntimePort = createAgentRuntimeBindings({ runtime: agentRuntime });
-  const store = agentRuntime.codex.sessionStoreDirectory;
-  const decorated = bindAgentRuntime?.({ runtime: agentRuntime, binding }, store === undefined ? undefined : { codexSessionStoreDir: store });
+  const decorated = bindAgentRuntime?.({ runtime: agentRuntime, binding }, bindingOptions);
   return services.bindAgentExecutor({ runtime, hostEnv: agentRuntime.hostEnv, agentRuntime: decorated ?? binding }, {
     ...executorOptions, journal, classifyFailure: classifyRunFailureForRetry,
   });
@@ -394,9 +373,10 @@ export async function createJiniKernelBase(options: CreateJiniKernelBaseOptions)
   const { eventLog, journalEventLog, lifecycle, disposeTracing, journal, sqlite } = storage;
   let agentRuntime: NativeAgentRuntime | undefined;
   try {
-    agentRuntime = createKernelAgentRuntime({ options });
+    const hostedRuntime = createKernelAgentRuntime({ options });
+    agentRuntime = hostedRuntime.runtime;
     const services = createDaemonRunServices({ lifecycle }, kernelRunServiceOptions({ options, sqlite }));
-    const executor = bindKernelExecutor({ options, agentRuntime, services, journal });
+    const executor = bindKernelExecutor({ osPorts: options.osPorts, hostedRuntime, services, journal });
     const tracking = new AbortController();
     const observability = options.errors?.observability;
     const agentExecutor = instrumentAgentExecutor({ executor, lifecycle, signal: tracking.signal }, {

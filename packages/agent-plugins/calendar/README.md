@@ -76,3 +76,7 @@ exclusive instant range up to 50 days, starting on Monday for a full month grid.
 Choose `month` or `list`. Omit locale for ISO dates. Replace the fallback with
 the returned HTML and include `exports/events-calendar.css` in the published page.
 Only dates, start times and titles are published.
+
+The bundled manifest declares `ui/calendar.html` for the generic
+`@jini-ai/http-kit/agent-plugin-pages` registrar. The default Calendar fragment
+URL is `/api/agent-plugins/pages/calendar`.

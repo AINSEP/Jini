@@ -6,5 +6,8 @@ export { designCommandSchemas, type DesignCommandId, type DesignCommandInput } f
 export { stepFlow } from './commands/flow.js';
 export { diffCheckpoint } from './commands/checkpoint.js';
 export { arrangeBoard, saveBoardLayout, type BoardArrangement } from './commands/board.js';
+export { booleanVector, createVector } from './commands/vector.js';
 export type * from './contracts.js';
 export type * from './ports.js';
+export type * from './vector/ports.js';
+export type { BoardRef, CanvasDesignCommandPorts, CanvasDesignCommands, DesignMutation, Screen, ScreenFields, ScreenRef, SketchMark } from './design-commands.js';
