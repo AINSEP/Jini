@@ -23,6 +23,7 @@
       "./approval-batch-chain": "universal",
       "./model-facing-tool-errors": "universal",
       "./goals": "universal",
+      "./routine-schedule": "universal",
       "./tool-access-change": "universal",
       "./tool-call-text": "universal",
       "./tool-catalog-memory": "universal",
@@ -450,6 +451,11 @@
       "types": "./dist/goals.d.ts",
       "import": "./dist/goals.js",
       "default": "./dist/goals.js"
+    },
+    "./routine-schedule": {
+      "types": "./dist/routine-schedule/index.d.ts",
+      "import": "./dist/routine-schedule/index.js",
+      "default": "./dist/routine-schedule/index.js"
     },
     "./tool-access-change": {
       "types": "./dist/tool-access-change.d.ts",
