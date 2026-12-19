@@ -920,7 +920,7 @@ For PDF forms, `@jini-ai/file-processor/write/pdf` provides `flattenPdf` to make
 | `@jini-ai/agent-plugins/ainsep-browser` | asset | universal | — |
 | `@jini-ai/agent-plugins/ainsep-browser/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/calendar` | asset | universal | — |
-| `@jini-ai/agent-plugins/calendar/*` | files under this path | universal | — |
+| `@jini-ai/agent-plugins/calendar/*` | `lib/sqlite-store.mjs` provides `createSqliteCalendarStore` to restore events by ID and revision. | universal | — |
 | `@jini-ai/agent-plugins/calendly` | asset | universal | — |
 | `@jini-ai/agent-plugins/calendly/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/charts-echarts` | asset | universal | — |
@@ -968,7 +968,7 @@ For PDF forms, `@jini-ai/file-processor/write/pdf` provides `flattenPdf` to make
 | `@jini-ai/agent-plugins/google-workspace` | asset | universal | — |
 | `@jini-ai/agent-plugins/google-workspace/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/higgsfield-media` | asset | universal | — |
-| `@jini-ai/agent-plugins/higgsfield-media/*` | files under this path | universal | — |
+| `@jini-ai/agent-plugins/higgsfield-media/*` | `mcp.json` declares the local OAuth proxy for listing and calling upstream tools with a host-supplied credential. | universal | — |
 | `@jini-ai/agent-plugins/html-fragment` | `readAgentPluginHtmlFragment`, `readAgentPluginAsset` | universal | — |
 | `@jini-ai/agent-plugins/jev` | asset | universal | — |
 | `@jini-ai/agent-plugins/jev/*` | files under this path | universal | — |
