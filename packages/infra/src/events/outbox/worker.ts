@@ -18,6 +18,18 @@ type FencedWorkerArgs<Event extends EventEnvelope> = WorkerServices<Event> & {
   onTransition?(input: FencedOutboxTransition): void | Promise<void>;
 };
 
+/** A host can settle a leased claim durably before any effect, or return null to use dispatch. */
+export type SingleFencedOutboxWorkerArgs<Event extends EventEnvelope> = FencedWorkerArgs<Event> & {
+  settleBeforeDispatch(input: { claim: FencedClaim<Event> }): Promise<Completion | null>;
+  signal?: AbortSignal;
+};
+
+export type SingleFencedOutboxReceipt =
+  | { status: 'idle' }
+  | { status: 'aborted' }
+  | { status: 'stale'; id: string }
+  | { status: 'completed'; id: string; completion: Completion };
+
 type PublishOutcome = { ok: true } | { ok: false; error: unknown };
 const TIMED_OUT = Symbol('delivery timed out');
 
@@ -423,10 +435,26 @@ async function boundedGate<Event extends EventEnvelope, T>(input: {
  * Authorization and the durable begin marker precede dispatch. A failed/unavailable fence never
  * reaches transport. Recheck expiry AFTER awaiting storage: begin may have used up the lease.
  */
-async function dispatchFenced<Event extends EventEnvelope>(input: {
+type FencedAttempt<Event extends EventEnvelope> = {
   args: FencedWorkerArgs<Event>; row: FencedClaim<Event>; policy: ResolvedPolicy;
   retry: OutboxRetryPolicy;
-}): Promise<AttemptOutcome | undefined> {
+};
+type BeforeSend<Event extends EventEnvelope> = Pick<SingleFencedOutboxWorkerArgs<Event>, 'settleBeforeDispatch' | 'signal'>;
+
+async function preDispatchSettlement<Event extends EventEnvelope>(
+  input: FencedAttempt<Event>, host: BeforeSend<Event>,
+): Promise<AttemptOutcome | undefined> {
+  const completion = await boundedGate({ ...input, start: () => host.settleBeforeDispatch({ claim: input.row }) });
+  // A bounded-out host operation can no longer authorize sending under this lease.
+  if (completion === TIMED_OUT) return undefined;
+  // Null continues through the standard fenced marker and dispatcher.
+  if (completion === null) return beginFencedDispatch(input, host.signal);
+  return { from: 'leased', completion };
+}
+
+async function dispatchFenced<Event extends EventEnvelope>(
+  input: FencedAttempt<Event>, host?: BeforeSend<Event>,
+): Promise<AttemptOutcome | undefined> {
   const { args, row } = input;
   if (!isLiveClaim(input)) return undefined;
   const blocked = beforeDispatch(input);
@@ -434,9 +462,23 @@ async function dispatchFenced<Event extends EventEnvelope>(input: {
   const authorized = await boundedGate({ ...input, start: () => args.authorize({ claim: row }, {}) });
   if (authorized === TIMED_OUT) return undefined;
   if (authorized !== true) return { from: 'leased', completion: withoutAuthorization(row, authorized) };
-  if (await boundedGate({ ...input, start: () => args.outbox.beginDispatch(currentFence(input), {}) }) !== true) return undefined;
+  // An awaited authorization does not extend the lease or override cancellation.
+  if (!isLiveClaim(input) || host?.signal?.aborted) return undefined;
+  return host === undefined ? beginFencedDispatch(input) : preDispatchSettlement(input, host);
+}
+
+async function beginFencedDispatch<Event extends EventEnvelope>(
+  input: FencedAttempt<Event>, signal?: AbortSignal,
+): Promise<AttemptOutcome | undefined> {
+  const { args, row } = input;
+  // A host decision may finish after the lease or cancellation has taken effect.
+  if (!isLiveClaim(input) || signal?.aborted) return undefined;
+  const begun = await boundedGate({ ...input, start: () => args.outbox.beginDispatch(currentFence(input), {}) });
+  // Only a durably acknowledged marker authorizes the effect.
+  if (begun !== true) return undefined;
   emitFencedTransition({ args, row, event: { from: 'leased', to: 'dispatching', evidenceId: undefined } });
-  if (!isLiveClaim(input)) return undefined;
+  // Once transport starts its result owns settlement, even if the caller cancels.
+  if (!isLiveClaim(input) || signal?.aborted) return undefined;
   return dispatchWithReceipt(input);
 }
 
@@ -465,14 +507,62 @@ async function deliverFenced<Event extends EventEnvelope>(input: {
     const retry = retryPolicyFor(input);
     const outcome = await dispatchFenced({ ...input, retry });
     if (outcome === undefined) return;
-    const { completion, from, evidenceId } = outcome;
-    const fence = currentFence(input);
-    const accepted = await input.args.outbox.complete({ ...fence, completion }, {});
-    if (accepted) emitFencedTransition({ ...input, event: { from, to: completion.status, evidenceId, atIso: fence.nowIso } });
-    if (!accepted) report({ args: input.args, message: '[fenced-outbox] completion fence rejected; host reconciliation required', error: completion });
+    const accepted = await completeFencedAttempt(input, outcome);
+    if (!accepted) report({ args: input.args, message: '[fenced-outbox] completion fence rejected; host reconciliation required', error: outcome.completion });
   } catch (error) {
     report({ args: input.args, message: '[fenced-outbox] attempt unresolved; durable fence retained for host recovery', error });
   }
+}
+
+async function completeFencedAttempt<Event extends EventEnvelope>(
+  input: { args: FencedWorkerArgs<Event>; row: FencedClaim<Event> }, outcome: AttemptOutcome,
+): Promise<boolean> {
+  const { completion, from, evidenceId } = outcome;
+  const fence = currentFence(input);
+  const accepted = await input.args.outbox.complete({ ...fence, completion }, {});
+  // Observers only see committed transitions, and cannot trigger a second completion.
+  if (accepted) emitFencedTransition({ ...input, event: { from, to: completion.status, evidenceId, atIso: fence.nowIso } });
+  return accepted;
+}
+
+/**
+ * Claim at most one due row. Hosts schedule recovery independently and can inject backoff through
+ * retryPolicyForEvent. Storage errors propagate, and the worker attempts at most one completion.
+ * A pre-dispatch abort leaves the fence for recovery. Once transport starts the worker records
+ * its bounded result even if the caller aborts.
+ */
+export async function processSingleFencedOutbox<Event extends EventEnvelope>(
+  args: SingleFencedOutboxWorkerArgs<Event>, options: OutboxWorkerOptions = {},
+): Promise<SingleFencedOutboxReceipt> {
+  // Avoid taking a lease once the caller no longer intends to work.
+  if (args.signal?.aborted) return { status: 'aborted' };
+  const policy = resolvePolicy({ options: { ...options, batchSize: 1 } });
+  const atIso = nowIso({ clock: args.clock });
+  const [row] = await args.outbox.claimReady({
+    scope: args.scope, batchSize: 1, nowIso: atIso, claimLeaseMs: policy.claimLeaseMs,
+  }, {});
+  // Claim can outlast the caller's interest. Recovery owns any lease left behind.
+  if (args.signal?.aborted) return { status: 'aborted' };
+  if (row === undefined) return { status: 'idle' };
+  const input = { args, row, policy };
+  // Adapters must furnish a live fence for this scope before we call any host hook.
+  if (!isLiveClaim(input)) return { status: 'stale', id: row.id };
+  emitFencedTransition({ ...input, event: { from: 'pending', to: 'leased', evidenceId: undefined, atIso } });
+  return settleSingleClaim(input);
+}
+
+async function settleSingleClaim<Event extends EventEnvelope>(
+  input: { args: SingleFencedOutboxWorkerArgs<Event>; row: FencedClaim<Event>; policy: ResolvedPolicy },
+): Promise<SingleFencedOutboxReceipt> {
+  const { args, row } = input;
+  const outcome = await dispatchFenced({ ...input, retry: retryPolicyFor(input) }, args);
+  // A missing outcome means no dispatch occurred, or the begin fence could not be confirmed.
+  if (outcome === undefined) return args.signal?.aborted ? { status: 'aborted' } : { status: 'stale', id: row.id };
+  // Cancellation during a leased decision must not override host recovery.
+  if (outcome.from === 'leased' && args.signal?.aborted) return { status: 'aborted' };
+  return await completeFencedAttempt(input, outcome)
+    ? { status: 'completed', id: row.id, completion: outcome.completion }
+    : { status: 'stale', id: row.id };
 }
 
 /**
