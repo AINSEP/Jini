@@ -1,5 +1,5 @@
 import {
-  CRON_SEARCH_DAYS, nextCronRunAt, parseCron, RoutineScheduleError, type CronRule,
+  CRON_SEARCH_DAYS, nextCronRunAt, parseCron, RoutineScheduleError, type CronRule, type RoutineScheduleErrorCode,
 } from '@jini-ai/core/routine-schedule';
 
 export { CRON_SEARCH_DAYS, type CronRule };
@@ -25,13 +25,15 @@ export function parseCronExpression(expression: string): CronRule {
   try {
     return parseCron(expression);
   } catch (error) {
-    if (!(error instanceof RoutineScheduleError) || error.code === 'ROUTINE_SCHEDULE_IN_PAST') throw error;
-    const codes = {
+    if (!(error instanceof RoutineScheduleError)) throw error;
+    const codes: Partial<Record<RoutineScheduleErrorCode, CronExpressionErrorCode>> = {
       ROUTINE_CRON_INVALID: 'CRON_INVALID',
       ROUTINE_CRON_UNSUPPORTED: 'CRON_UNSUPPORTED',
       ROUTINE_CRON_NEVER_FIRES: 'CRON_NEVER_FIRES',
-    } as const;
-    throw new CronExpressionError({ code: codes[error.code], detail: error.detail });
+    };
+    const code = codes[error.code];
+    if (code === undefined) throw error;
+    throw new CronExpressionError({ code, detail: error.detail });
   }
 }
 
@@ -65,7 +67,8 @@ export function cronPreview({ expression, timezone, now, count = 3 }: {
     // Rebuilt from the typed fields rather than read from `.message`: the preview shows the
     // parser's own copy, never a caught value's text.
     if (error instanceof CronExpressionError) return { error: `${error.code}: ${error.detail}`, runs: [] };
-    const detail = error instanceof RangeError ? `Invalid timezone: ${timezone}` : error instanceof Error ? error.message : String(error);
+    if (error instanceof RoutineScheduleError) return { error: error.message, runs: [] };
+    const detail = error instanceof Error ? error.message : String(error);
     return { error: `CRON_INVALID: ${detail}`, runs: [] };
   }
 }

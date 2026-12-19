@@ -61,8 +61,10 @@ describe('DoItForMe cron conformance', () => {
     expect(error.message).toBe('ROUTINE_CRON_NEVER_FIRES: "0 0 30 2 *" never matches a real date');
   });
 
-  it('rejects an invalid time zone with the existing schedule text', () => {
-    expect(() => next({ expression: '* * * * *', timezone: 'Mars/Base', after: '2026-01-01T00:00Z' })).toThrow(new Error('Invalid timezone: Mars/Base'));
+  it('rejects an invalid time zone with a code and specific text', () => {
+    expect(() => next({ expression: '* * * * *', timezone: 'Mars/Base', after: '2026-01-01T00:00Z' })).toThrow(expect.objectContaining({
+      code: 'ROUTINE_TIMEZONE_INVALID', message: 'ROUTINE_TIMEZONE_INVALID: Invalid timezone: Mars/Base',
+    }));
   });
 
   it('moves a Los Angeles fixed time out of the spring gap and fires it once in the fall fold', () => {

@@ -23,6 +23,7 @@
  *   skipped, and its times inside a fold fire in both occurrences.
  */
 import { RoutineScheduleError } from './routine-errors.js';
+import { validateRoutineTimezone } from './validation.js';
 import { partsInTimezone, tzOffsetMinutes, tzTransitionInstant, tzWallToUtcCandidates } from './timezone.js';
 
 /** A parsed cron expression. Build one with {@link parseCron}; the sets hold the values each field allows. */
@@ -300,18 +301,14 @@ function firstFireOnDay({ rule, timezone, day, nowMs }: { rule: CronRule; timezo
  * The next instant strictly after `now` at which `rule` fires in `timezone`, or `null` when none
  * falls within `searchDays` local days ({@link CRON_SEARCH_DAYS}, eight years, by default) or
  * before the last date JavaScript can represent. An invalid time zone throws
- * `Invalid timezone: <tz>`, the same text routine schedule validation uses.
+ * a `ROUTINE_TIMEZONE_INVALID` schedule error.
  */
 export function nextCronRunAt({ rule, timezone, now }: { readonly rule: CronRule; readonly timezone: string; readonly now: Date },
   { searchDays = CRON_SEARCH_DAYS }: { readonly searchDays?: number } = {}): Date | null {
   const nowMs = now.getTime();
   if (Number.isNaN(nowMs)) return null;
-  let start: ReturnType<typeof partsInTimezone>;
-  try {
-    start = partsInTimezone({ timezone, atUtc: now });
-  } catch {
-    throw new Error(`Invalid timezone: ${timezone}`);
-  }
+  validateRoutineTimezone(timezone);
+  const start = partsInTimezone({ timezone, atUtc: now });
   const firstMidnight = Date.UTC(start.year, start.month - 1, start.day);
   for (let index = 0; index <= searchDays; index += 1) {
     const midnight = firstMidnight + index * DAY_MS;

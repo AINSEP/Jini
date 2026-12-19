@@ -7,6 +7,7 @@
  * something to casually reinvent." Its only dependency is `Intl.DateTimeFormat`, which Node ships
  * with full-icu by default — no OD coupling.
  */
+import { isValidTimezone, validateFutureOnceInstant, validateOnceInstant, validateRoutineTimezone } from '@jini-ai/core/routine-schedule';
 import type { RoutineProjectTarget, RoutineSchedule, Weekday } from './types.js';
 
 // ---------- timezone math ----------
@@ -163,15 +164,7 @@ export function isValidWallTime({ time }: { readonly time: string }): boolean {
   return parseWallTime(time) !== null;
 }
 
-export function isValidTimezone({ tz }: { readonly tz: string }): boolean {
-  if (!tz || typeof tz !== 'string') return false;
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
-}
+export { isValidTimezone };
 
 /** Every schedule kind that fires at a wall-clock time in a named timezone. */
 type WallClockSchedule = Extract<RoutineSchedule, { kind: 'daily' | 'weekdays' | 'weekly' }>;
@@ -200,30 +193,16 @@ function validateWallClockSchedule(schedule: WallClockSchedule): void {
   }
 }
 
-/** The last instant a JavaScript `Date` can hold (+275760-09-13T00:00:00.000Z). */
-const MAX_DATE_MS = 8_640_000_000_000_000;
-
-function validateTimezone(timezone: string): void {
-  if (!isValidTimezone({ tz: timezone })) {
-    throw new Error(`Invalid timezone: ${timezone}`);
-  }
-}
-
 function validateOnceSchedule(schedule: Extract<RoutineSchedule, { kind: 'once' }>, now: Date | undefined): void {
-  const { at } = schedule;
-  if (typeof at !== 'number' || !Number.isSafeInteger(at) || at <= 0 || at > MAX_DATE_MS) {
-    throw new Error(`once.at must be a positive integer of epoch milliseconds no later than ${MAX_DATE_MS}; got ${String(at)}`);
-  }
-  validateTimezone(schedule.timezone);
-  if (now !== undefined && at <= now.getTime()) {
-    throw new RoutineScheduleError({ code: 'ROUTINE_SCHEDULE_IN_PAST',
-      detail: `once.at ${new Date(at).toISOString()} is not in the future (now ${now.toISOString()}); pick a later time` });
-  }
+  const { at, timezone } = schedule;
+  validateOnceInstant(at);
+  validateRoutineTimezone(timezone);
+  // Stored rows can legitimately hold a once time that has already passed.
+  if (now !== undefined) validateFutureOnceInstant(at, now);
 }
 
 function validateCronSchedule(schedule: Extract<RoutineSchedule, { kind: 'cron' }>, now: Date | undefined): void {
   const rule = parseCron(schedule.expression);
-  validateTimezone(schedule.timezone);
   if (nextCronRunAt({ rule, timezone: schedule.timezone, now: now ?? new Date() }) === null) {
     throw new RoutineScheduleError({ code: 'ROUTINE_CRON_NEVER_FIRES', detail: `"${rule.expression}" never matches a real date` });
   }

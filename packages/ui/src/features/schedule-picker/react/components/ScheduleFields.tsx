@@ -1,7 +1,8 @@
 import { useT } from '../../../i18n/index.js';
-import { dateTimeLocalToInstant, dateTimeLocalValue, tzCityLabel } from '../../../../utils/timezone.js';
+import { tzCityLabel } from '../../../../utils/timezone.js';
 import { cronPreview, formatCronRunTime } from '../../cron.js';
-import type { ScheduleEditorState } from '../../types.js';
+import { checkedOnceSchedule, onceEditorTimezone, onceInstantFromWall, onceWallFromState, scheduleInputError } from '../../rules.js';
+import type { OnceWallDraft, ScheduleEditorState } from '../../types.js';
 
 export interface ScheduleFieldsProps {
   state: ScheduleEditorState;
@@ -11,6 +12,8 @@ export interface ScheduleFieldsProps {
   onTimezoneChange: (timezone: string) => void;
   /** Required to edit a `once` schedule; a host that never offers that kind can omit it. */
   onOnceAtChange?: ((at: number | null) => void) | undefined;
+  onOnceWallChange?: ((wall: OnceWallDraft) => void) | undefined;
+  commitError?: string | undefined;
   /** Required to edit a `cron` schedule; a host that never offers that kind can omit it. */
   onCronExpressionChange?: ((expression: string) => void) | undefined;
   useTHook?: typeof useT;
@@ -23,7 +26,7 @@ export interface ScheduleFieldsProps {
  * time + timezone pair for every other kind.
  */
 export function ScheduleFields({
-  state, timezones, onMinuteChange, onTimeChange, onTimezoneChange, onOnceAtChange, onCronExpressionChange, useTHook = useT,
+  state, timezones, onMinuteChange, onTimeChange, onTimezoneChange, onOnceAtChange, onOnceWallChange, onCronExpressionChange, commitError, useTHook = useT,
 }: ScheduleFieldsProps) {
   const t = useTHook();
 
@@ -43,9 +46,9 @@ export function ScheduleFields({
     );
   }
 
-  if (state.kind === 'once') return <OnceFields state={state} timezones={timezones} onOnceAtChange={onOnceAtChange} onTimeChange={onTimeChange} onTimezoneChange={onTimezoneChange} t={t} />;
+  if (state.kind === 'once') return <OnceFields state={state} timezones={timezones} onOnceAtChange={onOnceAtChange} onOnceWallChange={onOnceWallChange} commitError={commitError} onTimeChange={onTimeChange} onTimezoneChange={onTimezoneChange} t={t} />;
 
-  if (state.kind === 'cron') return <CronFields state={state} timezones={timezones} onCronExpressionChange={onCronExpressionChange} onTimezoneChange={onTimezoneChange} t={t} />;
+  if (state.kind === 'cron') return <CronFields state={state} timezones={timezones} onCronExpressionChange={onCronExpressionChange} commitError={commitError} onTimezoneChange={onTimezoneChange} t={t} />;
 
   return (
     <div className="jini-schedule-picker__row">
@@ -65,6 +68,8 @@ function TimezoneField({ timezone, timezones, onTimezoneChange, t }: {
     <label className="jini-schedule-picker__field">
       <span>{t('Timezone')}</span>
       <select value={timezone} onChange={(e) => onTimezoneChange(e.target.value)}>
+        {/* Retain the current selection even if the host no longer offers it. */}
+        {timezones.includes(timezone) ? null : <option value={timezone}>{timezone || t('Unknown timezone')}</option>}
         {timezones.map((tz) => (
           <option key={tz} value={tz}>
             {tzCityLabel({ timezone: tz })}
@@ -75,66 +80,66 @@ function TimezoneField({ timezone, timezones, onTimezoneChange, t }: {
   );
 }
 
-/**
- * The `once` row: a date and a time input, both read as wall time in the
- * chosen timezone, plus that timezone. The instant stays the source of truth,
- * so an untouched value round-trips exactly even below minute precision.
- */
-function OnceFields({ state, timezones, onOnceAtChange, onTimeChange, onTimezoneChange, t }: {
-  state: ScheduleEditorState; timezones: string[]; onOnceAtChange: ((at: number | null) => void) | undefined;
+function onceFieldError(state: ScheduleEditorState): string | null {
+  try {
+    checkedOnceSchedule(state, new Date(Date.now()));
+    return null;
+  } catch (error) {
+    return scheduleInputError(error);
+  }
+}
+
+/** The once inputs retain wall-clock text independently of the resolved instant. */
+function OnceFields({ state, timezones, onOnceAtChange, onOnceWallChange, commitError, onTimeChange, onTimezoneChange, t }: {
+  state: ScheduleEditorState; timezones: string[]; onOnceAtChange: ScheduleFieldsProps['onOnceAtChange'];
+  onOnceWallChange: ScheduleFieldsProps['onOnceWallChange']; commitError: ScheduleFieldsProps['commitError'];
   onTimeChange: (time: string) => void; onTimezoneChange: (timezone: string) => void; t: ReturnType<typeof useT>;
 }) {
-  const at = state.onceAt ?? null;
-  const local = at === null ? '' : dateTimeLocalValue({ timezone: state.timezone, at });
-  const date = local.slice(0, 10);
-  const time = at === null ? state.time : local.slice(11, 16);
-  const change = ({ nextDate, nextTime }: { nextDate: string; nextTime: string }) => {
-    if (nextDate === '') {
-      onOnceAtChange?.(null);
-      return;
-    }
-    const next = dateTimeLocalToInstant({ timezone: state.timezone, value: `${nextDate}T${nextTime}` });
-    if (next !== null) onOnceAtChange?.(next);
+  const timezone = onceEditorTimezone(state);
+  const { date, time } = onceWallFromState(state);
+  const error = commitError ?? onceFieldError(state);
+  const change = (wall: OnceWallDraft) => {
+    // Standalone fields still support the instant callback used by existing hosts.
+    if (onOnceWallChange) onOnceWallChange(wall);
+    else onOnceAtChange?.(onceInstantFromWall(wall, timezone));
   };
-  // Keep the wall time the person picked when they switch timezone, as the
-  // other kinds do; only the instant behind it moves.
-  const changeTimezone = (timezone: string) => {
-    if (at !== null) {
-      const next = dateTimeLocalToInstant({ timezone, value: `${date}T${time}` });
-      if (next !== null) onOnceAtChange?.(next);
-    }
-    onTimezoneChange(timezone);
+  const changeTime = (nextTime: string) => {
+    // Only hosts using the legacy instant callback receive the shared time callback.
+    if (!onOnceWallChange) onTimeChange(nextTime);
+    change({ date, time: nextTime });
+  };
+  const changeTimezone = (nextTimezone: string) => {
+    // The wall-draft controller resolves timezone edits itself.
+    if (!onOnceWallChange && date) onOnceAtChange?.(onceInstantFromWall({ date, time }, nextTimezone));
+    onTimezoneChange(nextTimezone);
   };
   return (
-    <div className="jini-schedule-picker__row">
-      <label className="jini-schedule-picker__field">
-        <span>{t('Date')}</span>
-        <input type="date" value={date} onChange={(e) => change({ nextDate: e.target.value, nextTime: time })} />
-      </label>
-      <label className="jini-schedule-picker__field">
-        <span>{t('Time')}</span>
-        <input
-          type="time"
-          value={time}
-          onChange={(e) => {
-            onTimeChange(e.target.value);
-            change({ nextDate: date, nextTime: e.target.value });
-          }}
-        />
-      </label>
-      <TimezoneField timezone={state.timezone} timezones={timezones} onTimezoneChange={changeTimezone} t={t} />
-    </div>
+    <>
+      <div className="jini-schedule-picker__row">
+        <label className="jini-schedule-picker__field">
+          <span>{t('Date')}</span>
+          <input type="date" value={date} onChange={(e) => change({ date: e.target.value, time })} />
+        </label>
+        <label className="jini-schedule-picker__field">
+          <span>{t('Time')}</span>
+          <input type="time" value={time} onChange={(e) => changeTime(e.target.value)} />
+        </label>
+        <TimezoneField timezone={timezone} timezones={timezones} onTimezoneChange={changeTimezone} t={t} />
+      </div>
+      {error === null ? null : <p role="alert" className="jini-schedule-picker__error">{error}</p>}
+    </>
   );
 }
 
 /** The `cron` row: the expression, its timezone, and either the parse error or the next three runs in plain words. */
-function CronFields({ state, timezones, onCronExpressionChange, onTimezoneChange, t }: {
-  state: ScheduleEditorState; timezones: string[]; onCronExpressionChange: ((expression: string) => void) | undefined;
+function CronFields({ state, timezones, onCronExpressionChange, onTimezoneChange, commitError, t }: {
+  state: ScheduleEditorState; timezones: string[]; commitError: ScheduleFieldsProps['commitError']; onCronExpressionChange: ((expression: string) => void) | undefined;
   onTimezoneChange: (timezone: string) => void; t: ReturnType<typeof useT>;
 }) {
   const expression = state.cronExpression ?? '';
   const empty = expression.trim() === '';
-  const { error, runs } = empty ? { error: null, runs: [] } : cronPreview({ expression, timezone: state.timezone, now: new Date(), count: 3 });
+  const { error: previewError, runs } = empty ? { error: null, runs: [] } : cronPreview({ expression, timezone: state.timezone, now: new Date(), count: 3 });
+  const error = commitError ?? previewError;
   return (
     <>
       <div className="jini-schedule-picker__row">

@@ -215,7 +215,7 @@ describe('cronPreview', () => {
   it('names an unknown timezone instead of throwing Intl\'s own error', () => {
     const preview = cronPreview({ expression: '0 9 * * *', timezone: 'Mars/Base', now: new Date('2026-01-01T08:00:00Z') });
     expect(preview.runs).toEqual([]);
-    expect(preview.error).toBe('CRON_INVALID: Invalid timezone: Mars/Base');
+    expect(preview.error).toBe('ROUTINE_TIMEZONE_INVALID: Invalid timezone: Mars/Base');
   });
 });
 

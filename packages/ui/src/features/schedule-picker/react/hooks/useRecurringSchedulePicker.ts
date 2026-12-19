@@ -1,14 +1,19 @@
+import { isValidTimezone } from '@jini-ai/core/routine-schedule';
 import { useMemo, useRef, useState } from 'react';
 import type { RefObject, Dispatch, SetStateAction } from 'react';
 import { useDismissOnOutsideOrEscape } from '../../../../browser/index.js';
 import { detectLocalTimezone, listSupportedTimezones } from '../../../../utils/timezone.js';
 import {
-  buildScheduleValue,
+  checkedScheduleValue,
   clampMinute,
   defaultScheduleEditorState,
+  onceEditorTimezone,
+  onceInstantFromWall,
+  onceWallFromState,
   scheduleEditorStateFromValue,
+  scheduleInputError,
 } from '../../rules.js';
-import type { ScheduleEditorState, ScheduleValue } from '../../types.js';
+import type { OnceWallDraft, ScheduleEditorState, ScheduleValue } from '../../types.js';
 
 export interface UseRecurringSchedulePickerParams {
   value: ScheduleValue;
@@ -33,6 +38,9 @@ export interface UseRecurringSchedulePickerResult {
   setTimezone: (timezone: string) => void;
   /** Sets the `once` instant (epoch ms), or `null` when the date-time input is cleared. */
   setOnceAt: (at: number | null) => void;
+  /** Updates the once wall-clock fields without changing the recurring time. */
+  setOnceWall?: (wall: OnceWallDraft) => void;
+  commitError?: string | undefined;
   /** Sets the raw `cron` expression text exactly as typed. */
   setCronExpression: (expression: string) => void;
   /** Commits the current editor state as a `ScheduleValue` via `onChange`
@@ -59,6 +67,7 @@ export function useRecurringSchedulePicker({
   timezones,
 }: UseRecurringSchedulePickerParams, _optional: Record<string, never> = {}): UseRecurringSchedulePickerResult {
   const [open, setOpen] = useState(false);
+  const [refusal, setRefusal] = useState<{ state: ScheduleEditorState; message: string }>();
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const [state, setState] = useState<ScheduleEditorState>(() =>
@@ -78,8 +87,13 @@ export function useRecurringSchedulePicker({
   const close = () => setOpen(false);
 
   const commit = () => {
-    const next = buildScheduleValue(state);
-    if (next === null) return;
+    let next: ScheduleValue;
+    try {
+      next = checkedScheduleValue(state, new Date(Date.now()));
+    } catch (error) {
+      setRefusal({ state, message: scheduleInputError(error) });
+      return;
+    }
     onChange(next);
     setOpen(false);
   };
@@ -91,15 +105,36 @@ export function useRecurringSchedulePicker({
     containerRef,
     state,
     timezones: resolvedTimezones,
-    setKind: (kind) => setState((current) => ({ ...current, kind })),
+    setKind: (kind) => setState((current) => selectScheduleKind(current, kind)),
     setMinute: (minute) => setState((current) => ({ ...current, minute: clampMinute({ value: minute }) })),
     setTime: (time) => setState((current) => ({ ...current, time })),
     setWeekday: (weekday) => setState((current) => ({ ...current, weekday })),
-    setTimezone: (timezone) => setState((current) => ({ ...current, timezone })),
-    setOnceAt: (onceAt) => setState((current) => ({ ...current, onceAt })),
+    setTimezone: (timezone) => setState((current) => changeEditorTimezone(current, timezone)),
+    setOnceAt: (onceAt) => setState(({ onceWall: _onceWall, ...current }) => ({ ...current, onceAt })),
+    setOnceWall: (onceWall) => setState((current) => ({
+      ...current, onceWall, onceAt: onceInstantFromWall(onceWall, onceEditorTimezone(current)),
+    })),
+    // A refusal belongs to the exact draft that was submitted.
+    commitError: refusal?.state === state ? refusal.message : undefined,
     setCronExpression: (cronExpression) => setState((current) => ({ ...current, cronExpression })),
     commit,
   };
+}
+
+function selectScheduleKind(state: ScheduleEditorState, kind: ScheduleEditorState['kind']): ScheduleEditorState {
+  // Remember the once zone when leaving the tab so later recurring edits cannot move its instant.
+  if (state.kind === 'once') return { ...state, kind, onceTimezone: onceEditorTimezone(state) };
+  return { ...state, kind };
+}
+
+function changeEditorTimezone(state: ScheduleEditorState, timezone: string): ScheduleEditorState {
+  if (state.kind !== 'once') return { ...state, timezone };
+  // An untouched instant with an unknown zone has no wall-time interpretation to carry over.
+  if (!state.onceWall && !isValidTimezone({ tz: onceEditorTimezone(state) })) {
+    return { ...state, onceTimezone: timezone };
+  }
+  const onceWall = onceWallFromState(state);
+  return { ...state, onceTimezone: timezone, onceWall, onceAt: onceInstantFromWall(onceWall, timezone) };
 }
 
 /** Re-open from the latest committed value rather than stale in-progress edits. */

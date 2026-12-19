@@ -29,6 +29,11 @@ export interface WeekdayOption {
   long: string;
 }
 
+export interface OnceWallDraft {
+  date: string;
+  time: string;
+}
+
 /**
  * Editable working state for the schedule popover: unlike {@link ScheduleValue}
  * (a tagged union carrying only the active kind's fields), this carries every
@@ -44,6 +49,8 @@ export interface ScheduleEditorState {
   timezone: string;
   /** Epoch ms of the `once` schedule; `null` while the date-time input is empty. */
   onceAt?: number | null;
+  onceWall?: OnceWallDraft;
+  onceTimezone?: string;
   /** The raw `cron` expression text, exactly as typed. */
   cronExpression?: string;
 }
