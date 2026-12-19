@@ -1,9 +1,11 @@
+import type { ProviderIdAliases } from './aliases.js';
 import {
   providerOk, providerRejected, type ProviderContext, type ProviderRegistry, type ProviderResult, type RegisteredProvider,
 } from '../provider-registry.js';
 import type { ProviderEntry } from './entry.js';
 
 export interface SelectProviderOptions<Entry extends ProviderEntry<unknown>> {
+  readonly aliases?: ProviderIdAliases;
   readonly explicitId?: string;
   readonly settingId?: string;
   readonly credentialsPresent?: ReadonlySet<string> | ((key: string, providerId: string) => boolean);
@@ -52,7 +54,7 @@ export async function selectProvider<Entry extends ProviderEntry<unknown>>(
 ): Promise<ProviderResult<RegisteredProvider<Entry>>> {
   const id = options.explicitId ?? options.settingId;
   if (id !== undefined) {
-    const candidate = registry.get({ id });
+    const candidate = registry.get({ id: options.aliases?.resolve(id) ?? id });
     return candidate ? checkCandidate(candidate, registry.contract, options)
       : providerRejected({ code: 'not_found', message: 'The selected provider is not registered.' });
   }

@@ -4,3 +4,4 @@ export {
   type ProviderEntry, type ProviderLoadOptions,
 } from './provider-entry/entry.js';
 export { selectProvider, type SelectProviderOptions } from './provider-entry/select.js';
+export { createProviderIdAliases, type ProviderIdAliases } from './provider-entry/aliases.js';

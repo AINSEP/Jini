@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { defineProviderEntry, selectProvider, type ProviderEntry } from '../provider-entry.js';
+import { createProviderIdAliases, defineProviderEntry, selectProvider, type ProviderEntry } from '../provider-entry.js';
 import { createProviderRegistry, providerOk, providerRejected, providerUnknown } from '../provider-registry.js';
 
 const ctx = { workspaceId: 'w', mode: 'test' } as const;
@@ -66,4 +66,21 @@ test('paid and remote fallback require opt-in before any probe, including with c
     }
     expect(probe).toHaveBeenCalledTimes(3);
   }
+});
+
+test('aliases resolve only declared legacy ids at get and selection without changing registration', async () => {
+  const registry = registryFor([entry('tavily_search'), entry('default')]);
+  const mapping = { 'tavily-search': 'tavily_search' };
+  const aliases = createProviderIdAliases(mapping);
+  mapping['tavily-search'] = 'default';
+  const value = registry.get({ id: 'tavily_search' });
+  expect(aliases.get(registry, 'tavily-search')).toBe(value);
+  expect(aliases.resolve('other-id')).toBe('other-id');
+  expect(aliases.resolve('tavily_search')).toBe('tavily_search');
+  expect(registry.get({ id: 'tavily-search' })).toBeUndefined();
+  expect(() => registry.register({ definition: entry('tavily-search') })).toThrow(/must match/);
+  expect(await selectProvider(registry, { aliases, settingId: 'tavily-search' })).toEqual(providerOk({ value }));
+  expect(await selectProvider(registry, { aliases, explicitId: 'tavily-search' })).toEqual(providerOk({ value }));
+  expect(() => createProviderIdAliases({ 'old-id': 'new-id' })).toThrow(/valid target/);
+  expect(() => createProviderIdAliases({ canonical: 'other' })).toThrow(/hyphenated/);
 });
