@@ -9,6 +9,7 @@ import type { BoundLiveTurn as RuntimeBoundLiveTurn, Frame, RuntimeLiveChatWire,
 
 type LivePlatform = { child: ChildProcess; stderr: Buffer; signal: NodeJS.Signals };
 export type BoundLiveTurn = RuntimeBoundLiveTurn<LivePlatform>;
+export type LiveTurn = BoundLiveTurn['turn'];
 export type LiveChatWire = RuntimeLiveChatWire<LivePlatform>;
 export type LiveWirePorts = RuntimeLiveSessionPorts<LivePlatform>;
 type LiveSessionFactory = RuntimeLiveSessionFactory<LivePlatform>;
