@@ -17,6 +17,7 @@
       "./react": "browser",
       "./react/styles.css": "browser",
       "./browser": "browser",
+      "./testing": "universal",
       "./desktop": "desktop",
       "./desktop/preload": "desktop",
       "./macos": "node",
@@ -64,6 +65,11 @@
       "types": "./dist/browser/index.d.ts",
       "import": "./dist/browser/index.js",
       "default": "./dist/browser/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js",
+      "default": "./dist/testing/index.js"
     },
     "./desktop": {
       "types": "./dist/desktop/index.d.ts",

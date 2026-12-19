@@ -52,3 +52,13 @@ a nonempty draft or during IME composition.
 These moves have no compatibility shims. Publish and verify the matching Jini release set before
 updating host pins and imports together. OpenAI speech synthesis and ElevenLabs TTS/SFX remain
 in Integrations' guarded media dispatch.
+
+## Provider conformance
+
+Import `assertTranscriptionFixture` from `@jini-ai/voice/testing`. Pass your
+`TranscriptionPort` and `{ wavBuffer, expectedText }`, with bytes read from a WAV
+and an exact expected transcript. The helper rejects on unavailability, a
+transcript mismatch, or invalid timing. It can run in an app test or CI without
+opening a microphone. The repository suite uses a 100 ms, 440 Hz mono PCM tone
+and a byte-checking fake provider to verify the pipeline. Use a speech fixture
+with your real provider to check recognition.
