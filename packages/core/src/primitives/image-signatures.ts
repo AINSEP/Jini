@@ -84,3 +84,62 @@ export function hasWebpSignature({ body }: { readonly body: Uint8Array }, _optio
     && new TextDecoder().decode(body.slice(8, 12)) === 'WEBP';
 }
 
+
+/** Reads dimensions from a complete leading IHDR chunk. Does not validate or decode image data. */
+export function readPngDimensions({ body }: { readonly body: Uint8Array }): { width: number; height: number } | undefined {
+  // The first chunk must be a 13-byte IHDR with room for its CRC.
+  if (body.length < 33 || !hasPngSignature({ body })) return undefined;
+  const header = new DataView(body.buffer, body.byteOffset, 33);
+  if (header.getUint32(8) !== 13 || header.getUint32(12) !== 0x49484452) return undefined;
+  const width = header.getUint32(16);
+  const height = header.getUint32(20);
+  return width > 0 && height > 0 && width <= 0x7fffffff && height <= 0x7fffffff
+    ? { width, height } : undefined;
+}
+
+const JPEG_HEADER_BUDGET = 256 * 1024;
+const JPEG_FRAME_MARKERS: readonly number[] = [0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf];
+
+function readJpegFrame(header: DataView, offset: number, length: number): { width: number; height: number } | undefined {
+  // Each component requires a three-byte descriptor inside the frame.
+  if (length < 8) return undefined;
+  const components = header.getUint8(offset + 7);
+  if (components === 0 || length !== 8 + 3 * components) return undefined;
+  const height = header.getUint16(offset + 3);
+  const width = header.getUint16(offset + 5);
+  // A zero height defers dimensions into the encoded scan, which this reader never enters.
+  return width > 0 && height > 0 ? { width, height } : undefined;
+}
+
+function readJpegSegmentMarker(header: DataView, offset: number): number {
+  // JPEG permits repeated FF fill bytes ahead of a marker.
+  if (header.getUint8(offset) !== 0xff) return header.byteLength;
+  do { offset++; } while (offset < header.byteLength && header.getUint8(offset) === 0xff);
+  return offset;
+}
+
+function isJpegHeaderMarker(marker: number): boolean {
+  // Skip standalone markers and stop before start-of-scan or end-of-image.
+  return marker >= 0xc0 && (marker < 0xd0 || marker > 0xda);
+}
+
+/** Reads a JPEG frame header within the first 256 KiB without decoding the image. */
+export function readJpegDimensions({ body }: { readonly body: Uint8Array }): { width: number; height: number } | undefined {
+  if (!hasJpegSignature({ body })) return undefined;
+  const header = new DataView(body.buffer, body.byteOffset, Math.min(body.byteLength, JPEG_HEADER_BUDGET));
+  let offset = 2;
+  while (offset < header.byteLength) {
+    const markerOffset = readJpegSegmentMarker(header, offset);
+    // Require a marker and its full length field before reading either.
+    if (markerOffset + 3 > header.byteLength) break;
+    const marker = header.getUint8(markerOffset);
+    // Only length-bearing pre-scan segments are relevant.
+    if (!isJpegHeaderMarker(marker)) break;
+    offset = markerOffset + 1;
+    const length = header.getUint16(offset);
+    if (length < 2 || offset + length > header.byteLength) break;
+    if (JPEG_FRAME_MARKERS.includes(marker)) return readJpegFrame(header, offset, length);
+    offset += length;
+  }
+  return undefined;
+}
