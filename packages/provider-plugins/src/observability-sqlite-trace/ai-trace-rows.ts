@@ -1,10 +1,10 @@
 import type {
-  AiCapturedText, AiContentCapture, AiTraceEvent, AiTraceModelTurn,
+  AiCapturedText, AiContentCapture, AiTraceEvent, AiTraceModelTurn, AiTracePayloadSizes,
   AiTraceRunFinished, AiTraceRunStarted, AiTraceToolCall, AiTokenUsage,
 } from '@jini-ai/core/contracts/ai-trace';
 import type { SqliteTraceTags } from './contract.js';
 import { mask } from './redaction.js';
-import { RUN_KEY, TOOL_KEY, TURN_KEY, upsert, type Statement } from './statements.js';
+import { RUN_KEY, TOOL_KEY, TURN_KEY, update, upsert, type Statement } from './statements.js';
 
 export interface AiTraceRowSettings {
   tags: SqliteTraceTags;
@@ -12,10 +12,10 @@ export interface AiTraceRowSettings {
   capture: AiContentCapture;
 }
 
-function captured({ value, settings }: { value: AiCapturedText | null; settings: AiTraceRowSettings }): { chars: number | null; text: string | null } {
-  if (value === null || settings.capture === 'off') return { chars: null, text: null };
+function captured({ value, settings }: { value: AiCapturedText | null; settings: AiTraceRowSettings }): { chars: number | null; bytes: number | null; text: string | null } {
+  if (value === null || settings.capture === 'off') return { chars: null, bytes: null, text: null };
   const text = settings.capture === 'full' && value.text !== undefined ? mask({ text: value.text, secrets: settings.secrets }) : null;
-  return { chars: value.chars, text };
+  return { chars: value.chars, bytes: value.bytes ?? null, text };
 }
 
 function errorText({ message, label, settings }: { message: string | null; label: string; settings: AiTraceRowSettings }): string | null {
@@ -78,10 +78,21 @@ function toolCall({ event, settings }: { event: AiTraceToolCall; settings: AiTra
   const output = captured({ value: event.output, settings });
   return upsert({ table: 'tool_calls', conflictOn: TOOL_KEY, row: {
     ...settings.tags, trace_id: event.traceId, tool_call_id: event.toolCallId, turn_id: event.turnId,
-    name: mask({ text: event.name, secrets: settings.secrets }), input_chars: input.chars, input_text: input.text,
-    output_chars: output.chars, output_text: output.text, is_error: event.isError ? 1 : 0,
+    name: mask({ text: event.name, secrets: settings.secrets }),
+    input_chars: input.chars, input_bytes: input.bytes, input_text: input.text,
+    output_chars: output.chars, output_bytes: output.bytes, output_text: output.text,
+    image_count: event.imageCount ?? null, image_bytes: event.imageBytes ?? null,
+    is_error: event.isError ? 1 : 0,
     error_class: event.errorClass, failure_stage: event.failureStage ?? null,
     started_at: event.startedAt, ended_at: event.endedAt,
+  } });
+}
+
+/** Host-measured sizes land on the already-recorded turn; an unknown turn is a no-op. */
+export function turnPayloadStatement({ payload, settings }: { payload: AiTracePayloadSizes; settings: AiTraceRowSettings }): Statement {
+  const { app, scenario, commit } = settings.tags;
+  return update({ table: 'turns', where: { app, scenario, commit, trace_id: payload.traceId, turn_id: payload.turnId }, row: {
+    raw_frames: payload.rawFrames, raw_bytes: payload.rawBytes, events_json_bytes: payload.eventsJsonBytes,
   } });
 }
 

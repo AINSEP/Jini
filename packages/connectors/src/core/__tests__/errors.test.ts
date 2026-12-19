@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+import { CONNECTOR_ERROR_CODES, ConnectorError } from '../errors.js';
+
+describe('ConnectorError', () => {
+  it('carries its code, message and name', () => {
+    const error = new ConnectorError({ code: 'CONNECTOR_NOT_FOUND', message: "connector 'acme/docs' was not found" });
+    expect(error).toBeInstanceOf(Error);
+    expect(error.name).toBe('ConnectorError');
+    expect(error.code).toBe('CONNECTOR_NOT_FOUND');
+    expect(error.message).toBe("connector 'acme/docs' was not found");
+    expect(error.cause).toBeUndefined();
+  });
+
+  it('keeps a cause when one is supplied', () => {
+    const cause = new Error('offline');
+    const error = new ConnectorError({ code: 'CONNECTOR_REGISTRY_UNAVAILABLE', message: 'registry down', cause });
+    expect(error.cause).toBe(cause);
+  });
+
+  it('publishes exactly the five documented codes', () => {
+    expect(CONNECTOR_ERROR_CODES).toEqual([
+      'CONNECTOR_REGISTRY_UNAVAILABLE',
+      'CONNECTOR_INVALID_URL',
+      'CONNECTOR_LOCAL_NOT_ALLOWED',
+      'CONNECTOR_ID_CONFLICT',
+      'CONNECTOR_NOT_FOUND',
+    ]);
+  });
+});

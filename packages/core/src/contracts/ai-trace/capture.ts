@@ -18,10 +18,28 @@ export interface CaptureTextOptions {
   readonly exactSecrets?: ReadonlyArray<string | undefined | null> | undefined;
 }
 
-/** `off` → `null`; `metadata` → `{ chars }`; `full` → redacted (then truncated) text plus counts. */
+/** UTF-8 size without allocating an encoded copy: captures can be tens of megabytes. */
+export function utf8ByteLength({ text }: { text: string }): number {
+  let bytes = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff && index + 1 < text.length
+      && text.charCodeAt(index + 1) >= 0xdc00 && text.charCodeAt(index + 1) <= 0xdfff) { bytes += 4; index += 1; }
+    else bytes += 3;
+  }
+  return bytes;
+}
+
+/**
+ * Original capture-mode contract:
+ * `off` → `null`; `metadata` → `{ chars }`; `full` → redacted (then truncated) text plus counts.
+ * Metadata also tracks the original UTF-8 byte size now, so payload budgets can be measured without storing content.
+ */
 export function captureText({ text }: { text: string | null | undefined }, { mode = 'metadata', maxChars = DEFAULT_MAX_CAPTURED_CHARS, exactSecrets = [] }: CaptureTextOptions = {}): AiCapturedText | null {
   if (mode === 'off' || text === null || text === undefined) return null;
-  if (mode === 'metadata') return { chars: text.length };
+  if (mode === 'metadata') return { chars: text.length, bytes: utf8ByteLength({ text }) };
   return captureFullText({ text, maxChars, exactSecrets });
 }
 
@@ -31,6 +49,7 @@ function captureFullText({ text, maxChars, exactSecrets }: { text: string; maxCh
   const truncated = redacted.length > maxChars;
   return {
     chars: text.length,
+    bytes: utf8ByteLength({ text }),
     text: truncated ? redacted.slice(0, maxChars) : redacted,
     ...(truncated ? { truncated } : {}),
     ...(Object.keys(counts).length ? { redactions: counts } : {}),

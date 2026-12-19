@@ -521,6 +521,14 @@ describe('listProviderModels', () => {
     expect(init.dispatcher).toBe(dispatcher);
   });
 
+  it('omits an explicitly undefined dispatcher from model catalog requests', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: [{ id: 'a' }] })));
+    const { protocol, baseUrl, apiKey, ...options } = baseInput({ requestInit: { dispatcher: undefined } });
+    const result = await listProviderModels({ protocol, baseUrl, apiKey }, { ...options, fetchFn });
+    expect(result.ok).toBe(true);
+    expect(fetchFn.mock.calls[0]![1]).not.toHaveProperty('dispatcher');
+  });
+
   it('uses the default DNS lookup when none is supplied', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, text: async () => JSON.stringify({ data: [{ id: 'a' }] }) }));
     const input: ProviderModelsInput = { protocol: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: 'k' };
