@@ -997,6 +997,10 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 
 ## capability · `@jini-ai/vibecoding`
 
+| Entry point | Capability | Exports |
+|---|---|---|
+| `@jini-ai/vibecoding/core` | Advance a native turn baseline across host saves and keep the author’s captured bytes when a later read disagrees. | `createNativeTurnCapture`, `NativeTurnCommit` |
+
 [README](packages/vibecoding/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aivibecoding)
 
 | Entry point | What it does | Key exports |
