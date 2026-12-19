@@ -1149,6 +1149,10 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 ## `@jini-ai/agent-runtime`
 
+| Entry point | Capability | Exports |
+|---|---|---|
+| `@jini-ai/agent-runtime` | Reuse admitted agent discovery and model catalogs for equivalent scans until a forced refresh. | `detectAgentsStream` |
+
 <details><summary>Show entries</summary>
 
 | Entry point | Key exports / assets | Runtime | Static imports |
@@ -3147,6 +3151,11 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 ## `@jini-ai/diagnostics`
 
+| Entry point | Capability | Exports |
+|---|---|---|
+| `@jini-ai/diagnostics/observability` | Correlate renderer faults to an operation within the admitted owner and window, then acknowledge the stored incident. | `createRendererFaultRelay`, `handleRendererFaultV1`, `RendererOperationContext`, `RendererFaultScope`, `RendererFaultHandlerPorts` |
+| `@jini-ai/diagnostics/log-file` | Flush rotating incident records before acknowledging writes and report storage failures to the caller. | `createDurableIncidentFileSink`, `DurableIncidentFileSink`, `IncidentLogMetadata`, `IncidentWriteError` |
+
 <details><summary>Show entries</summary>
 
 | Entry point | Key exports / assets | Runtime | Static imports |
@@ -3156,8 +3165,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/diagnostics/console-tee` | `installConsoleTee`, `createRedactedOutputSink`, `RetainedOutputTail`, `RedactedOutputSinkOptional`, `ConsoleTeeLevel`, `ConsoleTeeBuffer`, `TeeableConsole`, `InstallConsoleTeeRequired`, `InstallConsoleTeeOptional` | node | Tovu |
 | `@jini-ai/diagnostics/domain-dns` | `readPublicDomain`, `readPublicDnsName`, `createDomainDnsChecks`, `TlsStatus`, `DomainDnsInputError`, `DnsRecordType`, `DnsQuery`, `PublicDnsResolver`, `DomainDnsOperation`, `DomainDnsDependencies`, `DomainDnsChecks` | node | Tovu |
 | `@jini-ai/diagnostics/local-text` | `redactLocalText` | node | Tovu |
-| `@jini-ai/diagnostics/log-file` | `createRotatingLogFileSink`, `readLogFileTail`, `installConsoleLogFile`, `createLogBuffer`, `LogFileSink`, `LogFileOptions`, `LogBuffer`, `LogBufferOptions`, `LogEntry`, `LogInput`, `ConsoleLogFileOptions` | node | — |
-| `@jini-ai/diagnostics/observability` | `resolveObservabilityConfig`, `combineObservabilityPorts`, `createHookObservabilityPort`, `instrumentStorageKernel`, `ObservabilityConfigDisabled`, `ObservabilityConfigEnabled`, `ObservabilityConfig`, `ObservabilityExportFacts`, `observabilityExportAllowed`, `RequestObservation`, `RequestLogPort`, `RequestMetricsPort`, `RequestIdGenerator`, `TraceSpanPort`, `SpanScopePort`, `redactOperationAttributes`, `errorType`, `redactLabel`, `ReportedErrorDescription`, `describeReportedError`, `installGlobalErrorReporting`, `GlobalErrorReport`, `GlobalErrorReportingArgs`, `GlobalErrorReportingOptions`, `GlobalErrorTarget`, `RequestHookOptions`, `QueryDescription`, `describeQueryNode`, `InstrumentableKernel`, `FetchLike`, `trackFetch`, `trackHttpClient`, `ProviderTelemetryReport`, `ProviderTelemetryStatus`, `ProviderDeliveryStatus`, `TelemetryDeliveryMonitor`, `describeTelemetryFailure`, `createTelemetryDeliveryMonitor`, `observabilityProviderContract`, `TelemetryTestResult`, `TelemetryTestSignal`, `TrackerOptions`, `TrackerProviders`, `createNoopTracker` | universal | Tovu, OM, DIFM, Jenzi |
+| `@jini-ai/diagnostics/log-file` | `createDurableIncidentFileSink`, `DurableIncidentFileSink`, `IncidentLogMetadata`, `IncidentWriteError`, `createRotatingLogFileSink`, `readLogFileTail`, `installConsoleLogFile`, `createLogBuffer`, `LogFileSink`, `LogFileOptions`, `LogBuffer`, `LogBufferOptions`, `LogEntry`, `LogInput`, `ConsoleLogFileOptions` | node | — |
+| `@jini-ai/diagnostics/observability` | `RendererOperationContext`, `RendererFaultScope`, `RendererFaultHandlerPorts`, `resolveObservabilityConfig`, `combineObservabilityPorts`, `createHookObservabilityPort`, `instrumentStorageKernel`, `ObservabilityConfigDisabled`, `ObservabilityConfigEnabled`, `ObservabilityConfig`, `ObservabilityExportFacts`, `observabilityExportAllowed`, `RequestObservation`, `RequestLogPort`, `RequestMetricsPort`, `RequestIdGenerator`, `TraceSpanPort`, `SpanScopePort`, `redactOperationAttributes`, `errorType`, `redactLabel`, `ReportedErrorDescription`, `describeReportedError`, `installGlobalErrorReporting`, `GlobalErrorReport`, `GlobalErrorReportingArgs`, `GlobalErrorReportingOptions`, `GlobalErrorTarget`, `RequestHookOptions`, `QueryDescription`, `describeQueryNode`, `InstrumentableKernel`, `FetchLike`, `trackFetch`, `trackHttpClient`, `ProviderTelemetryReport`, `ProviderTelemetryStatus`, `ProviderDeliveryStatus`, `TelemetryDeliveryMonitor`, `describeTelemetryFailure`, `createTelemetryDeliveryMonitor`, `observabilityProviderContract`, `TelemetryTestResult`, `TelemetryTestSignal`, `TrackerOptions`, `TrackerProviders`, `createNoopTracker` | universal | Tovu, OM, DIFM, Jenzi |
 | `@jini-ai/diagnostics/observability/node` | `createAsyncLocalSpanScope`, `reportErrorOnce`, `redactedError`, `runWithErrorReportScope`, `ErrorReportScope`, `createTracker`, `createTrackerWarning`, `createTelemetryTestProbe`, `observabilityNodeProviderContext` | node | Tovu, OM, Jenzi |
 | `@jini-ai/diagnostics/observability/tool-registrations` | `createObservabilityAgentToolCatalog`, `buildObservabilityRegistrations`, `observabilityDerivedRisk`, `ObservabilityToolDeps`, `ObservabilityCatalogArgs`, `contributeObservabilityTools` | universal | Tovu |
 | `@jini-ai/diagnostics/redaction/repo-secret-scan` | `scanTrackedRepo`, `scanRepoHistory`, `SecretScanViolation` | universal | — |
@@ -3231,6 +3240,10 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 ## `@jini-ai/http-kit`
 
+| Entry point | Capability | Exports |
+|---|---|---|
+| `@jini-ai/http-kit/node-bridge` | Reject oversized uploads while keeping caller-owned Node streams open. | `readBoundedBytes`, `BoundedBytesOptions` |
+
 <details><summary>Show entries</summary>
 
 | Entry point | Key exports / assets | Runtime | Static imports |
@@ -3244,7 +3257,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/http-kit/html-response` | `captureHtmlResponse` | node | Tovu |
 | `@jini-ai/http-kit/local-access` | `decideLocalAccess`, `createLocalAccessMiddleware`, `createLocalAccessUpgradeGuard`, `createLocalAccessModeStore`, `createLocalAccessSecretStore`, `createLocalAccessPack`, [guide](packages/http-kit/docs/guides/local-access.md), `localAccessMode`, `LocalAccessMode`, `LocalAccessSecretStore`, `LocalAccessPolicy`, `LocalAccessRequest`, `LocalAccessCode`, `LocalAccessOutcome`, `LocalAccessModeStore`, `LocalAccessOptions`, `LocalUpgradeHandler`, `LocalAccessApproval`, `LocalAccessModeOptions`, `LocalAccessToolOptions` | node | — |
 | `@jini-ai/http-kit/middleware` | `rejectOversizedJsonBody`, `ErrorResponseFactory`, `BodySizeLimitRequired`, `BodySizeLimitOptional`, `createDaemonAuthMiddleware`, `createRunOwnershipMiddleware`, `createOwnedRunListHandler`, `RunAccessDecision`, `DaemonAuthRequired`, `RunOwnershipRequired`, `OwnedRunListRequired` | node | Tovu |
-| `@jini-ai/http-kit/node-bridge` | `readBoundedBytes`, `BodySource`, `ByteBodyResult`, `sendBoundedBodyRefusal`, `readBoundedBody`, `validateRequestMetadata`, `createNodeDispatcher`, `sendFileResponse`, `sendWebResponse`, `SendWebResponseOptions`, `BoundedBodyOptions`, `BoundedBodyResult`, `BoundedBodyFailure`, `RequestMetadataPolicy`, `RequestMetadataResult`, `NodeDispatchOptions`, `UnhandledErrorReport`, `NodeDispatcherOptions`, `NodeDispatchRoute`, `NodeDispatcher`, `maxReserializedJsonBytes`, `nodeRequestHeaders` | node | Tovu, OM, Jenzi, Sanaa |
+| `@jini-ai/http-kit/node-bridge` | `readBoundedBytes`, `BoundedBytesOptions`, `BodySource`, `ByteBodyResult`, `sendBoundedBodyRefusal`, `readBoundedBody`, `validateRequestMetadata`, `createNodeDispatcher`, `sendFileResponse`, `sendWebResponse`, `SendWebResponseOptions`, `BoundedBodyOptions`, `BoundedBodyResult`, `BoundedBodyFailure`, `RequestMetadataPolicy`, `RequestMetadataResult`, `NodeDispatchOptions`, `UnhandledErrorReport`, `NodeDispatcherOptions`, `NodeDispatchRoute`, `NodeDispatcher`, `maxReserializedJsonBytes`, `nodeRequestHeaders` | node | Tovu, OM, Jenzi, Sanaa |
 | `@jini-ai/http-kit/node-listener` | `createNodeListener`, `NodeListenerLimits`, `NodeListener` | node | OM |
 | `@jini-ai/http-kit/observability` | `logCompletedRequest`, `markRequestRoute`, `trackNodeRequest`, `createRequestTrackingMiddleware`, `applyRequestTracking` | node | Tovu |
 | `@jini-ai/http-kit/range` | `parseRangeHeader`, `ParsedRange`, `ParseRangeHeaderRequired` | universal | Tovu, OM |
@@ -4145,11 +4158,15 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 ## `@jini-ai/vibecoding`
 
+| Entry point | Capability | Exports |
+|---|---|---|
+| `@jini-ai/vibecoding/core` | Advance a native turn baseline across host saves and keep the author’s captured bytes when a later read disagrees. | `createNativeTurnCapture`, `NativeTurnCommit` |
+
 <details><summary>Show entries</summary>
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
-| `@jini-ai/vibecoding` | `EditTarget`, `applyEdits`, `createEditHistory`, `ApplyOutcome`, `PartId`, `PartRef`, `Snapshot`, `ValidationResult`, `ProposedEdit`, `applyEdit`, `correctionsFor`, `EditHistory`, `EditHistoryOptions`, `EditHistoryTransactionOptions`, `HistoryEntry`, `PartChange`, `createTurnChangeReceipt`, `undoTurnChangeReceipt`, `TurnChangeConflictError`, `TurnChangeReceipt`, `TurnChangeUndoPort`, `TurnChangeUndoResult`, `TurnContentChange`, `FileChange`, `RevisionToken`, `ProjectDiagnostic`, `ProjectCandidate`, `ProjectValidator`, `ProjectErrorCode`, `ProjectError`, `ProjectLimits`, `TurnResult`, `ProjectSnapshot`, `FileTreeProject`, `ProjectFilesystemPort`, `createCommandHistory`, `createHistoryToolRegistrations`, `CommandHistory`, `CommandHistoryPorts`, `CommandHistoryState`, `captureTurnSnapshot`, `receiptFromSnapshots`, `TurnSnapshot`, `createTurnDeleteUndoApproval`, `TurnDeleteUndoApprovalRequiredError`, `TurnChangeUndoOptions`, `TurnDeleteUndoGate` | universal | — |
+| `@jini-ai/vibecoding` | `NativeTurnCommit`, `EditTarget`, `applyEdits`, `createEditHistory`, `ApplyOutcome`, `PartId`, `PartRef`, `Snapshot`, `ValidationResult`, `ProposedEdit`, `applyEdit`, `correctionsFor`, `EditHistory`, `EditHistoryOptions`, `EditHistoryTransactionOptions`, `HistoryEntry`, `PartChange`, `createTurnChangeReceipt`, `undoTurnChangeReceipt`, `TurnChangeConflictError`, `TurnChangeReceipt`, `TurnChangeUndoPort`, `TurnChangeUndoResult`, `TurnContentChange`, `FileChange`, `RevisionToken`, `ProjectDiagnostic`, `ProjectCandidate`, `ProjectValidator`, `ProjectErrorCode`, `ProjectError`, `ProjectLimits`, `TurnResult`, `ProjectSnapshot`, `FileTreeProject`, `ProjectFilesystemPort`, `createCommandHistory`, `createHistoryToolRegistrations`, `CommandHistory`, `CommandHistoryPorts`, `CommandHistoryState`, `captureTurnSnapshot`, `receiptFromSnapshots`, `TurnSnapshot`, `createTurnDeleteUndoApproval`, `TurnDeleteUndoApprovalRequiredError`, `TurnChangeUndoOptions`, `TurnDeleteUndoGate` | universal | — |
 | `@jini-ai/vibecoding/core` | `EditTarget`, `applyEdits`, `createEditHistory`, `createTurnChangeReceipt`, `undoTurnChangeReceipt`, `ApplyOutcome`, `PartId`, `PartRef`, `Snapshot`, `ValidationResult`, `ProposedEdit`, `applyEdit`, `correctionsFor`, `EditHistory`, `EditHistoryOptions`, `EditHistoryTransactionOptions`, `HistoryEntry`, `PartChange`, `TurnChangeConflictError`, `TurnChangeReceipt`, `TurnChangeUndoPort`, `TurnChangeUndoResult`, `TurnContentChange`, `FileChange`, `RevisionToken`, `ProjectDiagnostic`, `ProjectCandidate`, `ProjectValidator`, `ProjectErrorCode`, `ProjectError`, `ProjectLimits`, `TurnResult`, `ProjectSnapshot`, `FileTreeProject`, `ProjectFilesystemPort`, `createCommandHistory`, `createHistoryToolRegistrations`, `CommandHistory`, `CommandHistoryPorts`, `CommandHistoryState`, `captureTurnSnapshot`, `receiptFromSnapshots`, `TurnSnapshot`, `TurnDeleteUndoApprovalRequiredError`, `TurnChangeUndoOptions`, `TurnDeleteUndoGate` | universal | Jenzi |
 | `@jini-ai/vibecoding/html` | `createHtmlRegionTarget`, `isValidRegionHandle`, `HtmlDocumentStore`, `HtmlRegionParser`, `HtmlRegionTargetDeps`, `HtmlRegionTargetOptions`, `AGENT_ELEMENT_ATTRIBUTE`, `HtmlRegionScan`, `HtmlTopLevelElement`, `RegionHandleOptions`, `RegionLookup`, `RegionLookupProblem`, `RegionMoveProblem`, `ScannedRegion`, `UntaggedSection`, `handlesMadeAmbiguous`, `locateRegion`, `moveRegion`, `regionHandlesIn`, `replaceRegionInner`, `suggestRegionHandle`, `untaggedTopLevelSections` | universal | Tovu |
 | `@jini-ai/vibecoding/html/node` | `createParse5RegionParser`, `isValidRegionHandle`, `scanHtmlRegions`, `HtmlRegionScan`, `HtmlTopLevelElement`, `ScannedRegion` | node | Tovu |
