@@ -47,7 +47,7 @@
       ]
     },
     "optionalPeers": {
-      "electron": "opt-in: import @jini-ai/voice-macos/desktop/preload inside Electron."
+      "electron": "opt-in: native speech preload; import @jini-ai/voice-macos/desktop/preload — Run the host preload in Electron to expose the speech bridge."
     }
   },
   "type": "module",
