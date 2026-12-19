@@ -1123,6 +1123,10 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 
 ## `@jini-ai/agent-runtime`
 
+| Entry point | Capability | Exports |
+|---|---|---|
+| `@jini-ai/agent-runtime` | Reuse admitted agent discovery and model catalogs for equivalent scans until a forced refresh. | `detectAgentsStream` |
+
 <details><summary>Show entries</summary>
 
 | Entry point | Key exports / assets | Runtime | Static imports |

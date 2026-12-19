@@ -156,6 +156,10 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 
 ## agent · `@jini-ai/agent-runtime`
 
+| Entry point | Capability | Exports |
+|---|---|---|
+| `@jini-ai/agent-runtime` | Reuse admitted agent discovery and model catalogs for equivalent scans until a forced refresh. | `detectAgentsStream` |
+
 [README](packages/agent-runtime/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiagent-runtime)
 
 | Entry point | What it does | Key exports |
