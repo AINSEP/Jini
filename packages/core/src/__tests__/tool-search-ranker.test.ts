@@ -74,6 +74,16 @@ describe('createToolSearchIndex', () => {
     expect(ids(rows, 'the')).toEqual(['reader.open']);
   });
 
+  it('indexes a sectioned description only up to its first section, so naming a sibling does not steal its query', () => {
+    const rows = [
+      { id: 'comment.approve', description: "Publish one held comment.\nDon't use when: listing the moderation queue; use comment.queue." },
+      { id: 'comment.queue', description: 'Show the comment moderation queue.' },
+      { id: 'legacy.notes', description: 'Plain prose that says Arguments: inline, not as a section header.' },
+    ];
+    expect(ids(rows, 'moderation queue')).toEqual(['comment.queue']);
+    expect(ids(rows, 'section header')).toEqual(['legacy.notes']);
+  });
+
   it('matches plural and singular forms through stemming', () => {
     const rows = [{ id: 'campaign.create', description: 'Create one campaign' }, { id: 'other', description: 'Unrelated' }];
     expect(ids(rows, 'campaigns')).toEqual(['campaign.create']);

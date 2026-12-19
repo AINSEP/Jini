@@ -33,13 +33,18 @@ export interface ToolSearchField {
   readonly weight: number;
   /** Also index the whole lowercased value as one exact-match token (used for ids). */
   readonly exactToken?: boolean;
+  /** Index only the text before the first tool-description section (`Use when:` … `Fails when:`). */
+  readonly leadOnly?: boolean;
 }
 
-/** Purpose outweighs long prose; legacy rows still match on their description and vocabulary. */
+/** Purpose outweighs long prose; legacy rows still match on their description and vocabulary.
+ * A sectioned description indexes only its lead: "Don't use when" and "Arguments" name neighbouring
+ * tools, so indexing them let a rewritten tool win its siblings' queries (phase-0 tool-search gate,
+ * 2026-12-19). Describe and hit text still carry the full description. */
 export const TOOL_SEARCH_FIELDS: readonly ToolSearchField[] = [
   { key: 'id', weight: 6, exactToken: true },
   { key: 'purpose', weight: 3 },
-  { key: 'description', weight: 1 },
+  { key: 'description', weight: 1, leadOnly: true },
   { key: 'keywords', weight: 4 },
   { key: 'usageNotes', weight: 0.5 },
 ];
@@ -150,9 +155,14 @@ function analyzeField(text: string, field: ToolSearchField): AnalyzedField {
   return { terms, positions };
 }
 
-function fieldText(row: object, key: string): string {
+/** The section headings `checkToolDescription` (`./tool-description.ts`) requires, in any order. */
+const DESCRIPTION_SECTION = /^[ \t]*(?:Use when|Don't use when|Arguments|Returns|Side effects|Fails when):/m;
+
+function fieldText(row: object, { key, leadOnly }: ToolSearchField): string {
   const value = (row as Readonly<Record<string, unknown>>)[key];
-  return typeof value === 'string' ? value : '';
+  if (typeof value !== 'string') return '';
+  const section = leadOnly ? value.search(DESCRIPTION_SECTION) : -1;
+  return section < 0 ? value : value.slice(0, section);
 }
 
 /** One ranked row: its registration index, a positive score (higher is better) and term coverage. */
@@ -227,7 +237,7 @@ export function createToolSearchIndex(
     fields?: readonly ToolSearchField[] | undefined; engine?: ToolSearchEngine | undefined;
   } = {},
 ): ToolSearchIndex {
-  const documents = rows.map(row => fields.map(field => analyzeField(fieldText(row, field.key), field)));
+  const documents = rows.map(row => fields.map(field => analyzeField(fieldText(row, field), field)));
   const engineIndex = engine.build({
     fields: fields.map(({ key, weight }) => ({ name: key, weight })),
     documents: documents.map((document, id) => ({ id, fields: document.map(field => field.terms) })),
