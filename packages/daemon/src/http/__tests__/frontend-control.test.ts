@@ -99,7 +99,7 @@ describe('createFrontendControl', () => {
     it('exposes only the extension, the registrations, the owner-checked begin, the run/request bind hooks and the attached-session check', () => {
       const control = createFrontendControl({ capabilities: [PAGE_CLICK], resolveBindToken: () => undefined });
 
-      expect(Object.keys(control).sort()).toEqual(['begin', 'bindOnStarted', 'bindRequest', 'hasAttachedSession', 'routes', 'toolRegistrations']);
+      expect(Object.keys(control).sort()).toEqual(['advertisesTool', 'begin', 'bindOnStarted', 'bindRequest', 'hasAttachedSession', 'routes', 'toolRegistrations']);
     });
 
     // The registry's invoke() drives a real user's screen with no policy, confirmation, timeout or
@@ -299,6 +299,30 @@ describe('createFrontendControl', () => {
 
       surface.close();
       await vi.waitFor(() => expect(control.hasAttachedSession({ runId: 'run-1' })).toBe(false));
+    });
+
+    it('offers and authorizes only tools from the live bound session', async () => {
+      const control = createFrontendControl({
+        capabilities: [PAGE_CLICK, PAGE_FILL], resolveBindToken: ({ request }) => request.contextRef,
+      }, { policy: ALLOW_ALL });
+      const base = await listen(control);
+      const surface = await attachSurface(base, 'page.click');
+      const run = { id: 'run-1' };
+      const available = (toolId: string) => control.advertisesTool({ runId: run.id, toolId });
+      const authorize = (toolId: string) => {
+        const registration = control.toolRegistrations.find(({ descriptor }) => descriptor.id === toolId)!;
+        return registration.policy.authorize({ run, tool: registration.descriptor, principal: { id: 'owner', kind: 'user' }, input: {} });
+      };
+      expect(available('page.click')).toBe(false);
+      control.bindOnStarted(startContext(run.id, surface.bindToken));
+      expect(available('page.click')).toBe(true);
+      expect(available('page.fill')).toBe(false);
+      expect(available('page.batch')).toBe(true);
+      expect(authorize('page.click')).toBe('allow');
+      expect(authorize('page.fill')).toBe('deny');
+      surface.close();
+      await vi.waitFor(() => expect(authorize('page.click')).toBe('deny'));
+      expect(available('page.batch')).toBe(false);
     });
 
     it('answers false once an owned session expires', async () => {
