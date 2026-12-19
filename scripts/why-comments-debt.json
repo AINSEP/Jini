@@ -2360,6 +2360,10 @@
     {
       "id": "f9d11a34fa83",
       "reason": "multi-principal warning replaced by a lock in #144; notePrincipal's new comment ('Lock before the first mailbox read') explains it."
+    },
+    {
+      "id": "0a8ade3f44f1",
+      "reason": "BrowserSpec in packages/provider-plugins/src/__tests__/artifact.integration.test.ts now supports both chart and diagram declarations. The artifact test defaults an omitted kind to chart and verifies the explicit diagram kind for diagram-dagre."
     }
   ]
 }
