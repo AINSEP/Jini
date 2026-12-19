@@ -73,12 +73,12 @@ function toolIdentity({ row }: { row: ToolDisplayRow }): string {
 }
 
 /**
- * Ids of failed rows retried by a later success. An explicit predecessor ID takes precedence
- * over matching the tool and target (owner, 2026-10-31: a
+ * Ids of failed rows that a LATER successful call of the same tool and target retried (owner, 2026-10-31: a
  * red "HTTP 400 … page was NOT written" row and "· 2 failed" stayed on screen after the immediate
  * retry wrote the page). Those rows render as a neutral "Retried" and are not counted as failed;
  * a failure nothing later succeeded at stays red. Inputs without target coordinates match by
  * tool alone; a targetless success cannot clear a failure naming a target. Pass one turn's rows.
+ * An explicit predecessor ID takes precedence over matching the tool and target.
  * @complexity O(n + target bytes) time and space.
  */
 export function retriedToolRowIds({ rows }: { rows: readonly ToolDisplayRow[] }, _options = {}): ReadonlySet<string> {
@@ -92,7 +92,9 @@ export function retriedToolRowIds({ rows }: { rows: readonly ToolDisplayRow[] },
     if (row.status === 'complete') {
       if (retryOf) replacedLater.add(retryOf);
       else succeededLater.add(retryIdentity({ row }));
-    } else if (isFailedToolRow({ row }) && (replacedLater.has(row.id) || succeededLater.has(retryIdentity({ row })))) {
+      continue;
+    }
+    if (isFailedToolRow({ row }) && (replacedLater.has(row.id) || succeededLater.has(retryIdentity({ row })))) {
       retried.add(row.id);
     }
   }

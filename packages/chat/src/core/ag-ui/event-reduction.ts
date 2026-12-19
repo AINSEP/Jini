@@ -22,7 +22,7 @@ export interface AgUiToAgentTranslationState {
   readonly toolOptions?: ToolDecodeOptions;
 }
 
-/** One call between its `TOOL_CALL_START` and `TOOL_CALL_END`. Display correlation fields are
+/** One call between its `TOOL_CALL_START` and `TOOL_CALL_END`. `toolOrigin` and `bridgeCall` are
  *  the start event's extra fields as received, not yet checked. */
 interface AgUiOpenToolCall {
   name: string;
