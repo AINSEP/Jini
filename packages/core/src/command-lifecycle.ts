@@ -33,7 +33,7 @@ function invalidPreview(): never {
 
 function validString(value: string): string {
   // RFC 8785 rejects unpaired surrogates, even when represented with JSON escapes.
-  if (typeof value !== 'string' || !value.isWellFormed()) invalidPreview();
+  if (typeof value !== 'string' || /[\uD800-\uDFFF]/u.test(value)) invalidPreview();
   return value;
 }
 
