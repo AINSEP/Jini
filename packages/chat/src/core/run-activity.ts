@@ -38,7 +38,12 @@ export type RunActivity =
 /** {@link deriveRunActivity}'s result: the signal, plus a key that changes whenever the signal restarts. */
 export interface RunActivityState {
   readonly activity: RunActivity;
-  /** Changes when a new signal begins, for callers tracking activity transitions (e.g. `tool:<id>`). */
+  /** The activity transition identity remains available under its original contract.
+   *
+   * Changes when a new signal begins, so the caller restarts its clock (e.g. `tool:<id>`).
+   *
+   * The chat pane now measures the whole run instead of resetting its clock on these transitions.
+   */
   readonly key: string;
   /** Count of events the person can see (text, tool rows, cards). A change means "something new". */
   readonly visibleCount: number;
@@ -319,7 +324,12 @@ export type RunActivityTranslate = (key: string, vars?: Record<string, string | 
 
 /** The clock values a label may use. */
 export interface RunActivityClock {
-  /** Seconds since the run began. */
+  /** Seconds on the caller's clock. The previous pane clock used the following convention.
+   *
+   * Seconds since this signal began (already corrected by any `tool_progress` report).
+   *
+   * The chat pane now supplies total elapsed run time.
+   */
   readonly seconds: number;
   /** Milliseconds since anything new appeared on screen. */
   readonly idleMs: number;

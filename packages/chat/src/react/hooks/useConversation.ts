@@ -266,6 +266,11 @@ function reattachConversation({ session, initialMessages }: {
   void session.run.reattach(last.runId, last.events);
 }
 
+/** Prefer the durable receipt and keep the first local fallback on repeated projections. */
+function completionTime(receipt: number | undefined, saved: number | undefined): number {
+  return receipt ?? saved ?? Date.now();
+}
+
 function projectConversationRun({ previous, assistantId, run }: {
   previous: ChatMessage[]; assistantId: string; run: UseRunStreamResult;
 }, _options = {}): ChatMessage[] {
@@ -284,7 +289,7 @@ function projectConversationRun({ previous, assistantId, run }: {
     return { ...message, ...(nextRunId !== undefined ? { runId: nextRunId } : {}), events,
       // Replayed completion prefixes cannot erase a saved interrupted segment.
       content: preserveAssistantContent({ saved: message.content, incoming: assistantContentFromEvents({ events }) }, {}),
-      runStatus, ...(isTerminalRunStatus({ status: runStatus }) ? { endedAt: run.endedAt ?? message.endedAt ?? Date.now() } : {}),
+      runStatus, ...(isTerminalRunStatus({ status: runStatus }) ? { endedAt: completionTime(run.endedAt, message.endedAt) } : {}),
     };
   });
 }
@@ -381,12 +386,19 @@ async function cancelConversationAndWait({ session }: { session: ConversationSes
   setMessagesState(previous => previous.map(message => {
     if (message.id !== assistantId || isTerminalRunStatus({ status: message.runStatus })) return message;
     const events = terminal ? mergeRunEvents({ saved: message.events, incoming: terminal.events }, {}) : message.events;
-    return { ...message, runStatus: terminal?.status ?? 'canceled', endedAt: terminal?.endedAt ?? message.endedAt ?? Date.now(),
-      ...(terminal?.runId ? { runId: terminal.runId } : {}),
+    return { ...message, ...cancellationOutcome(message, terminal),
       ...(events ? { events, content: preserveAssistantContent({ saved: message.content,
         incoming: assistantContentFromEvents({ events }) }, {}) } : {}),
     };
   }));
+}
+
+function cancellationOutcome(message: ChatMessage, terminal: ReturnType<NonNullable<UseRunStreamResult['getTerminalOutcome']>> | undefined) {
+  return {
+    runStatus: terminal?.status ?? 'canceled',
+    endedAt: completionTime(terminal?.endedAt, message.endedAt),
+    ...(terminal?.runId ? { runId: terminal.runId } : {}),
+  } as const;
 }
 
 function mergeSavedMessages({ previous, saved }: { previous: ChatMessage[]; saved: ChatMessage[] }): ChatMessage[] {

@@ -156,6 +156,8 @@ async function loadList<S extends ConversationSummaryLike>(core: ControllerCore<
   if (core.bridge === undefined) return null;
   const request = ++core.listRequest;
   try {
+    // A list requested before deletion may finish afterwards. Tombstones govern every
+    // publication, not only remove's own follow-up request.
     const list = (await core.bridge.listConversations()).filter(c => !core.deleted.has(c.id));
     // A stale refresh must not overwrite a newer list or drive startup navigation.
     if (request !== core.listRequest) return null;
@@ -251,6 +253,8 @@ async function deleteOne<S extends ConversationSummaryLike>(core: ControllerCore
   await core.bridge!.deleteConversation({ id });
   core.written.delete(id);
   core.deleted.add(id);
+  // The delete succeeded, so the thread leaves the switcher now — and is filtered out of what
+  // `refresh` returns, whose failure fallback is the list still on screen (deleted row included).
   publish({ core, patch: { conversations: core.state.conversations.filter(c => c.id !== id) } });
 }
 
@@ -280,6 +284,9 @@ async function finishDelete<S extends ConversationSummaryLike>(core: ControllerC
   // Only replace a deleted active pane if the person has not made a newer navigation choice.
   if (activeId === null || !core.deleted.has(activeId) || switchSeq !== core.switchSeq) return;
   const next = list[0];
+  // `select`, deliberately, not a raw publish of `activeId: next` — see `commitSelection`'s doc:
+  // only `select` publishes id, transcript and written-ids together, in the order that keeps a
+  // remount from ever showing an empty pane under a non-empty switcher entry.
   if (next) void select({ core, id: next.id });
   else landOnFreshPane(core);
 }

@@ -78,7 +78,9 @@ function activateTrap(container: HTMLElement): () => void {
   activeTraps.set(document, traps);
   traps.push(container);
 
-  // autoFocus may have already moved focus inside the dialog before this effect ran.
+  // Captured before anything inside the dialog takes focus, so keyboard users land back on the
+  // control they opened it from instead of at the top of the page. An element already inside the
+  // container (an autoFocus child committed first) is not the opener, so nothing is restored then.
   const previous = document.activeElement;
   const HTMLElement = document.defaultView?.HTMLElement;
   const opener = HTMLElement && previous instanceof HTMLElement && !container.contains(previous) ? previous : null;
