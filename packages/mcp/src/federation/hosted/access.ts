@@ -16,6 +16,7 @@ interface ExternalMcpAdmissionSource {
   readonly url: string | null;
   readonly command: string | null;
   readonly args: string | null;
+  readonly cwd?: string | null | undefined;
   readonly authMode: string;
   readonly sealedEnv: { readonly ciphertext: string } | null;
   readonly sealedOAuth: { readonly ciphertext: string } | null;
@@ -67,7 +68,7 @@ export function parseExternalMcpJsonArray({ raw }: { raw: string | null }, { str
  * @complexity O(1).
  * @overallScore 100
  */
-/** @agent-note Saved/compared format: sha256 hex over the exact JSON array below. Never reorder, add or drop inputs; existing approvals and per-call gates compare these bytes. */
+/** @agent-note Saved/compared format: sha256 hex over the exact JSON array below. Preserve the legacy bytes for rows without cwd; existing approvals and per-call gates compare them. */
 export function externalMcpAdmissionRevision(
   record: ExternalMcpAdmissionSource,
 ): string {
@@ -82,6 +83,8 @@ export function externalMcpAdmissionRevision(
         record.authMode,
         record.sealedEnv?.ciphertext ?? null,
         record.authMode === "static_env" ? (record.sealedOAuth?.ciphertext ?? null) : null,
+        // Only configured directories extend the fingerprint, preserving all legacy hashes.
+        ...(record.cwd == null ? [] : [record.cwd]),
       ]),
     )
     .digest("hex");
