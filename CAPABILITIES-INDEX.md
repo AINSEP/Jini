@@ -1332,7 +1332,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/canvas/adapters/browser-capture` | Capture authorized offline pages with bounded CSS-pixel geometry. |
 | `@jini-ai/canvas/adapters/grida-snap` | Bind optional one-axis snapping and board-unit distance calculations. |
 | `@jini-ai/canvas/adapters/excalidraw` | Bind the stock sketch and board engines and their CSS. |
-| `@jini-ai/canvas/adapters/parse5` | Analyze HTML fragments with decoded attributes, source offsets and recovery diagnostics. |
+| `@jini-ai/canvas/adapters/parse5` | Analyze HTML fragments with decoded attributes, source offsets and recovery diagnostics for rich component writes and inspection. |
 | `@jini-ai/canvas/adapters/grapesjs` | Bind the stock HTML editor, source parser and editor CSS. |
 | `@jini-ai/canvas/annotation-canvas` | Mark and annotate host content; inject capture and submission. |
 | `@jini-ai/canvas/board` | Project editable screens, layout, free drawing, selection and offline document cards. Calculate guide anchors, snaps and equal gaps. |
