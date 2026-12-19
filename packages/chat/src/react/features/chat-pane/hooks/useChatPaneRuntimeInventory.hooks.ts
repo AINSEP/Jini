@@ -30,9 +30,9 @@ export interface UseChatPaneRuntimeInventoryOptions {
   initialAgents?: readonly ChatPaneAgent[];
   pollIntervalMs?: number;
   /**
-   * Automatic backoff in ms. Entries outside the browser timer range (1–2,147,483,647 ms)
-   * are ignored. An empty schedule leaves manual Retry and reconnect available.
-   * Pending discovery doubles the final valid step until its finite window ends.
+   * Failure backoff; pending discovery doubles the final step until its finite window ends.
+   * Entries outside the browser timer range (1–2,147,483,647 ms) are ignored.
+   * An empty schedule leaves manual Retry and reconnect available.
    */
   retryDelaysMs?: readonly number[];
 }

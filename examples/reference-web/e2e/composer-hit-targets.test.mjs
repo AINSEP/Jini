@@ -38,6 +38,8 @@ async function testNarrowDockActions(page, baseUrl, variant, effortText, width) 
     for (const pane of nodes) pane.style.width = `${width}px`;
   }, width);
 
+  // Pane 0 is idle, pane 1 is running. A running composer with a draft also shows Send (a mid-run
+  // follow-up goes to the running agent), so each action is looked up inside its own pane.
   // Check Stop before sending the running pane's draft.
   for (const [index, label, output] of [[0, 'Send', 'sent'], [1, 'Stop run', 'stopped'], [1, 'Send', 'follow-up']]) {
     const pane = panes.nth(index);
