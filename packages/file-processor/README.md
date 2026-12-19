@@ -99,3 +99,43 @@ const guardedText = (request: { rootPath: string; relativePath: string }) =>
 Pass that function as `guardedText` in the CMS tool dependencies. Without it, CMS calls
 the existing `readFsFile` directly. This does not enable the general tool or change the
 legacy listing and write tools.
+
+## Isolated attachment reads in Node
+
+Create one reader per authorization scope and reuse it so reads share the FIFO queue.
+The host resolves each opaque string handle, checks access, enforces `maxBytes` while
+opening, and returns `{ bytes, size, mime, name }` with a filename only.
+
+```ts
+import { createIsolatedFileReader } from '@jini-ai/file-processor/isolated';
+
+const reader = createIsolatedFileReader({
+  openApprovedBytes: (handle, { maxBytes }) => bridge.openApprovedBytes(handle, { maxBytes }),
+  maxConcurrent: 2,
+  timeoutMs: 30_000,
+  maxOldSpaceMb: 256,
+});
+const { text, truncated, kind } = await reader.read({ handle }, { signal });
+```
+
+The example shows the defaults. The timeout starts on admission and covers opening
+and extraction. Aborting a queued request skips opening entirely. A late host result
+is discarded. Use `read` for isolated extraction. The standard `AttachmentReader`
+method `resolveAttachment({ id, maxBytes }, { signal })` only resolves approved bytes.
+
+Each read forks a fresh worker. Only bytes, filename and MIME hint cross IPC.
+The worker uses the existing attachment reader with empty roots and loads the
+optional parser for the detected format. Install the corresponding peers above.
+`kind` matches the reader's content kind. Pages and sheets are separated by blank
+lines, table cells by tabs. Images have empty text. `truncated` indicates more
+pages, rows, sheets or lines are available.
+
+Catch `IsolatedFileReaderError` for `TIMEOUT`, `ABORTED`, `CRASHED` or `OOM`.
+Timeout and abort kill a running child. OOM requires a V8 memory diagnostic.
+An unexplained exit, including an external kill, reports CRASHED. Reader refusals
+retain `FileProcessingError` codes. Host opening errors propagate to the caller.
+
+A custom `spawn(workerUrl, forkOptions)` can adapt Node's `fork` to a desktop host.
+Preserve advanced IPC serialization and the heap flag, and ship the compiled
+worker alongside the entry point. The limit applies to V8 old space only.
+Process isolation contains parser crashes but provides no OS permissions sandbox.
