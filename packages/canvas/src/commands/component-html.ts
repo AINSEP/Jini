@@ -1,235 +1,193 @@
 import type { CanvasComponent, CanvasComponentPropertyType } from '../contracts.js';
-import { invalid, type Input } from './input.js';
+import type { CanvasHtmlPort, CanvasSourceAnalyzer, CanvasSourceNode, CanvasSourceRange } from '../ports.js';
+import { diagnosticLabel, rejectInput } from './input.js';
 import { escapeText } from './screen.js';
 
+const htmlNamespace = 'http://www.w3.org/1999/xhtml';
+
 /** One `data-prop` element located in a definition's authored HTML. */
-interface ComponentSlot {
-  readonly name: string;
-  readonly type: CanvasComponentPropertyType;
+interface Slot {
+  name: string;
+  type: CanvasComponentPropertyType;
+  node: CanvasSourceNode;
   /** Offsets of the whole opening tag, including its attributes. */
-  readonly openStart: number;
-  readonly openEnd: number;
-  /** Offsets of the element's inner content; the end is resolved when its closing tag is reached. */
-  readonly innerStart: number;
-  innerEnd: number;
+  opening: CanvasSourceRange;
 }
 
-interface TagToken {
-  readonly start: number;
-  readonly end: number;
-  readonly close: boolean;
-  readonly name: string;
-  readonly selfClosing: boolean;
+export function requireAnalysis(port: CanvasHtmlPort): CanvasSourceAnalyzer {
+  // Legacy text edits only need the scan, but rich writes need explicit parser boundaries.
+  if (!port.analyze) rejectInput('canvas.port.missing', 'Bind CanvasHtmlPort.analyze to use HTML component writes.');
+  return port.analyze;
 }
 
-interface TagAttribute {
-  readonly name: string;
-  readonly value: string;
-  readonly start: number;
-  readonly end: number;
+function attribute(node: CanvasSourceNode, name: string) {
+  return node.attributes.find(row => row.name === name && !row.namespace);
 }
 
-const voidTags: ReadonlySet<string> = new Set([
-  'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr',
-]);
+function blocked(node: CanvasSourceNode): boolean {
+  return node.recovered || node.raw || node.namespace !== htmlNamespace || node.tag === 'template';
+}
 
-function attributeTokens(tag: string): readonly TagAttribute[] {
-  const nameEnd = /^<[^\s/>]+/u.exec(tag)?.[0].length;
-  if (!nameEnd) return [];
-  const tokens = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/gu;
-  tokens.lastIndex = nameEnd;
-  const attributes: TagAttribute[] = [];
-  for (let match = tokens.exec(tag); match; match = tokens.exec(tag)) {
-    attributes.push({
-      name: (match[1] ?? '').toLowerCase(), value: match[2] ?? match[3] ?? match[4] ?? '',
-      start: match.index, end: tokens.lastIndex,
-    });
+function rejectSyntax(code: string, source: string, offset: number): never {
+  // The duplicate-attribute diagnostic points to the end of the second attribute name.
+  if (code === 'canvas.source.duplicate-attribute' && /\sdata-prop$/iu.test(source.slice(0, offset))) {
+    rejectInput('canvas.component.duplicate-property-attribute', 'A component element declares data-prop more than once.');
   }
-  return attributes;
+  rejectInput('canvas.component.context', 'Component HTML has invalid source syntax (' + diagnosticLabel(code) + ').');
+}
+
+// Offsets of the element's inner content; the end is resolved when its closing tag is reached.
+// The analyzer supplies that boundary for explicit HTML containers.
+function slotOpening(node: CanvasSourceNode, parent: CanvasSourceNode | undefined, label: string): CanvasSourceRange {
+  // Keep the existing explicit-close diagnostics for missing or implicitly closed slot elements.
+  if (!node.outer && node.recovered && !node.raw) {
+    if (parent?.inner) rejectInput('canvas.component.misnested-property', 'A component property element is not closed inside the element that opened it.');
+    rejectInput('canvas.component.unclosed-property', 'The component property "' + label + '" needs an explicit closing tag.');
+  }
+  if (!node.opening || !node.outer || blocked(node)) {
+    rejectInput('canvas.component.context', 'Slot "' + label + '" needs a safe HTML element with explicit source boundaries.');
+  }
+  return node.opening;
+}
+
+interface Ancestry {
+  slot: boolean;
+  blocked: boolean;
+}
+
+function makeSlot({ node, parent, name, properties, ancestry }: {
+  node: CanvasSourceNode; parent: CanvasSourceNode | undefined; name: string;
+  properties: CanvasComponent['properties']; ancestry: Ancestry;
+}): Slot {
+  if (!name) rejectInput('canvas.component.empty-property', 'A component data-prop element needs a property name.');
+  const label = diagnosticLabel(name);
+  const type = properties && Object.hasOwn(properties, name) ? properties[name] : undefined;
+  if (!type) rejectInput('canvas.component.undeclared-property', 'The component HTML uses the property "' + label + '" without declaring its type.');
+  if (ancestry.slot) rejectInput('canvas.component.nested-property', 'The component property "' + label + '" cannot sit inside another property element.');
+  const opening = slotOpening(node, parent, label);
+  if (ancestry.blocked) rejectInput('canvas.component.context', 'Slot "' + label + '" needs a safe HTML parent context.');
+  if (type === 'text' && !node.inner) rejectInput('canvas.component.text-property-void', 'The text property "' + label + '" needs a non-void element with inner content.');
+  return { name, type, node, opening };
+}
+
+function checkSyntax(source: string, problems: ReturnType<CanvasSourceAnalyzer>['problems']): void {
+  // A bare less-than in text is content, not a tag: only a name, close slash, or declaration starts one.
+  // The tokenizer emits a literal '<' for this diagnostic. Preserve it in adjacent text.
+  const error = problems.find(row => row.code !== 'canvas.source.recovered' && row.code !== 'canvas.source.invalid-first-character-of-tag-name');
+  if (error) rejectSyntax(error.code, source, error.range?.start ?? 0);
 }
 
 // Keep non-tag markup out of slot recognition without losing source offsets.
-export function skipNonTag(html: string, start: number): number {
-  // A bare less-than in text is content, not a tag: only a name, close slash, or declaration starts one.
-  if (!/[a-zA-Z/!?]/u.test(html[start + 1] ?? '')) return start + 1;
-  if (html.startsWith('<!--', start)) {
-    const end = html.indexOf('-->', start + 4);
-    return end < 0 ? -1 : end + 3;
+function collectSlots(nodes: readonly CanvasSourceNode[], properties: CanvasComponent['properties']): ReadonlyMap<string, Slot> {
+  const slots = new Map<string, Slot>();
+  const ancestors: Ancestry[] = [];
+  for (const node of nodes) {
+    const parent = node.parent ?? -1;
+    const ancestry = ancestors[parent] ?? { slot: false, blocked: false };
+    const name = attribute(node, 'data-prop')?.value;
+    ancestors.push({ slot: ancestry.slot || name !== undefined, blocked: ancestry.blocked || blocked(node) });
+    if (name === undefined) continue;
+    const slot = makeSlot({ node, parent: nodes[parent], name, properties, ancestry });
+    if (slots.has(name)) rejectInput('canvas.component.duplicate-property', 'The component HTML repeats the property "' + diagnosticLabel(name) + '".');
+    slots.set(name, slot);
   }
-  if (html.startsWith('<!', start) || html.startsWith('<?', start)) {
-    const end = html.indexOf('>', start + 2);
-    return end < 0 ? -1 : end + 1;
-  }
-  return start;
-}
-
-// Find the tag boundary without treating a quoted greater-than sign as markup.
-export function closingBracket(html: string, start: number): number {
-  let quote: string | undefined;
-  for (let end = start + 1; end < html.length; end += 1) {
-    const character = html[end]!;
-    if (quote !== undefined) {
-      if (character === quote) quote = undefined;
-    } else if (character === '"' || character === "'") {
-      quote = character;
-    } else if (character === '>') {
-      return end;
-    }
-  }
-  return -1;
-}
-
-/** Skips comments, declarations and raw text while respecting quoted attribute values. */
-function tagToken(html: string, from: number): TagToken | undefined {
-  let index = from;
-  while (index < html.length) {
-    const start = html.indexOf('<', index);
-    if (start < 0) return undefined;
-    const next = skipNonTag(html, start);
-    if (next < 0) return undefined;
-    if (next !== start) {
-      index = next;
-      continue;
-    }
-    const end = closingBracket(html, start);
-    if (end < 0) return undefined;
-    const body = html.slice(start + 1, end);
-    const close = body.startsWith('/');
-    const name = (/^\/?\s*([a-zA-Z][^\s/>]*)/u.exec(body)?.[1] ?? '').toLowerCase();
-    return { start, end: end + 1, close, name, selfClosing: !close && /\/\s*$/u.test(body) };
-  }
-  return undefined;
-}
-
-function slotName(tag: string): string | undefined {
-  const named = attributeTokens(tag).filter(row => row.name === 'data-prop');
-  if (named.length > 1) invalid('A component element declares data-prop more than once. Details: canvas.component.duplicate-property-attribute');
-  const name = named[0]?.value;
-  if (named.length === 1 && !name) invalid('A component data-prop element needs a property name. Details: canvas.component.empty-property');
-  return name;
-}
-
-function declared(properties: CanvasComponent['properties'], name: string): CanvasComponentPropertyType | undefined {
-  return properties !== undefined && Object.hasOwn(properties, name) ? properties[name] : undefined;
-}
-
-function slotFor({ name, token, properties, nested }: {
-  name: string; token: TagToken; properties: CanvasComponent['properties']; nested: boolean;
-}): ComponentSlot {
-  const type = declared(properties, name);
-  if (!type) invalid(`The component HTML uses the property "${name}" without declaring its type. Details: canvas.component.undeclared-property`);
-  if (nested) invalid(`The component property "${name}" cannot sit inside another property element. Details: canvas.component.nested-property`);
-  const voidElement = voidTags.has(token.name) || token.selfClosing;
-  if (type === 'text' && voidElement) invalid(`The text property "${name}" needs a non-void element with inner content. Details: canvas.component.text-property-void`);
-  return { name, type, openStart: token.start, openEnd: token.end, innerStart: token.end, innerEnd: voidElement ? token.end : -1 };
-}
-
-function closeSlots({ stack, token }: { stack: { name: string; slot?: ComponentSlot }[]; token: TagToken }): void {
-  const index = stack.map(row => row.name).lastIndexOf(token.name);
-  if (index < 0) return;
-  const unwound = stack.splice(index);
-  if (unwound.slice(1).some(row => row.slot)) invalid('A component property element is not closed inside the element that opened it. Details: canvas.component.misnested-property');
-  for (const row of unwound) {
-    if (row.slot && row.slot.innerEnd < 0) row.slot.innerEnd = token.start;
-  }
-}
-
-function validateSlots({ slots, properties }: {
-  slots: readonly ComponentSlot[]; properties: CanvasComponent['properties'];
-}): void {
-  const names = new Set<string>();
-  for (const slot of slots) {
-    if (names.has(slot.name)) invalid(`The component HTML repeats the property "${slot.name}". Details: canvas.component.duplicate-property`);
-    names.add(slot.name);
-    if (slot.innerEnd < 0) invalid(`The component property "${slot.name}" needs an explicit closing tag. Details: canvas.component.unclosed-property`);
-  }
-  const unused = Object.keys(properties ?? {}).find(name => !names.has(name));
-  if (unused) invalid(`The component declares the property "${unused}" but its HTML has no matching data-prop element. Details: canvas.component.unused-property`);
-}
-
-/** Locates and validates every `data-prop` slot in a definition's HTML. */
-function componentSlots({ html, properties }: {
-  html: string; properties?: CanvasComponent['properties'] | undefined;
-}): readonly ComponentSlot[] {
-  const slots: ComponentSlot[] = [];
-  const stack: { name: string; slot?: ComponentSlot }[] = [];
-  for (let token = tagToken(html, 0); token; token = tagToken(html, token.end)) {
-    if (token.close) {
-      closeSlots({ stack, token });
-      continue;
-    }
-    const name = slotName(html.slice(token.start, token.end));
-    const slot = name === undefined ? undefined : slotFor({ name, token, properties, nested: stack.some(row => row.slot !== undefined) });
-    if (slot) slots.push(slot);
-    if (token.selfClosing || voidTags.has(token.name)) continue;
-    stack.push({ name: token.name, ...(slot && { slot }) });
-  }
-  validateSlots({ slots, properties });
   return slots;
 }
 
+/** Locates and validates every `data-prop` slot in a definition's HTML. */
+function componentSlots({ source, properties, analyze, contextTag }: {
+  source: string; properties: CanvasComponent['properties']; analyze: CanvasSourceAnalyzer; contextTag?: string;
+}): readonly Slot[] {
+  // Skips comments, declarations and raw text while respecting quoted attribute values.
+  const { nodes, problems } = analyze({ html: source, ...(contextTag && { contextTag }) });
+  checkSyntax(source, problems);
+  const slots = collectSlots(nodes, properties);
+  // An authored element with an inferred end cannot safely delimit a reusable fragment.
+  if (nodes.some(node => node.opening && !node.outer)) {
+    rejectInput('canvas.component.context', 'Component HTML contains an element without an explicit closing boundary.');
+  }
+  const unused = Object.keys(properties ?? {}).find(name => !slots.has(name));
+  if (unused) rejectInput('canvas.component.unused-property', 'The component declares the property "' + diagnosticLabel(unused) + '" but its HTML has no matching data-prop element.');
+  return [...slots.values()];
+}
+
 /** Rejects a definition whose declared properties and HTML slots do not agree. */
-export function validateComponent(definition: CanvasComponent): void {
-  if (definition.html === undefined) {
-    if (definition.properties !== undefined) invalid('A component declares properties only when it has HTML. Details: canvas.component.properties-without-html');
+export function validateComponent(definition: CanvasComponent, port: CanvasHtmlPort): void {
+  if (definition.html !== undefined) {
+    componentSlots({ source: definition.html, properties: definition.properties, analyze: requireAnalysis(port) });
     return;
   }
-  componentSlots({ html: definition.html, properties: definition.properties });
+  if (definition.properties !== undefined) rejectInput('canvas.component.properties-without-html', 'A component declares properties only when it has HTML.');
 }
 
-function withHidden({ tag, visible }: { tag: string; visible: boolean }): string {
-  const hidden = attributeTokens(tag).filter(row => row.name === 'hidden').pop();
-  if (visible) {
-    if (!hidden) return tag;
-    let start = hidden.start;
-    while (start > 0 && /\s/u.test(tag[start - 1]!)) start -= 1;
-    return tag.slice(0, start) + tag.slice(hidden.end);
+interface Edit extends CanvasSourceRange {
+  html: string;
+}
+
+// Find the tag boundary without treating a quoted greater-than sign as markup.
+function beforeDelimiter(source: string, slot: Slot): number {
+  const bracket = slot.opening.end - 1;
+  const slash = bracket - 1;
+  // An unquoted value may end in slash without having a self-closing delimiter.
+  const slashIsValue = slot.node.attributes.some(row => (row.range?.end ?? 0) > slash);
+  const end = source[slash] === '/' && !slashIsValue ? slash : bracket;
+  return beforeWhitespace(source, end, slot.opening.start);
+}
+
+function beforeWhitespace(source: string, end: number, bound: number): number {
+  // Match only HTML whitespace. Non-ASCII spaces can be part of an unquoted value.
+  while (end > bound && /[\t\n\f\r ]/u.test(source[end - 1]!)) end--;
+  return end;
+}
+
+function visibilityEdit(source: string, slot: Slot, visible: boolean): Edit | undefined {
+  const hidden = attribute(slot.node, 'hidden');
+  const range = hidden?.range;
+  // A decoded attribute alone cannot authorize deleting bytes.
+  if (hidden && !range) rejectInput('canvas.port.invalid', 'CanvasHtmlPort.analyze returned invalid hidden attribute offsets.');
+  if (visible && range) {
+    // Keep a separator before a slash so it cannot become part of a neighboring unquoted value.
+    const start = source[range.end] === '/' ? range.start : beforeWhitespace(source, range.start, slot.opening.start);
+    return { start, end: range.end, html: '' };
   }
-  if (hidden) return tag;
-  const close = tag.endsWith('/>') ? tag.length - 2 : tag.length - 1;
-  const before = tag.slice(0, close).replace(/\s+$/u, '');
-  return `${before} hidden${tag.slice(before.length)}`;
+  if (visible || hidden) return undefined;
+  const start = beforeDelimiter(source, slot);
+  return { start, end: start, html: ' hidden' };
 }
 
-interface SlotEdit {
-  readonly start: number;
-  readonly end: number;
-  readonly html: string;
-}
-
-function slotEdit({ slot, value, source }: { slot: ComponentSlot; value: string | boolean; source: string }): SlotEdit | undefined {
-  if (slot.type === 'text') {
-    if (typeof value !== 'string') return undefined;
-    return { start: slot.innerStart, end: slot.innerEnd, html: escapeText(value) };
+function applyEdits(source: string, edits: Edit[]): string {
+  const chunks: string[] = [];
+  let end = source.length;
+  for (const edit of edits.sort((left, right) => right.start - left.start)) {
+    // Host-supplied offset ranges must be bounded and disjoint.
+    if (!Number.isSafeInteger(edit.start) || !Number.isSafeInteger(edit.end) || edit.start < 0 || edit.start > edit.end || edit.end > end) {
+      rejectInput('canvas.port.invalid', 'CanvasHtmlPort.analyze returned invalid component slot edit offsets.');
+    }
+    chunks.push(source.slice(edit.end, end), edit.html);
+    end = edit.start;
   }
-  if (typeof value !== 'boolean') return undefined;
-  return { start: slot.openStart, end: slot.openEnd, html: withHidden({ tag: source.slice(slot.openStart, slot.openEnd), visible: value }) };
+  return source.slice(0, end) + chunks.reverse().join('');
+}
+
+function slotEdit(source: string, slot: Slot, value: string | boolean | undefined): Edit | undefined {
+  // Stored instances with no applicable value keep their authored slot defaults.
+  if (slot.type === 'text' && typeof value === 'string' && slot.node.inner) {
+    return { ...slot.node.inner, html: escapeText(value) };
+  }
+  if (slot.type === 'boolean' && typeof value === 'boolean') return visibilityEdit(source, slot, value);
+  return undefined;
 }
 
 /** Fills a definition's `data-prop` slots with one instance's values, leaving defaults in place. */
-export function renderComponentHtml({ html, properties, props }: {
-  html: string; properties?: CanvasComponent['properties'] | undefined;
-  props?: Readonly<Record<string, string | boolean>> | undefined;
+export function renderComponentHtml({ source, properties, props, analyze, contextTag }: {
+  source: string; properties: CanvasComponent['properties']; props: Readonly<Record<string, string | boolean>> | undefined;
+  analyze: CanvasSourceAnalyzer; contextTag: string;
 }): string {
-  const edits = componentSlots({ html, properties }).flatMap(slot => {
-    const value = props !== undefined && Object.hasOwn(props, slot.name) ? props[slot.name] : undefined;
-    const edit = value === undefined ? undefined : slotEdit({ slot, value, source: html });
-    return edit ? [edit] : [];
-  });
-  return edits.sort((left, right) => right.start - left.start)
-    .reduce((source, edit) => source.slice(0, edit.start) + edit.html + source.slice(edit.end), html);
-}
-
-/** Parses the declared property types of a component definition from command input. */
-export function propertyTypes(input: Input): Readonly<Record<string, CanvasComponentPropertyType>> {
-  const value = input.properties;
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) invalid('Expected a component property type object. Details: canvas.component.properties-object');
-  const entries = Object.entries(value as Readonly<Record<string, unknown>>);
-  const checked = entries.map(([name, type]) => {
-    if (!name || name.length > 300 || /[\u0000-\u001f\u007f]/u.test(name)) invalid('Expected a stable component property name. Details: canvas.component.property-name');
-    if (type !== 'text' && type !== 'boolean') invalid(`Expected text or boolean for the component property "${name}". Details: canvas.component.property-type`);
-    return [name, type] as const;
-  });
-  // fromEntries defines own keys, so a property literally named __proto__ stays data.
-  return Object.fromEntries(checked);
+  const edits: Edit[] = [];
+  for (const slot of componentSlots({ source, properties, analyze, contextTag })) {
+    const value = props && Object.hasOwn(props, slot.name) ? props[slot.name] : undefined;
+    const edit = slotEdit(source, slot, value);
+    if (edit) edits.push(edit);
+  }
+  return applyEdits(source, edits);
 }

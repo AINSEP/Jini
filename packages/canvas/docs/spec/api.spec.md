@@ -30,7 +30,7 @@ your own ports. The Canvas root does not load any editor peers.
 | `CanvasStore` | Immutable asynchronous snapshots, compare-and-swap writes, and atomic before/after checkpoint records. |
 | `CanvasHtmlPort` | Host-supplied handled scan ranges and optional `analyze({ html, contextTag? })` for parsed fragment inspection. Bind with `createCanvasHtmlPort({ scan, analyze })`. |
 | `/adapters/parse5` | Universal `createSourceAnalysis()` factory. The fragment context defaults to HTML `div`. |
-| `CanvasRenderPort` | Resolve a pinned screen or host-composed board to PNG or PDF without accepting a caller URL. |
+| `CanvasRenderPort` | Resolve a pinned screen or host-composed board to PNG or PDF without accepting a caller URL. Optional `renderSvg` receives the pinned board, principal, screen ID and signal for a screen snapshot SVG. |
 | `CanvasOutputPort` | Store authorized bytes by board and revision, returning only an opaque reference. |
 | `BoardStorePort` | Snapshot subscription, authorized revision-fenced layout and thumbnail persistence. |
 | `BoardScenePort`, `BoardDocumentPort` | Editor surface, non-undoable reconciliation and isolated host-owned screen/asset rendering. |
@@ -49,6 +49,11 @@ your own ports. The Canvas root does not load any editor peers.
 | `token.list/set` | Typed board-local CSS variables. The host injects them into screen and board rendering. |
 | `board.arrange/saveLayout` | Arrange stable IDs using board-space coordinates, scale, or explicit base dimensions. The UI uses the same revision fence and injects its drawing save port. Host policy must restrict direct layout saves to human editor sessions. |
 | `export.png/pdf`, `markup.capture` | Pin by board, principal and expected revision. Return opaque references only. Markup geometry is CSS pixels from the origin, with scale and an explicit truncation flag. |
+| `export.svg` | Requires `boardId`, `screenId` and `expectedRevision`. Available only with `renderSvg` and an output port. The renderer must return 1–8388608 bytes and MIME `image/svg+xml`. Returns `{ref, revision, mime}` only if the board still matches the pinned revision after rendering and storage. The host delivers this screen snapshot as a download. |
+
+HTML component writes require `CanvasHtmlPort.analyze` alongside the handled source scan. See the
+[binding migration example](../../README.md#opt-into-html-source-analysis). Scan-only hosts retain
+legacy text component writes. Property maps accept at most 64 keys.
 
 Both alignment tools return `{ revision }`. `screen.setGrid` accepts up to eight
 `CanvasGrid` entries. Square grids use an integer `step` of 1–9999. Column and row
@@ -72,6 +77,7 @@ codes are `canvas.board.missing`, `canvas.screen.missing`, `canvas.handle.missin
 `canvas.handle.duplicate`, `canvas.handle.unsafe`, `canvas.input.field`, `canvas.revision.stale`
 and `canvas.commit.conflict`. For example, a disallowed style key names `style.background`.
 Export failures distinguish `canvas.port.missing`, `canvas.port.invalid` and `canvas.port.failed`.
+SVG renderer output uses `canvas.export.mime` and `canvas.export.bytes` for format and size failures.
 Internal executor error reporting may replace export failure text with an incident reference.
 An aborted execution retains the signal's cancellation reason at the command boundary.
 

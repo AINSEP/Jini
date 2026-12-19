@@ -2,6 +2,7 @@ import type { BoardArrangement } from './commands/board.js';
 import type { CanvasComponentPropertyType, CanvasDrawingElement, CanvasGrid, CanvasGuide } from './contracts.js';
 
 const identifier = { type: 'string', minLength: 1, maxLength: 300 } as const;
+const svgIdentifier = { ...identifier, pattern: '^[^\\u0000-\\u001f\\u007f]+$' } as const;
 const text = { type: 'string', maxLength: 16_000 } as const;
 const expectedRevision = { type: 'integer', description: 'Exact current board revision, obtained from a fresh read.' } as const;
 const guideId = { ...identifier, pattern: '^[^\\u0000-\\u001f\\u007f]+$' } as const;
@@ -73,6 +74,10 @@ export const designCommandSchemas = {
   'design.board.saveLayout': write({ items, drawing: { type: 'array', maxItems: 2_000, items: { type: 'object' } } }, ['items', 'drawing']),
   'design.export.png': write({ screenId: identifier }, []),
   'design.export.pdf': write({ screenId: identifier }, []),
+  'design.export.svg': schema({
+    boardId: svgIdentifier, screenId: svgIdentifier,
+    expectedRevision: { ...expectedRevision, minimum: 0, maximum: Number.MAX_SAFE_INTEGER - 1 },
+  }, ['screenId', 'expectedRevision']),
   'design.markup.capture': write({ screenId: identifier }, ['screenId']),
 } as const;
 
