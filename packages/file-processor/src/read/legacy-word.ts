@@ -16,33 +16,41 @@ function validateOle(bytes: Buffer): void {
   }
 }
 
-export async function legacyText(bytes: Buffer, maximum: number, signal?: AbortSignal): Promise<string> {
-  validateOle(bytes);
-  // Cyclic allocation chains can stall synchronous OLE parsers. Bound their lifetime and heap.
+export type WordTextParser = 'doc' | 'docx' | 'mammoth';
+
+export async function isolatedWordText(
+  { bytes, maximum, parser }: { bytes: Buffer; maximum: number; parser: WordTextParser },
+  signal?: AbortSignal,
+): Promise<string> {
+  // OLE controls sector allocation. DOCX callers already verify the archive contents.
+  if (parser === 'doc') validateOle(bytes);
+  const label = parser === 'doc' ? 'Legacy Word' : 'Word';
+  // Parsing untrusted documents can stall synchronously. Bound worker lifetime and heap.
   const path = new URL(import.meta.url.endsWith('.ts') ? './legacy-word-worker.ts' : './legacy-word-worker.js', import.meta.url);
-  const worker = new Worker(path, { workerData: { bytes, maximum }, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: 96 } });
+  const worker = new Worker(path, { workerData: { bytes, maximum, parser }, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: 96 } });
   const stop = () => { void worker.terminate(); };
   signal?.addEventListener('abort', stop, { once: true });
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const text = await new Promise<string | null>((resolve, reject) => {
       timer = setTimeout(() => {
-        reject(new FileProcessingError({ code: 'too_large', message: 'Legacy Word extraction exceeded its time limit.' }));
+        reject(new FileProcessingError({ code: 'too_large', message: `${label} extraction exceeded its time limit.` }));
         stop();
       }, 12_000);
       worker.once('message', resolve);
       worker.once('error', (cause: Error & { code?: string }) => {
         // An exhausted V8 heap is a resource refusal, even when the OLE byte count is small.
         if (cause.code === 'ERR_WORKER_OUT_OF_MEMORY') {
-          reject(new FileProcessingError({ code: 'too_large', message: 'Legacy Word extraction exceeded its memory limit.', cause }));
+          reject(new FileProcessingError({ code: 'too_large', message: `${label} extraction exceeded its memory limit.`, cause }));
           return;
         }
         reject(cause);
       });
-      worker.once('exit', () => reject(new FileProcessingError({ code: 'denied', message: 'Legacy Word extraction stopped before returning text.' })));
+      worker.once('exit', () => reject(new FileProcessingError({ code: 'denied', message: `${label} extraction stopped before returning text.` })));
     });
     signal?.throwIfAborted();
-    if (text === null) throw new FileProcessingError({ code: 'too_large', message: 'Legacy Word text exceeds the output byte limit.' });
+    // A null reply means the worker avoided sending an oversized string.
+    if (text === null) throw new FileProcessingError({ code: 'too_large', message: `${label} text exceeds the output byte limit.` });
     return text;
   } finally {
     clearTimeout(timer);

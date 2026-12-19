@@ -49,6 +49,15 @@ it('reads the entire Word body across page boundaries and refuses oversized UTF-
   await expect(readWordText({ ...input, limits: { maxInputBytes: 1 } })).rejects.toMatchObject({ code: 'too_large' });
 });
 
+it('uses WordExtractor paragraph separators and checks the whole DOCX UTF-8 body', async () => {
+  const { bytes } = await docxExporter.write({
+    document: ['é', '', 'tail'].map(text => ({ kind: 'paragraph', text })), limits: {},
+  });
+  const input = { bytes, format: 'docx' as const, docxText: 'word-extractor' as const };
+  expect(await readWordText({ ...input, limits: { maxLines: 1, maxOutputBytes: 9 } })).toBe('é\n\ntail\n');
+  await expect(readWordText({ ...input, limits: { maxOutputBytes: 8 } })).rejects.toMatchObject({ code: 'too_large' });
+});
+
 it('reads and caps binary Word body text', async () => {
   const input = { bytes: binaryWord(), format: 'doc' as const };
   expect(await readWordText(input)).toBe('Hello');

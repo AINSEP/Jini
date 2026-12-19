@@ -1,9 +1,8 @@
-import mammoth from 'mammoth';
 import { FileProcessingError, type ExtractedContent, type FileExtractor, type FileOperationOptions, type FileReadLimits } from '../base/contracts.js';
 import { pageText } from '../base/content.js';
 import { requireWithin, resolveLimits } from '../base/limits.js';
 import { guardOfficeArchive, inspectOfficeArchive } from '../base/office-archive.js';
-import { legacyText } from './legacy-word.js';
+import { isolatedWordText } from './legacy-word.js';
 import { cleanDocxHtml } from './docx-html.js';
 import { convertRichDocx } from './docx-rich.js';
 
@@ -13,23 +12,37 @@ export const preflightDocxArchive = inspectOfficeArchive;
 type WordInput = { bytes: Uint8Array; format: 'doc' | 'docx'; limits?: Partial<FileReadLimits> };
 
 /** Read the entire body or refuse it. No page boundary or silent truncation. */
-export async function readWordText({ bytes, format, limits }: WordInput, { signal }: FileOperationOptions = {}): Promise<string> {
+export async function readWordText(
+  { bytes, format, limits, docxText = 'mammoth' }: WordInput & { docxText?: 'mammoth' | 'word-extractor' },
+  { signal }: FileOperationOptions = {},
+): Promise<string> {
   const budget = resolveLimits(limits ?? {});
   signal?.throwIfAborted();
   requireWithin({ count: bytes.length, max: budget.maxInputBytes, message: 'The Word file exceeds the input byte limit.' });
   try {
-    if (format === 'doc') return await legacyText(Buffer.from(bytes), budget.maxOutputBytes, signal);
-    const buffer = await guardOfficeArchive({ bytes, limits: budget, format }, { signal });
-    // Raw text never renders HTML. The parser's default disallows external file access.
-    const { value } = await mammoth.extractRawText({ buffer });
+    const prepared = prepareWordBytes({ bytes, format, limits: budget }, { signal });
+    // Keep the legacy worker startup synchronous so its deadline starts immediately.
+    const buffer = Buffer.isBuffer(prepared) ? prepared : await prepared;
     signal?.throwIfAborted();
-    requireWithin({ count: Buffer.byteLength(value), max: budget.maxOutputBytes, message: 'Word text exceeds the output byte limit.' });
-    return value;
+    return await isolatedWordText({ bytes: buffer, maximum: budget.maxOutputBytes, parser: wordParser(format, docxText) }, signal);
   } catch (cause) {
     signal?.throwIfAborted();
     if (cause instanceof FileProcessingError) throw cause;
     throw new FileProcessingError({ code: 'denied', message: `Could not decode the ${format} Word document body.`, cause });
   }
+}
+
+function prepareWordBytes(
+  { bytes, format, limits }: WordInput,
+  options: FileOperationOptions,
+): Buffer | Promise<Buffer> {
+  // OLE has a separate header guard in the isolated parser launcher.
+  if (format === 'doc') return Buffer.from(bytes);
+  return guardOfficeArchive({ bytes, format, ...(limits && { limits }) }, options);
+}
+
+function wordParser(format: WordInput['format'], docxText: 'mammoth' | 'word-extractor') {
+  return format === 'docx' && docxText === 'mammoth' ? 'mammoth' : format;
 }
 
 /** Import a bounded, sanitized HTML fragment for an editor. Linked media and embedded style maps are disabled. */

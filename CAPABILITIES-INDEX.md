@@ -3189,6 +3189,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/file-processor/isolated` | Extract host-approved attachments in queued Node child processes with timeouts and heap limits. |
 | `@jini-ai/file-processor/read/docx` | Read bounded Word text from .doc and .docx, and sanitized rich DOCX HTML. |
 | `@jini-ai/file-processor/read/docx` | Check a DOCX ZIP directory against caller-defined part and expanded-byte limits before decompressing it. |
+| `@jini-ai/file-processor/read/docx` | Read whole DOCX text in a time- and heap-limited worker with optional WordExtractor paragraph spacing. |
 | `@jini-ai/file-processor/read/pdf` | Extract PDF text with page selection, viewer-space text boxes and scanned-page detection. |
 | `@jini-ai/file-processor/read/xlsx` | Read paged Excel display values or typed cells and formulas. |
 | `@jini-ai/file-processor/write/docx` | Export rich Word documents from typed blocks or sanitized HTML. |
