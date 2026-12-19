@@ -45,6 +45,9 @@ async function dispatchCommand<Ctx>({ call, scope, host, legacy, parseInput }: {
 }) {
   const { entry, descriptor, command } = await commandForCall({ call, scope });
   const admission = scope.admission(entry);
+  // Authenticated native hosts delegate to ToolExecutor, which owns the one validation pass.
+  // The MCP envelope and catalog still gate admission before that dispatch.
+  if (host.commandInvocation) return dispatchGated({ call, host, admission, legacy });
   const normalize = host.normalizeInput;
   const registration = { descriptor, ...(normalize === undefined ? {} : {
     normalizeInput: ({ input }: { input: Readonly<Record<string, unknown>> }) => normalize({ ...admission, input }),
@@ -67,6 +70,16 @@ async function dispatchCommand<Ctx>({ call, scope, host, legacy, parseInput }: {
   return appendNormalizationNotes(okResult({ payload: boundCommandResult(output) }), notes);
 }
 
+async function dispatchGated<Ctx>({ call, host, admission, legacy }: {
+  call: BoundCommandCall; host: CommandSurfaceHost<Ctx>; admission: CommandAdmission<Ctx>; legacy: boolean;
+}) {
+  // The command envelope accepts object arguments. The registered schema lives at the executor.
+  if (!isNonArrayRecord({ value: call.input })) throw new ToolInputError({ message: 'Command arguments must be an object.' });
+  const dispatch = { ...call, input: call.input as Record<string, unknown> };
+  const output = await invokeHost({ host, admission, dispatch, legacy });
+  return okResult({ payload: boundCommandResult(output) });
+}
+
 async function invokeHost<Ctx>({ host, admission, dispatch, legacy }: {
   host: CommandSurfaceHost<Ctx>;
   admission: CommandAdmission<Ctx>;
@@ -77,8 +90,10 @@ async function invokeHost<Ctx>({ host, admission, dispatch, legacy }: {
   if (host.commandInvocation) {
     const invocation = host.commandInvocation(admission.context);
     if (!invocation) throw new ToolInputError({ message: UNAVAILABLE_COMMAND });
-    const { operationId: _callerOperation, ...argumentsForHost } = dispatch;
-    return host.dispatch({ ...argumentsForHost, ...admission, invocation }, admission.context);
+    const { input, requireReadOnly } = dispatch;
+    return host.dispatch({ ...admission, input, invocation,
+      ...(requireReadOnly === undefined ? {} : { requireReadOnly }),
+    }, admission.context);
   }
   // Old descriptor arrays bound to a catalog retain their operation-ID contract while migrating.
   if (legacy && admission.context === undefined) {

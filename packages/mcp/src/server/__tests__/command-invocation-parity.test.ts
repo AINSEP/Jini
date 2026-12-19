@@ -18,6 +18,7 @@ it('uses one host-authenticated invocation for MCP and provider dispatch and sco
   const surface = createCommandSurface<typeof invocation>({
     commands: [open],
     commandInvocation: context => context,
+    normalizeInput: () => { throw new Error('The gated executor owns normalization'); },
     dispatch: call => {
       calls.push({ invocation: call.invocation, operationId: call.operationId });
       return { body: 'x'.repeat(40_000) };
