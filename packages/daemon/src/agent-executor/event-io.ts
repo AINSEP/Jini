@@ -8,6 +8,14 @@ import type { ChildProcess } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import type { JournalEntry, RunAgentPayload } from '@jini-ai/protocol';
 
+// Omit absent metadata so all child transports hand the lifecycle the same finish options.
+export function childFinishOptions(sessionRef: string | undefined, reason: string | undefined) {
+  return {
+    ...(sessionRef !== undefined ? { sessionRef } : {}),
+    ...(reason !== undefined ? { reason } : {}),
+  };
+}
+
 // A late emit can race a terminal run. Keep later events/cleanup ordered even after failure;
 // lifecycle exceptions can contain provider text, so report only this fixed diagnostic.
 function reportDroppedEmit(): void {

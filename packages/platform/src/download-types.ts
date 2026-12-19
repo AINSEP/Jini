@@ -105,6 +105,7 @@ export type ManagedDownloadErrorCode =
   (typeof MANAGED_DOWNLOAD_ERROR_CODES)[keyof typeof MANAGED_DOWNLOAD_ERROR_CODES];
 
 export class ManagedDownloadError extends Error {
+  declare readonly failure?: import('@jini-ai/core/redaction').FailureRecord;
   readonly code: ManagedDownloadErrorCode;
   readonly details?: unknown;
 

@@ -340,6 +340,8 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
    * (`<cli>@<version>@<date>`) and carry `isolatedArgs`, which the daemon runs on the final argv of every
    * launch with personal MCP off: a false answer refuses the spawn (security review C, 2026-11-16). */
   mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string; readonly isolatedArgs: (args: readonly string[]) => boolean };
+  /** The CLI protects explicit local access at or above this version. Absent means unsupported. */
+  readonly localAccessProtection?: { readonly displayName: string; readonly minimumVersion: string };
   /** Native tools cannot be limited per run; the host must obtain explicit consent. */
   fullCliAccessOnly?: boolean;
   /** Translation key explaining this runtime’s full-access requirement to the user. */
@@ -547,6 +549,7 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // Leave undefined for adapters that have no native MCP transport wired
   // yet.
   externalMcpInjection?:
+    | 'external-driver' // Test-only in-process client of the run's authenticated bridge routes.
     | 'claude-mcp-json'
     | 'acp-merge'
     | 'opencode-env-content'

@@ -32,7 +32,7 @@ describe('integrated runtime contracts', () => {
       protocol: 'openai', adapters: { ...providerTurnAdapters, openai }, apiKey: 'fixture-key', model: 'model',
       system: 'Brief', messages: [{ role: 'user', content: 'Hello' }], tools: [{ id: 'lookup' }],
       executeTool, onEvent: event => events.push(event),
-    }, { baseUrl: 'https://provider.example', maxTokens: 77, maxToolTurns: 2 });
+    }, { baseUrl: 'https://provider.example', maxTokens: 77, maxToolTurns: 2, datePrompt: false });
     expect(executeTool).toHaveBeenCalledTimes(1);
     expect(executeTool).toHaveBeenCalledWith({ id: 'call-1', name: 'lookup', input: { query: 'x' } });
     expect(result).toEqual({ stopReason: 'max_tool_turns', toolTurns: 2 });
@@ -83,9 +83,11 @@ describe('integrated runtime contracts', () => {
     // deaf9cc: root modules also statically import @jini-ai/platform (command, toolchain, net, proxy-env,
     // fetch-with-timeout) and @jini-ai/integrations; packages/README.md lists both as required.
     // K02c: the Codex staged-home config is TOML, and its serialiser/parser moved here from the daemon with the staging.
+    // Consumers need Undici declarations to typecheck the provider transport options.
     expect(manifest.dependencies).toEqual({
       '@jini-ai/core': 'workspace:^', '@jini-ai/oauth': 'workspace:^', '@jini-ai/protocol': 'workspace:^',
       '@jini-ai/integrations': 'workspace:^', '@jini-ai/platform': 'workspace:^', 'smol-toml': '1.9.1',
+      'undici-types': '^7.18.2',
     });
     // 5e48b4f removed the last peer (@github/copilot-sdk), so no peer maps exist — oauth included.
     expect(manifest.peerDependencies).toBeUndefined();

@@ -1,4 +1,7 @@
+export type { TranscriptionPort } from "./contracts/wav-transcription.js";
+export type { UnsupportedVoicePlatformError } from "./core/unsupported-platform.js";
 export type { PushToTalkCapture, VoiceInputSource } from "./contracts/capture.js";
+export { validateMonoPcmWav } from "./contracts/pcm-wav.js";
 export type {
   EncodedAudioTranscriber,
   EncodedAudioTranscriptionRequest,

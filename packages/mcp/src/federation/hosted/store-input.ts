@@ -1,9 +1,10 @@
 import { ExternalMcpValidationError } from "./validation-error.js";
 import { assertExternalMcpPlainField } from "./store.save.js";
+import type { HostedMcpStorePorts } from "./store-ports.js";
 import type { CredentialPorts } from "./store.save.js";
 import { SUPPORTED_EXTERNAL_MCP_TRANSPORTS } from "./vocabulary.js";
 import { assertValidConnectionId } from "../trust.js";
-import type { ExternalMcpTransport, SaveExternalMcpServerInput } from "@jini-ai/core/contracts/hosted-mcp";
+import type { ExternalMcpAuthMode, ExternalMcpTransport, SaveExternalMcpServerInput } from "@jini-ai/core/contracts/hosted-mcp";
 
 const MAX_ENV_VARS = 64;
 const MAX_ARGS = 64;
@@ -212,18 +213,8 @@ function assertNonEmptyExternalMcpCommand(rawCommand: string): string {
 /** Hosts for which plaintext `http` is tolerated — a local development server, and nothing else. */
 const LOOPBACK_HOSTNAMES: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 
-/**
- * Validates a remote MCP server URL.
- *
- * Same rule the OAuth endpoints follow (`oauth/endpoint-safety.ts`): https, or http only for
- * loopback. A remote MCP endpoint carries the bearer token this whole subsystem exists to obtain, so
- * a plaintext one to anywhere but a developer's own machine is a credential on the wire.
- *
- * @returns The normalized absolute URL.
- * @throws {ExternalMcpValidationError} On an empty, unparseable, or plaintext-non-loopback URL.
- * @complexity O(n) in the URL length.
- */
-function assertSafeRemoteMcpUrl(rawUrl: string, transport: ExternalMcpTransport, ports: CredentialPorts): string {
+/** Parses the URL and applies the host's plain-field credential check. */
+function parseRemoteMcpUrl(rawUrl: string, transport: ExternalMcpTransport, ports: CredentialPorts): string {
   const url = rawUrl.trim();
   if (url === "") {
     throw new ExternalMcpValidationError(`a ${transport} server needs a URL`, "url");
@@ -235,11 +226,39 @@ function assertSafeRemoteMcpUrl(rawUrl: string, transport: ExternalMcpTransport,
     throw new ExternalMcpValidationError(ports.credential.messages.url, "url");
   }
   assertExternalMcpPlainField({ value: url, field: "url" }, ports);
-  const loopback = LOOPBACK_HOSTNAMES.has(parsed.hostname.toLowerCase());
-  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && loopback)) {
-    throw new ExternalMcpValidationError("a remote MCP server URL must use https (http is permitted only for loopback)", "url");
-  }
   return parsed.toString();
+}
+
+const INSECURE_REMOTE_URL = "a remote MCP server URL must use https (http is permitted only for loopback)";
+
+function isApprovedLanHttp(url: URL, authMode: ExternalMcpAuthMode, policy: HostedMcpStorePorts["allowLanHttp"]): boolean {
+  // The exception applies only to credential-free HTTP. URL userinfo and query strings can carry credentials.
+  const { protocol, username, password, search, hash } = url;
+  const hasEmbeddedValues = Boolean(username || password || search || hash);
+  if (protocol !== "http:" || authMode !== "none" || hasEmbeddedValues) return false;
+  return policy?.({ url: url.href }) === true;
+}
+
+/**
+ * Validates a remote MCP server URL.
+ *
+ * The default is the same rule the OAuth endpoints follow (`oauth/endpoint-safety.ts`): https,
+ * or http only for loopback. A remote MCP endpoint carries the bearer token this whole subsystem
+ * exists to obtain, so a plaintext one to anywhere but a developer's own machine is a credential
+ * on the wire. The host can explicitly approve credential-free LAN HTTP at save and resolution.
+ *
+ * @throws {ExternalMcpValidationError} On an unapproved plaintext-non-loopback URL.
+ * @complexity O(n) in the URL length, plus the host policy check.
+ */
+export function assertRemoteMcpUrlPolicy(url: string, authMode: ExternalMcpAuthMode, ports: Pick<HostedMcpStorePorts, "allowLanHttp">): void {
+  const parsed = new URL(url);
+  if (parsed.protocol === "https:") return;
+  // Preserve the existing local-development exception, including credentialed loopback.
+  if (parsed.protocol === "http:" && LOOPBACK_HOSTNAMES.has(parsed.hostname)) return;
+  // Every other plaintext endpoint requires a fresh host decision.
+  if (!isApprovedLanHttp(parsed, authMode, ports.allowLanHttp)) {
+    throw new ExternalMcpValidationError(INSECURE_REMOTE_URL, "url");
+  }
 }
 
 /** A `stdio` row needs a command; a remote row needs a URL. Split out to keep
@@ -251,5 +270,5 @@ export function resolveTransportTarget(
 ): { readonly command: string | null; readonly url: string | null } {
   if (transport === "stdio") return { command: assertNonEmptyExternalMcpCommand(input.command), url: null };
 
-  return { command: null, url: assertSafeRemoteMcpUrl(input.url ?? "", transport, ports) };
+  return { command: null, url: parseRemoteMcpUrl(input.url ?? "", transport, ports) };
 }

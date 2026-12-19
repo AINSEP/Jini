@@ -24,7 +24,7 @@ import { closeLightboxDialog, openLightboxDialog } from './dialog-lifecycle.js';
  * `@jini-ai/chat` cannot depend on a downstream host package, and every
  * other Jini host gets the same affordance this way. Everything else this
  * renderer covers:
- * ATX headings (`#`…`###`), fenced code blocks, ordered/unordered lists,
+ * ATX headings (`#`…`######`), fenced code blocks, ordered/unordered lists,
  * blockquotes, a horizontal rule, paragraphs, and inline `` `code` ``/
  * `**bold**`/`*italic*`/`[label](url)` links/bare autolinks — including inside table cells, via
  * the same `renderInline` pass every other block uses. TODO(follow-up): port
@@ -40,11 +40,12 @@ export interface MarkdownProps {
   children: string;
 }
 
+type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 type TableAlign = 'left' | 'right' | 'center' | null;
 
 type Block =
   | { kind: 'p'; text: string }
-  | { kind: 'h'; level: 1 | 2 | 3; text: string }
+  | { kind: 'h'; level: HeadingLevel; text: string }
   | { kind: 'ul'; items: string[] }
   | { kind: 'ol'; start: number; items: string[] }
   | { kind: 'bq'; text: string }
@@ -132,7 +133,7 @@ function collectTableRows(lines: string[], start: number): { rows: string[][]; n
 
 const ORDERED_ITEM = /^\s*\d+[.)]\s+/;
 const FENCE = /^```/;
-const HEADING = /^(#{1,3})\s+/;
+const HEADING = /^(#{1,6})\s+/;
 const RULE = /^(-{3,}|\*{3,}|_{3,})\s*$/;
 const QUOTE_LINE = /^>\s?/;
 const BULLET_ITEM = /^\s*[-*]\s+/;
@@ -170,7 +171,7 @@ function parseHeading(lines: string[], i: number): ParsedBlock | null {
   if (!content) return null;
   // Both captures are mandatory in their respective patterns, so each successful match has a
   // defined group 1 — same dead-fallback reasoning as the `lines[i]` accesses above.
-  return { block: { kind: 'h', level: heading[1]!.length as 1 | 2 | 3, text: content[1]! }, next: i + 1 };
+  return { block: { kind: 'h', level: heading[1]!.length as HeadingLevel, text: content[1]! }, next: i + 1 };
 }
 
 function parseRule(lines: string[], i: number): ParsedBlock | null {
@@ -309,7 +310,7 @@ function isBlockStart(lines: string[], i: number): boolean {
 function renderBlock(block: Block): ReactNode {
   switch (block.kind) {
     case 'h': {
-      const Tag = (`h${block.level}` as const) as 'h1' | 'h2' | 'h3';
+      const Tag = `h${block.level}` as const;
       return <Tag>{renderInline(block.text)}</Tag>;
     }
     case 'p':

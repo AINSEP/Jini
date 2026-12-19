@@ -16,6 +16,8 @@
  */
 import { execFile, type ExecFileOptions } from "node:child_process";
 
+export { execFileBytes, type BinaryCommandResult } from "./shell-bytes.js";
+
 export type BufferedCommandResult<Stdout = string> = {
   code: string | number | null | undefined;
   error: Error | null;

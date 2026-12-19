@@ -4,14 +4,7 @@
 # product-neutrality strings, DOM/universal split purity, driver isolation), `pnpm typecheck`, and
 # `pnpm complexity`. See the 2026-08-16 Jini failure-mode audit for the full context.
 #
-# `pnpm guard` itself found 25 pre-existing violations, accumulated since 2026-08-03 with nothing
-# enforcing it. Rather than block adoption on fixing all 25 first (real application-code changes
-# across 5+ feature packages — someone else's call, not this workflow's) or shipping a gate that is
-# red from its first run (which tends to get ignored or disabled within days), CI runs
-# `pnpm guard:drift` instead of raw `pnpm guard`: the same checks, ratcheted against
-# `scripts/guard-baseline.json`'s snapshot of the 25 known violations, so it fails ONLY on a NEW
-# one. See that script's own module doc for the diff mechanics and `scripts/guard-baseline.json`'s
-# `_comment` for how the baseline is meant to shrink over time.
+# Use the same strict guard locally and in CI so every new rule runs in both.
 #
 # `pnpm typecheck` needed no such ratchet — its one failure (`examples/reference-web`, a real
 # interface-shape mismatch after `DomPageDriverPage` gained a `label` field) was small and
@@ -36,6 +29,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main, general-work]
+    types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
+    types: [checks_requested]
   # Lanes dispatch CI on their branch with `-f base=<main sha>` to check the ratchets
   # before fast-forwarding main.
   workflow_dispatch:
@@ -46,14 +42,15 @@ on:
         type: string
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
 
 jobs:
   quality-gates:
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -86,6 +83,15 @@ jobs:
       # which ones can skip it.
       - run: pnpm -r run build
 
+      # Consumer declarations can load lib.dom alongside Node types. Exercise that compiler
+      # environment explicitly so a clean CI install also catches the Cloud-only type failures.
+      - name: Typecheck affected workspaces with DOM declarations
+        run: |
+          pnpm --filter @jini-ai/plugins exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable
+          pnpm --filter @jini-ai/integrations exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable
+          pnpm --filter @jini-ai/agent-runtime exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable
+          pnpm --filter @jini-ai/daemon exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable
+
       # Nightly and the release candidate run every workspace suite. Keep the command boundary
       # on the PR path too, without bringing the full serial sweep or its 60s per-test waits.
       - name: Command surface runtime smoke
@@ -111,15 +117,20 @@ jobs:
       - name: api surface (removed exports need a major/minor changeset)
         run: pnpm api:check
 
-      - name: guard (ratcheted against scripts/guard-baseline.json — see that file and check-guard-drift.ts)
+      - name: capability guard fixtures
+        run: pnpm exec vitest run scripts/__tests__/check-capabilities.test.ts
+
+      - name: guard (strict)
         id: guard
         env:
           # The injection debt (scripts/injection-debt.json) may only shrink against this base.
-          INJECTION_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
+          INJECTION_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           INJECTION_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
-          KYSELY_ISOLATION_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
+          KYSELY_ISOLATION_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           KYSELY_ISOLATION_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
-        run: pnpm guard:drift
+          TOOL_DESCRIPTION_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          TOOL_DESCRIPTION_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
+        run: pnpm guard
         continue-on-error: true
 
       - name: typecheck
@@ -152,13 +163,13 @@ jobs:
 
       - name: complexity (blocking ratchet)
         env:
-          COMPLEXITY_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
+          COMPLEXITY_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           COMPLEXITY_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
         run: pnpm check:complexity
 
       - name: size (blocking ratchet)
         env:
-          SIZE_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
+          SIZE_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           SIZE_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
         run: pnpm check:size
 
@@ -172,12 +183,12 @@ jobs:
         # comment block deleted in this push/PR survives nowhere (this repo or the Tovu sibling) and has
         # no reasoned entry in scripts/why-comments-debt.json.
         env:
-          WHY_COMMENTS_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || format('origin/{0}', github.event.repository.default_branch) }}
+          WHY_COMMENTS_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.merge_group.base_sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || format('origin/{0}', github.event.repository.default_branch) }}
         run: pnpm check:why-comments -- --merge-base
 
       - name: log safety (blocking ratchet)
         env:
-          LOG_SAFETY_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
+          LOG_SAFETY_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           LOG_SAFETY_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
         run: pnpm check:log-safety
 
@@ -203,7 +214,11 @@ jobs:
           echo "agent-plugin content tests: ${{ steps.agent_plugin_content.outcome }}"
           exit 1
 
+  # Heavy: a full `pnpm -r build` plus tarball installs. Runs on main pushes and manual
+  # dispatch only (CI waste rule 3, 2026-12-19); a packaging break shows on main before the
+  # release candidate, which gates every publish.
   packed-install:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -229,7 +244,9 @@ jobs:
   # The native entry cannot run in Node (it loads React Native). This lane bundles a fresh
   # synthetic screen from the INSTALLED tarball in the pinned Expo consumer and asserts Metro
   # resolved the native entry to that installed dist target for Android and iOS.
+  # Heavy: clones the pinned Expo consumer and bundles it. Main pushes and dispatch only (rule 3).
   metro-smoke:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -264,7 +281,7 @@ jobs:
         run: node packages/rn-app-modules/scripts/metro-smoke.mjs
 
   secrets-report:
-    if: github.event_name != 'workflow_dispatch'
+    if: (github.event_name != 'workflow_dispatch') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
@@ -299,7 +316,7 @@ jobs:
         if: ${{ !cancelled() && steps.gitleaks.outcome == 'success' }}
         continue-on-error: true
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
@@ -319,7 +336,7 @@ jobs:
 
   # Rule regressions block; application findings and scanner/network failures only report.
   semgrep:
-    if: github.event_name != 'workflow_dispatch'
+    if: (github.event_name != 'workflow_dispatch') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container:
@@ -346,7 +363,7 @@ jobs:
         if: ${{ !cancelled() }}
         continue-on-error: true
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           set -eu
           if [ -n "$BASE_SHA" ]; then

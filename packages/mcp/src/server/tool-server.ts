@@ -237,7 +237,7 @@ function createCommandDiagnostics({ ctx, logger = startupLogger }: { ctx: McpToo
     ignored.add(id);
     report(diagnostic);
   };
-  return { report, reportIgnoredExample };
+  return { report, reportIgnoredExample, logger };
 }
 
 function reportProjectedExamples(index: ReadonlyMap<string, McpToolDef>, report: NonNullable<McpToolContext['reportIgnoredExample']>): void {
@@ -341,6 +341,19 @@ function guardUnavailableCommandTools({ index, startupReasons, reasons }: {
   }
 }
 
+function reportStartupPublicationSkips({ skipped, logger }: {
+  skipped: ToolExposurePromotion['skipped'];
+  logger: Pick<Logger, 'warn'>;
+}): void {
+  const counts = {
+    'tool-limit': skipped.filter(({ reason }) => reason === 'tool-limit').length,
+    'schema-byte-limit': skipped.filter(({ reason }) => reason === 'schema-byte-limit').length,
+    'not-found': skipped.filter(({ reason }) => reason === 'not-found').length,
+  };
+  const message = `MCP tools/list skipped ${skipped.length} startup tools (${JSON.stringify(counts)}). Use the tool catalog and gateway for unpublished tools.`;
+  orFallbackSync({ work: () => logger.warn({ message }), fallback: undefined, step: 'Report MCP publication limits' });
+}
+
 /**
  * Own only the MCP projection/dispatch index. F0 owns immutable exposure, and the daemon catalog
  * supplies each descriptor; the temporary source below is not another definition catalog.
@@ -366,6 +379,8 @@ function createToolPublisher({ index, server, options, ctx, diagnostics }: {
     ...(options.maxSchemaBytes === undefined ? {} : { maxSchemaBytes: options.maxSchemaBytes }),
   });
   const initial = exposure.promote({ toolIds: descriptors.map(descriptor => descriptor.id) });
+  // Startup has no describe_tool response to explain omissions, so report the budget here.
+  if (initial.skipped.length > 0) reportStartupPublicationSkips({ skipped: initial.skipped, logger: diagnostics.logger });
   for (const tool of initial.snapshot.tools) index.set(tool.wireName, createTypedDelegatedToolTool({ runId: options.runId, tool }, options));
   descriptors = [];
   let notificationPending = false;

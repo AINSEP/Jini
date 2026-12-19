@@ -15,8 +15,13 @@ const cliConsentTarget = { ...runId, agentId: id };
 const operation = <N extends string, S extends z.ZodType>(name: N, input: S) => z.object({ operation: z.literal(name), input }).strict();
 const primitiveAttributes = z.record(z.union([z.string(), z.number(), z.boolean()]));
 // The wire grammar mirrors the trace event contract, never a provider implementation.
-const captured = z.object({ chars: z.number(), text: z.string().optional(), truncated: z.boolean().optional(), redactions: z.record(z.number()).optional() }).nullable();
+const captured = z.object({ chars: z.number(), bytes: z.number().optional(), text: z.string().optional(), truncated: z.boolean().optional(), redactions: z.record(z.number()).optional() }).nullable();
 const nullableNumber = z.number().nullable();
+const traceFailure = z.object({
+  code: z.string().max(128), status: z.number().optional(), runId: z.string().max(256).optional(),
+  vendorMessage: z.string().max(2048).optional(), stderrTail: z.string().max(2048).optional(),
+  signal: z.string().max(64).optional(), exitCode: z.number().optional(),
+});
 const aiTraceEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("run_started"), traceId: id, runId: id, at: z.number(), agentId: id, provider: z.string().nullable(), model: z.string().nullable(), sessionId: z.string().nullable(), input: captured, tags: z.array(z.string()) }),
   z.object({ kind: z.literal("model_turn"), traceId: id, turnId: id, index: z.number(), startedAt: z.number(), endedAt: z.number(), model: z.string().nullable(),
@@ -25,9 +30,10 @@ const aiTraceEvent = z.discriminatedUnion("kind", [
     errorContent: captured.optional(), errorCode: z.string().nullable().optional(), toolCallCount: z.number().optional() }),
   z.object({ kind: z.literal("tool_call"), traceId: id, toolCallId: id, turnId: id, name: z.string(), input: captured, output: captured, isError: z.boolean(),
     errorClass: z.enum(["input_validation", "execution", "denied", "timeout"]).nullable(), failureStage: z.enum(["invalid_envelope", "invalid_command_arguments"]).optional(),
+    imageCount: z.number().optional(), imageBytes: z.number().optional(),
     startedAt: z.number(), endedAt: nullableNumber }),
   z.object({ kind: z.literal("run_finished"), traceId: id, at: z.number(), outcome: z.enum(["succeeded", "failed", "cancelled"]),
-    error: z.object({ message: z.string(), code: z.string().nullable(), content: captured.optional() }).nullable(),
+    error: z.object({ message: z.string(), code: z.string().nullable(), content: captured.optional(), failure: traceFailure.optional() }).nullable(),
     totals: z.object({ turns: z.number(), toolCalls: z.number(), toolErrors: z.number(), inputTokens: nullableNumber, outputTokens: nullableNumber, costUsd: nullableNumber }) }),
 ]);
 

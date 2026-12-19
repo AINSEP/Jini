@@ -647,3 +647,64 @@ test('without a bridge every action is a quiet no-op', async () => {
   assert.equal(controller.getState(), before);
   assert.deepEqual([notified, logged.length], [0, 0]);
 });
+
+test('opt-in startup restores a saved conversation and preserves it when a later list request fails', async () => {
+  const { controller, store } = setup();
+  const initialize = controller.initialize!({ restoreId: 'saved', whenMissing: 'create' });
+  latest(store.list).resolve([convo('other'), convo('saved')]);
+  await settle();
+  assert.equal(latest(store.load).args, 'saved');
+  const transcript = [user('saved-message')];
+  latest(store.load).resolve(transcript);
+  await initialize;
+  const restored = controller.getState();
+  assert.equal(restored.activeId, 'saved');
+  assert.deepEqual(restored.initialMessages, transcript);
+
+  const failed = controller.initialize!({ whenMissing: 'create' });
+  latest(store.list).reject(new Error('offline'));
+  await failed;
+  assert.equal(controller.getState(), restored);
+  assert.equal(store.create.length, 0);
+});
+
+test('opt-in startup can create after a successful empty list', async () => {
+  const { controller, store } = setup();
+  const initialize = controller.initialize!({ whenMissing: 'create' });
+  latest(store.list).resolve([]);
+  await settle();
+  latest(store.create).resolve(convo('new'));
+  await initialize;
+  assert.equal(controller.getState().activeId, 'new');
+  assert.deepEqual(controller.getState().initialMessages, []);
+});
+
+test('serializes rename and batch deletion, preserving partial results after a failed delete', async () => {
+  const store = fakeStore();
+  const controller = createConversationController({ bridge: store.bridge }, { serializeEdits: true });
+  const rename = controller.rename({ id: 'keep', title: 'Renamed' });
+  const batch = controller.removeMany!({ ids: ['a', 'b', 'c', 'a'] });
+  await settle();
+  assert.equal(store.rename.length, 1);
+  assert.equal(store.del.length, 0);
+
+  latest(store.rename).resolve();
+  await settle();
+  latest(store.list).resolve([convo('a'), convo('b'), convo('c'), convo('keep', 'Renamed')]);
+  await rename;
+  await settle();
+  const failure = new Error('Access denied');
+  assert.equal(latest(store.del).args, 'a');
+  latest(store.del).resolve();
+  await settle();
+  assert.equal(latest(store.del).args, 'b');
+  latest(store.del).reject(failure);
+  await settle();
+  assert.equal(latest(store.del).args, 'c');
+  latest(store.del).resolve();
+  await settle();
+  latest(store.list).resolve([convo('b'), convo('keep', 'Renamed')]);
+
+  assert.deepEqual(await batch, { deleted: ['a', 'c'], failed: [{ id: 'b', error: failure }] });
+  assert.deepEqual(controller.getState().conversations.map(item => item.id), ['b', 'keep']);
+});

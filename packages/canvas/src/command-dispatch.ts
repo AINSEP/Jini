@@ -7,11 +7,12 @@ import { assertRevision, exportArtifact } from './commands/export.js';
 import { id, invalid, revision, type Input } from './commands/input.js';
 import { captureMarkup } from './commands/markup.js';
 import {
-  applyComponentBind, applyComponentDetach, applyComponentUpdate, applyToken, createComponent, link,
-  patchScreenElement, setStart, setViewport, unlink, type Mutation,
+  applyComponentBind, applyComponentDetach, applyComponentSetProps, applyComponentUpdate, applyToken,
+  createComponent, link, patchScreenElement, setStart, setViewport, unlink, type Mutation,
 } from './commands/mutations.js';
 import { elementsFor, screenById } from './commands/screen.js';
 import type { DesignCommandId } from './schemas.js';
+import { revisionLegacyScreens } from './screen-revisions.js';
 
 export interface Invocation {
   dependencies: DesignCanvasDependencies;
@@ -19,6 +20,7 @@ export interface Invocation {
   input: Input;
   turn: CanvasTurn;
   context: ToolExecutionContext;
+  revisionedScreens?: boolean;
 }
 
 export type Command = (invocation: Invocation) => unknown | Promise<unknown>;
@@ -46,7 +48,9 @@ async function commit({ invocation, changed, restoreExecutionId }: {
   assertRevision({ board, expected: expectedRevision });
   context.signal.throwIfAborted();
   if (changed === board) return { revision: expectedRevision };
-  const next = { ...changed, revision: expectedRevision + 1 };
+  // Hosts enabling revisioned commands must also fence screen changes made by legacy tools.
+  const canonical = invocation.revisionedScreens ? revisionLegacyScreens(board, changed, dependencies.now ?? Date.now) : changed;
+  const next = { ...canonical, revision: expectedRevision + 1 };
   const restore = restoreExecutionId === undefined ? {} : { restoreExecutionId };
   const ok = await dependencies.store.commit({ ...turn, ...restore, expectedRevision, next }, { signal: context.signal });
   if (!ok) invalid('The design revision or turn changed. Read the board again before making a new edit.');
@@ -85,6 +89,7 @@ export const commands: Record<DesignCommandId, Command> = {
   'design.component.update': mutation(applyComponentUpdate),
   'design.component.bind': mutation(applyComponentBind),
   'design.component.detach': mutation(applyComponentDetach),
+  'design.component.setProps': mutation(applyComponentSetProps),
   'design.component.list': ({ board }) => ({ revision: board.revision, components: board.components, instances: board.instances }),
   'design.token.list': ({ board }) => ({ revision: board.revision, tokens: board.tokens }),
   'design.token.set': mutation(applyToken),

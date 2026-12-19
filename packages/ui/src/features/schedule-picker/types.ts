@@ -1,20 +1,18 @@
 /**
- * Generic types for a "cron-lite" recurring-schedule value: hourly / daily /
- * weekdays / weekly, each carrying only the fields that kind actually needs.
- * Deliberately NOT the vendored `RoutineSchedule` contract type (r6 §1.19
- * flags that as the one OD-specific piece of the schedule editor) — this is
- * a standalone generic shape a host maps its own domain schedule onto.
+ * Types for a routine-schedule value: hourly / daily / weekdays / weekly /
+ * once / cron, each carrying only the fields that kind actually needs. The
+ * value IS `RoutineSchedule` from `@jini-ai/core/contracts/site/routines`
+ * (the reason r6 §1.19 once flagged this editor's schedule type as
+ * OD-specific is gone now that the contract is a neutral engine type), so a
+ * host's full `RoutineSchedule` round-trips through the picker unchanged.
  */
+import type { RoutineSchedule } from '@jini-ai/core/contracts/site/routines';
 
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
-export type ScheduleKind = 'hourly' | 'daily' | 'weekdays' | 'weekly';
+export type ScheduleKind = RoutineSchedule['kind'];
 
-export type ScheduleValue =
-  | { kind: 'hourly'; minute: number }
-  | { kind: 'daily'; time: string; timezone: string }
-  | { kind: 'weekdays'; time: string; timezone: string }
-  | { kind: 'weekly'; weekday: Weekday; time: string; timezone: string };
+export type ScheduleValue = RoutineSchedule;
 
 /** A schedule-kind tab: `label` is plain English, used directly as an
  *  `useT()` key by the caller (per this package's i18n convention). */
@@ -44,6 +42,10 @@ export interface ScheduleEditorState {
   time: string;
   weekday: Weekday;
   timezone: string;
+  /** Epoch ms of the `once` schedule; `null` while the date-time input is empty. */
+  onceAt?: number | null;
+  /** The raw `cron` expression text, exactly as typed. */
+  cronExpression?: string;
 }
 
 /**

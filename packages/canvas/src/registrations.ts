@@ -1,3 +1,4 @@
+import { bindCanvasDesignCommands, type CanvasDesignCommandPorts, type CanvasDesignCommands } from './design-commands.js';
 import type { ToolExecutionContext, ToolPolicy, ToolRegistration, ToolRegistry } from '@jini-ai/core';
 import type { CanvasTurnStatus } from './contracts.js';
 import { commands } from './command-dispatch.js';
@@ -18,10 +19,11 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.screen.elements': 'List stable data-agent-element handles and whether each supports leaf text edits.',
   'design.screen.patchElement': 'Edit escaped leaf text or allowlisted layout and spacing styles by stable handle.',
   'design.screen.setViewport': 'Set a screen viewport width in CSS pixels without changing board geometry.',
-  'design.component.create': 'Create a board-local linked text definition, optionally attaching it to a screen element.',
-  'design.component.update': 'Update a board-local text definition and its attached non-overridden instances.',
-  'design.component.bind': 'Attach an existing board-local component to an element with an optional text override.',
+  'design.component.create': 'Create a board-local linked text or HTML definition with typed properties, optionally attaching it to a screen element.',
+  'design.component.update': 'Update a board-local definition and re-materialize its instances, keeping their property values.',
+  'design.component.bind': 'Attach an existing board-local component to an element with optional text override and property values.',
   'design.component.detach': 'Materialize an existing linked instance and unlink it from its definition.',
+  'design.component.setProps': 'Set the property values of one instance and materialize them into its element.',
   'design.component.list': 'List board-local component definitions, instances and explicit overrides.',
   'design.token.list': 'List board-local typed CSS variable tokens.',
   'design.token.set': 'Set a named board-local CSS variable with a color, length or number value.',
@@ -70,8 +72,8 @@ function bindRestore({ policy, now, approvalMs }: { policy: ToolPolicy; now: () 
   };
 }
 
-function registration({ toolId, dependencies, approvalMs }: {
-  toolId: DesignCommandId; dependencies: DesignCanvasDependencies; approvalMs: number;
+function registration({ toolId, dependencies, approvalMs, revisionedScreens }: {
+  toolId: DesignCommandId; dependencies: DesignCanvasDependencies; approvalMs: number; revisionedScreens: boolean;
 }): ToolRegistration {
   const restoring = toolId === restoreId ? bindRestore({ policy: dependencies.policy, now: dependencies.now ?? Date.now, approvalMs }) : undefined;
   const isRead = readOnly.has(toolId);
@@ -89,25 +91,34 @@ function registration({ toolId, dependencies, approvalMs }: {
       const boardId = id(input, 'boardId');
       const turn = { boardId, principal: context.principal, run: context.run };
       const board = await readBoard({ dependencies, boardId });
-      return commands[toolId]({ dependencies, board, input, turn, context });
+      return commands[toolId]({ dependencies, board, input, turn, context, revisionedScreens });
     },
   };
 }
 
 export interface DesignCanvas {
+  readonly commands?: CanvasDesignCommands;
   readonly registrations: readonly ToolRegistration[];
   register(required: { readonly registry: ToolRegistry }): void;
   /** Host lifecycle callback, including after a failed or cancelled turn. */
   finishTurn(required: CanvasTurn & { readonly status: CanvasTurnStatus }): Promise<void>;
 }
 
-export function createDesignCanvas(dependencies: DesignCanvasDependencies, { restoreApprovalMs = 120_000 }: { readonly restoreApprovalMs?: number } = {}): DesignCanvas {
+interface DesignCanvasOptions {
+  readonly restoreApprovalMs?: number;
+  readonly designCommands?: CanvasDesignCommandPorts;
+}
+
+export function createDesignCanvas(dependencies: DesignCanvasDependencies, options: DesignCanvasOptions & { designCommands: CanvasDesignCommandPorts }): DesignCanvas & { commands: CanvasDesignCommands };
+export function createDesignCanvas(dependencies: DesignCanvasDependencies, options?: DesignCanvasOptions): DesignCanvas;
+export function createDesignCanvas(dependencies: DesignCanvasDependencies, { restoreApprovalMs = 120_000, designCommands }: DesignCanvasOptions = {}): DesignCanvas {
   if (typeof dependencies.policy?.authorize !== 'function') invalid('A host authorization policy is required for design commands.');
   if (!Number.isSafeInteger(restoreApprovalMs) || restoreApprovalMs < 1) invalid('The restore approval window must be a positive duration.');
   const keys = Object.keys(designCommandSchemas) as DesignCommandId[];
-  const registrations = keys.filter(toolId => available({ toolId, dependencies })).map(toolId => registration({ toolId, dependencies, approvalMs: restoreApprovalMs }));
+  const registrations = keys.filter(toolId => available({ toolId, dependencies })).map(toolId => registration({ toolId, dependencies, approvalMs: restoreApprovalMs, revisionedScreens: Boolean(designCommands) }));
   return {
     registrations,
+    ...(designCommands ? { commands: bindCanvasDesignCommands(dependencies, designCommands) } : {}),
     register: ({ registry }) => { registrations.forEach(entry => registry.register(entry)); },
     finishTurn: turn => dependencies.store.finishTurn(turn),
   };

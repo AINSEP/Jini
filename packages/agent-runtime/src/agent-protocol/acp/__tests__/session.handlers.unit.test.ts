@@ -723,6 +723,32 @@ describe('handlePromptResult', () => {
     handlePromptResult({ state, effects, result: {} });
     expect(effects.fail).toHaveBeenCalledWith(expect.any(String), { forceModelUnavailable: true });
   });
+
+  it('reports the max_tool_turns verdict when ACP stopped at max_turn_requests', () => {
+    const state = createAcpSessionState();
+    const effects = fakeEffects();
+    handlePromptResult({ state, effects, result: { stopReason: 'max_turn_requests' } });
+    expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'end', reason: 'max_tool_turns' } });
+    expect(effects.finishCleanPrompt).toHaveBeenCalledOnce();
+  });
+
+  it.each([0, 12])('preserves a cap with no visible output and %i completion tokens', (outputTokens) => {
+    const state = createAcpSessionState();
+    const effects = fakeEffects({ modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE' });
+    const usage = { outputTokens };
+    handlePromptResult({ state, effects, result: { stopReason: 'max_turn_requests', usage } });
+    expect(effects.fail).not.toHaveBeenCalled();
+    expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'end', reason: 'max_tool_turns' } });
+    expect(effects.finishCleanPrompt).toHaveBeenCalledExactlyOnceWith(usage);
+  });
+
+  it('does not report a turn-limit verdict for a normal ACP ending', () => {
+    const state = createAcpSessionState();
+    const effects = fakeEffects();
+    handlePromptResult({ state, effects, result: { stopReason: 'end_turn' } });
+    expect(effects.send).not.toHaveBeenCalled();
+    expect(effects.finishCleanPrompt).toHaveBeenCalledOnce();
+  });
 });
 
 describe('handleModelSetAck', () => {

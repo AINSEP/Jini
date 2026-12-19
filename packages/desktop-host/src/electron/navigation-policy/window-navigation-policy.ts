@@ -18,7 +18,7 @@ interface NavigationEvent {
   preventDefault(): void;
 }
 
-interface RedirectEvent extends NavigationEvent {
+interface FrameNavigationEvent extends NavigationEvent {
   url: string;
   isMainFrame: boolean;
 }
@@ -26,15 +26,16 @@ interface RedirectEvent extends NavigationEvent {
 /** Native WebContents methods keep Electron's positional callback registration ABI. */
 interface ElectronNavigableContents {
   setWindowOpenHandler(handler: (details: WindowOpenDetails) => WindowOpenResponse): void;
-  on(event: "will-navigate", listener: (event: NavigationEvent, url: string) => void): unknown;
-  on(event: "will-redirect", listener: (details: RedirectEvent) => void): unknown;
+  on(event: "will-navigate", listener: (event: NavigationEvent & { url?: string }, url: string) => void): unknown;
+  on(event: "will-frame-navigate", listener: (details: FrameNavigationEvent) => void): unknown;
+  on(event: "will-redirect", listener: (details: FrameNavigationEvent) => void): unknown;
 }
 
 /** Object-shaped registration remains accepted until existing host glue is removed. */
 interface LegacyNavigableContents {
   setWindowOpenHandler({ handler }: { handler: (details: WindowOpenDetails) => WindowOpenResponse }): void;
   on({ event, listener }: { event: "will-navigate"; listener: (args: { event: NavigationEvent; url: string }) => void }): unknown;
-  on({ event, listener }: { event: "will-redirect"; listener: (details: RedirectEvent) => void }): unknown;
+  on({ event, listener }: { event: "will-frame-navigate" | "will-redirect"; listener: (details: FrameNavigationEvent) => void }): unknown;
 }
 
 type NavigableContents = ElectronNavigableContents | LegacyNavigableContents;
@@ -53,17 +54,25 @@ function registerWindowOpen({ contents, handler }: { contents: WindowOpenContent
   contents.setWindowOpenHandler(Object.assign(handler, { handler }));
 }
 
-interface WindowNavigationRestrictions {
-  /** Explicit origin of an Electron-registered custom standard scheme, e.g. app://shell. */
-  trustedCustomSchemeOrigin?: string;
-  /** Deny all popups without handing them to the operating system. */
-  popupPolicy?: "deny";
-}
-
-interface AppWindowPolicyOptions extends WindowNavigationRestrictions {
-  appOrigin: string;
-
+type ExternalNavigation = {
+  externalNavigation?: "open";
   openExternal: (args: { url: string }) => void;
+} | {
+  externalNavigation: "deny";
+  openExternal?: (args: { url: string }) => void;
+};
+
+type WindowPolicyOptions = ExternalNavigation & {
+  /** One opt-in HTTP(S) origin, including the port for a non-default port. */
+  devServerOrigin?: string | undefined;
+  /** Explicit origin of an Electron-registered custom standard scheme, e.g. app://shell. */
+  trustedCustomSchemeOrigin?: string | undefined;
+  /** Deny all popups without handing them to the operating system. */
+  popupPolicy?: "deny" | undefined;
+};
+
+type AppWindowPolicyOptions = WindowPolicyOptions & {
+  appOrigin: string;
 
   /**
    * Sign-in pages always open in the user's default browser, never an in-app window. Checked
@@ -71,20 +80,23 @@ interface AppWindowPolicyOptions extends WindowNavigationRestrictions {
    * behavior is unchanged.
    */
   isExternalSignInUrl?: ((args: { url: string }) => boolean) | undefined;
-}
+};
 
 /**
  * Opaque origins such as file:, data: and javascript: all serialize as "null".
  * That shared string cannot prove two pages have the same origin.
  */
-function parseOrigin(raw: string): string | null {
-  let origin;
+function parseUrl(raw: string): URL | null {
   try {
-    origin = new URL(raw).origin;
+    return new URL(raw);
   } catch {
     return null;
   }
-  return origin === "null" ? null : origin;
+}
+
+function parseOrigin(raw: string): string | null {
+  const origin = parseUrl(raw)?.origin;
+  return origin === undefined || origin === "null" ? null : origin;
 }
 
 /** Compare parsed, non-opaque origins; malformed URLs fail closed. @complexity O(n) in URL lengths. */
@@ -95,12 +107,7 @@ function isSameOrigin({ candidate, reference }: { candidate: string; reference: 
 
 /** Admit only parseable HTTP and HTTPS browser URLs. @complexity O(n) in URL length. */
 function isExternalBrowserUrl({ raw }: { raw: string }): boolean {
-  let protocol;
-  try {
-    protocol = new URL(raw).protocol;
-  } catch {
-    return false;
-  }
+  const protocol = parseUrl(raw)?.protocol;
   return protocol === "http:" || protocol === "https:";
 }
 
@@ -123,23 +130,31 @@ function trustedCustomOrigin(raw: string | undefined): string | null {
   return raw === origin || raw === origin + "/" ? origin : null;
 }
 
+/** True when the URL belongs to the single configured custom-scheme origin. */
+function isTrustedCustomUrl({ url, customOrigin }: { url: string; customOrigin: string | null }): boolean {
+  return customOrigin !== null && customSchemeOrigin(url) === customOrigin;
+}
+
+function devServerOriginOf(raw: string | undefined): string | undefined {
+  const url = raw === undefined ? null : parseUrl(raw);
+  if (url === null || (url.protocol !== "http:" && url.protocol !== "https:") ||
+    url.username || url.password || url.href !== `${url.origin}/`) return undefined;
+  return url.origin;
+}
+
 /**
  * Pin checks to the window creation origin, never its current location. Server-side 30x
  * redirects do not emit will-navigate, so will-redirect closes that bypass too. Only main
- * frames inherit the window preload; a cross-origin subframe is outside this boundary.
+ * frames inherit the window preload; a cross-origin subframe is outside this boundary unless
+ * externalNavigation is "deny", which also guards subframes through will-frame-navigate.
  */
-/** Register popup, navigation and main-frame redirect boundaries against the initial app origin. @complexity O(1) registration; O(n) per URL. */
+/** Register popup, navigation and redirect boundaries against the initial app origin. @complexity O(1) registration; O(n) per URL. */
 function installAppWindowNavigationPolicy({ contents, ...options }: AppWindowPolicyOptions & { contents: NavigableContents }): void {
-  const { isExternalSignInUrl } = options;
   const customOrigin = trustedCustomOrigin(options.trustedCustomSchemeOrigin);
   installNavigationBoundary({
+    ...options,
     contents,
-    isInApp: (url) => isExternalSignInUrl?.({ url }) !== true && (
-      isSameOrigin({ candidate: url, reference: options.appOrigin }) ||
-      (customOrigin !== null && customSchemeOrigin(url) === customOrigin)
-    ),
-    popupPolicy: options.popupPolicy,
-    openExternal: options.openExternal,
+    isInApp: (url) => isSameOrigin({ candidate: url, reference: options.appOrigin }) || isTrustedCustomUrl({ url, customOrigin }),
   });
 }
 
@@ -149,52 +164,60 @@ function installAppWindowNavigationPolicy({ contents, ...options }: AppWindowPol
  * are opaque, so this boundary compares the complete renderer URL rather than its origin.
  */
 /** Allow only the renderer file itself, ignoring query and fragment. Foreign web URLs open externally. @complexity O(1) registration; O(n) per URL. */
-function installRendererNavigationPolicy({ contents, ...options }: WindowNavigationRestrictions & {
-  contents: NavigableContents; rendererFileUrl: string; openExternal: (args: { url: string }) => void;
-}): void {
-  const renderer = withoutQueryOrHash(options.rendererFileUrl);
+function installRendererNavigationPolicy({ rendererFileUrl, ...options }: WindowPolicyOptions & { contents: NavigableContents; rendererFileUrl: string }): void {
+  const renderer = withoutQueryOrHash(rendererFileUrl);
   const customOrigin = trustedCustomOrigin(options.trustedCustomSchemeOrigin);
   installNavigationBoundary({
-    contents,
-    isInApp: (url) => (renderer !== null && withoutQueryOrHash(url) === renderer) ||
-      (customOrigin !== null && customSchemeOrigin(url) === customOrigin),
-    openExternal: options.openExternal,
-    popupPolicy: options.popupPolicy,
+    ...options,
+    isInApp: (url) => (renderer !== null && withoutQueryOrHash(url) === renderer) || isTrustedCustomUrl({ url, customOrigin }),
   });
 }
 
-function installNavigationBoundary({ contents, isInApp, openExternal, popupPolicy }: {
-  contents: NavigableContents; isInApp: (url: string) => boolean; openExternal: (args: { url: string }) => void;
-  popupPolicy?: "deny" | undefined;
+function installNavigationBoundary({
+  contents, isInApp, externalNavigation, openExternal, devServerOrigin, isExternalSignInUrl, popupPolicy,
+}: WindowPolicyOptions & {
+  contents: NavigableContents;
+  isInApp: (url: string) => boolean;
+  isExternalSignInUrl?: AppWindowPolicyOptions["isExternalSignInUrl"];
 }): void {
+  const devOrigin = devServerOriginOf(devServerOrigin);
+  const allows = (raw: string) => {
+    const url = parseUrl(raw);
+    if (url === null || url.username || url.password || isExternalSignInUrl?.({ url: raw }) === true) return false;
+    return isInApp(raw) || (devOrigin === url.origin && (url.protocol === "http:" || url.protocol === "https:"));
+  };
   const handOff = (url: string) => {
-    if (isExternalBrowserUrl({ raw: url })) openExternal({ url });
+    if (externalNavigation !== "deny" && isExternalBrowserUrl({ raw: url })) openExternal({ url });
   };
 
   registerWindowOpen({ contents, handler: ({ url }) => {
     // Deny before origin admission and before any external handoff.
     if (popupPolicy === "deny") return { action: "deny" };
-    if (isInApp(url)) return { action: "allow" };
+    if (allows(url)) return { action: "allow" };
     handOff(url);
     return { action: "deny" };
   } });
 
-  const onNavigate = (event: NavigationEvent, url: string) => {
-    if (isInApp(url)) return;
+  const guard = (event: NavigationEvent, url: string, isMainFrame: boolean) => {
+    // Preview frames follow the embedding page's policy by default. Even in deny mode,
+    // blank and srcdoc frames must be able to load their inline documents.
+    if (!isMainFrame && (externalNavigation !== "deny" || /^about:(?:blank|srcdoc)(?:[?#]|$)/u.test(url))) return;
+    if (allows(url)) return;
     event.preventDefault();
-    handOff(url);
+    if (isMainFrame) handOff(url);
   };
-
-  const onRedirect = (details: RedirectEvent) => {
-    if (!details.isMainFrame || isInApp(details.url)) return;
-    details.preventDefault();
-    handOff(details.url);
+  const onFrameNavigate = (details: FrameNavigationEvent) => {
+    // Electron also emits will-navigate for the main frame. Handle it there once.
+    if (!details.isMainFrame) guard(details, details.url, false);
   };
+  const onRedirect = (details: FrameNavigationEvent) => guard(details, details.url, details.isMainFrame);
   if (isNativeContents(contents)) {
-    contents.on("will-navigate", onNavigate);
+    contents.on("will-navigate", (event, url) => guard(event, event.url ?? url, true));
+    contents.on("will-frame-navigate", onFrameNavigate);
     contents.on("will-redirect", onRedirect);
   } else {
-    contents.on({ event: "will-navigate", listener: ({ event, url }) => onNavigate(event, url) });
+    contents.on({ event: "will-navigate", listener: ({ event, url }) => guard(event, url, true) });
+    contents.on({ event: "will-frame-navigate", listener: onFrameNavigate });
     contents.on({ event: "will-redirect", listener: onRedirect });
   }
 }

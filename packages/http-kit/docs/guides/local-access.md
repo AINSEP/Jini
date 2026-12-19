@@ -21,6 +21,12 @@ checking the local address and browser headers. A different port counts as a
 different origin. JSON writes need an application/json content type. Uploads
 still pass the same browser checks.
 
+By default, both modes refuse `Origin: null`. A host can opt in to trusted
+opaque previews with `opaqueOrigin: 'bearer-only'`. These requests always
+require `Authorization: Bearer <token>`, even in Open mode or with a shell
+cookie. Any sandboxed page can have an opaque origin. Only share the launch
+token with code you trust to use the local service.
+
 ## Where hosts should check local access
 
 On protected API routes, call `decideLocalAccess` or mount the middleware
