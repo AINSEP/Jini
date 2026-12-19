@@ -29,6 +29,7 @@ export const opencodeAgentDef = {
   ...createAgentModelDiscovery('opencode', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => opencodeAgentDef.fallbackModels, args: ['models'], parse: parseLineSeparatedModels }),
     id: 'opencode',
     validateLaunchModel: verifyOpenCodeLaunchModel,
+    supportsIsolatedNativeToolAccess: true,
     name: 'OpenCode',
     bin: 'opencode-cli',
     fallbackBins: ['opencode'],

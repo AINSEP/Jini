@@ -84,3 +84,11 @@ it('refuses headless consent while admitting a run that already has the required
     verdict: 'RUN', loadsOwn: true, bridged: false,
   });
 });
+
+it('plans OpenCode native locks only with the executor’s isolated config home', () => {
+  const def = AGENT_DEFS.find(def => def.id === 'opencode')!;
+  const policy = { nativeToolAccess: false, nativeCapabilities: { userMcp: false, fileWrite: false } };
+  expect(planRun({ def, policy }).verdict).toBe('ASK');
+  expect(planRun({ def, policy, host: { isolatedConfigHome: true } })).toEqual({ verdict: 'RUN', loadsOwn: false, bridged: true });
+  expect(planRun({ def, policy, host: { isolatedConfigHome: true, isolationBlocked: true } }).verdict).toBe('ASK');
+});

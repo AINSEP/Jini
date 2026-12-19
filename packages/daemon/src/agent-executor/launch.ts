@@ -230,8 +230,14 @@ async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorS
   input.cliParity = input.cliParity === true && input.permissionMode === 'bypass' && input.nativeToolAccess !== false;
   // Hosts show ASK as an owner card before calling the executor. This backstop must
   // run before HTTP preparation or environment inheritance can mint/expose a run token.
+  const isolatedConfigHome = def.id === 'opencode' && input.openCodeIsolatedProviders !== undefined;
+  // An OpenCode allow-list cannot be enforced if ambient settings or plugins can add rules afterward.
+  if (def.id === 'opencode' && input.allowedTools !== undefined && input.permissionMode === 'restricted' && !isolatedConfigHome) {
+    await scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',
+      message: 'An OpenCode native tool allow-list needs an isolated provider configuration.' });
+  }
   if (input.nativeToolAccess === undefined && input.nativeCapabilities === undefined) return;
-  const plan = scope.agentRuntime.launch.planRun({ def, policy: input });
+  const plan = scope.agentRuntime.launch.planRun({ def, policy: input, ...(isolatedConfigHome ? { host: { isolatedConfigHome } } : {}) });
   if (plan.verdict !== 'RUN') {
     const keys = plan.verdict === 'ASK' ? plan.keys.join(', ') : plan.reason;
     await scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',
@@ -301,7 +307,7 @@ async function resolveRunLaunch({ scope, input, def }: { scope: ExecutorScope; i
   const openCodeIsolation = await stageOpenCodeConfigHome({ scope, input, def });
   try {
     const spawnEnv = scope.agentRuntime.launch.applyEnv({
-      env: { ...resolvedEnv }, launch, agentId: def.id, ...(openCodeIsolation ? { openCodeIsolation } : {}),
+      env: { ...resolvedEnv }, launch, agentId: def.id, ...(openCodeIsolation ? { openCodeIsolation: { ...openCodeIsolation, policy: input } } : {}),
     });
     return { launch, spawnEnv };
   } catch {

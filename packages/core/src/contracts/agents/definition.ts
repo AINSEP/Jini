@@ -342,6 +342,8 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
    * (`<cli>@<version>@<date>`) and carry `isolatedArgs`, which the daemon runs on the final argv of every
    * launch with personal MCP off: a false answer refuses the spawn (security review C, 2026-11-16). */
   mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string; readonly isolatedArgs: (args: readonly string[]) => boolean };
+  /** A fresh host-owned config home can enforce both MCP isolation and native capabilities for this definition. */
+  supportsIsolatedNativeToolAccess?: boolean;
   /** Native tools cannot be limited per run; the host must obtain explicit consent. */
   fullCliAccessOnly?: boolean;
   /** Translation key explaining this runtime’s full-access requirement to the user. */

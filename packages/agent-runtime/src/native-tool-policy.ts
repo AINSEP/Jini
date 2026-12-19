@@ -86,7 +86,7 @@ export function assessNativeToolPolicy({ def, policy }: {
 }
 
 
-type PlanningDef = { name: string; supportsNativeToolAccess?: boolean; mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string }; externalMcpInjection?: string; mcpHttp?: boolean };
+type PlanningDef = { name: string; supportsNativeToolAccess?: boolean; supportsIsolatedNativeToolAccess?: boolean; mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string }; externalMcpInjection?: string; mcpHttp?: boolean };
 
 function loadsOwnSources(def: PlanningDef, policy: NativeToolPolicyInput, blocked: boolean): boolean {
   const isolation = blocked ? 'none' : def.mcpIsolation;
@@ -107,6 +107,10 @@ function consentKeys(def: PlanningDef, policy: NativeToolPolicyInput, loadsOwn: 
   return keys;
 }
 
+function plansIsolatedConfig(def: PlanningDef, host: RunPlanHost): boolean {
+  return def.supportsIsolatedNativeToolAccess === true && host.isolatedConfigHome === true && host.isolationBlocked !== true;
+}
+
 /** Pure launch decision, before credentials, config repair or spawn. Unknown auth proceeds;
  * unknown isolation requires consent. Fixed capability work, no filesystem or credential reads.
  *
@@ -119,8 +123,9 @@ export function planRun({ def, policy, host = {} }: {
 }, _optional: Record<string, never> = {}): RunPlan {
   if (host.installed === false) return { verdict: 'SETUP', reason: 'not_installed' };
   if (host.auth === 'missing') return { verdict: 'SETUP', reason: 'not_signed_in' };
-  const loadsOwn = loadsOwnSources(def, policy, host.isolationBlocked === true);
-  const keys = consentKeys(def, policy, loadsOwn);
+  const isolated = plansIsolatedConfig(def, host);
+  const loadsOwn = !isolated && loadsOwnSources(def, policy, host.isolationBlocked === true);
+  const keys = isolated ? [] : consentKeys(def, policy, loadsOwn);
   if (keys.length > 0 && host.locked) return { verdict: 'SETUP', reason: 'host_locked', keys, lock: host.locked };
   if (keys.length > 0) return { verdict: 'ASK', keys, ...(host.isolationBlocked ? { why: 'isolation_blocked' as const } : {}) };
   return { verdict: 'RUN', loadsOwn, bridged: Boolean(def.externalMcpInjection || def.mcpHttp) };

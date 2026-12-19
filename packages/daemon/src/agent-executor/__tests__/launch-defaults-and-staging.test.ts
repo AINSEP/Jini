@@ -111,7 +111,7 @@ it.each([false, true])('applies OpenCode housekeeping on the child launch (isola
     model: 'admitted/free-model',
     env: { HOME: scratch, OPENCODE_PID: '123', OPENCODE_SERVER_PASSWORD: 'inherited',
       OPENCODE_CONFIG: join(scratch, 'user.json'), OPENCODE_CONFIG_CONTENT: JSON.stringify({ mcp: { personal: { type: 'local' } } }) },
-    ...(isolated ? { openCodeIsolatedProviders: providers } : {}),
+    ...(isolated ? { openCodeIsolatedProviders: providers, nativeToolAccess: false, allowedTools: ['bash'] } : {}),
   });
 
   const launchEnv = calls[0]!.env;
@@ -123,6 +123,7 @@ it.each([false, true])('applies OpenCode housekeeping on the child launch (isola
   if (isolated) {
     expect(config.provider).toEqual(providers);
     expect(config.enabled_providers).toEqual(['admitted']);
+    expect(config.permission).toEqual({ '*': 'deny', 'jini_*': 'allow' });
     expect(Object.keys(config.mcp)).toEqual(['jini']);
     expect(launchEnv.OPENCODE_CONFIG).toBeUndefined();
     expect(launchEnv.HOME).not.toBe(scratch);

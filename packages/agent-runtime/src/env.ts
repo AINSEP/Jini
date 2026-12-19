@@ -10,6 +10,7 @@ import os from 'node:os';
 import { join } from 'node:path';
 import { mergeProxyAwareEnv, resolveSystemProxyEnv } from '@jini-ai/platform/proxy-env';
 import { expandConfiguredEnv } from './paths.js';
+import { isolatedOpenCodePermissions, type OpenCodeLaunchPolicy } from './defs/opencode/mcp-config.js';
 import { resolveAmrOpenCodeExecutable } from './executables.js';
 
 type RuntimeEnvMap = NodeJS.ProcessEnv | Record<string, string>;
@@ -91,8 +92,8 @@ export function applyAgentHousekeeping({ env, agentId }: { env: NodeJS.ProcessEn
 }
 
 /** Isolate all OpenCode configuration sources that belong to the current user. */
-export function isolatedOpenCodeEnv({ env, home, providers }: {
-  env: NodeJS.ProcessEnv; home: string; providers: Readonly<Record<string, unknown>>;
+export function isolatedOpenCodeEnv({ env, home, providers, policy }: {
+  env: NodeJS.ProcessEnv; home: string; providers: Readonly<Record<string, unknown>>; policy: OpenCodeLaunchPolicy;
 }, _options = {}): NodeJS.ProcessEnv {
   const ownedKeys = new Set(['HOME', 'USERPROFILE', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME']);
   const isolated = Object.fromEntries(Object.entries(env).filter(([key]) => {
@@ -109,7 +110,7 @@ export function isolatedOpenCodeEnv({ env, home, providers }: {
     XDG_CACHE_HOME: join(home, 'cache'),
     OPENCODE_DISABLE_PROJECT_CONFIG: 'true',
     OPENCODE_PURE: 'true',
-    OPENCODE_CONFIG_CONTENT: JSON.stringify({ provider: providers, enabled_providers: Object.keys(providers) }),
+    OPENCODE_CONFIG_CONTENT: JSON.stringify({ provider: providers, enabled_providers: Object.keys(providers), permission: isolatedOpenCodePermissions(policy) }),
   };
 }
 

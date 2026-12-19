@@ -1,3 +1,4 @@
+import type { OpenCodeLaunchPolicy } from './defs/opencode/mcp-config.js';
 /** @file One binding of the agent runtime to daemon's `AgentRuntimePort` shape, shared by every host (a product, the
  * `server` preset). It imports nothing from daemon: the result is checked with `satisfies AgentRuntimePort` by the host.
  * The runtime's state, host env and definition policies are closed over here, so a launcher never passes them. */
@@ -49,7 +50,7 @@ function bindDefs({ runtime }: { runtime: NativeAgentRuntime }, { codex }: { cod
 }
 
 function prepareLaunchEnv({ env, agentId, openCodeIsolation }: {
-  env: RuntimeEnv; agentId?: string; openCodeIsolation?: { home: string; providers: Readonly<Record<string, unknown>> };
+  env: RuntimeEnv; agentId?: string; openCodeIsolation?: { home: string; providers: Readonly<Record<string, unknown>>; policy: OpenCodeLaunchPolicy };
 }, _options = {}): RuntimeEnv {
   // OpenCode must receive the same housekeeping on real launches as on discovery probes.
   if (openCodeIsolation) return isolatedOpenCodeEnv({ env, ...openCodeIsolation });
@@ -64,7 +65,7 @@ function bindLaunch({ runtime }: { runtime: NativeAgentRuntime }, _optional: Rec
   return {
     resolve: (required: { def: RuntimeAgentDef }, optional: { configuredEnv?: Record<string, string>; env?: RuntimeEnv } = {}) => runtime.resolveAgentLaunch(required, optional),
     // The toolchain dirs come from this runtime's state and host env, never from the process defaults.
-    applyEnv: (required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'>; agentId?: string; openCodeIsolation?: { home: string; providers: Readonly<Record<string, unknown>> } }, optional: { nodeBinDir?: string; appendPathDirs?: string[] } = {}) =>
+    applyEnv: (required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'>; agentId?: string; openCodeIsolation?: { home: string; providers: Readonly<Record<string, unknown>>; policy: OpenCodeLaunchPolicy } }, optional: { nodeBinDir?: string; appendPathDirs?: string[] } = {}) =>
       applyAgentLaunchEnv({ ...required, env: prepareLaunchEnv(required) }, { appendPathDirs: userToolchainBinDirs({}, { state, env: hostEnv }), ...optional }),
     toolchainBinDirs: (_required: Record<string, never>, optional: { env?: RuntimeEnv } = {}) => userToolchainBinDirs({}, { env: hostEnv, ...optional, state }),
     hostEnvNames: (): readonly string[] => [...Object.values(state.executable.envNames), ...RUNTIME_STRATEGY_HOST_ENV_NAMES],
