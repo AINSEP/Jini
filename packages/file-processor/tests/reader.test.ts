@@ -219,3 +219,18 @@ it('refuses a local path without a host-composed filesystem guard', async () => 
     ok: false, code: 'denied', message: 'Reading local paths requires a guarded filesystem binding from the host.',
   });
 });
+
+it('observes raw cells from the requested page and returns redacted display cells', async () => {
+  const cells: { value: string; row: number | null; column: number }[] = [];
+  const reader = createFileReader({ roots: {} }, { limits: { maxRows: 1 }, onRawCsvCell: cell => { cells.push(cell); } });
+  const attachments = attachment(Buffer.from('Contact,Note\nfirst@example.com,one\nnext@example.com,two'), 'data.csv');
+  expect(await reader.read({ attachmentId: 'visible', cursor: '1' }, { attachments })).toMatchObject({
+    ok: true, content: { kind: 'csv', header: ['Contact', 'Note'], rows: [['[REDACTED:email]', 'two']] },
+  });
+  expect(cells).toEqual([
+    { value: 'Contact', row: null, column: 0 },
+    { value: 'Note', row: null, column: 1 },
+    { value: 'next@example.com', row: 1, column: 0 },
+    { value: 'two', row: 1, column: 1 },
+  ]);
+});

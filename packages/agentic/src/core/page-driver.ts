@@ -86,6 +86,9 @@ export interface PageDriver {
    */
   findElements(_required: Record<string, never>, filter?: FindElementsFilter): Promise<readonly AgentElementDescriptor[]>;
 
+  /** Whether exactly one currently published element has this case-sensitive handle. */
+  hasUniqueHandle?(required: { handle: string }, _optional?: Record<string, never>): Promise<boolean>;
+
   /**
    * The pages this host can navigate to.
    *

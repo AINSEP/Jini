@@ -7,7 +7,7 @@ import { collectExactSecrets } from './redaction-exact-secrets.js';
 // The length guard and the per-digit `d < 0 || d > 9` guard from the origin
 // were both dropped here (a documented deviation from the otherwise-verbatim
 // port — see archived provenance ledger): `isLuhnValid` is private with exactly one call
-// site (the `CARD_CANDIDATE.replace` callbacks below), and `CARD_CANDIDATE`'s
+// site (the shared card candidate matcher), and `CARD_CANDIDATE`'s
 // own regex (`\b(?:\d[ -]?){12,18}\d\b`) already guarantees any string
 // reaching here is 13-19 characters, and the preceding `match.replace(/\D/g,
 // '')` strip guarantees every character is an ASCII digit — so both guards
@@ -25,6 +25,24 @@ function isLuhnValid(digits: string): boolean {
     alt = !alt;
   }
   return sum % 10 === 0;
+}
+
+function isCardCandidate(value: string): boolean {
+  return isLuhnValid(value.replace(/\D/g, ''));
+}
+
+/** Mask Luhn-valid card candidates and count replacements, leaving other text intact. */
+export function redactCreditCardsWithCounts({ input }: { input: string }, _options = {}): {
+  redacted: string; counts: Record<string, number>;
+} {
+  let count = 0;
+  const redacted = input.replace(CARD_CANDIDATE, (candidate) => {
+    // Card-like identifiers that fail Luhn remain readable.
+    if (!isCardCandidate(candidate)) return candidate;
+    count++;
+    return `[REDACTED:${CATEGORY.creditCard}]`;
+  });
+  return { redacted, counts: count === 0 ? {} : { [CATEGORY.creditCard]: count } };
 }
 
 /** Every rule's spans over the original text, in rule-precedence order (see {@link mergeSpans}). */
@@ -190,6 +208,6 @@ function collectPii(pass: SpanPass, earlier: readonly Span[]): void {
   collectMatches({
     pass, regex: CARD_CANDIDATE,
     spanOf: (match, index) =>
-      isLuhnValid(match[0].replace(/\D/g, '')) ? { start: index, end: index + match[0].length, category: CATEGORY.creditCard } : undefined,
+      isCardCandidate(match[0]) ? { start: index, end: index + match[0].length, category: CATEGORY.creditCard } : undefined,
   });
 }

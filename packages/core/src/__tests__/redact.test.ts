@@ -1,3 +1,4 @@
+import { redactCreditCardsWithCounts } from '../redaction.js';
 import { describe, expect, it } from 'vitest';
 
 import { createPrivateKeyLineRedactor } from '../secret-shapes.js';
@@ -597,4 +598,11 @@ it('masks numeric PII by field while retaining identical numbers in ordinary fie
     credit_card_number: '[REDACTED:credit_card]', ssn: '[REDACTED:ssn]' });
   expect(core.redactValue({ value }, { redactPii: false })).toEqual(value);
   expect(core.redactValue({ value }, { policy: 'exact-only' })).toEqual(value);
+});
+
+it('counts only Luhn-valid card matches when masking cards alone', () => {
+  expect(redactCreditCardsWithCounts({ input: 'person@example.com; 4111 1111 1111 1111; 4111111111111112; 5555555555554444' }))
+    .toEqual({ redacted: 'person@example.com; [REDACTED:credit_card]; 4111111111111112; [REDACTED:credit_card]', counts: { credit_card: 2 } });
+  expect(redactCreditCardsWithCounts({ input: '4111111111111112' }))
+    .toEqual({ redacted: '4111111111111112', counts: {} });
 });

@@ -12,6 +12,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | List the models each installed CLI offers | `@jini-ai/agent-runtime` | `createNativeAgentRuntime()`, then `.probeAgentModels(…)` |
 | Get the command, args and env to launch a CLI for a run | `@jini-ai/agent-runtime` | `resolveAgentLaunch`, `planRun` |
 | Check whether a CLI is signed in | `@jini-ai/agent-runtime` | `probeAgentAuthStatus` |
+| Stage bytes for a local CLI and dispose of the private files afterward | `@jini-ai/agent-runtime` | `stageCliAttachments` |
 | Plug agent detection and launch into the daemon's ports | `@jini-ai/agent-runtime` | `createAgentRuntimeBindings` |
 | Show a model picker with reasoning levels | `@jini-ai/agent-runtime/model-selection` | `concreteModelOptions`, `pickerReasoningLevels`, `defaultReasoningFor`, `validateRuntimeModelSelection` |
 | Fetch the live model list from a vendor API | `@jini-ai/agent-runtime/model-catalog/live-discovery` | `createLiveModelDiscovery`, `fetchLiveClaudeModels` |
@@ -22,7 +23,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Run one tool-calling turn on an API key, no CLI | `@jini-ai/agent-runtime/providers/tool-turn` | `runProviderToolTurn` |
 | Proxy a model request with a host-held key and record usage and cost | `@jini-ai/agent-runtime/providers/model-broker` | `createModelBroker` |
 | Use an API key the user typed for one request, or a stored key | `@jini-ai/agent-runtime/providers/credentials` | `createRequestSuppliedExecutionCredentialPort`, `createStoredExecutionCredentialPort` |
-| Ask for an API key inside the chat and save it | `@jini-ai/ui/mcp-ui/credential-card` | `buildPluginCredentialForm`, `applyPluginCredentialCard` |
+| Ask for credentials on a human-only card | `@jini-ai/ui/mcp-ui/credential-card` | `buildCredentialCard`, `buildPluginCredentialForm`, `applyPluginCredentialCard` |
 | Show a card only a human can type a secret into | `@jini-ai/ui/mcp-ui/secret-card` | `defineSecretCardTool` |
 | Encrypt stored secrets | `@jini-ai/platform/secrets` | `AesGcmSecretSealer`, `sealWithPassphrase` |
 | Let the agent search tools instead of loading every schema | `@jini-ai/mcp` | `createToolCatalogTools` |
@@ -62,6 +63,9 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Stop the supervised child process tree | `@jini-ai/sidecar/supervisor` | Call `createDaemonSupervisor(...).shutdown()` with the Node adapter’s `.terminateProcess` |
 | Supply tree teardown on Node | `@jini-ai/sidecar/supervisor/node` | `createNodeDaemonProcessAdapter` |
 | Decode inbound SSE with the canonical framing implementation | `@jini-ai/core/primitives` | `decodeSseFrames`, `decodeSseStream`, `parseSseRecord` |
+| Read a bounded UTF-8 response in browser or Node | `@jini-ai/core/fetch` | `readFetchResponseText`, `ResponseLimitExceededError` |
+| Mask Luhn-valid card numbers and count replacements | `@jini-ai/core/redaction` | `redactCreditCardsWithCounts` |
+| Center window bounds within a display work area | `@jini-ai/desktop-host/electron/usability` | `centeredWindowBounds` |
 | Interpret provider SSE as JSON | `@jini-ai/agent-runtime/providers/sse-decode` | Re-exports core framing and adds `parseSseJsonRecord` |
 | Notifications inbox | `@jini-ai/rn-app-modules/notifications` | `NotificationsInboxView`. Only rn-app-modules has one. Web and desktop have none yet. |
 
@@ -152,7 +156,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/agent-runtime/providers/model-broker` | Pass through one native streaming request using a host-held key and record the usage estimate through a host ledger. | `createModelBroker`, `providerWire` |
 | `@jini-ai/agent-runtime/providers/sse-decode` | Re-exports core framing and parses provider JSON objects | `parseSseJsonRecord`, `decodeSseStream` |
 | `@jini-ai/agent-runtime/providers/tool-turn` | Run provider-neutral tool turns and normalize vendor schemas. | `providerTurnAdapters`, `runProviderToolTurn`, `googleParametersOf` |
-| `@jini-ai/agent-runtime/stream-line-limit` | Split a byte stream into lines with a hard per-line cap. | `createBoundedLineStream`, `MAX_STREAM_LINE_CHARS` |
+| `@jini-ai/agent-runtime/stream-line-limit` | Frame CLI output with configurable UTF-8 limits per line and across the stream. | `createBoundedLineStream`, `MAX_STREAM_LINE_CHARS` |
 
 ## agent · `@jini-ai/agentic`
 

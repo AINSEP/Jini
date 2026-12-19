@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { applyPluginCredentialCard, buildPluginCredentialForm } from '../credential-card.js';
+import { applyPluginCredentialCard, buildCredentialCard, buildPluginCredentialForm } from '../credential-card.js';
 
 const card = { providerId: 'metrics', label: 'Metrics key', category: 'general', baseUrl: 'https://metrics.test', title: 'Connect metrics' };
 const app = { appName: 'another-host', appVersion: '2' };
@@ -75,4 +75,23 @@ it('on a domain form: prefixes the intro to its own description, appends plugin 
   const bare = applyPluginCredentialCard({ app, form: { title: 'Host form', app, submitLabel: 'Save', fields: [] }, card });
   expect(bare.description).toBe('The key is sealed on the server the moment you submit — the assistant never sees it.');
   expect(bare.details).toEqual([{ label: 'Saved as', value: 'Metrics key' }]);
+});
+
+it('builds a warning and integer metadata alongside independently masked secrets', () => {
+  const form = buildCredentialCard({
+    app, title: 'Connect', submitLabel: 'Save', warning: 'Review the requested permissions.',
+    publicFields: [{ kind: 'integer', name: 'port', label: 'Port', min: 1, max: 65535, required: false }],
+    secrets: [
+      { name: 'token', label: 'Token', required: true },
+      { name: 'privateKey', label: 'Private key', required: false },
+      { name: 'savedKey', label: 'Saved key', allowBlank: true },
+    ],
+  });
+  expect(form.warning).toBe('Review the requested permissions.');
+  expect(form.fields).toEqual([
+    { kind: 'number', name: 'port', label: 'Port', min: 1, max: 65535, required: false, integer: true, step: 1 },
+    { kind: 'string', name: 'token', label: 'Token', required: true, secret: true },
+    { kind: 'string', name: 'privateKey', label: 'Private key', required: false, secret: true },
+    { kind: 'string', name: 'savedKey', label: 'Saved key', allowBlank: true, secret: true },
+  ]);
 });

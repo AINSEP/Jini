@@ -18,7 +18,11 @@ export { readGuardedText, type GuardedTextHost, type OpenGuardedRoot } from './g
 export { buildFileReadTool, fileReadToolDescriptor } from './tool.js';
 
 type Scope = { roots: Readonly<Record<string, string | undefined>>; denyRules: DenyRules; openGuardedRoot?: OpenGuardedRoot };
-type ReaderOptions = { denyRules?: DenyRules; openGuardedRoot?: OpenGuardedRoot; limits?: Partial<FileReadLimits>; extractors?: readonly FileExtractor[] };
+type RawCsvCellObserver = (cell: { value: string; row: number | null; column: number }) => void;
+type ReaderOptions = {
+  /** Trusted host callback for accepted CSV pages. A null row identifies a header cell. */
+  onRawCsvCell?: RawCsvCellObserver;
+  denyRules?: DenyRules; openGuardedRoot?: OpenGuardedRoot; limits?: Partial<FileReadLimits>; extractors?: readonly FileExtractor[] };
 type ReadOptions = FileOperationOptions & { attachments?: AttachmentReader };
 type Extraction = { mime: string; content: FileContent } | FileReadRefusal;
 
@@ -133,20 +137,32 @@ async function extractFile(
     : { ok: false, code: 'unsupported_type', message: `Reading ${format} files is not turned on in this app.` };
 }
 
-type ReadState = { request: FileReadRequest; limits: FileReadLimits; extractors: readonly FileExtractor[] };
+type ReadState = { request: FileReadRequest; limits: FileReadLimits; extractors: readonly FileExtractor[]; onRawCsvCell?: RawCsvCellObserver | undefined };
+
+function observeRawCsvPage({ content, cursor, observe }: {
+  content: FileContent; cursor: number; observe?: RawCsvCellObserver | undefined;
+}): void {
+  // The observer is a host binding. It only receives cells from an accepted CSV page.
+  if (content.kind !== 'csv' || observe === undefined) return;
+  content.header.forEach((value, column) => observe({ value, row: null, column }));
+  content.rows.forEach((cells, row) => cells.forEach((value, column) => observe({ value, row: cursor + row, column })));
+}
 
 async function completeRead(
-  { file, request, limits, extractors }: ReadState & { file: FileAttachment }, { signal }: FileOperationOptions = {},
+  { file, request, limits, extractors, onRawCsvCell }: ReadState & { file: FileAttachment }, { signal }: FileOperationOptions = {},
 ): Promise<FileReadResult> {
   // Capture size before passing bytes to an extractor that may transfer its ArrayBuffer.
   const size = file.bytes.byteLength;
   requireWithin({ count: size, max: limits.maxInputBytes, message: 'The file exceeds the input byte limit.' });
-  const extraction = await extractFile({ file, limits, extractors }, { cursor: parseCursor(request.cursor), sheet: request.sheet, signal });
+  const cursor = parseCursor(request.cursor);
+  const extraction = await extractFile({ file, limits, extractors }, { cursor, sheet: request.sheet, signal });
   signal?.throwIfAborted();
   if ('ok' in extraction) return extraction;
   checkOutput({ content: extraction.content, limits });
   const content = boundContent({ content: extraction.content, limits });
   checkOutput({ content, limits });
+  observeRawCsvPage({ content: extraction.content, cursor, observe: onRawCsvCell });
+  signal?.throwIfAborted();
   return { ok: true, name: redactText(file.name), mime: extraction.mime, size, content };
 }
 
@@ -169,9 +185,9 @@ async function readOne(
 
 /** The reader owns format dispatch and limits. Only the host can supply roots, peers or attachment authority. */
 export function createFileReader({ roots }: { roots: Scope['roots'] }, options: ReaderOptions = {}): FileReader {
-  const { denyRules, openGuardedRoot, limits = {}, extractors = [] } = options;
+  const { denyRules, openGuardedRoot, limits = {}, extractors = [], onRawCsvCell } = options;
   const scope: Scope = { roots: { ...roots }, denyRules: combineDenyRules(denyRules),
     ...(openGuardedRoot === undefined ? {} : { openGuardedRoot }) };
   const resolvedLimits = resolveLimits(limits);
-  return { read: (request, optional = {}) => readOne({ request, scope, limits: resolvedLimits, extractors }, optional) };
+  return { read: (request, optional = {}) => readOne({ request, scope, limits: resolvedLimits, extractors, onRawCsvCell }, optional) };
 }

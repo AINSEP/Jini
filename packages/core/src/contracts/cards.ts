@@ -150,6 +150,8 @@ export interface StringField extends SurfaceFieldBase {
 
 export interface NumberField extends SurfaceFieldBase {
   readonly kind: 'number';
+  /** Require a safe integer when this field is submitted through a secret card. */
+  readonly integer?: true;
   readonly value?: number;
   readonly placeholder?: string;
   readonly min?: number;

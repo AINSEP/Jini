@@ -85,7 +85,13 @@ function collectValues(required: {
   const secrets: string[] = [];
   for (const field of fields) {
     if (field.secret !== true) continue;
-    const secret = secretValue({ field, value: values[field.name] });
+    const raw = values[field.name];
+    // Optional secrets may be omitted; explicit blank policy takes precedence for updates.
+    if (field.required === false && field.allowBlank !== true && (raw === undefined || raw === '')) {
+      delete values[field.name];
+      continue;
+    }
+    const secret = secretValue({ field, value: raw });
     if (secret === undefined) return undefined;
     values[field.name] = secret;
     secrets.push(secret);
@@ -111,6 +117,13 @@ function failedRun(required: {
   return { status: 'failed', safeMessage };
 }
 
+function invalidInteger(field: SecretCardField, value: unknown): boolean {
+  if (field.kind !== 'number' || field.integer !== true) return false;
+  // The shared form serializes a blank number as null, and optional integer fields may omit it.
+  if (value == null) return field.required === true;
+  return !Number.isSafeInteger(value);
+}
+
 /** Classify, then persist; an abort wins over an already-buffered answer.
  * @complexity O(n + b) before save in fields and submitted secret bytes; failure text delegates
  * to core's exact-secret redaction scan. Host persistence cost is external. */
@@ -121,6 +134,10 @@ async function saveAnswer<Prep, Saved>(required: {
   const { answer, fields, prep, ctx, spec, options, exchangeId } = required;
   const step = answerStep({ answer, signal: ctx.signal });
   if ('run' in step) return step.run;
+  // The form can submit without native validity checks in a sandboxed host.
+  if (fields.some(field => invalidInteger(field, step.params[field.name]))) {
+    return { status: 'failed', safeMessage: 'Enter a whole number in each integer field.' };
+  }
   const collected = collectValues({ fields, params: step.params });
   if (collected === undefined) return { status: 'blank' };
   if (ctx.signal.aborted) return { status: 'abandoned' };
