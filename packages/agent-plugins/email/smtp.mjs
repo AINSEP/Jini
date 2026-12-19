@@ -56,6 +56,9 @@ function outcomeFor(error) {
 }
 
 async function sendWithReceipt({ config, native, deadline, id, thread, recipient, text, context }) {
+  // The original adapter boundary applies here through the already-bound native transport:
+  // The shared SMTP adapter owns the native send boundary. This scoped wrapper adds
+  // transport-level threading, cancellation and an acceptance check before returning a receipt.
   const receipt = await native.sendMail({
     from: { address: config.address },
     to: { address: recipient },

@@ -1,7 +1,7 @@
 import manifest from './plugin.json' with { type: 'json' };
 import { createMailboxTools } from './tools.mjs';
 
-// Only the host can select the runtime used by a detached connector archive.
+// Resolve the MCP runtime installed by the host, including detached plugin archives.
 const moduleUrl = process.env.JINI_PLUGIN_MCP_MODULE;
 if (!moduleUrl?.startsWith('file:')) throw new Error('The host must supply the MCP runtime file URL.');
 const { createMcpToolServer } = await import(moduleUrl);

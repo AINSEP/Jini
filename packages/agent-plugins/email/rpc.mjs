@@ -87,7 +87,7 @@ function asMcpTool(tool) {
 }
 
 export async function createEmailServer(required, options = {}) {
-  // Only the host can select the runtime used by a detached connector archive.
+  // Load the optional MCP runtime only when the server is used.
   const moduleUrl = process.env.JINI_PLUGIN_MCP_MODULE;
   if (!moduleUrl?.startsWith('file:')) throw new Error('The host must supply the MCP runtime file URL.');
   const { createMcpToolServer } = await import(moduleUrl);
