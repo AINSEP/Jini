@@ -68,7 +68,7 @@ export function createDiagramInteractiveRegistry(
   options: DiagramHostOptions = {},
 ): InteractiveUiRegistry {
   const admitted = providers.list().filter(({ enabled }) => enabled).map(({ id }) => ({ id }));
-  const manifests = diagramCatalogManifests({ providers: admitted }, { siteProvider: options.siteProvider });
+  const manifests = diagramCatalogManifests({ providers: admitted }, { siteProvider: options.siteProvider, provider: options.provider });
   const Component = diagramComponent({ providers, ...options });
   const components = createProviderRegistry<InteractiveComponentEntry>({ contract: 'diagram-components' }, {
     seed: manifests.map(manifest => ({ id: manifest.id.toLowerCase(), provider: { ...manifest, Component } })),
