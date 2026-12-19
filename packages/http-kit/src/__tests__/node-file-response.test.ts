@@ -1,0 +1,237 @@
+import { mkdtemp, open, rm, truncate, writeFile, appendFile, type FileHandle } from 'node:fs/promises';
+import { createServer, get, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { sendFileResponse } from '../node-file-response.js';
+
+const sandboxCsp = "sandbox; default-src 'none'";
+let directory: string;
+let path: string;
+let server: Server | undefined;
+
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), 'http-kit-file-'));
+  path = join(directory, 'payload');
+  await writeFile(path, '0123456789');
+});
+afterEach(async () => {
+  if (server) {
+    const active = server;
+    server = undefined;
+    await new Promise<void>((resolve) => {
+      active.close(() => resolve());
+      active.closeAllConnections();
+    });
+  }
+  await rm(directory, { recursive: true, force: true });
+});
+
+async function serve(file: FileHandle, options?: Parameters<typeof sendFileResponse>[1],
+  headers: Partial<Pick<Parameters<typeof sendFileResponse>[0], 'contentType' | 'contentSecurityPolicy' | 'disposition'>> = {}) {
+  const close = vi.spyOn(file, 'close');
+  let complete!: (result: { error: unknown; sent: boolean }) => void;
+  const completed = new Promise<{ error: unknown; sent: boolean }>((resolve) => { complete = resolve; });
+  const host = createServer(async (request, response) => {
+    try {
+      await sendFileResponse({
+        request, response, file, contentType: 'image/svg+xml',
+        contentSecurityPolicy: sandboxCsp, disposition: 'attachment', ...headers,
+      }, options);
+      complete({ error: undefined, sent: response.headersSent });
+    } catch (error) {
+      complete({ error, sent: response.headersSent });
+      if (!response.headersSent && !response.destroyed) response.writeHead(500).end();
+    }
+  });
+  server = host;
+  await new Promise<void>((resolve) => host.listen(0, '127.0.0.1', resolve));
+
+  return {
+    url: `http://127.0.0.1:${(host.address() as AddressInfo).port}`,
+    async finished() {
+      const result = await completed;
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(file.fd).toBe(-1);
+      return result;
+    },
+  };
+}
+
+it.each([
+  { range: 'bytes=-3', selected: 'bytes 7-9/10', body: '789' },
+  { range: 'bytes=6-', selected: 'bytes 6-9/10', body: '6789' },
+  { range: 'bytes=2-40', selected: 'bytes 2-9/10', body: '23456789' },
+  { range: 'bytes=0-0', selected: 'bytes 0-0/10', body: '0' },
+])('sends an inclusive 206 for $range', async ({ range, selected, body }) => {
+  const { url, finished } = await serve(await open(path, 'r'));
+  const response = await fetch(url, { headers: { range } });
+  expect(response.status).toBe(206);
+  expect(response.headers.get('content-range')).toBe(selected);
+  expect(response.headers.get('content-length')).toBe(String(body.length));
+  expect(response.headers.get('content-type')).toBe('image/svg+xml');
+  expect(response.headers.get('content-security-policy')).toBe(sandboxCsp);
+  expect(response.headers.get('content-disposition')).toBe('attachment');
+  expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+  expect(response.headers.get('accept-ranges')).toBe('bytes');
+  expect(await response.text()).toBe(body);
+  expect(await finished()).toEqual({ error: undefined, sent: true });
+});
+
+it('ignores multipart by default', async () => {
+  const { url, finished } = await serve(await open(path, 'r'), undefined, { disposition: 'inline' });
+  const response = await fetch(url, { headers: { range: 'bytes=0-0,4-4' } });
+  expect(response.status).toBe(200);
+  expect(response.headers.get('content-range')).toBeNull();
+  expect(response.headers.get('content-disposition')).toBe('inline');
+  expect(response.headers.get('content-length')).toBe('10');
+  expect(await response.text()).toBe('0123456789');
+  expect((await finished()).error).toBeUndefined();
+});
+
+it.each(['bytes=0-0,4-4', 'bytes=99-', ''])('rejects a supplied invalid or unsatisfiable range %j', async (range) => {
+  const { url, finished } = await serve(await open(path, 'r'), { invalidRange: 'reject' });
+  const response = await fetch(url, { headers: { range } });
+  expect(response.status).toBe(416);
+  expect(response.headers.get('content-range')).toBe('bytes */10');
+  expect(response.headers.get('content-length')).toBe('0');
+  expect(response.headers.get('accept-ranges')).toBe('bytes');
+  expect(response.headers.get('content-security-policy')).toBe(sandboxCsp);
+  expect(await response.text()).toBe('');
+  expect((await finished()).error).toBeUndefined();
+});
+
+it.each([
+  { range: undefined, status: 200, selected: null, length: '0' },
+  { range: 'bytes=-1', status: 416, selected: 'bytes */0', length: '0' },
+])('sends $status for an empty file with Range $range', async ({ range, status, selected, length }) => {
+  await truncate(path, 0);
+  const { url, finished } = await serve(await open(path, 'r'), { invalidRange: 'reject' });
+  const response = await fetch(url, { headers: range === undefined ? {} : { range } });
+  expect(response.status).toBe(status);
+  expect(response.headers.get('content-range')).toBe(selected);
+  expect(response.headers.get('content-length')).toBe(length);
+  expect(await response.text()).toBe('');
+  expect((await finished()).error).toBeUndefined();
+});
+
+it.each([
+  { range: undefined, status: 200, selected: null, length: '10' },
+  { range: 'bytes=1-2', status: 206, selected: 'bytes 1-2/10', length: '2' },
+  { range: 'bytes=99-', status: 416, selected: 'bytes */10', length: '0' },
+])('returns HEAD $status and the corresponding GET headers', async ({ range, status, selected, length }) => {
+  const file = await open(path, 'r');
+  const stat = file.stat.bind(file);
+  // Make a read after stat hit EOF, while still returning metadata from the real descriptor.
+  vi.spyOn(file, 'stat').mockImplementationOnce(async () => {
+    const result = await stat();
+    await truncate(path, 0);
+    return result;
+  });
+  const { url, finished } = await serve(file);
+  const response = await fetch(url, { method: 'HEAD', headers: range === undefined ? {} : { range } });
+  expect(response.status).toBe(status);
+  expect(response.headers.get('content-range')).toBe(selected);
+  expect(response.headers.get('content-length')).toBe(length);
+  expect(await response.text()).toBe('');
+  expect((await finished()).error).toBeUndefined();
+});
+
+it('answers unsupported methods with Allow and closes the admitted file', async () => {
+  const { url, finished } = await serve(await open(path, 'r'));
+  const response = await fetch(url, { method: 'POST' });
+  expect(response.status).toBe(405);
+  expect(response.headers.get('allow')).toBe('GET, HEAD');
+  expect(await response.text()).toBe('');
+  expect((await finished()).error).toBeUndefined();
+});
+
+it.each([
+  { contentType: 'text/plain\r\nx-injected: yes' },
+  { contentSecurityPolicy: 'sandbox\t' },
+  { contentSecurityPolicy: '   ' },
+])('rejects an invalid trusted header %j before sending headers', async (headers) => {
+  const { url, finished } = await serve(await open(path, 'r'), undefined, headers);
+  const response = await fetch(url);
+  expect(response.status).toBe(500);
+  expect(response.headers.get('x-injected')).toBeNull();
+  const result = await finished();
+  expect(result.sent).toBe(false);
+  expect(result.error).toBeInstanceOf(TypeError);
+});
+
+it('refuses a directory descriptor before sending headers', async () => {
+  const { url, finished } = await serve(await open(directory, 'r'));
+  const response = await fetch(url);
+  expect(response.status).toBe(500);
+  const result = await finished();
+  expect(result.sent).toBe(false);
+  expect(result.error).toBeInstanceOf(TypeError);
+});
+
+it('bounds a full response to the stat size even when the descriptor grows', async () => {
+  const file = await open(path, 'r');
+  const stat = file.stat.bind(file);
+  vi.spyOn(file, 'stat').mockImplementationOnce(async () => {
+    const result = await stat();
+    await appendFile(path, 'extra');
+    return result;
+  });
+  const { url, finished } = await serve(file);
+  const response = await fetch(url);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('content-length')).toBe('10');
+  expect(await response.text()).toBe('0123456789');
+  expect((await finished()).error).toBeUndefined();
+});
+
+it('fails on truncation after stat and interrupts the original response', async () => {
+  const file = await open(path, 'r');
+  const stat = file.stat.bind(file);
+  vi.spyOn(file, 'stat').mockImplementationOnce(async () => {
+    const result = await stat();
+    await truncate(path, 3);
+    return result;
+  });
+  const { url, finished } = await serve(file);
+  const response = await fetch(url);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('content-length')).toBe('10');
+  await expect(response.text()).rejects.toThrow();
+  const result = await finished();
+  expect(result.sent).toBe(true);
+  expect(result.error).toEqual(new Error('Premature EOF while sending file'));
+});
+
+it.each([
+  { mode: 'disconnect', code: 'ERR_STREAM_PREMATURE_CLOSE' },
+  { mode: 'abort signal', code: 'ABORT_ERR' },
+])('interrupts the pipeline and closes the descriptor on $mode', async ({ mode, code }) => {
+  await truncate(path, 32 * 1024 * 1024);
+  const controller = new AbortController();
+  const { url, finished } = await serve(await open(path, 'r'), { signal: controller.signal });
+  const received = await new Promise<number | undefined>((resolve, reject) => {
+    const client = get(url, (response) => {
+      response.on('error', reject);
+      response.once('data', () => {
+        if (mode === 'disconnect') response.destroy();
+        else controller.abort();
+        resolve(response.statusCode);
+      });
+    });
+    client.once('error', reject);
+  });
+  expect(received).toBe(200);
+  const result = await finished();
+  expect(result.sent).toBe(true);
+  expect(result.error).toMatchObject({ code });
+});
+
+it('closes the file on a pre-aborted signal before sending headers', async () => {
+  const reason = new Error('host stopped');
+  const { url, finished } = await serve(await open(path, 'r'), { signal: AbortSignal.abort(reason) });
+  const response = await fetch(url);
+  expect(response.status).toBe(500);
+  expect(await finished()).toEqual({ error: reason, sent: false });
+});
