@@ -432,7 +432,7 @@
    "ToolGapsRegistrationOptions": "interface:d69418e5f6",
    "buildToolGapsRegistrations": "function:28e7dc11f6",
    "toolGapsAgentToolCatalog": "variable:d8e38d6425",
-   "toolGapsDerivedRisk": "variable:0402bb649c"
+   "toolGapsDerivedRisk": "variable:a84d5ed77c"
   }
  }
 }
