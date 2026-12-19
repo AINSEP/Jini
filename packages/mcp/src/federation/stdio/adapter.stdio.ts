@@ -246,6 +246,8 @@ class McpStdioSession implements McpSessionPort {
       // is `close()`, and `handleClose` already rejects every pending request and clears every
       // timer, so a session being torn down never waits on this timer regardless.
       const timer = setTimeout(() => {
+        // Settle AND forget. Deleting the entry is what makes a late reply to this id a no-op
+        // rather than a resolution of whatever call happens to be waiting later.
         this.settleRejection(id, new McpProtocolError({ message: `mcp-federation: '${method}' timed out after ${this.requestTimeoutMs}ms` }));
       }, this.requestTimeoutMs);
       const onAbort = () => this.cancelRequest(id, method);

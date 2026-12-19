@@ -204,7 +204,8 @@ export async function fetchTextWithTimeout(
     timeoutMs: required.timeoutMs,
     init: required.init ?? {},
     consume: async ({ response, signal }) => {
-      // Race body reads because an injected fetch's stream may ignore the deadline signal.
+      // Always stream under the scope's signal: an injected fetch's body may ignore that signal,
+      // and only racing each read lets the timeout end consumption.
       const text = await readCoreResponseText({ response }, { ...optional, signal });
       return { response, text };
     },
