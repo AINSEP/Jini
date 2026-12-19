@@ -856,12 +856,14 @@ async function savedTextClient(original: string) {
 it('reports saved-result ranges and evictions with actionable wire codes', async () => {
   const original = 'x'.repeat(15_000);
   const { resultId, read, save } = await savedTextClient(original);
-  for (const offset of [-1, original.length + 1]) {
-    const failed = await read(offset);
-    const message = `Saved-result offset ${offset} is outside the valid range 0 to ${original.length}.`;
-    expect(failed).toMatchObject({ isError: true, structuredContent: { code: 'TOOL_RESULT_OFFSET_INVALID', message } });
-    expect(resultText(failed)).toContain(message);
-  }
+  const negative = await read(-1);
+  expect(negative.isError).toBe(true);
+  expect(resultText(negative)).toContain('change `offset`');
+  const offset = original.length + 1;
+  const failed = await read(offset);
+  const message = `Saved-result offset ${offset} is outside the valid range 0 to ${original.length}.`;
+  expect(failed).toMatchObject({ isError: true, structuredContent: { code: 'TOOL_RESULT_OFFSET_INVALID', message } });
+  expect(resultText(failed)).toContain(message);
   const eof = await read(original.length);
   expect(eof.isError).toBeUndefined();
   expect(resultText(eof)).toBe(`${JSON.stringify({ resultId, offset: original.length, nextOffset: null, totalChars: original.length })}\n`);

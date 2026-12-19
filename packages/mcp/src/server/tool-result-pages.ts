@@ -70,7 +70,7 @@ function countChars(texts: Iterable<string>): number {
 const READ_TOOL_RESULT_INPUT_SCHEMA: McpToolDef['inputSchema'] = {
   type: 'object', required: ['resultId'], additionalProperties: false, properties: {
     resultId: { type: 'string', minLength: 1, description: 'The saved result ID from the oversized tool response.' },
-    offset: { type: 'integer', description: 'Zero-based UTF-16 offset. Start at 0 and continue from the previous page’s nextOffset.' },
+    offset: { type: 'integer', minimum: 0, description: 'Zero-based UTF-16 offset. Start at 0 and continue from the previous page’s nextOffset.' },
     limit: { type: 'integer', minimum: 1, maximum: 8000, clamp: true },
   },
 };
@@ -135,7 +135,7 @@ function createReadToolResult(read: (resultId: string, ctx: McpToolContext) => P
 
 function readResultPage(text: PageText, offset: number, limit: number, ctx: McpToolContext) {
   // EOF is a valid cursor and returns an empty final page.
-  if (offset < 0 || offset > text.length) throw new CommandRefusal({
+  if (offset > text.length) throw new CommandRefusal({
     code: 'TOOL_RESULT_OFFSET_INVALID',
     message: `Saved-result offset ${offset} is outside the valid range 0 to ${text.length}.`,
     userAction: 'Start at offset 0 or use nextOffset from the previous page.',
