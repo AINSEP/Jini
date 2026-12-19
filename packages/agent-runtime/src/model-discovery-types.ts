@@ -1,11 +1,15 @@
-import type { ConfiguredModelProvider, ModelDiscoveryContext, ModelDiscoveryDeps, ModelProbeResult, RuntimeModelOption } from '@jini-ai/core/contracts/agents';
+import type { ConfiguredModelProvider, ModelCatalogSnapshot, ModelDiscoveryContext, ModelDiscoveryDeps, ModelProbeResult, RuntimeModelOption } from '@jini-ai/core/contracts/agents';
 
+
+type ConfigProbeInput = { context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; signal: AbortSignal };
+export type VerifiedModelSettings = Pick<ModelCatalogSnapshot, 'configuredProviders' | 'configuredDefaultModel'>;
 
 export interface AgentDiscoveryConfiguration {
   fallbackModels: () => readonly RuntimeModelOption[];
   parse?: (input: { stdout: string }) => RuntimeModelOption[] | null;
   args?: readonly string[];
-  configuredProviders?: (input: { context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; signal: AbortSignal }) => Promise<readonly ConfiguredModelProvider[] | undefined>;
+  configuredSettings?: (input: ConfigProbeInput) => Promise<VerifiedModelSettings | undefined>;
+  configuredProviders?: (input: ConfigProbeInput) => Promise<readonly ConfiguredModelProvider[] | undefined>;
   /** Listing budget requested by the definition, bounded by the outer discovery timeout. */
   timeoutMs?: number;
 }
