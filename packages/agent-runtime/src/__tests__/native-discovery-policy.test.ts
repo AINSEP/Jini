@@ -51,3 +51,32 @@ it.skipIf(process.platform === 'win32')('ignores cached denied agents, discovers
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it.skipIf(process.platform === 'win32')('uses only the explicit discovery environment and cwd for version-only admission', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'scoped-discovery-'));
+  try {
+    const bin = path.join(root, 'opencode');
+    const calls = path.join(root, 'calls');
+    await writeFile(bin, [
+      '#!/bin/sh',
+      'printf "%s|%s|%s|%s\\n" "$*" "$PWD" "$HOME" "${AMBIENT_PROFILE-unset}" >> "$PROBE_CALLS"',
+      'printf "%s\\n" "1.2.3"',
+      '',
+    ].join('\n'));
+    await chmod(bin, 0o755);
+    const rows = await collect(detectAgentsStream({ agentIds: ['opencode'] }, {
+      env: { HOME: '/ambient', AMBIENT_PROFILE: 'ambient' },
+      modelContextByAgent: { opencode: { executable: bin, cwd: root, env: { HOME: root, PATH: root, PROBE_CALLS: calls } } },
+      discoveryPolicy: {
+        admitAgent: () => true,
+        allowProbe: ({ stage }) => stage === 'version',
+        missingVersion: () => 'unavailable',
+      },
+    }));
+    expect(rows.map(({ id, available, version, models, modelCatalog }) => [id, available, version, models, modelCatalog]))
+      .toEqual([['opencode', true, '1.2.3', [], undefined]]);
+    expect(await readFile(calls, 'utf8')).toBe(`--version|${root}|${root}|unset\n`);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
