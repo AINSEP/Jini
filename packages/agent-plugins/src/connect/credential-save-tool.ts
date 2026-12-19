@@ -27,6 +27,7 @@ export interface CredentialSaveMessages { readonly description: string; readonly
 const KINDS = ['api', 'media-provider', 'source-control', 'publish-host', 'agent-plugin-token', 'plugin-provider', 'provider-settings'] as const;
 type CredentialKind = typeof KINDS[number];
 
+// A plugin card fixes its row on the server, so no label, base URL or category may ride along.
 const SAVE_FIELDS = {
   api: ['label', 'baseUrl', 'category', 'worksFor'],
   'api rotation': ['target'],
