@@ -29,10 +29,16 @@ export function changedPaths(root: string, base: string, options: GitDiffOptions
     ...(filter ? ['--diff-filter=' + filter] : []), base, ...(target ? [target] : []), '--']).split('\0')
   const changes: ChangedPath[] = []
   for (let index = 0; index < fields.length - 1;) {
-    const status = fields[index++]!
-    const path = fields[index++]!
+    const status = fields[index]!
+    const path = fields[index + 1]!
+    index += 2
     // Rename and copy records carry both paths even when a filename contains whitespace.
-    changes.push(/^[RC]/.test(status) ? { status, previousPath: path, path: fields[index++]! } : { status, path })
+    if (/^[RC]/.test(status)) {
+      changes.push({ status, previousPath: path, path: fields[index]! })
+      index += 1
+    } else {
+      changes.push({ status, path })
+    }
   }
   return changes
 }

@@ -8,16 +8,12 @@ export interface DebtBaseOptions<T> {
   whenMissing?: (read: (file: string) => string | null) => T | null
 }
 
-function parentRef(firstCommit: string): string {
-  // A caller-supplied first commit is resolved separately from its parent expression.
-  return `${firstCommit}^`
-}
-
 export function resolveDebtBase(root: string, baseRef = 'HEAD', firstCommit = ''): string {
   const ref = baseRef || 'HEAD'
+  if (!/^0+$/.test(ref)) return resolveCommit(root, ref)
   // A zero push base represents the parent of the first commit introduced by the push.
-  if (/^0+$/.test(ref)) return resolveCommit(root, parentRef(firstCommit ? resolveCommit(root, firstCommit) : 'HEAD'))
-  return resolveCommit(root, ref)
+  const first = firstCommit ? resolveCommit(root, firstCommit) : 'HEAD'
+  return resolveCommit(root, `${first}^`)
 }
 
 export function resolveTrustedDebtBase(root: string, baseRef: string, firstCommit?: string): string {

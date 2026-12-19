@@ -8,7 +8,7 @@ const builtins = new Set([
   'useInsertionEffect', 'useOptimistic', 'useActionState', 'useFormStatus', 'use', 'useDebugValue',
 ])
 const wrappers = new Set(['memo', 'forwardRef'])
-const componentName = /^[A-Z][A-Za-z0-9]*[a-z][A-Za-z0-9]*$/
+const componentName = /^[A-Z][A-Za-z0-9]+$/
 const hookName = /^use[A-Z]/
 type Body = ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration
 type Component = { name: string; fn: Body }
@@ -111,7 +111,7 @@ export function scanHookSource(file: string, text: string): GuardFinding[] {
   const components: Component[] = []
   walk(sf, node => {
     const component = declaredComponent(node)
-    if (component && componentName.test(component.name)) components.push(component)
+    if (component && componentName.test(component.name) && /[a-z]/.test(component.name)) components.push(component)
   })
   const checker = checkerFor(sf)
   const scopes = new Set(components.map(component => component.fn))

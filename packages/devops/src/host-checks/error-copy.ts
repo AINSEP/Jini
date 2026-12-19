@@ -9,14 +9,18 @@ export interface ErrorCopyPolicy {
   isTrustedCall?: (expression: string) => boolean
 }
 
-const vague = /^(?:something went wrong|unknown error|(?:an? )?(?:unexpected|unknown) error (?:has )?occurred|(?:the )?(?:request|operation|action) failed)[.!…]?$/iu
+const vagueCopy = [
+  /^(?:something went wrong|unknown error)[.!…]?$/iu,
+  /^(?:an? )?(?:unexpected|unknown) error (?:has )?occurred[.!…]?$/iu,
+  /^(?:the )?(?:request|operation|action) failed[.!…]?$/iu,
+]
 const copyProperties = new Set(['error', 'message', 'detail', 'reason'])
 const copySinks = /^(?:set(?:Error|Failure|Status)\w*|fail|error|warn)$/u
 const trustedCall = /^(?:catalog\w*|\w*Reporter|reporter|describeFailure|recordFailureCopy|recordFailureReference|describeActionFailureCopy|priorFailure|sendFailure|dispatch|\w*\.reporter\.(?:record|describe)|reporter\.(?:record|describe))$/u
 const errorConstructors = new Set(['Error', 'TypeError', 'RangeError'])
 
 export const defaultErrorCopyPolicy: Readonly<Required<ErrorCopyPolicy>> = Object.freeze({
-  isVagueCopy: (text: string) => vague.test(text),
+  isVagueCopy: (text: string) => vagueCopy.some(pattern => pattern.test(text)),
   isCopyProperty: (name: string) => copyProperties.has(name),
   isCopySink: (name: string) => copySinks.test(name),
   isTrustedCall: (expression: string) => trustedCall.test(expression),
@@ -70,6 +74,7 @@ function printedCopy(node: ts.Node, caught: ReadonlySet<string>, policy: Require
   if (ts.isCallExpression(node) && policy.isCopySink(calleeName(node.expression) ?? '')) {
     return node.arguments.find(argument => !sourcedCopy(argument, caught, policy))
   }
+  return undefined
 }
 
 function promiseCatch(node: ts.Node): ts.ArrowFunction | ts.FunctionExpression | undefined {
@@ -78,10 +83,16 @@ function promiseCatch(node: ts.Node): ts.ArrowFunction | ts.FunctionExpression |
   if (handler && (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler))) return handler
 }
 
+function enclosingName(owner: ts.Node, node: ts.Node): ts.Node | undefined {
+  const named = (owner as ts.NamedDeclaration).name
+  if (named) return named
+  // Assignment expressions name an otherwise anonymous function by their left-hand side.
+  return ts.isBinaryExpression(owner) && owner.right === node ? owner.left : undefined
+}
+
 function functionLabel(node: ts.SignatureDeclaration): string {
   const owner = node.parent
-  const ownerName = (owner as ts.NamedDeclaration).name
-  const name = node.name ?? ownerName ?? (ts.isBinaryExpression(owner) && owner.right === node ? owner.left : undefined)
+  const name = node.name ?? enclosingName(owner, node)
   if (name) return name.getText()
   if (ts.canHaveModifiers(owner) && ts.getModifiers(owner)?.some(modifier => modifier.kind === ts.SyntaxKind.DefaultKeyword)) return 'default'
   const call = ts.isCallExpression(owner) ? owner.expression.getText() : ts.SyntaxKind[owner.kind]
@@ -93,7 +104,7 @@ function symbolAt(node: ts.Node): string {
   const names: string[] = []
   for (let at: ts.Node | undefined = node; at?.parent; at = at.parent) {
     if (ts.isFunctionLike(at)) names.unshift(functionLabel(at))
-    else if ((ts.isClassLike(at) || ts.isModuleDeclaration(at)) && at.name) names.unshift(at.name.getText())
+    if ((ts.isClassLike(at) || ts.isModuleDeclaration(at)) && at.name) names.unshift(at.name.getText())
   }
   return names.join('/') || '<module>'
 }

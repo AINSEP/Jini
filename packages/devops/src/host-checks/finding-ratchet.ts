@@ -21,7 +21,9 @@ function identity({ rule, file, key, related }: FindingRow): string {
 function compareRows(left: FindingRow, right: FindingRow): number {
   const a = identity(left)
   const b = identity(right)
-  return a < b ? -1 : a > b ? 1 : right.value - left.value
+  // Use code-point ordering so snapshots are independent of the host locale.
+  if (a === b) return right.value - left.value
+  return a < b ? -1 : 1
 }
 
 export function findingRows(findings: readonly FindingRow[]): FindingRow[] {
@@ -33,9 +35,12 @@ export function findingRows(findings: readonly FindingRow[]): FindingRow[] {
 function isFindingRow(value: unknown): value is FindingRow {
   if (!value || typeof value !== 'object') return false
   const row = value as Partial<FindingRow>
+  return hasFindingIdentity(row) && typeof row.value === 'number' && Number.isSafeInteger(row.value) && row.value >= 1
+}
+
+function hasFindingIdentity(row: Partial<FindingRow>): boolean {
   return [row.rule, row.file, row.key].every(part => typeof part === 'string') &&
-    Array.isArray(row.related) && row.related.every(part => typeof part === 'string') &&
-    typeof row.value === 'number' && Number.isSafeInteger(row.value) && row.value >= 1
+    Array.isArray(row.related) && row.related.every(part => typeof part === 'string')
 }
 
 export function readFindingRows(rows: unknown): FindingRow[] {
