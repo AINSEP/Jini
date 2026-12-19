@@ -231,6 +231,7 @@ export function createToolGapCollector(required: {
       const payload = event.payload;
       if (payload.type === 'text_delta') state = afterDelta({ state, delta: payload.delta, safe });
       // A verified echo or a canonical bridge-origin call is already covered by the delegated audit.
+      // A bridge-origin tool_use is a registered tool the delegated bridge already executed and audited.
       if (payload.type === 'tool_use' && payload.toolOrigin !== 'bridge' && payload.delegatedToolUseId === undefined) recordToolUse(payload, event.ts);
     },
     /** Await outstanding audit writes during graceful shutdown/tests. */
