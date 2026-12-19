@@ -73,6 +73,7 @@ export * from './host-read-vocabulary.js';
 export { createContributionRegistry } from './contribution-registry.js';
 export type { ContributionRegistry, ToolContributor, DerivedToolContributor, ToolContributions } from './contribution-registry.js';
 export * from './provider-registry.js';
+export * from './provider-entry.js';
 export * from './object-store.js';
 export * from './naming.js';
 

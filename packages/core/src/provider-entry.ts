@@ -1,0 +1,5 @@
+/** Universal module contracts. The registry definition owns the id. */
+export {
+  defineProviderEntry, MissingProviderPeerError, ProviderRejection,
+  type ProviderEntry, type ProviderLoadOptions,
+} from './provider-entry/entry.js';

@@ -30,6 +30,7 @@
       "./tool-input-repairs": "universal",
       "./contribution-registry": "universal",
       "./provider-registry": "universal",
+      "./provider-entry": "universal",
       "./object-store": "universal",
       "./contracts/server": "universal",
       "./contracts/server/verified-origin": "universal",
@@ -320,6 +321,7 @@
         "./settings": "settings",
         "./operator-locale": "settings",
         "./provider-registry": "providers",
+        "./provider-entry": "providers",
         "./object-store": "providers",
         "./contracts/site/deployment-admin": "core",
         "./contracts/site/content-editor-ports": "core",
@@ -479,6 +481,11 @@
       "types": "./dist/provider-registry.d.ts",
       "import": "./dist/provider-registry.js",
       "default": "./dist/provider-registry.js"
+    },
+    "./provider-entry": {
+      "types": "./dist/provider-entry.d.ts",
+      "import": "./dist/provider-entry.js",
+      "default": "./dist/provider-entry.js"
     },
     "./object-store": {
       "types": "./dist/object-store.d.ts",
