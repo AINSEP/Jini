@@ -269,6 +269,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 |---|---|---|
 | `@jini-ai/db/package.json` | Package metadata | JSON asset |
 | `@jini-ai/db/core` | Driver-free DB operations, restore-point contracts, row parsing and SQL constants. | `DbOpsPort`, `restorePointFilename`, `parseInt8`, `pgTypesFor` |
+| `@jini-ai/db/sqlite` | Open a full synchronous SQLite driver using Node, with transactions, backups and exclusive locks. | `openNodeSqlite`, `acquireSqliteLock` |
 | `@jini-ai/db/kernel` | Kysely kernel and turn locks | `buildKernel`, `withIdleTurn` |
 | `@jini-ai/db/kernel` | Independent transaction that refuses an ambient one (owned-transaction) | `withOwnedKernelTransaction` |
 | `@jini-ai/db/secrets-vault` | Install the vault schema, migrate legacy SQLite provider checks, and store credentials through the vault repository. | `secretsVaultMigrations`, `SqlSecretsVaultRepo`, `VAULT_PROVIDER_ID_PATTERN` |
@@ -345,6 +346,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/voice` | Transcription and capture contracts, push-to-talk state, and Space-hold rules. | `SpeechBridge`, `VoiceInputSource`, `nextPushToTalkState` |
+| `@jini-ai/voice` | Validate complete mono PCM WAV recordings against caller-selected byte and duration limits. | `validateMonoPcmWav` |
 | `@jini-ai/voice/browser` | Web Audio PCM or bounded MediaRecorder capture for a host-selected transcriber, plus opt-in Web Speech recognition. | `createPcmVoiceSource`, `createMediaRecorderVoiceSource`, `createWebSpeechVoiceSource` |
 | `@jini-ai/voice/desktop` | Compatibility entry for main-process speech IPC and PCM-to-WAV encoding. | `registerNativeSpeechIpc`, `encodeMonoWav` |
 | `@jini-ai/voice/desktop/preload` | Compatibility entry for the Electron speech bridge. | `createSpeechBridge`, `exposeSpeechBridge` |
@@ -370,6 +372,11 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/platform/installer` | Download SHA-256-pinned HTTPS files and publish checked tar.gz installations. | `installPinnedRelease`, `downloadPinnedRelease`, `ReleaseInstallError` |
+| `@jini-ai/platform/sandbox` | Confine locally launched programs and watch their process-tree memory and staged disk use. | `platformSandbox`, `createConfinement`, `runConfined`, `SandboxUnavailable` |
+| `@jini-ai/platform/sandbox/macos` | Build and run a macOS Seatbelt profile for explicitly allowed read and write paths. | `macSandbox`, `macProfile`, `literal` |
+| `@jini-ai/platform/sandbox/linux` | Run local programs in Bubblewrap after verifying namespace and seccomp isolation. | `linuxSandbox`, `lockdownSource` |
+| `@jini-ai/platform/process` | Run an absolute executable with an empty PATH, bounded stdout, a timeout and POSIX process-group cleanup. | `runProgram`, `ProgramRefusal` |
 | `@jini-ai/platform` | Process supervision, PTYs, readiness and public URL/DNS guards. | `spawnBackgroundProcess`, `createTerminalService`, `assertSafePublicUrl`, `createValidatingLookup` |
 | `@jini-ai/platform/shell` | Run direct executable arguments with a caller-supplied environment and bounded raw output, or buffer text commands. | `execFileBytes`, `execFileBuffered` |
 | `@jini-ai/platform` | Process supervision, PTYs, readiness and public URL/DNS guards. | `spawnBackgroundProcess`, `createTerminalService`, `assertSafePublicUrl`, `createValidatingLookup`, `spawnPipedProcess` |
@@ -1116,6 +1123,7 @@ connector-catalog · [README](packages/connectors/README.md)
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/mcp` | Serve MCP tools and resources, discover browsers and delegate runs. Saved stdio servers support argv, sealed env, an optional working directory, and a host-enabled tool-list probe. Saved tool grants have no count limit. Delegated publication defaults to 64 tools and 256 KiB of schemas, is configurable via `delegatedTools`, and warns on startup omissions. | `createMcpToolServer`, `RUN_TOOLS`, `bindBrowserBridgeTools`, `readMcpConfig`, `planAgentInstall` |
+| `@jini-ai/mcp` | Bound JSON POST bodies at the Node listener and format typed malformed or oversized refusals. | `createNodeMcpHttpHandler`, `NodeMcpHttpHandlerOptions` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -1246,6 +1254,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 |---|---|---|
 | `@jini-ai/provider-plugins/package.json` | Package metadata | JSON asset |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Read one failing conversation by incident, run, or trace ID, including resumed segments. | `readTraceTimeline` |
+| `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Open AI tracing and operational telemetry together in a SQLite file from a packaged provider. | `openSqliteTrace` |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Read a stored incident cause from an archived trace database through a read-only connection. | `readTraceTimeline` |
 | `@jini-ai/provider-plugins/observability-sqlite-trace` | Retain local trace data by age and live SQLite bytes, and report bounded writer drops. | `sqlite_trace` provider settings `maxAgeMs`, `maxBytes` and factory result `droppedWrites` |
 
