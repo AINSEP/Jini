@@ -1,3 +1,7 @@
+## 0.7.28
+
+- Release 0.7.28. No functional change in this package; versions move together.
+
 ## 0.7.27
 
 - Remove the dead `connection-tool-cap-reached` member from `AdminToolRefusalReason`; the per-connection tool cap was removed, so nothing emits it.

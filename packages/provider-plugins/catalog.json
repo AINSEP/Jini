@@ -1,57 +1,57 @@
 [
   {
     "id": "ai-trace-langfuse",
-    "version": "0.7.27",
-    "path": "plugins/ai-trace-langfuse/0.7.27"
+    "version": "0.7.28",
+    "path": "plugins/ai-trace-langfuse/0.7.28"
   },
   {
     "id": "analytics-posthog",
-    "version": "0.7.27",
-    "path": "plugins/analytics-posthog/0.7.27"
+    "version": "0.7.28",
+    "path": "plugins/analytics-posthog/0.7.28"
   },
   {
     "id": "charts-echarts",
-    "version": "0.7.27",
-    "path": "plugins/charts-echarts/0.7.27"
+    "version": "0.7.28",
+    "path": "plugins/charts-echarts/0.7.28"
   },
   {
     "id": "charts-recharts",
-    "version": "0.7.27",
-    "path": "plugins/charts-recharts/0.7.27"
+    "version": "0.7.28",
+    "path": "plugins/charts-recharts/0.7.28"
   },
   {
     "id": "formspree",
-    "version": "0.7.27",
-    "path": "plugins/formspree/0.7.27"
+    "version": "0.7.28",
+    "path": "plugins/formspree/0.7.28"
   },
   {
     "id": "google-forms",
-    "version": "0.7.27",
-    "path": "plugins/google-forms/0.7.27"
+    "version": "0.7.28",
+    "path": "plugins/google-forms/0.7.28"
   },
   {
     "id": "observability-opentelemetry",
-    "version": "0.7.27",
-    "path": "plugins/observability-opentelemetry/0.7.27"
+    "version": "0.7.28",
+    "path": "plugins/observability-opentelemetry/0.7.28"
   },
   {
     "id": "observability-sentry",
-    "version": "0.7.27",
-    "path": "plugins/observability-sentry/0.7.27"
+    "version": "0.7.28",
+    "path": "plugins/observability-sentry/0.7.28"
   },
   {
     "id": "observability-sqlite-trace",
-    "version": "0.7.27",
-    "path": "plugins/observability-sqlite-trace/0.7.27"
+    "version": "0.7.28",
+    "path": "plugins/observability-sqlite-trace/0.7.28"
   },
   {
     "id": "payments-stripe",
-    "version": "0.7.27",
-    "path": "plugins/payments-stripe/0.7.27"
+    "version": "0.7.28",
+    "path": "plugins/payments-stripe/0.7.28"
   },
   {
     "id": "xai",
-    "version": "0.7.27",
-    "path": "plugins/xai/0.7.27"
+    "version": "0.7.28",
+    "path": "plugins/xai/0.7.28"
   }
 ]
