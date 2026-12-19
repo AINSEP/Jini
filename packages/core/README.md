@@ -92,6 +92,58 @@ Auth and origin helpers require `{ config, env }`, with `env` supplied by the ho
 Redaction takes `{ input }` and optional `{ exactSecrets, extraPatterns }`, and `ToolInputError` takes `{ message }` plus optional `{ cause }`.
 Tool handlers receive required execution context first and optional `{ emitSurface }` second.
 
+## Writing a tool
+
+Declare domain tools with `defineTool` and pass the result to the existing registration path.
+For a native registry tool, use `id` instead of `name` and pass the definition as the
+registration's `descriptor`. The handler and policy remain part of the registration.
+
+```ts
+import { arg, defineTool } from '@jini-ai/core';
+
+const readNote = defineTool({
+  name: 'read_note',
+  purpose: 'Read a saved note by ID.',
+  description: `Read the contents of one saved note.
+Use when: The user wants the body or version of a known note.
+Don't use when: The note ID is unknown. Use list_notes to find it.
+Arguments: Use the ID returned by list_notes.
+Returns: Read body for the text and version for a later edit.
+Side effects: Reads the saved note and leaves it unchanged.
+Fails when: The note is missing or the caller lacks read permission.`,
+  authorization: { permission: 'notes.read' },
+  sideEffects: 'none',
+  inputSchema: arg.object({
+    description: 'The note to read.',
+    properties: {
+      noteId: arg.string({ description: 'Saved note ID.' }, { minLength: 1 }),
+      includeHistory: arg.optional(arg.boolean({ description: 'Include past revisions.' })),
+    },
+  }),
+  inputExample: { noteId: 'note-123' },
+});
+```
+
+- Write a purpose in the user's words, up to 160 characters. Search indexes it and shows it in
+  each hit's `description`. Legacy tools use their existing description for hit text. Search
+  returns five hits by default, and `describe_tool` gives the full description and schema.
+- Write an opening sentence followed by the six headings in the example, in that order. Cite the
+  handler or operation when documenting return fields, side effects and refusals. Use the
+  agent-facing `ToolInputError` message or the actual result fields when describing failures.
+  Keep `metadata.summary` for approval consequences.
+- Describe every property, including nested properties, and give one usable `inputExample`.
+  The builders emit JSON Schema for strings, booleans, numbers (including integers), string
+  enums, arrays and objects. Object properties are required unless wrapped in `arg.optional`.
+  Keep sibling tools separate unless their arguments and risk are identical.
+- Use `checkToolDescription` to report issues on existing declarations. The repo guard tracks
+  legacy findings in `scripts/tool-description-debt.json`. Remove the corresponding allowances
+  as you migrate a declaration. Use `defineTool` for generated copy so it is checked at creation.
+
+For shipped examples, see the [domain DNS tools](../devops/src/dns/site/tools.ts),
+the [DNS change tools](../devops/src/dns/site/dns-tools.ts), the
+[mail DNS tools](../devops/src/dns/site/mail-dns-tools.ts), and the
+[source-control tools](../devops/src/source-control/site/agent-tools.ts).
+
 ## Entry points
 
 | subpath | what's behind it |
