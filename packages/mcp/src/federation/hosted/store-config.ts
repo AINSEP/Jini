@@ -9,6 +9,7 @@ import type { ResolvedFederatedConnection } from "../config.js";
 import type { McpLaunchSpec } from "../ports.js";
 import type { ExternalMcpAuthMode, ExternalMcpConfigFailure, ExternalMcpOAuthTokenResolverPort, ExternalMcpServerConfig, ExternalMcpServerRecord, ExternalMcpServerTarget, ExternalMcpStoreDeps, ExternalMcpTransport } from "@jini-ai/core/contracts/hosted-mcp";
 import type { UUID } from "@jini-ai/core/primitives";
+import { assertRemoteMcpUrlPolicy } from "./store-input.js";
 import type { HostedMcpStorePorts } from "./store-ports.js";
 
 /** A failure entry for one record, in the shape {@link readEnabledExternalMcpConfigs} collects. */
@@ -66,8 +67,9 @@ async function resolveHttpTarget(
   staticAccessToken: string | null,
   ports: HostedMcpStorePorts,
 ): Promise<{ readonly ok: true; readonly target: ExternalMcpServerTarget } | { readonly ok: false; readonly failure: ExternalMcpConfigFailure }> {
-  if (!record.url) return externalMcpFailure({ record, reason: "no URL is configured to reach it" });
-
+  const endpoint = resolveHttpEndpoint(record, authMode, ports);
+  // Recheck the endpoint before constructing a bearer supplier for a saved row.
+  if (!endpoint.ok) return endpoint;
   const headers: Record<string, string> = {};
   let shared = false;
   if (authMode === "static_env" && staticAccessToken !== null) headers.authorization = `Bearer ${staticAccessToken}`;
@@ -82,13 +84,24 @@ async function resolveHttpTarget(
     const failure = hostedTokenFailure({ authorization: headers.authorization, credential: ports.credential });
     if (failure !== null) return externalMcpFailure({ record, reason: failure });
   }
-  return { ok: true, target: { kind: "streamable_http", url: record.url, headers,
+  return { ok: true, target: { kind: "streamable_http", url: endpoint.url, headers,
     ...(shared ? { bearerToken: async () => {
       const token = await oauth!.resolveSharedAccessToken!({ serverId: record.serverId });
       if (token === undefined) throw new Error(`This shared connection was removed from this site. Choose a saved connection again in ${ports.settingsLink}.`);
       return token;
     } } : {}),
   } };
+}
+
+function resolveHttpEndpoint(record: ExternalMcpServerRecord, authMode: ExternalMcpAuthMode, ports: HostedMcpStorePorts) {
+  if (!record.url) return externalMcpFailure({ record, reason: "no URL is configured to reach it" });
+  try {
+    assertRemoteMcpUrlPolicy(record.url, authMode, ports);
+    return { ok: true as const, url: record.url };
+  } catch {
+    // A saved approval may have been revoked. Do not expose the URL or resolve a remote token.
+    return externalMcpFailure({ record, reason: "the saved MCP URL is no longer allowed by the host transport policy" });
+  }
 }
 
 function hostedTokenFailure({ authorization, credential }: { authorization: string; credential: HostedMcpStorePorts["credential"] }, _options = {}): string | null {
@@ -139,6 +152,15 @@ async function resolveExternalMcpConfig(
       admissionRevision: externalMcpAdmissionRevision(record),
     },
   };
+}
+
+/** Resolve the exact row approved for stdio verification, including a saved disabled draft. */
+export async function resolveSavedStdioConfig(
+  { record, deps }: { record: ExternalMcpServerRecord; deps: OpenDeps & { oauth?: ExternalMcpOAuthTokenResolverPort } },
+): ReturnType<typeof resolveExternalMcpConfig> {
+  // Never resolve network credentials for a target supplied to the local verification path.
+  if (record.transport !== "stdio") return externalMcpFailure({ record, reason: "the saved connection is not a local command" });
+  return resolveExternalMcpConfig(record, deps, deps.oauth);
 }
 
 /**

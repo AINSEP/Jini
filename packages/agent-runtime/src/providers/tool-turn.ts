@@ -21,6 +21,20 @@ export function resolveProviderProtocol({ provider }: { provider: string }, _opt
   const normalized = provider.trim().toLowerCase();
   return Object.hasOwn(providerTurnAdapters, normalized) ? normalized as ProviderProtocol : null;
 }
+/** Appends the one-line current date to `system` unless `datePrompt` is `false`. Date only, in `timeZone`
+ * (default: Intl's resolved zone), so the text is stable for the whole local day.
+ * @example withCurrentDate({ system: 'Be terse.', datePrompt: { now: () => new Date(0), timeZone: 'UTC' } })
+ *   // "Be terse.\nCurrent date: Thursday, 1970-01-01 (time zone: UTC)." */
+function withCurrentDate({ system, datePrompt }: { system: string; datePrompt: ProviderToolTurnOptions['datePrompt'] }, _optional = {}): string {
+  if (datePrompt === false) return system;
+  const now = (datePrompt?.now ?? (() => new Date()))();
+  const timeZone = datePrompt?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { timeZone, ...options }).format(now);
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+  const field = (type: string) => parts.find(entry => entry.type === type)?.value ?? '';
+  const line = `Current date: ${part({ weekday: 'long' })}, ${field('year')}-${field('month')}-${field('day')} (time zone: ${timeZone}).`;
+  return system ? `${system}\n${line}` : line;
+}
 const TOOL_ERROR_PREFIX = "[tool error] ";
 type AnthropicImageMediaType = "image/jpeg" | "image/png" | "image/gif" | "image/webp";
 function toAnthropicToolContent(content: ProviderToolResult["content"]): string | AnthropicToolResultContentBlock[] {
@@ -347,7 +361,7 @@ async function runGoogleTurn(input: InternalTurnInput): Promise<ProviderToolTurn
  * Provider-internal fabricated-role-marker diagnostics are filtered because the client has no event case.
  */
 export async function runProviderToolTurn(required: ProviderToolTurnInput, optional: ProviderToolTurnOptions = {}): Promise<ProviderToolTurnResult> {
-  const input: InternalTurnInput = { ...optional, ...required };
+  const input: InternalTurnInput = { ...optional, ...required, system: withCurrentDate({ system: required.system, datePrompt: optional.datePrompt }) };
   switch (input.protocol) {
     case "anthropic":
       return runAnthropicTurn(input);

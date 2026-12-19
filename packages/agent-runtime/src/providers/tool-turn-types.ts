@@ -120,4 +120,8 @@ export interface ProviderToolTurnOptions {
    *  the host injects its own policy value. Omit to keep the provider default. */
   readonly maxToolTurns?: number;
   readonly signal?: AbortSignal;
+  /** Appends one `Current date: ... (time zone: ...)` line to `system` (date only, no clock time, so the
+   *  prompt stays cache-stable for the day). On by default; pass `false` to leave `system` untouched.
+   *  `now` and `timeZone` are injectable for tests; defaults are the host clock and Intl's resolved zone. */
+  readonly datePrompt?: false | { readonly now?: () => Date; readonly timeZone?: string };
 }

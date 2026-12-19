@@ -6,31 +6,54 @@ const FOCUSABLE = [
   "input:not([disabled]):not([type='hidden'])",
   "select:not([disabled])",
   "textarea:not([disabled])",
-  "[tabindex]:not([tabindex='-1'])",
+  "area[href]",
+  "summary:first-of-type",
+  "iframe",
+  "audio[controls]",
+  "video[controls]",
+  "[contenteditable='']",
+  "[contenteditable='true']",
+  "[contenteditable='plaintext-only']",
+  "[tabindex]",
 ].join(",");
 
 // aria-modal tells assistive technology that the background is unavailable; without a trap,
 // Tab can still escape to those controls. Share this stack across unrelated components so only
 // the innermost active dialog traps focus, and the outer dialog resumes when it closes.
-const activeTraps: Array<RefObject<HTMLElement | null>> = [];
+const activeTraps = new WeakMap<Document, HTMLElement[]>();
 
 function isAvailableForFocus(element: HTMLElement): boolean {
   if (element.matches(":disabled") || element.closest("[hidden], [inert]")) return false;
-  const visibility = getComputedStyle(element).visibility;
+  // The iframe's window owns computed styles for elements in its document.
+  const view = element.ownerDocument.defaultView;
+  if (!view) return false;
+  const visibility = view.getComputedStyle(element).visibility;
   if (visibility === "hidden" || visibility === "collapse") return false;
   for (let ancestor: HTMLElement | null = element; ancestor; ancestor = ancestor.parentElement) {
-    if (getComputedStyle(ancestor).display === "none") return false;
+    if (view.getComputedStyle(ancestor).display === "none") return false;
   }
   return true;
 }
 
+function isTabbable(element: HTMLElement): boolean {
+  // An explicit negative tabindex overrides even a native control's default tab stop.
+  if (element.hasAttribute("tabindex") && element.tabIndex < 0) return false;
+  return isAvailableForFocus(element);
+}
+
+function tabOrder(element: HTMLElement): number {
+  return element.tabIndex > 0 ? element.tabIndex : Number.MAX_SAFE_INTEGER;
+}
+
 function redirectTarget(container: HTMLElement, shiftKey: boolean): HTMLElement | null {
-  const focusable = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(isAvailableForFocus);
+  const focusable = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(isTabbable)
+    .sort((left, right) => tabOrder(left) - tabOrder(right));
   if (focusable.length === 0) return null;
   const first = focusable[0]!;
   const last = focusable[focusable.length - 1]!;
-  const active = document.activeElement;
-  if (!(active instanceof Node) || !container.contains(active)) return shiftKey ? last : first;
+  const active = container.ownerDocument.activeElement;
+  // A programmatically focused dialog root needs the same entry point as outside focus.
+  if (active === container || !container.contains(active)) return shiftKey ? last : first;
   if (shiftKey && active === first) return last;
   if (!shiftKey && active === last) return first;
   return null;
@@ -42,29 +65,41 @@ function redirectTarget(container: HTMLElement, shiftKey: boolean): HTMLElement 
  */
 export function useFocusTrap({ containerRef }: { containerRef: RefObject<HTMLElement | null> }, { active = true }: { active?: boolean | undefined } = {}): void {
   useEffect(() => {
-    if (!active) return undefined;
-    // Captured before anything inside the dialog takes focus, so keyboard users land back on the
-    // control they opened it from instead of at the top of the page. An element already inside the
-    // container (an autoFocus child committed first) is not the opener, so nothing is restored then.
-    const previous = document.activeElement;
-    const opener = previous instanceof HTMLElement && !containerRef.current?.contains(previous) ? previous : null;
-    activeTraps.push(containerRef);
-
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Tab" || activeTraps[activeTraps.length - 1] !== containerRef) return;
-      const container = containerRef.current;
-      if (!container) return;
-      const target = redirectTarget(container, event.shiftKey);
-      if (!target) return;
-      event.preventDefault();
-      target.focus();
-    }
-
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      activeTraps.splice(activeTraps.lastIndexOf(containerRef), 1);
-      if (opener?.isConnected) opener.focus();
-    };
+    const container = containerRef.current;
+    if (!active || !container) return undefined;
+    return activateTrap(container);
   }, [containerRef, active]);
+}
+
+
+function activateTrap(container: HTMLElement): () => void {
+  const document = container.ownerDocument;
+  const traps = activeTraps.get(document) ?? [];
+  activeTraps.set(document, traps);
+  traps.push(container);
+
+  // Captured before anything inside the dialog takes focus, so keyboard users land back on the
+  // control they opened it from instead of at the top of the page. An element already inside the
+  // container (an autoFocus child committed first) is not the opener, so nothing is restored then.
+  const previous = document.activeElement;
+  const HTMLElement = document.defaultView?.HTMLElement;
+  const opener = HTMLElement && previous instanceof HTMLElement && !container.contains(previous) ? previous : null;
+
+  function onKeyDown(event: KeyboardEvent) {
+    // A focused widget can claim Tab before it reaches the document-level trap.
+    if (event.defaultPrevented || event.key !== "Tab" || traps.at(-1) !== container) return;
+    const target = redirectTarget(container, event.shiftKey);
+    if (!target) return;
+    event.preventDefault();
+    target.focus();
+  }
+
+  document.addEventListener("keydown", onKeyDown);
+  return () => {
+    document.removeEventListener("keydown", onKeyDown);
+    const wasTop = traps.at(-1) === container;
+    traps.splice(traps.lastIndexOf(container), 1);
+    // Removing an outer trap must not move focus away from a still-open inner dialog.
+    if (wasTop && opener?.isConnected) opener.focus();
+  };
 }

@@ -215,6 +215,7 @@
    "denyAllTerminalCreatePolicy": "variable:9a721dd282",
    "extractUsageTokens": "function:0c3670c265",
    "finishStreamSubscription": "function:88cabb956a",
+   "formatRunLogLine": "function:03159adbcc",
    "guardWindowsCommandLineBudget": "function:97429fb667",
    "isAgentExecutorSupported": "function:baf5677e40",
    "isStdinDrivenFormat": "function:1fcc58d283",

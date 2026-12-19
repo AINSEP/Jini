@@ -8,12 +8,31 @@
  * Every rule here exists because, without it, a plain-HTML default (inline elements that don't
  * stack, an inline-block that doesn't shrink to fit a narrow parent, a block box that forces a
  * line break next to a sibling) produces a visibly broken layout — not because it looks nicer.
- * No colors, fonts, borders, or spacing/gap values: that stays a host decision. Selectors are
+ * Message spacing and approval card tokens can be overridden by the host. Selectors are
  * flat single classes with no `.jini-chat-pane` nesting, so they apply whether these components
  * are composed directly (this package's own README usage example) or through the
  * batteries-included `<ChatPane>`.
  * Approval cards specify overridable colors to distinguish user decisions from chat bubbles.
  */
+
+
+/* Keep separation local to assistant Markdown and rendered extension cards. */
+.jini-message-assistant .jini-message-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--jini-chat-message-block-gap, 0.75rem);
+}
+
+.jini-message-assistant .jini-message-content > * {
+  margin-block: 0;
+}
+
+.jini-message-assistant > * + .jini-message-ext-events,
+.jini-message-assistant > * + .jini-message-extension,
+.jini-message-assistant > .jini-message-extension + *,
+.jini-message-ext-events > .jini-message-extension + .jini-message-extension {
+  margin-block-start: var(--jini-chat-extension-card-gap, 0.75rem);
+}
 
 /* ---- Approval cards (react/components/ApprovalCard.tsx) ---- */
 .jini-approval-card {
@@ -65,20 +84,33 @@
   min-width: 0;
 }
 
-/* Lets a long agent name inside (e.g. an AgentRuntimePicker trigger) shrink and ellipsis instead
-   of forcing the row wider, while retaining the fixed controls' intrinsic minimum. A zero floor
-   let the effort selector overflow this wrapper across the Send/Stop hit targets in a dock. */
+/* The leading chip can truncate so the picker and actions keep their intrinsic minimum. */
+.jini-composer-footer-leading {
+  display: inline-flex;
+  min-width: 0;
+}
+
+.jini-composer-footer-leading > * {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .jini-composer-footer-accessories {
   min-width: min-content;
 }
 
-/* The picker, plus menu and send share this <div>; flex keeps them on one line beside the
-   footer's leading controls. */
 .jini-composer-footer-trailing {
   display: flex;
   align-items: center;
   min-width: min-content;
   margin-left: auto;
+}
+
+.jini-composer-send-group {
+  display: flex;
+  flex: none;
 }
 
 /* The grouped add menu and slash autocomplete anchor to the composer rather than escaping the

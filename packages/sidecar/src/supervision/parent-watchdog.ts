@@ -1,1 +1,7 @@
-export { startOwnParentWatchdog, type ParentWatchdogEvent, type ParentWatchdogPorts } from "@jini-ai/platform/process";
+export {
+  startOwnParentWatchdog,
+  watchParentDeath,
+  type ParentWatchdogEvent,
+  type ParentWatchdogPorts,
+  type WatchParentDeathOptions,
+} from "@jini-ai/platform/process";

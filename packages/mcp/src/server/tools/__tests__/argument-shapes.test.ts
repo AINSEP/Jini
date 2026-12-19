@@ -78,7 +78,7 @@ describe('proxy argument recovery', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it.each(['toolId', 'name'])('describe_tool accepts and advertises %s as an alias of id', async (alias) => {
+  it.each(['toolId', 'tool_id', 'name'])('describe_tool accepts and advertises %s as an alias of id', async (alias) => {
     const descriptor = { id: 'page/read', description: 'Read a page', inputSchema: { type: 'object' } };
     fetchImpl.mockImplementation(async () => Response.json(descriptor));
     const result = await call({ tool: describeToolTool, args: { [alias]: descriptor.id } });
@@ -130,7 +130,7 @@ describe('proxy argument recovery', () => {
         const result = await call({ tool, args: { toolId: 'search_agent_plugin_local', query, input: { query: 'kui' } } });
         expect(result.isError).toBe(true);
         expect(result.structuredContent).toEqual({ failureStage: 'invalid_envelope' });
-        expect(result.content).toEqual([{ type: 'text', text: `invalid arguments for ${tool.name}: put the tool's own arguments inside \`input\`` }, { type: 'text', text: '[jini:invalid_envelope]' }]);
+        expect(result.content).toEqual([{ type: 'text', text: `invalid arguments for ${tool.name}: put the tool's own arguments inside \`input\`\nSupply the command ID as \`toolId\` and its arguments in the nested \`input\` object.` }, { type: 'text', text: '[jini:invalid_envelope]' }]);
         expect(fetchImpl).not.toHaveBeenCalled();
       });
 
@@ -143,7 +143,17 @@ describe('proxy argument recovery', () => {
         const result = await call({ tool, args: { toolId: 'search_agent_plugin_local', query: 'kui', input } });
         expect(result.isError).toBe(true);
         expect(result.structuredContent).toEqual({ failureStage: 'invalid_envelope' });
-        expect(result.content).toEqual([{ type: 'text', text: `invalid arguments for ${tool.name}: ${message}` }, { type: 'text', text: '[jini:invalid_envelope]' }]);
+        expect(result.content).toEqual([{ type: 'text', text: `invalid arguments for ${tool.name}: ${message}\nSupply the command ID as \`toolId\` and its arguments in the nested \`input\` object.` }, { type: 'text', text: '[jini:invalid_envelope]' }]);
+        expect(fetchImpl).not.toHaveBeenCalled();
+      });
+
+      it('guides a caller who sends the describe alias to the execution wrapper', async () => {
+        const result = await call({ tool, args: { tool_id: 'page/read', input: { page: 1 } } });
+        expect(result.isError).toBe(true);
+        expect(result.structuredContent).toEqual({ failureStage: 'invalid_envelope' });
+        expect(result.content[0]).toMatchObject({ type: 'text', text: expect.stringContaining(
+          'Supply the command ID as `toolId` and its arguments in the nested `input` object.',
+        ) });
         expect(fetchImpl).not.toHaveBeenCalled();
       });
 
