@@ -622,6 +622,24 @@
    "createStoredExecutionCredentialPort": "function:a537c44396"
   }
  },
+ "./providers/external-driver": {
+  "types": "./dist/providers/external-driver.d.ts",
+  "symbols": {
+   "ExternalDriverClient": "interface:59f7999c4b",
+   "ExternalDriverConnection": "interface:026da2d3e1",
+   "ExternalDriverError": "class:8a5e57a8ea",
+   "ExternalDriverErrorCode": "type:4c5590d757",
+   "ExternalDriverReply": "type:c74c221b1f",
+   "ExternalDriverRun": "interface:18df7ff4aa",
+   "ExternalDriverToolCall": "interface:ed45dde1c1",
+   "ExternalDriverToolResult": "interface:ea37c40b0d",
+   "ExternalDriverTurn": "interface:8a40f9e2c8",
+   "ExternalDriverTurnInput": "interface:e13d27cadc",
+   "ExternalDriverTurnResult": "interface:bc3579ddae",
+   "createExternalDriverClient": "function:ab38161f0c",
+   "startExternalDriverRun": "function:1800eab12e"
+  }
+ },
  "./providers/sse-decode": {
   "types": "./dist/providers/sse-decode.d.ts",
   "symbols": {
