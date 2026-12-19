@@ -1,0 +1,97 @@
+import { DatabaseSync, backup, type SQLInputValue } from 'node:sqlite';
+import { sqliteKernel, withSyncSqliteTransaction } from '@jini-ai/db/kernel/sqlite';
+import { withOwnedKernelTransaction } from '@jini-ai/db/kernel';
+import { migrate } from '@jini-ai/db/migrate';
+import { createNodeOutboxScheduler } from '@jini-ai/infra/events/outbox';
+import { createSqlFencedOutbox } from '@jini-ai/infra/events/outbox/sql';
+import { expect, test } from 'vitest';
+import { createDesktopNotifications, createNotificationMigrations,
+  createSqliteNotificationStore, notificationOutboxTable } from './index.js';
+
+const event = { id: 'event', name: 'notice', title: 'Ready', body: 'The report is ready.', severity: 'high', at: 10 } as const;
+
+function setupKernel(db: DatabaseSync) {
+  return sqliteKernel({
+    source: {
+      name: ':memory:', memory: true,
+      get inTransaction() { return db.isTransaction; },
+      exec: source => db.exec(source),
+      pragma: source => db.prepare(`PRAGMA ${source}`).all(),
+      backup: output => backup(db, output),
+      close: () => db.close(),
+      prepare: source => {
+        const statement = db.prepare(source);
+        return {
+          reader: statement.columns().length > 0,
+          all: (...args) => statement.all(...args as SQLInputValue[]),
+          run: (...args) => statement.run(...args as SQLInputValue[]),
+          iterate: (...args) => statement.iterate(...args as SQLInputValue[]),
+        };
+      },
+    },
+  });
+}
+
+async function setup(db: DatabaseSync) {
+  const kernel = setupKernel(db);
+  await migrate({ kernel, ledgerTable: 'notification_migrations', steps: createNotificationMigrations() });
+  const outbox = createSqlFencedOutbox<typeof event>({
+    kernel, table: notificationOutboxTable, createId: () => 'claim-token',
+    runOwnedTransaction: work => withOwnedKernelTransaction({ kernel, work }),
+  });
+  let next = 0;
+  const store = createSqliteNotificationStore({ db, outbox, createId: () => `delivery-${++next}` });
+  const sent: { deliveryId: string; event: typeof event }[] = [];
+  let minute = 23 * 60;
+  const ports: Parameters<typeof createDesktopNotifications<typeof event>>[0] = {
+    store, defaults: { triggers: { notice: true }, quietHours: null },
+    channels: new Map([['desktop', { send: async input => { sent.push(input); return { kind: 'delivered' }; } }]]),
+    localMinute: () => minute, eligible: () => true,
+    clock: { nowMs: () => 100 }, random: () => 0.5,
+    scheduler: createNodeOutboxScheduler(), logger: { info: () => {}, warn: () => {}, error: () => {} },
+  };
+  return { ports, sent, setMinute: (value: number) => { minute = value; }, service: createDesktopNotifications(ports) };
+}
+
+test('rolls back inbox and delivery rows with the producer and deduplicates committed events', async () => {
+  using db = new DatabaseSync(':memory:');
+  const { service } = await setup(db);
+  const failure = new Error('producer rolled back');
+  expect(() => withSyncSqliteTransaction({ db, work: () => {
+    expect(service.enqueue({ event })).toBe(true);
+    expect(service.inbox({ channel: 'desktop', limit: 10 }).unread).toBe(1);
+    throw failure;
+  } })).toThrow(failure);
+  expect(service.inbox({ channel: 'desktop', limit: 10 })).toEqual({ unread: 0, entries: [] });
+  expect(service.eventForDelivery({ channel: 'desktop', deliveryId: 'delivery-1' })).toBeUndefined();
+  expect(service.enqueue({ event })).toBe(true);
+  expect(service.enqueue({ event })).toBe(false);
+  expect(service.inbox({ channel: 'desktop', limit: 10 })).toEqual({
+    unread: 1, entries: [{ event, readAt: null, status: 'pending', attempts: 0 }],
+  });
+});
+
+test('persists quiet hours, delivers at the end boundary and resolves a scoped click by stable ID', async () => {
+  using db = new DatabaseSync(':memory:');
+  const { ports, service, sent, setMinute } = await setup(db);
+  const channel = 'desktop';
+  service.savePreferences({ preferences: { triggers: { notice: true }, quietHours: { start: '22:00', end: '06:00' } } });
+  const reopened = createDesktopNotifications(ports);
+  expect(reopened.preferences()).toEqual({ triggers: { notice: true }, quietHours: { start: '22:00', end: '06:00' } });
+  expect(reopened.enqueue({ event })).toBe(true);
+  expect(await reopened.drain({ channel })).toBe(0);
+  setMinute(300);
+  expect(await reopened.drain({ channel })).toBe(0);
+  expect(sent).toEqual([]);
+  setMinute(360);
+  expect(await reopened.drain({ channel })).toBe(1);
+  expect(sent).toEqual([{ deliveryId: 'delivery-1', event }]);
+  expect(reopened.eventForDelivery({ channel: 'other', deliveryId: 'delivery-1' })).toBeUndefined();
+  expect(reopened.eventForDelivery({ channel, deliveryId: 'delivery-1' })).toEqual(event);
+  expect(reopened.urgent({ channel, limit: 5 })).toEqual({ critical: 0, high: 1, events: [event] });
+  expect(reopened.markRead({ channel: 'other', id: event.id })).toBe(false);
+  expect(reopened.markRead({ channel, id: event.id })).toBe(true);
+  expect(reopened.inbox({ channel, limit: 10 })).toEqual({
+    unread: 0, entries: [{ event, readAt: 100, status: 'delivered', attempts: 1 }],
+  });
+});

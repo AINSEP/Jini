@@ -45,7 +45,8 @@
       "./electron/memory-sampler": "desktop",
       "./tauri": "desktop",
       "./bridge": "universal",
-      "./bridge-testing": "universal"
+      "./bridge-testing": "universal",
+      "./notifications": "node"
     },
     "isolation": {
       "entries": {
@@ -229,6 +230,11 @@
       "types": "./dist/bridge-testing.d.ts",
       "import": "./dist/bridge-testing.js",
       "default": "./dist/bridge-testing.js"
+    },
+    "./notifications": {
+      "types": "./dist/notifications/index.d.ts",
+      "import": "./dist/notifications/index.js",
+      "default": "./dist/notifications/index.js"
     }
   },
   "files": [
@@ -259,7 +265,9 @@
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
-    "@jini-ai/platform": "workspace:^"
+    "@jini-ai/platform": "workspace:^",
+    "@jini-ai/db": "workspace:^",
+    "@jini-ai/infra": "workspace:^"
   },
   "peerDependencies": {},
   "peerDependenciesMeta": {}
