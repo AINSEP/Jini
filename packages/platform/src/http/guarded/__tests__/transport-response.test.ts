@@ -146,7 +146,8 @@ describe("production transport response, request-body and failure contracts", ()
         assert.equal(calls.at(-1)!.destroyed?.message, "response exceeded the absolute size ceiling");
     });
     test("the absolute ceiling also stops gzip expansion beyond 100 MiB", async () => {
-        const compressed = gzipSync(Buffer.alloc(100 * 1024 * 1024 + 1, 120));
+        // The decoder sees the same expanded bytes with a cheaper fixture compression level.
+        const compressed = gzipSync(Buffer.alloc(100 * 1024 * 1024 + 1, 120), { level: 1 });
         assert.ok(compressed.length < 1024 * 1024, "the wire body itself is well below the ceiling");
         scenario = { chunks: [compressed], headers: { "content-encoding": "gzip" } };
         await assert.rejects(transport.requestPinned({ request: req, peer: peer }), { message: "response exceeded the absolute size ceiling" });
