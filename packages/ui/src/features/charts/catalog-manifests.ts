@@ -45,20 +45,40 @@ function specDescription({ kinds }: { kinds: readonly ChartKind[] }, _options: R
     + `Set spec.provider to prefer one provider. ${drawn}`;
 }
 
+function admitProviders(providers: readonly ChartCatalogProvider[], replace: boolean): ChartCatalogProvider[] {
+  const byId = new Map<string, ChartCatalogProvider>();
+  for (const provider of providers) {
+    if (!replace && byId.has(provider.id)) throw new Error(`Duplicate chart provider id: ${provider.id}`);
+    byId.delete(provider.id);
+    byId.set(provider.id, provider);
+  }
+  return [...byId.values()];
+}
+
+function specManifest(
+  admitted: readonly ChartCatalogProvider[], kinds: readonly ChartKind[], siteProvider: string | undefined,
+): InteractiveComponentManifest {
+  const preferred = admitted.find(({ id }) => id === siteProvider) ?? admitted[0];
+  return {
+    id: CHART_SPEC_COMPONENT_ID, provider: preferred?.id ?? CHART_TABLE_PROVIDER,
+    capabilities: ['chart', 'chart-spec'], propsSchema: chartSpecPropsSchema,
+    description: specDescription({ kinds }),
+  };
+}
+
 /**
  * Build every chart entry for the current admitted providers:
  * - one `<provider>.<kind>-chart` entry per provider and kind it draws, in selection order;
  * - the legacy wire entries (unchanged ids, schemas and descriptions), reporting the selected provider;
  * - `chart.spec`, present even with no provider.
- * @complexity O(p² + k * p) for k kinds and p providers.
+ * @complexity O(p + k * p) for k kinds and p providers.
  * @example chartCatalogManifests({ providers: [{ id: 'plugin.charts', kinds: ['bar'] }] }, { siteProvider: 'plugin.charts' })
  */
 export function chartCatalogManifests(
   { providers }: { providers: readonly ChartCatalogProvider[] },
-  { siteProvider }: { siteProvider?: string | undefined } = {},
+  { siteProvider, replace = false }: { siteProvider?: string | undefined; replace?: boolean } = {},
 ): readonly InteractiveComponentManifest[] {
-  // Match registry replacement: each repeated ID takes its last registration's position.
-  const admitted = providers.filter((provider, index) => providers.findLastIndex(({ id }) => id === provider.id) === index);
+  const admitted = admitProviders(providers, replace);
   const drawnKinds = [...new Set(admitted.flatMap(({ kinds }) => kinds))];
   const kinds = new Set([...LEGACY_CHART_KINDS, ...drawnKinds]);
   const manifests: InteractiveComponentManifest[] = [];
@@ -75,11 +95,6 @@ export function chartCatalogManifests(
     });
     if (wire) manifests.push({ ...wire, provider: selected[0]?.id ?? CHART_TABLE_PROVIDER });
   }
-  const preferred = admitted.find(({ id }) => id === siteProvider) ?? admitted[0];
-  manifests.push({
-    id: CHART_SPEC_COMPONENT_ID, provider: preferred?.id ?? CHART_TABLE_PROVIDER,
-    capabilities: ['chart', 'chart-spec'], propsSchema: chartSpecPropsSchema,
-    description: specDescription({ kinds: drawnKinds }),
-  });
+  manifests.push(specManifest(admitted, drawnKinds, siteProvider));
   return manifests;
 }
