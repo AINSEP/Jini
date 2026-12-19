@@ -72,7 +72,7 @@ it('keeps the node and edge fallback usable when Dagre reports a coded draw fail
   expect(fallback.hidden).toBe(false);
   expect(fallback.querySelector('[data-diagram-failure]')!.textContent).toContain(message);
   expect(fallback.querySelectorAll('.jini-diagram-list-nodes > li')).toHaveLength(2);
-  expect(fallback.querySelector('.jini-diagram-list-edges > li')!.textContent).toBe('orders → customers (belongs to)');
+  expect(fallback.querySelector('.jini-diagram-list-edges > li')!.textContent).toBe('orders[customer_id] → customers[id] (belongs to)');
   expect(element.querySelector('[data-diagram-renderer]')!.children).toHaveLength(0);
   diagram.destroy();
 });
