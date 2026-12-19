@@ -187,6 +187,8 @@ describe('shared adapter conformance', () => {
     expect(first.freshness).toBe('stale');
     expect(Date.parse(first.expiresAt)).toBe(MODEL_NEGATIVE_TTL_MS);
     const initialCalls = fake.calls;
+    // OpenCode refreshes the effective configuration alongside its model listing.
+    const refreshCalls = agentId === 'opencode' ? 2 : 1;
     fake.advance(MODEL_NEGATIVE_TTL_MS - 1);
     fake.fail(null); fake.setOutput(liveOutput);
     expect(await def.discoverModels!({ context }, { deps: fake.deps })).toEqual(first);
@@ -197,10 +199,10 @@ describe('shared adapter conformance', () => {
     expect(next.freshness).toBe('fresh');
     expect(Date.parse(next.expiresAt)).toBe(MODEL_NEGATIVE_TTL_MS + MODEL_CATALOG_TTL_MS);
     expect(concurrent).toEqual(next);
-    expect(fake.calls).toBe(initialCalls + 1);
+    expect(fake.calls).toBe(initialCalls + refreshCalls);
     fake.advance(MODEL_CATALOG_TTL_MS - 1);
     expect(await def.discoverModels!({ context }, { deps: fake.deps })).toEqual(next);
-    expect(fake.calls).toBe(initialCalls + 1);
+    expect(fake.calls).toBe(initialCalls + refreshCalls);
   });
   it('labels packaged rows as offline fallback and never resolves a routing mode', async () => {
     const fake = fakeDeps(); fake.fail(new Error('secret-test-key'));
@@ -320,7 +322,7 @@ describe('launch compatibility and cache recovery', () => {
       fake.files.set(configPath, id === 'codex' ? 'model = "gpt-cached"' : JSON.stringify({ model }));
       fake.files.set(diskPath, id === 'codex' ? '{"models":[{"slug":"gpt-cached"}]}' : id === 'opencode' ? '{"openai":{"models":{"gpt-cached":{}}}}' : JSON.stringify({ model, additionalModelOptionsCache: [{ value: model }] }));
       let finish!: (result: { stdout: string; stderr: string }) => void;
-      fake.deps.process.run = ({ args }) => args[0] === 'debug'
+      fake.deps.process.run = ({ args }) => id === 'opencode' && args.join(' ') === 'debug config'
         ? Promise.resolve({ stdout: '{}', stderr: '' })
         : new Promise(resolve => { finish = resolve; });
       try {

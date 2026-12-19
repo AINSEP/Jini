@@ -36,10 +36,15 @@ function recentModel(config: ScopedConfiguration): Pick<ModelCatalogSnapshot, 'r
   return config.history ? { recentModel: { id: config.history, source: 'history' } } : {};
 }
 
-function selectionSource(catalog: ModelCatalogSnapshot, config: ScopedConfiguration, selection: string) {
+function configuredOrRecent(config: ScopedConfiguration): string | undefined {
+  return config.selection || config.history;
+}
+
+function selectionSource(catalog: ModelCatalogSnapshot, config: ScopedConfiguration, selection: string, resumedModelId: string | undefined) {
   // Explicit settings win even when they happen to name the same model as history.
   if (config.selection === selection) return 'config-file';
-  return config.history === selection && !config.selection ? 'history' : catalog.source;
+  // An authoritative resumed model can share the same ID without coming from history.
+  return selection !== resumedModelId && config.history === selection && !config.selection ? 'history' : catalog.source;
 }
 
 /** Hash all launch-affecting state, including env credentials; none of the raw material escapes. */
@@ -148,13 +153,13 @@ function resolveFromCatalog(
   { context, catalog, config, fingerprint, resolvedAt }: { context: ModelDiscoveryContext; catalog: ModelCatalogSnapshot; config: ScopedConfiguration; fingerprint: string; resolvedAt: string },
 ): DefaultModelResolution {
   if (missingResumedModel(context)) return RESUMED_MODEL_REQUIRED;
-  const selection = context.model || context.resumedModelId || catalog.defaultSelectionId || config.selection;
+  const selection = context.model || context.resumedModelId || catalog.defaultSelectionId || configuredOrRecent(config);
   if (!selection) return { status: 'unresolved', reason: 'Native metadata did not resolve a default; pick a concrete model.' };
   const row = findRow(catalog.models, selection);
   if (isOfflineLabelMatch({ catalog, row, selection })) return { status: 'unresolved', selectionId: selection, reason: 'Offline hints cannot resolve a display name or alias.' };
   const id = rowEvidence(row);
   if (!isConcreteId(id)) return { status: 'unresolved', selectionId: selection, reason: NO_CONCRETE_EVIDENCE };
-  return { status: 'resolved', id, selectionId: selection, source: selectionSource(catalog, config, selection), resolvedAt, launchFingerprint: fingerprint };
+  return { status: 'resolved', id, selectionId: selection, source: selectionSource(catalog, config, selection, context.resumedModelId), resolvedAt, launchFingerprint: fingerprint };
 }
 /** The agent-scoped ports every discovery step reads; bound once by `createAgentModelDiscovery`. */
 interface DiscoveryEnv {
@@ -185,7 +190,7 @@ async function readDiskCatalog(env: DiscoveryEnv, { context, deps, signal, finge
       freshness: 'stale', fetchedAt: new Date(now).toISOString(), expiresAt: new Date(now).toISOString(),
       launchFingerprint: fingerprint, diagnostics: [],
       ...recentModel(config),
-      ...withSelection(config.selection || config.history) };
+      ...withSelection(configuredOrRecent(config)) };
   } catch { /* No usable disk cache: keep the bounded cold-probe path below. */ return undefined; }
 }
 
@@ -208,17 +213,15 @@ function failureSnapshot(env: DiscoveryEnv, { cached, deps, fingerprint }: Scope
   return offlineSnapshot({ fingerprint, now: deps.clock.now(), fallback: env.configuration.fallbackModels() }, { issue: diagnostic(error) });
 }
 
-async function probeAndStore(env: DiscoveryEnv, scope: Scope): Promise<ModelCatalogSnapshot> {
+async function probeSnapshot(env: DiscoveryEnv, scope: Scope): Promise<ModelCatalogSnapshot> {
   const { agentId, configuration, probes } = env;
-  const { context, deps, signal, cached } = scope;
+  const { context, deps, signal } = scope;
   const work = () => withModelProbeTimeout({ work: (active) => probes.catalog({ agentId, context, configuration, deps, signal: active }), timeoutMs: probes.timeoutMs({ agentId }) }, { parent: signal });
   const result: ModelProbeResult = await boundedProbe({ deps, work }, { signal, trace: scope.trace });
   const models = normalizeDiscoveredModels({ models: result.models });
   if (models.length === 0) throw new ModelProbeError('malformed-response');
-  const selection = pickSelection({ agentId, context, configSelection: scope.config.selection || scope.config.history, result });
-  const snapshot = liveSnapshot({ models, result, fingerprint: scope.fingerprint, selection, fetched: deps.clock.now() });
-  delete cached.retryAt; delete cached.failed;
-  return snapshot;
+  const selection = pickSelection({ agentId, context, configSelection: configuredOrRecent(scope.config), result });
+  return liveSnapshot({ models, result, fingerprint: scope.fingerprint, selection, fetched: deps.clock.now() });
 }
 
 async function configuredProviders(env: DiscoveryEnv, { context, deps, signal }: Scope) {
@@ -226,26 +229,35 @@ async function configuredProviders(env: DiscoveryEnv, { context, deps, signal }:
   if (!probe) return undefined;
   // Older CLIs can lack the command. Preserve discovery and omit unverified evidence.
   try {
-    return await withModelProbeTimeout({ work: active => probe({ context, deps, signal: active }), timeoutMs: 2_000 }, { parent: signal });
+    const providers = await withModelProbeTimeout({ work: active => probe({ context, deps, signal: active }), timeoutMs: 2_000 }, { parent: signal });
+    return providers === undefined ? undefined : { configuredProviders: providers };
   } catch { return undefined; }
 }
 
-async function refresh(env: DiscoveryEnv, scope: Scope): Promise<ModelCatalogSnapshot> {
+async function catalogSnapshot(env: DiscoveryEnv, scope: Scope): Promise<ModelCatalogSnapshot> {
   const { deps, cached } = scope;
-  let snapshot: ModelCatalogSnapshot;
-  // Run inside the coalesced refresh so warm catalogs do not launch a second CLI.
-  const providers = configuredProviders(env, scope);
-  try { snapshot = await probeAndStore(env, scope); }
-  catch (error) {
+  try {
+    const snapshot = await probeSnapshot(env, scope);
+    delete cached.retryAt;
+    delete cached.failed;
+    return snapshot;
+  } catch (error) {
     cached.retryAt = deps.clock.now() + MODEL_NEGATIVE_TTL_MS;
-    snapshot = failureSnapshot(env, scope, error);
+    return failureSnapshot(env, scope, error);
   }
-  const verified = await providers;
-  snapshot = { ...snapshot, ...recentModel(scope.config), ...(verified === undefined ? {} : { configuredProviders: verified }) };
-  if (cached.retryAt) cached.failed = snapshot;
-  else cached.good = snapshot;
-  delete cached.pending;
-  return snapshot;
+}
+
+async function refresh(env: DiscoveryEnv, scope: Scope): Promise<ModelCatalogSnapshot> {
+  const { cached, config } = scope;
+  try {
+    // Coalesce both probes under the same refresh so warm requests launch neither CLI command.
+    const [snapshot, verified] = await Promise.all([configuredProviders(env, scope), catalogSnapshot(env, scope)]);
+    // The stale fallback may carry earlier evidence. Prefer this refresh's verified IDs.
+    const result = { ...snapshot, ...recentModel(config), ...verified };
+    if (cached.retryAt) cached.failed = result;
+    else cached.good = result;
+    return result;
+  } finally { delete cached.pending; }
 }
 
 function observeCachedAnswer({ answer, trace }: { answer: ModelCatalogSnapshot | Promise<ModelCatalogSnapshot>; trace: StartupTrace | undefined },
