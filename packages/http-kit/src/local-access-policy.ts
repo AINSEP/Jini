@@ -125,6 +125,45 @@ function checkSecret({ headers, url, secret }: { headers: Headers; url: URL; sec
   return matches ? undefined : 'SECRET_INVALID';
 }
 
+function checkOrigin({ headers, origin, url, opaqueMode, policy }: {
+  headers: Headers;
+  origin: string | undefined;
+  url: URL;
+  opaqueMode: z.output<typeof opaqueOriginMode>;
+  policy: LocalAccessPolicy;
+}): LocalAccessCode | undefined {
+  if (origin !== 'null') {
+    return origin !== undefined && origin !== url.origin ? 'ORIGIN_MISMATCH' : undefined;
+  }
+  if (opaqueMode === 'refuse') return 'ORIGIN_NULL';
+  const authorization = headers.get('authorization');
+  const presented = authorization?.length === 1 && bearerTokenFromHeader({ header: authorization[0] });
+  if (!presented || !timingSafeTokenMatch({ presented, expected: policy.secret.token() })) {
+    return 'ORIGIN_NULL_TOKEN_REQUIRED';
+  }
+  return undefined;
+}
+
+function checkRequestHeaders(
+  request: LocalAccessRequest,
+  url: URL,
+  modes: z.output<typeof accessModes>,
+  policy: LocalAccessPolicy,
+): LocalAccessCode | undefined {
+  const headers = collectHeaders(request);
+  const host = checkHost({ headers, url });
+  if (host) return host;
+
+  const origin = headers.get('origin')?.join(',');
+  const opaque = origin === 'null';
+  const originRefusal = checkOrigin({ headers, origin, url, opaqueMode: modes.opaqueOrigin, policy });
+  if (originRefusal) return originRefusal;
+  if (!allowsFetchSite({ headers, opaque })) return 'FETCH_SITE';
+  if (requiresJson(request) && !isJson({ headers })) return 'JSON_REQUIRED';
+  if (opaque || modes.mode !== 'locked') return undefined;
+  return checkSecret({ headers, url, secret: policy.secret });
+}
+
 /**
  * Refuse Origin: null by default. With 'bearer-only', opaque requests must present
  * the launch bearer in both modes. A shell cookie cannot authenticate a preview.
@@ -136,25 +175,7 @@ export function decideLocalAccess(request: LocalAccessRequest, policy: LocalAcce
   if (!url || !modes.success) return refuse({ code: 'INVALID_POLICY' });
   const parsed = requestSchema.safeParse(request);
   if (!parsed.success) return refuse({ code: 'INVALID_REQUEST' });
-  const headers = collectHeaders(parsed.data);
-  const host = checkHost({ headers, url });
-  if (host) return refuse({ code: host });
-
-  const origin = headers.get('origin')?.join(',');
-  const opaque = origin === 'null';
-  if (opaque) {
-    if (modes.data.opaqueOrigin === 'refuse') return refuse({ code: 'ORIGIN_NULL' });
-    const authorization = headers.get('authorization');
-    const presented = authorization?.length === 1 && bearerTokenFromHeader({ header: authorization[0] });
-    if (!presented || !timingSafeTokenMatch({ presented, expected: policy.secret.token() })) {
-      return refuse({ code: 'ORIGIN_NULL_TOKEN_REQUIRED' });
-    }
-  } else if (origin !== undefined && origin !== url.origin) {
-    return refuse({ code: 'ORIGIN_MISMATCH' });
-  }
-  if (!allowsFetchSite({ headers, opaque })) return refuse({ code: 'FETCH_SITE' });
-  if (requiresJson(parsed.data) && !isJson({ headers })) return refuse({ code: 'JSON_REQUIRED' });
-  const code = !opaque && modes.data.mode === 'locked' && checkSecret({ headers, url, secret: policy.secret });
+  const code = checkRequestHeaders(parsed.data, url, modes.data, policy);
   return code ? refuse({ code }) : { ok: true };
 }
 
