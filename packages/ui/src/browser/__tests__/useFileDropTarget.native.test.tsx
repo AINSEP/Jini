@@ -62,6 +62,11 @@ it('ignores internal drags, handles over without enter, and resets after an empt
   expect(result.current.draggingFiles).toBe(false);
   expect(upload).not.toHaveBeenCalled();
   act(() => result.current.onDragOver(file));
+  fireEvent.drop(window, { dataTransfer: transfer([], ['text/plain']) });
+  expect(result.current.draggingFiles).toBe(true);
+  fireEvent.drop(window, { dataTransfer: transfer() });
+  expect(result.current.draggingFiles).toBe(false);
+  act(() => result.current.onDragOver(file));
   act(() => window.dispatchEvent(new Event('dragend')));
   expect(result.current.draggingFiles).toBe(false);
 });
@@ -102,11 +107,16 @@ it.each(['expand-directories', 'native-files'] as const)('consumes a disabled fi
 
 function directoryDrop() {
   const file = new File(['content'], 'leaf.txt');
+  let notifyReadStarted!: () => void;
+  const readStarted = new Promise<void>(resolve => { notifyReadStarted = resolve; });
   let finish!: () => void;
   const leaf = {
     isFile: true,
     fullPath: '/outer/inner/leaf.txt',
-    file: (success: (file: File) => void) => { finish = () => success(file); },
+    file: (success: (file: File) => void) => {
+      finish = () => success(file);
+      notifyReadStarted();
+    },
   };
   function directory(entries: unknown[]) {
     const batches = [entries, []];
@@ -117,14 +127,17 @@ function directoryDrop() {
   }
   const dataTransfer = transfer();
   dataTransfer.items[0]!.webkitGetAsEntry.mockReturnValue(directory([directory([leaf])]));
-  return { event: drag(dataTransfer), file, finish: () => finish() };
+  return { event: drag(dataTransfer), file, readStarted, finish: () => finish() };
 }
 
 it('preserves legacy directory recursion', async () => {
   const upload = vi.fn();
   const { result } = renderHook(() => useFileDropTarget(upload));
   const pending = directoryDrop();
-  act(() => result.current.onDrop(pending.event));
+  await act(async () => {
+    result.current.onDrop(pending.event);
+    await pending.readStarted;
+  });
   await act(async () => pending.finish());
   expect(upload).toHaveBeenCalledExactlyOnceWith([pending.file]);
   expect(pending.file).toHaveProperty('relativePath', 'outer/inner/leaf.txt');
@@ -136,7 +149,10 @@ it.each(['disable', 'unmount'])('invalidates an in-flight directory read on %s',
     initialProps: { disabled: false },
   });
   const pending = directoryDrop();
-  act(() => result.current.onDrop(pending.event));
+  await act(async () => {
+    result.current.onDrop(pending.event);
+    await pending.readStarted;
+  });
   act(() => result.current.onDragEnter(pending.event));
   if (action === 'disable') {
     rerender({ disabled: true });
