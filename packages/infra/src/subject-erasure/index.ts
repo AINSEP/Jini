@@ -244,7 +244,7 @@ async function collectProgress(
   const failed = { ...step, status: 'failed', removedCount, keptSuppression } as const;
   try {
     const result = await participant.runWithProgress(input);
-    const supplied = result.keptSuppression?.map(copyEvidence) ?? [];
+    const supplied = (result.keptSuppression ?? []).map(copyEvidence);
     // Losing counts or admitting new evidence in a closed phase can invalidate an attestation.
     if (!validProgress(result, removedCount)) return failed;
     if (participant.allowSuppressionEvidence === false && supplied.length > 0) return failed;
