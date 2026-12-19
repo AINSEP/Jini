@@ -1,11 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 export const projectRoot = '/source/';
 const libraryRoot = '/stdlib/';
-const libraryDirectory = dirname(fileURLToPath(import.meta.resolve('typescript')));
+const libraryDirectory = dirname(ts.getDefaultLibFilePath({}));
 
 function libraries(browser: boolean): Map<string, string> {
   const names = new Set(browser ? ['es2022', 'dom', 'dom.iterable'] : ['es2022']);

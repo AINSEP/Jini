@@ -17,8 +17,9 @@ describe('metadata removal', () => {
 
     const output = await stripPdfMetadata({ bytes: original });
     const parsed = await PDFDocument.load(output, { updateMetadata: false });
-    expect(parsed.getTitle()).toBeUndefined();
+    // The library creates an empty information dictionary when accessing the title.
     expect(parsed.context.trailerInfo.Info).toBeUndefined();
+    expect(parsed.getTitle()).toBeUndefined();
     expect(parsed.catalog.get(PDFName.of('Metadata'))).toBeUndefined();
     expect(parsed.context.lookup(ref)).toBeUndefined();
     expect(Buffer.from(output).includes('private XMP payload')).toBe(false);
