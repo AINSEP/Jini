@@ -1,3 +1,7 @@
+## 0.7.29
+
+- Add an optional `mode: "full" | "structure-only"` body field to the theme duplicate route. `structure-only` asks the host's duplication service to copy templates and structure without stylesheets or style tokens; an unknown mode is refused with `mode must be 'full' or 'structure-only'`.
+
 ## 0.7.24
 
 - The detect-agents route accepts an optional `pendingAgentIds` on its snapshot. Each row's `discoveryPending` is then that agent's own state, so chat no longer waits for the slowest CLI. The field name and type are unchanged.
