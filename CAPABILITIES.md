@@ -936,6 +936,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/agent-door` | Mount authenticated MCP chat and approvals over existing host or renderer sessions. | `mountAgentDoor`, `mergeApprovalSources`, `createRunObserver`, `fromAssistantHost`, `fromChatTransport` |
+| `@jini-ai/agent-door` | Prepare a private, expiring display claim that spends the card on its first bound answer. | `prepareDisplayClaim`, `DisplayClaim`, `DisplayClaimResult` | universal | none yet |
 
 | Prefix | Subpaths |
 |---|---|
