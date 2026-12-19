@@ -168,7 +168,9 @@
       "./charts-echarts/*": "universal",
       "./site/tool-catalog": "universal",
       "./signal": "universal",
-      "./signal/*": "node"
+      "./signal/*": "node",
+      "./gmail": "universal",
+      "./gmail/*": "node"
     },
     "isolation": {
       "entries": {
@@ -622,7 +624,9 @@
       "default": "./dist/site/tool-catalog.js"
     },
     "./signal": "./signal/plugin.json",
-    "./signal/*": "./signal/*"
+    "./signal/*": "./signal/*",
+    "./gmail": "./gmail/plugin.json",
+    "./gmail/*": "./gmail/*"
   },
   "files": [
     "formspree",
@@ -686,6 +690,7 @@
     "stripe",
     "commerce",
     "signal",
+    "gmail",
     "!**/__tests__/**"
   ],
   "publishConfig": {
