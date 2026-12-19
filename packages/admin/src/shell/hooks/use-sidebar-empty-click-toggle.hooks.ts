@@ -50,8 +50,9 @@ export function isEmptySidebarClick(
   { nav, selectingText, dragged }: { readonly nav: Element; readonly selectingText: boolean; readonly dragged: boolean },
 ): boolean {
   if (event.button !== 0 || event.defaultPrevented || selectingText || dragged) return false;
-  const target = event.target;
-  if (!(target instanceof Element) || !nav.contains(target)) return false;
+  // A node in an embedded document can have a different Element constructor.
+  const target = event.target as Element | null;
+  if (target?.nodeType !== 1 || !nav.contains(target)) return false;
   const control = target.closest(SIDEBAR_CONTROL_SELECTOR);
   return control === null || !nav.contains(control);
 }
@@ -73,7 +74,7 @@ function selectionStartsIn(nav: Element, doc: Document): boolean {
  * @param optional.navId - The `<nav>`'s id. @default "admin-sidebar" (`Sidebar`'s own default)
  * @param optional.doc - Where to look the nav up and read the selection. @default document
  * @param optional.isDesktop - Whether the rail exists at the current width. @default matchMedia
- * @sideeffects One `pointerdown` and one `click` listener on the nav while mounted.
+ * @param optional.requirePointerDown - Require a preceding primary press on blank nav space. @default false
  */
 export function useSidebarEmptyClickToggle(
   { toggleRail }: { readonly toggleRail: () => void },
@@ -81,26 +82,38 @@ export function useSidebarEmptyClickToggle(
     navId = "admin-sidebar",
     doc = document,
     isDesktop = matchesDesktopRail,
-  }: { readonly navId?: string; readonly doc?: Document; readonly isDesktop?: (() => boolean) | undefined } = {},
+    requirePointerDown = false,
+  }: { readonly navId?: string; readonly doc?: Document; readonly isDesktop?: (() => boolean) | undefined; readonly requirePointerDown?: boolean } = {},
 ): void {
   useEffect(() => {
     const nav = doc.getElementById(navId);
     if (!nav) return undefined;
     let pressedAt: { x: number; y: number } | null = null;
+    const sidebar = nav;
+    function clearPress() {
+      pressedAt = null;
+    }
     function onPointerDown(event: PointerEvent) {
+      clearPress();
+      // In strict mode, a press on a control cannot authorize a later blank-space click.
+      if (requirePointerDown && !isEmptySidebarClick(event, { nav: sidebar, selectingText: false, dragged: false })) return;
       pressedAt = { x: event.clientX, y: event.clientY };
     }
     function onClick(event: MouseEvent) {
-      if (!isDesktop() || !nav) return;
-      const context = { nav, selectingText: selectionStartsIn(nav, doc), dragged: movedPastThreshold({ from: pressedAt, event }) };
-      pressedAt = null;
+      const from = pressedAt;
+      clearPress();
+      // Consume the press even when the viewport changed or another listener handled the click.
+      if (!isDesktop() || (requirePointerDown && !from)) return;
+      const context = { nav: sidebar, selectingText: selectionStartsIn(sidebar, doc), dragged: movedPastThreshold({ from, event }) };
       if (isEmptySidebarClick(event, context)) toggleRail();
     }
     nav.addEventListener("pointerdown", onPointerDown);
+    nav.addEventListener("pointercancel", clearPress);
     nav.addEventListener("click", onClick);
     return () => {
       nav.removeEventListener("pointerdown", onPointerDown);
+      nav.removeEventListener("pointercancel", clearPress);
       nav.removeEventListener("click", onClick);
     };
-  }, [toggleRail, navId, doc, isDesktop]);
+  }, [toggleRail, navId, doc, isDesktop, requirePointerDown]);
 }
