@@ -139,6 +139,12 @@ export function onceEditorTimezone(state: ScheduleEditorState): string {
   return state.onceTimezone ?? state.timezone;
 }
 
+/**
+ * The `once` row: a date and a time input, both read as wall time in the
+ * chosen timezone, plus that timezone. The instant stays the source of truth,
+ * so an untouched value round-trips exactly even below minute precision.
+ * Once edited, the wall draft preserves the entered text.
+ */
 export function onceWallFromState(state: ScheduleEditorState): OnceWallDraft {
   if (state.onceWall) return state.onceWall;
   if (!isValidOnceInstant(state.onceAt)) return { date: '', time: state.time };
@@ -166,6 +172,7 @@ export function checkedOnceSchedule(state: ScheduleEditorState, now: Date): Extr
     }
     throw new RoutineScheduleError({ code: 'ROUTINE_ONCE_INVALID', detail: 'Enter a valid calendar date and time for the once schedule' });
   }
+  // Check the editor input before comparing it with the clock.
   validateOnceInstant(at);
   validateFutureOnceInstant(at, now);
   return { kind: 'once', at, timezone };
@@ -191,7 +198,10 @@ export function checkedScheduleValue(state: ScheduleEditorState, now: Date): Sch
   return { kind: state.kind, time: state.time, timezone: state.timezone };
 }
 
-/** Return the validated schedule, or null while the input is unusable. */
+/** Project an editor state down to the tagged-union `ScheduleValue` its
+ *  active `kind` actually needs, or `null` when that kind's input is not
+ *  usable yet (a `once` with no date-time, a `cron` whose expression does
+ *  not parse) so a caller never emits an invalid schedule. */
 export function buildScheduleValue(state: ScheduleEditorState): ScheduleValue | null {
   try {
     return checkedScheduleValue(state, new Date(Date.now()));

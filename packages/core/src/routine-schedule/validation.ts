@@ -1,5 +1,6 @@
 import { RoutineScheduleError } from './routine-errors.js';
 
+/** The last instant a JavaScript `Date` can hold (+275760-09-13T00:00:00.000Z). */
 const MAX_DATE_MS = 8_640_000_000_000_000;
 
 export function isValidTimezone({ tz }: { readonly tz: string }): boolean {

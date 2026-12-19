@@ -2548,6 +2548,22 @@
     {
       "id": "eaccd80c7c8f",
       "reason": "The initialization promise still handles rejection immediately. Its handler now reports the incident once and settles false so later ticks skip reconciliation."
+    },
+    {
+      "id": "94120fbeb39f",
+      "reason": "Cron now resolves complete name operands. Only a named Sunday endpoint that closes a descending range uses the numeric Sunday alias."
+    },
+    {
+      "id": "eb70097150bd",
+      "reason": "Cron no longer substitutes names before parsing. The replacement comment on the rejection helper documents the unsupported tokens."
+    },
+    {
+      "id": "33c365b29083",
+      "reason": "The cron editor setter now applies the raw draft length limit. Its documentation reflects the bound."
+    },
+    {
+      "id": "86a3dbcdf136",
+      "reason": "The cron editor state now has a raw draft length limit. The replacement field comment documents the bounded draft."
     }
   ]
 }

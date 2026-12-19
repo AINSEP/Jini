@@ -134,6 +134,8 @@ function changeEditorTimezone(state: ScheduleEditorState, timezone: string): Sch
   if (!state.onceWall && !isValidTimezone({ tz: onceEditorTimezone(state) })) {
     return { ...state, onceTimezone: timezone };
   }
+  // Keep the wall time the person picked when they switch timezone, as the
+  // other kinds do; only the instant behind it moves.
   const onceWall = onceWallFromState(state);
   return { ...state, onceTimezone: timezone, onceWall, onceAt: onceInstantFromWall(onceWall, timezone) };
 }

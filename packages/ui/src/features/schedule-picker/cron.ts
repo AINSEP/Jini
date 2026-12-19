@@ -76,8 +76,9 @@ export function cronPreview({ expression, timezone, now, count = 3 }: {
 }
 
 /**
- * Return up to 100 runs. Each run gets the scheduler's full search window by default,
- * including across skipped leap years. A custom window is an integer from 0 to CRON_SEARCH_DAYS.
+ * Each run gets the scheduler's full search window, including across skipped leap years.
+ * Callers can request up to CRON_PREVIEW_MAX_COUNT runs and shorten the window to an
+ * integer from 0 to CRON_SEARCH_DAYS.
  */
 export function nextRunsForRule({ rule, timezone, now, count = 3 }: {
   readonly rule: CronRule; readonly timezone: string; readonly now: Date; readonly count?: number;
