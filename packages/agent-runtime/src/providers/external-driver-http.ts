@@ -63,7 +63,7 @@ async function postReply(req: IncomingMessage, res: ServerResponse, turns: { pen
     return refuse(res, 400, 'malformed-reply');
   }
   turn.fulfill(reply);
-  send(res, 204);
+  return send(res, 204);
 }
 
 export async function handleDriverRequest({ req, res, token, host, turns }: {
@@ -77,5 +77,5 @@ export async function handleDriverRequest({ req, res, token, host, turns }: {
     return send(res, turn ? 200 : 204, turn?.body);
   }
   if (req.method === 'POST') return postReply(req, res, turns);
-  refuse(res, 404, 'request-refused');
+  return refuse(res, 404, 'request-refused');
 }

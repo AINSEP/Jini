@@ -32,9 +32,12 @@ function checkStatus(status: number, expected: number): void {
 }
 
 /** Typed polling client for a driver process given a host-issued connection over private IPC. */
-export function createExternalDriverClient({ url, token }: ExternalDriverConnection, { signal }: { signal?: AbortSignal } = {}): ExternalDriverClient {
+export function createExternalDriverClient(
+  { url, token }: ExternalDriverConnection,
+  { signal, fetchImpl = globalThis.fetch }: { signal?: AbortSignal; fetchImpl?: typeof fetch } = {},
+): ExternalDriverClient {
   const origin = loopbackOrigin(url);
-  const send = (path: string, init: RequestInit = {}) => fetch(`${origin}${path}`, {
+  const send = (path: string, init: RequestInit = {}) => fetchImpl(`${origin}${path}`, {
     ...init,
     headers: { ...init.headers, Authorization: `Bearer ${token}` },
     redirect: 'error',

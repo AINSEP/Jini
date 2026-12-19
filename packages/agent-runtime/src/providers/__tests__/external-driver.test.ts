@@ -29,7 +29,11 @@ afterEach(async () => {
 describe('external driver provider', () => {
   it('polls a stable request, accepts a tool reply, and carries results into the next step', async () => {
     const run = await start();
-    const client = createExternalDriverClient(run);
+    const requests: string[] = [];
+    const client = createExternalDriverClient(run, { fetchImpl: (url, init) => {
+      requests.push(new URL(String(url)).pathname);
+      return fetch(url, init);
+    } });
     expect(new URL(run.url).hostname).toBe('127.0.0.1');
     expect(run.token).toMatch(/^[a-f0-9]{64}$/);
     expect(await client.nextTurn()).toBeNull();
@@ -52,6 +56,10 @@ describe('external driver provider', () => {
     await expect(client.reply(turnId, { text: 'Stale' })).rejects.toMatchObject({ code: 'turn-not-found' });
     await client.reply(next!.turnId, { text: ' Three items. ' });
     await expect(done).resolves.toEqual({ turnId: next!.turnId, reply: { text: ' Three items. ' } });
+    expect(requests).toEqual([
+      '/turns/next', '/turns/next', '/turns/next', `/turns/${turnId}/reply`, '/turns/next',
+      '/turns/next', `/turns/${turnId}/reply`, `/turns/${next!.turnId}/reply`,
+    ]);
   });
 
   it('refuses missing and cross-run credentials before reading or accepting turns', async () => {
