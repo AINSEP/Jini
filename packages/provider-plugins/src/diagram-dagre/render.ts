@@ -187,16 +187,19 @@ function clampScale({ value }: { value: number }): number {
   return Math.min(MAX_SCALE, Math.max(MIN_SCALE, value));
 }
 
-/** One SVG unit per CSS pixel unless the element is actually laid out, so pointer math works in tests too. */
-function unitsPerPixel({ svg, layout }: { svg: SVGSVGElement; layout: DiagramLayout }): number {
-  const width = svg.getBoundingClientRect().width;
-  return width > 0 ? layout.width / width : 1;
-}
-
-function pointerInViewBox({ event, svg, layout }: { event: { clientX: number; clientY: number }; svg: SVGSVGElement; layout: DiagramLayout }): DiagramPoint {
+/** Convert through the root SVG, so letterboxing and CSS transforms apply to both gestures. */
+function pointerInViewBox({ event, svg }: { event: { clientX: number; clientY: number }; svg: SVGSVGElement }): DiagramPoint {
+  const matrix = svg.isConnected ? svg.getScreenCTM?.() : null;
+  // SVGMatrix.inverse can throw for a singular transform, such as a CSS scale of zero.
+  if (matrix && matrix.a * matrix.d !== matrix.b * matrix.c) {
+    const pointer = svg.createSVGPoint();
+    pointer.x = event.clientX;
+    pointer.y = event.clientY;
+    const { x, y } = pointer.matrixTransform(matrix.inverse());
+    if (Number.isFinite(x) && Number.isFinite(y)) return { x, y };
+  }
   const rect = svg.getBoundingClientRect();
-  const unit = unitsPerPixel({ svg, layout });
-  return { x: (event.clientX - rect.left) * unit, y: (event.clientY - rect.top) * unit };
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
 }
 
 function zoomViewport({ viewport, pointer, deltaY }: { viewport: Viewport; pointer: DiagramPoint; deltaY: number }): Viewport {
@@ -206,24 +209,28 @@ function zoomViewport({ viewport, pointer, deltaY }: { viewport: Viewport; point
 }
 
 /** Wheel zoom around the pointer and drag-to-pan; nothing mutates the diagram itself. */
-function createViewportControls({ svg, viewport }: { svg: SVGSVGElement; viewport: { current: Viewport; layout: DiagramLayout } }): { apply(): void; destroy(): void } {
+function createViewportControls({ svg, viewport }: { svg: SVGSVGElement; viewport: { current: Viewport } }): { apply(): void; destroy(): void } {
   const group = svg.querySelector<SVGGElement>('.jini-diagram-viewport')!;
-  let drag: { clientX: number; clientY: number; origin: Viewport } | undefined;
+  let drag: { start: DiagramPoint; origin: Viewport } | undefined;
   const apply = (): void => group.setAttribute('transform', `translate(${viewport.current.x} ${viewport.current.y}) scale(${viewport.current.scale})`);
   const onWheel = (event: WheelEvent): void => {
     event.preventDefault();
-    viewport.current = zoomViewport({ viewport: viewport.current, pointer: pointerInViewBox({ event, svg, layout: viewport.layout }), deltaY: event.deltaY });
+    viewport.current = zoomViewport({ viewport: viewport.current, pointer: pointerInViewBox({ event, svg }), deltaY: event.deltaY });
     apply();
   };
   const onPointerDown = (event: PointerEvent): void => {
     if (event.button !== 0) return;
-    drag = { clientX: event.clientX, clientY: event.clientY, origin: viewport.current };
+    drag = { start: pointerInViewBox({ event, svg }), origin: viewport.current };
     (svg as SVGSVGElement & { setPointerCapture?: (id: number) => void }).setPointerCapture?.(event.pointerId);
   };
   const onPointerMove = (event: PointerEvent): void => {
     if (!drag) return;
-    const unit = unitsPerPixel({ svg, layout: viewport.layout });
-    viewport.current = { ...drag.origin, x: drag.origin.x + (event.clientX - drag.clientX) * unit, y: drag.origin.y + (event.clientY - drag.clientY) * unit };
+    const current = pointerInViewBox({ event, svg });
+    viewport.current = {
+      ...drag.origin,
+      x: drag.origin.x + current.x - drag.start.x,
+      y: drag.origin.y + current.y - drag.start.y,
+    };
     apply();
   };
   const onPointerUp = (event: PointerEvent): void => {
