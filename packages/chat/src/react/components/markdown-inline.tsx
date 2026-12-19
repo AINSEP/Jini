@@ -16,7 +16,7 @@ const UNDERSCORE_EM = String.raw`(?<![\p{L}\p{N}_])_(?![\s_])(?:[^_]|_(?=[\p{L}\
 // link may itself sit inside parentheses (`([edit](/admin/pages/x))`) — the outer `)` is left as text.
 const MD_LINK = String.raw`\[[^\]\n]+\]\((?:[^()\s]|\([^()\s]*\))+\)`;
 const MD_LINK_PARTS = /^\[([^\]\n]+)\]\((.+)\)$/u;
-const INLINE_RE = new RegExp(String.raw`(\x60[^\x60]+\x60)|(${MD_LINK})|(\*\*[^*]+\*\*)|(\*[^*]+\*|${UNDERSCORE_EM})|(https?:\/\/[^\s)]+)`, 'gu');
+const INLINE_RE = new RegExp(String.raw`(\x60[^\x60]+\x60)|(${MD_LINK})|(\*\*[^*]+\*\*)|(\*[^*]+\*|${UNDERSCORE_EM})|(https?:\/\/)`, 'gu');
 
 // Only these targets become anchors; anything else (`javascript:`, `data:`, protocol-relative
 // `//host`) stays literal text, since the text is untrusted model output.
@@ -32,6 +32,24 @@ function renderMarkdownLink(source: string, key: number): ReactNode {
   return <MarkdownLink key={key} href={href!}>{renderInline(label!)}</MarkdownLink>;
 }
 
+// Keep nested parentheses in the URL, stopping at an enclosing sentence's closing parenthesis.
+function scanBareLink(text: string, start: number): number {
+  let openParens = 0;
+  for (let end = start; end < text.length; end += 1) {
+    const char = text.charAt(end);
+    if (/\s/u.test(char) || (char === ')' && openParens === 0)) return end;
+    if (char === '(') openParens += 1;
+    if (char === ')') openParens -= 1;
+  }
+  return text.length;
+}
+
+function bareLinkEnd(text: string, start: number): number {
+  let end = scanBareLink(text, start);
+  while (end > start && '.,;:!?'.includes(text.charAt(end - 1))) end -= 1;
+  return end;
+}
+
 export function renderInline(text: string): ReactNode {
   const nodes: ReactNode[] = [];
   let lastIndex = 0;
@@ -42,13 +60,20 @@ export function renderInline(text: string): ReactNode {
   let match: RegExpExecArray | null = inlineRe.exec(text);
   while (match !== null) {
     if (match.index > lastIndex) nodes.push(text.slice(lastIndex, match.index));
-    const whole = match[0];
-    nodes.push(renderInlineToken({ match, key }));
+    if (match[5]) {
+      const start = inlineRe.lastIndex;
+      const end = bareLinkEnd(text, start);
+      const href = text.slice(match.index, end);
+      nodes.push(end === start ? href : <MarkdownLink key={key} href={href}>{href}</MarkdownLink>);
+      inlineRe.lastIndex = end;
+    } else {
+      nodes.push(renderInlineToken({ match, key }));
+    }
     key += 1;
-    // `whole` is `match[0]` — a successful `RegExpExecArray` always has a
-    // defined (if possibly empty) full-match string at index 0, so this
-    // fallback is unreachable (same dead-fallback reasoning as above).
-    lastIndex = match.index + whole!.length;
+    // A global regex leaves `lastIndex` just past the full match (index 0 of a successful
+    // `RegExpExecArray` is always defined), and the bare-link branch moves it to the trimmed
+    // URL end, so `lastIndex` needs no `match[0]` length fallback.
+    lastIndex = inlineRe.lastIndex;
     match = inlineRe.exec(text);
   }
   if (lastIndex < text.length) nodes.push(text.slice(lastIndex));
@@ -56,11 +81,10 @@ export function renderInline(text: string): ReactNode {
 }
 
 function renderInlineToken({ match, key }: { match: RegExpExecArray; key: number }): ReactNode {
-  const [, code, mdLink, bold, italic, link] = match;
+  const [, code, mdLink, bold, italic] = match;
   if (code) return <code key={key}>{code.slice(1, -1)}</code>;
   if (mdLink) return renderMarkdownLink(mdLink, key);
   if (bold) return <strong key={key}>{renderInline(bold.slice(2, -2))}</strong>;
   if (italic) return <em key={key}>{renderInline(italic.slice(1, -1))}</em>;
-  if (link) return <MarkdownLink key={key} href={link}>{link}</MarkdownLink>;
   return null;
 }
