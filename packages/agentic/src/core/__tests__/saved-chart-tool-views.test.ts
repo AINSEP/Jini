@@ -17,7 +17,7 @@ test('combines saved chart reads and displays without changing the old calls', a
     mintId: () => 'new-id',
     now: () => '2026-12-19',
   });
-  const tools = createSavedChartToolRegistrations({ charts, policy: { authorize: async () => 'allow' } });
+  const tools = createSavedChartToolRegistrations({ charts, policy: { authorize: () => 'allow' as const } });
   const combined = tools.find(({ descriptor }) => descriptor.id === 'chart.inspect')!;
   const schema = combined.descriptor.inputSchema as { properties: { view: { enum: string[] } } };
   const ctx = { input: { id: chart.id }, executionId: 'run-1', principal: { id: 'viewer' }, run: { id: 'run-1' }, signal: new AbortController().signal };
