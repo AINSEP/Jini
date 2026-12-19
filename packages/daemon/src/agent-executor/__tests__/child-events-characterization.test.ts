@@ -177,7 +177,6 @@ it.each(malformedCases)('contains malformed $streamFormat stdout with $buffering
   expect((await rig.lifecycle.waitForTerminal({ runId: rig.runId })).state).toBe('failed');
   expect(rig.events.filter(event => event.kind === 'error').map(event => event.payload.message)).toEqual([
     `Agent output could not be parsed (${streamFormat}); an output chunk was discarded.`,
-    'R8a Agent ended with an error.',
   ]);
   expect(JSON.stringify(rig.events.filter(event => event.kind === 'error'))).not.toContain('private-token');
   if (buffering !== 'until-close') expect(rig.events).toContainEqual(expect.objectContaining({
@@ -195,7 +194,6 @@ it.each(structuredFormats)('contains a %s parser failure while flushing at child
   expect((await rig.lifecycle.waitForTerminal({ runId: rig.runId })).state).toBe('failed');
   expect(rig.events.filter(event => event.kind === 'error').map(event => event.payload.message)).toEqual([
     `Agent output could not be parsed (${streamFormat}); the final output tail was discarded.`,
-    'R8a Agent ended with an error.',
   ]);
   expect(JSON.stringify(rig.events)).not.toContain('private-token');
   expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { status: 'failed' } });
@@ -416,8 +414,9 @@ it('reports structured stdout truncation even if the sanitizer produces no parse
   rig.child.stdout.emit('data', 'discarded');
   rig.child.emit('close', 0, null);
   await rig.lifecycle.waitForTerminal({ runId: rig.runId });
+  const message = '[jini] agent stdout truncated: 9 byte(s) dropped after the 4-byte buffer limit was reached.';
   expect(rig.events.filter(event => event.kind === 'error').map(event => event.payload)).toContainEqual({
-    message: '\n[jini] agent stdout truncated: 9 byte(s) dropped after the 4-byte buffer limit was reached.\n',
+    message, failure: { code: 'AGENT_EXECUTION_FAILED', vendorMessage: message, runId: rig.runId },
   });
   expect(rig.events.filter(event => event.kind === 'stdout')).toEqual([]);
 });

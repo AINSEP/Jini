@@ -1,12 +1,11 @@
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { observeStartupPayload } from './startup-timing.js';
-import { constants } from 'node:os';
+import { processExitCause } from '../run-failure.js';
 import { fromThrown } from '@jini-ai/core/redaction';
 import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
 import type {
    RunAgentPayload,
    RunErrorPayload,
-   RunProcessExitCause,
 } from '@jini-ai/protocol';
 import { normalizeAiUsage } from '@jini-ai/core/contracts/ai-trace';
 import type { RunLifecycle } from '../run-lifecycle.js';
@@ -255,17 +254,6 @@ export function translateAgentRuntimeEvent({ rawEvent }: { readonly rawEvent: un
   }
   const translator = Object.hasOwn(EVENT_TYPE_TRANSLATORS, event.value.type) ? EVENT_TYPE_TRANSLATORS[event.value.type] : undefined;
   return translator ? translator(event.value) : { kind: 'ignored' };
-}
-
-function processExitCause(value: unknown): RunProcessExitCause | undefined {
-  const candidate = { value };
-  if (!isRecord(candidate)) return undefined;
-  const { kind, stage, code, signal } = candidate.value;
-  if (kind !== 'process_exit' || stage !== 'child_close') return undefined;
-  // Copy only validated process evidence. Raw provider error fields can contain secrets.
-  if (code !== null && (typeof code !== 'number' || !Number.isSafeInteger(code))) return undefined;
-  if (signal !== null && (typeof signal !== 'string' || !Object.hasOwn(constants.signals, signal))) return undefined;
-  return { kind, stage, code, signal };
 }
 
 /**
