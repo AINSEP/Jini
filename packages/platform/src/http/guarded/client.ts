@@ -5,10 +5,12 @@ import { isLoopbackHostname } from "@jini-ai/core/net";
 import { effectivePort } from "../../core/effective-port.js";
 import { FetchTimeoutError } from "../../fetch-with-timeout.js";
 import { isIP } from "node:net";
+import { validateHeaderName, validateHeaderValue } from "node:http";
 
 import { EgressRefusedError } from "./errors.js";
+import { startStrictTimer } from "./transport.fetch.js";
 import type { HttpClientPort } from "@jini-ai/core/primitives";
-import type { EgressPolicy, PinnedHttpTransport, PinnedHttpBody, DnsResolver, GuardedHttpRequired, PinnedPeer } from "@jini-ai/core/contracts/runtime";
+import type { EgressPolicy, PinnedHttpTransport, PinnedHttpBody, DnsResolver, GuardedHttpRequired, PinnedPeer, StrictGuard, StrictPinnedTransport, StrictSend, WireMessage } from "@jini-ai/core/contracts/runtime";
 import type { HttpRequest, HttpResponse, RequestRedirect } from "@jini-ai/core/primitives";
 
 const CROSS_ORIGIN_HEADERS: ReadonlySet<string> = new Set(["accept", "accept-language", "user-agent"]);
@@ -322,4 +324,206 @@ async function resolveBeforeDeadline<T>(work: Promise<T>, signal: AbortSignal | 
       if (signal.aborted) abort();
     })]);
   } finally { if (abort) signal.removeEventListener("abort", abort); }
+}
+
+type StrictGuardDeps = Omit<GuardedHttpRequired, "transport"> & {
+  transport: StrictPinnedTransport;
+  maxUploadBytes: number;
+  authHeaderNames?: readonly string[];
+};
+
+const STRICT_FRAMING_HEADERS = Object.freeze([
+  "host", "content-length", "transfer-encoding", "connection", "trailer",
+  "te", "upgrade", "expect", "keep-alive", "proxy-connection", "content-encoding",
+]);
+const STRICT_CALLER_CREDENTIALS = Object.freeze(["authorization", "cookie", "proxy-authorization"]);
+
+function strictRefusal(message: string): EgressRefusedError {
+  return new EgressRefusedError({ message }, { callerSafeMessage: message });
+}
+
+function strictAuthNames(names: readonly string[]): Set<string> {
+  const normalized = new Set<string>();
+  for (const raw of names) {
+    const name = raw.toLowerCase();
+    validateHeaderName(name);
+    // Authorization cannot gain control of framing or match headers by wildcard.
+    if (name.includes("*") || STRICT_FRAMING_HEADERS.includes(name) || name === "user-agent") {
+      throw strictRefusal("Invalid strict authentication header configuration.");
+    }
+    normalized.add(name);
+  }
+  return normalized;
+}
+
+function checkedStrictHeader(name: string, value: string): string {
+  try {
+    validateHeaderName(name);
+    validateHeaderValue(name, value);
+  } catch {
+    // Node's validation errors can contain untrusted names or secret values.
+    throw strictRefusal("Invalid strict HTTP header.");
+  }
+  // Node permits HTAB in field values. Strict signing rejects every control character.
+  if (typeof value !== "string" || /[\x00-\x1f\x7f]/.test(value)) {
+    throw strictRefusal("Invalid strict HTTP header.");
+  }
+  return value.trim();
+}
+
+function strictCallerHeaders(request: StrictSend, url: URL, authNames: Set<string>, userAgent: string): Record<string, string> {
+  const headers: Record<string, string> = Object.create(null);
+  for (const [raw, value] of Object.entries(request.headers)) {
+    const name = raw.toLowerCase();
+    // Reject collisions before folding names or generating the signed framing fields.
+    if (name in headers || authNames.has(name) || STRICT_FRAMING_HEADERS.includes(name) || STRICT_CALLER_CREDENTIALS.includes(name)) {
+      throw strictRefusal("Caller header refused by strict HTTP policy.");
+    }
+    headers[name] = checkedStrictHeader(name, value);
+  }
+  headers["user-agent"] ??= checkedStrictHeader("user-agent", userAgent);
+  headers.host = url.host;
+  headers["content-length"] = String(request.bytes.byteLength);
+  return headers;
+}
+
+function strictTarget(raw: string): URL {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    // URL parsing can include the supplied target in its own exception.
+    throw strictRefusal("Invalid strict HTTPS target.");
+  }
+  if (url.protocol !== "https:" || url.username || url.password) {
+    throw strictRefusal("Strict HTTP requires HTTPS without embedded credentials.");
+  }
+  url.hash = "";
+  return url;
+}
+
+function strictMethod(request: StrictSend): string {
+  const method = request.method.toUpperCase();
+  // Only HTTP token methods that retain ordinary request framing can be signed.
+  if (!/^[!#$%&'*+.^_`|~0-9A-Z-]+$/.test(method) || method === "CONNECT") {
+    throw strictRefusal("Invalid strict HTTP method.");
+  }
+  if ((method === "GET" || method === "HEAD") && request.bytes.byteLength !== 0) {
+    throw strictRefusal("Strict HTTP method does not permit an upload.");
+  }
+  return method;
+}
+
+function validateStrictSignerCopy(copy: WireMessage, request: StrictSend): void {
+  // Signer mutation may indicate it signed a different message, even though it owns only a copy.
+  if (copy.method !== request.method || copy.url !== request.url ||
+      !(copy.bytes instanceof Uint8Array) || !Buffer.from(copy.bytes).equals(request.bytes)) {
+    throw strictRefusal("Strict HTTP signer modified the request.");
+  }
+  if (!copy.headers || typeof copy.headers !== "object") throw strictRefusal("Strict HTTP signer modified the request headers.");
+  const entries = Object.entries(copy.headers);
+  if (entries.length !== Object.keys(request.headers).length ||
+      entries.some(([name, value]) => request.headers[name] !== value)) {
+    throw strictRefusal("Strict HTTP signer modified the request headers.");
+  }
+}
+
+function strictSignerHeaders(signed: Readonly<Record<string, string>>, authNames: Set<string>, request: StrictSend): Record<string, string> {
+  // Untyped adapters must still return a header record; an empty array cannot authorize a request.
+  if (!signed || typeof signed !== "object" || Array.isArray(signed)) throw strictRefusal("Invalid strict HTTP signer headers.");
+  // Keep signer headers separate until wire assembly so their names identify the fields to redact.
+  const signerHeaders: Record<string, string> = Object.create(null);
+  for (const [raw, value] of Object.entries(signed)) {
+    const name = raw.toLowerCase();
+    // Signers cannot widen the allowlist or replace an already finalized field.
+    if (!authNames.has(name) || name in signerHeaders || name in request.headers) {
+      throw strictRefusal("Signer header refused by strict HTTP policy.");
+    }
+    signerHeaders[name] = checkedStrictHeader(name, value);
+  }
+  return signerHeaders;
+}
+
+function strictLimits(required: StrictGuardDeps, request: StrictSend): StrictSend["limits"] {
+  assertPositiveLimit({ name: "timeoutMs", value: request.timeoutMs });
+  const { upload, encoded, decoded } = request.limits;
+  // Check the declared fields even for inputs supplied outside the typed port.
+  assertPositiveLimit({ name: "upload", value: upload });
+  assertPositiveLimit({ name: "encoded", value: encoded });
+  assertPositiveLimit({ name: "decoded", value: decoded });
+  return {
+    upload: Math.min(upload, required.maxUploadBytes),
+    encoded: Math.min(encoded, required.policy.maxResponseBytes),
+    decoded: Math.min(decoded, required.policy.maxDecompressedBytes),
+  };
+}
+
+function prepareStrictSend(required: StrictGuardDeps, request: StrictSend, url: URL, authNames: Set<string>): StrictSend {
+  const limits = strictLimits(required, request);
+  // Snapshot only after checking the cap, before DNS or authorization can yield to the caller.
+  if (request.redirect !== "error" || !(request.bytes instanceof Uint8Array) || request.bytes.byteLength > limits.upload) {
+    throw strictRefusal("Invalid strict HTTP upload or redirect mode.");
+  }
+  return {
+    method: strictMethod(request),
+    url: url.href,
+    headers: strictCallerHeaders(request, url, authNames, required.userAgent),
+    bytes: new Uint8Array(request.bytes),
+    limits,
+    redirect: "error",
+    signal: request.signal,
+    timeoutMs: request.timeoutMs,
+  };
+}
+
+function strictDeadline(clock: GuardedHttpRequired["clock"], timeoutMs: number) {
+  // Use the host clock for short deadlines and the pinned transport's sliced timer for long ones.
+  if (timeoutMs <= 2_147_483_647) return { signal: clock.timeoutSignal({ timeoutMs }), stop: () => {} };
+  const controller = new AbortController();
+  const stop = startStrictTimer(timeoutMs, () => controller.abort(strictRefusal("Strict HTTP request timed out.")));
+  return { signal: controller.signal, stop };
+}
+
+function strictDns(resolver: DnsResolver): DnsResolver {
+  return { async resolve(query) {
+    const addresses = await resolver.resolve(query);
+    // A malformed resolver result cannot designate the numeric peer that will be dialed.
+    if (addresses.some((address) => isIP(address) === 0)) throw strictRefusal("Invalid strict HTTP peer.");
+    return addresses;
+  } };
+}
+
+/** Authorize a canonical, bounded HTTPS message only after pinning its vetted peer. */
+export function createStrictGuard(required: StrictGuardDeps): StrictGuard {
+  assertPositiveLimit({ name: "maxUploadBytes", value: required.maxUploadBytes });
+  assertPositiveLimit({ name: "maxResponseBytes", value: required.policy.maxResponseBytes });
+  assertPositiveLimit({ name: "maxDecompressedBytes", value: required.policy.maxDecompressedBytes });
+  // Refuse legacy adapters at composition time, before authorization can resolve any secrets.
+  if (typeof required.transport?.sendOnce !== "function") throw strictRefusal("Strict HTTP requires a pinned single-send transport.");
+  const authNames = strictAuthNames(required.authHeaderNames ?? ["authorization"]);
+  const dns = strictDns(required.dns);
+  return { async send(request, authorize) {
+    request.signal.throwIfAborted();
+    const url = strictTarget(request.url);
+    const final = prepareStrictSend(required, request, url, authNames);
+    const deadline = strictDeadline(required.clock, final.timeoutMs);
+    const signal = AbortSignal.any([final.signal, deadline.signal]);
+    try {
+      signal.throwIfAborted();
+      const peer = await resolveBeforeDeadline(resolvePinnedPeer(url, required.policy, dns), signal);
+      signal.throwIfAborted();
+      const copy: WireMessage = { method: final.method, url: final.url, headers: { ...final.headers }, bytes: final.bytes.slice() };
+      const signed = await resolveBeforeDeadline(authorize(copy), signal);
+      validateStrictSignerCopy(copy, final);
+      const signerHeaders = strictSignerHeaders(signed, authNames, final);
+      signal.throwIfAborted();
+      const reply = await resolveBeforeDeadline(required.transport.sendOnce({
+        ...final, signal, headers: { ...final.headers, ...signerHeaders },
+      }, peer), signal);
+      signal.throwIfAborted();
+      return reply;
+    } finally {
+      deadline.stop();
+    }
+  } };
 }

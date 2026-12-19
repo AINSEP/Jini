@@ -46,6 +46,8 @@ export interface ToolDescriptor {
   /** Domain-owned discovery and approval metadata; grants no execution authority. */
   readonly metadata?: ToolMetadata;
   readonly id: string;
+  /** Short discovery text shown in search hits. */
+  readonly purpose?: string;
   readonly description?: string;
   /**
    * JSON-Schema-shaped description of this tool's accepted input, carried as `unknown` because the

@@ -469,9 +469,9 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
         afterTools: () => {
           ensureToolCatalogTables({ db: sqlite.connection });
           reseedToolCatalog({ db: sqlite.connection, entries: context.kernel.registry.list({}).flatMap(descriptor => descriptor.metadata?.callerScope === 'host-only' ? [] : [{
-              id: descriptor.id,
+              id: descriptor.id, source: 'first-party',
               description: descriptor.description ?? descriptor.id,
-              source: 'first-party',
+              ...(descriptor.purpose === undefined ? {} : { purpose: descriptor.purpose }),
               ...(descriptor.inputSchema === undefined ? {} : { inputSchema: descriptor.inputSchema }),
             }]) });
         },

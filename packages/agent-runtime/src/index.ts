@@ -31,6 +31,7 @@ export * from './diagnostics.js';
 export * from './detection.js';
 export * from './prompt-budget.js';
 export * from './prompt-file.js';
+export { stageCliImages, type CliImage } from './cli-attachments.js';
 export * from './log-file.js';
 export * from './model-catalog-cache.js';
 
@@ -74,7 +75,7 @@ export {
 export * from './model-discovery-native.js';
 export { getRuntimeModelDiscoveryDeps, defaultModelDiscoveryDeps, parseClaudeInitializeMetadata, parsePiRpcMetadata } from './model-discovery-adapters.js';
 
-export * from './runtime-state.js';
+export { agentCapabilities, createAgentRuntimeState, defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js';
 
 export * from './native-runtime.js';
 export type { CodexDefOptions, CodexProfileState } from './defs/codex/options.js';

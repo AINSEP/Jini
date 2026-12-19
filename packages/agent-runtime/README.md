@@ -225,9 +225,140 @@ For `local-full`, supply the workspace root and a supported Claude Code installa
 The daemon refuses launch if it cannot confirm support or apply the policy. Host sandbox read and write
 denials are retained independently. An omitted access level keeps the existing provider fallback.
 
-### External driver chat provider
+### Native tool consent in headless hosts
 
-Import `startExternalDriverRun` from `@jini-ai/agent-runtime/providers/external-driver` to let a local process supply model replies. Start one listener per host chat run, deliver its `url` and `token` to that process through a private channel, and close the listener in the host's run cleanup. The listener chooses an ephemeral IPv4 loopback port. The default deadline is 30 seconds per pending model step, configurable as `turnTimeoutMs`.
+Call `planRun` before preparing credentials, MCP mounts, or a child process. An
+`ASK` verdict means the run needs explicit consent for the returned capability
+keys. A host with a consent UI can display those keys to an authorized user and
+then replan with the approved policy. If consent is declined or unavailable,
+return a refusal and stop the launch.
+
+A host without a consent UI can bind the same planner with a host lock:
+
+```ts
+import { planRun } from '@jini-ai/agent-runtime/native-tool-policy';
+
+function planHeadlessRun(input: Parameters<typeof planRun>[0]) {
+  return planRun({
+    ...input,
+    host: { ...input.host, locked: input.host?.locked ?? 'approval_prompt_unavailable' },
+  });
+}
+```
+
+Start the child only on `RUN`. When consent would have been needed, this binding
+returns `SETUP` with `reason: 'host_locked'` and the affected keys.
+
+## Running AI tests in Codex Cloud
+
+The Codex agent in the task supplies the assistant replies. The application still owns the
+conversation, tools, approvals and run trace. Use an isolated, unpackaged Node test host
+in the same task container as the shell. No model key or local model CLI login is needed.
+
+1. Install the matching Jini packages, including `@jini-ai/agent-runtime` directly for its
+   `jini-driver` bin. Run `export JINI_EXTERNAL_DRIVER=1 JINI_DRIVER_DIR="$(mktemp -d)"`
+   in the shell that starts the test app. Keep that directory setting for the driver commands.
+2. In the **test host only**, add `allowExternalDriver: true` to the server's
+   `agentExecutor` config. Keep the existing `mcpJsonInjection` settings, including
+   the run credential and visible tool IDs. Hosts that supply their own runtime to
+   `createAssistantHost` can use the binding below. That host sets up its own bridge.
+3. Start a normal chat with agent ID `external-driver` and the default model. Leave the
+   app running. Read the actual prompt and tool descriptions with `pnpm exec jini-driver next`.
+   Use the returned step ID for each command. After a tool request, handle approvals in
+   the app and read the result before deciding what to do next.
+4. Send the final answer, then assert the app's terminal run state, transcript and tool
+   effects. A CLI acknowledgement only confirms acceptance. Shut down the test host
+   and discard its private directory. Use a fresh directory after an unclean exit.
+
+```ts
+import { createNativeAgentRuntime, createAgentRuntimeBindings } from '@jini-ai/agent-runtime'
+
+const runtime = createNativeAgentRuntime({ env: process.env }, {
+  allowExternalDriver: true,
+  isPackaged: false, // Only for this unpackaged fixture. Desktop hosts pass app.isPackaged.
+  externalDriverTimeoutMs: 300_000,
+})
+const agentRuntime = createAgentRuntimeBindings({ runtime }) // run.agentRuntime
+// Call await runtime.dispose({}) during test teardown.
+```
+
+For example, in a host using discovery, replace each step variable with the ID
+returned by the previous read. Use the tool IDs and arguments from your app.
+
+```sh
+pnpm exec jini-driver next
+pnpm exec jini-driver tool "$STEP" search_tools '{"query":"list projects"}'
+pnpm exec jini-driver result "$STEP"
+pnpm exec jini-driver tool "$STEP2" describe_tool '{"id":"projects.list"}'
+pnpm exec jini-driver result "$STEP2"
+pnpm exec jini-driver tool "$STEP3" projects.list '{}' 'I’ll check the project list.'
+pnpm exec jini-driver result "$STEP3"
+pnpm exec jini-driver reply "$STEP4" "$FINAL_ANSWER"
+```
+
+## External driver protocol
+
+The runtime is absent from the global CLI registry. The host flag and the host
+environment value `JINI_EXTERNAL_DRIVER=1` are both required. An attempted launch
+without them fails with `EXTERNAL_DRIVER_DISABLED`. Enabling it in production
+(`NODE_ENV=production`) or a packaged host throws `ExternalDriverDisabledError`
+with the same code. Pass the actual `isPackaged` flag for custom packaging.
+The runtime also checks `JINI_PACKAGED=1`, pkg and packaged Electron. Never accept
+these switches from a chat request. Use test data only. Processes running as the
+same OS user can read the private directory.
+
+Each run binds an ephemeral port on `127.0.0.1` and publishes a mode-0600 JSON file
+with `{runId, port, token}` in the owner-only directory. The filename is the hexadecimal
+SHA-256 of the UTF-8 run ID plus `.json`. The default directory is `jini-driver-<uid>`
+under the OS temp directory. The CLI reads the ticket internally. Set
+`JINI_DRIVER_RUN_ID` to choose between concurrent runs. Never print the ticket.
+HTTP clients send `Authorization: Bearer <token>` on every request. This random
+256-bit token belongs only to this run and cannot authenticate daemon callbacks.
+
+| Command | Request | Response |
+| --- | --- | --- |
+| `next` | `GET /next` | Current step or a long poll until one is ready |
+| `tool STEP NAME JSON [TEXT]` | `POST /reply` with one call and optional assistant text | HTTP 202 with `{accepted:true, step}` |
+| `result STEP` | `GET /result/<submitted-step>` | Next step with the previous batch's results |
+| `reply STEP TEXT` | `POST /reply` with text alone | HTTP 202, then the run finishes |
+
+A step contains `{runId, step, messages, tools, results}`. The initial messages are
+the optional system overlay and the host-composed user prompt, including any history
+the app placed there. Subsequent reads include assistant messages and ordered tool
+results. The transport supports text and JSON tool calls. It does not launch a CLI,
+resume a vendor session, or send native image attachments.
+
+The host's `startupToolIds({ runId })` selects descriptors resolved through
+`GET /api/tools/:id`. With no startup descriptors the driver sees only
+`search_tools` and can look up a hit with `describe_tool`. These read the same
+scoped catalog as the MCP server. Without a configured bridge the tool list is empty.
+A bridge must use a loopback HTTP daemon URL. The runtime keeps any callback
+credential private and posts registered calls to `/api/delegated-tool-calls`.
+The host resolves the principal and executes each call through its delegated bridge,
+ToolExecutor and approval policy. Text emits `text_delta` and the bridge emits
+the correlated `tool_use` and `tool_result` events on the normal lifecycle.
+
+JSON clients can submit multiple calls in one step, for example
+
+```json
+{"step":"<current-step>","text":"Checking both records.","calls":[{"name":"lookup","input":{"id":"a"}},{"name":"lookup","input":{"id":"b"}}]}
+```
+
+Calls run sequentially. Each result has `{role:"tool", name, content}` where
+`content` holds the route response or an error with `isError:true`. Check the
+returned status before assuming a write succeeded. Send nonblank text with no
+`calls` to finish. Reads are repeatable. A stale or duplicate submission returns
+409 and invalid input returns 400. The limit is 32 calls and 1 MiB per submission.
+Polls return `{"pending":true}` after 20 seconds. Repeat the read with the same
+arguments. CLI requests have a 30-second deadline including ticket discovery.
+The whole turn has a five-minute deadline by default, including approvals.
+Expiry emits `EXTERNAL_DRIVER_TIMEOUT` and fails the run. Other session failures
+emit `EXTERNAL_DRIVER_FAILED`. Completion, cancellation, disposal and timeout
+close the listener and remove the ticket.
+
+## External-driver provider for host-owned chat steps
+
+Import `startExternalDriverRun` from `@jini-ai/agent-runtime/providers/external-driver` to let a local process supply model replies directly to a host-owned chat loop. Start one listener per host chat run, deliver its `url` and `token` to that process through a private channel, and close the listener in the host's run cleanup. The listener chooses an ephemeral IPv4 loopback port. The default deadline is 30 seconds per pending model step, configurable as `turnTimeoutMs`.
 
 Call `run.requestTurn({ system, messages, tools, previousToolResults }, { signal })` for each model step. The call resolves to `{ turnId, reply }`. When the reply requests tools, the host matches calls to its exposed tools and executes them through its existing permission and validation checks. Feed the results back in the next request using the originating `turnId` and each call's zero-based `callIndex`.
 
