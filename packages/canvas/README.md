@@ -48,6 +48,14 @@ references, probable literal token matches and any component instance with its e
 decoded attributes. Scan-only hosts report proven enclosing ranges with `ancestryComplete: false`.
 Inspection needs no browser and reports authored CSS only.
 
+### Lint a screen or board
+
+Call `design.screen.lint` with `{ boardId, screenId? }` through the host's executor.
+Source analysis adds checks for unhandled markup. Scan-only hosts report handled
+coverage. The result includes the board revision, findings, per-screen coverage
+and a truncation flag. This read checks authored markup, token literals and hotspot
+references. Browser contrast and audit are reported as unchecked.
+
 ### Opt into HTML source analysis
 
 HTML component writes require an analyzer. Add it to the existing host binding as shown below.

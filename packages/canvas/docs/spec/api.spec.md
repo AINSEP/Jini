@@ -205,6 +205,18 @@ available. Analysis is inspection metadata. A handled edit still needs a range f
 
 ### Authored screen inspection
 
+`design.screen.lint` accepts only `boardId` and optional `screenId`. Omit the screen
+to check the whole board. The read-only `CanvasScreenLint` contains the board revision,
+ordered findings, coverage per screen and `truncated` (true if findings exceed 500).
+Source diagnostics follow board screen order and source position, then rule code.
+Hotspot diagnostics follow each source screen in stored link order. Whole-board
+reads include links with missing source screens after the active screens.
+Finding codes cover duplicate, unsafe and unstable handles, missing alt and names,
+dangling hotspots and unambiguous inline token drift. Missing alt/name and token
+suggestions are heuristic warnings. Source coverage is `full` with source analysis,
+`handled` with a scan-only port or `unsafe` when source recovery limits confidence.
+`contrast` and `audit` are false. This check cannot establish accessibility conformance.
+
 `design.screen.inspect` accepts only `boardId`, `screenId` and `handle`. Each is a nonempty
 identifier of at most 300 characters without control characters. The usual host policy applies.
 

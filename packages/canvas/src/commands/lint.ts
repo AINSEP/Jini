@@ -19,10 +19,10 @@ type Attributes = ReadonlyMap<string, string>;
 
 interface Element {
   readonly start: number;
-  readonly handle?: string;
+  readonly handle?: string | undefined;
   readonly unsafe: boolean;
   readonly style: string;
-  readonly missing?: 'alt' | 'name';
+  readonly missing?: 'alt' | 'name' | undefined;
   readonly tag?: string;
 }
 
@@ -53,16 +53,17 @@ interface NameNode {
   anyText: boolean;
 }
 
+function nameNode(node: CanvasSourceNode, parent?: NameNode): NameNode {
+  const attrs = new Map(node.attributes.filter(attr => !attr.namespace).map(({ name, value }) => [name, value]));
+  const isHidden = Boolean(parent?.hidden) || hidden(node, attrs);
+  const anyText = !inertTags.has(node.tag) && Boolean(node.directText.trim() || attrs.get('alt')?.trim());
+  const label = parent?.node.tag === 'label' ? node.parent! : parent?.label;
+  return { node, attrs, hidden: isHidden, label, visibleText: !isHidden && anyText, anyText };
+}
+
 function nameNodes(nodes: readonly CanvasSourceNode[]): NameNode[] {
   const rows: NameNode[] = [];
-  for (const node of nodes) {
-    const attrs = new Map(node.attributes.filter(attr => !attr.namespace).map(({ name, value }) => [name, value]));
-    const parent = rows[node.parent ?? -1];
-    const isHidden = Boolean(parent?.hidden) || hidden(node, attrs);
-    const anyText = !inertTags.has(node.tag) && Boolean(node.directText.trim() || attrs.get('alt')?.trim());
-    rows.push({ node, attrs, hidden: isHidden, label: parent?.node.tag === 'label' ? node.parent! : parent?.label,
-      visibleText: !isHidden && anyText, anyText });
-  }
+  for (const node of nodes) rows.push(nameNode(node, rows[node.parent ?? -1]));
   for (const row of rows.slice().reverse()) {
     const parent = rows[row.node.parent ?? -1];
     // A parent can take its name from visible descendants, excluding hidden subtrees.
@@ -99,13 +100,19 @@ function needsName({ node, attrs }: NameNode): boolean {
   return controls.has(node.tag) || (node.tag === 'a' && attrs.has('href')) || nameRoles.has(attrs.get('role') ?? '');
 }
 
-function hasName(row: NameNode, rows: readonly NameNode[], { ids, labels }: ReturnType<typeof nameIndexes>): boolean {
-  const { attrs, node } = row;
-  if (referencedName(attrs.get('aria-labelledby') ?? '', ids) || attrs.get('aria-label')?.trim()) return true;
-  const identifier = attrs.get('id');
+function hasHtmlLabel(row: NameNode, rows: readonly NameNode[], { ids, labels }: ReturnType<typeof nameIndexes>): boolean {
+  // Native labels apply only to labelable controls. A role alone does not establish an association.
+  if (!controls.has(row.node.tag)) return false;
+  const identifier = row.attrs.get('id');
   if (identifier && ids.get(identifier) === row && labels.has(identifier)) return true;
   const wrapper = rows[row.label ?? -1];
-  if (wrapper?.visibleText && !wrapper.attrs.has('for')) return true;
+  return Boolean(wrapper?.visibleText && !wrapper.attrs.has('for'));
+}
+
+function hasName(row: NameNode, rows: readonly NameNode[], indexes: ReturnType<typeof nameIndexes>): boolean {
+  const { attrs, node } = row;
+  if (referencedName(attrs.get('aria-labelledby') ?? '', indexes.ids) || attrs.get('aria-label')?.trim()) return true;
+  if (hasHtmlLabel(row, rows, indexes)) return true;
   // Text in an input or select is a value or option, not the control's label.
   return row.visibleText && !['input', 'select', 'textarea'].includes(node.tag);
 }
@@ -153,12 +160,12 @@ function sourceFor(html: CanvasHtmlPort, source: string): Source {
   return analyzedSource(nodes, problems.some(problem => problem.code !== 'canvas.source.recovered' || !!problem.range));
 }
 
-function handleFindings(element: Element, count: number): Finding[] {
+function handleFindings(element: Element, duplicate: boolean): Finding[] {
   if (element.handle === undefined) return [];
   const handle = diagnosticLabel(element.handle);
   const unstable = !element.handle.trim() || element.handle.length > 300 || /\p{Cc}/u.test(element.handle);
   const findings: Finding[] = [];
-  if (count > 1) findings.push({ code: 'canvas.lint.duplicate-handle', severity: 'error', message: `Handle "${handle}" occurs more than once. Give each element a unique handle.` });
+  if (duplicate) findings.push({ code: 'canvas.lint.duplicate-handle', severity: 'error', message: `Handle "${handle}" occurs more than once. Give each element a unique handle.` });
   if (element.unsafe) findings.push({ code: 'canvas.lint.unsafe-handle', severity: 'error', message: `Handle "${handle}" has an unsafe source range. Repair the element markup.` });
   if (unstable) findings.push({ code: 'canvas.lint.unstable-handle', severity: 'warning', message: `Handle "${handle}" must be nonblank and at most 300 characters without controls. Rename the handle.` });
   return findings.map(finding => ({ ...finding, handle }));
@@ -189,25 +196,25 @@ function driftFindings(style: string, tokens: readonly CanvasToken[], handle: st
   });
 }
 
-function elementFindings(element: Element, count: number): Finding[] {
-  const findings = handleFindings(element, count);
+function elementFindings(element: Element, count: number, duplicate: boolean): Finding[] {
+  const findings = handleFindings(element, duplicate);
   // Ambiguous or unsafe handles must not be used to address a suggested edit.
-  const handle = findings.length ? undefined : element.handle;
+  const handle = count === 1 && !findings.length ? element.handle : undefined;
   const finding = markupFinding(element, handle === undefined ? {} : { handle: diagnosticLabel(handle) });
   if (finding) findings.push(finding);
   return findings;
 }
 
-function brokenHotspot(hotspot: CanvasHotspot, screenIds: ReadonlySet<string>, count: number): string | undefined {
+function brokenHotspot(hotspot: CanvasHotspot, screenIds: ReadonlySet<string>, count: number | undefined): string | undefined {
   if (!screenIds.has(hotspot.screenId)) return `source screen "${diagnosticLabel(hotspot.screenId)}" is missing`;
-  if (count !== 1) return `source handle "${diagnosticLabel(hotspot.handle)}" is missing or ambiguous`;
+  if (count !== undefined && count !== 1) return `source handle "${diagnosticLabel(hotspot.handle)}" is missing or ambiguous`;
   if (hotspot.action !== 'back' && !screenIds.has(hotspot.targetId ?? '')) {
     return `target screen "${diagnosticLabel(hotspot.targetId ?? '')}" is missing`;
   }
   return undefined;
 }
 
-function lintHotspot(hotspot: CanvasHotspot, screenIds: ReadonlySet<string>, count: number, report: Report): void {
+function lintHotspot(hotspot: CanvasHotspot, screenIds: ReadonlySet<string>, count: number | undefined, report: Report): void {
   const reason = brokenHotspot(hotspot, screenIds, count);
   if (!reason) return;
   const hotspotId = diagnosticLabel(hotspot.id);
@@ -223,27 +230,31 @@ function handleCounts(elements: readonly Element[]): Map<string, number> {
   return counts;
 }
 
+function lintElements(elements: readonly Element[], counts: ReadonlyMap<string, number>, tokens: readonly CanvasToken[], report: Report): void {
+  const seen = new Set<string>();
+  for (const element of [...elements].sort((a, b) => a.start - b.start)) {
+    const { handle } = element;
+    const key = handle ?? '';
+    const count = counts.get(key) ?? 0;
+    // Report a collision at its first authored occurrence, even when other rules apply later.
+    const duplicate = count > 1 && !seen.has(key) && handle !== undefined;
+    if (handle !== undefined) seen.add(handle);
+    const findings = elementFindings(element, count, duplicate);
+    // A unique, valid handle makes the suggested token replacement addressable.
+    if (handle !== undefined && count === 1 && !findings.some(finding => finding.code.endsWith('-handle'))) {
+      findings.push(...driftFindings(element.style, tokens, diagnosticLabel(handle)));
+    }
+    findings.sort((a, b) => a.code.localeCompare(b.code)).forEach(report);
+  }
+}
+
 function lintSource(screen: CanvasScreen, html: CanvasHtmlPort, tokens: readonly CanvasToken[], report: Report) {
   const { elements, coverage } = sourceFor(html, screen.html);
   const counts = handleCounts(elements);
-  const reportedDuplicates = new Set<string>();
-  for (const element of [...elements].sort((a, b) => a.start - b.start)) {
-    const { handle } = element;
-    const count = counts.get(handle ?? '') ?? 0;
-    const findings = elementFindings(element, count);
-    for (const finding of findings.sort((a, b) => a.code.localeCompare(b.code))) {
-      if (finding.code === 'canvas.lint.duplicate-handle') {
-        // Report each collision once, at its first authored occurrence.
-        if (reportedDuplicates.has(handle!)) continue;
-        reportedDuplicates.add(handle!);
-      }
-      report(finding);
-    }
-    if (handle !== undefined && count === 1 && findings.every(finding => finding.severity !== 'error')) {
-      driftFindings(element.style, tokens, diagnosticLabel(handle)).forEach(report);
-    }
-  }
-  return { counts, coverage };
+  lintElements(elements, counts, tokens, report);
+  // A failed scan cannot prove absence. Other unsafe sources still retain their parsed nodes.
+  const countFor = (handle: string) => counts.get(handle) ?? (coverage === 'unsafe' && !elements.length ? undefined : 0);
+  return { countFor, coverage };
 }
 
 export function lintScreen({ board, dependencies, input, context }: Invocation): CanvasScreenLint {
@@ -263,7 +274,7 @@ export function lintScreen({ board, dependencies, input, context }: Invocation):
     const report = at(screen.id);
     const result = lintSource(screen, dependencies.html, board.tokens, report);
     for (const hotspot of board.hotspots.filter(row => row.screenId === screen.id)) {
-      lintHotspot(hotspot, screenIds, result.counts.get(hotspot.handle) ?? 0, report);
+      lintHotspot(hotspot, screenIds, result.countFor(hotspot.handle), report);
     }
     // TODO(job 16): Add revision-bound contrast checks. TODO(job 17): Add optional browser audit.
     return { screenId: screen.id, source: result.coverage, contrast: false, audit: false };
