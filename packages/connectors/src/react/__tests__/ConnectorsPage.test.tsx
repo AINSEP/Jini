@@ -373,7 +373,7 @@ describe('connector sign-in resume', () => {
     const catalog = fakeCatalog({ list: async () => ({ listings: [item], nextCursor: null, dropped: 0, stale: false }) });
     const installer = fakeInstaller({
       list: async () => [row],
-      connect: vi.fn(async () => ({ status: 'needs_auth', serverId: row.id, authUrl: 'https://auth.example/resumed' })),
+      connect: vi.fn(async () => ({ status: 'needs_auth' as const, serverId: row.id, authUrl: 'https://auth.example/resumed' })),
     });
     render(<ConnectorsPage catalog={catalog} installer={installer} copy={hostCopy} />);
     expect(screen.getByRole('heading', { name: hostCopy.pageTitle }).textContent).toBe(hostCopy.pageTitle);
