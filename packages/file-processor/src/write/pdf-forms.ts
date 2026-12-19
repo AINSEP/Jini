@@ -1,7 +1,7 @@
-import { EncryptedPDFError, PDFBool, PDFDict, PDFDocument, PDFDropdown, PDFForm, PDFName, PDFOptionList, PDFTextField, StandardFonts, type PDFField, type PDFFont, type PDFObject } from 'pdf-lib';
+import { EncryptedPDFError, PDFBool, PDFDict, PDFDocument, PDFDropdown, PDFForm, PDFName, PDFOptionList, PDFSignature, PDFTextField, StandardFonts, type PDFField, type PDFFont, type PDFObject } from 'pdf-lib';
 import { FileProcessingError, type FileOperationOptions, type FileWriteLimits, type WrittenFile } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
-import { hasPdfEnvelope } from '../base/pdf-envelope.js';
+import { hasPdfEncryptionTrailer, hasPdfEnvelope } from '../base/pdf-envelope.js';
 import { checkInputs, writeBounded, writeBudget } from './limits.js';
 import { embedTextFont, savePdf, mime } from './pdf-write-primitives.js';
 import { changeFormValues, type PdfFormValue } from './pdf-form-fields.js';
@@ -18,6 +18,8 @@ export class PdfEditError extends FileProcessingError {
 
 async function loadPdf(bytes: Uint8Array): Promise<PDFDocument> {
   if (!hasPdfEnvelope(bytes)) throw new PdfEditError('malformed', 'The input PDF is malformed and could not be opened.');
+  // An encrypted object can produce a parser error before pdf-lib reports the encryption flag.
+  if (hasPdfEncryptionTrailer(bytes)) throw new PdfEditError('encrypted', 'Encrypted PDFs cannot be edited or merged.');
   try {
     return await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: true });
   } catch (cause) {
@@ -29,14 +31,17 @@ async function loadPdf(bytes: Uint8Array): Promise<PDFDocument> {
   }
 }
 
+function isSignature(object: unknown): boolean {
+  return object instanceof PDFDict && object.has(PDFName.of('ByteRange')) && object.has(PDFName.of('Contents'));
+}
+
 function signatureProtection(pdf: PDFDocument): 'certified' | 'signed' | undefined {
   const permissions = pdf.catalog.lookup(PDFName.of('Perms'));
-  if (permissions instanceof PDFDict && permissions.has(PDFName.of('DocMDP'))) {
-    return 'certified';
-  }
+  if (permissions instanceof PDFDict && permissions.has(PDFName.of('DocMDP'))) return 'certified';
   // Rewriting a signed PDF invalidates the signature byte ranges.
-  if (pdf.context.enumerateIndirectObjects().some(([, object]) => object instanceof PDFDict
-    && object.has(PDFName.of('ByteRange')) && object.has(PDFName.of('Contents')))) {
+  if (pdf.context.enumerateIndirectObjects().some(([, object]) => isSignature(object))) return 'signed';
+  const acro = pdf.catalog.getAcroForm();
+  if (acro && PDFForm.of(acro, pdf).getFields().some(field => field instanceof PDFSignature && isSignature(field.acroField.V()))) {
     return 'signed';
   }
 }

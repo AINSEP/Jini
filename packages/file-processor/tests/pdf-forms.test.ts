@@ -76,3 +76,16 @@ it('inspects a certified document while refusing edits that would invalidate its
   });
   await expect(flattenPdf({ bytes })).rejects.toMatchObject({ reason: 'signed', code: 'denied' });
 });
+
+
+it('classifies a trailer encryption marker before attempting to parse encrypted objects', async () => {
+  const header = '%PDF-1.7\n';
+  const bytes = new TextEncoder().encode(header
+    + '3 0 obj\n<< /Type /XRef /Encrypt 2 0 R /Length 0 >>\nstream\nendstream\nendobj\n'
+    + `startxref\n${header.length}\n%%EOF`);
+  expect(await inspectPdfForm({ bytes })).toEqual({
+    pageCount: null, encrypted: true, signed: null, xfa: null, acroFormFallback: null,
+    fields: [], pageSizes: [], metadata: {},
+  });
+  await expect(flattenPdf({ bytes })).rejects.toMatchObject({ reason: 'encrypted', code: 'denied' });
+});

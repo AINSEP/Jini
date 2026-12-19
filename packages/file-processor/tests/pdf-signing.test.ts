@@ -60,7 +60,15 @@ it('finds a signature widget in rotated crop coordinates and composes a separate
     expect(await text(1)).toContain('Original content');
     expect(await text(1)).toContain('Ada Ελληνικά');
     expect(await text(1)).toContain('2026-01-01');
-    expect(await text(2)).toContain('Record ID  record-42');
+    const audit = (await (await proxy.getPage(2)).getTextContent()).items
+      .flatMap(item => 'str' in item && item.str ? [item.str] : []);
+    expect(audit).toEqual([
+      'Signing certificate', 'Electronic signatures and field completion',
+      'Record ID record-42', 'Finalized (UTC) 2026-01-01T00:00:00Z',
+      'Original PDF SHA-256 ' + 'a'.repeat(64),
+      'Page 1 | signature | Required', 'Signer: Ada | Applied 2026-01-01T00:00:00Z',
+      'Page 1 | text | Required', 'Signer: Ada | Applied 2026-01-01T00:00:00Z',
+    ]);
   } finally { await proxy.loadingTask.destroy(); }
   await expect(signPdfCopy({ ...input, appearances: {} })).rejects.toMatchObject({ code: 'denied', message: expect.stringContaining('missing') });
   await expect(signPdfCopy(input, { limits: { maxPages: 1 } })).rejects.toMatchObject({ code: 'too_large' });
