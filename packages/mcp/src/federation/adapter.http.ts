@@ -162,7 +162,8 @@ class McpHttpSession implements McpSessionPort {
    * @complexity O(s*b) beyond the remote round-trip for s credentials and b bounded result bytes.
    */
   async callTool(request: McpToolCallRequiredArgs, options: McpToolCallOptions = {}): Promise<RemoteToolResult> {
-    return parseCallToolResult({ result: await this.request("tools/call", { name: request.name, arguments: request.arguments }, options.signal) });
+    const { name, arguments: args, _meta } = request;
+    return parseCallToolResult({ result: await this.request("tools/call", { name, arguments: args, _meta }, options.signal) });
   }
 
   /**
@@ -452,6 +453,24 @@ export async function connectMcpHttpSession(deps: Omit<McpHttpSessionDependencie
   return session;
 }
 
+/** Bind the body read directly to the request, including for fetch adapters that return independent streams. */
+function withBodySignal(response: Response, signal: AbortSignal | undefined): Response {
+  // Keep native response semantics when there is no stream to cancel or the body is already used.
+  if (!signal || !response.body || response.bodyUsed) return response;
+  const body = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>(), { signal });
+  return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+}
+
+function toMcpHttpResponse(response: Response, text: string): McpHttpResponse {
+  return {
+    status: response.status,
+    contentType: (response.headers.get("content-type") ?? "").toLowerCase(),
+    sessionId: response.headers.get("mcp-session-id") ?? undefined,
+    wwwAuthenticate: response.headers.get("www-authenticate") ?? undefined,
+    text,
+  };
+}
+
 /**
  * The production {@link McpHttpExchange}: one `fetch` per exchange.
  *
@@ -481,21 +500,24 @@ export function createFetchMcpHttpExchange(
   }
   return {
     async send(request, options = {}) {
-      const response = await fetchImpl(request.url, {
-        method: request.method,
-        headers: { ...request.headers },
-        ...(options.body === undefined ? {} : { body: options.body }),
-        redirect: "error",
-        ...(options.signal === undefined ? {} : { signal: options.signal }),
-      });
-
-      return {
-        status: response.status,
-        contentType: (response.headers.get("content-type") ?? "").toLowerCase(),
-        sessionId: response.headers.get("mcp-session-id") ?? undefined,
-        wwwAuthenticate: response.headers.get("www-authenticate") ?? undefined,
-        text: await readText({ response }, textReadOptions),
-      };
+      const { body, signal } = options;
+      try {
+        signal?.throwIfAborted();
+        const response = await fetchImpl(request.url, {
+          method: request.method,
+          headers: { ...request.headers },
+          ...(body === undefined ? {} : { body }),
+          ...(signal === undefined ? {} : { signal }),
+          redirect: "error",
+        });
+        const text = await readText({ response: withBodySignal(response, signal) }, textReadOptions);
+        signal?.throwIfAborted();
+        return toMcpHttpResponse(response, text);
+      } catch (error) {
+        // Normalize fetch and stream aborts even when a custom fetch rejects with its own reason.
+        if (signal?.aborted) throw new McpProtocolError({ message: "mcp-federation: the request was aborted" });
+        throw error;
+      }
     },
   };
 }

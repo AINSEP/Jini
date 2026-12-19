@@ -18,10 +18,13 @@ export async function readMailDomain<T>(required: {
   ctx: MailProviderCallContext; providerId: string;
   read: (ctx: MailProviderCallContext) => Promise<ProviderResult<T>>;
   resolveDomainReadCredential?: MailDomainReadCredentialPort;
-}, _options: Record<string, never> = {}): Promise<ProviderResult<T>> {
+}, options: { surfaceLookupFailure?: boolean } = {}): Promise<ProviderResult<T>> {
   const { ctx, providerId, read, resolveDomainReadCredential } = required;
   const result = await read(ctx);
   if (!isDomainReadPermissionRefused({ result }) || !resolveDomainReadCredential) return result;
-  const credential = await resolveDomainReadCredential({ id: providerId }).catch(() => null);
+  const credential = await resolveDomainReadCredential({ id: providerId }).catch(error => {
+    if (options.surfaceLookupFailure) throw error;
+    return null;
+  });
   return credential ? read({ ...ctx, credential }) : result;
 }

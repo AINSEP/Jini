@@ -19,6 +19,7 @@ function makeRes() {
     end: vi.fn(() => {
       res.writableEnded = true;
     }),
+    destroy: vi.fn(),
     headersSent: false,
     writableEnded: false,
     on: vi.fn((event: string, listener: () => void) => {
@@ -82,6 +83,29 @@ describe('@jini-ai/http-kit — sse — createSseChannel', () => {
     channel.open();
     channel.enqueue({ event: event('42') });
     expect(res.write).toHaveBeenCalledWith('custom:42\n\n');
+  });
+
+  it('applies caller headers and closes a stalled queue at the deadline', async () => {
+    const res = makeRes();
+    res.write.mockReturnValueOnce(false);
+    const channel = createSseChannel<TestEvent>({ res: asResponse(res) }, {
+      headers: { 'Cache-Control': 'no-store', 'X-Test': 'stream' },
+      deadlineMs: 10,
+    });
+    const closed = new Promise<void>(resolve => channel.onClose({ callback: resolve }));
+    channel.open();
+    expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+    expect(res.setHeader).toHaveBeenCalledWith('X-Test', 'stream');
+    channel.enqueue({ event: event('1') });
+    channel.enqueue({ event: event('2') });
+    channel.end();
+    expect(channel.isClosed()).toBe(false);
+    await closed;
+    res.emitDrain();
+    expect(channel.isClosed()).toBe(true);
+    expect(res.end).toHaveBeenCalledOnce();
+    expect(res.destroy).toHaveBeenCalledOnce();
+    expect(res.write).toHaveBeenCalledTimes(1);
   });
 
   describe('backpressure', () => {

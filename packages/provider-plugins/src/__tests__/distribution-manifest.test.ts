@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 const packageRoot = new URL('../../', import.meta.url);
 const read = async (file: string) => JSON.parse(await readFile(new URL(file, packageRoot), 'utf8')) as unknown;
 const PROVIDERS = [
-  'ai-trace-langfuse', 'analytics-posthog', 'charts-echarts', 'charts-recharts', 'formspree', 'google-forms',
+  'ai-trace-langfuse', 'analytics-posthog', 'charts-echarts', 'charts-recharts', 'diagram-dagre', 'formspree', 'google-forms',
   'observability-opentelemetry', 'observability-sentry', 'observability-sqlite-trace', 'payments-stripe', 'xai',
 ];
 

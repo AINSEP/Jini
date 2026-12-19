@@ -3,7 +3,8 @@ import type { HttpClientPort, HttpRequest, HttpResponse, RequestRedirect } from 
 export interface GuardedFetchOptions {
   method?: HttpRequest["method"];
   headers?: ConstructorParameters<typeof Headers>[0];
-  body?: string | URLSearchParams;
+  body?: string | URLSearchParams | Uint8Array;
+  maxResponseBytes?: number;
   signal?: AbortSignal;
   redirect?: RequestRedirect;
   /** Override the legacy timeoutMs socket idle budget. */
@@ -29,11 +30,12 @@ export async function guardedFetch(
 
 function toHttpRequest(
   { method, url, timeoutMs, headers }: { method: HttpRequest["method"]; url: string; timeoutMs: number; headers: NonNullable<GuardedFetchOptions["headers"]> },
-  { body, signal, idleTimeoutMs, totalDeadlineMs }: Pick<GuardedFetchOptions, "body" | "signal" | "idleTimeoutMs" | "totalDeadlineMs">,
+  { body, signal, idleTimeoutMs, totalDeadlineMs, maxResponseBytes }: Pick<GuardedFetchOptions, "body" | "signal" | "idleTimeoutMs" | "totalDeadlineMs" | "maxResponseBytes">,
 ): HttpRequest {
   return {
     method, url, timeoutMs, headers: Object.fromEntries(new Headers(headers).entries()),
-    ...(body === undefined ? {} : { body: String(body) }),
+    ...(body === undefined ? {} : { body: body instanceof Uint8Array ? body : String(body) }),
+    ...(maxResponseBytes === undefined ? {} : { maxResponseBytes }),
     ...(signal === undefined ? {} : { signal }),
     ...(idleTimeoutMs === undefined ? {} : { idleTimeoutMs }),
     ...(totalDeadlineMs === undefined ? {} : { totalDeadlineMs }),

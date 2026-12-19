@@ -51,7 +51,54 @@ CREATE TABLE errors (app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NO
   PRIMARY KEY (app, scenario, "commit", error_id));
 PRAGMA user_version = 1;`;
 
-describe('schema v2 migration', () => {
+const V2_APPENDS = `
+  CREATE TABLE resource_samples (app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NOT NULL,
+    ts INTEGER NOT NULL, role TEXT NOT NULL, pid INTEGER NOT NULL, rss INTEGER, heap_used INTEGER,
+    external INTEGER, array_buffers INTEGER, sqlite_memory_used INTEGER, event_log_retained_bytes INTEGER,
+    trace_id TEXT, run_id TEXT, turn_id TEXT);
+  ALTER TABLE tool_calls ADD COLUMN input_bytes INTEGER;
+  ALTER TABLE tool_calls ADD COLUMN output_bytes INTEGER;
+  ALTER TABLE tool_calls ADD COLUMN image_count INTEGER;
+  ALTER TABLE tool_calls ADD COLUMN image_bytes INTEGER;
+  ALTER TABLE turns ADD COLUMN raw_frames INTEGER;
+  ALTER TABLE turns ADD COLUMN raw_bytes INTEGER;
+  ALTER TABLE turns ADD COLUMN events_json_bytes INTEGER;
+  ALTER TABLE errors ADD COLUMN code TEXT;
+  ALTER TABLE errors ADD COLUMN details TEXT;
+  PRAGMA user_version = 2;
+`;
+
+describe('versioned schema migration', () => {
+  it('preserves version-two memory and incident evidence when upgrading existing files', async () => {
+    using database = openTestTraceDatabase();
+    const { db } = database;
+    await db.exec({ sql: V1_SCHEMA + V2_APPENDS + `
+      INSERT INTO resource_samples (app, scenario, "commit", ts, role, pid, rss)
+        VALUES ('test', 'memory', 'one', 10, 'daemon', 7, 1337);
+      INSERT INTO errors (app, scenario, "commit", error_id, operation, message, occurred_at, code, details)
+        VALUES ('test', 'memory', 'one', 'error-1', 'guard', 'restart', 11, 'memory_limit', '{"count":2}');
+    ` });
+    await migrate({ db });
+    expect(await db.query({ sql: 'SELECT ts, rss FROM resource_samples' })).toEqual([{ ts: 10, rss: 1337 }]);
+    expect(await db.query({ sql: 'SELECT error_id, code, details, synthetic FROM errors' })).toEqual([
+      { error_id: 'error-1', code: 'memory_limit', details: '{"count":2}', synthetic: 0 },
+    ]);
+    expect(() => db.run({ sql: `INSERT INTO resource_samples (app, scenario, "commit", ts, role, pid)
+      VALUES ('test', 'memory', 'one', 10, 'daemon', 7)` })).toThrow('UNIQUE constraint failed');
+  });
+
+  it('rolls back the strict migration if a legacy value violates its declared type', async () => {
+    using database = openTestTraceDatabase();
+    const { db } = database;
+    await db.exec({ sql: V1_SCHEMA + V2_APPENDS + `
+      INSERT INTO resource_samples (app, scenario, "commit", ts, role, pid, rss)
+        VALUES ('test', 'memory', 'one', 10, 'daemon', 7, 'invalid');
+    ` });
+    await expect(migrate({ db })).rejects.toThrow('cannot store TEXT value');
+    expect(await db.query({ sql: 'PRAGMA user_version' })).toEqual([{ user_version: 2 }]);
+    expect(await db.query({ sql: 'SELECT rss FROM resource_samples' })).toEqual([{ rss: 'invalid' }]);
+  });
+
   it('keeps v1 rows, adds the memory table and payload columns, and runs only once', async () => {
     using database = openTestTraceDatabase();
     const { db } = database;
@@ -62,7 +109,12 @@ describe('schema v2 migration', () => {
     await migrate({ db });
     await migrate({ db });
 
-    expect(await db.query({ sql: 'PRAGMA user_version' })).toEqual([{ user_version: 2 }]);
+    expect(await db.query({ sql: 'PRAGMA user_version' })).toEqual([{ user_version: 4 }]);
+    expect((await db.query({ sql: 'PRAGMA table_list' })).filter(row => row.schema === 'main' && row.name !== 'sqlite_schema')
+      .map(row => [row.name, row.strict]).sort()).toEqual([
+        ['errors', 1], ['resource_samples', 1], ['runs', 1], ['spans', 1], ['tool_calls', 1], ['trace_counters', 1], ['turns', 1],
+      ]);
+    expect(() => db.run({ sql: "UPDATE turns SET raw_bytes = 'invalid'" })).toThrow('cannot store TEXT value');
     expect(await db.query({ sql: 'SELECT output_text FROM turns' })).toEqual([{ output_text: 'kept' }]);
     expect((await db.query({ sql: 'PRAGMA table_info(tool_calls)' })).map(row => row.name))
       .toEqual(expect.arrayContaining(['input_bytes', 'output_bytes', 'image_count', 'image_bytes']));

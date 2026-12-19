@@ -1,3 +1,4 @@
+import { fromHttpResponse } from '@jini-ai/core/redaction';
 import { readAgentPluginChatState } from '../agent-plugin-chat-state.js';
 import { redactUserMessage } from "../user-text-redaction.js";
 import type { ChatMessage } from "../messages.js";
@@ -67,9 +68,10 @@ function byokTurnBody(
 export async function refusalError({ action, response }: { action: string; response: Response }, _optional: Record<string, never>): Promise<Error> {
   // A response whose body stream errors out (e.g. a dropped connection) must not turn "the server
   // rejected the request" into "the client crashed reading the rejection".
-  const detail = await response.text().catch(() => "");
+  const failure = await fromHttpResponse({ response });
+  const detail = failure.vendorMessage;
   const suffix = detail ? ": " + detail.slice(0, 300) : "";
-  return new Error(`${action} (${response.status})${suffix}`);
+  return Object.assign(new Error(`${action} (${response.status})${suffix}`), { failure, code: failure.code });
 }
 
 /**

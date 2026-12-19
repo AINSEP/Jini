@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { appendFile, mkdtemp, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { loadPackagedProviderPlugin } from '@jini-ai/plugins/host/node';
+import { openSqliteTrace } from '../load.js';
 import { buildProviderPlugin } from '../../../../../scripts/testing/provider-plugin.js';
 
 // Use the README adapter with Node's native module even when Vitest transforms imports.
@@ -72,3 +73,39 @@ it('loads the packaged SQLite trace sink and reads a persisted AI run through th
     } finally { db.close(); }
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+it('opens both providers from the sealed artifact and flushes them on close', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sqlite-trace-load-'));
+  try {
+    const packageRoot = fileURLToPath(new URL('../../../', import.meta.url));
+    const artifact = await buildProviderPlugin({
+      packageRoot, destinationPackageRoot: packageRoot, id: 'observability-sqlite-trace',
+    }, { outputRoot: root });
+    const directory = path.join(root, artifact.path);
+    const manifestPath = path.join(directory, 'jini.plugin.json');
+    const settings = { path: path.join(root, 'new', 'trace.sqlite'), app: 'host-fixture' };
+    const trace = await openSqliteTrace({ settings, loadProvider: loadPackagedProviderPlugin }, { manifestPath });
+    try {
+      trace.aiTrace.record({ kind: 'run_started', traceId: 'trace-2', runId: 'run-2', at: 123,
+        agentId: 'agent', provider: 'provider', model: 'model', sessionId: null, input: null, tags: [] });
+      trace.observability.trackRequest({ method: 'GET', path: '/health' }).end({ statusCode: 200, routePattern: '/health' });
+    } finally {
+      await trace.close();
+      await trace.close();
+    }
+    const db = new DatabaseSync(settings.path, { readOnly: true });
+    try {
+      expect(db.prepare('SELECT run_id, app FROM runs').all()).toEqual([{ run_id: 'run-2', app: 'host-fixture' }]);
+      expect(db.prepare('SELECT kind, name FROM spans').all()).toEqual([{ kind: 'http.request', name: 'GET /health' }]);
+    } finally {
+      db.close();
+    }
+    await appendFile(path.join(directory, 'server/index.mjs'), '\n// altered');
+    await expect(openSqliteTrace({ settings, loadProvider: loadPackagedProviderPlugin }, { manifestPath })).rejects.toMatchObject({
+      code: 'PROVIDER_PLUGIN_INTEGRITY_FAILED',
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+  // Building and importing the sealed artifact can take longer on a shared worker.
+}, 25_000);
