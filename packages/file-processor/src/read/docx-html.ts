@@ -78,9 +78,9 @@ function cleanAttributes(element: Ast.Element, { generatedStyles, externalLinks 
     if (name === 'style' || (name === 'class' && inline !== undefined)) {
       const cleaned = safeStyle(inline ?? '');
       if (cleaned) attrs.push({ name: 'style', value: cleaned });
-      continue;
+    } else if (safeAttribute({ tag: element.tagName, name, value, externalLinks })) {
+      attrs.push({ name, value });
     }
-    if (safeAttribute({ tag: element.tagName, name, value, externalLinks })) attrs.push({ name, value });
   }
   element.attrs = attrs;
 }

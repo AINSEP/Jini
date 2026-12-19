@@ -22,12 +22,23 @@ export async function legacyText(bytes: Buffer, maximum: number, signal?: AbortS
   const path = new URL(import.meta.url.endsWith('.ts') ? './legacy-word-worker.ts' : './legacy-word-worker.js', import.meta.url);
   const worker = new Worker(path, { workerData: { bytes, maximum }, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: 96 } });
   const stop = () => { void worker.terminate(); };
-  const timer = setTimeout(stop, 12000);
   signal?.addEventListener('abort', stop, { once: true });
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const text = await new Promise<string | null>((resolve, reject) => {
+      timer = setTimeout(() => {
+        reject(new FileProcessingError({ code: 'too_large', message: 'Legacy Word extraction exceeded its time limit.' }));
+        stop();
+      }, 12_000);
       worker.once('message', resolve);
-      worker.once('error', reject);
+      worker.once('error', (cause: Error & { code?: string }) => {
+        // An exhausted V8 heap is a resource refusal, even when the OLE byte count is small.
+        if (cause.code === 'ERR_WORKER_OUT_OF_MEMORY') {
+          reject(new FileProcessingError({ code: 'too_large', message: 'Legacy Word extraction exceeded its memory limit.', cause }));
+          return;
+        }
+        reject(cause);
+      });
       worker.once('exit', () => reject(new FileProcessingError({ code: 'denied', message: 'Legacy Word extraction stopped before returning text.' })));
     });
     signal?.throwIfAborted();

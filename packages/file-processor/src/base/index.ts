@@ -74,6 +74,8 @@ const approvedReadCopy: ReadonlyMap<string, FileRefusalCode> = new Map([
   ['Word text exceeds the output byte limit.', 'too_large'],
   ['Legacy Word text exceeds the output byte limit.', 'too_large'],
   ['The legacy Word file has an invalid OLE header or sector count.', 'denied'],
+  ['Legacy Word extraction exceeded its time limit.', 'too_large'],
+  ['Legacy Word extraction exceeded its memory limit.', 'too_large'],
   ['Legacy Word extraction stopped before returning text.', 'denied'],
   ['Could not decode the docx Word document body.', 'denied'],
   ['Could not decode the doc Word document body.', 'denied'],

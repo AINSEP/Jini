@@ -63,3 +63,27 @@ it('verifies actual inflation against the declared size', async () => {
     code: 'denied', message: 'An Office part does not match its declared size.',
   });
 });
+
+it('bounds aggregate expansion when individually bounded entries share a compressed range', async () => {
+  const count = 150;
+  const names = Array.from({ length: count }, (_, index) => `part-${String(index).padStart(3, '0')}`);
+  const compressedPart = Array.from({ length: 1500 }, (_, index) => `row-${index % 23}\n`).join('');
+  const bytes = await archive(names, compressedPart);
+  const end = bytes.lastIndexOf(Buffer.from('504b0506', 'hex'));
+  const directoryOffset = bytes.readUInt32LE(end + 16);
+  const directory = Buffer.from(bytes.subarray(directoryOffset, end));
+  const firstCompressedSize = directory.readUInt32LE(20);
+  // The first local record and its payload suffice for every entry in the synthetic test archive.
+  const localLength = 30 + bytes.readUInt16LE(26) + bytes.readUInt16LE(28) + firstCompressedSize;
+  for (let offset = 0; offset < directory.length; offset += 46 + names[0]!.length) {
+    directory.writeUInt32LE(0, offset + 42);
+  }
+  const footer = Buffer.from(bytes.subarray(end));
+  footer.writeUInt32LE(localLength, 16);
+  const overlapping = Buffer.concat([bytes.subarray(0, localLength), directory, footer]);
+  expect(compressedPart.length).toBeLessThan(firstCompressedSize * 100);
+  expect(compressedPart.length * count).toBeGreaterThan(overlapping.length * 100);
+  await expect(guardOfficeArchive({ bytes: overlapping })).rejects.toMatchObject({
+    code: 'too_large', message: 'The Office archive exceeds the 100:1 expansion ratio.',
+  });
+});

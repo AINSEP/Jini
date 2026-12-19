@@ -1,4 +1,4 @@
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { createFileReader } from '../src/base/index.js';
 import { docxExtractor, readWordText } from '../src/read/docx.js';
 import { docxExporter } from '../src/write/docx.js';
@@ -72,4 +72,29 @@ it('reads legacy Word attachments and returns specific typed OLE failures', asyn
   expect(await read()).toMatchObject({
     ok: false, code: 'denied', message: 'The legacy Word file has an invalid OLE header or sector count.',
   });
+});
+
+it('preserves cancellation while a legacy Word worker is running', async () => {
+  const controller = new AbortController();
+  const stop = new Error('Drop the result of this Word read.');
+  const reading = readWordText({ bytes: binaryWord(), format: 'doc' }, { signal: controller.signal });
+  controller.abort(stop);
+  await expect(reading).rejects.toBe(stop);
+});
+
+it('terminates a legacy Word read when its worker exceeds the deadline', async () => {
+  const bytes = binaryWord();
+  // Point the body sector to itself so its allocation chain cannot reach a normal terminator.
+  bytes.writeInt32LE(2, 512 + 2 * 4);
+  vi.useFakeTimers();
+  try {
+    const reading = readWordText({ bytes, format: 'doc' });
+    const refusal = expect(reading).rejects.toMatchObject({
+      code: 'too_large', message: 'Legacy Word extraction exceeded its time limit.',
+    });
+    vi.advanceTimersByTime(12_000);
+    await refusal;
+  } finally {
+    vi.useRealTimers();
+  }
 });
