@@ -20,6 +20,12 @@ function launchModelContext({ input, launch, spawnEnv }: { input: AgentExecutorR
 
 type LaunchSelectionInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] };
 
+function usesCliDefault(input: LaunchSelectionInput, def: RuntimeAgentDef): boolean {
+  // A runtime can require current catalog evidence even for an explicit model in parity mode.
+  const validatesModel = Boolean(input.model && def.validateLaunchModel);
+  return input.cliParity === true && !input.reasoning && !validatesModel;
+}
+
 export async function selectRunModel({ scope, input, def, launch, spawnEnv }: {
   scope: Pick<ExecutorScope, 'agentRuntime' | 'failBeforeSpawn' | 'startupTrace'>; input: LaunchSelectionInput;
   def: RuntimeAgentDef; launch: ConfirmedAgentLaunchResolution; spawnEnv: NodeJS.ProcessEnv;
@@ -27,9 +33,7 @@ export async function selectRunModel({ scope, input, def, launch, spawnEnv }: {
   // Locked runs pin the picker's concrete ID before any prompt is sent. Trusted parity keeps
   // the CLI's configured default unless an explicit effort needs the same advertised-choice check.
   if (input.cliParity && input.model === 'default') delete input.model;
-  // A runtime can require current catalog evidence even for an explicit model in parity mode.
-  const validatesModel = Boolean(input.model && def.validateLaunchModel);
-  if (input.cliParity && !input.reasoning && !validatesModel) return undefined;
+  if (usesCliDefault(input, def)) return undefined;
   try {
     const trace = scope.startupTrace;
     const required = { def, context: launchModelContext({ input, launch, spawnEnv }), ...(input.reasoning === undefined ? {} : { effort: input.reasoning }) };
