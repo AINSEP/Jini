@@ -1295,6 +1295,14 @@
    "matchServerPath": "function:c24a3af40a"
   }
  },
+ "./contracts/server/conformance": {
+  "types": "./dist/contracts/server/conformance.d.ts",
+  "symbols": {
+   "ConformanceRunner": "interface:fcf38022fa",
+   "ConformanceTarget": "interface:b511b1f326",
+   "serverConformance": "function:8808ec27f5"
+  }
+ },
  "./contracts/server/security-headers": {
   "types": "./dist/contracts/server/security-headers.d.ts",
   "symbols": {
@@ -3373,6 +3381,13 @@
    "validateValueAgainstSchema": "function:3a9138d461"
   }
  },
+ "./testing/command-journal": {
+  "types": "./dist/testing/command-journal.d.ts",
+  "symbols": {
+   "CommandJournalFixture": "interface:1d42eaa4aa",
+   "commandJournalConformance": "function:c9d03ebf47"
+  }
+ },
  "./text": {
   "types": "./dist/text/index.d.ts",
   "symbols": {
@@ -3768,14 +3783,6 @@
   "types": "./dist/tool-metadata/workspace.d.ts",
   "symbols": {
    "toolMetadata": "variable:cc8e563c69"
-  }
- },
- "./contracts/server/conformance": {
-  "types": "./dist/contracts/server/conformance.d.ts",
-  "symbols": {
-   "ConformanceRunner": "interface:fcf38022fa",
-   "ConformanceTarget": "interface:b511b1f326",
-   "serverConformance": "function:8808ec27f5"
   }
  }
 }
