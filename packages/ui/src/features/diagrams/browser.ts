@@ -2,7 +2,9 @@
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { tryRecordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type {
+  DiagramEdge,
   DiagramInstance,
+  DiagramRow,
   DiagramProvider,
   DiagramRenderInput,
   DiagramSpec,
@@ -36,6 +38,17 @@ export async function loadDiagramProvider(
   return module as DiagramProvider<HTMLElement>;
 }
 
+// Keep row labels and optional details together in each accessible list item.
+export function diagramListRows(rows: readonly DiagramRow[] | undefined): string[] | undefined {
+  if (rows === undefined || rows.length === 0) return undefined;
+  return Array.from(rows, row => row.detail === undefined ? row.label : `${row.label} (${row.detail})`);
+}
+
+// Keep each edge's direction and optional label readable in one fallback item.
+export function diagramListEdgeText(edge: DiagramEdge): string {
+  return `${edge.from} → ${edge.to}${edge.label === undefined ? '' : ` (${edge.label})`}`;
+}
+
 /** Accessible text fallback: every node with its rows, then every edge. Text never becomes markup. */
 export function renderDiagramList(
   { element, spec }: { element: HTMLElement; spec: DiagramSpec }, _options: Record<string, never> = {},
@@ -48,13 +61,14 @@ export function renderDiagramList(
     const item = doc.createElement('li'); item.dataset.diagramNodeId = node.id;
     const title = doc.createElement('strong'); title.textContent = node.title; item.append(title);
     if (node.subtitle !== undefined) { const subtitle = doc.createElement('span'); subtitle.textContent = ` ${node.subtitle}`; item.append(subtitle); }
-    if (node.rows !== undefined && node.rows.length > 0) {
+    const rowLabels = diagramListRows(node.rows);
+    if (rowLabels !== undefined) {
       const rows = doc.createElement('ul');
-      for (const row of node.rows) {
+      rowLabels.forEach((label) => {
         const rowItem = doc.createElement('li');
-        rowItem.textContent = row.detail === undefined ? row.label : `${row.label} (${row.detail})`;
+        rowItem.textContent = label;
         rows.append(rowItem);
-      }
+      });
       item.append(rows);
     }
     nodes.append(item);
@@ -64,7 +78,7 @@ export function renderDiagramList(
     const edges = doc.createElement('ul'); edges.className = 'jini-diagram-list-edges';
     for (const edge of spec.edges) {
       const item = doc.createElement('li');
-      item.textContent = `${edge.from} → ${edge.to}${edge.label === undefined ? '' : ` (${edge.label})`}`;
+      item.textContent = diagramListEdgeText(edge);
       edges.append(item);
     }
     figure.append(edges);
@@ -161,6 +175,13 @@ function createDiagramAttempt({ element, renderer, fallback, state }: DiagramPor
 
 type DiagramAttempt = ReturnType<typeof createDiagramAttempt>;
 
+// An update can reuse an instance only while its provider is still preferred.
+export function isPreferredDiagram<T extends { readonly entry: { readonly id: string } }>(
+  current: T | undefined, preferred: { readonly id: string } | undefined,
+): current is T {
+  return current !== undefined && preferred?.id === current.entry.id;
+}
+
 function createMountedDiagram(
   { fallback, renderer, state }: DiagramPorts,
   { report, dispose, showList, candidates, isStale }: DiagramPresentation,
@@ -176,7 +197,7 @@ function createMountedDiagram(
       state.input = { spec: nextSpec, theme }; showList();
       const preferred = candidates()[0];
       const current = state.active;
-      if (current && preferred?.id === current.entry.id) {
+      if (isPreferredDiagram(current, preferred)) {
         try {
           await current.instance.update(state.input);
           if (!isStale({ token: state.generation, revision: updateRevision }) && state.active === current) fallback.hidden = true;

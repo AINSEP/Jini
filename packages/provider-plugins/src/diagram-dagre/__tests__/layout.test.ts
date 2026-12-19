@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiagramSpec } from '@jini-ai/core/contracts/diagrams';
-import { layoutDiagram } from '../layout.js';
+import { layoutDiagram, nextDiagramRank, rankBoxPlacement } from '../layout.js';
 
 const er: DiagramSpec = {
   direction: 'right',
@@ -120,4 +120,16 @@ describe('layoutDiagram', () => {
     expect(layout.edges).toEqual([]);
     expect(layout.nodes).toHaveLength(1);
   });
+});
+
+it('keeps the greatest rank from any predecessor', () => {
+  expect(nextDiagramRank(4, 1)).toBe(4);
+  expect(nextDiagramRank(1, 4)).toBe(5);
+  expect(nextDiagramRank(undefined, undefined)).toBe(1);
+});
+
+it('centers rank boxes and advances across the appropriate axis', () => {
+  const dimensions = { width: 60, height: 40, flow: 20, cross: 15, thickness: 100 };
+  expect(rankBoxPlacement({ ...dimensions, direction: 'right' })).toEqual({ x: 40, y: 15, crossAdvance: 64 });
+  expect(rankBoxPlacement({ ...dimensions, direction: 'down' })).toEqual({ x: 15, y: 50, crossAdvance: 84 });
 });

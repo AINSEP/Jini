@@ -16,6 +16,12 @@ export type DiagramArtifactParse =
   | { readonly ok: true; readonly spec: DiagramSpec }
   | { readonly ok: false; readonly message: string };
 
+// Keep the first schema issue's location and explanation in the artifact diagnostic.
+export function diagramArtifactSchemaMessage(issue: { path: readonly (string | number)[]; message?: string } | undefined): string {
+  const path = issue?.path.join('.') ?? '';
+  return `The diagram artifact does not match a DiagramSpec${path ? ` at "${path}"` : ''}: ${issue?.message ?? 'invalid'}`;
+}
+
 /** Parse an artifact body as a DiagramSpec: JSON first, then the wire schema, then referential
  * integrity, each failure naming what is wrong.
  * @example parseDiagramArtifact({ content: '{"nodes":[],"edges":[]}' })
@@ -31,11 +37,7 @@ export function parseDiagramArtifact(
     return { ok: false, message: `The diagram artifact is not valid JSON: ${error instanceof Error ? error.message : String(error)}` };
   }
   const parsed = diagramSpecSchema.safeParse(value);
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    const path = issue?.path.join('.') ?? '';
-    return { ok: false, message: `The diagram artifact does not match a DiagramSpec${path ? ` at "${path}"` : ''}: ${issue?.message ?? 'invalid'}` };
-  }
+  if (!parsed.success) return { ok: false, message: diagramArtifactSchemaMessage(parsed.error.issues[0]) };
   const problem = validateDiagramSpec({ spec: parsed.data })[0];
   if (problem) return { ok: false, message: `The diagram artifact is invalid: ${problem.message}` };
   return { ok: true, spec: parsed.data };

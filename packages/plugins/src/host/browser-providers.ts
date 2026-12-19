@@ -30,15 +30,25 @@ function validProviderKinds({ kinds }: { kinds: unknown }, _options: Record<stri
 /** Kinds a browser provider may declare; each names its own contract version 1. */
 const BROWSER_PROVIDER_KINDS: ReadonlySet<string> = new Set(['chart', 'diagram']);
 
+// Validate an ID against the declarations already seen before recording it.
+export function validBrowserProviderId(id: unknown, ids: ReadonlySet<string>): boolean {
+  return typeof id === 'string' && /^[a-z0-9][a-z0-9.-]*$/.test(id) && !ids.has(id);
+}
+
+// The host admits only known browser provider kinds with their supported ABI version.
+export function supportsBrowserProviderContract(kind: unknown, contractVersion: unknown): boolean {
+  return typeof kind === 'string' && BROWSER_PROVIDER_KINDS.has(kind) && contractVersion === 1;
+}
+
 function validateBrowserProviderDeclaration(
   { provider, ids }: { provider: Record<string, unknown>; ids: Set<string> },
   _options: Record<string, never> = {},
 ): string[] {
   const errors: string[] = [];
   if (Object.keys(provider).some((key) => !['id', 'kind', 'contractVersion', 'kinds', 'javascript', 'stylesheet'].includes(key))) errors.push('Unknown browser provider field.');
-  if (typeof provider.id !== 'string' || !/^[a-z0-9][a-z0-9.-]*$/.test(provider.id) || ids.has(provider.id)) errors.push('Browser provider id must be unique and non-empty.');
+  if (!validBrowserProviderId(provider.id, ids)) errors.push('Browser provider id must be unique and non-empty.');
   if (typeof provider.id === 'string') ids.add(provider.id);
-  if (typeof provider.kind !== 'string' || !BROWSER_PROVIDER_KINDS.has(provider.kind) || provider.contractVersion !== 1) {
+  if (!supportsBrowserProviderContract(provider.kind, provider.contractVersion)) {
     // Chart keeps the established message (its tests and operators know it); a diagram names itself.
     errors.push(provider.kind === 'diagram' ? 'Only diagram contractVersion 1 is supported.' : 'Only chart contractVersion 1 is supported.');
   }

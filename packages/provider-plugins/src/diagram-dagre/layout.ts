@@ -81,6 +81,11 @@ function nodeSize({ title, subtitle, rows }: { title: string; subtitle?: string 
   return { width, height: header + rows.length * ROW_HEIGHT + FOOTER_HEIGHT };
 }
 
+// A node keeps the longest rank offered by any predecessor.
+export function nextDiagramRank(currentRank: number | undefined, predecessorRank: number | undefined): number {
+  return Math.max(currentRank ?? 0, (predecessorRank ?? 0) + 1);
+}
+
 /** Longest-path ranks in topological order (Kahn), O(V + E). A cycle leaves its nodes unqueued;
  * they keep the ranks relaxed so far, so a cyclic graph still terminates deterministically. */
 function assignRanks({ ids, edges }: { ids: readonly string[]; edges: readonly DiagramEdge[] }): ReadonlyMap<string, number> {
@@ -97,7 +102,7 @@ function assignRanks({ ids, edges }: { ids: readonly string[]; edges: readonly D
   for (let head = 0; head < queue.length; head++) {
     const id = queue[head]!;
     for (const next of outgoing.get(id) ?? []) {
-      rank.set(next, Math.max(rank.get(next) ?? 0, (rank.get(id) ?? 0) + 1));
+      rank.set(next, nextDiagramRank(rank.get(next), rank.get(id)));
       indegree.set(next, (indegree.get(next) ?? 1) - 1);
       if (indegree.get(next) === 0) queue.push(next);
     }
@@ -159,6 +164,15 @@ function orderRanks({ groups, neighbors }: { groups: string[][]; neighbors: Neig
   return groups;
 }
 
+// Center the box in the flow axis and advance by its size in the cross axis.
+export function rankBoxPlacement({ width, height, direction, flow, thickness, cross }: {
+  width: number; height: number; direction: 'right' | 'down'; flow: number; thickness: number; cross: number;
+}): { x: number; y: number; crossAdvance: number } {
+  const x = direction === 'right' ? flow + (thickness - width) / 2 : cross;
+  const y = direction === 'right' ? cross : flow + (thickness - height) / 2;
+  return { x, y, crossAdvance: (direction === 'right' ? height : width) + GAP_NODE };
+}
+
 /** Layer thickness is the widest box in the rank; boxes stack with a fixed gap. */
 function placeRanks({ groups, sizes, direction, inset }: {
   inset: number;
@@ -173,10 +187,9 @@ function placeRanks({ groups, sizes, direction, inset }: {
     let cross = PADDING;
     for (const id of group) {
       const { width, height } = sizes.get(id)!;
-      const x = direction === 'right' ? flow + (thickness - width) / 2 : cross;
-      const y = direction === 'right' ? cross : flow + (thickness - height) / 2;
+      const { x, y, crossAdvance } = rankBoxPlacement({ width, height, direction, flow, thickness, cross });
       placed.set(id, layoutNode({ id, x, y, width, height, rows: [] }));
-      cross += (direction === 'right' ? height : width) + GAP_NODE;
+      cross += crossAdvance;
     }
     flow += thickness + GAP_RANK;
   }

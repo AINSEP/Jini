@@ -5,7 +5,7 @@ import { z } from 'zod/v3';
 import type { DiagramSpec } from '@jini-ai/core/contracts/diagrams';
 import { ArtifactView } from '../react/components/ArtifactView.js';
 import { RendererRegistry } from '../registry.js';
-import { createDiagramArtifactRenderer, diagramArtifactRenderer, parseDiagramArtifact } from '../diagram.js';
+import { createDiagramArtifactRenderer, diagramArtifactRenderer, diagramArtifactSchemaMessage, parseDiagramArtifact } from '../diagram.js';
 import type { ArtifactFile, ArtifactManifest } from '../types.js';
 import { InteractiveUiRegistry } from '../../features/interactive-ui/registry.js';
 
@@ -74,4 +74,12 @@ describe('diagramArtifactRenderer', () => {
       slots={{ renderers: { diagram: createDiagramArtifactRenderer({ registry: new InteractiveUiRegistry({ entries: [] }) }) } }} />);
     expect(view.getByRole('status').textContent).toBe('No "Diagram" component is registered.');
   });
+});
+
+it('includes the first schema issue path when present and falls back to an invalid diagnostic', () => {
+  expect(diagramArtifactSchemaMessage({ path: ['nodes', 0], message: 'Required' }))
+    .toBe('The diagram artifact does not match a DiagramSpec at "nodes.0": Required');
+  expect(diagramArtifactSchemaMessage({ path: [], message: 'Required' }))
+    .toBe('The diagram artifact does not match a DiagramSpec: Required');
+  expect(diagramArtifactSchemaMessage(undefined)).toBe('The diagram artifact does not match a DiagramSpec: invalid');
 });

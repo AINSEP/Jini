@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diagramSpecError, validateDiagramSpec, type DiagramSpec } from '../diagrams.js';
+import { diagramSpecError, hasMissingDiagramRow, validateDiagramSpec, type DiagramSpec } from '../diagrams.js';
 
 const er: DiagramSpec = {
   direction: 'right',
@@ -75,4 +75,13 @@ describe('validateDiagramSpec', () => {
     const spec: DiagramSpec = { nodes: [{ id: 'a', title: 'A' }], edges: [{ from: 'a', to: 'missing' }] };
     expect(validateDiagramSpec({ spec }).map(({ message }) => message)).toEqual(['Edge "a->missing" references unknown node "missing".']);
   });
+});
+
+it('checks row IDs only for known endpoints naming a row', () => {
+  const node = { id: 'n', title: 'N', rows: [{ id: 'r', label: 'R' }] };
+  expect(hasMissingDiagramRow(node, 'r')).toBe(false);
+  expect(hasMissingDiagramRow(node, '')).toBe(true);
+  expect(hasMissingDiagramRow({ id: 'n', title: 'N' }, 'r')).toBe(true);
+  expect(hasMissingDiagramRow(node, undefined)).toBe(false);
+  expect(hasMissingDiagramRow(undefined, 'r')).toBe(false);
 });

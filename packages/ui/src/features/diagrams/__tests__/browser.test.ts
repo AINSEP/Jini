@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiagramSpec } from '@jini-ai/core/contracts/diagrams';
-import { loadDiagramProvider, mountDiagram } from '../browser.js';
+import { diagramListEdgeText, diagramListRows, isPreferredDiagram, loadDiagramProvider, mountDiagram } from '../browser.js';
 import { createDiagramProviderRegistry } from '../registry.js';
 
 const spec: DiagramSpec = { nodes: [{ id: 'a', title: 'A' }], edges: [] };
@@ -91,4 +91,24 @@ describe('mountDiagram', () => {
     await mounted.update({ spec });
     expect(events).toEqual(['update:2', 'destroy']);
   });
+});
+
+it('formats fallback row labels in order, including an explicitly empty detail', () => {
+  expect(diagramListRows(undefined)).toBeUndefined();
+  expect(diagramListRows([])).toBeUndefined();
+  expect(diagramListRows([{ id: '1', label: 'Name' }, { id: '2', label: 'Type', detail: '' }]))
+    .toEqual(['Name', 'Type ()']);
+});
+
+it('reuses only the active instance of the preferred provider', () => {
+  const current = { entry: { id: 'a' } };
+  expect(isPreferredDiagram(current, { id: 'a' })).toBe(true);
+  expect(isPreferredDiagram(current, { id: 'b' })).toBe(false);
+  expect(isPreferredDiagram(current, undefined)).toBe(false);
+  expect(isPreferredDiagram(undefined, { id: 'a' })).toBe(false);
+});
+
+it('preserves edge direction and distinguishes empty labels from missing labels', () => {
+  expect(diagramListEdgeText({ from: 'a', to: 'b' })).toBe('a → b');
+  expect(diagramListEdgeText({ from: 'b', to: 'a', label: '' })).toBe('b → a ()');
 });

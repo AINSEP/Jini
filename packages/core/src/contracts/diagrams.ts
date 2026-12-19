@@ -99,6 +99,13 @@ function nodeIssues({ node }: { node: DiagramNode }): DiagramIssue[] {
   return issues;
 }
 
+// Report a row mismatch only when its endpoint node and row reference are both present.
+export function hasMissingDiagramRow(node: DiagramNode | undefined, rowId: string | undefined): boolean {
+  if (!node || rowId === undefined) return false;
+  const rowIds = new Set((node.rows ?? []).map(({ id }) => id));
+  return !rowIds.has(rowId);
+}
+
 function edgeIssues({ edge, index, nodes }: { edge: DiagramEdge; index: number; nodes: ReadonlyMap<string, DiagramNode> }): DiagramIssue[] {
   const name = edge.id ?? `${edge.from}->${edge.to}`;
   const path = `edges.${edge.id ?? index}`;
@@ -107,11 +114,10 @@ function edgeIssues({ edge, index, nodes }: { edge: DiagramEdge; index: number; 
   const issues: DiagramIssue[] = [];
   if (!source) issues.push({ path, message: `Edge "${name}" references unknown node "${edge.from}".` });
   if (!target) issues.push({ path, message: `Edge "${name}" references unknown node "${edge.to}".` });
-  const rowIds = (node: DiagramNode | undefined): ReadonlySet<string> => new Set((node?.rows ?? []).map(({ id }) => id));
-  if (source && edge.fromRow !== undefined && !rowIds(source).has(edge.fromRow)) {
+  if (hasMissingDiagramRow(source, edge.fromRow)) {
     issues.push({ path, message: `Edge "${name}" fromRow "${edge.fromRow}" is not a row of node "${edge.from}".` });
   }
-  if (target && edge.toRow !== undefined && !rowIds(target).has(edge.toRow)) {
+  if (hasMissingDiagramRow(target, edge.toRow)) {
     issues.push({ path, message: `Edge "${name}" toRow "${edge.toRow}" is not a row of node "${edge.to}".` });
   }
   return issues;
