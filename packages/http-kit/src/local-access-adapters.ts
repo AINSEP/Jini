@@ -17,15 +17,19 @@ export interface LocalAccessOptions extends Omit<LocalAccessPolicy, 'mode'> {
 function admit({ request, options, upload }: {
   request: IncomingMessage; options: LocalAccessOptions; upload: boolean;
 }) {
-  const { origin, secret, modes } = options;
+  const { origin, secret, modes, opaqueOrigin } = options;
   return decideLocalAccess({
     rawHeaders: request.rawHeaders,
     method: request.method ?? '',
     route: upload ? 'upload' : 'json',
-  }, { origin, secret, mode: modes.get() });
+  }, { origin, secret, mode: modes.get(), ...(opaqueOrigin !== undefined && { opaqueOrigin }) });
 }
 
-/** Mount before CORS and body parsers. The local surface needs no CORS grants. */
+/**
+ * Mount before CORS and body parsers. The local surface needs no CORS grants.
+ * The one exception is opt-in `opaqueOrigin: 'bearer-only'` access: a host that supports browser previews
+ * handles their CORS preflights separately.
+ */
 export function createLocalAccessMiddleware(options: LocalAccessOptions) {
   return (request: IncomingMessage, response: ServerResponse, next: () => void): void => {
     const result = admit({ request, options, upload: options.isUpload?.(request) === true });
