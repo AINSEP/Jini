@@ -874,7 +874,7 @@ This guide lists 3,114 public entries in 46 packages. In compact rows, join the 
 | `@jini-ai/devops/host-checks/ast` | Find React components that call custom hooks without receiving them from the host. | `scanHookSource` |
 | `@jini-ai/devops/host-checks/ast` | Check catch handlers and error copy against host policy, with adoption and committed allowance ceilings. | `scanErrorSource`, `defaultErrorCopyPolicy`, `checkErrorRatchet`, `parseErrorBaseline` |
 | `@jini-ai/devops/host-checks` | Read debt from a trusted Git commit and derive first-time allowances from that same commit. | `debtAtBase`, `resolveDebtBase`, `resolveTrustedDebtBase` |
-| `@jini-ai/devops/host-checks` | Compare weighted findings with saved allowances and carry debt across exact Git renames. | `compareDebt`, `readFindingRows`, `findingRows`, `exactRenames` |
+| `@jini-ai/devops/host-checks` | Compare weighted findings with saved allowances and carry debt across exact Git renames. | `compareDebt`, `parseFindingBaseline`, `findingBaseline`, `readFindingRows`, `findingRows`, `exactRenames` |
 
 | Prefix | Subpaths |
 |---|---|

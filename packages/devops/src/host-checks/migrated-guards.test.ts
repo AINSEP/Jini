@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  classifyBlock, compareDebt, debtAtBase, exactRenames, extractComments, readFindingRows,
+  classifyBlock, compareDebt, debtAtBase, exactRenames, extractComments, findingBaseline, parseFindingBaseline, readFindingRows,
   resolveTrustedDebtBase, scanGitRationale, scanRationale, type FindingRow,
 } from './index.js'
 import { checkErrorRatchet, scanErrorSource, scanHookSource } from './ast.js'
@@ -174,6 +174,15 @@ describe('trusted debt and weighted findings', () => {
     expect(debtAtBase(location, { baseRef: original })).toBeNull()
     expect(() => debtAtBase(location, { baseRef: '--help' })).toThrow()
     expect(() => resolveTrustedDebtBase(repo.root, '0'.repeat(40))).toThrow('first commit')
+  })
+
+  it('round trips the legacy baseline and retains its size ledger', () => {
+    const row = { rule: 'example', file: 'one.ts', related: ['two.ts'], key: 'stable', value: 2 }
+    const baseline = findingBaseline('initial-commit', [row], { 'one.ts': 20 })
+    expect(baseline).toEqual({ version: 1, source: 'initial-commit', findings: [row], sizes: { 'one.ts': 20 } })
+    expect(parseFindingBaseline(JSON.stringify(baseline), 'initial-commit')).toEqual(baseline)
+    expect(() => parseFindingBaseline(JSON.stringify(baseline), 'unknown')).toThrow('version or source')
+    expect(() => parseFindingBaseline(JSON.stringify({ ...baseline, sizes: [] }), 'initial-commit')).toThrow('sizes')
   })
 
   it('transfers only exact renames, including related paths, and reports all four comparisons', () => {

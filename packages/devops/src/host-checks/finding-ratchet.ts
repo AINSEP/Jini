@@ -48,6 +48,26 @@ export function readFindingRows(rows: unknown): FindingRow[] {
   return findingRows(rows)
 }
 
+export interface FindingBaseline {
+  version: 1
+  source: string
+  findings: FindingRow[]
+  sizes: Record<string, unknown>
+}
+
+export function findingBaseline(source: string, findings: readonly FindingRow[], sizes: Record<string, unknown>): FindingBaseline {
+  return { version: 1, source, findings: findingRows(findings), sizes }
+}
+
+export function parseFindingBaseline(text: string, source: string): FindingBaseline {
+  const raw = JSON.parse(text) as Partial<FindingBaseline> | null
+  if (raw?.version !== 1 || raw.source !== source) throw new TypeError('Invalid finding baseline version or source')
+  const { sizes } = raw
+  // Legacy baselines carry a separate size ledger that must survive a round trip.
+  if (!sizes || typeof sizes !== 'object' || Array.isArray(sizes)) throw new TypeError('Invalid finding baseline sizes')
+  return { version: 1, source, findings: readFindingRows(raw.findings), sizes }
+}
+
 export function exactRenames(root: string, base: string, target?: string): Map<string, string> {
   const resolvedTarget = target === undefined ? {} : { target: resolveCommit(root, target) }
   const changes = changedPaths(root, resolveCommit(root, base), { ...resolvedTarget, renames: 'exact', filter: 'R' })
