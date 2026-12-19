@@ -795,6 +795,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/cms` | Content services and contracts. | `executeCommand`, `assertEntityLive`, `requireToolPermission` |
+| `@jini-ai/cms/admin-http/routes/themes/duplicate` | Duplicate themes with scalar input validation and explicit host opt-in for structure-only copies. | `themeDuplicateRoute`, `ThemeDuplicateRouteDeps` |
 
 | Prefix | Subpaths |
 |---|---|

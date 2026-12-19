@@ -1,3 +1,4 @@
+import { jsonRoute } from "@jini-ai/core/contracts/server";
 import { describe, expect, it } from "vitest";
 
 import { THEME_DUPLICATE_ERROR_STATUS, themeDuplicateRoute, type ThemeDuplicateRefusalCode, type ThemeDuplicateRouteDeps } from "../duplicate.js";
@@ -143,4 +144,48 @@ it("retains a recognized host refusal's string detail and does not refresh the p
   expect(answer).toEqual({ status: 409, body: { error: "Destination already taken.", code: "ID_TAKEN" } });
   expect(JSON.stringify(answer)).not.toContain("ERR-");
   expect(order).toEqual([]);
+});
+
+function postDuplicate(body: unknown, order: string[]) {
+  const route = jsonRoute({
+    spec: {
+      ...themeDuplicateRoute,
+      ports: { authenticate: () => PRINCIPAL, authorize: () => {} },
+    },
+    deps: makeDeps(order, { supportsStructureOnly: true }),
+    reportInternalError: () => { throw new Error("unexpected route failure"); },
+  });
+  return route.handler({
+    request: new Request("http://example.test/api/admin/v1/workspaces/ws-1/themes/src/duplicate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+    params: { workspaceId: WORKSPACE_ID, themeId: "src" },
+  });
+}
+
+describe.each(["full", "structure-only"] as const)("theme duplication input validation (%s)", (mode) => {
+  it.each([
+    ["newName", { label: "Copy" }],
+    ["newName", ["Copy"]],
+    ["newId", { id: "copy" }],
+    ["newId", ["copy"]],
+  ])("refuses a structured %s before calling the service", async (field, value) => {
+    const order: string[] = [];
+    const response = await postDuplicate({ newName: "Copy", mode, [field]: value }, order);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: { code: "BAD_REQUEST", message: `${field} must be a scalar value` } });
+    expect(order).toEqual([]);
+  });
+
+  it.each([[123, 42, "123"], [true, false, "true"], ["Copy", null, "Copy"]])(
+    "retains scalar name %s and the derived id for %s",
+    async (newName, newId, expectedName) => {
+      const order: string[] = [];
+      const response = await postDuplicate({ newName, newId, mode }, order);
+      expect(response.status).toBe(201);
+      expect(order).toEqual([`duplicate:${JSON.stringify({ sourceThemeId: "src", newName: expectedName, mode })}`, "refresh", "catalog"]);
+    },
+  );
 });
