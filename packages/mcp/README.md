@@ -17,7 +17,7 @@ sets this flag from its injected `componentCatalog` port. It never probes routes
 ## Install
 
 ```sh
-npm install @jini-ai/mcp
+npm install @jini-ai/mcp @jini-ai/daemon
 ```
 
 `@modelcontextprotocol/sdk`, `@cfworker/json-schema`, and `@jini-ai/platform` are optional
@@ -31,7 +31,7 @@ Restart Claude Code and Codex. For other stdio clients, launch `jini-mcp mailbox
 The server uses the client name and a hash of the working directory, adding a suffix for concurrent
 sessions. Set `JINI_PEER_NAME` in the server environment to pin a unique name across restarts.
 
-1. Call `list_peers {}` to find a live destination. The mailbox reaches any local agent session or chat.
+1. Call `list_peers {}` to find a live destination. The mailbox reaches registered CLI sessions and chats with a live adapter.
    `peers` lists every live name; `asleep` lists the chats whose agent is not running. A sleeping chat
    still receives mail and reads it on its owner's next turn.
 2. Call `send_message {"to":"peer-name","text":"Hello","id":"request-1"}`. Reuse that id for retries.

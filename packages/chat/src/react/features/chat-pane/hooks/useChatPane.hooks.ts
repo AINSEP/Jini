@@ -1,3 +1,6 @@
+import { useEffect, useRef } from 'react';
+import type { ObservedChatPane } from '@jini-ai/core/contracts/site/chat-core';
+import { useChatObserver } from '../../../hooks/context.js';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { SurfaceEmission } from '@jini-ai/core';
 import type { ChatAttachment, ChatMessage, ChatTransport } from '@jini-ai/chat';
@@ -150,7 +153,13 @@ export interface UseChatPaneResult extends UseChatPaneWorkingDirectoryResult {
 
 export function useChatPane(options: UseChatPaneOptions, { useConversationHook = useConversation }: { useConversationHook?: typeof useConversation } = {}): UseChatPaneResult {
   const state = usePaneState(options);
-  const controllers = usePaneControllers({ options, guard: state.guard, useConversationHook });
+  const observer = useChatObserver();
+  const live = useRef<ObservedChatPane | null>(null);
+  const pane = useRef<ObservedChatPane>({
+    conversationId: () => live.current?.conversationId() ?? null,
+    sendPrompt: text => live.current!.sendPrompt(text),
+  }).current;
+  const controllers = usePaneControllers({ options, guard: state.guard, useConversationHook, pane });
   const queue = usePaneQueue({ options, state, controllers });
   const composerState = usePaneComposerState({ options, state, controllers });
   const environment = { options, state, controllers, queue, composerState };
@@ -162,6 +171,8 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
   const { activity, queuedInputs, queuedTurn } = queue;
   const { setSelection, canSend, sendBlocker } = composerState;
   const { queueActions, sendPrompt, addAttachments } = prompt;
+  useEffect(() => { live.current = { conversationId: () => conversation.conversationId, sendPrompt }; });
+  useEffect(() => observer?.mount(pane), [observer, pane]);
 
   return {
     secretRedacted: guard.secretRedacted,

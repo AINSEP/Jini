@@ -1,0 +1,18 @@
+{
+  "app": "synthetic-shop",
+  "method": "Hand-written synthetic catalog for CI; no real product text.",
+  "tools": [
+    { "id": "promo_create", "title": "Create promotion", "description": "Create a new promotion. Set startPaused to create it without running.", "keywords": "promo discount offer new" },
+    { "id": "promo_update", "title": "Update promotion", "description": "Change the name, budget or dates of an existing promotion." },
+    { "id": "promo_pause", "title": "Pause promotion", "description": "Stop a running promotion without deleting it." },
+    { "id": "promo_delete", "title": "Delete promotion", "description": "Permanently remove a promotion." },
+    { "id": "promo_list", "title": "List promotions", "description": "List promotions with their status and budget." },
+    { "id": "vendor_acme_promo_create", "title": "Acme: create promo", "description": "Create a promo in the Acme partner network.", "keywords": "acme partner" },
+    { "id": "vendor_acme_promo_pause", "title": "Acme: pause promo", "description": "Pause a promo in the Acme partner network.", "keywords": "acme partner" },
+    { "id": "order_list", "title": "List orders", "description": "List recent customer orders, newest first." },
+    { "id": "order_refund", "title": "Refund order", "description": "Refund a customer order in full or in part." },
+    { "id": "product_create", "title": "Create product", "description": "Add a product to the shop catalog with a price and stock count." },
+    { "id": "product_update", "title": "Update product", "description": "Change a product's price, stock count or description." },
+    { "id": "report_sales", "title": "Sales report", "description": "Summarize revenue and units sold over a date range.", "usageNotes": "Use for totals; use order_list for individual orders." }
+  ]
+}

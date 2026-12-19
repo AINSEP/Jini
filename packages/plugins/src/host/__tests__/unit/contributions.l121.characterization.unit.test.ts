@@ -58,15 +58,16 @@ describe('tool contribution capture before L121', () => {
       expect(capture.seal({ sdk }).tools[0]!.description).toBe(description);
     }
   });
-  it('counts UTF-8 bytes of serialized schemas and permits exactly 65536 bytes', () => {
+  it('registers a 200 KiB schema whole instead of enforcing a per-tool byte cap', () => {
     const capture = createPluginContributionCapture({ manifest });
-    const schema = { type: 'object', description: '' };
-    const overhead = new TextEncoder().encode(JSON.stringify(schema)).byteLength;
-    const exact = { ...schema, description: 'x'.repeat(65536 - overhead) };
-    capture.tools.add({ ...tool, inputSchema: exact });
-    expect(() => capture.tools.add({ ...tool, name: 'other', inputSchema: { ...exact, description: `${exact.description}x` } })).toThrow('plugin tool schema is too large');
-    expect(() => capture.tools.add({ ...tool, name: 'other', inputSchema: { ...schema, description: 'é'.repeat(32768) } })).toThrow('plugin tool schema is too large');
-    expect(capture.seal({ sdk }).tools).toEqual([{ ...tool, inputSchema: exact }]);
+    const large = { type: 'object', description: 'x'.repeat(200 * 1024) };
+    const multibyte = { type: 'object', description: 'é'.repeat(100 * 1024) };
+    capture.tools.add({ ...tool, inputSchema: large });
+    capture.tools.add({ ...tool, name: 'other', inputSchema: multibyte });
+    expect(capture.seal({ sdk }).tools).toEqual([
+      { ...tool, inputSchema: large },
+      { ...tool, name: 'other', inputSchema: multibyte },
+    ]);
   });
   it('propagates JSON serialization errors without capturing a tool', () => {
     const capture = createPluginContributionCapture({ manifest });

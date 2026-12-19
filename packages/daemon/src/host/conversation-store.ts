@@ -16,6 +16,8 @@ export interface ConversationStorePort<Message> {
   list(required: Pad, optional?: Pad): Awaitable<readonly ConversationSummary[]>;
   create(required: Pad, optional?: Pad): Awaitable<ConversationSummary>;
   rename(required: { id: string; title: string }, optional?: Pad): Awaitable<void>;
+  /** Built-in stores notify the host even when removed through the store directly. */
+  onRemoved?(listener: (input: { id: string }) => Promise<void>): () => void;
   remove(required: { id: string }, optional?: Pad): Awaitable<void>;
   loadMessages(required: { conversationId: string }, optional?: Pad): Awaitable<readonly Message[]>;
   saveMessage(required: { conversationId: string; message: Message }, optional?: Pad): Awaitable<void>;

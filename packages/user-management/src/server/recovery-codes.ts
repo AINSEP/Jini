@@ -24,6 +24,16 @@ export interface OwnerRecoveryDeps {
 type Required<Input> = { deps: OwnerRecoveryDeps; input: Input };
 type Options = Record<string, never>;
 
+/** Hosts assemble recovery deps at runtime, so an absent or partial kit store is refused with its own text before any identity write, never a later TypeError.
+ * @complexity O(1), at most two fixed method checks; no I/O.
+ */
+function requireCodes(deps: OwnerRecoveryDeps, methods: readonly (keyof RecoveryCodeStore)[], refused: string): void {
+  const codes: Partial<RecoveryCodeStore> | undefined = deps.codes;
+  if (!codes || methods.some(method => typeof codes[method] !== 'function')) {
+    throw new IdentityValidationError({ message: `Owner recovery storage is unavailable, so ${refused}. Ask the host operator to check the recovery-code store. Details: owner-recovery-store-missing` });
+  }
+}
+
 /** Refuse staff and inactive identities before any recovery write; never assigns roles.
  * @complexity O(1), two scoped identity reads, constant memory.
  */
@@ -52,6 +62,7 @@ function codeHash({ deps, input }: Required<OwnerScope & { code: string }>): str
  */
 export async function issueRecoveryCodes(required: Required<OwnerScope & { password: string; code?: string }>, _options: Options = {}): Promise<{ codes: string[] }> {
   const { deps, input } = required;
+  requireCodes(deps, ['replace'], 'no recovery codes were issued');
   return inIdentityTransaction({ transactions: deps.auth.repos.transactions, workspaceId: input.workspaceId, execute: async () => {
     const user = await requireOwner(required);
     if (!input.password || !await deps.auth.hasher.verify({ hash: user.passwordHash, password: input.password })) {
@@ -77,6 +88,7 @@ export async function issueRecoveryCodes(required: Required<OwnerScope & { passw
  */
 export async function resetOwnerPassword(required: Required<OwnerScope & { password: string }>, _options: Options = {}): Promise<void> {
   const { deps, input } = required;
+  requireCodes(deps, ['clear'], 'the owner password was not reset');
   await inIdentityTransaction({ transactions: deps.auth.repos.transactions, workspaceId: input.workspaceId, execute: async () => {
     await requireOwner(required);
     await resetUserPassword({ deps: deps.auth, input: { ...input, callerPrincipalId: input.principalId, seededOwnerPrincipalId: deps.seededOwnerPrincipalId } });
@@ -90,11 +102,12 @@ export async function resetOwnerPassword(required: Required<OwnerScope & { passw
 }
 
 /** Redeem only in its owner/workspace transaction; concurrent redemptions have exactly one winner.
- * @throws IdentityValidationError for an unavailable code; reset failures roll back code consumption.
+ * @throws IdentityValidationError for an unavailable code or recovery store; reset failures roll back code consumption.
  * @complexity O(s) for owner sessions; one indexed hash read and at most ten deleted code rows.
  */
 export async function recoverOwner(required: Required<OwnerScope & { code: string; password: string }>, _options: Options = {}): Promise<void> {
   const { deps, input } = required;
+  requireCodes(deps, ['contains', 'clear'], 'the owner account was not recovered');
   if (!/^[a-f0-9]{64}$/.test(input.code)) {
     throw new IdentityValidationError({ message: 'The recovery code was not accepted. Use an unused code from your latest download.' });
   }

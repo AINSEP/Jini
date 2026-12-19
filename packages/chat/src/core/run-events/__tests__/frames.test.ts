@@ -192,6 +192,14 @@ describe('translateRunFrame — frame kinds', () => {
     expect(translateRunFrame({ kind: 'agent', raw: JSON.stringify({ payload: { type: 'text_delta', delta: 'hi' } }), notices }))
       .toEqual({ events: [{ kind: 'text', text: 'hi' }] });
   });
+  it('an agent tool_result frame carrying a stored-image reference keeps the reference, and the frame stays small', () => {
+    const reference = { type: 'image', mimeType: 'image/png', url: '/api/runs/r/media/0f8fad5b-d9cb-469f-a165-70867728950e.png', byteLength: 4_194_304, title: 'Home page' };
+    const raw = JSON.stringify({ runId: 'r', kind: 'agent', payload: { type: 'tool_result', toolUseId: 't', content: 'Screenshot taken', media: [reference] } });
+    // A 4 MiB screenshot used to cross this parser as ~5.6 MB of base64; the reference is the whole frame now.
+    expect(raw.length).toBeLessThan(512);
+    expect(translateRunFrame({ kind: 'agent', raw, notices }))
+      .toEqual({ events: [{ kind: 'tool_result', toolUseId: 't', content: 'Screenshot taken', isError: false, media: [reference] }] });
+  });
   it('an error frame becomes a status event and a failure carrying the message', () => {
     const outcome = translateRunFrame({ kind: 'error', raw: JSON.stringify({ payload: { message: 'boom' } }), notices });
     expect(outcome.events).toEqual([{ kind: 'status', label: 'boom' }]);
