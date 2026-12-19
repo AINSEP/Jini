@@ -68,7 +68,11 @@ export function spawnAgentChildProcess({ input, deps }: { readonly input: {
         env: input.childEnv,
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsVerbatimArguments: input.invocation.windowsVerbatimArguments,
-      }, { spawn: deps.spawn, wrapper: 'sibling', ...deps.processSupervisor }).child,
+      }, {
+        spawn: deps.spawn,
+        wrapper: deps.processSupervisor?.wrapper ?? 'sibling',
+        supervisorPath: deps.processSupervisor?.supervisorPath,
+      }).child,
     };
   } catch (error) {
     return { kind: 'error', error };
