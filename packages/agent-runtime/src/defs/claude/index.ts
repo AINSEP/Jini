@@ -2,7 +2,8 @@ import { loadMmdRouteModels } from '../../mmd-routes.js';
 import { loadAnthropicLiveModels, mergeLiveModels } from '../../anthropic-live-models.js';
 import { loadClaudeCodeModels } from '../../claude-code-models.js';
 import { resolveNativeCapabilityDenies, resolveNativeToolDenies } from '../../native-tool-policy.js';
-import { CLAUDE_FILESYSTEM_MINIMUM_VERSION, claudeFilesystemSettings, validateFilesystemLaunch, validateReadOnlyExtraDirs } from '../../claude-filesystem-policy.js';
+import { CLAUDE_FILESYSTEM_MINIMUM_VERSION } from './filesystem-version.js';
+import { claudeFilesystemSettings, validateFilesystemLaunch, validateReadOnlyExtraDirs } from '../../claude-filesystem-policy.js';
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 // Reasoning's synthetic Default keeps its own label, separate from the model default: that was
 // the old picker. The picker levels and per-model defaults now live in effort.ts, with no Default.
