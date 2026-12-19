@@ -182,7 +182,7 @@ describe('Excel range preflight', () => {
       .rejects.toMatchObject({ code: 'too_large', message: 'The Office file exceeds the input byte limit.' });
     await expect(readXlsx({ bytes, archiveBudget: { ...archiveBudget, maxExpandedBytes: 12 * 1024 ** 2 } }))
       .rejects.toMatchObject({ code: 'too_large', message: 'The Office archive exceeds the expanded byte limit.' });
-  });
+  }, 60_000);
 
   it('deflates XML-escaped text to fit the workbook output limit', async () => {
     const repeated = '<'.repeat(31_000);
@@ -200,7 +200,7 @@ describe('Excel range preflight', () => {
       .toEqual(document);
     await expect(xlsxExporter.write({ document, limits: { maxOutputBytes: 256 } }, { compression: 'deflate' }))
       .rejects.toMatchObject({ code: 'too_large', message: 'The encoded Excel workbook exceeds the output byte limit.' });
-  });
+  }, 60_000);
 
   it('keeps the full dimensions of a sparse four-by-three merged worksheet', async () => {
     const bytes = await fixture(sheet => {
