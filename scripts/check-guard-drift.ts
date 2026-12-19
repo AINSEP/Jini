@@ -35,6 +35,7 @@ import { checkHardwiring } from './check-hardwiring.js';
 import { checkEnvAccess } from './check-env-access.js';
 import { checkEngineBoundaries, type Violation } from './check-engine-boundaries.js';
 import { checkExtensionlessImports } from './check-extensionless-imports.js';
+import { checkModuleContract } from './check-module-contract.js';
 import { checkKyselyIsolation } from './check-kysely-isolation.js';
 import { checkModelFallbackFreshness } from './check-model-fallback-freshness.js';
 import { checkProtocolPurity } from './check-protocol-purity.js';
@@ -166,12 +167,17 @@ async function main(): Promise<void> {
   const baselinePath = path.join(__dirname, 'guard-baseline.json');
   const baselineFile = JSON.parse(readFileSync(baselinePath, 'utf8')) as GuardBaselineFile;
   const { added: drift, removed } = diffAgainstBaseline(baselineFile.violations, current);
-  // R16 has its own shrink-only debt file. The general baseline cannot grant a second allowance.
-  const isolation = checkKyselyIsolation({ repoRoot: REPO_ROOT }, {
+  // R16 and R17 share the trusted CI base but own separate shrink-only baselines.
+  // Neither can be waived through the general guard baseline.
+  const debtBase = {
     baseRef: process.env.KYSELY_ISOLATION_BASE_REF || 'HEAD',
     firstCommit: process.env.KYSELY_ISOLATION_FIRST_PUSH_COMMIT || '',
-  });
-  const added = [...drift, ...isolation];
+  };
+  const added = [
+    ...drift,
+    ...checkKyselyIsolation({ repoRoot: REPO_ROOT }, debtBase),
+    ...checkModuleContract({ repoRoot: REPO_ROOT }, debtBase),
+  ];
 
   if (removed.length > 0) {
     console.log(
