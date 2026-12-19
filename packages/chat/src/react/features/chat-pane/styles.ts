@@ -161,6 +161,25 @@ export const CHAT_PANE_STYLES = `
 }
 .jini-message-list__jump-btn:hover { color: var(--jini-chat-text-strong); }
 .jini-message-list__jump-btn:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 2px; }
+
+/* Keep separation local to assistant Markdown and rendered extension cards. */
+.jini-message-assistant .jini-message-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--jini-chat-message-block-gap, 0.75rem);
+}
+
+.jini-message-assistant .jini-message-content > * {
+  margin-block: 0;
+}
+
+.jini-message-assistant > * + .jini-message-ext-events,
+.jini-message-assistant > * + .jini-message-extension,
+.jini-message-assistant > .jini-message-extension + *,
+.jini-message-ext-events > .jini-message-extension + .jini-message-extension {
+  margin-block-start: var(--jini-chat-extension-card-gap, 0.75rem);
+}
+
 .jini-chat-pane .jini-message {
   margin-bottom: 20px;
   color: var(--jini-chat-text);

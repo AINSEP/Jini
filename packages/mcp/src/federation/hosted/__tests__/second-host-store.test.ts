@@ -482,6 +482,27 @@ test("a local development HTTP endpoint is normalized without demanding HTTPS", 
   expect((await deps.repo.findByServerId(hostedInput))?.url).toBe("http://localhost:8181/mcp");
 });
 
+test("host-approved LAN HTTP is saved and resolved only while approved and credential-free", async () => {
+  const url = "http://192.168.1.20:8181/mcp";
+  const allowLanHttp = vi.fn(({ url: candidate }: { url: string }) => candidate === url);
+  const deps = { ...setupStore(), allowLanHttp };
+  const input = { ...hostedInput, authMode: "none", url };
+  await entry.saveExternalMcpServer(deps, input);
+  const resolved = await entry.readEnabledExternalMcpConfigs({ deps, workspaceId: WS });
+  expect(resolved.failures).toEqual([]);
+  expect(resolved.configs.map(config => config.target)).toEqual([{ kind: "streamable_http", url, headers: {} }]);
+  expect(allowLanHttp.mock.calls).toEqual([[{ url }], [{ url }]]);
+  await expect(entry.saveExternalMcpServer(deps, { ...input, authMode: "static_env", accessToken: "fixture-token" }))
+    .rejects.toMatchObject({ field: "url" });
+  await expect(entry.saveExternalMcpServer(deps, { ...input, url: url + "?token=fixture-token" }))
+    .rejects.toMatchObject({ field: "url" });
+  expect(allowLanHttp).toHaveBeenCalledTimes(2);
+  allowLanHttp.mockReturnValue(false);
+  expect(await entry.readEnabledExternalMcpConfigs({ deps, workspaceId: WS })).toEqual({
+    configs: [], failures: [{ serverId: input.serverId, reason: "the saved MCP URL is no longer allowed by the host transport policy" }],
+  });
+});
+
 test.each([
   { field: "args", patch: (n: number) => ({ args: Array.from({ length: n }, (_, i) => `--arg-${i}`).join(" ") }), label: "arguments" },
   { field: "env", patch: (n: number) => ({ env: Array.from({ length: n }, (_, i) => `ENTRY_${i}=value`).join("\n") }), label: "environment variables" },

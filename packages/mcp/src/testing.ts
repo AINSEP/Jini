@@ -34,6 +34,53 @@ export async function scoreCommandSearch({ cases, search }: {
   return { total: evidence.length, top1, top3, top5, cases: evidence };
 }
 
+function visibleToolIds(ids: readonly string[]): Set<string> {
+  assert.ok(ids.length > 0, 'The visible tool roster must not be empty.');
+  const visible = new Set<string>();
+  for (const id of ids) {
+    assert.ok(typeof id === 'string' && id.trim().length > 0, 'Visible tool IDs must be nonblank strings.');
+    assert.ok(!visible.has(id), 'Visible tool IDs must be unique.');
+    visible.add(id);
+  }
+  return visible;
+}
+
+function distinctSearchCases(cases: readonly CommandSearchCase[], visible: ReadonlySet<string>) {
+  const phrases = new Map<string, Set<string>>();
+  const distinct: CommandSearchCase[] = [];
+  for (const entry of cases) {
+    const { phrase, expectedId } = entry;
+    assert.ok(typeof phrase === 'string' && phrase.trim().length > 0, 'Search case phrases must be nonblank strings.');
+    assert.ok(visible.has(expectedId), 'Each expected tool ID must be in the visible roster.');
+    const seen = phrases.get(expectedId) ?? new Set<string>();
+    if (seen.has(phrase)) continue;
+    seen.add(phrase);
+    phrases.set(expectedId, seen);
+    distinct.push(entry);
+  }
+  return { distinct, authored: phrases };
+}
+
+/** Check an entire principal-scoped roster against authored searches without invoking tools. */
+export async function checkToolFindability({ visibleIds, cases, search }: {
+  visibleIds: readonly string[];
+  cases: readonly { phrase: string; expectedId: string }[];
+  search: Parameters<typeof scoreCommandSearch>[0]['search'];
+}): Promise<{ missingCases: string[]; unreachable: string[]; unexpectedIds: string[] }> {
+  const visible = visibleToolIds(visibleIds);
+  const { distinct, authored } = distinctSearchCases(cases, visible);
+  const evidence = await scoreCommandSearch({ cases: distinct, search });
+  const reached = new Set(evidence.cases
+    .filter(({ rank }) => rank !== null && rank <= 5)
+    .map(({ expectedId }) => expectedId));
+  const unexpected = new Set(evidence.cases.flatMap(({ ids }) => ids.filter(id => !visible.has(id))));
+  return {
+    missingCases: [...visible].filter(id => !authored.has(id)).sort(),
+    unreachable: [...authored.keys()].filter(id => !reached.has(id)).sort(),
+    unexpectedIds: [...unexpected].sort(),
+  };
+}
+
 export interface CommandSurfaceFixtureRequest {
   readonly name: string;
   readonly input?: Record<string, unknown>;

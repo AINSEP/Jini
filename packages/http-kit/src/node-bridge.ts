@@ -22,6 +22,7 @@ import { sendWebResponse } from './node-response.js';
 import { bindNodeResponseLifetime } from './node-response-lifetime.js';
 
 export { sendWebResponse, type SendWebResponseOptions } from './node-response.js';
+export { sendFileResponse } from './node-file-response.js';
 export { readBoundedBody, type BoundedBodyOptions, type BoundedBodyResult, type BoundedBodyFailure } from './node-body.js';
 export { validateRequestMetadata, type RequestMetadataPolicy, type RequestMetadataResult } from './node-metadata.js';
 
@@ -386,7 +387,9 @@ async function serveRoute(dispatch: Dispatch, { url, match }: { url: URL; match:
     return;
   }
   try {
-    await sendWebResponse({ response, res: out }, { headOnly: method === 'HEAD' });
+    // An early 413 must reach the client before Node closes a connection with unread upload data.
+    const closeOnError = response.status === 413 && !dispatch.incoming.complete;
+    await sendWebResponse({ response, res: out }, { headOnly: method === 'HEAD', closeOnError });
   } catch (error) {
     // Headers are already on the wire, so no error page can follow: cut the connection so the
     // client sees a failed response instead of a silently truncated one. The bridge owns this write,
