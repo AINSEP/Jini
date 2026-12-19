@@ -42,9 +42,18 @@ describe('tool-call receipts bound by dialect', () => {
 
   it('binds nothing for a dialect with no receipt or a def that declares none', () => {
     // Only the shared folder-limit policy is bound for every def; no receipt, delivery, bridge or staging slot appears.
-    expect(forDialect('codex')).toEqual({ filesystem: { supported: expect.any(Function) } });
+    expect(forDialect('unknown-fixture-dialect')).toEqual({ filesystem: { supported: expect.any(Function) } });
     expect(ports().strategies.for({ def: {} as RuntimeAgentDef })).toEqual({ filesystem: { supported: expect.any(Function) } });
   });
+});
+
+it('binds first-event timing only for the opted-in parser dialect', () => {
+  expect(forDialect('codex')).toEqual({
+    filesystem: { supported: expect.any(Function) },
+    firstEventTiming: { enabled: expect.any(Boolean), report: expect.any(Function) },
+  });
+  expect(forDialect('opencode').firstEventTiming).toBeUndefined();
+  expect(forDialect('legacy-google-stream-json').firstEventTiming).toBeUndefined();
 });
 
 describe('bound plans keep the same config and executable env keys the daemon used to import', () => {
