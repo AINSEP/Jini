@@ -18,6 +18,8 @@ function openingAttributes({ html, start, end }: { html: string; start: number; 
   const attributeStart = /^<[^\s/>]+/u.exec(opening)?.[0].length;
   if (!attributeStart) return [];
   const attributes: OpeningAttribute[] = [];
+  // The host parser has already located one opening tag. Tokenize only that exact span,
+  // keeping quotes together so a style-looking string inside another attribute is not a match.
   const pattern = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/gu;
   pattern.lastIndex = attributeStart;
   for (let match = pattern.exec(opening); match; match = pattern.exec(opening)) {
