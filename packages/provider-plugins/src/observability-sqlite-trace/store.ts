@@ -3,15 +3,15 @@
  * the row mappers both ports share. The plugin owns this file; it is never the application database.
  */
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { appendSerialTask } from '@jini-ai/core/primitives';
 import { serializeTraceAccess } from './contract.js';
 import type { AiContentCapture, AiTraceEvent, AiTracePayloadSizes } from '@jini-ai/core/contracts/ai-trace';
 import type { OpenSqliteTraceDatabase, ResourceSampleRecord, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
 import { aiTraceStatement, failureStatement, fillRunModel, turnPayloadStatement } from './ai-trace-rows.js';
 import { errorStatement, resourceSampleStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
 import { createResourceSampler, type ResourceSampler, type ResourceSamplerOptions } from './resource-sampler.js';
+import { createRetentionMaintenance, type TraceRetention } from './retention.js';
 import { migrate } from './schema.js';
-import type { Statement } from './statements.js';
+import { createWriteQueue } from './write-queue.js';
 
 export interface SqliteTraceStore {
   readonly capture: AiContentCapture;
@@ -23,11 +23,12 @@ export interface SqliteTraceStore {
   recordError(required: TraceErrorRecord): void;
   recordResourceSample(required: ResourceSampleRecord): void;
   recordTurnPayload(required: AiTracePayloadSizes): void;
+  droppedWrites(required: Record<string, never>): number;
   flush(required: Record<string, never>): Promise<void>;
   close(required: Record<string, never>): Promise<void>;
 }
 
-interface DatabaseOptions { open: OpenSqliteTraceDatabase; path: string }
+interface DatabaseOptions { open: OpenSqliteTraceDatabase; path: string; retention?: TraceRetention }
 type FailureReporter = (required: { readonly error: unknown }) => void;
 
 // A synchronous driver can wait for locks while another connection's migration awaits a microtask.
@@ -50,7 +51,11 @@ function closeDatabase({ db, report }: { db: SqliteTraceDatabase; report: Failur
 async function openDatabase({ options, report }: { options: DatabaseOptions; report: FailureReporter }): Promise<SqliteTraceDatabase> {
   const db = await options.open({ path: options.path });
   try {
-    await serializeTraceAccess(db, () => migrate({ db }));
+    await serializeTraceAccess(db, async () => {
+      // SQLite can enable incremental page reclamation before the first table is written.
+      if (options.retention !== undefined) await db.exec({ sql: 'PRAGMA auto_vacuum = INCREMENTAL' });
+      await migrate({ db });
+    });
     return db;
   } catch (error) {
     await closeDatabase({ db, report });
@@ -58,38 +63,11 @@ async function openDatabase({ options, report }: { options: DatabaseOptions; rep
   }
 }
 
-function scheduleOpen({ options, report }: { options: DatabaseOptions; report: FailureReporter }): Promise<SqliteTraceDatabase> {
-  const chain = migrationChain({ open: options.open });
-  const next = chain.pending.then(() => openDatabase({ options, report }));
+function schedule<T>(open: OpenSqliteTraceDatabase, work: () => Promise<T>): Promise<T> {
+  const chain = migrationChain({ open });
+  const next = chain.pending.then(work);
   chain.pending = next.then(() => undefined, () => undefined);
   return next;
-}
-
-function createWriteQueue({ options, report }: { options: DatabaseOptions; report: FailureReporter }) {
-  let db: SqliteTraceDatabase | undefined;
-  let tail = Promise.resolve();
-  let closing: Promise<void> | undefined;
-  return {
-    write({ create }: { create: () => Statement }): void {
-      if (closing) return;
-      tail = appendSerialTask({ previous: tail, onError: error => report({ error }), task: async () => {
-        const statement = create();
-        db ??= await scheduleOpen({ options, report });
-        const connection = db;
-        await serializeTraceAccess(connection, () => connection.run(statement));
-      } });
-    },
-    flush(_required: Record<string, never>): Promise<void> {
-      return tail;
-    },
-    close(_required: Record<string, never>): Promise<void> {
-      closing ??= tail.then(async () => {
-        if (db) await closeDatabase({ db, report });
-        db = undefined;
-      });
-      return closing;
-    },
-  };
 }
 
 /** Opens on first use, writes in order through one queue, and closes once. A failed write is reported
@@ -105,11 +83,24 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   const report: FailureReporter = ({ error }) => { orFallbackSync({
     work: () => optional.onFailure?.({ error }), fallback: undefined, step: 'sqlite-trace.onFailure',
   }); };
-  const queue = createWriteQueue({ options: required, report });
+  const maintenance = required.retention === undefined ? undefined : createRetentionMaintenance({
+    path: required.path, tags: settings.tags, retention: required.retention,
+    serialize: work => schedule(required.open, work), report,
+  });
+  const queue = createWriteQueue({
+    connect: () => schedule(required.open, () => openDatabase({ options: required, report })),
+    serialize: work => schedule(required.open, work),
+    afterCommit: db => maintenance?.start(db),
+    close: async db => {
+      await maintenance?.stop();
+      await closeDatabase({ db, report });
+    },
+    report,
+  });
   const sampler: ResourceSampler | undefined = optional.resourceSampling === undefined ? undefined
     : createResourceSampler({
       ...optional.resourceSampling,
-      record: sample => queue.write({ create: () => resourceSampleStatement({ input: sample, settings }) }),
+      record: sample => queue.write(() => resourceSampleStatement({ input: sample, settings })),
       ...(optional.resourceSampling.onFailure === undefined && optional.onFailure === undefined
         ? {} : { onFailure: optional.resourceSampling.onFailure ?? optional.onFailure }),
     });
@@ -117,25 +108,28 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     capture,
     tags: settings.tags,
     recordAiTrace({ event }) {
-      queue.write({ create: () => aiTraceStatement({ event, settings }) });
-      if (event.kind === 'run_finished' && event.outcome === 'failed' && settings.capture === 'full') {
-        const failure = event.error?.failure;
-        if (failure) queue.write({ create: () => failureStatement({ event, failure, settings }) });
-      }
-      if (event.kind === 'model_turn' && typeof event.model === 'string' && event.model.trim()) {
-        queue.write({ create: () => fillRunModel({ event, settings }) });
-      }
+      queue.writeGroup(() => {
+        const row = aiTraceStatement({ event, settings });
+        // Full capture persists the structured failure alongside its terminal row.
+        if (event.kind === 'run_finished' && event.outcome === 'failed' && settings.capture === 'full' && event.error?.failure) {
+          return [row, failureStatement({ event, failure: event.error.failure, settings })];
+        }
+        // A model turn and its inferred run metadata must be admitted and committed together.
+        return event.kind === 'model_turn' && typeof event.model === 'string' && event.model.trim()
+          ? [row, fillRunModel({ event, settings })] : [row];
+      });
       if (event.kind === 'run_started') sampler?.runStarted({ traceId: event.traceId, runId: event.runId });
       else if (event.kind === 'model_turn') sampler?.turnEnded({ traceId: event.traceId, turnId: event.turnId });
       else if (event.kind === 'run_finished') sampler?.runEnded({ traceId: event.traceId });
     },
     turnStarted: input => sampler?.turnStarted(input),
-    recordSpan: input => queue.write({ create: () => spanStartStatement({ input, settings }) }),
-    finishSpan: input => queue.write({ create: () => spanEndStatement({ input, settings }) }),
-    recordError: input => queue.write({ create: () => errorStatement({ input, settings }) }),
-    recordResourceSample: input => queue.write({ create: () => resourceSampleStatement({ input, settings }) }),
-    recordTurnPayload: input => queue.write({ create: () => turnPayloadStatement({ payload: input, settings }) }),
+    recordSpan: input => queue.write(() => spanStartStatement({ input, settings })),
+    finishSpan: input => queue.write(() => spanEndStatement({ input, settings })),
+    recordError: input => queue.write(() => errorStatement({ input, settings }), true),
+    recordResourceSample: input => queue.write(() => resourceSampleStatement({ input, settings })),
+    recordTurnPayload: input => queue.write(() => turnPayloadStatement({ payload: input, settings })),
     flush: queue.flush,
-    close: (required) => { sampler?.stop(); return queue.close(required); },
+    droppedWrites: queue.droppedWrites,
+    close: () => { sampler?.stop(); return queue.close(); },
   };
 }
