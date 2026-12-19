@@ -17,7 +17,9 @@ export function withSyncSqliteTransaction<T>(
   const nested = mode === "savepoint" || active();
   // SQLite resolves reused savepoint names to the innermost matching savepoint.
   const name = "jini_sync";
-  db.exec(nested ? `SAVEPOINT ${name}` : mode === "deferred" ? "BEGIN" : "BEGIN IMMEDIATE");
+  // Deferred mode leaves lock acquisition to the first statement.
+  const begin = mode === "deferred" ? "BEGIN" : "BEGIN IMMEDIATE";
+  db.exec(nested ? `SAVEPOINT ${name}` : begin);
   try {
     const result = work();
     // A pending callback would escape the transaction and could commit only part of its work.

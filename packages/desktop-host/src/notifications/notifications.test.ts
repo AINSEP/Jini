@@ -21,11 +21,13 @@ function setupKernel(db: DatabaseSync) {
       close: () => db.close(),
       prepare: source => {
         const statement = db.prepare(source);
+        // The kernel uses the better-sqlite3 array convention; node:sqlite takes positional arguments.
+        const positional = (parameters: unknown) => parameters as SQLInputValue[];
         return {
           reader: statement.columns().length > 0,
-          all: (...args) => statement.all(...args as SQLInputValue[]),
-          run: (...args) => statement.run(...args as SQLInputValue[]),
-          iterate: (...args) => statement.iterate(...args as SQLInputValue[]),
+          all: parameters => statement.all(...positional(parameters)),
+          run: parameters => statement.run(...positional(parameters)),
+          iterate: parameters => statement.iterate(...positional(parameters)),
         };
       },
     },
