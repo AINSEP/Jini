@@ -1,3 +1,4 @@
+import { vendorHttpError, vendorBodyError } from './vendor-failure.js';
 /**
  * Shared plumbing for every OpenAI-wire-compatible vendor (OpenAI itself,
  * ImageRouter, custom-image, and — in a later pass — AIHubMix): URL
@@ -244,14 +245,14 @@ export function buildOpenAISpeechUrl({ baseUrl, isAzure }: { baseUrl: string; is
 
 /** Parses an OpenAI-compatible JSON response, throwing a clear, provider-tagged error on a non-OK status or non-JSON body. */
 export async function parseOpenAICompatibleJson({ resp, providerTag }: { resp: Response; providerTag: string }, { statusTag = providerTag }: { statusTag?: string } = {}): Promise<unknown> {
-  const text = await resp.text();
   if (!resp.ok) {
-    throw new Error(`${statusTag} ${resp.status}: ${truncate({ s: text, n: 240 })}`);
+    throw await vendorHttpError(resp, `${statusTag}`);
   }
+  const text = await resp.text();
   try {
     return JSON.parse(text);
   } catch {
-    throw new Error(`${providerTag} non-JSON response: ${truncate({ s: text, n: 200 })}`);
+    throw vendorBodyError(`${providerTag} non-JSON response`, text);
   }
 }
 
@@ -278,7 +279,7 @@ export async function bytesFromOpenAICompatibleData(
     // — UPLOAD-class (2min), not GENERATE-class (10min): see FETCH_TIMEOUT_MS's own doc.
     const mediaResp = await assertAndFetchExternalAsset({ url }, { ...outbound, init: requestInit });
     if (!mediaResp.ok) {
-      throw new Error(`${providerTag} media fetch ${mediaResp.status}`);
+      throw await vendorHttpError(mediaResp, `${providerTag} media fetch`);
     }
     return Buffer.from(await mediaResp.arrayBuffer());
   }
