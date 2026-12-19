@@ -152,7 +152,9 @@ describe('delegated tool route: a tool family answers as a group on both gateway
       expect(result).toMatchObject({ ok: false, error: { code: 'UNKNOWN_TOOL', message: expect.stringContaining('content_read.item_130') } });
       expect(JSON.stringify(result).length).toBeLessThan(5_000);
       if (result.ok) throw new Error('expected family discovery');
-      const family = result.error.details?.family as { members: string[]; selector?: { byValue: Record<string, string> }; nextCursor?: number };
+      const { family } = result.error.details as { family: {
+        members: string[]; selector?: { byValue: Record<string, string> }; nextCursor?: number;
+      } };
       expect(family.members.length).toBeLessThanOrEqual(64);
       seenMembers.push(...family.members);
       seenValues.push(...Object.entries(family.selector?.byValue ?? {}));
@@ -181,7 +183,7 @@ describe('delegated tool route: a tool family answers as a group on both gateway
       members: [], selector: { byValue: Object.fromEntries(aliases.slice(64)) },
     } } } });
     if (second.ok) throw new Error('expected family discovery');
-    expect(second.error.details?.family).not.toHaveProperty('nextCursor');
+    expect(second.error.details).not.toHaveProperty('family.nextCursor');
   });
 
   it.each([
