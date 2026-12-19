@@ -462,9 +462,13 @@ function registerResourceHandlers({ cfg, server, ctx, withActivity }: {
 function bindDeleteLifetime(ctx: McpToolContext, hook: McpToolContext['deleteApproval'], lifetime: AbortSignal): McpToolContext {
   if (!hook) return ctx;
   return { ...ctx, deleteApproval: (call, execute) => {
-      // SDK cancellation covers one request. Transport closure withdraws all open cards.
-      const signal = call.signal ? AbortSignal.any([call.signal, lifetime]) : lifetime;
-      return hook({ ...call, signal }, execute);
+    // SDK cancellation covers one request. Transport closure withdraws all open cards.
+    const signal = call.signal ? AbortSignal.any([call.signal, lifetime]) : lifetime;
+    return hook({ ...call, signal }, async args => {
+      // A late callback from a disconnected client cannot consume a stale decision.
+      signal.throwIfAborted();
+      await execute(args);
+    });
   } };
 }
 

@@ -1,3 +1,5 @@
+import { createMcpToolServer, type McpTransportLike } from '../tool-server.js';
+import { createToolServerCapture } from './tool-server-capture.fixture.js';
 import { createExecuteDelegatedToolTool } from '../tools/delegated-tool.js';
 import { expect, it } from 'vitest';
 import { handleToolCall, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
@@ -50,4 +52,31 @@ it('gates a delegated tool by canonical destination before its authenticated dis
   expect(result.isError).toBe(true);
   expect(proposals).toEqual([{ name: 'remove', input: { path: 'a' } }]);
   expect(invoked).toEqual([]);
+});
+
+it.each(['disconnect', 'cancel'])('withdraws a pending request on %s and rejects a late dispatch', async event => {
+  const capture = createToolServerCapture();
+  const transport: McpTransportLike = { close: async () => {} };
+  const controller = new AbortController();
+  const effects: unknown[] = [];
+  const tool: McpToolDef = { name: 'remove', description: 'Remove', inputSchema, handler: ({ args }) => effects.push(args) };
+  let opened!: () => void;
+  const waiting = new Promise<void>(resolve => { opened = resolve; });
+  let refused = false;
+  await createMcpToolServer({ name: 'tests', version: '1', tools: [tool], resolveBaseUrl: () => 'http://localhost' }, {
+    createServer: () => capture.server,
+    deleteApproval: async ({ signal }, execute) => {
+      opened();
+      await new Promise(resolve => signal!.addEventListener('abort', resolve, { once: true }));
+      await execute({ path: 'a' }).catch(() => { refused = true; });
+      return [{ path: 'a', status: 'cancelled' }];
+    },
+  }).run({ transport });
+  const pending = capture.call('remove', { path: 'a' }, event === 'cancel' ? controller.signal : undefined);
+  await waiting;
+  if (event === 'cancel') controller.abort();
+  else transport.onclose!();
+  expect(await pending).toMatchObject({ isError: true });
+  expect(refused).toBe(true);
+  expect(effects).toEqual([]);
 });
