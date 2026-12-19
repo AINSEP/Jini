@@ -3,7 +3,7 @@ import { InteractiveUiRegistry } from '@jini-ai/ui/interactive-ui';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod/v3';
-import { CanvasEditor, ViewCanvas, type CanvasEditorPorts, type CanvasSaveResult, type CanvasViewPorts } from '../index.js';
+import { CanvasEditor, ViewCanvas, type CanvasEditorPorts, type CanvasPageRevision, type CanvasSaveResult, type CanvasViewPorts } from '../index.js';
 import { createCanvasCatalog, type CanvasDocument, type CanvasJsonObject } from '../core/index.js';
 
 const registry = new InteractiveUiRegistry({ entries: [] });
@@ -65,6 +65,33 @@ describe('CanvasEditor', () => {
       pageId: 'tasks', expectedRevision: 'r2', document: { ...remote, title: 'My draft' },
     });
   });
+});
+
+it('rebases an open draft on a published revision before Save and ignores delayed updates', async () => {
+  let latest: CanvasPageRevision | undefined;
+  let notify!: () => void;
+  const remote = { ...document, dataModel: { task: 'Published elsewhere' } };
+  const save = vi.fn<CanvasEditorPorts['store']['save']>().mockImplementation(async ({ document: saved }) =>
+    ({ status: 'saved', page: { revision: 'r3', document: saved } }));
+  const ports: CanvasEditorPorts = {
+    ...view, palette: [], newNodeId: () => 'new',
+    store: { load: async () => ({ revision: 'r1', document }), save },
+    incomingRevision: {
+      getSnapshot: () => latest,
+      subscribe: ({ listener }) => { notify = listener; return () => {}; },
+      isNewer: ({ incoming, current }) => incoming > current,
+    },
+  };
+  render(<CanvasEditor pageId="tasks" ports={ports} />);
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Page title' }), { target: { value: 'My draft' } });
+  act(() => { latest = { revision: 'r2', document: remote }; notify(); });
+  expect(screen.getByRole('button', { name: 'Published elsewhere' })).toBeInTheDocument();
+  act(() => { latest = { revision: 'r1', document }; notify(); });
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Save page' }));
+  await waitFor(() => expect(save).toHaveBeenCalledExactlyOnceWith({
+    pageId: 'tasks', expectedRevision: 'r2', document: { ...remote, title: 'My draft' },
+  }));
 });
 
 it('keeps a conflicting draft visible and refuses to save until the conflict is resolved', async () => {
