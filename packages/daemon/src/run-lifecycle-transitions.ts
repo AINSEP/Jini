@@ -175,6 +175,7 @@ export function createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunT
     record.resumable = false;
     record.lastCancelRequest = undefined;
     record.terminalEndEntry = undefined;
+    delete record.failureTrace;
     // Mirrors `start()`'s own arm call: a resumed run gets exactly the same fresh slow-run window a
     // freshly-started one does. Without this, `finish()`'s `record.slowRunWatchdog?.cancel()` (which
     // never fires again on its own — the underlying timer is one-shot) left the notice permanently

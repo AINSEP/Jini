@@ -6,7 +6,7 @@ import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { appendSerialTask } from '@jini-ai/core/primitives';
 import type { AiContentCapture, AiTraceEvent } from '@jini-ai/core/contracts/ai-trace';
 import type { OpenSqliteTraceDatabase, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
-import { aiTraceStatement, fillRunModel } from './ai-trace-rows.js';
+import { aiTraceStatement, failureStatement, fillRunModel } from './ai-trace-rows.js';
 import { errorStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
 import { migrate } from './schema.js';
 import type { Statement } from './statements.js';
@@ -105,6 +105,10 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     tags: settings.tags,
     recordAiTrace({ event }) {
       queue.write({ create: () => aiTraceStatement({ event, settings }) });
+      if (event.kind === 'run_finished' && event.outcome === 'failed' && settings.capture === 'full') {
+        const failure = event.error?.failure;
+        if (failure) queue.write({ create: () => failureStatement({ event, failure, settings }) });
+      }
       if (event.kind === 'model_turn' && typeof event.model === 'string' && event.model.trim()) {
         queue.write({ create: () => fillRunModel({ event, settings }) });
       }

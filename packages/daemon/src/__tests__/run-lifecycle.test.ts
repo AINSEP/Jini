@@ -1270,11 +1270,13 @@ it('keeps typed failure evidence on the error, terminal event and rehydrated run
   await lifecycle.emit({ runId, input: { event: 'stderr', data: { chunk: 'Bearer sensitive-token\nplan expired' } } });
   const status = await lifecycle.finish({ runId, status: 'failed', code: 7, signal: null, resumable: true });
   expect(status.failure).toMatchObject({ runId, code: 'PLAN_LIMIT', exitCode: 7, status: 429, vendorMessage: 'Upgrade required' });
+  expect(lifecycle.readFailureTrace?.({ runId })?.error?.failure).toEqual(status.failure);
   expect(status.reason).toContain('plan expired');
   expect(status.reason).not.toContain('sensitive-token');
   const recovered = createRunLifecycle({ eventLog });
   await recovered.rehydrate({});
   expect(await recovered.get({ runId })).toEqual(status);
+  expect(recovered.readFailureTrace?.({ runId })?.error?.failure).toEqual(status.failure);
   const events: RunProtocolEvent[] = [];
   await recovered.stream({ runId, onEvent: event => events.push(event) });
   expect(events.at(-1)).toMatchObject({ kind: 'end', payload: { failure: status.failure, reason: status.reason } });
