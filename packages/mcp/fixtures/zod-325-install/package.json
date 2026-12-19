@@ -1,0 +1,7 @@
+{
+  "name": "jini-mcp-zod-325-test-fixture",
+  "private": true,
+  "devDependencies": {
+    "zod": "3.25.76"
+  }
+}

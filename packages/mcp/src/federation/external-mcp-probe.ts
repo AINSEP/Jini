@@ -8,6 +8,25 @@ import { createFetchMcpHttpExchange } from "./adapter.http.js";
 import type { McpHttpExchange, McpHttpLaunchSpec, McpSessionPort } from "./ports.js";
 import { probeExternalMcpServer as probeHostedMcpServer, type ExternalMcpProbeFailure, type ExternalMcpProbeSessionFactory, type ExternalMcpProbePorts, type ExternalMcpStdioVerification } from "./hosted/probe.js";
 
+import { resolveSavedStdioConfig } from "./hosted/store-config.js";
+
+/** Connect the existing saved-row resolver to a host's approval, launcher and review cache. */
+export function createExternalMcpStdioVerification(
+  { store, approve, connect, remember }: Omit<ExternalMcpStdioVerification, "resolve"> & {
+    readonly store: Parameters<typeof resolveSavedStdioConfig>[0]["deps"];
+  },
+): ExternalMcpStdioVerification {
+  return {
+    approve, connect, remember,
+    resolve: ({ record, signal }) => {
+      signal.throwIfAborted();
+      return resolveSavedStdioConfig({ record, deps: store });
+    },
+  };
+}
+
+export type { ExternalMcpStdioVerification } from "./hosted/probe.js";
+
 /** The deps slice the probe itself reads. The host's own deps type (its store sealer, its OAuth service)
  *  extends this and reaches the store only through {@link ExternalMcpProbeHost.readEnabledConfigs}. */
 export interface ExternalMcpProbeBaseDeps {
@@ -40,6 +59,8 @@ export interface ExternalMcpProbeHost<Deps extends ExternalMcpProbeBaseDeps> {
   readonly settingsDeepLink: (required: { serverId: string }) => string;
   /** The host's legacy error code for a reauthorization the store detected during this call. */
   readonly reauthCode: string;
+  /** Bind per-workspace verification in host composition. With no binding saved commands stay disabled for probes. */
+  readonly stdioVerification?: (required: { deps: Deps }) => ExternalMcpStdioVerification | undefined;
   /** Supply a session factory only on a trusted host that permits launching saved commands. */
   readonly connectStdio?: ExternalMcpProbePorts["connectStdio"];
   /** The host's fixed, credential-free copy for one connect-failure category. */
@@ -120,12 +141,13 @@ export function createExternalMcpProbe<Deps extends ExternalMcpProbeBaseDeps>({ 
    * @complexity O(n + t) time and O(n + t) space for saved servers and advertised tools, plus bounded I/O.
    */
   return async function probeExternalMcpServer({ deps, serverId }: { deps: Deps; serverId: string }, _optional = {}) {
+    const stdio = deps.stdioVerification ?? host.stdioVerification?.({ deps });
     const outcome = await probeHostedMcpServer({
       ports: {
         repo: deps.externalMcpServerRepo,
         readEnabledConfigs: ({ workspaceId }) => host.readEnabledConfigs({ deps, workspaceId }),
         connect: deps.connect ?? defaultProbeConnect,
-        ...(deps.stdioVerification === undefined ? {} : { stdio: deps.stdioVerification }),
+        ...(stdio === undefined ? {} : { stdio }),
         connectStdio: host.connectStdio,
       },
       workspaceId: deps.workspaceId,

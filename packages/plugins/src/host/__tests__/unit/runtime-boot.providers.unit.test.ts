@@ -210,7 +210,7 @@ describe('provider plugin admission', () => {
     try {
       const { runtime, importModule, repo } = host([{ id: 'plain', provides: false, enabled: null }], { runtime: { bundledEnabledIds: ['plain'], installDir, reporter } });
       await runtime.attachEnabledPluginsAtBoot();
-      expect(spy.mock.calls.map((call) => call[0])).toContain('[plugin-runtime] Could not discover bundled plugins. Chart providers remain unavailable. (error ERR-1111-1111-1111-0001)');
+      expect(spy.mock.calls.map((call) => call[0])).toContain('[plugin-runtime] Could not discover bundled plugins. Chart providers remain unavailable. (List installed plugin packages) (error ERR-1111-1111-1111-0001)');
       expect(reports).toHaveLength(1);
       expect(await repo.getActivation({ workspaceId: WS as never, pluginId: 'plain' })).toBeNull();
       expect(importModule).not.toHaveBeenCalled();

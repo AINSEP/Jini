@@ -1,3 +1,4 @@
+import type { RouteMountOptions } from './types.js';
 import type { OperationAttributes } from '@jini-ai/core/contracts/observability';
 import { httpFallbackCopy, recordRouteFault, recordRouteIncident, type ReportRouteInternalError, type RouteErrorPorts, type ServerApiError } from '@jini-ai/core/contracts/server';
 import { runOperation, type ErrorReporter, type OperationRunResult, type OperationVerdict } from '@jini-ai/core/errors/reporter';
@@ -12,8 +13,14 @@ export function disconnectVerdict({ signal, error }: { signal: AbortSignal; erro
 }
 
 /** Use only the registered pattern for telemetry. A request URL can carry IDs and secrets. */
-export function httpRouteAttributes({ method, path }: { method: string; path: string }, _optional: Record<string, never> = {}): { 'http.method': string; 'http.route': string } {
-  return { 'http.method': method.toUpperCase(), 'http.route': path };
+export function httpRouteAttributes({ method, path }: { method: string; path: string }, {
+  params, operationTemplates,
+}: { params?: Readonly<Record<string, unknown>>; operationTemplates?: RouteMountOptions['operationTemplates'] } = {}): { 'http.method': string; 'http.route': string } {
+  const key = operationTemplates && params?.[operationTemplates.parameter];
+  // A request value selects a registered label but never becomes the label itself.
+  const template = typeof key === 'string' && operationTemplates && Object.hasOwn(operationTemplates.templates, key)
+    ? operationTemplates.templates[key] : undefined;
+  return { 'http.method': method.toUpperCase(), 'http.route': template ?? path };
 }
 
 export function runHttpRoute<T extends { verdict: OperationVerdict }>({ errors, signal, attributes, work }: {

@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict';
+import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import ExcelJS from 'exceljs';
+import pluginMcp from '../mcp.json' with { type: 'json' };
+import { pluginAttachmentMetadata } from '../../../mcp/dist/federation/chat-attachments.js';
+
+async function connect(t) {
+  const root = await mkdtemp(join(tmpdir(), 'spreadsheets-mcp-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await cp(new URL('../runtime/', import.meta.url), join(root, 'runtime'), { recursive: true });
+  const config = pluginMcp.mcpServers.spreadsheets;
+  const client = new Client({ name: 'spreadsheet-tests', version: '1.0.0' });
+  t.after(() => client.close());
+  await client.connect(new StdioClientTransport({
+    command: config.command,
+    args: config.args.map(arg => arg.replace('${PLUGIN_ROOT}', root)),
+    cwd: root,
+  }));
+  return client;
+}
+
+async function call(client, name, args = {}, _meta) {
+  const reply = await client.callTool({ name, arguments: args, _meta });
+  const data = JSON.parse(reply.content[0].text);
+  assert.equal(Boolean(reply.isError), Boolean(data.error));
+  return data;
+}
+
+function attachment(name, bytes) {
+  const id = 'attachment:' + name;
+  const args = { jiniAttachmentId: id };
+  const ports = {
+    grantedRefs: context => context.run.id === 'my-run' ? [id] : [],
+    store: { resolveForRun: async request => {
+      assert.deepEqual(request, { ref: id, runId: 'my-run' });
+      return { path: 'opaque-storage-path', name };
+    } },
+    readBytes: async input => {
+      assert.equal(input.path, 'opaque-storage-path');
+      return Buffer.from(bytes);
+    },
+  };
+  const meta = runId => pluginAttachmentMetadata({ args, ports, context: { run: { id: runId }, signal: new AbortController().signal } });
+  return { args, meta };
+}
+
+async function load(client, name, bytes, table) {
+  const file = attachment(name, bytes);
+  return call(client, 'spreadsheet_load', { ...file.args, table }, await file.meta('my-run'));
+}
+
+test('the installed launcher advertises tools and requires the generic granted attachment metadata', async t => {
+  const client = await connect(t);
+  assert.deepEqual(client.getServerVersion(), { name: 'spreadsheets', version: '0.1.0' });
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools.map(tool => tool.name), ['spreadsheet_load', 'spreadsheet_tables', 'spreadsheet_describe', 'spreadsheet_query', 'spreadsheet_export']);
+  for (const tool of tools) {
+    assert.match(tool.description, /^.{1,120}\nUse when: [^\n]+\nDon't use when: [^\n]+\nArguments: [^\n]+\nReturns: [^\n]+\nSide effects: [^\n]+\nFails when: /);
+    assert.equal(tool._meta['jini.ai/search'].queries.length, 3);
+    assert.ok(tool._meta['jini.ai/search'].keywords.length >= 8);
+  }
+  const file = attachment('sales.csv', 'ID,Revenue\r\n001,12\r\n002,24\r\n');
+  await assert.rejects(file.meta('other-run'), { code: 'PLUGIN_ATTACHMENT_NOT_FOUND' });
+  assert.deepEqual(await call(client, 'spreadsheet_load', file.args), {
+    error: { code: 'attachment_unavailable', message: 'Select a chat attachment granted to the current run.' },
+  });
+  assert.deepEqual(await call(client, 'spreadsheet_load', file.args, await file.meta('my-run')), {
+    table: 'sales', rowCount: 2, columns: [{ name: 'ID', type: 'text' }, { name: 'Revenue', type: 'number' }],
+  });
+  const profile = await call(client, 'spreadsheet_describe');
+  assert.deepEqual(profile.sample, [{ ID: '001', Revenue: 12 }, { ID: '002', Revenue: 24 }]);
+  assert.equal(profile.columns[1].mean, 18);
+  assert.deepEqual(await call(client, 'spreadsheet_tables'), { tables: [{ name: 'sales', rowCount: 2 }] });
+});
+
+test('a real XLSX and JSON join supports filters, derive, grouped rollup, pivot, sort and export', async t => {
+  const client = await connect(t);
+  const book = new ExcelJS.Workbook();
+  const sheet = book.addWorksheet('Sales');
+  sheet.addRows([
+    ['SKU', 'Month', 'Visits', 'Orders'],
+    ['A', 'Jan', 10, 3], ['A', 'Feb', 20, 4], ['B', 'Jan', 0, 0], ['C', 'Feb', 10, 5],
+  ]);
+  book.addWorksheet('Ignored').addRow(['Different worksheet']);
+  assert.equal((await load(client, 'sales.xlsx', await book.xlsx.writeBuffer(), 'sales')).rowCount, 4);
+  assert.equal((await load(client, 'products.json', '[{"SKU":"A","Group":"Email"},{"SKU":"C","Group":"Search"}]', 'products')).rowCount, 2);
+
+  const steps = [
+    { filter: [{ column: 'Visits', op: 'gt', value: 0 }] },
+    { derive: [{ name: 'Rate', expr: { op: 'pct', args: [{ col: 'Orders' }, { col: 'Visits' }] } }] },
+    { join: { table: 'products', left: 'SKU', right: 'SKU', kind: 'left' } },
+    { aggregate: { by: ['Group', 'Month'], measures: [{ name: 'Rate', op: 'mean', column: 'Rate' }] } },
+    { pivot: { index: ['Group'], columns: 'Month', value: 'Rate' } },
+    { orderby: [{ column: 'Feb', desc: true }] },
+  ];
+  const result = await call(client, 'spreadsheet_query', { table: 'sales', steps });
+  assert.deepEqual(result, {
+    table: 'sales', columns: ['Group', 'Jan', 'Feb'],
+    rows: [{ Group: 'Search', Jan: null, Feb: 50 }, { Group: 'Email', Jan: 30, Feb: 20 }],
+    rowCount: 2, truncated: false,
+  });
+  const json = await call(client, 'spreadsheet_export', { table: 'sales', steps, format: 'json' });
+  assert.deepEqual(json, { fileName: 'sales.json', mediaType: 'application/json', data: JSON.stringify(result.rows), rowCount: 2 });
+  const csv = await call(client, 'spreadsheet_export', { table: 'sales', steps, format: 'csv' });
+  assert.deepEqual(csv, { fileName: 'sales.csv', mediaType: 'text/csv', data: 'Group,Jan,Feb\nSearch,,50\nEmail,30,20\n', rowCount: 2 });
+  assert.equal((await call(client, 'spreadsheet_describe', { table: 'sales' })).rowCount, 4);
+});
+
+test('invalid imports preserve the existing table and invalid steps identify their position', async t => {
+  const client = await connect(t);
+  assert.equal((await load(client, 'one.csv', 'x,y\n1,"a,b"\n', 'saved')).rowCount, 1);
+  const bad = await load(client, 'one.csv', 'x,y\n3,"missing\n', 'saved');
+  assert.deepEqual(bad.error, { code: 'bad_csv', message: 'The file ends inside a quoted field.' });
+  const steps = [{ limit: 1 }, { derive: [{ name: 'unsafe', expr: 'process.exit()' }] }];
+  assert.deepEqual((await call(client, 'spreadsheet_query', { table: 'saved', steps })).error,
+    { code: 'bad_expr', message: 'Step 2: An expression must be an object such as {"col": "Spend"}.' });
+  const current = await call(client, 'spreadsheet_query', { table: 'saved', steps: [{ select: ['y', 'x'] }] });
+  assert.deepEqual(current.columns, ['y', 'x']);
+  assert.deepEqual(current.rows, [{ y: 'a,b', x: 1 }]);
+});
+
+test('row and export limits are explicit and CSV neutralizes text formulas', async t => {
+  const client = await connect(t);
+  const rows = Array.from({ length: 5001 }, (_, i) => ({ key: 'shared', value: i }));
+  assert.equal((await load(client, 'many.json', JSON.stringify(rows), 'many')).rowCount, 5001);
+  const preview = await call(client, 'spreadsheet_query', { table: 'many', steps: [{ orderby: [{ column: 'value', desc: true }] }] });
+  assert.equal(preview.rowCount, 5001);
+  assert.equal(preview.rows.length, 200);
+  assert.equal(preview.truncated, true);
+  assert.deepEqual(preview.rows.at(-1), { key: 'shared', value: 4801 });
+  assert.deepEqual((await call(client, 'spreadsheet_export', { table: 'many', format: 'json' })).error,
+    { code: 'export_too_large', message: 'Export is limited to 5,000 rows. Add a filter or limit.' });
+  const join = [{ join: { table: 'many', left: 'key', right: 'key' } }];
+  assert.deepEqual((await call(client, 'spreadsheet_query', { table: 'many', steps: join })).error,
+    { code: 'join_too_large', message: 'Step 1: The join exceeds the table limits. Filter or select first.' });
+  await load(client, 'formulas.tsv', 'candidate\tamount\n=1+1\t-2\n', 'formulas');
+  const csv = await call(client, 'spreadsheet_export', { table: 'formulas', format: 'csv' });
+  assert.equal(csv.data, "candidate,amount\n'=1+1,-2\n");
+});

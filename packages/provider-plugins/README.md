@@ -12,6 +12,7 @@ never dependencies or peers of a core `@jini-ai/*` package.
 | `analytics-posthog` | `product_analytics` / `posthog` | `{ apiKey, host }` | `{ fetch?, flushAt? }` (tests) |
 | `observability-sentry` | `observability` / `sentry` | `{ dsn, environment?, tracesSampleRate? }` (rate default 0) | `{ exportEnabled?, client?, transport? }` (host-owned client is never closed) |
 | `charts-recharts` | browser `chart` / `plugin.recharts` (bar, line, pie) | — browser-only; the server entry registers nothing | — |
+| `diagram-dagre` | browser `diagram` / `plugin.dagre` (graph, er, flowchart, journey) | — browser-only; the server entry registers nothing | — |
 
 Observability factories deny outbound delivery unless the host passes `exportEnabled: true` in
 factory options, independently of saved configuration and user consent. Hosts use diagnostics'

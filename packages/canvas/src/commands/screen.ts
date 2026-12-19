@@ -1,11 +1,11 @@
 import type { CanvasScreen, CanvasSnapshot } from '../contracts.js';
 import type { CanvasElement, CanvasHtmlPort } from '../ports.js';
 import { patchInlineStyle } from './inline-style.js';
-import { invalid, record } from './input.js';
+import { diagnosticLabel, fieldError, record, rejectInput } from './input.js';
 
 export function screenById({ board, screenId }: { board: CanvasSnapshot; screenId: string }): CanvasScreen {
   const screen = board.screens.find(row => row.id === screenId);
-  if (!screen) invalid('The screen is not on the current board.');
+  if (!screen) rejectInput('canvas.screen.missing', `The screen is not on the current board. Screen ${diagnosticLabel(screenId)} is absent from this board.`);
   return screen;
 }
 
@@ -15,7 +15,12 @@ export function replaceScreen({ board, replacement }: { board: CanvasSnapshot; r
 
 export function elementsFor({ screen, html }: { screen: CanvasScreen; html: CanvasHtmlPort }): readonly CanvasElement[] {
   const elements = html.elements({ html: screen.html });
-  if (new Set(elements.map(row => row.handle)).size !== elements.length) invalid('The screen contains duplicate element handles.');
+  const seen = new Set<string>();
+  for (const { handle } of elements) {
+    // A repeated handle makes edits and links ambiguous even when other handles are unique.
+    if (seen.has(handle)) rejectInput('canvas.handle.duplicate', `The screen contains duplicate element handles. Handle ${diagnosticLabel(handle)} occurs twice or more on ${diagnosticLabel(screen.id)}.`);
+    seen.add(handle);
+  }
   return elements;
 }
 
@@ -23,7 +28,7 @@ export function elementByHandle({ screen, html, handle }: {
   screen: CanvasScreen; html: CanvasHtmlPort; handle: string;
 }): CanvasElement {
   const element = elementsFor({ screen, html }).find(row => row.handle === handle);
-  if (!element) invalid('The element handle is not on the selected screen.');
+  if (!element) rejectInput('canvas.handle.missing', `The element handle is not on the selected screen. Screen ${diagnosticLabel(screen.id)} has no handle ${diagnosticLabel(handle)}.`);
   return element;
 }
 
@@ -45,10 +50,10 @@ export function escapeText(value: string): string {
 }
 
 function styleUpdates(value: unknown): ReadonlyMap<string, string> {
-  const styles = Object.entries(record(value));
-  if (styles.length === 0) invalid('Supply at least one supported layout declaration.');
+  const styles = Object.entries(record(value, 'style'));
+  if (styles.length === 0) fieldError('style', 'a nonempty object of layout declarations', 'Supply at least one supported layout declaration.');
   return new Map(styles.map(([key, item]) => {
-    if (typeof item !== 'string' || !layout.get(key)?.test(item)) invalid('Unsupported layout property or value.');
+    if (typeof item !== 'string' || !layout.get(key)?.test(item)) fieldError(`style.${key}`, 'a supported layout declaration', 'Unsupported layout property or value.');
     return [key, item] as const;
   }));
 }
@@ -68,9 +73,11 @@ export function patchElement({ screen, element, text, style }: {
   screen: CanvasScreen; element: CanvasElement; text?: string | undefined; style?: unknown;
 }): CanvasScreen {
   let source = screen.html;
-  if (element.start < 0 || element.openEnd <= element.start) invalid('This element does not have a safe opening source range.');
+  if (element.start < 0 || element.openEnd <= element.start) {
+    rejectInput('canvas.handle.unsafe', `This element does not have a safe opening source range. Cannot safely edit the source range of ${diagnosticLabel(element.handle)}.`);
+  }
   if (text !== undefined) {
-    if (!element.text) invalid('Only a safely bounded text leaf can be edited.');
+    if (!element.text) rejectInput('canvas.handle.unsafe', `Only a safely bounded text leaf can be edited. Cannot safely edit the source range of ${diagnosticLabel(element.handle)}.`);
     source = source.slice(0, element.text.start) + escapeText(text) + source.slice(element.text.end);
   }
   // Text comes after the opening tag, so the original attribute offsets remain valid.

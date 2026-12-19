@@ -44,6 +44,12 @@ target. Call `finishTurn` once all executions in a board turn have settled, incl
 turn failed or was cancelled. The store writes each checkpoint with the same transaction as the
 board revision. A restore writes the selected checkpoint's before state as a new revision.
 
+Design command errors can include a `Details: canvas.<code>` suffix. For example,
+`canvas.revision.stale` means to reload the board before editing, while `canvas.screen.missing`
+means the requested screen is absent. Hosts that compare the full error text can migrate to the
+suffix, for example `result.error?.endsWith('Details: canvas.revision.stale')`. Handle cancelled
+executions through the executor's `cancelled` status.
+
 Use `BoardCanvas` with `excalidrawBoardScene` for the stock editable board. On the server,
 `createSqlBoardStore` combines SQL reads and thumbnail writes with your notification transport and
 owner-bound layout tool execution. Give the board your
@@ -117,14 +123,14 @@ For pnpm, use the equivalent selector
 specific to the stock adapter. React 19 hosts can also use `@jini-ai/canvas/sketch-editor`
 with an injected compatible engine.
 
-Canvas installs Excalidraw and its Mermaid tree only when the host opts in to
-the stock adapter by installing Excalidraw. Excalidraw 0.18.1 pins Nano ID
-3.3.3 and its Mermaid adapter pins Nano ID 4.0.2. Mermaid's parser tree can
-also resolve affected Lodash ES versions through Chevrotain. The adapter still
-uses its Mermaid 11 dependency when the host installs a newer Mermaid version.
-Package managers apply overrides from the host root, so Canvas cannot ship
-overrides for these dependencies. Hosts with their own sketch engine can omit
-Excalidraw.
+Hosts opt in to the stock adapter by installing Excalidraw. Excalidraw 0.18.1
+pins Nano ID 3.3.3, and its Mermaid adapter pins Nano ID 4.0.2. Mermaid's
+parser tree also has exact Lodash ES 4.17.21 pins through Chevrotain. An
+unoverridden host can still resolve those affected versions even though
+Jini's workspace lockfile resolves patched versions. Installing a newer
+Mermaid alongside Excalidraw leaves the adapter's own Mermaid dependency in
+place. Package managers apply overrides from the host root. Hosts with their
+own sketch engine can omit Excalidraw.
 
 Until Excalidraw ships a fixed dependency tree, merge these npm overrides into
 the host's root `package.json` and reinstall to update the lockfile. Keep the Radix Tabs override too if you use React 19.
@@ -134,7 +140,11 @@ the host's root `package.json` and reinstall to update the lockfile. Keep the Ra
   "overrides": {
     "@excalidraw/excalidraw": { "nanoid": "3.3.19" },
     "@excalidraw/mermaid-to-excalidraw": { "nanoid": "5.1.16" },
-    "lodash-es": "4.18.1"
+    "chevrotain": { "lodash-es": "4.18.1" },
+    "@chevrotain/cst-dts-gen": { "lodash-es": "4.18.1" },
+    "@chevrotain/gast": { "lodash-es": "4.18.1" },
+    "chevrotain-allstar": { "lodash-es": "4.18.1" },
+    "dagre-d3-es": { "lodash-es": "4.18.1" }
   }
 }
 ```
@@ -146,7 +156,11 @@ For pnpm, merge the equivalent overrides into the host's root
 overrides:
   '@excalidraw/excalidraw>nanoid': 3.3.19
   '@excalidraw/mermaid-to-excalidraw>nanoid': 5.1.16
-  lodash-es: 4.18.1
+  'chevrotain>lodash-es': 4.18.1
+  '@chevrotain/cst-dts-gen>lodash-es': 4.18.1
+  '@chevrotain/gast>lodash-es': 4.18.1
+  'chevrotain-allstar>lodash-es': 4.18.1
+  'dagre-d3-es>lodash-es': 4.18.1
 ```
 
 Run your package manager's production audit after regenerating the lockfile.

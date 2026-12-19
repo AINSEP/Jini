@@ -24,3 +24,4 @@ export { COMPACTION_MESSAGES, compactionRecoveryCopyPath, convertToIncrementalVa
 export { inspectSqliteDatabase, verifySqliteIntegrity } from "./inspect.js";
 export { assertSqliteStopped, checkpointStoppedSqliteWal, inspectStoppedSqlite, type StoppedSqliteOpener } from "./stopped.js";
 export type { DaemonDbTableInfo, DaemonDbStatusReport, DbIntegrityIssueKind, DbIntegrityIssue, DbIntegrityReport, VerifyDbOptions } from "./inspect.js";
+export { acquireSqliteLock, openNodeSqlite } from "./node-driver.js";

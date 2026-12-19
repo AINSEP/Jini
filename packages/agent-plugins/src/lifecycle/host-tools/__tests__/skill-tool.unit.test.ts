@@ -147,10 +147,10 @@ test('boot registers real guidance with eponymous selection, contained file read
     });
     expect([...registered.keys()]).toEqual([toolId, toolId + '__memory_read', toolId + '__memory_write']);
     const reg = registered.get(toolId)!;
-    expect(reg.descriptor.description).toContain("returns this plugin's own eponymous 'studio-docs' skill");
+    expect(reg.descriptor.description).toContain("Defaults to 'studio-docs'.");
     expect(reg.descriptor.description).not.toContain('Use short citations');
     expect(reg.descriptor.description).toContain('Use the Workspace panel for installation.');
-    expect(reg.descriptor.metadata?.search?.keywords).toBe('studio/docs writers cap:document citation-format studio-docs');
+    expect(reg.descriptor.metadata?.search?.keywords).toBe('Studio Docs read load guidance instructions skills help examples reference studio/docs writers cap:document citation-format studio-docs');
     const authorize = () => reg.policy.authorize({ ...call(undefined), tool: reg.descriptor });
     expect(await authorize()).toBe('allow');
     const guidance = await reg.handler(call(undefined));
@@ -273,7 +273,7 @@ test('host discovery metadata survives skill registration and a safe unknown nam
     ports: { permissions: { use: 'read', enable: 'write' }, metadata: { [toolId]: metadata } },
     gate: { isCallable: async () => true }, withExtensionApprovalPolicy: ({ registration }) => registration,
   });
-  expect(reg!.descriptor.metadata).toEqual({ ...metadata, search: { ...metadata.search, keywords: 'write a project brief draft', names: ['draft'] } });
+  expect(reg!.descriptor.metadata).toEqual({ ...metadata, search: { ...metadata.search, keywords: 'Studio Docs read load guidance instructions skills help examples reference write a project brief draft', names: ['draft'] } });
   await expect(reg!.handler(call({ skill: 'missing' }))).resolves.toEqual({
     pluginId, skillName: 'draft', guidance: 'Start with an outline.', files: [], availableSkills: [],
     note: "Unrecognized skill 'missing' for the 'studio-docs' plugin — showing the default skill 'draft' instead. Valid values: draft.",
@@ -305,7 +305,7 @@ test('tool source failures use safe default diagnostics and a valid singleton ne
     f.setIndexed([{ ...f.installed, skills: f.installed.skills.filter(skill => skill.name === pluginId) }]);
     const sources = await loadInstalledAgentPluginToolSources({ workspaceId, ports });
     expect(sources.map(source => source.pluginId)).toEqual([pluginId]);
-    expect(sources[0]!.description).toContain("returns this plugin's own eponymous 'studio-docs' skill");
+    expect(sources[0]!.description).toContain("Defaults to 'studio-docs'.");
     expect(sources[0]!.description).not.toContain('Workspace panel');
     expect(sources[0]!.description).not.toContain('undefined');
     expect(sources[0]!.searchKeywords).toEqual(['studio/docs', 'writers', 'cap:document']);

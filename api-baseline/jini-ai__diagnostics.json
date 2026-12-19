@@ -151,6 +151,8 @@
    "SECRET_PATTERNS": "variable:944cad241e",
    "SecretRedaction": "interface:20b483383d",
    "SecretScanHit": "interface:8c2fda2048",
+   "pageMessageRedactorSource": "function:a0813ad387",
+   "redactPageMessage": "function:2fe2355f5b",
    "redactSecretShapes": "function:a3202bc475",
    "scanTextForSecrets": "function:a935151454"
   }

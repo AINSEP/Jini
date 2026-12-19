@@ -98,3 +98,5 @@ When this skill materially shaped the implementation or review, report:
 
 - `references/complexity-comments.md`
 - `references/defaults-checklist.md`
+
+For generated application validation, see [Generated application checks](references/generated-app-checks.md).

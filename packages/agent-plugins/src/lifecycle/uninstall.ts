@@ -214,6 +214,8 @@ async function uninstallAgentPluginUnlocked({ ports, required }: {
   const updates = createAgentPluginUpdateStore({ ports: { ...ports, layout: required.layout }, workspaceId: required.workspaceId, pluginId: required.pluginId });
   await settleAgentPluginUpdateJournal({ store: updates });
 
+  // Revoke before removing anything. A failed uninstall can require fresh approval safely.
+  ports.approvalScopes?.revoke({ workspaceId: required.workspaceId, pluginId: required.pluginId });
   const staged = await stageAndDeleteActivation(ports, { workspaceRoot, packagesDir, pluginId: required.pluginId, matches });
 
   // Past this point the live state is already settled: the packages are no longer reachable under
