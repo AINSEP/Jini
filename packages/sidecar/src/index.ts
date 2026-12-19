@@ -11,6 +11,7 @@ export { readJsonFile, removeFile, removePointerIfCurrent, writeJsonFile, type J
 export type { LocalDaemonRegistryRecord } from "./daemon-registry.js";
 export {
   isProcessAlive,
+  discoverDoor, doorRegistryPath, publishDoor,
   readLiveDaemonRegistryRecord,
   removeDaemonRegistryRecordIfCurrent,
   resolveDaemonRegistryPath,

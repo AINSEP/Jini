@@ -40,7 +40,7 @@ export type TurnPlan = {
   prompt: string;
   cwd: string;
   auditLocation: string;
-  runOptions: Omit<RunOptions, keyof ApprovedAttachments | 'model' | 'reasoning'>;
+  runOptions: Omit<RunOptions, keyof ApprovedAttachments | 'liveChat' | 'warmChat' | 'model' | 'reasoning'>;
   allowPersonalMcpSetup: boolean;
 };
 
@@ -135,6 +135,8 @@ export interface AssistantHost<Scope> {
    * unknown engine, closed host, or a run that is missing, retired or belongs to another engine. */
   capabilities(required: { agentId: string }, optional?: { runId?: string }): EngineCapabilities | null;
   startTurn(required: TurnInput, optional?: TurnOptions<Scope>): Promise<{ runId: string }>;
+  /** Delete the transcript and retire its processes, including for custom stores. */
+  deleteConversation(required: { id: string }, optional?: Pad): Promise<void>;
   close(required: Pad, optional?: Pad): Promise<void>;
 }
 

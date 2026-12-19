@@ -1,4 +1,6 @@
-import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
+import { useChatObserver } from './context.js';
+import type { ObservedChatPane } from '@jini-ai/core/contracts/site/chat-core';
+import { observedRunHandlers, createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 /**
  * @module useRunStream
  *
@@ -87,6 +89,8 @@ const INITIAL_STATE: RunStreamState = {
 };
 
 export interface UseRunStreamOptions {
+  pane?: ObservedChatPane | undefined;
+  conversationId?: string | null | undefined;
   report?: Pick<Logger, 'error'> | undefined;
   cancellationTimeoutMs?: number;
   onDuplicate?: (settlement: DuplicateRunSettlement) => void;
@@ -106,6 +110,7 @@ interface RunStreamRefs {
 }
 interface RunStreamSession extends UseRunStreamOptions {
   transport: ChatTransport;
+  observer: ReturnType<typeof useChatObserver>;
   refs: RunStreamRefs;
   setState: Dispatch<SetStateAction<RunStreamState>>;
 }
@@ -115,12 +120,13 @@ export function useRunStream({ transport }: { transport: ChatTransport }, option
   // Mutable ownership must be visible before React commits acceptance or a checkpoint.
   const refs = useRef<RunStreamRefs>({ acceptance: null, awaitCancellation: null, canceling: null, finishCancellation: null, terminalOutcome: null,
     runId: null, subscriptionAbort: null, cancelAbort: null, generation: 0, canceledGenerations: new Set<number>() }).current;
-  const session: RunStreamSession = { transport, refs, setState, ...options };
+  const observer = useChatObserver();
+  const session: RunStreamSession = { observer, transport, refs, setState, ...options };
   useEffect(() => () => { refs.generation += 1; teardownSubscription({ refs }); }, []);
   const start = useCallback((input: StartRunOptions) => startRun({ session, input }),
-    [transport, options.report, options.cancellationTimeoutMs, options.onDuplicate]);
+    [transport, options.report, options.cancellationTimeoutMs, options.onDuplicate, options.pane, options.conversationId, observer]);
   const reattach = useCallback((runId: string, initialEvents: AgentEvent[] = []) => reattachRun({ session, runId, initialEvents }),
-    [transport, options.cancellationTimeoutMs, options.onDuplicate]);
+    [transport, options.cancellationTimeoutMs, options.onDuplicate, options.pane, options.conversationId, observer]);
   const cancel = useCallback(() => cancelRun({ session }), [transport, options.report]);
   // These operations use the shared ownership refs, including the latest start's wait function.
   const cancelAndWait = useCallback(() => cancelRunAndWait({ session }), []);
@@ -136,7 +142,7 @@ function teardownSubscription({ refs }: { refs: RunStreamRefs }, _options = {}):
 }
 
 function makeHandlers({ session, generation }: { session: RunStreamSession; generation: number },
-  { attemptId }: { attemptId?: string | undefined } = {}) {
+  { attemptId, conversationId }: { attemptId?: string | undefined; conversationId?: string | null | undefined } = {}) {
   const { refs, setState } = session;
   const outcome = { duplicate: false, terminal: false };
   const isStale = () => refs.generation !== generation || outcome.duplicate || outcome.terminal;
@@ -180,7 +186,16 @@ function makeHandlers({ session, generation }: { session: RunStreamSession; gene
       setState(previous => ({ ...previous, status: previous.status === 'error' || previous.status === 'canceled' ? previous.status : 'done', events: mergeRunEvents({ saved: previous.events, incoming: finalEvents }, {}) }));
     },
   };
-  return { handlers, isDuplicate: () => outcome.duplicate, isTerminal: () => outcome.terminal };
+  const sink = session.observer?.start({
+    pane: session.pane, attemptId, conversationId: conversationId ?? session.conversationId,
+    signal: refs.subscriptionAbort!.signal,
+    fetchStatus: id => session.transport.fetchRunStatus(id),
+    stop: async () => {
+      if (refs.generation !== generation) throw new Error('Run detached');
+      await cancelRunAndWait({ session });
+    },
+  });
+  return { sink, handlers: sink ? observedRunHandlers<ChatMessage>({ sink, runId: () => refs.runId }, { target: handlers }) : handlers, isDuplicate: () => outcome.duplicate, isTerminal: () => outcome.terminal };
 }
 
 function releaseTerminalRun({ refs }: { refs: RunStreamRefs }, _options = {}): void {
@@ -257,7 +272,7 @@ async function startRun({ session, input }: { session: RunStreamSession; input: 
   refs.acceptance = acceptance;
   refs.awaitCancellation = createAwaitableRunCancellation({ transport, acceptance: acceptance.promise },
     cancellationOptions({ timeoutMs: cancellationTimeoutMs }));
-  const stream = makeHandlers({ session, generation }, { attemptId: input.attemptId });
+  const stream = makeHandlers({ session, generation }, input);
   try {
     // Acceptance/checkpoints/terminal receipts can arrive while transport disposal still waits.
     const accepted = await Promise.race([transport.startRun({ ...input, signal: subscriptionAbort.signal, cancelSignal: cancelAbort.signal }, stream.handlers), acceptance.promise]);
@@ -273,10 +288,12 @@ async function startRun({ session, input }: { session: RunStreamSession; input: 
       return { runId };
     }
     refs.runId = runId;
+    stream.sink?.({ kind: 'accepted', runId });
     setState(previous => ({ ...previous, runId }));
     return { runId };
   } catch (error) {
     acceptance.resolve(null);
+    stream.sink?.({ kind: 'state', status: 'disconnected' });
     return finishRunStartFailure({ session, generation, stream, error });
   }
 }
@@ -297,10 +314,13 @@ async function reattachRun({ session, runId, initialEvents }: { session: RunStre
   refs.awaitCancellation = createAwaitableRunCancellation({ transport, acceptance: Promise.resolve({ runId }) },
     cancellationOptions({ timeoutMs: cancellationTimeoutMs }));
   const stream = makeHandlers({ session, generation });
+  stream.sink?.({ kind: 'accepted', runId });
+  stream.sink?.({ kind: 'projection', events: initialEvents });
   try {
     // Pass the same signal that reset/unmount/replacement tears down to avoid orphan subscriptions.
     await transport.reattachRun(runId, stream.handlers, { signal: subscriptionAbort.signal });
   } catch (err) {
+    stream.sink?.({ kind: 'state', status: 'disconnected' });
     if (refs.generation !== generation || stream.isDuplicate() || stream.isTerminal()) return;
     setState(previous => ({ ...previous, status: 'error', error: normalizeOperationError({ error: err }) }));
   }
