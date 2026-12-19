@@ -231,3 +231,7 @@ fragment via `extensions.jini.page.html` in `plugin.json`. Fetch
 The registrar rechecks authorization and activation for each asset request.
 `PLUGIN_PAGE_FORBIDDEN` indicates absent workspace authorization.
 `PLUGIN_PAGE_NOT_FOUND` covers unavailable pages and undeclared assets.
+
+Native HTTP hosts can use `createAgentPluginPageHandler` from the same entry.
+It returns a Web `Response` for the plugin ID and optional asset path in a
+workspace the host has already authorized.

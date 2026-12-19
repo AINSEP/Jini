@@ -1,4 +1,5 @@
-import type { Express, Request, Response } from 'express';
+import type { Express, Request } from 'express';
+import { sendWebResponse } from './node-response.js';
 interface TrustedPluginPage {
   readonly pluginId: string;
   readonly readPageText?: (input: { readonly filename: string }) => Promise<string>;
@@ -8,19 +9,22 @@ type Fragment = { html: string; assets: readonly string[] };
 
 const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 
-export interface AgentPluginPageRoutePorts<Plugin extends TrustedPluginPage> {
-  /** Authenticate and authorize page access, returning the caller's workspace or undefined. */
-  readonly resolveWorkspace: (request: Request) => Promise<string | undefined>;
+export interface AgentPluginPageReaderPorts<Plugin extends TrustedPluginPage> {
   readonly findTrustedPluginPackages: (query: { workspaceId: string; filename: string; contribution: string; requireActive: true }) => Promise<readonly PluginVerdict<Plugin>[]>;
   readonly readFragment: (input: { plugin: Plugin; entryPath: string }) => Promise<Fragment>;
   readonly readAsset: (input: { plugin: Plugin; assetPath: string }) => Promise<{ body: Uint8Array; contentType: string; headers: Readonly<Record<string, string>> }>;
 }
 
-function unavailable(res: Response): void {
-  res.status(404).json({ ok: false, error: { code: 'PLUGIN_PAGE_NOT_FOUND', message: 'The plugin page or requested asset is unavailable.' } });
+export interface AgentPluginPageRoutePorts<Plugin extends TrustedPluginPage> extends AgentPluginPageReaderPorts<Plugin> {
+  /** Authenticate and authorize page access, returning the caller's workspace or undefined. */
+  readonly resolveWorkspace: (request: Request) => Promise<string | undefined>;
 }
 
-async function readPage<Plugin extends TrustedPluginPage>(plugin: Plugin, ports: AgentPluginPageRoutePorts<Plugin>) {
+function unavailable(): Response {
+  return Response.json({ ok: false, error: { code: 'PLUGIN_PAGE_NOT_FOUND', message: 'The plugin page or requested asset is unavailable.' } }, { status: 404, headers });
+}
+
+async function readPage<Plugin extends TrustedPluginPage>(plugin: Plugin, ports: AgentPluginPageReaderPorts<Plugin>) {
   // Read the entry declaration from the same active verdict that will serve every file.
   const manifest = JSON.parse(await plugin.readPageText!({ filename: 'plugin.json' }));
   const entryPath: unknown = manifest?.extensions?.jini?.page?.html;
@@ -30,7 +34,7 @@ async function readPage<Plugin extends TrustedPluginPage>(plugin: Plugin, ports:
 
 type PageLoad = Promise<Fragment | undefined>;
 
-function loadPage<Plugin extends TrustedPluginPage>(plugin: Plugin, ports: AgentPluginPageRoutePorts<Plugin>, pending: WeakMap<Plugin, PageLoad>): PageLoad {
+function loadPage<Plugin extends TrustedPluginPage>(plugin: Plugin, ports: AgentPluginPageReaderPorts<Plugin>, pending: WeakMap<Plugin, PageLoad>): PageLoad {
   const current = pending.get(plugin);
   // One read at a time per verdict so concurrent asset requests cannot revoke one another.
   if (current) return current;
@@ -40,26 +44,40 @@ function loadPage<Plugin extends TrustedPluginPage>(plugin: Plugin, ports: Agent
 }
 
 async function servePage<Plugin extends TrustedPluginPage>(
-  { res, plugin, assetBase, assetPath, ports, pending }: {
-    res: Response; plugin: Plugin; assetBase: string; assetPath: string | undefined;
-    ports: AgentPluginPageRoutePorts<Plugin>; pending: WeakMap<Plugin, PageLoad>;
+  { plugin, assetBase, assetPath, ports, pending }: {
+    plugin: Plugin; assetBase: string; assetPath: string | undefined;
+    ports: AgentPluginPageReaderPorts<Plugin>; pending: WeakMap<Plugin, PageLoad>;
   },
-) {
+): Promise<Response> {
   try {
     const page = await loadPage(plugin, ports, pending);
-    if (!page) return unavailable(res);
+    if (!page) return unavailable();
     // Re-admit against this request's verdict and check membership for this particular page.
     if (assetPath !== undefined) {
-      if (!page.assets.includes(assetPath)) return unavailable(res);
+      if (!page.assets.includes(assetPath)) return unavailable();
       const asset = await ports.readAsset({ plugin, assetPath });
-      res.set(asset.headers).type(asset.contentType).send(Buffer.from(asset.body));
-      return;
+      return new Response(Buffer.from(asset.body), { headers: { ...asset.headers, ...headers, 'Content-Type': asset.contentType } });
     }
-    res.json({ ok: true, value: { html: page.html, assets: page.assets.map(path => assetBase + path) } });
+    return Response.json({ ok: true, value: { html: page.html, assets: page.assets.map(path => assetBase + path) } }, { headers });
   } catch {
     // Reader refusal can include file details, which must stay off the public response.
-    unavailable(res);
+    return unavailable();
   }
+}
+
+/** A page handler for native HTTP adapters. Pass only a workspace authorized for this request. */
+export function createAgentPluginPageHandler<Plugin extends TrustedPluginPage>(
+  { ports }: { ports: AgentPluginPageReaderPorts<Plugin> },
+  { basePath = '/api/agent-plugins/pages' }: { basePath?: string } = {},
+) {
+  const pending = new WeakMap<Plugin, PageLoad>();
+  return async ({ workspaceId, pluginId, assetPath }: { workspaceId: string; pluginId: string; assetPath?: string | undefined }): Promise<Response> => {
+    const verdicts = await ports.findTrustedPluginPackages({ workspaceId, filename: 'plugin.json', contribution: 'plugin pages', requireActive: true });
+    const match = verdicts.find(verdict => 'trusted' in verdict && verdict.trusted.pluginId === pluginId);
+    if (!match || !('trusted' in match) || !match.trusted.readPageText) return unavailable();
+    const assetBase = basePath + '/' + encodeURIComponent(pluginId) + '/assets/';
+    return servePage({ plugin: match.trusted, assetBase, assetPath, ports, pending });
+  };
 }
 
 /** Mounts workspace-authorized fragment and asset endpoints for all declared plugin pages. */
@@ -69,7 +87,7 @@ export function registerAgentPluginPageRoutes<Plugin extends TrustedPluginPage>(
 ): void {
   const escaped = basePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const route = new RegExp('^' + escaped + '/([^/]+)(?:/assets/(.+))?$');
-  const pending = new WeakMap<Plugin, PageLoad>();
+  const handle = createAgentPluginPageHandler({ ports }, { basePath });
   app.get(route, async (req, res, next) => {
     res.set(headers);
     try {
@@ -78,13 +96,10 @@ export function registerAgentPluginPageRoutes<Plugin extends TrustedPluginPage>(
         res.status(403).json({ ok: false, error: { code: 'PLUGIN_PAGE_FORBIDDEN', message: 'Plugin page access requires workspace authorization.' } });
         return;
       }
+      // Express decodes the captured workspace plugin id.
       const pluginId = req.params[0];
-      // Express decodes the captured plugin id, including a namespaced id's slash.
-      if (!pluginId) return unavailable(res);
-      const verdicts = await ports.findTrustedPluginPackages({ workspaceId, filename: 'plugin.json', contribution: 'plugin pages', requireActive: true });
-      const match = verdicts.find(verdict => 'trusted' in verdict && verdict.trusted.pluginId === pluginId);
-      if (!match || !('trusted' in match) || !match.trusted.readPageText) return unavailable(res);
-      await servePage({ res, plugin: match.trusted, assetBase: basePath + '/' + encodeURIComponent(pluginId) + '/assets/', assetPath: req.params[1], ports, pending });
+      const response = pluginId ? await handle({ workspaceId, pluginId, assetPath: req.params[1] }) : unavailable();
+      await sendWebResponse({ res, response }, { headOnly: req.method === "HEAD" });
     } catch (error) {
       next(error);
     }
