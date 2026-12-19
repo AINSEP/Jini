@@ -42,6 +42,13 @@ it('persists values after reopening and keeps owners, workspaces and keys indepe
   }
 });
 
+function closedFixture() {
+  const db = new DatabaseSync(':memory:');
+  const bound = fixture(db);
+  db.close();
+  return bound;
+}
+
 it('fails closed for corrupt rows, invalid shapes and unavailable storage', () => {
   const db = new DatabaseSync(':memory:');
   try {
@@ -57,8 +64,7 @@ it('fails closed for corrupt rows, invalid shapes and unavailable storage', () =
   } finally {
     db.close();
   }
-  const store = { get: () => { throw new Error('database unavailable'); }, set() {}, transaction: () => { throw new Error('database unavailable'); } };
-  const browser = createBrowserSettings({ store, defaultBackendPluginId: null });
+  const { browser } = closedFixture();
   expect(() => browser.get(scope)).toThrow(expect.objectContaining({ code: 'unavailable' }));
 });
 
