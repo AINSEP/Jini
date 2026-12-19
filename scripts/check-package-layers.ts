@@ -155,6 +155,10 @@ function isPayloadPeerDeclaration({ pkg, owner, target, sourcePath, declaredPeer
 }
 
 function isAllowedLayerEdge(edge: LayerEdge, ownerLayer: number, targetLayer: number): boolean {
+  // Platform/process owns process supervision and environment reads. Desktop host can
+  // declare the package for installation and use that exact entry across its layer.
+  if (edge.owner === 'desktop-host' && edge.target === 'platform'
+    && (edge.sourcePath === undefined || edge.spec === '@jini-ai/platform/process')) return true;
   const integrationPeer = isIntegrationPeer(edge);
   return targetLayer < ownerLayer || sameLayerEdges.has(`${edge.owner}→${edge.target}`)
     || isReactIntegration(edge, integrationPeer) || isAdminIntegration(edge, integrationPeer) || isReviewedLeaf(edge) || isPayloadPeerDeclaration(edge);

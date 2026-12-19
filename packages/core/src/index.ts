@@ -1,6 +1,23 @@
 export * from './token.js';
+export {
+  validateCommandPreview,
+  canonicalCommandInput,
+  CommandInvocationError,
+  type InvocationKey,
+  type InvocationRetirement,
+  type InvocationState,
+  type CommandInvocationJournal,
+  type DurableCommandJournal,
+  type Actor,
+  type Target,
+  type Preview,
+  type CommandCommit,
+  type CommandJournal,
+  type ReversibleCommand,
+  type LifecycleTools,
+} from './command-lifecycle.js';
 export * from './tool-metadata.js';
-export type { ApprovalPrecondition, ApprovalPreconditionPort } from './approval-precondition.js';
+export { ApprovalChangedError, type ApprovalPrecondition, type ApprovalPreconditionPort } from './approval-precondition.js';
 export { commandInputIssue, commandInputRecovery, commandRecoveryText, commandValueAt, describeCommandInput, readCommandInputRecovery,
   type CommandInputIssue, type CommandInputRecovery } from './tool-command-contract.js';
 export * from './pack.js';
@@ -144,3 +161,5 @@ export type { MediaProviderCatalogPolicy, MediaProviderOption, ProviderPreset, P
 
 export { ToolRegistryToken } from './tool-tokens.js';
 export type { CommandHistoryRecorder, CommandHistoryStep } from './contracts/command-history.js';
+
+export { createCommandHistoryRecorder, commandHistorySizeBytes, type CommandHistory, type CommandHistoryPort } from './command-history.js';

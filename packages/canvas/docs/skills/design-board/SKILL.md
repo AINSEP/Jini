@@ -7,19 +7,31 @@ Read the current revision and stable screen or item IDs before writing. Use the 
 command to move or scale a screen, image or note. Use the viewport command to change responsive
 layout without changing its frame on the board.
 
+Use `design.screen.setGrid` and `design.screen.setGuides` to save screen alignment metadata
+in document CSS pixels. Send the complete list with the current board revision and stable
+screen ID. Send an empty list to clear the settings.
+
 Inspect published element handles before requesting a patch. A text edit replaces one leaf with
 escaped text. Use the layout allowlist for spacing edits. Prototype links describe navigation,
-back or one overlay. They do not execute page scripts.
+back or one overlay. Keep the hotspot ID when replacing a link. Click and hover are unique
+per handle. Use one after-delay link per screen and include its delay in milliseconds.
+Include direction only for slide and push.
 
 Make a linked component when content should be kept in sync across screens. Prefer an explicit
 override to duplicating the component. A definition may carry HTML with `data-prop` slots and
 declare each slot as text or boolean; set per-instance values instead of editing the materialized
 markup. Detach when an instance should keep its current materialized value but no longer follow
-later definition edits.
+later definition edits. HTML component writes require a host source analyzer. If it is missing, use a
+text component or have the host add the analyzer.
 
-If a write is stale, read again and reevaluate the user's intent. Do not resend it with a guessed
+If a write returns `canvas.revision.stale` or `canvas.commit.conflict`, read again and reevaluate
+the user's intent. For `canvas.screen.missing`, check the screen ID against the current board.
+For `canvas.document.unsafe`, repair the markup around published handles before editing.
+For `canvas.input.field`, correct the named field. Do not resend a stale write with a guessed
 revision. To restore, list and diff the checkpoint, then request approval for the exact board,
 checkpoint and revision. Do not report a restore before the confirmed tool returns success.
 
-Exports return an opaque artifact reference. For markup, use full-page CSS coordinates and the
+Exports return an opaque artifact reference. Use `design.export.svg` when advertised and
+provide the screen ID and current board revision. Label the result **Screen snapshot SVG**.
+Use **Drawing SVG** for a separate sketch export. For markup, use full-page CSS coordinates and the
 returned scale. A truncated capture does not cover the page beyond its reported height.

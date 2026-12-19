@@ -128,3 +128,18 @@ describe('plain captions', () => {
     expect(() => writeCaptions({ format: 'srt', cues: [{ ...cue, ...override }] })).toThrow(TypeError);
   });
 });
+
+it('opts into arrows in WebVTT title text while still validating the cues', () => {
+  const text = 'WEBVTT introduction --> conclusion\n\n00:00.000 --> 00:01.000\nA cue';
+  const options = { allowWebVttHeaderArrow: true };
+  expect(() => vtt(text)).toThrow(TypeError);
+  expect(parseCaptions({ format: 'vtt', text }, options)).toEqual([cue]);
+  expect(() => parseCaptions({ format: 'vtt', text: text.replace('A cue', '<v Name>A cue') }, options))
+    .toThrow(TypeError);
+});
+
+it('exposes a distinct size error for byte and cue limits', () => {
+  expect(() => vtt('WEBVTT\n\nNOTE ' + 'λ'.repeat(25_000))).toThrow(RangeError);
+  expect(() => writeCaptions({ format: 'vtt', cues: [{ ...cue, text: 'x'.repeat(1001) }] }))
+    .toThrow(RangeError);
+});

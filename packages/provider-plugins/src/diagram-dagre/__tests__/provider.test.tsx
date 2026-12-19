@@ -42,7 +42,7 @@ describe('layered diagram artifact through the neutral UI host', () => {
     const { container } = render(<entry.Component nodes={er.nodes} edges={er.edges} />);
     await waitFor(() => expect(container.querySelector('.jini-diagram-list')).not.toBeNull());
     expect(container.textContent).toContain('customers');
-    expect(container.textContent).toContain('orders → customers (belongs to)');
+    expect(container.textContent).toContain('orders[customer_id] → customers[id] (belongs to)');
   });
 });
 

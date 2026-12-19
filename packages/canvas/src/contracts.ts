@@ -4,6 +4,24 @@ export interface CanvasPosition {
   readonly scale?: number;
 }
 
+interface CanvasGridAppearance {
+  readonly id: string;
+  readonly color?: string;
+  readonly visible?: boolean;
+}
+
+export type CanvasGrid = CanvasGridAppearance & (
+  | { readonly kind: 'columns' | 'rows'; readonly count: number; readonly margin: number; readonly gutter: number }
+  | { readonly kind: 'square'; readonly step: number }
+);
+
+export interface CanvasGuide {
+  readonly id: string;
+  readonly axis: 'x' | 'y';
+  readonly position: number;
+  readonly color?: string;
+}
+
 export interface CanvasScreen extends CanvasPosition {
   readonly revision?: number;
   readonly frame?: 'phone' | 'tablet' | 'desktop';
@@ -12,6 +30,8 @@ export interface CanvasScreen extends CanvasPosition {
   readonly html: string;
   readonly css?: string;
   readonly viewportWidth: number;
+  readonly grids?: readonly CanvasGrid[];
+  readonly guides?: readonly CanvasGuide[];
   readonly width: number;
   readonly height: number;
 }
@@ -35,12 +55,27 @@ export interface CanvasDrawingElement {
   readonly [key: string]: unknown;
 }
 
+export type CanvasFlowTrigger = 'click' | 'hover' | 'after-delay';
+
+type CanvasFlowMotion = {
+  readonly durationMs: number;
+  readonly easing: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out';
+};
+
+export type CanvasFlowTransition =
+  | { readonly kind: 'instant'; readonly durationMs?: never; readonly easing?: never; readonly direction?: never }
+  | (CanvasFlowMotion & { readonly kind: 'dissolve' | 'smart'; readonly direction?: never })
+  | (CanvasFlowMotion & { readonly kind: 'slide' | 'push'; readonly direction: 'left' | 'right' | 'up' | 'down' });
+
 export interface CanvasHotspot {
   readonly id: string;
   readonly screenId: string;
   readonly handle: string;
   readonly action: 'navigate' | 'back' | 'overlay';
   readonly targetId?: string;
+  readonly trigger?: CanvasFlowTrigger;
+  readonly delayMs?: number;
+  readonly transition?: CanvasFlowTransition;
 }
 
 export interface CanvasFlowState {
@@ -117,7 +152,7 @@ export interface CanvasMarkupGeometry {
   readonly truncated: boolean;
 }
 
-export type CanvasMime = 'image/png' | 'application/pdf';
+export type CanvasMime = 'image/png' | 'application/pdf' | 'image/svg+xml';
 export interface CanvasArtifact {
   readonly ref: string;
   readonly revision: number;

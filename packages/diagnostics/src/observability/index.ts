@@ -20,3 +20,6 @@ export type { TelemetryTestResult, TelemetryTestSignal } from './telemetry-test.
 export type { TrackerOptions, TrackerProviders } from "./tracker-types.js";
 export { createNoopTracker } from "./tracker-noop.js";
 export * from './renderer-fault.js';
+
+export { redactedError, type ErrorRedactionOptions } from "./redacted-error.js";
+export { safeErrorSummary, type SafeErrorSummary, type SafeErrorSummaryOptions } from "./safe-error-summary.js";

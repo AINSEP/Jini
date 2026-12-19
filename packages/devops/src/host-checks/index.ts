@@ -110,3 +110,10 @@ export async function runHostChecks(input: Input): Promise<CheckResult> {
     return error(sourceFailure(cause) ? 'source' : 'analyzer')
   }
 }
+
+export { debtAtBase, resolveDebtBase, resolveTrustedDebtBase, type DebtBaseOptions } from './debt-base.js'
+export { compareDebt, exactRenames, findingBaseline, findingRows, parseFindingBaseline, readFindingRows,
+  type FindingBaseline, type FindingRow, type GuardFinding } from './finding-ratchet.js'
+export { blockId, classifyBlock, commentLines, normalizeText } from './why-comments.js'
+export { extractComments } from './why-comments-lexer.js'
+export { scanGitRationale, scanRationale, type GitRationaleOptions, type RationaleSources } from './rationale.js'

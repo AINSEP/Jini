@@ -62,9 +62,10 @@ const CONNECT_CONNECTOR_TOOL: ConnectorsToolDefinition = {
   description: [
     "Connects exactly one connector: either a listing id from find_connector or a pasted https MCP endpoint URL.",
     'This changes durable state and requires human approval. The approval card shows the publisher, whether it is Verified or Community, and the URL.',
-    "Returns { status: 'connected', serverId } when the connection is stored, or { status: 'needs_auth', serverId, authUrl? } when the person still has to sign in or supply credentials.",
+    "Returns { status: 'connected', serverId } when the connection is stored, or { status: 'needs_auth', serverId, authUrl? } when the person still has to sign in or supply credentials. Returns { status: 'disabled', serverId } for a disabled connection.",
   ].join(' '),
   sideEffects: 'mutates-durable-state',
+  actorClassRule: 'confirmer-must-equal-own-delegatedBy',
   authorization: { permission: CONNECTORS_MANAGE_PERMISSION },
   metadata: {
     title: 'Connect connector',

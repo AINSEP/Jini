@@ -1,6 +1,6 @@
 # @jini-ai/canvas
 
-The GrapesJS adapter gets `parse5` from Canvas dependencies.
+The GrapesJS and source analysis adapters get `parse5` from Canvas dependencies.
 Hosts still install GrapesJS explicitly.
 
 Headless design commands and A2UI page documents with opt-in browser editing, capture and SQL storage. The root and `/views/core` load without React, DOM types, a storage driver or any editor vendor.
@@ -10,6 +10,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | Root | Board design commands, flow, snapshots and checkpoints | None |
 | `/board` | Editable multi-screen board with injected scene and document ports | React |
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
+| `/adapters/parse5` | Analyze HTML source and fragment context without a DOM | None |
 | `/adapters/browser-capture` | Offline PNG and the incoming `page.screenshot` port | html2canvas-pro |
 | `/sketch-editor` | Inject your own sketch engine | React, Jini UI |
 | `/annotation-canvas` | Draw marks over host content and inject capture/submission | React, React DOM, Jini UI |
@@ -38,11 +39,37 @@ const canvas = createDesignCanvas({
 canvas.register({ registry });
 ```
 
+### Opt into HTML source analysis
+
+HTML component writes require an analyzer. Add it to the existing host binding as shown below.
+A scan-only binding rejects HTML component writes with `canvas.port.missing`.
+
+```ts
+import { createCanvasHtmlPort } from '@jini-ai/canvas';
+import { createSourceAnalysis } from '@jini-ai/canvas/adapters/parse5';
+import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';
+
+const html = createCanvasHtmlPort({ scan: scanHtmlRegions, analyze: createSourceAnalysis() });
+// Pass html to createDesignCanvas with the existing store and policy.
+```
+
+The analyzer describes the parsed fragment, including unhandled elements, decoded values and original
+offsets. The scan remains authoritative for handled edits. When both are bound, the analyzer
+must confirm an inner range before Canvas exposes it for an edit. Raw text and recovered
+boundaries may still appear in inspection. Scan-only hosts can keep their current binding for text
+tools, reads and snapshots.
+
 Invoke tools only through your existing `ToolExecutor`. Use the same authorized write path for
 the board UI and agents. The executor's `ExecutionDelegate.onConfirm` receives the exact restore
 target. Call `finishTurn` once all executions in a board turn have settled, including when the
 turn failed or was cancelled. The store writes each checkpoint with the same transaction as the
 board revision. A restore writes the selected checkpoint's before state as a new revision.
+
+Design command errors can include a `Details: canvas.<code>` suffix. For example,
+`canvas.revision.stale` means to reload the board before editing, while `canvas.screen.missing`
+means the requested screen is absent. Hosts that compare the full error text can migrate to the
+suffix, for example `result.error?.endsWith('Details: canvas.revision.stale')`. Handle cancelled
+executions through the executor's `cancelled` status.
 
 Use `BoardCanvas` with `excalidrawBoardScene` for the stock editable board. On the server,
 `createSqlBoardStore` combines SQL reads and thumbnail writes with your notification transport and
@@ -54,6 +81,13 @@ Keep visual card IDs and prototype hotspots separate. Use the
 [Event schedule](examples/event-schedule.json) or [Resource checkout](examples/resource-checkout.json)
 fixture to bootstrap a board with `store.insertBoard({ board })`.
 
+Use `design.flow.link` to add click, hover or timed links by stable hotspot ID. For a timed
+overlay, send `action: 'overlay'`, the destination as `targetId`, and
+`trigger: 'after-delay', delayMs: 500` with the usual board revision and source handle.
+A replacement uses the same `hotspotId`. Omitted trigger and transition mean click and instant.
+Old snapshots keep those fields absent on reads. `stepFlow` applies a selected hotspot and can
+run in a headless host. The host schedules triggers and renders transitions.
+
 A host with a separate store can import `arrangeBoard` and `saveBoardLayout` from the headless
 entry or `/board`. These pure helpers validate and project changes. The host still authorizes
 the caller and atomically checks and increments the revision. The board entry also exports
@@ -61,6 +95,12 @@ the caller and atomically checks and increments the revision. The board entry al
 An overlapping move or concurrent drawing replacement requires conflict handling. Use
 `renderLayoutConflict` for a custom notice. Call `discardConflict()` only when the user elects
 to discard the local draft. A host handling `onSaveFailure` can offer the same action via `layoutRef`.
+
+Hosts with custom scene drivers can opt into snap math by installing `@grida/cmath@0.2.4` and importing
+`createGridaSnap` from `@jini-ai/canvas/adapters/grida-snap`. Call `snapAxis` from
+`@jini-ai/canvas/board` with the port, one axis, board-unit anchors and the current zoom.
+The helper uses a five-screen-pixel radius and returns a board-unit correction and paired anchor indices.
+The port also measures signed offsets and straight-line distances in board units.
 
 For a narrow editor, pass `createExcalidrawBoardScene({ UIOptions: { tools: { image: false } },
 minFitZoom: 0.5, overlayCards: true })`. Overlay cards use draggable rectangles without link badges.
@@ -73,6 +113,10 @@ alongside `flushLayout()`. Custom scene drivers may omit zoom and refresh suppor
 
 For export, resolve only documents authorized at the requested board revision. The host can bind
 its existing desktop `RenderService.renderToPdf` and PNG capture, including a composed board.
+Hosts can also bind `CanvasRenderPort.renderSvg` alongside `CanvasOutputPort` to enable
+`design.export.svg`. Pass the board ID, screen ID and exact board revision. The command
+returns an opaque **Screen snapshot SVG** reference. The renderer supplies offline SVG bytes
+and the host serves the result as a download. **Drawing SVG** is a separate sketch export.
 Use `createBrowserCapture` for full-page markup and its revision geometry. CSS coordinates are
 relative to the upper-left document origin, with `scale` converting them to raster pixels.
 To enable the existing agentic page tool, pass
@@ -221,3 +265,11 @@ paths are no longer UI exports.
 > Heavy editors use dedicated @jini-ai/ui/sketch-editor and
 > @jini-ai/ui/html-editor entries so ordinary root imports do not
 > load their editor dependencies. See packages/ui/README.md for package scope.
+
+## Screen alignment metadata
+
+Use the authorized `design.screen.setGrid` and `design.screen.setGuides` tools to save
+screen-specific alignment settings in document CSS pixels. Each tool takes the current
+board revision and replaces its list. Send an empty list to clear it. Older snapshots can
+omit either field. Alignment edits participate in checkpoint history and preserve the
+render inputs used for stored thumbnails.

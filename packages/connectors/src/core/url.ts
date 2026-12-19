@@ -8,6 +8,7 @@
  */
 
 import { ConnectorError } from './errors.js';
+import type { ConnectorListing } from '../ports/index.js';
 
 /**
  * Parses and validates an absolute https connector URL.
@@ -15,7 +16,7 @@ import { ConnectorError } from './errors.js';
  * @param url - Raw caller input, trimmed before parsing.
  * @returns The parsed URL, so callers never re-parse.
  * @throws {ConnectorError} `CONNECTOR_INVALID_URL` when it is not an absolute
- *   https URL; the message quotes the submitted value.
+ *   https URL or contains embedded credentials.
  * @complexity O(n) in the URL length.
  */
 export function assertConnectorHttpsUrl({ url }: { readonly url: string }): URL {
@@ -26,14 +27,37 @@ export function assertConnectorHttpsUrl({ url }: { readonly url: string }): URL 
   } catch {
     throw new ConnectorError({
       code: 'CONNECTOR_INVALID_URL',
-      message: `connector URL '${trimmed}' is not an absolute URL`,
+      message: 'connector endpoint must be an absolute HTTPS URL',
     });
   }
   if (parsed.protocol !== 'https:') {
     throw new ConnectorError({
       code: 'CONNECTOR_INVALID_URL',
-      message: `connector URL '${trimmed}' must use https`,
+      message: `connector endpoint '${displayConnectorEndpoint({ url: parsed.href }) ?? 'URL'}' must use https`,
+    });
+  }
+  // Authentication belongs to the host's credential port.
+  if (parsed.username !== '' || parsed.password !== '') {
+    throw new ConnectorError({
+      code: 'CONNECTOR_INVALID_URL',
+      message: 'connector endpoint must not contain embedded credentials',
     });
   }
   return parsed;
+}
+
+/** The endpoint label for approval, diagnostics and discovery. */
+export function displayConnectorEndpoint({ url }: { url: string | undefined }): string | undefined {
+  if (url === undefined || !URL.canParse(url)) return undefined;
+  const parsed = new URL(url);
+  // Opaque schemes can carry their entire payload in pathname.
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return undefined;
+  return parsed.origin + (parsed.pathname === '/' ? '' : parsed.pathname);
+}
+
+/** Apply connector endpoint policy at catalog and installation boundaries. */
+export function normalizeConnectorEndpoint(listing: ConnectorListing): ConnectorListing {
+  if (listing.transport === 'local') return listing;
+  const parsed = assertConnectorHttpsUrl({ url: listing.remoteUrl ?? '' });
+  return { ...listing, remoteUrl: parsed.href };
 }

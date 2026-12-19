@@ -1,7 +1,8 @@
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
+import type { AuthServiceDeps, MfaFactor } from "@jini-ai/core/contracts/site/user-management-server";
+import { IdentityValidationError } from '../../core/errors.js';
 import { createSessionForPrincipal, login } from '../auth-service.js';
 import { seedIdentity } from '../seed.js';
 import { NodeSessionTokens } from '../session-tokens.js';
@@ -26,6 +27,16 @@ async function fixture() {
       verify: async ({ hash, password }) => !failVerification && hash === `hashed:${password}` },
   };
   let stored: Record<string, string[]> = {};
+  let factor: MfaFactor | null = null;
+  const mfaStore: NonNullable<AuthServiceDeps['mfaStore']> = {
+    factor: async () => factor,
+    saveFactor: async value => { factor = value; },
+    pending: async () => null,
+    savePending: async () => { throw new Error('This fixture does not enroll MFA'); },
+    clearPending: async () => {},
+    clear: async () => { factor = null; },
+  };
+  auth.mfaStore = mfaStore;
   const key = (scope: { workspaceId: string; principalId: string }) => JSON.stringify([scope.workspaceId, scope.principalId]);
   const codes: RecoveryCodeStore = {
     replace: async scope => { stored[key(scope)] = [...scope.hashes]; },
@@ -34,14 +45,14 @@ async function fixture() {
   };
   const transactions = repos.transactions;
   repos.transactions = { run: input => transactions.run({ ...input, execute: async () => {
-    const snapshot = structuredClone(stored);
-    try { return await input.execute(); } catch (error) { stored = snapshot; throw error; }
+    const snapshot = structuredClone({ stored, factor });
+    try { return await input.execute(); } catch (error) { ({ stored, factor } = snapshot); throw error; }
   } }) };
   const { ownerPrincipalId } = await seedIdentity({ deps: auth,
     input: { workspaceId: 'a', ownerUsername: 'renamed-owner', ownerPassword: 'old' } });
   const deps = { auth, codes, seededOwnerPrincipalId: ownerPrincipalId };
   const scope = { workspaceId: 'a', principalId: ownerPrincipalId };
-  return { auth, deps, scope, stored: () => structuredClone(stored),
+  return { auth, deps, scope, mfaStore, stored: () => structuredClone(stored),
     failVerification: () => { failVerification = true; } };
 }
 
@@ -71,16 +82,15 @@ test('two simultaneous redemptions have one winner, revoke sessions, and invalid
   await assert.rejects(login({ deps: f.auth, input: { workspaceId: 'a', username: 'renamed-owner', password: 'old' } }));
 });
 
-test('failed read-back verification rolls back password, kit deletion, and session revocation', async () => {
-  const f = await fixture();
-  const session = await createSessionForPrincipal({ deps: f.auth, input: f.scope });
-  const kit = await issueRecoveryCodes({ deps: f.deps, input: { ...f.scope, password: 'old' } }, {});
-  const stored = f.stored();
+test.each(['reset', 'recover'] as const)('failed read-back verification rolls back %s', async action => {
+  const f = await recoveryState();
   f.failVerification();
-  await assert.rejects(recoverOwner({ deps: f.deps, input: { ...f.scope, code: kit.codes[0]!, password: 'new' } }, {}));
-  assert.deepEqual(f.stored(), stored);
-  assert.equal((await f.auth.repos.users.findByPrincipalId(f.scope))?.passwordHash, 'hashed:old');
-  assert.equal((await f.auth.repos.sessions.findById({ workspaceId: 'a', id: session.session.id }))?.revokedAt, undefined);
+  const operations = { reset: resetOwnerPassword, recover: recoverOwner };
+  await assert.rejects(operations[action]({ deps: f.deps, input: f.recoveryInput }, {}), {
+    code: 'owner-reset-verification',
+    message: 'The new owner password could not be verified. No recovery changes were saved. Ask the host operator to check password hashing. Details: owner-reset-verification',
+  });
+  await assertRecoveryState(f);
 });
 
 test('a code cannot recover another workspace or another owner', async () => {
@@ -124,15 +134,32 @@ test('an owner id with no active principal row is refused as unavailable', async
   assert.deepEqual(f.stored(), {});
 });
 
-test('a broken entropy source (repeated or malformed tokens) stores no kit', async () => {
+test.each([false, true])('broken entropy stores no replacement kit (existing kit: %s)', async existing => {
   const f = await fixture();
+  // Exercise both initial issuance and a rotation that must retain the existing kit.
+  if (existing) await issueRecoveryCodes({ deps: f.deps, input: { ...f.scope, password: 'old' } }, {});
+  const before = f.stored();
+  const session = await createSessionForPrincipal({ deps: f.auth, input: f.scope });
+  const factor = { ...f.scope, sealedSecret: 'sealed-factor', lastStep: 123 };
+  await f.mfaStore.saveFactor(factor);
   const real = f.auth.tokens;
   for (const newToken of [() => 'a'.repeat(64), (() => { let n = 0; return () => `${++n}`.padStart(64, 'z'); })()]) {
-    const deps = { ...f.deps, auth: { ...f.auth, tokens: { newToken, hashToken: (input: { rawToken: string }) => real.hashToken(input) } } };
-    await assert.rejects(issueRecoveryCodes({ deps, input: { ...f.scope, password: 'old' } }, {}),
-      { message: 'Recovery code generation failed. Try again after the host operator checks the entropy source. Details: recovery-entropy' });
+    const auth = { ...f.auth, tokens: { newToken, hashToken: real.hashToken.bind(real) } };
+    const deps = {
+      ...f.deps, auth,
+      mfa: {
+        auth, seededOwnerPrincipalId: f.scope.principalId, store: f.mfaStore,
+        secrets: { seal: async ({ secret }: { secret: string }) => secret, open: async () => 'fixture-secret' },
+        totp: { generate: () => 'fixture-secret', uri: () => 'otpauth://test', verify: async ({ code }: { code: string }) => code === '123456' ? 124 : null },
+      },
+    };
+    await assert.rejects(issueRecoveryCodes({ deps, input: { ...f.scope, password: 'old', code: '123456' } }, {}),
+      { code: 'recovery-entropy', message: 'Recovery code generation failed. Try again after the host operator checks the entropy source. Details: recovery-entropy' });
   }
-  assert.deepEqual(f.stored(), {});
+  assert.deepEqual(f.stored(), before);
+  assert.equal((await f.auth.repos.users.findByPrincipalId(f.scope))?.passwordHash, 'hashed:old');
+  assert.deepEqual(await f.mfaStore.factor(f.scope), factor);
+  assert.equal((await f.auth.repos.sessions.findById({ workspaceId: f.scope.workspaceId, id: session.session.id }))?.revokedAt, undefined);
 });
 
 test('a code that is not 64 lowercase hex characters is refused before any lookup or password change', async () => {
@@ -153,7 +180,7 @@ test('a missing recovery-code store issues no kit and names the missing store', 
   const f = await fixture();
   const deps = { ...f.deps, codes: undefined as unknown as RecoveryCodeStore };
   await assert.rejects(issueRecoveryCodes({ deps, input: { ...f.scope, password: 'old' } }, {}),
-    { message: `Owner recovery storage is unavailable, so no recovery codes were issued. ${STORE_MISSING}` });
+    { code: 'owner-recovery-store-missing', message: `Owner recovery storage is unavailable, so no recovery codes were issued. ${STORE_MISSING}` });
   assert.deepEqual(f.stored(), {});
 });
 
@@ -163,7 +190,7 @@ test('a missing recovery-code store refuses the owner password reset before hash
   const hasher = { ...f.auth.hasher, hash: async (input: Parameters<typeof f.auth.hasher.hash>[0]) => { hashes++; return f.auth.hasher.hash(input); } };
   const deps = { ...f.deps, auth: { ...f.auth, hasher }, codes: undefined as unknown as RecoveryCodeStore };
   await assert.rejects(resetOwnerPassword({ deps, input: { ...f.scope, password: 'new' } }, {}),
-    { message: `Owner recovery storage is unavailable, so the owner password was not reset. ${STORE_MISSING}` });
+    { code: 'owner-recovery-store-missing', message: `Owner recovery storage is unavailable, so the owner password was not reset. ${STORE_MISSING}` });
   assert.equal(hashes, 0);
   assert.equal((await f.auth.repos.users.findByPrincipalId(f.scope))?.passwordHash, 'hashed:old');
   assert.deepEqual(f.stored(), {});
@@ -175,7 +202,7 @@ test('a missing recovery-code store refuses owner recovery before redeeming a va
   const before = f.stored();
   const deps = { ...f.deps, codes: undefined as unknown as RecoveryCodeStore };
   await assert.rejects(recoverOwner({ deps, input: { ...f.scope, code: kit.codes[0]!, password: 'new' } }, {}),
-    { message: `Owner recovery storage is unavailable, so the owner account was not recovered. ${STORE_MISSING}` });
+    { code: 'owner-recovery-store-missing', message: `Owner recovery storage is unavailable, so the owner account was not recovered. ${STORE_MISSING}` });
   assert.deepEqual(f.stored(), before);
   assert.equal((await f.auth.repos.users.findByPrincipalId(f.scope))?.passwordHash, 'hashed:old');
 });
@@ -184,11 +211,59 @@ test('a recovery-code store missing a needed method is refused like an absent on
   const f = await fixture();
   const partial = (codes: Partial<RecoveryCodeStore>) => ({ ...f.deps, codes: codes as RecoveryCodeStore });
   await assert.rejects(issueRecoveryCodes({ deps: partial({ contains: f.deps.codes.contains, clear: f.deps.codes.clear }), input: { ...f.scope, password: 'old' } }, {}),
-    { message: `Owner recovery storage is unavailable, so no recovery codes were issued. ${STORE_MISSING}` });
+    { code: 'owner-recovery-store-missing', message: `Owner recovery storage is unavailable, so no recovery codes were issued. ${STORE_MISSING}` });
   let hashes = 0;
   const hasher = { ...f.auth.hasher, hash: async (input: Parameters<typeof f.auth.hasher.hash>[0]) => { hashes++; return f.auth.hasher.hash(input); } };
   await assert.rejects(resetOwnerPassword({ deps: { ...partial({ replace: f.deps.codes.replace }), auth: { ...f.auth, hasher } }, input: { ...f.scope, password: 'new' } }, {}),
-    { message: `Owner recovery storage is unavailable, so the owner password was not reset. ${STORE_MISSING}` });
+    { code: 'owner-recovery-store-missing', message: `Owner recovery storage is unavailable, so the owner password was not reset. ${STORE_MISSING}` });
   assert.equal(hashes, 0);
   assert.deepEqual(f.stored(), {});
+});
+
+async function recoveryState() {
+  const f = await fixture();
+  const session = await createSessionForPrincipal({ deps: f.auth, input: f.scope });
+  const kit = await issueRecoveryCodes({ deps: f.deps, input: { ...f.scope, password: 'old' } }, {});
+  const factor = { ...f.scope, sealedSecret: 'sealed-factor', lastStep: 123 };
+  await f.mfaStore.saveFactor(factor);
+  return {
+    ...f, factor, storedBefore: f.stored(),
+    sessionKey: { workspaceId: f.scope.workspaceId, id: session.session.id },
+    recoveryInput: { ...f.scope, code: kit.codes[0]!, password: 'new' },
+  };
+}
+
+async function assertRecoveryState(f: Awaited<ReturnType<typeof recoveryState>>) {
+  assert.equal((await f.auth.repos.users.findByPrincipalId(f.scope))?.passwordHash, 'hashed:old');
+  assert.deepEqual(f.stored(), f.storedBefore);
+  assert.deepEqual(await f.mfaStore.factor(f.scope), f.factor);
+  const session = await f.auth.repos.sessions.findById(f.sessionKey);
+  assert.ok(session);
+  assert.equal(session.revokedAt, undefined);
+}
+
+test.each([
+  { action: 'issue', present: ['contains', 'clear'], refused: 'no recovery codes were issued' },
+  { action: 'reset', present: ['replace', 'contains'], refused: 'the owner password was not reset' },
+  { action: 'recover', present: ['replace', 'clear'], refused: 'the owner account was not recovered' },
+  { action: 'recover', present: ['replace', 'contains'], refused: 'the owner account was not recovered' },
+] as const)('$action preserves all recovery state with missing methods (present: $present)', async ({ action, present, refused }) => {
+  const f = await recoveryState();
+  const operations = { issue: issueRecoveryCodes, reset: resetOwnerPassword, recover: recoverOwner };
+  for (const codes of [undefined, Object.fromEntries(present.map(method => [method, f.deps.codes[method]]))]) {
+    // Model runtime composition that does not satisfy the declared port.
+    const deps = { ...f.deps, codes: codes as unknown as RecoveryCodeStore };
+    const input = { ...f.recoveryInput, password: action === 'issue' ? 'old' : 'new' };
+    await assert.rejects(operations[action]({ deps, input }, {}), error => {
+      assert.ok(error instanceof IdentityValidationError);
+      assert.deepEqual({
+        code: 'code' in error ? error.code : undefined, message: error.message,
+      }, {
+        code: 'owner-recovery-store-missing',
+        message: `Owner recovery storage is unavailable, so ${refused}. ${STORE_MISSING}`,
+      });
+      return true;
+    });
+    await assertRecoveryState(f);
+  }
 });

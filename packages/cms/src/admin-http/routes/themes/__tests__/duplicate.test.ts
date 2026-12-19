@@ -1,3 +1,4 @@
+import { jsonRoute } from "@jini-ai/core/contracts/server";
 import { describe, expect, it } from "vitest";
 
 import { THEME_DUPLICATE_ERROR_STATUS, themeDuplicateRoute, type ThemeDuplicateRefusalCode, type ThemeDuplicateRouteDeps } from "../duplicate.js";
@@ -56,11 +57,46 @@ describe("themeDuplicateRoute", () => {
     } });
   });
 
-  it("forwards structure-only to the host's duplication service", async () => {
+  it("refuses structure-only for a legacy host before copying or refreshing", async () => {
+    const { authorize, calls } = recordingAuthorize();
     const order: string[] = [];
-    const result = await themeDuplicateRoute.handle({ input: { sourceThemeId: "src", newName: "Copy", newId: undefined, mode: "structure-only" }, deps: makeDeps(order), context: PRINCIPAL, authorize: recordingAuthorize().authorize }, { signal });
+    const input = { sourceThemeId: "src", newName: "Copy", newId: undefined, mode: "structure-only" as const };
+    const answer = await refusalOf(() => themeDuplicateRoute.handle({ input, deps: makeDeps(order), context: PRINCIPAL, authorize }, { signal }));
+    expect(calls).toEqual([{ permission: "theme.edit", entityType: "theme" }]);
+    expect(order).toEqual([]);
+    expect(answer).toEqual({ status: 400, body: {
+      code: "THEME_DUPLICATE_MODE_UNSUPPORTED",
+      error: "This host cannot duplicate theme structure without styles. Choose 'full' or configure a service that supports 'structure-only'.",
+    } });
+  });
+
+  it("forwards structure-only to a supporting service and returns the unstyled copy", async () => {
+    const order: string[] = [];
+    const { authorize, calls } = recordingAuthorize();
+    const files = new Map([
+      ["templates/index.html", "<main>Content</main>"],
+      ["styles/main.css", "main { color: red; }"],
+      ["tokens.json", "{}"],
+    ]);
+    const copies = new Map<string, Map<string, string>>();
+    const deps = makeDeps(order, {
+      supportsStructureOnly: true,
+      duplicateTheme: (required, optional) => {
+        order.push(`duplicate:${JSON.stringify({ ...required, ...optional })}`);
+        const copy = optional.mode === "structure-only"
+          ? new Map([...files].filter(([path]) => path.startsWith("templates/")))
+          : new Map(files);
+        copies.set("copy", copy);
+        return { result: { id: "copy", name: required.newName, tier: "static", sourceThemeId: required.sourceThemeId, files: copy.size }, theme: { status: "unstyled", errors: [] } };
+      },
+    });
+    const result = await themeDuplicateRoute.handle({ input: { sourceThemeId: "src", newName: "Copy", newId: undefined, mode: "structure-only" }, deps, context: PRINCIPAL, authorize }, { signal });
+    expect(calls).toEqual([{ permission: "theme.edit", entityType: "theme" }]);
     expect(order).toEqual([`duplicate:${JSON.stringify({ sourceThemeId: "src", newName: "Copy", mode: "structure-only" })}`, "refresh", "catalog"]);
-    expect(result.ok).toBe(true);
+    expect(copies.get("copy")).toEqual(new Map([["templates/index.html", "<main>Content</main>"]]));
+    expect(result).toEqual({ ok: true, value: {
+      theme: { id: "copy", name: "Copy", tier: "static", status: "unstyled", errors: [] }, sourceThemeId: "src", files: 1, availableThemeIds: ["src", "copy"],
+    } });
   });
 
   it("reports a copy discovery did not load as invalid with no errors", async () => {
@@ -108,4 +144,48 @@ it("retains a recognized host refusal's string detail and does not refresh the p
   expect(answer).toEqual({ status: 409, body: { error: "Destination already taken.", code: "ID_TAKEN" } });
   expect(JSON.stringify(answer)).not.toContain("ERR-");
   expect(order).toEqual([]);
+});
+
+function postDuplicate(body: unknown, order: string[]) {
+  const route = jsonRoute({
+    spec: {
+      ...themeDuplicateRoute,
+      ports: { authenticate: () => PRINCIPAL, authorize: () => {} },
+    },
+    deps: makeDeps(order, { supportsStructureOnly: true }),
+    reportInternalError: () => { throw new Error("unexpected route failure"); },
+  });
+  return route.handler({
+    request: new Request("http://example.test/api/admin/v1/workspaces/ws-1/themes/src/duplicate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+    params: { workspaceId: WORKSPACE_ID, themeId: "src" },
+  });
+}
+
+describe.each(["full", "structure-only"] as const)("theme duplication input validation (%s)", (mode) => {
+  it.each([
+    ["newName", { label: "Copy" }],
+    ["newName", ["Copy"]],
+    ["newId", { id: "copy" }],
+    ["newId", ["copy"]],
+  ])("refuses a structured %s before calling the service", async (field, value) => {
+    const order: string[] = [];
+    const response = await postDuplicate({ newName: "Copy", mode, [field]: value }, order);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: { code: "BAD_REQUEST", message: `${field} must be a scalar value` } });
+    expect(order).toEqual([]);
+  });
+
+  it.each([[123, 42, "123"], [true, false, "true"], ["Copy", null, "Copy"]])(
+    "retains scalar name %s and the derived id for %s",
+    async (newName, newId, expectedName) => {
+      const order: string[] = [];
+      const response = await postDuplicate({ newName, newId, mode }, order);
+      expect(response.status).toBe(201);
+      expect(order).toEqual([`duplicate:${JSON.stringify({ sourceThemeId: "src", newName: expectedName, mode })}`, "refresh", "catalog"]);
+    },
+  );
 });

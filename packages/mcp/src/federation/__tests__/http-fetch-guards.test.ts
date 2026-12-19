@@ -27,7 +27,7 @@ it.each([
   });
   expect(fetch).toHaveBeenCalledWith(request.url, { method: "POST", headers: request.headers, redirect: "error", body: "input", signal: controller.signal });
   const readable = readResponseText.mock.calls[0]?.[0].response;
-  expect(readResponseText.mock.calls).toEqual([[{ response: readable }, { maxResponseBytes, strictUtf8: true }]]);
+  expect(readResponseText.mock.calls).toEqual([[{ response: readable, signal: controller.signal }, { maxResponseBytes, strictUtf8: true }]]);
   expect(response.bodyUsed).toBe(true);
 });
 
@@ -50,16 +50,23 @@ it.each<TextReadOptions>([{ maxResponseBytes: 0 }, { strictUtf8: true }])("uses 
   expect(readResponseText.mock.calls).toEqual([[{ response }, optional]]);
 });
 
-it.each<TextReadOptions>([{}, { strictUtf8: false }])("keeps uncapped responses above 4 MiB on response.text for %j", async optional => {
-  const text = "x".repeat(4 * 1024 * 1024 + 1);
-  const readResponseText = vi.fn<HttpFetchPort['readResponseText']>();
-  const fetch: typeof globalThis.fetch = async () => new Response(text);
-  await expect(createFetchMcpHttpExchange({ fetch }, { ...optional, readResponseText }).send(request)).resolves.toEqual({
-    status: 200, contentType: "text/plain;charset=utf-8", sessionId: undefined, wwwAuthenticate: undefined, text,
-  });
-  expect(readResponseText).not.toHaveBeenCalled();
+it.each<TextReadOptions>([{}, { strictUtf8: false }])("cancels a body at the default byte budget for %j", async optional => {
+  const chunk = new Uint8Array(1024 * 1024).fill(65);
+  let chunks = 0;
+  const cancel = vi.fn();
+  const fetch: typeof globalThis.fetch = async () => new Response(new ReadableStream({
+    pull(controller) {
+      controller.enqueue(chunk);
+      chunks += 1;
+      if (chunks === 8) controller.close();
+    },
+    cancel,
+  }, { highWaterMark: 0 }));
+  await expect(createFetchMcpHttpExchange({ fetch }, optional).send(request))
+    .rejects.toMatchObject({ code: "MCP_HTTP_RESPONSE_TOO_LARGE", message: expect.stringContaining("4194304 bytes") });
+  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(chunks).toBeLessThan(8);
 });
-
 
 function deferred(): { promise: Promise<void>; resolve: () => void } {
   let resolve!: () => void;
@@ -120,4 +127,25 @@ it("does not cancel a body after a completed exchange", async () => {
   controller.abort();
   expect(cancel).not.toHaveBeenCalled();
   expect(body.locked).toBe(false);
+});
+
+it("passes the abort signal to the injected reader and normalizes its rejection", async () => {
+  const controller = new AbortController();
+  const reason = new Error("cancelled");
+  let started!: () => void;
+  const readStarted = new Promise<void>(resolve => { started = resolve; });
+  const exchange = createFetchMcpHttpExchange({ fetch: async () => new Response("body") }, {
+    maxResponseBytes: 8,
+    readResponseText: async ({ signal }) => {
+      started();
+      if (!signal) throw new Error("missing reader signal");
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    },
+  });
+  const pending = expect(exchange.send(request, { signal: controller.signal })).rejects.toThrow(abortError);
+  await readStarted;
+  controller.abort(reason);
+  await pending;
 });

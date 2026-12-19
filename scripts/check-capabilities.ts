@@ -220,6 +220,8 @@ interface DocDescription {
   text: string;
   names: string[];
   guardKeywords: string[];
+  guardDependencies: string[];
+  guardSignals: string[];
 }
 
 export function parseDoc(text: string): { tokens: DocToken[]; rows: DocRow[]; descriptions: DocDescription[] } {
@@ -256,6 +258,10 @@ export function parseDoc(text: string): { tokens: DocToken[]; rows: DocRow[]; de
   return { tokens, rows, descriptions };
 }
 
+function guardColumn(header: string[], cells: string[], key: string): string[] {
+  return (cells[header.indexOf(key)] ?? '').replaceAll('`', '').split(',').map(value => value.trim()).filter(Boolean);
+}
+
 function describeRow(header: string[], cells: string[], row: DocRow): DocDescription | undefined {
   const specifier = row.entryTokens[0];
   // Grouped rows describe collections and cannot assign intent to a single entry.
@@ -265,6 +271,8 @@ function describeRow(header: string[], cells: string[], row: DocRow): DocDescrip
     specifier,
     text: cells[column] ?? '',
     names: row.keyIdentifiers,
+    guardDependencies: guardColumn(header, cells, 'Guard dependencies'),
+    guardSignals: guardColumn(header, cells, 'Guard signals'),
     guardKeywords: (cells[header.indexOf('Guard keywords')] ?? '').split(',').map(word => word.trim()).filter(Boolean),
   };
 }

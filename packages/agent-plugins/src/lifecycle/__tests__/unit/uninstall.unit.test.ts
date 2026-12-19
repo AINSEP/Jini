@@ -1,3 +1,5 @@
+import { createApprovalScopes } from '@jini-ai/core/gated-mutations';
+import { createAgentPluginLifecycle } from '../../index.js';
 import { installLegacyRevision } from '../fixtures/install-legacy-revision.js';
 import assert from "node:assert/strict";
 import { readAgentPluginActivations, recordBundledAgentPluginIfAbsent, setAgentPluginActivation } from "../test-support.js";
@@ -12,8 +14,8 @@ import { ACTIVATIONS_FILENAME } from "../../activation.js";
 import { installAgentPlugin } from "../test-support.js";
 import { resolveAgentPluginLayout } from "../test-support.js";
 
-import { previewAgentPluginUninstall, uninstallAgentPlugin } from "../test-support.js";
-import { AgentPluginChangedSincePreviewError, AgentPluginNotFoundError, AgentPluginNotUninstallableError } from "../../uninstall.js";
+import { ports, previewAgentPluginUninstall, uninstallAgentPlugin } from "../test-support.js";
+import { createUninstallModule, AgentPluginChangedSincePreviewError, AgentPluginNotFoundError, AgentPluginNotUninstallableError } from "../../uninstall.js";
 import type { AgentPluginArchiveEntry, AgentPluginArchiveReaderPort } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
 
 /**
@@ -157,6 +159,28 @@ test("t91 R4: a malformed entry for a DIFFERENT plugin does not block uninstalli
     assert.deepEqual(result.removedDigests, [installed.archiveDigest]);
     await assert.rejects(() => stat(installed.packageRoot), { code: "ENOENT" });
     assert.deepEqual(JSON.parse(await readFile(activationsPath, "utf8")).plugins, { "other-plugin": "garbage" });
+  } finally {
+    await forceRemove(cwd);
+  }
+});
+
+test("uninstall revokes only the removed plugin's live approval activation", async () => {
+  const { cwd, instanceLayout } = await freshLayout();
+  try {
+    const plugin = { workspaceId: WORKSPACE_ID, pluginId: "revoked-plugin" };
+    await installTestPackage(instanceLayout, plugin.pluginId, "archive-revoked-plugin");
+    let id = 0;
+    const approvalScopes = createApprovalScopes({ ids: { newId: () => String(++id) } });
+    const removed = approvalScopes.activate(plugin);
+    const other = approvalScopes.activate({ ...plugin, workspaceId: "22222222-2222-4222-8222-222222222222" });
+    const lifecycle = createUninstallModule({ ...ports, approvalScopes });
+    await lifecycle.uninstallAgentPlugin({ layout: instanceLayout, ...plugin });
+    assert.equal(removed.signal.aborted, true);
+    assert.equal(other.signal.aborted, false);
+    await installTestPackage(instanceLayout, plugin.pluginId, "archive-reinstalled-plugin");
+    const replacement = approvalScopes.activate(plugin);
+    assert.notEqual(replacement.id, removed.id);
+    assert.equal(replacement.signal.aborted, false);
   } finally {
     await forceRemove(cwd);
   }
@@ -437,6 +461,27 @@ test("a confirmed preview listing the same archives in another order uninstalls 
     const result = await uninstallAgentPlugin(req, { confirmedPreview: reversed });
 
     assert.deepEqual([...result.removedDigests].sort(), sorted);
+  } finally {
+    await forceRemove(cwd);
+  }
+});
+
+
+test('uninstall revokes the installed plugin approval scope without touching another plugin', async () => {
+  const { cwd, instanceLayout } = await freshLayout();
+  try {
+    const scope = { workspaceId: WORKSPACE_ID, pluginId: 'approval-test' };
+    await installTestPackage(instanceLayout, scope.pluginId, 'approval-test-archive');
+    let sequence = 0;
+    const approvalScopes = createApprovalScopes({ ids: { newId: () => String(++sequence) } });
+    const first = approvalScopes.activate(scope);
+    const other = approvalScopes.activate({ ...scope, pluginId: 'elsewhere' });
+    const lifecycle = createAgentPluginLifecycle(ports, { approvalScopes });
+
+    await lifecycle.uninstallAgentPlugin({ ...scope, layout: instanceLayout });
+    assert.equal(first.signal.aborted, true);
+    assert.equal(other.signal.aborted, false);
+    assert.notEqual(approvalScopes.activate(scope).id, first.id);
   } finally {
     await forceRemove(cwd);
   }

@@ -106,7 +106,11 @@ describe('diagram vanilla lifecycle', () => {
     const element = host();
     const dangling: DiagramSpec = { ...spec, edges: [{ id: 'bad', from: 'orders', to: 'ghost' }] };
     expect(() => mount({ element, spec: dangling, theme: { mode: 'light' } }))
-      .toThrow(new UnsupportedDiagramSpecError('Edge "bad" references unknown node "ghost".'));
+      .toThrow(new UnsupportedDiagramSpecError('Edge "bad" references unknown node "ghost".', 'edges.bad'));
+    expect(() => mount({ element, spec: dangling, theme: { mode: 'light' } })).toThrow(expect.objectContaining({
+      code: 'DIAGRAM_PROVIDER_UNSUPPORTED_SPEC', path: 'edges.bad',
+      message: 'Unsupported diagram specification: Edge "bad" references unknown node "ghost".',
+    }));
     expect(element.children).toHaveLength(0);
     const instance = mount({ element, spec, theme: { mode: 'light' } });
     expect(() => instance.update({ spec: dangling, theme: { mode: 'light' } })).toThrow('Edge "bad" references unknown node "ghost".');
@@ -159,7 +163,8 @@ it('reports a coded, specific invalid diagram error', () => {
   const element = host();
   const next = { ...spec, edges: [{ from: 'orders', to: 'missing' }] };
   expect(() => mount({ element, spec: next, theme: { mode: 'light' } })).toThrow(expect.objectContaining({
-    code: 'DIAGRAM_SPEC_UNSUPPORTED',
+    code: 'DIAGRAM_PROVIDER_UNSUPPORTED_SPEC',
+    path: 'edges.orders->missing',
     message: 'Unsupported diagram specification: Edge "orders->missing" references unknown node "missing".',
   }));
   expect(element.children).toHaveLength(0);

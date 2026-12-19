@@ -61,6 +61,7 @@ it('ignores internal drags, handles over without enter, and resets after an empt
   expect(file.stopPropagation).toHaveBeenCalledOnce();
   expect(result.current.draggingFiles).toBe(false);
   expect(upload).not.toHaveBeenCalled();
+  expect(result.current.busy).toBe(false);
   act(() => result.current.onDragOver(file));
   fireEvent.drop(window, { dataTransfer: transfer([], ['text/plain']) });
   expect(result.current.draggingFiles).toBe(true);
@@ -69,6 +70,91 @@ it('ignores internal drags, handles over without enter, and resets after an empt
   act(() => result.current.onDragOver(file));
   act(() => window.dispatchEvent(new Event('dragend')));
   expect(result.current.draggingFiles).toBe(false);
+});
+
+it('awaits a native upload and consumes overlapping drops before React renders busy', async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  const upload = vi.fn().mockReturnValueOnce(pending);
+  const file = new File(['content'], 'first.txt');
+  const later = new File([], 'later.txt');
+  const first = drag(transfer([file]));
+  const overlapping = drag(transfer([later]));
+  const { result } = renderHook(() => useFileDropTarget(upload, { mode: 'native-files' }));
+  let completion: void | Promise<void>;
+  const settled = vi.fn();
+
+  act(() => result.current.onDragEnter(first));
+  expect(result.current.draggingFiles).toBe(true);
+  act(() => {
+    completion = result.current.onDrop(first);
+    result.current.onDragEnter(overlapping);
+    result.current.onDragOver(overlapping);
+    result.current.onDrop(overlapping);
+  });
+  void Promise.resolve(completion!).then(settled);
+  await Promise.resolve();
+  expect(result.current.busy).toBe(true);
+  expect(result.current.draggingFiles).toBe(false);
+  expect(settled).not.toHaveBeenCalled();
+  expect(overlapping.preventDefault).toHaveBeenCalledTimes(3);
+  expect(overlapping.stopPropagation).toHaveBeenCalledOnce();
+  expect(overlapping.dataTransfer.dropEffect).toBe('none');
+  expect(upload).toHaveBeenCalledExactlyOnceWith([file]);
+
+  await act(async () => {
+    finish();
+    await completion;
+  });
+  expect(settled).toHaveBeenCalledOnce();
+  expect(result.current.busy).toBe(false);
+  const next = drag(transfer([later]));
+  act(() => result.current.onDragOver(next));
+  expect(next.dataTransfer.dropEffect).toBe('copy');
+  expect(result.current.draggingFiles).toBe(true);
+  act(() => { result.current.onDrop(next); });
+  expect(upload).toHaveBeenNthCalledWith(2, [later]);
+  expect(result.current.busy).toBe(false);
+});
+
+it('releases a rejected native drop without treating a host error as a file read error', async () => {
+  let fail!: (error: Error) => void;
+  const pending = new Promise<void>((_, reject) => { fail = reject; });
+  const upload = vi.fn().mockReturnValueOnce(pending);
+  const { result, rerender } = renderHook(({ disabled }) => useFileDropTarget(upload, { disabled, mode: 'native-files' }), {
+    initialProps: { disabled: false },
+  });
+  const file = new File([], 'document.txt');
+  const failure = new Error('host validation failed');
+  let completion: void | Promise<void>;
+  act(() => { completion = result.current.onDrop(drag(transfer([file]))); });
+  rerender({ disabled: true });
+  rerender({ disabled: false });
+  expect(result.current.busy).toBe(true);
+  act(() => { result.current.onDrop(drag(transfer([file]))); });
+  expect(upload).toHaveBeenCalledExactlyOnceWith([file]);
+
+  await act(async () => {
+    fail(failure);
+    await expect(completion).rejects.toBe(failure);
+  });
+  expect(result.current.busy).toBe(false);
+  expect(result.current.dropReadError).toBeNull();
+  act(() => { result.current.onDrop(drag(transfer([file]))); });
+  expect(upload).toHaveBeenNthCalledWith(2, [file]);
+});
+
+it('releases the native drop lock after a synchronous throw and accepts legacy synchronous callbacks', () => {
+  const failure = new Error('host callback threw');
+  const upload = vi.fn(() => 42).mockImplementationOnce(() => { throw failure; });
+  const { result } = renderHook(() => useFileDropTarget(upload, { mode: 'native-files' }));
+  const file = new File([], 'document.txt');
+  act(() => {
+    expect(() => result.current.onDrop(drag(transfer([file])))).toThrow(failure);
+    expect(result.current.onDrop(drag(transfer([file])))).toBeUndefined();
+  });
+  expect(upload).toHaveBeenCalledTimes(2);
+  expect(result.current.busy).toBe(false);
 });
 
 it.each(['onDragEnter', 'onDragOver'] as const)('keeps native drag state between nested elements after %s', start => {

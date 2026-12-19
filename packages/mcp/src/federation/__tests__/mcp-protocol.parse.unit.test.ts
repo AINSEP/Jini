@@ -51,6 +51,22 @@ describe("parseToolsListPage", () => {
 });
 
 describe("drainToolsList", () => {
+  it("preserves the complete order of a large catalog page", async () => {
+    const names = Array.from({ length: 150_000 }, (_, index) => `tool_${index}`);
+    const tools = await drainToolsList({ requestPage: async () => ({ tools: names.map(name => ({ name })) }) });
+    expect(tools.map(tool => tool.name)).toEqual(names);
+  });
+
+  it("enforces a configured aggregate catalog budget across pages", async () => {
+    let page = 0;
+    const result = drainToolsList({ maxRetainedBytes: 400, requestPage: async () => {
+      page += 1;
+      return { tools: [{ name: `tool_${page}` }], nextCursor: page < 4 ? `page_${page}` : undefined };
+    } });
+    await expect(result).rejects.toMatchObject({ code: "MCP_TOOLS_LIST_BUDGET_EXCEEDED" });
+    expect(page).toBe(3);
+  });
+
   it("drains 60 pages, past the old 20-page bound: there is no page-count limit", async () => {
     const pages = 60;
     const requested: (string | undefined)[] = [];

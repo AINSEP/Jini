@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/ui",
-  "version": "0.7.31",
+  "version": "0.7.32",
   "description": "Generic, product-neutral React UI primitives and feature domains. Framework-free types, decision rules, catalogs, and host port contracts live behind ./core (no React, no DOM).",
   "license": "Apache-2.0",
   "repository": {
@@ -15,6 +15,7 @@
     "entries": {
       ".": "browser",
       "./core": "universal",
+      "./file-diff": "universal",
       "./browser": "browser",
       "./visible-interval": "universal",
       "./mcp-ui": "browser",
@@ -130,6 +131,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./file-diff": {
+      "types": "./dist/file-diff.d.ts",
+      "import": "./dist/file-diff.js",
+      "default": "./dist/file-diff.js"
     },
     "./core": {
       "types": "./dist/core.d.ts",

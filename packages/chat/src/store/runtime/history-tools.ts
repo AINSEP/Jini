@@ -1,5 +1,5 @@
 /** Model-facing history tools over an authenticated owner-scoped store; no database handles. */
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError,
+import { arg, buildDomainRegistrations, defineTool, indexCatalogById, requireInputRecord, ToolInputError,
   type AgentToolDefinition, type AgentToolSideEffect, type ToolExecutionContext, type ToolRegistration } from '@jini-ai/core';
 import { listPageForModel, parseListPageRequest } from '@jini-ai/core/list-page';
 import { redactUserText, type RedactUserText } from '../../core/user-text-redaction.js';
@@ -16,20 +16,41 @@ export const assistantHistoryDerivedRisk: ReadonlyMap<string, AgentToolSideEffec
 ]);
 /** Exported so host contract tests can pin each registration to its catalog entry. */
 export const assistantHistoryToolCatalog = indexCatalogById<AgentToolDefinition>({ catalog: [
-  { name: 'assistant_chats_list', sideEffects: 'none', authorization: { permission: 'admin.assistant.use' },
-    description: "Lists the CURRENT user's own conversations on this site, newest first, optionally searching titles and message content. Returns id, title, updatedAt, messageCount and firstUserLine, with redacted, capped text. When the user refers to an earlier or interrupted chat ('continue what we were doing'), list first, then assistant_chat_read to read its tail, summarise the state and continue. No other user's chats are accessible; unavailable history is an error.",
+  defineTool({ name: 'assistant_chats_list', sideEffects: 'none', authorization: { permission: 'admin.assistant.use' },
+    purpose: 'Find earlier conversations belonging to the current user.',
+    description: [
+      'Find earlier conversations belonging to the current user.',
+      'Use when: The user wants to find or resume previous work, or browse recent chats.',
+      "Don't use when: You know the chat id and need its transcript. Use assistant_chat_read.",
+      'Arguments: Omit the query to browse recent chats, or search by words in the title or messages. Use nextCursor from the previous page to continue.',
+      'Returns: Chat ids, titles, last update times, message counts, and shortened first user lines with sensitive text removed.',
+      'Side effects: Reads your own conversation list without changing any chat.',
+      'Fails when: The request is invalid or chat history is unavailable.',
+    ].join('\n'),
+    inputExample: { query: 'January content plan' },
     inputSchema: { type: 'object', additionalProperties: false, properties: {
-      query: { type: 'string', maxLength: 200 }, limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 },
-      cursor: { type: 'string', description: 'nextCursor from the previous call. Omit for the first page.' },
-    } } },
-  { name: 'assistant_chat_read', sideEffects: 'none', authorization: { permission: 'admin.assistant.use' },
+      query: arg.string({ description: 'Words to search for in chat titles or messages.' }, { maxLength: 200 }),
+      limit: { ...arg.number({ description: 'Maximum chats to return.' }, { integer: true, minimum: 1, maximum: 50 }), default: 20 },
+      cursor: arg.string({ description: 'The nextCursor from the previous list page.' }),
+    } } }),
+  defineTool({ name: 'assistant_chat_read', sideEffects: 'none', authorization: { permission: 'admin.assistant.use' },
+    purpose: 'Read the messages in a known conversation belonging to the current user.',
+    description: [
+      'Read the messages in a known conversation belonging to the current user.',
+      'Use when: You have a chat id and need the messages, such as when continuing interrupted work.',
+      "Don't use when: You need to find which conversation it was. Use assistant_chats_list.",
+      'Arguments: Pass the id from assistant_chats_list. Omit fromPosition for the latest messages, or pass nextPosition to keep reading forward.',
+      'Returns: Messages in saved order, their positions, and page limits. Sensitive text is removed and output is capped at 8,000 characters per message and 40,000 per result. Optional tool summaries include only names and outcomes. Attachments are omitted.',
+      'Side effects: Reads the chat without changing its history.',
+      'Fails when: The chat is missing or belongs to another person, the input is invalid, or history is unavailable.',
+    ].join('\n'),
     inputExample: { chatId: 'chat-january-content-planning' },
-    description: "Reads one of the CURRENT user's own chats in stored message order. Omit fromPosition to read the latest tail (default 50 messages); use fromPosition and nextPosition for forward pagination. List chats first when resuming earlier work, read the tail, summarise the state, then continue. Returns redacted messages, positions, continuation and truncated flags; each serialized message is capped at 8,000 characters and the result at 40,000 characters. Tool events, when requested, contain only tool name and outcome, never payloads. Attachments are omitted. Missing and other-user chats receive the same refusal.",
     inputSchema: { type: 'object', additionalProperties: false, required: ['chatId'], properties: {
-      chatId: { type: 'string', minLength: 1, maxLength: 128 },
-      fromPosition: { type: 'integer', minimum: 0 }, limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
-      includeToolEvents: { type: 'boolean', default: false },
-    } } },
+      chatId: arg.string({ description: 'Id from assistant_chats_list.' }, { minLength: 1, maxLength: 128 }),
+      fromPosition: arg.number({ description: 'First message position to read. Omit for the latest messages.' }, { integer: true, minimum: 0 }),
+      limit: { ...arg.number({ description: 'Maximum messages to return.' }, { integer: true, minimum: 1, maximum: 100 }), default: 50 },
+      includeToolEvents: { ...arg.boolean({ description: 'Include tool names and outcomes without tool inputs or results.' }), default: false },
+    } } }),
 ] });
 
 /** Auth is resolved by the host using execution identity, never from model input. */

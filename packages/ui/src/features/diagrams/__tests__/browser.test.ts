@@ -17,6 +17,18 @@ describe('loadDiagramProvider', () => {
     expect(urls).toEqual(['/verified/provider.js']);
     await expect(loadDiagramProvider({ url: '/bad.js' }, { importModule: async () => ({}) })).rejects.toThrow('Diagram provider must export mount.');
   });
+
+  it('codes invalid module exports and preserves import failures as causes', async () => {
+    await expect(loadDiagramProvider({ url: '/bad.js' }, { importModule: async () => ({ mount: 'invalid' }) }))
+      .rejects.toMatchObject({ code: 'DIAGRAM_PROVIDER_INVALID_MODULE', message: 'Diagram provider must export mount.' });
+    const cause = new Error('Bundle integrity check failed.');
+    await expect(loadDiagramProvider({ url: '/bad.js' }, { importModule: async () => { throw cause; } }))
+      .rejects.toMatchObject({
+        code: 'DIAGRAM_PROVIDER_IMPORT_FAILED',
+        message: 'Could not import diagram provider: Bundle integrity check failed.',
+        cause,
+      });
+  });
 });
 
 describe('mountDiagram', () => {
@@ -26,6 +38,26 @@ describe('mountDiagram', () => {
     await mounted.ready;
     expect(element.querySelector('.jini-diagram-list')).not.toBeNull();
     expect(element.querySelector('[data-diagram-failure]')).toBeNull();
+    mounted.destroy({});
+  });
+
+  it('shows actual arrow modes and both row references in the no-provider list', async () => {
+    const element = host();
+    const relationshipSpec: DiagramSpec = {
+      nodes: ['a', 'b'].map(id => ({ id, title: id, rows: [{ id: 'id', label: 'ID' }, { id: 'owner', label: 'Owner' }] })),
+      edges: [
+        { from: 'a', to: 'b' },
+        { from: 'a', fromRow: 'id', to: 'b', toRow: 'owner', arrow: 'end' },
+        { from: 'a', fromRow: 'owner', to: 'b', toRow: 'id', arrow: 'both', label: 'reciprocal' },
+        { from: 'a', fromRow: 'id', to: 'b', toRow: 'owner', arrow: 'none' },
+        { from: 'a', to: 'b', toRow: 'id' },
+      ],
+    };
+    const mounted = mountDiagram({ element, spec: relationshipSpec, registry: createDiagramProviderRegistry({ providers: [] }) });
+    await mounted.ready;
+    expect(Array.from(element.querySelectorAll('.jini-diagram-list-edges li'), item => item.textContent)).toEqual([
+      'a → b', 'a[id] → b[owner]', 'a[owner] ↔ b[id] (reciprocal)', 'a[id] — b[owner]', 'a → b[id]',
+    ]);
     mounted.destroy({});
   });
 

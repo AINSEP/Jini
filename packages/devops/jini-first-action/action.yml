@@ -4,11 +4,31 @@ inputs:
   base:
     description: Pull request base SHA present in the checkout
     required: true
+  checkout:
+    description: App Git checkout to inspect
+    default: .
+  executable:
+    description: Absolute path to a trusted installed jini-first executable, or path relative to the workspace
+    default: ./node_modules/.bin/jini-first
 runs:
   using: composite
   steps:
     - if: github.event_name == 'pull_request' && !github.event.pull_request.draft
       shell: bash
       env:
+        GH_TOKEN: ${{ github.token }}
         JINI_FIRST_BASE: ${{ inputs.base }}
-      run: ./node_modules/.bin/jini-first check --base "$JINI_FIRST_BASE"
+        JINI_FIRST_CHECKOUT: ${{ inputs.checkout }}
+        JINI_FIRST_BIN: ${{ inputs.executable }}
+        JINI_FIRST_PR: ${{ github.event.pull_request.number }}
+      run: |
+        set -euo pipefail
+        events=$(mktemp)
+        trap 'rm -f "$events"' EXIT
+        gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$JINI_FIRST_PR/events?per_page=100" | jq -s '(add // []) | map(select(.event == "labeled" or .event == "unlabeled"))' > "$events"
+        case "$JINI_FIRST_BIN" in
+          /*) ;;
+          *) JINI_FIRST_BIN="$GITHUB_WORKSPACE/$JINI_FIRST_BIN" ;;
+        esac
+        cd "$JINI_FIRST_CHECKOUT"
+        "$JINI_FIRST_BIN" check --base "$JINI_FIRST_BASE" --label-events "$events"

@@ -1,7 +1,7 @@
 /** The vanilla diagram ABI: validate, apply the host theme, then own one SVG view inside the
  * provider's assigned element. Large draws yield before starting so teardown can cancel them. */
 import {
-  diagramSpecError,
+  validateDiagramSpec,
   type DiagramInstance,
   type DiagramMountOptions,
   type DiagramRenderInput,
@@ -11,18 +11,21 @@ import {
 import { createDiagramView, type DiagramView } from './render.js';
 
 export class UnsupportedDiagramSpecError extends Error {
-  readonly code = 'DIAGRAM_SPEC_UNSUPPORTED';
+  readonly code = 'DIAGRAM_PROVIDER_UNSUPPORTED_SPEC';
+  readonly path?: string | undefined;
 
-  constructor(detail?: string) {
+  constructor(detail?: string, path?: string) {
     super(detail === undefined ? 'Unsupported diagram specification.' : `Unsupported diagram specification: ${detail}`);
     this.name = 'UnsupportedDiagramSpecError';
+    this.path = path;
   }
 }
 
 /** Throws the validator's own message, which names the bad node, row or edge id. */
 function assertSupported({ spec }: { spec: DiagramSpec }): void {
-  const error = diagramSpecError({ spec });
-  if (error !== undefined) throw new UnsupportedDiagramSpecError(error);
+  const issue = validateDiagramSpec({ spec })[0];
+  // Mount and update expose the same field location used by the artifact validator.
+  if (issue !== undefined) throw new UnsupportedDiagramSpecError(issue.message, issue.path);
 }
 
 /** Keep ordinary diagrams synchronous while giving larger draws a cancellable task boundary. */

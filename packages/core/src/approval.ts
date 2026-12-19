@@ -4,7 +4,7 @@ import type { ToolExecutionContext, ToolExecutionOptions, ToolHandler, ToolRegis
 import { describeErrorForLog } from './model-facing-tool-errors.js';
 import type { IdGenerator } from './primitives/ids.js';
 import { isNonArrayRecord } from './records.js';
-import type { ApprovalPrecondition, ApprovalPreconditionPort } from './approval-precondition.js';
+import { revalidateApprovalPrecondition, snapshotApprovalPrecondition, type ApprovalPrecondition, type ApprovalPreconditionPort } from './approval-precondition.js';
 
 /** Host-supplied timer port so the approval wait never touches ambient timers. */
 export interface ApprovalSchedulerPort {
@@ -375,36 +375,46 @@ export function applyApprovalPolicy<TDescription>(
     registration: ToolRegistration;
     classify(required: { input: unknown }): string;
     asks(required: { class: string }): boolean;
-    describe(required: { ctx: ToolExecutionContext; class: string }): Promise<TDescription>;
+    describe(required: {
+      ctx: ToolExecutionContext;
+      class: string;
+      /** The same target revision passed to the host's atomic check before apply. */
+      precondition?: ApprovalPrecondition;
+    }): Promise<TDescription>;
     askHuman: ApprovalSteps<string, TDescription>['askHuman'];
     notConfirmed: ApprovalSteps<string, TDescription>['notConfirmed'];
   },
-  optional: { remembered?: RememberedApprovalPort; context?: ApprovalContextPort; precondition?: ApprovalPreconditionPort } = {},
+  optional: { remembered?: RememberedApprovalPort; context?: ApprovalContextPort; precondition: ApprovalPreconditionPort | 'stateless' },
 ): ToolRegistration {
   type PreparedPolicy = { actionClass: string; ask: boolean; snapshot?: unknown; precondition?: ApprovalPrecondition | undefined };
-  const preconditionPort = optional.precondition;
+  const preconditionPort = optional?.precondition;
   return { ...registration, handler: createApprovalHandler({
     prepare: async ({ ctx }): Promise<PreparedPolicy> => {
       const actionClass = classify({ input: ctx.input });
       const ask = asks({ class: actionClass });
       if (!ask) return { actionClass, ask };
-      const precondition = preconditionPort && await preconditionPort.capturePrecondition({ input: ctx.input, ctx });
-      if (preconditionPort && !precondition) throw new ToolInputError({ message: 'The action target could not be verified.' });
-      const binding = precondition && { ...precondition };
+      const binding = await snapshotApprovalPrecondition({ ctx, port: preconditionPort });
       if (!optional.context) return { actionClass, ask, precondition: binding };
       return { actionClass, ask, precondition: binding, snapshot: await optional.context.capture({ ctx }) };
     },
     describe: async ({ ctx, prepared }) => {
-      const description = await describe({ ctx, class: prepared.actionClass });
+      const description = await describe({
+        ctx, class: prepared.actionClass,
+        ...(prepared.precondition ? { precondition: prepared.precondition } : {}),
+      });
       const candidate = { value: description };
       return { ask: prepared.ask, description, ...(isNonArrayRecord(candidate) && typeof candidate.value.rememberKey === 'string'
         ? { rememberKey: candidate.value.rememberKey } : {}) };
     },
     askHuman,
     notConfirmed: ({ reason, prepared }) => notConfirmed({ reason, prepared: prepared?.actionClass }),
-    run: ({ ctx, prepared }, options) => {
+    run: async ({ ctx, prepared }, options) => {
       const executionContext = prepared.ask && optional.context ? optional.context.prepare({ ctx, snapshot: prepared.snapshot }) : ctx;
-      if (prepared.precondition && preconditionPort) {
+      // A direct or explicitly stateless command has no reviewed binding to check.
+      if (prepared.precondition && preconditionPort && preconditionPort !== 'stateless') {
+        await revalidateApprovalPrecondition({ ctx: executionContext, precondition: prepared.precondition, port: preconditionPort });
+        // Revalidation can outlive cancellation. Keep that refusal without applying the action.
+        if (ctx.signal.aborted) return notConfirmed({ reason: 'abandoned', prepared: prepared.actionClass });
         return preconditionPort.execute({ ctx: executionContext, precondition: prepared.precondition, run: registration.handler }, options);
       }
       return registration.handler(executionContext, options);

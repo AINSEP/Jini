@@ -3,7 +3,7 @@ import type { ToolApprovalPolicy } from "../contracts/site/tool-metadata-approva
 
 /** Configure's branded approval handler decides the tier from the frozen service plan. */
 export const toolMetadata = {
-  visitor_tools_list: { search: { keywords: "visitor public assistant tools list modes limits permissions anonymous chatbot", queries: ["What can visitors do in chat?", "List visitor tools and limits."] }, approval: { class: "read", confirmation: "direct" } },
+  visitor_tools_list: { search: { keywords: "visitor public assistant tools list modes limits permissions anonymous chatbot", queries: ["What can visitors do in chat?", "List visitor tools and limits.", "Which actions are enabled in the public assistant?"] }, approval: { class: "read", confirmation: "direct" } },
   visitor_tool_configure: {
     title: 'Change visitor assistant access',
     summary: 'This changes which actions the visitor assistant can perform.',

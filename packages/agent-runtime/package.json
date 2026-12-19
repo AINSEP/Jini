@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/agent-runtime",
-  "version": "0.7.31",
+  "version": "0.7.32",
   "description": "Coding-agent runtime adapters: runtime registry, detection, launch, stream parsers, and the ACP/pi-rpc subprocess transport.",
   "license": "Apache-2.0",
   "repository": {
@@ -15,6 +15,7 @@
     "entries": {
       ".": "node",
       "./providers/tool-turn": "node",
+      "./providers/external-driver": "node",
       "./providers/model-broker": "node",
       "./model-catalog/cache": "universal",
       "./model-catalog/live-discovery": "node",
@@ -28,7 +29,13 @@
       "./custom-instructions": "universal",
       "./inventory": "universal",
       "./providers/sse-decode": "universal",
-      "./stream-line-limit": "universal"
+      "./stream-line-limit": "universal",
+      "./eval": "node",
+      "./eval/fake-model": "node",
+      "./eval/fake-model/messages": "node",
+      "./eval/fake-model/generate-content": "node",
+      "./eval/fake-mcp": "node",
+      "./eval/fake-mcp-cli": "node"
     },
     "isolation": {
       "forbidden": {
@@ -76,6 +83,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./providers/external-driver": {
+      "types": "./dist/providers/external-driver.d.ts",
+      "import": "./dist/providers/external-driver.js",
+      "default": "./dist/providers/external-driver.js"
     },
     "./providers/tool-turn": {
       "types": "./dist/providers/tool-turn.d.ts",
@@ -130,12 +142,39 @@
       "types": "./dist/providers/sse-decode.d.ts",
       "import": "./dist/providers/sse-decode.js",
       "default": "./dist/providers/sse-decode.js"
+    },
+    "./eval": {
+      "types": "./dist/eval/index.d.ts",
+      "node": "./dist/eval/index.js"
+    },
+    "./eval/fake-model": {
+      "types": "./dist/eval/fake-model.d.ts",
+      "node": "./dist/eval/fake-model.js"
+    },
+    "./eval/fake-model/messages": {
+      "types": "./dist/eval/fake-model-messages.d.ts",
+      "node": "./dist/eval/fake-model-messages.js"
+    },
+    "./eval/fake-model/generate-content": {
+      "types": "./dist/eval/fake-model-generate-content.d.ts",
+      "node": "./dist/eval/fake-model-generate-content.js"
+    },
+    "./eval/fake-mcp": {
+      "types": "./dist/eval/fake-mcp.d.ts",
+      "node": "./dist/eval/fake-mcp.js"
+    },
+    "./eval/fake-mcp-cli": {
+      "types": "./dist/eval/fake-mcp-cli.d.ts",
+      "node": "./dist/eval/fake-mcp-cli.js"
     }
   },
   "typesVersions": {
     "*": {
       "native-permissions": [
         "./dist/native-permissions.d.ts"
+      ],
+      "providers/external-driver": [
+        "./dist/providers/external-driver.d.ts"
       ],
       "providers/tool-turn": [
         "./dist/providers/tool-turn.d.ts"
@@ -166,6 +205,24 @@
       ],
       "providers/sse-decode": [
         "./dist/providers/sse-decode.d.ts"
+      ],
+      "eval": [
+        "./dist/eval/index.d.ts"
+      ],
+      "eval/fake-model": [
+        "./dist/eval/fake-model.d.ts"
+      ],
+      "eval/fake-model/messages": [
+        "./dist/eval/fake-model-messages.d.ts"
+      ],
+      "eval/fake-model/generate-content": [
+        "./dist/eval/fake-model-generate-content.d.ts"
+      ],
+      "eval/fake-mcp": [
+        "./dist/eval/fake-mcp.d.ts"
+      ],
+      "eval/fake-mcp-cli": [
+        "./dist/eval/fake-mcp-cli.d.ts"
       ]
     }
   },

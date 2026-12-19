@@ -3,8 +3,9 @@ import type { CanvasCheckpoint, CanvasSnapshot } from './contracts.js';
 import type { CanvasTurn, DesignCanvasDependencies } from './ports.js';
 import { arrangeBoard, saveBoardLayout } from './commands/board.js';
 import { diffCheckpoint } from './commands/checkpoint.js';
-import { assertRevision, exportArtifact } from './commands/export.js';
-import { id, invalid, revision, type Input } from './commands/input.js';
+import { assertRevision, exportArtifact, exportSvg } from './commands/export.js';
+import { id, invalid, rejectInput, revision, type Input } from './commands/input.js';
+import { setGrid, setGuides } from './commands/guides.js';
 import { captureMarkup } from './commands/markup.js';
 import {
   applyComponentBind, applyComponentDetach, applyComponentSetProps, applyComponentUpdate, applyToken,
@@ -53,13 +54,19 @@ async function commit({ invocation, changed, restoreExecutionId }: {
   const next = { ...canonical, revision: expectedRevision + 1 };
   const restore = restoreExecutionId === undefined ? {} : { restoreExecutionId };
   const ok = await dependencies.store.commit({ ...turn, ...restore, expectedRevision, next }, { signal: context.signal });
-  if (!ok) invalid('The design revision or turn changed. Read the board again before making a new edit.');
+  if (!ok) {
+    // A cancelled store attempt may also decline the write. Preserve the signal's reason.
+    context.signal.throwIfAborted();
+    const operation = restoreExecutionId === undefined ? 'the design edit' : 'the checkpoint restore';
+    rejectInput('canvas.commit.conflict', `The design revision or turn changed. Read the board again before making a new edit. The board revision or turn changed before ${operation} could be saved.`);
+  }
   return { revision: next.revision };
 }
 
 function mutation(apply: (mutation: Mutation) => CanvasSnapshot): Command {
   return invocation => {
     const { board, input, dependencies } = invocation;
+    invocation.context.signal.throwIfAborted();
     assertRevision({ board, expected: revision(input) });
     const changed = apply({ board, input, html: dependencies.html });
     return commit({ invocation, changed });
@@ -67,6 +74,8 @@ function mutation(apply: (mutation: Mutation) => CanvasSnapshot): Command {
 }
 
 async function restore(invocation: Invocation): Promise<{ revision: number }> {
+  invocation.context.signal.throwIfAborted();
+  assertRevision({ board: invocation.board, expected: revision(invocation.input) });
   const selected = await checkpoint(invocation);
   return commit({ invocation, changed: selected.before, restoreExecutionId: invocation.context.executionId });
 }
@@ -85,6 +94,8 @@ export const commands: Record<DesignCommandId, Command> = {
   },
   'design.screen.patchElement': mutation(patchScreenElement),
   'design.screen.setViewport': mutation(setViewport),
+  'design.screen.setGrid': mutation(setGrid),
+  'design.screen.setGuides': mutation(setGuides),
   'design.component.create': mutation(createComponent),
   'design.component.update': mutation(applyComponentUpdate),
   'design.component.bind': mutation(applyComponentBind),
@@ -97,5 +108,6 @@ export const commands: Record<DesignCommandId, Command> = {
   'design.board.saveLayout': mutation(saveBoardLayout),
   'design.export.png': invocation => exportArtifact({ ...invocation, signal: invocation.context.signal, format: 'png', fullPage: false }),
   'design.export.pdf': invocation => exportArtifact({ ...invocation, signal: invocation.context.signal, format: 'pdf', fullPage: false }),
+  'design.export.svg': invocation => exportSvg({ ...invocation, signal: invocation.context.signal }),
   'design.markup.capture': invocation => captureMarkup({ ...invocation, signal: invocation.context.signal }),
 };

@@ -46,7 +46,7 @@ export function runtimeFixture(script: RuntimeFixtureScript = {}, _optional: Rec
 export function nodeRuntime(script: { readonly onSpawn?: (required: { readonly command: string; readonly args: readonly string[] }) => void } = {}, _optional: Record<string, never> = {}): AgentExecutorRuntimePorts {
   const { onSpawn } = script;
   return {
-    spawn: onSpawn ? (required, options, supervision) => { onSpawn(required); return nodeSpawnPort(required, options, supervision); } : nodeSpawnPort,
+    spawn: onSpawn ? (required, options) => { onSpawn(required); return nodeSpawnPort(required, options); } : nodeSpawnPort,
     processes: nodeProcessControl, fileLock: nodeFileLock, writer: nodeAtomicWriter, commandShell: nodeCommandShell({ env: process.env }),
   };
 }
