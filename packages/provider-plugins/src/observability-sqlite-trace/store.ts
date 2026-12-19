@@ -5,6 +5,7 @@
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { appendSerialTask } from '@jini-ai/core/primitives';
 import type { AiContentCapture, AiTraceEvent } from '@jini-ai/core/contracts/ai-trace';
+import { serializeTraceAccess } from './contract.js';
 import type { OpenSqliteTraceDatabase, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
 import { aiTraceStatement, fillRunModel } from './ai-trace-rows.js';
 import { errorStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
@@ -39,13 +40,13 @@ function migrationChain({ open }: { open: OpenSqliteTraceDatabase }): { pending:
 }
 
 function closeDatabase({ db, report }: { db: SqliteTraceDatabase; report: FailureReporter }): Promise<void> {
-  return orFallback({ work: () => db.close({}), fallback: undefined, step: 'sqlite-trace.close' }, { observe: report });
+  return orFallback({ work: () => serializeTraceAccess(db, () => db.close({})), fallback: undefined, step: 'sqlite-trace.close' }, { observe: report });
 }
 
 async function openDatabase({ options, report }: { options: DatabaseOptions; report: FailureReporter }): Promise<SqliteTraceDatabase> {
   const db = await options.open({ path: options.path });
   try {
-    await migrate({ db });
+    await serializeTraceAccess(db, () => migrate({ db }));
     return db;
   } catch (error) {
     await closeDatabase({ db, report });
@@ -70,7 +71,8 @@ function createWriteQueue({ options, report }: { options: DatabaseOptions; repor
       tail = appendSerialTask({ previous: tail, onError: error => report({ error }), task: async () => {
         const statement = create();
         db ??= await scheduleOpen({ options, report });
-        await db.run(statement);
+        const connection = db;
+        await serializeTraceAccess(connection, () => connection.run(statement));
       } });
     },
     flush(_required: Record<string, never>): Promise<void> {
