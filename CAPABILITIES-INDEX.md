@@ -1070,6 +1070,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/apply-to-jobs/*` | files under this path | node | — |
 | `@jini-ai/agent-plugins/home-assistant` | asset | node | — |
 | `@jini-ai/agent-plugins/home-assistant/*` | files under this path | node | — |
+| `@jini-ai/agent-plugins/meetings` | asset | node | — |
+| `@jini-ai/agent-plugins/meetings/*` | files under this path | node | — |
 | `@jini-ai/agent-plugins/weather` | asset | node | — |
 | `@jini-ai/agent-plugins/weather/*` | files under this path | node | — |
 | `@jini-ai/agent-plugins/wordpress` | asset | universal | — |
@@ -1136,6 +1138,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/web-search` | Search the public web and return canonical source links with observation and expiry metadata. |
 | `@jini-ai/agent-plugins/apply-to-jobs` | Read public job feeds and parse application trackers for review. |
 | `@jini-ai/agent-plugins/home-assistant` | List home automation rooms, devices, and states, and approve exact device controls. |
+| `@jini-ai/agent-plugins/meetings` | Record private microphone audio and approve transcript access for meeting notes. |
 | `@jini-ai/agent-plugins/weather` | Get a US city forecast with daily highs, lows, and precipitation |
 | `@jini-ai/agent-plugins/wordpress` | Connect a domain or plan a WordPress.com redirect (soon) |
 

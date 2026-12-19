@@ -1113,10 +1113,11 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/web-search/*` | Bundled tool contributions and optional MCP embedding. | `jini-agent-tools.json`, `rpc.mjs` |
 | `@jini-ai/agent-plugins/weather/*` | Bundled tool contributions and optional MCP embedding. | `jini-agent-tools.json`, `rpc.mjs` |
 | `@jini-ai/agent-plugins/home-assistant/*` | Connect to saved automation endpoints through host credentials, WebSocket and approval ports. | `connection.mjs`, `rpc.mjs` |
+| `@jini-ai/agent-plugins/meetings/*` | Capture private microphone recordings and approve transcript sharing with a conversation. | `recorder.mjs`, `rpc.mjs` |
 
 ### Agent plugin IDs
 
-Entry points load manifests. Append a file path for bundled content. “Soon” follows the manifest. This checkout has no `meetings` plugin. For booking, see Calendly.
+Entry points load manifests. Append a file path for bundled content. “Soon” follows the manifest.
 
 | Plugin ID | What it does | Entry point |
 |---|---|---|
@@ -1171,6 +1172,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/web-search` | Search the public web and return canonical source links with observation and expiry metadata. | `@jini-ai/agent-plugins/web-search` |
 | `jini/apply-to-jobs` | Read public job feeds and parse application trackers for review. | `@jini-ai/agent-plugins/apply-to-jobs` |
 | `jini/home-assistant` | List home automation rooms, devices, and states, and approve exact device controls. | `@jini-ai/agent-plugins/home-assistant` |
+| `jini/meetings` | Record private microphone audio and approve transcript access for meeting notes. | `@jini-ai/agent-plugins/meetings` |
 | `jini/weather` | Get a US city forecast with daily highs, lows, and precipitation | `@jini-ai/agent-plugins/weather` |
 | `jini/wordpress` | Connect a domain or plan a WordPress.com redirect (soon) | `@jini-ai/agent-plugins/wordpress` |
 
