@@ -277,7 +277,11 @@ describe('S3BlobStorage — writeFile', () => {
     const store = new S3BlobStorage(s3Options({}, fetchFn));
     const meta = await store.writeFile('ns1', 'f.txt', Buffer.from('hello'));
     expect(meta).toEqual({ path: 'f.txt', size: 5, mtimeMs: expect.any(Number) });
-    expect(fetchFn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ method: 'PUT', body: Buffer.from('hello') }));
+    expect(fetchFn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ method: 'PUT' }));
+    // The body goes to fetch as an ArrayBuffer (undici's BodyInit has no Buffer member): exactly the five bytes.
+    const sent = (fetchFn.mock.calls[0]![1] as RequestInit).body;
+    expect(sent).toBeInstanceOf(ArrayBuffer);
+    expect(Buffer.from(sent as ArrayBuffer).toString('utf8')).toBe('hello');
   });
 
   it('throws IO on failure', async () => {
