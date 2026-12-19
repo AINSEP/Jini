@@ -44,11 +44,13 @@ describe('native status controls', () => {
 });
 
 it('keeps a custom part and accessible name on the native icon button that dispatches the action', () => {
-  const onPress = vi.fn((event: ReactMouseEvent<HTMLButtonElement>) => ({
-    currentTarget: event.currentTarget,
-    nativeEvent: event.nativeEvent,
-  }));
-  const props = { label: 'Refresh reports', onPress };
+  const order: string[] = [];
+  const onPress = vi.fn(() => { order.push('press'); });
+  const onClick = vi.fn((event: ReactMouseEvent<HTMLButtonElement>) => {
+    order.push('click');
+    return { currentTarget: event.currentTarget, nativeEvent: event.nativeEvent };
+  });
+  const props = { label: 'Refresh reports', onPress, onClick };
   const view = render(h(nativeKit.IconButton, props));
   const button = screen.getByRole('button', { name: 'Refresh reports' });
   expect(button.getAttribute('data-jini-part')).toBe('kit.icon-button');
@@ -59,14 +61,35 @@ it('keeps a custom part and accessible name on the native icon button that dispa
   expect(button.title).toBe('Reload from source');
   const click = new MouseEvent('click', { bubbles: true });
   fireEvent(button, click);
-  expect(onPress).toHaveBeenCalledTimes(1);
-  expect(onPress.mock.results[0]?.value.currentTarget).toBe(button);
-  expect(onPress.mock.results[0]?.value.nativeEvent).toBe(click);
+  // onPress keeps the shared ActionPort shape: called with exactly one empty object.
+  expect(onPress.mock.calls).toEqual([[{}]]);
+  expect(onClick).toHaveBeenCalledTimes(1);
+  expect(onClick.mock.results[0]?.value.currentTarget).toBe(button);
+  expect(onClick.mock.results[0]?.value.nativeEvent).toBe(click);
+  expect(order).toEqual(['press', 'click']);
   view.rerender(h(nativeKit.IconButton, { ...custom, pending: true }));
   fireEvent.click(button);
   view.rerender(h(nativeKit.IconButton, { ...custom, disabled: true }));
   fireEvent.click(button);
   expect(onPress).toHaveBeenCalledTimes(1);
+  expect(onClick).toHaveBeenCalledTimes(1);
+});
+
+it('runs either native icon button callback alone', () => {
+  const onPress = vi.fn();
+  const view = render(h(nativeKit.IconButton, { label: 'Press only', onPress }));
+  fireEvent.click(screen.getByRole('button', { name: 'Press only' }));
+  expect(onPress.mock.calls).toEqual([[{}]]);
+  view.unmount();
+  const onClick = vi.fn((event: ReactMouseEvent<HTMLButtonElement>) => event.currentTarget);
+  render(h(nativeKit.IconButton, { label: 'Click only', onClick }));
+  const button = screen.getByRole('button', { name: 'Click only' });
+  fireEvent.click(button);
+  expect(onClick).toHaveBeenCalledTimes(1);
+  expect(onClick.mock.results[0]?.value).toBe(button);
+  // A bare icon button with neither callback is still clickable without throwing.
+  render(h(nativeKit.IconButton, { label: 'No handler' }));
+  expect(() => fireEvent.click(screen.getByRole('button', { name: 'No handler' }))).not.toThrow();
 });
 
 describe('native dialog', () => {
