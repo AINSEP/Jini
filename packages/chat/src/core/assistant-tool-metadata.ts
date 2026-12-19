@@ -35,20 +35,35 @@ export const toolMetadata = {
   },
   "assistant_render_ui": {
     search: {
-      keywords: "render show display draw put a chart here show me a graph draw a table build a dashboard visualize view results embed inline in chat",
+      keywords: 'render show display draw chart graph table dashboard visualize results inline chat',
+      queries: [
+        'Show me a chart of these results right here in the chat.',
+        'Draw a table so I can compare these numbers.',
+        'Put a dashboard with these figures in the conversation.',
+      ],
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
   "describe_component": {
     search: {
-      keywords: "component props properties schema fields interactive ui widget render rendering",
+      keywords: 'describe component properties props settings fields schema chart widget required options configuration',
+      queries: [
+        'What fields does this chart component need?',
+        'Show the accepted settings for the table widget I picked.',
+        'Look up the property rules for this specific control id.',
+      ],
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
   // --- interactive-UI component catalog -----------------------------------------------------------------
   "search_components": {
     search: {
-      keywords: "component components widget widgets chart charts graph graphs table tables button buttons checkbox card cards render rendering draw drawing display visualize visualization interactive ui shadcn recharts pie bar line",
+      keywords: 'find search charts graphs widgets components visualizations controls tables picker display calendar',
+      queries: [
+        'Find a chart component that can show a time series.',
+        'Is there an interactive table widget where I can click a row?',
+        'Look up a control that lets the user pick a date.',
+      ],
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
