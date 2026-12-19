@@ -39,6 +39,7 @@ export * from './origin-validation.js';
 export * from './principal.js';
 export * from './surface-exchanges.js';
 export type * from './contracts/cards.js';
+export * from './contracts/table.js';
 export type {
   AuthorizationDecision,
   RunRef,
