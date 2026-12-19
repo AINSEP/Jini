@@ -298,7 +298,8 @@
    "createHttpClient": "function:08063454f1",
    "createNodeGuardedHttpPorts": "function:19371b77e9",
    "defaultPlatformMessages": "variable:bb80290d13",
-   "guardedFetch": "function:1f4bc4b176"
+   "guardedFetch": "function:1f4bc4b176",
+   "createStrictPinnedTransport": "function:da347b09fb"
   }
  },
  "./http/multipart": {
