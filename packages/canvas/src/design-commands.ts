@@ -1,7 +1,7 @@
 import type { IdGenerator } from '@jini-ai/core/primitives';
 import type { CanvasBoardItem, CanvasScreen, CanvasSnapshot } from './contracts.js';
 import type { CanvasSignal, CanvasTurn, DesignCanvasDependencies } from './ports.js';
-import { arrangeBoard } from './commands/board.js';
+import { arrangeBoard, boardIdReserved } from './commands/board.js';
 import { assertRevision, readBoard } from './commands/export.js';
 import { choice, id, invalid, number, only, record, revision, string, type Input } from './commands/input.js';
 import { screenById } from './commands/screen.js';
@@ -74,9 +74,8 @@ function selectScreen(board: CanvasSnapshot, input: Input): Screen {
 
 function nextId(board: CanvasSnapshot, ids: IdGenerator): string {
   const key = id({ key: ids.newId() }, 'key');
-  const occupied = [...board.screens, ...board.items, ...board.drawing, ...(board.screenTrash ?? [])];
   // A collision cannot silently replace another item, including a screen in Trash.
-  if (occupied.some(row => row.id === key)) invalid('The host allocated an existing canvas ID.');
+  if (boardIdReserved(board, key)) invalid('The host allocated an existing canvas ID.');
   return key;
 }
 
@@ -141,8 +140,9 @@ function removeScreen({ board, input, now }: MutationContext): Change {
 
 function addSketch({ board, input, ids }: MutationContext): Change {
   only(input, ['command', 'kind', 'x', 'y', 'text']);
-  // Image assets and independent drawing elements do not spend the sketch budget.
-  if (board.items.filter(row => row.kind !== 'image').length >= 250) invalid('This board already has 250 marks.');
+  // Path geometry has its own budget, independent of sketch marks.
+  const marks = board.items.filter(row => row.kind === 'note' || row.kind === 'arrow' || row.kind === 'box');
+  if (marks.length >= 250) invalid('This board already has 250 marks.');
   const kind = choice(input, 'kind', ['note', 'arrow', 'box']);
   const text = input.text === undefined ? undefined : string(input, 'text');
   if (text !== undefined && Array.from(text).length > 240) invalid('Sketch text is limited to 240 characters.');

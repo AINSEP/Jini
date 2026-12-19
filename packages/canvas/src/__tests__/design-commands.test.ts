@@ -59,3 +59,26 @@ it('arranges only selected records and retains a removed screen ID in Trash', as
   });
   expect((await commands.readScreen({ ...board, screenId: 'start' })).revision).toBe(0);
 });
+
+it('admits the 250th sketch mark with a full vector budget', async () => {
+  const { dependencies, seed, store } = designFixture();
+  const turn = { boardId: seed.id, principal: dependencies.principal, run: { id: 'mark-budget' } };
+  const frame = { x: 0, y: 0, width: 10, height: 10 };
+  const marks = Array.from({ length: 249 }, (_, i) => ({ ...frame, id: `mark-${i}`, kind: 'note' as const }));
+  const vectors = Array.from({ length: 250 }, (_, i) => ({ ...frame, id: `vector-${i}`, kind: 'vector' as const,
+    path: { d: 'M 0 0 L 10 0 L 10 10 Z', fillRule: 'nonzero' as const, viewWidth: 10, viewHeight: 10 },
+    fill: '#000000', stroke: 'none' }));
+  expect(await store.commit({ ...turn, expectedRevision: 0,
+    next: { ...seed, revision: 1, items: [...vectors, ...marks] } })).toBe(true);
+  await store.finishTurn({ ...turn, status: 'completed' });
+  const { commands } = createDesignCanvas(dependencies, { designCommands: {
+    ids: { newId: () => 'last-mark' },
+    authorize: async () => ({ ...turn, run: { id: 'add-mark' } }),
+  } });
+  const input = { appId: 'app', boardId: seed.id, mutation: { command: 'sketch.add', kind: 'box', x: 0, y: 0 } } as const;
+  await expect(commands.mutate(input)).resolves.toMatchObject({ boardRevision: 2, value: { id: 'last-mark' } });
+  await expect(commands.mutate(input)).rejects.toThrow('This board already has 250 marks.');
+  expect((await store.read({ boardId: seed.id }))?.items).toEqual([
+    ...vectors, ...marks, { id: 'last-mark', kind: 'box', x: 0, y: 0, width: 160, height: 96 },
+  ]);
+});

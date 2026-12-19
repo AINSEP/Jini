@@ -1,6 +1,7 @@
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import type { CanvasDrawingElement, CanvasPosition, CanvasSnapshot } from '../contracts.js';
-import { id, invalid, number, only, record, type Input } from './input.js';
+import type { CanvasDrawingElement, CanvasPosition, CanvasSnapshot, CanvasVectorItem } from '../contracts.js';
+import { fieldError, id, invalid, number, only, record, rejectInput, diagnosticLabel, type Input } from './input.js';
+import { readVectorItem, positionLimits as position, scaleLimits, sizeLimits } from '../vector/path.js';
 
 export interface BoardArrangement extends CanvasPosition {
   readonly id: string;
@@ -8,12 +9,27 @@ export interface BoardArrangement extends CanvasPosition {
   readonly height?: number;
 }
 
-const position = { min: -100_000, max: 100_000 };
-const scaleLimits = { min: 0.2, max: 4 };
-const sizeLimits = { min: 1, max: 100_000 };
 const MAX_DRAWING_ELEMENTS = 2_000;
 const MAX_DRAWING_BYTES = 450_000;
 const drawingTypes: ReadonlySet<string> = new Set(['rectangle', 'diamond', 'ellipse', 'arrow', 'line', 'freedraw', 'text', 'frame', 'image']);
+
+export function boardIdReserved(board: CanvasSnapshot, key: string): boolean {
+  return [...board.screens, ...board.items, ...board.drawing, ...(board.screenTrash ?? [])].some(row => row.id === key);
+}
+
+// TODO(row 36): Route normalized creation through this planner and the existing board CAS.
+export function appendVectorItem({ board, item }: { board: CanvasSnapshot; item: unknown }): CanvasSnapshot {
+  // Vectors spend a separate quota so adding paths cannot consume a sketch's remaining marks.
+  if (board.items.filter(row => row.kind === 'vector').length >= 250) {
+    fieldError('items', 'at most 250 vectors', 'This board already has 250 vectors.');
+  }
+  const vector: CanvasVectorItem = readVectorItem(item);
+  // A new vector must get a new checkpoint identity across all board-owned records.
+  if (boardIdReserved(board, vector.id)) {
+    rejectInput('canvas.vector.id', `Result ID ${diagnosticLabel(vector.id)} is reserved.`);
+  }
+  return { ...board, items: [...board.items, vector] };
+}
 
 function arrangement(value: unknown): BoardArrangement {
   const input = record(value);

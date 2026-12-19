@@ -9,3 +9,4 @@ export { arrangeBoard, saveBoardLayout, type BoardArrangement } from './commands
 export type * from './contracts.js';
 export type * from './ports.js';
 export type { BoardRef, CanvasDesignCommandPorts, CanvasDesignCommands, DesignMutation, Screen, ScreenFields, ScreenRef, SketchMark } from './design-commands.js';
+export type { CanvasPathOpsPort, CanvasPathOperation } from './vector/ports.js';

@@ -16,14 +16,35 @@ export interface CanvasScreen extends CanvasPosition {
   readonly height: number;
 }
 
-export interface CanvasBoardItem extends CanvasPosition {
+interface CanvasItemFrame extends CanvasPosition {
   readonly id: string;
-  readonly kind: 'image' | 'note' | 'arrow' | 'box';
   readonly width: number;
   readonly height: number;
+}
+
+interface CanvasLegacyItem extends CanvasItemFrame {
+  readonly kind: 'image' | 'note' | 'arrow' | 'box';
   readonly text?: string;
   readonly assetRef?: string;
 }
+
+export interface CanvasVectorPath {
+  readonly d: string;
+  readonly fillRule: 'nonzero' | 'evenodd';
+  readonly viewWidth: number;
+  readonly viewHeight: number;
+}
+
+export interface CanvasVectorItem extends CanvasItemFrame {
+  readonly kind: 'vector';
+  readonly path: CanvasVectorPath;
+  readonly fill: `#${string}` | 'none';
+  readonly stroke: `#${string}` | 'none';
+  readonly text?: never;
+  readonly assetRef?: never;
+}
+
+export type CanvasBoardItem = CanvasLegacyItem | CanvasVectorItem;
 
 export interface CanvasDrawingElement {
   readonly id: string;
