@@ -987,9 +987,11 @@
  "./shell": {
   "types": "./dist/shell.d.ts",
   "symbols": {
+   "BinaryCommandResult": "type:9092f5b584",
    "BufferedCommandResult": "type:0191b219ed",
    "execCommandViaLoginShell": "function:ca49b3ad1e",
-   "execFileBuffered": "function:ff5032b740"
+   "execFileBuffered": "function:ff5032b740",
+   "execFileBytes": "function:75bbaf92d2"
   }
  },
  "./system": {

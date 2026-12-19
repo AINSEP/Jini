@@ -1,26 +1,10 @@
+import { stopLaunchedChild, stopProcessTree } from '@jini-ai/platform/process';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { rm } from 'node:fs/promises';
 import type { ChildProcess } from 'node:child_process';
 import type { TerminateChildTreeDeps, AgentCleanupFailurePhase, AgentCleanupFailureContext, ClassifyFailure, FailureClassificationContext } from './contracts.js';
-
-/**
- * Enumerates `child`'s full descendant process tree and stops it (SIGTERM →
- * SIGKILL escalation, via the injected `stopProcesses` port).
- * @param deps - The process-snapshot/tree-collection/stop ports (the host's `AgentExecutorRuntimePorts.processes`, bound by the launcher).
- * @param child - The child whose descendant tree should be terminated.
- * @returns The PIDs the stop port reported as still running after escalation (empty when nothing survived, or immediately as a no-op if `child.pid` was never assigned — spawn never actually started).
- * @complexity O(p) in the number of live OS processes (`listProcessSnapshots`'s own cost) plus O(1) escalation rounds.
- * @overallScore 100/100
- */
-async function terminateChildTree(deps: TerminateChildTreeDeps, child: ChildProcess): Promise<readonly number[]> {
-  if (child.pid == null) return [];
-  const processes = await deps.listProcessSnapshots();
-  const pids = deps.collectProcessTreePids({ processes, rootPids: [child.pid] });
-  const result = await deps.stopProcesses({ pids });
-  return result.remainingPids;
-}
 
 /** Default sink when a host does not supply `onCleanupFailure`: still observable, never silent. Redacted per SEC-007 (a spawn/permission error can embed paths/host detail). */
 export function defaultCleanupFailureSink(context: AgentCleanupFailureContext): void {
@@ -144,7 +128,16 @@ export async function classifyFailureSafely({ ctx, classifyFailure, context }: {
 const SURVIVING_PROCESSES_MESSAGE = 'process tree stop settled with surviving processes';
 
 /**
- * Fire-and-forget-safe wrapper around {@link terminateChildTree} for the cancellation paths
+ * Enumerates `child`'s full descendant process tree and stops it (SIGTERM →
+ * SIGKILL escalation, via the injected `stopProcesses` port).
+ * @param deps - The process-snapshot/tree-collection/stop ports (the host's `AgentExecutorRuntimePorts.processes`, bound by the launcher).
+ * @param child - The child whose descendant tree should be terminated.
+ * The PIDs the stop port reported as still running after escalation (empty when nothing survived)
+ * determine whether cleanup reports a failure. This wrapper returns immediately as a no-op if
+ * `child.pid` was never assigned — spawn never actually started.
+ * @complexity O(p) in the number of live OS processes (`listProcessSnapshots`'s own cost) plus O(1) escalation rounds.
+ *
+ * Fire-and-forget-safe wrapper around {@link stopProcessTree} for the cancellation paths
  * (a synchronous `onCancelRequested` listener, an ACP attach-failure catch) that observed this
  * promise with a bare `void` — silently swallowing any `listProcessSnapshots`/`stopProcesses`
  * rejection (e.g. EPERM — see `packages/platform/src/__tests__/process.test.ts`) and letting it
@@ -165,21 +158,25 @@ export function terminateChildTreeBestEffort(
   },
   _optional: Record<string, never> = {},
 ): Promise<void> {
-  return terminateChildTree(deps, child).then(
+  const pid = child.pid;
+  if (pid == null) return Promise.resolve();
+  return stopProcessTree({
+    pid, processes: deps, requestStop: () => stopLaunchedChild({ child }),
+  }).then(
     (remainingPids) => {
       // A settled stop that leaves processes is a partial success, not a rejection: report it
       // once, but do not signal the child again (the fallback below is reserved for rejections).
       if (remainingPids.length > 0) {
-        reportPostCloseFailure({ onCleanupFailure, context: { runId, phase, pid: child.pid!, error: new Error(SURVIVING_PROCESSES_MESSAGE) } });
+        reportPostCloseFailure({ onCleanupFailure, context: { runId, phase, pid, error: new Error(SURVIVING_PROCESSES_MESSAGE) } });
       }
     },
     (error: unknown) => {
-      // `terminateChildTree` only reaches a rejecting call (rather than its own early return) once
+      // Tree shutdown only reaches a rejecting call (rather than its own early return) once
       // its own `child.pid == null` guard has already passed, and a real ChildProcess's `pid` is
-      // never unset after being assigned — so `child.pid` is provably a number here. The non-null
-      // assertion documents that invariant instead of a `?? null` fallback that could never
-      // actually be exercised once the collection length is known.
-      reportPostCloseFailure({ onCleanupFailure, context: { runId, phase, pid: child.pid!, error } });
+      // never unset after being assigned — so `child.pid` is provably a number here. The former non-null
+      // assertion documented that invariant instead of a `?? null` fallback that could never
+      // actually be exercised. The captured PID now carries the invariant into both handlers.
+      reportPostCloseFailure({ onCleanupFailure, context: { runId, phase, pid, error } });
       try {
         if (child.pid != null && !child.killed) child.kill('SIGKILL');
       } catch {

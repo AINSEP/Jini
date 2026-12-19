@@ -2376,6 +2376,14 @@
     {
       "id": "85be8536a756",
       "reason": "schedule-picker/types.ts now aliases RoutineSchedule from @jini-ai/core/contracts/site/routines, which includes once and cron. The separate four-kind union and host mapping it described are gone."
+    },
+    {
+      "id": "b31e8ca5bb2e",
+      "reason": "The saved working directory now contributes to admission identity when configured. The replacement comment preserves the original hash contract for records without a working directory."
+    },
+    {
+      "id": "9cbb07b949b4",
+      "reason": "Local launches are now supported through an explicit host connector. The replacement comment explains the remaining defensive check: refuse to switch transports if the saved row changes between reads."
     }
   ]
 }

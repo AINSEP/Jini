@@ -17,8 +17,11 @@ parsing, question-form parsing, and streaming `<artifact>`-tag recovery. Zero Re
 Node built-ins, and no dependency on any product package. `@jini-ai/chat`'s `./react` subpath
 builds its React bindings on top of this layer; a non-React host can consume `./core` directly.
 
-Was `@jini-ai/chat-core`, its own top-level npm package (0.1.0–0.1.2), through 2026-08-03 — now
-retired in favor of this subpath. See `../../index.ts`'s file doc for the migration note.
+If your host still depends on `@jini-ai/chat-core` or `@jini-ai/chat-react`, replace the
+split packages with `@jini-ai/chat`. Use `@jini-ai/chat/core` and `@jini-ai/chat/react`
+for the corresponding imports, then regenerate the host lockfile. The legacy dependency
+tree can still resolve Zod 3 through `@jini-ai/agentic`. Current Chat requires Zod
+`^4.6.6`, which includes the fix for [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5).
 
 ## Install
 

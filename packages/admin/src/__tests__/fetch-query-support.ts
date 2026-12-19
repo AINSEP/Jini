@@ -7,6 +7,7 @@ import { ConfirmDialog, SecretInput, useConfirmController, useOverlayContainer, 
 import { nativeKit, useNativeDialog } from '@jini-ai/ui-kit/react/native';
 import { AdminKitProvider } from '../react/kit.js';
 import { fakeAdminKit } from '../react/testing-kit.js';
+import { NativeAdminIconButton } from './native-icon-button.js';
 import { useController } from '../core/react/use-controller.js';
 import { FormsControllerContext } from '../forms/react/hooks/FormsPorts.hooks.js';
 import { SeoControllerContext } from '../seo/react/hooks/SeoPorts.hooks.js';
@@ -22,8 +23,8 @@ const uiKit = { components: { SecretInput }, hooks: { useOverlayContainer, useSe
 // Wave B C9 made the admin kit injected: every admin screen throws without <AdminKitProvider> at the root.
 // query is ui's real fetch-query binding (as a host wires it), so hooks still fetch under FetchQueryProvider instead of the fake's canned data.
 function pickNative(kit: typeof nativeKit) {
-  const { Button, IconButton, TextField, TextArea, Select: NativeSelect, Switch, Dialog, Tabs, Menu, Notice, Spinner, Badge } = kit;
-  return { Button, IconButton, TextField, TextArea, Select: NativeSelect, Switch, Dialog, ConfirmDialog, Tabs, Menu, Notice, Spinner, Badge };
+  const { Button, TextField, TextArea, Select: NativeSelect, Switch, Dialog, Tabs, Menu, Notice, Spinner, Badge } = kit;
+  return { Button, IconButton: NativeAdminIconButton, TextField, TextArea, Select: NativeSelect, Switch, Dialog, ConfirmDialog, Tabs, Menu, Notice, Spinner, Badge };
 }
 export const testAdminKit = fakeAdminKit({
   // The searchable select, tooltip and lightbox are ui's real widgets, which a host binds into these slots.

@@ -1,6 +1,9 @@
-import type { SpanEnd, SpanStart, SqliteTraceTags, TraceErrorRecord } from './contract.js';
+import type { ResourceSampleRecord, SpanEnd, SpanStart, SqliteTraceTags, TraceErrorRecord } from './contract.js';
 import { attributeJson, mask } from './redaction.js';
 import { ERROR_KEY, SPAN_KEY, update, upsert, type Statement } from './statements.js';
+
+/** Evidence text is bounded like a stack: a guard's samples must fit one row, not grow the file. */
+const MAX_DETAILS_CHARS = 16_384;
 
 interface RowSettings {
   tags: SqliteTraceTags;
@@ -29,15 +32,41 @@ export function spanEndStatement({ input, settings }: { input: SpanEnd; settings
   } });
 }
 
+// Mask strings before serialization. A ten-digit RSS value can look like a phone number.
+function errorDetails({ details, secrets }: { details: TraceErrorRecord['details']; secrets: readonly string[] }): string | null {
+  if (details === undefined) return null;
+  if (typeof details === 'string') return mask({ text: details, secrets }).slice(0, MAX_DETAILS_CHARS);
+  const json = JSON.stringify(details, (_key, value: unknown) =>
+    typeof value === 'string' ? mask({ text: value, secrets }) : value);
+  return json.length <= MAX_DETAILS_CHARS ? json : '{"truncated":true}';
+}
+
 export function errorStatement({ input, settings }: { input: TraceErrorRecord; settings: RowSettings }): Statement {
   const secrets = [...settings.secrets, ...(input.exactSecrets ?? [])];
-  return upsert({ table: 'errors', conflictOn: ERROR_KEY, row: {
+  // Retry reports share an ID. Only an actual cause can upgrade a placeholder.
+  return upsert({ table: 'errors', conflictOn: ERROR_KEY,
+    updateWhere: 'errors.synthetic = 1 AND excluded.synthetic = 0', row: {
+    synthetic: input.synthetic ? 1 : 0,
     ...settings.tags, error_id: input.errorId, operation: mask({ text: input.operation, secrets }),
     label: optionalText({ text: input.label, secrets }),
     level: optionalText({ text: input.level, secrets }),
+    code: optionalText({ text: input.code, secrets }),
     trace_id: input.traceId ?? null, span_id: input.spanId ?? null,
     message: mask({ text: input.message, secrets }).slice(0, 8_192),
     stack: optionalText({ text: input.stack, secrets })?.slice(0, 32_768) ?? null,
+    details: errorDetails({ details: input.details, secrets }),
     attributes: attributeJson({ value: input.attributes, secrets }), occurred_at: input.occurredAt,
+  } });
+}
+
+/** One resource sample; a repeated ts/role/pid in the same context is the same reading and updates in place. */
+export function resourceSampleStatement({ input, settings }: { input: ResourceSampleRecord; settings: RowSettings }): Statement {
+  return upsert({ table: 'resource_samples', conflictOn: [], row: {
+    ...settings.tags, ts: input.ts, role: input.role, pid: input.pid,
+    rss: input.rss, heap_used: input.heapUsed ?? null, external: input.external ?? null,
+    array_buffers: input.arrayBuffers ?? null,
+    sqlite_memory_used: input.sqliteMemoryUsed ?? null,
+    event_log_retained_bytes: input.eventLogRetainedBytes ?? null,
+    trace_id: input.traceId ?? null, run_id: input.runId ?? null, turn_id: input.turnId ?? null,
   } });
 }

@@ -17,8 +17,16 @@ export function useNativeButton(required: ButtonProps, _optional: Record<string,
     ...attrs } };
 }
 export function useNativeIconButton(required: IconButtonProps, _optional: Record<string, never> = {}) {
-  const vm = useNativeButton(required);
-  return { ...vm, props: { ...vm.props, 'data-jini-part': required.attrs?.['data-jini-part'] ?? 'kit.icon-button', 'aria-label': required.label } };
+  const { onPress, ...button } = required;
+  const vm = useNativeButton(button);
+  return { ...vm, props: {
+    ...vm.props,
+    'data-jini-part': button.attrs?.['data-jini-part'] ?? 'kit.icon-button',
+    'aria-label': button.label,
+    title: button.title ?? button.label,
+    // Disabled and pending share the native disabled state used by Button.
+    onClick: vm.props.disabled ? undefined : onPress,
+  } };
 }
 function useField(required: BaseProps & { label: string; disabled?: boolean; required?: boolean; onValueChange: TextFieldProps['onValueChange'] }, _optional: Record<string, never> = {}) {
   const generated = useId();

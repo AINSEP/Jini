@@ -5,6 +5,8 @@ export interface CanvasPosition {
 }
 
 export interface CanvasScreen extends CanvasPosition {
+  readonly revision?: number;
+  readonly frame?: 'phone' | 'tablet' | 'desktop';
   readonly id: string;
   readonly title?: string;
   readonly html: string;
@@ -47,9 +49,15 @@ export interface CanvasFlowState {
   readonly overlayId?: string;
 }
 
+export type CanvasComponentPropertyType = 'text' | 'boolean';
+
 export interface CanvasComponent {
   readonly id: string;
   readonly text: string;
+  /** Authored inner HTML for rich instances. `data-prop` elements are filled from instance props. */
+  readonly html?: string;
+  /** Declared type of each `data-prop` slot name in `html`. */
+  readonly properties?: Readonly<Record<string, CanvasComponentPropertyType>>;
 }
 
 export interface CanvasInstance {
@@ -57,6 +65,8 @@ export interface CanvasInstance {
   readonly handle: string;
   readonly componentId: string;
   readonly override?: string;
+  /** Per-instance values for the definition's declared properties. A boolean slot shows when true. */
+  readonly props?: Readonly<Record<string, string | boolean>>;
 }
 
 export interface CanvasToken {
@@ -70,6 +80,7 @@ export interface CanvasSnapshot {
   readonly revision: number;
   readonly startScreenId?: string;
   readonly screens: readonly CanvasScreen[];
+  readonly screenTrash?: readonly { id: string; screen: CanvasScreen; deletedAt: number }[];
   readonly hotspots: readonly CanvasHotspot[];
   readonly components: readonly CanvasComponent[];
   readonly instances: readonly CanvasInstance[];

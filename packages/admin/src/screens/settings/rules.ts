@@ -151,6 +151,7 @@ export function buildExternalMcpFieldSpecs(values: SourceFieldValues, { t = iden
   if (isStdio) {
     specs.push(
       { key: "command", label: t("Command"), kind: "text", required: true, placeholder: t("e.g. npx, node, /path/to/binary") },
+      { key: "cwd", label: t("Working directory"), kind: "text", placeholder: t("Optional directory on the server") },
       { key: "args", label: t("Args"), kind: "text", placeholder: t("space-separated") },
     );
   } else {

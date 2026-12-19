@@ -1,3 +1,4 @@
+import { runErrorPayload, safeStderr } from './run-failure.js';
 import { RUN_PROTOCOL_VERSION, isTerminalRunState } from '@jini-ai/protocol';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import type { EventLog, EventLogEntry } from './event-log.js';
@@ -90,8 +91,13 @@ export function notifySubscribers(record: RunRecord, event: RunProtocolEvent): v
 
 export function createRunEventWriter({ eventLog }: { eventLog: EventLog }) {
   return async function appendEvent({ runId, record, event, data }: { runId: string; record: RunRecord; event: string; data: unknown }): Promise<RunProtocolEvent> {
+    if (event === 'error') data = runErrorPayload(data as import('@jini-ai/protocol').RunErrorPayload, runId);
+    const chunk = event === 'stderr' ? (data as { chunk: string }).chunk : undefined;
+    if (chunk !== undefined) data = { chunk: safeStderr(chunk) };
     const entry = await eventLog.append({ runId, event, data });
+    if (chunk !== undefined) record.stderrTail = ((record.stderrTail ?? '') + chunk).slice(-16_384);
     const runEvent = toRunEvent({ runId, entry });
+    if (runEvent.kind === 'error' && runEvent.payload.failure) record.lastFailure = runEvent.payload.failure;
     notifySubscribers(record, runEvent);
     return runEvent;
   };

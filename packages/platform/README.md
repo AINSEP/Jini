@@ -60,6 +60,44 @@ const proc = spawnBackgroundProcess({ command: 'node', args: ['server.js'] });
 
 ```
 
+## Starting child processes that never outlive you
+
+In an app's Node dev launcher, give each server its own group. Use the wrapper for
+tools you cannot edit, including Vite, Electron and FFmpeg.
+
+```js
+import { launchChild, stopAll } from '@jini-ai/platform/process';
+
+try {
+  const server = launchChild({ command: process.execPath, args: ['server.mjs'], stdio: 'inherit' });
+  const web = launchChild({ command: 'pnpm', args: ['exec', 'vite'], stdio: 'inherit' }, { wrapper: true });
+  const result = await Promise.race([server.exited, web.exited]);
+  if (result.error) throw result.error;
+  process.exitCode = result.code ?? 1;
+} finally {
+  await stopAll({ graceMs: 2000 });
+}
+```
+
+At the start of `server.mjs`, arm the inherited IPC channel. Its disconnection
+detects even a parent killed with SIGKILL. Without the launch marker this is a no-op.
+
+```js
+import { watchParentAndExit } from '@jini-ai/platform/process';
+watchParentAndExit();
+```
+
+`launchChild` returns immediately. Use `handle.child` for streams, `handle.pid` for
+the direct child (the supervisor in wrapper mode), and `await handle.stop({ graceMs: 500 })`
+to stop one group. For native CLI PID and spawn errors, `wrapper: 'sibling'` runs the
+watchdog alongside the command. Keep descendants in the same POSIX group.
+
+SIGINT, SIGTERM and SIGHUP start a group SIGTERM followed by SIGKILL after
+two seconds by default. Synchronous exit forces cleanup immediately. Windows
+uses `taskkill /T /F`. A kill-on-close Job Object remains a follow-up for
+stronger Windows guarantees. Reserve `detached: 'user'` for independent apps
+such as an editor. They get no registry, parent watch or group kill.
+
 ## What's swappable
 
 `PtySpawn`/`PtyProcess` are ports: `createTerminalService` takes a `loadSpawnPty: () => Promise<PtySpawn>` factory

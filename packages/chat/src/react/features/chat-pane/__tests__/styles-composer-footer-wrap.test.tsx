@@ -1,4 +1,6 @@
 import { cleanup, render, renderHook, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Composer } from '../../../components/Composer.js';
 import { useComposer } from '../../../hooks/useComposer.js';
@@ -6,18 +8,20 @@ import { CHAT_PANE_STYLES } from '../styles.js';
 
 afterEach(cleanup);
 
+const reference = readFileSync(path.resolve(__dirname, '../../../styles/reference.css'), 'utf8');
+
 // Owner report, 2026-10-29: a picked-folder chip in the footer's leading slot squeezed the model
 // picker under the send button at dock width. Owner, 2026-10-30 and 2026-12-14: the footer stays on
 // one line, so the model label truncates and the row never wraps. jsdom cannot lay out flex, so the
 // declarations that order the give-way (leading slot first, then the model label, then the effort
 // label) are the observable; real-browser geometry is in
-// examples/reference-web/e2e/composer-hit-targets.test.mjs.
+// examples/reference-web/e2e/composer-hit-targets.test.mjs, which also makes the coordinate clicks.
 describe('composer footer with a leading chip', () => {
-  function renderFooter() {
+  function renderFooter(styles = CHAT_PANE_STYLES) {
     const { result } = renderHook(() => useComposer());
     render(
       <div className="jini-chat-pane">
-        <style>{CHAT_PANE_STYLES}</style>
+        <style>{styles}</style>
         <Composer
           composer={result.current}
           onSend={() => {}}
@@ -48,14 +52,14 @@ describe('composer footer with a leading chip', () => {
     expect(getComputedStyle(trailing).marginLeft).toBe('auto');
   });
 
-  it('sizes the trailing group from its truncated width, never growing past its content', () => {
+  it('reserves the intrinsic width of the fixed controls in the trailing group', () => {
     const { accessories } = renderFooter();
     const style = getComputedStyle(accessories.parentElement!);
 
     expect(style.flexBasis).toBe('0%');
     expect(style.flexGrow).toBe('1');
     expect(style.maxWidth).toBe('max-content');
-    expect(style.minWidth).not.toBe('0');
+    expect(style.minWidth).toBe('min-content');
   });
 
   it('gives the model label a one-character min-content so it truncates instead of overflowing the row', () => {
@@ -125,4 +129,18 @@ describe('composer footer with a leading chip', () => {
     expect(getComputedStyle(screen.getByText('6.1 Sol')).height).toBe('28px');
     expect(CHAT_PANE_STYLES).toMatch(/\.jini-composer-attach \{[^}]*flex: none;[^}]*width: 28px;[^}]*height: 28px;/);
   });
+
+  it.each([['pane', CHAT_PANE_STYLES], ['reference', reference]])(
+    '%s styles let the leading chip truncate while preserving the picker and send group',
+    (_, styles) => {
+      const { leading, accessories, sendGroup } = renderFooter(styles);
+      expect(getComputedStyle(leading).minWidth).toBe('0');
+      expect(getComputedStyle(screen.getByText('Additional Assets')).textOverflow).toBe('ellipsis');
+      expect(getComputedStyle(accessories).minWidth).toBe('min-content');
+      expect(getComputedStyle(accessories.parentElement!).minWidth).toBe('min-content');
+      expect(getComputedStyle(sendGroup).flexGrow).toBe('0');
+      expect(getComputedStyle(sendGroup).flexShrink).toBe('0');
+      expect(getComputedStyle(sendGroup).flexBasis).toBe('auto');
+    },
+  );
 });

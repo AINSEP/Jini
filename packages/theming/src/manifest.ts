@@ -9,8 +9,10 @@ export type PackageResult<T> = { ok: true; value: T } | { ok: false; error: stri
 
 export const maxPackageFonts = 8;
 export const maxPackageFontBytes = 300_000;
+export const maxPackageTotalFontBytes = maxPackageFonts * maxPackageFontBytes;
 export const maxManifestBytes = 16_384;
 export const fontSizeError = 'Each font file can be up to 300 KB.';
+export const totalFontSizeError = 'Font files can use up to 2.4 MB per package.';
 
 const hex = /^#[0-9a-f]{6}$/i;
 const familyName = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,59}$/;
@@ -25,10 +27,14 @@ export function asRecord(value: unknown): Record<string, unknown> | undefined {
 
 export function fail(error: string): { ok: false; error: string } { return { ok: false, error }; }
 
+export function isThemeFontPath(path: string): boolean {
+  return fontPath.test(path);
+}
+
 export function isThemeFont(font: unknown): font is ThemeFont {
   const item = asRecord(font);
   return item !== undefined && typeof item.family === 'string' && familyName.test(item.family)
-    && typeof item.file === 'string' && fontPath.test(item.file) && typeof item.weight === 'string' && fontWeight.test(item.weight)
+    && typeof item.file === 'string' && isThemeFontPath(item.file) && typeof item.weight === 'string' && fontWeight.test(item.weight)
     && (item.style === 'normal' || item.style === 'italic');
 }
 
@@ -115,10 +121,38 @@ function finishManifest({ raw, name, description }: {
     ...(description ? { description } : {}), ...(preview ? { preview } : {}) } };
 }
 
-/** Header checks are cheap and apply to both upload and storage reads, before any use of the bytes. */
+const WOFF2_HEADER_BYTES = 48;
+
+// Header checks are cheap and apply to both upload and storage reads, before any use of the bytes.
+/** Checks the WOFF2 envelope without decompressing or interpreting font tables. */
 export function isWoff2(bytes: Uint8Array): boolean {
-  if (bytes.length < 48 || bytes.length > maxPackageFontBytes) return false;
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  return view.getUint32(0) === 0x774f4632 && view.getUint32(8) === bytes.length
-    && view.getUint16(12) > 0 && view.getUint16(14) === 0;
+  if (bytes.length < WOFF2_HEADER_BYTES || bytes.length > maxPackageFontBytes) return false;
+  const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (header.getUint32(0) !== 0x774f4632 || header.getUint32(8) !== bytes.length || header.getUint16(14) !== 0) return false;
+  const tables = header.getUint16(12);
+  const compressedBytes = header.getUint32(20);
+  // Every table directory entry needs at least a flags byte and a one-byte length.
+  const earliestCompressedEnd = WOFF2_HEADER_BYTES + 2 * tables + compressedBytes;
+  return tables > 0 && compressedBytes > 0 && earliestCompressedEnd <= bytes.length
+    && header.getUint32(16) >= 12 + 16 * tables
+    && hasValidWoff2OptionalBlocks(header, earliestCompressedEnd);
+}
+
+function hasValidWoff2OptionalBlocks(header: DataView, earliestCompressedEnd: number): boolean {
+  const metadataOffset = header.getUint32(28);
+  const metadataLength = header.getUint32(32);
+  const metadataOriginalLength = header.getUint32(36);
+  const privateOffset = header.getUint32(40);
+  const privateLength = header.getUint32(44);
+  // An absent block has zero for every associated field.
+  const metadataEnd = metadataOffset + metadataLength;
+  const validMetadata = metadataOffset === 0
+    ? metadataLength === 0 && metadataOriginalLength === 0
+    : metadataOffset >= earliestCompressedEnd && metadataLength > 0 && metadataOriginalLength > 0
+      && metadataEnd <= header.byteLength;
+  return validMetadata && isValidWoff2PrivateBlock(header.byteLength, Math.max(earliestCompressedEnd, metadataEnd), privateOffset, privateLength);
+}
+
+function isValidWoff2PrivateBlock(fileLength: number, minimumOffset: number, offset: number, length: number): boolean {
+  return offset === 0 ? length === 0 : offset >= minimumOffset && length > 0 && offset + length <= fileLength;
 }

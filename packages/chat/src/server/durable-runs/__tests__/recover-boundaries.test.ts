@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DurableRun, DurableRunStore, RecoveryPorts, RecoveryTrigger, RunProbe } from "../../../core/durable-runs/ports.js";
 import { unusedStoreMethods } from "./store-fake.js";
-import { AWAITING_ANSWER_NOTICE, createDurableRecovery, EXHAUSTED_NOTICE, RUN_STALENESS_MS } from "../recover.js";
+import { AWAITING_ANSWER_NOTICE, createDurableRecovery, RUN_STALENESS_MS } from "../recover.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 const TIME = 1_790_000_000_000;
@@ -371,7 +371,7 @@ describe("durable recovery boundaries: failure classes", () => {
     const h = harness({ events: [{ kind: "status", label }] });
     expect(await h.recover("attempt-failed")).toBe("finalized");
     expect(h.settlements[0]!.status).toBe("failed");
-    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", label: EXHAUSTED_NOTICE, detail: label });
+    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", code: "run_terminal_permanent_failure", label: "The assistant could not continue after a non-retryable failure. Saved work is above.", detail: label });
   });
 
   it("retries an HTTP 408 request timeout", async () => {
@@ -397,13 +397,13 @@ describe("durable recovery boundaries: failure classes", () => {
   it("filters each line of a multi-line raw event on its own (LF and CRLF)", async () => {
     const h = harness({ events: [{ kind: "raw", line: '{"type":"result","is_error":false,"result":"billing"}\r\nok\nforbidden' }] });
     expect(await h.recover("attempt-failed")).toBe("finalized");
-    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", label: EXHAUSTED_NOTICE, detail: "forbidden" });
+    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", code: "run_terminal_permanent_failure", label: "The assistant could not continue after a non-retryable failure. Saved work is above.", detail: "forbidden" });
   });
 
   it("reads a status event's detail as diagnostics", async () => {
     const h = harness({ events: [{ kind: "status", label: "stopped", detail: "payment required" }] });
     expect(await h.recover("attempt-failed")).toBe("finalized");
-    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", label: EXHAUSTED_NOTICE, detail: "payment required" });
+    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", code: "run_terminal_permanent_failure", label: "The assistant could not continue after a non-retryable failure. Saved work is above.", detail: "payment required" });
   });
 
   it("text and tool results are never diagnostics", async () => {
@@ -419,19 +419,19 @@ describe("durable recovery boundaries: failure classes", () => {
   it("classifies a non-JSON raw line as diagnostic input", async () => {
     const h = harness({ events: [{ kind: "raw", line: "fatal: billing" }] });
     expect(await h.recover("attempt-failed")).toBe("finalized");
-    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", label: EXHAUSTED_NOTICE, detail: "fatal: billing" });
+    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", code: "run_terminal_permanent_failure", label: "The assistant could not continue after a non-retryable failure. Saved work is above.", detail: "fatal: billing" });
   });
 
   it("classifies a JSON null raw line as diagnostic input", async () => {
     const h = harness({ events: [{ kind: "status", label: "HTTP 400" }, { kind: "raw", line: "null" }] });
     expect(await h.recover("attempt-failed")).toBe("finalized");
-    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", label: EXHAUSTED_NOTICE, detail: "null" });
+    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", code: "run_terminal_permanent_failure", label: "The assistant could not continue after a non-retryable failure. Saved work is above.", detail: "null" });
   });
 
   it("uses the last non-blank diagnostic line as the permanent failure detail", async () => {
     const h = harness({ events: [{ kind: "status", label: "forbidden" }, { kind: "status", label: " " }] });
     expect(await h.recover("attempt-failed")).toBe("finalized");
-    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", label: EXHAUSTED_NOTICE, detail: "forbidden" });
+    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", code: "run_terminal_permanent_failure", label: "The assistant could not continue after a non-retryable failure. Saved work is above.", detail: "forbidden" });
   });
 
   it("skips the attempt base when it holds no recovery marker", async () => {
@@ -447,7 +447,7 @@ describe("durable recovery boundaries: preflight answer wait", () => {
       { kind: "ext", name: "agent_plugins", data: { conversationId: "elsewhere" } },
     ] });
     expect(await h.recover("attempt-failed")).toBe("finalized");
-    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", label: AWAITING_ANSWER_NOTICE });
+    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", code: "run_terminal_answer_interrupted", label: AWAITING_ANSWER_NOTICE });
   });
 
   it("re-opens the wait for a card shown after an earlier consent", async () => {
