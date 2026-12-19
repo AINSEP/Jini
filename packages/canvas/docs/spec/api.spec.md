@@ -59,6 +59,17 @@ codes are `canvas.board.missing`, `canvas.screen.missing`, `canvas.handle.missin
 `canvas.handle.duplicate`, `canvas.handle.unsafe`, `canvas.input.field`, `canvas.revision.stale`
 and `canvas.commit.conflict`. For example, a disallowed style key names `style.background`.
 Export failures distinguish `canvas.port.missing`, `canvas.port.invalid` and `canvas.port.failed`.
+
+### Drawing SVG
+
+`SketchEditorProps.onExportSvg(drawing: SketchSvgExport): Promise<void>` receives
+`{ bytes: Uint8Array, mime: 'image/svg+xml' }` from the drawing editor. The action
+requires this callback and `SketchEditorEnginePort.exportToSvg(options: SketchExportToSvgOptions)`.
+The engine receives the live nondeleted elements, sanitized app state and scene files
+used by PNG and returns an `SVGSVGElement`. The editor validates the serialized SVG
+before invoking the callback. Unsupported markup, unresolved local references and
+external references report `canvas.document.unsafe`. Render and save failures report
+`canvas.port.failed`.
 Internal executor error reporting may replace export failure text with an incident reference.
 An aborted execution retains the signal's cancellation reason at the command boundary.
 

@@ -198,4 +198,36 @@ describe('installed Canvas browser fixture', () => {
       await runCanvasHost({ directory, entry: 'browser.mjs' });
     } finally { rmSync(directory, { recursive: true, force: true }); }
   }, 150_000);
+
+  it('types the optional drawing SVG contract from installed tarballs', async () => {
+    const directory = fixture('canvas-drawing-');
+    try {
+      await installCanvasHost({ directory, tarballs, react: '19.2.7' });
+      writeFileSync(join(directory, 'drawing.mts'), `
+        import type { SketchEditorEnginePort, SketchEditorProps } from '@jini-ai/canvas/sketch-editor';
+        import type { SketchExportToSvgOptions, SketchSvgExport } from '@jini-ai/canvas/adapters/excalidraw';
+
+        declare const pngEngine: Pick<SketchEditorEnginePort, 'Excalidraw' | 'MainMenu' | 'exportToBlob'>;
+        const legacy: SketchEditorEnginePort = pngEngine;
+        const upgraded: SketchEditorEnginePort = {
+          ...legacy,
+          exportToSvg: async (_scene: SketchExportToSvgOptions) =>
+            document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
+        };
+        const host: Pick<SketchEditorProps, 'dependencies' | 'onExportSvg'> = {
+          dependencies: { engine: upgraded },
+          onExportSvg: async ({ bytes, mime }: SketchSvgExport) => {
+            const blob: Blob = new Blob([new Uint8Array(bytes)], { type: mime });
+            void blob;
+          },
+        };
+        void host;
+      `);
+      const tsc = fileURLToPath(new URL('../../node_modules/typescript/bin/tsc', import.meta.url));
+      const result = spawnSync(process.execPath, [tsc, '--noEmit', '--strict', '--skipLibCheck',
+        '--exactOptionalPropertyTypes', '--lib', 'ES2023,DOM', '--module', 'NodeNext', 'drawing.mts'],
+      { cwd: directory, encoding: 'utf8' });
+      expect(result.status, result.stderr || result.stdout).toBe(0);
+    } finally { rmSync(directory, { recursive: true, force: true }); }
+  }, 120_000);
 });

@@ -25,3 +25,6 @@ checkpoint and revision. Do not report a restore before the confirmed tool retur
 
 Exports return an opaque artifact reference. For markup, use full-page CSS coordinates and the
 returned scale. A truncated capture does not cover the page beyond its reported height.
+
+Use **Export drawing SVG** in the sketch editor when the host offers it. Its path geometry
+represents the drawing. Refer to HTML screen exports as **Screen snapshot SVG**.
