@@ -16,6 +16,7 @@ it('accounts for every shipped executable tool manifest in the bundled command c
   }
   // google-workspace/__tests__/command-examples.test.mjs loads this manifest's real modules and
   // checks every projected registry descriptor. Changes to the inventory must add coverage there too.
+  // Office exercises its installed modules and workspace projection in office/__tests__/office.test.mjs.
   // Calendar's installed modules and projected examples are covered by calendar/__tests__/tools.test.mjs.
   // The migrated bundles also load their real declarations in the tests below.
   expect(manifests.sort()).toEqual([
@@ -23,6 +24,7 @@ it('accounts for every shipped executable tool manifest in the bundled command c
     'calendar/jini-agent-tools.json',
     'google-workspace/jini-agent-tools.json',
     'notion/jini-agent-tools.json',
+    'office/jini-agent-tools.json',
     'security-guidance/jini-agent-tools.json',
     'weather/jini-agent-tools.json',
     'web-search/jini-agent-tools.json',
