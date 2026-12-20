@@ -17,7 +17,8 @@ async function connect(t, { duckdb = false, xls = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'spreadsheets-mcp-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await cp(new URL('../runtime/', import.meta.url), join(root, 'runtime'), { recursive: true });
-  // Provision optional peers beside the copied plugin only for scenarios that need them.
+  // Only the SQL scenario provisions the native peer outside the installed plugin payload.
+  // The BIFF scenario provisions its JavaScript peer beside the copied plugin.
   for (const [enabled, peer] of [[duckdb, '@duckdb/node-api'], [xls, '@e965/xlsx']]) {
     if (!enabled) continue;
     const scope = join(root, 'node_modules', peer.split('/')[0]);

@@ -61,6 +61,7 @@ function bundle(entry, output, format) {
   });
 }
 
+// Bundled CommonJS workbook code imports Node builtins at runtime.
 const bundles = await Promise.all([
   bundle('import-worker', 'runtime/import-worker.cjs', 'cjs'),
   bundle('server', 'runtime/server.cjs', 'cjs'),

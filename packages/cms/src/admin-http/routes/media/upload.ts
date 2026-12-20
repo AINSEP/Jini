@@ -115,6 +115,7 @@ function decodeUploadPayload(
 
 function assertDocumentPayloadSize(dataBase64: string, maxDocumentBytes: number): void {
   // A padded payload can exceed the decoded budget while matching the maximum encoded length.
+  // The decoded size follows from the payload length alone, so it is reported without allocating.
   const padding = dataBase64.endsWith("==") ? 2 : Number(dataBase64.endsWith("="));
   const fileBytes = Math.floor(dataBase64.length / 4) * 3 - padding;
   if (fileBytes > maxDocumentBytes) {

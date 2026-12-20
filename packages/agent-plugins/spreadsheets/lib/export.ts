@@ -45,13 +45,13 @@ async function encodeRows({ columns, rows, name, format, signal }: {
   const encoding = rowEncoding(format, columns);
   const chunks = [encoding.start];
   let bytes = Buffer.byteLength(encoding.start) + Buffer.byteLength(encoding.end);
-  // Very wide CSV headers can exceed the limit even when the query returns no rows.
+  // Preserve the export-specific error contract when even the header is over budget.
   if (bytes > maxBytes) return exportBytesError();
   let rowCount = 0;
   for (const row of rows) {
     const record = encoding.record(row, rowCount);
     bytes += Buffer.byteLength(record);
-    // Check the encoded file size before retaining each record.
+    // The SQL adapter budgets JSON rows. Enforce the encoded file cap for both formats.
     if (bytes > maxBytes) return exportBytesError();
     chunks.push(record);
     rowCount++;

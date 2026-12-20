@@ -68,7 +68,7 @@ export function frameRows(required: { frame: Frame; maxRows: number; offset: num
   for (const row of rowsOf(frame, offset, end)) {
     const bytes = budget.measure(columns, row);
     remaining -= bytes;
-    // Stop before emitting a row that the federation wrapper would truncate.
+    // Repeated join values can expand a small input substantially. Stop before retaining the row.
     if (remaining < 0) break;
     rows.push(row);
   }

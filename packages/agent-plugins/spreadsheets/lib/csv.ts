@@ -60,14 +60,14 @@ type DelimitedInput = { bytes: Buffer; name?: string; maxRows: number; maxColumn
 export async function parseDelimited(input: DelimitedInput): Promise<Result<number>> {
   const { bytes } = input;
   const decoder = new TextDecoder(isUtf8(bytes) ? "utf-8" : "windows-1252");
-  // The dialect detector samples the prefix. An explicit TSV extension always selects tabs.
+  // A TSV extension explicitly declares a tab. Other attachments use the shared dialect detector.
   const sample = decoder.decode(bytes.subarray(0, chunkBytes));
   const delimiter = input.name && /\.tsv$/i.test(input.name) ? "\t" : detectCsvDelimiter(sample);
   const state: RowState = { row: [], cell: "", quoted: false, closed: false };
   let count = 0;
   const emit = (row: string[]) => {
     count++;
-    // Keep the header in addition to the allowed data rows.
+    // Allow one header in addition to the data rows.
     if (count <= input.maxRows + 1) input.emit(row);
   };
   let pending = "";

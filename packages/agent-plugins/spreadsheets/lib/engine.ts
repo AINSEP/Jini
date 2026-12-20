@@ -105,7 +105,8 @@ async function parseInWorker(input: WorkerInput): Promise<Result<LoadedTable>> {
 
 async function parseFile(input: AttachmentInput & { limits: Limits }): Promise<Result<LoadedTable>> {
   const { bytes, fileName, limits } = input;
-  // Check the compressed input before starting a parser or worker.
+  // Check compressed input before invoking a format parser.
+  // Enforce the byte limit for multibyte text as well as ASCII.
   if (bytes.length > limits.maxBytes) return fail({ code: "too_large", message: `The file exceeds the ${limits.maxBytes}-byte limit.` });
   try {
     if (/\.xlsx?$/i.test(fileName)) return await parseInWorker(input);
@@ -115,6 +116,7 @@ async function parseFile(input: AttachmentInput & { limits: Limits }): Promise<R
     if (/\.json$/i.test(fileName)) return await parseInWorker(input);
     return fail({ code: "bad_format", message: "Use CSV, TSV, XLS, XLSX or JSON." });
   } catch {
+    // Parser exceptions can include XML, ZIP or JSON excerpts from the private attachment.
     return fail({ code: "bad_file", message: "The attachment could not be parsed as its declared format." });
   }
 }

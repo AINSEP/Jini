@@ -13,6 +13,7 @@ function decodeText(bytes: Buffer): string {
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
+    // Spreadsheet applications also export Windows-1252 delimited files.
     return new TextDecoder("windows-1252").decode(bytes);
   }
 }
