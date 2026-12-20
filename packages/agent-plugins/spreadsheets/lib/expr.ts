@@ -14,7 +14,7 @@ function arithmetic(required: { op: string; a: number | null; b: number | null }
   if (op === "sub") return a - b;
   if (op === "mul") return a * b;
   if (b === 0) return null;
-  return op === "pct" ? (100 * a) / b : a / b;
+  return op === "pct" ? (a / b) * 100 : a / b;
 }
 
 function shiftDown(required: { values: Values }): Values {
@@ -23,11 +23,11 @@ function shiftDown(required: { values: Values }): Values {
 
 function leaf(required: { frame: Frame; node: Record<string, unknown> }): Result<Values> | undefined {
   const { frame, node } = required;
-  if ("num" in node) {
+  if (Object.hasOwn(node, "num")) {
     if (typeof node.num !== "number" || !Number.isFinite(node.num)) return fail({ code: "bad_expr", message: "{\"num\": ...} needs a finite number." });
     return { ok: true, value: Array.from({ length: frame.rowCount }, () => node.num as number) };
   }
-  if (!("col" in node)) return undefined;
+  if (!(Object.hasOwn(node, "col"))) return undefined;
   const column = findColumn({ frame, name: node.col });
   if (!column.ok) return column;
   if (column.value.type !== "number") return fail({ code: "not_numeric", message: "Column \"" + column.value.name + "\" is text, so it cannot be used in arithmetic." });
@@ -48,7 +48,10 @@ function operation(required: { frame: Frame; node: Record<string, unknown>; budg
     values.push(child.value);
   }
   if (op === "prev") return { ok: true, value: shiftDown({ values: values[0]! }) };
-  return { ok: true, value: values[0]!.map((a, i) => arithmetic({ op, a, b: values[1]![i] ?? null })) };
+  return { ok: true, value: values[0]!.map((a, i) => {
+    const value = arithmetic({ op, a, b: values[1]![i] ?? null });
+    return Number.isFinite(value) ? value : null;
+  }) };
 }
 
 function evaluate(required: { frame: Frame; node: unknown; budget: { left: number } }): Result<Values> {
@@ -56,7 +59,11 @@ function evaluate(required: { frame: Frame; node: unknown; budget: { left: numbe
   if (!node || typeof node !== "object" || Array.isArray(node)) return fail({ code: "bad_expr", message: "An expression must be an object such as {\"col\": \"Spend\"}." });
   if (--budget.left < 0) return fail({ code: "bad_expr", message: "Expression too large (max " + maxNodes + " parts)." });
   const record = node as Record<string, unknown>;
-  return leaf({ frame: required.frame, node: record }) ?? operation({ frame: required.frame, node: record, budget });
+  const keys = Object.keys(record);
+  // Own keys must match exactly one grammar production.
+  if (keys.length === 1 && (keys[0] === "col" || keys[0] === "num")) return leaf({ frame: required.frame, node: record })!;
+  if (keys.length === 2 && keys.includes("op") && keys.includes("args")) return operation({ frame: required.frame, node: record, budget });
+  return fail({ code: "bad_expr", message: "Use one col or num key, or exactly op and args." });
 }
 
 /** Evaluate an expression tree over every row. Missing or zero divisors give null (blank), never an error.

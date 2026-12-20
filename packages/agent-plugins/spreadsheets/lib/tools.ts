@@ -121,6 +121,10 @@ function load(engine: Engine, input: Input, raw: unknown) {
 export function invoke(engine: Engine, name: string, args: unknown, attachmentMetadata: unknown) {
   const validator = validators.get(name);
   if (!validator) return fail({ code: "unknown_tool", message: "Unknown spreadsheet tool." });
+  // Recipe schemas permit nested objects. Cap their serialized size before traversing them.
+  if (Buffer.byteLength(JSON.stringify(args) ?? "") > 256 * 1024) {
+    return fail({ code: "too_large", message: "Spreadsheet arguments exceed 256 KiB." });
+  }
   // Validate the declared input before dispatching even when the MCP client skips validation.
   if (!validator.validate(args).valid) return fail({ code: "bad_input", message: "Provide arguments matching the tool schema." });
   const input = args as Input;

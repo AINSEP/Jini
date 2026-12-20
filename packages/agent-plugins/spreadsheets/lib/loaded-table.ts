@@ -47,6 +47,8 @@ export function loadMatrix(required: { name: string; matrix: string[][]; limits:
   const [header, ...body] = matrix;
   if (!header || header.length === 0 || body.length === 0) return fail({ code: "empty", message: "The file needs a header row and at least one data row." });
   if (header.length > limits.maxColumns) return fail({ code: "too_many_columns", message: "The file has more than " + limits.maxColumns + " columns." });
+  // Column metadata is repeated in profiles and query rows.
+  if (header.some(name => name.length > 256)) return fail({ code: "bad_header", message: "Column names may contain up to 256 characters." });
   const names = uniqueNames({ header });
   const columns: ColumnInfo[] = [];
   const data: Record<string, Cell[]> = {};
@@ -64,6 +66,6 @@ export function loadTable(required: { name: string; text: string; fileName?: str
   const { text, limits } = required;
   // Enforce the byte limit for multibyte text as well as ASCII.
   if (Buffer.byteLength(text) > limits.maxBytes) return fail({ code: "too_large", message: "The file exceeds the byte limit." });
-  const parsed = parseDelimited({ text, delimiter: detectDelimiter({ text, name: required.fileName }), maxRows: limits.maxRows });
+  const parsed = parseDelimited({ text, delimiter: detectDelimiter({ text, name: required.fileName }), maxRows: limits.maxRows, maxColumns: limits.maxColumns });
   return parsed.ok ? loadMatrix({ ...required, matrix: parsed.value }) : parsed;
 }

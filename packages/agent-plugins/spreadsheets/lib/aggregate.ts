@@ -18,7 +18,7 @@ function validName(value: unknown): value is string {
 function measureOf(required: { frame: Frame; item: unknown; taken: Set<string> }): Result<Measure> {
   const item = required.item as Record<string, unknown> | null;
   const op = item?.op as MeasureOp;
-  if (!item || !validName(item.name) || !Object.hasOwn(measureOps, op))
+  if (!item || !validName(item.name) || typeof op !== "string" || !Object.hasOwn(measureOps, op))
     return fail({ code: "bad_measure", message: "Each measure is {\"name\": \"total\", \"op\": " + Object.keys(measureOps).join("|") + ", \"column\": ...} (count needs no column)." });
   if (required.taken.has(item.name)) return fail({ code: "bad_measure", message: "Two outputs are named \"" + item.name + "\"." });
   required.taken.add(item.name);
@@ -41,6 +41,8 @@ function groupKeys(required: { frame: Frame; by: unknown }): Result<ColumnInfo[]
   for (const name of required.by) {
     const column = findColumn({ frame: required.frame, name });
     if (!column.ok) return column;
+    // Case-insensitive lookup can resolve multiple spellings to the same grouping key.
+    if (keys.includes(column.value)) return fail({ code: "bad_group", message: "Group-by columns must be unique." });
     keys.push(column.value);
   }
   return { ok: true, value: keys };

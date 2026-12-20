@@ -119,6 +119,9 @@ test('invalid imports preserve the existing table and invalid steps identify the
   const steps = [{ limit: 1 }, { derive: [{ name: 'unsafe', expr: 'process.exit()' }] }];
   assert.deepEqual((await call(client, 'spreadsheet_query', { table: 'saved', steps })).error,
     { code: 'bad_expr', message: 'Step 2: An expression must be an object such as {"col": "Spend"}.' });
+  const ambiguous = [{ derive: [{ name: 'ambiguous', expr: { col: 'x', num: 9 } }] }];
+  assert.deepEqual((await call(client, 'spreadsheet_query', { table: 'saved', steps: ambiguous })).error,
+    { code: 'bad_expr', message: 'Step 1: Use one col or num key, or exactly op and args.' });
   const current = await call(client, 'spreadsheet_query', { table: 'saved', steps: [{ select: ['y', 'x'] }] });
   assert.deepEqual(current.columns, ['y', 'x']);
   assert.deepEqual(current.rows, [{ y: 'a,b', x: 1 }]);
@@ -138,6 +141,11 @@ test('row and export limits are explicit and CSV neutralizes text formulas', asy
   const join = [{ join: { table: 'many', left: 'key', right: 'key' } }];
   assert.deepEqual((await call(client, 'spreadsheet_query', { table: 'many', steps: join })).error,
     { code: 'join_too_large', message: 'Step 1: The join exceeds the table limits. Filter or select first.' });
+  await load(client, 'wide.csv', 'text\n' + 'x'.repeat(512 * 1024), 'wide');
+  assert.deepEqual(await call(client, 'spreadsheet_query', { table: 'wide', steps: [] }),
+    { table: 'wide', columns: ['text'], rows: [], rowCount: 1, truncated: true });
+  assert.deepEqual((await call(client, 'spreadsheet_export', { table: 'wide', format: 'csv' })).error,
+    { code: 'export_too_large', message: 'Export exceeds 512 KiB. Filter or select fewer columns.' });
   await load(client, 'formulas.tsv', 'candidate\tamount\n=1+1\t-2\n', 'formulas');
   const csv = await call(client, 'spreadsheet_export', { table: 'formulas', format: 'csv' });
   assert.equal(csv.data, "candidate,amount\n'=1+1,-2\n");

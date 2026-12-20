@@ -1,3 +1,4 @@
+import { frameOf } from "./frame.js";
 import type { LoadedTable } from "./loaded-table.js";
 import type { Cell, Row } from "./types.js";
 
@@ -19,21 +20,26 @@ function topValues(required: { cells: Cell[] }) {
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([value, count]) => ({ value: value.slice(0, 80), count }));
 }
 
+function sampleCell(cell: Cell): Cell {
+  return typeof cell === "string" && cell.length > 120 ? cell.slice(0, 120) + "…" : cell;
+}
+
 /** Column names, types, fill, distinct counts, number ranges or top values, plus the first five rows.
  * @complexity O(rows x columns).
  */
 export function describeTable(required: { loaded: LoadedTable }): Description {
   const { loaded } = required;
-  const columns = loaded.columns.map(column => {
-    const cells = loaded.table.array(column.id) as Cell[];
+  const frame = frameOf({ loaded });
+  const columns = frame.columns.map(column => {
+    const cells = frame.data[column.id]!;
     const filled = cells.filter(cell => cell !== null).length;
     const summary: ColumnSummary = { name: column.name, type: column.type, filled, blank: cells.length - filled, distinct: new Set(cells.filter(cell => cell !== null)).size };
     return column.type === "number" ? { ...summary, ...numberSummary({ cells }) } : { ...summary, top: topValues({ cells }) };
   });
   const sample: Row[] = [];
   for (let i = 0; i < Math.min(5, loaded.rowCount); i++) {
-    const row: Row = {};
-    for (const column of loaded.columns) row[column.name] = (loaded.table.array(column.id) as Cell[])[i] ?? null;
+    const row: Row = Object.create(null); // Headers are data, including names shared with object prototypes.
+    for (const column of frame.columns) row[column.name] = sampleCell(frame.data[column.id]![i] ?? null);
     sample.push(row);
   }
   return { table: loaded.name, rowCount: loaded.rowCount, columns, sample };

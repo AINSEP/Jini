@@ -44,13 +44,23 @@ function clean(required: { value: Cell | undefined }): Cell {
 }
 
 /** Convert up to maxRows rows to objects keyed by the user-visible column names. */
-export function frameRows(required: { frame: Frame; maxRows: number }): Row[] {
-  const { frame } = required;
+export interface RowBudget {
+  maxBytes: number;
+  measure: (columns: string[], row?: Row) => number;
+}
+
+export function frameRows(required: { frame: Frame; maxRows: number; budget: RowBudget }): Row[] {
+  const { frame, budget } = required;
+  const columns = frame.columns.map(column => column.name);
+  let remaining = budget.maxBytes - budget.measure(columns);
   const count = Math.min(frame.rowCount, required.maxRows);
   const rows: Row[] = [];
   for (let i = 0; i < count; i++) {
     const row: Row = Object.create(null); // Uploaded headers can name properties such as __proto__.
     for (const column of frame.columns) row[column.name] = clean({ value: frame.data[column.id]![i] });
+    remaining -= budget.measure(columns, row);
+    // Repeated join values can expand a small input substantially. Stop before retaining the row.
+    if (remaining < 0) break;
     rows.push(row);
   }
   return rows;

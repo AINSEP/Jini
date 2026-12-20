@@ -1,6 +1,7 @@
 import { jsonRows, workbookRows } from "./formats.js";
 import { describeTable } from "./describe.js";
 import { loadMatrix, loadTable, type LoadedTable } from "./loaded-table.js";
+import type { RowBudget } from "./frame.js";
 import { runQuery } from "./query.js";
 import type { Limits, Result } from "./types.js";
 import { defaultLimits, fail } from "./types.js";
@@ -36,10 +37,10 @@ export function createSpreadsheetEngine(required: { limits?: Partial<Limits> }) 
       const loaded = pick({ tables, table });
       return loaded.ok ? { ok: true as const, value: describeTable({ loaded: loaded.value }) } : loaded;
     },
-    query({ table, steps, resultRows = limits.resultRows }: { table?: string | undefined; steps: unknown; resultRows?: number }) {
+    query({ table, steps, resultRows = limits.resultRows, ...output }: { table?: string | undefined; steps: unknown; resultRows?: number; budget?: RowBudget }) {
       const loaded = pick({ tables, table });
       if (!loaded.ok) return loaded;
-      const result = runQuery({ loaded: loaded.value, steps, resultRows, tables, maxRows: limits.maxRows, maxColumns: limits.maxColumns });
+      const result = runQuery({ loaded: loaded.value, steps, resultRows, ...output, tables, maxRows: limits.maxRows, maxColumns: limits.maxColumns });
       return result.ok ? { ok: true as const, value: { table: loaded.value.name, ...result.value } } : result;
     },
     tables: () => [...tables.values()].map(loaded => ({ name: loaded.name, rowCount: loaded.rowCount })),
