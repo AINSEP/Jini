@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
-import { mountOfficeSpreadsheets } from '../spreadsheets/page.mjs';
+import { mountOffice } from '../ui/office.mjs';
+import { createSpreadsheetPageAdapter, mountOfficeSpreadsheets } from '../spreadsheets/page.mjs';
 
-const fragment = await readFile(new URL('../spreadsheets/spreadsheets.html', import.meta.url), 'utf8');
+import { spreadsheetFragment as fragment } from '../spreadsheets/fragment.mjs';
 
 test('mounts a spreadsheet without a grid adapter or stylesheet and exposes numeric chart inputs', async () => {
   const { window } = new JSDOM(fragment);
@@ -32,5 +32,36 @@ test('mounts a spreadsheet without a grid adapter or stylesheet and exposes nume
   assert.deepEqual(chartCalls, [{ rows: [{ name: '<North>', value: 12 }], style: 'bar' }]);
   app.destroy();
   assert.equal(disposed, 1);
+  window.close();
+});
+
+test('routes the shared Office catalog to the spreadsheet editor with an opaque workbook ref', async () => {
+  const { window } = new JSDOM('<main></main>');
+  const root = window.document.querySelector('main');
+  const ref = 'workspace-budget';
+  const calls = [];
+  const bindings = {
+    async open(target) {
+      calls.push(target);
+      return { title: 'Budget', revision: 1, pending: 0, canUndo: false, workbook: {
+        format: 'xlsx', worksheets: [{ name: 'Data', rows: 1, columns: 1, cells: [{ row: 0, column: 0, value: 42 }] }],
+      }, charts: [] };
+    },
+  };
+  const office = mountOffice({ root, invoke: async (name, query) => {
+    assert.equal(name, 'sheet_list');
+    assert.deepEqual(query, {});
+    return [{ ref, title: 'Budget' }];
+  } }, { initial: { piece: 'spreadsheets' }, loaders: {
+    spreadsheets: async () => createSpreadsheetPageAdapter({ bindings }),
+  } });
+  await office.ready;
+  assert.equal(root.querySelector('[data-view="list"] li').textContent, 'Budget');
+  root.querySelector('[data-view="list"] li button').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, [{ ref }]);
+  assert.equal(root.querySelector('[data-view="editor"] [data-preview] td').textContent, '42');
+  office.destroy();
+  assert.equal(root.childElementCount, 0);
   window.close();
 });

@@ -62,7 +62,9 @@ function createExecutableRegistrationAdapter<Registry extends AgentPluginExecuta
       } catch { return 'deny' as const; }
     } } } : registration;
     const nonDestructiveEffect = asks ? 'mutates-durable-state' : 'none';
-    const sideEffects = owner.effect === 'destructive' ? 'deletes-durable-state' : nonDestructiveEffect;
+    const effectRisk = owner.effect === 'destructive' ? 'deletes-durable-state' : nonDestructiveEffect;
+    // The core registry attests the manifest's additional payment declaration.
+    const sideEffects = descriptor.sideEffects === 'spends-money' ? 'spends-money' : effectRisk;
     const { metadata } = owner.discovery;
     // Merge only reviewed discovery fields so host approval and search names survive.
     const discovery = metadata === undefined ? owner.discovery : {

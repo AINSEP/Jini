@@ -1,0 +1,239 @@
+import { parseHTML } from 'linkedom/worker';
+import { OfficeError } from '../core/errors.js';
+import type { DocSelection, DocumentContent, DocumentPatch, DocumentRead } from './types.js';
+import { cleanDocument, fromMarkdown } from './transforms.js';
+
+const headingSelector = 'h1,h2,h3,h4,h5,h6';
+
+function htmlRoot(html: string) {
+  const { document } = parseHTML('<html><body></body></html>');
+  document.body.innerHTML = html;
+  return document.body;
+}
+
+function sectionBlocks(root: HTMLElement, index: number) {
+  const children = Array.from(root.children);
+  const headings = children.filter((block) => block.matches(headingSelector));
+  const heading = headings[index - 1];
+  if (!heading) throw new OfficeError('invalid-range', headings.length
+    ? `There is no section ${index}. doc.read lists ${headings.length} numbered heading sections.`
+    : 'This document has no headings, so it has no numbered sections. doc.read shows its text.');
+  const level = Number(heading.tagName[1]);
+  const from = children.indexOf(heading);
+  const end = children.findIndex((block, i) => i > from && block.matches(headingSelector) && Number(block.tagName[1]) <= level);
+  return children.slice(from, end === -1 ? undefined : end);
+}
+
+export function readDocument({ html }: DocumentContent, selection?: DocSelection): DocumentRead {
+  const root = htmlRoot(html);
+  const text = Array.from(root.children).map((block) => block.textContent).join('\n\n') || root.textContent || '';
+  const sections = Array.from(root.children).filter((block) => block.matches(headingSelector))
+    .map((block, i) => ({ section: i + 1, heading: block.textContent ?? '', level: Number(block.tagName[1]) }));
+  return { text, truncated: false, sections, selection: selection?.text };
+}
+
+function fragment(root: HTMLElement, markdown: string) {
+  const template = root.ownerDocument!.createElement('template');
+  template.innerHTML = fromMarkdown(markdown);
+  return template.content;
+}
+
+function insert(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.insert' | 'doc.replace_section' }>) {
+  const content = fragment(root, patch.markdown);
+  if (!content.childNodes.length) throw new OfficeError('invalid-range', 'Supply document text.');
+  if (patch.op === 'doc.insert') {
+    if (patch.afterSection === undefined) root.append(content);
+    else if (patch.afterSection === 0) root.prepend(content);
+    else sectionBlocks(root, patch.afterSection).at(-1)?.after(content);
+    return;
+  }
+  const [heading, ...blocks] = sectionBlocks(root, patch.section);
+  if (content.firstElementChild?.matches(headingSelector)) heading!.replaceWith(content);
+  else heading!.after(content);
+  for (const block of blocks) block.remove();
+}
+
+function locateText(block: Element, expected: string) {
+  const content = block.textContent ?? '';
+  const start = content.indexOf(expected);
+  if (start < 0) return [];
+  const end = start + expected.length;
+  if (content.includes(expected, start + 1)) throw new OfficeError('invalid-range', 'The selection matches more than one location.');
+  return [textRange(block, start, end)];
+}
+
+// Offsets are UTF-16 offsets into a block's text, independent of editor positions.
+function textRange(block: Element, start: number, end: number) {
+  const walker = block.ownerDocument!.createTreeWalker(block, 4);
+  const slices: { text: Text; from: number; to: number }[] = [];
+  let offset = 0;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node as Text;
+    const next = offset + text.data.length;
+    if (start < next && end > offset) {
+      slices.push({ text, from: Math.max(0, start - offset), to: Math.min(text.data.length, end - offset) });
+    }
+    offset = next;
+  }
+  return slices;
+}
+
+function insertionAnchor(first: Text, last: Text): Node {
+  let anchor: Node = first;
+  // A DOM range spanning marks collapses after the start branch of its common ancestor.
+  while (anchor.parentNode && !anchor.parentNode.contains(last)) anchor = anchor.parentNode;
+  return anchor;
+}
+
+type SiblingDirection = 'nextSibling' | 'previousSibling';
+
+function removeSiblings(node: Node, boundary: Node | null, direction: SiblingDirection) {
+  let sibling = node[direction];
+  while (sibling && sibling !== boundary) {
+    const next = sibling[direction];
+    sibling.parentNode!.removeChild(sibling);
+    sibling = next;
+  }
+}
+
+// The partial start and end elements keep their marks. Fully included siblings are deleted.
+function trimToAncestor(node: Node, ancestor: Node, direction: SiblingDirection) {
+  for (let child = node; child !== ancestor; child = child.parentNode!) {
+    removeSiblings(child, null, direction);
+  }
+}
+
+function replaceRange(slices: ReturnType<typeof textRange>, replacement: readonly Node[]) {
+  const first = slices[0];
+  const last = slices.at(-1);
+  if (!first || !last) return;
+  const { text, from, to } = first;
+  if (first === last) {
+    const tail = text.ownerDocument!.createTextNode(text.data.slice(to));
+    text.data = text.data.slice(0, from);
+    text.after(...replacement, tail);
+    return;
+  }
+  const anchor = insertionAnchor(text, last.text);
+  const end = insertionAnchor(last.text, text);
+  text.data = text.data.slice(0, from);
+  last.text.data = last.text.data.slice(last.to);
+  trimToAncestor(text, anchor, 'nextSibling');
+  trimToAncestor(last.text, end, 'previousSibling');
+  removeSiblings(anchor, end, 'nextSibling');
+  const frag = text.ownerDocument!.createDocumentFragment();
+  frag.append(...replacement);
+  anchor.parentNode!.insertBefore(frag, anchor.nextSibling);
+}
+
+function rewrite(root: HTMLElement, expected: string, markdown: string, selection?: DocSelection) {
+  // The editor's positions are opaque here. Require a noncollapsed selection and exact text.
+  if (!selection?.text || selection.from >= selection.to) {
+    throw new OfficeError('invalid-range', 'Select text in the editor before rewriting it.');
+  }
+  if (selection.text !== expected) {
+    throw new OfficeError('invalid-range', 'Expected text must match the current selection exactly.');
+  }
+  const matches = Array.from(root.querySelectorAll('p,h1,h2,h3,h4,h5,h6,pre')).flatMap((block) => locateText(block, expected));
+  if (matches.length !== 1) throw new OfficeError('invalid-range', 'Select text that occurs once in a single paragraph or heading.');
+  const content = fragment(root, markdown);
+  const elements = Array.from(content.children);
+  if (elements.length !== 1 || elements[0]!.tagName !== 'P') throw new OfficeError('invalid-range', 'Use a single Markdown paragraph for the selection.');
+  replaceRange(matches[0]!, Array.from(elements[0]!.childNodes));
+}
+
+// Literal find and replace inside each text block, like the editor's own Find; a match may span bold or italic runs.
+const textBlocks = 'p,h1,h2,h3,h4,h5,h6,pre,li,td,th';
+
+function blockMatches(block: Element, find: string) {
+  const content = block.textContent ?? '';
+  const starts: number[] = [];
+  for (let at = content.indexOf(find); at >= 0; at = content.indexOf(find, at + find.length)) starts.push(at);
+  return starts;
+}
+
+function chooseMatches<T>(found: T[], occurrence: 'all' | number) {
+  if (!found.length) throw new OfficeError('invalid-range', 'The text was not found. Copy it exactly from doc.read, including spaces.');
+  if (occurrence === 'all') return found;
+  const match = found[occurrence - 1];
+  if (!match) throw new OfficeError('invalid-range', `The text occurs ${found.length} time(s); choose an occurrence from 1 to ${found.length}, or "all".`);
+  return [match];
+}
+
+function dropEmptyMarks(block: Element) {
+  for (const mark of block.querySelectorAll('strong,b,em,i,u,s,span:not([data-library-image],[data-document-comment]),code')) {
+    if (!mark.textContent && !mark.querySelector('img,br')) mark.remove();
+  }
+}
+
+function replaceText(root: HTMLElement, { find, replace, occurrence = 'all' }: Extract<DocumentPatch, { op: 'doc.replace_text' }>) {
+  // An empty search would never advance the literal match loop.
+  if (!find) throw new OfficeError('invalid-data', 'Supply text to find.');
+  const blocks = Array.from(root.querySelectorAll(textBlocks)).filter((block) => !block.querySelector(textBlocks));
+  const found = blocks.flatMap((block) => blockMatches(block, find).map((start) => ({ block, start })));
+  // Replace from the end so earlier offsets in the same block stay valid.
+  for (const { block, start } of chooseMatches(found, occurrence).reverse()) {
+    const replacement = replace ? [root.ownerDocument!.createTextNode(replace)] : [];
+    replaceRange(textRange(block, start, start + find.length), replacement);
+    // A match that spans a bold or italic run leaves that run empty.
+    dropEmptyMarks(block);
+  }
+}
+
+function markText(root: HTMLElement, block: Element, tag: string, enabled: boolean | undefined, style?: string) {
+  const equivalent = ({ strong: 'strong,b', em: 'em,i', span: 'span[style*="font-family"]' } as Record<string, string>)[tag] ?? tag;
+  if (enabled === false) {
+    for (const mark of block.querySelectorAll(equivalent)) mark.replaceWith(...mark.childNodes);
+  } else if (enabled) {
+    for (const node of unmarkedText(block, equivalent)) {
+      const mark = root.ownerDocument!.createElement(tag);
+      if (style) mark.setAttribute('style', style);
+      node.replaceWith(mark);
+      mark.append(node);
+    }
+  }
+}
+
+function unmarkedText(block: Element, selector: string) {
+  const walker = block.ownerDocument.createTreeWalker(block, 4);
+  const text: Text[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.textContent?.trim() && !node.parentElement?.closest(selector)) text.push(node as Text);
+  }
+  return text;
+}
+
+function alignBlock(block: Element, align: string) {
+  const paragraph = 'p,h1,h2,h3,h4,h5,h6';
+  const children = Array.from(block.querySelectorAll<HTMLElement>(paragraph));
+  if (block.matches(paragraph)) children.unshift(block as HTMLElement);
+  for (const child of children) child.style.setProperty('text-align', align);
+}
+
+function format(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.format' }>) {
+  // Zero is reserved for prepending with doc.insert. Formatting uses numbered sections.
+  const blocks = patch.section === undefined ? Array.from(root.children) : sectionBlocks(root, patch.section);
+  for (const block of blocks) {
+    markText(root, block, 'strong', patch.bold);
+    markText(root, block, 'em', patch.italic);
+    markText(root, block, 'u', patch.underline);
+    if (patch.font) {
+      for (const span of block.querySelectorAll<HTMLElement>('span[style]')) span.style.removeProperty('font-family');
+      markText(root, block, 'span', true, `font-family: ${patch.font}`);
+    }
+    if (patch.align) alignBlock(block, patch.align);
+  }
+}
+
+export function patchDocument(content: DocumentContent, patch: DocumentPatch, selection?: DocSelection): DocumentContent {
+  if (patch.op === 'doc.edit') return { ...content, html: cleanDocument(patch.html) };
+  const root = htmlRoot(content.html);
+  switch (patch.op) {
+    case 'doc.insert':
+    case 'doc.replace_section': insert(root, patch); break;
+    case 'doc.rewrite_selection': rewrite(root, patch.expected, patch.markdown, selection); break;
+    case 'doc.replace_text': replaceText(root, patch); break;
+    case 'doc.format': format(root, patch); break;
+  }
+  return { ...content, html: cleanDocument(root.innerHTML) };
+}

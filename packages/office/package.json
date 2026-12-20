@@ -28,7 +28,8 @@
       "./storage": "universal",
       "./testing": "universal",
       "./spreadsheets/univer-calc": "node",
-      "./spreadsheets/tools": "universal"
+      "./spreadsheets/tools": "universal",
+      "./docs/styles.css": "browser"
     },
     "optionalPeerEntries": {
       "@univerjs/core": [
@@ -98,6 +99,7 @@
       "import": "./dist/docs.js",
       "default": "./dist/docs.js"
     },
+    "./docs/styles.css": "./styles/docs.css",
     "./slides": {
       "types": "./dist/slides.d.ts",
       "import": "./dist/slides.js",
@@ -167,6 +169,7 @@
   },
   "files": [
     "dist",
+    "styles/docs.css",
     "README.md",
     "LICENSE",
     "source-map.md",
@@ -235,6 +238,8 @@
     }
   },
   "devDependencies": {
+    "@types/sanitize-html": "^2.16.2",
+    "@types/turndown": "^5.0.6",
     "@univerjs/core": "1.6.2",
     "@univerjs/engine-formula": "1.6.2",
     "@univerjs/sheets": "1.6.2",
@@ -251,5 +256,11 @@
     "@types/yauzl": "^3.4.0",
     "zod": "^4.3.6",
     "@jini-ai/core": "workspace:*"
+  },
+  "dependencies": {
+    "linkedom": "^0.18.15",
+    "marked": "^17.0.6",
+    "sanitize-html": "^2.18.2",
+    "turndown": "^7.2.5"
   }
 }

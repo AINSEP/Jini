@@ -38,6 +38,16 @@
       "./folder-zip/node": "node",
       "./html-fragment": "universal",
       "./plugin-ui": "universal",
+      "./office": "universal",
+      "./office/*": "universal",
+      "./office/docs": "universal",
+      "./office/spreadsheets": "universal",
+      "./office/slides": "universal",
+      "./office/pdf": "universal",
+      "./office/export": "universal",
+      "./office/notes": "universal",
+      "./office/stickies": "universal",
+      "./office/styles.css": "universal",
       "./calendar": "universal",
       "./calendar/*": "universal",
       "./spreadsheets": "universal",
@@ -202,9 +212,7 @@
       "./slack": "universal",
       "./slack/*": "node",
       "./email": "universal",
-      "./email/*": "node",
-      "./office": "universal",
-      "./office/spreadsheets": "browser"
+      "./email/*": "node"
     },
     "isolation": {
       "entries": {
@@ -246,16 +254,9 @@
       ]
     },
     "optionalPeerEntries": {
-      "@e965/xlsx": [
-        "./spreadsheets/analysis"
-      ],
-      "@duckdb/node-api": [
-        "./spreadsheets/duckdb"
-      ],
-      "react": [
-        "./react/*",
-        "./react/use-agent-plugins.hooks"
-      ],
+      "@e965/xlsx": ["./spreadsheets/analysis"],
+      "@duckdb/node-api": ["./spreadsheets/duckdb"],
+      "react": ["./react/*", "./react/use-agent-plugins.hooks"],
       "imapflow": [
         "./email/*"
       ],
@@ -414,6 +415,16 @@
       "import": "./dist/plugin-ui/index.js",
       "default": "./dist/plugin-ui/index.js"
     },
+    "./office": "./office/plugin.json",
+    "./office/*": "./office/*",
+    "./office/docs": "./office/docs/page.mjs",
+    "./office/spreadsheets": "./office/spreadsheets/page.mjs",
+    "./office/slides": "./office/slides/page.mjs",
+    "./office/pdf": "./office/pdf/page.mjs",
+    "./office/export": "./office/export/page.mjs",
+    "./office/notes": "./office/notes/page.mjs",
+    "./office/stickies": "./office/stickies/page.mjs",
+    "./office/styles.css": "./office/ui/styles.css",
     "./calendar": "./calendar/plugin.json",
     "./calendar/*": "./calendar/*",
     "./spreadsheets": "./spreadsheets/plugin.json",
@@ -722,9 +733,7 @@
     "./slack": "./slack/plugin.json",
     "./slack/*": "./slack/*",
     "./email": "./email/plugin.json",
-    "./email/*": "./email/*",
-    "./office": "./office/plugin.json",
-    "./office/spreadsheets": "./office/spreadsheets/page.mjs"
+    "./email/*": "./email/*"
   },
   "files": [
     "formspree",
@@ -746,6 +755,7 @@
     "ainsep-browser",
     "charts-echarts",
     "calendar",
+    "office",
     "spreadsheets",
     "ffmpeg-transcode",
     "calendly",
@@ -804,8 +814,7 @@
     "whatsapp",
     "slack",
     "email",
-    "!**/__tests__/**",
-    "office"
+    "!**/__tests__/**"
   ],
   "publishConfig": {
     "access": "public",
@@ -865,12 +874,8 @@
     "nodemailer": "^10.6.2"
   },
   "peerDependenciesMeta": {
-    "@e965/xlsx": {
-      "optional": true
-    },
-    "@duckdb/node-api": {
-      "optional": true
-    },
+    "@e965/xlsx": { "optional": true },
+    "@duckdb/node-api": { "optional": true },
     "react": {
       "optional": true
     },

@@ -18,7 +18,7 @@ import type { Workbook } from '@jini-ai/office/spreadsheets';
 | `/storage` | Opaque references, revisioned storage and history, unit of work, source writeback, blobs and coded errors |
 | `/testing` | In-memory fixtures for storage, artifact publication, source writeback and delivery |
 
-The package exposes subpaths only. The model names are placeholders for later Office units. All entries are universal and independently importable.
+The package exposes subpaths only. Headless Office contracts are independently importable. Engine and file adapters have separate opt-in subpaths.
 
 Hosts bind their own identifiers to `OfficeRef` at their storage or transport boundary. A revisioned store commits row and history changes together. For a change that spans entities, use `OfficeUnitOfWork.transact` and enlist each store with `tx.store(entity)`. Bind source writeback to the active transaction when it accompanies a document edit.
 
@@ -33,6 +33,20 @@ This package currently ships contracts and fixtures. CSS will ship with future O
 1. Each piece ships its default CSS as a separate, optional import, such as `@jini-ai/office/spreadsheets/styles.css`. JavaScript never injects the stylesheet.
 2. Default styles read only `--jini-office-*` CSS custom properties for theme values, with fallbacks to the shared Jini tokens. Hosts can restyle the defaults by overriding those variables.
 3. Components expose stable class names and data attributes and work without Jini CSS. Hosts can omit the default stylesheet and style everything from scratch. Inline styles are limited to computed geometry.
+
+## Documents
+
+Use the @jini-ai/office/docs entry point to convert Markdown to HTML, convert HTML
+back to Markdown, read heading sections, and apply document content patches.
+Section numbering starts at one. An insert after section zero prepends content.
+Selections carry editor coordinates and exact text. The headless rewrite finds
+a unique occurrence within one text block using that text.
+
+Hosts can opt into @jini-ai/office/docs/styles.css. Apply the
+jini-office-docs class to the wrapper and jini-office-docs-surface to the
+editable or preview surface. The wrapper accepts data-paged, data-paper,
+data-orientation and data-margin. The CSS reads Office custom properties
+and falls back to shared Jini tokens.
 
 ## Spreadsheets
 

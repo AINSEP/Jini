@@ -1,3 +1,5 @@
+import { spreadsheetFragment } from './fragment.mjs';
+import { mountSpreadsheetList } from './list.mjs';
 import { spreadsheetCopy } from "./copy.mjs";
 import { attachGrid } from './grid.mjs';
 import { renderPreview } from './preview.mjs';
@@ -10,6 +12,10 @@ function systemAppearance(root) {
     locale: document.documentElement.lang || 'en',
     dark: scheme ? scheme === 'dark' : view.matchMedia('(prefers-color-scheme: dark)').matches,
   };
+}
+
+function localeOverride(locale) {
+  return locale ? { locale } : {};
 }
 
 function actions({ root, state, bindings, target, change, save, report, signal }) {
@@ -189,9 +195,42 @@ export function mountOfficeSpreadsheets({ root, invoke, page }, options = {}) {
     return editor.change(() => bindings.open(target, signal));
   };
   const editor = sheetEditor({ root, state, bindings, target, loadGrid: options.loadGrid,
-    appearance: options.appearance ?? (() => systemAppearance(root)), readOnly: options.readOnly, full: root.dataset.office === 'true',
+    appearance: options.appearance ?? (() => ({ ...systemAppearance(root), ...localeOverride(options.locale) })), readOnly: options.readOnly, full: root.dataset.office === 'true',
     t, mountChart: options.mountChart, report, signal });
   actions({ root, state, bindings, target, change: editor.change, save: editor.save, report, signal });
   renderChrome(root, state, t, bindings);
-  return { ready: refresh(), refresh, destroy() { listeners.abort(); editor.destroy(); } };
+  return { ready: refresh(), refresh, destroy() {
+    if (signal.aborted) return;
+    listeners.abort();
+    editor.destroy();
+  } };
 }
+
+export function createSpreadsheetPageAdapter(options = {}) {
+  const list = options.list ?? (({ invoke, query, signal }) => invoke('sheet_list', query, { signal }));
+  return {
+    async mount(context) {
+      const { root, route, signal, invoke, locale, t } = context;
+      if (route.view === 'list') return mountSpreadsheetList(context, list);
+      root.innerHTML = spreadsheetFragment;
+      const editor = mountOfficeSpreadsheets({ root: root.firstElementChild, invoke }, {
+        ...options, locale, t: message => {
+          const translated = t(message);
+          return translated === message ? spreadsheetCopy(locale, message) : translated;
+        }, target: route.params,
+      });
+      signal.addEventListener('abort', editor.destroy, { once: true });
+      await editor.ready;
+      return () => {
+        signal.removeEventListener('abort', editor.destroy);
+        editor.destroy();
+      };
+    },
+  };
+}
+
+export default Object.freeze({
+  piece: 'spreadsheets',
+  title: 'Spreadsheets',
+  views: Object.freeze(["list", "editor"]),
+});

@@ -1,0 +1,20 @@
+{
+  "doc.list": {
+    "type": "object",
+    "properties": {
+      "search": { "type": "string", "maxLength": 240 },
+      "query": { "type": "string", "maxLength": 240, "description": "Same as search." },
+      "trash": { "type": "boolean" }
+    },
+    "additionalProperties": false
+  },
+  "sheet.list": {
+    "type": "object",
+    "properties": {
+      "search": { "type": "string", "maxLength": 240 },
+      "query": { "type": "string", "maxLength": 240, "description": "Same as search." },
+      "trash": { "type": "boolean" }
+    },
+    "additionalProperties": false
+  }
+}

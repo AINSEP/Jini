@@ -1,5 +1,4 @@
-<section class="jini-office-spreadsheets" aria-label="Spreadsheets" data-office="true"
-  data-assets="spreadsheets/page.mjs spreadsheets/copy.mjs spreadsheets/grid.mjs spreadsheets/preview.mjs">
+export const spreadsheetFragment = `<section class="jini-office-spreadsheets" aria-label="Spreadsheets" data-office="true">
   <header class="jini-office-spreadsheets__header">
     <h2 data-title>Spreadsheets</h2>
     <div class="jini-office-spreadsheets__actions">
@@ -22,4 +21,4 @@
   <div class="jini-office-spreadsheets__preview" data-preview></div>
   <div class="jini-office-spreadsheets__charts" data-charts></div>
   <button type="button" data-action="retry" hidden>Retry saving spreadsheet</button>
-</section>
+</section>`;

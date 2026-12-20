@@ -29,10 +29,14 @@ import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { describeErrorForLog } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
 import { createTimeoutScheduler, type SchedulerPort } from '../scheduler.js';
-import { RoutineActiveError, RoutinePausedError, ScheduledRunPersistenceError } from './routine-errors.js';
+import { RoutineActiveError, RoutinePausedError, RoutineSlotPendingError, ScheduledRunPersistenceError } from './routine-errors.js';
 import { DurableScheduler, claimStrategy, type RoutineRunAttempt } from './durable-scheduler.js';
 import type { DurableRoutine, ReconcileReason, RoutineDurablePersistence, RoutineAgentPauseGate } from './types.js';
 import type { RoutineStore } from './routine-store.js';
+import { GenericRoutineRunner, type GenericRunInput } from './generic-runner.js';
+import { RoutineDelivery } from './delivery.js';
+import { RoutineHandlerRegistry, routineJobKind, type RoutineDeliveryPort, type RoutineJobHandler } from './handlers.js';
+import type { ToolSpendApproval } from '@jini-ai/core';
 import { nextRunAtForSchedule } from './schedule.js';
 import type {
   Routine,
@@ -48,11 +52,13 @@ interface ScheduledTimer {
   fireAt: Date;
 }
 
-function clearRoutinePlaceholderId(value: string): string {
-  return value.startsWith('routine-pending-') ? '' : value;
+function clearRoutinePlaceholderId(value?: string): string {
+  return value?.startsWith('routine-pending-') ? '' : value ?? '';
 }
 
-interface RoutineServiceOptions {
+export interface RoutineServiceOptions {
+  maxConcurrentRuns?: number;
+  maxConcurrentRunsByKind?: Readonly<Record<string, number>>;
   now?: () => number; monotonicNow?: () => number; newId?: () => string; timers?: SchedulerPort; holderId?: string;
   graceMs?: number; maxArmMs?: number; leaseTtlMs?: number;
   policy?: { activeSlotVisibility?: 'diagnostic-only'; catchUpOnAssistantEnable?: boolean };
@@ -61,7 +67,7 @@ interface RoutineServiceOptions {
   onInterrupted?: (required: { runs: RoutineRun[] }, optional: Record<string, never>) => Promise<void>;
 }
 
-type ResolvedServiceOptions = Required<Omit<RoutineServiceOptions, 'holderId' | 'reporter'>> & {
+type ResolvedServiceOptions = Required<Omit<RoutineServiceOptions, 'holderId' | 'reporter' | 'maxConcurrentRuns' | 'maxConcurrentRunsByKind'>> & {
   holderId: string | undefined;
 };
 
@@ -80,24 +86,13 @@ function defaultRoutineLog(): NonNullable<RoutineServiceOptions['log']> {
 }
 
 /** Destructuring-default semantics: `undefined` falls back, everything else (including `null`) passes through; the fallback is only evaluated when used. */
-function orDefault<T>(value: T | undefined, fallback: () => T): T {
-  return value === undefined ? fallback() : value;
-}
-
-function resolveServiceOptions(options: RoutineServiceOptions): ResolvedServiceOptions {
-  return {
-    now: orDefault(options.now, () => Date.now),
-    monotonicNow: orDefault(options.monotonicNow, () => () => performance.now()),
-    newId: orDefault(options.newId, () => randomUUID),
-    timers: orDefault(options.timers, () => createTimeoutScheduler({}, {})),
-    holderId: options.holderId,
-    graceMs: orDefault(options.graceMs, () => DEFAULT_ROUTINE_GRACE_MS),
-    maxArmMs: orDefault(options.maxArmMs, () => 300_000),
-    leaseTtlMs: orDefault(options.leaseTtlMs, () => 90_000),
-    policy: orDefault(options.policy, () => ({})),
-    log: orDefault(options.log, defaultRoutineLog),
-    onInterrupted: orDefault(options.onInterrupted, () => async () => {}),
-  };
+function resolveServiceOptions({
+  now = Date.now, monotonicNow = () => performance.now(), newId = randomUUID,
+  timers = createTimeoutScheduler({}, {}), holderId, graceMs = DEFAULT_ROUTINE_GRACE_MS,
+  maxArmMs = 300_000, leaseTtlMs = 90_000, policy = {}, log = defaultRoutineLog(),
+  onInterrupted = async () => {},
+}: RoutineServiceOptions): ResolvedServiceOptions {
+  return { now, monotonicNow, newId, timers, holderId, graceMs, maxArmMs, leaseTtlMs, policy, log, onInterrupted };
 }
 
 export class RoutineService {
@@ -106,6 +101,7 @@ export class RoutineService {
   private runHandler: RoutineRunHandler | null = null;
   private started = false;
   private active = new Map<string, string>();
+  private readonly legacySlots = new Set<string>();
   private readonly durable: DurableScheduler | undefined;
   private readonly holderId: string | undefined;
   private readonly timerPort: SchedulerPort;
@@ -117,6 +113,9 @@ export class RoutineService {
   private readonly newId: () => string;
   private readonly agentPauseGate: RoutineAgentPauseGate | undefined;
   private readonly store: Pick<RoutineStore, 'setEnabled'> | undefined;
+  private readonly jobs: GenericRoutineRunner;
+  private readonly delivery: RoutineDelivery;
+  private readonly concurrency: { total: number; byKind: Readonly<Record<string, number>> };
   private warnedOnceWithoutStore = false;
   /**
    * `store` is the routine store's own update path. When given, a `once` routine is disabled
@@ -127,9 +126,13 @@ export class RoutineService {
    * `store` stays optional so hosts with no once routines need not pass it.
    */
   constructor(
-    { persistence, agentPauseGate, store }: {
+    { persistence, agentPauseGate, store, handlers, delivery, approveSpend, runHandler }: {
       readonly persistence: RoutinePersistence; readonly agentPauseGate?: RoutineAgentPauseGate;
       readonly store?: Pick<RoutineStore, 'setEnabled'>;
+      readonly handlers?: readonly RoutineJobHandler<any>[];
+      readonly delivery?: RoutineDeliveryPort | undefined;
+      readonly approveSpend?: ToolSpendApproval;
+      readonly runHandler?: RoutineRunHandler;
     },
     options: RoutineServiceOptions = {},
   ) {
@@ -143,6 +146,19 @@ export class RoutineService {
     this.report = opts.log;
     this.reporter = options.reporter;
     this.holderId = opts.holderId;
+    this.runHandler = runHandler ?? null;
+    this.concurrency = { total: options.maxConcurrentRuns ?? 16, byKind: options.maxConcurrentRunsByKind ?? {} };
+    this.delivery = new RoutineDelivery({
+      persistence, delivery, now: this.now, timers: this.timerPort,
+      owned: () => !this.durable || this.leaseState() === 'owner',
+      disableOnce: (routine) => this.disableFinishedOnce(routine),
+      report: (failure) => this.reportFailure({ failure, step: 'Deliver routine result', message: 'Could not deliver the routine result.' }),
+    });
+    this.jobs = new GenericRoutineRunner({
+      registry: new RoutineHandlerRegistry(handlers), persistence, delivery: this.delivery,
+      now: this.now, timers: this.timerPort, approveSpend,
+      disableOnce: (routine) => this.disableFinishedOnce(routine),
+    });
     if ('claimDueSlot' in persistence) this.durable = this.buildDurable(persistence as RoutineDurablePersistence, opts);
   }
 
@@ -150,11 +166,16 @@ export class RoutineService {
     const { now, monotonicNow, newId, timers, holderId, graceMs, maxArmMs, leaseTtlMs, policy, log, onInterrupted } = opts;
     if (!holderId) throw new Error('Durable routines require holderId');
     return new DurableScheduler({ persistence,
-      now, monotonicNow, newId, timers, holderId, graceMs, maxArmMs, leaseTtlMs, log, onInterrupted, reporter: this.reporter,
+      now, monotonicNow, newId, timers, holderId, graceMs, maxArmMs, leaseTtlMs, log, onInterrupted: async (input, optional) => {
+        try { await onInterrupted(input, optional); }
+        finally { this.delivery.resume(); }
+      }, reporter: this.reporter,
       policy: { activeSlotVisibility: policy.activeSlotVisibility ?? 'diagnostic-only',
         catchUpOnAssistantEnable: policy.catchUpOnAssistantEnable ?? false },
       fireSlot: (id, options) => this.start_(id, 'scheduled', options),
-      pendingRunIds: () => [...this.active.values()],
+      pendingRunIds: () => [...this.active.values(), ...this.jobs.activeRunIds()],
+      leadMs: (routine) => this.jobs.leadMs(routine),
+      onLeaseLost: () => { this.delivery.stop(); this.jobs.cancelAll(); },
       onRoutineScheduled: (routine) => this.warnIfOnceWithoutStore(routine),
     });
   }
@@ -168,6 +189,20 @@ export class RoutineService {
     void orFallback({ work: () => this.report('ROUTINES_ONCE_WITHOUT_STORE', detail), step: 'Log routine setup warning', fallback: undefined });
   }
 
+  listHandlers() { return this.jobs.registry.list(); }
+
+  jobHandler(kind: string) { return this.jobs.registry.get(kind); }
+
+  validateJob(input: Parameters<RoutineHandlerRegistry['validate']>[0]) { return this.jobs.registry.validate(input); }
+
+  describeRun({ kind, run }: { kind: string; run: Parameters<NonNullable<RoutineJobHandler['describeRun']>>[0] }) {
+    return this.jobHandler(kind)?.describeRun?.(run) ?? Promise.resolve(undefined);
+  }
+
+  cancelRun({ routineId, runId }: { routineId: string; runId: string }): boolean {
+    return this.jobs.cancel(routineId, runId);
+  }
+
   setRunHandler({ handler }: { readonly handler: RoutineRunHandler }, _optional = {}): void {
     this.runHandler = handler;
   }
@@ -176,10 +211,13 @@ export class RoutineService {
     if (this.durable) { this.durable.start({}, { reason }); return; }
     if (this.started) return;
     this.started = true;
+    this.delivery.resume();
     this.rescheduleAll({});
   }
 
   stop(_args: Record<string, never>, { releaseLease = true } = {}): void {
+    this.delivery.stop();
+    this.jobs.cancelAll();
     if (this.durable) { this.durable.stop({}, { releaseLease }); return; }
     for (const entry of this.timers.values()) entry.timer();
     this.timers.clear();
@@ -187,6 +225,7 @@ export class RoutineService {
   }
 
   rescheduleAll(_args: Record<string, never>): void {
+    this.jobs.invalidatePreparation();
     if (this.durable) { observed({ promise: this.durable.reconcile({ reason: 'edit' }, {}) }); return; }
     for (const entry of this.timers.values()) entry.timer();
     this.timers.clear();
@@ -197,6 +236,7 @@ export class RoutineService {
   }
 
   rescheduleOne({ routineId }: { readonly routineId: string }, _optional = {}): void {
+    this.jobs.invalidatePreparation(routineId);
     if (this.durable) { this.durable.rescheduleOne({ routineId }, {}); return; }
     const existing = this.timers.get(routineId);
     if (existing) {
@@ -218,14 +258,16 @@ export class RoutineService {
   }
 
   whenReady(_required = {}, _optional = {}): Promise<void> { return this.durable?.whenReady({}, {}) ?? Promise.resolve(); }
-  reconcile({ reason }: { reason: ReconcileReason }, _optional = {}): Promise<void> {
-    if (this.durable) return this.durable.reconcile({ reason }, {});
-    this.rescheduleAll({}); return Promise.resolve();
+  async reconcile({ reason }: { reason: ReconcileReason }, _optional = {}): Promise<void> {
+    if (this.durable) await this.durable.reconcile({ reason }, {});
+    else this.rescheduleAll({});
+    this.delivery.resume();
   }
   leaseState(_required = {}, _optional = {}): 'owner' | 'passive' | 'stopped' {
     return this.durable?.leaseState({}, {}) ?? (this.started ? 'owner' : 'stopped');
   }
   quiesce(_required = {}, _optional = {}): void {
+    this.jobs.invalidatePreparation();
     if (this.durable) this.durable.quiesce({}, {}); else this.stop({});
   }
   drainActive(_required = {}, { timeoutMs = 2000 } = {}): Promise<{ drained: boolean; pendingRunIds: string[] }> {
@@ -240,18 +282,18 @@ export class RoutineService {
     this.scheduleRoutineAt(routine, fireAt);
   }
 
-  private retryScheduledSlot(routineId: string, fireAt: Date): void {
+  private retryScheduledSlot(routineId: string, fireAt: Date, retryAfterMs?: number): void {
     if (!this.started) return;
     const routine = this.persistence.list().find((candidate) => candidate.id === routineId);
     if (!routine?.enabled) return;
-    this.scheduleRoutineAt(routine, fireAt);
+    this.scheduleRoutineAt(routine, fireAt, retryAfterMs);
   }
 
-  private scheduleRoutineAt(routine: Routine, fireAt: Date): void {
+  private scheduleRoutineAt(routine: Routine, fireAt: Date, retryAfterMs?: number): void {
     // setTimeout can't carry past 2^31 ms (~24.8 days); we cap and use a chained re-schedule.
     // Routines fire within hours/days, but a misconfigured "next month" weekly value could
     // otherwise overflow.
-    const delay = Math.max(1_000, Math.min(2_000_000_000, fireAt.getTime() - this.now()));
+    const delay = retryAfterMs ?? Math.max(1_000, Math.min(2_000_000_000, fireAt.getTime() - this.jobs.leadMs(routine) - this.now()));
     const timer = this.timerPort.schedule({ delayMs: delay, callback: () => {
       this.timers.delete(routine.id);
       void orFallback({ work: () => this.runScheduledSlot({ routineId: routine.id, fireAt }), step: 'Reschedule routine', fallback: undefined },
@@ -264,7 +306,12 @@ export class RoutineService {
     try {
       await this.start_(routineId, 'scheduled', { scheduledSlotAt: fireAt.getTime() });
     } catch (error) {
-      if (error instanceof RoutinePausedError) { this.retryScheduledSlot(routineId, fireAt); return; }
+      if (error instanceof RoutineSlotPendingError) { this.retryScheduledSlot(routineId, fireAt, error.retryAfterMs); return; }
+      if (error instanceof RoutinePausedError) {
+        // Held slots retain their original due time. The timer backoff keeps a missing handler from spinning.
+        this.retryScheduledSlot(routineId, fireAt);
+        return;
+      }
       const failure = error instanceof ScheduledRunPersistenceError ? error.originalError : error;
       this.reportFailure({ failure, step: 'Run scheduled routine', message: `routine ${routineId} scheduled run failed` });
       if (error instanceof ScheduledRunPersistenceError) { this.retryScheduledSlot(routineId, fireAt); return; }
@@ -360,15 +407,15 @@ export class RoutineService {
       || run.conversationId !== handlerStart.conversationId
       || run.agentRunId !== handlerStart.agentRunId
       || run.assistantMessageId !== handlerStart.assistantMessageId;
-    handlerStart.projectId = run.projectId;
-    handlerStart.conversationId = run.conversationId;
-    handlerStart.agentRunId = run.agentRunId;
+    handlerStart.projectId = run.projectId!;
+    handlerStart.conversationId = run.conversationId!;
+    handlerStart.agentRunId = run.agentRunId!;
     if (this.durable) handlerStart.assistantMessageId = run.assistantMessageId ?? null;
     if (this.durable || attempt.scheduledSlotAt != null || preparedIdsChanged) {
       this.persistence.updateRun({ id: attempt.runId, patch: {
-        projectId: run.projectId,
-        conversationId: run.conversationId,
-        agentRunId: run.agentRunId,
+        projectId: handlerStart.projectId,
+        conversationId: handlerStart.conversationId,
+        agentRunId: handlerStart.agentRunId,
         ...(this.durable ? { assistantMessageId: run.assistantMessageId, agentId: run.agentId, model: run.model } : {}),
       } });
     }
@@ -411,7 +458,7 @@ export class RoutineService {
       agentRunId: run.agentRunId,
       ...(this.durable ? { assistantMessageId: run.assistantMessageId, agentId: run.agentId, model: run.model } : {}),
     } });
-    if (this.active.get(attempt.routine.id) === attempt.runId) this.active.delete(attempt.routine.id);
+    this.releaseLegacySlot(attempt);
   }
 
   private failureCopy({ failure, step, message }: { failure: unknown; step: string; message: string }): string {
@@ -448,7 +495,7 @@ export class RoutineService {
           errorCode: null,
         } });
       })
-      .then(() => { if (this.active.get(attempt.routine.id) === attempt.runId) this.active.delete(attempt.routine.id); });
+      .then(() => { this.releaseLegacySlot(attempt); });
   }
 
   /**
@@ -482,7 +529,7 @@ export class RoutineService {
         error: this.failureCopy({ failure: error, step: 'Start routine', message: 'Could not start the routine run. Check the routine and try again.' }),
         errorCode: null,
       } });
-      if (this.active.get(attempt.routine.id) === attempt.runId) this.active.delete(attempt.routine.id);
+      this.releaseLegacySlot(attempt);
       throw error;
     }
   }
@@ -498,7 +545,10 @@ export class RoutineService {
     });
     const attempt = claimStrategy({ routine, trigger, startedAt, runId, handlerStart, options }, this.durable ? { holderId: this.holderId! } : {});
     const { run } = attempt;
-    if (!this.claimRunRow(attempt)) return handlerStart;
+    if (!this.claimRunRow(attempt)) {
+      this.releaseLegacySlot(attempt);
+      return handlerStart;
+    }
     // `await` stays inline here rather than moving into a helper: wrapping it in an extra async
     // frame would add microtask ticks that callers observe.
     try {
@@ -527,16 +577,19 @@ export class RoutineService {
     trigger: RoutineRunTrigger,
     options: { scheduledSlotAt?: number; catchUp?: boolean; current?: () => boolean } = {},
   ): Promise<RoutineRunHandlerStart> {
-    if (!this.runHandler) throw new Error('Routine run handler is not configured');
     const inflight = this.inflight.get(routineId);
     if (inflight && !this.durable) return inflight;
 
     const routine = this.persistence.list().find((r) => r.id === routineId);
     if (!routine) throw new Error(`Routine ${routineId} not found`);
+    // Keep the legacy preflight and dispatch checks separate so removing a handler during admission cannot start work.
+    if (!routine.job && !this.runHandler) throw new Error('Routine run handler is not configured');
 
+    this.checkAdmissionCapacity(routine, trigger);
     const startedAt = this.now();
     const runId = `routine-run-${this.newId()}`;
-    const promise = this.fireSlot(routine, trigger, startedAt, runId, options);
+    const input = { routine, trigger, startedAt, runId, options };
+    const promise = routine.job ? this.runGeneric(input) : this.launchLegacy(input);
     this.inflight.set(routineId, promise);
     // The trailing `finally(...)` returns a new promise that mirrors the original rejection;
     // without `.catch` it would surface as an unhandled rejection (fatal in modern Node) when the
@@ -544,11 +597,47 @@ export class RoutineService {
     // to callers, who handle the rejection there.
     promise
       .finally(() => {
-        this.inflight.delete(routineId);
+        if (this.inflight.get(routineId) === promise) this.inflight.delete(routineId);
       })
       .catch(() => {});
     return promise;
   }
+
+  private checkAdmissionCapacity(routine: Routine, trigger: RoutineRunTrigger): void {
+    // Hosts that persist approval proposals can display them without dispatching them.
+    if (routine.approvalPending) throw new RoutinePausedError({});
+    const kind = routineJobKind(routine);
+    const generic = this.jobs.activeRunIds().length;
+    const legacy = this.legacySlots.size;
+    const byKind = kind === 'agent-prompt' ? legacy : this.jobs.activeKindCount(kind);
+    const cap = this.concurrency.byKind[kind];
+    // A scheduled slot stays due while capacity is exhausted.
+    if (generic + legacy < this.concurrency.total && (cap === undefined || byKind < cap)) return;
+    if (trigger === 'scheduled') throw new RoutineSlotPendingError(1_000, 'ROUTINE_CAPACITY_REACHED', 'all routine run slots for this job are in use');
+    throw new RoutineActiveError();
+  }
+
+  private launchLegacy({ routine, trigger, startedAt, runId, options }: GenericRunInput): Promise<RoutineRunHandlerStart> {
+    // Reserve capacity before awaiting a legacy handler that may be preparing a run handle.
+    this.legacySlots.add(runId);
+    const started = this.fireSlot(routine, trigger, startedAt, runId, options);
+    void started.catch(() => { this.legacySlots.delete(runId); });
+    return started;
+  }
+
+  private releaseLegacySlot({ routine, runId }: RoutineRunAttempt): void {
+    this.legacySlots.delete(runId);
+    if (this.active.get(routine.id) === runId) this.active.delete(routine.id);
+  }
+
+  private runGeneric(input: GenericRunInput): Promise<RoutineRunHandlerStart> {
+    return this.jobs.run(input, {
+      holderId: this.holderId,
+      claim: (attempt) => this.insertClaimedRun(attempt),
+      wouldOwn: () => this.leaseState() === 'owner',
+    });
+  }
+
 }
 
 function scheduledHandlerInput({ options }: { options: { catchUp?: boolean; scheduledSlotAt?: number } }, _optional = {}): { catchUp: boolean; slotAt: number | null } {

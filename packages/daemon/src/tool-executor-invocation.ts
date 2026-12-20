@@ -7,6 +7,7 @@ import type { createExecutionRunHandler } from './tool-executor-handler.js';
 import type { AdmittedCall, AllowedInvocation, ExecutorExecute, ToolExecutionResult, ToolExecutor } from './tool-executor-types.js';
 import { commandApproval, commandKey, type createCommandInvocation } from './command-lifecycle.js';
 import { commandFailure } from './tool-command-validation.js';
+import { authorizeScheduledSpend, needsSpendApproval } from './tool-executor-spending.js';
 
 function needsConfirmation({ descriptor, requireConfirmation }: {
   descriptor: AdmittedCall['descriptor']; requireConfirmation: true | undefined;
@@ -126,7 +127,7 @@ async function settleCommand(args: Parameters<typeof confirmCommand>[0], cleanup
   }
 }
 
-function dispatchAdmitted(args: Omit<Parameters<typeof confirmCommand>[0], 'commandInvocation'> & {
+function dispatchAuthorized(args: Omit<Parameters<typeof confirmCommand>[0], 'commandInvocation'> & {
   commandInvocation: CommandInvocation | undefined;
   runHandler: ReturnType<typeof createExecutionRunHandler>;
   cleanupCancellation: () => void;
@@ -138,6 +139,34 @@ function dispatchAdmitted(args: Omit<Parameters<typeof confirmCommand>[0], 'comm
     return settleCommand({ ...args, commandInvocation }, cleanupCancellation, failureResult);
   }
   return confirmAndRun(args, options);
+}
+
+async function dispatchSpendingCommand(args: Parameters<typeof dispatchAuthorized>[0], options: Parameters<typeof dispatchAuthorized>[1]): Promise<ToolExecutionResult> {
+  const authorized = await authorizeScheduledSpend(args);
+  // Command dispatch uses the journal instead of runHandler, so it still needs an explicit payment check.
+  if ('failure' in authorized) {
+    args.cleanupCancellation();
+    return authorized.failure;
+  }
+  const result = await dispatchAuthorized({ ...args, call: authorized.call }, options);
+  // A known confirmation refusal never reached the journal's commit.
+  if (result.status === 'confirmation-denied') await authorized.call.spend?.release();
+  return result;
+}
+
+function dispatchSpending(args: Parameters<typeof dispatchAuthorized>[0], options: Parameters<typeof dispatchAuthorized>[1]): Promise<ToolExecutionResult> {
+  if (args.commandInvocation?.handles(args.call.toolId)) return dispatchSpendingCommand(args, options);
+  // Ordinary confirmation decides whether the tool can run before reserving any payment.
+  const runHandler: typeof args.runHandler = async (call, handlerOptions) => {
+    const authorized = await authorizeScheduledSpend({ ...args, call });
+    return 'failure' in authorized ? authorized.failure : args.runHandler(authorized.call, handlerOptions);
+  };
+  return dispatchAuthorized({ ...args, runHandler }, options);
+}
+
+function dispatchAdmitted(args: Parameters<typeof dispatchAuthorized>[0], options: Parameters<typeof dispatchAuthorized>[1]): Promise<ToolExecutionResult> {
+  // Preserve the synchronous entry of the ordinary tool path.
+  return needsSpendApproval(args.call) ? dispatchSpending(args, options) : dispatchAuthorized(args, options);
 }
 
 function prepareAdmittedInput({ admitted, executionId, appendEvent, validateCommandInput, requireConfirmation }: {
@@ -245,7 +274,7 @@ export function createExecutionExecute({ commandInvocation, registry, openAudit,
       return prepared.failure;
     }
     const call: AdmittedCall = { executionId, controller, principal, run, toolId, input: prepared.input, descriptor: admitted.descriptor, handler: admitted.handler,
-        summarizeApproval: admitted.summarizeApproval, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId };
+        summarizeApproval: admitted.summarizeApproval, quote: admitted.quote, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId };
     return dispatchAdmitted({
       call, commandInvocation, commandScope, confirmGate, appendEvent, cleanupCancellation, failureResult, runHandler,
     }, { requireConfirmation, emitSurface });

@@ -42,7 +42,7 @@ function scheduleLabelOf({ schedule, locale, t }: { schedule: RoutineSchedule; l
   }
 }
 
-const STATUS_KEYS = { succeeded: "Succeeded", failed: "Failed", running: "Running", queued: "Running", canceled: "Canceled", interrupted: "Interrupted", skipped: "Skipped" } as const;
+const STATUS_KEYS = { succeeded: "Succeeded", failed: "Failed", running: "Running", queued: "Running", canceled: "Canceled", interrupted: "Interrupted", skipped: "Skipped", limited: "Limited" } as const;
 const APPROVAL_KEYS = { waiting: "Waiting for approval", approved: "owner said yes", declined: "Approval declined", expired: "Approval expired" } as const;
 
 /** Both labels can apply to one run: a catch-up run can still be waiting for approval. */

@@ -35,6 +35,7 @@ export function buildPluginContributionToolRegistrations(required: PluginToolCon
         id: pluginToolIdFor({ pluginId: snapshot.pluginId, name: tool.name }), description: tool.description,
         // A self-declared effect may only add confirmation, never remove it: `read` stays not-read-only.
         inputSchema: tool.inputSchema, readOnly: false,
+        ...(tool.sideEffects === 'spends-money' && { sideEffects: tool.sideEffects }),
         ...(tool.inputExample === undefined ? {} : { inputExample: tool.inputExample }),
         requiresConfirmation: tool.effect === 'destructive' || required.metadata.approval?.confirmation !== 'direct',
         timeoutMs: 30000, maxOutputBytes: 65536, ...discoveryFields(tool, required.metadata),
