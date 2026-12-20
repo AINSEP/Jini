@@ -27,12 +27,24 @@
       "react-dom": "opt-in: import @jini-ai/office/slides/react \u2014 Install react-dom to enable this Slides adapter."
     },
     "entries": {
+      "./docs": "universal",
+      "./slides": "universal",
+      "./spreadsheets": "universal",
+      "./pdf": "universal",
+      "./export": "universal",
+      "./notes": "universal",
+      "./stickies": "universal",
+      "./storage": "universal",
+      "./testing": "universal",
       "./slides/html": "node",
       "./slides/sqlite": "node",
       "./slides/pptx": "node",
       "./slides/capture": "node",
       "./slides/capture-electron": "node",
-      "./slides/tools": "node"
+      "./slides/tools": "node",
+      "./slides/compatibility": "universal",
+      "./slides/styles.css": "universal",
+      "./slides/react": "universal"
     }
   },
   "type": "module",

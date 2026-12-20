@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { OfficeFile } from '../export.js';
-import { OfficeError, type OfficeRef } from '../storage.js';
+import { OfficeError } from '../core/errors.js';
+import type { OfficeRef } from '../storage.js';
 import {
   deckCreate, deckExportMime, deckExportName, deckMarkupSave, slideSize, type DeckEditRequest, type DeckExportFormat,
   type DeckSummary, type SlideContent, type SlideDeck, type SlideScreenshot,

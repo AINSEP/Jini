@@ -1,4 +1,4 @@
-import { OfficeError } from '../storage.js';
+import { OfficeError } from '../core/errors.js';
 import { z } from 'zod';
 import { deckCapture, deckMarkupSave, deckPreview, isHtmlDeck, slideSize } from '../slides.js';
 import { command, type SlideToolRegistry } from './tool-contract.js';

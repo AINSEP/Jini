@@ -1,4 +1,4 @@
-import { OfficeError } from '../../storage.js';
+import { OfficeError } from '../../core/errors.js';
 import { deckExportName, deckExportMime, type SlideDeck } from '../../slides.js';
 import type { SlideExportControls } from './ports.js';
 import type { ExportFormat } from './export.js';

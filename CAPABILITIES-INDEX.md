@@ -918,6 +918,9 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/ai-engineering/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/ainsep-browser` | asset | universal | — |
 | `@jini-ai/agent-plugins/ainsep-browser/*` | files under this path | universal | — |
+| `@jini-ai/agent-plugins/office` | asset | universal | unscanned |
+| `@jini-ai/agent-plugins/office/slides` | asset | universal | unscanned |
+| `@jini-ai/agent-plugins/office/slides/*` | files under this path | universal | unscanned |
 | `@jini-ai/agent-plugins/calendar` | asset | universal | — |
 | `@jini-ai/agent-plugins/calendar/*` | `lib/sqlite-store.mjs` provides `createSqliteCalendarStore` to restore events by ID and revision. | universal | — |
 | `@jini-ai/agent-plugins/calendly` | asset | universal | — |
@@ -1167,9 +1170,6 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/computer-use` | Inspect and operate one authorized desktop window with explicit approval for input. |
 | `@jini-ai/agent-plugins/weather` | Get a US city forecast with daily highs, lows, and precipitation |
 | `@jini-ai/agent-plugins/wordpress` | Connect a domain or plan a WordPress.com redirect (soon) |
-| `@jini-ai/agent-plugins/office` | asset | universal | unscanned |
-| `@jini-ai/agent-plugins/office/slides` | asset | universal | unscanned |
-| `@jini-ai/agent-plugins/office/slides/*` | files under this path | universal | unscanned |
 
 ## `@jini-ai/agent-runtime`
 

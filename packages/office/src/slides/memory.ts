@@ -1,4 +1,4 @@
-import { OfficeError } from '../storage.js';
+import { OfficeError } from '../core/errors.js';
 import { allocateRecordSlug } from './record-slug.js';
 import type { DeckRecord, DeckPersistence } from './store.js';
 

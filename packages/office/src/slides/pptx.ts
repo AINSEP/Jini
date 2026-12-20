@@ -1,4 +1,4 @@
-import { OfficeError } from '../storage.js';
+import { OfficeError } from '../core/errors.js';
 import { PDFDocument } from 'pdf-lib';
 import PptxGenJS from 'pptxgenjs';
 import { slideSize, type SlideDeck } from '../slides.js';

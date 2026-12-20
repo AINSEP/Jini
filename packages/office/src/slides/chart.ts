@@ -1,4 +1,4 @@
-import { OfficeError } from '../storage.js';
+import { OfficeError } from '../core/errors.js';
 
 export type SlideCellValue = string | number | boolean | null;
 export interface SlideWorksheet {

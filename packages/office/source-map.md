@@ -35,7 +35,7 @@ Source revision `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
 - `features/documents/src/adapters/slides/render.ts` → `src/slides/pptx.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
 - `apps/desktop/src/main/slides/screenshot-port.ts` → `src/slides/screenshot-port.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
 - `apps/desktop/src/main/slides/electron-capture.ts` → `src/slides/capture-electron.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
-- `apps/desktop/src/main/slides/render.ts` → `src/slides/capture.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `apps/desktop/src/main/slides/render.ts` → `src/slides/adapters/browser.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
 - `packages/contracts/src/slides.ts` → `src/slides/compatibility.ts`. Keep legacy wire IDs at the host boundary.
 - `packages/contracts/src/office.ts` and `features/documents/src/tools/command.ts` → `src/slides/tool-contract.ts`. Keep the Library response schema and inject the host registry.
 - `features/documents/src/tools/slides/tools.ts` → `src/slides/tools.ts`. Preserve tool names and schemas with host navigation, chat surfaces and export.

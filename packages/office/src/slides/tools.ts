@@ -1,9 +1,9 @@
 import { chatDeckComponentId } from './compatibility.js';
 import { officeExportFile, type FileExporter, type WorkspaceContext } from './tool-contract.js';
 import type { SlideFailure as DocumentFailure } from './slide-ports.js';
-import { OfficeError } from '../storage.js';
+import { OfficeError } from '../core/errors.js';
 import { randomUUID } from 'node:crypto';
-import type { SurfaceEmitter } from '@jini-ai/core';
+import { defineTool, type SurfaceEmitter } from '@jini-ai/core';
 import { A2UI_DISPLAY_ONLY_PROPERTY, createLabCatalog, parseAgentToRendererMessage } from '@jini-ai/protocol/a2ui';
 import { z } from 'zod';
 import { command, type CommandCaller, type SlideToolRegistry } from './tool-contract.js';
@@ -256,13 +256,14 @@ export function registerSlidesTools({
     register: (tool) => {
       registry.register({
         policy,
-        descriptor: {
+        descriptor: defineTool({
           id: tool.id,
+          purpose: tool.description.split('\n')[0]!.slice(0, 160),
           description: tool.description,
           inputSchema: tool.inputSchema ?? z.toJSONSchema(tool.input, { io: 'input' }),
           readOnly: tool.risk === 'read',
           ...(tool.outputSchema && { outputSchema: tool.outputSchema }),
-        },
+        }),
         // The open tool discovers the canonical id field but still accepts the legacy deckId field.
         invocationSchema: z.toJSONSchema(tool.input, { io: 'input' }),
         handler: async (context, options) => {
