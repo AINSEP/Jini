@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import type { CanvasGrid, CanvasScreen } from '../contracts.js';
+import type { BoardViewport, CanvasSnapAxis } from './ports.js';
 
 export interface GuidesOverlayProps {
   readonly screen: Pick<CanvasScreen, 'guides' | 'grids'>;
@@ -75,5 +76,38 @@ export function GuidesOverlay({ screen, width, height, showRulers = false }: Gui
       <Ruler span={Math.max(0, width - 18)} />
       <Ruler span={Math.max(0, height - 18)} vertical />
     </g>}
+  </svg>;
+}
+
+export interface DragGuides {
+  readonly viewport: BoardViewport;
+  readonly lines: readonly { axis: CanvasSnapAxis; position: number }[];
+  readonly gaps: readonly { axis: CanvasSnapAxis; start: number; end: number; cross: number; distance: number }[];
+}
+
+export function DragGuidesOverlay({ viewport, lines, gaps }: DragGuides) {
+  const at = (axis: CanvasSnapAxis, position: number) => (position + viewport[axis]) * viewport.zoom;
+  return <svg data-canvas-drag-guides="" aria-hidden="true" width="100%" height="100%"
+    style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' }}>
+    {lines.map(({ axis, position }) => {
+      const coordinate = at(axis, position);
+      return <line key={`${axis}:${position}`} stroke="#315bbc" {...(axis === 'x'
+        ? { x1: coordinate, x2: coordinate, y2: '100%' }
+        : { y1: coordinate, y2: coordinate, x2: '100%' })} />;
+    })}
+    {gaps.map(({ axis, start, end, cross, distance }) => {
+      const first = at(axis, start);
+      const last = at(axis, end);
+      const side = at(axis === 'x' ? 'y' : 'x', cross);
+      const middle = (first + last) / 2;
+      const [x, y] = axis === 'x' ? [middle, side] : [side, middle];
+      return <g key={`${axis}:${start}:${end}`}>
+        <line stroke="#315bbc" {...(axis === 'x'
+          ? { x1: first, x2: last, y1: side, y2: side }
+          : { x1: side, x2: side, y1: first, y2: last })} />
+        <text data-canvas-drag-gap="" x={x} y={y - 4} textAnchor="middle" fill="#203c8e" stroke="white"
+          strokeWidth={3} paintOrder="stroke" fontSize={12}>{Number(distance.toFixed(2))}</text>
+      </g>;
+    })}
   </svg>;
 }

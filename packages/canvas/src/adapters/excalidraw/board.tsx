@@ -3,7 +3,7 @@ import { useCallback, useRef, useState, type ComponentProps, type ReactElement }
 import type { BoardSceneController, BoardSceneElement, BoardScenePort } from '../../board/ports.js';
 import { zoomBoard } from './board-viewport.js';
 import { sceneId } from './board-visual-links.js';
-import { boardElements, boardViewport, fromBoardElements, replaceBoardElements } from './board-scene.js';
+import { boardElements, boardViewport, fromBoardElements, nativeCardDrag, replaceBoardElements } from './board-scene.js';
 import type { BinaryFiles, ExcalidrawImperativeAPI, ExcalidrawInitialDataState, OrderedExcalidrawElement } from './types.js';
 
 type SurfaceProps = ComponentProps<BoardScenePort['Surface']>;
@@ -81,7 +81,7 @@ function cardOverlay({ cards, view, renderItem }: Overlay & Pick<SurfaceProps, '
   </div>;
 }
 
-function ExcalidrawBoard({ boardId, initialScene, mode, onConnect, onChange, renderItem, options = defaults }:
+function ExcalidrawBoard({ boardId, initialScene, mode, onConnect, onChange, onCardDrag, renderItem, options = defaults }:
   SurfaceProps & { options?: ExcalidrawBoardOptions }): ReactElement {
   const { files: filePort, overlayCards = false, initialAppState } = options;
   const [overlay, setOverlay] = useState<Overlay | null>(null);
@@ -102,6 +102,8 @@ function ExcalidrawBoard({ boardId, initialScene, mode, onConnect, onChange, ren
       const next = { cards, view: boardViewport(state) };
       setOverlay(old => JSON.stringify(old) === JSON.stringify(next) ? old : next);
     }
+    // Native snapping is configured by the host through initialAppState. Observe its result for labels only.
+    onCardDrag?.(mode === 'editable' ? nativeCardDrag(scene, state) : null);
     onChange({ scene, selectedIds: Object.keys(state.selectedElementIds).filter(id => state.selectedElementIds[id]), viewport: boardViewport(state) });
   };
   return <><Excalidraw

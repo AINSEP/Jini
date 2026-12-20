@@ -1,13 +1,15 @@
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
-import type { CanvasSnapshot } from '../contracts.js';
+import type { CanvasGrid, CanvasSnapshot } from '../contracts.js';
 import { thumbnailSignature } from '../thumbnail-signature.js';
 import { createBoardSync, type BoardSync } from './board-sync.js';
 import { fitOnGrowth } from './grow.js';
 import { reconcileBoard } from './reconcile.js';
 import { createScreenStore } from './screen-store.js';
+import type { DragGuides } from './GuidesOverlay.js';
+import { equalGap, projectGuideAnchors, snapAxis } from './snap.js';
 import { projectBoard, screenPlacement } from './scene.js';
-import type { BoardCanvasProps, BoardLayoutHandle, BoardSceneChange, BoardSceneController, BoardSceneElement, BoardViewport } from './ports.js';
+import type { BoardCanvasProps, BoardCardDrag, CanvasSnapAxis, CanvasSnapPort, BoardLayoutHandle, BoardSceneChange, BoardSceneController, BoardSceneElement, BoardViewport } from './ports.js';
 
 export function useBoardSnapshot({ board, store, onSaveFailure }: BoardCanvasProps): CanvasSnapshot {
   const source = useMemo(() => createScreenStore({ initial: board, store, onReadFailure: () => onSaveFailure?.('read') }), [board, store, onSaveFailure]);
@@ -74,6 +76,9 @@ interface BoardRuntime {
   readonly onChange: (change: BoardSceneChange) => void;
   readonly selectedIds: readonly string[];
   readonly layoutConflict: boolean;
+  readonly dragGuides: DragGuides | null;
+  readonly adjustCardDrag: NonNullable<React.ComponentProps<BoardCanvasProps['scene']['Surface']>['adjustCardDrag']> | undefined;
+  readonly onCardDrag: (drag: BoardCardDrag | null) => void;
   readonly handle: BoardLayoutHandle;
 }
 
@@ -89,6 +94,148 @@ function fixedScreens({ projected, scene }: {
     return { ...row, width: host.width, height: host.height };
   });
   return changed ? resized : scene;
+}
+
+type Bounds = Pick<BoardSceneElement, 'x' | 'y' | 'width' | 'height'>;
+const axes = ['x', 'y'] as const;
+const noCorrection = { x: 0, y: 0 };
+
+function isCard(row: BoardSceneElement): boolean {
+  return row.kind === 'screen' || row.kind === 'note' || row.kind === 'image';
+}
+
+function range(row: Bounds, axis: CanvasSnapAxis) {
+  return { start: row[axis], end: row[axis] + (axis === 'x' ? row.width : row.height) };
+}
+
+function bounds(rows: readonly BoardSceneElement[]): Bounds {
+  const x = Math.min(...rows.map(row => row.x));
+  const y = Math.min(...rows.map(row => row.y));
+  return { x, y, width: Math.max(...rows.map(row => row.x + row.width)) - x,
+    height: Math.max(...rows.map(row => row.y + row.height)) - y };
+}
+
+function groupFor(drag: BoardCardDrag, scene: readonly BoardSceneElement[]) {
+  // A custom driver must propose a translation of managed cards, with one correction for the whole group.
+  if (drag.kind !== 'move' || drag.elements.length === 0 || !Number.isFinite(drag.viewport.zoom) || drag.viewport.zoom <= 0) return;
+  const ids = new Set(drag.elements.map(row => row.id));
+  const cards = scene.filter(isCard);
+  const selected = new Map(cards.filter(row => ids.has(row.id)).map(row => [row.id, row]));
+  if (ids.size !== drag.elements.length || selected.size !== ids.size) return;
+  if (drag.elements.some(row => {
+    const original = selected.get(row.id)!;
+    return row.kind !== original.kind || row.width !== original.width || row.height !== original.height ||
+      !Number.isFinite(row.x) || !Number.isFinite(row.y);
+  })) return;
+  return { moving: bounds(drag.elements), neighbors: cards.filter(row => !ids.has(row.id)) };
+}
+
+function adjacent(moving: Bounds, neighbors: readonly BoardSceneElement[], axis: CanvasSnapAxis) {
+  const cross = axis === 'x' ? 'y' : 'x';
+  const across = range(moving, cross);
+  const along = range(moving, axis);
+  const ranges = neighbors.filter(row => {
+    const other = range(row, cross);
+    return other.start < across.end && other.end > across.start;
+  }).map(row => range(row, axis));
+  const before = ranges.filter(row => row.end <= along.start).sort((a, b) => b.end - a.end)[0];
+  const after = ranges.filter(row => row.start >= along.end).sort((a, b) => a.start - b.start)[0];
+  return { before, moving: along, after, cross: (across.start + across.end) / 2 };
+}
+
+function anchors(row: Bounds, axis: CanvasSnapAxis): readonly number[] {
+  const { start, end } = range(row, axis);
+  return [start, (start + end) / 2, end];
+}
+
+function gridAnchors(grid: CanvasGrid, axis: CanvasSnapAxis, span: number, moving: readonly number[]) {
+  if (grid.visible === false) return [];
+  // Only nearby square grid lines can snap. Avoid building an array per line on large frames.
+  if (grid.kind === 'square') return moving.map(value => {
+    const index = Math.min(Math.floor(span / grid.step), Math.max(0, Math.round(value / grid.step)));
+    return index * grid.step;
+  });
+  if (grid.kind !== (axis === 'x' ? 'columns' : 'rows')) return [];
+  const track = (span - 2 * grid.margin - (grid.count - 1) * grid.gutter) / grid.count;
+  // Resizing can leave a previously valid grid without usable tracks.
+  if (track <= 0) return [];
+  return Array.from({ length: grid.count }, (_, index) => grid.margin + index * (track + grid.gutter))
+    .flatMap(start => [start, start + track]);
+}
+
+function screenAnchors(screen: CanvasSnapshot['screens'][number], frame: Bounds, axis: CanvasSnapAxis, moving: readonly number[]) {
+  const scale = frame.width / screen.viewportWidth;
+  const span = (axis === 'x' ? frame.width : frame.height) / scale;
+  const local = moving.map(value => (value - frame[axis]) / scale);
+  const grids = (screen.grids ?? []).flatMap(grid => gridAnchors(grid, axis, span, local));
+  return [...projectGuideAnchors({ ...frame, viewportWidth: screen.viewportWidth }, screen.guides ?? [], axis),
+    ...grids.map(value => frame[axis] + value * scale)];
+}
+
+function dragSnap({ group, board, viewport, port }: {
+  group: NonNullable<ReturnType<typeof groupFor>>; board: CanvasSnapshot; viewport: BoardViewport; port: CanvasSnapPort;
+}) {
+  const screens = new Map(board.screens.map(screen => [screen.id, screen]));
+  const lines: DragGuides['lines'][number][] = [];
+  const correction = { ...noCorrection };
+  for (const axis of axes) {
+    const moving = anchors(group.moving, axis);
+    const targets = group.neighbors.flatMap(row => {
+      const screen = screens.get(row.id);
+      return [...anchors(row, axis), ...(screen ? screenAnchors(screen, row, axis, moving) : [])];
+    });
+    const result = snapAxis(port, { axis, moving, targets, zoom: viewport.zoom });
+    correction[axis] = result.delta;
+    const positions = new Set(result.hits.map(hit => targets[hit.targetIndex]!));
+    for (const position of positions) lines.push({ axis, position });
+    // Edge alignment takes priority. Equal gaps can snap when neither edge lands on a target.
+    if (positions.size === 0) {
+      const { before, moving: span, after } = adjacent(group.moving, group.neighbors, axis);
+      const gap = before && after ? equalGap({ before, moving: span, after }) : null;
+      if (gap && Math.abs(gap.delta) <= 5 / viewport.zoom) correction[axis] = gap.delta;
+    }
+  }
+  return { correction, lines };
+}
+
+function dragGaps(moving: Bounds, neighbors: readonly BoardSceneElement[], port?: CanvasSnapPort): DragGuides['gaps'] {
+  return axes.flatMap(axis => {
+    const { before, moving: span, after, cross } = adjacent(moving, neighbors, axis);
+    const pairs = [[before?.end, span.start], [span.end, after?.start]] as const;
+    return pairs.flatMap(([start, end]) => {
+      // Touching edges have no visible gap to label.
+      if (start === undefined || end === undefined || end <= start) return [];
+      const distance = port?.measure({ from: { x: 0, y: 0 }, to: { x: end - start, y: 0 } }).distance ?? end - start;
+      return Number.isFinite(distance) && distance > 0 ? [{ axis, start, end, cross, distance }] : [];
+    });
+  });
+}
+
+function useDragGuides({ board, mode, scene, snap }: {
+  board: CanvasSnapshot; mode: BoardCanvasProps['mode']; scene: RefObject<readonly BoardSceneElement[]>; snap?: CanvasSnapPort | undefined;
+}) {
+  const [guides, setGuides] = useState<DragGuides | null>(null);
+  useEffect(() => { setGuides(null); }, [mode]);
+  function report(drag: BoardCardDrag | null, port?: CanvasSnapPort) {
+    const group = mode === 'editable' && drag ? groupFor(drag, scene.current) : undefined;
+    // Clear on release, cancellation or any gesture outside managed-card translation.
+    if (!drag || !group) {
+      setGuides(null);
+      return noCorrection;
+    }
+    const { viewport } = drag;
+    const { correction, lines } = port ? dragSnap({ group, board, viewport, port }) : { correction: noCorrection, lines: [] };
+    const moving = { ...group.moving, x: group.moving.x + correction.x, y: group.moving.y + correction.y };
+    const next = { viewport, lines, gaps: dragGaps(moving, group.neighbors, port) };
+    // Native change notifications can repeat the same geometry during a render.
+    setGuides(old => JSON.stringify(old) === JSON.stringify(next) ? old : next);
+    return correction;
+  }
+  return {
+    dragGuides: mode === 'editable' ? guides : null,
+    adjustCardDrag: snap ? (drag: BoardCardDrag | null) => report(drag, snap) : undefined,
+    onCardDrag: (drag: BoardCardDrag | null) => { report(drag); },
+  };
 }
 
 export function useBoardRuntime({
@@ -108,6 +255,8 @@ export function useBoardRuntime({
   const projected = useMemo(() => projectBoard({ board }), [board]);
   const [initialScene] = useState(() => projected);
   const live = useRef(initialScene);
+  const drag = useDragGuides({ board, mode: layoutConflict ? 'read-only' : mode, scene: live,
+    snap: props.scene.supportsDragAdjustment ? props.snap : undefined });
   const viewport = useRef<BoardViewport>({ x: 0, y: 0, zoom: 1 });
   const sync = useMemo(() => createBoardSync({ board, mode, store, renderThumbnail, onConflict: () => {
     setLayoutConflict(true);
@@ -145,5 +294,5 @@ export function useBoardRuntime({
       return true;
     },
   };
-  return { initialScene, viewport, onConnect, onChange, selectedIds, layoutConflict, handle };
+  return { initialScene, viewport, onConnect, onChange, selectedIds, layoutConflict, handle, ...drag };
 }
