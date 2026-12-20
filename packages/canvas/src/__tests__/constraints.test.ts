@@ -34,7 +34,7 @@ it('reads authored precedence, applies and resets pins, and rejects ambiguous ed
     { handle: 'parent', mode: 'unknown' }, { handle: 'child', position: 'relative' }, { handle: 'authored' },
   ] });
   expect((await read('empty')).output).toEqual({ revision: 0, measurementCoverage: 'unbound', entries: [] });
-  expect(await set({ ...pin, horizontal: { pin: 'scale', start: 60, end: 40 } })).toMatchObject({
+  expect(await set({ ...pin, horizontal: { pin: 'scale' as const, start: 60, end: 40 } })).toMatchObject({
     status: 'failed', error: 'Percentage offsets on horizontal must total less than 100. Details: canvas.constraints.scale',
   });
   expect(await set({ ...pin, handle: 'authored' })).toMatchObject({
