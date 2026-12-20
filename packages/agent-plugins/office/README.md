@@ -104,3 +104,8 @@ catalog binding. The catalog binding handles creation, navigation, rename,
 duplication, trash and Library import. Its resource resolver can identify the
 specific document for a delete approval. Artifact publication receives the
 source revision precondition alongside the rendered files.
+
+The optional `importInto` hook receives a Word file and target revision. The
+optional `print` hook receives the saved HTML and page setup for host print
+preview. The image source can provide a fetch implementation for inserting a
+public raster image by URL.

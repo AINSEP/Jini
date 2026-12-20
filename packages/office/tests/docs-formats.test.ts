@@ -1,8 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import JSZip from 'jszip';
 import { expect, it } from 'vitest';
-import { exportDocx, importWord } from '../src/docs/docx.js';
-import { exportPrint } from '../src/docs/print.js';
+import { readDocxHtml, readWordText } from '@jini-ai/file-processor/read/docx';
+import { docxExporter } from '@jini-ai/file-processor/write/docx';
+import { pdfHtmlExporter } from '@jini-ai/file-processor/write/pdf/html';
+import { bindDocx } from '../src/docs/docx.js';
+import { bindPrint } from '../src/docs/print.js';
+
+const { exportDocx, importWord } = bindDocx({ readDocxHtml, readWordText, docxExporter });
+const exportPrint = bindPrint({ pdfHtmlExporter });
 
 const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pksAAAAASUVORK5CYII=';
 const id = '00000000-0000-4000-8000-000000000000';

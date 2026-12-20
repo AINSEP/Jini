@@ -5,6 +5,11 @@ import { cleanDocument } from './transforms.js';
 
 export const docxMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
+export interface DocHtmlWriter {
+  write(input: { document: { title: string; html: string }; limits: Record<string, never> },
+    options: { signal: AbortSignal | undefined }): Promise<{ mime: string; bytes: Uint8Array }>;
+}
+
 export type DocRenderSource = {
   html: string;
   title: string;

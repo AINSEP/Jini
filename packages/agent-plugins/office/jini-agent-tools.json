@@ -3,7 +3,7 @@
   "tools": [
     {
       "name": "doc_list",
-      "description": "List workspace Office docs by title.\nUse when: Finding files and their saved revisions before opening or editing.\nDon't use when: You need spreadsheet rows or a document\u2019s content.\nArguments: Optional title substring (search or query) and trash filter.\nReturns: The workspace catalog rows.\nSide effects: Reads the current workspace catalog.\nFails when: No workspace catalog is connected (OFFICE_CATALOG_UNAVAILABLE), the request is cancelled (ABORTED), or the catalog read fails (OFFICE_CATALOG_READ_FAILED).",
+      "description": "List workspace Office docs by title.\nUse when: Finding files and their saved revisions before opening or editing.\nDon't use when: You need spreadsheet rows or a document’s content.\nArguments: Optional title substring (search or query) and trash filter.\nReturns: The workspace catalog rows.\nSide effects: Reads the current workspace catalog.\nFails when: No workspace catalog is connected (OFFICE_CATALOG_UNAVAILABLE), the request is cancelled (ABORTED), or the catalog read fails (OFFICE_CATALOG_READ_FAILED).",
       "effect": "read",
       "module": "tools/list-docs.mjs",
       "inputSchema": {
@@ -139,7 +139,7 @@
           },
           "revision": {
             "type": "integer",
-            "minimum": 1,
+            "exclusiveMinimum": 0,
             "maximum": 9007199254740991
           },
           "title": {
@@ -175,7 +175,7 @@
           },
           "revision": {
             "type": "integer",
-            "minimum": 1,
+            "exclusiveMinimum": 0,
             "maximum": 9007199254740991
           }
         },
@@ -205,7 +205,7 @@
           },
           "revision": {
             "type": "integer",
-            "minimum": 1,
+            "exclusiveMinimum": 0,
             "maximum": 9007199254740991
           },
           "trashed": {
@@ -269,7 +269,7 @@
           },
           "revision": {
             "type": "integer",
-            "minimum": 1,
+            "exclusiveMinimum": 0,
             "maximum": 9007199254740991
           }
         },
@@ -313,7 +313,7 @@
           },
           "revision": {
             "type": "integer",
-            "minimum": 1,
+            "exclusiveMinimum": 0,
             "maximum": 9007199254740991
           }
         },
@@ -358,7 +358,7 @@
           },
           "revision": {
             "type": "integer",
-            "minimum": 1,
+            "exclusiveMinimum": 0,
             "maximum": 9007199254740991
           }
         },
@@ -404,7 +404,7 @@
           },
           "revision": {
             "type": "integer",
-            "minimum": 1,
+            "exclusiveMinimum": 0,
             "maximum": 9007199254740991
           }
         },
@@ -436,8 +436,8 @@
           "occurrence": {
             "anyOf": [
               {
-                "const": "all",
-                "type": "string"
+                "type": "string",
+                "const": "all"
               },
               {
                 "type": "integer",
@@ -462,7 +462,7 @@
           },
           "revision": {
             "type": "integer",
-            "minimum": 1,
+            "exclusiveMinimum": 0,
             "maximum": 9007199254740991
           }
         },
@@ -531,7 +531,7 @@
           },
           "revision": {
             "type": "integer",
-            "minimum": 1,
+            "exclusiveMinimum": 0,
             "maximum": 9007199254740991
           }
         },
@@ -564,10 +564,10 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "revision": {
+            "description": "Optional current revision from doc.read or the latest edit.",
             "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991,
-            "description": "Optional current revision from doc.read or the latest edit."
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           }
         },
         "additionalProperties": false
@@ -579,6 +579,7 @@
       "effect": "write",
       "module": "tools/doc-export.mjs",
       "inputSchema": {
+        "type": "object",
         "anyOf": [
           {
             "type": "object",
@@ -598,8 +599,9 @@
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "revision": {
+                "description": "Optional savedRevision from doc.read, or revision from doc.save.",
                 "type": "integer",
-                "minimum": 1,
+                "exclusiveMinimum": 0,
                 "maximum": 9007199254740991
               },
               "format": {
@@ -633,11 +635,14 @@
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "revision": {
+                "description": "Optional savedRevision from doc.read, or revision from doc.save.",
                 "type": "integer",
-                "minimum": 1,
+                "exclusiveMinimum": 0,
                 "maximum": 9007199254740991
               },
               "formats": {
+                "minItems": 1,
+                "maxItems": 2,
                 "type": "array",
                 "items": {
                   "type": "string",
@@ -645,9 +650,7 @@
                     "pdf",
                     "docx"
                   ]
-                },
-                "minItems": 1,
-                "maxItems": 2
+                }
               }
             },
             "required": [
@@ -655,8 +658,7 @@
             ],
             "additionalProperties": false
           }
-        ],
-        "type": "object"
+        ]
       }
     },
     {
@@ -665,6 +667,7 @@
       "effect": "write",
       "module": "tools/doc-import-files.mjs",
       "inputSchema": {
+        "type": "object",
         "oneOf": [
           {
             "type": "object",
@@ -674,13 +677,13 @@
                 "const": "create"
               },
               "sources": {
+                "minItems": 1,
+                "maxItems": 20,
                 "type": "array",
                 "items": {
                   "type": "string",
                   "pattern": "^LIB:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
-                },
-                "minItems": 1,
-                "maxItems": 20
+                }
               }
             },
             "required": [
@@ -697,13 +700,13 @@
                 "const": "append"
               },
               "sources": {
+                "minItems": 1,
+                "maxItems": 20,
                 "type": "array",
                 "items": {
                   "type": "string",
                   "pattern": "^LIB:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
-                },
-                "minItems": 1,
-                "maxItems": 20
+                }
               },
               "target": {
                 "type": "object",
@@ -724,7 +727,7 @@
                   },
                   "revision": {
                     "type": "integer",
-                    "minimum": 1,
+                    "exclusiveMinimum": 0,
                     "maximum": 9007199254740991
                   }
                 },
@@ -741,8 +744,7 @@
             ],
             "additionalProperties": false
           }
-        ],
-        "type": "object"
+        ]
       }
     }
   ]

@@ -202,8 +202,10 @@ function useCompactToolbar() {
   const [compact, setCompact] = useState(false);
   useEffect(() => {
     const element = ref.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setCompact((entry?.contentRect.width ?? 0) < 965));
+    const Resize = element?.ownerDocument.defaultView?.ResizeObserver;
+    // Embedded DOM environments may omit resize observation. Keep the full toolbar available.
+    if (!element || !Resize) return;
+    const observer = new Resize(([entry]) => setCompact((entry?.contentRect.width ?? 0) < 965));
     observer.observe(element);
     return () => observer.disconnect();
   }, []);

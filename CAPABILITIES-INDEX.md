@@ -990,7 +990,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/netlify/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/office` | asset | universal | — |
 | `@jini-ai/agent-plugins/office/*` | files under this path | universal | — |
-| `@jini-ai/agent-plugins/office/docs` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/docs` | `default`, `createDocsPage` | universal | — |
 | `@jini-ai/agent-plugins/office/export` | `default` | universal | — |
 | `@jini-ai/agent-plugins/office/notes` | `default` | universal | — |
 | `@jini-ai/agent-plugins/office/pdf` | `default` | universal | — |
@@ -3586,8 +3586,11 @@ The board entry projects and renders saved vectors in both standard and overlay 
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
-| `@jini-ai/office/docs` | `Doc`, `DocRef`, `DocCreate`, `DocEdit`, `DocExport`, `DocPort`, `DocRead`, `DocSave`, `DocSelection`, `DocSnapshot`, `DocumentContent`, `DocumentPatch`, `DocumentRead`, `EditorTarget`, `RevisionTarget`, `cleanDocument`, `fromMarkdown`, `toMarkdown`, `patchDocument`, `readDocument`, `OfficeError` | universal | — |
+| `@jini-ai/office/docs` | `Doc`, `DocRef`, `DocCreate`, `DocEdit`, `DocExport`, `DocPort`, `DocRead`, `DocSave`, `DocSelection`, `DocSnapshot`, `DocumentContent`, `DocumentPatch`, `DocumentRead`, `EditorTarget`, `RevisionTarget`, `cleanDocument`, `fromMarkdown`, `toMarkdown`, `patchDocument`, `readDocument`, `OfficeError`, `createDocCommands`, `updateLiveDocument`, `LiveDocOperation`, `LiveDocRequest`, `LiveDocSnapshot`, `DocCommandHost` | universal | — |
+| `@jini-ai/office/docs/docx` | `bindDocx`, `DocxProcessor` | node | — |
+| `@jini-ai/office/docs/print` | `bindPrint` | node | — |
 | `@jini-ai/office/docs/styles.css` | stylesheet | browser | — |
+| `@jini-ai/office/docs/tiptap` | `WordProcessor`, `mountEditor`, `WordProcessorHandle`, `EditorImageSource`, `EditorIcon` | browser | — |
 | `@jini-ai/office/export` | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` | universal | — |
 | `@jini-ai/office/notes` | `Note` | universal | — |
 | `@jini-ai/office/pdf` | `Pdf` | universal | — |

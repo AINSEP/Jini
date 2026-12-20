@@ -208,7 +208,7 @@ export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handl
 }
 
 function editorJSON(editor: Editor, html: string) {
-  return generateJSON(html, editor.extensionManager.extensions);
+  return generateJSON(html, editor.options.extensions);
 }
 
 function useDocumentHandle(handle: Props['handle'], editor: Editor | null, revision: { current: number }) {

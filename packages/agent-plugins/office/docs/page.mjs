@@ -92,9 +92,23 @@ function editorControls(context, actions) {
   menu.append(node(root, 'summary', 'jini-office-docs-file-action', t('File actions')));
   const downloads = ['docx', 'pdf', 'md', 'html'].map(format =>
     button(context, 'Export ' + format.toUpperCase(), () => actions.run(() => actions.download(format))));
-  menu.append(...downloads);
+  const print = button(context, 'Print preview', () => actions.run(actions.print));
+  print.hidden = !actions.print;
+  const input = node(root, 'input', 'jini-office-docs-import');
+  input.type = 'file';
+  input.accept = '.doc,.docx';
+  input.hidden = true;
+  input.setAttribute('aria-label', t('Choose Word file'));
+  input.addEventListener('change', () => {
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) void actions.run(() => actions.importWord(file));
+  });
+  const importWord = button(context, 'Import Word file', () => input.click());
+  importWord.hidden = !actions.importWord;
+  menu.append(importWord, input, ...downloads, print);
   bar.append(review, save, accept, undo, reload, menu);
-  return { bar, review, save, accept, undo, reload, downloads };
+  return { bar, review, save, accept, undo, reload, downloads, print, importWord };
 }
 
 function refreshControls(controls, state, status, t) {
@@ -108,7 +122,10 @@ function refreshControls(controls, state, status, t) {
   controls.undo.hidden = !snapshot.canUndo;
   controls.undo.disabled = blocked || dirty;
   controls.reload.hidden = !incoming;
-  for (const download of controls.downloads) download.disabled = blocked || pending || dirty;
+  const fileActionsBlocked = blocked || pending || dirty;
+  for (const download of controls.downloads) download.disabled = fileActionsBlocked;
+  controls.print.disabled = fileActionsBlocked;
+  controls.importWord.disabled = fileActionsBlocked;
   status.textContent = editorStatus(state, t);
 }
 
@@ -191,8 +208,18 @@ function mountDocument(context, hooks, target, snapshot, adapter) {
     return hooks.docs.export({ ...revision(), format }).then(file => hooks.delivery.download(file, signal));
   }
 
+  async function importWord(file) {
+    const imported = await hooks.importInto({ ...revision(), file: {
+      name: file.name, mimeType: file.type, bytes: new Uint8Array(await file.arrayBuffer()),
+    }, signal });
+    replace(imported);
+  }
+
   const controls = editorControls(context, {
-    run, download, save: review => save(editor.read().html, review),
+    run, download,
+    print: hooks.print && (() => hooks.print({ ...revision(), html: state.snapshot.html, title: state.snapshot.title, signal })),
+    importWord: hooks.importInto && importWord,
+    save: review => save(editor.read().html, review),
     accept: async () => replace(await hooks.docs.accept(revision())),
     undo: async () => replace(await hooks.docs.undo(revision())),
     reload: () => { if (state.incoming) replace(state.incoming); },
