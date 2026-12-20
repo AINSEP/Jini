@@ -31,6 +31,10 @@ function ElapsedTime({ ui }: { ui: DocumentsUi }) {
   return <p className="jini-office-slide-timer" aria-label={t('Elapsed time')}>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</p>;
 }
 
+function fullscreenLabel(fullscreen: boolean) {
+  return fullscreen ? 'Exit full screen' : 'Full screen';
+}
+
 export function Presenter({ ui, deck, bridge, startIndex, audience, onMode, onClose }: {
   deck: SlideDeck; bridge: DecksBridge; startIndex: number; audience: boolean;
   onMode: (slideId: string, mode: 'presenter' | 'audience') => void; onClose: () => void;
@@ -56,7 +60,7 @@ export function Presenter({ ui, deck, bridge, startIndex, audience, onMode, onCl
       <button type="button" className="jini-office-button" onClick={() => onMode(id, audience ? 'presenter' : 'audience')}>
         {audience ? t('Presenter view') : t('Audience view')}
       </button>
-      <button type="button" className="jini-office-button" onClick={toggle}>{t(fullscreen ? 'Exit full screen' : 'Full screen')}</button>
+      <button type="button" className="jini-office-button" onClick={toggle}>{t(fullscreenLabel(fullscreen))}</button>
       <button type="button" autoFocus className="jini-office-button" onClick={onClose}>{t('Exit presentation')}</button>
     </div>
     <div className="jini-office-slide-presenter-body" data-audience={audience ? 'true' : undefined}>

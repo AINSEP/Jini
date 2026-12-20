@@ -2,16 +2,103 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "office",
   "version": "0.1.0",
-  "description": "Create, edit, review, and present slide decks in Office.",
-  "author": { "name": "Jini" },
+  "description": "Mount Office pages, edit slides, and connect workspace document and spreadsheet catalogs.",
+  "author": {
+    "name": "Jini"
+  },
   "license": "Apache-2.0",
+  "keywords": [
+    "office",
+    "docs",
+    "spreadsheets",
+    "slides",
+    "pdf",
+    "export",
+    "notes",
+    "stickies"
+  ],
   "extensions": {
     "jini": {
       "id": "jini/office",
       "displayName": "Office",
-      "summary": "Edit and present saved slide decks.",
-      "provides": ["office.slides"],
-      "page": { "html": "slides/page.html" }
+      "summary": "Mount Office pages, edit slides, and connect workspace document and spreadsheet catalogs.",
+      "provides": [
+        "office",
+        "office.docs",
+        "office.spreadsheets",
+        "office.slides",
+        "office.pdf",
+        "office.export",
+        "office.notes",
+        "office.stickies"
+      ],
+      "page": {
+        "html": "ui/office-built.html",
+        "subpages": {
+          "docs": {
+            "asset": "docs/page.mjs",
+            "views": [
+              "list",
+              "editor"
+            ],
+            "tools": [
+              "doc_list"
+            ]
+          },
+          "spreadsheets": {
+            "asset": "spreadsheets/page.mjs",
+            "views": [
+              "list",
+              "editor"
+            ],
+            "tools": [
+              "sheet_list"
+            ]
+          },
+          "slides": {
+            "asset": "slides/page.mjs",
+            "views": [
+              "list",
+              "editor",
+              "presenter",
+              "audience"
+            ],
+            "tools": []
+          },
+          "pdf": {
+            "asset": "pdf/page.mjs",
+            "views": [
+              "list",
+              "viewer",
+              "signing"
+            ],
+            "tools": []
+          },
+          "export": {
+            "asset": "export/page.mjs",
+            "views": [
+              "export"
+            ],
+            "tools": []
+          },
+          "notes": {
+            "asset": "notes/page.mjs",
+            "views": [
+              "list",
+              "editor"
+            ],
+            "tools": []
+          },
+          "stickies": {
+            "asset": "stickies/page.mjs",
+            "views": [
+              "board",
+              "window"
+            ],
+            "tools": []
+          }
+        }
+      }
     }
   }
 }

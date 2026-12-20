@@ -21,12 +21,15 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Parse cron, calculate timezone-aware runs, or validate a once instant or timezone | `@jini-ai/core/routine-schedule` | `parseCron`, `nextCronRunAt`, `validateOnceInstant`, `validateRoutineTimezone`. |
 | Schedule a daily job, run every N minutes, or run weekly | `@jini-ai/daemon` | `RoutineService`, `nextRunAtForSchedule`, `validateSchedule`. Use a cron expression for minute intervals or a wall-clock schedule for daily, weekday and weekly jobs. Search for recurring jobs, timezone, DST, cron, automation. |
 | Save scheduled routines and their run history in SQLite | `@jini-ai/daemon/routines/sqlite` | `createSqliteRoutineStore`, `migrateJiniRoutines`. Search for durable schedule, job persistence, routine history. |
+| Register host-defined scheduled jobs with schemas, execution limits and notification delivery | `@jini-ai/daemon` | `RoutineService`, `RoutineHandlerRegistry`, `RoutineJobHandler`, `RoutineDeliveryPort` |
+| Approve payments in unattended runs or enforce a capped auto-pay budget | `@jini-ai/daemon` | `createRoutineSpendGate`, `RoutineSpendGate`, `RoutineSpendLedger`, `ToolExecutor` |
 | Drain queued events on a schedule and retry failed deliveries | `@jini-ai/infra/events/outbox` | `startOutboxDrainer`, `processOutbox`, `createNodeOutboxScheduler`. Search for periodic polling, outbox worker, retry, backoff. |
 | Import or parse a CSV file into rows and headers | `@jini-ai/file-processor` | `createFileReader` and `buildFileReadTool` recognize CSV by extension, MIME or comma-separated content. Hosts can configure page, row, and byte limits. Search for tabular import, comma-separated values, pagination, TSV, tab-separated values, delimiter detection. The reader treats TSV as text. Track structured TSV and delimiter support in [PR #255](https://github.com/AINSEP/Jini/pull/255). |
 | Import an Excel workbook or read .xlsx sheets | `@jini-ai/file-processor/read/xlsx` | `readXlsx` returns typed cells, formulas and cached results. `xlsxExtractor` returns paged display values. Search for spreadsheet import, worksheet, rows, cells. |
 | Evaluate feature availability | `@jini-ai/core` | `evaluateFeatureFlag` defaults on when no environment, runtime or workspace override is supplied. |
 | Load a site-runtime plugin with future manifest keys | `@jini-ai/plugins/host` | Manifest validation ignores unknown contribution keys and validates recognized contributions. |
 | Enable Agent Plugins on installation | `@jini-ai/agent-plugins` | Bundled seeds and new uploads default on. Existing operator decisions are preserved during reseeding or replacement. |
+| Mount the Office plugin with host-selected page adapters and catalog tools | `@jini-ai/agent-plugins/office` | `mountOffice` in `office/ui/office.mjs`, optional `office/styles.css`, and workspace-bound `doc_list` / `sheet_list`. |
 | Generate or edit OpenAI images | `@jini-ai/integrations/media-providers` | `createMediaDispatchEngine` for GPT Image medium quality, exact sizes, and batches of 1–4 |
 | Generate or edit DeepInfra images | `@jini-ai/integrations/media-providers` | `createMediaDispatchEngine` for seeded batches and bounded asset downloads |
 | Generate DeepInfra Pruna video | `@jini-ai/integrations/media-providers` | `createMediaDispatchEngine` for exact job polling, progress, local cancellation, and bounded authenticated MP4 content |
@@ -1383,6 +1386,15 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/lifecycle/yauzl` | ZIP archive reader over a host-supplied optional yauzl module. | `createYauzlAgentPluginArchiveReader` |
 | `@jini-ai/agent-plugins/manifest` | Strict plugin/MCP manifest parsing and namespace metadata readers. | `parseAgentPluginManifest`, `parseAgentPluginMcpConfig`, `readAgentPluginExtension` |
 | `@jini-ai/agent-plugins/persistent-state` | Lock plugin data and migrate layouts. State survives uninstall by default. | `pluginStatePaths`, `createPluginMemory`, `migratePluginLayout` |
+| `@jini-ai/agent-plugins/office/*` | Office fragment, localized client and workspace catalog tool declarations. | `ui/office.mjs`, `jini-agent-tools.json` |
+| `@jini-ai/agent-plugins/office/docs` | Docs list and editor routes. | `default` |
+| `@jini-ai/agent-plugins/office/export` | Export route. | `default` |
+| `@jini-ai/agent-plugins/office/notes` | Notes list and editor routes. | `default` |
+| `@jini-ai/agent-plugins/office/pdf` | PDF list, viewer and signing routes. | `default` |
+| `@jini-ai/agent-plugins/office/slides` | Slides list, editor, presenter and audience routes. | `default` |
+| `@jini-ai/agent-plugins/office/spreadsheets` | Spreadsheet list and editor routes. | `default` |
+| `@jini-ai/agent-plugins/office/stickies` | Stickies board and window routes. | `default` |
+| `@jini-ai/agent-plugins/office/styles.css` | Opt-in token-based Office shell stylesheet. | CSS |
 | `@jini-ai/agent-plugins/ui-ux-design/*` | Plugin manifests and skill files. | `plugin.json`, `mcp.json`, `skills/*/SKILL.md` |
 | `@jini-ai/agent-plugins/apply-to-jobs/*` | Bundled tool contributions and optional MCP embedding. | `jini-agent-tools.json`, `rpc.mjs` |
 | `@jini-ai/agent-plugins/notion/*` | Bundled tool contributions and optional MCP embedding. | `jini-agent-tools.json`, `rpc.mjs` |
@@ -1401,6 +1413,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 |---|---|---|
 | `jini/ai-engineering` | Retrieval, model controls and evals | `@jini-ai/agent-plugins/ai-engineering` |
 | `jini/ainsep-browser` | Inspect and operate shared Chrome or Firefox tabs through AINSEP | `@jini-ai/agent-plugins/ainsep-browser` |
+| `jini/office` | Mount Office pages and connect workspace document and spreadsheet catalogs | `@jini-ai/agent-plugins/office` |
 | `jini/calendar` | Store workspace events, expand recurrences, and restore SQLite tombstones by revision | `@jini-ai/agent-plugins/calendar` |
 | `jini/email` | Read authenticated IMAP messages and send approved threaded replies through SMTP | `@jini-ai/agent-plugins/email` |
 | `jini/slack` | Receive direct and allowed channel messages over Socket Mode and send approved threaded replies | `@jini-ai/agent-plugins/slack` |
@@ -1615,7 +1628,8 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 
 | Entry point | Capability | Use |
 |---|---|---|
-| `@jini-ai/office/docs` | Document model name. | `Doc` |
+| `@jini-ai/office/docs` | Headless HTML and Markdown transforms, section and selection patches, and document host ports. | `Doc`, `DocRef`, `DocPort`, `DocSnapshot`, `DocSelection`, `DocumentPatch`, `cleanDocument`, `fromMarkdown`, `toMarkdown`, `readDocument`, `patchDocument` |
+| `@jini-ai/office/docs/styles.css` | Optional token-based document surface and page defaults. | CSS |
 | `@jini-ai/office/export` | File and chart-image values, revision-checked artifact publication and host file delivery. | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` |
 | `@jini-ai/office/notes` | Note model name. | `Note` |
 | `@jini-ai/office/pdf` | PDF model name. | `Pdf` |
@@ -1631,7 +1645,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/slides/compatibility` | Legacy IPC and chat component identifiers at the host boundary. | `deckChannels`, `chatDeckComponentId` |
 | `@jini-ai/agent-plugins/office` | Office plugin manifest. | Plugin manifest |
 | `@jini-ai/agent-plugins/office/slides/*` | Client and stylesheet assets for the Office Slides fragment. | Plugin assets |
-| `@jini-ai/agent-plugins/office/slides` | Office Slides HTML fragment with a mountable client. | `office/slides/slides.mjs` |
+| `@jini-ai/agent-plugins/office/slides` | Lazy Slides editor, presenter, and audience pages in the Office shell. | `loadSlidesPage` |
 | `@jini-ai/office/spreadsheets` | Workbook model name. | `Workbook` |
 | `@jini-ai/office/stickies` | Sticky model name. | `Sticky` |
 | `@jini-ai/office/storage` | Revisioned storage, shared transactions, source writeback and staged blobs. | `OfficeRef`, `RevisionMatch`, `Versioned`, `PageQuery`, `RowQuery`, `Page`, `HistoryEntry`, `RevisionedStore`, `RevisionedTransaction`, `OfficeTransaction`, `OfficeUnitOfWork`, `SourceRef`, `SourceWriteback`, `SourceWritebackPort`, `BlobRef`, `StagedBlob`, `OfficeAbortSignal`, `OfficeBlobStore`, `OfficeErrorCode`, `OfficeError` |

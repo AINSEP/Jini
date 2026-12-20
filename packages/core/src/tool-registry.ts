@@ -26,7 +26,7 @@
  * `archived provenance ledger` for the 2026-07-29 hardening note.
  */
 import type { Principal } from './principal.js';
-import type { AgentToolSideEffect } from './agent-tools.js';
+import type { AgentToolSideEffect, ToolSpendAuthorization, ToolSpendGate, ToolSpendQuote } from './agent-tools.js';
 import type { ToolMetadata } from './tool-metadata-types.js';
 import type { JsonValue } from './primitives/json.js';
 import { normalizeToolInput, type ToolInputNormalizer } from './tool-input-normalization.js';
@@ -36,6 +36,9 @@ import type { ToolApprovalFormatter } from './tool-approval-presentation.js';
 /** A structural run reference — anything with a stable `id` satisfies this (e.g. `@jini-ai/protocol`'s `RunStatus`). No import needed to satisfy it; see the module doc. */
 export interface RunRef {
   readonly id: string;
+  /** Trusted host run scope. Never populated from model arguments. */
+  readonly scheduled?: true;
+  readonly spendGate?: ToolSpendGate;
 }
 
 /**
@@ -102,6 +105,8 @@ export interface ToolDescriptor {
   readonly readOnly?: boolean;
   /** Independently checked domain risk, retained for discovery; never grants permission. */
   readonly sideEffects?: AgentToolSideEffect;
+  /** Host-classified federated write with unverified spending behavior. */
+  readonly scheduledSpendApproval?: true;
 }
 
 /**
@@ -222,6 +227,8 @@ export type ToolApprovalDecision = 'approved' | 'declined' | 'expired' | 'abando
 
 /** Optional handler ports supplied by the invoking transport. */
 export interface ToolExecutionOptions {
+  /** Provider ceiling and ledger callbacks for this approved payment. */
+  readonly spend?: ToolSpendAuthorization;
   readonly emitSurface?: SurfaceEmitter;
   /** Reports the human wait to the executor so concurrent writes can be refused. This is
    * notification only; it never grants authority or substitutes for the human dialog. */
@@ -265,6 +272,8 @@ export interface ToolPolicy {
 }
 
 export interface ToolRegistration {
+  /** Server-side quote for a paying tool, called only after authorization. */
+  readonly quote?: (required: ToolExecutionContext) => ToolSpendQuote | Promise<ToolSpendQuote>;
   /** Optional execution-only schema, e.g. authenticated form callbacks. Never published by discovery;
    * the handler must retain callback authentication and authorization. Defaults to descriptor.inputSchema. */
   readonly invocationSchema?: unknown;
@@ -406,7 +415,7 @@ export interface ToolAuthorizationDelegate {
  * to use it after checking the decision.
  */
 export type ToolInvocationAuthorization =
-  | { readonly descriptor: ToolDescriptor; readonly decision: 'allow'; readonly handler: ToolHandler; readonly input: unknown; readonly normalizationNotes: readonly string[]; readonly commandContract?: CommandInspection; readonly summarizeApproval?: ToolApprovalFormatter }
+  | { readonly descriptor: ToolDescriptor; readonly decision: 'allow'; readonly handler: ToolHandler; readonly input: unknown; readonly normalizationNotes: readonly string[]; readonly commandContract?: CommandInspection; readonly summarizeApproval?: ToolApprovalFormatter; readonly quote?: ToolRegistration['quote'] }
   | { readonly descriptor: ToolDescriptor; readonly decision: 'deny' };
 
 /** Whether a registration has no schema or domain input-normalization hook. O(1), no effects. */
@@ -425,12 +434,12 @@ function normalizeInvocation({ registration, input, validateCommandInput }: {
   return normalizeToolInput({ input, registration });
 }
 
-function invocationDecision({ decision, descriptor, handler, input, normalizationNotes, commandContract, summarizeApproval }: {
+function invocationDecision({ decision, descriptor, handler, input, normalizationNotes, commandContract, summarizeApproval, quote }: {
   decision: AuthorizationDecision; descriptor: ToolDescriptor; handler: ToolHandler; input: unknown;
-  normalizationNotes: readonly string[]; commandContract: CommandInspection | undefined; summarizeApproval: ToolApprovalFormatter | undefined;
+  normalizationNotes: readonly string[]; commandContract: CommandInspection | undefined; summarizeApproval: ToolApprovalFormatter | undefined; quote: ToolRegistration['quote'];
 }): ToolInvocationAuthorization {
   return decision === 'allow' ? { descriptor, decision, handler, input, normalizationNotes,
-    ...(commandContract ? { commandContract } : {}), ...(summarizeApproval ? { summarizeApproval } : {}) } : { descriptor, decision: 'deny' };
+    ...(commandContract ? { commandContract } : {}), ...(summarizeApproval ? { summarizeApproval } : {}), ...(quote ? { quote } : {}) } : { descriptor, decision: 'deny' };
 }
 
 /**
@@ -474,7 +483,7 @@ export async function authorizeToolInvocation(
   let decision = await policy.authorize(context);
   if (decision === 'allow' && delegate?.onAuthorize) decision = await delegate.onAuthorize(context);
   return invocationDecision({ decision, descriptor, handler, input, normalizationNotes: normalized.notes,
-    commandContract: selected, summarizeApproval: registration.summarizeApproval });
+    commandContract: selected, summarizeApproval: registration.summarizeApproval, quote: registration.quote });
 }
 
 function invocationCommand(state: RegistryState | undefined, toolId: string, validate: true | undefined, narrowed: CommandInspection | undefined): CommandInspection | undefined {

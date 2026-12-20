@@ -39,8 +39,15 @@
       "./html-fragment": "universal",
       "./plugin-ui": "universal",
       "./office": "universal",
+      "./office/*": "universal",
+      "./office/docs": "universal",
+      "./office/spreadsheets": "universal",
       "./office/slides": "universal",
-      "./office/slides/*": "universal",
+      "./office/pdf": "universal",
+      "./office/export": "universal",
+      "./office/notes": "universal",
+      "./office/stickies": "universal",
+      "./office/styles.css": "universal",
       "./calendar": "universal",
       "./calendar/*": "universal",
       "./spreadsheets": "universal",
@@ -247,9 +254,16 @@
       ]
     },
     "optionalPeerEntries": {
-      "@e965/xlsx": ["./spreadsheets/analysis"],
-      "@duckdb/node-api": ["./spreadsheets/duckdb"],
-      "react": ["./react/*", "./react/use-agent-plugins.hooks"],
+      "@e965/xlsx": [
+        "./spreadsheets/analysis"
+      ],
+      "@duckdb/node-api": [
+        "./spreadsheets/duckdb"
+      ],
+      "react": [
+        "./react/*",
+        "./react/use-agent-plugins.hooks"
+      ],
       "imapflow": [
         "./email/*"
       ],
@@ -261,13 +275,13 @@
       ]
     },
     "optionalPeers": {
-      "@e965/xlsx": "opt-in: import @jini-ai/agent-plugins/spreadsheets/analysis — Legacy XLS parsing requires @e965/xlsx; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs — the workbook worker loads it lazily for XLS imports.",
-      "@duckdb/node-api": "opt-in: import @jini-ai/agent-plugins/spreadsheets/duckdb — DuckDB SQL analysis requires @duckdb/node-api; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs — the bundled spreadsheets plugin's server runtime loads it lazily for its SQL tools.",
-      "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
-      "imapflow": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load imapflow. Install it to enable standard mail.",
-      "mailparser": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load mailparser. Install it to enable standard mail.",
-      "nodemailer": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load nodemailer. Install it to enable standard mail.",
-      "@jini-ai/platform": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load @jini-ai/platform. Install it to enable standard mail."
+      "@e965/xlsx": "opt-in: import @jini-ai/agent-plugins/spreadsheets/analysis \u2014 Legacy XLS parsing requires @e965/xlsx; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs \u2014 the workbook worker loads it lazily for XLS imports.",
+      "@duckdb/node-api": "opt-in: import @jini-ai/agent-plugins/spreadsheets/duckdb \u2014 DuckDB SQL analysis requires @duckdb/node-api; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs \u2014 the bundled spreadsheets plugin's server runtime loads it lazily for its SQL tools.",
+      "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks \u2014 React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
+      "imapflow": "opt-in: import @jini-ai/agent-plugins/email/* \u2014 The email connector could not load imapflow. Install it to enable standard mail.",
+      "mailparser": "opt-in: import @jini-ai/agent-plugins/email/* \u2014 The email connector could not load mailparser. Install it to enable standard mail.",
+      "nodemailer": "opt-in: import @jini-ai/agent-plugins/email/* \u2014 The email connector could not load nodemailer. Install it to enable standard mail.",
+      "@jini-ai/platform": "opt-in: import @jini-ai/agent-plugins/email/* \u2014 The email connector could not load @jini-ai/platform. Install it to enable standard mail."
     }
   },
   "type": "module",
@@ -409,8 +423,15 @@
       "default": "./dist/plugin-ui/index.js"
     },
     "./office": "./office/plugin.json",
-    "./office/slides": "./office/slides/page.html",
-    "./office/slides/*": "./office/slides/*",
+    "./office/*": "./office/*",
+    "./office/docs": "./office/docs/page.mjs",
+    "./office/spreadsheets": "./office/spreadsheets/page.mjs",
+    "./office/slides": "./office/slides/page.mjs",
+    "./office/pdf": "./office/pdf/page.mjs",
+    "./office/export": "./office/export/page.mjs",
+    "./office/notes": "./office/notes/page.mjs",
+    "./office/stickies": "./office/stickies/page.mjs",
+    "./office/styles.css": "./office/ui/styles.css",
     "./calendar": "./calendar/plugin.json",
     "./calendar/*": "./calendar/*",
     "./spreadsheets": "./spreadsheets/plugin.json",
@@ -741,11 +762,10 @@
     "ainsep-browser",
     "charts-echarts",
     "calendar",
-    "office/plugin.json",
-    "office/README.md",
-    "office/slides/*.html",
+    "office",
+    "office/ui/office-built.html",
     "office/slides/*.mjs",
-    "office/slides/*.css",
+    "office/slides/styles.css",
     "spreadsheets",
     "ffmpeg-transcode",
     "calendly",
@@ -823,7 +843,6 @@
     "@cfworker/json-schema": "^4.1.1"
   },
   "devDependencies": {
-    "@jini-ai/office": "workspace:*",
     "@duckdb/node-api": "2.0.1-r.1",
     "@jini-ai/http-kit": "workspace:^",
     "@jini-ai/file-processor": "workspace:^",
@@ -853,7 +872,8 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "imapflow": "^1.2.0",
     "mailparser": "^3.9.0",
-    "nodemailer": "^10.6.2"
+    "nodemailer": "^10.6.2",
+    "@jini-ai/office": "workspace:*"
   },
   "peerDependencies": {
     "@e965/xlsx": "^0.20.3",
@@ -865,8 +885,12 @@
     "nodemailer": "^10.6.2"
   },
   "peerDependenciesMeta": {
-    "@e965/xlsx": { "optional": true },
-    "@duckdb/node-api": { "optional": true },
+    "@e965/xlsx": {
+      "optional": true
+    },
+    "@duckdb/node-api": {
+      "optional": true
+    },
     "react": {
       "optional": true
     },

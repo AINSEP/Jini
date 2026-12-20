@@ -249,6 +249,17 @@ function federatedToolHandler({ session, config, deps, tool, call, confirmWrite 
   };
 }
 
+function scheduledSpendMetadata({ spends, remoteName, readOnly }: {
+  spends: FederatedMcpConnectionConfig['spends']; remoteName: string; readOnly: boolean;
+}): Pick<ToolRegistration['descriptor'], 'sideEffects' | 'scheduledSpendApproval' | 'readOnly'> {
+  // Trusted connector configuration overrides a server's read-only claim for a known payment tool.
+  if (typeof spends !== 'string' && spends?.includes(remoteName)) return { sideEffects: 'spends-money' };
+  if (readOnly) return { readOnly: true };
+  // Unverified writes stay visible and require a payment approval when invoked unattended.
+  if (spends === undefined || spends === 'unknown') return { scheduledSpendApproval: true };
+  return {};
+}
+
 /** The published descriptor: provenance metadata, the remote's untrusted schema, and the operator's read-only marker. */
 function federatedToolDescriptor({ tool, config }: { tool: AdmittedFederatedTool; config: FederatedMcpConnectionConfig }): ToolRegistration["descriptor"] {
   // Remote annotations are untrusted and are never published as examples.
@@ -258,7 +269,10 @@ function federatedToolDescriptor({ tool, config }: { tool: AdmittedFederatedTool
     metadata: { mcpSource: { id: config.connectionId, host: config.sourceHost ?? "unknown", ...(config.provisionedByPluginId ? { pluginId: config.provisionedByPluginId } : {}) } },
     description: tool.description,
     inputSchema,
-    ...(isOperatorDeclaredReadOnly({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations, readList: config.readOnlyRemoteNames }) ? { readOnly: true } : {}),
+    ...scheduledSpendMetadata({
+      spends: config.spends, remoteName: tool.remoteName,
+      readOnly: isOperatorDeclaredReadOnly({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations, readList: config.readOnlyRemoteNames }),
+    }),
   };
 }
 
@@ -289,16 +303,17 @@ export function buildFederatedMcpRegistrations(params: {
   assertNoNativeCollision({ federatedToolIds: report.admitted.map((tool) => tool.toolId), nativeToolIds: params.nativeToolIds, messages: deps.messages });
 
   const registrations = report.admitted.map((tool): ToolRegistration => {
+    const descriptor = federatedToolDescriptor({ tool, config });
     const call: FederatedCallTarget = {
       remoteName: tool.remoteName,
       declaredAnnotations: tool.declaredAnnotations,
       origin: config.origin,
-      requiresWriteGrant: federatedToolRequiresWriteGrant({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations },
+      requiresWriteGrant: descriptor.sideEffects === 'spends-money' || federatedToolRequiresWriteGrant({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations },
         { readList: config.readOnlyRemoteNames, reviewedReadsOnly }),
     };
 
     return {
-      descriptor: federatedToolDescriptor({ tool, config }),
+      descriptor,
       // Pass-through, matching `buildDomainRegistrations`'s identical choice and for the identical
       // §2 reason: the handler above IS this tool's one gate, and a `ToolPolicy` check would. See docs/decisions/DR-003-trusted-federation-composition.md.
       // be a second evaluator of the same rule.

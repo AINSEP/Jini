@@ -21,6 +21,7 @@ export interface AgentPluginToolDescriptor {
   readonly keywords?: string;
   readonly metadata?: Pick<ToolMetadata, 'title' | 'search'>;
   readonly effect: AgentPluginToolEffect;
+  readonly sideEffects?: 'spends-money';
   /** Plain-JS module inside the plugin root (`.mjs`); containment is checked on disk at import. */
   readonly module: string;
   /** JSON Schema (2020-12) for the tool input; must describe an object. */
@@ -58,7 +59,11 @@ function fieldProblem(entry: Record<string, unknown>): string | undefined {
   const { name } = entry;
   if (typeof name !== 'string' || !NAME_PATTERN.test(name)) return 'a tool name must be lower snake case, at most 64 characters';
   const effectProblem = EFFECTS.has(entry.effect) ? undefined : `tool '${name}' effect must be read, write or destructive`;
-  return descriptionProblem(name, entry.description) ?? effectProblem ?? moduleProblem(name, entry.module);
+  // Spending is a write even when the existing effect also selects an approval family.
+  const spendProblem = entry.sideEffects === 'spends-money' && entry.effect === 'read'
+    ? `TOOL_SPEND_DECLARATION_INVALID: tool '${name}' spends money and must declare a write or destructive effect`
+    : undefined;
+  return descriptionProblem(name, entry.description) ?? effectProblem ?? spendProblem ?? moduleProblem(name, entry.module);
 }
 
 function readDiscoveryText({ purpose, usageNotes, keywords }: Record<string, unknown>) {
@@ -82,6 +87,7 @@ function parseEntry(entry: unknown): AgentPluginToolDescriptor | string {
   return Object.freeze({
     ...readDiscoveryText(entry),
     ...(metadata === undefined ? {} : { metadata }),
+    ...(entry.sideEffects === 'spends-money' && { sideEffects: 'spends-money' as const }),
     name, description: entry.description as string, effect: entry.effect as AgentPluginToolEffect,
     module: entry.module as string, inputSchema,
   });

@@ -28,6 +28,7 @@
     },
     "entries": {
       "./docs": "universal",
+      "./docs/styles.css": "universal",
       "./slides": "universal",
       "./spreadsheets": "universal",
       "./pdf": "universal",
@@ -57,6 +58,7 @@
       "import": "./dist/docs.js",
       "default": "./dist/docs.js"
     },
+    "./docs/styles.css": "./styles/docs.css",
     "./slides": {
       "types": "./dist/slides.d.ts",
       "import": "./dist/slides.js",
@@ -141,6 +143,7 @@
   },
   "files": [
     "dist",
+    "styles/docs.css",
     "README.md",
     "LICENSE",
     "source-map.md",
@@ -156,7 +159,27 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "linkedom": "^0.18.15",
+    "marked": "^17.0.6",
+    "sanitize-html": "^2.18.2",
+    "turndown": "^7.2.5",
     "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@jini-ai/core": "workspace:*",
+    "@jini-ai/protocol": "workspace:*",
+    "@fontsource-variable/dm-sans": "^5.2.8",
+    "@fontsource-variable/space-grotesk": "^5.2.10",
+    "electron": "^43.0.0",
+    "parse5": "^8.0.0",
+    "pdf-lib": "^1.17.1",
+    "playwright": "^1.58.2",
+    "pptxgenjs": "^4.0.1",
+    "tailwindcss": "^4.1.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0"
   },
   "peerDependencies": {
     "@jini-ai/core": "workspace:*",
@@ -209,21 +232,5 @@
     "react-dom": {
       "optional": true
     }
-  },
-  "devDependencies": {
-    "@jini-ai/core": "workspace:*",
-    "@jini-ai/protocol": "workspace:*",
-    "@fontsource-variable/dm-sans": "^5.2.8",
-    "@fontsource-variable/space-grotesk": "^5.2.10",
-    "electron": "^43.0.0",
-    "parse5": "^8.0.0",
-    "pdf-lib": "^1.17.1",
-    "playwright": "^1.58.2",
-    "pptxgenjs": "^4.0.1",
-    "tailwindcss": "^4.1.0",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "@types/react": "^19.2.0",
-    "@types/react-dom": "^19.2.0"
   }
 }

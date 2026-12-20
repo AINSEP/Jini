@@ -53,6 +53,7 @@ for (const asset of assets) {
   await writeFile(asset.path, asset.contents);
 }
 const modules = assets.map(({ path }) => basename(path));
-const fragment = await readFile(new URL('slides.html', dir), 'utf8');
-await writeFile(new URL('page.html', dir), fragment.replace('slides/slides.mjs', modules.map(name => `slides/${name}`).join(' ')));
+const fragment = await readFile(new URL('../ui/office.html', dir), 'utf8');
+const declared = ['slides/styles.css', ...modules.map(name => `slides/${name}`)];
+await writeFile(new URL('../ui/office-built.html', dir), fragment.replace('slides/page.mjs', ['slides/page.mjs', ...declared].join(' ')));
 await copyFile(fileURLToPath(import.meta.resolve('@jini-ai/office/slides/styles.css')), new URL('styles.css', dir));

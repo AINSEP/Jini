@@ -918,9 +918,6 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/ai-engineering/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/ainsep-browser` | asset | universal | — |
 | `@jini-ai/agent-plugins/ainsep-browser/*` | files under this path | universal | — |
-| `@jini-ai/agent-plugins/office` | asset | universal | unscanned |
-| `@jini-ai/agent-plugins/office/slides` | asset | universal | unscanned |
-| `@jini-ai/agent-plugins/office/slides/*` | files under this path | universal | unscanned |
 | `@jini-ai/agent-plugins/calendar` | asset | universal | — |
 | `@jini-ai/agent-plugins/calendar/*` | `lib/sqlite-store.mjs` provides `createSqliteCalendarStore` to restore events by ID and revision. | universal | — |
 | `@jini-ai/agent-plugins/calendly` | asset | universal | — |
@@ -991,6 +988,16 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/meilisearch/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/netlify` | asset | universal | — |
 | `@jini-ai/agent-plugins/netlify/*` | files under this path | universal | — |
+| `@jini-ai/agent-plugins/office` | asset | universal | — |
+| `@jini-ai/agent-plugins/office/*` | files under this path | universal | — |
+| `@jini-ai/agent-plugins/office/docs` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/export` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/notes` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/pdf` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/slides` | `loadSlidesPage` | universal | — |
+| `@jini-ai/agent-plugins/office/spreadsheets` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/stickies` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/styles.css` | asset | universal | — |
 | `@jini-ai/agent-plugins/opentelemetry` | asset | universal | — |
 | `@jini-ai/agent-plugins/opentelemetry/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/operations` | asset | universal | — |
@@ -3579,7 +3586,8 @@ The board entry projects and renders saved vectors in both standard and overlay 
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
-| `@jini-ai/office/docs` | `Doc` | universal | — |
+| `@jini-ai/office/docs` | `Doc`, `DocRef`, `DocCreate`, `DocEdit`, `DocExport`, `DocPort`, `DocRead`, `DocSave`, `DocSelection`, `DocSnapshot`, `DocumentContent`, `DocumentPatch`, `DocumentRead`, `EditorTarget`, `RevisionTarget`, `cleanDocument`, `fromMarkdown`, `toMarkdown`, `patchDocument`, `readDocument`, `OfficeError` | universal | — |
+| `@jini-ai/office/docs/styles.css` | stylesheet | browser | — |
 | `@jini-ai/office/export` | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` | universal | — |
 | `@jini-ai/office/notes` | `Note` | universal | — |
 | `@jini-ai/office/pdf` | `Pdf` | universal | — |

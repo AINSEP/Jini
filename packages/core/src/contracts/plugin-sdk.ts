@@ -67,6 +67,8 @@ export interface PluginToolContribution {
   readonly keywords?: string;
   readonly metadata?: Pick<ToolMetadata, 'title' | 'search'>;
   readonly effect?: PluginToolEffect;
+  /** Payment declaration independent of the plugin's existing write approval family. */
+  readonly sideEffects?: 'spends-money';
   readonly handler: (required: PluginInvocationContext & { readonly input: unknown }, optional?: Record<string, never>) => unknown | Promise<unknown>;
 }
 export interface PluginWidgetContribution {

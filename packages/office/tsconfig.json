@@ -4,12 +4,12 @@
     "types": [
       "node"
     ],
-    "outDir": "dist",
     "lib": [
       "ES2023",
       "DOM",
       "DOM.Iterable"
     ],
+    "outDir": "dist",
     "jsx": "react-jsx"
   },
   "include": [

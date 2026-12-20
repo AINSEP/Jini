@@ -3,8 +3,12 @@ import { ToolInputError } from '@jini-ai/core';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { observeNativeSqlite, type NativeSqliteObservability, type SqliteDb } from '@jini-ai/core/contracts/storage';
 import type { RoutineStore, RoutineCreateInput, RoutineUpdateInput } from '../routine-store.js';
-import { assertRoutineRevision, summarizeLastRun } from '../routine-store.js';
-import type { ClaimResult, DurableRoutine, DurableRoutineRun, RoutineDurablePersistence, RoutineRun } from '../types.js';
+import { assertRoutineRevision, matchesRoutineFilter, summarizeLastRun } from '../routine-store.js';
+import type { ClaimResult, DurableRoutine, DurableRoutineRun, RoutineDurablePersistence, RoutineRun, RoutineRunEntry } from '../types.js';
+import { assertRoutineSpend } from '../spending.js';
+import { createSqliteRoutineSpendLedger } from './spend-ledger.js';
+import { decodeJobFields, decodeRoutineContext, encodeJobFields, encodeRoutineContext, mergeJobFields, type StoredJobFields } from './job-columns.js';
+import { prepareHistoryRetention, type RoutineHistoryRetention } from './history-retention.js';
 import { nextRunAtForSchedule } from '../schedule.js';
 import { JINI_ROUTINES_LEDGER_TABLE, JINI_ROUTINES_MIGRATIONS } from './migrations/index.js';
 export { SQLITE_ROUTINES_SCHEMA } from './migrations/0001_jini_routines_v1.js';
@@ -22,13 +26,23 @@ function assertMigrationHistory({ db, schemaSetup }: { db: SqliteDb; schemaSetup
 
 const pick = <T>(patched: T | undefined, current: T): T => (patched === undefined ? current : patched);
 const orNull = <T>(value: T | undefined): T | null => value ?? null;
+// Existing NOT NULL identifier columns store a sentinel for the absent IDs on host jobs.
+const MISSING_RUN_ID = '\u0000';
+const PENDING_DELIVERY = "json_type(refs_json,'$.routineDeliveryPending')='text'";
+const RUN_COLUMNS = `id,routine_id AS routineId,trigger,status,catch_up AS catchUp,slot_at AS slotAt,holder_id AS holderId,
+  project_id AS projectId,conversation_id AS conversationId,agent_run_id AS agentRunId,
+  assistant_message_id AS assistantMessageId,agent_id AS agentId,model,started_at AS startedAt,
+  completed_at AS completedAt,summary,error,error_code AS errorCode,approval_state AS approvalState,
+  approval_ref AS approvalRef,approval_since AS approvalSince,missed_count AS missedCount,last_slot_at AS lastSlotAt,
+  refs_json AS refs,sequence,tokens,cost_micros AS costMicros,spent_micros AS spentMicros`;
 
 /** The jini_routine_runs INSERT parameters, in column order; absent optional fields store NULL. */
 function runInsertParams(scope: string, run: RoutineRun) {
   return [scope, run.id, run.routineId, run.trigger, run.status, Number(run.catchUp ?? false), orNull(run.slotAt),
-    run.holderId, run.projectId, run.conversationId, run.agentRunId, orNull(run.assistantMessageId),
+    run.holderId, run.projectId ?? MISSING_RUN_ID, run.conversationId ?? MISSING_RUN_ID, run.agentRunId ?? MISSING_RUN_ID, orNull(run.assistantMessageId),
     orNull(run.agentId), orNull(run.model), run.startedAt, run.completedAt, run.summary, run.error, run.errorCode,
-    run.approvalState ?? 'none', orNull(run.approvalRef), orNull(run.approvalSince), orNull(run.missedCount), orNull(run.lastSlotAt)] as const;
+    run.approvalState ?? 'none', orNull(run.approvalRef), orNull(run.approvalSince), orNull(run.missedCount), orNull(run.lastSlotAt),
+    encodeRefs(run.refs), orNull(run.tokens), orNull(run.costMicros), orNull(run.spentMicros)] as const;
 }
 
 /** The jini_routines INSERT parameters for a new routine, in column order. */
@@ -38,8 +52,8 @@ function routineInsertParams({ scope, id, input, creatorId, createdByKind, tenan
   const enabled = input.enabled ?? true;
   const next = enabled ? orNull(nextRunAtForSchedule({ schedule: input.schedule }, { now: new Date(time) })?.getTime()) : null;
   return [scope, id, input.name, input.prompt, JSON.stringify(input.schedule), JSON.stringify(input.target), orNull(input.skillId),
-    orNull(input.agentId), orNull(input.model), JSON.stringify(input.context ?? {}), creatorId, createdByKind, Number(enabled), next,
-    input.missedRun ?? 'catch-up-one', tenant, time, time] as const;
+    orNull(input.agentId), orNull(input.model), encodeRoutineContext(input.context ?? {}, input), creatorId, createdByKind, Number(enabled), next,
+    input.missedRun ?? 'catch-up-one', tenant, ...encodeJobFields(input), time, time] as const;
 }
 
 function updatedNextRunAt(row: DurableRoutine, patch: RoutineUpdateInput, now: () => number): number | null {
@@ -71,50 +85,64 @@ function encodeRunsCursor(last: DurableRoutineRun): string {
   return Buffer.from(JSON.stringify({ s: last.startedAt, i: last.id })).toString('base64url');
 }
 
-type StoredRun = Omit<DurableRoutineRun, 'catchUp' | 'missedCount' | 'lastSlotAt'> &
-  { catchUp: number; missedCount: number | null; lastSlotAt: number | null };
+type NumericRunFields = 'missedCount' | 'lastSlotAt' | 'sequence' | 'tokens' | 'costMicros' | 'spentMicros';
+type StoredRun = Omit<DurableRoutineRun, 'catchUp' | 'refs' | NumericRunFields> &
+  Record<NumericRunFields, number | null> & { catchUp: number; refs: string | null };
+
+function encodeRefs(refs: RoutineRun['refs']): string | null {
+  return refs === undefined ? null : JSON.stringify(refs);
+}
 
 /** The skip window columns exist only on `skipped` runs; other runs read back without the keys, as before 0003. */
-function storedRunToRun({ catchUp, missedCount, lastSlotAt, ...run }: StoredRun): DurableRoutineRun {
-  return { ...run, catchUp: Boolean(catchUp), ...(missedCount === null ? {} : { missedCount }),
-    ...(lastSlotAt === null ? {} : { lastSlotAt }) };
+function storedRunToRun({ catchUp, refs, missedCount, lastSlotAt, sequence, tokens, costMicros, spentMicros,
+  projectId, conversationId, agentRunId, ...run }: StoredRun): DurableRoutineRun {
+  const numbers = { missedCount, lastSlotAt, sequence, tokens, costMicros, spentMicros };
+  const identifiers = { projectId, conversationId, agentRunId };
+  return { ...run, catchUp: Boolean(catchUp),
+    ...Object.fromEntries(Object.entries(numbers).filter(([, value]) => value !== null)),
+    ...Object.fromEntries(Object.entries(identifiers).filter(([, value]) => value !== MISSING_RUN_ID)),
+    ...(refs === null ? {} : { refs: JSON.parse(refs) }) };
 }
 
 function prepareRoutineReaders({ db, scope }: { db: SqliteDb; scope: string }) {
-  const rows = db.prepare<[string], Omit<DurableRoutine, 'schedule' | 'target' | 'context' | 'enabled'> &
-    { schedule: string; target: string; context: string; enabled: number }>(`SELECT id,name,prompt,schedule,target,
+  const rows = db.prepare<[string], Omit<DurableRoutine, 'schedule' | 'target' | 'context' | 'enabled' | keyof StoredJobFields> &
+    StoredJobFields & { schedule: string; target: string; context: string; enabled: number }>(`SELECT id,name,prompt,schedule,target,
       skill_id AS skillId,agent_id AS agentId,model,context,creator_id AS creatorId,created_by_kind AS createdByKind,enabled,next_run_at AS nextRunAt,
-      missed_run AS missedRun,tenant,revision,created_at AS createdAt,updated_at AS updatedAt FROM jini_routines WHERE scope=? AND deleted_at IS NULL ORDER BY created_at,id`);
-  const runRows = db.prepare<[string, string], StoredRun>(`SELECT id,routine_id AS routineId,
-    trigger,status,catch_up AS catchUp,slot_at AS slotAt,holder_id AS holderId,project_id AS projectId,
-    conversation_id AS conversationId,agent_run_id AS agentRunId,assistant_message_id AS assistantMessageId,
-    agent_id AS agentId,model,started_at AS startedAt,completed_at AS completedAt,summary,error,error_code AS errorCode,
-    approval_state AS approvalState,approval_ref AS approvalRef,approval_since AS approvalSince,
-    missed_count AS missedCount,last_slot_at AS lastSlotAt
+      missed_run AS missedRun,tenant,revision,created_at AS createdAt,updated_at AS updatedAt,job_json AS job,
+      limits_json AS limits,delivery_json AS delivery,grants_json AS grants,spend_json AS spend,anchor_json AS anchor,import_issue AS importIssue
+      FROM jini_routines WHERE scope=? AND deleted_at IS NULL ORDER BY created_at,id`);
+  const runRows = db.prepare<[string, string], StoredRun>(`SELECT ${RUN_COLUMNS}
     FROM jini_routine_runs WHERE scope=? AND routine_id=? ORDER BY started_at DESC,id DESC`);
   const listRuns = (routineId: string): DurableRoutineRun[] => runRows.all(scope, routineId).map(storedRunToRun);
-  const list = (): DurableRoutine[] => rows.all(scope).map((r) => ({ ...r, schedule: JSON.parse(r.schedule),
-    target: JSON.parse(r.target), context: JSON.parse(r.context), enabled: Boolean(r.enabled),
-    lastRun: summarizeLastRun({ run: listRuns(r.id)[0] ?? null }) }));
-  return { list, listRuns };
+  const getLatest = (routineId: string) => {
+    const latest = runRows.get(scope, routineId);
+    return latest ? storedRunToRun(latest) : null;
+  };
+  const list = (): DurableRoutine[] => rows.all(scope).map((row) => {
+    const { job, limits, delivery, grants, spend, anchor, importIssue, context, ...r } = row;
+    return { ...r, schedule: JSON.parse(r.schedule), target: JSON.parse(r.target), enabled: Boolean(r.enabled),
+      ...decodeRoutineContext(context), ...decodeJobFields({ job, limits, delivery, grants, spend, anchor, importIssue }),
+      lastRun: summarizeLastRun({ run: getLatest(r.id) }) };
+  });
+  return { list, listRuns, getLatest };
 }
 
-function prepareRunStatements({ db, scope, historyLimit }: { db: SqliteDb; scope: string; historyLimit: number }) {
+function prepareRunStatements({ db, scope, prune }: { db: SqliteDb; scope: string; prune: (routineId: string) => void }) {
   const lease = db.prepare<[string, string, number], { holder_id: string }>(
     'SELECT holder_id FROM jini_routine_leases WHERE scope=? AND holder_id=? AND expires_at>?');
   const insert = db.prepare(`INSERT INTO jini_routine_runs (scope,id,routine_id,trigger,status,catch_up,slot_at,holder_id,
     project_id,conversation_id,agent_run_id,assistant_message_id,agent_id,model,started_at,completed_at,summary,error,error_code,
-    approval_state,approval_ref,approval_since,missed_count,last_slot_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    approval_state,approval_ref,approval_since,missed_count,last_slot_at,refs_json,tokens,cost_micros,spent_micros,sequence)
+    VALUES (${Array(28).fill('?').join(',')},(SELECT COALESCE(MAX(sequence),0)+1 FROM jini_routine_runs WHERE scope=?))`);
   const advance = db.prepare(`UPDATE jini_routines SET next_run_at=? WHERE scope=? AND id=? AND deleted_at IS NULL
     AND next_run_at IS ? AND enabled=1`);
   const active = db.prepare<[string, string], { id: string }>("SELECT id FROM jini_routine_runs WHERE scope=? AND routine_id=? AND status IN ('queued','running')");
   const duplicate = db.prepare<[string, string, number], { id: string }>(
     "SELECT id FROM jini_routine_runs WHERE scope=? AND routine_id=? AND trigger='scheduled' AND slot_at=?");
-  const prune = db.prepare(`DELETE FROM jini_routine_runs WHERE scope=? AND routine_id=? AND status NOT IN ('queued','running')
-    AND id NOT IN (SELECT id FROM jini_routine_runs WHERE scope=? AND routine_id=? ORDER BY started_at DESC,id DESC LIMIT ?)`);
   const insertRun = (run: RoutineRun) => {
-    insert.run(...runInsertParams(scope, run));
-    prune.run(scope, run.routineId, scope, run.routineId, historyLimit);
+    // Each caller holds an immediate transaction so sequence allocation and the slot claim commit together.
+    insert.run(...runInsertParams(scope, run), scope);
+    prune(run.routineId);
   };
   return { lease, advance, active, duplicate, prune, insertRun };
 }
@@ -137,7 +165,7 @@ function prepareDueSlotClaim({ db, scope, list, statements }: { db: SqliteDb; sc
     if (rejected || !routine) return { claimed: false, reason: rejected ?? 'gone' };
     advance.run(input.nextRunAt, scope, routine.id, input.expectedNextRunAt);
     if (active.get(scope, routine.id)) return { claimed: false, reason: 'active-run' };
-    insertRun(input.run);
+    insertRun({ ...input.run, holderId: input.holderId });
     return { claimed: true };
   });
 }
@@ -163,15 +191,17 @@ function prepareRoutineUpdate({ db, scope, list, now }: { db: SqliteDb; scope: s
     const row = list().find((r) => r.id === id);
     if (!row) return null;
     assertRoutineRevision(row, expectedRevision);
+    assertRoutineSpend(patch.spend);
+    const fields = mergeJobFields(row, patch);
     const schedule = patch.schedule ?? row.schedule;
     const enabled = patch.enabled ?? row.enabled;
     const next = updatedNextRunAt(row, patch, now);
     db.prepare(`UPDATE jini_routines SET name=?,prompt=?,schedule=?,target=?,skill_id=?,agent_id=?,model=?,context=?,enabled=?,
-      missed_run=?,next_run_at=?,revision=revision+1,updated_at=? WHERE scope=? AND id=? AND deleted_at IS NULL`).run(
+      missed_run=?,next_run_at=?,job_json=?,limits_json=?,delivery_json=?,grants_json=?,spend_json=?,anchor_json=?,import_issue=?,revision=revision+1,updated_at=? WHERE scope=? AND id=? AND deleted_at IS NULL`).run(
       patch.name ?? row.name, patch.prompt ?? row.prompt, JSON.stringify(schedule), JSON.stringify(patch.target ?? row.target),
       pick(patch.skillId, row.skillId), pick(patch.agentId, row.agentId),
-      pick(patch.model, row.model), JSON.stringify(patch.context ?? row.context), Number(enabled),
-      patch.missedRun ?? row.missedRun, next, now(), scope, id);
+      pick(patch.model, row.model), encodeRoutineContext(patch.context ?? row.context, fields), Number(enabled),
+      patch.missedRun ?? row.missedRun, next, ...encodeJobFields(fields), now(), scope, id);
     return list().find((r) => r.id === id)!;
   });
 }
@@ -183,12 +213,14 @@ function createRoutineMutationMethods({ db, scope, list, now, newId, update }: {
   return {
     async create(required: RoutineCreateInput, { creatorId, createdByKind = 'person', tenant = null, ...options } = {}) {
       if (!creatorId) throw new ClientFacingError({ apiError: { code: 'UNAUTHORIZED', message: 'A trusted creator is required' } });
+      const input = { ...required, ...options };
+      assertRoutineSpend(input.spend);
       return db.transaction(() => {
-        if (list().length >= 200) throw new ClientFacingError({ apiError: { code: 'BAD_REQUEST', message: 'Routine limit reached', details: { reason: 'ROUTINES_LIMIT' } } });
         const id = `routine-${newId()}`;
         db.prepare(`INSERT INTO jini_routines (scope,id,name,prompt,schedule,target,skill_id,agent_id,model,context,creator_id,created_by_kind,
-          enabled,next_run_at,missed_run,tenant,revision,created_at,updated_at,deleted_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,NULL)`).run(
-          ...routineInsertParams({ scope, id, input: { ...required, ...options }, creatorId, createdByKind, tenant, time: now() }));
+          enabled,next_run_at,missed_run,tenant,job_json,limits_json,delivery_json,grants_json,spend_json,anchor_json,import_issue,
+          revision,created_at,updated_at,deleted_at) VALUES (${Array(23).fill('?').join(',')},1,?,?,NULL)`).run(
+          ...routineInsertParams({ scope, id, input, creatorId, createdByKind, tenant, time: now() }));
         return list().find((r) => r.id === id)!;
       }).immediate();
     },
@@ -208,18 +240,25 @@ function createRoutineMutationMethods({ db, scope, list, now, newId, update }: {
 
 function createRoutineHistoryMethods({ db, scope, listRuns }: {
   db: SqliteDb; scope: string; listRuns: RoutineReaders['listRuns'];
-}): Pick<RoutineStore, 'listRuns' | 'getLatestRun' | 'setApproval'> {
+}): Pick<RoutineStore, 'listRuns' | 'getLatestRun' | 'setApproval' | 'listRunEntries'> {
   return {
     async listRuns({ routineId, limit: legacyLimit }, { cursor, limit = legacyLimit ?? 20 } = {}) {
       const position = cursor == null ? undefined : decodeRunsCursor(cursor);
       if (!Number.isSafeInteger(limit) || limit < 1) throw new ToolInputError({ message: 'Invalid routine history limit' });
       const size = Math.min(50, limit);
       const found = listRuns(routineId).filter((r) => isBeforePosition(r, position));
-      const items = found.slice(0, size);
+      const items = found.slice(0, size).map(historyRun);
       const last = items.at(-1);
       return { items, nextCursor: found.length > size && last ? encodeRunsCursor(last) : null };
     },
-    async getLatestRun({ routineId }) { return listRuns(routineId)[0] ?? null; },
+    async getLatestRun({ routineId }) {
+      const run = listRuns(routineId)[0];
+      return run ? historyRun(run) : null;
+    },
+    async listRunEntries({ runId }) {
+      return db.prepare<[string, string], RoutineRunEntry>(`SELECT sequence,level,text,created_at AS createdAt
+        FROM jini_routine_run_entries WHERE scope=? AND run_id=? ORDER BY sequence`).all(scope, runId);
+    },
     async setApproval({ runId, state }, { ref, expectedRef, since } = {}) {
       if (state !== 'waiting' && expectedRef === undefined) return;
       db.transaction(() => {
@@ -232,35 +271,91 @@ function createRoutineHistoryMethods({ db, scope, listRuns }: {
   };
 }
 
-function updateRecordedRun({ db, scope, prune, historyLimit, required }: {
-  db: SqliteDb; scope: string; prune: RunStatements['prune']; historyLimit: number;
+function historyRun({ refs, ...run }: DurableRoutineRun): DurableRoutineRun {
+  const publicRefs = { ...refs };
+  delete publicRefs.routineDeliveryPending;
+  // A skipped legacy run has an established history representation without a sequence.
+  if (run.status === 'skipped' && run.projectId !== undefined) delete run.sequence;
+  return Object.keys(publicRefs).length ? { ...run, refs: publicRefs } : run;
+}
+
+const RUN_PATCH_COLUMNS: Record<string, string> = {
+  status: 'status', projectId: 'project_id', conversationId: 'conversation_id', agentRunId: 'agent_run_id',
+  assistantMessageId: 'assistant_message_id', agentId: 'agent_id', model: 'model', completedAt: 'completed_at',
+  summary: 'summary', error: 'error', errorCode: 'error_code', refs: 'refs_json',
+  tokens: 'tokens', costMicros: 'cost_micros', spentMicros: 'spent_micros',
+};
+
+function updateRecordedRun({ db, scope, prune, required, pending = false }: {
+  db: SqliteDb; scope: string; prune: RunStatements['prune']; pending?: boolean;
   required: Parameters<RoutineDurablePersistence['updateRun']>[0];
 }): void {
   const { id, patch } = required;
+  const entries = Object.entries(patch).filter(([key, value]) => RUN_PATCH_COLUMNS[key] !== undefined && value !== undefined);
+  if (!entries.length) return;
+  const assignments = entries.map(([key]) => `${RUN_PATCH_COLUMNS[key]}=?`).join(',');
   db.transaction(() => {
-    const fields: Record<string, string> = { status: 'status', projectId: 'project_id', conversationId: 'conversation_id',
-      agentRunId: 'agent_run_id', assistantMessageId: 'assistant_message_id', agentId: 'agent_id', model: 'model',
-      completedAt: 'completed_at', summary: 'summary', error: 'error', errorCode: 'error_code' };
-    const entries = Object.entries(patch).filter(([key, value]) => fields[key] !== undefined && value !== undefined);
-    if (entries.length) db.prepare(`UPDATE jini_routine_runs SET ${entries.map(([key]) => `${fields[key]}=?`).join(',')}
-      WHERE scope=? AND id=? AND status IN ('queued','running')`).run(...entries.map(([, value]) => value), scope, id);
+    // Late retries may update a finalized run only while its durable delivery checkpoint exists.
+    const condition = pending ? PENDING_DELIVERY : "status IN ('queued','running')";
+    const result = db.prepare(`UPDATE jini_routine_runs SET ${assignments}
+      WHERE scope=? AND id=? AND ${condition}`).run(
+      ...entries.map(([key, value]) => key === 'refs' ? JSON.stringify(value) : value), scope, id);
+    if (Number(result.changes) === 0) return;
     if (patch.status && !['queued', 'running'].includes(patch.status)) {
       db.prepare("UPDATE jini_routine_runs SET approval_state='expired' WHERE scope=? AND id=? AND approval_state='waiting'").run(scope, id);
       const row = db.prepare<[string, string], { routine_id: string }>('SELECT routine_id FROM jini_routine_runs WHERE scope=? AND id=?').get(scope, id);
-      if (row) prune.run(scope, row.routine_id, scope, row.routine_id, historyLimit);
+      if (row) prune(row.routine_id);
     }
   }).immediate();
 }
 
-function createRoutineRunPersistence({ db, scope, readers, statements, claimDueSlot, recordSkipped, holderId, now, historyLimit }: {
+function prepareRunDetails({ db, scope, prune }: { db: SqliteDb; scope: string; prune: RunStatements['prune'] }):
+  Pick<RoutineDurablePersistence, 'appendRunEntry' | 'getRun' | 'listPendingDeliveryRuns' | 'updatePendingDelivery'> {
+  const runById = db.prepare<[string, string], StoredRun>(`SELECT ${RUN_COLUMNS} FROM jini_routine_runs WHERE scope=? AND id=?`);
+  const pending = db.prepare<[string], StoredRun>(`SELECT ${RUN_COLUMNS} FROM jini_routine_runs WHERE scope=? AND ${PENDING_DELIVERY}`);
+  const entry = db.prepare(`INSERT INTO jini_routine_run_entries(scope,run_id,sequence,level,text,created_at)
+    SELECT ?,?,(SELECT COALESCE(MAX(sequence),0)+1 FROM jini_routine_run_entries WHERE scope=? AND run_id=?),?,?,?
+    WHERE EXISTS (SELECT 1 FROM jini_routine_runs WHERE scope=? AND id=?)`);
+  return {
+    getRun({ id }) {
+      const found = runById.get(scope, id);
+      return found ? storedRunToRun(found) : null;
+    },
+    listPendingDeliveryRuns() { return pending.all(scope).map(storedRunToRun); },
+    updatePendingDelivery(required) { updateRecordedRun({ db, scope, prune, required, pending: true }); },
+    appendRunEntry({ runId, level, text, createdAt }) {
+      entry.run(scope, runId, scope, runId, level, text, createdAt, scope, runId);
+    },
+  };
+}
+
+function recoverInterruptedRuns({ db, scope, lease, spendLedger }: {
+  db: SqliteDb; scope: string; lease: RunStatements['lease']; spendLedger: ReturnType<typeof createSqliteRoutineSpendLedger>;
+}, { runIds, now, holderId }: Parameters<RoutineDurablePersistence['markInterrupted']>[0]): void {
+  db.transaction(() => {
+    const owns = Number(Boolean(lease.get(scope, holderId, now)));
+    const statement = db.prepare(`UPDATE jini_routine_runs SET status='interrupted',completed_at=?,
+      approval_state=CASE WHEN approval_state='waiting' THEN 'expired' ELSE approval_state END
+      WHERE scope=? AND id=? AND status IN ('queued','running') AND (holder_id=? OR ?=1)`);
+    for (const id of runIds) {
+      // Reservations survive recovery only for runs this holder actually interrupted.
+      if (Number(statement.run(now, scope, id, holderId, owns).changes)) spendLedger.reconcile(id);
+    }
+  }).immediate();
+}
+
+function createRoutineRunPersistence({ db, scope, readers, statements, claimDueSlot, recordSkipped, holderId, now }: {
   db: SqliteDb; scope: string; readers: RoutineReaders; statements: RunStatements;
   claimDueSlot: ReturnType<typeof prepareDueSlotClaim>; recordSkipped: ReturnType<typeof prepareSkipRecord>;
-  holderId: string | undefined; now: () => number; historyLimit: number;
+  holderId: string | undefined; now: () => number;
 }): RoutineDurablePersistence {
-  const { list, listRuns } = readers;
+  const { list, listRuns, getLatest } = readers;
   const { lease, advance, active, prune, insertRun } = statements;
+  const spendLedger = createSqliteRoutineSpendLedger({ db, scope });
   return {
     list,
+    spendLedger,
+    ...prepareRunDetails({ db, scope, prune }),
     claimDueSlot(required, _optional = {}) { return claimDueSlot.immediate(required); },
     recordSkipped(required, _optional = {}) { return recordSkipped.immediate(required); },
     insertRun({ run }, { holderId: holder = holderId, now: time = now() } = {}) {
@@ -271,8 +366,8 @@ function createRoutineRunPersistence({ db, scope, readers, statements, claimDueS
         insertRun({ ...run, holderId: holder }); return true;
       }).immediate();
     },
-    updateRun(required) { updateRecordedRun({ db, scope, prune, historyLimit, required }); },
-    getLatestRun({ routineId }) { return listRuns(routineId)[0] ?? null; },
+    updateRun(required) { updateRecordedRun({ db, scope, prune, required }); },
+    getLatestRun({ routineId }) { return getLatest(routineId); },
     setNextRunAt({ routineId, expected, nextRunAt, holderId: holder, now: time }, _optional = {}) {
       return db.transaction(() => {
         if (!lease.get(scope, holder, time)) return false;
@@ -283,15 +378,7 @@ function createRoutineRunPersistence({ db, scope, readers, statements, claimDueS
       const ids = db.prepare<[string], { routine_id: string }>("SELECT DISTINCT routine_id FROM jini_routine_runs WHERE scope=? AND status IN ('queued','running')").all(scope);
       return ids.flatMap((r) => listRuns(r.routine_id)).filter((r) => ['queued', 'running'].includes(r.status) && r.holderId !== excludeHolderId);
     },
-    markInterrupted({ runIds, now: time, holderId: holder }, _optional = {}) {
-      db.transaction(() => {
-        const owns = Boolean(lease.get(scope, holder, time));
-        const statement = db.prepare(`UPDATE jini_routine_runs SET status='interrupted',completed_at=?,
-          approval_state=CASE WHEN approval_state='waiting' THEN 'expired' ELSE approval_state END
-          WHERE scope=? AND id=? AND status IN ('queued','running') AND (holder_id=? OR ?=1)`);
-        for (const id of runIds) statement.run(time, scope, id, holder, Number(owns));
-      }).immediate();
-    },
+    markInterrupted(input) { recoverInterruptedRuns({ db, scope, lease, spendLedger }, input); },
     acquireLease({ holderId: holder, now: time, ttlMs }, _optional = {}) {
       return db.transaction(() => Number(db.prepare(`INSERT INTO jini_routine_leases (scope,holder_id,expires_at) VALUES (?,?,?)
         ON CONFLICT(scope) DO UPDATE SET holder_id=excluded.holder_id,expires_at=excluded.expires_at
@@ -305,22 +392,23 @@ function createRoutineRunPersistence({ db, scope, readers, statements, claimDueS
 
 export function createSqliteRoutineStore(
   { db: borrowed, scope }: { db: SqliteDb; scope: string },
-  { now = Date.now, newId = randomUUID, holderId, schemaSetup = 'host', historyLimit = 100, observability }:
-  { now?: () => number; newId?: () => string; holderId?: string; schemaSetup?: 'host'; historyLimit?: number; observability?: NativeSqliteObservability } = {},
+  { now = Date.now, newId = randomUUID, holderId, schemaSetup = 'host', observability, ...retention }:
+  RoutineHistoryRetention & { now?: () => number; newId?: () => string; holderId?: string; schemaSetup?: 'host'; observability?: NativeSqliteObservability } = {},
 ): { store: RoutineStore; persistence: RoutineDurablePersistence } {
   assertMigrationHistory({ db: borrowed, schemaSetup });
-  const db = observeNativeSqlite({ db: borrowed, tables: ['jini_routines', 'jini_routine_runs', 'jini_routine_leases'] }, { observability });
+  const db = observeNativeSqlite({ db: borrowed, tables: ['jini_routines', 'jini_routine_runs', 'jini_routine_leases', 'jini_routine_run_entries', 'jini_routine_spends'] }, { observability });
   const readers = prepareRoutineReaders({ db, scope });
-  const statements = prepareRunStatements({ db, scope, historyLimit });
+  const prune = prepareHistoryRetention({ db, scope, listRuns: readers.listRuns, now, retention });
+  const statements = prepareRunStatements({ db, scope, prune });
   const claimDueSlot = prepareDueSlotClaim({ db, scope, list: readers.list, statements });
   const recordSkipped = prepareSkipRecord({ db, scope, statements });
   const update = prepareRoutineUpdate({ db, scope, list: readers.list, now });
   const store: RoutineStore = {
-    async list(_required = {}, _optional = {}) { return readers.list(); },
+    async list(filter = {}, _optional = {}) { return readers.list().filter((row) => matchesRoutineFilter(row, filter)); },
     async get({ id }, _optional = {}) { return readers.list().find((r) => r.id === id) ?? null; },
     ...createRoutineMutationMethods({ db, scope, list: readers.list, now, newId, update }),
     ...createRoutineHistoryMethods({ db, scope, listRuns: readers.listRuns }),
   };
-  const persistence = createRoutineRunPersistence({ db, scope, readers, statements, claimDueSlot, recordSkipped, holderId, now, historyLimit });
+  const persistence = createRoutineRunPersistence({ db, scope, readers, statements, claimDueSlot, recordSkipped, holderId, now });
   return { store, persistence };
 }

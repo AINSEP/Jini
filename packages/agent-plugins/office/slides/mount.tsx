@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 import { OfficeError } from '@jini-ai/office/storage';
 import { SlidesPage, slidesEs, type DocumentsUi, type OfficeBridge } from '@jini-ai/office/slides/react';
 
@@ -10,6 +10,8 @@ type MountOptions = {
   locale?: string;
   library?: Pick<OfficeBridge, 'library' | 'sheets'>;
   ui?: Partial<DocumentsUi>;
+  initialHash?: string;
+  translate?: (text: string) => string;
 };
 
 const mutations = new Set(['create', 'add_slide', 'update_slide', 'apply_theme', 'rename', 'move_slide', 'move_to', 'remove_slide', 'duplicate_slide', 'set_style', 'undo']);
@@ -75,8 +77,11 @@ function useLibraryQuery<T>({ read }: { read: () => Promise<T> }) {
 function bindUi(options: MountOptions, decks: OfficeBridge['decks'], invoke: NonNullable<MountOptions['invoke']>): DocumentsUi {
   const locale = options.locale ?? 'en';
   const translations: Record<string, string> = locale.startsWith('es') ? slidesEs : {};
-  const t: ReturnType<DocumentsUi['useT']> = (message, values) =>
-    (translations[message] ?? message).replace(/\{(\w+)\}/gu, (token, key: string) => String(values?.[key] ?? token));
+  const t: ReturnType<DocumentsUi['useT']> = (message, values) => {
+    const hosted = options.translate?.(message);
+    const text = hosted && hosted !== message ? hosted : translations[message] ?? message;
+    return text.replace(/\{(\w+)\}/gu, (token, key: string) => String(values?.[key] ?? token));
+  };
   const slideAssets: DocumentsUi['slideAssets'] = {
     chart: (source) => decks.request({ type: 'chart', source }),
     image: (reference) => decks.request({ type: 'image', reference: reference as `LIB:${string}` }),
@@ -89,7 +94,11 @@ function bindUi(options: MountOptions, decks: OfficeBridge['decks'], invoke: Non
     exportDeck: (input) => decks.request({ ...input, type: 'export' }),
     useT: () => t,
     useFormats: () => ({ t, locale, number: (value) => new Intl.NumberFormat(locale).format(value) }),
-    usePageHash: () => useSyncExternalStore(subscribeHash, hash, hash),
+    usePageHash: () => {
+      const [current, setCurrent] = useState(() => options.initialHash ?? hash());
+      useEffect(() => subscribeHash(() => setCurrent(hash())), []);
+      return current;
+    },
     useFileDrop: () => ({ over: false, handlers: {} }),
     useLibraryQuery,
     useLibraryAction: () => ({ run: async () => {}, error: '', status: '', busy: false }),
