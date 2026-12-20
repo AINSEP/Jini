@@ -1,17 +1,17 @@
-import type { Artifact, ArtifactRef, ArtifactWrite, OfficeArtifacts, OfficeFile } from '../export.js';
+import type { Artifact, ArtifactLinkRef, ArtifactRef, ArtifactWrite, OfficeArtifacts, OfficeFile } from '../export.js';
 import { OfficeError } from '../storage.js';
 import type {
   RevisionMatch, RevisionedStore, RevisionedTransaction, SourceRef, Versioned,
 } from '../storage.js';
-import { checkCancellation } from './files.js';
+import { checkCancellation, copyFile } from './files.js';
 import { matchRevision, requireRow, snapshot } from './rows.js';
 import type { MemoryUnitOfWork } from './rows.js';
 
 type ArtifactRow = {
   file: OfficeFile;
   shared: boolean;
-  source?: Artifact['source'];
-  links?: Artifact['links'];
+  source?: SourceRef;
+  links?: readonly ArtifactLinkRef[];
 };
 
 export type OfficeFixtureRows<Content> = {
@@ -33,25 +33,31 @@ function requireLive<Row, Ref extends string>(current: Versioned<Row, Ref>): voi
   }
 }
 
+async function matchSource<Content>(
+  sources: RevisionedTransaction<Content, SourceRef>,
+  match: RevisionMatch<SourceRef> | undefined,
+): Promise<SourceRef | undefined> {
+  // A standalone artifact has no source revision to validate.
+  if (!match) return undefined;
+  const current = await sources.read(match.ref);
+  matchRevision(match.ref, match.expectedRevision, current?.revision ?? null);
+  requireLive(requireRow(match.ref, current));
+  return match.ref;
+}
+
 async function publish<Content>(
   tx: RevisionedTransaction<ArtifactRow, ArtifactRef>,
   sources: RevisionedTransaction<Content, SourceRef>,
   { ref, file, ifMatch, links }: ArtifactWrite,
 ): Promise<Artifact> {
-  const source = ifMatch.source;
-  // Resolve the source inside the same transaction as the destination write.
-  if (source) {
-    const current = await sources.read(source.ref);
-    matchRevision(source.ref, source.expectedRevision, current?.revision ?? null);
-    requireLive(requireRow(source.ref, current));
-  }
+  const source = await matchSource(sources, ifMatch.source);
   const current = await tx.read(ref);
   matchRevision(ref, ifMatch.destination, current?.revision ?? null);
   // A matching tombstone must be restored explicitly before replacing its content.
   if (current) requireLive(current);
   const row: ArtifactRow = {
     file, shared: current?.row.shared ?? false,
-    ...source && { source: source.ref },
+    ...source && { source },
     ...links && { links },
   };
   const saved = current
@@ -73,12 +79,16 @@ async function updateMetadata(
   });
 }
 
+function stageWrite(input: ArtifactWrite): ArtifactWrite {
+  return snapshot({ ...input, file: copyFile(input.file) });
+}
+
 export function createMemoryArtifacts<Content>(unitOfWork: MemoryUnitOfWork<OfficeFixtureRows<Content>>): OfficeArtifacts {
   const store = unitOfWork.store('artifact');
 
   async function saveBatch(inputs: readonly ArtifactWrite[]): Promise<Artifact[]> {
     // Own the staged bytes before waiting for the transaction. A failed batch drops these snapshots.
-    const staged = snapshot(inputs);
+    const staged = inputs.map(stageWrite);
     return unitOfWork.transact(async tx => {
       const artifacts = tx.store('artifact');
       const sources = tx.store('source');
@@ -105,9 +115,8 @@ export function createMemoryArtifacts<Content>(unitOfWork: MemoryUnitOfWork<Offi
       return current.row.file.bytes;
     },
     async save(input) {
-      // A one-element batch always yields exactly one artifact on success.
-      const [saved] = await saveBatch([input]) as [Artifact];
-      return saved;
+      const staged = stageWrite(input);
+      return unitOfWork.transact(tx => publish(tx.store('artifact'), tx.store('source'), staged));
     },
     saveBatch,
     rename(input) {

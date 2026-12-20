@@ -148,6 +148,9 @@ jobs:
       - name: File processor tests
         run: pnpm --filter @jini-ai/file-processor run test
 
+      - name: Office contract fixture tests
+        run: pnpm --filter @jini-ai/office run test
+
       - name: Canvas design and editor tests
         run: pnpm --filter @jini-ai/canvas run test
 

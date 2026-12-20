@@ -77,6 +77,9 @@ export type StagedBlob = OfficeRef<'staged-blob'>;
 /** Structural abort signal shared by browser and Node hosts. */
 export interface OfficeAbortSignal {
   readonly aborted: boolean;
+  readonly reason?: unknown;
+  addEventListener(type: 'abort', listener: () => void, options?: { readonly once?: boolean }): void;
+  removeEventListener(type: 'abort', listener: () => void): void;
 }
 
 export interface OfficeBlobStore {
@@ -92,6 +95,10 @@ export type OfficeErrorCode =
   | 'stale-revision'
   | 'trashed'
   | 'cancelled'
+  | 'bad-format'
+  | 'invalid-range'
+  | 'missing-capability'
+  | 'io-failed'
   | 'invalid-page'
   | 'invalid-data'
   | 'transaction-closed'

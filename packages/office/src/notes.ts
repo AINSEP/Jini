@@ -1,2 +1,4 @@
+declare const model: unique symbol;
+
 /** Reserved for the Note model. */
-export type Note = unknown;
+export type Note = { readonly [model]: never };

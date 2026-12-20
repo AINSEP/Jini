@@ -25,12 +25,13 @@ export function createMemoryBlobStore(): OfficeBlobStore {
     },
     async stage(bytes, signal) {
       checkCancellation(signal, 'blob staging');
-      const ref = `fixture-blob-${++nextBlob}` as StagedBlob;
-      staging.set(ref, snapshot(bytes));
+      nextBlob += 1;
+      const ref = `fixture-blob-${nextBlob}` as StagedBlob;
+      staging.set(ref, new Uint8Array(bytes));
       return ref;
     },
     async publish(staged) {
-      const ref = String(staged) as BlobRef;
+      const ref = `published-${staged}` as BlobRef;
       // A publish retry returns the original blob without copying or republishing it.
       if (published.has(ref)) return ref;
       const bytes = staging.get(staged);
@@ -46,6 +47,11 @@ export function createMemoryBlobStore(): OfficeBlobStore {
   };
 }
 
+export function copyFile(file: OfficeFile): OfficeFile {
+  // Structured cloning alone retains shared backing memory for SharedArrayBuffer views.
+  return { ...file, bytes: new Uint8Array(file.bytes) };
+}
+
 export interface MemoryFileDelivery extends FileDelivery {
   readonly downloads: readonly OfficeFile[];
 }
@@ -58,7 +64,7 @@ export function createMemoryFileDelivery(): MemoryFileDelivery {
     },
     async download(file, signal) {
       checkCancellation(signal, 'file delivery');
-      files.push(snapshot(file));
+      files.push(copyFile(file));
     },
   };
 }
