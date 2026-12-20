@@ -11,6 +11,7 @@ export interface AgentPluginPackageRow {
   readonly name: string;
   /** Source folder relative to the repository root (always `packages/agent-plugins/<name>`). */
   readonly sourceDir: string;
+  readonly subpaths?: Readonly<Record<string, string>>;
 }
 
 /** The package that ships every agent plugin, and its workspace folder. */
@@ -29,9 +30,11 @@ export function agentPluginSubpath(row: AgentPluginPackageRow, _optional: Record
   return `${AGENT_PLUGINS_PACKAGE}/${row.name}`;
 }
 
-/** The two exports a row needs: the bare subpath names the manifest; the wildcard reaches only its own folder. */
+/** The manifest, folder wildcard, and any reviewed aliases within the same folder. */
 export function agentPluginExports(row: AgentPluginPackageRow, _optional: Record<string, never> = {}): Record<string, string> {
-  return { [`./${row.name}`]: `./${row.name}/plugin.json`, [`./${row.name}/*`]: `./${row.name}/*` };
+  const root = `./${row.name}`;
+  const aliases = Object.fromEntries(Object.entries(row.subpaths ?? {}).map(([name, file]) => [`${root}/${name}`, `${root}/${file}`]));
+  return { [root]: `${root}/plugin.json`, [`${root}/*`]: `${root}/*`, ...aliases };
 }
 
 /** Whether a file path relative to a plugin folder is part of the published payload.
@@ -75,4 +78,11 @@ export const agentPluginPackages = defineAgentPluginPackages({ rows: [
   'higgsfield-media', 'jev', 'kuinetic', 'langfuse', 'meilisearch', 'netlify', 'opentelemetry', 'operations', 'posthog', 'railway', 'react',
   'render', 'resend', 's3-compatible', 'sentry', 'shadcn-ui', 'shopify', 'site-compliance', 'site-import', 'slide-design', 'software-engineering',
   'spreadsheets', 'stripe', 'supabase', 'ui-ux-design', 'vercel', 'notion', 'security-guidance', 'web-search', 'apply-to-jobs', 'home-assistant', 'meetings', 'computer-use', 'weather', 'wordpress',
-].map(sourceRow) });
+].map(sourceRow).concat({
+  ...sourceRow('office'),
+  subpaths: {
+    docs: 'docs/page.mjs', spreadsheets: 'spreadsheets/page.mjs', slides: 'slides/page.mjs',
+    pdf: 'pdf/page.mjs', export: 'export/page.mjs', notes: 'notes/page.mjs', stickies: 'stickies/page.mjs',
+    'styles.css': 'ui/styles.css',
+  },
+}) });

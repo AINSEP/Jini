@@ -29,3 +29,14 @@ The extracted paths below were verified against upstream commit
 | features/views-design/src/adapters/views/embedded.ts and features/views-design/src/adapters/views/embedded-store.ts | tests/docs-revisions.test.ts exercises revision-scoped selection, draft and accepted content, pending counts and history alongside the shared in-memory store. |
 | development/tool-coverage/behavior-c.test.mjs | tests/docs-revisions.test.ts and tests/docs.test.ts adapt the section, selection, formatting, undo, Markdown and literal replacement fixtures to the headless package. |
 | packages/editor/src/editor.css | styles/docs.css ports the engine-neutral surface, page attributes and content defaults to stable Office classes and token fallbacks. |
+
+## U2 Office agent plugin shell
+
+| Source file | Source commit | Generalization |
+| --- | --- | --- |
+| `features/notes-office/src/react/OfficePage.tsx:84,139` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Move the Office mount and injected translation and status hooks into the light-DOM plugin shell and empty host fixture. |
+| `features/notes-office/src/react/office.css:1,14` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Keep the Office root and scrolling selected-tab hooks, replace product styles with optional CSS backed by Office and shared Jini tokens. |
+| `features/notes-office/src/core/office-i18n.ts:20` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Retain the Spanish Office opening and navigation copy and allow a host translation override. |
+| `features/notes-office/src/core/stickies-i18n.ts:2` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Retain the Spanish Stickies label in the Office navigation. |
+| `packages/contracts/src/office.ts:27` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Turn the docs and sheets panel distinction into plain-name page routes selected within one host fragment. |
+| `features/notes-office/src/tools/office.ts:34` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Keep the catalog list arguments and search alias precedence, route each read through a host-bound catalog in the existing plugin runtime, and remove the slice and input cap. The host projects catalog rows and opaque refs. |
