@@ -926,6 +926,609 @@
           ]
         }
       }
+    },
+    {
+      "name": "note_list",
+      "description": "Search local Markdown notes and stickies by words and return matching summaries.\nUse when: Finding a note's UUID and current revision before calling note.get, note.update, note.append, or note.remove.\nDon't use when: Reading a note's full body text — use note.get (or note.search with id) instead; listing Office documents — use doc.list instead.\nArguments: query (required string, max 240 chars; pass \"\" to list recent notes).\nReturns: NotePage object with notes (array of { id, title, tags, updatedAt, revision }) and truncated (boolean).\nSide effects: None (read-only).\nFails when: Throws CommandRefusal with code INPUT if query exceeds 240 chars or extra fields are passed, or UNAVAILABLE if disabled.\nKeywords: list notes, search notes, find note id, markdown notes. Examples: \"List my notes about project planning\"; \"Find the note about meeting minutes\".",
+      "effect": "read",
+      "module": "tools/note-list.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 240
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "purpose": "Search local Markdown notes and stickies by words and return matching summaries."
+    },
+    {
+      "name": "note_get",
+      "description": "Read a single local note's title, body text, tags, links, and current revision by UUID.\nUse when: Reading full note contents and obtaining its revision before calling note.update, note.append, note.rename, or note.remove.\nDon't use when: Searching for notes by keyword — use note.list or note.search instead; reading an Office document — use doc.read instead.\nArguments: id (required note UUID from note.list or note.search).\nReturns: Note object with id, title, body (truncated to 12,000 chars for agent callers with truncated: boolean and sticky: true if it is a sticky), tags, links, revision, and updatedAt.\nSide effects: None (read-only).\nFails when: Throws CommandRefusal with code INPUT on invalid UUID, Error if the note does not exist, or UNAVAILABLE if disabled.\nKeywords: read note, get note body, note revision, open note text. Examples: \"Read my note about Q2 goals\"; \"Show me the full text of that note\".",
+      "effect": "read",
+      "module": "tools/note-get.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "purpose": "Read a single local note's title, body text, tags, links, and current revision by UUID."
+    },
+    {
+      "name": "note_links",
+      "description": "Search candidate link targets (notes, tasks, PDFs, or documents) that a note can link to.\nUse when: Finding valid { kind, id } link entries to include in note.create or note.update.\nDon't use when: Finding notes that already link to a specific target — use note.backlinks instead; listing notes only — use note.list instead.\nArguments: query (required string, max 240 chars).\nReturns: Array of LinkOption objects ({ kind: \"note\" | \"task\" | \"pdf\" | \"document\", id, title }) filtered to targets readable by the caller.\nSide effects: None (read-only).\nFails when: Throws CommandRefusal with code INPUT on invalid query, or UNAVAILABLE if disabled.\nKeywords: search note links, linkable records, connect note to task, find link target. Examples: \"Find items I can link from this note\"; \"Search for link targets matching roadmap\".",
+      "effect": "read",
+      "module": "tools/note-links.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 240
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "purpose": "Search candidate link targets (notes, tasks, PDFs, or documents) that a note can link to."
+    },
+    {
+      "name": "note_backlinks",
+      "description": "List local notes that link to a given note, task, PDF, or document target.\nUse when: Checking which notes reference a specific note, task, PDF, or document.\nDon't use when: Searching for targets to link to — use note.links instead; searching notes by text — use note.list instead.\nArguments: kind (required: \"note\", \"task\", \"pdf\", or \"document\") and id (required UUID of the target).\nReturns: Array of NoteSummary objects ({ id, title, tags, updatedAt, revision }) for notes linking to that target.\nSide effects: None (read-only).\nFails when: Throws CommandRefusal with code INPUT if the link target is invalid or unavailable to the caller, or UNAVAILABLE if disabled.\nKeywords: note backlinks, incoming links, notes referencing item, linked notes. Examples: \"Which notes link to this task?\"; \"Show all notes that reference this PDF\".",
+      "effect": "read",
+      "module": "tools/note-backlinks.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "note",
+              "task",
+              "pdf",
+              "document"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "purpose": "List local notes that link to a given note, task, PDF, or document target."
+    },
+    {
+      "name": "note_update",
+      "description": "Replace the full title, Markdown body, tags, and links of an existing local note at its current revision.\nUse when: Rewriting a note's content or changing its tags or links after reading its current revision with note.get or note.search.\nDon't use when: Only adding text to the end — use note.append instead; only renaming the title — use note.rename instead; editing a sticky note — use stickies.update instead.\nArguments: id (UUID), revision (positive integer from note.get), title (1-160 chars), body (string, max 120,000 chars), tags (array of up to 30 strings), and links (array of up to 40 { kind, id } entries).\nReturns: Updated Note object with id, title, body, tags, links, incremented revision, and updatedAt.\nSide effects: Overwrites the note's fields and records an undo inverse for this turn.\nFails when: Throws CommandRefusal with code INPUT on invalid fields, Error (\"Could not save note.\") or revision mismatch error if the note changed, BUSY while undoing, or UNAVAILABLE if disabled.\nKeywords: edit note, update markdown note, replace note content, update note tags. Examples: \"Update my meeting note with the new action items\"; \"Add a link and tag to my project note\".",
+      "effect": "write",
+      "module": "tools/note-update.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 120000
+          },
+          "tags": {
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 48
+            }
+          },
+          "links": {
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "note",
+                    "task",
+                    "pdf",
+                    "document"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
+              "required": [
+                "kind",
+                "id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "title",
+          "body",
+          "tags",
+          "links",
+          "id",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "purpose": "Replace the full title, Markdown body, tags, and links of an existing local note at its current revision."
+    },
+    {
+      "name": "note_append",
+      "description": "Append Markdown text to the end of an existing local note at its current revision.\nUse when: Adding follow-up notes or extra lines to a note without rewriting the existing body.\nDon't use when: Replacing existing content or updating tags/links — use note.update instead; appending to an Office Document — use doc.insert instead.\nArguments: id (UUID from note.list/note.get), revision (positive integer from note.get), and markdown (trimmed non-empty string, max 20,000 chars).\nReturns: Object with id and updated revision.\nSide effects: Appends the Markdown block to the note body, increments revision, notifies listeners, and records an undo inverse.\nFails when: Throws CommandRefusal with code INPUT on invalid fields or empty markdown, Error on missing note or stale revision, BUSY while undoing, or UNAVAILABLE if disabled.\nKeywords: append to note, add text to note, add follow-up to note. Examples: \"Add a follow-up bullet to my dentist note\"; \"Append these takeaways to my book notes\".",
+      "effect": "write",
+      "module": "tools/note-append.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "markdown": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "markdown"
+        ],
+        "additionalProperties": false
+      },
+      "purpose": "Append Markdown text to the end of an existing local note at its current revision."
+    },
+    {
+      "name": "note_create",
+      "description": "Create a new local Markdown note with a title, body, and optional tags and links.\nUse when: Saving a standalone Markdown note in Notes.\nDon't use when: Creating a quick colored sticky on the Stickies board — use stickies.create instead; creating a formatted Office Document — use doc.create instead.\nArguments: title (trimmed string, 1-160 chars), body (string, max 120,000 chars), optional tags (up to 30 strings, default []), and optional links (up to 40 { kind, id } items from note.links, default []).\nReturns: Created Note object with id, title, body, tags, links, revision, and updatedAt.\nSide effects: Creates and saves the new note and records an undo inverse to remove it if undone.\nFails when: Throws CommandRefusal with code INPUT on missing title or invalid tags/links, BUSY while undoing, or UNAVAILABLE if disabled.\nKeywords: create note, new markdown note, write note, save quick note. Examples: \"Create a note titled Grocery List with milk and eggs\"; \"Save these ideas as a new note tagged work\".",
+      "effect": "write",
+      "module": "tools/note-create.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 120000
+          },
+          "tags": {
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 48
+            }
+          },
+          "links": {
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "note",
+                    "task",
+                    "pdf",
+                    "document"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
+              "required": [
+                "kind",
+                "id"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "title",
+          "body"
+        ],
+        "additionalProperties": false
+      },
+      "purpose": "Create a new local Markdown note with a title, body, and optional tags and links."
+    },
+    {
+      "name": "note_remove",
+      "description": "Move a local note at its current revision to Trash after owner approval.\nUse when: Deleting a regular local note after reading its id and current revision with note.get or note.search.\nDon't use when: Deleting a sticky note — prefer stickies.delete instead; trashing an Office Doc — use doc.trash instead.\nArguments: id (UUID from note.list/note.get) and revision (positive integer matching current revision).\nReturns: null.\nSide effects: Moves the note to Trash after owner confirmation (destructive risk). Restore with trash.restore.\nFails when: Throws CommandRefusal with code INPUT if UUID is invalid or revision no longer matches the note, CHANGED if modified during approval, CommandApprovalError if declined or cancelled, BUSY while undoing, or UNAVAILABLE if disabled.\nKeywords: delete note, trash note, remove markdown note. Examples: \"Delete my old draft note\"; \"Move that scratchpad note to Trash\".",
+      "effect": "destructive",
+      "module": "tools/note-remove.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "purpose": "Move a local note at its current revision to Trash after owner approval."
+    },
+    {
+      "name": "note_search",
+      "description": "Search local notes and stickies by text, or read one note's revision, links, and body by exact UUID.\nUse when: Finding notes by keyword in chat or reading a specific note by id to inspect its body and revision before note.rename or note.update.\nDon't use when: Listing Office Documents — use doc.list instead; listing Stickies with colors, order, and pin bounds — use stickies.list instead.\nArguments: Optional query (string, max 240 chars; used when id is omitted) or optional id (note UUID; reads that single note).\nReturns: When id is omitted, NotePage ({ notes, truncated }); when id is given, the note with id, title, tags, links, revision, updatedAt, body (up to 12,000 chars), truncated (boolean), and sticky: true if applicable.\nSide effects: None (read-only).\nFails when: Throws CommandRefusal with code INPUT if called outside an active chat or on invalid UUID/query, Error if id is not found, or UNAVAILABLE if disabled.\nKeywords: search notes, read note, find sticky text, lookup note revision. Examples: \"Search my notes for travel plans\"; \"Read the contents of my packing list note\".",
+      "effect": "read",
+      "module": "tools/note-search.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "purpose": "Search local notes and stickies by text, or read one note's revision, links, and body by exact UUID."
+    },
+    {
+      "name": "note_rename",
+      "description": "Rename a local note while preserving its existing body, tags, and links.\nUse when: Changing only the title of a local note after reading its current id and revision with note.search or note.get.\nDon't use when: Changing the body, tags, or links — use note.update instead; renaming an Office Document — use doc.rename instead.\nArguments: id (UUID from note.search or note.list), revision (positive integer matching current revision), and title (trimmed string, 1-160 chars).\nReturns: Object with id, title, and updated revision.\nSide effects: Updates the note's title, increments revision, and notifies listeners. Does not alter body, tags, or links.\nFails when: Throws CommandRefusal with code INPUT outside an active chat or on invalid arguments, Error if note is missing or revision is stale, BUSY while undoing, or UNAVAILABLE if disabled.\nKeywords: rename note, change note title, retitle markdown note. Examples: \"Rename my Scratchpad note to Q3 Ideas\"; \"Change the title of that note\".",
+      "effect": "write",
+      "module": "tools/note-rename.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "purpose": "Rename a local note while preserving its existing body, tags, and links."
+    },
+    {
+      "name": "stickies_list",
+      "description": "List notes on the Stickies board in order (or read one by id) with revisions, colors, pin states, and window bounds.\nUse when: Finding a sticky's UUID, current revision, board order, or checking desktopAvailable before updating, reordering, pinning, deleting, or converting a sticky.\nDon't use when: Searching regular Markdown notes — use note.list or note.search instead; creating a new sticky — use stickies.create instead.\nArguments: Optional query (text search, max 240 chars), optional id (UUID to read one sticky), and optional offset (non-negative integer).\nReturns: StickiesPage with items (array of { id, title, text, revision, color, order, pinned, bounds? }), total (integer), and desktopAvailable (boolean).\nSide effects: None (read-only).\nFails when: Throws CommandRefusal with code INPUT on invalid UUID/offset, Error (\"This sticky is unavailable.\") if id does not exist, or UNAVAILABLE if disabled.\nKeywords: list stickies, sticky notes board, check stickies, sticky ids. Examples: \"Show all my sticky notes\"; \"Find my sticky note about picking up keys\".",
+      "effect": "read",
+      "module": "tools/stickies-list.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "additionalProperties": false
+      },
+      "purpose": "List notes on the Stickies board in order (or read one by id) with revisions, colors, pin states, and window bounds."
+    },
+    {
+      "name": "stickies_create",
+      "description": "Create a new quick sticky note on the Stickies board without needing approval.\nUse when: Jotting down a short colored sticky note (yellow by default).\nDon't use when: Writing a full Markdown note with tags/links — use note.create instead; creating a tracked task — use task.create instead.\nArguments: Optional text (string, max 4,000 chars; defaults to \"\") and optional color (\"yellow\", \"green\", \"blue\", \"pink\", or \"gray\"; defaults to \"yellow\").\nReturns: Created StickyNote with id, title, text, revision, color, order, and pinned (false).\nSide effects: Creates a new sticky note at the end of the Stickies board and notifies listeners.\nFails when: Throws CommandRefusal with code INPUT if text exceeds 4,000 chars or color is invalid, BUSY while undoing, or UNAVAILABLE if disabled.\nKeywords: create sticky, new sticky note, post-it note, quick reminder note. Examples: \"Create a pink sticky note saying Pick up the keys\"; \"Jot down a quick sticky note for my call at 3pm\".",
+      "effect": "write",
+      "module": "tools/stickies-create.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "default": "",
+            "type": "string",
+            "maxLength": 4000
+          },
+          "color": {
+            "default": "yellow",
+            "type": "string",
+            "enum": [
+              "yellow",
+              "green",
+              "blue",
+              "pink",
+              "gray"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "purpose": "Create a new quick sticky note on the Stickies board without needing approval."
+    },
+    {
+      "name": "stickies_update",
+      "description": "Edit the text and/or change the color of an existing sticky note.\nUse when: Updating a sticky's text (pass revision from stickies.list) or recoloring a sticky.\nDon't use when: Reordering a sticky on the board — use stickies.move instead; editing a regular Markdown note — use note.update instead.\nArguments: id (required sticky UUID from stickies.list), optional text (string, max 4,000 chars), revision (positive integer, required whenever text is provided), and optional color (\"yellow\", \"green\", \"blue\", \"pink\", or \"gray\"). Supply at least text+revision or color.\nReturns: Updated StickyNote with id, title, text, revision, color, order, pinned, and bounds.\nSide effects: Updates the sticky's text and/or color and notifies listeners.\nFails when: Throws CommandRefusal with code INPUT if neither text nor color is given or text lacks revision, Error (\"This sticky is unavailable.\") or revision conflict if missing/stale, BUSY while undoing, or UNAVAILABLE if disabled.\nKeywords: edit sticky, change sticky color, update sticky note text. Examples: \"Change my keys sticky note to green\"; \"Update the text on that yellow sticky note\".",
+      "effect": "write",
+      "module": "tools/stickies-update.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "yellow",
+              "green",
+              "blue",
+              "pink",
+              "gray"
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "color"
+            ]
+          },
+          {
+            "required": [
+              "text"
+            ]
+          }
+        ],
+        "dependentRequired": {
+          "text": [
+            "revision"
+          ]
+        }
+      },
+      "purpose": "Edit the text and/or change the color of an existing sticky note."
+    },
+    {
+      "name": "stickies_move",
+      "description": "Reorder a sticky note to a 1-based position on the full Stickies board.\nUse when: Moving a sticky up or down in the Stickies board order after reading current positions with stickies.list.\nDon't use when: Moving a sticky window on the desktop screen — use stickies.pin with bounds instead; changing sticky text or color — use stickies.update instead.\nArguments: id (required sticky UUID from stickies.list) and position (required 1-based positive integer up to total sticky count).\nReturns: Updated StickyNote with its new 0-based order.\nSide effects: Recomputes and saves board order for affected stickies and notifies listeners.\nFails when: Throws CommandRefusal with code INPUT on invalid UUID or position < 1, Error (\"Choose a position on the Stickies board.\") if id is missing or position exceeds board length, BUSY while undoing, or UNAVAILABLE if disabled.\nKeywords: reorder sticky, move sticky first, change sticky order. Examples: \"Move my grocery sticky note to the top of the board\"; \"Put that pink sticky in position 2\".",
+      "effect": "write",
+      "module": "tools/stickies-move.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "position": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "position"
+        ],
+        "additionalProperties": false
+      },
+      "purpose": "Reorder a sticky note to a 1-based position on the full Stickies board."
+    },
+    {
+      "name": "stickies_pin",
+      "description": "Pin a sticky note into an always-on-top floating window in the desktop app.\nUse when: Floating a sticky note on the desktop screen (check desktopAvailable from stickies.list; in browser mode explain that pinning requires the desktop app).\nDon't use when: Closing a pinned sticky window — use stickies.unpin instead; pinning a Playground chart — use visualization.change instead.\nArguments: id (required sticky UUID from stickies.create or stickies.list) and optional bounds ({ x, y, width, height } integers; omit for default placement).\nReturns: Updated StickyNote with pinned: true and saved bounds.\nSide effects: Opens an always-on-top desktop window for the sticky, marks it pinned, and saves bounds.\nFails when: Throws CommandRefusal with code UNAVAILABLE if not running in the desktop app (desktopAvailable is false), INPUT on invalid UUID/bounds, Error (\"This sticky is unavailable.\") if id is missing, or BUSY while undoing.\nKeywords: pin sticky, float sticky window, always on top note, pop out sticky. Examples: \"Pin my keys sticky note so it stays on top\"; \"Pop out that sticky note as a floating window\".",
+      "effect": "write",
+      "module": "tools/stickies-pin.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "bounds": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "y": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "width": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "height": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "width",
+              "height"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "purpose": "Pin a sticky note into an always-on-top floating window in the desktop app."
+    },
+    {
+      "name": "stickies_unpin",
+      "description": "Close a pinned floating sticky window while keeping the sticky note and its saved window bounds on the board.\nUse when: Dismissing a floating always-on-top sticky window without deleting the sticky.\nDon't use when: Deleting the sticky note — use stickies.delete instead; pinning a sticky window — use stickies.pin instead.\nArguments: id (required sticky UUID from stickies.list).\nReturns: Updated StickyNote with pinned: false and preserved bounds.\nSide effects: Closes the floating sticky window and updates pinned to false. Does not delete the note or clear its saved bounds.\nFails when: Throws CommandRefusal with code INPUT on invalid UUID, Error (\"This sticky is unavailable.\") if id is missing, BUSY while undoing, or UNAVAILABLE if disabled.\nKeywords: unpin sticky, close floating sticky, hide sticky window. Examples: \"Unpin that floating sticky note\"; \"Close the always-on-top window for my grocery sticky\".",
+      "effect": "write",
+      "module": "tools/stickies-unpin.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "purpose": "Close a pinned floating sticky window while keeping the sticky note and its saved window bounds on the board."
+    },
+    {
+      "name": "stickies_delete",
+      "description": "Move a sticky note to Trash after owner approval.\nUse when: Deleting a sticky note found via stickies.list (preferred over note.remove for stickies).\nDon't use when: Converting a sticky into a To-do — use stickies.to_todo instead; only closing its floating window — use stickies.unpin instead.\nArguments: id (required sticky UUID from stickies.list).\nReturns: null.\nSide effects: Moves the sticky note to Trash after owner approval (destructive risk). Restore with trash.restore.\nFails when: Throws CommandRefusal with code INPUT on invalid UUID, CHANGED if sticky revision changed during approval, CommandApprovalError if declined or cancelled, Error (\"This sticky is unavailable.\") if id is missing, BUSY while undoing, or UNAVAILABLE if disabled.\nKeywords: delete sticky, trash sticky note, remove post-it. Examples: \"Delete my old keys sticky note\"; \"Move that pink sticky to Trash\".",
+      "effect": "destructive",
+      "module": "tools/stickies-delete.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "purpose": "Move a sticky note to Trash after owner approval."
+    },
+    {
+      "name": "stickies_to_todo",
+      "description": "Convert a non-empty sticky note into a To-do task while keeping its original text as a linked searchable note.\nUse when: Turning a sticky note into a tracked To-do item.\nDon't use when: Creating a brand-new To-do directly — use task.create instead; deleting a sticky without creating a task — use stickies.delete instead.\nArguments: id (required sticky UUID from stickies.list; the sticky must have non-empty text).\nReturns: Object with id (newly created To-do task UUID) and noteId (preserved note UUID linked to the task).\nSide effects: Creates a To-do task, links the underlying note to it, removes the sticky from the Stickies board, closes any pinned window, and notifies listeners.\nFails when: Throws CommandRefusal with code INPUT on invalid UUID, Error (\"Write something before converting this sticky.\") if the sticky is blank, Error (\"This sticky is unavailable.\") if missing, BUSY while undoing, or UNAVAILABLE if disabled.\nKeywords: sticky to todo, convert sticky to task, turn sticky into task. Examples: \"Turn my keys sticky note into a To-do\"; \"Convert that yellow sticky into a task\".",
+      "effect": "write",
+      "module": "tools/stickies-to-todo.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "purpose": "Convert a non-empty sticky note into a To-do task while keeping its original text as a linked searchable note."
     }
   ]
 }

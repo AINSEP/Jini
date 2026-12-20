@@ -120,3 +120,19 @@ Spreadsheet extraction baseline `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
 | `apps/desktop/src/renderer/styles/difm-theme.css` | Mapped engine palette aliases to host Office variables at the grid and portal scopes. |
 | `features/documents/src/react/sheets/sheets-i18n.ts` | Extracted user-visible Spanish spreadsheet and export labels for host-overridable copy. |
 | `features/views-design/src/core/views-i18n.ts` | Extracted Spanish chart, suggestion, and native save labels. |
+
+## Notes and stickies
+
+Source revision `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
+
+- `packages/contracts/src/notes.ts` — Extracted frozen note wire validators.
+- `packages/contracts/src/stickies.ts` — Extracted frozen sticky wire validators and window port shape.
+- `features/notes-office/src/core/notes.ts` — Extracted note normalization, revisioned edits and FTS terms.
+- `features/notes-office/src/core/storage.ts` — Extracted the existing-row adapter contract.
+- `features/notes-office/src/core/stickies.ts` — Extracted board order, revisioned text updates, pin state and task conversion.
+- `features/notes-office/src/adapters/sqlite.ts` — Retained legacy note and links SQL with typed errors.
+- `features/notes-office/src/adapters/stickies.ts` — Retained the legacy sticky JSON projection and ordering.
+- `features/notes-office/src/tools/catalog.ts` — Ported command metadata and schemas, with workspace-bound transport and approval.
+- `features/notes-office/src/tools/edits.ts` — Ported command metadata and schemas, with workspace-bound transport and approval.
+- `features/notes-office/src/tools/search.ts` — Ported command metadata and schemas, with workspace-bound transport and approval.
+- `features/notes-office/src/tools/stickies.ts` — Ported command metadata and schemas, with workspace-bound transport and approval.

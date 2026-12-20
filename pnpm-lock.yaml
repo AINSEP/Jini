@@ -1730,6 +1730,9 @@ importers:
       turndown:
         specifier: ^7.2.5
         version: 7.2.5
+      zod:
+        specifier: ^4.3.6
+        version: 4.6.7
     devDependencies:
       '@jini-ai/agent-plugins':
         specifier: workspace:*
@@ -1824,9 +1827,6 @@ importers:
       yauzl:
         specifier: 3.4.0
         version: 3.4.0
-      zod:
-        specifier: ^4.3.6
-        version: 4.6.7
 
   packages/platform:
     dependencies:

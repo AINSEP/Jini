@@ -102,7 +102,18 @@
               "list",
               "editor"
             ],
-            "tools": []
+            "tools": [
+              "note_list",
+              "note_get",
+              "note_links",
+              "note_backlinks",
+              "note_update",
+              "note_append",
+              "note_create",
+              "note_remove",
+              "note_search",
+              "note_rename"
+            ]
           },
           "stickies": {
             "asset": "stickies/page.mjs",
@@ -110,7 +121,16 @@
               "board",
               "window"
             ],
-            "tools": []
+            "tools": [
+              "stickies_list",
+              "stickies_create",
+              "stickies_update",
+              "stickies_move",
+              "stickies_pin",
+              "stickies_unpin",
+              "stickies_delete",
+              "stickies_to_todo"
+            ]
           }
         }
       }

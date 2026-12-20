@@ -33,7 +33,11 @@
       "./spreadsheets/univer.css": "browser",
       "./spreadsheets/styles.css": "browser",
       "./spreadsheets/xlsx": "node",
-      "./spreadsheets/duckdb": "node"
+      "./spreadsheets/duckdb": "node",
+      "./notes/sqlite": "node",
+      "./notes/wire": "universal",
+      "./stickies/sqlite": "node",
+      "./stickies/wire": "universal"
     },
     "optionalPeerEntries": {
       "@tiptap/core": [
@@ -109,28 +113,28 @@
       ]
     },
     "optionalPeers": {
-      "@tiptap/core": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/core to use this adapter.",
-      "@tiptap/pm": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/pm to use this adapter.",
-      "@tiptap/react": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/react to use this adapter.",
-      "@tiptap/starter-kit": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/starter-kit to use this adapter.",
-      "@tiptap/extension-table": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/extension-table to use this adapter.",
-      "@tiptap/extension-image": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/extension-image to use this adapter.",
-      "@tiptap/extension-list": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/extension-list to use this adapter.",
-      "react": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install react to use this adapter.",
-      "react-dom": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install react-dom to use this adapter.",
-      "jszip": "opt-in: import @jini-ai/office/docs/docx \u2014 Install jszip to use this adapter.",
-      "@univerjs/core": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install @univerjs/core before enabling the corresponding spreadsheet adapter.",
-      "@univerjs/engine-formula": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install @univerjs/engine-formula before enabling the corresponding spreadsheet adapter.",
-      "@univerjs/sheets": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install @univerjs/sheets before enabling the corresponding spreadsheet adapter.",
-      "@univerjs/sheets-formula": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install @univerjs/sheets-formula before enabling the corresponding spreadsheet adapter.",
-      "@univerjs/preset-sheets-core": "opt-in: import @jini-ai/office/spreadsheets/univer \u2014 Install @univerjs/preset-sheets-core before enabling the corresponding spreadsheet adapter.",
-      "@univerjs/presets": "opt-in: import @jini-ai/office/spreadsheets/univer \u2014 Install @univerjs/presets before enabling the corresponding spreadsheet adapter.",
-      "exceljs": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install exceljs before enabling the corresponding spreadsheet adapter.",
-      "yauzl": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install yauzl before enabling the corresponding spreadsheet adapter.",
-      "csv-parse": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install csv-parse before enabling the corresponding spreadsheet adapter.",
-      "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install csv-stringify before enabling the corresponding spreadsheet adapter.",
-      "rxjs": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install rxjs before enabling the corresponding spreadsheet adapter.",
-      "kysely": "opt-in: SQLite storage \u2014 install kysely to import @jini-ai/office/storage/sqlite."
+      "@tiptap/core": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/core to use this adapter.",
+      "@tiptap/pm": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/pm to use this adapter.",
+      "@tiptap/react": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/react to use this adapter.",
+      "@tiptap/starter-kit": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/starter-kit to use this adapter.",
+      "@tiptap/extension-table": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-table to use this adapter.",
+      "@tiptap/extension-image": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-image to use this adapter.",
+      "@tiptap/extension-list": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-list to use this adapter.",
+      "react": "opt-in: import @jini-ai/office/docs/tiptap — Install react to use this adapter.",
+      "react-dom": "opt-in: import @jini-ai/office/docs/tiptap — Install react-dom to use this adapter.",
+      "jszip": "opt-in: import @jini-ai/office/docs/docx — Install jszip to use this adapter.",
+      "@univerjs/core": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install @univerjs/core before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/engine-formula": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install @univerjs/engine-formula before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/sheets": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install @univerjs/sheets before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/sheets-formula": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install @univerjs/sheets-formula before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/preset-sheets-core": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/preset-sheets-core before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/presets": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/presets before enabling the corresponding spreadsheet adapter.",
+      "exceljs": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install exceljs before enabling the corresponding spreadsheet adapter.",
+      "yauzl": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install yauzl before enabling the corresponding spreadsheet adapter.",
+      "csv-parse": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install csv-parse before enabling the corresponding spreadsheet adapter.",
+      "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install csv-stringify before enabling the corresponding spreadsheet adapter.",
+      "rxjs": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install rxjs before enabling the corresponding spreadsheet adapter.",
+      "kysely": "opt-in: SQLite storage — install kysely to import @jini-ai/office/storage/sqlite."
     }
   },
   "type": "module",
@@ -229,6 +233,22 @@
       "types": "./dist/docs/tiptap.d.ts",
       "import": "./dist/docs/tiptap.js",
       "default": "./dist/docs/tiptap.js"
+    },
+    "./notes/sqlite": {
+      "types": "./dist/notes/sqlite.d.ts",
+      "import": "./dist/notes/sqlite.js"
+    },
+    "./notes/wire": {
+      "types": "./dist/notes/wire.d.ts",
+      "import": "./dist/notes/wire.js"
+    },
+    "./stickies/sqlite": {
+      "types": "./dist/stickies/sqlite.d.ts",
+      "import": "./dist/stickies/sqlite.js"
+    },
+    "./stickies/wire": {
+      "types": "./dist/stickies/wire.d.ts",
+      "import": "./dist/stickies/wire.js"
     }
   },
   "files": [
@@ -255,6 +275,7 @@
     "marked": "^17.0.6",
     "sanitize-html": "^2.18.2",
     "turndown": "^7.2.5",
+    "zod": "^4.3.6",
     "@jini-ai/core": "workspace:^"
   },
   "devDependencies": {
@@ -277,7 +298,6 @@
     "@jini-ai/agent-plugins": "workspace:*",
     "rxjs": "7.8.2",
     "@types/yauzl": "^3.4.0",
-    "zod": "^4.3.6",
     "@tiptap/core": "3.35.1",
     "@tiptap/pm": "3.35.1",
     "@tiptap/react": "3.35.1",
