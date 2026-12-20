@@ -55,6 +55,7 @@ interface RegistryState {
   /** Per process key: the tail of the owner turns waiting to bind (see `joinTurnQueue`). */
   readonly turns: Map<string, Promise<void>>;
   readonly crashes: Map<string, number[]>;
+  readonly unsupportedRuntimes: Set<string>;
   readonly relay: PeerRelay | undefined;
   principal?: string;
   locked?: Promise<void>;
@@ -236,6 +237,13 @@ async function launchLive(state: RegistryState, { scope, staged, spawn, chat, ad
 }
 
 /** Bind this run to the chat's live process, starting one if needed. Undefined: run one-shot. */
+function warnUnsupportedRuntime(state: RegistryState, { id }: RuntimeAgentDef): void {
+  // A missing adapter falls through to the ordinary launcher on every turn; log it only once per executor.
+  if (state.unsupportedRuntimes.has(id)) return;
+  state.unsupportedRuntimes.add(id);
+  state.logger.warn({ message: `LIVE_CHAT_UNSUPPORTED:${id} No live chat adapter is available for ${id}. Each turn starts its own CLI process.` });
+}
+
 async function acquire(state: RegistryState, { scope, staged, spawn }: Admission): Promise<BoundLiveTurn | undefined> {
   const { input, def } = staged.prepared.admitted;
   const chat = liveChatOf(input);
@@ -248,6 +256,7 @@ async function acquire(state: RegistryState, { scope, staged, spawn }: Admission
   const capability = resolveLiveChatCapability({ def });
   const adapter = adapterFor(state, def, capability.transport);
   if (!adapter) {
+    warnUnsupportedRuntime(state, def);
     if (state.relay) await emitStatus({ scope, runId: input.runId, status: { state: 'asleep', peerTurns: capability.peerTurns,
       address: chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id }).name,
       reason: 'This agent runs one turn at a time and does not receive local peer mail.' } });
@@ -304,7 +313,7 @@ function notePrincipal(state: RegistryState, chat: LiveChatRunInput) {
 export function createLiveChatRegistry(live: ResolvedLiveChats, { adapters, supportsLiveWire, logger, now = Date.now }: {
   adapters?: Partial<Record<LiveChatTransport, LiveChatAdapter>>; supportsLiveWire?: (def: RuntimeAgentDef) => boolean; logger: { warn(input: { message: string }): void }; now?: () => number;
 }) {
-  const state: RegistryState = { live, adapters, supportsLiveWire, logger, now, entries: new Map(), turns: new Map(), crashes: new Map(), disposed: false,
+  const state: RegistryState = { live, adapters, supportsLiveWire, logger, now, entries: new Map(), turns: new Map(), crashes: new Map(), unsupportedRuntimes: new Set(), disposed: false,
     relay: live.allow && !live.multiPrincipal && live.inbox ? createPeerRelay({ live, inbox: live.inbox, logger, now }) : undefined };
   return {
     enabled: (chat: LiveChatRunInput) => !state.disposed && isOn(state, chat),
