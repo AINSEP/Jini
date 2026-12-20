@@ -8,7 +8,7 @@ export type RevisionTarget = EditorTarget & RevisionMatch<DocRef>;
 /** Editor positions are opaque to the headless implementation. */
 export type DocSelection = { from: number; to: number; text: string };
 export type DocumentContent = { kind: 'Document'; html: string };
-export type DocRead = {
+export type DocumentRead = {
   text: string;
   sections: { section: number; heading: string; level: number }[];
   selection: string | undefined;
@@ -24,6 +24,9 @@ export type DocSnapshot = DocumentContent & {
   canUndo: boolean;
   latestEdit?: string;
 };
+
+export type DocRead = DocumentRead & Pick<DocSnapshot,
+  'target' | 'title' | 'revision' | 'acceptedRevision' | 'pending' | 'canUndo'>;
 
 export type DocumentPatch =
   | { op: 'doc.edit'; html: string; review?: boolean }

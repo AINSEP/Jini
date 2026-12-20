@@ -1,6 +1,6 @@
 import { parseHTML } from 'linkedom/worker';
 import { OfficeError } from '../core/errors.js';
-import type { DocRead, DocSelection, DocumentContent, DocumentPatch } from './types.js';
+import type { DocSelection, DocumentContent, DocumentPatch, DocumentRead } from './types.js';
 import { cleanDocument, fromMarkdown } from './transforms.js';
 
 const headingSelector = 'h1,h2,h3,h4,h5,h6';
@@ -24,7 +24,7 @@ function sectionBlocks(root: HTMLElement, index: number) {
   return children.slice(from, end === -1 ? undefined : end);
 }
 
-export function readDocument({ html }: DocumentContent, selection?: DocSelection): DocRead {
+export function readDocument({ html }: DocumentContent, selection?: DocSelection): DocumentRead {
   const root = htmlRoot(html);
   const text = Array.from(root.children).map((block) => block.textContent).join('\n\n') || root.textContent || '';
   const sections = Array.from(root.children).filter((block) => block.matches(headingSelector))

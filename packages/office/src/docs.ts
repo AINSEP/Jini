@@ -5,7 +5,7 @@ export type Doc = { readonly [model]: never };
 
 export type {
   DocCreate, DocEdit, DocExport, DocPort, DocRead, DocRef, DocSave, DocSelection, DocSnapshot,
-  DocumentContent, DocumentPatch, EditorTarget, RevisionTarget,
+  DocumentContent, DocumentPatch, DocumentRead, EditorTarget, RevisionTarget,
 } from './docs/types.js';
 export { cleanDocument, fromMarkdown, toMarkdown } from './docs/transforms.js';
 export { patchDocument, readDocument } from './docs/patches.js';
