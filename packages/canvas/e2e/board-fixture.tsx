@@ -10,7 +10,7 @@ import { createBrowserMeasure } from '@jini-ai/canvas/adapters/browser-capture';
 import { GuidesPanel, InspectPanel, LayoutPanel, LintPanel, type GuidesPanelProps, type InspectPanelProps, type LayoutPanelProps, type LintPanelProps } from '@jini-ai/canvas/panels';
 import type { CanvasDrawingElement, CanvasScreenInspection, CanvasScreenLint, CanvasSnapshot } from '@jini-ai/canvas';
 import sample from '../examples/event-schedule.json';
-import { captureSample, contrastSample, measureConstraintResize, measureGridTracks, measureSample } from './capture-fixture.js';
+import { captureSample, contrastSample, measureConstraintResize, measureGridTracks, measureSample, svgSample } from './capture-fixture.js';
 
 const params = new URLSearchParams(location.search);
 const narrow = params.has('narrow');
@@ -101,6 +101,7 @@ Object.assign(window, { canvasSmoke: {
   measureGridTracks,
   measure: measureSample,
   contrast: contrastSample,
+  svg: svgSample,
   componentPreview,
   publishScreenToolsBoard: (snapshot: CanvasSnapshot) => {
     board = snapshot;

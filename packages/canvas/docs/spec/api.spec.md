@@ -8,7 +8,7 @@ The root exposes design commands and compiles without DOM types. It loads withou
 | `/board` | `BoardCanvas`, `ScreenFrame`, scene projection/reconciliation, scene and document ports |
 | `/panels` | `InspectPanel`, `GuidesPanel`, `LayoutPanel`, `LintPanel` and their props for host-controlled inspection, guide editing, layout editing, and lint findings |
 | `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
-| `/adapters/browser-capture` | `createBrowserMeasure` for offline geometry, `createBrowserLint` for contrast, and `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
+| `/adapters/browser-capture` | `createBrowserMeasure` for offline geometry, `createBrowserLint` for contrast, `createBrowserSvg` for screen snapshot SVG, and `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
 | `/annotation-canvas` | `AnnotationCanvas`, mark/drawing contracts and host capture/submission port |
 | `/html-editor` | `InteractiveHtmlEditor` with explicit `dependencies`, the HTML lifecycle hook, parser-indexed source helpers and integrity errors |
@@ -315,6 +315,19 @@ the row. Invalid rows and stale completion fail the read.
 composes the current revision's HTML, CSS and tokens. The adapter verifies that identity, checks
 `assertCurrent` before and after layout, and uses one script-disabled, offline iframe per call.
 The default and maximum deadline is 15000 ms. It covers resolution, frame load, fonts and readback.
+
+### Offline screen snapshot SVG
+
+`createBrowserSvg({ document, resolveDocument }, { timeoutMs })` returns the optional
+`CanvasRenderPort.renderSvg` method. It uses the measurement resolver and deadline contract.
+Each result is UTF-8 XML with MIME `image/svg+xml` and the pinned viewport dimensions.
+The adapter reconstructs inert structural XHTML, text and computed layout, typography and solid
+paint inside an SVG `foreignObject`. It accepts bounded embedded PNG and JPEG images with verified
+signatures and dimensions. Clipping and scroll containers, embedded fonts, unsupported visible markup and artwork
+effects such as generated content, image backgrounds and transforms fail with
+`canvas.export.unsupported`. Blocked documents use `canvas.document.unsafe`.
+Serve the **Screen snapshot SVG** as a download for compatible browsers. The separate
+**Drawing SVG** export preserves sketch paths.
 
 ### Screen lint
 

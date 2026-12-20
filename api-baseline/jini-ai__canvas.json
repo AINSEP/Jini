@@ -104,7 +104,8 @@
    "createBrowserCapture": "function:128f9259fe",
    "createBrowserCaptureScreenshot": "function:4b2b47d313",
    "createBrowserLint": "function:19b673524a",
-   "createBrowserMeasure": "function:da79ae0c40"
+   "createBrowserMeasure": "function:da79ae0c40",
+   "createBrowserSvg": "function:717ed3dc9f"
   }
  },
  "./adapters/excalidraw": {

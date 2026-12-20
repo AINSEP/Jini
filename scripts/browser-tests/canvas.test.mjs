@@ -299,6 +299,34 @@ test('Chromium checks 100 handled nodes for contrast in one offline frame', { ti
   assert.deepEqual(samples[3], { handle: 'text-0', ratio: 21, largeText: false });
 });
 
+test('Chromium opens a standalone offline screen snapshot SVG', { timeout }, async (t) => {
+  let requests = 0;
+  const assets = createServer((_request, response) => { requests++; response.writeHead(404).end(); });
+  await new Promise(resolve => assets.listen(0, '127.0.0.1', resolve));
+  t.after(() => assets.close());
+  const asset = `http://127.0.0.1:${assets.address().port}/blocked.png`;
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url);
+  await browser.waitFor('typeof window.canvasSmoke?.svg === "function"');
+  const render = (scenario) => browser.eval(`window.canvasSmoke.svg(${JSON.stringify(asset)}, ${JSON.stringify(scenario)})`);
+  const output = await render('static');
+  assert.equal(output.mime, 'image/svg+xml', output.error);
+  const svg = 'http://www.w3.org/2000/svg';
+  assert.deepEqual(output.namespaces, [svg, svg, 'http://www.w3.org/1999/xhtml']);
+  assert.deepEqual(output.size, ['200', '100']);
+  assert.deepEqual(output.samples.map(row => [row.label, row.fill]), [['A & B', 'rgb(255, 0, 0)'], ['Bottom', 'rgb(0, 0, 255)']]);
+  assert.deepEqual(output.samples, output.expected);
+  assert.equal(output.embeddedImageWidth, 1);
+  assert.doesNotMatch(output.serialized, /secret-|onclick|blocked\.png|<style[> ]/u);
+  assert.deepEqual(await render('active'), { error: 'Screen start contains blocked active content. Details: canvas.document.unsafe' });
+  for (const [scenario, feature] of [['forged', 'an image without bounded embedded PNG or JPEG data'],
+    ['escaped', 'background-image'], ['clipped', 'clipping']]) {
+    assert.deepEqual(await render(scenario), { error: `Cannot represent ${feature} in offline screen SVG. Use PNG. Details: canvas.export.unsupported` });
+  }
+  assert.equal(requests, 0);
+});
+
 test('Chromium lays out a 300px Canvas grid in three 90px tracks', { timeout }, async (t) => {
   const { createDesignCanvas, createCanvasHtmlPort } = await import('../../packages/canvas/dist/index.js');
   const { createMemoryCanvasStore } = await import('../../packages/canvas/dist/test-support/memory-store.js');
