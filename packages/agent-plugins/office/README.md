@@ -66,3 +66,33 @@ classes and the `data-office`, `data-piece`, `data-view` and
 `data-selected` attributes directly. For a host using the shared look
 controller from `@jini-ai/agent-plugins/plugin-ui`, apply the controller to
 the fragment wrapper. The shell works without a stylesheet.
+
+### Docs
+
+Bind the docs page through the shell's existing loaders.
+
+```js
+import { createDocsPage } from '@jini-ai/agent-plugins/office/docs';
+
+const loaders = {
+  docs: async () => createDocsPage({
+    docs: workspaceDocuments,
+    loadEditor: () => import('@jini-ai/office/docs/tiptap'),
+    delivery: fileDelivery,
+    subscribe: subscribeToDocument,
+    connectLive: connectLiveDocument,
+  }),
+};
+```
+
+`docs` implements the Office `DocPort`. `subscribe` publishes stored snapshots and
+`connectLive` registers the active `LiveDocRequest` for the current session.
+Both hooks may return teardown callbacks. `activate`, `onSelection`, `Glyph` and
+`imageSource` connect the corresponding host surfaces. The loader can select
+another adapter implementing the same editor mount interface. Import
+`@jini-ai/office/docs/styles.css` separately to use the default styles.
+
+Bind document tool modules using `withWorkspace({ documents })`. The workspace
+binding accepts the authenticated invocation context and a dotted command ID.
+The plugin projection uses its standard snake-case names. Use the stored
+revision for persisted changes and the editor revision for active drafts.

@@ -1,0 +1,44 @@
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import { WordProcessor, type WordProcessorHandle } from './editor/document.js';
+import type { EditorImageSource } from './editor/images.js';
+import type { EditorIcon } from './editor/toolbar.js';
+import type { DocSelection } from './types.js';
+
+export { WordProcessor };
+export type { WordProcessorHandle, EditorImageSource, EditorIcon };
+
+type MountEditor = {
+  root: HTMLElement;
+  html: string;
+  label: string;
+  readOnly?: boolean;
+  Glyph?: EditorIcon;
+  imageSource?: EditorImageSource;
+  onChange: (html: string) => void;
+  onSelection: (selection: DocSelection | null) => void;
+};
+
+export function mountEditor({ root, html, label, readOnly: initialReadOnly, Glyph = DefaultGlyph, imageSource, onChange, onSelection }: MountEditor) {
+  const view = createRoot(root);
+  let handle: WordProcessorHandle | null = null;
+  const ref = (value: WordProcessorHandle | null) => { handle = value; };
+  let currentContent = html;
+  const render = (content: string, readOnly = false) => {
+    currentContent = content;
+    flushSync(() => view.render(<WordProcessor html={content} label={label} readOnly={readOnly}
+      Glyph={Glyph} handle={ref} imageSource={imageSource} onChange={onChange} onSelection={onSelection} />));
+  };
+  render(html, initialReadOnly);
+  return {
+    render,
+    setReadOnly: (readOnly: boolean) => render(handle?.read().html ?? currentContent, readOnly),
+    read: () => handle?.read(),
+    update: (revision: number, content: string) => handle?.update(revision, content) ?? false,
+    destroy: () => view.unmount(),
+  };
+}
+
+function DefaultGlyph({ name }: { name: string }) {
+  return <span aria-hidden="true">{name.replace(/-line$/u, '').replaceAll('-', ' ')}</span>;
+}

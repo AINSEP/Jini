@@ -2,6 +2,10 @@
 export function documentTool(id) {
   function withWorkspace({ documents } = {}) {
     return {
+      async describeAffectedResources(context) {
+        // Resolve the affected document in the authenticated workspace when the host supplies a resolver.
+        return await documents?.describeAffectedResources?.({ ...context, id }) ?? ['Office documents'];
+      },
       async invoke(context) {
         const { signal } = context;
         if (signal?.aborted) return { error: { code: 'ABORTED', message: 'The document request was cancelled.' } };

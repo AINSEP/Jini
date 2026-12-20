@@ -11,7 +11,12 @@
   "jini": {
     "domain": "capability",
     "kind": "library",
-    "runtime": "universal"
+    "runtime": "universal",
+    "subpathRuntimes": {
+      "./docs/docx": "node",
+      "./docs/print": "node",
+      "./docs/tiptap": "browser"
+    }
   },
   "type": "module",
   "sideEffects": [
@@ -73,6 +78,11 @@
       "types": "./dist/docs/print.d.ts",
       "import": "./dist/docs/print.js",
       "default": "./dist/docs/print.js"
+    },
+    "./docs/tiptap": {
+      "types": "./dist/docs/tiptap.d.ts",
+      "import": "./dist/docs/tiptap.js",
+      "default": "./dist/docs/tiptap.js"
     }
   },
   "files": [
@@ -81,7 +91,8 @@
     "README.md",
     "LICENSE",
     "source-map.md",
-    "!dist/**/*.map"
+    "!dist/**/*.map",
+    "TIPTAP-UI-LICENSE"
   ],
   "publishConfig": {
     "access": "public",
@@ -101,13 +112,65 @@
   "devDependencies": {
     "@types/sanitize-html": "^2.16.2",
     "@types/turndown": "^5.0.6",
-    "@jini-ai/file-processor": "workspace:*"
+    "@jini-ai/file-processor": "workspace:*",
+    "@tiptap/core": "3.35.1",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/react": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1",
+    "@tiptap/extension-table": "3.35.1",
+    "@tiptap/extension-image": "3.35.1",
+    "@tiptap/extension-list": "3.35.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "jszip": "3.10.2"
   },
   "peerDependencies": {
-    "@jini-ai/file-processor": "^0.7.41"
+    "@jini-ai/file-processor": "^0.7.41",
+    "@tiptap/core": "3.35.1",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/react": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1",
+    "@tiptap/extension-table": "3.35.1",
+    "@tiptap/extension-image": "3.35.1",
+    "@tiptap/extension-list": "3.35.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "jszip": "3.10.2"
   },
   "peerDependenciesMeta": {
     "@jini-ai/file-processor": {
+      "optional": true
+    },
+    "@tiptap/core": {
+      "optional": true
+    },
+    "@tiptap/pm": {
+      "optional": true
+    },
+    "@tiptap/react": {
+      "optional": true
+    },
+    "@tiptap/starter-kit": {
+      "optional": true
+    },
+    "@tiptap/extension-table": {
+      "optional": true
+    },
+    "@tiptap/extension-image": {
+      "optional": true
+    },
+    "@tiptap/extension-list": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    },
+    "jszip": {
       "optional": true
     }
   }

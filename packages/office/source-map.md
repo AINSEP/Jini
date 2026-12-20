@@ -53,3 +53,24 @@ The extracted paths below were verified against upstream commit
 | `packages/contracts/src/embedded-editors.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Share legacy patch fields with document tool input schemas. |
 | `packages/contracts/src/editor-address.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Preserve the wire selectors. |
 | `features/views-design/src/tools/views/live-document.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Move the revision-checked request/update flow to the headless docs entry. |
+
+## Docs editor
+
+| Upstream path | Commit | Adaptation |
+| --- | --- | --- |
+| `packages/editor/src/document.tsx` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Optional TipTap adapter, scoped styles and upstream license. |
+| `packages/editor/src/images.tsx` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Optional TipTap adapter, scoped styles and upstream license. |
+| `packages/editor/src/toolbar.tsx` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Optional TipTap adapter, scoped styles and upstream license. |
+| `packages/editor/src/simple-controls.tsx` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Optional TipTap adapter, scoped styles and upstream license. |
+| `packages/editor/src/tool-primitives.tsx` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Optional TipTap adapter, scoped styles and upstream license. |
+| `packages/editor/src/word-tools.tsx` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Optional TipTap adapter, scoped styles and upstream license. |
+| `packages/editor/src/word-extensions.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Optional TipTap adapter, scoped styles and upstream license. |
+| `packages/editor/src/presentation-types.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Optional TipTap adapter, scoped styles and upstream license. |
+| `packages/editor/src/tiptap-ui/icons.tsx` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Optional TipTap adapter, scoped styles and upstream license. |
+| `packages/editor/src/tiptap-ui/toolbar.tsx` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Optional TipTap adapter, scoped styles and upstream license. |
+| `packages/editor/src/editor.css` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Optional TipTap adapter, scoped styles and upstream license. |
+| `packages/editor/src/editor-defaults.css` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Optional TipTap adapter, scoped styles and upstream license. |
+| `packages/editor/TIPTAP-UI-LICENSE` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Optional TipTap adapter, scoped styles and upstream license. |
+| `features/views-design/src/react/views/EmbeddedEditor.tsx` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Adapt live editor registration, conflicts, file actions and owner review to the Office page mount. |
+| `packages/contracts/src/live-document.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Keep request and snapshot fields behind the typed host port. |
+| `apps/desktop/src/main/notes/adapters/fixtures/legacy-word/bilingual.doc` and `LICENSE` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Retain the binary Word compatibility fixture and its license. |

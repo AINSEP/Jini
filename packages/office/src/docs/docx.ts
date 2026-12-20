@@ -4,6 +4,7 @@ import type { OfficeFile } from '../export.js';
 import { docxMime, renderedFile, resolveDocumentImages, runFormat, type DocRenderSource } from './format.js';
 import { cleanDocument } from './transforms.js';
 import type { DocCreate } from './types.js';
+import { wordPage } from './word-page.js';
 
 export async function importWord(file: OfficeFile, signal?: AbortSignal): Promise<DocCreate> {
   return runFormat(signal, 'bad-format', 'Could not read this Word document.', async () => {
@@ -15,7 +16,7 @@ export async function importWord(file: OfficeFile, signal?: AbortSignal): Promis
       return { title, html: html.split(/\r\n|\n|\r/u).map(line => '<p>' + line + '</p>').join('') };
     }
     const html = await readDocxHtml({ bytes: file.bytes }, { signal });
-    return { title, html: cleanDocument(html) };
+    return { title, html: cleanDocument(await wordPage(file.bytes) + html) };
   });
 }
 
