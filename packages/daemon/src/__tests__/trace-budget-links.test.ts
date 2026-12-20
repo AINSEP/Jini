@@ -4,7 +4,14 @@ import { createSqliteObservabilityProvider, createSqliteTraceProvider } from '@j
 import { expect, it } from 'vitest';
 import { createInMemoryEventLog, type EventLogBudgetReport } from '../event-log.js';
 
-type TraceDatabase = Parameters<typeof readTraceMemory>[0]['db'];
+type TraceQuery = Parameters<typeof readTraceMemory>[0]['db'];
+
+interface TraceDatabase extends TraceQuery {
+  exec(input: { readonly sql: string }): void;
+  run(input: Parameters<TraceQuery['query']>[0]): number;
+  transaction<T>(input: { readonly work: () => T | Promise<T> }): Promise<T>;
+  close(): void;
+}
 
 function openTestTraceDatabase() {
   const sqlite = new DatabaseSync(':memory:');

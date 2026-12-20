@@ -1,5 +1,4 @@
 import { createInMemoryCommandInvocationJournal } from '@jini-ai/core/testing/command-journal';
-import type { RunCommandSurfaceBinding } from '../command-surface.js';
 import { createToolRegistry, type DurableCommandJournal, type ToolHandler, type ToolRegistration } from '@jini-ai/core';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import { expect, it, vi } from 'vitest';
