@@ -145,12 +145,8 @@ jobs:
       - name: integration workspace tests
         run: pnpm --filter @jini-ai/integration-tests run test
 
-      - name: Verify jsdom 29 compatibility
-        run: |
-          pnpm exec vitest run scripts/__tests__/jsdom-compatibility.test.ts
-          pnpm --filter @jini-ai/file-processor --filter @jini-ai/cms exec node -e 'require("node:assert/strict").match(require("jsdom/package.json").version, /^29\./)'
-          pnpm --filter @jini-ai/file-processor run test
-          pnpm --filter @jini-ai/cms exec vitest run src/media/__tests__/sanitize-svg.test.ts
+      - name: File processor tests
+        run: pnpm --filter @jini-ai/file-processor run test
 
       - name: Canvas design and editor tests
         run: pnpm --filter @jini-ai/canvas run test
@@ -220,6 +216,26 @@ jobs:
           echo "typecheck: ${{ steps.typecheck.outcome }}"
           echo "agent-plugin content tests: ${{ steps.agent_plugin_content.outcome }}"
           exit 1
+
+  # Build only the adapter test dependencies so unrelated workspace failures cannot skip this job.
+  jsdom-compatibility:
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @jini-ai/file-processor... run build
+      - name: Verify jsdom 29 compatibility
+        run: |
+          pnpm exec vitest run scripts/__tests__/jsdom-compatibility.test.ts
+          pnpm --filter @jini-ai/file-processor --filter @jini-ai/cms exec node -e 'require("node:assert/strict").match(require("jsdom/package.json").version, /^29\./)'
+          pnpm --filter @jini-ai/file-processor exec vitest run tests/page-setup.test.ts
+          pnpm --filter @jini-ai/cms exec vitest run src/media/__tests__/sanitize-svg.test.ts
 
   # Heavy: a full `pnpm -r build` plus tarball installs. Runs on main pushes and manual
   # dispatch only (CI waste rule 3, 2026-12-19); a packaging break shows on main before the
