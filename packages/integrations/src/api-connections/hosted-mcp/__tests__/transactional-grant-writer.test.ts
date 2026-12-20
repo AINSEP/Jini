@@ -1,9 +1,13 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createOAuthUrlGuard, isTokenDueForRefresh, refreshAccessToken } from '@jini-ai/oauth';
 import type { OAuthFetch, OAuthTokenSet } from '@jini-ai/core/contracts/oauth';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import type { GrantKey, IssuanceV2 } from '../../issuance.js';
 import { refreshSealedOAuthGrant, type SealedGrantRefreshDeps } from '../../shared-owner.js';
+import { migrateGrant, type GrantMigrationDeps } from '../migrate-grant.js';
 import { createHostedGrantFence } from '../oauth-row-writes.js';
 import { createTransactionalHostedGrantWriter, type HostedGrantSnapshot, type HostedGrantTransactions } from '../transactional-grant-writer.js';
 
@@ -19,15 +23,20 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function fixture({ excluded = true }: { excluded?: boolean } = {}) {
-  const db = new DatabaseSync(':memory:');
-  onTestFinished(() => db.close());
-  db.exec('CREATE TABLE grants (key TEXT PRIMARY KEY, snapshot TEXT NOT NULL CHECK (json_valid(snapshot)))');
+function fixture({ excluded = true, path = ':memory:', grant = sealed }: {
+  excluded?: boolean; path?: string; grant?: HostedGrantSnapshot['grant'];
+} = {}) {
+  const db = new DatabaseSync(path);
+  onTestFinished(() => {
+    // Restart scenarios close this handle before the test finishes.
+    if (db.isOpen) db.close();
+  });
+  db.exec('CREATE TABLE IF NOT EXISTS grants (key TEXT PRIMARY KEY, snapshot TEXT NOT NULL CHECK (json_valid(snapshot)))');
   const keyId = (k: GrantKey) => JSON.stringify([k.owner, k.server, k.incarnation, k.grant]);
   const readRow = db.prepare('SELECT snapshot FROM grants WHERE key = ?');
   const updateRow = db.prepare('UPDATE grants SET snapshot = ? WHERE key = ?');
-  const initial: HostedGrantSnapshot = { grant: sealed, leaseUntilMs: null, epoch: 0, legacyWritesExcluded: excluded };
-  db.prepare('INSERT INTO grants VALUES (?, ?)').run(keyId(key), JSON.stringify(initial));
+  const initial: HostedGrantSnapshot = { grant, leaseUntilMs: null, epoch: 0, legacyWritesExcluded: excluded };
+  db.prepare('INSERT INTO grants VALUES (?, ?) ON CONFLICT(key) DO NOTHING').run(keyId(key), JSON.stringify(initial));
   let nowMs = 1;
   function read(k = key): HostedGrantSnapshot | null {
     const row = readRow.get(keyId(k));
@@ -54,6 +63,7 @@ function fixture({ excluded = true }: { excluded?: boolean } = {}) {
   };
   return {
     read,
+    close: () => db.close(),
     advance: (ms: number) => { nowMs += ms; },
     setExcluded: (legacyWritesExcluded: boolean) => transactions.update(key, current => current && { ...current, legacyWritesExcluded }),
     fence: () => createHostedGrantFence(createTransactionalHostedGrantWriter(transactions), () => {}),
@@ -214,4 +224,93 @@ it('does not return the redeemed access token if the epoch expires during redemp
   await expect(refreshSealedOAuthGrant(key, deps)).rejects.toMatchObject({ code: 'storage-conflict' });
   expect(read()?.grant).toEqual({ ...sealed, state: 'in-flight', revision: { ...revision, grantRevision: 1 } });
   expect(fetchFn).toHaveBeenCalledTimes(1);
+});
+
+function restartDatabasePath(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'hosted-grant-restart-'));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  return join(dir, 'grants.sqlite');
+}
+
+function migrationFor(store: GrantMigrationDeps['store']) {
+  return {
+    store,
+    source: { verified: vi.fn(async () => issuance) },
+    openCurrent: vi.fn(async () => issuance),
+    reseal: vi.fn(async () => replacement.sealedOAuth),
+  } satisfies GrantMigrationDeps;
+}
+
+it('excludes refresh during migration and uses the committed issuance after reopening SQLite', async () => {
+  const path = restartDatabasePath();
+  const original = fixture({ path, grant: { ...sealed, schema: 1 } });
+  const migration = migrationFor(original.fence());
+  const verified = deferred<IssuanceV2>();
+  const inspecting = deferred<void>();
+  migration.source.verified.mockImplementationOnce(() => {
+    inspecting.resolve();
+    return verified.promise;
+  });
+  const pendingMigration = migrateGrant(key, migration);
+  await inspecting.promise;
+  const competing = refreshFixture();
+  await expect(refreshSealedOAuthGrant(key, { ...competing.deps, store: original.fence() }))
+    .rejects.toThrow('lease is unavailable');
+  expect(competing.fetchFn).not.toHaveBeenCalled();
+  verified.resolve(issuance);
+  await expect(pendingMigration).resolves.toBe('migrated');
+  original.close();
+
+  const restarted = fixture({ path });
+  const reopenedMigration = migrationFor(restarted.fence());
+  await expect(migrateGrant(key, reopenedMigration)).resolves.toBe('current');
+  expect(reopenedMigration.source.verified).not.toHaveBeenCalled();
+  expect(reopenedMigration.openCurrent).toHaveBeenCalledWith(key, {
+    ...revision, grantRevision: 1, sealedOAuth: replacement.sealedOAuth,
+  });
+  const rotated = { ...expiring, accessToken: 'after-restart' };
+  const redeem = vi.fn(async () => rotated);
+  await expect(refreshSealedOAuthGrant(key, {
+    ...competing.deps, store: restarted.fence(),
+    open: async (openedKey, prior) => {
+      expect(openedKey).toEqual(key);
+      expect(prior.sealedOAuth).toEqual(replacement.sealedOAuth);
+      return { issuance, tokens: expiring };
+    },
+    redeem,
+  })).resolves.toEqual(rotated);
+  expect(redeem).toHaveBeenCalledExactlyOnceWith({ issuance, refreshToken: expiring.refreshToken });
+  expect(restarted.read()?.grant).toMatchObject({ state: 'usable', revision: { ...revision, grantRevision: 3 } });
+});
+
+it('excludes migration during refresh and preserves an uncertain rotation after reopening SQLite', async () => {
+  const path = restartDatabasePath();
+  const original = fixture({ path });
+  const entered = deferred<void>();
+  const outcome = deferred<OAuthTokenSet>();
+  const competing = refreshFixture();
+  const redeem = vi.fn(() => {
+    entered.resolve();
+    return outcome.promise;
+  });
+  const pendingRefresh = refreshSealedOAuthGrant(key, { ...competing.deps, store: original.fence(), redeem });
+  await entered.promise;
+  const migration = migrationFor(original.fence());
+  await expect(migrateGrant(key, migration)).rejects.toThrow('lease is unavailable');
+  original.advance(30_000);
+  outcome.resolve({ ...expiring, accessToken: 'discarded' });
+  await expect(pendingRefresh).rejects.toMatchObject({ code: 'storage-conflict' });
+  original.close();
+
+  const restarted = fixture({ path });
+  const reopenedMigration = migrationFor(restarted.fence());
+  await expect(migrateGrant(key, reopenedMigration)).resolves.toBe('reauthorize');
+  expect(reopenedMigration.openCurrent).not.toHaveBeenCalled();
+  expect(reopenedMigration.source.verified).not.toHaveBeenCalled();
+  await expect(refreshSealedOAuthGrant(key, { ...competing.deps, store: restarted.fence(), redeem }))
+    .rejects.toMatchObject({ code: 'reconnect-required' });
+  expect(restarted.read()?.grant).toEqual({
+    ...sealed, state: 'in-flight', revision: { ...revision, grantRevision: 1 },
+  });
+  expect(redeem).toHaveBeenCalledTimes(1);
 });
