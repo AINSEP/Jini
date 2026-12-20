@@ -33,7 +33,7 @@ Don't use when: Finding available policies and their IDs — use ${hostPolicy.po
 Arguments: policyId (required non-empty string) obtained from ${hostPolicy.policyReadToolId}.
 Returns: { policyPermissions } — array of granted permission rows and resource constraints, or an empty array when the policy grants nothing.
 Side effects: None; read-only lookup that never grants, revokes, or modifies policies.
-Fails when: Caller lacks the required host read permission (ToolPermissionDeniedError), input is not an object or policyId is empty/non-string (ToolInputError), or no policy matches policyId in this workspace (ToolInputError).
+Fails when: Caller lacks the required host read permission (ForbiddenError), input is not an object or policyId is empty/non-string (ToolInputError), or no policy matches policyId in this workspace (ToolInputError).
 Keywords: policy permissions, access grants, role privileges. Examples: "What actions does this access policy allow?" "Show me the permissions granted by the editor policy."`,
   sideEffects: "none",
   authorization: { permission: hostPolicy.permission },

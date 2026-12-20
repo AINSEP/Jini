@@ -21,7 +21,7 @@ Don't use when: Creating products or prices — use commerce_create_product or c
 Arguments: Takes no arguments (empty object {}).
 Returns: { contractVersion, workspaceId, paymentRuntime: { status, reason }, providers, checkout?, configuration: { status, schema, reason }, capabilities: { providerDiscovery, checkout, subscriptions, webhookReconciliation, revenue } }. When checkout is present it includes { active, ready, reason, webhookUrl?, needsAttention? } (up to 10 needsAttention entries).
 Side effects: None; read-only status lookup that moves no money, returns no credentials, runs no activation or migrations, and modifies no configuration.
-Fails when: Caller lacks admin.integrations.manage permission (ToolPermissionDeniedError), checkout status belongs to a different workspace (CommerceUnavailableError), or an injected status/provider runtime throws.`,
+Fails when: Caller lacks admin.integrations.manage permission (ForbiddenError), checkout status belongs to a different workspace (COMMERCE_UNAVAILABLE), or an injected status/provider runtime throws.`,
   metadata: {
     search: {
       keywords: "store status commerce setup payment providers checkout readiness",

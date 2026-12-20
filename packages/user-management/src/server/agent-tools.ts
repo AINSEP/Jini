@@ -159,7 +159,7 @@ Don't use when: You want to list roles (use identity_role_list instead), list po
 Arguments: Takes no arguments (empty object {}).
 Returns: { users: [{ principalId, version, username, status, roleIds, email? }] }, plus truncated: true and totalCount when more than 200 human users exist. Use principalId to target follow-up user tools and pass version as expectedVersion to identity_user_update_email or identity_user_change_username.
 Side effects: None; read-only. Never returns password hashes or non-human principals.
-Fails when: Input validation fails (extra properties rejected), or the caller holds neither user.manage nor member.manage (IdentityForbiddenError / FORBIDDEN).
+Fails when: Input validation fails (extra properties rejected), or the caller holds neither user.manage nor member.manage (IdentityForbiddenError).
 Keywords: list users, operator accounts, team members. Example requests: "show me all admin users", "who has access to this workspace?"`,
     sideEffects: "none",
     authorization: { permission: USER_MANAGE, orPermission: "member.manage" },
@@ -174,7 +174,7 @@ Don't use when: You want to list users (use identity_user_list instead), list po
 Arguments: Takes no arguments (empty object {}).
 Returns: { roles: [{ id, name, isBuiltin, version }] }. Pass id as roleId to identity_role_assign, identity_role_rename, or identity_role_delete, and pass version as expectedVersion to identity_role_rename.
 Side effects: None; read-only.
-Fails when: Input validation fails (extra properties rejected), or the caller lacks role.manage (IdentityForbiddenError / FORBIDDEN).
+Fails when: Input validation fails (extra properties rejected), or the caller lacks role.manage (IdentityForbiddenError).
 Keywords: list roles, access roles, permission groups. Example requests: "what roles exist?", "show me all workspace roles"`,
     sideEffects: "none",
     authorization: { permission: ROLE_MANAGE },
@@ -189,7 +189,7 @@ Don't use when: You want to list roles (use identity_role_list instead), list us
 Arguments: Takes no arguments (empty object {}).
 Returns: { policies: [{ id, version, name, isBuiltin, isFrozen, description? }] }. Pass id as policyId to identity_policy_update, identity_policy_delete, or identity_policy_attach, and pass version as expectedVersion to identity_policy_update.
 Side effects: None; read-only.
-Fails when: Input validation fails (extra properties rejected), or the caller lacks role.manage (IdentityForbiddenError / FORBIDDEN).
+Fails when: Input validation fails (extra properties rejected), or the caller lacks role.manage (IdentityForbiddenError).
 Keywords: list policies, permission policies, access rules. Example requests: "show me all policies", "which access policies are available?"`,
     sideEffects: "none",
     authorization: { permission: ROLE_MANAGE },
@@ -201,10 +201,10 @@ Keywords: list policies, permission policies, access rules. Example requests: "s
     description: `Creates a new human operator user by minting a fresh active principal and its hashed credential row together.
 Use when: You need to add a new human operator account to the workspace.
 Don't use when: You want to edit an existing user's email (use identity_user_update_email instead), change an existing username (use identity_user_change_username instead), re-enable a disabled user (use identity_user_enable instead), or grant permissions to an existing user (use identity_role_assign or identity_policy_attach instead).
-Arguments: username (required login name, stored lowercased and Unicode-NFC-normalized, unique per workspace), password (required initial password, hashed with argon2id), and optional email.
+Arguments: username (required login name, trimmed, lowercased, and Unicode-NFC-normalized before storage, unique per workspace), password (required initial password, hashed with argon2id), and optional email.
 Returns: { user: { principalId, version, username, status, roleIds, email? } } where roleIds starts as [] and status is "active". Use principalId with identity_role_assign or identity_policy_attach to grant permissions.
 Side effects: Saves a new kind="user" principal and user credential row in durable storage. Does not assign any roles or permissions; never stores or returns the plaintext password.
-Fails when: Input fails schema validation, the caller lacks user.manage (IdentityForbiddenError / FORBIDDEN), username or password is blank or violates password policy (IdentityValidationError / VALIDATION_ERROR), or the normalized username is already in use (IdentityConflictError / RESOURCE_CONFLICT).
+Fails when: Input fails schema validation, the caller lacks user.manage (IdentityForbiddenError), username or password is blank or violates password policy (IdentityValidationError), or the normalized username is already in use (IdentityConflictError).
 Keywords: create user, add teammate, new account. Example requests: "create a new admin account for Sam", "add a user named alex"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: USER_MANAGE },
@@ -236,7 +236,7 @@ Don't use when: You want to change a login username (use identity_user_change_us
 Arguments: principalId (from identity_user_list or identity_user_create), expectedVersion (integer version returned by identity_user_list), and optional email (omitting email or passing "" clears the stored email).
 Returns: { user: { principalId, version, username, status, roleIds, email? } } with the incremented version (email is omitted when cleared).
 Side effects: Updates the user's email and increments version in durable storage. Does not change username, password, roles, or active sessions.
-Fails when: expectedVersion is missing or stale (version conflict), input fails schema validation, the caller lacks user.manage for another user or both user.manage and member.manage for their own profile (IdentityForbiddenError / FORBIDDEN), the target user does not exist (IdentityNotFoundError), or a non-owner tries to edit an owner account (OwnerRequiredError / OWNER_REQUIRED).
+Fails when: expectedVersion is missing (Error) or stale (VERSION_CONFLICT), input fails schema validation, the caller lacks user.manage for another user or both user.manage and member.manage for their own profile (IdentityForbiddenError), the target user does not exist (IdentityNotFoundError), or a non-owner tries to edit an owner account (OwnerRequiredError).
 Keywords: update email, change user email, remove email. Example requests: "change Jordan's email address", "clear my contact email"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: USER_MANAGE, orPermission: "member.manage" },
@@ -260,7 +260,7 @@ Don't use when: You want to update a user's email (use identity_user_update_emai
 Arguments: principalId (from identity_user_list), username (required non-blank new login name, trimmed, lowercased, and Unicode-NFC-normalized), and expectedVersion (integer version returned by identity_user_list).
 Returns: { user: { principalId, version, username, status, roleIds, email? } } with the normalized username and incremented version.
 Side effects: Updates the user's username, increments version, and appends a username-change audit record in durable storage. Does not change email, password, principalId, roles, or existing sessions.
-Fails when: expectedVersion is missing or stale, input fails schema validation, the caller lacks user.manage even for self edits (IdentityForbiddenError / FORBIDDEN), the user is missing (IdentityNotFoundError), a non-owner targets an owner account (OwnerRequiredError / OWNER_REQUIRED), the normalized username is blank (IdentityValidationError / VALIDATION_ERROR), the target user is in Trash (IdentityConflictError with code USER_IN_TRASH), or the requested username is already taken by an active or trashed user (IdentityConflictError with code RESOURCE_CONFLICT or USERNAME_IN_TRASH).
+Fails when: expectedVersion is missing (Error) or stale (VERSION_CONFLICT), input fails schema validation, username changes are unconfigured (Error), the caller lacks user.manage even for self edits (IdentityForbiddenError), the user is missing (IdentityNotFoundError), a non-owner targets an owner account (OwnerRequiredError), the normalized username is blank (IdentityValidationError), the target user is in Trash (IdentityConflictError with code USER_IN_TRASH), or the requested username is already taken by an active or trashed user (IdentityConflictError with code RESOURCE_CONFLICT or USERNAME_IN_TRASH).
 Keywords: change username, rename user, update login name. Example requests: "change Morgan's username to morgan-editor", "rename a team member's login"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: USER_MANAGE },
@@ -285,7 +285,7 @@ Don't use when: You want to restore a disabled user's access (use identity_user_
 Arguments: principalId (required; obtain from identity_user_list).
 Returns: { user: { principalId, version, username, status, roleIds, email? } } with status "disabled".
 Side effects: Sets the principal's status to "disabled" and records disabledAt in durable storage; calling on an already-disabled user is an idempotent no-op. Does not hard-delete the principal or audit records.
-Fails when: Input fails schema validation, the caller lacks user.manage (IdentityForbiddenError / FORBIDDEN), the principal is missing (IdentityNotFoundError), the target is the seeded owner or disabling them would leave zero active owners, or a non-owner targets an owner account (OwnerRequiredError / OWNER_REQUIRED).
+Fails when: Input fails schema validation, the caller lacks user.manage (IdentityForbiddenError), the principal is missing (IdentityNotFoundError), the target is the seeded owner, disabling them would leave zero active owners, or a non-owner targets an owner account (OwnerRequiredError).
 Keywords: disable user, revoke access, suspend account. Example requests: "remove Sam's access to the workspace", "deactivate an old admin account"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: USER_MANAGE },
@@ -301,7 +301,7 @@ Don't use when: You want to suspend a user (use identity_user_disable instead), 
 Arguments: principalId (required; obtain from identity_user_list).
 Returns: { user: { principalId, version, username, status, roleIds, email? } } with status "active".
 Side effects: Sets the principal's status to "active" and clears disabledAt in durable storage; calling on an already-active user is an idempotent no-op. Does not modify roles, email, or password.
-Fails when: Input fails schema validation, the caller lacks user.manage (IdentityForbiddenError / FORBIDDEN), the principal is missing (IdentityNotFoundError), the target is not a kind="user" principal (IdentityValidationError / VALIDATION_ERROR), or a non-owner targets an owner account (OwnerRequiredError / OWNER_REQUIRED).
+Fails when: Input fails schema validation, the caller lacks user.manage (IdentityForbiddenError), the principal is missing (IdentityNotFoundError), the target is not a kind="user" principal (IdentityValidationError), or a non-owner targets an owner account (OwnerRequiredError).
 Keywords: enable user, reactivate account, restore access. Example requests: "re-enable Jordan's account", "turn Alex's login back on"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: USER_MANAGE },
@@ -316,7 +316,7 @@ Don't use when: You want to list existing roles (use identity_role_list instead)
 Arguments: name (required non-blank human-readable role name; trimmed before saving).
 Returns: { role: { id, name, isBuiltin, version } } with isBuiltin false and version 1. Pass id as roleId to identity_role_assign, identity_role_rename, or identity_role_delete.
 Side effects: Saves a new custom role row in durable storage. Starts with no policies attached and confers no permissions (attaching policies to a role is not an agent-callable operation).
-Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError / FORBIDDEN), or name is blank/whitespace-only (IdentityValidationError / VALIDATION_ERROR).
+Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), or name is blank/whitespace-only (IdentityValidationError).
 Keywords: create role, new role, custom role. Example requests: "make a new role called Editors", "create a custom access role"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
@@ -336,7 +336,7 @@ Don't use when: You want to attach a policy directly to a user (use identity_pol
 Arguments: principalId (user id from identity_user_list or identity_user_create) and roleId (role id from identity_role_list or identity_role_create).
 Returns: { assigned: { principalId, roleId } } confirming the linked user and role.
 Side effects: Saves a principal-role assignment row in durable storage. One-directional: cannot be undone by any tool, and never modifies the role's policies or other users.
-Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError / FORBIDDEN), the principal or role does not exist (IdentityNotFoundError), the target is not kind="user" (IdentityValidationError / VALIDATION_ERROR), a non-owner targets an owner account (OwnerRequiredError / OWNER_REQUIRED), or the role confers any permission the caller does not itself hold unconstrained (GrantExceedsIssuerError / GRANT_EXCEEDS_ISSUER).
+Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), the principal or role does not exist (IdentityNotFoundError), the target is not kind="user" (IdentityValidationError), a non-owner targets an owner account (OwnerRequiredError), or the role confers any permission the caller does not itself hold unconstrained (GrantExceedsIssuerError).
 Keywords: assign role, grant permissions, give role. Example requests: "give Sam the editor role", "make Alex an admin"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
@@ -356,7 +356,7 @@ Don't use when: You want to create a new role (use identity_role_create instead)
 Arguments: roleId (from identity_role_list), name (required non-blank new name; trimmed), and expectedVersion (integer version returned by identity_role_list).
 Returns: { role: { id, name, isBuiltin, version } } with the updated name and incremented version.
 Side effects: Updates the role's name and increments version in durable storage. Does not change which users or policies are linked to the role.
-Fails when: expectedVersion is missing or stale, input fails schema validation, the caller lacks role.manage (IdentityForbiddenError / FORBIDDEN), the role is missing (IdentityNotFoundError), or the role is built-in (isBuiltin: true) or name is blank (IdentityValidationError / VALIDATION_ERROR).
+Fails when: expectedVersion is missing (Error) or stale (VERSION_CONFLICT), input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), the role is missing (IdentityNotFoundError), or the role is built-in (isBuiltin: true) or name is blank (IdentityValidationError).
 Keywords: rename role, edit role name, update role. Example requests: "rename the Writers role to Editorial team", "change a custom role's name"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
@@ -376,7 +376,7 @@ Don't use when: You want to delete a policy (use identity_policy_delete instead)
 Arguments: roleId (required; obtain from identity_role_list and verify isBuiltin is false).
 Returns: { deleted: { roleId } } confirming the deleted role id.
 Side effects: Permanently deletes the role row from durable storage. Does not modify any users or policies.
-Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError / FORBIDDEN), the role does not exist (IdentityNotFoundError), the role is built-in (IdentityValidationError / VALIDATION_ERROR), or the role is still assigned to at least one principal (IdentityConflictError / RESOURCE_CONFLICT; there is no unassign operation).
+Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), the role does not exist (IdentityNotFoundError), the role is built-in (IdentityValidationError), or the role is still assigned to at least one principal (IdentityConflictError).
 Keywords: delete role, remove role, drop custom role. Example requests: "delete the old test role", "remove an unused custom role"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
@@ -395,7 +395,7 @@ Don't use when: You want to list existing policies (use identity_policy_list ins
 Arguments: name (required non-blank policy name; trimmed) and optional description.
 Returns: { policy: { id, version, name, isBuiltin, isFrozen, description? } } with isBuiltin false, isFrozen false, and version 1. Pass id as policyId to identity_policy_update, identity_policy_delete, or identity_policy_attach.
 Side effects: Saves a new custom policy row in durable storage. Starts with zero permissions (adding permissions to a policy is human-UI-only, not agent-callable).
-Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError / FORBIDDEN), or name is blank/whitespace-only (IdentityValidationError / VALIDATION_ERROR).
+Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), or name is blank/whitespace-only (IdentityValidationError).
 Keywords: create policy, new policy, custom permission policy. Example requests: "create a new policy for editors", "add a custom access policy"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
@@ -418,7 +418,7 @@ Don't use when: You want to create a policy (use identity_policy_create instead)
 Arguments: policyId (from identity_policy_list), expectedVersion (integer version from identity_policy_list), and at least one of name (non-blank if provided; omit to leave unchanged) or description (omit to leave unchanged).
 Returns: { policy: { id, version, name, isBuiltin, isFrozen, description? } } with the updated fields and incremented version.
 Side effects: Updates the policy's name and/or description and increments version in durable storage. Does not change the policy's permissions or which users/roles reference it.
-Fails when: expectedVersion is missing or stale, input fails schema validation, the caller lacks role.manage (IdentityForbiddenError / FORBIDDEN), the policy does not exist (IdentityNotFoundError), or the policy is built-in or frozen, neither name nor description is supplied, or name is blank (IdentityValidationError / VALIDATION_ERROR).
+Fails when: expectedVersion is missing (Error) or stale (VERSION_CONFLICT), input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), the policy does not exist (IdentityNotFoundError), or the policy is built-in or frozen, neither name nor description is supplied, or name is blank (IdentityValidationError).
 Keywords: update policy, rename policy, edit policy description. Example requests: "change the description on the editorial policy", "rename a custom policy"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
@@ -443,7 +443,7 @@ Don't use when: You want to delete a role (use identity_role_delete instead), ed
 Arguments: policyId (required; obtain from identity_policy_list and verify isBuiltin and isFrozen are false).
 Returns: { deleted: { policyId } } confirming the deleted policy id.
 Side effects: Cascades deletion of the policy's own policy_permissions rows and deletes the policy row in one transaction. Does not affect other policies, roles, or users.
-Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError / FORBIDDEN), the policy does not exist (IdentityNotFoundError), the policy is built-in or frozen (IdentityValidationError / VALIDATION_ERROR), or the policy is still referenced by any role or attached to any user (IdentityConflictError / RESOURCE_CONFLICT).
+Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), the policy does not exist (IdentityNotFoundError), the policy is built-in or frozen (IdentityValidationError), or the policy is still referenced by any role or attached to any user (IdentityConflictError).
 Keywords: delete policy, remove policy, drop custom policy. Example requests: "delete the unused draft policy", "remove a custom policy"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
@@ -463,7 +463,7 @@ Don't use when: You want to grant a role to a user (use identity_role_assign ins
 Arguments: principalId (user id from identity_user_list or identity_user_create) and policyId (policy id from identity_policy_list or identity_policy_create).
 Returns: { attached: { principalId, policyId } } confirming the linked user and policy.
 Side effects: Saves a principal-policy attachment row in durable storage for that single user. One-directional (no detach tool); does not modify the policy or any other user.
-Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError / FORBIDDEN), the principal or policy does not exist (IdentityNotFoundError), the target is not kind="user" (IdentityValidationError / VALIDATION_ERROR), a non-owner targets an owner account (OwnerRequiredError / OWNER_REQUIRED), or the policy confers any permission the caller does not itself hold unconstrained (GrantExceedsIssuerError / GRANT_EXCEEDS_ISSUER).
+Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), the principal or policy does not exist (IdentityNotFoundError), the target is not kind="user" (IdentityValidationError), a non-owner targets an owner account (OwnerRequiredError), or the policy confers any permission the caller does not itself hold unconstrained (GrantExceedsIssuerError).
 Keywords: attach policy, grant policy, direct permissions. Example requests: "attach the publishing policy to Sam", "give Alex this permission policy directly"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },

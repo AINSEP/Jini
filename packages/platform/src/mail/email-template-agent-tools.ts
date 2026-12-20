@@ -121,7 +121,7 @@ Don't use when: Creating a new template — use email_template_create instead; p
 Arguments: id (required non-empty string, max 200 characters) from email_template_list or email_template_get; html (required non-empty string) is the full replacement HTML document; expectedVersion (required positive integer) must equal the version returned by email_template_get. ${FIELD_CONTRACT}
 Returns: { id, name, subject, fields, version, updatedAt, html, undeclaredFields } for the saved template, with an incremented version.
 Side effects: Overwrites the template's stored HTML document and records a new revision when expectedVersion matches. Writes nothing on conflict and sends no email.
-Fails when: Caller lacks ${copy.editHtmlPermission} permission (EMAIL_TEMPLATES_FORBIDDEN), input is not an object or expectedVersion is missing/invalid (ToolInputError / EMAIL_TEMPLATES_INVALID_INPUT), id does not exist (EMAIL_TEMPLATES_NOT_FOUND), or expectedVersion is stale or another writer edited the template concurrently (EMAIL_TEMPLATES_VERSION_CONFLICT).
+Fails when: Caller lacks ${copy.editHtmlPermission} permission (EMAIL_TEMPLATES_FORBIDDEN), input is not an object or expectedVersion is missing or malformed (ToolInputError), id or html is invalid or expectedVersion is below 1 (EMAIL_TEMPLATES_INVALID_INPUT), id does not exist (EMAIL_TEMPLATES_NOT_FOUND), or expectedVersion is stale or another writer edited the template concurrently (EMAIL_TEMPLATES_VERSION_CONFLICT).
 Keywords: edit email template, update email html, change email text, "Update the welcome email template copy", "Edit the HTML of the receipt email"`,
       sideEffects: "mutates-durable-state" as const,
       authorization: { permission: copy.editHtmlPermission },
