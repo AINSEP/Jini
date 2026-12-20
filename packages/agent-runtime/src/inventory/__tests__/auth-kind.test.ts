@@ -71,3 +71,14 @@ test('subscription-only text status accepts CLI notices around the login phrase'
   expect(classify('Status: Logged in using an API key.')).toBe('signed-out');
   expect(classify('Status could not be checked.')).toBe('unknown');
 });
+
+test('subscription probes join stream evidence but cap each stream in UTF-8 bytes', () => {
+  const stdout = 'x'.repeat(64_000);
+  const status = 'Logged in using ChatGPT';
+  const stderr = 'é'.repeat(31_988) + '\n' + status;
+  expect(classifyCliAuth({ agentId: 'codex', stdout, stderr }, { probeMode: 'subscription' })).toBe('subscription');
+  expect(classifyCliAuth({ agentId: 'codex', stdout, stderr: stderr + '!' }, { probeMode: 'subscription' })).toBe('unknown');
+  expect(classifyCliAuth({ agentId: 'custom', stdout: 'Credentials', stderr: '  Work Account' }, {
+    probeMode: 'subscription', storedCredentialMatches: line => line.includes('Work Account'),
+  })).toBe('subscription');
+});
