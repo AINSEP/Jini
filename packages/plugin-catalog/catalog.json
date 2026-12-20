@@ -148,7 +148,7 @@
   {
     "kind": "agent",
     "path": "calendar",
-    "pluginVersion": "0.2.1",
+    "pluginVersion": "0.2.2",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -177,7 +177,7 @@
       "lib/types.d.ts": "sha256-555f51439bfa5239efe6eddb01dd02e1f59bed083dd5a9ba175b8af8b0dbca7b",
       "lib/validate.mjs": "sha256-cf0a4c4407e83bc4913e81e6de4788eec611eeb10bce6ebc9bb4699805287d48",
       "mcp.json": "sha256-8c185b5361e47926eb9ee21c6539cef19836f7b25c6f08a018f56079668cdc35",
-      "plugin.json": "sha256-1a4eaa6921d7d7a687b4e8bc6522040f5d0ed881daa4ceecd88da0923d998be5",
+      "plugin.json": "sha256-7018ee1bfbee052681606bd413f9b5cd17690a02e5ad53716e443f4154cd9695",
       "providers/event-source.mjs": "sha256-7ce9cbe9011bf5a221cce3a3c602466624723ee0cf656ad8272a7e5e9ff5d463",
       "providers/remote/availability.mjs": "sha256-922ae7be99f042a22a2b2928d355cc5eecfeab48f76cd428e16d8053d67f1991",
       "providers/remote/events.mjs": "sha256-1308a1a0b64b5901433b1ff16ae6e2668a8dc3e94e0b04fc0ca0827f39872f38",
@@ -197,7 +197,7 @@
       "tools/list-events.mjs": "sha256-f6c2f74d2e44874e63345d60ebefa30c5e16016942271cce54caf0d01c1af541",
       "tools/update-event.mjs": "sha256-6dcaedde86c52878bee34ce1a2bbee80dfd8ce90068cde4297f772984d91a5dd",
       "ui/actions.mjs": "sha256-ce9c9a57d1ae8a6da8ca693ef7bf13fa075d48ecd5a04ccf09294cf54652446f",
-      "ui/calendar.css": "sha256-889485ce028f50e4e51a64029eda101358c235c2f44e916571ad1dc4f39b4132",
+      "ui/calendar.css": "sha256-3e83659f45d0b40b3247d4dfa32b9efc0b4c8bf636b174dafb063f0b1a682b45",
       "ui/calendar.html": "sha256-fd5836be7d12227f6e5e86427c85be4360b08ac816d311b45b01e6cabbebf77c",
       "ui/calendar.mjs": "sha256-31a0be387513d0abf57b9b1e4dc91637950fa10d526cfa1a34b82f831b27ae8c",
       "ui/copy.mjs": "sha256-8a8e6f98a7a45250eeb168a113d43b26cb9ec022587c186accaa746644e9bd75",
