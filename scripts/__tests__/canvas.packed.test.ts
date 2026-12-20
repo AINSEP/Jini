@@ -126,6 +126,7 @@ describe('packed Canvas consumers', () => {
         assert.equal(canvas.createSqlCanvasStore, undefined);
         assert.equal(canvas.createBrowserCapture, undefined);
         assert.equal(canvas.createBrowserMeasure, undefined);
+        assert.equal(canvas.createBrowserLint, undefined);
         assert.equal(canvas.createBrowserSvg, undefined);
       `);
       expect(root.status, root.stderr || root.stdout).toBe(0);
@@ -138,13 +139,14 @@ describe('packed Canvas consumers', () => {
       const optional = run(dir, `
         import assert from 'node:assert/strict';
         import { createSqlCanvasStore, canvasMigrations } from '@jini-ai/canvas/sql';
-        import { createBrowserCaptureScreenshot, createBrowserMeasure, createBrowserSvg } from '@jini-ai/canvas/adapters/browser-capture';
+        import { createBrowserCaptureScreenshot, createBrowserLint, createBrowserMeasure, createBrowserSvg } from '@jini-ai/canvas/adapters/browser-capture';
         assert.equal(typeof createSqlCanvasStore, 'function');
         assert.deepEqual(canvasMigrations.map(step => step.id), [
           '0001_canvas_boards_and_checkpoints', '0002_canvas_thumbnail_render_signature',
         ]);
         assert.equal(typeof createBrowserCaptureScreenshot, 'function');
         assert.equal(typeof createBrowserMeasure, 'function');
+        assert.equal(typeof createBrowserLint, 'function');
         assert.equal(typeof createBrowserSvg, 'function');
       `);
       expect(optional.status, optional.stderr || optional.stdout).toBe(0);
@@ -211,7 +213,7 @@ describe('packed Canvas consumers', () => {
       const manifest = readManifest(installed);
       expect(Object.keys(manifest.exports).sort()).toEqual([
         '.', './adapters/browser-capture', './adapters/excalidraw', './adapters/grapesjs', './adapters/grida-snap', './adapters/parse5', './annotation-canvas',
-        './board', './document-editor', './document-editor/style.css', './html-editor', './sketch-editor', './sql', './views', './views/core',
+        './board', './document-editor', './document-editor/style.css', './html-editor', './panels', './sketch-editor', './sql', './views', './views/core',
       ]);
       for (const target of Object.values(manifest.exports)) {
         // A stylesheet export points directly to an asset and has no type declaration.
@@ -226,6 +228,20 @@ describe('packed Canvas consumers', () => {
       for (const name of ['event-schedule.json', 'resource-checkout.json']) {
         expect(existsSync(join(installed, 'examples', name)), name).toBe(true);
       }
+      for (const peer of ['react', 'react-dom']) {
+        copyRuntimeTree(dir, peer, join(packages, 'canvas', 'node_modules', peer));
+      }
+      const inspection = run(dir, `
+        import assert from 'node:assert/strict';
+        import { createElement } from 'react';
+        import { renderToStaticMarkup } from 'react-dom/server';
+        import { InspectPanel } from '@jini-ai/canvas/panels';
+        const html = renderToStaticMarkup(createElement(InspectPanel, {
+          selection: null, labels: { title: 'Inspect element', emptySelection: 'Select an element' },
+        }));
+        assert.equal(html, '<section aria-label="Inspect element" style="overflow-wrap:anywhere"><h3>Inspect element</h3><p>Select an element</p></section>');
+      `);
+      expect(inspection.status, inspection.stderr).toBe(0);
       expectEditorStyles(installed, manifest);
       await pack(dir, 'ui');
       const uiDir = join(dir, 'node_modules', '@jini-ai', 'ui');

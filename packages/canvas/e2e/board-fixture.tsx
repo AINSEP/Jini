@@ -5,9 +5,10 @@ import {
   createExcalidrawBoardScene, excalidrawBoardScene, realSketchEditorEngine, SketchEditor,
   type SketchScene, type SketchSvgExport,
 } from '@jini-ai/canvas/adapters/excalidraw';
-import type { CanvasDrawingElement, CanvasSnapshot } from '@jini-ai/canvas';
+import { InspectPanel, type InspectPanelProps } from '@jini-ai/canvas/panels';
+import type { CanvasDrawingElement, CanvasScreenInspection, CanvasSnapshot } from '@jini-ai/canvas';
 import sample from '../examples/event-schedule.json';
-import { captureSample, measureSample, svgSample } from './capture-fixture.js';
+import { captureSample, contrastSample, measureSample, svgSample } from './capture-fixture.js';
 
 const narrow = new URLSearchParams(location.search).has('narrow');
 const key = narrow ? 'canvas-browser-host-board' : 'canvas-browser-regression-board';
@@ -85,6 +86,7 @@ Object.assign(window, { canvasSmoke: {
   savedDrawing: () => board.drawing,
   capture: captureSample,
   measure: measureSample,
+  contrast: contrastSample,
   svg: svgSample,
   componentPreview,
   zoom: () => zoom,
@@ -103,7 +105,8 @@ const editor = <BoardCanvas layoutRef={layoutRef} fixedScreenSize={narrow}
 />;
 
 const root = createRoot(document.querySelector('#root')!);
-root.render(new URLSearchParams(location.search).has('drawing') ? <DrawingExportFixture /> : narrow
+root.render(new URLSearchParams(location.search).has('inspect') ? <InspectionFixture />
+  : new URLSearchParams(location.search).has('drawing') ? <DrawingExportFixture /> : narrow
   ? <main style={{ width: 580, height: 640 }}>
     <div style={{ height: 100 }} />
     <div style={{ height: 600 }}>{editor}</div>
@@ -149,3 +152,57 @@ function DrawingExportFixture() {
     }}
   />;
 }
+
+
+const inspectLabels: InspectPanelProps['labels'] = {
+  title: 'Inspect element', emptySelection: 'Select an element', pending: 'Reading selection',
+  failure: 'Inspection failed', retry: 'Retry', ancestry: 'Element path',
+  incompleteAncestry: 'Path may be incomplete', authoredCss: 'Authored CSS',
+  noDeclarations: 'No inline declarations', computedCss: 'Computed CSS',
+  box: 'Box model', measurementsUnavailable: 'Measurements unavailable',
+  tokenReferences: 'Token references', unresolvedToken: 'Unresolved', tokenMatches: 'Probable token matches',
+  component: 'Component', override: 'Text override', emptyValue: 'Empty string',
+  bounds: { x: 'X', y: 'Y', width: 'Width', height: 'Height' },
+  sides: { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' },
+  layers: { margin: 'Margin', border: 'Border', padding: 'Padding' },
+};
+
+function InspectionFixture() {
+  const [handle, select] = useState('summary');
+  return <>
+    <button type="button" onClick={() => select('detail')}>Select detail</button>
+    <button type="button" onClick={() => select('measured')}>Select measured</button>
+    <InspectPanel selection={{ boardId: 'fixture', screenId: 'schedule', handle, revision: 7 }}
+      labels={inspectLabels} inspect={readInspection}
+      formatColour={value => `Formatted ${value}`}
+    />
+  </>;
+}
+
+const readInspection: InspectPanelProps['inspect'] = ({ screenId, handle }, { signal }) => {
+  const result: CanvasScreenInspection = {
+    screenId, handle, revision: 7, ancestors: ['page'], ancestryComplete: true,
+    measurementCoverage: 'unbound',
+    declarations: [
+      { property: 'color', value: handle === 'summary' ? 'red' : 'var(--ink)', important: false },
+      { property: 'color', value: 'var(--missing)', important: true },
+    ],
+    references: [{ property: 'color', name: '--ink', value: '#123456' }, { property: 'color', name: '--missing' }],
+    matches: [{ property: 'color', name: '--accent', type: 'color', value: '#123456' }],
+    instance: { screenId, handle, componentId: 'event', props: { badge: false, title: '<detail>' } },
+  };
+  // Ignore cancellation deliberately so the browser test can deliver the stale reply.
+  if (handle === 'summary') return new Promise(resolve => {
+    Object.assign(window, { finishStaleInspection: () => {
+      resolve(result);
+      return signal.aborted;
+    } });
+  });
+  if (handle === 'measured') return Promise.resolve({
+    ...result, measurementCoverage: 'computed', computed: {
+      handle, box: { x: 1, y: 2, width: 100, height: 40 },
+      styles: { 'padding-left': '3px', 'border-top-width': '1px', 'margin-right': '6px', color: 'rgb(18, 52, 86)' },
+    },
+  });
+  return Promise.resolve(result);
+};
