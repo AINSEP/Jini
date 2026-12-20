@@ -12,6 +12,8 @@ export type Confinement = {
   messages?: BudgetMessages;
   /** Launches the wrapped command and owns its cleanup when the supplied signal aborts. */
   runner?: typeof runProgram;
+  /** Opt in for a custom runner that starts a dedicated POSIX group and reports its leader PID. */
+  hardKillOnBreach?: boolean;
 };
 
 /** One launch's runner options, without the program and arguments the sandbox wraps. */
@@ -40,10 +42,10 @@ function budgetMessage(kind: keyof BudgetMessages, label: string) {
 
 /**
  * Prepare one confined program launch: wrap it in `confinement.sandbox` for `scope`, then return a function that runs it
- * through `runProgram` (argument array, no shell, empty `PATH`, own process group, timeout, SIGTERM then SIGKILL). A
+ * through `runProgram` (argument array, no shell, `PATH` empty by default, own process group, timeout, SIGTERM then SIGKILL). A
  * sandbox that is missing refuses here as `unavailable`, before anything starts; the program never runs unconfined.
  * While it runs, the memory watch follows its process, and the files under `scope.writable` are walked every tick
- * without following links. Over either budget the whole process group is killed and the launch rejects with an
+ * without following links. Over either budget the built-in runner is hard-killed and the launch rejects with an
  * `unavailable` refusal naming the budget. A launch the sandbox refused to start rejects as `unavailable` too, so it
  * is never mistaken for an program crash or refusal.
  *
@@ -87,17 +89,16 @@ export async function runConfined(request: ProgramRequest, scope: SandboxScope, 
 
 /**
  * Check the running launch against its budgets until `signal` aborts: memory as the watch reports it, and every tick
- * the bytes under `folders`, one walk at a time. Over either budget the whole process group is killed at once, and
- * the launch stops with a refusal naming the budget it outgrew.
+ * the bytes under `folders`, one walk at a time. The launch is aborted with a refusal naming the budget it outgrew.
  */
 function watch(input: { pid: number; folders: readonly string[]; confinement: Confinement; stop: AbortController; label: string; signal: AbortSignal }) {
-  const { pid, folders, confinement: { memory, limits: budget, messages, runner = runProgram }, stop, label, signal } = input;
+  const { pid, folders, confinement: { memory, limits: budget, messages, runner = runProgram, hardKillOnBreach = runner === runProgram }, stop, label, signal } = input;
   const breach = (kind: keyof BudgetMessages) => {
     // Multiple watchers can report at once. The first breach determines the error.
     if (stop.signal.aborted || signal.aborted) return;
     stop.abort(new SandboxUnavailable(messages?.[kind] ?? budgetMessage(kind, label)));
-    // A custom runner owns termination and may use a different process-group layout.
-    if (runner !== runProgram) return;
+    // Only signal a custom runner directly if it confirms the reported PID owns a dedicated group.
+    if (!hardKillOnBreach) return;
     try { process.kill(process.platform === 'win32' ? pid : -pid, 'SIGKILL'); }
     catch { /* The group has already exited. */ }
   };
