@@ -166,7 +166,7 @@ function includePdfBacklinks(fileSheet: Sheet['fileSheet'], RecordBacklinks: Doc
   return { summary, tabs: { details: render('details'), tags: render('tags'), actions: render('actions') } };
 }
 
-function FormEditActions({ edits, t }: { edits: Edits; t: ReturnType<DocumentsUi['useT']> }) {
+function FormEditActions({ edits, t, ui }: { edits: Edits; t: ReturnType<DocumentsUi['useT']>; ui: DocumentsUi }) {
   if (!Object.keys(edits.values).length) return null;
   return <div className="jini-office-pdf-controls">
     <button disabled={edits.busy} onClick={() => void edits.run({ action: 'preview' })}>{t('Preview changes')}</button>
@@ -197,7 +197,7 @@ export default function PdfFile({ ui, usePdfViewHook = usePdfView, usePdfFileHoo
     </PdfSheet>
   </div>;
   return <section className="jini-office-pdf-document">
-    <FormEditActions edits={edits} t={t} />
+    <FormEditActions edits={edits} t={t} ui={ui} />
     {view.error && <p className="jini-office-pdf-notice" role="alert">{diagnostic(view.error, t)}</p>}
     <PdfDocumentContent ui={ui} key={id} file={file} edits={edits} viewer={viewer} id={id} bridge={bridge} view={view} title={title} fileSheet={linkedSheet} onClose={closeSheet} />
     {!fileSheet && <RecordBacklinks kind="pdf" id={id} />}
