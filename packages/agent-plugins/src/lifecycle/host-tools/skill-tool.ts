@@ -93,12 +93,12 @@ function buildPluginToolDescription(
     : `Defaults to '${defaultSkillName}'.`;
   return [
     `Load ${humanPlugin} guidance.`,
-    "Use when: Planning work.",
-    "Don't use when: Finding plugins.",
-    `Arguments: Skill or file. ${defaultNote}`,
-    "Returns: Guidance, skills, files.",
+    "Use when: Planning.",
+    "Don't use when: Use search_agent_plugin_local for discovery.",
+    `Arguments: Optional skill/file. ${defaultNote}`,
+    "Returns: guidance, files, availableSkills.",
     "Side effects: None.",
-    "Fails when: Unavailable." + (navigation === undefined ? "" : ` ${navigation}`),
+    "Fails when: ToolInputError, extra fields (Error), or denial." + (navigation === undefined ? "" : ` ${navigation}`),
   ].join("\n");
 }
 

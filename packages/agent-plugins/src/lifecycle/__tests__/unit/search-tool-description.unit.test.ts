@@ -14,7 +14,7 @@ test('the default search description names no host tool', () => {
   expect(text).not.toMatch(HOST_NAMES);
   expect(text).toContain('Find an installed plugin by what you want to do, including plugins that are off.');
   expect(text).toContain('You know which plugin you need and want its full instructions.');
-  expect(text.split('\n').find(line => line.startsWith('Arguments:'))).toBe('Arguments: Leave the query empty to list all installed plugins in plugin ID order. Use the returned nextOffset as offset to continue, keeping the query and limit unchanged.');
+  expect(text.split('\n').find(line => line.startsWith('Arguments:'))).toBe('Arguments: Optional query, offset (default 0), and limit (1–50, default 10). Leave the query empty to list all installed plugins in plugin ID order. Use the returned nextOffset as offset to continue, keeping the query and limit unchanged.');
 });
 
 test('host tool names in the search description come from the host messages', () => {

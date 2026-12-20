@@ -209,10 +209,10 @@ function delegatedGatewayDescription({ variant, options }: { variant: DelegatedG
     variant.purpose,
     `Use when: ${variant.useWhen}`,
     `Don't use when: ${variant.dontUseWhen}`,
-    'Arguments: Use a tool id from discovery or an advertised local command name. Put the tool’s arguments inside input. Top-level tool arguments move there when they do not conflict.',
-    `Returns: The tool’s status and result, or its display content when present.${operationGuidance(options)}`,
+    'Arguments: Supply toolId from discovery or as an advertised local command name. Use input for the tool’s arguments, and operationId when the host supplies an operation ID. Nonconflicting top-level tool arguments can be moved into input.',
+    `Returns: The tool’s result, which can include display content.${operationGuidance(options)}`,
     `Side effects: ${variant.effects} ${APPROVAL_GUIDANCE}`,
-    `Fails when: Access is refused (403 TOOL_OPERATION_DENIED), approval expires (408 TOOL_APPROVAL_TIMEOUT), or the tool stops or fails (which can return 500 INTERNAL_ERROR). ${variant.extraRefusal}`.trimEnd(),
+    `Fails when: A missing toolId raises ToolInputError. Daemon errors include BAD_REQUEST for invalid arguments, TOOL_OPERATION_DENIED for denial, TOOL_APPROVAL_TIMEOUT for expired approval, and TOOL_EXECUTION_FAILED or INTERNAL_ERROR for execution failures. ${variant.extraRefusal}`.trimEnd(),
   ].join('\n');
 }
 

@@ -219,16 +219,16 @@ function commandGateway(tool: McpToolDef, { legacy, readOnly }: { legacy: boolea
       'Use when: You have found a read-only command via search_tools or describe_tool and are ready to execute it.\n' +
       'Don\'t use when: The command can make changes — use execute_delegated_tool instead. If you do not yet know the toolId or input schema, use search_tools and describe_tool first.\n' +
       'Arguments: toolId is the required command ID; input is an optional object containing that command\'s arguments (omit for no arguments).\n' +
-      'Returns: The command\'s output (paged if oversized), or a command input recovery payload with issues and example when input validation fails.\n' +
+      'Returns: The command\'s output, which can be paged when result paging is available. Invalid command arguments can return a recovery payload with issues and an input example when available.\n' +
       'Side effects: None — enforces read-only classification and refuses any command that can mutate state.\n' +
-      'Fails when: Throws ToolInputError when the command is unavailable or not read-only ("This command is unavailable for this caller. Use search_tools to find a command you can access."), when the command has an unavailable reason, or when input is not an object ("Command arguments must be an object."); host dispatch errors propagate.'
+      'Fails when: Throws ToolInputError when toolId is missing, the command is unavailable or not read-only ("This command is unavailable for this caller. Use search_tools to find a command you can access."), when the command has an unavailable reason, or when input is not an object ("Command arguments must be an object."); host dispatch errors propagate.'
     : 'Run a command by toolId. Send its arguments under input. Use search_tools and describe_tool to find its schema and any example.\n' +
       'Use when: You have found a command via search_tools or describe_tool that may make changes and are ready to execute it.\n' +
       'Don\'t use when: The command is read-only — use execute_readonly_delegated_tool instead. If you do not yet know the toolId or input schema, use search_tools and describe_tool first.\n' +
       'Arguments: toolId is the required command ID; input is an optional object containing that command\'s arguments (omit for no arguments).\n' +
-      'Returns: The command\'s output (paged if oversized), or a command input recovery payload with issues and example when input validation fails.\n' +
+      'Returns: The command\'s output, which can be paged when result paging is available. Invalid command arguments can return a recovery payload with issues and an input example when available.\n' +
       'Side effects: Depends on the target command and may modify state or require confirmation.\n' +
-      'Fails when: Throws ToolInputError when the command is unavailable ("This command is unavailable for this caller. Use search_tools to find a command you can access."), when the command has an unavailable reason, or when input is not an object ("Command arguments must be an object."); host dispatch errors propagate.';
+      'Fails when: Throws ToolInputError when toolId is missing, the command is unavailable ("This command is unavailable for this caller. Use search_tools to find a command you can access."), when the command has an unavailable reason, or when input is not an object ("Command arguments must be an object."); host dispatch errors propagate.';
   return { ...tool, description, inputSchema: { ...tool.inputSchema, properties } };
 }
 
