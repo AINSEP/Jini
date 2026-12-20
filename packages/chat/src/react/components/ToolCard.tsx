@@ -32,7 +32,7 @@ import { Icon } from './Icon.js';
 import { SAFE_LINK_HREF } from './Markdown.js';
 import { TodoCard } from './TodoCard.js';
 import { targetAtOffset, toolRowTarget } from './ToolCard.rules.js';
-import { toolPresentation, type ToolPresentation } from '../../core/tool-presentation.js';
+import { delegatedCall, toolPresentation } from '../../core/tool-presentation.js';
 
 type ToolUseEvent = Extract<AgentEvent, { kind: 'tool_use' }>;
 type ToolResultEvent = Extract<AgentEvent, { kind: 'tool_result' }>;
@@ -73,7 +73,7 @@ export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileN
   // choice's protocol text must not reach any renderer, including one a host registers later.
   const content = result?.isError === true && isChoiceToolName({ name: name })
     ? <FailedChoiceCard result={result} useTHook={useT} useCopyToClipboardHook={useCopyToClipboardHook} />
-    : renderToolCardBody({ use, card, wrapper: presentation.wrapper, fileCtx: { projectFileNames, onRequestOpenFile }, registry, report });
+    : renderToolCardBody({ use, card, fileCtx: { projectFileNames, onRequestOpenFile }, registry, report });
   if (content === null) return null;
   // Tagged once here, at the single dispatch point every branch below funnels through, rather than
   // in each of the dozen card variants — one place to keep correct, and every variant (including a
@@ -146,7 +146,6 @@ interface ToolCardBodyArgs {
   card: CardProps;
   fileCtx: FileToolCtx;
   registry: ToolRendererRegistry;
-  wrapper?: ToolPresentation['wrapper'];
 }
 
 type FamilyCardRender = (card: CardProps, fileCtx: FileToolCtx) => ReactNode;
@@ -189,21 +188,7 @@ function renderToolCardBody(args: ToolCardBodyArgs): ReactNode {
 
   const { use, card, fileCtx } = args;
   const name = use.name;
-  // `execute_delegated_tool` is a transport wrapper: `@jini-ai/daemon`'s `delegated-tool-bridge.ts`
-  // always emits a second, canonical `tool_use` named after the real Jini tool id (`page.fill`,
-  // not `execute_delegated_tool`) alongside it — before calling `ToolExecutor`, so it exists even
-  // when the call fails at the tool-execution layer. Showing both floods the pane with the same
-  // action twice. Suppressed only on a *successful* result: a wrapper-level failure (a genuine
-  // transport error, not a tool-execution failure — those come back as a normal 'completed' result
-  // with status:'failed' inside it) has no matching canonical row to fall back on, so it must stay
-  // visible rather than disappear silently. (A wrapper that failed AFTER the bridge emitted its
-  // canonical row — e.g. a 400 on a refused input — never reaches here when rendered through
-  // `useToolTimeline`: `foldDelegatedWrapperCalls` drops it in favour of that canonical row. This
-  // check still covers a host that renders `<ToolCard>` straight from raw events.)
-  // Covers the read-only gateway (`execute_readonly_delegated_tool`) too.
-  // An outer transport receipt may have no bridge row; keep its inner call visible.
-  if (!args.wrapper && isDelegatedWrapperToolName({ name: name }) && card.result && !card.result.isError) return null;
-
+  // The timeline folds correlated wrapper events. A remaining wrapper may be the only record of the call.
   if (isTodoWriteToolName({ name: name })) return <TodoCard todos={parseTodoWriteInput({ input: use.input })} runStreaming={card.runStreaming} />;
   // Jini tool ids are dotted and wrapper names are `execute_*delegated_tool`, so neither ever
   // collides with a family name — the search/describe cards can sit in the same table as the rest
@@ -211,9 +196,6 @@ function renderToolCardBody(args: ToolCardBodyArgs): ReactNode {
   const family = FAMILY_CARDS.get(name);
   if (family) return family(card, fileCtx);
   if (JINI_TOOL_ID_PATTERN.test(name) || isDelegatedWrapperToolName({ name: name })) {
-    // The unsuppressed (failed-wrapper) case falls through here too: `name` is still
-    // `execute_delegated_tool`, so `jiniToolIdFromInput` recovers the real id from
-    // `{toolId, input}` instead of `DelegatedToolCard` receiving its own wrapper name as the title.
     return <DelegatedToolCard name={name} {...card} />;
   }
   return <GenericCard name={name} {...card} />;
@@ -263,11 +245,9 @@ interface DelegatedToolCardProps extends CardProps {
  * blob this replaces.
  */
 function DelegatedToolCard({ name, input, result, runStreaming, runSucceeded }: DelegatedToolCardProps) {
-  // Wrapper form (only reached on a failed wrapper call, per ToolCard's suppression comment):
-  // the real id and args are nested under {toolId, input}, not `input` itself.
-  const wrapper = (input ?? {}) as { toolId?: string; input?: unknown };
-  const toolId = isDelegatedWrapperToolName({ name: name }) ? (wrapper.toolId ?? name) : name;
-  const args = isDelegatedWrapperToolName({ name: name }) ? wrapper.input : input;
+  const wrapper = isDelegatedWrapperToolName({ name }) ? delegatedCall({ input }) : undefined;
+  const toolId = wrapper?.name ?? name;
+  const args = wrapper ? wrapper.input : input;
   return (
     <ExpandableCard
       className="jini-op-jini-tool"

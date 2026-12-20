@@ -31,7 +31,7 @@ it.each([policy, undefined])('lets a non-owner pick Antigravity with current pol
   const onChange = vi.fn();
   renderWithChatSurfaces(<AgentRuntimePicker agents={agents} value={{ agentId: 'claude' }} onChange={onChange}
     {...(nativeToolPolicy ? { nativeToolPolicy } : {})} />);
-  await user.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+  await user.click(screen.getByRole('button', { name: 'Choose agent' }));
   const agy = screen.getByRole('radio', { name: /Antigravity/ });
   // The note is the radio's description, read from the warning icon beside it (owner 2026-10-30).
   expect(agy).toHaveAccessibleDescription(note);
@@ -57,7 +57,7 @@ it.each(['claude', 'codex'])('keeps %s selectable under the existing tool limits
   const user = userEvent.setup();
   renderWithChatSurfaces(<AgentRuntimePicker agents={agents} value={{ agentId }} onChange={vi.fn()} nativeToolPolicy={policy} />);
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+  await user.click(screen.getByRole('button', { name: 'Choose agent' }));
   expect(screen.getByRole('radio', { name: agentId === 'claude' ? /Claude/ : /Codex/ })).toBeEnabled();
 });
 

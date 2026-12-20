@@ -31,7 +31,6 @@ export const HU: ChatDictionary = {
   "Chat": "Csevegés",
   "Chat settings": "Csevegés beállításai",
   "Checking working directory…": "Munkakönyvtár ellenőrzése…",
-  "Choose AI runtime": "MI-futtatókörnyezet kiválasztása",
   "Choose a model to send.": "A küldéshez válassz modellt.",
   "Choose a reasoning effort to send.": "A küldéshez válassz következtetési szintet.",
   "Choose agent": "Ügynök kiválasztása",

@@ -129,7 +129,7 @@ describe('proxy argument recovery', () => {
       it.each(['kui', 'different'])('rejects a duplicate query (%s) without executing', async (query) => {
         const result = await call({ tool, args: { toolId: 'search_agent_plugin_local', query, input: { query: 'kui' } } });
         expect(result.isError).toBe(true);
-        expect(result.structuredContent).toEqual({ failureStage: 'invalid_envelope' });
+        expect(result.structuredContent).toEqual({ failureStage: 'invalid_envelope', code: 'EXPECTED_TOOL_ID_INPUT_OBJECT' });
         expect(result.content).toEqual([{ type: 'text', text: `invalid arguments for ${tool.name}: put the tool's own arguments inside \`input\`\nSupply the command ID as \`toolId\` and its arguments in the nested \`input\` object.` }, { type: 'text', text: '[jini:invalid_envelope]' }]);
         expect(fetchImpl).not.toHaveBeenCalled();
       });
@@ -142,7 +142,7 @@ describe('proxy argument recovery', () => {
       ])('rejects malformed or conflicting input $input with a repair instruction', async ({ input, message }) => {
         const result = await call({ tool, args: { toolId: 'search_agent_plugin_local', query: 'kui', input } });
         expect(result.isError).toBe(true);
-        expect(result.structuredContent).toEqual({ failureStage: 'invalid_envelope' });
+        expect(result.structuredContent).toEqual({ failureStage: 'invalid_envelope', code: 'EXPECTED_TOOL_ID_INPUT_OBJECT' });
         expect(result.content).toEqual([{ type: 'text', text: `invalid arguments for ${tool.name}: ${message}\nSupply the command ID as \`toolId\` and its arguments in the nested \`input\` object.` }, { type: 'text', text: '[jini:invalid_envelope]' }]);
         expect(fetchImpl).not.toHaveBeenCalled();
       });
@@ -150,7 +150,7 @@ describe('proxy argument recovery', () => {
       it('guides a caller who sends the describe alias to the execution wrapper', async () => {
         const result = await call({ tool, args: { tool_id: 'page/read', input: { page: 1 } } });
         expect(result.isError).toBe(true);
-        expect(result.structuredContent).toEqual({ failureStage: 'invalid_envelope' });
+        expect(result.structuredContent).toEqual({ failureStage: 'invalid_envelope', code: 'EXPECTED_TOOL_ID_INPUT_OBJECT' });
         expect(result.content[0]).toMatchObject({ type: 'text', text: expect.stringContaining(
           'Supply the command ID as `toolId` and its arguments in the nested `input` object.',
         ) });
@@ -166,6 +166,32 @@ describe('proxy argument recovery', () => {
           ...(tool.name === 'execute_readonly_delegated_tool' ? { requireReadOnly: true } : {}),
         });
         expect(args).toEqual({ toolId: 'search_agent_plugin_local', input: '{"query":"kui"}' });
+      });
+
+      it.each([
+        { args: { toolId: 'record.update', input: { id: 'record-42' } } },
+        { input: { toolId: 'record.update', input: { id: 'record-42' } } },
+        { toolId: 'record.update', args: '{"id":"record-42"}' },
+      ])('repairs a delegated envelope %j before dispatch', async args => {
+        const result = await call({ tool, args });
+        expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(completed) }] });
+        expect(JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body))).toEqual({
+          runId: 'run-fixed', toolUseId: 'use-fixed', toolId: 'record.update', input: { id: 'record-42' },
+          ...(tool.name === 'execute_readonly_delegated_tool' ? { requireReadOnly: true } : {}),
+        });
+      });
+
+      it('preserves a tool-owned args key inside canonical input', async () => {
+        const input = { args: { id: 'record-42' } };
+        expect(await call({ tool, args: { toolId: 'record.update', input } }))
+          .toEqual({ content: [{ type: 'text', text: JSON.stringify(completed) }] });
+        expect(JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body)).input).toEqual(input);
+      });
+
+      it('still folds a scalar tool-owned args field', async () => {
+        const result = await call({ tool, args: { toolId: 'record.update', args: 'opaque value' } });
+        expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(completed) }] });
+        expect(JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body)).input).toEqual({ args: 'opaque value' });
       });
 
       it('never lets a folded runId or read-only flag override the host-owned envelope', async () => {

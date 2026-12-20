@@ -31,7 +31,6 @@ export const BN: ChatDictionary = {
   "Chat": "চ্যাট",
   "Chat settings": "চ্যাটের সেটিংস",
   "Checking working directory…": "কাজের ডিরেক্টরি পরীক্ষা করা হচ্ছে…",
-  "Choose AI runtime": "এআই রানটাইম বেছে নিন",
   "Choose a model to send.": "পাঠাতে একটি মডেল বেছে নিন।",
   "Choose a reasoning effort to send.": "পাঠাতে যুক্তির মাত্রা বেছে নিন।",
   "Choose agent": "এজেন্ট বেছে নিন",

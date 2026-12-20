@@ -39,11 +39,11 @@ function RuntimeTriggerIcon({ picker, isApi, byokRuntime, agentIconBasePath }: O
 function RuntimeTrigger({ base, picker, isApi, byokRuntime, agentIconBasePath, t }: RuntimeTriggerProps): ReactNode {
   return (
     <button
-      {...agentHandleProps({}, { base, action: 'trigger', role: 'button', label: t('Choose AI runtime') })}
+      {...agentHandleProps({}, { base, action: 'trigger', role: 'button', label: t('Choose agent') })}
       ref={picker.triggerRef}
       type="button"
       className={isApi ? 'jini-runtime-trigger' : 'jini-runtime-trigger jini-runtime-trigger--icon-only'}
-      aria-label={t('Choose AI runtime')}
+      aria-label={t('Choose agent')}
       aria-haspopup="dialog"
       aria-expanded={picker.open}
       aria-controls={picker.dialogId}
@@ -116,7 +116,7 @@ function RuntimePopoverContent({ base, picker, value, onChange, onRescan, scanni
       {...(picker.originTheme ? { 'data-theme': picker.originTheme } : {})}
       id={picker.dialogId}
       role="dialog"
-      aria-label={t('Choose AI runtime')}
+      aria-label={t('Choose agent')}
       aria-modal="false"
       style={picker.position}
       onKeyDown={picker.handlePopoverKeyDown}

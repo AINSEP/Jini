@@ -31,7 +31,6 @@ export const UR: ChatDictionary = {
   "Chat": "چیٹ",
   "Chat settings": "چیٹ کی ترتیبات",
   "Checking working directory…": "کام کی ڈائریکٹری کی جانچ ہو رہی ہے…",
-  "Choose AI runtime": "اے آئی رن ٹائم منتخب کریں",
   "Choose a model to send.": "بھیجنے کے لیے ماڈل منتخب کریں۔",
   "Choose a reasoning effort to send.": "بھیجنے کے لیے استدلال کی سطح منتخب کریں۔",
   "Choose agent": "ایجنٹ منتخب کریں",

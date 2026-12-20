@@ -31,7 +31,6 @@ export const KO: ChatDictionary = {
   "Chat": "채팅",
   "Chat settings": "채팅 설정",
   "Checking working directory…": "작업 디렉터리 확인 중…",
-  "Choose AI runtime": "AI 런타임 선택",
   "Choose a model to send.": "전송하려면 모델을 선택하세요.",
   "Choose a reasoning effort to send.": "전송하려면 추론 강도를 선택하세요.",
   "Choose agent": "에이전트 선택",

@@ -191,25 +191,26 @@ function createDelegatedGateway(
   { variant, runId }: CreateExecuteDelegatedToolToolRequiredArgs & { variant: DelegatedGatewayVariant },
   options: CreateExecuteDelegatedToolToolOptions,
 ): McpToolDef {
+  const example = { toolId: variant.readOnly ? 'get_run' : 'cancel_run', input: { runId: 'run-42' } };
   return defineMcpTool({
     name: variant.name, resolvesDeleteTarget: true,
     purpose: variant.purpose,
-    description: delegatedGatewayDescription({ variant, options }),
+    description: delegatedGatewayDescription({ variant, options, example }),
     metadata: { title: variant.discoveryTitle, search: variant.search },
-    inputExample: { toolId: variant.readOnly ? 'get_run' : 'cancel_run', input: { runId: 'run-42' } },
+    inputExample: example,
     argumentNormalization: { foldIntoInput: true },
-    inputSchema: delegatedGatewayInputSchema(),
+    inputSchema: delegatedGatewayInputSchema({ example }),
     annotations: delegatedAnnotations({ title: variant.title, readOnly: variant.readOnly }),
     handler: delegatedGatewayHandler({ runId, readOnly: variant.readOnly }, options),
   });
 }
 
-function delegatedGatewayDescription({ variant, options }: { variant: DelegatedGatewayVariant; options: CreateExecuteDelegatedToolToolOptions }): string {
+function delegatedGatewayDescription({ variant, options, example }: { variant: DelegatedGatewayVariant; options: CreateExecuteDelegatedToolToolOptions; example: DelegatedGatewayExample }): string {
   return [
     variant.purpose,
     `Use when: ${variant.useWhen}`,
     `Don't use when: ${variant.dontUseWhen}`,
-    'Arguments: Use a tool id from discovery or an advertised local command name. Put the tool’s arguments inside input. Top-level tool arguments move there when they do not conflict.',
+    `Arguments: Send one JSON object, for example ${JSON.stringify(example)}. Use a toolId from discovery or an advertised local command name. Put the chosen tool’s fields inside the input object. Use {} if it has no fields.`,
     `Returns: The tool’s status and result, or its display content when present.${operationGuidance(options)}`,
     `Side effects: ${variant.effects} ${APPROVAL_GUIDANCE}`,
     `Fails when: Access is refused (403 TOOL_OPERATION_DENIED), approval expires (408 TOOL_APPROVAL_TIMEOUT), or the tool stops or fails (which can return 500 INTERNAL_ERROR). ${variant.extraRefusal}`.trimEnd(),
@@ -220,13 +221,16 @@ function operationGuidance({ getOperationId }: CreateExecuteDelegatedToolToolOpt
   return getOperationId ? ' A host-bound call returns a receipt with its operationId. A pending receipt means the operation did not start; a denied receipt means it was refused.' : '';
 }
 
-function delegatedGatewayInputSchema(): McpToolDef['inputSchema'] {
+type DelegatedGatewayExample = { toolId: string; input: { runId: string } };
+
+function delegatedGatewayInputSchema({ example }: { example: DelegatedGatewayExample }): McpToolDef['inputSchema'] {
   return {
     type: 'object',
+    examples: [example],
     properties: {
       toolId: {
         type: 'string',
-        description: 'Required registry id.',
+        minLength: 1,
       },
       input: {
         // `type` is load-bearing, not decoration. Declared without one, an MCP client has no
@@ -241,7 +245,7 @@ function delegatedGatewayInputSchema(): McpToolDef['inputSchema'] {
         // arguments are objects, and widening it later (a union type, say) is additive.
         type: 'object',
         additionalProperties: true,
-        description: 'Command arguments as an object. Omit for no arguments.',
+        description: 'Tool fields.',
       },
       operationId: { type: 'string', pattern: '\\S', description: 'Optional host operation id.' },
     },

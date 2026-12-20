@@ -31,7 +31,6 @@ export const DE: ChatDictionary = {
   "Chat": "Chat",
   "Chat settings": "Chat-Einstellungen",
   "Checking working directory…": "Arbeitsverzeichnis wird geprüft…",
-  "Choose AI runtime": "KI-Laufzeit auswählen",
   "Choose a model to send.": "Wähle zum Senden ein Modell.",
   "Choose a reasoning effort to send.": "Wähle zum Senden eine Denkstufe.",
   "Choose agent": "Agent auswählen",

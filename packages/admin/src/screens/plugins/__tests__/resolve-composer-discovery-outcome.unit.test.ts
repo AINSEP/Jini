@@ -228,7 +228,7 @@ it("selecting an installed skill pins exact guidance for the run without pasting
 it("a runtime with no tools receives no skill guidance", async () => {
   const fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock);
   const capabilities = await projectionWith([{ groupId: "skills", groupLabel: "Skills", item: { id: "installed-skill:test", label: "test" }, resolve: () => ({ kind: "installed-skill", toolId: "skill_test" }) }]);
-  await expect(resolveComposerDiscoveryOutcome_(selection("installed-skill:test"), { capabilities, navigate: vi.fn(), callAllowlistedTool: vi.fn(), skillsAvailable: false })).rejects.toThrow("This runtime has no tools. Choose a runtime with tools to use skills.");
+  await expect(resolveComposerDiscoveryOutcome_(selection("installed-skill:test"), { capabilities, navigate: vi.fn(), callAllowlistedTool: vi.fn(), skillsAvailable: false })).rejects.toThrow("Choose an assistant with tools to use this skill.");
   expect(fetchMock).not.toHaveBeenCalled();
 });
 

@@ -31,7 +31,6 @@ export const TR: ChatDictionary = {
   "Chat": "Sohbet",
   "Chat settings": "Sohbet ayarları",
   "Checking working directory…": "Çalışma dizini denetleniyor…",
-  "Choose AI runtime": "Yapay zekâ çalışma ortamını seç",
   "Choose a model to send.": "Göndermek için bir model seçin.",
   "Choose a reasoning effort to send.": "Göndermek için akıl yürütme düzeyini seçin.",
   "Choose agent": "Aracı seç",

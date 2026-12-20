@@ -20,7 +20,7 @@ describe('AgentRuntimePicker agent handles', () => {
       onChange={vi.fn()} executionMode="api" apiModeAvailable
       byokRuntime={{ model: 'model-a', models: [{ id: 'model-a', label: 'Model A' }, { id: 'model-b', label: 'Model B' }] }}
       onByokModelChange={onByokModelChange} />);
-    await user.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+    await user.click(screen.getByRole('button', { name: 'Choose agent' }));
     const model = screen.getByRole('combobox', { name: 'Model: Model A' });
     expect(model).not.toHaveAttribute('data-agent-element');
     await user.click(model);
@@ -64,7 +64,7 @@ describe('AgentRuntimePicker agent handles', () => {
       <AgentRuntimePicker agentHandle="dialog-runtime" agents={agents} value={{ agentId: 'runtime/a' }} onChange={vi.fn()} />
     </dialog></KitProvider>);
     try {
-      const trigger = screen.getByRole('button', { name: 'Choose AI runtime' });
+      const trigger = screen.getByRole('button', { name: 'Choose agent' });
       const dialog = trigger.closest('dialog');
       fireEvent.click(trigger);
       const row = screen.getByRole('radio', { name: /Second runtime/ });
@@ -77,7 +77,7 @@ describe('AgentRuntimePicker agent handles', () => {
   it('defaults separate picker instances to distinct handles', () => {
     render(<><AgentRuntimePicker agents={agents} value={{ agentId: 'runtime/a' }} onChange={vi.fn()} />
       <AgentRuntimePicker agents={agents} value={{ agentId: 'runtime/a' }} onChange={vi.fn()} /></>);
-    const [first, second] = screen.getAllByRole('button', { name: 'Choose AI runtime' });
+    const [first, second] = screen.getAllByRole('button', { name: 'Choose agent' });
     expect(first).toHaveAttribute('data-agent-element');
     expect(first?.getAttribute('data-agent-element')).not.toBe(second?.getAttribute('data-agent-element'));
   });
@@ -86,8 +86,8 @@ describe('AgentRuntimePicker agent handles', () => {
     const onChange = vi.fn();
     const view = (inventory: readonly ChatPaneAgent[]) => <AgentRuntimePicker agentHandle="runtime-picker" agents={inventory} value={{ agentId: 'runtime/a' }} onChange={onChange} onRescan={vi.fn()} apiModeAvailable />;
     const { rerender } = render(view(agents));
-    expect(screen.getByRole('button', { name: 'Choose AI runtime' })).toHaveAttribute('data-agent-element', 'runtime-picker-trigger');
-    fireEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+    expect(screen.getByRole('button', { name: 'Choose agent' })).toHaveAttribute('data-agent-element', 'runtime-picker-trigger');
+    fireEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
     const first = screen.getByRole('radio', { name: /First runtime/ });
     const handle = first.getAttribute('data-agent-element');
     expect(handle).toMatch(/^runtime-picker-agent-[a-z0-9-]+$/);
@@ -106,7 +106,7 @@ describe('AgentRuntimePicker agent handles', () => {
     expect(screen.getByRole('menuitemradio', { name: 'Model A' }).getAttribute('data-agent-element')).toMatch(/^choose-model-option-/);
     rerender(<AgentRuntimePicker agentHandle={false} agents={agents} value={{ agentId: 'runtime/a' }} onChange={vi.fn()} onRescan={vi.fn()} />);
     expect(document.querySelector('[data-agent-element]')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
     expect(screen.getByRole('radio', { name: /First runtime/ })).not.toHaveAttribute('data-agent-element');
     expect(document.querySelector('[data-agent-element]')).toBeNull();
   });

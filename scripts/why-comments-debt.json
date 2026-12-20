@@ -2,6 +2,30 @@
   "version": 1,
   "allow": [
     {
+      "id": "4ebbd3058f07",
+      "reason": "Transcript projection now parses encoded gateway arguments, so its old constant-time guarantee is obsolete."
+    },
+    {
+      "id": "a91d9dbc573d",
+      "reason": "The original comment assumes every successful delegated receipt has a bridge event. Transcript folding now owns correlation and cards render unmatched events."
+    },
+    {
+      "id": "5fc5a84d9ba4",
+      "reason": "Successful unmatched wrappers now use the same rendering path as failures, so the failure-only explanation no longer applies."
+    },
+    {
+      "id": "9e87e874f440",
+      "reason": "Wrappers now reach the card on success as well as failure. The replacement comment documents the inner envelope."
+    },
+    {
+      "id": "3ca29dfb5032",
+      "reason": "ChatPane requires user text, so there is no stand-in prompt to describe."
+    },
+    {
+      "id": "e94ace2e2e6a",
+      "reason": "The stand-in prompt and its helper were removed. All composer send paths trim the actual draft."
+    },
+    {
       "id": "b18fcdcac498",
       "reason": "Row 28 fulfills this TODO by isolating exact shared handle regions before native capture. Smart still dissolves when the regions cannot be isolated."
     },
