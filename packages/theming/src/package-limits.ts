@@ -27,6 +27,11 @@ export function resolveThemePackageLimits(overrides: Partial<ThemePackageLimits>
     maxManifestBytes: manifestBytes, maxThemeCssBytes: cssBytes, maxPackageFonts: fontCount,
     maxPackageFontBytes: fontBytes, maxPackageTotalFontBytes: totalFontBytes, maxZipBytes,
   };
+  validateLimits(resolved);
+  return resolved;
+}
+
+function validateLimits(resolved: ThemePackageLimits): void {
   // Invalid numeric budgets must never silently disable a size check.
   for (const [key, value] of Object.entries(resolved)) {
     if (!Number.isSafeInteger(value) || value < 0) {
@@ -35,7 +40,6 @@ export function resolveThemePackageLimits(overrides: Partial<ThemePackageLimits>
       });
     }
   }
-  return resolved;
 }
 
 export const manifestSizeError = (limit: number): string => `manifest.json can be up to ${limit} bytes.`;
