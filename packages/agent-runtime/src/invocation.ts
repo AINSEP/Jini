@@ -58,7 +58,7 @@ export function execAgentFile({ command, args }: { command: string; args: string
   const cwd = options.cwd ?? scope?.cwd ?? os.tmpdir();
   return scheduleProbeProcess({ work: async () => {
     const pending = execute({ command: invocation.command, args: invocation.args, options: {
-      killSignal: 'SIGKILL', ...options, ...(signal && { signal }), cwd,
+      killSignal: 'SIGKILL', windowsHide: true, ...options, ...(signal && { signal }), cwd,
       windowsVerbatimArguments: invocation.windowsVerbatimArguments,
     } }, {});
     const observedClose = observeDiscoveryProcess(pending.child, scope);

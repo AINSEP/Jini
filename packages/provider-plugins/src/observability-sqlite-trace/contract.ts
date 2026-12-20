@@ -25,10 +25,15 @@ export interface SqliteTraceDatabase {
   close(required: Record<string, never>): void | Promise<void>;
 }
 
+export interface OpenSqliteTraceDatabaseOptions {
+  /** Set false to hand schema validation to the provider. The opener still enables WAL. */
+  readonly validateSchema?: boolean;
+}
+
 /** Opens the plugin's own trace file. Bound once by the host; never the application database. */
 export type OpenSqliteTraceDatabase = (
   required: { readonly path: string },
-  optional?: Record<string, never>,
+  optional?: OpenSqliteTraceDatabaseOptions,
 ) => SqliteTraceDatabase | Promise<SqliteTraceDatabase>;
 
 /** The tag columns every row of every table carries, from the plugin's settings. */

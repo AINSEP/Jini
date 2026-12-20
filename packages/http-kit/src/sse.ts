@@ -32,6 +32,8 @@ function defaultFormatEvent<E extends SseEvent>({ event }: { event: E }, _option
 interface CreateSseChannelOptions<E extends SseEvent> {
   /** Extra response headers, applied after the defaults. */
   readonly headers?: Readonly<Record<string, string>>;
+  /** Maximum time from channel creation through HTTP response completion. */
+  readonly totalDeadlineMs?: number;
   /** Maximum wait from channel creation to open. Expiry abandons the channel and aborts preOpenSignal. */
   readonly preOpenDeadlineMs?: number;
   /** Maximum open-stream lifetime in milliseconds, including time spent waiting for drain. */
@@ -49,7 +51,10 @@ interface CreateSseChannelOptions<E extends SseEvent> {
 }
 
 interface SseChannel<E extends SseEvent> {
-  /** Pass to lookups before open. On pre-open timeout, reason.code is SSE_PRE_OPEN_DEADLINE_EXCEEDED. */
+  /**
+   * Pass to lookups before open. On pre-open timeout, reason.code is SSE_PRE_OPEN_DEADLINE_EXCEEDED.
+   * Expiration of totalDeadlineMs before open uses SSE_TOTAL_DEADLINE_EXCEEDED.
+   */
   readonly preOpenSignal: AbortSignal;
   /**
    * Queues `event` for delivery. A no-op once ending is requested or the channel is closed. Before
@@ -134,7 +139,7 @@ export function createSseChannel<E extends SseEvent>({ res }: { readonly res: Se
   const { markClosed, finish, end } = createSseLifecycle({ res, state });
   const isTerminalEvent = (event: E): boolean | undefined => options.isEndEvent?.({ event });
   const pump = createSsePump({ res, state, formatEvent, options, finish, end, isTerminalEvent });
-  const { arm, cancel } = createSseDeadline({ res, state, options, finish, markClosed });
+  const { arm, cancel, preOpenSignal } = createSseDeadline({ res, state, options, finish, markClosed });
   const { enqueue, open } = createSseProducer({ res, state, maxQueuedEvents, finish, pump, options, arm });
 
   res.on('drain', () => {
@@ -150,7 +155,6 @@ export function createSseChannel<E extends SseEvent>({ res }: { readonly res: Se
     markClosed();
   };
   res.on('close', abandon);
-  const preOpenSignal = armPreOpenDeadline(state, options.preOpenDeadlineMs, markClosed);
 
   const onClose = ({ callback }: { readonly callback: () => void }): void => {
     if (state.closed) {
@@ -180,6 +184,7 @@ interface SseChannelState<E> {
   closeCallbacks: Array<() => void>;
   deadline?: ReturnType<typeof setTimeout>;
   preOpenDeadline?: ReturnType<typeof setTimeout>;
+  totalDeadline?: ReturnType<typeof setTimeout>;
 }
 
 function createSseLifecycle<E>({ res, state }: { res: ServerResponse; state: SseChannelState<E> }, _optional: Record<string, never> = {}) {
@@ -188,6 +193,8 @@ function createSseLifecycle<E>({ res, state }: { res: ServerResponse; state: Sse
     state.closed = true;
     clearTimeout(state.deadline);
     clearTimeout(state.preOpenDeadline);
+    // Before opening, a closed channel has handed off or ended the response.
+    if (!state.flowing) clearTimeout(state.totalDeadline);
     state.queue.length = 0;
     // Copy first: a callback that itself calls `onClose` during this loop must not be invoked
     // twice or mutate the array being iterated.
@@ -259,33 +266,26 @@ function writeNextSseEvent<E extends SseEvent>(
   return true;
 }
 
-function armPreOpenDeadline<E>(state: SseChannelState<E>, timeoutMs: number | undefined, markClosed: () => void): AbortSignal {
-  const controller = new AbortController();
-  // Hosts opt in separately from the open-stream lifetime limit.
-  if (timeoutMs !== undefined) {
-    state.preOpenDeadline = setTimeout(() => {
-      // Close the queue without touching the response so the host can still send a refusal.
-      try {
-        markClosed();
-      } finally {
-        controller.abort(Object.assign(new Error('The SSE channel did not open before its pre-open deadline.'), {
-          code: 'SSE_PRE_OPEN_DEADLINE_EXCEEDED',
-        }));
-      }
-    }, timeoutMs).unref();
+function expireBeforeOpen(controller: AbortController, markClosed: () => void, code: string, message: string): void {
+  // Close the queue without touching the response so the host can still send a refusal.
+  try {
+    markClosed();
+  } finally {
+    controller.abort(Object.assign(new Error(message), { code }));
   }
-  return controller.signal;
 }
 
 function createSseDeadline<E>({ res, state, options, finish, markClosed }: {
   res: ServerResponse;
   state: SseChannelState<E>;
-  options: Pick<CreateSseChannelOptions<SseEvent>, 'deadlineMs' | 'hardDeadline'>;
+  options: Pick<CreateSseChannelOptions<SseEvent>, 'deadlineMs' | 'hardDeadline' | 'preOpenDeadlineMs' | 'totalDeadlineMs'>;
   finish: () => void;
   markClosed: () => void;
 }) {
   let hardTimer: ReturnType<typeof setTimeout> | undefined;
+  const controller = new AbortController();
   const cancel = (): void => {
+    clearTimeout(state.totalDeadline);
     clearTimeout(hardTimer);
     clearTimeout(state.deadline);
   };
@@ -310,7 +310,24 @@ function createSseDeadline<E>({ res, state, options, finish, markClosed }: {
     }
     state.deadline = setTimeout(expireSoft, options.deadlineMs).unref();
   };
-  return { arm, cancel };
+  // Hosts opt in separately from the open-stream lifetime limit.
+  if (options.preOpenDeadlineMs !== undefined) {
+    state.preOpenDeadline = setTimeout(expireBeforeOpen, options.preOpenDeadlineMs,
+      controller, markClosed, 'SSE_PRE_OPEN_DEADLINE_EXCEEDED',
+      'The SSE channel did not open before its pre-open deadline.').unref();
+  }
+  // The total budget starts now and coexists with either phase-specific limit.
+  if (options.totalDeadlineMs !== undefined) {
+    state.totalDeadline = setTimeout(() => {
+      // Once headers are sent, enforce the deadline even while end() is flushing.
+      if (state.flowing) expireHard();
+      else expireBeforeOpen(controller, markClosed, 'SSE_TOTAL_DEADLINE_EXCEEDED',
+        'The SSE channel exceeded its total deadline before opening.');
+    }, options.totalDeadlineMs).unref();
+    res.on('finish', cancel);
+  }
+
+  return { arm, cancel, preOpenSignal: controller.signal };
 }
 
 function createSseProducer<E>(

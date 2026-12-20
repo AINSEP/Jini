@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockState = vi.hoisted(() => ({
-  calls: [] as { file: string; args: string[] }[],
+  calls: [] as { file: string; args: string[]; options: unknown }[],
   // Keyed by a JSON-stringified args array so a single mock can answer
   // differently for --version / --help / models / status probes against
   // the same resolved binary path.
@@ -18,7 +18,7 @@ vi.mock('node:child_process', () => ({
     _options: unknown,
     cb: (err: Error | null, result?: { stdout: string; stderr: string }) => void,
   ) => {
-    mockState.calls.push({ file: _file, args });
+    mockState.calls.push({ file: _file, args, options: _options });
     const key = JSON.stringify(args);
     const response = mockState.responses.get(key);
     if (!response) {
@@ -96,6 +96,19 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
       'cursor-agent': { CURSOR_AGENT_BIN: bin },
     };
   }
+
+  it('hides the console for an auth-only inventory subprocess', async () => {
+    const bin = path.join(dir, 'cursor-agent');
+    makeExecutable(bin);
+    mockState.responses.set(JSON.stringify(['status']), { stdout: 'authenticated' });
+    await detectAgents({ agentIds: ['cursor-agent'] }, {
+      configuredEnvByAgent: scopedEnv(bin),
+      authOnly: { argsByAgent: { 'cursor-agent': ['status'] } },
+    });
+    expect(mockState.calls.filter(call => call.file === bin)).toEqual([
+      { file: bin, args: ['status'], options: expect.objectContaining({ windowsHide: true }) },
+    ]);
+  });
 
   it('disambiguates duplicate inventory labels without changing runtime IDs or order', async () => {
     const bin = path.join(dir, 'cursor-agent');

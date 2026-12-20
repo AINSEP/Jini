@@ -120,6 +120,52 @@ describe('@jini-ai/http-kit — sse — createSseChannel', () => {
     }
   });
 
+  it('leaves an unopened response writable for a coded refusal at the total deadline', () => {
+    vi.useFakeTimers();
+    try {
+      const res = makeRes();
+      const channel = createSseChannel({ res: asResponse(res) }, { totalDeadlineMs: 20 });
+      vi.advanceTimersByTime(20);
+      expect(channel.preOpenSignal.reason).toMatchObject({ code: 'SSE_TOTAL_DEADLINE_EXCEEDED' });
+      expect(channel.isClosed()).toBe(true);
+      channel.open();
+      expect(res.flushHeaders).not.toHaveBeenCalled();
+      expect(res.destroy).not.toHaveBeenCalled();
+      expect(res.end).not.toHaveBeenCalled();
+      const error = { code: 'SSE_TOTAL_DEADLINE_EXCEEDED', message: 'The SSE channel exceeded its total deadline.' };
+      sendRawApiError({ res: asResponse(res), status: 504, error });
+      expect(res.end).toHaveBeenCalledWith(JSON.stringify({ error }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['open', 'ending', 'finished', 'disconnected'] as const)(
+    'counts setup against the total deadline when the response is %s',
+    outcome => {
+      vi.useFakeTimers();
+      try {
+        const res = makeRes();
+        const channel = createSseChannel({ res: asResponse(res) }, {
+          totalDeadlineMs: 20, preOpenDeadlineMs: 15, deadlineMs: 20,
+        });
+        vi.advanceTimersByTime(14);
+        channel.open();
+        if (outcome === 'ending' || outcome === 'finished') channel.end();
+        if (outcome === 'finished') res.emitFinish();
+        if (outcome === 'disconnected') res.emitClose();
+        vi.advanceTimersByTime(5);
+        expect(res.destroy).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(channel.isClosed()).toBe(true);
+        expect(channel.preOpenSignal.aborted).toBe(false);
+        expect(res.destroy).toHaveBeenCalledTimes(outcome === 'open' || outcome === 'ending' ? 1 : 0);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it.each(['open', 'abandon', 'end', 'disconnect'] as const)('cancels the pre-open timer on %s', action => {
     vi.useFakeTimers();
     try {

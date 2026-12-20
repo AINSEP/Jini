@@ -10,7 +10,7 @@ export type IssuanceV2 = {
   client: OAuthClient;
   registration: { kind: 'static'; revision: string } |
     { kind: 'dynamic'; endpoint: string; registered: RegisteredOAuthClient } |
-    { kind: 'legacy-verified' };
+    { kind: 'legacy-verified'; clientKind?: 'static' };
   tokenEndpoint: string;
   resource: string | null;
   scopes: readonly string[];
@@ -33,17 +33,21 @@ export type GrantWrite =
   | { revoked: true };
 export type GrantCutover = 'migrated' | 'current' | 'reauthorize' | 'conflict';
 
-/** Evidence authenticated against the sealed v1 row, including proof of dynamic registration. */
-export type LegacyDynamicIssuance = Pick<IssuanceV2, 'key' | 'client' | 'tokenEndpoint' | 'scopes'> & {
-  kind: 'legacy-dynamic';
+/** Evidence authenticated against the sealed v1 row before issuer discovery. */
+type LegacyIssuanceFields = Pick<IssuanceV2, 'key' | 'client' | 'tokenEndpoint' | 'scopes'> & {
   resource: string;
   issuer?: never;
   registration?: never;
 };
 
+/** Evidence authenticated against the sealed v1 row, including proof of dynamic registration. */
+export type LegacyDynamicIssuance = LegacyIssuanceFields & { kind: 'legacy-dynamic' };
+export type LegacyStaticIssuance = LegacyIssuanceFields & { kind: 'legacy-static' };
+export type LegacyIssuance = LegacyDynamicIssuance | LegacyStaticIssuance;
+
 export interface IssuanceSource {
   /** Authenticates issuance against this exact grant and sealed version before returning evidence. */
-  verified(key: GrantKey, prior: GrantVersion): Promise<IssuanceV2 | LegacyDynamicIssuance | null>;
+  verified(key: GrantKey, prior: GrantVersion): Promise<IssuanceV2 | LegacyIssuance | null>;
 }
 
 export interface GrantFence {
@@ -110,8 +114,15 @@ function isRegistration(value: unknown, client: OAuthClient): boolean {
   if (!isRecord(value)) return false;
   if (value.kind === 'static') return isNonemptyString(value.revision);
   // Legacy cutover authenticates the client separately from the missing registration response.
-  if (value.kind === 'legacy-verified') return Object.keys(value).length === 1;
+  if (value.kind === 'legacy-verified') return isLegacyRegistration(value);
   return value.kind === 'dynamic' && isEndpoint(value.endpoint) && isRegistrationResponse(value.registered, client);
+}
+
+function isLegacyRegistration(value: Record<string, unknown>): boolean {
+  const fieldCount = Object.keys(value).length;
+  // Dynamic grants already sealed with only the marker must remain readable.
+  if (fieldCount === 1) return value.clientKind === undefined;
+  return fieldCount === 2 && value.clientKind === 'static';
 }
 
 function isScopeList(value: unknown): boolean {
@@ -137,9 +148,13 @@ export function matchesIssuance(value: unknown, key: GrantKey): value is Issuanc
 }
 
 /** Require the original client, audience and scopes before doing any network I/O. */
-export function matchesLegacyDynamicIssuance(value: unknown, key: GrantKey): value is LegacyDynamicIssuance {
-  return isRecord(value) && value.kind === 'legacy-dynamic' && exactKey(value.key, key)
+export function matchesLegacyIssuance(value: unknown, key: GrantKey): value is LegacyIssuance {
+  return isRecord(value) && isLegacyKind(value.kind) && exactKey(value.key, key)
     && value.issuer === undefined && value.registration === undefined
     && isClient(value.client) && isEndpoint(value.tokenEndpoint)
     && typeof value.resource === 'string' && isResource(value.resource) && isScopeList(value.scopes);
+}
+
+function isLegacyKind(kind: unknown): boolean {
+  return kind === 'legacy-dynamic' || kind === 'legacy-static';
 }

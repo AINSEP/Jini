@@ -3,14 +3,17 @@ import { verifyLegacyIssuance } from './legacy-issuance-discovery.js';
 import type { SealedSecret } from '@jini-ai/core/contracts/vault';
 import { grantStorageError } from './oauth-row-writes.js';
 import {
-  matchesIssuance, matchesLegacyDynamicIssuance, type GrantCutover, type GrantFence, type GrantKey, type GrantVersion,
+  matchesIssuance, matchesLegacyIssuance, type GrantCutover, type GrantFence, type GrantKey, type GrantVersion,
   type IssuanceSource, type IssuanceV2,
 } from '../issuance.js';
 
 export interface GrantMigrationDeps {
   source: IssuanceSource;
   store: GrantFence;
-  /** The host's guarded OAuth transport, required when the source supplies legacy dynamic evidence. */
+  /**
+   * The host's guarded OAuth transport, required when the source supplies legacy dynamic evidence.
+   * Legacy static evidence requires the same transport.
+   */
   discovery?: OAuthHttpPorts;
   /** Authenticate the v2 envelope with the exact grant identity. Return null for invalid data. */
   openCurrent(key: GrantKey, prior: GrantVersion): Promise<unknown>;
@@ -47,6 +50,7 @@ async function resolveIssuance(key: GrantKey, prior: GrantVersion, deps: GrantMi
   // Complete issuance bypasses discovery. The legacy marker is reserved for the result of cutover.
   if (matchesIssuance(evidence, key) && evidence.registration.kind !== 'legacy-verified') return evidence;
   // Only authenticated legacy dynamic evidence can justify a metadata lookup.
-  if (!matchesLegacyDynamicIssuance(evidence, key) || !deps.discovery) return null;
+  // For pre-registered clients, require authenticated legacy static evidence instead.
+  if (!matchesLegacyIssuance(evidence, key) || !deps.discovery) return null;
   return verifyLegacyIssuance(evidence, deps.discovery);
 }
