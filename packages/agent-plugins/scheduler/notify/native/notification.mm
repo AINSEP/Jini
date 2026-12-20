@@ -2,6 +2,7 @@
 #import <UserNotifications/UserNotifications.h>
 #import <ServiceManagement/ServiceManagement.h>
 #include <node_api.h>
+#include <cmath>
 #include <string>
 
 static NSString * const Prefix = @"jini.scheduler:";
@@ -28,7 +29,7 @@ static void Add(UNUserNotificationCenter *center, NSDictionary *notice, Reply re
   UNNotificationTrigger *trigger = nil;
   NSNumber *at = notice[@"at"];
   if (at) {
-    NSDate *date = [NSDate dateWithTimeIntervalSince1970:ceil(at.doubleValue / 1000.0)];
+    NSDate *date = [NSDate dateWithTimeIntervalSince1970:std::ceil(at.doubleValue / 1000.0)];
     NSCalendar *calendar = [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
     calendar.timeZone = [NSTimeZone timeZoneWithName:notice[@"timezone"]] ?: [NSTimeZone timeZoneForSecondsFromGMT:0];
     NSCalendarUnit units = NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay |

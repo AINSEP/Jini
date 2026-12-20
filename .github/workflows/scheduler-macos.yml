@@ -1,0 +1,36 @@
+name: Scheduler macOS prebuilds
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/scheduler-macos.yml'
+      - 'packages/agent-plugins/scheduler/notify/native/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prebuilds:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build and verify both architectures
+        working-directory: packages/agent-plugins/scheduler/notify
+        run: |
+          for arch in arm64 x64; do
+            npm exec --yes --package=node-gyp@11.5.0 -- node-gyp rebuild --directory native --arch "$arch"
+            mkdir -p "prebuilds/darwin-$arch"
+            cp native/build/Release/scheduler-notify.node "prebuilds/darwin-$arch/"
+          done
+          lipo -verify_arch arm64 prebuilds/darwin-arm64/scheduler-notify.node
+          lipo -verify_arch x86_64 prebuilds/darwin-x64/scheduler-notify.node
+          node -e 'const addon = require("./prebuilds/darwin-" + process.arch + "/scheduler-notify.node"); if (typeof addon.request !== "function") process.exitCode = 1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scheduler-macos-prebuilds
+          path: packages/agent-plugins/scheduler/notify/prebuilds
+          if-no-files-found: error
