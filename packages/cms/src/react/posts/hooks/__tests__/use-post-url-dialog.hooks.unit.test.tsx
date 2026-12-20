@@ -112,3 +112,24 @@ test("image submit forwards authored alt text as well as its URL", () => {
   expect(images).toEqual([{ src: "https://example.test/bike.png", alt: "A blue bicycle" }]);
   expect(result.current.open).toBe(false);
 });
+
+test("restores the connected opener before returning focus to the editor after insertion", () => {
+  const order: string[] = [];
+  const rendered = render(<button onFocus={() => order.push("opener")}>Image</button>);
+  const opener = rendered.getByRole<HTMLButtonElement>("button");
+  const chain: ReturnType<PostUrlEditorPort["chain"]> = {
+    focus: () => { order.push("editor"); opener.blur(); return chain; },
+    extendMarkRange: () => chain, unsetLink: () => chain, setLink: () => chain,
+    setImage: () => chain, setYoutubeVideo: () => chain, run: () => true,
+  };
+  const frames: (() => void)[] = [];
+  const editor = { isActive: () => false, chain: () => chain };
+  const { result } = renderHook(() => usePostUrlDialog({ editor, getEmbedUrlFromYoutubeUrl: () => null },
+    { afterEditorFocus: close => frames.push(close) }));
+  act(() => result.current.openImage({ currentTarget: opener }));
+  order.length = 0;
+  act(() => result.current.changeUrl({ value: "https://example.test/bike.png" }));
+  act(() => result.current.submit({ preventDefault() {} }));
+  act(() => frames[0]!());
+  expect(order).toEqual(["editor", "opener", "editor"]);
+});

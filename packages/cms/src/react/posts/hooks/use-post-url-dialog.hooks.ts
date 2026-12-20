@@ -39,7 +39,7 @@ function urlError({ kind, url, getEmbedUrlFromYoutubeUrl }: { kind: UrlKind | nu
   return "";
 }
 
-/** CMS command dialog state; Jini Dialog owns input focus, Escape and cancel return focus.
+/** CMS command dialog state; Jini Dialog owns input focus and Escape.
  * @param required The live editor command port, or null before TipTap mounts.
  * @param optional The after-focus scheduler; injectable to assert close ordering without timers.
  * @returns Bound toolbar, field, submit and cancel actions; invalid input never runs a command.
@@ -54,18 +54,26 @@ export function usePostUrlDialog({ editor, getEmbedUrlFromYoutubeUrl }: { editor
   const [pending, setPending] = useState(false);
   const [touched, setTouched] = useState(false);
   const focusAfterInsert = useRef(false);
+  const opener = useRef<HTMLButtonElement | null>(null);
   const errorId = useId();
   const validationError = urlError({ kind: kind, url: url, getEmbedUrlFromYoutubeUrl });
   const error = touched ? validationError : "";
   useEffect(() => {
-    if (kind !== null || !focusAfterInsert.current) return;
-    focusAfterInsert.current = false;
-    // The dialog's layout cleanup restores the opener first; TipTap owns the final focus.
-    editor?.chain().focus().run();
+    if (kind !== null) return;
+    const trigger = opener.current;
+    opener.current = null;
+    // An injected dialog can omit opener restoration; wait until its modal layout cleanup.
+    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    // Insertion returns to the editor after the opener; cancellation leaves focus on the opener.
+    if (focusAfterInsert.current) {
+      focusAfterInsert.current = false;
+      editor?.chain().focus().run();
+    }
   }, [kind, editor]);
   const cancel = () => setKind(null);
   const open = (nextKind: UrlKind, event: Pick<MouseEvent<HTMLButtonElement>, "currentTarget">) => {
     // Pointer clicks do not focus buttons in every browser. Give Jini the actual opener to restore.
+    opener.current = event.currentTarget;
     event.currentTarget.focus({ preventScroll: true });
     setUrl(nextKind === "link" ? "https://" : "");
     setAlt("");
