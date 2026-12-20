@@ -87,6 +87,8 @@ export interface BoardLayoutHandle {
 }
 
 export interface BoardCanvasProps {
+  /** Show document-pixel rulers on the built-in screen cards. Defaults to false. */
+  readonly showRulers?: boolean;
   /** Allow custom cards to handle pointer events. Offline document frames stay inert. */
   readonly interactiveCards?: boolean;
   /** Keep host-measured screen dimensions while allowing moves and drawing. */

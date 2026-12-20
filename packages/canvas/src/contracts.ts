@@ -36,14 +36,35 @@ export interface CanvasScreen extends CanvasPosition {
   readonly height: number;
 }
 
-export interface CanvasBoardItem extends CanvasPosition {
+interface CanvasItemFrame extends CanvasPosition {
   readonly id: string;
-  readonly kind: 'image' | 'note' | 'arrow' | 'box';
   readonly width: number;
   readonly height: number;
+}
+
+interface CanvasLegacyItem extends CanvasItemFrame {
+  readonly kind: 'image' | 'note' | 'arrow' | 'box';
   readonly text?: string;
   readonly assetRef?: string;
 }
+
+export interface CanvasVectorPath {
+  readonly d: string;
+  readonly fillRule: 'nonzero' | 'evenodd';
+  readonly viewWidth: number;
+  readonly viewHeight: number;
+}
+
+export interface CanvasVectorItem extends CanvasItemFrame {
+  readonly kind: 'vector';
+  readonly path: CanvasVectorPath;
+  readonly fill: `#${string}` | 'none';
+  readonly stroke: `#${string}` | 'none';
+  readonly text?: never;
+  readonly assetRef?: never;
+}
+
+export type CanvasBoardItem = CanvasLegacyItem | CanvasVectorItem;
 
 export interface CanvasDrawingElement {
   readonly id: string;
@@ -86,6 +107,14 @@ export interface CanvasFlowState {
 
 export type CanvasComponentPropertyType = 'text' | 'boolean';
 
+/** Exact choices for the axes of a component variant. */
+export type CanvasVariantKey = Readonly<Record<string, string>>;
+
+export interface CanvasComponentVariant {
+  readonly key: CanvasVariantKey;
+  readonly html: string;
+}
+
 export interface CanvasComponent {
   readonly id: string;
   readonly text: string;
@@ -93,6 +122,7 @@ export interface CanvasComponent {
   readonly html?: string;
   /** Declared type of each `data-prop` slot name in `html`. */
   readonly properties?: Readonly<Record<string, CanvasComponentPropertyType>>;
+  readonly variants?: readonly CanvasComponentVariant[];
 }
 
 export interface CanvasInstance {
@@ -100,6 +130,8 @@ export interface CanvasInstance {
   readonly handle: string;
   readonly componentId: string;
   readonly override?: string;
+  /** Omitted when the instance uses the base definition. */
+  readonly variant?: CanvasVariantKey;
   /** Per-instance values for the definition's declared properties. A boolean slot shows when true. */
   readonly props?: Readonly<Record<string, string | boolean>>;
 }

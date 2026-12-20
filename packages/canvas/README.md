@@ -175,6 +175,12 @@ Binding and definition edits preserve handle references and fail atomically when
 would exceed 256 KiB or the operation would exceed 2 MiB of UTF-8 HTML. Pass text overrides for
 text definitions. Use `setProps` for HTML slots, or detach first to edit saved content directly.
 
+For alternate HTML on a linked instance, add rows with `design.component.addVariant`.
+For example, use `key: { size: 'compact', tone: 'quiet' }` and HTML with the same declared slots
+as the base. Select that exact key with `design.component.setVariant`, or pass `key: null` to
+restore the base. The instance stays linked and keeps its explicit property values. Use
+`design.component.list` to read the matrix and current selections.
+
 Invoke tools only through your existing `ToolExecutor`. Use the same authorized write path for
 the board UI and agents. The executor's `ExecutionDelegate.onConfirm` receives the exact restore
 target. Call `finishTurn` once all executions in a board turn have settled, including when the
@@ -238,6 +244,17 @@ relative to the upper-left document origin, with `scale` converting them to rast
 To enable the existing agentic page tool, pass
 `{ captureScreenshot: createBrowserCaptureScreenshot({ document, resolveDocument }) }`
 when composing its page port. The adapter rejects stale or cancelled captures and blocks network resources.
+
+## Vector snapshot contract
+
+Boards can persist `CanvasVectorItem` records in `items`. Each vector carries a closed,
+absolute M/L/C/Z path, a fill rule, local view dimensions, and solid fill and stroke paints.
+Paths can contain multiple closed contours, including holes. Vectors have a separate 250-item
+budget from sketch marks and retain their item IDs in checkpoints.
+
+When reading heterogeneous `items`, narrow by `item.kind === 'vector'` before using `item.path`.
+Existing snapshot records load without migration. `CanvasPathOpsPort` defines an optional headless
+geometry binding. The board contract ships ahead of the geometry adapter, card renderer and tools.
 
 ## Browser regressions
 
@@ -406,6 +423,13 @@ screen-specific alignment settings in document CSS pixels. Each tool takes the c
 board revision and replaces its list. Send an empty list to clear it. Older snapshots can
 omit either field. Alignment edits participate in checkpoint history and preserve the
 render inputs used for stored thumbnails.
+
+The built-in `BoardCanvas` cards draw saved grids and guides at document scale. Set
+`showRulers` to display rulers independently of that metadata. Custom cards can render
+`GuidesOverlay` in their own document-coordinate layer. In `@jini-ai/canvas/panels`,
+`GuidesPanel` takes the selected screen, its current board revision, host labels and a
+`setGuides` callback. Route that callback through the authorized `design.screen.setGuides`
+command and publish the resulting snapshot. Keep ruler visibility in host UI state.
 
 ### Play a prototype
 

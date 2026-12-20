@@ -1,7 +1,9 @@
-import type { CanvasComponent, CanvasInstance, CanvasScreen, CanvasSnapshot } from '../contracts.js';
+import type { CanvasComponent, CanvasComponentVariant, CanvasInstance, CanvasScreen, CanvasSnapshot } from '../contracts.js';
 import type { CanvasElement, CanvasHtmlPort, CanvasSourceNode, CanvasSourceRange } from '../ports.js';
 import { renderComponentHtml, requireAnalysis, validateComponent } from './component-html.js';
-import { diagnosticLabel, rejectInput } from './input.js';
+import { diagnosticLabel, fieldError, id, rejectInput, string } from './input.js';
+import type { Mutation } from './mutations.js';
+import { readVariantKey, sameAxes, sameVariant, variantRow } from './variant.js';
 import { assertComponentEdit, elementByHandle, elementsFor, escapeText, screenById } from './screen.js';
 
 type ComponentMutation = { board: CanvasSnapshot; html: CanvasHtmlPort; definition: CanvasComponent };
@@ -45,9 +47,14 @@ function renderEdit({ definition, instance, element, nodes, analyze }: {
   }
   const { range, contextTag, closingLength } = componentTarget({ element, nodes });
   const fragment = renderComponentHtml({
-    source: definition.html, properties: definition.properties, props: instance.props, analyze: analyze!, contextTag,
+    source: selectedHtml(definition, instance), properties: definition.properties, props: instance.props, analyze: analyze!, contextTag,
   });
   return { element, range, fragment, closingLength };
+}
+
+function selectedHtml(definition: CanvasComponent, instance: CanvasInstance): string {
+  // Resolve the row before applying the same property overrides used by the base.
+  return instance.variant === undefined ? definition.html! : variantRow(definition, instance.variant).html;
 }
 
 function contextChanged(handle: string): never {
@@ -280,12 +287,13 @@ function linkComponent(required: ComponentMutation & { instance: CanvasInstance 
 }
 
 export function updateComponent({ board, html, definition }: ComponentMutation): CanvasSnapshot {
-  const previous = board.components.find(row => row.id === definition.id);
-  if (!previous) rejectInput('canvas.component.missing', `The component was not found on this board: ${diagnosticLabel(definition.id)}.`);
+  const previous = componentById(board, definition.id);
   // Omitted optional fields keep their stored value, so a text edit cannot silently drop HTML.
   const merged: CanvasComponent = { ...previous, ...definition };
   validateDefinition({ definition: merged, html });
-  const next = { ...board, components: board.components.map(row => row.id === merged.id ? merged : row) };
+  // An update must keep every stored row compatible, including rows without an instance.
+  for (const variant of merged.variants ?? []) validateVariantHtml(merged, variant, html);
+  const next = replaceDefinition(board, merged);
   const instances = board.instances.filter(row => row.componentId === merged.id)
     .map(instance => withCheckedProps({ definition: merged, instance }));
   return materialize({ board: next, html, definition: merged, instances });
@@ -344,8 +352,73 @@ function saveProps({ board, html, definition, instance, props }: ComponentMutati
   const updated = withCheckedProps({ definition, instance: { ...binding, ...(Object.keys(props).length ? { props } : {}) } });
   // Keep an override reset idempotent when the instance has no explicit values.
   if (!previous && !updated.props) return board;
-  const instances = board.instances.map(row => sameInstance(row, instance) ? updated : row);
-  return materialize({ board: { ...board, instances }, html, definition, instances: [updated] });
+  return saveInstance({ board, html, definition, instance: updated });
+}
+
+function saveInstance({ board, html, definition, instance }: ComponentMutation & { instance: CanvasInstance }): CanvasSnapshot {
+  const instances = board.instances.map(row => sameInstance(row, instance) ? instance : row);
+  return materialize({ board: { ...board, instances }, html, definition, instances: [instance] });
+}
+
+function componentById(board: CanvasSnapshot, componentId: string): CanvasComponent {
+  const definition = board.components.find(row => row.id === componentId);
+  if (!definition) rejectInput('canvas.component.missing', `The component was not found on this board: ${diagnosticLabel(componentId)}.`);
+  return definition;
+}
+
+function replaceDefinition(board: CanvasSnapshot, definition: CanvasComponent): CanvasSnapshot {
+  return { ...board, components: board.components.map(row => row.id === definition.id ? definition : row) };
+}
+
+function validateVariantHtml(definition: CanvasComponent, variant: CanvasComponentVariant, html: CanvasHtmlPort): void {
+  // Every row must implement the same declared slots and safe source boundaries as the base.
+  validateDefinition({ definition: { ...definition, html: variant.html }, html });
+}
+
+export function addComponentVariant({ board, input, html }: Mutation): CanvasSnapshot {
+  const key = readVariantKey(input.key);
+  const source = string(input, 'html');
+  const definition = componentById(board, id(input, 'componentId'));
+  // A text-only definition has no HTML slot contract for a variant to implement.
+  if (definition.html === undefined) rejectInput('canvas.component.variant', `Give component ${diagnosticLabel(definition.id)} base HTML before adding a variant.`);
+  const rows = definition.variants ?? [];
+  if (rows.length >= 32) fieldError('variants', 'a matrix of at most 32 rows', 'Cannot add another variant.');
+  // The first row defines the matrix axes. Later rows must match that shape.
+  if (!sameAxes(rows[0]?.key ?? key, key)) {
+    rejectInput('canvas.component.variant', `Choose the same axes as the existing variants of ${diagnosticLabel(definition.id)}.`);
+  }
+  // Matching every choice would make selection ambiguous.
+  if (rows.some(row => sameVariant(row.key, key))) {
+    rejectInput('canvas.component.variant', `Variant ${diagnosticLabel(JSON.stringify(key))} already exists.`);
+  }
+  const variant = { key, html: source };
+  validateVariantHtml(definition, variant, html);
+  return replaceDefinition(board, { ...definition, variants: [...rows, variant] });
+}
+
+export function removeComponentVariant({ board, input }: Mutation): CanvasSnapshot {
+  const key = readVariantKey(input.key);
+  const definition = componentById(board, id(input, 'componentId'));
+  const row = variantRow(definition, key);
+  const linked = board.instances.find(instance => instance.componentId === definition.id && sameVariant(instance.variant, key));
+  // Removing an active row would strand an instance without a source for future renders.
+  if (linked) rejectInput('canvas.component.in-use', `Detach or reset ${diagnosticLabel(linked.handle)} before removing this variant.`);
+  const { variants, ...base } = definition;
+  const remaining = variants!.filter(candidate => candidate !== row);
+  return replaceDefinition(board, remaining.length ? { ...base, variants: remaining } : base);
+}
+
+export function setComponentVariant({ board, input, html }: Mutation): CanvasSnapshot {
+  const key = input.key === null ? null : readVariantKey(input.key);
+  const target = { screenId: id(input, 'screenId'), handle: id(input, 'handle') };
+  const instance = boundInstance(board, target);
+  const definition = boundDefinition(board, instance);
+  const row = key === null ? undefined : variantRow(definition, key);
+  const { variant, ...binding } = instance;
+  // An exact repeat needs neither a re-render nor a new checkpoint.
+  if (sameVariant(variant, row?.key)) return board;
+  const updated = row ? { ...binding, variant: row.key } : binding;
+  return saveInstance({ board, html, definition, instance: withCheckedProps({ definition, instance: updated }) });
 }
 
 export function patchLinkedOverride({ board, target, text }: {

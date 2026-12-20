@@ -22,7 +22,7 @@ request. To recover the screen and its references, request a separate checkpoint
 
 Use `design.screen.setGrid` and `design.screen.setGuides` to save screen alignment metadata
 in document CSS pixels. Send the complete list with the current board revision and stable
-screen ID. Send an empty list to clear the settings.
+screen ID. Send an empty list to clear the settings. Ruler visibility is a host display toggle.
 
 Use `design.screen.lint` after editing to check markup, inline token drift and hotspot
 references. Read coverage before interpreting an empty findings list. Scan-only hosts
@@ -55,6 +55,11 @@ later definition edits. HTML component writes require a host source analyzer. If
 text component or have the host add the analyzer. Use `design.component.resetProps` with the
 names of slots that should inherit the definition again. Use text overrides for text components
 and named properties for HTML components. Detach to edit saved component content directly.
+
+Read `design.component.list` for a linked instance's selection and available rows. Use
+`design.component.setVariant` with a complete key from the matrix, or use `key: null` for the
+base. Existing slot overrides still apply. Before removing a row, switch any instances using it
+to another row or the base, or detach them if they should keep their current HTML.
 
 If a write returns `canvas.revision.stale`, `canvas.screen.stale` or `canvas.commit.conflict`,
 read again and reevaluate the user's intent. For `canvas.screen.missing`, check the screen ID against the current board.

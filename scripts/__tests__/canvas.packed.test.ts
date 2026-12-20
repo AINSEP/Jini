@@ -38,7 +38,7 @@ function expectDomFreeTypes(dir: string): void {
   const workspaceRoot = fileURLToPath(new URL('../../', import.meta.url));
   copyRuntimeTree(dir, '@types/node', join(workspaceRoot, 'node_modules', '@types', 'node'));
   writeFileSync(join(dir, 'consumer.ts'), `
-    import { createDesignCanvas, type CanvasFlowTransition, type CanvasGrid, type CanvasGuide, type CanvasMeasurePort, type CanvasRenderPort, type CanvasScreenInspection, type CanvasScreenLint, type CanvasStore, type DesignCommandInput } from '@jini-ai/canvas';
+    import { createDesignCanvas, type CanvasBoardItem, type CanvasFlowTransition, type CanvasGrid, type CanvasGuide, type CanvasMeasurePort, type CanvasPathOpsPort, type CanvasRenderPort, type CanvasScreenInspection, type CanvasScreenLint, type CanvasStore, type DesignCommandInput } from '@jini-ai/canvas';
     const grids: readonly CanvasGrid[] = [{ id: 'square', kind: 'square', step: 8 }];
     const guides: readonly CanvasGuide[] = [{ id: 'left', axis: 'x', position: 24 }];
     const base = { boardId: 'demo', screenId: 'start', expectedRevision: 0 };
@@ -54,6 +54,19 @@ function expectDomFreeTypes(dir: string): void {
     void [setGrid, setGuides, inspect, result, lint, lintResult];
     const store: CanvasStore = {
       read: async () => undefined, checkpoints: async () => [], commit: async () => false, finishTurn: async () => {},
+    };
+    function pathOf(item: CanvasBoardItem) {
+      return item.kind === 'vector' ? item.path.d : undefined;
+    }
+    const vector: CanvasBoardItem = {
+      kind: 'vector', id: 'shape', x: 0, y: 0, width: 10, height: 10,
+      fill: '#000000', stroke: 'none',
+      path: { d: 'M 0 0 L 10 0 L 10 10 Z', fillRule: 'nonzero', viewWidth: 10, viewHeight: 10 },
+    };
+    void pathOf(vector);
+    const pathOps: CanvasPathOpsPort = {
+      normalize: async () => ({ path: vector.path, bounds: { x: 0, y: 0, width: 10, height: 10 } }),
+      combine: async ({ operands }) => ({ path: operands[0]!.path, bounds: operands[0]!.frame }),
     };
     const transition: CanvasFlowTransition = { kind: 'push', durationMs: 200, easing: 'linear', direction: 'up' };
     const link: DesignCommandInput<'design.flow.link'> = {
@@ -79,7 +92,7 @@ function expectDomFreeTypes(dir: string): void {
     };
     const input: DesignCommandInput<'design.export.svg'> = { boardId: 'board', screenId: 'screen', expectedRevision: 0 };
     void createDesignCanvas({
-      store, render, measure, html: { elements: () => [] }, policy: { authorize: () => 'deny' },
+      store, render, measure, pathOps, html: { elements: () => [] }, policy: { authorize: () => 'deny' },
       output: { put: async ({ mime }) => mime },
     });
     void input;
