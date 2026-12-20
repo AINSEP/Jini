@@ -10,7 +10,7 @@ const layers = ['margin', 'border', 'padding'] as const;
 export interface InspectPanelProps {
   readonly selection: (InspectInput & { readonly revision: number }) | null;
   readonly inspect: (input: InspectInput, options: { readonly signal: AbortSignal }) => Promise<CanvasScreenInspection>;
-  readonly formatColour?: (value: string, property: 'color' | 'background-color') => string;
+  readonly formatColour?: ((value: string, property: 'color' | 'background-color') => string) | undefined;
   readonly labels: {
     readonly title: string;
     readonly emptySelection: string;
@@ -96,7 +96,7 @@ function InspectionDetails({ result, labels, formatColour }: Pick<InspectPanelPr
 }) {
   return <>
     <h4>{labels.ancestry}</h4>
-    <ol>{[...result.ancestors, result.handle].map(handle => <li key={handle}>{handle}</li>)}</ol>
+    <ol>{[...result.ancestors, result.handle].map((handle, index) => <li key={index}>{handle}</li>)}</ol>
     {!result.ancestryComplete && <p>{labels.incompleteAncestry}</p>}
     <h4>{labels.authoredCss}</h4>
     {result.declarations.length === 0 ? <p>{labels.noDeclarations}</p> : <ol>

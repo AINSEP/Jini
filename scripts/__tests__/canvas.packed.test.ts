@@ -308,6 +308,24 @@ describe('installed Canvas browser fixture', () => {
     } finally { rmSync(directory, { recursive: true, force: true }); }
   }, 150_000);
 
+  it('renders the inspection panel from the installed browser subpath', async () => {
+    const directory = fixture('canvas-inspection-');
+    try {
+      await installCanvasHost({ directory, tarballs, react: '19.2.7' });
+      writeFileSync(join(directory, 'inspect.mjs'), `
+        import assert from 'node:assert/strict';
+        import { createElement } from 'react';
+        import { renderToStaticMarkup } from 'react-dom/server';
+        import { InspectPanel } from '@jini-ai/canvas/panels';
+        const html = renderToStaticMarkup(createElement(InspectPanel, {
+          selection: null, labels: { title: 'Inspect element', emptySelection: 'Select an element' },
+        }));
+        assert.equal(html, '<section aria-label="Inspect element" style="overflow-wrap:anywhere"><h3>Inspect element</h3><p>Select an element</p></section>');
+      `);
+      await runCanvasHost({ directory, entry: 'inspect.mjs' });
+    } finally { rmSync(directory, { recursive: true, force: true }); }
+  }, 120_000);
+
   it('types the optional drawing SVG contract from installed tarballs', async () => {
     const directory = fixture('canvas-drawing-');
     try {

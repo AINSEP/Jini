@@ -6,6 +6,7 @@ The root exposes design commands and compiles without DOM types. It loads withou
 |---|---|
 | Root | `createDesignCanvas`, `designCommandSchemas`, `stepFlow`, snapshot and checkpoint contracts, storage/source/render/artifact ports |
 | `/board` | `BoardCanvas`, `ScreenFrame`, scene projection/reconciliation, scene and document ports |
+| `/panels` | `InspectPanel` and `InspectPanelProps` for controlled, read-only React inspection |
 | `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
 | `/adapters/browser-capture` | `createBrowserMeasure` for offline geometry, plus `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
@@ -210,6 +211,14 @@ Raw text, RCDATA, foreign, template and recovered elements have no analysis inne
 available. Analysis is inspection metadata. A handled edit still needs a range from the host scan.
 
 ### Screen inspection
+
+`InspectPanel` takes a host-controlled selection with the current board revision, or `null`.
+Its typed `inspect(input, { signal })` callback must use the host's authorized executor.
+The panel passes only the board ID, screen ID and handle to the callback. On selection or
+revision changes it clears the old result immediately, aborts the old read and checks the
+returned address and revision. Hosts supply labels for pending, failed and missing-measurement
+states. A failed read offers keyboard-accessible retry. An optional pure `formatColour`
+callback formats computed `color` and `background-color` display text.
 
 `design.screen.inspect` accepts only `boardId`, `screenId` and `handle`. Each is a nonempty
 identifier of at most 300 characters without control characters. The usual host policy applies.
