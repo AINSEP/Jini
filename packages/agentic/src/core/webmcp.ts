@@ -63,6 +63,9 @@ export interface WebMcpToolRegistration {
    */
   readonly title?: string;
   readonly description: string;
+  readonly purpose?: string;
+  readonly usageNotes?: string;
+  readonly keywords?: string;
   readonly inputSchema: CapabilityInputSchema;
   readonly execute: (args: Record<string, unknown>) => Promise<unknown>;
   /** `ModelContextTool.annotations` — behavior hints. See {@link WebMcpToolAnnotations}. */
@@ -298,6 +301,7 @@ export function toWebMcpTool({ capability, execute }: { capability: CapabilityDe
     name: capability.id,
     ...(title !== undefined ? { title } : {}),
     description: capability.description,
+    ...webMcpDiscoveryCopy(capability),
     inputSchema: capability.inputSchema,
     execute: webMcpExecution({ capability, execute }, options),
     annotations: resolvedAnnotations,
@@ -324,6 +328,14 @@ export function toWebMcpTools({ capabilities, execute }: { capabilities: readonl
   return capabilities.map((capability) => toWebMcpTool({ capability, execute }, options));
 }
 
+function webMcpDiscoveryCopy({ purpose, usageNotes, keywords }: Pick<WebMcpToolRegistration, 'purpose' | 'usageNotes' | 'keywords'>) {
+  return {
+    ...(purpose === undefined ? {} : { purpose }),
+    ...(usageNotes === undefined ? {} : { usageNotes }),
+    ...(keywords === undefined ? {} : { keywords }),
+  };
+}
+
 /** Browser registration for a host whose dispatcher owns validation and any approval exchange. */
 export function projectWebMcpRegistration(
   required: ToolProjectionInput,
@@ -338,6 +350,7 @@ export function projectWebMcpRegistration(
   return {
     name: id,
     description: description ?? id,
+    ...webMcpDiscoveryCopy(descriptor),
     inputSchema: projected.inputSchema,
     annotations: { readOnlyHint: isReadOnlyTool({ descriptor }) },
     ...(signal ? { registerOptions: { signal } } : {}),

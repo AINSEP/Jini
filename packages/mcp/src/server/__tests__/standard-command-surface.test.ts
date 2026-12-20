@@ -657,3 +657,16 @@ it('reads a lazy list once per revision while checking current grants on every m
   expect(list).toHaveBeenCalledTimes(2);
   expect(dispatch).toHaveBeenCalledOnce();
 });
+
+it('indexes and describes registered discovery copy without dropping either source of keywords', async () => {
+  const copy = { purpose: 'Inspect the anthology.', usageNotes: 'Use the stackroom identifier.', keywords: 'bibliography' };
+  const command = { id: open.id, description: open.description, inputSchema: open.input, ...copy,
+    metadata: { search: { keywords: 'manuscript' } } };
+  const surface = mcp.createCommandSurface({ commands: [command], dispatch: vi.fn() });
+  for (const query of ['anthology', 'stackroom', 'bibliography', 'manuscript']) {
+    const result = await surface.call({ name: mcp.META_TOOLS.search, input: { query } });
+    expect(JSON.parse(textOf(result)).map(({ id }: { id: string }) => id)).toEqual([open.id]);
+  }
+  const described = await surface.call({ name: mcp.META_TOOLS.describe, input: { id: open.id } });
+  expect(JSON.parse(textOf(described))).toMatchObject(copy);
+});

@@ -1618,3 +1618,4 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Configure the validated length for a borrowed ZIP handle from the Node host entry point | `@jini-ai/plugins/host/node` | `LazyZipOptions` |
 | Enforce an SSE deadline through HTTP response completion | `@jini-ai/http-kit` | Pass `{ deadlineMs, hardDeadline: true }` to `createSseChannel`. |
 | Author discovery copy for an installed agent plugin tool | `@jini-ai/agent-plugins` | Set `purpose`, `usageNotes`, `keywords` and discovery `metadata` in `jini-agent-tools.json`. |
+| Project tool descriptions and search vocabulary | `@jini-ai/agentic`, `@jini-ai/mcp` | WebMCP registrations and MCP catalog entries carry `purpose`, `usageNotes` and `keywords`. |

@@ -20,8 +20,9 @@ export function isStaticSource(source: Source): source is readonly SurfaceComman
 }
 
 function descriptorOf(command: CommandDefinition, schema: CommandSchema): ToolDescriptor {
-  const { id, description, purpose, input, readOnly, usageNotes } = command;
+  const { id, description, purpose, input, readOnly, usageNotes, keywords } = command;
   const descriptor = { id, description, inputSchema: schema(input), ...(readOnly === undefined ? {} : { readOnly }),
+    ...(keywords === undefined ? {} : { keywords: keywords.join(' ') }),
     ...(usageNotes === undefined ? {} : { usageNotes }), ...(purpose === undefined ? {} : { purpose }) };
   // Read optional metadata inside core's example check, never inside schema conversion.
   return Object.defineProperty(descriptor, 'inputExample', { get: () => command.example, enumerable: true });
@@ -38,12 +39,12 @@ function prepareCommand(original: SurfaceCommand, schema: CommandSchema) {
     unavailableReason: `Command "${id}" is unavailable because its input schema could not be read.` });
 }
 
-function indexedRow({ original, descriptor }: { original: SurfaceCommand; descriptor: ToolDescriptor }) {
-  const { id, description = id, purpose, inputSchema } = descriptor;
-  const keywords = isStructuralCommand(original) ? original.keywords?.join(' ') : original.metadata?.search?.keywords;
+function indexedRow(descriptor: ToolDescriptor) {
+  const { id, description = id, purpose, inputSchema, usageNotes, metadata } = descriptor;
+  const keywords = [descriptor.keywords, metadata?.search?.keywords].filter(Boolean).join(' ');
   // Every row carries keywords and usage notes, even empty, so all rows index the same fields.
   return { id, inputSchema, inputSignature: discoveryInputSignature({ inputSchema }), source: 'command',
-    description, ...(purpose === undefined ? {} : { purpose }), keywords: keywords ?? '', usageNotes: original.usageNotes ?? '' };
+    description, ...(purpose === undefined ? {} : { purpose }), keywords, usageNotes: usageNotes ?? '' };
 }
 
 function createDefaultIndex(rows: readonly ReturnType<typeof indexedRow>[], engine: ToolSearchEngine | undefined) {
@@ -67,7 +68,7 @@ function prepareRow({ original, schema, byId, reservedId }: {
     const availability = prepareCommand(original, schema);
     byId.set(id, { original, availability });
     if ('reason' in availability) return [];
-    return [indexedRow({ original, descriptor: availability.descriptor })];
+    return [indexedRow(availability.descriptor)];
   } catch (cause) {
     throw new SnapshotCommandError(id, 'prepare', { cause });
   }

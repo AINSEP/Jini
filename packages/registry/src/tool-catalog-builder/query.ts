@@ -78,16 +78,16 @@ function indexedCopy({ descriptor, enricher, includeSearchKeywords, includeDoc2q
   includeSearchKeywords: boolean;
   includeDoc2query: boolean;
 }): { description: string; keywords?: string } {
-  const { id, description = '', metadata } = descriptor;
+  const { id, description = '', metadata, keywords } = descriptor;
   // The host can disable all enrichment, even when the descriptor declares vocabulary.
   if (!includeSearchKeywords) return { description };
   const input = { id, ...(metadata === undefined ? {} : { metadata }) };
   const options = { includeDoc2query };
   // The ranker skips structured sections, so put vocabulary in its own field for those rows.
   if (toolSearchDescriptionLead({ description }) !== description) {
-    return { description, keywords: enricher.indexedDescription({ ...input, description: '' }, options) };
+    return { description, keywords: [keywords, enricher.indexedDescription({ ...input, description: '' }, options)].filter(Boolean).join(' ') };
   }
-  return { description: enricher.indexedDescription({ ...input, description }, options) };
+  return { description: enricher.indexedDescription({ ...input, description }, options), ...(keywords === undefined ? {} : { keywords }) };
 }
 
 /** Disposable discovery snapshot; no SQLite construction or provider import in this builder.
@@ -125,12 +125,13 @@ export function buildToolCatalogQuery(
     const entry = {
       id: descriptor.id,
       ...(descriptor.purpose === undefined ? {} : { purpose: descriptor.purpose }),
+      ...(descriptor.usageNotes === undefined ? {} : { usageNotes: descriptor.usageNotes }),
       source: required.classifier.classify({ id: descriptor.id }),
       ...indexedCopy({ descriptor, enricher: required.enricher, includeSearchKeywords, includeDoc2query }),
       ...(descriptor.inputSchema === undefined ? {} : { inputSchema: descriptor.inputSchema }),
     };
     // Named hits bypass the backing store, so give them only public catalog fields.
-    const { keywords: _keywords, ...namedEntry } = entry;
+    const { keywords: _keywords, usageNotes: _notes, ...namedEntry } = entry;
     indexSearchNames({ index: names, names: descriptor.metadata?.search?.names, entry: namedEntry });
     return entry;
   });

@@ -62,3 +62,10 @@ it('keeps a draft registration on an admitted authenticated frontend and refuses
   await expect(projected.execute(input)).rejects.toThrow(/authenticated frontend session has ended/);
   expect(binding.invoke).not.toHaveBeenCalled();
 });
+
+it('projects the authored purpose, usage notes, and keywords into WebMCP', () => {
+  const binding = bind();
+  const copy = { purpose: 'Inspect draft state.', usageNotes: 'Use the draft identifier.', keywords: 'manuscript revision' };
+  const registration = { ...binding.registration, descriptor: { ...binding.registration.descriptor, ...copy } };
+  expect(projectWebMcpRegistration({ ...binding, registration })).toMatchObject(copy);
+});
