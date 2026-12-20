@@ -11,7 +11,7 @@ export const SITE_DATABASE_MESSAGES: DbMessages = {
   ...defaultDbMessages,
   restorePointUnavailable: "no restore-point mechanism is available for this site; the in-product migrate is refused with no attestation override",
   restorePointCostAck: "Explicit cost acknowledgment. Required (must be true) only when this site's restore-point cost class is 'expensive'; ignored when 'cheap'. The call is refused with no override at all when cost class is 'unavailable' (no attestation override).",
-  databaseHealth: `Check whether this site's database is responding.
+  databaseHealth: `Check this site's database health.
 Use when: You want to check connectivity and whether the migration table can be read.
 Don't use when: You need schema snapshots or a list of unapplied changes. Use database_get_schema_state or database_list_pending_migrations.
 Arguments: No arguments.
