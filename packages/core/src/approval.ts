@@ -277,7 +277,7 @@ export function createBatchApprovalHandler<TPrepared, TDescription>(
 }
 
 type ProposalSnapshot<TDescription> = { pending: { approvalId: string; description: TDescription } | null; error: string | null };
-type ProposedAction = { approvalId: string; execute: () => Promise<unknown>; signal: AbortSignal; decide?: (answer: ApprovalAnswer) => void };
+type ProposedAction = { approvalId: string; execute: () => Promise<unknown>; signal: AbortSignal; humanOnly: boolean; decide?: (answer: ApprovalAnswer) => void };
 
 /** Park a call on a proposal store. Expiry/abort consume the proposal before resolving the waiter. */
 async function requestAppDialogDecision<TDescription>(
@@ -349,24 +349,26 @@ export function createApprovalProposalStore<TDescription>(
   };
   /** Resolve authority before consuming the single-use action; model input cannot set source. */
   const actionForReply = ({ approvalId, source }: { approvalId: string; source: 'human' | undefined }) => {
-    // A protected card stays pending for the owner when the host did not opt in.
-    // The agent reply belongs to the proposer. Refuse before the ID can reveal a pending card.
-    if (source !== 'human' && allowAgentSelfApproval !== true) {
+    const prepared = action?.approvalId === approvalId ? action : null;
+    // Use the same refusal for unknown IDs so they cannot be distinguished from protected cards.
+    if (source !== 'human' && allowAgentSelfApproval !== true && (!prepared || prepared.humanOnly)) {
+      // A protected card stays pending for the owner when the host did not opt in.
+      // The agent reply belongs to the proposer. Refuse before the ID can reveal a pending card.
       const { code, message } = APPROVAL_SELF_RESPONSE;
       throw Object.assign(new ToolInputError({ message }), { code });
     }
-    if (!action || action.approvalId !== approvalId) throw new Error(messages.missing);
-    return action;
+    if (!prepared) throw new Error(messages.missing);
+    return prepared;
   };
   const store = {
     getSnapshot: (_required = {}, _optional = {}) => snapshot,
     subscribe: ({ listener }: { listener: () => void }, _optional = {}) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    propose({ description, execute, signal }: { description: TDescription; execute: () => Promise<unknown>; signal: AbortSignal }, { decide }: { humanOnly?: boolean; decide?: (answer: ApprovalAnswer) => void } = {}) {
+    propose({ description, execute, signal }: { description: TDescription; execute: () => Promise<unknown>; signal: AbortSignal }, { humanOnly = false, decide }: { humanOnly?: boolean; decide?: (answer: ApprovalAnswer) => void } = {}) {
       if (signal.aborted) throw new Error(messages.closed);
       if (snapshot.pending) throw new Error(messages.pending);
       const frozenDescription = structuredClone(description);
       const approvalId = ids.newId();
-      action = { approvalId, execute, signal, ...(decide ? { decide } : {}) };
+      action = { approvalId, execute, signal, humanOnly, ...(decide ? { decide } : {}) };
       const abort = () => clear();
       signal.addEventListener('abort', abort, { once: true });
       detach = () => signal.removeEventListener('abort', abort);

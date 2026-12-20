@@ -90,6 +90,11 @@ it('abort releases a host transport that never supplies a decision', async () =>
   expect(await pending).toEqual({ confirmed: false, reason: 'abandoned' });
 });
 
+const selfResponseRefusal = {
+  code: 'approval_self_response',
+  message: 'The proposing agent cannot answer its own approval card unless the host enables allowAgentSelfApproval for testing.',
+};
+
 it('browser proposal transport shares fail-closed decisions, snapshots descriptions and redeems once', async () => {
   const store = createApprovalProposalStore<{ args: { target: string } }>({ responseTool: 'reply', messages: { closed: 'closed', missing: 'missing', pending: 'pending' }, ids: fixedIds('proposal'), scheduler: fakeScheduler() });
   const controller = new AbortController(); let calls = 0;
@@ -98,15 +103,15 @@ it('browser proposal transport shares fail-closed decisions, snapshots descripti
   description.args.target = 'changed';
   expect(store.getSnapshot().pending?.description.args.target).toBe('original');
   store.getSnapshot().pending!.approvalId = 'forged';
-  await expect(store.respond({ approvalId: 'forged', approved: true }, { source: 'human' })).rejects.toThrow('missing');
+  await expect(store.respond({ approvalId: 'forged', approved: true })).rejects.toMatchObject(selfResponseRefusal);
   expect(() => store.propose({ description, signal: controller.signal, execute: async () => {} })).toThrow('pending');
-  const pending = store.respond({ approvalId: 'proposal', approved: true }, { source: 'human' });
-  await expect(store.respond({ approvalId: 'proposal', approved: true }, { source: 'human' })).rejects.toThrow('missing');
+  const pending = store.respond({ approvalId: 'proposal', approved: true });
+  await expect(store.respond({ approvalId: 'proposal', approved: true })).rejects.toMatchObject(selfResponseRefusal);
   expect(await pending).toBe('done'); expect(calls).toBe(1);
   store.propose({ description, signal: controller.signal, execute: async () => { calls++; } });
   controller.abort();
   expect(store.getSnapshot().pending).toBeNull();
-  await expect(store.respond({ approvalId: 'proposal', approved: true }, { source: 'human' })).rejects.toThrow('missing');
+  await expect(store.respond({ approvalId: 'proposal', approved: true })).rejects.toMatchObject(selfResponseRefusal);
   expect(calls).toBe(1);
 });
 
@@ -114,7 +119,7 @@ it('abort between a browser reply and effect prevents execution', async () => {
   const store = createApprovalProposalStore({ responseTool: 'reply', messages: { closed: 'closed', missing: 'missing', pending: 'pending' }, ids: fixedIds('proposal'), scheduler: fakeScheduler() });
   const controller = new AbortController(); let calls = 0;
   store.propose({ description: {}, signal: controller.signal, execute: async () => { calls++; } });
-  const pending = store.respond({ approvalId: 'proposal', approved: true }, { source: 'human' }); controller.abort();
+  const pending = store.respond({ approvalId: 'proposal', approved: true }); controller.abort();
   expect(await pending).toEqual({ status: 'declined' }); expect(calls).toBe(0);
 });
 
@@ -183,10 +188,10 @@ it('consumes a failed proposal and publishes its failure to subscribers without 
   const error = new Error('target changed');
   const execute = vi.fn(async () => { throw error; });
   expect(store.propose({ description: { target: 'a' }, signal: new AbortController().signal, execute })).toMatchObject({ approvalId: 'proposal-failure' });
-  await expect(store.respond({ approvalId: 'proposal-failure', approved: true }, { source: 'human' })).rejects.toBe(error);
+  await expect(store.respond({ approvalId: 'proposal-failure', approved: true })).rejects.toBe(error);
   expect(store.getSnapshot()).toEqual({ pending: null, error: 'The approved action stopped with an error (Error).' });
   expect(listener.mock.results.map(({ value }) => value?.pending?.approvalId ?? null)).toEqual(['proposal-failure', null, null]);
-  await expect(store.respond({ approvalId: 'proposal-failure', approved: true }, { source: 'human' })).rejects.toThrow('missing');
+  await expect(store.respond({ approvalId: 'proposal-failure', approved: true })).rejects.toMatchObject(selfResponseRefusal);
   expect(execute).toHaveBeenCalledTimes(1);
 
   unsubscribe();
@@ -197,19 +202,33 @@ it('consumes a failed proposal and publishes its failure to subscribers without 
   expect(listener).toHaveBeenCalledTimes(3);
 });
 
-it('refuses agent replies before checking whether a proposal ID exists', async () => {
+it('gives unknown agent replies the same refusal as human-only proposals with the switch off', async () => {
   const store = createApprovalProposalStore({
     responseTool: 'reply', messages: { closed: 'closed', missing: 'missing', pending: 'pending' },
     ids: fixedIds('own'), scheduler: fakeScheduler(),
-  });
+  }, { allowAgentSelfApproval: false });
   const execute = vi.fn(async () => 'approved');
   const input = (approvalId: string) => ({ approvalId, approved: true });
-  const refusal = { code: 'approval_self_response', message: expect.stringContaining('allowAgentSelfApproval') };
-  await expect(store.respond(input('unknown'))).rejects.toMatchObject(refusal);
-  store.propose({ description: {}, execute, signal: new AbortController().signal });
-  await expect(store.respond(input('own'))).rejects.toMatchObject(refusal);
-  await expect(store.respond(input('unknown'))).rejects.toMatchObject(refusal);
+  await expect(store.respond(input('unknown'))).rejects.toMatchObject(selfResponseRefusal);
+  store.propose({ description: {}, execute, signal: new AbortController().signal }, { humanOnly: true });
+  await expect(store.respond(input('own'))).rejects.toMatchObject(selfResponseRefusal);
+  await expect(store.respond(input('unknown'))).rejects.toMatchObject(selfResponseRefusal);
   await expect(store.respond(input('unknown'), { source: 'human' })).rejects.toThrow('missing');
   expect(execute).not.toHaveBeenCalled();
   await expect(store.respond(input('own'), { source: 'human' })).resolves.toBe('approved');
+});
+
+it.each([false, true])('accepts an ordinary agent reply with allowAgentSelfApproval=%s', async allowAgentSelfApproval => {
+  const auditResponse = vi.fn();
+  const store = createApprovalProposalStore({
+    responseTool: 'reply', messages: { closed: 'closed', missing: 'missing', pending: 'pending' },
+    ids: fixedIds('ordinary'), scheduler: fakeScheduler(),
+  }, { allowAgentSelfApproval, auditResponse });
+  const execute = vi.fn(async () => 'approved');
+  store.propose({ description: {}, execute, signal: new AbortController().signal }, { humanOnly: false });
+  await expect(store.respond({ approvalId: 'ordinary', approved: true })).resolves.toBe('approved');
+  expect(execute).toHaveBeenCalledTimes(1);
+  expect(auditResponse).toHaveBeenCalledExactlyOnceWith({
+    approvalId: 'ordinary', respondedBy: 'agent', decision: 'approved',
+  });
 });
