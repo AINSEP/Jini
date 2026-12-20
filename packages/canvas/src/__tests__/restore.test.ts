@@ -58,7 +58,7 @@ function preparedRemoval({ delegate, now = () => 0, allowed = true }: {
   delegate: ExecutionDelegate; now?: () => number; allowed?: boolean;
 }) {
   const { seed, dependencies } = designFixture();
-  const principal = { ...dependencies.principal };
+  const principal = { id: 'owner', roles: [] };
   const before: CanvasSnapshot = {
     ...seed,
     screens: [{ ...seed.screens[0]!, revision: 4 }, seed.screens[1]!],
@@ -180,7 +180,7 @@ describe('screen removal through ToolExecutor', () => {
     const edited = { ...before, revision: 1, screens: [{ ...before.screens[0]!, title: 'Changed', revision: 5 }, before.screens[1]!] };
     onConfirm.mockImplementationOnce(async () => {
       expect(await store.commit({ ...turn, run: { id: 'edit' }, expectedRevision: 0, next: edited })).toBe(true);
-      return 'confirm';
+      return 'confirm' as const;
     });
     expect(await remove()).toMatchObject({ status: 'failed', error: expect.stringMatching(/Board demo changed.*canvas.revision.stale$/) });
     expect(await read()).toEqual(edited);

@@ -126,6 +126,7 @@ function confirmation(toolId: DesignCommandId, options: Parameters<typeof bindRe
   // Removal and restore have disjoint one-use bindings even on the same board.
   if (toolId === restoreId) return bindRestore(options);
   if (toolId === removeId) return { ...bindRemoval(options), normalizeInput: removalInput };
+  return undefined;
 }
 
 function registration({ toolId, dependencies, approvalMs, screenIds }: {
