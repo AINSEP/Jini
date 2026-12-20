@@ -7,7 +7,7 @@ type RenderPage = { send: Cdp; close: () => Promise<void> };
 
 async function browserPage(executablePath?: string): Promise<RenderPage> {
   const { chromium } = await import('playwright');
-  const browser = await chromium.launch({ executablePath, timeout: 15_000 });
+  const browser = await chromium.launch({ ...(executablePath { executablePath, timeout:{ executablePath, timeout: { executablePath }), timeout: 15_000 });
   try {
     const context = await browser.newContext({ serviceWorkers: 'block' });
     await context.route('**/*', (route) => route.abort());

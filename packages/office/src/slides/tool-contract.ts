@@ -5,17 +5,17 @@ import type { DeckExportFormat, SlideDeck } from './schema.js';
 export interface WorkspaceContext {
   page: string;
   recordId?: string;
-  recordSlug?: string;
+  recordSlug?: string | undefined;
 }
 
 export interface CommandCaller {
   actor: 'user' | 'agent';
-  signal?: AbortSignal;
+  signal?: AbortSignal | undefined;
   chatScope?: {
     workspace?: WorkspaceContext;
     libraryChatId?: string;
     openPage?: (page: string) => void;
-    renderDeck?: (request: { type: 'exportDeck'; deck: SlideDeck; format: DeckExportFormat; slideId?: string }, signal?: AbortSignal) => Promise<Uint8Array>;
+    renderDeck?: (request: { type: 'exportDeck'; deck: SlideDeck; format: DeckExportFormat; slideId?: string | undefined }, signal?: AbortSignal | undefined) => Promise<Uint8Array>;
   };
   tool?: { options?: { emitSurface?: SurfaceEmitter } };
 }
@@ -47,4 +47,4 @@ export const officeExportFile = z.strictObject({
 });
 
 export type FileExporter = (file: { name: string; mime: string; bytes: Uint8Array },
-  options: { chatId?: string; signal?: AbortSignal }) => Promise<z.output<typeof officeExportFile>>;
+  options: { chatId?: string | undefined; signal?: AbortSignal | undefined }) => Promise<z.output<typeof officeExportFile>>;

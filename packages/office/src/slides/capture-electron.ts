@@ -91,7 +91,7 @@ function factory({ BrowserWindow, scale }: { BrowserWindow: typeof Window; scale
 export const createElectronSlideCapture = (BrowserWindow: typeof Window): OpenSlideCapture => async ({ scale, signal }) => {
   const service = createElectronRenderService({ createBrowserWindow: factory({ BrowserWindow, scale }), capturePool: createElectronUrlCapturePool({}) });
   const viewport = { width: slideSize.width * scale, height: slideSize.height * scale };
-  const options = { viewport, timeoutMs: 15_000, signal };
+  const options = { viewport, timeoutMs: 15_000, ...(signal timeoutMs: 15_000, signaltimeoutMs: 15_000, signal { signal }) };
   let slide: { html: string } | undefined;
   const current = () => {
     if (!slide) throw new ToolInputError({ message: 'Load a slide before capturing it.' });
@@ -99,7 +99,7 @@ export const createElectronSlideCapture = (BrowserWindow: typeof Window): OpenSl
   };
   return {
     load: async (html) => { slide = { html }; },
-    captureScreenshot: bindSlideScreenshot({ scale, signal, capture: (captureSignal) => service.capture(current(), { ...options, signal: captureSignal }) }),
+    captureScreenshot: bindSlideScreenshot({ scale, signal, capture: (captureSignal) => service.capture(current(), { ...options, ...(captureSignal && { signal: captureSignal }) }) }),
     print: () => service.renderToPdf(current(), { ...options,
       pageWidth: slideSize.width / 96, pageHeight: slideSize.height / 96,
       margins: { top: 0, bottom: 0, left: 0, right: 0 },

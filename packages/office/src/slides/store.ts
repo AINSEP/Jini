@@ -1,7 +1,7 @@
 import { OfficeError } from '../storage.js';
 import type { z } from 'zod';
 import {
-  blankSlide, defaultDeckStyle, slideContent, type deckCreate, type DeckDraft, type DeckEditRequest, type DeckSlide,
+  blankSlide, defaultDeckStyle, deckStyle, slideContent, type deckCreate, type DeckDraft, type DeckEditRequest, type DeckSlide,
   type DeckStyle, type DeckSummary, type DeckTarget, type SlideDeck, type SlidePatch, type deckStylePatch,
 } from '../slides.js';
 
@@ -68,7 +68,9 @@ function editSlides(newId: () => string, sanitizeSlide: DeckSanitizer['sanitizeS
 }
 
 function applyStyle(sanitizeStyle: DeckSanitizer['sanitizeStyle'], patch: z.infer<typeof deckStylePatch>, base: DeckStyle = defaultDeckStyle) {
-  return sanitizeStyle({ ...base, ...patch, colors: { ...base.colors, ...patch.colors }, fonts: { ...base.fonts, ...patch.fonts } });
+  const merged = deckStyle.safeParse({ ...base, ...patch, colors: { ...base.colors, ...patch.colors }, fonts: { ...base.fonts, ...patch.fonts } });
+  if (!merged.success) throw new OfficeError("invalid-data", "Use valid colors, fonts, and spacing for the deck style.");
+  return sanitizeStyle(merged.data);
 }
 
 function addSlide(newId: () => string, sanitizeSlide: DeckSanitizer['sanitizeSlide'], slides: DeckSlide[], { position, afterSlideId, slide }: Extract<DeckEdit, { type: 'add_slide' }>) {

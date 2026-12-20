@@ -11,11 +11,11 @@ export type SlideCapture = {
   print(): Promise<Uint8Array>;
   close(): Promise<void>;
 };
-export type OpenSlideCapture = (input: { scale: number; signal?: AbortSignal }) => Promise<SlideCapture>;
+export type OpenSlideCapture = (input: { scale: number; signal?: AbortSignal | undefined }) => Promise<SlideCapture>;
 export type PdfMerger = (input: { title: string; pages: AsyncIterable<Uint8Array> }) => Promise<Uint8Array>;
 export type SlideRenderer = {
-  capture(html: string, signal?: AbortSignal): Promise<string>;
-  render(deck: SlideDeck, documents: SlideDocuments, format: DeckExportFormat, index: number, signal?: AbortSignal): Promise<Uint8Array>;
+  capture(html: string, signal?: AbortSignal | undefined): Promise<string>;
+  render(deck: SlideDeck, documents: SlideDocuments, format: DeckExportFormat, index: number, signal?: AbortSignal | undefined): Promise<Uint8Array>;
 };
 
 export type SlideFailure = (failure: { operation: string; error: unknown }) => void;
