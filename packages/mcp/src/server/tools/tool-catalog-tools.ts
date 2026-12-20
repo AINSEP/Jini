@@ -348,7 +348,8 @@ function createBoundSearch({ bindingFor, options }: { bindingFor: BindingFor; op
       const query = requireString({ value: args.query, name: 'query' });
       const hits = await binding.search({ query }, { limit: typeof args.limit === 'number' ? args.limit : DEFAULT_TOOL_SEARCH_LIMIT });
       if (hits == null) throw new ToolInputError({ message: options.unavailableReason ?? 'No tool catalog is configured.' });
-      return searchResult({ query, hits, previews: await Promise.all(hits.map(async hit => projectCatalogHit({ hit,
+      return searchResult({ query, hits, previews: await Promise.all(hits.map(async hit => projectCatalogHit({
+        hit: hit.unavailableReason === undefined ? hit : { ...hit, unavailableReason: safeDiagnostic({ text: hit.unavailableReason }, daemonCallOptions({ ctx })) },
         inputSchema: hit.inputSchema ?? (boundedSignature(hit) === undefined ? (await binding.describe({ id: hit.id }))?.inputSchema : undefined),
       }))) });
     },
@@ -402,11 +403,13 @@ function createBoundDescribe({ bindingFor, options }: { bindingFor: BindingFor; 
       const id = requireString({ value: args.id, name: 'id' });
       const data = await bindingFor(ctx).describe({ id });
       if (data?.id !== id) throw new ToolInputError({ message: options.unavailableReason ?? `Tool '${id}' was not found` });
-      if (data.inputSchema == null) return { ...describeFields(data, false), ...(data.unavailableReason === undefined ? {} : { unavailableReason: data.unavailableReason }), callAs: 'none' };
+      const status = data.unavailableReason === undefined ? {} : {
+        unavailableReason: safeDiagnostic({ text: data.unavailableReason }, daemonCallOptions({ ctx })),
+      };
+      if (data.inputSchema == null) return { ...describeFields({ ...data, ...status }, false), callAs: 'none' };
       const { sideEffects, ...descriptor } = data;
       const effect = sideEffects === undefined || sideEffects === 'unknown' ? {} : { sideEffects };
-      return { ...describeFields(data, true),
-        ...(data.unavailableReason === undefined ? {} : { unavailableReason: data.unavailableReason }),
+      return { ...describeFields({ ...data, ...status }, true),
         callAs: 'gateway', call: options.executeInstruction({ descriptor: { ...descriptor, ...effect } }) };
     },
   };

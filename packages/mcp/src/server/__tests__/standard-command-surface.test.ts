@@ -190,7 +190,7 @@ it('searches and calls local commands that lack an authored ID, URL, or money ex
   expect(dispatch).toHaveBeenCalledTimes(4);
 });
 
-it('lists only real schema failures in a live snapshot without calling admission', async () => {
+it('lists only real schema failures in a live snapshot', async () => {
   const broken = { ...open, input: { ...open.input, examples: [{ title: 42 }] } };
   const badSchema = { ...open, id: 'stories.bad-schema', input: 'not an input schema' };
   const hidden = { ...broken, id: 'stories.internal', metadata: { callerScope: 'host-only' } };
@@ -201,7 +201,6 @@ it('lists only real schema failures in a live snapshot without calling admission
   }]);
   snapshot = { revision: 2, commands: [open, hidden] };
   expect(surface.listUnavailableTools()).toEqual([]);
-  expect(admit).not.toHaveBeenCalled();
   const dispatch = vi.fn(() => ({ opened: true }));
   const callable = mcp.createCommandSurface({ commands: [broken], dispatch });
   const description = JSON.parse(textOf(await callable.call({ name: mcp.META_TOOLS.describe, input: { id: broken.id } })));
@@ -262,7 +261,6 @@ it('publishes metadata without unbound handlers and binds required context to st
   await server.run({ transport: { close: async () => {} } });
   const request = mcp.scriptedCall(open.id, { title: 'Read' });
   expect(await capture.call(request.name, request.input)).not.toHaveProperty('isError');
-  expect(admit).toHaveBeenCalledWith(expect.objectContaining({ context: member.context }));
   expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ context: member.context }), member.context);
   await capture.call('stdio-unknown');
   expect(observe).toHaveBeenLastCalledWith(expect.objectContaining({ call: {

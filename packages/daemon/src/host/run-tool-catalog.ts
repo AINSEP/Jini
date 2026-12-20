@@ -1,4 +1,3 @@
-import { canExposeRunTool } from '../core/tool-target.js';
 import { isDeepStrictEqual } from 'node:util';
 import type { Principal, ToolDescriptor, ToolRegistry } from '@jini-ai/core';
 import { DEFAULT_TOOL_SEARCH_LIMIT, discoveryInputSignature, toolSearchHitText } from '@jini-ai/core/tool-call-text';
@@ -85,11 +84,12 @@ function rankedDiscoveryHit({ hit, entry }: { hit: ToolCatalogSearchHit; entry: 
     ...(signature === undefined ? {} : { signature: inputSignature }),
     ...(readOnly === undefined ? {} : { readOnly }),
     ...(sideEffects === undefined ? {} : { sideEffects }),
+    ...(entry.unavailableReason === undefined ? {} : { unavailableReason: entry.unavailableReason }),
     ...discoveryMetadata({ entry }),
   };
 }
 
-/** Fill gaps in the adapter's ranked search using only descriptors admitted to this run. */
+/** Fill gaps in the adapter's ranked search using only descriptors registered for this run. */
 function appendDescriptorMatches(
   { query, entries, found }: { query: string; entries: Iterable<CapturedEntry>; found: Map<string, ToolCatalogSearchHit> },
   _optional: Pad = {},
@@ -103,6 +103,7 @@ function appendDescriptorMatches(
         inputSignature: discoveryInputSignature({ inputSchema: entry.inputSchema }),
         ...(entry.readOnly === undefined ? {} : { readOnly: entry.readOnly }),
         ...(entry.sideEffects === undefined ? {} : { sideEffects: entry.sideEffects }),
+        ...(entry.unavailableReason === undefined ? {} : { unavailableReason: entry.unavailableReason }),
         ...discoveryMetadata({ entry }),
       });
     }
@@ -117,13 +118,10 @@ export function createRunToolCatalog(
   const entries = new Map<string, CapturedEntry>();
   const tools = registry.list({});
   const registeredIds = new Set(tools.map(tool => tool.id));
-  for (const tool of tools.filter(tool => canExposeRunTool({ tool }))) {
+  for (const tool of tools) {
     const original = catalog.describe({ id: tool.id });
     // Scoped omissions are policy decisions. Never synthesize a hidden local or remote tool.
     if (authoritative && original?.id !== tool.id) continue;
-    // A descriptor and its scoped catalog row must both allow this tool. Never project
-    // the host's explanation or let fallback search reconstruct an unavailable entry.
-    if (original?.unavailableReason !== undefined) continue;
     entries.set(tool.id, captureEntry({ tool, original, authoritative }));
   }
   const visibleToolIds = new Set(entries.keys());

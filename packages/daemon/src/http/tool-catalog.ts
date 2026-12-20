@@ -30,6 +30,7 @@ import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 
 export interface ToolCatalogSearchHit {
+  readonly unavailableReason?: string;
   /** Host-reviewed approval metadata is descriptive, never an execution grant. */
   readonly metadata?: Pick<ToolMetadata, 'approval' | 'connector'>;
   readonly readOnly?: boolean;

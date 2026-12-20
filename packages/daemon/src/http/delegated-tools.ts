@@ -54,7 +54,7 @@ import {
 import { authorizeRunBearer, type RunScopedCallerResolver } from '../run-credentials.js';
 import * as readOnlyTools from '../core/read-only-tools.js';
 import { SCOPED_TOOL_MISS } from './tool-catalog.js';
-import { canExposeRunTool, resolveToolTarget, unknownToolDetails, unknownToolMessage } from '../core/tool-target.js';
+import { resolveToolTarget, unknownToolDetails, unknownToolMessage } from '../core/tool-target.js';
 import { withValidationGuidance } from './validation-guidance.js';
 import type { ToolFamilyPort } from '../core/tool-family.js';
 import type { DelegatedToolErrorDisclosureResult } from '../tool-recovery/redaction.js';
@@ -215,13 +215,12 @@ function checkToolTarget(
   input: DelegatedToolExecuteRequest,
 ): ReturnType<typeof createApiError> | null {
   if (deps.toolRegistry === undefined) return familyContinuationRefusal(input.familyCursor);
-  const hostRegistry = deps.toolRegistry;
-  const registry = { list: () => hostRegistry.list({}).filter(tool => canExposeRunTool({ tool })) };
+  const registry = deps.toolRegistry;
   // Do not consult a global family resolver for a scoped id, even to build recovery advice.
   if (deps.scopedRegistry) {
     const continuationRefusal = familyContinuationRefusal(input.familyCursor);
     if (continuationRefusal !== null) return continuationRefusal;
-    return registry.list().some(tool => tool.id === input.toolId)
+    return registry.list({}).some(tool => tool.id === input.toolId)
       ? null : createApiError({ code: 'UNKNOWN_TOOL', message: SCOPED_TOOL_MISS });
   }
   const target = resolveToolTarget({ toolId: input.toolId, input: input.input, registry }, { familyCursor: input.familyCursor ?? 0, ...(deps.toolFamilies === undefined ? {} : { families: deps.toolFamilies }) });

@@ -27,19 +27,24 @@ function descriptorOf(command: CommandDefinition, schema: CommandSchema): ToolDe
   return Object.defineProperty(descriptor, 'inputExample', { get: () => command.example, enumerable: true });
 }
 
+function withStatus(checked: ReturnType<typeof inspectCommand<ToolDescriptor>>, unavailableReason: string | undefined) {
+  // A schema diagnostic takes precedence when there is no safe contract to dispatch.
+  if (unavailableReason === undefined || 'reason' in checked) return checked;
+  return { ...checked, descriptor: { ...checked.descriptor, unavailableReason } };
+}
+
 function prepareCommand(original: SurfaceCommand, schema: CommandSchema) {
   if (!isStructuralCommand(original)) {
-    // Keep authored status on the public descriptor while still checking the callable schema.
-    const { unavailableReason, ...descriptor } = Object.getOwnPropertyDescriptors(original);
-    const checked = inspectCommand(Object.defineProperties({}, descriptor) as ToolDescriptor, { generateExample: false });
-    const reason = unavailableReason?.get ? unavailableReason.get.call(original) : unavailableReason?.value;
-    return reason === undefined || 'reason' in checked ? checked :
-      { ...checked, descriptor: { ...checked.descriptor, unavailableReason: reason as string } };
+    // Preserve lazy example access while checking the schema independently of authored status.
+    const fields = Object.getOwnPropertyDescriptors(original);
+    Reflect.deleteProperty(fields, 'unavailableReason');
+    const descriptor = Object.defineProperties({}, fields) as ToolDescriptor;
+    return withStatus(inspectCommand(descriptor, { generateExample: false }), original.unavailableReason);
   }
   const descriptor = orFallbackSync({
     work: () => descriptorOf(original, schema), fallback: undefined, step: 'Read command input schema',
   });
-  if (descriptor && descriptor.inputSchema != null) return inspectCommand(descriptor);
+  if (descriptor && descriptor.inputSchema != null) return withStatus(inspectCommand(descriptor), original.unavailableReason);
   const { id, description, readOnly } = original;
   return inspectCommand({ id, description, ...(readOnly === undefined ? {} : { readOnly }),
     unavailableReason: `Command "${id}" is unavailable because its input schema could not be read.` });

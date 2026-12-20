@@ -27,7 +27,12 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal }: {
   }
   function describe({ id }: { id: string }): ToolDescriptor | null {
     const entry = snapshot.byId.get(id);
-    return entry ? publicDescriptor(entry.availability.descriptor, { checkedExample: true }) : null;
+    if (!entry) return null;
+    const descriptor = publicDescriptor(entry.availability.descriptor, { checkedExample: true });
+    // Invalid schemas have a diagnostic, but exposing the contract would suggest it can be used.
+    if (!('reason' in entry.availability)) return descriptor;
+    const { inputSchema: _schema, ...diagnostic } = descriptor;
+    return diagnostic;
   }
   async function search({ query }: { query: string }, { limit = DEFAULT_TOOL_SEARCH_LIMIT } = {}): Promise<Hits> {
     function project({ id, score, source }: Hits[number]): Hits[number] | undefined {
