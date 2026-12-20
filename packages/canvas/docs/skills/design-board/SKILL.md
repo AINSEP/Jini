@@ -37,8 +37,8 @@ text component or have the host add the analyzer. Use `design.component.resetPro
 names of slots that should inherit the definition again. Use text overrides for text components
 and named properties for HTML components. Detach to edit saved component content directly.
 
-If a write returns `canvas.revision.stale` or `canvas.commit.conflict`, read again and reevaluate
-the user's intent. For `canvas.screen.missing`, check the screen ID against the current board.
+If a write returns `canvas.revision.stale`, `canvas.screen.stale` or `canvas.commit.conflict`,
+read again and reevaluate the user's intent. For `canvas.screen.missing`, check the screen ID against the current board.
 For `canvas.document.unsafe`, repair the markup around published handles before editing.
 For `canvas.input.field`, correct the named field. Do not resend a stale write with a guessed
 revision. To restore, list and diff the checkpoint, then request approval for the exact board,
