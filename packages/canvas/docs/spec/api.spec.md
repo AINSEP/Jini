@@ -249,6 +249,20 @@ effects such as generated content, image backgrounds and transforms fail with
 Serve the **Screen snapshot SVG** as a download for compatible browsers. The separate
 **Drawing SVG** export preserves sketch paths.
 
+### Screen lint
+
+`design.screen.lint` accepts only `boardId` and optional `screenId`. Omit the screen
+to check the whole board. The read-only `CanvasScreenLint` contains the board revision,
+ordered findings, coverage per screen and `truncated` (true if findings exceed 500).
+Diagnostics follow board screen order and source position, then rule code. Links
+with unresolved handles follow the screen's authored findings in handle order.
+Whole-board reads include links with missing source screens after the active screens.
+Finding codes cover duplicate, unsafe and unstable handles, missing alt and names,
+dangling hotspots and unambiguous inline token drift. Missing alt/name and token
+suggestions are heuristic warnings. Source coverage is `full` with source analysis,
+`handled` with a scan-only port or `unsafe` when source recovery limits confidence.
+`contrast` and `audit` are false. This check cannot establish accessibility conformance.
+
 ### Board snap math
 
 `CanvasSnapPort.snap({ axis, moving, targets, threshold })` receives scalar board coordinates on

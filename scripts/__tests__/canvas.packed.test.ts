@@ -38,7 +38,7 @@ function expectDomFreeTypes(dir: string): void {
   const workspaceRoot = fileURLToPath(new URL('../../', import.meta.url));
   copyRuntimeTree(dir, '@types/node', join(workspaceRoot, 'node_modules', '@types', 'node'));
   writeFileSync(join(dir, 'consumer.ts'), `
-    import { createDesignCanvas, type CanvasFlowTransition, type CanvasGrid, type CanvasGuide, type CanvasMeasurePort, type CanvasRenderPort, type CanvasScreenInspection, type CanvasStore, type DesignCommandInput } from '@jini-ai/canvas';
+    import { createDesignCanvas, type CanvasFlowTransition, type CanvasGrid, type CanvasGuide, type CanvasMeasurePort, type CanvasRenderPort, type CanvasScreenInspection, type CanvasScreenLint, type CanvasStore, type DesignCommandInput } from '@jini-ai/canvas';
     const grids: readonly CanvasGrid[] = [{ id: 'square', kind: 'square', step: 8 }];
     const guides: readonly CanvasGuide[] = [{ id: 'left', axis: 'x', position: 24 }];
     const base = { boardId: 'demo', screenId: 'start', expectedRevision: 0 };
@@ -49,7 +49,9 @@ function expectDomFreeTypes(dir: string): void {
       revision: 0, screenId: 'start', handle: 'title', ancestors: [], ancestryComplete: false,
       declarations: [{ property: 'gap', value: '8px', important: false }], references: [], matches: [], measurementCoverage: 'unbound',
     };
-    void [setGrid, setGuides, inspect, result];
+    const lint: DesignCommandInput<'design.screen.lint'> = { boardId: 'demo' };
+    const lintResult: CanvasScreenLint = { revision: 0, findings: [], coverage: [], truncated: false };
+    void [setGrid, setGuides, inspect, result, lint, lintResult];
     const store: CanvasStore = {
       read: async () => undefined, checkpoints: async () => [], commit: async () => false, finishTurn: async () => {},
     };
