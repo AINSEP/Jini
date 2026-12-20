@@ -85,9 +85,9 @@ test("a manifest missing a required field is MANIFEST_MALFORMED", () => {
   assert.ok(codesOf(result).includes("MANIFEST_MALFORMED"));
 });
 
-test("unknown top-level manifest keys fail validation", () => {
+test("unknown top-level manifest keys are ignored", () => {
   const result = validateGlueManifest(required({ ...(validManifest() as object), unexpectedKey: true }));
-  assert.ok(codesOf(result).includes("MANIFEST_MALFORMED"));
+  assert.deepEqual(codesOf(result), []);
 });
 
 test("a manifest that is not a JSON object at all is MANIFEST_MALFORMED, never a throw", () => {

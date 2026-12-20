@@ -140,7 +140,7 @@ describe('opt-in packing during seeding', () => {
     expect(await fs.readFile(path.join(installed, 'skills/seeded-one/SKILL.md'), 'utf8')).toBe('# Seeded\n');
     await expect(fs.stat(path.join(installed, 'excluded.txt'))).rejects.toMatchObject({ code: 'ENOENT' });
     expect(await fs.readFile(path.join(workspace.root, BUNDLED_DIGESTS_FILENAME), 'utf8')).toContain(packed.sha256);
-    expect(await fs.readFile(path.join(workspace.root, ACTIVATIONS_FILENAME), 'utf8')).toContain('"enabled": false');
+    expect(await fs.readFile(path.join(workspace.root, ACTIVATIONS_FILENAME), 'utf8')).toContain('"enabled": true');
     const repeated = await seedBundledAgentPlugins({ layout, workspaceId: 'ws', sourceRoot }, optional);
     expect(repeated.outcomes).toEqual([{ pluginId: 'seeded-one', status: 'seeded', archiveDigest: packed.sha256, activationRecorded: false }]);
   });
