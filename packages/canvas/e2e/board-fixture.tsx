@@ -361,7 +361,20 @@ function LayoutFixture() {
 function PrototypeFixture() {
   const motion = params.get('transition');
   const timing = { durationMs: 400, easing: 'linear' } as const;
-  const transition = motion === 'dissolve' ? { ...timing, kind: 'dissolve' } as const
+  const smart = motion === 'smart';
+  const variant = params.get('matches');
+  const regions = (destination: boolean) => {
+    const count = variant === 'ninth' ? 9 : variant === 'overlap' ? 2 : 1;
+    return Array.from({ length: count }, (_, index) => {
+      const x = (destination ? 400 : 40) + (variant === 'overlap' ? index * 4 : index * 30);
+      const y = destination ? 280 : 250;
+      return `<input aria-label="Inert region" data-agent-element="Shared ${index} [region]"
+        style="box-sizing:border-box;position:absolute;left:${x}px;top:${y}px;width:24px;height:24px;background:red">
+        ${index === 0 && destination ? '<span data-agent-element="shared 0 [region]"></span>' : ''}`;
+    }).join('');
+  };
+  const transition = smart ? { ...timing, kind: 'smart' } as const
+    : motion === 'dissolve' ? { ...timing, kind: 'dissolve' } as const
     : motion ? { ...timing, kind: 'push', direction: 'left' } as const : undefined;
   // This fixture mounts once and does not expose a store or mutation callback to the player.
   const frame = { x: 0, y: 0, width: 400, height: 400, viewportWidth: 400, scale: 0.5 };
@@ -374,8 +387,9 @@ function PrototypeFixture() {
             style="position:absolute;left:20px;top:40px;width:100px;height:50px">Linked text</a>
           <img src="data:image/png;base64,invalid" onerror="parent.postMessage('prototype-script-ran','*')">
         </div>
-        <a href="/hostile-navigation" target="_top" download style="position:absolute;left:300px;top:20px">Download</a>` },
-      { ...frame, id: 'second', title: 'Second screen', html: '<button data-agent-element="Open overlay" style="margin:30px">Open</button>' },
+        <a href="/hostile-navigation" target="_top" download style="position:absolute;left:300px;top:20px">Download</a>${smart ? regions(false) : ''}` },
+      { ...frame, viewportWidth: smart ? 800 : frame.viewportWidth, id: 'second', title: 'Second screen',
+        html: `<button data-agent-element="Open overlay" style="margin:30px">Open</button>${smart ? regions(true) : ''}` },
       { ...frame, id: 'overlay', title: 'Details overlay', html: '<button data-agent-element="Close details">Close details</button>' },
     ],
     hotspots: [

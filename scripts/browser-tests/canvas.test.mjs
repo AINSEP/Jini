@@ -675,3 +675,77 @@ test('Chromium animates prototype push and dissolve and cleans up on instant fal
     assert.equal(await browser.eval(`document.querySelectorAll('button').length`), 2);
   }
 });
+
+test('Chromium animates smart shared regions and dissolves ambiguous matches', { timeout }, async (t) => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  for (const variant of ['one', 'overlap', 'ninth']) {
+    await browser.open(`${url}?prototype&transition=smart&matches=${variant}`);
+    await browser.waitFor(`Boolean(document.querySelector('[aria-label="Next screen"]'))`);
+    const snapshots = await browser.eval(`(async () => {
+      const start = document.startViewTransition.bind(document);
+      const snapshots = [];
+      function snapshot(title) {
+        const frame = document.querySelector('iframe[title="' + title + '"]');
+        const base = frame.getBoundingClientRect();
+        const named = [...document.querySelectorAll('[style*="view-transition-name"]')];
+        const regions = named.filter(element => element.style.viewTransitionName.includes('-region-'));
+        return {
+          unique: new Set(named.map(element => element.style.viewTransitionName)).size === named.length,
+          regions: regions.map(region => {
+            const box = region.getBoundingClientRect();
+            const copy = region.querySelector('iframe');
+            return {
+              name: region.style.viewTransitionName,
+              box: [box.x - base.x, box.y - base.y, box.width, box.height],
+              inert: region.inert && copy.inert && copy.tabIndex === -1 && copy.getAttribute('sandbox') === ''
+                && getComputedStyle(copy).pointerEvents === 'none' && copy.srcdoc === frame.srcdoc,
+            };
+          }),
+          clip: frame.style.clipPath,
+        };
+      }
+      const started = new Promise(resolve => {
+        document.startViewTransition = callback => {
+          snapshots.push(snapshot('Start screen'));
+          const effect = start(async () => {
+            await callback();
+            snapshots.push(snapshot('Second screen'));
+          });
+          resolve(effect);
+          return effect;
+        };
+      });
+      document.querySelector('[aria-label="Next screen"]').click();
+      const effect = await started;
+      await effect.ready;
+      const regionName = snapshots[0].regions[0]?.name;
+      const motion = document.getAnimations().find(animation =>
+        animation.effect.pseudoElement === '::view-transition-group(' + regionName + ')');
+      const moving = motion?.effect.getKeyframes().some(frame => frame.transform
+        && frame.transform !== getComputedStyle(document.documentElement, motion.effect.pseudoElement).transform) ?? false;
+      await effect.finished;
+      return { snapshots, moving };
+    })()`);
+    for (const shot of snapshots.snapshots) assert.equal(shot.unique, true);
+    if (variant === 'one') {
+      const [old, next] = snapshots.snapshots;
+      assert.equal(snapshots.moving, true);
+      assert.equal(old.regions.length, 1);
+      assert.equal(next.regions.length, 1);
+      assert.equal(old.regions[0].name, next.regions[0].name);
+      assert.deepEqual(old.regions[0].box, [20, 125, 12, 12]);
+      assert.deepEqual(next.regions[0].box, [100, 70, 6, 6]);
+      assert.deepEqual(old.regions.map(region => region.inert), [true]);
+      assert.deepEqual(next.regions.map(region => region.inert), [true]);
+      assert.match(old.clip, /polygon\(evenodd, .*40px 250px/);
+      assert.match(next.clip, /polygon\(evenodd, .*400px 280px/);
+    } else {
+      assert.deepEqual(snapshots.snapshots.map(shot => [shot.regions.length, shot.clip]), [[0, ''], [0, '']]);
+    }
+    await browser.waitFor(`document.querySelectorAll('iframe').length === 1
+      && !document.querySelector('[style*="view-transition-name"]')
+      && !document.querySelector('iframe').style.clipPath`);
+    assert.deepEqual(await browser.eval('window.prototypeStatus()'), { errors: [], revision: 0, saved: null });
+  }
+});
