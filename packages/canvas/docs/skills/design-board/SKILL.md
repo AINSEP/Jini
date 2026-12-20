@@ -61,3 +61,8 @@ returned scale. A truncated capture does not cover the page beyond its reported 
 
 Use **Export drawing SVG** in the sketch editor when the host offers it. Its path geometry
 represents the drawing. Refer to HTML screen exports as **Screen snapshot SVG**.
+
+Use `design.screen.setConstraints` with the current board revision for independent horizontal
+and vertical pins on an absolute element. Use relative positioning on the intended parent to
+establish its CSS containing block. When resetting constraints, send static or relative positioning
+without axes. Check anchors in `design.screen.layout` and use measured boxes when available.

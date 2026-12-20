@@ -110,6 +110,14 @@ For example, send `container: { mode: 'grid', columns: 3, gap: 15 }` for three e
 columns with 15 CSS pixels between them. Send `child: { sizing: 'hug' }` to fit one child to
 its content while keeping its display unchanged. The browser applies the resulting CSS.
 
+Use `design.screen.setConstraints` with the same revision and handle to pin an element inside
+its CSS containing block. Set the intended parent to `position: 'relative'` first if it
+needs to establish that block. For example, send `position: 'absolute'`,
+`horizontal: { pin: 'scale', start: 10, end: 20 }` and `vertical: { pin: 'center' }`.
+The horizontal edges then follow the parent width while the element stays vertically centered.
+Use `position: 'static'` or `'relative'` to clear pins and their generated translation.
+Layout reads return recognized anchors and optional measured boxes when the host binds `measure`.
+
 ### Opt into HTML source analysis
 
 HTML component writes require an analyzer. Add it to the existing host binding as shown below.

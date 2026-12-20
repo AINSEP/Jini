@@ -99,10 +99,12 @@ function ownedTranslate(value: string): boolean {
 }
 
 function conflictingProperty(declarations: readonly CanvasInlineDeclaration[], updates: Updates): string | undefined {
-  return declarations.find(({ property, value }) => conflicts.has(property)
-    || (property === 'translate' && !ownedTranslate(value))
-    || (property === 'inline-size' && updates.has('width'))
-    || (property === 'block-size' && updates.has('height')))?.property;
+  const blocked = new Set(conflicts);
+  // Logical dimensions can prevent the generated auto dimensions from taking effect.
+  if (updates.has('width')) blocked.add('inline-size');
+  if (updates.has('height')) blocked.add('block-size');
+  return declarations.find(({ property, value }) =>
+    blocked.has(property) || (property === 'translate' && !ownedTranslate(value)))?.property;
 }
 
 export function setConstraints({ board, input, html }: Mutation) {
@@ -120,7 +122,7 @@ export function setConstraints({ board, input, html }: Mutation) {
   return replacement === screen ? board : replaceScreen({ board, replacement });
 }
 
-const cssNumber = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(px|%)$/u;
+const cssNumber = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)(px|%)$/u;
 function edge(value: string | undefined, unit: 'px' | '%'): number {
   const match = cssNumber.exec(value ?? '');
   return match?.[2] === unit ? Number(match[1]) : NaN;
@@ -146,10 +148,15 @@ function readAxis(values: ReadonlyMap<string, string>, name: AxisName, center: b
   const start = values.get(startKey);
   const end = values.get(endKey);
   if (center) return start === '50%' && end === undefined ? { pin: 'center' } : undefined;
+  if (start === undefined) return singlePin('end', end);
+  if (end === undefined) return singlePin('start', start);
   // Two edges only describe a managed dual pin when the dimension is auto.
-  if (start !== undefined && end !== undefined) return values.get(dimension) === 'auto' ? dualPin(start, end) : undefined;
-  const offset = edge(start ?? end, 'px');
-  return inRange(offset, offsets) ? { pin: start === undefined ? 'end' : 'start', offset } : undefined;
+  return values.get(dimension) === 'auto' ? dualPin(start, end) : undefined;
+}
+
+function singlePin(pin: 'start' | 'end', value: string | undefined): CanvasConstraintAxis | undefined {
+  const offset = edge(value, 'px');
+  return inRange(offset, offsets) ? { pin, offset } : undefined;
 }
 
 export function readAnchors(values: ReadonlyMap<string, string>): CanvasLayoutEntry['anchors'] {

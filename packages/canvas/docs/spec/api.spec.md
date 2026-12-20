@@ -46,6 +46,7 @@ your own ports. The Canvas root does not load any editor peers.
 | `screen.create/duplicate` | Available with the host `designCommands` ID allocator and executor authorization. Each command creates one screen in one revision-fenced board write. |
 | `screen.inspect` | Read authored inline CSS and linked instance values by handle at the returned board revision. |
 | `screen.layout` | Read authored inline layout of all handled elements or one specified handle. |
+| `screen.setConstraints` | Set or clear CSS pins on a handled element in one revision-checked write. |
 | `screen.setLayout` | Set a handled element’s container layout, child sizing, or both in one revision-checked write. |
 | `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
 | `screen.setGrid/setGuides` | Revision-fenced replacement of optional screen alignment metadata. An empty array clears the corresponding list. |
@@ -318,6 +319,28 @@ set both dimensions. Child-only sizing preserves the element’s display. Numeri
 use integer CSS pixels from 0 to 9999. A successful write returns the new `revision`.
 An edit without a container or child returns `canvas.layout.empty`. A conflicting
 authored declaration returns `canvas.layout.conflict` with the affected property and handle.
+
+### Screen constraints
+
+`design.screen.setConstraints` accepts `boardId`, `expectedRevision`, `screenId`, `handle`
+and `position`. `absolute` requires `horizontal` and `vertical` pins:
+
+- `{ pin: 'start' | 'end', offset }` uses a signed CSS-pixel offset from −100000 to 100000.
+- `{ pin: 'center' }` uses a 50% start edge and its own −50% translation.
+- `{ pin: 'stretch', start, end }` uses integer CSS pixels from 0 to 9999.
+- `{ pin: 'scale', start, end }` uses percentages from 0 to 100 whose sum is below 100.
+
+Stretch and scale set the corresponding dimension to `auto`. The containing block comes
+from CSS, typically the nearest positioned ancestor. Use `relative` on the intended parent
+to establish the block. `static` and `relative` take no axes and clear physical edges and
+the command’s own translation. The command preserves authored `transform`. Authored
+`translate` and conflicting inset declarations return `canvas.layout.conflict`. A scale sum
+of 100 or more returns `canvas.constraints.scale`.
+
+`design.screen.layout` resolves inline priorities before decoding recognizable anchors.
+It returns `measurementCoverage: 'computed'` with document CSS-pixel boxes when the host
+binds `measure`, or `'unbound'` for an authored-only read. Unfiltered screens without
+handles return an empty `entries` array.
 
 ### Board snap math
 
