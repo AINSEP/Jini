@@ -87,7 +87,7 @@ export function paymentsToolCatalog(
 Use when: You have a paymentId and need to inspect its status, currency, captured/refunded/held/disputed amounts, reference, or next action before refunding, capturing, or voiding it.
 Don't use when: You want to see which payment providers and capabilities are registered — use commerce_payments_list_providers instead; or you want to move money — use commerce_payments_refund, commerce_payments_capture, or commerce_payments_void instead.
 Arguments: Required paymentId (1 to 200 characters, non-blank) belonging to the run's bound payment account; no extra properties are accepted.
-Returns: { ok: true, payment } with status, amount, captured, refunded, held, disputed, reference, and nextAction, or { ok: false, reason: "no-payment-scope" | "payment-not-found", message }.
+Returns: { ok: true, payment } with id, scope, status, amount, captured, refunded, refundHeld, disputed, reference, and next, or { ok: false, reason: "no-payment-scope" | "payment-not-found", message }.
 Side effects: None; read-only and reveals no provider credentials.
 Fails when: Input is invalid or has extra keys (ToolInputError), or the caller lacks the configured read permission (default commerce.payments.read, ForbiddenError); missing scope or unknown payment returns ok:false with reason "no-payment-scope" or "payment-not-found".
 Keywords: payment status, inspect transaction, payment details. Examples: "Check the status and amount of this payment." / "How much of this payment has been captured or refunded?"`,
@@ -97,11 +97,11 @@ Keywords: payment status, inspect transaction, payment details. Examples: "Check
     {
       name: PAYMENTS_TOOL_IDS.listProviders,
       purpose: "List registered payment providers and their supported refund and capture capabilities.",
-      description: `List registered payment providers and what refund, capture, void, dispute, retrieve, and currency capabilities each supports.
-Use when: You need to check which payment providers are registered and whether they support manual capture, voids, or full/partial refunds.
+      description: `List registered payment providers and their refund and capture modes.
+Use when: You need to check which payment providers are registered and whether they advertise manual capture or full or partial refunds.
 Don't use when: You want to inspect a specific payment record — use commerce_payments_get instead.
 Arguments: Takes no arguments; omit input or pass an empty object {}.
-Returns: { ok: true, providers } listing each provider's metadata and capabilities, or { ok: false, reason: "no-payment-scope", message }.
+Returns: { ok: true, providers } listing id, displayName, refunds, and capture for each provider, or { ok: false, reason: "no-payment-scope", message }.
 Side effects: None; read-only and reveals no credentials or account secrets.
 Fails when: Any unexpected argument is supplied (ToolInputError), or the caller lacks the configured read permission (default commerce.payments.read, ForbiddenError); missing payment scope returns ok:false with reason "no-payment-scope".
 Keywords: payment providers, gateway capabilities, refund support. Examples: "Which payment providers are available here?" / "Does our payment provider support partial refunds or manual capture?"`,
@@ -110,8 +110,8 @@ Keywords: payment providers, gateway capabilities, refund support. Examples: "Wh
     },
     {
       name: PAYMENTS_TOOL_IDS.refund,
-      purpose: "Refund money from a succeeded payment back to the payer after human confirmation.",
-      description: `Refund money from a succeeded payment back to the payer after explicit human confirmation.
+      purpose: "Refund money from funds already captured for a payment back to the payer after human confirmation.",
+      description: `Refund money from funds already captured for a payment back to the payer after explicit human confirmation.
 Use when: An operator asks to issue a full or partial refund on an already-captured payment in the run's bound payment account.
 Don't use when: The payment is only authorized and not yet captured — use commerce_payments_void instead; or you need to check the payment's currency and captured amount first — use commerce_payments_get instead.
 Arguments: Required paymentId and amount ({ minorUnits: integer >= 1, currency: 3-letter uppercase ISO-4217 code matching the payment }); optional reason (max 500 chars) and optional idempotencyKey to safely retry an earlier refund request.

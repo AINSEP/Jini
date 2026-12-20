@@ -51,7 +51,7 @@ const EMAIL_TEMPLATE_GET_TOOL = {
   description: `Read one saved HTML email template by id, including its full HTML document, subject, declared fields, undeclaredFields, and current version.
 Use when: Inspecting a template's HTML markup or fetching its current version before calling email_template_edit.
 Don't use when: Finding which templates exist — use email_template_list instead; seeing how a template renders with substituted field values — use email_template_preview instead; editing the HTML — use email_template_edit instead.
-Arguments: id (required non-empty string, max 200 characters) is the template id returned by email_template_list or email_template_create. A template is a full HTML email document whose <title> is the subject; {{name}} placeholders are declared via <meta name="email-fields" content="name=Ada, orderId"> and HTML-escaped on render, with table layout and inline styles for email clients.
+Arguments: id (required non-empty string, max 200 characters) is the template id returned by email_template_list or email_template_create. ${FIELD_CONTRACT}
 Returns: { id, name, subject, fields, version, updatedAt, html, undeclaredFields }. Pass version back as expectedVersion when calling email_template_edit.
 Side effects: None; read-only fetch of one saved template.
 Fails when: Caller lacks content.read permission (EMAIL_TEMPLATES_FORBIDDEN), input is not an object (ToolInputError), id is missing or exceeds 200 characters (EMAIL_TEMPLATES_INVALID_INPUT), or no live template exists for id (EMAIL_TEMPLATES_NOT_FOUND).
@@ -96,7 +96,7 @@ Arguments: name (required non-empty string, max 200 characters) is the admin-fac
 Returns: { id, name, subject, fields, version, updatedAt, html, undeclaredFields }, matching email_template_get. Pass id and version to email_template_edit for follow-up edits.
 Side effects: Creates a new saved email template record and initial revision in durable storage. Does not send any email.
 Fails when: Caller lacks ${copy.editHtmlPermission} permission (EMAIL_TEMPLATES_FORBIDDEN), input is not an object (ToolInputError), name is blank/over 200 chars or html/subject/fields is malformed (EMAIL_TEMPLATES_INVALID_INPUT), or the call is aborted.
-Keywords: create email template, new email layout, add newsletter template, "Create a new welcome email template", "Make an order confirmation email template"`,
+Keywords: create email template, new email layout, add newsletter template, "Create a new welcome email template", "Make an order confirmation email template". Requires ${copy.editHtmlPermission}.`,
       sideEffects: "mutates-durable-state" as const,
       authorization: { permission: copy.editHtmlPermission },
       inputSchema: {
@@ -122,7 +122,7 @@ Arguments: id (required non-empty string, max 200 characters) from email_templat
 Returns: { id, name, subject, fields, version, updatedAt, html, undeclaredFields } for the saved template, with an incremented version.
 Side effects: Overwrites the template's stored HTML document and records a new revision when expectedVersion matches. Writes nothing on conflict and sends no email.
 Fails when: Caller lacks ${copy.editHtmlPermission} permission (EMAIL_TEMPLATES_FORBIDDEN), input is not an object or expectedVersion is missing or malformed (ToolInputError), id or html is invalid or expectedVersion is below 1 (EMAIL_TEMPLATES_INVALID_INPUT), id does not exist (EMAIL_TEMPLATES_NOT_FOUND), or expectedVersion is stale or another writer edited the template concurrently (EMAIL_TEMPLATES_VERSION_CONFLICT).
-Keywords: edit email template, update email html, change email text, "Update the welcome email template copy", "Edit the HTML of the receipt email"`,
+Keywords: edit email template, update email html, change email text, "Update the welcome email template copy", "Edit the HTML of the receipt email". Requires ${copy.editHtmlPermission}.`,
       sideEffects: "mutates-durable-state" as const,
       authorization: { permission: copy.editHtmlPermission },
       inputSchema: {

@@ -67,7 +67,7 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
 Use when: You need to browse existing campaigns, filter them by lifecycle status, or find a campaignId before reading, editing, canceling, or pausing it.
 Don't use when: You already have a campaignId and want that one campaign's details — use newsletter_get_campaign instead; or you want per-recipient delivery rows — use newsletter_list_send_log instead.
 Arguments: Optional limit (1-100, default 100), optional cursor from a previous call's nextCursor, and optional status (draft, scheduled, sending, sent, paused, canceled, failed).
-Returns: { campaigns, nextCursor, hasMore } where each campaign includes id, status, subject, preheader, fromName, fromEmail, replyTo, listId, scheduledAt, counters, version, createdAt, and updatedAt.
+Returns: { campaigns, nextCursor, more? } where each campaign includes id, status, subject, preheader, fromName, fromEmail, replyTo, listId, scheduledAt, counters, version, createdAt, and updatedAt.
 Side effects: None; read-only.
 Fails when: The caller lacks admin.newsletter.read (NEWSLETTER_FORBIDDEN), or input/limit/cursor fails validation (ToolInputError).
 Keywords: email campaigns, newsletters, drafts. Examples: "Show me our draft newsletters." / "What email campaigns have we sent or scheduled?"`,
@@ -134,10 +134,10 @@ Keywords: mailing lists, subscriber lists, audience segments. Examples: "What su
     inputExample: { listId: EXAMPLE_LIST_ID },
     purpose: "List the subscriptions belonging to one newsletter list.",
     description: `List the subscriptions belonging to one newsletter list.
-Use when: You want to see who is subscribed or pending on a specific list, or look up a subscriptionId before removing a subscription or resending its confirmation email.
+Use when: You want to see subscription records and status on a specific list, or look up a subscriptionId before removing a subscription or resending its confirmation email.
 Don't use when: You need to find a listId first — use newsletter_list_lists instead; or you want per-recipient delivery outcomes for a sent campaign — use newsletter_list_send_log instead.
 Arguments: Required listId (from newsletter_list_lists or newsletter_create_list), optional limit (1-100, default 100), and optional cursor from a previous call's nextCursor.
-Returns: { subscriptions, nextCursor, hasMore } where each subscription has id, listId, subscriberId, status, source, subscribedAt, and unsubscribedAt.
+Returns: { subscriptions, nextCursor, more? } where each subscription has id, listId, subscriberId, status, source, subscribedAt, and unsubscribedAt.
 Side effects: None; read-only.
 Fails when: The caller lacks admin.newsletter.subscriber.read (NEWSLETTER_FORBIDDEN), or listId/limit/cursor is invalid (ToolInputError).
 Keywords: list subscribers, mailing list members, signups. Examples: "Who is subscribed to this mailing list?" / "Show me everyone signed up for our newsletter list."`,
@@ -157,10 +157,10 @@ Keywords: list subscribers, mailing list members, signups. Examples: "Who is sub
     inputExample: { campaignId: EXAMPLE_CAMPAIGN_ID },
     purpose: "List per-recipient delivery log rows for one newsletter campaign.",
     description: `List per-recipient delivery log rows for one newsletter campaign.
-Use when: You need to inspect which recipients received a campaign, how many attempts were made, or why specific deliveries failed.
+Use when: You need to inspect recorded recipient send statuses, attempt counts, or recorded errors.
 Don't use when: You only need summary counters for a campaign — use newsletter_get_campaign instead; or you want list membership — use newsletter_list_subscriptions instead.
 Arguments: Required campaignId (from newsletter_list_campaigns), optional limit (1-100, default 100), and optional cursor from a previous call's nextCursor (stop when nextCursor is null).
-Returns: { sends, nextCursor, hasMore, truncated } where each send row includes id, subscriberId, recipientEmail, status, attempts, providerMessageId, lastError, nextAttemptAt, and updatedAt.
+Returns: { sends, nextCursor, more?, truncated } where each send row includes id, subscriberId, recipientEmail, status, attempts, providerMessageId, lastError, nextAttemptAt, and updatedAt.
 Side effects: None; read-only (returns recipient email addresses).
 Fails when: The caller lacks admin.newsletter.subscriber.read (NEWSLETTER_FORBIDDEN), the campaign does not exist (NEWSLETTER_CAMPAIGN_NOT_FOUND), or campaignId/limit/cursor is invalid (ToolInputError).
 Keywords: delivery log, sent emails, recipient history. Examples: "Did everyone actually receive this newsletter?" / "Show me who didn't get this campaign and why."`,
@@ -208,7 +208,7 @@ Don't use when: You want to start a new campaign — use newsletter_create_campa
 Arguments: Required campaignId (from newsletter_list_campaigns or newsletter_create_campaign), plus any subset of subject, preheader (string or null), fromName, fromEmail, replyTo, and listId; omitted fields keep their existing values.
 Returns: { campaign } with the updated draft campaign fields and incremented version.
 Side effects: Updates the campaign row and appends a new revision in durable storage; never changes campaign status or sends email.
-Fails when: The caller lacks admin.newsletter.campaign.compose (NEWSLETTER_FORBIDDEN), the campaign does not exist (NEWSLETTER_CAMPAIGN_NOT_FOUND), the campaign is no longer in draft status (NEWSLETTER_CAMPAIGN_NOT_EDITABLE), listId does not exist (NEWSLETTER_LIST_NOT_FOUND), the list is archived or field lengths are invalid (NEWSLETTER_VALIDATION_FAILED), concurrent modification occurs (NEWSLETTER_CONFLICT), or campaignId is invalid (ToolInputError).
+Fails when: The caller lacks admin.newsletter.campaign.compose (NEWSLETTER_FORBIDDEN), the campaign does not exist (NEWSLETTER_CAMPAIGN_NOT_FOUND), the campaign is no longer in draft status (NEWSLETTER_CAMPAIGN_NOT_EDITABLE), listId does not exist (NEWSLETTER_LIST_NOT_FOUND), the list is archived or field lengths are invalid (NEWSLETTER_VALIDATION_FAILED), or campaignId is invalid (ToolInputError).
 Keywords: edit newsletter, update draft campaign, change subject. Examples: "Change the subject line on this draft newsletter." / "Switch which mailing list this draft campaign goes to."`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "admin.newsletter.campaign.compose" },
@@ -291,7 +291,7 @@ Keywords: create mailing list, new subscriber list, audience group. Examples: "C
     name: "newsletter_archive_list",
     inputExample: { listId: EXAMPLE_LIST_ID },
     purpose: "Archive a non-default subscriber mailing list.",
-    description: `Archive a non-default subscriber mailing list so it cannot be used for new writes.
+    description: `Archive a non-default subscriber list so it cannot be chosen for new campaign drafts or subscriptions.
 Use when: You want to retire an unused subscriber list while keeping historical campaign records intact.
 Don't use when: You want to remove a single person from a list — use newsletter_remove_subscription instead; or you want to see which list is the default — use newsletter_list_lists instead.
 Arguments: Required listId; obtain it from newsletter_list_lists or newsletter_create_list.
@@ -314,12 +314,12 @@ Keywords: archive mailing list, retire list, disable subscriber list. Examples: 
     name: "newsletter_create_subscription",
     inputExample: { listId: EXAMPLE_LIST_ID, subscriberId: "example-member" },
     purpose: "Add an existing member to a list and send a double-opt-in confirmation email.",
-    description: `Add an existing member to a subscriber list as pending and send them one double-opt-in confirmation link.
+    description: `Add a member to a subscriber list or reuse their existing subscription and request confirmation by email.
 Use when: You want to subscribe one existing Members principal to an active newsletter list so they can confirm opt-in by email.
 Don't use when: The subscription already exists and you only need to resend the confirmation link — use newsletter_resend_confirmation instead; or you want to remove someone from a list — use newsletter_remove_subscription instead.
 Arguments: Required listId (from newsletter_list_lists) and subscriberId (an existing Members subscriber id); optional source ("admin", "import", or "api", defaults to "admin").
-Returns: { subscription } with id, listId, subscriberId, status ("pending"), source, subscribedAt, and unsubscribedAt.
-Side effects: Saves a pending subscription row, mints a confirmation token, and emails one double-opt-in link; never sends marketing content or marks the subscriber confirmed.
+Returns: { subscription } with id, listId, subscriberId, status, source, subscribedAt, and unsubscribedAt. New subscriptions have status "pending".
+Side effects: Creates a pending subscription or reuses an existing subscription, issues a confirmation token, and attempts to email the double-opt-in link; never sends marketing content or marks the subscriber confirmed.
 Fails when: The caller lacks admin.newsletter.subscriber.manage (NEWSLETTER_FORBIDDEN), listId does not exist (NEWSLETTER_LIST_NOT_FOUND), the list is archived (NEWSLETTER_VALIDATION_FAILED), subscriberId is not an existing member (NEWSLETTER_SUBSCRIBER_NOT_FOUND), or required string fields are missing (ToolInputError).
 Keywords: add subscriber, subscribe member, opt-in signup. Examples: "Add this member to our newsletter list." / "Sign up an existing member for this mailing list."`,
     sideEffects: MUTATES_DURABLE_STATE,

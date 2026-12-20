@@ -155,12 +155,13 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
     purpose: "List the workspace's human operator users with their IDs, versions, statuses, and roles.",
     description: `Lists the workspace's human operator users with their principalId, version, username, email, status, and assigned roleIds.
 Use when: You need to see who has operator access, check a user's status or roles, or look up a user's principalId and current version before editing, disabling, enabling, or granting access.
-Don't use when: You want to list roles (use identity_role_list instead), list policies (use identity_policy_list instead), create a user (use identity_user_create instead), or reset a user's password (there is no password-reset tool; the owner resets passwords from the Users screen in the admin).
+Don't use when: You want to list roles (use identity_role_list instead), list policies (use identity_policy_list instead), create a user (use identity_user_create instead), or reset a user's password.
 Arguments: Takes no arguments (empty object {}).
 Returns: { users: [{ principalId, version, username, status, roleIds, email? }] }, plus truncated: true and totalCount when more than 200 human users exist. Use principalId to target follow-up user tools and pass version as expectedVersion to identity_user_update_email or identity_user_change_username.
 Side effects: None; read-only. Never returns password hashes or non-human principals.
 Fails when: Input validation fails (extra properties rejected), or the caller holds neither user.manage nor member.manage (IdentityForbiddenError).
-Keywords: list users, operator accounts, team members. Example requests: "show me all admin users", "who has access to this workspace?"`,
+Keywords: list users, operator accounts, team members. Example requests: "show me all admin users", "who has access to this workspace?"
+There is no password-reset tool. The owner resets a user's password from the Users screen in the admin (Reset password).`,
     sideEffects: "none",
     authorization: { permission: USER_MANAGE, orPermission: "member.manage" },
     inputSchema: NO_INPUT_SCHEMA,
@@ -201,10 +202,10 @@ Keywords: list policies, permission policies, access rules. Example requests: "s
     description: `Creates a new human operator user by minting a fresh active principal and its hashed credential row together.
 Use when: You need to add a new human operator account to the workspace.
 Don't use when: You want to edit an existing user's email (use identity_user_update_email instead), change an existing username (use identity_user_change_username instead), re-enable a disabled user (use identity_user_enable instead), or grant permissions to an existing user (use identity_role_assign or identity_policy_attach instead).
-Arguments: username (required login name, trimmed, lowercased, and Unicode-NFC-normalized before storage, unique per workspace), password (required initial password, hashed with argon2id), and optional email.
-Returns: { user: { principalId, version, username, status, roleIds, email? } } where roleIds starts as [] and status is "active". Use principalId with identity_role_assign or identity_policy_attach to grant permissions.
-Side effects: Saves a new kind="user" principal and user credential row in durable storage. Does not assign any roles or permissions; never stores or returns the plaintext password.
-Fails when: Input fails schema validation, the caller lacks user.manage (IdentityForbiddenError), username or password is blank or violates password policy (IdentityValidationError), or the normalized username is already in use (IdentityConflictError).
+Arguments: username (required login name, trimmed, lowercased, and Unicode-NFC-normalized before storage, unique per workspace) and optional email. The approval-gated tool collects the initial password in a secure form. The direct registration requires password in its input.
+Returns: { user: { principalId, version, username, status, roleIds, email? } } where roleIds starts as [] and status is "active". The approval-gated tool also returns created: true on success or created: false when no user was created. Use principalId with identity_role_assign or identity_policy_attach to grant permissions.
+Side effects: The approval-gated tool opens a password form. Successful creation saves a new kind="user" principal and its hashed credential in durable storage. Does not assign any roles or permissions; never stores or returns the plaintext password.
+Fails when: Input fails schema validation, the caller lacks user.manage (IdentityForbiddenError), username or password is blank or violates password policy (IdentityValidationError), or the normalized username is already in use (IdentityConflictError). Passing a password to the approval-gated tool gives IDENTITY_PASSWORD_NOT_ACCEPTED. That tool reports failed saves as ToolInputError.
 Keywords: create user, add teammate, new account. Example requests: "create a new admin account for Sam", "add a user named alex"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: USER_MANAGE },
@@ -232,12 +233,13 @@ Keywords: create user, add teammate, new account. Example requests: "create a ne
     inputExample: { principalId: EXAMPLE_PRINCIPAL_ID, email: "editor@example.test", expectedVersion: 1 },
     description: `Sets or clears an existing human operator user's email address using optimistic version checking.
 Use when: You need to add, change, or clear the email address on an existing operator account.
-Don't use when: You want to change a login username (use identity_user_change_username instead), create a new user (use identity_user_create instead), or reset a password (there is no password-reset tool; the owner resets passwords from the Users screen in the admin).
+Don't use when: You want to change a login username (use identity_user_change_username instead), create a new user (use identity_user_create instead), or reset a password.
 Arguments: principalId (from identity_user_list or identity_user_create), expectedVersion (integer version returned by identity_user_list), and optional email (omitting email or passing "" clears the stored email).
 Returns: { user: { principalId, version, username, status, roleIds, email? } } with the incremented version (email is omitted when cleared).
 Side effects: Updates the user's email and increments version in durable storage. Does not change username, password, roles, or active sessions.
 Fails when: expectedVersion is missing (Error) or stale (VERSION_CONFLICT), input fails schema validation, the caller lacks user.manage for another user or both user.manage and member.manage for their own profile (IdentityForbiddenError), the target user does not exist (IdentityNotFoundError), or a non-owner tries to edit an owner account (OwnerRequiredError).
-Keywords: update email, change user email, remove email. Example requests: "change Jordan's email address", "clear my contact email"`,
+Keywords: update email, change user email, remove email. Example requests: "change Jordan's email address", "clear my contact email"
+There is no password-reset tool. The owner resets a user's password from the Users screen in the admin (Reset password).`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: USER_MANAGE, orPermission: "member.manage" },
     inputSchema: {
@@ -332,12 +334,13 @@ Keywords: create role, new role, custom role. Example requests: "make a new role
     inputExample: { principalId: EXAMPLE_PRINCIPAL_ID, roleId: EXAMPLE_ROLE_ID },
     description: `Assigns an existing role to an existing human (kind="user") principal, conferring every permission carried by that role's policies.
 Use when: You need to grant a user the permissions of an existing role (such as after creating a user with identity_user_create).
-Don't use when: You want to attach a policy directly to a user (use identity_policy_attach instead), list available roles first (use identity_role_list instead), or remove a role from a user (no unassign operation exists in the system; inform the owner instead).
+Don't use when: You want to attach a policy directly to a user (use identity_policy_attach instead), list available roles first (use identity_role_list instead), or remove a role from a user.
 Arguments: principalId (user id from identity_user_list or identity_user_create) and roleId (role id from identity_role_list or identity_role_create).
 Returns: { assigned: { principalId, roleId } } confirming the linked user and role.
 Side effects: Saves a principal-role assignment row in durable storage. One-directional: cannot be undone by any tool, and never modifies the role's policies or other users.
 Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), the principal or role does not exist (IdentityNotFoundError), the target is not kind="user" (IdentityValidationError), a non-owner targets an owner account (OwnerRequiredError), or the role confers any permission the caller does not itself hold unconstrained (GrantExceedsIssuerError).
-Keywords: assign role, grant permissions, give role. Example requests: "give Sam the editor role", "make Alex an admin"`,
+Keywords: assign role, grant permissions, give role. Example requests: "give Sam the editor role", "make Alex an admin"
+There is no tool to remove a role from a user, and no unassign operation exists anywhere in this system yet; tell the owner rather than trying another tool.`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
     inputSchema: {
@@ -374,9 +377,9 @@ Keywords: rename role, edit role name, update role. Example requests: "rename th
 Use when: You need to remove an unused custom role from the workspace.
 Don't use when: You want to delete a policy (use identity_policy_delete instead), rename a role (use identity_role_rename instead), or disable a user (use identity_user_disable instead).
 Arguments: roleId (required; obtain from identity_role_list and verify isBuiltin is false).
-Returns: { deleted: { roleId } } confirming the deleted role id.
-Side effects: Permanently deletes the role row from durable storage. Does not modify any users or policies.
-Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), the role does not exist (IdentityNotFoundError), the role is built-in (IdentityValidationError), or the role is still assigned to at least one principal (IdentityConflictError).
+Returns: { deleted: { roleId } } on success. The approval-gated tool returns deleted: false if confirmation is refused.
+Side effects: Permanently deletes the role row from durable storage. The approval-gated tool first asks the user to confirm. Does not modify any users or policies.
+Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), the role does not exist (IdentityNotFoundError), the role is built-in (IdentityValidationError), or the role is still assigned to at least one principal (IdentityConflictError). The approval-gated tool throws ToolInputError for a missing role or changed role or dependencies.
 Keywords: delete role, remove role, drop custom role. Example requests: "delete the old test role", "remove an unused custom role"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
@@ -441,9 +444,9 @@ Keywords: update policy, rename policy, edit policy description. Example request
 Use when: You need to remove an unused custom policy from the workspace.
 Don't use when: You want to delete a role (use identity_role_delete instead), edit a policy (use identity_policy_update instead), or list policies first (use identity_policy_list instead).
 Arguments: policyId (required; obtain from identity_policy_list and verify isBuiltin and isFrozen are false).
-Returns: { deleted: { policyId } } confirming the deleted policy id.
-Side effects: Cascades deletion of the policy's own policy_permissions rows and deletes the policy row in one transaction. Does not affect other policies, roles, or users.
-Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), the policy does not exist (IdentityNotFoundError), the policy is built-in or frozen (IdentityValidationError), or the policy is still referenced by any role or attached to any user (IdentityConflictError).
+Returns: { deleted: { policyId } } on success. The approval-gated tool returns deleted: false if confirmation is refused.
+Side effects: Deletes the policy's own policy_permissions rows and its policy row in one transaction. The approval-gated tool first asks the user to confirm. Does not affect other policies, roles, or users.
+Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), the policy does not exist (IdentityNotFoundError), the policy is built-in or frozen (IdentityValidationError), or the policy is still referenced by any role or attached to any user (IdentityConflictError). The approval-gated tool throws ToolInputError for a missing policy or changed policy or dependencies.
 Keywords: delete policy, remove policy, drop custom policy. Example requests: "delete the unused draft policy", "remove a custom policy"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },

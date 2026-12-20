@@ -125,7 +125,7 @@ Don't use when: You already know the memberId and want one record (use members_g
 Arguments: All optional — pass cursor (nextCursor from a previous page) or legacy afterId (a known member id; do not pass both), and limit (1-100, default 100).
 Returns: {members} array of {id, email, status, createdAt, updatedAt, version, name?, emailVerifiedAt?} plus paging fields (nextCursor and a more note when additional pages exist).
 Side effects: None; read-only.
-Fails when: Caller lacks member.manage (MEMBERS_FORBIDDEN), or both cursor and afterId are supplied or afterId does not match an existing member (ToolInputError).
+Fails when: Caller lacks member.manage (MEMBERS_FORBIDDEN), or pagination input is malformed (ToolInputError), including passing both cursor and afterId or an unknown afterId.
 Keywords: member list, site subscribers, visitor roster. Example requests: "Show me all the people signed up as members." "List our site members so I can find someone's account."`,
     sideEffects: "none",
     authorization: { permission: MEMBER_MANAGE_PERMISSION },
@@ -197,7 +197,7 @@ Use when: Helping a member sign in by sending a fresh passwordless login email, 
 Don't use when: Creating a pending member record without sending mail (use members_create), or checking whether site email delivery is configured (use system_get_mail_status).
 Arguments: Pass email (required member email address) and optional redirectPath (local relative path starting with "/"; unsafe or non-local paths are ignored).
 Returns: {delivered, mailDeliveryAvailable: true}; delivered:true means the mail provider accepted the message (not inbox delivery), and delivered:false means no provider accepted it (disabled/trashed member, test capture, or provider failure).
-Side effects: For eligible addresses, saves a single-use hashed challenge token and code and sends transactional email; never creates a member record or session.
+Side effects: For eligible addresses, saves a single-use hashed challenge token and code and sends transactional email; does not create a member record or session in this call. A new address may receive a sign-in challenge.
 Fails when: Caller lacks member.manage (MEMBERS_FORBIDDEN), email is blank or malformed (MEMBERS_VALIDATION_FAILED), per-email rate limit is exceeded (MEMBERS_RATE_LIMITED), or site email or canonical site origin is not configured (MEMBERS_SIGN_IN_UNAVAILABLE).
 Keywords: resend login link, magic link email, passwordless sign in. Example requests: "Send a fresh sign-in link to this member's email." "A subscriber can't log in, can you resend their magic link?"`,
     sideEffects: DURABLE_MUTATION,

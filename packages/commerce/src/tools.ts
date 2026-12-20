@@ -17,7 +17,7 @@ export const catalog: AgentToolDefinition[] = [{
   purpose: "Check workspace commerce setup status, available payment providers, and checkout readiness.",
   description: `Checks store and commerce setup status, registered payment providers, capability availability, and optional checkout readiness for this workspace.
 Use when: Determining whether payment providers are composed and whether checkout, subscriptions, webhook reconciliation, or revenue reporting are currently available. Provider discovery alone does not mean checkout is ready.
-Don't use when: Creating products or prices — use commerce_create_product or commerce_create_price instead; inspecting payment transactions or payment provider details — use payments_get or payments_list_providers instead.
+Don't use when: Creating products or prices — use commerce_create_product or commerce_create_price instead; inspecting payment transactions or payment provider details — use commerce_payments_get or commerce_payments_list_providers instead.
 Arguments: Takes no arguments (empty object {}).
 Returns: { contractVersion, workspaceId, paymentRuntime: { status, reason }, providers, checkout?, configuration: { status, schema, reason }, capabilities: { providerDiscovery, checkout, subscriptions, webhookReconciliation, revenue } }. When checkout is present it includes { active, ready, reason, webhookUrl?, needsAttention? } (up to 10 needsAttention entries).
 Side effects: None; read-only status lookup that moves no money, returns no credentials, runs no activation or migrations, and modifies no configuration.

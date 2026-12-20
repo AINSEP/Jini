@@ -33,7 +33,7 @@ Don't use when: Viewing granted keys — use project_keys_list instead; attachin
 Arguments: keyId (required non-empty string) is a keyId returned by project_keys_list; use must be the boolean literal false (granting with true is rejected).
 Returns: { keyId, usedByThisSite, usedBy: [], appliesAt ("now" | "restart" | "failed"), message? }. When appliesAt is "restart", call site_restart to apply the change.
 Side effects: Detaches the key from this site in durable storage and reapplies provider settings when applicable. Does not delete the key from Shared Keys or change other sites.
-Fails when: Input has extra fields, blank keyId, or use !== false (ToolInputError), caller lacks ${readPermission} or the key-kind's resolved permission, project keys are unavailable (ToolInputError), keyId is not currently granted to this site (ToolInputError), or the call is aborted.
+Fails when: Input has extra fields, missing or empty keyId, or use !== false (ToolInputError), caller lacks ${readPermission} or the key-kind's resolved permission, project keys are unavailable (ToolInputError), keyId is not currently granted to this site (ToolInputError), or the call is aborted.
 Keywords: revoke shared key, detach project key, remove site credential, "Stop using this shared key on my site", "Disconnect a project key from this site"`,
     inputExample: { keyId: "example-granted-key", use: false },
     sideEffects: "mutates-durable-state",
@@ -48,7 +48,7 @@ Use when: A key or provider update (such as project_key_use returning appliesAt:
 Don't use when: Listing or detaching shared keys — use project_keys_list or project_key_use instead; deploying or restarting a remote production server — use deployment_ops_deploy instead.
 Arguments: Takes no arguments (pass an empty object {}).
 Returns: { restartRequested: true, message } when confirmed and accepted by the supervisor; { restarted: false, message } when no restart supervisor is available; or { restarted: false, reason } if declined, unconfirmed, or rejected.
-Side effects: Displays a confirmation card when a supervisor is present; after explicit human confirmation, requests a site process restart (reason "provider-settings-live-apply"). Changes nothing if declined or unavailable.
+Side effects: Displays a confirmation card when a supervisor is present; after explicit human confirmation, requests a site process restart with the host-configured restart reason. Changes nothing if declined or unavailable.
 Fails when: Input is non-empty or not an object (ToolInputError), caller lacks ${restartPermission} authorization, approval transport fails (SITE_RESTART), or the call is aborted.
 Keywords: restart site, reload server, apply settings, "Restart my site so the new key takes effect", "Reload the site to apply provider changes"`,
     sideEffects: "mutates-durable-state",
