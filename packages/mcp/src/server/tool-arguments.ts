@@ -146,11 +146,14 @@ function moveDelegatedArgsAlias({ args }: { args: Record<string, unknown> }): vo
  * @throws ToolInputError for JSON strings that do not encode objects.
  * @complexity O(k + n) time/space for k keys and n JSON characters; no I/O.
  */
-function argumentSource({ tool, rawArgs }: { tool: McpToolArgumentContract; rawArgs: Record<string, unknown> }): Record<string, unknown> {
+function argumentSource({ tool, rawArgs }: { tool: McpToolArgumentContract; rawArgs: unknown }): Record<string, unknown> {
+  const delegated = usesDelegatedEnvelope({ tool });
+  const checked = { value: delegated ? decodeDelegatedArguments({ rawArgs }) : rawArgs };
+  if (!isNonArrayRecord(checked)) throw new ToolInputError({ message: 'replace `arguments` with a JSON object' });
   const source = tool.argumentNormalization?.schemaInput
-    ? unwrapToolInputEnvelope({ input: rawArgs, schema: tool.inputSchema }) : rawArgs;
+    ? unwrapToolInputEnvelope({ input: checked.value, schema: tool.inputSchema }) : checked.value;
   const args = { ...(source as Record<string, unknown>) };
-  if (usesDelegatedEnvelope({ tool })) moveDelegatedArgsAlias({ args });
+  if (delegated) moveDelegatedArgsAlias({ args });
   // The gateway owns an object-valued `input`; clients sometimes JSON-encode that field.
   // Decode before folding/validation so every delegated tool receives the same object contract.
   if (tool.argumentNormalization?.foldIntoInput && Object.hasOwn(args, 'input')) {
@@ -167,10 +170,7 @@ export function normalizeToolArguments(
   { tool, rawArgs }: { tool: McpToolArgumentContract; rawArgs: unknown },
   _options: Record<string, never> = {},
 ): Record<string, unknown> {
-  const argsSource = usesDelegatedEnvelope({ tool }) ? decodeDelegatedArguments({ rawArgs }) : rawArgs;
-  const checked = { value: argsSource };
-  if (!isNonArrayRecord(checked)) throw new ToolInputError({ message: 'replace `arguments` with a JSON object' });
-  const args = argumentSource({ tool, rawArgs: checked.value });
+  const args = argumentSource({ tool, rawArgs });
   const properties = tool.inputSchema.properties ?? {};
   applyAliases({ args, aliases: tool.argumentNormalization?.aliases ?? {} });
   coerceIntegerStrings({ args, properties });
