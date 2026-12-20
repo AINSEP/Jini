@@ -8,10 +8,17 @@ command to move or scale a screen, image or note. Use the viewport command to ch
 layout without changing its frame on the board.
 
 When advertised, use `design.screen.create` to add an HTML screen and
-`design.screen.duplicate` to make a linked variation. Read `revision` and `screenRevision` from
-`design.screen.elements` before copying. Supply both coordinates when placing a card explicitly.
+`design.screen.duplicate` to make one linked variation. Use `design.screen.explore` with
+`count` from 1 to 6 to place a batch beside the same source in one write. Read `revision` and `screenRevision` from
+`design.screen.elements` before copying. For duplicate, supply both coordinates when placing a card explicitly.
 Request outgoing hotspot copies with `links: 'copy'` or redirect self-links with `links: 'self'`
 when the user wants those links on the new screen.
+
+Use `design.screen.remove` when the user wants to move a screen to Trash. Read both revisions
+from `design.screen.elements` and let the executor ask for confirmation. Removal clears
+the screen's incoming and outgoing hotspots and component bindings. If it was the start screen,
+choose a new start only when requested. Expired approval or a changed revision requires a fresh
+request. To recover the screen and its references, request a separate checkpoint restore.
 
 Use `design.screen.setGrid` and `design.screen.setGuides` to save screen alignment metadata
 in document CSS pixels. Send the complete list with the current board revision and stable

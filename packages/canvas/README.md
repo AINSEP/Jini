@@ -44,14 +44,31 @@ canvas.register({ registry });
 
 Pass `{ designCommands: { ids: hostIds, authorize: authorizeHostCommand } }` as the second
 argument to `createDesignCanvas` before registering tools. The executor uses the supplied
-design tool policy for screen creation and duplication. The host supplies every new ID.
+design tool policy for screen creation, duplication and exploration. The host supplies every new ID.
 
 Call `design.screen.create` with the board ID and revision, title, frame and HTML. Optional CSS
 and viewport width let a screen render at a different width from its board card. For
 `design.screen.duplicate`, read both revisions from `design.screen.elements` and pass them as
 `expectedRevision` and `screenRevision`. Copies keep their component links and independent
 property values. Use `links: 'copy'` to copy outgoing hotspots or `links: 'self'` to also redirect
-self-links to the copy. Both commands return the new screen ID and revisions.
+self-links to the copy. Create and duplicate return the new screen ID and revisions.
+
+Use `design.screen.explore` with the same board and screen revisions plus a `count` from 1 to 6.
+It returns `{ revision, screenIds }` in placement order. Each copy starts at screen revision zero.
+The batch uses the same component and hotspot defaults as duplication and saves in one board
+revision. If any copy fails, the board keeps its original screens.
+
+### Remove a screen
+
+With the same `designCommands` binding, call `design.screen.remove` through the executor
+with `{ boardId, screenId, expectedRevision, screenRevision }`. Read both revisions from
+`design.screen.elements`. The executor requests human confirmation for the exact screen
+and revisions. An intervening board edit requires a fresh read and confirmation.
+
+Success returns `{ revision, screenId }`. The screen moves to Trash, its incoming and outgoing
+hotspots and component bindings are removed, and the flow start is cleared if it pointed to
+that screen. Finish the turn to close its checkpoint. Restoring that checkpoint requires a
+separate confirmation and recovers the card, links, bindings and flow start.
 
 ### Inspect a screen element
 

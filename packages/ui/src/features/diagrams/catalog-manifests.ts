@@ -2,6 +2,7 @@
  * to this exact entry; a server catalog serves it as it is. React-free and DOM-free. */
 import type { InteractiveComponentManifest } from '../interactive-ui/types.js';
 import { diagramComponentPropsSchema } from './contract.js';
+import { orderDiagramProviders, type DiagramProviderPins } from './provider-pins.js';
 
 /** The A2UI catalog component name an agent writes. */
 export const DIAGRAM_COMPONENT_ID = 'Diagram';
@@ -29,13 +30,13 @@ function description({ providers }: { providers: readonly DiagramCatalogProvider
  */
 export function diagramCatalogManifests(
   { providers }: { providers: readonly DiagramCatalogProvider[] },
-  { siteProvider }: { siteProvider?: string | undefined } = {},
+  pins: DiagramProviderPins = {},
 ): readonly InteractiveComponentManifest[] {
-  const admitted = providers.filter((provider, index) => providers.findLastIndex(({ id }) => id === provider.id) === index);
-  const preferred = admitted.find(({ id }) => id === siteProvider) ?? admitted[0];
+  const lastPosition = new Map(providers.map(({ id }, index) => [id, index]));
+  const admitted = orderDiagramProviders(providers.filter(({ id }, index) => lastPosition.get(id) === index), pins);
   return [{
     id: DIAGRAM_COMPONENT_ID,
-    provider: preferred?.id ?? DIAGRAM_LIST_PROVIDER,
+    provider: admitted[0]?.id ?? DIAGRAM_LIST_PROVIDER,
     capabilities: ['diagram', 'diagram-spec'],
     propsSchema: diagramComponentPropsSchema,
     description: description({ providers: admitted }),

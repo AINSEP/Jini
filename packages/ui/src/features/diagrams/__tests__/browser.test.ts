@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import type { DiagramSpec } from '@jini-ai/core/contracts/diagrams';
+import { describe, expect, it, vi } from 'vitest';
+import type { DiagramMountOptions, DiagramProvider, DiagramProviderEntry, DiagramSpec } from '@jini-ai/core/contracts/diagrams';
 import { diagramListEdgeText, diagramListRows, isPreferredDiagram, loadDiagramProvider, mountDiagram } from '../browser.js';
 import { createDiagramProviderRegistry } from '../registry.js';
 
@@ -143,4 +143,207 @@ it('reuses only the active instance of the preferred provider', () => {
 it('preserves edge direction and distinguishes empty labels from missing labels', () => {
   expect(diagramListEdgeText({ from: 'a', to: 'b' })).toBe('a → b');
   expect(diagramListEdgeText({ from: 'b', to: 'a', label: '' })).toBe('b → a ()');
+});
+
+function deferred() {
+  let resolve!: () => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<void>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
+}
+
+function fallbackOf(element: HTMLElement): HTMLElement {
+  return element.querySelector<HTMLElement>('[data-diagram-fallback]')!;
+}
+
+function entry(id: string, mount: DiagramProvider<HTMLElement>['mount']): DiagramProviderEntry<HTMLElement> {
+  return { id, kinds: ['diagram'], enabled: true, load: async () => ({ mount }) };
+}
+
+it('preserves a provider diagnostic field path when falling back', async () => {
+  const cause = Object.assign(new Error('Invalid diagram edge'), {
+    code: 'DIAGRAM_PROVIDER_UNSUPPORTED_SPEC', path: 'edges.0',
+  });
+  const provider = entry('bad', () => { throw cause; });
+  const element = host();
+  const onProviderError = vi.fn();
+  const registry = createDiagramProviderRegistry({ providers: [provider] });
+  const mounted = mountDiagram({ element, spec, registry }, { onProviderError });
+  await mounted.ready;
+  expect(onProviderError).toHaveBeenCalledWith({
+    provider: 'bad',
+    error: expect.objectContaining({ code: cause.code, path: cause.path, cause, message: cause.message }),
+  });
+  expect(fallbackOf(element).hidden).toBe(false);
+  mounted.destroy();
+});
+
+it('reports a throwing support check and still mounts an eligible provider', async () => {
+  const cause = new Error('Cannot check capabilities');
+  const good = entry('good', ({ element }) => {
+    element.textContent = 'Eligible diagram';
+    return { update() {}, destroy() {} };
+  });
+  const bad = { ...good, id: 'bad', supports() { throw cause; } };
+  const element = host();
+  const onProviderError = vi.fn();
+  const registry = createDiagramProviderRegistry({ providers: [good, bad] });
+  const mounted = mountDiagram({ element, spec, registry }, { onProviderError });
+  await mounted.ready;
+  expect(onProviderError).toHaveBeenCalledWith({
+    provider: 'bad', error: expect.objectContaining({ code: 'DIAGRAM_PROVIDER_SUPPORT_FAILED', cause, message: cause.message }),
+  });
+  expect(element.querySelector('[data-diagram-renderer]')!.textContent).toBe('Eligible diagram');
+  expect(fallbackOf(element).hidden).toBe(true);
+  mounted.destroy();
+});
+
+it('recovers from a late provider callback, ignoring further callbacks from its frame', async () => {
+  let notify: DiagramMountOptions['onError'];
+  const destroy = vi.fn();
+  const nextMounted = deferred();
+  const first = entry('first', ({ element }, options) => {
+    notify = options?.onError;
+    element.textContent = 'First';
+    return { update() {}, destroy };
+  });
+  const second = entry('second', ({ element }) => {
+    element.textContent = 'Second';
+    nextMounted.resolve();
+    return { update() {}, destroy() {} };
+  });
+  const element = host();
+  const onProviderError = vi.fn();
+  const registry = createDiagramProviderRegistry({ providers: [first, second] });
+  const mounted = mountDiagram({ element, spec, registry }, { onProviderError });
+  await mounted.ready;
+  await mounted.update({ spec: { ...spec, nodes: [{ id: 'a', title: 'Updated' }] } });
+  const cause = new Error('Layer paint failed');
+  expect(notify).toBeTypeOf('function');
+  notify!(cause);
+  await nextMounted.promise;
+  notify!(new Error('Obsolete callback'));
+  await Promise.resolve();
+  expect(destroy).toHaveBeenCalledTimes(1);
+  expect(onProviderError).toHaveBeenCalledTimes(1);
+  expect(onProviderError).toHaveBeenCalledWith({
+    provider: 'first', error: expect.objectContaining({ code: 'DIAGRAM_PROVIDER_RENDER_FAILED', cause, message: cause.message }),
+  });
+  expect(element.querySelector('[data-diagram-renderer]')!.textContent).toBe('Second');
+  mounted.destroy();
+});
+
+it('keeps the list through a pending readiness rejection during update', async () => {
+  const firstReady = deferred();
+  const started = deferred();
+  const update = vi.fn();
+  const destroy = vi.fn();
+  const cause = new Error('First draw failed');
+  const first = entry('first', () => {
+    started.resolve();
+    return { ready: firstReady.promise, update, destroy };
+  });
+  const element = host();
+  const onProviderError = vi.fn();
+  const registry = createDiagramProviderRegistry({ providers: [first] });
+  const mounted = mountDiagram({ element, spec, registry }, { onProviderError });
+  await started.promise;
+  const updated = mounted.update({ spec, theme: { mode: 'dark' } });
+  await Promise.resolve();
+  const visibleWhilePending = !fallbackOf(element).hidden;
+  firstReady.reject(cause);
+  await Promise.all([mounted.ready, updated]);
+  expect(visibleWhilePending).toBe(true);
+  expect(update).not.toHaveBeenCalled();
+  expect(destroy).toHaveBeenCalledTimes(1);
+  expect(onProviderError).toHaveBeenCalledWith({
+    provider: 'first', error: expect.objectContaining({ code: 'DIAGRAM_PROVIDER_RENDER_FAILED', cause }),
+  });
+  expect(fallbackOf(element).hidden).toBe(false);
+  expect(fallbackOf(element).querySelector('[data-diagram-failure]')!.textContent).toContain(cause.message);
+  expect(fallbackOf(element).querySelector('.jini-diagram-list')!.textContent).toContain('A');
+  mounted.destroy();
+});
+
+it('paints updates in submission order even when the second result resolves first', async () => {
+  const gates = [deferred(), deferred()];
+  const firstUpdate = deferred();
+  const paints: string[] = [];
+  const provider = entry('ordered', ({ element }) => {
+    let call = 0;
+    return {
+      async update({ spec: next }) {
+        const gate = gates[call++]!;
+        firstUpdate.resolve();
+        await gate.promise;
+        element.textContent = next.nodes[0]!.title;
+        paints.push(element.textContent);
+      },
+      destroy() {},
+    };
+  });
+  const element = host();
+  const registry = createDiagramProviderRegistry({ providers: [provider] });
+  const mounted = mountDiagram({ element, spec, registry });
+  await mounted.ready;
+  const first = mounted.update({ spec: { ...spec, nodes: [{ id: 'a', title: 'First' }] } });
+  const second = mounted.update({ spec: { ...spec, nodes: [{ id: 'a', title: 'Second' }] } });
+  await firstUpdate.promise;
+  gates[1]!.resolve();
+  await Promise.resolve();
+  gates[0]!.resolve();
+  await Promise.all([first, second]);
+  expect(paints).toEqual(['First', 'Second']);
+  expect(element.querySelector('[data-diagram-renderer]')!.textContent).toBe('Second');
+  mounted.destroy();
+});
+
+it('retries a provider that failed on the previous spec', async () => {
+  const mount = vi.fn<DiagramProvider<HTMLElement>['mount']>()
+    .mockImplementationOnce(() => { throw new Error('Temporary drawing failure'); })
+    .mockImplementation(({ element, spec: next }) => {
+      element.textContent = next.nodes[0]!.title;
+      return { update() {}, destroy() {} };
+    });
+  const element = host();
+  const registry = createDiagramProviderRegistry({ providers: [entry('retry', mount)] });
+  const mounted = mountDiagram({ element, spec, registry });
+  await mounted.ready;
+  expect(fallbackOf(element).hidden).toBe(false);
+  await mounted.update({ spec: { ...spec, nodes: [{ id: 'a', title: 'Repainted' }] } });
+  expect(mount).toHaveBeenCalledTimes(2);
+  expect(element.querySelector('[data-diagram-renderer]')!.textContent).toBe('Repainted');
+  expect(fallbackOf(element).hidden).toBe(true);
+  mounted.destroy();
+});
+
+it('tears down a pending frame once and makes its readiness and callbacks obsolete', async () => {
+  const readiness = deferred();
+  const started = deferred();
+  const destroy = vi.fn();
+  const update = vi.fn();
+  const onProviderError = vi.fn();
+  let frame!: HTMLElement;
+  let notify: DiagramMountOptions['onError'];
+  const provider = entry('pending', ({ element }, options) => {
+    frame = element;
+    notify = options?.onError;
+    started.resolve();
+    return { ready: readiness.promise, update, destroy };
+  });
+  const element = host();
+  const registry = createDiagramProviderRegistry({ providers: [provider] });
+  const mounted = mountDiagram({ element, spec, registry }, { onProviderError });
+  await started.promise;
+  const updated = mounted.update({ spec });
+  mounted.destroy();
+  mounted.destroy();
+  notify?.(new Error('Obsolete callback'));
+  readiness.reject(new Error('Obsolete readiness'));
+  await Promise.all([mounted.ready, updated]);
+  expect(destroy).toHaveBeenCalledTimes(1);
+  expect(update).not.toHaveBeenCalled();
+  expect(onProviderError).not.toHaveBeenCalled();
+  expect(frame.parentElement).toBeNull();
+  expect(element.children).toHaveLength(0);
 });
