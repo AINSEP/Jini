@@ -86,9 +86,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Expose page controls to an agent (WebMCP) | `@jini-ai/agentic` | `toWebMcpTools`, `executePageCapability` |
 | Translate copy outside React | `@jini-ai/core/text` | `createStandaloneTranslate` reads the current locale, falls back per key and interpolates values |
 | Install skills into a workspace or publish them to a host registry | `@jini-ai/agentic/skills/install` | `createSkillInstaller` with optional registry publishing, source catalog and compatibility policy |
-| Install, activate and remove plugins | `@jini-ai/agent-plugins/spreadsheets/analysis` | Inspect worksheets and analyze granted spreadsheet attachments with the default Arquero recipe adapter. | `SheetAnalysis`, `createSpreadsheetEngine`, `createArqueroAnalysis` | node | Jini: Spreadsheets agent plugin |
-| `@jini-ai/agent-plugins/spreadsheets/duckdb` | Optional bounded read-only SQL adapter for a selected worksheet. | `createDuckDbAnalysis` | node | Jini: Spreadsheets agent plugin |
-| `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
+| Install, activate and remove plugins | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
 | Serve an agent plugin over stdio | `@jini-ai/agent-plugins/lifecycle` | `servePluginStdio` |
 | Queue a fenced delivery in a synchronous SQLite transaction | `@jini-ai/infra/events/outbox/sql` | `createSyncSqliteFencedEnqueue` writes to the same table as the fenced worker. |
 | Keep a desktop notification inbox and route clicks | `@jini-ai/infra/notifications` | `createDesktopNotifications` and `createSqliteNotificationStore` preserve read state, honor quiet hours, and resolve stable delivery IDs. |
@@ -1392,6 +1390,8 @@ connector-catalog · [README](packages/connectors/README.md)
 |---|---|---|
 | `@jini-ai/agent-plugins` | Validate portable Agent Plugins manifests and expose standard path/schema constants. | `isMcpManifest`, `isPluginManifest`, `validatePluginManifest` |
 | `@jini-ai/agent-plugins/ffmpeg-transcode/adapter` | Run the local FFmpeg adapter | `createFfmpegMediaTranscoder` |
+| `@jini-ai/agent-plugins/spreadsheets/analysis` | Inspect worksheets and analyze granted spreadsheet attachments with the default Arquero recipe adapter. | `SheetAnalysis`, `createSpreadsheetEngine`, `createArqueroAnalysis` | node | Jini: Spreadsheets agent plugin |
+| `@jini-ai/agent-plugins/spreadsheets/duckdb` | Optional bounded read-only SQL adapter for a selected worksheet. | `createDuckDbAnalysis` | node | Jini: Spreadsheets agent plugin |
 | `@jini-ai/agent-plugins/lifecycle` | Install, activate and remove plugins. Register contributed providers. | `createAgentPluginLifecycle`, `createAgentPluginActivations`, `createAgentPluginLayout`, `defineProviderContribution`, `contributeProviders` |
 | `@jini-ai/agent-plugins/lifecycle/yauzl` | Read ZIP archives over a host-supplied yauzl module. Opt into original-name admission and bounded manifest reads. | `createYauzlAgentPluginArchiveReader`, `ArchiveBudget`, `ValidatedPluginArchive`, `AgentPluginArchiveAdmissionError` |
 | `@jini-ai/agent-plugins/site/install-upload` | Preview and publish uploaded agent plugins with optional strict archive admission. | `installUploadedAgentPlugin`, `previewUploadedAgentPlugin` |
