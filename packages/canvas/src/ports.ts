@@ -1,6 +1,6 @@
 import type { Principal, RunRef, ToolExecutionContext, ToolPolicy } from '@jini-ai/core';
 import type {
-  CanvasCheckpoint, CanvasDrawingElement, CanvasMarkupGeometry, CanvasMeasurement, CanvasMime, CanvasSnapshot, CanvasTurnStatus,
+  CanvasCheckpoint, CanvasContrastSample, CanvasDrawingElement, CanvasMarkupGeometry, CanvasMeasurement, CanvasMime, CanvasSnapshot, CanvasTurnStatus,
 } from './contracts.js';
 
 import type { BoardArrangement } from './commands/board.js';
@@ -124,6 +124,19 @@ export interface CanvasMeasurePort {
   measure(required: CanvasMeasureRequest, options: { readonly signal: CanvasSignal }): Promise<readonly CanvasMeasurement[]>;
 }
 
+export type CanvasLintRequest = Omit<CanvasMeasureRequest, 'handles'>;
+
+export interface CanvasLintChecks {
+  readonly contrast: boolean;
+  readonly samples: readonly CanvasContrastSample[];
+}
+
+export interface CanvasLintPort {
+  check(required: CanvasLintRequest, options: { readonly signal: CanvasSignal }): Promise<CanvasLintChecks>;
+}
+
+export const maxContrastSamples = 500;
+
 // Keep browser readback and validation on the same bounded set of computed longhands.
 export const measuredProperties: ReadonlySet<string> = new Set([
   'display', 'position', 'box-sizing', 'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height',
@@ -154,6 +167,7 @@ export interface DesignCanvasDependencies {
   readonly policy: ToolPolicy;
   readonly html: CanvasHtmlPort;
   readonly measure?: CanvasMeasurePort;
+  readonly lint?: CanvasLintPort;
   readonly render?: CanvasRenderPort;
   readonly output?: CanvasOutputPort;
   readonly now?: () => number;
