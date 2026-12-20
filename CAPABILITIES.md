@@ -1592,3 +1592,4 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Switch browser backends atomically while preserving the stop-all latch | `@jini-ai/core/settings/browser-settings` | `createBrowserSettings` with fail-closed reads |
 | Read the installed core package version | `@jini-ai/core/package.json` | Package metadata JSON asset |
 | Use a shared fallback for empty list slugs and suffix collisions | `@jini-ai/core/agent-handles` | `buildAgentListHandles` with the empty-slug fallback option |
+| Configure the shell session cookie name | `@jini-ai/http-kit/local-access` | Set `shellCookieName` on `LocalAccessPolicy` and `createLocalAccessSecretStore` |
