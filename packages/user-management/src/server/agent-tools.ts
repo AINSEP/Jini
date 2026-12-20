@@ -287,7 +287,7 @@ Don't use when: You want to restore a disabled user's access (use identity_user_
 Arguments: principalId (required; obtain from identity_user_list).
 Returns: { user: { principalId, version, username, status, roleIds, email? } } with status "disabled".
 Side effects: Sets the principal's status to "disabled" and records disabledAt in durable storage; calling on an already-disabled user is an idempotent no-op. Does not hard-delete the principal or audit records.
-Fails when: Input fails schema validation, the caller lacks user.manage (IdentityForbiddenError), the principal is missing (IdentityNotFoundError), the target is the seeded owner, disabling them would leave zero active owners, or a non-owner targets an owner account (OwnerRequiredError).
+Fails when: Input fails schema validation, the caller lacks user.manage (IdentityForbiddenError), the principal is missing (IdentityNotFoundError), the target is the seeded owner, disabling them would leave zero active owners, or a non-owner targets an owner account (OwnerRequiredError). The host account guard refuses self-disable (SELF_DELETE) and protected account changes (OWNER_REQUIRED) as ToolInputError.
 Keywords: disable user, revoke access, suspend account. Example requests: "remove Sam's access to the workspace", "deactivate an old admin account"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: USER_MANAGE },
@@ -303,7 +303,7 @@ Don't use when: You want to suspend a user (use identity_user_disable instead), 
 Arguments: principalId (required; obtain from identity_user_list).
 Returns: { user: { principalId, version, username, status, roleIds, email? } } with status "active".
 Side effects: Sets the principal's status to "active" and clears disabledAt in durable storage; calling on an already-active user is an idempotent no-op. Does not modify roles, email, or password.
-Fails when: Input fails schema validation, the caller lacks user.manage (IdentityForbiddenError), the principal is missing (IdentityNotFoundError), the target is not a kind="user" principal (IdentityValidationError), or a non-owner targets an owner account (OwnerRequiredError).
+Fails when: Input fails schema validation, the caller lacks user.manage (IdentityForbiddenError), the principal is missing (IdentityNotFoundError), the target is not a kind="user" principal (IdentityValidationError), or a non-owner targets an owner account (OwnerRequiredError). The host account guard reports a protected-account refusal as OWNER_REQUIRED (ToolInputError).
 Keywords: enable user, reactivate account, restore access. Example requests: "re-enable Jordan's account", "turn Alex's login back on"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: USER_MANAGE },

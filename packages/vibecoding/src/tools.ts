@@ -238,14 +238,12 @@ function buildProposeEditsDefinition(session: VibecodingSession): VibecodingTool
         id: VIBECODING_TOOL_IDS.PROPOSE_EDITS,
         purpose: 'Validate and apply replacement content for one or more artifact parts.',
         description:
-          'Propose replacement content for one or more parts in the current edit turn. Each edit ' +
-          'is validated before anything is written; a rejected edit leaves the artifact untouched ' +
-          'and its reason is returned for the next turn.\n' +
+          'Apply replacement content for one or more parts in the current edit turn and report any rejected or failed edits.\n' +
           'Use when: You have read the relevant parts and are ready to apply full replacement content for 1 to 50 parts as one undoable edit turn.\n' +
           "Don't use when: You want to inspect parts first — use vibecoding.list_parts or vibecoding.read_part. To revert or replay an earlier turn, use vibecoding.undo or vibecoding.redo.\n" +
           'Arguments: edits is a required array of 1 to 50 { id, content } objects (id from vibecoding.list_parts; content is the full replacement string, which may be empty); optional label is a non-empty string shown in undo history.\n' +
           'Returns: { outcomes, corrections } where outcomes aligns with edits (status applied, rejected, or failed) and corrections lists { id, reason } for every non-applied edit.\n' +
-          'Side effects: Validates and writes accepted edits to the artifact in order as one undoable history turn, updates the session cache and part list, and clears redo history. Rejected or failed edits do not write that part.\n' +
+          'Side effects: Validates and writes accepted edits in order and refreshes the session cache and part list. Successful writes through local session history form one undoable turn and clear redo history. An injected adapter manages its own history.\n' +
           'Fails when: Input is not an object, edits is empty or over 50 items, an edit lacks a non-empty id or string content, label is empty/non-string, or a scoped turn already ended (ToolInputError); the target or history transaction rejects; or the 15,000 ms timeout expires.',
         metadata: {
           search: {
@@ -281,7 +279,7 @@ function buildUndoDefinition(session: VibecodingSession): VibecodingToolDefiniti
           'Arguments: None ({}).\n' +
           'Returns: { entry } with the reverted HistoryEntry, or { entry: null } when there is no turn to undo.\n' +
           'Side effects: Replays prior part contents onto the artifact target, updates or reloads the session cache/part list, and enables vibecoding.redo for the undone turn.\n' +
-          'Fails when: ToolInputError if an injected edit turn adapter owns the session history, TurnChangeConflictError if guarded files changed externally, another target replay error, or the 10,000 ms timeout expires.',
+          'Fails when: TurnChangeConflictError if guarded files changed externally, another target replay error, or the 10,000 ms timeout expires.',
         metadata: {
           search: {
             keywords: 'undo revert rollback previous change history back',
@@ -311,7 +309,7 @@ function buildRedoDefinition(session: VibecodingSession): VibecodingToolDefiniti
           'Arguments: None ({}).\n' +
           'Returns: { entry } with the re-applied HistoryEntry, or { entry: null } when there is no undone turn to redo.\n' +
           'Side effects: Replays the undone turn onto the artifact target and updates or reloads the session cache/part list.\n' +
-          'Fails when: ToolInputError if an injected edit turn adapter owns the session history, TurnChangeConflictError if guarded files changed externally, another target replay error, or the 10,000 ms timeout expires.',
+          'Fails when: TurnChangeConflictError if guarded files changed externally, another target replay error, or the 10,000 ms timeout expires.',
         metadata: {
           search: {
             keywords: 'redo reapply restore undone change history forward',

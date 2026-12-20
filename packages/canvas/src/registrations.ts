@@ -338,10 +338,10 @@ const descriptions: Record<DesignCommandId, Pick<ToolRegistration['descriptor'],
     description: [
       'Edit escaped leaf text or allowlisted layout and spacing styles by stable handle.',
       'Use when: You want to replace safe leaf text or adjust the allowed inline layout styles of an element.',
-      'Don\'t use when: You want to change a linked component instance. Use design.component.setProps or detach it first with design.component.detach.',
+      'Don\'t use when: You want to change a declared property of a linked component. Use design.component.setProps. To detach a linked instance first, use design.component.detach.',
       'Arguments: boardId, expectedRevision, screenId and handle. Supply text, style or both.',
       'Returns: revision after the edit.',
-      'Side effects: Saves the changed screen markup with any supplied text escaped.',
+      'Side effects: Saves the changed screen markup with any supplied text escaped. Editing the root of a linked text component also updates its override.',
       'Fails when: canvas.handle.unsafe for unsafe text or markup ranges, canvas.component.owned for component-owned elements, or canvas.revision.stale if the board changed.',
     ].join('\n'),
     metadata: { search: {

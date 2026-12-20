@@ -138,7 +138,7 @@ function fixtureRead() {
       "Don't use when: You want to test write gating (use fixture.write), structured refusals (use fixture.refusal), or partial batch outcomes (use fixture.batch).\n" +
       'Arguments: recordId (required string, e.g. fixture-record) and limit (required integer, e.g. 1). No extra properties allowed.\n' +
       'Returns: { observed: \'fixture.read\' }.\n' +
-      'Side effects: None — read-only; appends the call to the fixture dispatch log.\n' +
+      'Side effects: Appends the read to the in-memory fixture dispatch log.\n' +
       'Fails when: Invalid or missing recordId/limit or unexpected properties trigger `[jini:invalid_command_arguments]` recovery; wrong context fails host admission.\n' +
       'Keywords: fixture record, read fixture, test command\n' +
       'Example requests: "Read a published fixture record.", "Fetch the test fixture record with limit 1."',
@@ -170,7 +170,7 @@ function fixtureCommands() {
     { ...read, id: DENIED,
       purpose: 'Attempt to read an admission-denied fixture record.',
       description:
-        'Read an admitted-only fixture record that the fixture host admission hook always denies.\n' +
+        'Attempt a fixture read that the default host always denies.\n' +
         'Use when: Verifying that host admission vetoes block execution for a denied command.\n' +
         "Don't use when: You want an admitted read — use fixture.read instead. To test an unavailable schema, use fixture.unavailable.\n" +
         'Arguments: recordId (required string) and limit (required integer).\n' +
@@ -228,7 +228,7 @@ function fixtureCommands() {
         "Don't use when: You need a valid recovery example returned on error — use fixture.read instead. To test a broken schema, use fixture.unavailable.\n" +
         'Arguments: recordId (required enum \'fixture-record\') and limit (required integer). Authored example omits limit and is dropped by describe.\n' +
         'Returns: { observed: \'fixture.bad-example\' }.\n' +
-        'Side effects: None — read-only; appends valid calls to the fixture dispatch log.\n' +
+        'Side effects: Appends valid calls to the in-memory fixture dispatch log.\n' +
         'Fails when: Missing/invalid recordId or limit triggers `[jini:invalid_command_arguments]`; wrong context fails host admission.\n' +
         'Keywords: fixture record, bad example, invalid example\n' +
         'Example requests: "Read the fixture record that has an invalid example.", "Call the bad-example fixture record with valid inputs."',
@@ -241,7 +241,7 @@ function fixtureCommands() {
         'Read a private fixture record that must never appear in search, describe, or execution responses.\n' +
         'Use when: Verifying that unadmitted commands and their schema contracts are completely hidden and indistinguishable from absent commands.\n' +
         "Don't use when: You want a publicly discoverable fixture read — use fixture.read instead.\n" +
-        'Arguments: Requires a private string field defined only on the hidden schema.\n' +
+        'Arguments: The fixture declares a required field for this hidden command. The gateway withholds the schema.\n' +
         'Returns: Never succeeds under the default fixture host because admit() denies fixture.hidden.\n' +
         'Side effects: None — rejected before dispatch; never enters the dispatch log.\n' +
         'Fails when: Always refused identically to an absent command (`isError: true`) without leaking its input schema.\n' +
