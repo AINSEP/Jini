@@ -92,7 +92,7 @@ describe('MessageRow toolCallDisplay', () => {
     expect(screen.getByText(/"id": "record-42"/, { selector: 'pre' })).toBeVisible();
     expect(screen.getByText(/"id": "record-43"/, { selector: 'pre' })).toBeVisible();
     expect(screen.getByText('record found', { selector: 'pre' })).toBeVisible();
-    expect(screen.getByText('record missing', { selector: 'pre' })).toBeVisible();
+    expect(screen.getByText('record missing', { selector: '.jini-op-card-detail pre' })).toBeVisible();
   });
 
   it('collapsed names the running tool live instead of a count', () => {
