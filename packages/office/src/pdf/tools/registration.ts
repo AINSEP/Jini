@@ -1,4 +1,4 @@
-import type { ToolExecutionContext, ToolRegistration } from '@jini-ai/core';
+import { defineTool, type ToolExecutionContext, type ToolRegistration } from '@jini-ai/core';
 import { z } from 'zod';
 import { runPdfCommand, type CommandCaller, type PdfCommandDefinition, type PdfToolRegistry } from './command.js';
 import type { Inverse } from './output.js';
@@ -12,7 +12,7 @@ export interface PdfToolHost {
 }
 
 /** Register agent-visible commands on the host's existing tool executor. */
-export function createPdfToolRegistry(host: PdfToolHost): PdfToolRegistry {
+export function bindPdfToolCommands(host: PdfToolHost): PdfToolRegistry {
   return {
     register(definition) {
       // The host's authenticated renderer transport owns native-only bridge calls.
@@ -26,14 +26,14 @@ function registration<Input extends z.ZodType>(host: PdfToolHost, definition: Pd
   const inputSchema = definition.inputSchema ?? z.toJSONSchema(definition.input, { io: 'input' });
   const outputSchema = definition.outputSchema ?? z.toJSONSchema(definition.output);
   return {
-    descriptor: {
+    descriptor: defineTool({
       id: definition.id,
       description: definition.description,
       purpose: definition.description.split('\n', 1)[0]!,
       inputSchema,
       outputSchema,
       readOnly: definition.risk === 'read',
-    },
+    }),
     policy: host.policy,
     async handler(context) {
       const chatScope = host.chatScope?.(context);

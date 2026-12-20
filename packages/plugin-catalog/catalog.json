@@ -1521,7 +1521,7 @@
       "jini-agent-tools.json": "sha256-81aafb3db34476aef66a589599e9064b31245978925e3ce8eebe69269f5b01b0",
       "notes/page.mjs": "sha256-9ea7ecc3a86939e1a3bad3e5a447bf87cad7b546f5671da2c0543bad096bfd64",
       "pdf/.gitignore": "sha256-c857b21daab4c3e5a92448beae59ba05ccef321ef292dab7915ddcb9a9436ccd",
-      "pdf/README.md": "sha256-9b92666ced362c9283d88af60d9b20896a2ec2ac12528f991e6d313493ce51b7",
+      "pdf/README.md": "sha256-b8f1e24fe49eb7db530e94c187e2eba0a3f2fa9eb2a6730f9d8bf96458bfd875",
       "pdf/page.mjs": "sha256-618fe277d937551736794d2c7f9769d78bf548b233b0089e497f1e404dd91e9f",
       "pdf/src/bridge.ts": "sha256-7dbea50c1e708676b38335e028add26d881f4333e95c355010b33033453bd48f",
       "pdf/src/mount.tsx": "sha256-6a7e156b98d64ee259ef47c8eff5ba6f613edcf0d2539b3e77ba0bccf42a21c7",

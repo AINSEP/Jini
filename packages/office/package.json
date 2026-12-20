@@ -13,12 +13,26 @@
     "kind": "library",
     "runtime": "universal",
     "entries": {
-      "./pdf/pdfjs-node": "node",
+      "./docs": "universal",
+      "./docs/styles.css": "universal",
+      "./slides": "universal",
+      "./spreadsheets": "universal",
+      "./pdf": "universal",
+      "./export": "universal",
+      "./notes": "universal",
+      "./stickies": "universal",
+      "./storage": "universal",
+      "./testing": "universal",
       "./pdf/pdfjs-browser": "browser",
+      "./pdf/pdfjs-node": "node",
+      "./pdf/pdf-lib": "universal",
+      "./pdf/fonts": "universal",
       "./pdf/worker": "browser",
+      "./pdf/fonts/*": "universal",
+      "./pdf/tools": "node",
       "./pdf/signing": "node",
       "./pdf/signing-sqlite": "node",
-      "./pdf/tools": "node"
+      "./pdf/styles.css": "universal"
     },
     "optionalPeerEntries": {
       "@napi-rs/canvas": [

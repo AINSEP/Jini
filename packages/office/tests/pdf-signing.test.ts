@@ -9,8 +9,9 @@ import { createPdfLibrary } from '../src/pdf/core/pdf-library.js';
 import { createPdfSigning } from '../src/pdf/signing/signing.js';
 import { signingStore } from '../src/pdf/signing/signing-store.js';
 import { runPdfCommand, type PdfCommandDefinition } from '../src/pdf/tools/command.js';
-import { createPdfToolRegistry } from '../src/pdf/tools/registration.js';
-import { registerSigningCommands } from '../src/pdf/tools/signing-commands.js';
+import { bindPdfToolCommands } from '../src/pdf/tools/registration.js';
+import { registerPdfAgentCommands } from '../src/pdf/tools/tools.js';
+import { registerPdfCommands } from '../src/pdf/tools/viewer-tools.js';
 
 const id = '00000000-0000-4000-8000-000000000001';
 const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
@@ -53,12 +54,23 @@ async function fixture() {
   };
   const library = createPdfLibrary({ library: host });
   const store = signingStore(db);
-  const signing = createPdfSigning({ store, library, api: createNodePdf(), changed: () => {} });
+  const api = createNodePdf();
+  const signing = createPdfSigning({ store, library, api, changed: () => {} });
   const kernel = createToolRegistry({});
-  const adapter = createPdfToolRegistry({ register: kernel.register, policy: { authorize: () => 'allow' } });
+  const adapter = bindPdfToolCommands({ register: kernel.register, policy: { authorize: () => 'allow' } });
   const definitions = new Map<string, PdfCommandDefinition>();
-  registerSigningCommands({ registry: { register(definition) { definitions.set(definition.id, definition); adapter.register(definition); } },
-    library, signing, requireAccess() {} });
+  const registry: typeof adapter = {
+    register(definition) {
+      definitions.set(definition.id, definition);
+      adapter.register(definition);
+    },
+  };
+  registerPdfCommands({
+    registry, api, library, signing, canAccess: () => true, changed() {},
+    importPdfs: async () => [], exportPdf: async () => false, loadAsset: async () => new Uint8Array(),
+    readPdf: async () => ({ bytes, name: 'Original.pdf' }), invokeAsUser: async () => {},
+  });
+  registerPdfAgentCommands({ registry, api, library, allowed: () => true });
   const review = vi.fn(async () => true);
   const run = (tool: string, input: unknown) => runPdfCommand(definitions.get(tool)!, input, { actor: 'agent' }, review);
   return { db, bytes, signing, library, beforePublish, review, run, kernel };

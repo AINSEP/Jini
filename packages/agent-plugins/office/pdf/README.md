@@ -6,4 +6,4 @@ Import the module and call `mountPdf({ root, transport, library, ui })` with the
 
 The host selects a viewer through `ui.bindPdfViewer`. The Office PDF.js browser adapter needs a worker factory and the bridge’s asset loader. The optional `@jini-ai/office/pdf/styles.css` stylesheet uses the Office theme variables. Keep it alongside the font files in the Office package when serving the CSS without a bundler. The page exports English source strings through its components and Spanish translations as `pdfEs` and `pdfsEs`.
 
-Register the manifest’s PDF tool group through `createPdfToolRegistry`, `registerPdfCommands` and `registerPdfAgentCommands` from `@jini-ai/office/pdf/tools`. Route native renderer commands over the authenticated page transport.
+Register the manifest’s PDF tool group through `bindPdfToolCommands`, `registerPdfCommands` and `registerPdfAgentCommands` from `@jini-ai/office/pdf/tools`. Route native renderer commands over the authenticated page transport.

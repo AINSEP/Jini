@@ -993,7 +993,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/office/docs` | `default` | universal | — |
 | `@jini-ai/agent-plugins/office/export` | `default` | universal | — |
 | `@jini-ai/agent-plugins/office/notes` | `default` | universal | — |
-| `@jini-ai/agent-plugins/office/pdf` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/pdf` | `default`, `loadPdfPage` | universal | — |
 | `@jini-ai/agent-plugins/office/slides` | `default` | universal | — |
 | `@jini-ai/agent-plugins/office/spreadsheets` | `default` | universal | — |
 | `@jini-ai/agent-plugins/office/stickies` | `default` | universal | — |
@@ -3597,7 +3597,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/office/pdf/fonts` | `pdfSignatureFontFiles` | universal | — |
 | `@jini-ai/office/pdf/worker` | side-effect module | browser | — |
 | `@jini-ai/office/pdf/fonts/*` | files under this path | universal | — |
-| `@jini-ai/office/pdf/tools` | `registerSigningCommands`, `registerPdfAgentCommands`, `runPdfCommand`, `PdfToolRegistry`, `PdfCommandDefinition`, `CommandCaller`, `registerPdfCommands`, `PdfCommandPorts`, `createViews`, `createPdfPageReader`, `createPdfToolRegistry`, `PdfToolHost` | node | — |
+| `@jini-ai/office/pdf/tools` | `registerSigningCommands`, `registerPdfAgentCommands`, `runPdfCommand`, `PdfToolRegistry`, `PdfCommandDefinition`, `CommandCaller`, `registerPdfCommands`, `PdfCommandPorts`, `createViews`, `createPdfPageReader`, `bindPdfToolCommands`, `PdfToolHost` | node | — |
 | `@jini-ai/office/pdf/signing` | `createPdfSigning`, `createPdfLibrary`, `createPdfSigningPort`, `PdfSigningRepository`, `PdfSigningService`, `SigningBatchTarget`, `PdfLibrary`, `DocumentLibrary`, `CommandRefusal` | node | — |
 | `@jini-ai/office/pdf/signing-sqlite` | `signingStore`, `PdfSigningRepository` | node | — |
 | `@jini-ai/office/pdf/styles.css` | asset | universal | — |
