@@ -7,14 +7,7 @@ import { test } from "../legacy-test.js";
 
 import { ACTIVATIONS_FILENAME, AgentPluginActivationsUnreadableError, type AgentPluginActivations } from "../../activation.js";
 
-/**
- * @file `activation.ts` — the record that makes "bundled but inactive" enforceable.
- *
- * The default direction is the thing worth testing hardest. `isAgentPluginActive` treats an ABSENT
- * record as active (so an operator's own installs keep working across the upgrade that introduces
- * this file), and the seeder is what keeps that from becoming a loophole for bundled packages. Both
- * halves are asserted below; either one alone would be wrong.
- */
+/** Activation defaults on and preserves explicit workspace decisions across boot. */
 
 async function freshWorkspaceRoot(): Promise<string> {
   return mkdtemp(path.join(os.tmpdir(), "host-activation-"));
@@ -222,6 +215,17 @@ test("recordBundledAgentPluginIfAbsent { enabled: true } upgrades the seeder's O
 
     const again = await recordBundledAgentPluginIfAbsent({ workspaceRoot: root, pluginId: "deploy" }, { enabled: true });
     assert.equal(again.recorded, false, "an enabled seed record is a decision already made");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("bundled seeding restores activation turned off by the legacy maturity lock", async () => {
+  const root = await freshWorkspaceRoot();
+  try {
+    await setAgentPluginActivation({ workspaceRoot: root, pluginId: "deploy", enabled: false, actor: "system:soon-lock" });
+    assert.deepEqual(await recordBundledAgentPluginIfAbsent({ workspaceRoot: root, pluginId: "deploy" }, { enabled: true }), { recorded: true });
+    assert.equal((await readAgentPluginActivations(root)).plugins.deploy?.enabled, true);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
