@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+import { reportMissingEngine } from '../base/optional-engine.js';
 import { Worker } from 'node:worker_threads';
 import { FileProcessingError } from '../base/contracts.js';
 
@@ -16,6 +18,15 @@ function validateOle(bytes: Buffer): void {
   }
 }
 
+function checkParserInstalled(packageName: string): void {
+  // Resolve without running the parser outside its time- and heap-limited worker.
+  try {
+    createRequire(import.meta.url).resolve(packageName);
+  } catch (cause) {
+    reportMissingEngine(cause, [packageName]);
+  }
+}
+
 export type WordTextParser = 'doc' | 'docx' | 'mammoth';
 
 export async function isolatedWordText(
@@ -24,6 +35,7 @@ export async function isolatedWordText(
 ): Promise<string> {
   // OLE controls sector allocation. DOCX callers already verify the archive contents.
   if (parser === 'doc') validateOle(bytes);
+  checkParserInstalled(parser === 'mammoth' ? 'mammoth' : 'word-extractor');
   const label = parser === 'doc' ? 'Legacy Word' : 'Word';
   // Cyclic allocation chains can stall synchronous OLE parsers. Bound their lifetime and heap.
   const path = new URL(import.meta.url.endsWith('.ts') ? './legacy-word-worker.ts' : './legacy-word-worker.js', import.meta.url);

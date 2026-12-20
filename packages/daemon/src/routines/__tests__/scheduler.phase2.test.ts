@@ -1,3 +1,4 @@
+import { SQLITE_ROUTINE_AHEAD_SCHEMA } from '../sql/migrations/0004_jini_routine_ahead.js';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoutineService } from '../scheduler.js';
@@ -26,12 +27,13 @@ function fixture() {
   db.exec(SQLITE_ROUTINES_SCHEMA);
   db.exec(SQLITE_ROUTINE_CREATOR_KIND_SCHEMA);
   db.exec(SQLITE_ROUTINE_JOBS_SCHEMA);
+  db.exec(SQLITE_ROUTINE_AHEAD_SCHEMA);
   db.exec(`CREATE TABLE ${JINI_ROUTINES_LEDGER_TABLE} (id TEXT PRIMARY KEY, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)`);
   for (const step of JINI_ROUTINES_MIGRATIONS) db.prepare(`INSERT INTO ${JINI_ROUTINES_LEDGER_TABLE} VALUES (?, ?, 'now')`).run(step.id, step.checksum);
   const { store, persistence } = createSqliteRoutineStore({ db, scope: 'test' });
   let generation = 0;
   return {
-    store,
+    store, persistence,
     create: (kind: string, limits?: RoutineLimits, spend?: RoutineSpend) => store.create({
       name: 'A job', prompt: '', target: { mode: 'create_each_run' },
       schedule: { kind: 'once', timezone: 'UTC', at }, job: { kind, input: {} }, ...(limits === undefined ? {} : { limits }), ...(spend === undefined ? {} : { spend }),
@@ -245,4 +247,24 @@ describe('generic routine runner', () => {
     expect(signal.aborted).toBe(true);
     expect(await f.store.getLatestRun({ routineId: first.id })).toMatchObject({ status: 'canceled' });
   });
+});
+
+it('hands the lease to a newer build before a due slot without duplicate delivery', async () => {
+  const f = fixture();
+  const routine = await f.create('reminder');
+  const deliver = vi.fn(() => ({ ref: 'notice' }));
+  const clock = { leaseTtlMs: 3_000, monotonicNow: Date.now };
+  const old = await f.start([reminder()], { deliver }, { ...clock, holderVersion: 1 });
+  const upgraded = new RoutineService({ store: f.store, persistence: f.persistence, handlers: [reminder()], delivery: { deliver } },
+    { ...clock, holderId: 'upgraded', holderVersion: 2, log: vi.fn() });
+  cleanups.push(() => upgraded.stop({}));
+  upgraded.start();
+  expect(old.leaseState()).toBe('owner');
+  expect(upgraded.leaseState()).toBe('passive');
+  await vi.advanceTimersByTimeAsync(at - boot);
+  await upgraded.whenReady();
+  expect(old.leaseState()).toBe('stopped');
+  expect(upgraded.leaseState()).toBe('owner');
+  expect(deliver).toHaveBeenCalledTimes(1);
+  expect((await f.store.listRuns({ routineId: routine.id })).items).toHaveLength(1);
 });

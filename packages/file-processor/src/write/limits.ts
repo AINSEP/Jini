@@ -1,3 +1,4 @@
+import { MissingDocumentEngineError } from '../base/optional-engine.js';
 import { FileProcessingError, type FileOperationOptions, type WrittenFile } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
 
@@ -43,7 +44,8 @@ export async function writeBounded(
     bytes = await encode();
   } catch (error) {
     signal?.throwIfAborted();
-    if (error instanceof FileProcessingError) throw error;
+    // Keep install instructions visible through the encoder boundary.
+    if (error instanceof FileProcessingError || error instanceof MissingDocumentEngineError) throw error;
     throw new FileProcessingError({ code: 'denied', cause: error, message: `The ${format} could not be encoded. Check that the source text, images or pages are valid.` });
   }
   signal?.throwIfAborted();

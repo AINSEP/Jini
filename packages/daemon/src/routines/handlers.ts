@@ -64,6 +64,8 @@ export interface RoutineHandlerDescription {
   defaultLimits?: RoutineLimits;
 }
 
+export interface RoutineDeliveryReceipt { ref: string; deliveredBy?: string }
+
 export interface RoutineDeliveryPort {
   /** The host deduplicates this operation by run.id, including after a process crash. */
   deliver(input: RoutineNotification & {
@@ -72,7 +74,7 @@ export interface RoutineDeliveryPort {
     channels: string[];
     severity: 'low' | 'normal' | 'high' | 'critical';
     meta?: Record<string, string>;
-  }): { ref: string } | Promise<{ ref: string }>;
+  }): RoutineDeliveryReceipt | Promise<RoutineDeliveryReceipt>;
   status?(input: { runId: string }): { label: string; status: string } | undefined;
   retry?(input: { runId: string }): void;
 }

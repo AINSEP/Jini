@@ -206,6 +206,7 @@ export interface RoutineDurablePersistence extends RoutinePersistence {
     holderId: string; now: number }, optional?: Record<string, never>): boolean;
   listInFlight(required: { excludeHolderId?: string }, optional?: Record<string, never>): RoutineRun[];
   markInterrupted(required: { runIds: string[]; now: number; holderId: string }, optional?: Record<string, never>): void;
-  acquireLease(required: { holderId: string; now: number; ttlMs: number }, optional?: Record<string, never>): boolean;
+  hasUpgradeRequest?(input: { holderId: string; now: number }): boolean;
+  acquireLease(required: { holderId: string; now: number; ttlMs: number; holderVersion?: number }, optional?: Record<string, never>): boolean;
   releaseLease(required: { holderId: string }, optional?: Record<string, never>): void;
 }

@@ -139,6 +139,7 @@ export * from './run/diagnostics/diagnostics.js';
 export * from './continuation/index.js';
 export * from './routines/types.js';
 export * from './routines/schedule.js';
+export * from './routines/occurrences.js';
 export * from './routines/cron.js';
 export * from './routines/scheduler.js';
 export * from './routines/handlers.js';

@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/office",
   "version": "0.7.41",
-  "description": "Host-neutral Office contracts and an in-memory fixture.",
+  "description": "Host-neutral Office contracts, in-memory fixtures and opt-in SQLite storage.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -26,6 +26,7 @@
       "./notes": "universal",
       "./stickies": "universal",
       "./storage": "universal",
+      "./storage/sqlite": "node",
       "./testing": "universal",
       "./spreadsheets/univer-calc": "node",
       "./spreadsheets/tools": "universal",
@@ -70,8 +71,8 @@
         "./spreadsheets/univer",
         "./spreadsheets/univer-calc"
       ],
-      "@jini-ai/core": [
-        "./spreadsheets/tools"
+      "kysely": [
+        "./storage/sqlite"
       ]
     },
     "optionalPeers": {
@@ -86,7 +87,7 @@
       "csv-parse": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install csv-parse before enabling the corresponding spreadsheet adapter.",
       "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install csv-stringify before enabling the corresponding spreadsheet adapter.",
       "rxjs": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install rxjs before enabling the corresponding spreadsheet adapter.",
-      "@jini-ai/core": "opt-in: import @jini-ai/office/spreadsheets/tools \u2014 Install @jini-ai/core before enabling the corresponding spreadsheet adapter."
+      "kysely": "opt-in: SQLite storage \u2014 install kysely to import @jini-ai/office/storage/sqlite."
     }
   },
   "type": "module",
@@ -134,6 +135,11 @@
       "types": "./dist/storage.d.ts",
       "import": "./dist/storage.js",
       "default": "./dist/storage.js"
+    },
+    "./storage/sqlite": {
+      "types": "./dist/storage/sqlite.d.ts",
+      "import": "./dist/storage/sqlite.js",
+      "default": "./dist/storage/sqlite.js"
     },
     "./testing": {
       "types": "./dist/testing.d.ts",
@@ -197,7 +203,7 @@
     "csv-parse": "7.0.3",
     "csv-stringify": "6.9.0",
     "rxjs": "7.8.2",
-    "@jini-ai/core": "workspace:*"
+    "kysely": "^0.29.6"
   },
   "peerDependenciesMeta": {
     "@univerjs/core": {
@@ -233,13 +239,16 @@
     "rxjs": {
       "optional": true
     },
-    "@jini-ai/core": {
+    "kysely": {
       "optional": true
     }
   },
   "devDependencies": {
     "@types/sanitize-html": "^2.16.2",
     "@types/turndown": "^5.0.6",
+    "@jini-ai/db": "workspace:^",
+    "@jini-ai/platform": "workspace:^",
+    "kysely": "^0.29.6",
     "@univerjs/core": "1.6.2",
     "@univerjs/engine-formula": "1.6.2",
     "@univerjs/sheets": "1.6.2",
@@ -254,13 +263,13 @@
     "@jini-ai/agent-plugins": "workspace:*",
     "rxjs": "7.8.2",
     "@types/yauzl": "^3.4.0",
-    "zod": "^4.3.6",
-    "@jini-ai/core": "workspace:*"
+    "zod": "^4.3.6"
   },
   "dependencies": {
     "linkedom": "^0.18.15",
     "marked": "^17.0.6",
     "sanitize-html": "^2.18.2",
-    "turndown": "^7.2.5"
+    "turndown": "^7.2.5",
+    "@jini-ai/core": "workspace:^"
   }
 }

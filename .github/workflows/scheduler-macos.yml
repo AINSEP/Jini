@@ -1,0 +1,43 @@
+name: Scheduler macOS prebuilds
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/workflows/scheduler-macos.yml'
+      - 'packages/agent-plugins/scheduler/notify/native/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# CI waste rules: drop replaced runs per branch (never on main) and skip draft PRs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  prebuilds:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build and verify both architectures
+        working-directory: packages/agent-plugins/scheduler/notify
+        run: |
+          for arch in arm64 x64; do
+            npm exec --yes --package=node-gyp@11.5.0 -- node-gyp rebuild --directory native --arch "$arch"
+            mkdir -p "prebuilds/darwin-$arch"
+            cp native/build/Release/scheduler-notify.node "prebuilds/darwin-$arch/"
+          done
+          test "$(lipo -archs prebuilds/darwin-arm64/scheduler-notify.node)" = arm64
+          test "$(lipo -archs prebuilds/darwin-x64/scheduler-notify.node)" = x86_64
+          node -e 'const addon = require("./prebuilds/darwin-" + process.arch + "/scheduler-notify.node"); if (typeof addon.request !== "function") process.exitCode = 1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scheduler-macos-prebuilds
+          path: packages/agent-plugins/scheduler/notify/prebuilds
+          if-no-files-found: error

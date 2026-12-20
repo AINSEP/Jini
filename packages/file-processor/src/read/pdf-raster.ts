@@ -1,4 +1,5 @@
-import { createIsomorphicCanvasFactory, getDocumentProxy, getResolvedPDFJS } from 'unpdf';
+import type { getDocumentProxy } from 'unpdf';
+import { loadEngine } from '../base/optional-engine.js';
 import { FileProcessingError, type FileReadLimits } from '../base/contracts.js';
 import { requireWithin, resolveLimits } from '../base/limits.js';
 
@@ -19,9 +20,11 @@ function rasterViewport(
 }
 
 async function rasterDocument(bytes: Uint8Array) {
+  const { createIsomorphicCanvasFactory, getResolvedPDFJS } = await loadEngine(() => import('unpdf'), 'unpdf');
+  const canvas = await loadEngine(() => import('@napi-rs/canvas'), '@napi-rs/canvas');
   const pdfjs = await getResolvedPDFJS();
-  const CanvasFactory = await createIsomorphicCanvasFactory(() => import('@napi-rs/canvas'));
-  return { task: pdfjs.getDocument({ data: Uint8Array.from(bytes), CanvasFactory,
+  const CanvasFactory = await createIsomorphicCanvasFactory(async () => canvas);
+  return { createCanvas: canvas.createCanvas, task: pdfjs.getDocument({ data: Uint8Array.from(bytes), CanvasFactory,
     maxImageSize: 40_000_000, enableXfa: false, useWasm: false, useWorkerFetch: false, verbosity: 0 }) };
 }
 
@@ -30,7 +33,7 @@ export async function openPdfRaster({ bytes, limits: overrides }: {
 }) {
   const limits = resolveLimits({ maxOutputBytes: 24 * 1024 * 1024, ...overrides });
   requireWithin({ count: bytes.length, max: limits.maxInputBytes, message: 'The PDF exceeds the input byte limit.' });
-  const { task } = await rasterDocument(bytes);
+  const { createCanvas, task } = await rasterDocument(bytes);
   try {
     const doc = await task.promise;
     if (await doc.getPermissions() !== null) {
@@ -44,7 +47,6 @@ export async function openPdfRaster({ bytes, limits: overrides }: {
           throw new FileProcessingError({ code: 'denied', message: 'Select an existing PDF page and a finite raster size.' });
         }
         const selected = await doc.getPage(page);
-        const { createCanvas } = await import('@napi-rs/canvas');
         const viewport = rasterViewport(selected, longEdge);
         const width = Math.max(1, Math.ceil(viewport.width));
         const height = Math.max(1, Math.ceil(viewport.height));
