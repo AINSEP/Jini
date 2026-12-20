@@ -1622,3 +1622,4 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Configure manifest, CSS, font and archive budgets through the packageLimits option | `@jini-ai/theming` | Share `ThemePackageLimits` across `checkThemePackage`, browser uploads and the appearance service. |
 | Require the exact Bearer scheme and spacing on local access requests | `@jini-ai/http-kit/local-access` | Set `strictBearer: true` on `LocalAccessPolicy`. |
 | Hard-kill an injected sandbox runner on a resource breach | `@jini-ai/platform/sandbox` | Set `hardKillOnBreach: true` when the runner reports the leader of a dedicated process group. |
+| Append synchronously to caller-owned command history | `@jini-ai/core` | Use `createCommandHistoryRecorder({}, limits).append({ history, step })` and persist the returned stacks with the host action. |
