@@ -5,3 +5,5 @@ export * from './slides/store.js';
 export * from './slides/slide-ports.js';
 export * from './slides/slide-markups.js';
 export * from './slides/slide-html.js';
+export * from './slides/routes.js';
+export * from './slides/chart.js';

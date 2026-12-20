@@ -1,0 +1,17 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "office",
+  "version": "0.1.0",
+  "description": "Create, edit, review, and present slide decks in Office.",
+  "author": { "name": "Jini" },
+  "license": "Apache-2.0",
+  "extensions": {
+    "jini": {
+      "id": "jini/office",
+      "displayName": "Office",
+      "summary": "Edit and present saved slide decks.",
+      "provides": ["office.slides"],
+      "page": { "html": "slides/slides.html" }
+    }
+  }
+}

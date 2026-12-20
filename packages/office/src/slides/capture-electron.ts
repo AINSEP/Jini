@@ -91,7 +91,7 @@ function factory({ BrowserWindow, scale }: { BrowserWindow: typeof Window; scale
 export const createElectronSlideCapture = (BrowserWindow: typeof Window): OpenSlideCapture => async ({ scale, signal }) => {
   const service = createElectronRenderService({ createBrowserWindow: factory({ BrowserWindow, scale }), capturePool: createElectronUrlCapturePool({}) });
   const viewport = { width: slideSize.width * scale, height: slideSize.height * scale };
-  const options = { viewport, timeoutMs: 15_000, ...(signal timeoutMs: 15_000, signaltimeoutMs: 15_000, signal { signal }) };
+  const options = { viewport, timeoutMs: 15_000, ...(signal && { signal }) };
   let slide: { html: string } | undefined;
   const current = () => {
     if (!slide) throw new ToolInputError({ message: 'Load a slide before capturing it.' });

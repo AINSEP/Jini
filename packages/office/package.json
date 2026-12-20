@@ -14,7 +14,9 @@
     "runtime": "universal"
   },
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     "./docs": {
       "types": "./dist/docs.d.ts",
@@ -95,6 +97,12 @@
       "types": "./dist/slides/compatibility.d.ts",
       "import": "./dist/slides/compatibility.js",
       "default": "./dist/slides/compatibility.js"
+    },
+    "./slides/styles.css": "./dist/slides/styles.css",
+    "./slides/react": {
+      "types": "./dist/slides/react/index.d.ts",
+      "import": "./dist/slides/react/index.js",
+      "default": "./dist/slides/react/index.js"
     }
   },
   "files": [
@@ -109,7 +117,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && cp src/slides/styles.css dist/slides/styles.css",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
@@ -128,7 +136,9 @@
     "pdf-lib": "^1.17.1",
     "playwright": "^1.58.2",
     "pptxgenjs": "^4.0.1",
-    "tailwindcss": "^4.1.0"
+    "tailwindcss": "^4.1.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
   },
   "peerDependenciesMeta": {
     "@jini-ai/core": {
@@ -166,6 +176,12 @@
     },
     "tailwindcss": {
       "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
     }
   },
   "devDependencies": {
@@ -180,6 +196,10 @@
     "pdf-lib": "^1.17.1",
     "playwright": "^1.58.2",
     "pptxgenjs": "^4.0.1",
-    "tailwindcss": "^4.1.0"
+    "tailwindcss": "^4.1.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0"
   }
 }

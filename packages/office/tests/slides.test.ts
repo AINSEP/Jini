@@ -1,0 +1,75 @@
+import { DatabaseSync } from 'node:sqlite';
+import { describe, expect, it } from 'vitest';
+import { blankSlide, pointsFrom, slidesHash, deckIdFromHash, presentationFromHash } from '../src/slides.js';
+import { deckChannels, chatDeckComponentId } from '../src/slides/compatibility.js';
+import { createSlideDocuments, compileSlideCss } from '../src/slides/html.js';
+import { openSlideDecks, openSlideMarkups } from '../src/slides/sqlite.js';
+
+describe('Slides compatibility', () => {
+  it('reopens legacy rows and commits each edit and history entry once', () => {
+    using db = new DatabaseSync(':memory:');
+    let changes = 0;
+    const store = openSlideDecks({ db, changed: () => changes++ });
+    const deck = store.create({ title: 'Original', slides: [blankSlide('title'), blankSlide('bullets')] });
+    const [first, second] = deck.slides;
+    expect(deck.slug).toBeUndefined();
+    const moved = store.edit({ type: 'move_to', id: deck.id, revision: 1, slideId: second!.id, position: 1 });
+    expect(moved.slides.map((slide) => slide.id)).toEqual([second!.id, first!.id]);
+    expect(moved.revision).toBe(2);
+    expect(store.edit({ type: 'rename', id: deck.id, revision: 2, title: deck.title }).revision).toBe(2);
+    expect(() => store.edit({ type: 'rename', id: deck.id, revision: 1, title: 'Stale' }))
+      .toThrow(expect.objectContaining({ code: 'stale-revision' }));
+    const reopened = openSlideDecks({ db, changed: () => changes++ });
+    const undone = reopened.edit({ type: 'undo', id: deck.id, revision: 2 });
+    expect(undone).toEqual({ ...deck, revision: 3 });
+    expect(changes).toBe(3);
+  });
+
+  it('keeps an overlay attached to its slide across revisions', () => {
+    using db = new DatabaseSync(':memory:');
+    const overlays = openSlideMarkups(db);
+    const target = { id: 'deck', revision: 2, slideId: 'slide' };
+    const dataUrl = 'data:image/png;base64,AAAA';
+    overlays.save({ ...target, dataUrl, note: 'Explain this chart' });
+    expect(overlays.get({ ...target, revision: 3 })).toEqual({ revision: 2, note: 'Explain this chart', data: dataUrl });
+    expect(overlays.get({ ...target, slideId: 'different' })).toBeUndefined();
+  });
+
+  it('renders isolated authored content and compiled style', async () => {
+    using db = new DatabaseSync(':memory:');
+    const store = openSlideDecks({ db, changed: () => {} });
+    const deck = store.create({ title: 'Quarterly', style: { footer: '<p>{{page}} of {{total}}</p>' }, slides: [{
+      ...blankSlide('html'), layout: 'html', html: '<script>alert(1)</script><div class="bg-accent">Revenue</div>',
+      section: '', footnote: '', chrome: true,
+    }] });
+    const documents = createSlideDocuments({ compileCss: compileSlideCss, assets: {
+      chart: async () => ({ series: 'Revenue', points: [] }),
+      image: async () => new Uint8Array(),
+    } });
+    const html = await documents(deck, 0);
+    expect(html).toContain('Content-Security-Policy');
+    expect(html).toContain('default-src \'none\'');
+    expect(html).toContain('.bg-accent');
+    expect(html).toContain('<p>1 of 1</p>');
+    expect(html).not.toContain('<script>');
+  });
+
+  it('preserves legacy wire IDs and deep links', () => {
+    const slideId = '00000000-0000-4000-8000-000000000001';
+    const route = `${slidesHash('quarterly')}/present/audience/${slideId}`;
+    expect(deckIdFromHash(route)).toBe('quarterly');
+    expect(presentationFromHash(route)).toEqual({ mode: 'audience', slideId });
+    expect(deckChannels.request).toBe('difm:decks:request');
+    expect(deckChannels.changed).toBe('difm:decks:changed');
+    expect(chatDeckComponentId).toBe('DifmSlideDeck');
+  });
+
+  it('retains chart header, labels and signed numeric values', () => {
+    const chart = pointsFrom({ rows: 3, columns: 2, cells: [
+      { row: 0, column: 1, value: 'Revenue' },
+      { row: 1, column: 0, value: 'North' }, { row: 1, column: 1, value: 14 },
+      { row: 2, column: 0, value: 'South' }, { row: 2, column: 1, value: '-9' },
+    ] }, { reference: 'LIB:00000000-0000-4000-8000-000000000001', worksheet: 'Regions', range: 'A1:B3', headers: true });
+    expect(chart).toEqual({ series: 'Revenue', points: [{ label: 'North', value: 14 }, { label: 'South', value: -9 }] });
+  });
+});

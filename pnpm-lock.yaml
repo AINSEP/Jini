@@ -503,6 +503,9 @@ importers:
       '@jini-ai/oauth':
         specifier: workspace:^
         version: link:../oauth
+      '@jini-ai/office':
+        specifier: workspace:*
+        version: link:../office
       '@jini-ai/platform':
         specifier: workspace:^
         version: link:../platform
@@ -1737,6 +1740,12 @@ importers:
       '@jini-ai/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.2.17
+      '@types/react-dom':
+        specifier: ^19.2.0
+        version: 19.2.3(@types/react@19.2.17)
       electron:
         specifier: ^43.0.0
         version: 43.8.7
@@ -1752,6 +1761,12 @@ importers:
       pptxgenjs:
         specifier: ^4.0.1
         version: 4.0.1
+      react:
+        specifier: ^19.2.0
+        version: 19.2.7
+      react-dom:
+        specifier: ^19.2.0
+        version: 19.2.7(react@19.2.7)
       tailwindcss:
         specifier: ^4.1.0
         version: 4.3.3

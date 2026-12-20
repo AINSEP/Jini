@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import {
   blankSlide, defaultDeckStyle, deckStyle, slideContent, type deckCreate, type DeckDraft, type DeckEditRequest, type DeckSlide,
   type DeckStyle, type DeckSummary, type DeckTarget, type SlideDeck, type SlidePatch, type deckStylePatch,
-} from '../slides.js';
+} from './schema.js';
 
 
 export type DeckRecord = { id?: string; slug?: string; draft: DeckDraft; history: DeckDraft[]; revision: number };

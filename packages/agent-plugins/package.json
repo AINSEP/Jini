@@ -38,6 +38,9 @@
       "./folder-zip/node": "node",
       "./html-fragment": "universal",
       "./plugin-ui": "universal",
+      "./office": "universal",
+      "./office/slides": "universal",
+      "./office/slides/*": "universal",
       "./calendar": "universal",
       "./calendar/*": "universal",
       "./spreadsheets": "universal",
@@ -405,6 +408,9 @@
       "import": "./dist/plugin-ui/index.js",
       "default": "./dist/plugin-ui/index.js"
     },
+    "./office": "./office/plugin.json",
+    "./office/slides": "./office/slides/slides.html",
+    "./office/slides/*": "./office/slides/*",
     "./calendar": "./calendar/plugin.json",
     "./calendar/*": "./calendar/*",
     "./spreadsheets": "./spreadsheets/plugin.json",
@@ -735,6 +741,10 @@
     "ainsep-browser",
     "charts-echarts",
     "calendar",
+    "office/plugin.json",
+    "office/slides/*.html",
+    "office/slides/*.mjs",
+    "office/slides/*.css",
     "spreadsheets",
     "ffmpeg-transcode",
     "calendly",
@@ -800,7 +810,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs && tsc -p spreadsheets/tsconfig.api.json && node scripts/build-spreadsheets.mjs",
+    "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs && tsc -p spreadsheets/tsconfig.api.json && node scripts/build-spreadsheets.mjs && node scripts/build-office-slides.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p spreadsheets/tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
@@ -812,6 +822,7 @@
     "@cfworker/json-schema": "^4.1.1"
   },
   "devDependencies": {
+    "@jini-ai/office": "workspace:*",
     "@duckdb/node-api": "2.0.1-r.1",
     "@jini-ai/http-kit": "workspace:^",
     "@jini-ai/file-processor": "workspace:^",

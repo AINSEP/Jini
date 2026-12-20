@@ -41,3 +41,26 @@ Source revision `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
 - `features/documents/src/tools/slides/tools.ts` → `src/slides/tools.ts`. Preserve tool names and schemas with host navigation, chat surfaces and export.
 - `features/documents/src/tools/slides/review.ts` → `src/slides/review.ts`. Preserve capture and markup responses with injected render and persistence.
 - `features/documents/src/tools/slides/guidance.ts` → `src/slides/guidance.ts`. Point to the existing design skill.
+- `features/documents/src/react/slides/AssetPicker.tsx` → `src/slides/react/AssetPicker.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/DeckEditor.tsx` → `src/slides/react/DeckEditor.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/DeckEmbed.tsx` → `src/slides/react/DeckEmbed.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/DeckTitleDialog.tsx` → `src/slides/react/DeckTitleDialog.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/HtmlDeckTools.tsx` → `src/slides/react/HtmlDeckTools.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/HtmlSlide.tsx` → `src/slides/react/HtmlSlide.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/Presenter.tsx` → `src/slides/react/Presenter.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/SlideInspector.tsx` → `src/slides/react/SlideInspector.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/SlideModal.tsx` → `src/slides/react/SlideModal.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/SlidePreview.tsx` → `src/slides/react/SlidePreview.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/SlidesPage.tsx` → `src/slides/react/SlidesPage.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/chat-deck.ts` → `src/slides/react/chat-deck.ts`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/export.ts` → `src/slides/react/export.ts`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/fullscreen.ts` → `src/slides/react/fullscreen.ts`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/live-decks.ts` → `src/slides/react/live-decks.ts`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/slide-assets.ts` → `src/slides/react/slide-assets.ts`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/slide-design.ts` → `src/slides/react/slide-design.ts`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/slide-dialogs.css` → `src/slides/styles.css`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/slides-i18n.ts` → `src/slides/react/slides-i18n.ts`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/slides.css` → `src/slides/styles.css`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/style-fields.tsx` → `src/slides/react/style-fields.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `packages/contracts/src/nav/slides.ts` → `src/slides/routes.ts`. Preserve Slides hash routes and presentation selectors.
+- `features/documents/src/core/slide-chart.ts` → `src/slides/chart.ts`. Extract spreadsheet range projection against a structural worksheet port.
