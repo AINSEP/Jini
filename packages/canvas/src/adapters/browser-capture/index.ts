@@ -7,6 +7,8 @@ import { createCaptureFrame, loadCaptureFrame, type CaptureViewport } from './fr
 import { captureGeometry, type BrowserCaptureGeometry } from './geometry.js';
 
 export type { BrowserCaptureGeometry } from './geometry.js';
+export { createBrowserMeasure } from './measure.js';
+export type { BrowserMeasureEnvironment, BrowserOfflineDocumentKey, BrowserOfflineSource } from './offline.js';
 
 interface CaptureOptions {
   readonly signal?: AbortSignal;
