@@ -123,6 +123,7 @@ export const designCommandSchemas = {
   'design.flow.setStart': write({ screenId: identifier }, ['screenId']),
   'design.flow.read': schema({}, []),
   'design.screen.elements': schema({ screenId: identifier }, ['screenId']),
+  'design.screen.lint': schema({ boardId: guideId, screenId: guideId }, []),
   'design.screen.inspect': schema({ boardId: guideId, screenId: guideId, handle: guideId }, ['screenId', 'handle']),
   'design.screen.layout': schema(layoutAddress, ['screenId']),
   'design.screen.setLayout': {

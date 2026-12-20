@@ -213,3 +213,26 @@ export interface CanvasScreenLayout {
   readonly revision: number;
   readonly entries: readonly CanvasLayoutEntry[];
 }
+
+export interface CanvasLintFinding {
+  readonly code: `canvas.lint.${string}`;
+  readonly severity: 'error' | 'warning';
+  readonly screenId: string;
+  readonly handle?: string;
+  readonly hotspotId?: string;
+  readonly message: string;
+}
+
+export interface CanvasLintCoverage {
+  readonly screenId: string;
+  readonly source: 'full' | 'handled' | 'unsafe';
+  readonly contrast: boolean;
+  readonly audit: boolean;
+}
+
+export interface CanvasScreenLint {
+  readonly revision: number;
+  readonly findings: readonly CanvasLintFinding[];
+  readonly coverage: readonly CanvasLintCoverage[];
+  readonly truncated: boolean;
+}
