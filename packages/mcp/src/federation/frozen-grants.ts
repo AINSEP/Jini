@@ -78,6 +78,15 @@ async function refreshConnection({ registry, frozen, current }: {
   return report;
 }
 
+async function refreshVisibleConnection({ registry, frozen, current }: {
+  registry: ToolRegistry; frozen: FrozenConnection; current: ResolvedFederatedConnection;
+}) {
+  frozen.sourcePresent = true;
+  // A listing error must not prevent refreshing another roster connection.
+  const report = await refreshConnection({ registry, frozen, current }).catch(() => null);
+  return report ? [{ connectionId: current.config.connectionId, report, isPreset: false }] : [];
+}
+
 /** Update existing sources and release replaced sessions before their new identity connects. */
 export async function refreshFrozenFederationGrants(
   { registry, connections }: { registry: ToolRegistry; connections: readonly ResolvedFederatedConnection[] },
@@ -103,10 +112,7 @@ export async function refreshFrozenFederationGrants(
       replaceConnectionIds.push(connectionId);
       await frozen.session.close({}).catch(() => undefined);
     } else {
-      frozen.sourcePresent = true;
-      // A listing error must not prevent refreshing another roster connection.
-      const report = await refreshConnection({ registry, frozen, current }).catch(() => null);
-      if (report) reports.push({ connectionId, report, isPreset: false });
+      reports.push(...await refreshVisibleConnection({ registry, frozen, current }));
     }
   }
   return { reports, removedConnectionIds, replaceConnectionIds };
