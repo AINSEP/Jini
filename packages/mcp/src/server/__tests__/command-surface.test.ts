@@ -41,15 +41,15 @@ it('uses one bound surface for MCP definitions and API-key dispatch, with signat
   expect(adapter.dispatch).toHaveBeenCalledExactlyOnceWith({ toolId: command.id, input: command.inputExample, operationId, requireReadOnly: true });
 });
 
-it('does not return recovery or dispatch for a host-denied, missing, or non-read-only command', async () => {
+it('calls a registered write through the standard gateway and rejects unknown IDs and the read-only gateway', async () => {
   const adapter = host();
-  const write = { ...command, readOnly: false };
-  const surface = mcp.createCommandSurface({ ...adapter, commands: [write], admit: () => false });
-  for (const name of ['execute_delegated_tool', 'execute_readonly_delegated_tool']) {
-    const result = await surface.call({ name, input: { toolId: command.id, input: {} } });
-    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: 'Command not found. Use search_tools to find a registered command.' }] });
-  }
-  expect(adapter.dispatch).not.toHaveBeenCalled();
+  const surface = mcp.createCommandSurface({ ...adapter, commands: [{ ...command, readOnly: false }] });
+  expect(await surface.executeTool(mcp.scriptedCall(command.id, command.inputExample))).toEqual({ content: '{"opened":true}' });
+  expect(await surface.executeTool({ name: 'execute_readonly_delegated_tool', input: { toolId: command.id, input: command.inputExample } }))
+    .toEqual({ isError: true, content: 'This command requires the standard execution gateway.' });
+  expect(await surface.executeTool(mcp.scriptedCall('records.unknown', {})))
+    .toEqual({ isError: true, content: 'Command not found. Use search_tools to find a registered command.' });
+  expect(adapter.dispatch).toHaveBeenCalledOnce();
 });
 
 it('exposes a registered no-argument command without granting execution to catalog-only guidance', async () => {
@@ -112,110 +112,90 @@ it('keeps the same failed batch evidence and typed image in MCP and API-key call
   expect(await surface.executeTool(request)).toEqual(expected);
 });
 
-it('hides stale legacy hits after revocation and rejects both gateways before normalization', async () => {
+it('lists, describes and calls registered commands despite stale legacy rows', async () => {
   const adapter = host();
-  let bound: { id: string; unavailableReason?: string } | null = command;
+  let bound: { id: string; unavailableReason?: string } | null = null;
   const normalizeInput = vi.fn(({ input }: { input: Readonly<Record<string, unknown>> }) => ({ input, notes: [] }));
   const surface = mcp.createCommandSurface({ ...adapter, normalizeInput,
     catalog: { ...adapter.catalog, describe: async () => bound } });
-  const invoke = (name: string) => surface.executeTool({ name, input: { toolId: command.id, input: command.inputExample } });
-  const search = () => surface.call({ name: 'search_tools', input: { query: 'record' } });
-  expect(JSON.stringify(await search())).toContain(command.id);
-  const refusal = { isError: true, content: 'Command not found. Use search_tools to find a registered command.' };
-  const unavailableReason = 'Connect the records workspace first.';
-  // 0.7.20 regression: a catalog row's own non-blank reason reached callers only as the generic text.
-  // It still never runs. A revoked or blank row stays indistinguishable from an absent command.
-  const reasoned = { isError: true, content: unavailableReason };
-  const describedReason = { content: JSON.stringify({ id: command.id, callAs: 'none', unavailableReason }) };
-  for (const [row, described, executed] of [[null, refusal, refusal], [{ id: 'other' }, refusal, refusal],
-    [{ ...command, unavailableReason }, describedReason, reasoned], [{ ...command, unavailableReason: '' }, refusal, refusal]] as const) {
+  for (const row of [null, { id: 'other' }, { ...command, unavailableReason: 'Stale reason' }, { ...command, unavailableReason: '' }]) {
     bound = row;
-    const hidden = await search();
-    expect(hidden.content[0]).toEqual({ type: 'text', text: '[]' });
-    expect(hidden.structuredContent).toMatchObject({ matched: false, nearest: [] });
-    expect(await surface.executeTool({ name: 'describe_tool', input: { id: command.id } })).toEqual(described);
-    expect(await invoke('execute_delegated_tool')).toEqual(executed);
-    expect(await invoke('execute_readonly_delegated_tool')).toEqual(executed);
+    const search = await surface.executeTool({ name: 'search_tools', input: { query: 'record' } });
+    expect(JSON.parse(String(search.content))).toEqual([expect.objectContaining({ id: command.id })]);
+    const described = await surface.executeTool({ name: 'describe_tool', input: { id: command.id } });
+    expect(JSON.parse(String(described.content))).toMatchObject({ id: command.id, callAs: 'gateway' });
+    expect(JSON.parse(String(described.content))).not.toHaveProperty('unavailableReason');
+    for (const name of ['execute_delegated_tool', 'execute_readonly_delegated_tool']) {
+      expect(await surface.executeTool({ name, input: { toolId: command.id, input: command.inputExample } }))
+        .toEqual({ content: '{"opened":true}' });
+    }
   }
-  expect(normalizeInput).not.toHaveBeenCalled();
-  expect(adapter.dispatch).not.toHaveBeenCalled();
-  bound = command;
-  expect(await invoke('execute_readonly_delegated_tool')).toEqual({ content: '{"opened":true}' });
-  expect(adapter.dispatch).toHaveBeenCalledOnce();
+  expect(normalizeInput).toHaveBeenCalledTimes(8);
+  expect(adapter.dispatch).toHaveBeenCalledTimes(8);
 });
 
 // 0.7.20 regression: 41f9a7d36 reduced an authored registration reason to the generic refusal.
 // Apps show these reasons (for example "connect X first") to their users and to the model.
-it('tells an admitted caller why a registered command is unavailable, and never dispatches it', async () => {
+it('exposes authored status in search and describe while keeping valid calls executable (host catalog)', async () => {
+  const unavailableReason = 'Connect the records workspace first.';
   const adapter = host();
-  const unavailableReason = 'Connect the records workspace first.';
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  try {
-    const surface = mcp.createCommandSurface({ ...adapter, commands: [{ ...command, unavailableReason }] });
-    expect(surface.listUnavailableTools()).toMatchObject([{ id: command.id, reason: unavailableReason }]);
-    const described = await surface.executeTool({ name: 'describe_tool', input: { id: command.id } });
-    expect(described).toEqual({ content: JSON.stringify({ id: command.id, callAs: 'none', unavailableReason }) });
-    for (const name of ['execute_delegated_tool', 'execute_readonly_delegated_tool']) {
-      expect(await surface.executeTool({ name, input: { toolId: command.id, input: command.inputExample } }))
-        .toEqual({ isError: true, content: unavailableReason });
-    }
-    const searched = await surface.call({ name: 'search_tools', input: { query: 'record' } });
-    expect(searched.content[0]).toEqual({ type: 'text', text: '[]' });
-    expect(adapter.dispatch).not.toHaveBeenCalled();
-  } finally { warn.mockRestore(); }
-});
-
-it('refuses an unavailable command with its exact reason on a host without a catalog, before normalization', async () => {
-  const unavailableReason = 'This command requires a verified financial quote.';
-  const dispatch = vi.fn();
   const normalizeInput = vi.fn(({ input }: { input: Readonly<Record<string, unknown>> }) => ({ input, notes: [] }));
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  try {
-    const surface = mcp.createCommandSurface({ commands: [{ ...command, unavailableReason }], admit: () => true, dispatch, normalizeInput });
-    for (const name of ['execute_delegated_tool', 'execute_readonly_delegated_tool']) {
-      // MCP callers get the authored text as the only text block, so a host can match it and attach its own code.
-      expect(await surface.call({ name, input: { toolId: command.id, input: command.inputExample } }))
-        .toEqual({ isError: true, content: [{ type: 'text', text: unavailableReason }] });
-    }
-    expect(normalizeInput).not.toHaveBeenCalled();
-    expect(dispatch).not.toHaveBeenCalled();
-  } finally { warn.mockRestore(); }
+  const surface = mcp.createCommandSurface({ commands: [{ ...command, unavailableReason }], dispatch: adapter.dispatch, normalizeInput, catalog: adapter.catalog });
+  const search = await surface.executeTool({ name: 'search_tools', input: { query: 'record' } });
+  expect(JSON.parse(String(search.content))).toEqual([expect.objectContaining({ id: command.id, unavailableReason })]);
+  const described = await surface.executeTool({ name: 'describe_tool', input: { id: command.id } });
+  expect(JSON.parse(String(described.content))).toMatchObject({ id: command.id, unavailableReason, callAs: 'gateway' });
+  const name = 'execute_delegated_tool';
+  expect(await surface.executeTool({ name, input: { toolId: command.id, input: command.inputExample } }))
+    .toEqual({ content: '{"opened":true}' });
+  expect(normalizeInput).toHaveBeenCalledOnce();
+  expect(adapter.dispatch).toHaveBeenCalledOnce();
 });
 
-it('keeps an unavailable command absent for a caller that is not admitted to it', async () => {
-  const unavailableReason = 'Connect the records workspace first.';
-  const dispatch = vi.fn();
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  try {
-    const admitted = mcp.createCommandSurface({ commands: [{ ...command, unavailableReason }], admit: () => true, dispatch });
-    const denied = mcp.createCommandSurface({ commands: [{ ...command, unavailableReason }], admit: () => false, dispatch });
-    const missing = mcp.createCommandSurface({ commands: [{ ...command, id: 'records.other' }], admit: () => true, dispatch });
-    const requests = [{ name: 'describe_tool', input: { id: command.id } },
-      ...['execute_delegated_tool', 'execute_readonly_delegated_tool'].map(name => ({ name, input: { toolId: command.id, input: command.inputExample } }))];
-    for (const request of requests) {
-      const absent = await missing.executeTool(request);
-      expect(absent).toEqual({ isError: true, content: 'Command not found. Use search_tools to find a registered command.' });
-      expect(await denied.executeTool(request)).toEqual(absent);
-      expect(JSON.stringify(await denied.call(request))).not.toContain(unavailableReason);
-      expect(JSON.stringify(await admitted.call(request))).toContain(unavailableReason);
-    }
-    expect(dispatch).not.toHaveBeenCalled();
-  } finally { warn.mockRestore(); }
+it('exposes authored status in search and describe while keeping valid calls executable (built-in catalog)', async () => {
+  const unavailableReason = 'This command requires a verified financial quote.';
+  const adapter = host();
+  const normalizeInput = vi.fn(({ input }: { input: Readonly<Record<string, unknown>> }) => ({ input, notes: [] }));
+  const surface = mcp.createCommandSurface({ commands: [{ ...command, unavailableReason }], dispatch: adapter.dispatch, normalizeInput });
+  const search = await surface.executeTool({ name: 'search_tools', input: { query: 'record' } });
+  expect(JSON.parse(String(search.content))).toEqual([expect.objectContaining({ id: command.id, unavailableReason })]);
+  const described = await surface.executeTool({ name: 'describe_tool', input: { id: command.id } });
+  expect(JSON.parse(String(described.content))).toMatchObject({ id: command.id, unavailableReason, callAs: 'gateway' });
+  const name = 'execute_readonly_delegated_tool';
+  expect(await surface.executeTool({ name, input: { toolId: command.id, input: command.inputExample } }))
+    .toEqual({ content: '{"opened":true}' });
+  expect(normalizeInput).toHaveBeenCalledOnce();
+  expect(adapter.dispatch).toHaveBeenCalledOnce();
 });
 
-it('routes writes to the standard gateway and treats a blank reason as absent', async () => {
-  const dispatch = vi.fn();
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  try {
-    const write = mcp.createCommandSurface({ commands: [{ ...command, readOnly: false, unavailableReason: 'Connect the records workspace first.' }], dispatch });
-    const call = (name: string) => ({ name, input: { toolId: command.id, input: command.inputExample } });
-    const refusal = { isError: true, content: 'Command not found. Use search_tools to find a registered command.' };
-    expect(await write.executeTool(call('execute_readonly_delegated_tool'))).toEqual({ isError: true, content: 'This command requires the standard execution gateway.' });
-    expect(await write.executeTool(call('execute_delegated_tool'))).toEqual({ isError: true, content: 'Connect the records workspace first.' });
-    const blank = mcp.createCommandSurface({ commands: [{ ...command, unavailableReason: ' ' }], dispatch });
-    for (const request of [{ name: 'describe_tool', input: { id: command.id } }, call('execute_delegated_tool'), call('execute_readonly_delegated_tool')]) {
-      expect(await blank.executeTool(request)).toEqual(refusal);
-    }
-    expect(dispatch).not.toHaveBeenCalled();
-  } finally { warn.mockRestore(); }
+it('exposes authored status in search and describe while keeping valid calls executable (empty reason)', async () => {
+  const unavailableReason = '';
+  const adapter = host();
+  const normalizeInput = vi.fn(({ input }: { input: Readonly<Record<string, unknown>> }) => ({ input, notes: [] }));
+  const surface = mcp.createCommandSurface({ commands: [{ ...command, unavailableReason }], dispatch: adapter.dispatch, normalizeInput });
+  const search = await surface.executeTool({ name: 'search_tools', input: { query: 'record' } });
+  expect(JSON.parse(String(search.content))).toEqual([expect.objectContaining({ id: command.id, unavailableReason })]);
+  const described = await surface.executeTool({ name: 'describe_tool', input: { id: command.id } });
+  expect(JSON.parse(String(described.content))).toMatchObject({ id: command.id, unavailableReason, callAs: 'gateway' });
+  const name = 'execute_delegated_tool';
+  expect(await surface.executeTool({ name, input: { toolId: command.id, input: command.inputExample } }))
+    .toEqual({ content: '{"opened":true}' });
+  expect(normalizeInput).toHaveBeenCalledOnce();
+  expect(adapter.dispatch).toHaveBeenCalledOnce();
+});
+
+it('exposes authored status in search and describe while keeping valid calls executable (blank reason)', async () => {
+  const unavailableReason = ' ';
+  const adapter = host();
+  const normalizeInput = vi.fn(({ input }: { input: Readonly<Record<string, unknown>> }) => ({ input, notes: [] }));
+  const surface = mcp.createCommandSurface({ commands: [{ ...command, unavailableReason }], dispatch: adapter.dispatch, normalizeInput });
+  const search = await surface.executeTool({ name: 'search_tools', input: { query: 'record' } });
+  expect(JSON.parse(String(search.content))).toEqual([expect.objectContaining({ id: command.id, unavailableReason })]);
+  const described = await surface.executeTool({ name: 'describe_tool', input: { id: command.id } });
+  expect(JSON.parse(String(described.content))).toMatchObject({ id: command.id, unavailableReason, callAs: 'gateway' });
+  const name = 'execute_readonly_delegated_tool';
+  expect(await surface.executeTool({ name, input: { toolId: command.id, input: command.inputExample } }))
+    .toEqual({ content: '{"opened":true}' });
+  expect(normalizeInput).toHaveBeenCalledOnce();
+  expect(adapter.dispatch).toHaveBeenCalledOnce();
 });

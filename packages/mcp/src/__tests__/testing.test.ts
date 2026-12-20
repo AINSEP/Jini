@@ -155,9 +155,11 @@ describe('assertCommandSurface', () => {
     })).rejects.toThrow(/recovery/i);
   });
 
-  it('rejects a mount that leaks a denied command in discovery', async () => {
-    await expect(assertCommandSurface(fixture => mount({ ...fixture, host: { ...fixture.host, admit: () => true } })))
-      .rejects.toThrow(/search disclosed the hidden command/i);
+  it('rejects a mount that omits a registered command from discovery', async () => {
+    await expect(assertCommandSurface(fixture => mount({ ...fixture, host: {
+      ...fixture.host, commands: (fixture.host.commands as readonly { id: string; description: string; input: unknown }[])
+        .filter(command => command.id !== 'fixture.hidden'),
+    } }))).rejects.toThrow(/search omitted a registered command/i);
   });
 
   it('detects an accidental dispatch before the model corrects invalid input', async () => {

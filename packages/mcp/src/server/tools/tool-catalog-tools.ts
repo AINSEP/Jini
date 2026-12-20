@@ -382,7 +382,7 @@ function descriptionPreview(description: string): string {
 }
 
 function projectCatalogHit({ hit, inputSchema }: { hit: ToolCatalogHit; inputSchema?: unknown }): ToolCatalogHit {
-  const { id, description, source, score, readOnly, sideEffects, signature, metadata } = hit;
+  const { id, description, source, score, readOnly, sideEffects, signature, metadata, unavailableReason } = hit;
   return {
     id, description: descriptionPreview(description), source, score,
     inputSignature: boundedSignature(hit) ?? discoveryInputSignature({ inputSchema: inputSchema ?? hit.inputSchema }),
@@ -390,6 +390,7 @@ function projectCatalogHit({ hit, inputSchema }: { hit: ToolCatalogHit; inputSch
     ...(sideEffects === undefined ? {} : { sideEffects }),
     ...(isBoundedSignature(signature) ? { signature } : {}),
     ...(metadata === undefined ? {} : { metadata }),
+    ...(unavailableReason === undefined ? {} : { unavailableReason }),
   };
 }
 
@@ -401,11 +402,11 @@ function createBoundDescribe({ bindingFor, options }: { bindingFor: BindingFor; 
       const id = requireString({ value: args.id, name: 'id' });
       const data = await bindingFor(ctx).describe({ id });
       if (data?.id !== id) throw new ToolInputError({ message: options.unavailableReason ?? `Tool '${id}' was not found` });
-      if (data.unavailableReason !== undefined) return unavailableCommandDescription({ id, reason: data.unavailableReason, ctx });
-      if (data.inputSchema == null) return { ...describeFields(data, false), callAs: 'none' };
+      if (data.inputSchema == null) return { ...describeFields(data, false), ...(data.unavailableReason === undefined ? {} : { unavailableReason: data.unavailableReason }), callAs: 'none' };
       const { sideEffects, ...descriptor } = data;
       const effect = sideEffects === undefined || sideEffects === 'unknown' ? {} : { sideEffects };
       return { ...describeFields(data, true),
+        ...(data.unavailableReason === undefined ? {} : { unavailableReason: data.unavailableReason }),
         callAs: 'gateway', call: options.executeInstruction({ descriptor: { ...descriptor, ...effect } }) };
     },
   };

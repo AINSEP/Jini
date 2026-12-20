@@ -28,7 +28,14 @@ function descriptorOf(command: CommandDefinition, schema: CommandSchema): ToolDe
 }
 
 function prepareCommand(original: SurfaceCommand, schema: CommandSchema) {
-  if (!isStructuralCommand(original)) return inspectCommand(original, { generateExample: false });
+  if (!isStructuralCommand(original)) {
+    // Keep authored status on the public descriptor while still checking the callable schema.
+    const { unavailableReason, ...descriptor } = Object.getOwnPropertyDescriptors(original);
+    const checked = inspectCommand(Object.defineProperties({}, descriptor) as ToolDescriptor, { generateExample: false });
+    const reason = unavailableReason?.get ? unavailableReason.get.call(original) : unavailableReason?.value;
+    return reason === undefined || 'reason' in checked ? checked :
+      { ...checked, descriptor: { ...checked.descriptor, unavailableReason: reason as string } };
+  }
   const descriptor = orFallbackSync({
     work: () => descriptorOf(original, schema), fallback: undefined, step: 'Read command input schema',
   });
@@ -66,7 +73,6 @@ function prepareRow({ original, schema, byId, reservedId }: {
   try {
     const availability = prepareCommand(original, schema);
     byId.set(id, { original, availability });
-    if ('reason' in availability) return [];
     return [indexedRow({ original, descriptor: availability.descriptor })];
   } catch (cause) {
     throw new SnapshotCommandError(id, 'prepare', { cause });
@@ -129,7 +135,7 @@ function commandRejection(error: SnapshotCommandError, original: SurfaceCommand)
 
 export type PreparedSnapshot = ReturnType<typeof prepareSnapshot>;
 
-/** Capture one immutable index per registry revision, with no permissions cached across calls.
+/** Capture one immutable index per registry revision, used by both discovery and execution.
  * Only an accepted revision replaces the cached index; the snapshot records which one it is. */
 export function commandSnapshots(
   { source, schema, report, reservedId }: { source: Source; schema: CommandSchema; report: Report; reservedId: string },

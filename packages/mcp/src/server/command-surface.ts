@@ -13,7 +13,7 @@ import { commandSnapshots, isStaticSource, isStructuralCommand, type CommandSche
 import { CommandRefusal } from './command-refusal.js';
 import { createCommandScope, COMMAND_NOT_FOUND } from './command-scope.js';
 import { createToolResultPages } from './tool-result-pages.js';
-import type { CommandAdmission, CommandDispatch, CommandInputParser, CommandSurfaceHost, CommandSurfaceRequest, UnavailableTool } from './command-surface-types.js';
+import type { CommandContext, CommandDispatch, CommandInputParser, CommandSurfaceHost, CommandSurfaceRequest, UnavailableTool } from './command-surface-types.js';
 
 export type { CommandSurfaceHost } from './command-surface-types.js';
 
@@ -24,20 +24,17 @@ function reportCommandDiagnostic(id: string, reason: string, source = 'registry'
   orFallbackSync({ work: () => ownerLogger.warn({ message }), fallback: undefined, step: 'Report MCP command diagnostic' });
 }
 
-async function commandForCall<Ctx>({ call, scope }: {
+function commandForCall<Ctx>({ call, scope }: {
   call: BoundCommandCall; scope: ReturnType<typeof createCommandScope<Ctx>>;
 }) {
-  const entry = await scope.allowed(call.toolId);
-  const descriptor = await scope.describe({ id: call.toolId });
+  const entry = scope.lookup(call.toolId);
+  const descriptor = scope.describe({ id: call.toolId });
   if (!entry || !descriptor) throw new ToolInputError({ message: COMMAND_NOT_FOUND });
   if (call.requireReadOnly && !isReadOnlyTool({ descriptor })) {
     throw new ToolInputError({ message: 'This command requires the standard execution gateway.' });
   }
-  // Admission already passed, so the specific reason is this caller's to see. It never dispatches.
   const { availability } = entry;
   if ('reason' in availability) throw new ToolInputError({ message: availability.reason });
-  // A legacy catalog row can disable a command whose registration is valid.
-  if (descriptor.unavailableReason !== undefined) throw new ToolInputError({ message: descriptor.unavailableReason });
   return { entry, descriptor, command: availability.command };
 }
 
@@ -45,14 +42,13 @@ async function dispatchCommand<Ctx>({ call, scope, host, legacy, parseInput }: {
   call: BoundCommandCall; scope: ReturnType<typeof createCommandScope<Ctx>>; host: CommandSurfaceHost<Ctx>;
   legacy: boolean; parseInput: CommandInputParser | undefined;
 }) {
-  const { entry, descriptor, command } = await commandForCall({ call, scope });
-  const admission = scope.admission(entry);
+  const { entry, descriptor, command } = commandForCall({ call, scope });
+  const bound = scope.commandContext(entry);
   // Authenticated native hosts delegate to ToolExecutor, which owns the one validation pass.
-  // The MCP envelope and catalog still gate admission before that dispatch.
-  if (host.commandInvocation) return dispatchGated({ call, host, admission, legacy });
+  if (host.commandInvocation) return dispatchGated({ call, host, bound, legacy });
   const normalize = host.normalizeInput;
   const registration = { descriptor, ...(normalize === undefined ? {} : {
-    normalizeInput: ({ input }: { input: Readonly<Record<string, unknown>> }) => normalize({ ...admission, input }),
+    normalizeInput: ({ input }: { input: Readonly<Record<string, unknown>> }) => normalize({ ...bound, input }),
   }) };
   const { input, notes } = await normalizeToolInput({ input: call.input, registration }, { deferUnknownFields: true });
   const checked = { value: input };
@@ -69,42 +65,42 @@ async function dispatchCommand<Ctx>({ call, scope, host, legacy, parseInput }: {
   // Model input here has already passed the published schema. Context and commands come from the host.
   // Only the optional schema adapter can return non-record output. Its own dispatch type follows that output.
   const dispatch = { ...call, input: parsed ? parsed.input as Record<string, unknown> : checked.value };
-  const output = await invokeHost({ host, admission, dispatch, legacy });
+  const output = await invokeHost({ host, bound, dispatch, legacy });
   return appendNormalizationNotes(okResult({ payload: boundCommandResult(output) }), notes);
 }
 
-async function dispatchGated<Ctx>({ call, host, admission, legacy }: {
-  call: BoundCommandCall; host: CommandSurfaceHost<Ctx>; admission: CommandAdmission<Ctx>; legacy: boolean;
+async function dispatchGated<Ctx>({ call, host, bound, legacy }: {
+  call: BoundCommandCall; host: CommandSurfaceHost<Ctx>; bound: CommandContext<Ctx>; legacy: boolean;
 }) {
   // The command envelope accepts object arguments. The registered schema lives at the executor.
   if (!isNonArrayRecord({ value: call.input })) throw new ToolInputError({ message: 'Command arguments must be an object.' });
   const dispatch = { ...call, input: call.input as Record<string, unknown> };
-  const output = await invokeHost({ host, admission, dispatch, legacy });
+  const output = await invokeHost({ host, bound, dispatch, legacy });
   return okResult({ payload: boundCommandResult(output) });
 }
 
-async function invokeHost<Ctx>({ host, admission, dispatch, legacy }: {
+async function invokeHost<Ctx>({ host, bound, dispatch, legacy }: {
   host: CommandSurfaceHost<Ctx>;
-  admission: CommandAdmission<Ctx>;
+  bound: CommandContext<Ctx>;
   dispatch: Omit<BoundCommandCall, 'input'> & { input: Record<string, unknown> };
   legacy: boolean;
 }): Promise<unknown> {
   // The bound context is the sole source of replay identity for journal-backed commands.
   if (host.commandInvocation) {
-    const invocation = host.commandInvocation(admission.context);
+    const invocation = host.commandInvocation(bound.context);
     if (!invocation) throw new CommandRefusal({
       code: 'COMMAND_AUTH_REQUIRED', message: 'An authenticated command session is required to execute this command.',
     });
     const { input, requireReadOnly } = dispatch;
-    return host.dispatch({ ...admission, input, invocation,
+    return host.dispatch({ ...bound, input, invocation,
       ...(requireReadOnly === undefined ? {} : { requireReadOnly }),
-    }, admission.context);
+    }, bound.context);
   }
   // Old descriptor arrays bound to a catalog retain their operation-ID contract while migrating.
-  if (legacy && admission.context === undefined) {
+  if (legacy && bound.context === undefined) {
     return (host.dispatch as (call: CommandDispatch<Ctx>) => unknown).call(host, dispatch as CommandDispatch<Ctx>);
   }
-  return host.dispatch({ ...dispatch, ...admission }, admission.context);
+  return host.dispatch({ ...dispatch, ...bound }, bound.context);
 }
 
 function resultScopeFor<Ctx>(host: CommandSurfaceHost<Ctx>, context: Ctx, bound: object | undefined) {
@@ -144,7 +140,7 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
   );
   const scopeOf = (ctx: HostContext) => createCommandScope({
     snapshot: snapshot(),
-    host, context: contextOf(ctx), signal: ctx.signal, legacy,
+    host, context: contextOf(ctx), signal: ctx.signal,
   });
   const pageTools = buildToolIndex({ tools: [pages.tool] });
   const options = { dispatch: async (call: BoundCommandCall, ctx: HostContext) => {
@@ -225,14 +221,14 @@ function commandGateway(tool: McpToolDef, { legacy, readOnly }: { legacy: boolea
       'Arguments: toolId is the required command ID; input is an optional object containing that command\'s arguments (omit for no arguments).\n' +
       'Returns: The command\'s output, which can be paged when result paging is available. Invalid command arguments can return a recovery payload with issues and an input example when available.\n' +
       'Side effects: None — enforces read-only classification and refuses any command that can mutate state.\n' +
-      'Fails when: Throws ToolInputError when toolId is missing, the command is unavailable or not read-only ("This command is unavailable for this caller. Use search_tools to find a command you can access."), when the command has an unavailable reason, or when input is not an object ("Command arguments must be an object."); host dispatch errors propagate.'
+      'Fails when: Throws ToolInputError when toolId is missing, the command is unavailable or not read-only ("Command not found. Use search_tools to find a registered command."), when the registered input schema cannot be checked, or when input is not an object ("Command arguments must be an object."); host dispatch errors propagate.'
     : 'Run a command by toolId. Send its arguments under input. Use search_tools and describe_tool to find its schema and any example.\n' +
       'Use when: You have found a command via search_tools or describe_tool that may make changes and are ready to execute it.\n' +
       'Don\'t use when: The command is read-only — use execute_readonly_delegated_tool instead. If you do not yet know the toolId or input schema, use search_tools and describe_tool first.\n' +
       'Arguments: toolId is the required command ID; input is an optional object containing that command\'s arguments (omit for no arguments).\n' +
       'Returns: The command\'s output, which can be paged when result paging is available. Invalid command arguments can return a recovery payload with issues and an input example when available.\n' +
       'Side effects: Depends on the target command and may modify state or require confirmation.\n' +
-      'Fails when: Throws ToolInputError when toolId is missing, the command is unavailable ("This command is unavailable for this caller. Use search_tools to find a command you can access."), when the command has an unavailable reason, or when input is not an object ("Command arguments must be an object."); host dispatch errors propagate.';
+      'Fails when: Throws ToolInputError when toolId is missing, the command is unavailable ("Command not found. Use search_tools to find a registered command."), when the registered input schema cannot be checked, or when input is not an object ("Command arguments must be an object."); host dispatch errors propagate.';
   return { ...tool, description, inputSchema: { ...tool.inputSchema, properties } };
 }
 

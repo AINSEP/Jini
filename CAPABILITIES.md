@@ -1377,6 +1377,7 @@ connector-catalog · [README](packages/connectors/README.md)
 |---|---|---|
 | `@jini-ai/mcp` | Serve MCP tools and resources, discover browsers and delegate runs. | `createMcpToolServer`, `RUN_TOOLS`, `bindBrowserBridgeTools`, `readMcpConfig`, `planAgentInstall` |
 | `@jini-ai/mcp` and `@jini-ai/daemon/host` | Route commands through authenticated native run dispatch and scope saved results to tenant, principal, and run. | `createCommandSurface`, `CommandSurfaceHost.commandInvocation`, `MountRunCommandSurface`, `RunCommandSurfaceBinding` |
+| Discover, describe, and invoke registered commands across callers, with unavailable status included in discovery | `@jini-ai/mcp` | `createCommandSurface` |
 | `@jini-ai/mcp/federation` | Bound federated catalog listing and HTTP response reads, and cancel in-flight listing requests at the deadline. | `createFetchMcpHttpExchange`, `McpSessionPort.listTools` |
 | `@jini-ai/mcp/federation` | Lease a federated MCP session while in use and close it after idleness. | `createIdleMcpSession`, `IdleMcpSession` |
 | `@jini-ai/mcp` | Serve MCP tools and resources, discover browsers and delegate runs. Saved stdio servers support argv, sealed env, an optional working directory, and a host-enabled tool-list probe. Saved tool grants have no count limit. Delegated publication defaults to 64 tools and 256 KiB of schemas, is configurable via `delegatedTools`, and warns on startup omissions. | `createMcpToolServer`, `RUN_TOOLS`, `bindBrowserBridgeTools`, `readMcpConfig`, `planAgentInstall` |

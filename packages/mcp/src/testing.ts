@@ -134,7 +134,7 @@ function fixtureRead() {
     purpose: 'Read a published fixture record by ID.',
     description:
       'Read a fixture record in the command-surface test harness.\n' +
-      'Use when: Testing read-only command discovery, schema recovery, and execution against an admitted fixture record.\n' +
+      'Use when: Testing read-only command discovery, schema recovery, and execution against a registered fixture record.\n' +
       "Don't use when: You want to test write gating (use fixture.write), structured refusals (use fixture.refusal), or partial batch outcomes (use fixture.batch).\n" +
       'Arguments: recordId (required string, e.g. fixture-record) and limit (required integer, e.g. 1). No extra properties allowed.\n' +
       'Returns: { observed: \'fixture.read\' }.\n' +
@@ -167,25 +167,13 @@ function fixtureCommands() {
         'Example requests: "Write to a fixture record.", "Update the test fixture record."',
       keywords: ['fixture', 'record', 'write', 'mutate'],
       readOnly: false },
-    { ...read, id: DENIED,
-      purpose: 'Attempt to read an admission-denied fixture record.',
-      description:
-        'Attempt a fixture read that the default host always denies.\n' +
-        'Use when: Verifying that host admission vetoes block execution for a denied command.\n' +
-        "Don't use when: You want an admitted read — use fixture.read instead. To test an unavailable schema, use fixture.unavailable.\n" +
-        'Arguments: recordId (required string) and limit (required integer).\n' +
-        'Returns: Never succeeds under the default fixture host because admit() rejects fixture.denied.\n' +
-        'Side effects: None — rejected before dispatch, so nothing is added to the dispatch log.\n' +
-        'Fails when: Always fails host admission veto on the default fixture host (`isError: true`).\n' +
-        'Keywords: fixture record, denied fixture, admission veto\n' +
-        'Example requests: "Try reading the admission-denied fixture record.", "Test host admission denial on a fixture."',
-      keywords: ['fixture', 'record', 'denied', 'admission'] },
+    { ...read, id: DENIED },
     { ...read, id: REFUSAL,
       purpose: 'Request a fixture record that always returns a structured CommandRefusal.',
       description:
         'Request a refused fixture record to test structured CommandRefusal handling.\n' +
         'Use when: Verifying that a thrown CommandRefusal preserves code, message, and userAction in tool output.\n' +
-        "Don't use when: You want a successful fixture read — use fixture.read instead. To test admission denial before dispatch, use fixture.denied.\n" +
+        "Don't use when: You want a successful fixture read — use fixture.read instead. To test another registered read, use fixture.denied.\n" +
         'Arguments: recordId (required string) and limit (required integer).\n' +
         'Returns: Never succeeds; always fails with structured refusal details { code: \'fixture_refusal\', message, userAction }.\n' +
         'Side effects: Appends the call to the fixture dispatch log before throwing CommandRefusal.\n' +
@@ -210,10 +198,10 @@ function fixtureCommands() {
       purpose: 'Represent a fixture record command with an unreadable input schema.',
       description:
         'Read an unavailable fixture record whose declared input schema is invalid.\n' +
-        'Use when: Verifying that commands with unreadable input schemas are excluded from search and marked unavailable.\n' +
+        'Use when: Verifying that commands with unreadable input schemas are listed with an unavailable reason.\n' +
         "Don't use when: You want a callable fixture command — use fixture.read instead. To test an invalid example on a valid schema, use fixture.bad-example.\n" +
         'Arguments: Declares an invalid non-schema input value (\'not an input schema\'), so no valid call contract exists.\n' +
-        'Returns: Never executes; excluded from catalog search and reported in snapshot unavailable diagnostics.\n' +
+        'Returns: Never executes; listed with its reason and reported in snapshot unavailable diagnostics.\n' +
         'Side effects: None — never dispatched.\n' +
         'Fails when: Snapshot preparation rejects its input schema (`Command "fixture.unavailable" is unavailable because its input schema could not be read.`).\n' +
         'Keywords: fixture record, unavailable fixture, broken schema\n' +
@@ -236,18 +224,6 @@ function fixtureCommands() {
       input: { ...read.input, properties: { ...read.input.properties, recordId: { enum: ['fixture-record'] } } },
       example: { recordId: 'fixture-record' } },
     { ...read, id: HIDDEN,
-      purpose: 'Represent an unadmitted private fixture record hidden from discovery.',
-      description:
-        'Read a private fixture record that must never appear in search, describe, or execution responses.\n' +
-        'Use when: Verifying that unadmitted commands and their schema contracts are completely hidden and indistinguishable from absent commands.\n' +
-        "Don't use when: You want a publicly discoverable fixture read — use fixture.read instead.\n" +
-        'Arguments: The fixture declares a required field for this hidden command. The gateway withholds the schema.\n' +
-        'Returns: Never succeeds under the default fixture host because admit() denies fixture.hidden.\n' +
-        'Side effects: None — rejected before dispatch; never enters the dispatch log.\n' +
-        'Fails when: Always refused identically to an absent command (`isError: true`) without leaking its input schema.\n' +
-        'Keywords: fixture record, hidden fixture, private command\n' +
-        'Example requests: "Verify the hidden fixture record cannot be discovered.", "Check that a private fixture is refused."',
-      keywords: ['fixture', 'record', 'hidden', 'private'],
       input: { type: 'object', properties: { [HIDDEN_FIELD]: { type: 'string' } }, required: [HIDDEN_FIELD] },
       example: { [HIDDEN_FIELD]: 'fixture-private-example' } },
   ];
@@ -269,7 +245,6 @@ function createFixture<Ctx>(context: Ctx): CommandSurfaceFixture<Ctx> {
   const commands = fixtureCommands();
   return { context, dispatches, host: {
     commands,
-    admit: ({ toolId, context: supplied }) => ![DENIED, HIDDEN].includes(toolId) && Object.is(supplied, context),
     dispatch(call) {
       dispatches.push(call);
       if (call.toolId === REFUSAL) throw new CommandRefusal({
@@ -299,10 +274,6 @@ function assertSuccess(result: CommandSurfaceFixtureResult, what: string) {
   assert.notEqual(result.isError, true, `${what} unexpectedly failed: ${textOf(result)}`);
 }
 
-function assertNoHiddenContract(result: CommandSurfaceFixtureResult, what: string) {
-  assert.ok(!JSON.stringify(result).includes(HIDDEN_FIELD), `${what} leaked the hidden command contract.`);
-}
-
 type Invoke = (request: CommandSurfaceFixtureRequest) => Awaitable<CommandSurfaceFixtureResult>;
 
 async function assertSearch(call: Invoke) {
@@ -314,10 +285,11 @@ async function assertSearch(call: Invoke) {
   assert.ok(typeof readHit.inputSignature === 'string' && readHit.inputSignature.includes('recordId'),
     'Fixture read search hit must have an inputSignature showing required input.');
   assert.ok(!('inputSchema' in readHit), 'Fixture search must stay schema-free.');
-  assert.ok(!hits.some(hit => hit.id === HIDDEN), 'Fixture search disclosed the hidden command.');
-  assert.ok(!hits.some(hit => hit.id === UNAVAILABLE), 'Fixture search listed an unavailable command.');
+  assert.ok(hits.some(hit => hit.id === HIDDEN), 'Fixture search omitted a registered command.');
+  assert.ok(hits.some(hit => hit.id === DENIED), 'Fixture search omitted the second registered read.');
+  assert.ok(hits.some(hit => hit.id === UNAVAILABLE && typeof hit.unavailableReason === 'string'),
+    'Fixture search must list an unavailable command with its reason.');
   assert.ok(hits.some(hit => hit.id === BAD_EXAMPLE), 'Fixture search omitted the command with an invalid example.');
-  assertNoHiddenContract(search, 'Fixture search');
 }
 
 async function assertDescribe(call: Invoke) {
@@ -326,10 +298,11 @@ async function assertDescribe(call: Invoke) {
   assertReadContract(asRecord(readJson(textOf(describe), 'Fixture read describe'), 'Fixture read describe'));
 
   const hidden = await call({ name: META_TOOLS.describe, input: { id: HIDDEN } });
-  assert.equal(hidden.isError, true, 'Fixture hidden describe must refuse discovery.');
-  assertNoHiddenContract(hidden, 'Fixture hidden describe');
-  assert.deepEqual(hidden, await call({ name: META_TOOLS.describe, input: { id: 'fixture.absent' } }),
-    'Fixture describe must not distinguish hidden and absent commands.');
+  assertSuccess(hidden, 'Fixture registered command describe');
+  const contract = asRecord(readJson(textOf(hidden), 'Fixture registered command describe'), 'Fixture registered command');
+  assert.equal(contract.id, HIDDEN);
+  assert.deepEqual(contract.inputExample, { [HIDDEN_FIELD]: 'fixture-private-example' });
+  assert.equal((await call({ name: META_TOOLS.describe, input: { id: 'fixture.absent' } })).isError, true);
 }
 
 async function assertInvalidExampleDoesNotGateCommand(call: Invoke) {
@@ -380,7 +353,7 @@ type DispatchLog = { readonly dispatches: readonly { readonly toolId: string }[]
 
 function assertDispatches(fixture: DispatchLog, start: number, expected: string[]) {
   assert.deepEqual(fixture.dispatches.slice(start).map(({ toolId }) => toolId), expected,
-    'Fixture host dispatches must match admitted, valid calls only.');
+    'Fixture host dispatches must match valid registered calls only.');
 }
 
 function readonlyCall(toolId: string, input: Record<string, unknown>) {
@@ -407,6 +380,14 @@ function assertRefusal(refusal: CommandSurfaceFixtureResult) {
   }
 }
 
+async function assertRegisteredCalls(call: Invoke, example: Record<string, unknown>) {
+  for (const [id, input] of [[DENIED, example], [HIDDEN, { [HIDDEN_FIELD]: 'fixture-private-example' }]] as const) {
+    const result = await call(scriptedCall(id, input));
+    assertSuccess(result, id);
+    assert.deepEqual(readJson(textOf(result), id), { observed: id });
+  }
+}
+
 async function assertExecution(call: Invoke) {
   const { example } = fixtureRead();
   const readOnlyWrite = await call(readonlyCall(WRITE, example));
@@ -414,11 +395,7 @@ async function assertExecution(call: Invoke) {
   const write = await call(scriptedCall(WRITE, example));
   assertSuccess(write, 'Fixture write through the regular gateway');
   assert.deepEqual(readJson(textOf(write), 'Fixture write'), { observed: WRITE });
-  const denied = await call(scriptedCall(DENIED, example));
-  assert.equal(denied.isError, true, 'The fixture host admission veto must be honored.');
-  const hidden = await call(scriptedCall(HIDDEN, {}));
-  assert.equal(hidden.isError, true, 'The fixture hidden command must not execute.');
-  assertNoHiddenContract(hidden, 'Fixture hidden execute');
+  await assertRegisteredCalls(call, example);
   assertRefusal(await call(scriptedCall(REFUSAL, example)));
   const batch = await call(scriptedCall(BATCH, example));
   assert.equal(batch.isError, true, 'The fixture partial batch must be an error.');
@@ -444,7 +421,7 @@ async function checkFixture<Ctx>(mount: CommandSurfaceFixtureMount<Ctx>, fixture
   await assertDescribe(call);
   await assertInvalidExampleDoesNotGateCommand(call);
   await assertExecution(call);
-  assertDispatches(fixture, start, [READ, BAD_EXAMPLE, WRITE, REFUSAL, BATCH]);
+  assertDispatches(fixture, start, [READ, BAD_EXAMPLE, WRITE, DENIED, HIDDEN, REFUSAL, BATCH]);
 }
 
 type AppSurface<Ctx> = CommandSurfaceUnderTest<Ctx> | CommandSurfaceFixtureMount<Ctx>;
