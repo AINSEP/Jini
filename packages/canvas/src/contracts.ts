@@ -177,14 +177,46 @@ export interface CanvasInlineDeclaration {
   readonly important: boolean;
 }
 
+export interface CanvasMeasurement {
+  readonly handle: string;
+  /** Bounding rectangle in document CSS pixels. */
+  readonly box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+  readonly styles: Readonly<Record<string, string>>;
+}
+
 export interface CanvasScreenInspection {
   readonly revision: number;
   readonly screenId: string;
   readonly handle: string;
   readonly ancestors: readonly string[];
   readonly ancestryComplete: boolean;
+  readonly measurementCoverage: 'unbound' | 'computed';
+  readonly computed?: CanvasMeasurement;
   readonly declarations: readonly CanvasInlineDeclaration[];
   readonly references: readonly { property: string; name: string; value?: string }[];
   readonly matches: readonly (CanvasToken & { property: string })[];
   readonly instance?: CanvasInstance;
+}
+
+export interface CanvasLintFinding {
+  readonly code: `canvas.lint.${string}`;
+  readonly severity: 'error' | 'warning';
+  readonly screenId: string;
+  readonly handle?: string;
+  readonly hotspotId?: string;
+  readonly message: string;
+}
+
+export interface CanvasLintCoverage {
+  readonly screenId: string;
+  readonly source: 'full' | 'handled' | 'unsafe';
+  readonly contrast: boolean;
+  readonly audit: boolean;
+}
+
+export interface CanvasScreenLint {
+  readonly revision: number;
+  readonly findings: readonly CanvasLintFinding[];
+  readonly coverage: readonly CanvasLintCoverage[];
+  readonly truncated: boolean;
 }

@@ -7,7 +7,7 @@ The root exposes design commands and compiles without DOM types. It loads withou
 | Root | `createDesignCanvas`, `designCommandSchemas`, `stepFlow`, snapshot and checkpoint contracts, storage/source/render/artifact ports |
 | `/board` | `BoardCanvas`, `ScreenFrame`, scene projection/reconciliation, scene and document ports |
 | `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
-| `/adapters/browser-capture` | `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
+| `/adapters/browser-capture` | `createBrowserMeasure` for offline geometry, plus `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
 | `/annotation-canvas` | `AnnotationCanvas`, mark/drawing contracts and host capture/submission port |
 | `/html-editor` | `InteractiveHtmlEditor` with explicit `dependencies`, the HTML lifecycle hook, parser-indexed source helpers and integrity errors |
@@ -211,7 +211,7 @@ Raw text, RCDATA, foreign, template and recovered elements have no analysis inne
 `problems` reports parser diagnostics and recovered nodes with a code, message and a range when
 available. Analysis is inspection metadata. A handled edit still needs a range from the host scan.
 
-### Authored screen inspection
+### Screen inspection
 
 `design.screen.inspect` accepts only `boardId`, `screenId` and `handle`. Each is a nonempty
 identifier of at most 300 characters without control characters. The usual host policy applies.
@@ -224,6 +224,33 @@ fallbacks, and include a `value` only for an exact board-token name match. Match
 associations between a whole literal and a compatible token type. All matching token names are
 returned. Parser ancestry follows the recovered HTML tree. Scan-only ancestry includes confirmed
 enclosing handled ranges and is marked incomplete. The command creates no checkpoint.
+
+The optional `CanvasMeasurePort.measure({ board, principal, screenId, handles }, { signal })` takes
+up to 500 distinct handles and returns exactly one `CanvasMeasurement` for each. The box is in
+document CSS pixels, with finite coordinates and nonnegative dimensions. Styles are bounded computed
+longhands for the box model, layout, typography and colour. Inspection returns the requested row
+as `computed` with `measurementCoverage: 'computed'`. An unbound host returns `'unbound'` and omits
+the row. Invalid rows and stale completion fail the read.
+
+`createBrowserMeasure({ document, resolveDocument }, { timeoutMs })` takes a host-resolved
+`BrowserOfflineSource` tied to the authorized board, principal, screen and revision. The resolver
+composes the current revision's HTML, CSS and tokens. The adapter verifies that identity, checks
+`assertCurrent` before and after layout, and uses one script-disabled, offline iframe per call.
+The default and maximum deadline is 15000 ms. It covers resolution, frame load, fonts and readback.
+
+### Screen lint
+
+`design.screen.lint` accepts only `boardId` and optional `screenId`. Omit the screen
+to check the whole board. The read-only `CanvasScreenLint` contains the board revision,
+ordered findings, coverage per screen and `truncated` (true if findings exceed 500).
+Diagnostics follow board screen order and source position, then rule code. Links
+with unresolved handles follow the screen's authored findings in handle order.
+Whole-board reads include links with missing source screens after the active screens.
+Finding codes cover duplicate, unsafe and unstable handles, missing alt and names,
+dangling hotspots and unambiguous inline token drift. Missing alt/name and token
+suggestions are heuristic warnings. Source coverage is `full` with source analysis,
+`handled` with a scan-only port or `unsafe` when source recovery limits confidence.
+`contrast` and `audit` are false. This check cannot establish accessibility conformance.
 
 ### Board snap math
 

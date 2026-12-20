@@ -11,9 +11,15 @@ Use `design.screen.setGrid` and `design.screen.setGuides` to save screen alignme
 in document CSS pixels. Send the complete list with the current board revision and stable
 screen ID. Send an empty list to clear the settings.
 
+Use `design.screen.lint` after editing to check markup, inline token drift and hotspot
+references. Read coverage before interpreting an empty findings list. Scan-only hosts
+check handled source. Browser contrast and audits are reported as unchecked.
+
 Use `design.screen.elements` to find published handles. Use `design.screen.inspect` to read one
 handle’s authored inline CSS, token references, handled ancestry and explicit component props
-before requesting a patch. Treat literal token matches as suggestions and use the returned revision
+before requesting a patch. When `measurementCoverage` is `computed`, use the returned document
+CSS-pixel box and computed styles to verify layout. With `unbound`, report authored values.
+Treat literal token matches as suggestions and use the returned revision
 for a subsequent edit. A text edit replaces one leaf with
 escaped text. Use the layout allowlist for spacing edits. Prototype links describe navigation,
 back or one overlay. Keep the hotspot ID when replacing a link. Click and hover are unique

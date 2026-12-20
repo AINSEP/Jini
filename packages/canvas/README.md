@@ -11,7 +11,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | `/board` | Editable multi-screen board with injected scene and document ports | React |
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
 | `/adapters/parse5` | Analyze HTML source and fragment context without a DOM | None |
-| `/adapters/browser-capture` | Offline PNG and the incoming `page.screenshot` port | html2canvas-pro |
+| `/adapters/browser-capture` | Offline screen measurement, PNG and the incoming `page.screenshot` port | html2canvas-pro |
 | `/sketch-editor` | Inject your own sketch engine | React, Jini UI |
 | `/annotation-canvas` | Draw marks over host content and inject capture/submission | React, React DOM, Jini UI |
 | `/html-editor` | Inject the editing engine and source-range parser | React, Jini UI |
@@ -46,7 +46,25 @@ The response includes the board revision, ordered inline declarations, exact CSS
 references, probable literal token matches and any component instance with its explicit props.
 `ancestors` lists handled ancestors outermost first. Bind source analysis for parser ancestry and
 decoded attributes. Scan-only hosts report proven enclosing ranges with `ancestryComplete: false`.
-Inspection needs no browser and reports authored CSS only.
+Hosts without a measurement binding get authored data with `measurementCoverage: 'unbound'`.
+To add computed data, bind `measure: createBrowserMeasure({ document, resolveDocument })`
+in the host's `createDesignCanvas` dependencies. Import the factory from
+`@jini-ai/canvas/adapters/browser-capture`. The resolver receives the pinned board, principal and
+screen ID. Return authorized script-free HTML with that screen's CSS and board tokens composed in,
+the screen viewport, `{ boardId, principalId, screenId, revision }` and an `assertCurrent` callback
+that checks the same identity and revision. Embed any required images and fonts as data URLs.
+
+A computed result has `measurementCoverage: 'computed'` and a `computed` row with a document-space
+CSS-pixel box and bounded computed styles. The adapter measures below the fold in one offline frame,
+waits for fonts, and rejects stale results and timeouts.
+
+### Lint a screen or board
+
+Call `design.screen.lint` with `{ boardId, screenId? }` through the host's executor.
+Source analysis adds checks for unhandled markup. Scan-only hosts report handled
+coverage. The result includes the board revision, findings, per-screen coverage
+and a truncation flag. This read checks authored markup, token literals and hotspot
+references. Browser contrast and audit are reported as unchecked.
 
 ### Opt into HTML source analysis
 
