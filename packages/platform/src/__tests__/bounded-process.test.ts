@@ -18,10 +18,17 @@ function run(script: string, options: Partial<ProgramRequest> = {}) {
 test('passes literal arguments and uses only the supplied environment with an empty PATH', async () => {
   const result = await run('', {
     args: ['-e', 'console.log(JSON.stringify([process.argv.slice(1), process.env]))', 'a b', '$HOME', '*'],
-    env: { EXTRA: 'yes', Path: 'ignored', PATH: 'ignored' },
+    env: { EXTRA: 'yes', Path: 'ignored' },
   });
   expect(JSON.parse(result)).toEqual([['a b', '$HOME', '*'], { EXTRA: 'yes', PATH: '', LANG: 'C', LC_ALL: 'C' }]);
   await expect(run('', { command: 'node' })).rejects.toThrow('absolute');
+});
+
+test('passes a caller-supplied PATH without inheriting the parent environment', async () => {
+  const result = await run('console.log(JSON.stringify(process.env))', {
+    env: { PATH: '/host/tools', Path: 'ignored' },
+  });
+  expect(JSON.parse(result)).toEqual({ PATH: '/host/tools', LANG: 'C', LC_ALL: 'C' });
 });
 
 test('streaming preserves UTF-8 split across pipe writes and returns no buffered stdout', async () => {

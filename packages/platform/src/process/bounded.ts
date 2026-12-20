@@ -12,6 +12,7 @@ export interface ProgramRequest {
   maxStdout: number;
   messages: { timeout: string; overflow: string; refused: string };
   refuses?(stderr: string): boolean;
+  /** Child environment. PATH defaults to an empty string and is never inherited. */
   env?: Readonly<Record<string, string>>;
   output?(chunk: string): void;
   cwd?: string;
@@ -47,14 +48,14 @@ const posix = process.platform !== 'win32';
 type RunningChild = ChildProcessByStdio<Writable | null, Readable, Readable>;
 
 function launch(request: ProgramRequest): RunningChild {
-  // Require a path even with an empty PATH because an empty search entry can refer to cwd.
+  // Require a path because PATH is for child programs and an empty search entry can refer to cwd.
   if (!isAbsolute(request.command)) throw new TypeError('The program path must be absolute.');
   const env = { LANG: 'C', LC_ALL: 'C', ...request.env };
   // Windows environment keys are case-insensitive. Remove aliases before setting PATH.
   for (const key of Object.keys(env)) {
     if (key.toUpperCase() === 'PATH') delete (env as Record<string, string>)[key];
   }
-  const options = { windowsHide: true, shell: false, detached: posix, cwd: request.cwd, env: { ...env, PATH: '' } };
+  const options = { windowsHide: true, shell: false, detached: posix, cwd: request.cwd, env: { ...env, PATH: request.env?.PATH ?? '' } };
   return request.input
     ? spawn(request.command, [...request.args], { ...options, stdio: ['pipe', 'pipe', 'pipe'] })
     : spawn(request.command, [...request.args], { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -115,7 +116,7 @@ function checkExit(request: ProgramRequest, code: number | null, signal: NodeJS.
   throw new ProgramFailure(request.label + ' exited with code ' + code + '.', stderr);
 }
 
-/** Run an absolute executable with an empty PATH, a deadline, capped stdout, and POSIX process-group cleanup. */
+/** Run an absolute executable with PATH empty by default, a deadline, capped stdout, and POSIX process-group cleanup. */
 export async function runProgram(request: ProgramRequest): Promise<string> {
   request.signal.throwIfAborted();
   if (!Number.isSafeInteger(request.maxStdout) || request.maxStdout < 0) throw new RangeError('Invalid stdout limit.');
