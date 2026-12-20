@@ -310,7 +310,7 @@ function argumentErrorResult({ tool, message }: { tool: McpToolDef; message: str
     ? '\nSupply the command ID as `toolId` and its arguments in the nested `input` object.'
     : '';
   const result = errorResult({ message: message + recovery });
-  return { ...result, structuredContent: { failureStage: 'invalid_envelope' },
+  return { ...result, structuredContent: { failureStage: 'invalid_envelope', ...(recovery ? { code: 'EXPECTED_TOOL_ID_INPUT_OBJECT' } : {}) },
     content: [...result.content, { type: 'text', text: '[jini:invalid_envelope]' }] };
 }
 

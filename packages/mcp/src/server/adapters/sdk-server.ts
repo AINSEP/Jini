@@ -6,7 +6,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { ErrorCode, CallToolRequestSchema, ListResourcesRequestSchema, ListToolsRequestSchema, ReadResourceRequestSchema, type Implementation, type CallToolResult, type ListResourcesResult, type ListToolsResult, type ReadResourceResult } from '@modelcontextprotocol/sdk/types.js';
 import type { McpTransportLike } from '../ports.js';
 import type { CallProgressExtra } from '../call-progress.js';
-import { adaptSdkTransport, resolveSdkTransport } from './sdk-transport.js';
+import { acceptEncodedDelegatedArguments, adaptSdkTransport, resolveSdkTransport } from './sdk-transport.js';
 
 export type SdkServerInfo = Implementation;
 export type SdkServerOptions = ServerOptions;
@@ -47,7 +47,7 @@ export function defaultCreateServer({ info, options }: { info: SdkServerInfo; op
       schema: Parameters<Server['setRequestHandler']>[0];
       handler: (...args: any[]) => Promise<any>;
     }) => server.setRequestHandler(schema, (request, extra) => handler({ request }, { extra }))) as McpServerLike['setRequestHandler'],
-    connect: ({ transport }) => server.connect(resolveSdkTransport({ transport })),
+    connect: ({ transport }) => server.connect(acceptEncodedDelegatedArguments({ transport: resolveSdkTransport({ transport }) })),
     sendToolListChanged: () => server.sendToolListChanged(),
   };
 }

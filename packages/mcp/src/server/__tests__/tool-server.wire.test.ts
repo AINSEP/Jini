@@ -463,6 +463,26 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect(handler.mock.calls[0]?.[0].input).toEqual(valid);
   });
 
+  it('accepts string-encoded MCP arguments and returns a shape code for malformed JSON', async () => {
+    const descriptor = operation({ inputSchema: concreteSchema });
+    const handler = vi.fn<ToolRegistration['handler']>(async () => 'ok');
+    const fixture = await daemonFixture([{ descriptor, policy: { authorize: () => 'allow' }, handler }]);
+    const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl });
+    const name = 'execute_delegated_tool';
+    // Deliberately send invalid SDK argument types to exercise the server's wire repair.
+    const invalid = await client.callTool({ name, arguments: '{"toolId":' as never });
+    expect(invalid).toMatchObject({
+      isError: true, structuredContent: { failureStage: 'invalid_envelope', code: 'EXPECTED_TOOL_ID_INPUT_OBJECT' },
+    });
+    expect(handler).not.toHaveBeenCalled();
+
+    const input = { id: 'record-42' };
+    const valid = await client.callTool({ name, arguments: JSON.stringify({ toolId: descriptor.id, input }) as never });
+    expect(valid.isError).toBeUndefined();
+    expect(handler).toHaveBeenCalledOnce();
+    expect(handler.mock.calls[0]?.[0].input).toEqual(input);
+  });
+
   it.each(['execute_delegated_tool', 'execute_readonly_delegated_tool'])('repairs a first %s call in the same result before confirmation or dispatch', async name => {
     const schema = {
       type: 'object', required: ['page'], additionalProperties: false,
