@@ -228,6 +228,60 @@ describe('packed Canvas consumers', () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }, 120_000);
 
+  it('runs Paper geometry in disposable workers from the packed Node entry', async () => {
+    const dir = fixture('canvas-paper-');
+    try {
+      await pack(dir, 'canvas');
+      copyRuntimeTree(dir, 'paper', join(packages, 'canvas', 'node_modules', 'paper'));
+      const geometry = run(dir, `
+        import assert from 'node:assert/strict';
+        const watchdog = setTimeout(() => process.exit(1), 10000);
+        watchdog.unref();
+        assert.equal(typeof document, 'undefined');
+        assert.equal(typeof window, 'undefined');
+        const { createPaperPathOps } = await import('@jini-ai/canvas/adapters/paper');
+        const { contains, parseSVGPath } = await import('paper/boolean');
+        const port = createPaperPathOps();
+        const square = 'M 0 0 L 10 0 L 10 10 L 0 10 Z';
+        const { path } = await port.normalize({ d: square, fillRule: 'nonzero' });
+        const operand = (x, width = 10) => ({ path, frame: { x, y: 0, width, height: 10 } });
+        for (const [operation, x, width] of [
+          ['intersect', 6, 4], ['union', 0, 16], ['subtract', 0, 6], ['exclude', 0, 16],
+        ]) {
+          const result = await port.combine({ operation, operands: [operand(0), operand(6)] });
+          assert.deepEqual(result.bounds, { x, y: 0, width, height: 10 }, operation);
+          const region = { paths: parseSVGPath(result.path.d), fillRule: result.path.fillRule };
+          assert.equal(contains(region, [7 - x, 5]), ['intersect', 'union'].includes(operation), operation);
+          assert.equal(contains(region, [1 - x, 5]), operation !== 'intersect', operation);
+        }
+        const scaled = await port.combine({ operation: 'intersect', operands: [operand(0, 20), operand(16)] });
+        assert.deepEqual(scaled.bounds, { x: 16, y: 0, width: 4, height: 10 });
+        const cubic = await port.normalize({ d: 'M 0 0 C 0 20 10 20 10 0 Z', fillRule: 'nonzero' });
+        assert.equal(cubic.bounds.height, 15);
+        assert.match(cubic.path.d, /C/);
+        const hole = await port.normalize({
+          d: 'M 0 0 L 20 0 L 20 20 L 0 20 Z M 5 5 L 15 5 L 15 15 L 5 15 Z',
+          fillRule: 'evenodd',
+        });
+        const region = { paths: parseSVGPath(hole.path.d), fillRule: hole.path.fillRule };
+        assert.equal(contains(region, [2, 2]), true);
+        assert.equal(contains(region, [10, 10]), false);
+        await assert.rejects(port.combine({ operation: 'intersect', operands: [operand(0), operand(20)] }),
+          { code: 'canvas.vector.empty', message: /intersect produced no filled area/ });
+        const controller = new AbortController();
+        const pending = port.normalize({ d: square, fillRule: 'nonzero' }, { signal: controller.signal });
+        controller.abort();
+        await assert.rejects(pending, error => error === controller.signal.reason);
+        await assert.rejects(createPaperPathOps({ timeoutMs: 1 }).normalize({ d: square, fillRule: 'nonzero' }),
+          { code: 'canvas.vector.timeout', message: /Path calculation exceeded 1 ms/ });
+        assert.equal(typeof document, 'undefined');
+        assert.equal(typeof window, 'undefined');
+        // The subprocess can exit by itself only after all workers have been disposed.
+      `);
+      expect(geometry.status, geometry.stderr || geometry.stdout).toBe(0);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
   it('ships only the completed entries, sample boards and adapter styles', async () => {
     const dir = fixture('canvas-');
     try {
@@ -235,7 +289,7 @@ describe('packed Canvas consumers', () => {
       const installed = join(dir, 'node_modules', '@jini-ai', 'canvas');
       const manifest = readManifest(installed);
       expect(Object.keys(manifest.exports).sort()).toEqual([
-        '.', './adapters/browser-capture', './adapters/excalidraw', './adapters/grapesjs', './adapters/grida-snap', './adapters/parse5', './annotation-canvas',
+        '.', './adapters/browser-capture', './adapters/excalidraw', './adapters/grapesjs', './adapters/grida-snap', './adapters/paper', './adapters/parse5', './annotation-canvas',
         './board', './document-editor', './document-editor/style.css', './html-editor', './panels', './prototype', './sketch-editor', './sql', './views', './views/core',
       ]);
       for (const target of Object.values(manifest.exports)) {

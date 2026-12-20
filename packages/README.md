@@ -119,6 +119,7 @@ primitives as dependencies of its interactive controls so hosts need not share a
 | `@jini-ai/canvas` | `grapesjs` | `./adapters/grapesjs` |
 | `@jini-ai/canvas` | `parse5` (included dependency) | `./adapters/grapesjs`, `./adapters/parse5` |
 | `@jini-ai/canvas` | `@grida/cmath` | `./adapters/grida-snap` |
+| `@jini-ai/canvas` | `paper@1.0.0-rc.2` | `./adapters/paper` |
 | `@jini-ai/canvas` | `html2canvas-pro` | `./adapters/browser-capture` |
 | `@jini-ai/canvas` | `kysely` | `./sql` |
 | `@jini-ai/canvas` | React | `./views` (host binds the shared A2UI renderer from UI) |
