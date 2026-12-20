@@ -181,6 +181,7 @@ export async function inspectScreen(invocation: Invocation): Promise<CanvasScree
   const authored = authoredInspection(invocation);
   // Scan-only hosts still get the authored inspection and explicit measurement coverage.
   if (!invocation.dependencies.measure) return { ...authored, measurementCoverage: 'unbound' };
+  // Inspection requests one handle, so both a missing and a duplicate row violate cardinality.
   const results = await measureScreen(invocation, authored.screenId, [authored.handle], 'screen inspection');
   const computed = results.get(authored.handle)!;
   return { ...authored, measurementCoverage: 'computed', computed };

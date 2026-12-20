@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "3c11a53a8f3b",
+      "reason": "Row 13 fulfills this TODO. Layout decodes authored pins and attaches boxes from the shared revision-bound measurement path."
+    },
+    {
       "id": "aa7b2171049c",
       "reason": "Job 16 implements the TODO by reusing the offline frame lifecycle for contrast."
     },
