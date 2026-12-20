@@ -65,12 +65,13 @@ it('uses the checked length of a borrowed handle and rejects reads beyond that r
   try {
     await appendFile(path, 'outside checked ZIP');
     let readRange: ((start: number, end: number) => Readable) | undefined;
+    const zipDecoder: LazyZipDecoder = decoder;
     const capturingDecoder: LazyZipDecoder = {
       RandomAccessReader: decoder.RandomAccessReader,
       fromRandomAccessReaderPromise(reader, size, options) {
         expect(size).toBe(bytes.length);
         readRange = (start, end) => reader._readStreamForRange(start, end);
-        return decoder.fromRandomAccessReaderPromise(reader, size, options);
+        return zipDecoder.fromRandomAccessReaderPromise(reader, size, options);
       },
     };
     const archive = await openLazyZip({ source: file, decoder: capturingDecoder }, {
