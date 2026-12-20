@@ -9,7 +9,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 |---|---|---|
 | Root | Board design commands, flow, snapshots and checkpoints | None |
 | `/board` | Editable multi-screen board with injected scene and document ports | React |
-| `/panels` | Read-only inspection of the selected screen element | React |
+| `/panels` | Read-only element inspection and screen lint findings | React |
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
 | `/adapters/parse5` | Analyze HTML source and fragment context without a DOM | None |
 | `/adapters/browser-capture` | Offline screen measurement, PNG and the incoming `page.screenshot` port | html2canvas-pro |
@@ -85,6 +85,13 @@ const lint = createBrowserLint({ document, resolveDocument });
 Reuse the authorized document resolver from `createBrowserMeasure`. Contrast checks
 visible direct text at unique handles and reports unknown backdrops separately.
 Inspect `coverage` to see whether contrast ran for each screen.
+
+Import `LintPanel` from `@jini-ai/canvas/panels` to show findings by screen with
+coverage and truncation notices. Pass the current `scope` as
+`{ boardId, screenId?, revision }` or `null`, localized `labels` and `screenLabel`,
+and a stable `lint` callback that forwards to the authorized executor. Supply
+`canJump` to verify a unique selectable handle at that revision and `onJump` to
+select it. Update the scope revision whenever the board advances.
 
 ### Opt into HTML source analysis
 
