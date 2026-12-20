@@ -1593,3 +1593,4 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Read the installed core package version | `@jini-ai/core/package.json` | Package metadata JSON asset |
 | Use a shared fallback for empty list slugs and suffix collisions | `@jini-ai/core/agent-handles` | `buildAgentListHandles` with the empty-slug fallback option |
 | Mask caller-supplied secrets in diagnostic text | `@jini-ai/core/redaction` | Pass `exactSecrets` alongside `environmentValues` to `redactDiagnosticDetail`. |
+| Observe closure of an opaque desktop IPC sidecar | `@jini-ai/sidecar/supervisor/node` | Pass the IPC handle as `child` to `createChildExitSignal`. |

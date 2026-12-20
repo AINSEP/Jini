@@ -43,5 +43,5 @@ it('masks embedded six- and seven-character exact secrets alongside environment 
   expect(redactDiagnosticDetail(
     { input: 'xqwertyy xqwertuyy (pw9) x012abcy' },
     { exactSecrets: ['qwerty', 'qwertuy', '012abc'], environmentValues: ['pw9'] },
-  )).toBe('x[REDACTED:exact-secret]y x[REDACTED:exact-secret]y ([REDACTED:env]) x012abcy');
+  )).toBe('x[REDACTED:exact_secret]y x[REDACTED:exact_secret]y ([REDACTED:env]) x012abcy');
 });
