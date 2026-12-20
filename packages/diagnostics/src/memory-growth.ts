@@ -1,6 +1,6 @@
 /** Pure, bounded memory aggregation and sustained-growth detection; hosts own sampling and consent. */
 export interface ProcessMemoryReading { id: number; kind: string; rssBytes: number; heapUsedBytes?: number }
-export interface MemoryKindSummary { kind: string; count: number; rssMb: number; heapUsedMb?: number }
+export interface MemoryKindSummary { kind: string; count: number; rssBytes: number; rssMb: number; heapUsedBytes?: number; heapUsedMb?: number }
 interface Point { at: number; rssMb: number }
 export interface MemoryGrowthWarning { kind: string; reason: 'rss-limit' | 'sustained-growth'; series: readonly Point[] }
 interface MemoryGrowthDetector {
@@ -68,8 +68,8 @@ export function aggregateProcessMemory({ processes }: { processes: readonly Proc
     if (row.heapUsedBytes !== undefined) group.heap = (group.heap ?? 0) + row.heapUsedBytes;
     groups.set(row.kind, group);
   }
-  return [...groups].map(([kind, group]) => ({ kind, count: group.count, rssMb: Math.round(group.rss / MB),
-    ...(group.heap === undefined ? {} : { heapUsedMb: Math.round(group.heap / MB) }) }));
+  return [...groups].map(([kind, group]) => ({ kind, count: group.count, rssBytes: group.rss, rssMb: Math.round(group.rss / MB),
+    ...(group.heap === undefined ? {} : { heapUsedBytes: group.heap, heapUsedMb: Math.round(group.heap / MB) }) }));
 }
 
 /** Lowest reading in [from, to]: one GC drop lowers it, a transient spike never raises it. O(w). */

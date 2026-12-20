@@ -72,9 +72,19 @@ function withoutCueIdentifier(lines: string[], format: CaptionFormat): string[] 
   return lines.slice(1);
 }
 
+export class CaptionMarkupError extends TypeError {
+  readonly code = 'INVALID_CUE_MARKUP';
+
+  constructor() {
+    super('Malformed cue markup in plain SRT or WebVTT captions.');
+  }
+}
+
 function readCue(block: string, format: CaptionFormat): CaptionCue {
   const [timing = '', ...body] = withoutCueIdentifier(block.split('\n'), format);
   const rawText = body.join('\n');
+  // Detect empty tags and tag starts without a closing bracket before decoding escaped text.
+  if (/<>|<(?:[A-Za-z/!?]|[0-9]+:)[^<>]*(?=<|$)/.test(rawText)) throw new CaptionMarkupError();
   if (/<[^<>]+>/.test(rawText)) throw invalidCaption();
   const text = rawText.replace(/&(amp|lt|gt|nbsp|lrm|rlm);/g, match => entities[match as keyof typeof entities]);
   return validateCue({ ...readTiming(timing, format), text });

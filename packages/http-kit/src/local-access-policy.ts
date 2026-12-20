@@ -8,7 +8,9 @@ import { localOriginFromHeader } from './local-daemon-request.js';
 export const localAccessMode = z.enum(['open', 'locked']);
 export type LocalAccessMode = z.infer<typeof localAccessMode>;
 const opaqueOriginMode = z.enum(['refuse', 'bearer-only']);
+const shellCookieNameSchema = z.string().regex(/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/);
 const accessModes = z.object({
+  shellCookieName: shellCookieNameSchema.optional(),
   mode: localAccessMode.default('locked'),
   credential: z.enum(['shell-cookie', 'mcp-bearer']).optional(),
   opaqueOrigin: opaqueOriginMode.default('refuse'),
@@ -30,6 +32,8 @@ export interface LocalAccessPolicy {
   /** Defaults to 'refuse'. Only enable 'bearer-only' for previews trusted with the launch token. */
   readonly opaqueOrigin?: z.infer<typeof opaqueOriginMode>;
   readonly secret: LocalAccessSecretStore;
+  /** Cookie name to read. Defaults to local_access_ followed by the listener port. */
+  readonly shellCookieName?: string;
   /** Credential accepted in locked mode. Defaults to accepting either credential. */
   readonly credential?: 'shell-cookie' | 'mcp-bearer';
   /** Refuse repeated security-sensitive header fields before evaluating their values. */
@@ -75,12 +79,14 @@ function boundOrigin({ origin }: { origin: string }) {
   return localOriginFromHeader({ value: origin }) && parseExactOrigin({ value: origin });
 }
 
-function cookieName({ url }: { url: URL }) {
+function defaultCookieName({ url }: { url: URL }) {
   return 'local_access_' + (url.port || (url.protocol === 'https:' ? '443' : '80'));
 }
 
 /** Mint once per listener boot. Unlike a single-use boot exchange, MCP reconnects must work. */
-export function createLocalAccessSecretStore({ separateShellToken = false, bearerToken }: { separateShellToken?: boolean; bearerToken?: string } = {}): LocalAccessSecretStore {
+export function createLocalAccessSecretStore({ separateShellToken = false, bearerToken, shellCookieName }: { separateShellToken?: boolean; bearerToken?: string; shellCookieName?: string } = {}): LocalAccessSecretStore {
+  // Cookie names must be HTTP tokens so they cannot introduce Set-Cookie attributes.
+  const configuredName = shellCookieNameSchema.optional().parse(shellCookieName);
   const token = bearerToken ?? randomBytes(32).toString('base64url');
   const shell = separateShellToken ? randomBytes(32).toString('base64url') : token;
   return {
@@ -90,7 +96,7 @@ export function createLocalAccessSecretStore({ separateShellToken = false, beare
       const url = boundOrigin({ origin });
       if (!url) throw Object.assign(new Error(refusals.INVALID_POLICY[1]), { code: 'INVALID_POLICY' });
       const secure = url.protocol === 'https:' ? '; Secure' : '';
-      return cookieName({ url }) + '=' + shell + '; Path=/; HttpOnly; SameSite=Strict' + secure;
+      return (configuredName ?? defaultCookieName({ url })) + '=' + shell + '; Path=/; HttpOnly; SameSite=Strict' + secure;
     },
   };
 }
@@ -150,7 +156,7 @@ function checkShellCookie({ cookies, url, policy }: {
   cookies: string | undefined; url: URL; policy: LocalAccessPolicy;
 }): LocalAccessCode | undefined {
   if (cookies === undefined) return 'SECRET_INVALID';
-  const prefix = cookieName({ url }) + '=';
+  const prefix = (policy.shellCookieName ?? defaultCookieName({ url })) + '=';
   const matches = cookies.split(';').map(pair => pair.trim()).filter(pair => pair.startsWith(prefix));
   const strict = policy.credential !== undefined || policy.rejectDuplicateHeaders;
   // Multiple values for the same session cookie are ambiguous across parsers.

@@ -29,3 +29,27 @@ it('reopening existing rows leaves schema, values and host ledger untouched',asy
   expect((await store.get({ id: 'c' }))?.title).toBe('retained');expect(snapshot()).toEqual(before);
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+it('reads conversation summaries from a read-only file that predates pinning', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'chat-pre-pinning-'));
+  const file = join(dir, 'chat.sqlite');
+  const writer = new Database(file);
+  try {
+    ensureChatHistoryTables({ db: writer });
+    writer.exec('DROP INDEX idx_ai_chats_owner_cleanup; ALTER TABLE ai_chats DROP COLUMN pinned_at');
+    writer.prepare('INSERT INTO ai_chats (id, scope_id, owner_kind, owner_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('legacy', scope.scopeId, scope.ownerKind, scope.ownerId, 'Legacy chat', 41, 42);
+    writer.close();
+
+    const reader = new Database(file, { readonly: true });
+    try {
+      const store = createChatHistoryStore({ db: reader, scope, clock: testClock });
+      const expected = { id: 'legacy', title: 'Legacy chat', titleSource: 'fallback', messageCount: 0, createdAt: 41, updatedAt: 42 };
+      expect(await store.get({ id: 'legacy' })).toEqual(expected);
+      expect(await store.pageConversations({})).toEqual({ items: [expected] });
+    } finally { reader.close(); }
+  } finally {
+    if (writer.open) writer.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

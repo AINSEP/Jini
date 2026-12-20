@@ -40,7 +40,7 @@ export interface ConversationRow {
   created_at: number;
   updated_at: number;
   expires_at: number | null;
-  pinned_at: number | null;
+  pinned_at?: number | null;
   message_count: number | string | bigint | null;
 }
 
@@ -64,7 +64,7 @@ export function toConversation(row: ConversationRow): ChatConversation {
     id: row.id,
     title: row.title,
     titleSource: row.title_source as ChatTitleSource,
-    ...(row.pinned_at === null ? {} : { pinned: true }),
+    ...(row.pinned_at == null ? {} : { pinned: true }),
     // COUNT(*) never yields null; Number() also maps a driver's string/bigint count.
     messageCount: Number(row.message_count),
     createdAt: Number(row.created_at),

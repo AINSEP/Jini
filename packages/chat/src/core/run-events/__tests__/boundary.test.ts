@@ -47,6 +47,14 @@ it('emits the budget notice before the terminal classification and durable failu
   expect(translateRunFrame({ kind: 'end', raw: JSON.stringify({ payload: { status: 'canceled' } }), notices }).error).toBeUndefined();
 });
 
+it('keeps the failed-end notice and error when the reason is the wire token error', () => {
+  const raw = JSON.stringify({ payload: { reason: 'error', status: 'failed', code: 1 } });
+  const outcome = translateRunFrame({ kind: 'end', raw, notices });
+  expect(outcome.events).toEqual([{ kind: 'status', label: 'Run failed', detail: 'exit code 1, signal none, resumable no' }]);
+  expect(outcome.terminal).toBe('failed');
+  expect(outcome.error).toHaveProperty('code', 'CHAT_AGENT_PROCESS_EXITED');
+});
+
 it('keeps chat field trimming and default message names through the shared raw parser', () => {
   expect(parseFrame({ rawFrame: 'data:  first \r\ndata:second  ' })).toEqual({ event: 'message', data: 'first\nsecond' });
   expect(parseFrame({ rawFrame: 'event: end \r\ndata: {}\r' })).toEqual({ event: 'end', data: '{}' });

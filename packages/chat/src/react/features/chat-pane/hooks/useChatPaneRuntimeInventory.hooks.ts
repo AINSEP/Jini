@@ -71,7 +71,7 @@ export interface UseChatPaneRuntimeInventoryResult {
  * the daemon goes from offline to online, the window regains focus, or the tab becomes visible.
  * A RESOLVED list is an answer, including an empty one. Entries still awaiting their catalog
  * (discoveryPending or a launch-fingerprint mismatch, see `agentAwaitsCatalog`) retry within a finite
- * sweep window, capping a successful pending answer's cache delay at five seconds. Those retries and every
+ * sweep window, honoring discovery cooldowns and capping full inventory lifetimes at five seconds. Those retries and every
  * offline-to-online transition after an answer ask the host for `{ fresh: true }` because a daemon
  * restart leaves a cached snapshot that no plain re-read would ever correct. When the window ends
  * with agents still awaiting, `catalogStalled` is exposed until a later answer clears it.
@@ -132,7 +132,7 @@ export function useChatPaneRuntimeInventory({
       // Without a host deadline there is no cheap staleness signal; Rescan stays the manual path.
       if (!pending && refreshAt !== undefined) settled.current = { refreshAt };
       retry.answered({ pending });
-      const retrying = pending && scheduleCatalogRetry(retry, refreshAt,
+      const retrying = pending && scheduleCatalogRetry(retry, refreshAt, nextAgents,
         () => void loadAgents({ fresh: true }));
       const stalled = pending && !retrying;
       retry.setStalled(stalled);
@@ -201,9 +201,19 @@ export function useChatPaneRuntimeInventory({
 
 // Pending retries go past any host cache: a cached snapshot is what is stuck.
 // A successful but pending answer needs a fresh read even if the host cache lasts longer.
-function scheduleCatalogRetry(retry: InventoryRetry, refreshAt: number | undefined, reload: () => void): boolean {
+// The timer distinguishes that cache lifetime from an active discovery cooldown.
+function scheduleCatalogRetry(retry: InventoryRetry, refreshAt: number | undefined, agents: readonly ChatPaneAgent[], reload: () => void): boolean {
+  const now = Date.now();
+  const nextRefreshAt = refreshAt ?? now;
+  // Root: a mismatched catalog could inherit a full 15-minute cache lifetime before its first fresh read.
+  // Only a successful answer may bypass that cache deadline; failure cooldowns and the hard stop stay intact.
+  // A later successful snapshot can renew its TTL past the original sweep deadline.
+  const fullInventoryLifetime = nextRefreshAt - now >= PENDING_DISCOVERY_WINDOW_MS;
+  const discoveryPending = agents.some(agent => agent.discoveryPending);
+  // If the host is actively discovering models, its short deadline is a deliberate cooldown.
+  const capCacheDelay = fullInventoryLifetime || !discoveryPending;
   return retry.schedule(reload, {
-    pending: true, nextRefreshAt: refreshAt ?? Date.now(), capCacheDelay: true,
+    pending: true, nextRefreshAt: capCacheDelay ? Math.min(nextRefreshAt, now + CATALOG_RECHECK_MS) : nextRefreshAt,
   });
 }
 
@@ -340,8 +350,9 @@ interface InventoryRetry {
   hasPendingWindow(): boolean;
   /** Advances backoff; unanswered failures repeat the last step, pending discovery stops at its budget.
    *  `capCacheDelay` is for a successful pending answer whose host cache deadline may exceed the next
-   *  backoff step: the read is fresh anyway, so its cache delay is capped inside the window. */
-  schedule(attempt: () => void, options?: { pending?: boolean; nextRefreshAt?: number; capCacheDelay?: boolean }): boolean;
+   *  backoff step: the read is fresh anyway, so its cache delay is capped inside the window.
+   *  The caller computes that cap only for stale inventory lifetimes before passing the deadline. */
+  schedule(attempt: () => void, options?: { pending?: boolean; nextRefreshAt?: number }): boolean;
   /** Whether the last answer left agents awaiting a catalog with no retry left to schedule. */
   isStalled(): boolean;
   setStalled(stalled: boolean): void;
@@ -382,13 +393,9 @@ function useInventoryRetry(delaysMs: readonly number[]): InventoryRetry {
       pendingStepRef.current = 0;
       pendingDeadlineRef.current = undefined;
     };
-    const schedulePending = (attempt: () => void, nextRefreshAt: number, capCacheDelay: boolean): boolean => {
+    const schedulePending = (attempt: () => void, nextRefreshAt: number): boolean => {
       const now = Date.now();
       pendingDeadlineRef.current ??= now + PENDING_DISCOVERY_WINDOW_MS;
-      // Root: a mismatched catalog could inherit a full 15-minute cache lifetime before its first fresh read.
-      // Only a successful answer may bypass that cache deadline; failure cooldowns and the hard stop stay intact.
-      // A later successful snapshot can renew its TTL past the original sweep deadline.
-      if (capCacheDelay) nextRefreshAt = Math.min(nextRefreshAt, now + CATALOG_RECHECK_MS);
       const delay = pendingRetryDelayMs({
         delaysMs: delaysRef.current, step: pendingStepRef.current, now, deadline: pendingDeadlineRef.current, nextRefreshAt,
       });
@@ -404,9 +411,9 @@ function useInventoryRetry(delaysMs: readonly number[]): InventoryRetry {
         if (!pending) restart();
       },
       hasPendingWindow: () => pendingDeadlineRef.current !== undefined,
-      schedule: (attempt, { pending = false, nextRefreshAt = 0, capCacheDelay = false } = {}) => {
+      schedule: (attempt, { pending = false, nextRefreshAt = 0 } = {}) => {
         cancel();
-        if (pending) return schedulePending(attempt, nextRefreshAt, capCacheDelay);
+        if (pending) return schedulePending(attempt, nextRefreshAt);
         const delays = delaysRef.current;
         const delay = delays[Math.min(stepRef.current, delays.length - 1)];
         // An empty schedule disables automatic backoff, including before the first answer.

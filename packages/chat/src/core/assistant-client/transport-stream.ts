@@ -14,7 +14,7 @@ function reportProviderFailure(ctx: ByokFrameContext, payload: unknown): void {
   const notice: AgentEvent = { kind: 'status', code: failure.code, label, failure };
   ctx.collected.push(notice);
   ctx.handlers.onEvent(notice);
-  ctx.handlers.onTurnState?.('failed');
+  // An error frame carries evidence; only the provider's end frame settles the turn.
   ctx.handlers.onError(Object.assign(new Error(label), { failure, code: failure.code }));
 }
 

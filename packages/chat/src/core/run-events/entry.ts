@@ -315,8 +315,11 @@ export function readTerminalOutcome({ raw }: { raw: string | undefined }, _optio
 
 function frameFailure(payload: Record<string, unknown> | null | undefined): FailureRecord | undefined {
   if (isRecord(payload?.failure) && typeof payload.failure.code === 'string') return fromThrown({ error: payload.failure });
-  if (payload?.status !== 'failed' || typeof payload.reason !== 'string' || !payload.reason.trim()) return;
-  return fromThrown({ error: payload.reason }, { code: 'AGENT_EXECUTION_FAILED' });
+  if (payload?.status !== 'failed' || typeof payload.reason !== 'string') return;
+  const reason = payload.reason.trim();
+  // Provider reason tokens carry no diagnostic text. The budget token also has its own notice.
+  if (!reason || reason === 'error' || reason === 'max_tool_turns') return;
+  return fromThrown({ error: reason }, { code: 'AGENT_EXECUTION_FAILED' });
 }
 
 function failureNotice(failure: FailureRecord): AgentEvent {
