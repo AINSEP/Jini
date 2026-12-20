@@ -155,8 +155,8 @@ export async function runProgram(request: ProgramRequest): Promise<string> {
       finished = true;
       timers.forEach(clearTimeout);
       request.signal.removeEventListener('abort', abort);
-      // Descendants may still be alive after the leader exits.
-      if (stopped || drainExpired) signalChild(child, 'SIGKILL');
+      // Closing all pipes does not imply the POSIX process group is empty.
+      if (stopped || drainExpired || (posix && code === 0)) signalChild(child, 'SIGKILL');
       if (stopped) {
         reject(stopped.reason);
         return;

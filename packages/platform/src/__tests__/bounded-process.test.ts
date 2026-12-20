@@ -107,6 +107,10 @@ test('kills a group member after abort even when the leader exits first', async 
       abort.abort(stopped);
     },
   })).rejects.toBe(stopped);
+  await expectProcessStopped(pid!);
+});
+
+async function expectProcessStopped(pid: number) {
   // Linux may retain the killed member as a zombie if the container init has not reaped it.
   if (process.platform === 'linux') {
     const { readFile } = await import('node:fs/promises');
@@ -117,5 +121,22 @@ test('kills a group member after abort even when the leader exits first', async 
   } else {
     await delay(50);
     expect(() => process.kill(pid!, 0)).toThrow();
+  }
+}
+
+test.skipIf(process.platform === 'win32')('cleans up descendants with closed pipes after a clean exit', async () => {
+  const result = await run(`
+    const { spawn } = require('node:child_process');
+    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 500)'], { stdio: 'ignore' });
+    child.unref();
+    console.log(child.pid);
+  `);
+  const pid = Number(result.trim());
+  expect(pid).toBeGreaterThan(0);
+  try {
+    await expectProcessStopped(pid);
+  } finally {
+    // Clean up the fixture even if the regression leaves it running.
+    try { process.kill(pid, 'SIGKILL'); } catch { /* Already gone. */ }
   }
 });
