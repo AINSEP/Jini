@@ -18,7 +18,7 @@ import type { useChatPaneSuggestion } from './hooks/useChatPaneSuggestion.hooks.
 import type { useChatPaneNewTabLinks } from './hooks/useChatPaneNewTabLinks.hooks.js';
 import type { SurfaceEmission } from '@jini-ai/core';
 import type { UserTextRedactionOptions } from '../../../core/user-text-redaction.js';
-import type { NativeToolPolicyInput } from '@jini-ai/core/contracts/agents';
+import type { ModelSource, NativeToolPolicyInput } from '@jini-ai/core/contracts/agents';
 import type { CSSProperties, ReactNode, RefObject } from 'react';
 import type { ChatAttachment, ChatMessage } from '@jini-ai/chat';
 
@@ -54,7 +54,7 @@ export interface ChatPaneAgent {
   authStatus?: 'ok' | 'missing' | 'unknown';
   models?: readonly ChatPaneAgentOption[];
   modelCatalog?: {
-    source: 'cli' | 'rpc' | 'provider-api' | 'cli-cache' | 'config-file' | 'offline-fallback';
+    source: ModelSource;
     freshness: 'fresh' | 'stale' | 'offline-fallback';
     fetchedAt: string;
     expiresAt: string;
