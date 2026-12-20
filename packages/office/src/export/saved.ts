@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { OfficeError } from '../core/errors.js';
-import type { OfficeAbortSignal, type RevisionMatch, type SourceRef } from '../storage.js';
+import type { OfficeAbortSignal, RevisionMatch, SourceRef } from '../storage.js';
 import { checkCancellation } from '../core/files.js';
 import type { DocExport, DocPort, EditorTarget } from '../docs/types.js';
 import type { WorkbookExport, WorkbookPort } from '../spreadsheets/repository.js';

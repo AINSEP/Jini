@@ -9,6 +9,14 @@ type CreateTask = (input: {
   input: { title: string; fields: { notes: string } };
   record: (input: { task: { id: string } }) => void;
 }) => { id: string };
+export type StickyQuery = { id?: string; query?: string; offset?: number };
+export type StickyMutation =
+  | ({ operation: 'create'; text: string; color: StickyMetadata['color'] })
+  | ({ operation: 'update' } & z.infer<typeof stickyPatch>)
+  | ({ operation: 'move'; id: string; position: number })
+  | ({ operation: 'pin'; id: string; bounds?: StickyBounds | undefined })
+  | ({ operation: 'unpin'; id: string });
+
 export interface StickyWindows {
   show(note: StickyNote): void;
   hide(id: string): void;
@@ -74,8 +82,10 @@ function reorder(storage: StickyStorage, id: string, position: number) {
 function bindConversion({ get, notes, createTask, storage, changed, windows }: {
   get: Get; notes: Notes; createTask: CreateTask; storage: StickyStorage; changed: () => void; windows?: StickyWindows | undefined;
 }) {
-  return ({ id }: { id: string }, { actor }: Pick<Actor, 'actor'> & { actor: 'agent' | 'user' }) => {
+  return ({ id, revision }: { id: string; revision?: number }, { actor }: Pick<Actor, 'actor'> & { actor: 'agent' | 'user' }) => {
     const sticky = get(id);
+    // Direct hosts can bind task conversion to the revision they reviewed.
+    if (revision !== undefined && revision !== sticky.revision) throw new OfficeError('stale-revision', 'The sticky changed before conversion.');
     const title = firstLine(sticky.text);
     if (!title) throw new OfficeError('invalid-data', 'Write something before converting this sticky.');
     const task = createTask({
@@ -108,7 +118,7 @@ export function createStickies({ storage, transaction, notes, createTask, moveTo
     const { color, order, pinned, bounds } = get(id);
     storage.save(id, { color, order, pinned, bounds, ...next });
   };
-  const pin = ({ id, pinned, bounds }: { id: string; pinned: boolean; bounds?: StickyBounds }) => {
+  const pin = ({ id, pinned, bounds }: { id: string; pinned: boolean; bounds?: StickyBounds | undefined }) => {
     // Native windows are optional for browser hosts.
     if (pinned && !desktopAvailable) throw new OfficeError('missing-capability', 'The host has not connected sticky windows.');
     write(() => patch(id, { pinned, ...(bounds && { bounds }) }));
@@ -119,8 +129,22 @@ export function createStickies({ storage, transaction, notes, createTask, moveTo
     return item;
   };
   const toTask = bindConversion({ get, notes, createTask, storage, changed, windows });
+  const edits = bindEdits({ storage, get, patch, write, notes });
   return {
-    get, ...bindEdits({ storage, get, patch, write, notes }), pin,
+    get, ...edits, pin,
+    listStickies({ id, query, offset = 0 }: StickyQuery = {}) {
+      const items = id === undefined ? storage.list(query) : [get(id)];
+      return { items: items.slice(offset), total: items.length, desktopAvailable };
+    },
+    mutateSticky(input: StickyMutation) {
+      switch (input.operation) {
+        case 'create': return edits.create(input);
+        case 'update': return edits.update(input);
+        case 'move': return edits.move(input);
+        case 'pin': return pin({ ...input, pinned: true });
+        case 'unpin': return pin({ ...input, pinned: false });
+      }
+    },
     toTask, toTodo: toTask, desktopAvailable, list: storage.list, pinned: storage.pinned, find: storage.get,
     saveBounds: (id: string, bounds: StickyBounds) => { if (storage.get(id)) patch(id, { bounds }); },
     remove: (id: string, caller: Actor) => { get(id); moveToTrash(id, caller); windows?.hide(id); },

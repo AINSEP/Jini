@@ -10,7 +10,7 @@ const draftFields = z.strictObject({
   title: z.string().trim().min(1),
   body: z.string(),
   tags: z.array(z.string().trim().min(1)),
-  links: z.array(noteLink),
+  links: z.array(noteLink.extend({ id: z.string().min(1) })),
 });
 const updateFields = draftFields.extend({ id: z.string(), revision: z.number().int().positive() });
 
@@ -31,7 +31,8 @@ function normalize({ draft, id }: { draft: NoteDraft; id: string }) {
 }
 
 export function createNotes({ storage, now, newId }: Ports) {
-  const get = ({ id }: { id: string }) => {
+  const get = (target: string | { id: string }) => {
+    const id = typeof target === 'string' ? target : target.id;
     const note = storage.get({ id });
     if (!note) throw new OfficeError('not-found', 'This note is unavailable.');
     return note;
