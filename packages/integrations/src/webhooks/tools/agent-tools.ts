@@ -150,7 +150,7 @@ const GET_DELIVERIES_TOOL: AgentToolDefinition = {
   description: `Fetches the delivery attempt log (status, attempts, HTTP response status, error message, signing generation, and timestamps) for one webhook subscription, ordered newest first.
 Use when: Debugging why a webhook endpoint is failing, checking whether a specific event was delivered or retried, or inspecting response codes and errors for a subscription.
 Don't use when: Finding subscription IDs or checking only the single latest delivery across all subscriptions — use webhooks_list_subscriptions instead; pausing or editing a failing subscription — use webhooks_pause_subscription or webhooks_update_subscription instead.
-Arguments: subscriptionId (required non-empty string from webhooks_list_subscriptions or webhooks_create_subscription) and optional limit (positive integer, defaults to 50 and capped at 200; non-positive values fall back to 50).
+Arguments: subscriptionId (required non-empty string from webhooks_list_subscriptions or webhooks_create_subscription) and optional limit (1–200 as a whole number; defaults to 50).
 Returns: {deliveries: [{id, subscriptionId, eventId, topic, status, attempts, nextAttemptAt, lastResponseStatus, lastError, signedWithVersion, createdAt, deliveredAt, deadAt}]}, sorted newest first by createdAt.
 Side effects: None; read-only delivery log query. Does not retry or resend any webhook delivery.
 Fails when: Caller lacks admin.integrations.manage (WEBHOOKS_FORBIDDEN), subscriptionId does not exist in this workspace (WEBHOOKS_SUBSCRIPTION_NOT_FOUND), or subscriptionId is missing or limit is not a finite number (ToolInputError).
@@ -187,7 +187,7 @@ Don't use when: Permanently disabling a subscription — use webhooks_delete_sub
 Arguments: subscriptionId (required non-empty string from webhooks_list_subscriptions) and optional paused (boolean, defaults to true to pause; pass false to resume).
 Returns: {subscription} containing the updated {id, label, targetUrl, topics, status ("paused" | "active"), secretVersion, previousSecretVersion, createdAt, updatedAt, disabledAt, version, lastDelivery (null)}.
 Side effects: Flips the subscription's durable status between "active" and "paused" and updates updatedAt/version. Does not alter label, targetUrl, topics, signing generation, or delivery history.
-Fails when: Caller lacks admin.integrations.manage (WEBHOOKS_FORBIDDEN), subscriptionId does not exist (WEBHOOKS_SUBSCRIPTION_NOT_FOUND), the subscription is already soft-deleted with status "disabled" (WEBHOOKS_VALIDATION_FAILED), or subscriptionId/paused have invalid types (ToolInputError).
+Fails when: Caller lacks admin.integrations.manage (WEBHOOKS_FORBIDDEN), subscriptionId does not exist (WEBHOOKS_SUBSCRIPTION_NOT_FOUND), the subscription is already soft-deleted with status "disabled" (WEBHOOKS_VALIDATION_FAILED), the record changes before the write (VERSION_CONFLICT), or subscriptionId/paused have invalid types (ToolInputError).
 Keywords: pause webhook, resume webhook, stop webhook deliveries. Example requests: "Temporarily pause deliveries for our post-notifications webhook." "Turn that paused webhook back on."`,
   sideEffects: "mutates-durable-state",
   authorization: { permission: MANAGE_INTEGRATIONS_PERMISSION },

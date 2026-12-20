@@ -44,7 +44,14 @@ test("omitted input is accepted; a missing action and an aborted run never send"
 
 test("the description names the host-supplied test error message verbatim", () => {
   const [entry] = createObservabilityAgentToolCatalog({ testErrorMessage });
-  assert.equal(entry!.description, "Send the fixed diagnostic 'Example test error — safe to ignore', one test span and one telemetry_test analytics event through this site's tracker. Requires admin system.write. No confirmation needed. Returns provider ids and signals accepted locally; this is not proof of remote delivery. Analytics still requires telemetry consent. Takes no arguments.");
+  assert.equal(entry!.description, `Send the fixed diagnostic 'Example test error — safe to ignore', one test span, one test metric, and one telemetry_test analytics event through this site's telemetry tracker.
+Use when: An admin wants to verify that configured observability and telemetry providers accept error, span, metric, and analytics signals locally.
+Don't use when: You want to read existing runtime errors or server output without emitting synthetic telemetry — use system_read_server_logs instead.
+Arguments: Takes no arguments; omit input or pass an empty object {}.
+Returns: { providers } listing each providerId and the array of signals ("error", "span", "analytics", "metric") accepted locally; local acceptance is not proof of remote delivery, and analytics still requires telemetry consent.
+Side effects: Emits synthetic diagnostic error, span, metric, and telemetry_test analytics events to configured trackers (no confirmation needed); does not alter site content or user records.
+Fails when: Input is not an object or contains any keys (ToolInputError), telemetry testing is not configured on this server (ToolInputError), the caller lacks admin system.write permission (OBSERVABILITY_FORBIDDEN), or the AbortSignal is aborted.
+Keywords: test telemetry, send test error, verify observability. Examples: "Send a test error to make sure our error tracking is working." / "Test whether our telemetry providers are receiving diagnostic events."`);
 });
 
 test("the contributor publishes the message it was given and the derived risk", () => {

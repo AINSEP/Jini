@@ -17,7 +17,7 @@ export function createObservabilityAgentToolCatalog({ testErrorMessage }: Observ
   return [{
     name: "observability_send_test_error",
     purpose: "Send a fixed diagnostic test error, span, metric, and analytics event through the site's telemetry tracker.",
-    description: `Send the fixed diagnostic error '${testErrorMessage}', one test span, one test metric, and one telemetry_test analytics event through this site's telemetry tracker.
+    description: `Send the fixed diagnostic '${testErrorMessage}', one test span, one test metric, and one telemetry_test analytics event through this site's telemetry tracker.
 Use when: An admin wants to verify that configured observability and telemetry providers accept error, span, metric, and analytics signals locally.
 Don't use when: You want to read existing runtime errors or server output without emitting synthetic telemetry — use system_read_server_logs instead.
 Arguments: Takes no arguments; omit input or pass an empty object {}.

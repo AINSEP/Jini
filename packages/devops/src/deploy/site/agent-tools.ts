@@ -99,7 +99,7 @@ Don't use when: Checking whether a static export would fail or drop links withou
 Arguments: Both optional — basePath (string subpath such as "/reponame" ONLY when the destination serves from a subpath; omit for root or custom domains) and clean (boolean, defaults to false; pass true to clear existing files in the server's configured export output directory before exporting). Output directory is server-configured and not caller-controllable.
 Returns: Immediate "running" ExportRunSnapshot {status: "running", startedAtIso, finishedAtIso: null, outputDir}. Because export runs asynchronously (seconds to minutes), poll deployment_get_export_status to observe completion, counts, and failures.
 Side effects: Reserves the process-local single-flight export slot and writes exported static files into the configured export output directory (wiping prior output first if clean is true). Never modifies the running site's database, content, or Dockerfile.
-Fails when: Caller lacks system.export (ToolPermissionDeniedError / ForbiddenError), another export or diagnostic is already running in this process (code ALREADY_RUNNING), or input/clean/basePath have invalid types (ToolInputError). Export-time failures (such as a non-empty outputDir when clean is false) settle asynchronously into status "errored" on deployment_get_export_status.
+Fails when: Caller lacks system.export (ToolPermissionDeniedError), another export or diagnostic is already running in this process (code ALREADY_RUNNING), or input/clean/basePath have invalid types (ToolInputError). Export-time failures (such as a non-empty outputDir when clean is false) settle asynchronously into status "errored" on deployment_get_export_status.
 Keywords: static export, build static site, export html files. Example requests: "Export my website as static HTML files." "Run a clean static export for hosting under /docs."`,
     sideEffects: "mutates-durable-state",
     authorization: { permission: "system.export" },
@@ -115,7 +115,7 @@ Don't use when: Producing persistent static files on disk — use deployment_tri
 Arguments: Takes no arguments (omit input or pass an empty object {}).
 Returns: {ok, counts: {routesSucceeded, routesFailed, assetsSucceeded, assetsFailed}, failedRoutes: [{path, kind, reason}], failedAssets: [{url, reason}], skippedManifestEntries: [{reason, detail}], unreferencedThemeFiles, droppedReferences: [{page, url, attribute, reason ("not-exported" | "needs-server")}] (capped at 200), basePath?, basePathRewriteWarning?}. ok is true only when zero routes and zero assets failed.
 Side effects: None persistent; briefly reserves the process-local export slot, writes to a temporary directory, deletes the temporary directory on completion, and restores the prior export snapshot. Never modifies the site, export output directory, credentials, or remote hosts.
-Fails when: Caller lacks system.read (ToolPermissionDeniedError / ForbiddenError), another export is already running in this process (code ALREADY_RUNNING), or unexpected input keys are passed (ToolInputError).
+Fails when: Caller lacks system.read (ToolPermissionDeniedError), another export is already running in this process (code ALREADY_RUNNING), unexpected input keys are passed (ToolInputError), or the export engine or temporary storage fails.
 Keywords: diagnose static export, check broken export links, preflight static publish. Example requests: "Check if anything would break when exporting my site as static files." "Why was our static site publish refused?"`,
     sideEffects: "none",
     authorization: { permission: "system.read" },
@@ -129,9 +129,9 @@ Keywords: diagnose static export, check broken export links, preflight static pu
 Use when: Polling after deployment_trigger_export to see whether the export finished, failed, or had route/asset failures, or checking whether an export is currently running before starting a new one.
 Don't use when: Starting a new static export — use deployment_trigger_export instead; running a fresh read-only diagnostic check without writing persistent files — use deployment_diagnose_static_export instead.
 Arguments: Takes no arguments (omit input or pass an empty object {}).
-Returns: ExportRunSnapshot with {status ("idle" | "running" | "completed" | "errored"), startedAtIso, finishedAtIso, outputDir}; when status is "completed", also includes {ok, counts: {routesSucceeded, routesFailed, assetsSucceeded, assetsFailed}, failedRoutes, failedAssets, skippedManifestEntries, unreferencedThemeFiles, droppedReferences, basePath?, basePathRewriteWarning?} (ok is true only when both routesFailed and assetsFailed are 0); when status is "errored", includes {error}.
+Returns: ExportRunSnapshot with {status ("idle" | "running" | "completed" | "errored"), startedAtIso, finishedAtIso, outputDir}; when status is "completed", also includes {ok, counts: {routesSucceeded, routesFailed, assetsSucceeded, assetsFailed}, failedRoutes, failedAssets, skippedManifestEntries, unreferencedThemeFiles, droppedReferences, basePath?, basePathRewriteWarning?} (ok is true only when every route and asset exported successfully); when status is "errored", includes {error}.
 Side effects: None; reads in-memory process-local state with no disk or network I/O.
-Fails when: Caller lacks system.read (ToolPermissionDeniedError / ForbiddenError) or unexpected input keys are passed (ToolInputError).
+Fails when: Caller lacks system.read (ToolPermissionDeniedError) or unexpected input keys are passed (ToolInputError).
 Keywords: export status, static build progress, check export result. Example requests: "Is the static site export finished yet?" "Did any pages or images fail in the last static export?"`,
     sideEffects: "none",
     authorization: { permission: "system.read" },
@@ -147,7 +147,7 @@ Don't use when: Saving changes to the Dockerfile — use deployment_set_dockerfi
 Arguments: Takes no arguments (omit input or pass an empty object {}).
 Returns: {exists: true, contents: "<file text>", etag: '"<sha256>"'} when a repo-root Dockerfile exists, or {exists: false, contents: null, etag: 'W/"missing"'} when none exists yet. Pass etag as ifMatch to deployment_set_dockerfile.
 Side effects: None; read-only filesystem check and read of the fixed repo-root Dockerfile path. Does not validate, build, or deploy any container image.
-Fails when: Caller lacks system.read (ToolPermissionDeniedError / ForbiddenError) or unexpected input keys are passed (ToolInputError).
+Fails when: Caller lacks system.read (ToolPermissionDeniedError) or unexpected input keys are passed (ToolInputError).
 Keywords: read dockerfile, view docker config, get dockerfile etag. Example requests: "Show me what is currently in our Dockerfile." "Check if this site has a Dockerfile set up."`,
     sideEffects: "none",
     authorization: { permission: "system.read" },
@@ -163,7 +163,7 @@ Don't use when: Reading the current Dockerfile or getting a fresh etag — use d
 Arguments: contents (required non-empty string — full replacement file text; previous contents are not backed up and Dockerfile syntax is not validated) and ifMatch (required non-empty string — the etag returned by deployment_get_dockerfile or a prior deployment_set_dockerfile call). Path is fixed to the repo-root Dockerfile and cannot be changed.
 Returns: The updated DockerfileSourceSnapshot {exists: true, contents, etag} reflecting the newly written file and its new sha256 etag.
 Side effects: Overwrites or creates the repo-root Dockerfile on disk. Does not validate Dockerfile syntax, back up prior contents, run docker build, restart services, or deploy anything.
-Fails when: Caller lacks system.write (ToolPermissionDeniedError / ForbiddenError), contents or ifMatch are missing/empty or input is not an object (ToolInputError), or the file on disk changed since ifMatch was read (ToolInputError whose message includes the current etag and current file contents so you can reconcile and retry).
+Fails when: Caller lacks system.write (ToolPermissionDeniedError), contents or ifMatch are missing/empty or input is not an object (ToolInputError), or the file on disk changed since ifMatch was read (ToolInputError whose message includes the current etag and current file contents so you can reconcile and retry).
 Keywords: edit dockerfile, update docker config, save dockerfile. Example requests: "Update our Dockerfile to use Node 22." "Create a Dockerfile for deploying this site."`,
     sideEffects: "mutates-durable-state",
     authorization: { permission: "system.write" },

@@ -40,11 +40,25 @@ it("preserves the eight catalog IDs, required fields and independent risk map wi
   expect(catalog.map(tool => tool.name)).toEqual(["site_import_backup", "site_import_list", "site_backup_plan", "site_backup_push", "site_share_create", "site_export_static", "site_share_list", "site_share_revoke"]);
   for (const tool of catalog) expect(tool.sideEffects).toBe(siteBackupDerivedRisk.get(tool.name));
   const byId = indexCatalogById({ catalog });
-  expect(byId.get("site_import_backup")).toMatchObject({ description: "Import site", inputSchema: { oneOf: [{ required: ["url"] }, { required: ["uploadId"] }] } });
+  expect(byId.get("site_import_backup")).toMatchObject({ description: `Verify a site backup archive from a public HTTPS share URL or authenticated ZIP upload and prepare it for owner setup. Import site
+Use when: Creating a new site from an exported site backup ZIP or public share link.
+Don't use when: Listing previous imports — use site_import_list instead; creating a shareable backup archive of this site — use site_share_create instead; backing up this site to a private Git repository — use site_backup_plan and site_backup_push instead.
+Arguments: Supply exactly one source: url (public HTTPS share URL) OR uploadId (ID from the authenticated application/zip upload endpoint; never a filesystem path). Optional displayName (1–200 characters) and requestId (1–128 letters, digits, dashes, or underscores; reuse only when retrying the same import).
+Returns: A SiteImportView with importId, status, source, instructions and optional setupUrl or adminUrl. A newly staged import has status needs-owner and null newSiteId and newSiteName. A refusal can return { ok: false, code, message }.
+Side effects: Downloads the linked archive or consumes the upload, verifies and stages it, and records the import in the caller's private history. The owner completes setup to create and start the site.
+Fails when: Caller lacks system.write permission (SITE_BACKUP_FORBIDDEN), local site import is not configured (UNAVAILABLE), input is malformed or passes both/neither url and uploadId (ToolInputError or INVALID_INPUT), the import lane or staging area is full (BUSY), staging lacks space (INSUFFICIENT_STORAGE), the request ID was used for a different source (REQUEST_CONFLICT), the upload is missing, expired, or used (NOT_FOUND or UPLOAD_USED), or the download fails (DOWNLOAD_FAILED, DOWNLOAD_TIMEOUT, or INVALID_CONTENT_TYPE). Archive verification can also refuse the import.
+Keywords: import site, restore backup zip, clone share link, "Import a site from this backup link", "Create a new site from the ZIP I uploaded"`, inputSchema: { oneOf: [{ required: ["url"] }, { required: ["uploadId"] }] } });
   expect(byId.get("site_backup_plan")).toMatchObject({ inputSchema: { required: ["owner", "repo"], properties: { commitMessage: { description: "Commit copy" } } } });
   expect(byId.get("site_backup_push")).toMatchObject({ inputSchema: { required: ["planId"] } });
   expect(byId.get("site_share_revoke")).toMatchObject({ inputSchema: { required: ["shareId"] } });
-  expect(byId.get("site_share_create")?.description).toBe("Share archive");
+  expect(byId.get("site_share_create")?.description).toBe(`Create a downloadable backup ZIP export/share of this site, or poll an in-progress create job using its jobId. Share archive
+Use when: Generating a shareable or downloadable backup ZIP of this site's content, media, themes, and settings, or checking progress on a running share export.
+Don't use when: Exporting rendered static HTML pages to open locally in a browser — use site_export_static instead; backing up to a private Git repository — use site_backup_plan and site_backup_push instead; listing or revoking existing shares — use site_share_list or site_share_revoke instead.
+Arguments: jobId (optional 36-character lowercase hex/hyphen UUID) only when polling an in-progress create call; omit to start a new export. No other fields are accepted.
+Returns: On completion: a SiteShareView ({ shareId, site, status, downloadUrl, credentialWarnings, needsAcknowledgement, url (which may be null), and optional notes or message }). While still running: { jobId, phase ("preparing" | "archive-or-upload"), progress: { filesDone, filesTotal, bytesDone, bytesTotal } } — poll again with the same jobId. On refusal: { ok: false, code, message }.
+Side effects: Archives the site into a private ZIP, uploads it to configured share storage if set, and registers a new entry in the site's private export registry.
+Fails when: Caller lacks site-backup.push permission (SITE_BACKUP_FORBIDDEN), share backend is unconfigured (UNAVAILABLE), input has extra fields or a malformed jobId (INVALID_INPUT / ToolInputError), another export is running (BUSY), a polled jobId is unknown or belongs to another principal (JOB_NOT_FOUND), the export includes saved keys (INVALID_INPUT), remote delivery is configured and there are credential warnings (UNSAFE_FILE), or the job is cancelled (CANCELLED).
+Keywords: export site zip, create site share, download site backup, "Create a downloadable backup ZIP of my site", "Generate a share link to copy this site"`);
 });
 
 it("offers optional credential-warning acknowledgement only on private backup pushes", () => {

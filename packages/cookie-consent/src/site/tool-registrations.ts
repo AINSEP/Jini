@@ -43,9 +43,13 @@ const CONFIG = {
 };
 /** Full schemas are also checked inside the shared service; no input can approve its own write. */
 export const consentAgentToolCatalog: AgentToolDefinition[] = [
-  ...['consent_get_readiness', 'consent_explain_blocked'].map(name => ({ name, purpose: 'Check cookie consent on one rendered public page.', description: `Check cookie consent on one rendered public page.
-Use when: You need a readiness check or an explanation of why declared resources are held.
-Don't use when: You need the saved configuration or revision IDs. Use consent_get_settings.
+  ...['consent_get_readiness', 'consent_explain_blocked'].map(name => ({ name, purpose: name === 'consent_get_readiness' ? 'Check cookie consent readiness on one public page.' : 'Explain why resources are held before consent.', description: `${name === 'consent_get_readiness'
+    ? `Check cookie consent readiness on one public page.
+Use when: You want to see what could prevent enabling consent on a sample page.
+Don't use when: You want an explanation of how declared resources are held. Use consent_explain_blocked.`
+    : `Explain why resources are held before consent.
+Use when: You want a sample page's diagnostics and an explanation of when optional scripts can run.
+Don't use when: You only want readiness diagnostics. Use consent_get_readiness.`} For saved configuration or revision IDs, use consent_get_settings.
 Arguments: Optional path is a local public page path and defaults to /.
 Returns: Sampled paths, readiness, categories, declarations, receipt health, warnings, blocking problems, and limitations. consent_explain_blocked also returns explanation.
 Side effects: Renders one page and checks receipt storage without recording a visitor choice.

@@ -7,7 +7,7 @@ export const serverLogsAgentToolCatalog = [{
   description: `Reads this site's recent server and assistant daemon log lines (source "server" or "daemon"), including errors, warnings, and unhandled rejections kept across restarts.
 Use when: The user asks what went wrong, wants to inspect recent server errors or warnings, or needs to diagnose why a server action failed.
 Don't use when: You want to send a synthetic test error to observability (use observability_send_test_error instead) or inspect a live rendered web page or screenshot (use web_screenshot_page instead).
-Arguments: All fields are optional: level (minimum severity: "debug", "info", "warn", or "error"; "warn" returns warnings and errors), sinceIso (ISO-8601 date-time lower bound), contains (case-insensitive substring, at most 200 characters), and limit (integer 1-500, default 100).
+Arguments: All fields are optional: level (minimum severity: debug, info, warn, error; warn returns warnings and errors), sinceIso (ISO-8601 date-time lower bound), contains (case-insensitive text, at most 200 characters), and limit (1-500, default 100).
 Returns: { entries: [{ seq, at, level, source, message }], matched, buffered, truncated, capturing } where entries are the newest matching lines ordered oldest first, secrets are redacted, seq restarts at 1 after a restart, and capturing: false means logging is not active (an empty list does not prove there were no errors).
 Side effects: None; read-only.
 Fails when: Input is not an object or any filter is invalid (ToolInputError from ServerLogFilterError), or the caller lacks system.read permission (SERVER_LOGS_FORBIDDEN).

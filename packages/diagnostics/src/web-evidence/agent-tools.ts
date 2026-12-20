@@ -45,7 +45,7 @@ export const siteEvidenceAgentToolCatalog: AgentToolDefinition[] = [
       "page.read_text or page.context instead (this loads a fresh anonymous page, not an open tab). To " +
       "search the public web or external hosts, use web_search instead — this tool only loads paths on " +
       "this site's own origin.\n" +
-      "Arguments: paths (required array of 1–5 site-relative paths on THIS site, e.g. '/' or '/pricing'; " +
+      "Arguments: paths (required array of 1–5 site-relative paths, never URLs, e.g. '/' or '/pricing'; " +
       "absolute URLs, protocol-relative paths and '..' segments are skipped as 'invalid-path', and paths " +
       "past 5 are skipped as 'page-cap'). Optional consentAcceptSelector (CSS selector clicked once after " +
       "initial observation to record 'after'-phase behaviour), collectAccessibility (defaults to true; " +
@@ -57,10 +57,10 @@ export const siteEvidenceAgentToolCatalog: AgentToolDefinition[] = [
       "IT REPORTS EVIDENCE, NOT VERDICTS: there is no pass/fail, no score, and no compliance assessment, " +
       "and a page in 'skipped' was not inspected at all.\n" +
       "Side effects: None — read-only; loads fresh anonymous pages on this site's verified origin only " +
-      "(15s per page, 60s total budget), never submits forms or non-GET requests, never returns cookie " +
+      "(15s per page, 60s total budget), never submits a form or any non-GET request that writes data, never returns cookie " +
       "values, and persists nothing.\n" +
       "Fails when: Caller lacks content.read authorization, input fails validation, or the workspace has " +
-      "no verified canonical origin (origin port error propagates). Browser unavailability, timeouts, " +
+      "no verified canonical origin (OriginNotVerifiedError can propagate from the origin port). Browser unavailability, timeouts, " +
       "off-origin redirects and per-page load errors are reported in browser/skipped rather than throwing.",
     metadata: {
       search: {
