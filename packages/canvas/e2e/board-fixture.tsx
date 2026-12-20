@@ -1,10 +1,12 @@
 import { createRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BoardCanvas, type BoardLayoutHandle, type BoardScenePort, type BoardStorePort } from '@jini-ai/canvas/board';
+import { BoardCanvas, offlineScreenDocument, type BoardLayoutHandle, type BoardScenePort, type BoardStorePort } from '@jini-ai/canvas/board';
 import {
   createExcalidrawBoardScene, excalidrawBoardScene, realSketchEditorEngine, SketchEditor,
   type SketchScene, type SketchSvgExport,
 } from '@jini-ai/canvas/adapters/excalidraw';
+import { PrototypePlayer, type PrototypeMeasureRequest } from '@jini-ai/canvas/prototype';
+import { createBrowserMeasure } from '@jini-ai/canvas/adapters/browser-capture';
 import { InspectPanel, LayoutPanel, LintPanel, type InspectPanelProps, type LayoutPanelProps, type LintPanelProps } from '@jini-ai/canvas/panels';
 import type { CanvasDrawingElement, CanvasScreenInspection, CanvasScreenLint, CanvasSnapshot } from '@jini-ai/canvas';
 import sample from '../examples/event-schedule.json';
@@ -122,7 +124,8 @@ const editor = <BoardCanvas layoutRef={layoutRef} fixedScreenSize={narrow}
 />;
 
 const root = createRoot(document.querySelector('#root')!);
-root.render(params.has('inspect') ? <InspectionFixture />
+root.render(params.has('prototype') ? <PrototypeFixture />
+  : params.has('inspect') ? <InspectionFixture />
   : params.has('layout-panel') ? <LayoutFixture />
   : params.has('lint') ? <LintFixture />
   : params.has('drawing') ? <DrawingExportFixture /> : narrow
@@ -308,4 +311,45 @@ function LayoutFixture() {
     labels={layoutLabels} readLayout={readPanelLayout} setLayout={writePanelLayout}
     onSaved={result => setRevision(result.revision)}
   />;
+}
+
+function PrototypeFixture() {
+  // This fixture mounts once and does not expose a store or mutation callback to the player.
+  const frame = { x: 0, y: 0, width: 400, height: 400, viewportWidth: 400, scale: 0.5 };
+  const flow: CanvasSnapshot = {
+    ...sample as CanvasSnapshot, id: 'prototype', revision: 0, startScreenId: 'start',
+    screens: [
+      { ...frame, id: 'start', title: 'Start screen', html: `
+        <div data-agent-element="Outer" style="position:absolute;left:20px;top:20px;width:200px;height:150px">
+          <a data-agent-element="Next screen" target="_top" href="/hostile-navigation"
+            style="position:absolute;left:20px;top:40px;width:100px;height:50px">Linked text</a>
+          <img src="data:image/png;base64,invalid" onerror="parent.postMessage('prototype-script-ran','*')">
+        </div>
+        <a href="/hostile-navigation" target="_top" download style="position:absolute;left:300px;top:20px">Download</a>` },
+      { ...frame, id: 'second', title: 'Second screen', html: '<button data-agent-element="Open overlay" style="margin:30px">Open</button>' },
+      { ...frame, id: 'overlay', title: 'Details overlay', html: '<button data-agent-element="Close details">Close details</button>' },
+    ],
+    hotspots: [
+      { id: 'outer', screenId: 'start', handle: 'Outer', action: 'back' },
+      { id: 'next', screenId: 'start', handle: 'Next screen', action: 'navigate', targetId: 'second' },
+      { id: 'hover', screenId: 'second', handle: 'Open overlay', action: 'overlay', targetId: 'overlay', trigger: 'hover' },
+      { id: 'close', screenId: 'overlay', handle: 'Close details', action: 'back' },
+    ],
+  };
+  const errors: string[] = [];
+  const principal = { id: 'prototype-owner', kind: 'user' as const, roles: [] };
+  const measure = ({ screen, body, viewport, handles, signal }: PrototypeMeasureRequest) =>
+    createBrowserMeasure({
+      document,
+      resolveDocument: async () => ({
+        boardId: flow.id, principalId: principal.id, revision: flow.revision, screenId: screen.id,
+        html: offlineScreenDocument({ body, viewportWidth: viewport.width }), viewport, assertCurrent: () => true,
+      }),
+    }).measure({ board: flow, principal, screenId: screen.id, handles }, { signal });
+  Object.assign(window, { prototypeStatus: () => ({ errors, revision: flow.revision, saved: localStorage.getItem(key) }) });
+  window.addEventListener('message', event => {
+    if (event.data === 'prototype-script-ran') errors.push(event.data);
+  }, { once: true });
+  return <PrototypePlayer board={flow} measure={measure} documents={{ resolveDocument: ({ screen }) => screen.html }}
+    onError={error => errors.push(error.code)} />;
 }

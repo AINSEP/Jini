@@ -370,6 +370,15 @@
    "LintPanelProps": "interface:12a3717d58"
   }
  },
+ "./prototype": {
+  "types": "./dist/prototype/index.d.ts",
+  "symbols": {
+   "PrototypeMeasureRequest": "interface:52e15b69f4",
+   "PrototypePlayer": "function:676ff63bc3",
+   "PrototypePlayerError": "interface:c649ae3821",
+   "PrototypePlayerProps": "interface:7729c04908"
+  }
+ },
  "./sketch-editor": {
   "types": "./dist/sketch-editor/index.d.ts",
   "symbols": {
