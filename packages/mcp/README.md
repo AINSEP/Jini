@@ -76,7 +76,7 @@ tool definitions, discovery, validation, repair, and outcome mapping.
 
 ```ts
 import { createCommandSurface, createMcpHttpHandler } from '@jini-ai/mcp';
-import { app, authenticate, policy, operations, type Caller } from './host.js';
+import { app, authenticate, operations, type Caller } from './host.js';
 
 const surface = createCommandSurface<Caller>({
   commands: [{ id: 'articles.open', description: 'Read a published article', readOnly: true,
@@ -95,7 +95,7 @@ app.post('/mcp', createMcpHttpHandler(surface, { resolveContext: authenticate })
 import { z } from 'zod/v4';
 import { createMcpHttpHandler } from '@jini-ai/mcp';
 import { createCommandSurface } from '@jini-ai/mcp/zod';
-import { app, authenticate, policy, operations, type Caller } from './host.js';
+import { app, authenticate, operations, type Caller } from './host.js';
 
 const commands = [{ id: 'notes.search', description: 'Find notes by phrase', readOnly: true,
   input: z.object({ phrase: z.string().min(1) }).strict() }] as const;
