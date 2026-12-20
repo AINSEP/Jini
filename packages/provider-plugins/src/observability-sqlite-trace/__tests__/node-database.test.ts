@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { expect, it, vi } from 'vitest';
 import * as traceLoader from '../load.js';
 import { enableTraceWal } from '../node-database.js';
@@ -40,6 +41,29 @@ it('exports the real synchronous database opener and uses it in the trace loader
       await trace.close();
     }
   } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('preserves the caller aggregate message and both failures when rollback fails', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'jini-trace-rollback-'));
+  const db = traceLoader.openSqliteTraceDatabase({ path: join(root, 'trace.sqlite') });
+  const exec = DatabaseSync.prototype.exec;
+  const rollback = new Error('rollback unavailable');
+  const original = new AggregateError([new Error('write failed')], 'Could not persist trace rows.');
+  const spy = vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (this: DatabaseSync, sql: string) {
+    // Fail only cleanup so SQLite still starts a real transaction.
+    if (sql === 'ROLLBACK') throw rollback;
+    return exec.call(this, sql);
+  });
+  try {
+    const failure = await db.transaction({ work: () => { throw original; } }).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(AggregateError);
+    expect(failure).toMatchObject({ message: original.message, errors: [original, rollback] });
+    expect(spy).toHaveBeenCalledWith('ROLLBACK');
+  } finally {
+    spy.mockRestore();
+    db.close();
     await rm(root, { recursive: true, force: true });
   }
 });

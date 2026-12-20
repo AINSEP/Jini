@@ -79,7 +79,11 @@ async function transaction<T>(db: DatabaseSync, work: () => T | Promise<T>): Pro
     // Some SQLite errors already roll back the transaction.
     if (db.isTransaction) {
       try { db.exec('ROLLBACK'); }
-      catch (rollback) { throw new AggregateError([error, rollback], 'Could not roll back SQLite tracing.'); }
+      catch (rollback) {
+        // Preserve the caller's diagnostic while retaining both failures for inspection.
+        const message = error instanceof AggregateError ? error.message : 'Could not roll back SQLite tracing.';
+        throw new AggregateError([error, rollback], message);
+      }
     }
     throw error;
   }
