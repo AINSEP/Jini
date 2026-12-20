@@ -1,6 +1,6 @@
 import { isAbortError } from '@jini-ai/core/text';
 import { CanvasInputError, diagnosticLabel, rejectInput } from '../../commands/input.js';
-import type { CanvasMeasureRequest, CanvasSignal } from '../../ports.js';
+import type { CanvasLintRequest, CanvasSignal } from '../../ports.js';
 import { captureDeadline, type CaptureDeadline } from './deadline.js';
 import { createCaptureFrame, loadCaptureFrame, type CaptureViewport } from './frame.js';
 
@@ -21,7 +21,7 @@ export interface BrowserOfflineSource extends BrowserOfflineDocumentKey {
 export interface BrowserMeasureEnvironment {
   readonly document: Document;
   readonly resolveDocument: (
-    required: Omit<CanvasMeasureRequest, 'handles'>,
+    required: CanvasLintRequest,
     options: { readonly signal: AbortSignal },
   ) => Promise<BrowserOfflineSource>;
 }
@@ -29,8 +29,8 @@ export interface BrowserMeasureEnvironment {
 class OfflineDocumentError extends Error {
   readonly code = 'canvas.port.failed';
 
-  constructor(cause: unknown) {
-    super('measure could not complete offline rendering. Details: canvas.port.failed', { cause });
+  constructor(operation: 'measure' | 'lint', cause: unknown) {
+    super(`${operation} could not complete offline rendering. Details: canvas.port.failed`, { cause });
   }
 }
 
@@ -68,7 +68,7 @@ async function assertCurrent(source: BrowserOfflineSource, key: BrowserOfflineDo
 }
 
 async function inspectFrame<T>(document: Document, source: BrowserOfflineSource, key: BrowserOfflineDocumentKey,
-  deadline: CaptureDeadline, read: (doc: Document) => T): Promise<T> {
+  deadline: CaptureDeadline, read: (doc: Document, deadline: CaptureDeadline) => T): Promise<T> {
   const frame = createCaptureFrame({ document, viewport: source.viewport, html: source.html });
   try {
     const doc = await loadCaptureFrame({ body: document.body, frame, deadline, screenId: key.screenId });
@@ -76,7 +76,7 @@ async function inspectFrame<T>(document: Document, source: BrowserOfflineSource,
     doc.documentElement.getBoundingClientRect();
     await deadline.wait(doc.fonts.ready);
     await assertCurrent(source, key, deadline);
-    const result = read(doc);
+    const result = read(doc, deadline);
     await assertCurrent(source, key, deadline);
     return result;
   } finally {
@@ -84,10 +84,9 @@ async function inspectFrame<T>(document: Document, source: BrowserOfflineSource,
   }
 }
 
-// TODO(job 16): Use this offline document lifecycle for contrast readback.
 export async function withOfflineDocument<T>({ document, resolveDocument }: BrowserMeasureEnvironment,
-  request: Omit<CanvasMeasureRequest, 'handles'>, signal: CanvasSignal, timeoutMs: number,
-  read: (doc: Document) => T): Promise<T> {
+  request: CanvasLintRequest, signal: CanvasSignal, timeoutMs: number,
+  read: (doc: Document, deadline: CaptureDeadline) => T, operation: 'measure' | 'lint' = 'measure'): Promise<T> {
   const { board, principal, screenId } = request;
   const key = { boardId: board.id, principalId: principal.id, screenId, revision: board.revision };
   const deadline = captureDeadline(timeoutMs, { signal });
@@ -103,7 +102,7 @@ export async function withOfflineDocument<T>({ document, resolveDocument }: Brow
     signal.throwIfAborted();
     if (deadline.signal.aborted) rejectInput('canvas.document.timeout', `Offline rendering exceeded ${timeoutMs} ms.`);
     if (cause instanceof CanvasInputError || isAbortError({ error: cause })) throw cause;
-    throw new OfflineDocumentError(cause);
+    throw new OfflineDocumentError(operation, cause);
   } finally {
     deadline.dispose();
   }

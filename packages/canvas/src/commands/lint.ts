@@ -1,8 +1,10 @@
+import { isAbortError } from '@jini-ai/core/text';
 import type { Invocation } from '../command-dispatch.js';
-import type { CanvasHotspot, CanvasLintCoverage, CanvasLintFinding, CanvasScreenLint, CanvasScreen, CanvasToken } from '../contracts.js';
-import type { CanvasHtmlPort, CanvasSourceNode } from '../ports.js';
+import type { CanvasContrastSample, CanvasHotspot, CanvasLintCoverage, CanvasLintFinding, CanvasScreenLint, CanvasScreen, CanvasToken } from '../contracts.js';
+import { maxContrastSamples, type CanvasHtmlPort, type CanvasSourceNode } from '../ports.js';
+import { assertRevision, readBoard } from './export.js';
 import { readInlineStyle } from './inline-style.js';
-import { CanvasInputError, diagnosticLabel, id } from './input.js';
+import { CanvasInputError, diagnosticLabel, id, rejectInput } from './input.js';
 import { scanStyle } from './inspect.js';
 import { screenById } from './screen.js';
 import { tokenReadback } from './token.js';
@@ -154,11 +156,11 @@ function scannedSource(html: CanvasHtmlPort, source: string): Source {
   }
 }
 
-class CanvasLintSourceError extends Error {
+class CanvasLintPortError extends Error {
   readonly code = 'canvas.port.failed';
 
-  constructor(cause: unknown) {
-    super('html could not complete screen lint. Details: canvas.port.failed', { cause });
+  constructor(port: 'html' | 'lint', cause: unknown) {
+    super(`${port} could not complete screen lint. Details: canvas.port.failed`, { cause });
   }
 }
 
@@ -172,7 +174,7 @@ function sourceFor(html: CanvasHtmlPort, source: string, signal: Invocation['con
     // Keep native cancellation and leave adapter details out of the tool result.
     signal.throwIfAborted();
     if (error instanceof Error && error.name === 'AbortError') throw error;
-    throw new CanvasLintSourceError(error);
+    throw new CanvasLintPortError('html', error);
   }
 }
 
@@ -262,10 +264,89 @@ function handleCounts(elements: readonly Element[]): Map<string, number> {
   return counts;
 }
 
-function lintElements({ elements, tokens, report, linksAt }: {
+function contrastFinding(sample: CanvasContrastSample): Finding | undefined {
+  const { handle, ratio } = sample;
+  if (ratio === 'unknown') return { handle, code: 'canvas.lint.contrast-unknown', severity: 'warning',
+    message: 'Text contrast is unknown. Check the rendered foreground and background manually.' };
+  const minimum = sample.largeText ? 3 : 4.5;
+  // Use the raw value for the comparison and message so a failing ratio never looks like a pass.
+  if (ratio < minimum) return { handle, code: 'canvas.lint.contrast', severity: 'error',
+    message: `Text contrast is ${ratio}:1. Adjust the foreground or background to reach ${minimum}:1.` };
+  return undefined;
+}
+
+function invalidContrast(field: string): never {
+  return rejectInput('canvas.port.invalid', `lint returned invalid ${field}.`);
+}
+
+function validateSample(value: unknown, counts: ReadonlyMap<string, number>): CanvasContrastSample {
+  if (!value || typeof value !== 'object') invalidContrast('contrast sample');
+  const { handle, ratio, largeText } = value as Record<string, unknown>;
+  if (typeof handle !== 'string' || counts.get(handle) !== 1) invalidContrast('contrast sample handle');
+  if (ratio === 'unknown' && largeText === undefined) return { handle, ratio };
+  if (typeof ratio !== 'number' || !(ratio >= 1 && ratio <= 21)) invalidContrast('contrast ratio (expected 1–21)');
+  if (typeof largeText !== 'boolean') invalidContrast('contrast sample largeText');
+  return { handle, ratio, largeText };
+}
+
+function validatedContrast(value: unknown, elements: readonly Element[]) {
+  if (!value || typeof value !== 'object') invalidContrast('contrast result');
+  const { contrast, samples } = value as Record<string, unknown>;
+  if (typeof contrast !== 'boolean') invalidContrast('contrast coverage');
+  if (!Array.isArray(samples) || samples.length > maxContrastSamples) invalidContrast('contrast samples');
+  // A port that did not run the check cannot report sampled results.
+  if (!contrast && samples.length) invalidContrast('contrast coverage');
+  const counts = handleCounts(elements);
+  const byHandle = new Map<string, CanvasContrastSample>();
+  for (const row of samples) {
+    const sample = validateSample(row, counts);
+    if (byHandle.has(sample.handle)) invalidContrast('duplicate contrast sample handle');
+    byHandle.set(sample.handle, sample);
+  }
+  return { contrast, samples: byHandle };
+}
+
+async function assertPinned({ board, dependencies, context: { signal } }: Invocation): Promise<void> {
+  const current = await readBoard({ dependencies, boardId: board.id, signal });
+  // The same revision on a different board does not satisfy the pin.
+  if (current.id !== board.id) rejectInput('canvas.revision.stale', `Board ${diagnosticLabel(board.id)} changed. Read its revision again.`);
+  assertRevision({ board: current, expected: board.revision });
+}
+
+const contrastInputCodes = new Set(['canvas.document.stale', 'canvas.document.timeout', 'canvas.document.unsafe', 'canvas.lint.limit']);
+
+async function checkContrast(invocation: Invocation, screenId: string, source: Source) {
+  const { board, dependencies: { lint }, turn, context: { signal } } = invocation;
+  // Unsafe markup still receives source findings without sending the document to a browser.
+  if (!lint || source.coverage === 'unsafe') return { contrast: false, samples: new Map<string, CanvasContrastSample>() };
+  await assertPinned(invocation);
+  let result: unknown;
+  try {
+    result = await lint.check({ board, principal: turn.principal, screenId }, { signal });
+  } catch (cause) {
+    // Preserve native cancellation and trusted document diagnostics without exposing adapter exceptions.
+    signal.throwIfAborted();
+    if (isAbortError({ error: cause })) throw cause;
+    if (cause instanceof CanvasInputError && contrastInputCodes.has(cause.code)) throw cause;
+    throw new CanvasLintPortError('lint', cause);
+  }
+  await assertPinned(invocation);
+  return validatedContrast(result, source.elements);
+}
+
+function styleFindings(element: Element, handle: string, tokens: readonly CanvasToken[], samples: ReadonlyMap<string, CanvasContrastSample>): Finding[] {
+  const findings = driftFindings(element.style, tokens, handle);
+  const sample = samples.get(handle);
+  const contrast = sample && contrastFinding(sample);
+  if (contrast) findings.push(contrast);
+  return findings;
+}
+
+function lintElements({ elements, tokens, report, linksAt, samples }: {
   elements: readonly Element[];
   tokens: readonly CanvasToken[];
   report: Report;
+  samples: ReadonlyMap<string, CanvasContrastSample>;
   linksAt: (handle: string, count: number) => Finding[];
 }): void {
   const counts = handleCounts(elements);
@@ -282,19 +363,18 @@ function lintElements({ elements, tokens, report, linksAt }: {
     }
     // A unique, valid handle makes the suggested token replacement addressable.
     if (handle !== undefined && count === 1 && !findings.some(finding => finding.code.endsWith('-handle'))) {
-      findings.push(...driftFindings(element.style, tokens, handle));
+      findings.push(...styleFindings(element, handle, tokens, samples));
     }
     findings.sort((a, b) => a.code.localeCompare(b.code)).forEach(report);
   }
 }
 
-function lintSource({ screen, html, tokens, report, signal, hotspots, screenIds }: {
-  screen: CanvasScreen; html: CanvasHtmlPort; tokens: readonly CanvasToken[]; report: Report;
-  signal: Invocation['context']['signal']; hotspots: readonly CanvasHotspot[]; screenIds: ReadonlySet<string>;
-}): CanvasLintCoverage['source'] {
-  const { elements, coverage } = sourceFor(html, screen.html, signal);
+function lintSource({ source: { elements, coverage }, tokens, report, hotspots, screenIds, samples }: {
+  source: Source; tokens: readonly CanvasToken[]; report: Report; hotspots: readonly CanvasHotspot[];
+  screenIds: ReadonlySet<string>; samples: ReadonlyMap<string, CanvasContrastSample>;
+}): void {
   const links = groupHotspots(hotspots, 'handle');
-  lintElements({ elements, tokens, report, linksAt: (handle, count) => {
+  lintElements({ elements, tokens, report, samples, linksAt: (handle, count) => {
     const matching = links.get(handle) ?? [];
     links.delete(handle);
     return hotspotFindings(matching, screenIds, count);
@@ -304,10 +384,10 @@ function lintSource({ screen, html, tokens, report, signal, hotspots, screenIds 
   for (const handle of [...links.keys()].sort()) {
     hotspotFindings(links.get(handle)!, screenIds, missing).forEach(report);
   }
-  return coverage;
 }
 
-export function lintScreen({ board, dependencies, input, context }: Invocation): CanvasScreenLint {
+export async function lintScreen(invocation: Invocation): Promise<CanvasScreenLint> {
+  const { board, dependencies, input, context } = invocation;
   const { signal } = context;
   signal.throwIfAborted();
   const screens = input.screenId === undefined ? board.screens : [screenById({ board, screenId: id(input, 'screenId') })];
@@ -320,13 +400,16 @@ export function lintScreen({ board, dependencies, input, context }: Invocation):
     if (findings.length === maxFindings) truncated = true;
     else findings.push({ ...finding, screenId });
   };
-  const coverage = screens.map(screen => {
+  const coverage: CanvasLintCoverage[] = [];
+  for (const screen of screens) {
     signal.throwIfAborted();
-    const source = lintSource({ screen, html: dependencies.html, tokens: board.tokens, report: at(screen.id),
-      signal, hotspots: hotspots.get(screen.id) ?? [], screenIds });
-    // TODO(job 16): Add revision-bound contrast checks. TODO(job 17): Add optional browser audit.
-    return { screenId: screen.id, source, contrast: false, audit: false };
-  });
+    const source = sourceFor(dependencies.html, screen.html, signal);
+    const { contrast, samples } = await checkContrast(invocation, screen.id, source);
+    lintSource({ source, tokens: board.tokens, report: at(screen.id), samples,
+      hotspots: hotspots.get(screen.id) ?? [], screenIds });
+    // TODO(job 17): Add optional browser audit using the same offline frame.
+    coverage.push({ screenId: screen.id, source: source.coverage, contrast, audit: false });
+  }
   // A whole-board read can also find links whose source screen no longer exists.
   if (input.screenId === undefined) {
     for (const hotspot of board.hotspots.filter(row => !screenIds.has(row.screenId))) {
