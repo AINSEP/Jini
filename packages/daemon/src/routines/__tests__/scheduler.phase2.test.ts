@@ -248,3 +248,19 @@ describe('generic routine runner', () => {
     expect(await f.store.getLatestRun({ routineId: first.id })).toMatchObject({ status: 'canceled' });
   });
 });
+
+it('hands the lease to a newer build before a due slot without duplicate delivery', async () => {
+  const f = fixture();
+  const routine = await f.create('reminder');
+  const deliver = vi.fn(() => ({ ref: 'notice' }));
+  const clock = { leaseTtlMs: 3_000, monotonicNow: Date.now };
+  const old = await f.start([reminder()], { deliver }, { ...clock, holderVersion: 1 });
+  const upgraded = await f.start([reminder()], { deliver }, { ...clock, holderVersion: 2 });
+  expect(old.leaseState()).toBe('owner');
+  expect(upgraded.leaseState()).toBe('passive');
+  await vi.advanceTimersByTimeAsync(at - boot);
+  expect(old.leaseState()).toBe('stopped');
+  expect(upgraded.leaseState()).toBe('owner');
+  expect(deliver).toHaveBeenCalledTimes(1);
+  expect((await f.store.listRuns({ routineId: routine.id })).items).toHaveLength(1);
+});

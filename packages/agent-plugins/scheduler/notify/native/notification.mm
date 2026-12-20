@@ -58,8 +58,13 @@ static void List(UNUserNotificationCenter *center, Reply reply) {
 static void LoginItem(NSNumber *enabled, Reply reply) {
   NSError *error = nil;
   SMAppService *service = SMAppService.mainAppService;
-  if (enabled.boolValue) [service registerAndReturnError:&error];
-  else [service unregisterAndReturnError:&error];
+  SMAppServiceStatus status = service.status;
+  // A first-run opt-out succeeds without trying to unregister an absent item.
+  if (enabled.boolValue) {
+    if (status != SMAppServiceStatusEnabled && status != SMAppServiceStatusRequiresApproval) [service registerAndReturnError:&error];
+  } else if (status != SMAppServiceStatusNotRegistered && status != SMAppServiceStatusNotFound) {
+    [service unregisterAndReturnError:&error];
+  }
   reply(NSNull.null, error);
 }
 

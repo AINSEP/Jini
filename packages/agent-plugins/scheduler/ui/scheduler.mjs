@@ -94,6 +94,17 @@ function loadJobFields(form, job) {
   form.elements.input.value = JSON.stringify(job?.input ?? { text: '' }, null, 2);
 }
 
+function preserveLegacyJob(form, row) {
+  // Legacy prompt rows have no job descriptor. A metadata edit must preserve that representation.
+  form.elements.job.querySelector('[data-legacy]')?.remove();
+  if (!row || row.job) return;
+  const option = textElement(form.ownerDocument, 'option', 'Existing agent prompt');
+  option.value = 'agent-prompt';
+  option.dataset.legacy = '';
+  form.elements.job.prepend(option);
+  form.elements.job.value = option.value;
+}
+
 function loadLimits(form, row) {
   const { limits, spend } = row;
   form.elements.cost.value = limits?.costMicros == null ? '' : limits.costMicros / 1_000_000;
@@ -176,6 +187,7 @@ export function mountScheduler({ root, invoke, rules }) {
   function edit(row) {
     editing = row;
     initialize(form, row, context, rules);
+    preserveLegacyJob(form, row);
     find('[data-editor-title]').textContent = row ? 'Edit schedule' : 'New schedule';
     form.hidden = false;
     form.elements.name.focus();
@@ -211,7 +223,7 @@ export function mountScheduler({ root, invoke, rules }) {
       job: { kind: values.get('job'), input: JSON.parse(values.get('input')) } };
     // Avoid revalidating an unchanged completed once schedule on metadata updates.
     if (schedule !== editing?.schedule) patch.schedule = schedule;
-    if (editing && JSON.stringify(patch.job) === JSON.stringify(editing.job)) delete patch.job;
+    if (patch.job.kind === 'agent-prompt' || JSON.stringify(patch.job) === JSON.stringify(editing?.job)) delete patch.job;
     if (editing) await call('update', { id: editing.id, expectedRevision: editing.revision, patch });
     else await call('create', patch);
     form.hidden = true;
