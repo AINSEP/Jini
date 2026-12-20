@@ -7,7 +7,7 @@ The root exposes design commands and compiles without DOM types. It loads withou
 | Root | `createDesignCanvas`, `designCommandSchemas`, `stepFlow`, snapshot and checkpoint contracts, storage/source/render/artifact ports |
 | `/board` | `BoardCanvas`, `ScreenFrame`, scene projection/reconciliation, scene and document ports |
 | `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
-| `/adapters/browser-capture` | `createBrowserMeasure` for offline geometry, plus `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
+| `/adapters/browser-capture` | `createBrowserMeasure` for offline geometry, `createBrowserLint` for contrast, and `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
 | `/annotation-canvas` | `AnnotationCanvas`, mark/drawing contracts and host capture/submission port |
 | `/html-editor` | `InteractiveHtmlEditor` with explicit `dependencies`, the HTML lifecycle hook, parser-indexed source helpers and integrity errors |
@@ -248,7 +248,21 @@ Finding codes cover duplicate, unsafe and unstable handles, missing alt and name
 dangling hotspots and unambiguous inline token drift. Missing alt/name and token
 suggestions are heuristic warnings. Source coverage is `full` with source analysis,
 `handled` with a scan-only port or `unsafe` when source recovery limits confidence.
-`contrast` and `audit` are false. This check cannot establish accessibility conformance.
+The optional `CanvasLintPort.check({ board, principal, screenId }, { signal })`
+returns `{ contrast, samples }`. Each sample has a unique handle and either a ratio
+from 1 through 21 with `largeText`, or `ratio: 'unknown'`. The port returns at
+most 500 samples, and an unchecked screen returns an empty array. The tool checks
+the board pin around the call and skips browser checks for unsafe source.
+
+`createBrowserLint({ document, resolveDocument }, { timeoutMs })` shares the
+offline measurement lifecycle, including the identity checks, font wait and
+deadline. It samples visible direct text and reads solid sRGB foreground and
+ancestor backgrounds. Gradients, images, transparent page backdrops and unsupported
+compositing yield `canvas.lint.contrast-unknown`. The calculation covers ancestor
+paint and excludes overlapping elements and generated content. Ratios below 4.5
+for ordinary text or below 3 for large text yield `canvas.lint.contrast`. Large
+text is at least 24 CSS pixels, or at least 14 points at weight 700 or above.
+The tool compares the original ratio before formatting. `audit` is false.
 
 ### Board snap math
 

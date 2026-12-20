@@ -1,6 +1,6 @@
 import { isAbortError } from '@jini-ai/core/text';
 import type { Invocation } from '../command-dispatch.js';
-import type { CanvasContrastSample, CanvasHotspot, CanvasLintCoverage, CanvasLintFinding, CanvasScreenLint, CanvasScreen, CanvasToken } from '../contracts.js';
+import type { CanvasContrastSample, CanvasHotspot, CanvasLintCoverage, CanvasLintFinding, CanvasScreenLint, CanvasToken } from '../contracts.js';
 import { maxContrastSamples, type CanvasHtmlPort, type CanvasSourceNode } from '../ports.js';
 import { assertRevision, readBoard } from './export.js';
 import { readInlineStyle } from './inline-style.js';
@@ -279,10 +279,15 @@ function invalidContrast(field: string): never {
   return rejectInput('canvas.port.invalid', `lint returned invalid ${field}.`);
 }
 
-function validateSample(value: unknown, counts: ReadonlyMap<string, number>): CanvasContrastSample {
-  if (!value || typeof value !== 'object') invalidContrast('contrast sample');
-  const { handle, ratio, largeText } = value as Record<string, unknown>;
-  if (typeof handle !== 'string' || counts.get(handle) !== 1) invalidContrast('contrast sample handle');
+function contrastRecord(value: unknown, field: string): Record<string, unknown> {
+  // Treat adapter results as untrusted even when a TypeScript port supplied them.
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) invalidContrast(field);
+  return value as Record<string, unknown>;
+}
+
+function validateSample(value: unknown): CanvasContrastSample {
+  const { handle, ratio, largeText } = contrastRecord(value, 'contrast sample');
+  if (typeof handle !== 'string') invalidContrast('contrast sample handle');
   if (ratio === 'unknown' && largeText === undefined) return { handle, ratio };
   if (typeof ratio !== 'number' || !(ratio >= 1 && ratio <= 21)) invalidContrast('contrast ratio (expected 1–21)');
   if (typeof largeText !== 'boolean') invalidContrast('contrast sample largeText');
@@ -290,8 +295,7 @@ function validateSample(value: unknown, counts: ReadonlyMap<string, number>): Ca
 }
 
 function validatedContrast(value: unknown, elements: readonly Element[]) {
-  if (!value || typeof value !== 'object') invalidContrast('contrast result');
-  const { contrast, samples } = value as Record<string, unknown>;
+  const { contrast, samples } = contrastRecord(value, 'contrast result');
   if (typeof contrast !== 'boolean') invalidContrast('contrast coverage');
   if (!Array.isArray(samples) || samples.length > maxContrastSamples) invalidContrast('contrast samples');
   // A port that did not run the check cannot report sampled results.
@@ -299,7 +303,9 @@ function validatedContrast(value: unknown, elements: readonly Element[]) {
   const counts = handleCounts(elements);
   const byHandle = new Map<string, CanvasContrastSample>();
   for (const row of samples) {
-    const sample = validateSample(row, counts);
+    const sample = validateSample(row);
+    // Findings can only address a unique handle on the pinned screen.
+    if (counts.get(sample.handle) !== 1) invalidContrast('contrast sample handle');
     if (byHandle.has(sample.handle)) invalidContrast('duplicate contrast sample handle');
     byHandle.set(sample.handle, sample);
   }

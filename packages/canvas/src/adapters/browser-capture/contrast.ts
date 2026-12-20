@@ -31,9 +31,9 @@ function luminance([r, g, b]: Color): number {
 }
 
 function unsupportedGroup(style: CSSStyleDeclaration): boolean {
+  const layers = ['filter', 'backdrop-filter', 'mask-image'];
   return style.opacity !== '1' || style.mixBlendMode !== 'normal'
-    || style.filter !== 'none' || style.getPropertyValue('backdrop-filter') !== 'none'
-    || style.getPropertyValue('mask-image') !== 'none';
+    || layers.some(property => style.getPropertyValue(property) !== 'none');
 }
 
 function backgroundLayer(style: CSSStyleDeclaration): Color | undefined {
