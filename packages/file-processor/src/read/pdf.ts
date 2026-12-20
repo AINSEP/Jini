@@ -1,9 +1,13 @@
-import { getDocumentProxy, getResolvedPDFJS } from 'unpdf';
+import type { getDocumentProxy, getResolvedPDFJS } from 'unpdf';
+import { loadEngine } from '../base/optional-engine.js';
+
 import { observed } from '@jini-ai/core/errors/idioms';
 import { FileProcessingError, type FileExtractor, type FileReadLimits } from '../base/contracts.js';
 import { nextPage, requireWithin } from '../base/limits.js';
 import { createPdfViewerReader } from './pdf-viewer.js';
 export { findPdfSignatureLines, type PdfSigningSuggestion } from './pdf-signature-lines.js';
+
+const loadUnpdf = () => loadEngine(() => import('unpdf'), 'unpdf');
 
 type Pdf = Awaited<ReturnType<typeof getDocumentProxy>>;
 
@@ -87,6 +91,7 @@ function pdfImageOperators({ OPS }: Awaited<ReturnType<typeof getResolvedPDFJS>>
 }
 
 async function hasImage(page: PdfPage): Promise<boolean> {
+  const { getResolvedPDFJS } = await loadUnpdf();
   const images = pdfImageOperators(await getResolvedPDFJS());
   const { fnArray } = await page.getOperatorList();
   return fnArray.some(operator => images.has(operator));
@@ -168,6 +173,7 @@ async function readCancelable(
 }
 
 async function openPdf(bytes: Uint8Array, layout: boolean): Promise<Pdf> {
+  const { getDocumentProxy } = await loadUnpdf();
   try {
     // PDF.js can transfer its input. Disable XFA and external font/Wasm fetches.
     return await getDocumentProxy(Uint8Array.from(bytes), {
@@ -203,6 +209,7 @@ export const pdfExtractor = {
 
 /** Open the viewer-compatible reader with the bundled Node PDF.js implementation. */
 export async function openPdfViewer(input: Parameters<ReturnType<typeof createPdfViewerReader>['open']>[0]) {
+  const { getResolvedPDFJS } = await loadUnpdf();
   const pdfjs = await getResolvedPDFJS();
   return createPdfViewerReader(bytes => pdfjs.getDocument({
     data: bytes, enableXfa: false, disableFontFace: true, useSystemFonts: false,
