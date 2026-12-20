@@ -82,7 +82,7 @@ export interface SurfaceExchangeBinding {
  * blocking moves the timeout story, it does not remove it, and a handler must be able to tell the
  * model something true about which happened.
  */
-export type SurfaceMessage = { status: 'received'; params: Record<string, unknown> } | { status: 'expired' } | { status: 'abandoned' };
+export type SurfaceMessage = { status: 'received'; params: Record<string, unknown>; respondedBy?: 'agent' | 'human' } | { status: 'expired' } | { status: 'abandoned' };
 /** Why a delivery did not reach an exchange. Reported to the browser, never to the model. */
 export type SurfaceDeliveryRejectionReason = 'unknown-or-closed' | 'binding-mismatch';
 export type DeliverResult = { ok: true } | { ok: false; reason: SurfaceDeliveryRejectionReason };

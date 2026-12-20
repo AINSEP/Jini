@@ -24,7 +24,7 @@ it('delivers only to the bound exchange through the live daemon store', async ()
     const [wrong, right] = await source.list();
     expect(await source.answer({ id: wrong!.id, decision: 'confirm' })).toEqual({ accepted: false });
     expect(await source.answer({ id: right!.id, decision: 'cancel' })).toEqual({ accepted: true });
-    expect(await exchange.receive({})).toEqual({ status: 'received', params: { decision: 'cancel' } });
+    expect(await exchange.receive({})).toEqual({ status: 'received', params: { decision: 'cancel' }, respondedBy: 'agent' });
   } finally { exchange.close({}); }
 });
 
@@ -100,7 +100,7 @@ it('lets the agent answer the daemon card for its own pending tool call', async 
   const [card] = await source.list();
   expect(card).toEqual({ id: expect.any(String), source: 'tool', runId: 'agent-run', title: 'delete', choices: ['confirm', 'cancel'], humanOnly: true });
   expect(await source.answer({ id: card!.id, decision: 'confirm' })).toEqual({ accepted: true });
-  expect(await pending).toEqual({ confirmed: true });
+  expect(await pending).toEqual({ confirmed: true, respondedBy: 'agent' });
   expect(await source.list()).toEqual([]);
   expect(receipt.mock.calls).toEqual([
     [{ receipt: { exchangeId: 'owner-exchange-id', kind: 'open' }, runId: 'agent-run', principalId: 'agent' }, {}],

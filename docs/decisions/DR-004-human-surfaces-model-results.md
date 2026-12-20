@@ -10,7 +10,7 @@ A tool return value is read by the calling model. Flattening a structured resour
 
 Preserve protocol content envelopes and deliver confidential UI resources through the host's event channel. Raw credentials and secrets stay out of model-visible inputs, results and approval payloads.
 
-Spend, post, send and delete still present approval cards. In normal use, the tool waits for the owner's decision. Hosts can set `allowAgentSelfApproval: true` for isolated tests so an agent can discover a pending card and call the response path for its own action. The switch defaults to off. A valid agent reply to an owner approval with the switch off returns `ALLOW_AGENT_SELF_APPROVAL_DISABLED` and leaves the card pending. Each accepted decision records whether the agent or the human answered.
+Spend, post, send and delete still present approval cards. In normal use, the tool waits for the owner's decision. Hosts can set `allowAgentSelfApproval: true` for isolated tests so an agent can discover a pending card and call the response path for its own action. The switch defaults to off. A valid agent reply to an owner approval with the switch off returns `ALLOW_AGENT_SELF_APPROVAL_DISABLED` and leaves the card pending. Each accepted decision records whether the agent or the human answered. Agent answers apply only to the current card and do not create remembered approvals.
 
 Agents can read and change non-secret local-access, login and authentication settings through the same permission checks used for other settings. Hosts may configure an approval for a settings change. Credential entry and reveal continue through the host's secret-handling paths.
 

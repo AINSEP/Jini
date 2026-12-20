@@ -19,7 +19,7 @@ export const HUMAN_CONFIRM_CHOICE_PARAM = "choice";
  * {@link ConfirmationOutcome}, plus which offered alternative the person clicked. `choice` is set
  * only on a confirm made through an alternative that was actually on the card.
  */
-export type HumanConfirmOutcome = { confirmed: true; choice?: string } | Extract<ConfirmationOutcome, { confirmed: false }>;
+export type HumanConfirmOutcome = { confirmed: true; choice?: string; respondedBy?: "agent" | "human" } | Extract<ConfirmationOutcome, { confirmed: false }>;
 
 /**
  * Shows the confirmation dialog and waits for the human's answer.
@@ -57,7 +57,8 @@ export async function requireHumanConfirm(
     await requireDeleteGrant({ surfaces, toolId: spec.toolId, principalId: ctx.principal.id });
     const choice = answer.params[HUMAN_CONFIRM_CHOICE_PARAM];
     const offered = alternatives.some((alternative) => alternative.choice === choice);
-    return offered && typeof choice === "string" ? { confirmed: true, choice } : { confirmed: true };
+    return { confirmed: true, ...(offered && typeof choice === "string" && { choice }),
+      ...(answer.respondedBy && { respondedBy: answer.respondedBy }) };
   } finally {
     ctx.signal.removeEventListener("abort", closeOnAbort);
   }

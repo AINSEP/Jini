@@ -53,6 +53,15 @@ it('remembers a human grant once, while another identity/version asks again', as
   expect(asked).toBe(2); expect(grants.size).toBe(2);
 });
 
+it('executes a test approval without recording a reusable human grant', async () => {
+  const grant = vi.fn(async () => {});
+  const h = harness({ answer: { confirmed: true, respondedBy: 'agent' }, key: 'plugin',
+    remembered: { has: async () => false, grant } });
+  await h.handler()(context());
+  expect(h.events).toEqual(['prepare', 'ask', 'run']);
+  expect(grant).not.toHaveBeenCalled();
+});
+
 for (const stage of ['before', 'prepare', 'describe', 'lookup', 'ask', 'grant'] as const) {
   it(`abort at ${stage} prevents the effect`, async () => {
     const controller = new AbortController(); const h = harness();
@@ -127,7 +136,7 @@ it('defaults to owner decisions for awaiting proposals, freezes inputs and audit
   expect(auditResponse).not.toHaveBeenCalled();
   expect(store.getSnapshot().pending?.approvalId).toBe('human');
   await store.respond({ approvalId: 'human', approved: true }, { source: 'human' });
-  expect(await pending).toEqual({ confirmed: true });
+  expect(await pending).toEqual({ confirmed: true, respondedBy: 'human' });
   expect(auditResponse).toHaveBeenCalledExactlyOnceWith({ approvalId: 'human', respondedBy: 'human', decision: 'approved' });
   await expect(store.respond({ approvalId: 'human', approved: true }, { source: 'human' })).rejects.toThrow('missing');
 });
@@ -143,7 +152,7 @@ it('lets the agent answer its held card in test mode and audits the answer once'
   expect(response).toEqual({ approvalId: 'agent-card', responseTool: 'reply' });
   const input = { approvalId: response!.approvalId, approved: true };
   await expect(store.respond(input)).resolves.toEqual({ status: 'approved' });
-  await expect(pending).resolves.toEqual({ confirmed: true });
+  await expect(pending).resolves.toEqual({ confirmed: true, respondedBy: 'agent' });
   expect(store.getAgentResponse()).toBeNull();
   await expect(store.respond(input)).rejects.toThrow('missing');
   expect(auditResponse).toHaveBeenCalledExactlyOnceWith({ approvalId: 'agent-card', respondedBy: 'agent', decision: 'approved' });

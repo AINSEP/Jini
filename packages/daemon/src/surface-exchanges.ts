@@ -176,7 +176,7 @@ function createSurfaceConversationState(context: SurfaceStoreContext, { binding,
   // belongs to. An unleased exchange never reports, whatever the caller injected.
   const receipts = createApprovalReceipts({ id, observer: leased ? onApprovalReceipt : undefined,
     runId: lifetime?.runId ?? '', principalId: binding.principalId });
-  const inbox: Record<string, unknown>[] = [];
+  const inbox: Extract<SurfaceMessage, { status: 'received' }>[] = [];
   const waiters: ((message: SurfaceMessage) => void)[] = [];
   const nowMs = deps.clock.nowMs();
   // Run-bound cards end with cancellation; plain emitters retain both timed budgets.
@@ -260,7 +260,7 @@ function createSurfaceConversation(state: ReturnType<typeof createSurfaceConvers
       expireIfDue();
       // Preserve the original FIFO contract: already delivered answers precede terminal status.
       const buffered = inbox.shift();
-      if (buffered) { armIdle(); return { status: 'received', params: buffered }; }
+      if (buffered) { armIdle(); return buffered; }
       if (state.terminal) return state.terminal;
       return new Promise<SurfaceMessage>(resolve => waiters.push(resolve));
     },
@@ -291,10 +291,12 @@ function createSurfaceExchangeOpener(context: SurfaceStoreContext, windowDecisio
         state.receipts.answered(params, respondedBy);
         lifecycle.armIdle();
         const waiter = waiters.shift();
-        if (waiter) waiter({ status: 'received', params });
+        // Human deliveries keep their original shape. The agent marker comes from the trusted transport.
+        const message = { status: 'received' as const, params, ...(respondedBy === 'agent' && { respondedBy }) };
+        if (waiter) waiter(message);
         // The human can answer while the handler composes its next send. Queue rather than
         // drop: dropping would deadlock the exchange on an answer already given.
-        else inbox.push(params);
+        else inbox.push(message);
         return openExchanges.has(id);
       },
     });

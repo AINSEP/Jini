@@ -61,7 +61,7 @@ export function snapshotAccessApproval(
   }
   return structuredClone(access);
 }
-export type ApprovalAnswer = { confirmed: true; choice?: string } | { confirmed: false; reason: 'declined' | 'expired' | 'abandoned' };
+export type ApprovalAnswer = { confirmed: true; choice?: string; respondedBy?: ApprovalResponseAudit['respondedBy'] } | { confirmed: false; reason: 'declined' | 'expired' | 'abandoned' };
 
 /** The decision reducer shared by parked tool calls and the browser's explicit reply transport.
  * An answer never revives an aborted operation. Transport failures propagate without an effect.
@@ -150,7 +150,8 @@ export function createApprovalHandler<TPrepared, TDescription>(
     if (answer.confirmed !== true) return { confirmed: false, result: steps.notConfirmed({ reason: answer.reason, prepared: prepared.value }) };
     prepared.choice = answer.choice;
     const slot = grantSlot(plan);
-    if (slot) await slot.store.grant({ ctx, key: slot.key, confirmer: confirmerOf(ctx) });
+    // A test response authorizes one execution. It cannot grant consent after test mode ends.
+    if (slot && answer.respondedBy !== 'agent') await slot.store.grant({ ctx, key: slot.key, confirmer: confirmerOf(ctx) });
     return ctx.signal.aborted ? abandoned(prepared) : confirmed();
   };
 
@@ -368,8 +369,9 @@ export function createApprovalProposalStore<TDescription>(
     },
     async respond({ approvalId, approved }: { approvalId: string; approved: boolean }, { source }: { source?: 'human' } = {}) {
       const prepared = actionForReply({ approvalId, source });
-      clear(approved === true ? { confirmed: true } : { confirmed: false, reason: 'declined' });
-      auditResponse?.({ approvalId, respondedBy: source ?? 'agent', decision: approved === true ? 'approved' : 'declined' });
+      const respondedBy = source ?? 'agent';
+      clear(approved === true ? { confirmed: true, respondedBy } : { confirmed: false, reason: 'declined' });
+      auditResponse?.({ approvalId, respondedBy, decision: approved === true ? 'approved' : 'declined' });
       // An awaiting caller owns execution after this decision; do not start a second lifecycle.
       if (prepared.decide) return { status: approved === true ? 'approved' : 'declined' };
       const answer = await resolveApproval({ signal: prepared.signal, askHuman: async () => approved === true ? { confirmed: true } : { confirmed: false, reason: 'declined' } });
