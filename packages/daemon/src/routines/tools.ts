@@ -5,6 +5,7 @@ import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confir
 import { notConfirmedResult, type HumanConfirmOutcome } from "../surface-exchanges/human-confirm.js";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/routines";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
+import { parseJobFields } from "./job-configuration.js";
 import type { RoutineActor, RoutineCommandAvailability, RoutineCommands, RoutineCommandsRequired } from "./commands.js";
 
 export const ROUTINE_LIST_TOOL_ID = "routine_list";
@@ -26,9 +27,10 @@ const STALE = "This routine changed since you looked. List routines again.";
 const ROUTINE_BLURB = "A routine runs an assistant task on a schedule.";
 const SCHEDULE_SCHEMA = {
   type: "object",
-  description: "hourly needs `minute` (0-59, a minute past the hour). daily and weekdays need `time` (HH:MM) and an IANA `timezone`. weekly also needs `weekday`.",
+  description: "hourly needs `minute` (0-59, a minute past the hour). daily and weekdays need `time` (HH:MM) and an IANA `timezone`. weekly also needs `weekday`. once needs an epoch millisecond `at` and timezone. cron needs an `expression` and timezone.",
   properties: {
-    kind: { enum: ["hourly", "daily", "weekdays", "weekly"] }, minute: { type: "integer" }, time: { type: "string" },
+    kind: { enum: ["hourly", "daily", "weekdays", "weekly", "once", "cron"] }, minute: { type: "integer" }, time: { type: "string" },
+    at: { type: "integer" }, expression: { type: "string" },
     timezone: { type: "string" }, weekday: { type: "integer", minimum: 0, maximum: 6 },
   },
   required: ["kind"],
@@ -47,8 +49,12 @@ Fails when: The caller cannot access the workspace's routines.`,
     sideEffects: "none" as const, authorization, inputSchema: { type: "object", additionalProperties: false, properties: {} } },
   { name: ROUTINE_CREATE_TOOL_ID, ...detail, description: `Creates a routine after the owner confirms a card. ${ROUTINE_BLURB} Hourly schedules pick a minute past the hour; daily, weekdays and weekly schedules require a timezone.`,
     inputExample: { name: "Daily draft roundup", prompt: "Summarize the current draft posts.", schedule: { kind: "daily", time: "09:00", timezone: "America/Los_Angeles" } },
-    inputSchema: { type: "object", additionalProperties: false, required: ["name", "prompt", "schedule"],
-      properties: { name: { type: "string" }, prompt: { type: "string" }, schedule: SCHEDULE_SCHEMA, agentId: { type: "string" }, model: { type: "string" } } } },
+    inputSchema: { type: "object", additionalProperties: false, required: ["name", "schedule"],
+      properties: {
+        job: { type: "object", properties: { kind: { type: "string" }, input: {} }, required: ["kind", "input"], additionalProperties: false },
+        spend: { type: ["object", "null"], properties: { autoPay: { type: "boolean" }, capMicros: { type: "integer" },
+          currency: { type: "string" }, per: { enum: ["run", "day", "week", "month"] } }, required: ["autoPay"], additionalProperties: false },
+        name: { type: "string" }, prompt: { type: "string" }, schedule: SCHEDULE_SCHEMA, agentId: { type: "string" }, model: { type: "string" } } } },
   { name: ROUTINE_SET_ENABLED_TOOL_ID, ...detail, description: "Pauses or resumes a routine after the owner confirms a card. Pass the `revision` from routine_list.",
     inputExample: { id: "weekly-traffic-report", enabled: false, revision: 3 },
     inputSchema: { type: "object", additionalProperties: false, required: ["id", "enabled", "revision"],
@@ -121,13 +127,16 @@ function checkSchedule(host: Pick<RoutineToolHost, "validateSchedule">, schedule
 
 function describeSchedule(schedule: unknown): string {
   const s = (schedule ?? {}) as Record<string, unknown>;
+  // These kinds carry their own time representation instead of a preset time.
+  if (s.kind === "once" && typeof s.at === "number" && Number.isFinite(s.at)) return `Once on ${new Date(s.at).toISOString()} (${String(s.timezone)})`;
+  if (s.kind === "cron") return `Cron ${String(s.expression)} (${String(s.timezone)})`;
   if (s.kind === "hourly") return `Every hour at ${String(s.minute).padStart(2, "0")} minutes past`;
   const days = s.kind === "weekdays" ? "weekdays" : s.kind === "weekly" ? `every ${String(s.weekday)}` : "every day";
   return `${days} at ${String(s.time)} (${String(s.timezone)})`;
 }
 
 type CardFields = Pick<HumanConfirmSpec, "errorCode" | "title" | "description" | "details" | "confirmLabel" | "danger">;
-type ApprovalCardRow = { name?: string; prompt?: string; schedule?: unknown; agentId?: string | null | undefined; model?: string | null | undefined };
+type ApprovalCardRow = { name?: string; prompt?: string; job?: unknown; spend?: unknown; schedule?: unknown; agentId?: string | null | undefined; model?: string | null | undefined };
 
 /** Card body: the facts the owner is approving, in their language through `copy`. */
 function cardFields({ copy, title, row, danger = false }: { copy: RoutineCopy; title: RoutineCopyKey; row: ApprovalCardRow; danger?: boolean }): CardFields {
@@ -137,6 +146,8 @@ function cardFields({ copy, title, row, danger = false }: { copy: RoutineCopy; t
     description: `${row.name ?? ""}\n${label("Schedule availability depends on when this host is running.")}`.trim(),
     details: [
       { label: label("Schedule"), value: describeSchedule(row.schedule) }, { label: label("Prompt"), value: row.prompt ?? "" },
+      ...(row.job ? [{ label: "Job", value: JSON.stringify(row.job) }] : []),
+      ...(row.spend ? [{ label: "Spending", value: JSON.stringify(row.spend) }] : []),
       { label: label("Agent"), value: row.agentId ?? "Default" }, { label: label("Model"), value: row.model ?? "Default" },
     ],
   };
@@ -180,19 +191,48 @@ async function listHandler({ host, guard }: Tools, { ctx }: Call) {
   return result.ok ? { routines: result.routines, availability: result.availability } : { error: result.message };
 }
 
-async function createHandler({ host, requireHumanConfirm, guard, surfaces }: Tools, { ctx, options }: Call) {
-  const checked = await guard(ctx);
+type CreateToolDraft = ApprovalCardRow & {
+  name: string; prompt: string; schedule: unknown; agentId: string | undefined; model: string | undefined;
+};
+
+async function confirmCreation({ tools, ctx, options, draft }: { tools: Tools; ctx: ToolExecutionContext; options: ToolExecutionOptions; draft: ApprovalCardRow }) {
+  const { host, requireHumanConfirm, surfaces, guard } = tools;
+  const answer = await requireHumanConfirm({ ctx, surfaces, spec: { toolId: ROUTINE_CREATE_TOOL_ID, ...cardFields({ copy: host.copy, title: "Create routine", row: draft }) } }, options).catch(noChannelAnswer);
+  return settle({ guard }, { ctx, answer, flag: "created" });
+}
+
+async function commitCreation({ tools, ctx, options, draft, actor }: {
+  tools: Tools; ctx: ToolExecutionContext; options: ToolExecutionOptions; draft: CreateToolDraft; actor: RoutineActor;
+}) {
+  const confirm = () => confirmCreation({ tools, ctx, options, draft });
+  // Legacy prompt jobs keep the existing confirmation contract. Generic jobs use the kind's policy.
+  if (!draft.job) {
+    const allowed = await confirm();
+    return proceed(allowed) ? tools.host.commands.create({ actor: allowed.actor, draft }, {}) : allowed;
+  }
+  let declined: Record<string, unknown> | undefined;
+  const result = await tools.host.commands.create({ actor, draft }, { agent: { approve: async () => {
+    const allowed = await confirm();
+    if (proceed(allowed)) return allowed.actor.principalId === actor.principalId && allowed.actor.workspaceId === actor.workspaceId;
+    declined = allowed;
+    return false;
+  } } });
+  return declined ?? result;
+}
+
+async function createHandler(tools: Tools, { ctx, options }: Call) {
+  const checked = await tools.guard(ctx);
   if (refused(checked)) return { created: false, ...checked };
   const input = ctx.input as Input;
   const name = asText(input.name); const prompt = asText(input.prompt);
-  if (!name || !prompt) return { created: false, error: "A routine needs a name and a prompt." };
-  const invalid = checkSchedule(host, input.schedule);
+  if (!name || (!prompt && input.job == null)) return { created: false, error: "A routine needs a name and a prompt." };
+  const invalid = checkSchedule(tools.host, input.schedule);
   if (invalid) return { created: false, error: invalid };
-  const draft = { name, prompt, schedule: input.schedule, agentId: optionalText(input.agentId), model: optionalText(input.model) };
-  const answer = await requireHumanConfirm({ ctx, surfaces, spec: { toolId: ROUTINE_CREATE_TOOL_ID, ...cardFields({ copy: host.copy, title: "Create routine", row: draft }) } }, options).catch(noChannelAnswer);
-  const allowed = await settle({ guard }, { ctx, answer, flag: "created" });
-  if (!proceed(allowed)) return allowed;
-  const result = await host.commands.create({ actor: allowed.actor, draft }, {});
+  const fields = parseJobFields(input);
+  if (!fields.ok) return { created: false, error: fields.error.message, code: fields.error.code };
+  const draft = { ...fields.value, name, prompt: prompt ?? "", schedule: input.schedule, agentId: optionalText(input.agentId), model: optionalText(input.model) };
+  const result = await commitCreation({ tools, ctx, options, draft, actor: checked.actor });
+  if (!("ok" in result)) return result;
   return result.ok ? { created: true, routine: result.routine } : { created: false, error: result.message };
 }
 

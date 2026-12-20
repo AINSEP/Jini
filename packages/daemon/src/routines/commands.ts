@@ -2,6 +2,9 @@ import type { RoutineAvailability as Availability, RoutineRow, RoutineRunSummary
 import type { RoutineCreateInput, RoutineStore, RoutineUpdateInput } from './routine-store.js';
 import type { RoutineService } from './scheduler.js';
 import type { Routine, RoutineRun } from './types.js';
+import { ClientFacingError } from '@jini-ai/core/contracts/server';
+import { JOB_CONFIG_FIELDS, assertRoutineResume, configuredRoutine, parseJobFields, routineApprovalRequired, withRoutineWarnings } from './job-configuration.js';
+import { publicRoutineRefs } from './delivery.js';
 
 export type RoutineActor = Readonly<{ principalId: string; workspaceId: string }>;
 export type RoutineCommandAvailability = Availability['state'] | 'starting';
@@ -16,17 +19,25 @@ export type RoutineRefusal = Readonly<{
 type Command = 'create' | 'update' | 'setEnabled' | 'delete';
 type RefusalText = Pick<RoutineRefusal, 'reason' | 'message'>;
 type NotReady = Exclude<RoutineCommandAvailability, 'ready'>;
-type RoutineCommandOptions = { expectedRevision?: number | undefined };
+export type RoutineCommandOptions = {
+  expectedRevision?: number | undefined;
+  /** Trusted composition binds this callback to an existing exact-draft human confirmation. */
+  agent?: {
+    approve(required: { actor: RoutineActor; draft: RoutineCreateInput | RoutineUpdateInput; previous?: Routine }): Promise<boolean>;
+  };
+};
 type ActorAndId = { actor: RoutineActor; id: string };
 
 export interface RoutineCommandsRequired {
   readonly store: Pick<RoutineStore, 'list' | 'get' | 'create' | 'update' | 'setEnabled' | 'delete' | 'listRuns'>;
-  readonly service: Pick<RoutineService, 'rescheduleOne' | 'unschedule'> & {
-    runNow(required: { readonly routineId: string }): Promise<{ projectId: string; conversationId: string; agentRunId: string }>;
+  readonly service: Pick<RoutineService, 'rescheduleOne' | 'unschedule'> &
+    Partial<Pick<RoutineService, 'jobHandler' | 'validateJob' | 'describeRun'>> & {
+    runNow(required: { readonly routineId: string }): Promise<{ projectId?: string; conversationId?: string; agentRunId?: string }>;
   };
   readonly access: (required: { actor: RoutineActor }, optional?: Record<string, never>) => Promise<boolean>;
   readonly availability: () => RoutineCommandAvailability;
   readonly target: RoutineRow['target'];
+  readonly tenant?: string | null;
   readonly refusals: Readonly<Record<NotReady | 'forbidden' | 'missing', RefusalText>>;
   readonly onCommandCommitted: (required: { kind: Command; routineId: string }, optional?: Record<string, never>) => unknown;
 }
@@ -35,13 +46,13 @@ export interface RoutineCommandsOptions {
   readonly log?: (entry: { event: string; error: unknown; routineId: string }) => void;
 }
 
-const CONFIG_FIELDS = ['name', 'prompt', 'schedule', 'skillId', 'agentId', 'model', 'context'] as const;
+const CONFIG_FIELDS = ['name', 'prompt', 'schedule', 'skillId', 'agentId', 'model', 'context', 'missedRun', ...JOB_CONFIG_FIELDS] as const;
 const DRAFT_FIELDS = [...CONFIG_FIELDS, 'enabled'] as const;
 const ROW_FIELDS = ['id', 'name', 'prompt', 'schedule', 'target', 'skillId', 'agentId', 'model', 'creatorId',
-  'enabled', 'nextRunAt', 'revision', 'createdAt', 'updatedAt', 'missedRun'] as const;
+  'enabled', 'nextRunAt', 'revision', 'createdAt', 'updatedAt', 'missedRun', ...JOB_CONFIG_FIELDS, 'tenant', 'warnings', 'importIssue', 'approvalPending'] as const;
 const RUN_FIELDS = ['trigger', 'status', 'startedAt', 'completedAt', 'projectId', 'conversationId', 'agentRunId',
   'assistantMessageId', 'agentId', 'model', 'summary', 'error', 'errorCode', 'catchUp', 'slotAt', 'approvalState',
-  'approvalSince', 'missedCount', 'lastSlotAt'] as const;
+  'approvalSince', 'missedCount', 'lastSlotAt', 'sequence', 'tokens', 'costMicros', 'spentMicros'] as const;
 
 type Draft = Readonly<Partial<Record<(typeof DRAFT_FIELDS)[number], unknown>>>;
 type Patch = Readonly<Partial<Record<(typeof CONFIG_FIELDS)[number], unknown>>>;
@@ -66,7 +77,8 @@ export function toRunSummary(
   for (const key of ['completedAt', 'summary', 'error', 'errorCode'] as const) {
     if (fields[key] === null) delete fields[key];
   }
-  return { ...fields, runId: record.runId ?? record.id } as unknown as RoutineRunSummary;
+  const refs = publicRoutineRefs(record.refs as RoutineRun['refs']);
+  return { ...fields, ...(refs ? { refs } : {}), runId: record.runId ?? record.id } as unknown as RoutineRunSummary;
 }
 
 function publicRow(routine: Routine): RoutineRow {
@@ -95,6 +107,24 @@ function commandEffects(required: RoutineCommandsRequired, { log }: RoutineComma
   };
 }
 
+function commandJobFields(draft: object): RoutineUpdateInput {
+  const parsed = parseJobFields(draft);
+  if (!parsed.ok) throw new ClientFacingError({ apiError: parsed.error });
+  return parsed.value;
+}
+
+function approvalDenied(): RoutineRefusal {
+  return { ok: false, status: 403, reason: 'ROUTINE_APPROVAL_REQUIRED', message: 'ROUTINE_APPROVAL_REQUIRED: approve this scheduled job change before saving it' };
+}
+
+async function approveChange(input: {
+  actor: RoutineActor; draft: RoutineCreateInput | RoutineUpdateInput; previous?: Routine;
+  service: RoutineCommandsRequired['service']; agent: RoutineCommandOptions['agent'];
+}): Promise<boolean> {
+  if (!input.agent || !routineApprovalRequired(input.draft, input.service, input.previous)) return true;
+  return input.agent.approve({ actor: input.actor, draft: input.draft, ...(input.previous ? { previous: input.previous } : {}) });
+}
+
 export function createRoutineCommands(required: RoutineCommandsRequired, options: RoutineCommandsOptions = {}) {
   const { store, service, target, refusals } = required;
   const missing = { ...refusals.missing, status: 404, ok: false } as const;
@@ -118,7 +148,7 @@ export function createRoutineCommands(required: RoutineCommandsRequired, options
   return {
     async list({ actor }: { actor: RoutineActor }, _optional: Record<string, never> = {}) {
       return await gate(actor) ?? {
-        ok: true as const, availability: 'ready' as const, routines: (await store.list()).map(publicRow),
+        ok: true as const, availability: 'ready' as const, routines: (await store.list(required.tenant === undefined ? undefined : { tenant: required.tenant })).map(publicRow),
       };
     },
     async get({ actor, id }: ActorAndId, _optional: Record<string, never> = {}) {
@@ -127,20 +157,47 @@ export function createRoutineCommands(required: RoutineCommandsRequired, options
       const routine = await store.get({ id });
       return routine ? { ok: true as const, routine: publicRow(routine) } : missing;
     },
-    async create({ actor, draft }: { actor: RoutineActor; draft: Draft }, _optional: Record<string, never> = {}) {
+    async create({ actor, draft }: { actor: RoutineActor; draft: Draft }, options: RoutineCommandOptions = {}) {
       const denial = await gate(actor);
       if (denial) return denial;
       const { name, prompt, schedule, ...fields } = pick(draft, DRAFT_FIELDS);
-      const input = { name, prompt, schedule, target } as RoutineCreateInput;
-      return committed('create', await store.create(input, { ...(fields as Pick<RoutineCreateInput, "skillId" | "agentId" | "model" | "context" | "enabled">), creatorId: actor.principalId }));
+      const input = withRoutineWarnings(configuredRoutine({ name, prompt, schedule, target, ...fields, ...commandJobFields(fields) } as RoutineCreateInput), service);
+      if (!await approveChange({ actor, draft: input, service, agent: options.agent })) return approvalDenied();
+      // Check access again after an asynchronous card so revoked actors cannot commit.
+      const currentDenial = options.agent && await gate(actor);
+      if (currentDenial) return currentDenial;
+      const legacyFields = pick(fields, ['skillId', 'agentId', 'model', 'context', 'enabled'] as const);
+      return committed('create', await store.create(input, {
+        ...legacyFields as Pick<RoutineCreateInput, 'skillId' | 'agentId' | 'model' | 'context' | 'enabled'>,
+        creatorId: actor.principalId,
+        ...(options.agent && input.job ? { createdByKind: 'agent' as const } : {}),
+        ...(required.tenant === undefined ? {} : { tenant: required.tenant }),
+      }));
     },
     async update({ actor, id, patch }: ActorAndId & { patch: Patch }, options: RoutineCommandOptions = {}) {
-      return await gate(actor) ?? committed('update', await store.update({ id, patch: pick(patch, CONFIG_FIELDS) as RoutineUpdateInput },
-        options.expectedRevision === undefined ? {} : { expectedRevision: options.expectedRevision }));
+      const denial = await gate(actor);
+      if (denial) return denial;
+      const previous = await store.get({ id });
+      if (!previous) return missing;
+      const picked = pick(patch, CONFIG_FIELDS);
+      const changes = { ...picked, ...commandJobFields(picked) } as RoutineUpdateInput;
+      const effective = ['job', 'grants', 'spend'].some(key => Object.hasOwn(changes, key))
+        ? withRoutineWarnings({ ...previous, ...changes }, service) : previous;
+      if (!await approveChange({ actor, draft: changes, previous, service, agent: options.agent })) return approvalDenied();
+      // Bind the write to the revision presented for approval, even if the caller omitted one.
+      const revision = options.expectedRevision ?? previous.revision;
+      const currentDenial = options.agent && await gate(actor);
+      if (currentDenial) return currentDenial;
+      const warnings = effective.warnings;
+      return committed('update', await store.update({ id, patch: { ...changes, ...(warnings === undefined ? {} : { warnings }) } }, revision === undefined ? {} : { expectedRevision: revision }));
     },
     async setEnabled({ actor, id, enabled }: ActorAndId & { enabled: boolean }, options: RoutineCommandOptions = {}) {
-      return await gate(actor) ?? committed('setEnabled', await store.setEnabled({ id, enabled },
-        options.expectedRevision === undefined ? {} : { expectedRevision: options.expectedRevision }));
+      const denial = await gate(actor);
+      if (denial) return denial;
+      const current = enabled ? await store.get({ id }) : undefined;
+      assertRoutineResume(current);
+      const revision = options.expectedRevision ?? current?.revision;
+      return committed('setEnabled', await store.setEnabled({ id, enabled }, revision === undefined ? {} : { expectedRevision: revision }));
     },
     async delete({ actor, id }: ActorAndId, options: RoutineCommandOptions = {}) {
       const denial = await gate(actor);
@@ -162,9 +219,15 @@ export function createRoutineCommands(required: RoutineCommandsRequired, options
       const denial = await gate(actor);
       if (denial) return denial;
       // Distinguish a missing routine from an existing routine with an empty history.
-      if (!await store.get({ id })) return missing;
+      const routine = await store.get({ id });
+      if (!routine) return missing;
       const page = await store.listRuns({ routineId: id }, options);
-      return { ok: true as const, runs: page.items.map(run => toRunSummary({ run })), nextCursor: page.nextCursor };
+      const runs = await Promise.all(page.items.map(async run => {
+        const summary = toRunSummary({ run });
+        const description = routine.job && await service.describeRun?.({ kind: routine.job.kind, run: summary });
+        return description ? { ...summary, description } : summary;
+      }));
+      return { ok: true as const, runs, nextCursor: page.nextCursor };
     },
   };
 }
