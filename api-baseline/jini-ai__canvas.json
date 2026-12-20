@@ -361,7 +361,9 @@
   "types": "./dist/panels/index.d.ts",
   "symbols": {
    "InspectPanel": "function:44d72dadb5",
-   "InspectPanelProps": "interface:c9954d9653"
+   "InspectPanelProps": "interface:c9954d9653",
+   "LintPanel": "function:689d8f832e",
+   "LintPanelProps": "interface:12a3717d58"
   }
  },
  "./sketch-editor": {
