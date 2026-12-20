@@ -11,7 +11,8 @@ export function createAgentPluginsToolMetadata({ bundledThemePluginId }: { bundl
   // OAuth-authenticated Agent Plugins use the generic connection card.
   "agent_plugin_connect": {
     search: {
-      keywords: "connect sign in signin login link account database setup set up enable activate authorize authorization oauth plugin",
+      keywords: "connect plugin sign in link account database setup oauth",
+      queries: ["Connect my plugin account.", "Help me sign in so I can use this plugin."],
     },
     approval: { class: 'edit', confirmation: 'direct', input: 'human-form' },
     mcpUi: { redeemable: true },

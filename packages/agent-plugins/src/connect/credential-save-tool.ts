@@ -53,13 +53,14 @@ function buildCredentialSaveCatalog({ toolId, categories, description }: { toolI
   name: toolId,
   purpose: 'Open a secure human form to save or rotate a workspace credential by domain kind.',
   description: `${description}
-Use when: Saving a new credential, rotating an existing API credential, or updating a provider settings card through a secure human form. Never pass secrets in tool arguments; the human enters them directly in the form.
-Don't use when: Connecting an OAuth-backed plugin or integration — use agent_plugin_connect or external_mcp_oauth_connect instead; configuring an external MCP server — use external_mcp_save instead.
+Use when: Saving a new credential, rotating an existing API credential, or updating provider settings in the owning domain’s human form. The human enters any secrets directly in that form.
+Don't use when: You need browser sign-in for an installed plugin (agent_plugin_connect), OAuth for an external MCP server (external_mcp_oauth_connect), or external MCP server configuration (external_mcp_save). To reuse an existing project key, use credential_copy_from_project if available.
 Arguments: Choose kind first ('api' | 'media-provider' | 'source-control' | 'publish-host' | 'agent-plugin-token' | 'plugin-provider' | 'provider-settings'). Allowed non-secret metadata by kind (api with target rotates): ${SAVE_FIELD_GUIDANCE}. Omit target for kind 'api' creation; for 'publish-host', prefill must be a string-valued object without a target key.
-Returns: The routed domain adapter's save result (optionally transformed by the host's savedResult hook), reporting whether the human saved, cancelled, or encountered validation errors without ever returning secret values.
-Side effects: Opens the routed domain owner's human-only credential form and, on human submission, durably saves or rotates the sealed credential or provider settings; never writes silently.
-Fails when: Input is not an object or kind is missing/unknown (ToolInputError), a field is not allowed for the chosen kind or api rotation (ToolInputError), publish-host prefill is an array or includes target (ToolInputError), provider-settings is unavailable (ToolInputError), plugin-provider card authorization is unavailable (ToolInputError), a plugin card declares saveKind 'oauth' (ToolInputError), or the routed domain adapter denies permission or validation.
-Keywords: save credential, enter api key, rotate secret token. Examples: "Save my API key for this provider." "Rotate the access token for my installed plugin."`,
+Returns: The owning adapter’s result, with any transformation from the host’s savedResult hook. Fields depend on the selected kind and host.
+Side effects: Delegates to the credential or settings owner, which runs its human form and handles any save or rotation.
+Fails when: ToolInputError for malformed input, a missing or unknown kind, disallowed fields, publish-host prefill that is not an object or includes target, unavailable provider settings or card authorization, or a plugin card that requires OAuth. Domain adapter and host result-hook failures propagate.
+Keywords: save key, replace token, provider setup
+Example requests: "Save my API key for this provider.", "Replace the access token for my installed plugin."`,
   sideEffects: 'mutates-durable-state',
   authorization: { permission: 'resolved-per-kind' },
   inputSchema: {
