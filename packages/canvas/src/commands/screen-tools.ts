@@ -89,9 +89,42 @@ export function duplicateScreen({ board, input, html, newId }: PlanInput) {
   screenRoom(board, 'duplicate');
   const source = selectScreen(board, input, 'screenRevision');
   const placement = explicitPosition(input) ?? positionBesideScreen(board, source);
+  return planCopy({
+    board, source, placement, title: copyTitle(input, source), links: copyLinks(input),
+    references: sourceReferences(board, source, html), newId,
+  });
+}
+
+function copyLinks(input: Input): 'none' | 'copy' | 'self' {
+  return input.links === undefined ? 'none' : choice(input, 'links', ['none', 'copy', 'self']);
+}
+
+export function exploreScreen({ board, input, html, newId }: PlanInput) {
+  const count = number(input, 'count', { min: 1, max: 6, integer: true });
+  // Check total capacity before scanning the source or requesting any IDs.
+  if (board.screens.length + count > 50) {
+    rejectInput('canvas.screen.capacity', count + ' copies would exceed 50 active screens.');
+  }
+  const source = selectScreen(board, input, 'screenRevision');
   const title = copyTitle(input, source);
-  const links = input.links === undefined ? 'none' : choice(input, 'links', ['none', 'copy', 'self']);
+  const links = copyLinks(input);
   const references = sourceReferences(board, source, html);
+  const screenIds: string[] = [];
+  let next = board;
+  for (let i = 0; i < count; i++) {
+    // Earlier copies reserve both space and IDs in the working snapshot.
+    const placement = positionBesideScreen(next, source);
+    const plan = planCopy({ board: next, source, placement, title, links, references, newId });
+    next = plan.board;
+    screenIds.push(plan.value.id);
+  }
+  return { board: next, value: { screenIds } };
+}
+
+function planCopy({ board, source, placement, title, links, references, newId }: {
+  board: CanvasSnapshot; source: CanvasScreen; placement: CanvasPosition; title: string;
+  links: ReturnType<typeof copyLinks>; references: ReturnType<typeof sourceReferences>; newId: () => string;
+}) {
   const pending = new Set<string>();
   const id = toolId(board, newId, pending);
   const metadata = {
@@ -102,7 +135,6 @@ export function duplicateScreen({ board, input, html, newId }: PlanInput) {
   // Instance overrides belong to each copy even though definitions remain shared.
   const instances = references.instances.map(row => ({ ...copyCanvasValue(row), screenId: id }));
   const hotspots = links === 'none' ? [] : references.hotspots.map(link => copyHotspot({ board, link, id, links, newId, pending }));
-  // TODO(row 10): Reuse this plan with one working snapshot for an atomic explore batch.
   return { ...plan, board: { ...plan.board, instances: [...board.instances, ...instances], hotspots: [...board.hotspots, ...hotspots] } };
 }
 

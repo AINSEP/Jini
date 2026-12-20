@@ -16,7 +16,7 @@ import {
   createComponent, link, patchScreenElement, setStart, setViewport, unlink, type Mutation,
 } from './commands/mutations.js';
 import { elementsFor, screenById } from './commands/screen.js';
-import { createScreen, duplicateScreen, removeScreen } from './commands/screen-tools.js';
+import { createScreen, duplicateScreen, exploreScreen, removeScreen } from './commands/screen-tools.js';
 import type { DesignCommandId } from './schemas.js';
 import { revisionLegacyScreens } from './screen-revisions.js';
 
@@ -78,7 +78,10 @@ function mutation(apply: (mutation: Mutation) => CanvasSnapshot): Command {
   };
 }
 
-function screenTool(plan: typeof createScreen): Command {
+function screenTool<T, R extends object>(
+  plan: (input: Parameters<typeof createScreen>[0]) => { board: CanvasSnapshot; value: T },
+  output: (value: T) => R,
+): Command {
   return async invocation => {
     const { board, input, dependencies, context, screenIds } = invocation;
     context.signal.throwIfAborted();
@@ -87,9 +90,12 @@ function screenTool(plan: typeof createScreen): Command {
     if (!screenIds) rejectInput('canvas.port.missing', 'Bind designCommands.ids to use screen lifecycle tools.');
     const changed = plan({ board, input, html: dependencies.html, newId: () => screenIds.newId() });
     const result = await commit({ invocation, changed: changed.board });
-    return { ...result, screenId: changed.value.id, screenRevision: changed.value.revision };
+    return { ...result, ...output(changed.value) };
   };
 }
+
+function screenIdentity({ id: screenId, revision: screenRevision }: ReturnType<typeof createScreen>['value']) {
+  return { screenId, screenRevision };
 
 async function remove(invocation: Invocation): Promise<{ revision: number; screenId: string }> {
   const { board, input, context, dependencies } = invocation;
@@ -115,8 +121,9 @@ export const commands: Record<DesignCommandId, Command> = {
   'design.flow.unlink': mutation(unlink),
   'design.flow.setStart': mutation(setStart),
   'design.flow.read': ({ board }) => ({ revision: board.revision, startScreenId: board.startScreenId, hotspots: board.hotspots }),
-  'design.screen.create': screenTool(createScreen),
-  'design.screen.duplicate': screenTool(duplicateScreen),
+  'design.screen.create': screenTool(createScreen, screenIdentity),
+  'design.screen.duplicate': screenTool(duplicateScreen, screenIdentity),
+  'design.screen.explore': screenTool(exploreScreen, value => value),
   'design.screen.remove': remove,
   'design.screen.elements': ({ dependencies, board, input }) => {
     const screen = screenById({ board, screenId: id(input, 'screenId') });

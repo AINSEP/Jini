@@ -61,7 +61,7 @@
    "DesignCommandInput": "type:8f0625c9a0",
    "createCanvasHtmlPort": "function:b97562b72c",
    "createDesignCanvas": "function:d80e056629",
-   "designCommandSchemas": "variable:d9b051e6a0",
+   "designCommandSchemas": "variable:3ccc0afadc",
    "diffCheckpoint": "function:288d34ad5d",
    "stepFlow": "function:75e89d5419"
   }
@@ -361,7 +361,9 @@
   "types": "./dist/panels/index.d.ts",
   "symbols": {
    "InspectPanel": "function:44d72dadb5",
-   "InspectPanelProps": "interface:c9954d9653"
+   "InspectPanelProps": "interface:c9954d9653",
+   "LintPanel": "function:689d8f832e",
+   "LintPanelProps": "interface:12a3717d58"
   }
  },
  "./sketch-editor": {

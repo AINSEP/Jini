@@ -144,6 +144,12 @@ export const designCommandSchemas = {
     }, ['expectedRevision', 'screenId', 'screenRevision']),
     ...positionPair,
   },
+  'design.screen.explore': schema({
+    boardId: guideId, expectedRevision: guideRevision, screenId: guideId,
+    screenRevision: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+    count: { type: 'integer', minimum: 1, maximum: 6 },
+    links: { type: 'string', enum: ['none', 'copy', 'self'], default: 'none' },
+  }, ['expectedRevision', 'screenId', 'screenRevision', 'count']),
   'design.screen.remove': write({ boardId: guideId, expectedRevision: guideRevision, screenId: guideId, screenRevision }, ['screenId', 'screenRevision']),
   'design.screen.elements': schema({ screenId: identifier }, ['screenId']),
   'design.screen.lint': schema({ boardId: guideId, screenId: guideId }, []),

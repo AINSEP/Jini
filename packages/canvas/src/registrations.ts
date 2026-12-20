@@ -18,6 +18,7 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.flow.setStart': 'Choose an existing screen as the prototype flow start.',
   'design.flow.read': 'Read the revision, start screen and data-only prototype hotspots.',
   'design.screen.create': 'Create a screen at the origin or a supplied x/y pair using a host-allocated ID.',
+  'design.screen.explore': 'Create one to six linked variations beside a revisioned source in one board edit. Outgoing hotspots are optional.',
   'design.screen.duplicate': 'Copy a revisioned screen beside the source or at a supplied x/y pair. Components stay linked. Outgoing hotspots are optional.',
   [removeId]: 'Move a screen to Trash and clear its prototype links and component bindings. Requires human approval of this screen and its revisions.',
   'design.screen.elements': 'List the screen revision, stable data-agent-element handles and whether each supports leaf text edits.',
@@ -187,7 +188,7 @@ export function createDesignCanvas(dependencies: DesignCanvasDependencies, { res
   };
 }
 
-const lifecycleTools: ReadonlySet<DesignCommandId> = new Set(['design.screen.create', 'design.screen.duplicate', removeId]);
+const lifecycleTools: ReadonlySet<DesignCommandId> = new Set(['design.screen.create', 'design.screen.duplicate', 'design.screen.explore', removeId]);
 
 function available({ toolId, dependencies, screenIds }: {
   toolId: DesignCommandId; dependencies: DesignCanvasDependencies; screenIds: CanvasDesignCommandPorts['ids'] | undefined;

@@ -6,7 +6,7 @@ The root exposes design commands and compiles without DOM types. It loads withou
 |---|---|
 | Root | `createDesignCanvas`, `designCommandSchemas`, `stepFlow`, snapshot and checkpoint contracts, storage/source/render/artifact ports |
 | `/board` | `BoardCanvas`, `ScreenFrame`, scene projection/reconciliation, scene and document ports |
-| `/panels` | `InspectPanel` and `InspectPanelProps` for controlled, read-only React inspection |
+| `/panels` | `InspectPanel`, `InspectPanelProps`, `LintPanel` and `LintPanelProps` for controlled, read-only React panels |
 | `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
 | `/adapters/browser-capture` | `createBrowserMeasure` for offline geometry, `createBrowserLint` for contrast, and `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
@@ -44,6 +44,7 @@ your own ports. The Canvas root does not load any editor peers.
 | `checkpoint.list/diff/restore` | Report status/revisions and stable-ID additions, removals, and changes. Restore is a new compare-and-swap write after the executor's scoped, time-limited human confirmation. |
 | `flow.link/unlink/setStart/read` | An identified hotspot points to a handled source element. Navigate, back and one overlay are pure state transitions. |
 | `screen.create/duplicate` | Available with the host `designCommands` ID allocator and executor authorization. Each command creates one screen in one revision-fenced board write. |
+| `screen.explore` | Same host binding and authorization as duplicate. Takes `boardId`, `expectedRevision`, `screenId`, `screenRevision`, integer `count` (1–6) and optional `links` (none, copy or self). Returns `{ revision, screenIds }` in placement order after one commit. Copies start at screen revision zero. Capacity, placement or ID errors leave the board unchanged. |
 | `screen.inspect` | Read authored inline CSS and linked instance values by handle at the returned board revision. |
 | `screen.remove` | Available with the host `designCommands` ID binding. Takes `{ boardId, screenId, expectedRevision, screenRevision }` and returns `{ revision, screenId }`. The executor requires single-use confirmation of the frozen input and principal. Removal is one revision-fenced write to Trash that clears the screen's links, bindings and flow start. Checkpoint restore requires separate approval. |
 | `screen.layout` | Read authored inline layout of all handled elements or one specified handle. |
@@ -228,6 +229,19 @@ UTF-16 offsets into the original HTML. Implied elements may lack an opening or a
 Raw text, RCDATA, foreign, template and recovered elements have no analysis inner range.
 `problems` reports parser diagnostics and recovered nodes with a code, message and a range when
 available. Analysis is inspection metadata. A handled edit still needs a range from the host scan.
+
+### Lint panel
+
+`LintPanel` takes a controlled `scope` containing the board ID, optional screen ID,
+and current revision, or `null` to suspend reads. Its typed `lint(input, { signal })`
+callback uses the host's authorized executor. Scope changes clear findings and cancel
+the previous read. Results must match the current revision. Host labels cover the
+read states, per-screen check coverage, severity, and truncation.
+
+Navigation calls `onJump({ screenId, handle })` for a handle the host confirms is
+uniquely selectable via `canJump`. The panel blocks handles flagged as duplicate,
+unsafe, or unstable anywhere in their screen's findings. Screen-level findings
+show navigation as unavailable.
 
 ### Screen inspection
 
