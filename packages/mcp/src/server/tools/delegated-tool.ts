@@ -226,13 +226,11 @@ type DelegatedGatewayExample = { toolId: string; input: { runId: string } };
 function delegatedGatewayInputSchema({ example }: { example: DelegatedGatewayExample }): McpToolDef['inputSchema'] {
   return {
     type: 'object',
-    description: 'An object with a toolId string and an optional input object containing the selected tool’s fields.',
     examples: [example],
     properties: {
       toolId: {
         type: 'string',
         minLength: 1,
-        description: 'Required registry id.',
       },
       input: {
         // `type` is load-bearing, not decoration. Declared without one, an MCP client has no
@@ -247,7 +245,7 @@ function delegatedGatewayInputSchema({ example }: { example: DelegatedGatewayExa
         // arguments are objects, and widening it later (a union type, say) is additive.
         type: 'object',
         additionalProperties: true,
-        description: 'Command arguments as an object. Omit for no arguments.',
+        description: 'Tool fields.',
       },
       operationId: { type: 'string', pattern: '\\S', description: 'Optional host operation id.' },
     },
