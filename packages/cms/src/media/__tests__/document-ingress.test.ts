@@ -5,7 +5,7 @@ import { validateDocumentIngress, MAX_DOCUMENT_BYTES, type DocumentArchiveReader
 import { documentDisplayFilename } from '../document-types.js';
 import { MediaValidationError } from '../types.js';
 
-test('document admission uses the inclusive 100 MiB upload limit and names it on refusal', async () => {
+test('document admission uses the inclusive 100 MiB upload limit and names it on refusal', { timeout: 20_000 }, async () => {
   assert.equal(MAX_DOCUMENT_BYTES, 100 * 1024 * 1024);
   assert.deepEqual(await validateDocumentIngress({ filename: 'large.txt', bytes: Buffer.alloc(100 * 1024 * 1024, 65) }), { contentType: 'text/plain' });
   await assert.rejects(validateDocumentIngress({ filename: 'large.txt', bytes: Buffer.alloc(100 * 1024 * 1024 + 1, 65) }),

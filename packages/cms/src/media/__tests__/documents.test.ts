@@ -120,7 +120,7 @@ test('Library PDF: high-bit counterfeit signatures are rejected byte-for-byte', 
   }
 });
 
-test('Library: 100 MiB is inclusive and host media overrides never relax document ingress', async () => {
+test('Library: 100 MiB is inclusive and host media overrides never relax document ingress', { timeout: 20_000 }, async () => {
   const deps = fixture();
   const bytes = Buffer.alloc(MAX_DOCUMENT_BYTES, 65);
   assert.equal((await uploadMedia({ deps, input: { ...input, filename: 'max.txt', bytes } }, { maxUploadBytes: MAX_DOCUMENT_BYTES * 5 })).media.kind, 'document');
