@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import { OfficeError } from '../core/errors.js';
 import { SetSelectionsOperation, type ISetSelectionsOperationParams } from '@univerjs/sheets';
 import type { FWorkbook } from '@univerjs/sheets/facade';
@@ -119,7 +120,8 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
       selection,
       reveal: (next: Selection) => restoreSelection(workbook, next),
       setLocale: (next: string) => univer.setLocale(gridLocale(next)),
-      choose: ({ index }: { index: number }) => { workbook.setActiveSheet(idFor({ index })); },
+      choose: ({ index }: { index: number }) => { const sheet = workbook.getSheets()[index];
+        if (sheet) workbook.setActiveSheet(sheet); },
       setDark: (value: boolean) => {
         container.dataset.colorScheme = value ? 'dark' : 'light';
         univerAPI.toggleDarkMode(value);
@@ -131,7 +133,8 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
         if (workbook.isCellEditing() && !await workbook.endEditingAsync(true)) throw new OfficeError('invalid-data', 'Finish the active cell edit to save.');
         const snapshot = workbook.save();
         return document.worksheets.flatMap((sheet, index) => {
-          const grid = snapshot.sheets[idFor({ index })];
+          const id = snapshot.sheetOrder[index] ?? idFor({ index });
+          const grid = snapshot.sheets[id];
           if (!grid) throw new OfficeError('invalid-data', 'Restore the original worksheets before saving a copy.');
           return collectEdits({ grid, sheet });
         });

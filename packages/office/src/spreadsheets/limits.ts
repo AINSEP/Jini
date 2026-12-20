@@ -1,9 +1,6 @@
 import type { SheetFormat } from './ports.js';
 import { OfficeError } from '../core/errors.js';
 export const sheetLimits = {
-  bytes: 12 * 1024 * 1024,
-  workbookBytes: 48 * 1024 * 1024,
-  sheets: 20,
   rows: 50_000,
   columns: 256,
   cells: 200_000,

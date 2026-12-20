@@ -5,6 +5,7 @@ export { bounds, emptyWorksheet, patchWorkbook, readRange } from './spreadsheets
 export { createSheets } from './spreadsheets/service.js';
 export { sheetFormat } from './spreadsheets/limits.js';
 
+/** The spreadsheet entry point was reserved for the Workbook model. This alias supplies that model to existing consumers. */
 export type { SheetDocument as Workbook } from './spreadsheets/ports.js';
 export { createSpreadsheetLibrary } from './spreadsheets/library.js';
 export type { SpreadsheetLibraryHost, SpreadsheetLibrarySource } from './spreadsheets/library.js';

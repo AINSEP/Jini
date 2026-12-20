@@ -29,7 +29,7 @@
 .jini-office-spreadsheets__menu { margin-inline-start: auto; }
 .jini-office-spreadsheets__review[hidden] { display: none; }
 .jini-office-spreadsheets[data-suggested="true"] .jini-office-spreadsheets__review {
-  border-inline-start: var(--jini-office-spreadsheets-review-width, 3px) solid var(--jini-office-accent, var(--jini-accent, Highlight));
+  border-inline-start: var(--jini-office-spreadsheets-review-width, 3px) solid var(--jini-office-accent, var(--jini-primary, Highlight));
   padding-inline-start: var(--jini-office-space-2, var(--jini-space-2, 0.5rem));
 }
 .jini-office-spreadsheets__preview { min-width: 0; overflow-x: auto; }

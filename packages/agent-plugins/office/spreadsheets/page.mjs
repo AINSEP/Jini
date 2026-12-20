@@ -37,6 +37,7 @@ function renderChrome(root, state, t, bindings) {
   root.querySelector('[data-title]').textContent = snapshot?.title ?? t('Spreadsheets');
   root.querySelector('[data-review]').hidden = !snapshot?.pending && !snapshot?.canUndo;
   root.querySelector('[data-pending]').textContent = snapshot?.pending ? t('Suggestions awaiting review') : '';
+  root.querySelector('[data-grid]').inert = Boolean(snapshot?.pending);
   root.querySelector('[data-action="retry"]').hidden = !failed || !dirty;
   const enabled = {
     ask: bindings.ask, pick: bindings.pick, accept: snapshot?.pending && !dirty && !loading,
@@ -52,7 +53,7 @@ function gridState() {
     loading: false, dirty: false, failed: false, timer: undefined };
 }
 
-function sheetEditor({ root, state, bindings, target, loadGrid, appearance, readOnly, t, mountChart, full, report, refresh, signal }) {
+function sheetEditor({ root, state, bindings, target, loadGrid, appearance, readOnly, t, mountChart, full, report, signal }) {
   const view = root.ownerDocument.defaultView;
   const gridElement = root.querySelector('[data-grid]');
   let removeGrid;
@@ -73,7 +74,12 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
     state.grid = undefined;
     status.textContent = t('Opening spreadsheet…');
     removeGrid = attachGrid({ parent: gridElement, snapshot, appearance, loadGrid, selection: state.selection, changed, full,
-      opened: grid => { state.grid = grid; status.textContent = ''; }, report });
+      opened: grid => {
+        state.grid = grid;
+        const selected = grid.selection();
+        state.selection.publish(selected);
+        status.textContent = '';
+      }, report });
   }
 
   async function change(work, keepGrid = false) {
@@ -127,17 +133,33 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
     view.clearTimeout(state.timer);
     removeGrid?.();
     removeCharts?.();
-  }, refresh };
+  } };
+}
+
+function editorTransport(invoke) {
+  const call = (name, input, signal) => {
+    if (!invoke) throw Object.assign(new Error('The host has no spreadsheet editor transport.'), { code: 'missing-capability' });
+    return invoke(name, input, { signal });
+  };
+  return {
+    open: (input, signal) => call('editorOpen', input, signal),
+    patch: (input, signal) => call('editorPatch', input, signal),
+  };
+}
+
+function translateControls(root, t) {
+  for (const element of root.querySelectorAll('[data-action], summary')) element.textContent = t(element.textContent.trim());
+  root.setAttribute('aria-label', t('Spreadsheets'));
+  root.querySelector('[data-grid]').setAttribute('aria-label', t('Spreadsheet grid'));
 }
 
 /** The host supplies its existing authenticated transport and can inject its own engine and UI hooks. */
 export function mountOfficeSpreadsheets({ root, invoke, page }, options = {}) {
   const target = options.target ?? page?.target ?? {};
   const t = options.t ?? (message => message);
-  const bindings = options.bindings ?? {
-    open: (input, signal) => invoke('editorOpen', input, { signal }),
-    patch: (input, signal) => invoke('editorPatch', input, { signal }),
-  };
+  translateControls(root, t);
+  options.decorateControls?.(root);
+  const bindings = options.bindings ?? editorTransport(invoke);
   const state = gridState();
   const listeners = new root.ownerDocument.defaultView.AbortController();
   const signal = listeners.signal;
@@ -149,10 +171,14 @@ export function mountOfficeSpreadsheets({ root, invoke, page }, options = {}) {
     state.failed = true;
     renderChrome(root, state, t, bindings);
   };
-  const refresh = () => editor.change(() => bindings.open(target, signal));
+  const refresh = () => {
+    // Keep any unsaved native changes on screen until their capture completes or the user retries.
+    if (state.dirty) return undefined;
+    return editor.change(() => bindings.open(target, signal));
+  };
   const editor = sheetEditor({ root, state, bindings, target, loadGrid: options.loadGrid,
     appearance: options.appearance ?? (() => systemAppearance(root)), readOnly: options.readOnly, full: root.dataset.office === 'true',
-    t, mountChart: options.mountChart, report, refresh, signal });
+    t, mountChart: options.mountChart, report, signal });
   actions({ root, state, bindings, target, change: editor.change, save: editor.save, report, signal });
   renderChrome(root, state, t, bindings);
   return { ready: refresh(), refresh, destroy() { listeners.abort(); editor.destroy(); } };

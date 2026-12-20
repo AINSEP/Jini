@@ -22,6 +22,10 @@ function sampleRows({ rows }: { rows: SheetValue[][] }) {
   return { sample, sampleCellsTruncated: truncated };
 }
 
+function checkCancellation(signal: AbortSignal) {
+  if (signal.aborted) throw new OfficeError('cancelled', 'The spreadsheet query was cancelled.', { cause: signal.reason });
+}
+
 export function createSheets({ codec, analysis }: { codec: SheetCodec; analysis: SheetAnalysis }) {
   const table = async (input: Selection) => {
     const sheets = await codec.open(input);
@@ -37,9 +41,9 @@ export function createSheets({ codec, analysis }: { codec: SheetCodec; analysis:
       return { ...source, columns: data.columns, rowCount: data.rows.length, ...sampleRows({ rows: data.rows }) };
     },
     query: async (input: Selection & { sql: string; signal: AbortSignal }, { save = false }: { save?: boolean } = {}) => {
-      input.signal.throwIfAborted();
+      checkCancellation(input.signal);
       const selected = await table(input);
-      input.signal.throwIfAborted();
+      checkCancellation(input.signal);
       return analysis.query({ table: selected.table, sql: input.sql, signal: input.signal,
         limit: save ? sheetLimits.saveRows : sheetLimits.queryRows });
     },

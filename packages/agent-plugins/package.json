@@ -204,7 +204,7 @@
       "./email": "universal",
       "./email/*": "node",
       "./office": "universal",
-      "./office/spreadsheets": "dom"
+      "./office/spreadsheets": "browser"
     },
     "isolation": {
       "entries": {

@@ -111,6 +111,8 @@ async function undoRow(tx: Tx, current: Version) {
 
 async function applyEdit(tx: Tx, current: Version, input: WorkbookEdit, adapters: WorkbookAdapters) {
   const { row } = current;
+  // Native edits must not overwrite a pending owner review.
+  if (row.pending && !input.suggestion) throw new OfficeError('invalid-data', 'Accept or undo spreadsheet suggestions before editing.');
   const draft = await patchWorkbook(row.draft, input.patch, adapters.calculate);
   // Calculation can intentionally advance the revision even when cached values match.
   if (input.patch.op !== 'sheet.recalc' && JSON.stringify(draft) === JSON.stringify(row.draft)) return snapshot(current);
