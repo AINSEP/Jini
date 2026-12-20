@@ -171,10 +171,7 @@ export type ArgvPromptVariants = {
 };
 
 export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
-  /**
-   * Trusted host identity. When omitted on a local single-principal executor, the working
-   * directory and host-supplied resumeSessionId or newSessionId identify the conversation.
-   */
+  /** Trusted host identity, never inferred from prompt text or CLI frames. */
   readonly liveChat?: import('./live-chat/registry.js').LiveChatRunInput;
   /** @deprecated One-release alias of `liveChat`, with `siteName` as the label. */
   readonly warmChat?: { workspaceId: string; principalId: string; chatId: string; siteName: string };
@@ -304,6 +301,8 @@ export interface AgentExecutor {
    * `lifecycle.emit()`, and resolves once the child process is confirmed
    * spawned (fire-and-forget from there — see index.ts module doc). Callers await
    * `lifecycle.waitForTerminal(runId)` separately for completion.
+   * On a local single-principal executor, omitting `liveChat` defaults the chat identity
+   * to `cwd` and the host-supplied `resumeSessionId` or `newSessionId`.
    * @throws {@link AgentExecutorError} on every failure path — the
    * underlying run is always already transitioned to `'failed'` via
    * `lifecycle.finish()` before this rejects (see index.ts module doc's Invariant).
