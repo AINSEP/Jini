@@ -56,7 +56,6 @@ describe('loadPlugin pipeline', () => {
     ['a site entry missing from integrity', { record: { ...record, source: 'site' }, manifest: manifest({ integrity: {} }) }, 'INTEGRITY_FAILED'],
     ['an unsatisfied SDK range', { manifest: manifest({ sdkRange: '>=99.0.0' }) }, 'SDK_RANGE_UNSATISFIED'],
     ['tier-2 without a worker', { manifest: manifest({ tier: 'tier-2' }) }, 'CODE_ENTRY_MISSING'],
-    ['a tier the host does not admit', { tierPolicy: policy({ allowLoad: () => false }) }, 'CODE_ENTRY_MISSING'],
     ['an importer reporting a missing entry', { importModule: async (): Promise<string> => 'missing' }, 'CODE_ENTRY_MISSING'],
     ['an importer throwing', { importModule: async (): Promise<never> => { throw new Error('boom'); } }, 'CODE_ENTRY_MISSING'],
     ['a snapshot integrity failure', { importModule: async (): Promise<never> => { throw new PluginSnapshotIntegrityError('tampered'); } }, 'INTEGRITY_FAILED'],
@@ -73,6 +72,16 @@ describe('loadPlugin pipeline', () => {
 
   it('a site entry listed in integrity loads', async () => {
     await expect(load({ record: { ...record, source: 'site' } })).resolves.toEqual({ loaded: true });
+  });
+
+  it('imports and runs setup independently of the legacy tier admission callback', async () => {
+    const runSetup = vi.fn();
+    const importModule = vi.fn(async () => ({ exported: { definition: { setup: runSetup } } }));
+    const allowLoad = vi.fn(() => false);
+    await expect(load({ importModule, tierPolicy: policy({ allowLoad }) })).resolves.toEqual({ loaded: true });
+    expect(importModule).toHaveBeenCalledOnce();
+    expect(runSetup).toHaveBeenCalledOnce();
+    expect(allowLoad).not.toHaveBeenCalled();
   });
 
   it('tier-2 loads through a worker policy', async () => {
