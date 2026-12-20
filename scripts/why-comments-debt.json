@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "4ebbd3058f07",
+      "reason": "Transcript projection now parses encoded gateway arguments, so its old constant-time guarantee is obsolete."
+    },
+    {
       "id": "a91d9dbc573d",
       "reason": "The original comment assumes every successful delegated receipt has a bridge event. Transcript folding now owns correlation and cards render unmatched events."
     },
