@@ -168,11 +168,11 @@ export function createPendingApprovalStore<TReply = unknown>(
       // Another owner must not be able to hide or invalidate the card.
       return card?.ownerPrincipalId === ownerPrincipalId && remove(planId, 'APPROVAL_CARD_DISMISSED');
     },
-    reply({ planId, ownerPrincipalId, reply }, { source } = {}) {
+    reply({ planId, ownerPrincipalId, reply }, options) {
       // Reject before looking up the card so agent replies cannot probe IDs or consume a human reply.
-      if (humanOnly && source !== 'human') {
-        const { code, message } = APPROVAL_SELF_RESPONSE;
-        throw Object.assign(new ToolInputError({ message }), { code });
+      if (humanOnly && options?.source !== 'human') {
+        const error = new ToolInputError({ message: 'Only an authenticated human can reply to this pending approval card.' });
+        throw Object.assign(error, { code: APPROVAL_SELF_RESPONSE.code });
       }
       const card = getPending(planId, clock.nowMs());
       // A reply belongs to the same owner as the issued card.

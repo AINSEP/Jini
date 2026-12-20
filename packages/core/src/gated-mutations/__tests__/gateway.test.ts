@@ -779,7 +779,7 @@ test('human-only pending cards reject agent replies and accept one authenticated
   const wait = store.waitForReply(card, { scheduler: replyScheduler });
   assert.throws(() => store.reply({ ...card, reply: 'agent' }), {
     code: 'approval_self_response',
-    message: /The proposing agent cannot answer its own approval card/,
+    message: 'Only an authenticated human can reply to this pending approval card.',
   });
   assert.equal(store.reply({ ...card, reply: 'approved' }, { source: 'human' }), true);
   assert.equal(store.reply({ ...card, reply: 'replayed' }, { source: 'human' }), false);
