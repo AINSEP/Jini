@@ -63,10 +63,10 @@
       "@napi-rs/canvas": ["./read/pdf-raster"]
     },
     "optionalPeers": {
-      "word-extractor": "opt-in: import @jini-ai/file-processor/read/docx and install word-extractor in your app to enable the document feature.",
-      "html-to-docx": "opt-in: import @jini-ai/file-processor/write/docx and install html-to-docx in your app to enable the document feature.",
-      "dejavu-fonts-ttf": "opt-in: import @jini-ai/file-processor/write/pdf and install dejavu-fonts-ttf in your app to enable the document feature.",
-      "@pdf-lib/fontkit": "opt-in: import @jini-ai/file-processor/write/pdf and install @pdf-lib/fontkit in your app to enable the document feature.",
+      "word-extractor": "opt-in: legacy Word and WordExtractor DOCX text in /read/docx — Install word-extractor to enable this file-processing feature.",
+      "html-to-docx": "opt-in: rich HTML conversion in /write/docx — Install html-to-docx to enable this file-processing feature.",
+      "dejavu-fonts-ttf": "opt-in: default embedded font in /write/pdf — Install dejavu-fonts-ttf to enable this file-processing feature.",
+      "@pdf-lib/fontkit": "opt-in: embedded fonts in /write/pdf and /write/pdf/browser — Install @pdf-lib/fontkit to enable this file-processing feature.",
       "sharp": "opt-in: raster metadata removal; import @jini-ai/file-processor/metadata/image — Image metadata removal could not load sharp. Install sharp to enable this feature.",
       "docx": "opt-in: Word export; import @jini-ai/file-processor/write/docx — Install docx in your app for this format adapter.",
       "exceljs": "opt-in: import @jini-ai/file-processor/read/xlsx — Excel import; import @jini-ai/file-processor/write/xlsx — Excel export. Install exceljs in your app for this format adapter.",
