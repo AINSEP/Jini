@@ -93,6 +93,13 @@ const flowLink = {
   ],
 } as const;
 
+const screenPosition = {
+  x: { type: 'number', minimum: -100000, maximum: 100000 },
+  y: { type: 'number', minimum: -100000, maximum: 100000 },
+} as const;
+const positionPair = { dependentRequired: { x: ['y'], y: ['x'] } } as const;
+const screenWrite = { boardId: guideId, expectedRevision: guideRevision, ...screenPosition };
+
 export const designCommandSchemas = {
   'design.checkpoint.list': schema({}, []),
   'design.checkpoint.diff': schema({ checkpointId: identifier }, ['checkpointId']),
@@ -101,6 +108,20 @@ export const designCommandSchemas = {
   'design.flow.unlink': write({ hotspotId: identifier }, ['hotspotId']),
   'design.flow.setStart': write({ screenId: identifier }, ['screenId']),
   'design.flow.read': schema({}, []),
+  'design.screen.create': {
+    ...schema({
+      ...screenWrite, title: text, frame: { type: 'string', enum: ['phone', 'tablet', 'desktop'] },
+      html: text, css: text, viewportWidth: { type: 'integer', minimum: 240, maximum: 4096 },
+    }, ['expectedRevision', 'title', 'frame', 'html']),
+    ...positionPair,
+  },
+  'design.screen.duplicate': {
+    ...schema({
+      ...screenWrite, screenId: guideId, screenRevision: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+      title: text, links: { type: 'string', enum: ['none', 'copy', 'self'], default: 'none' },
+    }, ['expectedRevision', 'screenId', 'screenRevision']),
+    ...positionPair,
+  },
   'design.screen.elements': schema({ screenId: identifier }, ['screenId']),
   'design.screen.lint': schema({ boardId: guideId, screenId: guideId }, []),
   'design.screen.inspect': schema({ boardId: guideId, screenId: guideId, handle: guideId }, ['screenId', 'handle']),

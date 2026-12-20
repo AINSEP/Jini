@@ -7,6 +7,12 @@ Read the current revision and stable screen or item IDs before writing. Use the 
 command to move or scale a screen, image or note. Use the viewport command to change responsive
 layout without changing its frame on the board.
 
+When advertised, use `design.screen.create` to add an HTML screen and
+`design.screen.duplicate` to make a linked variation. Read `revision` and `screenRevision` from
+`design.screen.elements` before copying. Supply both coordinates when placing a card explicitly.
+Request outgoing hotspot copies with `links: 'copy'` or redirect self-links with `links: 'self'`
+when the user wants those links on the new screen.
+
 Use `design.screen.setGrid` and `design.screen.setGuides` to save screen alignment metadata
 in document CSS pixels. Send the complete list with the current board revision and stable
 screen ID. Send an empty list to clear the settings.
@@ -41,8 +47,8 @@ Read `design.component.list` for a linked instance's selection and available row
 base. Existing slot overrides still apply. Before removing a row, switch any instances using it
 to another row or the base, or detach them if they should keep their current HTML.
 
-If a write returns `canvas.revision.stale` or `canvas.commit.conflict`, read again and reevaluate
-the user's intent. For `canvas.screen.missing`, check the screen ID against the current board.
+If a write returns `canvas.revision.stale`, `canvas.screen.stale` or `canvas.commit.conflict`,
+read again and reevaluate the user's intent. For `canvas.screen.missing`, check the screen ID against the current board.
 For `canvas.document.unsafe`, repair the markup around published handles before editing.
 For `canvas.input.field`, correct the named field. Do not resend a stale write with a guessed
 revision. To restore, list and diff the checkpoint, then request approval for the exact board,

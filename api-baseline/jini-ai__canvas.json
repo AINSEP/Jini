@@ -71,7 +71,7 @@
    "bindCanvasDesignCommands": "function:f434e317c2",
    "createCanvasHtmlPort": "function:b97562b72c",
    "createDesignCanvas": "function:3b1431975b",
-   "designCommandSchemas": "variable:26cb610509",
+   "designCommandSchemas": "variable:14ba12c5fd",
    "diffCheckpoint": "function:288d34ad5d",
    "saveBoardLayout": "function:ef200c4bac",
    "stepFlow": "function:75e89d5419"
