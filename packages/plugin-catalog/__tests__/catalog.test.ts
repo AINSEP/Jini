@@ -100,8 +100,10 @@ describe('standalone plugin catalog', () => {
       expect(pkg[key]).toBeUndefined();
     }
     for (const hook of ['preinstall', 'install', 'postinstall', 'prepare']) expect(pkg.scripts[hook]).toBeUndefined();
-    expect(pkg.exports).toEqual({ './catalog': './catalog.json', './package.json': './package.json' });
-    expect(pkg.files).toEqual(['catalog.json', 'README.md', 'LICENSE', 'NOTICE']);
+    expect(pkg.exports).toEqual({
+      './catalog': { types: './catalog.d.ts', default: './catalog.json' }, './package.json': './package.json',
+    });
+    expect(pkg.files).toEqual(['catalog.json', 'catalog.d.ts', 'README.md', 'LICENSE', 'NOTICE']);
     expect(pkg.scripts.prepack).toBe('node --import tsx scripts/generate.ts');
   });
 
@@ -113,7 +115,7 @@ describe('standalone plugin catalog', () => {
       execFileSync('npm', ['pack', root, '--ignore-scripts', '--pack-destination', temporary, '--cache', path.join(temporary, 'cache')]);
       const tarball = (await readdir(temporary)).find(name => name.endsWith('.tgz'))!;
       const files = execFileSync('tar', ['-tzf', path.join(temporary, tarball)], { encoding: 'utf8' }).trim().split('\n').sort();
-      expect(files).toEqual(['LICENSE', 'NOTICE', 'README.md', 'catalog.json', 'package.json'].map(name => `package/${name}`).sort());
+      expect(files).toEqual(['LICENSE', 'NOTICE', 'README.md', 'catalog.d.ts', 'catalog.json', 'package.json'].map(name => `package/${name}`).sort());
     } finally { await rm(temporary, { recursive: true, force: true }); }
   });
 });
@@ -301,4 +303,29 @@ describe('release catalog generation', () => {
       integrity: async () => ({}),
     } })).rejects.toThrow('Missing plugin digests');
   });
+});
+
+it('publishes localized display strings with the source hashes from the agent payload', async () => {
+  const row = agentPluginPackages.find(item => item.name === 'ui-ux-design')!;
+  const i18n = { es: { Design: 'Diseño', 'Design a site': 'Diseñar un sitio', 'Open editor': 'Abrir editor' } };
+  const i18nSources = { es: { Design: 'a0bba63812466406' } };
+  const plugin = {
+    $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+    name: row.name,
+    version: '1.0.0',
+    description: 'Design a site',
+    extensions: { jini: { id: 'example/design', i18n, futureMetadata: true } },
+  };
+
+  const [entry] = await generateCatalog({ packagesRoot: '/packages', providerIds: [], agentPlugins: [row], ports: {
+    readJson: async file => {
+      if (file.endsWith('package.json')) return agentPluginsPackage;
+      if (file.endsWith('i18n-sources.json')) return i18nSources;
+      return plugin;
+    },
+    integrity: async () => ({ 'plugin.json': digest, 'i18n-sources.json': digest }),
+  } });
+
+  expect(entry).toMatchObject({ description: 'Design a site', i18n, i18nSources });
+  expect(entry).not.toHaveProperty('futureMetadata');
 });

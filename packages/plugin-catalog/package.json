@@ -16,11 +16,15 @@
     "runtime": "universal"
   },
   "exports": {
-    "./catalog": "./catalog.json",
+    "./catalog": {
+      "types": "./catalog.d.ts",
+      "default": "./catalog.json"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "catalog.json",
+    "catalog.d.ts",
     "README.md",
     "LICENSE",
     "NOTICE"

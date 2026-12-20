@@ -3,16 +3,18 @@ import { readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { readPluginIdentity } from '@jini-ai/core/plugin-directory';
+import { readPluginIdentity, readPluginLocalization, type PluginIdentityExtension, type PluginLocalization } from '@jini-ai/core/plugin-directory';
 import {
   AGENT_PLUGINS_PACKAGE, AGENT_PLUGINS_ROOT, agentPluginPackages, isPublishedAgentPluginFile, type AgentPluginPackageRow,
 } from '../../../scripts/lib/agent-plugin-packages.js';
+import type { CatalogEntry } from '../catalog.js';
+export type { CatalogEntry } from '../catalog.js';
 import { isProviderLibraryModule } from '../../../scripts/check-plugin-isolation.js';
 
 interface BrowserProvider { kind: string; contractVersion: number; javascript: string }
 interface PluginManifest {
   id?: string; name: string; version: string; description?: string; $schema?: string;
-  extensions: Record<string, { id: string }>;
+  extensions: Record<string, PluginIdentityExtension>;
   contributes?: { providers: { contract: string; contractVersion: number }[] };
   browserProviders?: BrowserProvider[];
   integrity?: Record<string, string>;
@@ -24,14 +26,7 @@ const PROVIDER_DISTRIBUTION = '@jini-ai/provider-plugins';
 /** Provider manifests retain their publisher namespace. Agent metadata resolves through
  * the portable parser so every host discovers the same bundled publisher identity. */
 export const CATALOG_HOST_NAMESPACE = 'jini';
-/** One catalog record. An agent entry resolves as `${packageName}/${path}` (`@jini-ai/agent-plugins/<id>`);
- * a provider entry's `path` is its artifact folder inside `packageName`. */
-export interface CatalogEntry {
-  kind: 'provider' | 'agent'; id: string; publisherIdentity: string;
-  packageName: string; version: string; pluginVersion: string; path: string;
-  contract: { id: string; version: string | number }; description: string;
-  expectedDigests: Record<string, string> | null;
-}
+const I18N_SOURCES_FILENAME = 'i18n-sources.json';
 interface CatalogPorts {
   readJson(file: string): Promise<unknown>;
   integrity(input: { sourceDir: string }): Promise<Record<string, string>>;
@@ -58,6 +53,7 @@ export function catalogEntry(required: {
     publisherIdentity: readPluginIdentity({ manifest: { ...plugin }, namespace: kind === 'agent' ? 'jini' : CATALOG_HOST_NAMESPACE, name: id }).id,
     packageName: pkg.name, version: pkg.version,
     description: plugin.description ?? plugin.name, expectedDigests: null,
+    ...readPluginLocalization({ extension: plugin.extensions?.[CATALOG_HOST_NAMESPACE] }),
   };
 }
 
@@ -141,10 +137,27 @@ export async function generateCatalog(required: {
     const artifactRoot = path.join(root, entry.path);
     const artifact = await ports.readJson(path.join(artifactRoot, source.manifestName)) as PluginManifest;
     await sealEntry({ entry, plugin, artifact, artifactRoot, ports });
-    entries.push(entry);
+    const sources = await readCatalogI18nSources({ entry, artifactRoot, readJson: file => ports.readJson(file) });
+    entries.push({ ...entry, ...sources });
   }
   assertDistinctEntries({ entries });
   return entries;
+}
+
+/** Translation-tool metadata is advisory; a malformed JSON sidecar leaves manifest defaults in place. */
+export async function readCatalogI18nSources({ entry, artifactRoot, readJson }: {
+  entry: CatalogEntry; artifactRoot: string; readJson: CatalogPorts['readJson'];
+}): Promise<Pick<PluginLocalization, 'i18nSources'>> {
+  // Read only a sidecar that the integrity owner found in the published agent payload.
+  if (entry.kind !== 'agent' || !Object.hasOwn(entry.expectedDigests ?? {}, I18N_SOURCES_FILENAME)) return {};
+  try {
+    const i18nSources = await readJson(path.join(artifactRoot, I18N_SOURCES_FILENAME));
+    return readPluginLocalization({ extension: undefined, i18nSources });
+  } catch (error) {
+    // A malformed optional JSON document need not prevent publication of valid base metadata.
+    if (error instanceof SyntaxError) return {};
+    throw error;
+  }
 }
 
 /** Executable files a provider payload must carry: the server entry when it contributes server

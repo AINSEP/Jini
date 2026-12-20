@@ -1,5 +1,11 @@
 /** Identical identity metadata for portable agent packages and host site plugins. */
-export interface PluginIdentityExtension {
+/** Locale to source display string to translation or source hash. */
+export type PluginLocaleStrings = Readonly<Record<string, Readonly<Record<string, string>>>>;
+export interface PluginLocalization {
+  readonly i18n?: PluginLocaleStrings;
+  readonly i18nSources?: PluginLocaleStrings;
+}
+export interface PluginIdentityExtension extends PluginLocalization {
   readonly id?: string;
   readonly provides?: readonly string[];
   readonly [key: string]: unknown;
@@ -30,3 +36,4 @@ export function createPluginLookupFacade(required: { readonly lookup: PluginLook
 export function validatePluginIdentity(required: { readonly manifest: unknown; readonly namespace: string; readonly legacyNamespace?: string | undefined }, optional?: Record<string, never>): { readonly errors: readonly string[] };
 export function readPluginIdentity(required: { readonly manifest: Readonly<Record<string, unknown>>; readonly namespace: string; readonly name?: string; readonly legacyNamespace?: string | undefined }, optional?: Record<string, never>): PluginIdentity;
 export function createPluginLookup(required: { readonly listPlugins: (required: Record<string, never>, optional?: Record<string, never>) => Promise<readonly PluginProvider[]> }, optional?: { readonly warn?: (message: string) => void }): PluginLookupPort;
+export function readPluginLocalization(required: { readonly extension: unknown; readonly i18nSources?: unknown }, optional?: Record<string, never>): PluginLocalization;

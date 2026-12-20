@@ -2,12 +2,15 @@
  * executes a plugin or turns presentation copy into an authorization decision. */
 import { type AgentPluginIdentityReadOptions, readAgentPluginPortableExtension, readAgentPluginCompatibilityWarnings } from '../core/identity-namespace.js';
 
+import { readPluginLocalization, type PluginLocalization } from '@jini-ai/core/plugin-directory';
+export type { PluginLocaleStrings, PluginLocalization } from '@jini-ai/core/plugin-directory';
+
 export interface AgentPluginHostSignal {
   readonly env: string;
   readonly facts: { readonly hosted?: boolean; readonly nativeToolsRestricted?: boolean; readonly trustProxyHops?: number };
   readonly label?: string;
 }
-export interface AgentPluginMetadata {
+export interface AgentPluginMetadata extends PluginLocalization {
   readonly displayName?: string;
   readonly summary?: string;
   readonly vendorAliases?: readonly string[];
@@ -50,7 +53,7 @@ export function readAgentPluginMetadata(
 ): { readonly metadata: AgentPluginMetadata; readonly warnings: readonly string[] } {
   const extension = readAgentPluginPortableExtension(required, optional) ?? {};
   const warnings = [...readAgentPluginCompatibilityWarnings(required, optional)];
-  const metadata: Record<string, unknown> = {};
+  const metadata: Record<string, unknown> = { ...readPluginLocalization({ extension }) };
   for (const [key, check] of Object.entries({ vendorAliases: texts, card: textMap, clientNamespace: namespaceText })) {
     if (extension[key] === undefined) continue;
     if (check(extension[key])) metadata[key] = extension[key];

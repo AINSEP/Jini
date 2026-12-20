@@ -15,6 +15,14 @@ names `@jini-ai/provider-plugins`. Contracts retain their manifest identifiers
 (`ai_trace`, `product_analytics`, `observability`, `payments`, `fixture`); the agent contract
 identifies the Agent Plugins schema version.
 
+Entries can carry optional `i18n` display translations keyed by locale and exact source string.
+A plugin can use the same dictionary for its display name, description and tool titles. The
+generator reads `extensions.jini.i18n` from its manifest. Optional `i18nSources` records source
+hashes using the same keys. Agent packages can supply those hashes in `i18n-sources.json`
+alongside `plugin.json`, or declare them in `extensions.jini.i18nSources`. A valid sidecar
+takes precedence. When a locale or source string is absent, consumers can display the source
+string as usual.
+
 The reviewed source catalog uses `expectedDigests: null` until payloads are built.
 These entries are discovery metadata, not verified artifacts. For release, build the
 provider distribution first, then run `pnpm --filter @jini-ai/plugin-catalog generate`.
@@ -29,6 +37,6 @@ file map. Its `sha256-<hex>` values cover files relative to `path`; provider man
 excluded by that existing integrity contract. Agent `plugin.json` is included. This is
 not an installer archive digest; hosts retain their existing archive verification.
 
-Only `package.json`, `catalog.json`, this README, LICENSE and NOTICE are published.
+Only `package.json`, `catalog.json`, its TypeScript declaration, this README, LICENSE and NOTICE are published.
 Generation scripts, tests, and vendor assets are excluded by the explicit npm file list.
 The package follows Jini's fixed Changesets release group.
