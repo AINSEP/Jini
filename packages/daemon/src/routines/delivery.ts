@@ -31,16 +31,19 @@ export function publicRoutineRefs(refs?: Record<string, string>): Record<string,
 export class RoutineDelivery {
   private readonly pending = new Map<string, RoutineRun>();
   private readonly inFlight = new Set<string>();
+  private paused = false;
   private readonly alarms = new Map<string, () => void>();
 
   constructor(private readonly input: DeliveryInput) {}
 
   stop(): void {
+    this.paused = true;
     for (const cancel of this.alarms.values()) cancel();
     this.alarms.clear();
   }
 
   resume(): void {
+    this.paused = false;
     for (const run of this.input.persistence.listPendingDeliveryRuns?.() ?? this.pending.values()) this.arm(run);
   }
 
@@ -53,12 +56,16 @@ export class RoutineDelivery {
     this.arm(queued);
   }
 
+  private isAvailable(): boolean {
+    return !this.paused && this.input.owned();
+  }
+
   private refs(run: RoutineRun, state: PendingDelivery): Record<string, string> {
     return { ...run.refs, [pendingKey]: JSON.stringify(state) };
   }
 
   private arm(run: RoutineRun): void {
-    if (this.inFlight.has(run.id) || this.alarms.has(run.id) || !this.input.owned()) return;
+    if (this.inFlight.has(run.id) || this.alarms.has(run.id) || !this.isAvailable()) return;
     const saved = run.refs?.[pendingKey];
     if (!saved) return;
     const state = JSON.parse(saved) as PendingDelivery;
@@ -72,14 +79,14 @@ export class RoutineDelivery {
   }
 
   private async deliver(run: RoutineRun, state: PendingDelivery): Promise<void> {
-    if (!this.input.owned()) return;
+    if (!this.isAvailable()) return;
     this.inFlight.add(run.id);
     try {
       const ref = await this.send(run, state).catch(async error => {
-        if (this.input.owned()) await this.fail(run, state, error);
+        if (this.isAvailable()) await this.fail(run, state, error);
         return undefined;
       });
-      if (ref !== undefined && this.input.owned()) {
+      if (ref !== undefined && this.isAvailable()) {
         await this.finish(run, state, { ...publicRoutineRefs(run.refs), delivery: ref });
       }
     } catch (error) {

@@ -1,7 +1,7 @@
 import type { ToolSpendApproval } from '@jini-ai/core';
 import type { SchedulerPort } from '../scheduler.js';
 import { claimStrategy, type RoutineRunAttempt } from './durable-scheduler.js';
-import type { RoutineDelivery } from './delivery.js';
+import { publicRoutineRefs, type RoutineDelivery } from './delivery.js';
 import { RoutineExecution } from './execution.js';
 import { effectiveRoutineLimits, missingRoutineHandler, RoutineJobError, routineJobKind } from './handlers.js';
 import type { RoutineHandlerRegistry, RoutineJobContext, RoutineJobHandler, RoutineJobOutcome } from './handlers.js';
@@ -205,7 +205,9 @@ export class GenericRoutineRunner {
     execution.begin();
     try {
       const started = handler.start(context);
-      if (started.refs) run.refs = started.refs;
+      // The delivery checkpoint key belongs to the scheduler, not to job-provided references.
+      const refs = publicRoutineRefs(started.refs);
+      if (refs) run.refs = refs;
       return started.completion;
     } catch (error) { return Promise.resolve(failureOutcome(error)); }
   }

@@ -7,7 +7,7 @@ import { SQLITE_ROUTINES_SCHEMA } from '../sql/migrations/0001_jini_routines_v1.
 import { SQLITE_ROUTINE_CREATOR_KIND_SCHEMA } from '../sql/migrations/0002_jini_routine_creator_kind.js';
 import { SQLITE_ROUTINE_JOBS_SCHEMA } from '../sql/migrations/0003_jini_routine_jobs.js';
 import { JINI_ROUTINES_LEDGER_TABLE, JINI_ROUTINES_MIGRATIONS } from '../sql/migrations/index.js';
-import type { RoutineLimits } from '../types.js';
+import type { RoutineLimits, RoutineSpend } from '../types.js';
 
 const boot = Date.UTC(2026, 11, 14, 8);
 const at = boot + 60_000;
@@ -32,9 +32,9 @@ function fixture() {
   let generation = 0;
   return {
     store,
-    create: (kind: string, limits?: RoutineLimits) => store.create({
+    create: (kind: string, limits?: RoutineLimits, spend?: RoutineSpend) => store.create({
       name: 'A job', prompt: '', target: { mode: 'create_each_run' },
-      schedule: { kind: 'once', timezone: 'UTC', at }, job: { kind, input: {} }, ...(limits === undefined ? {} : { limits }),
+      schedule: { kind: 'once', timezone: 'UTC', at }, job: { kind, input: {} }, ...(limits === undefined ? {} : { limits }), ...(spend === undefined ? {} : { spend }),
     }, { creatorId: 'owner', createdByKind: 'agent' }),
     start: async (handlers: RoutineJobHandler[], delivery?: RoutineDeliveryPort, options?: ConstructorParameters<typeof RoutineService>[1]) => {
       const service = new RoutineService({ store, persistence, handlers, delivery },
@@ -85,6 +85,25 @@ describe('generic routine runner', () => {
     expect(deliver).toHaveBeenCalledTimes(1);
     expect((await f.store.get({ id: job.id }))?.enabled).toBe(false);
     expect((await f.store.getLatestRun({ routineId: job.id }))?.refs).toEqual({ delivery: 'notice' });
+  });
+
+  it('uses the same delivery key after a process loses an in-flight acknowledgement', async () => {
+    const f = fixture();
+    const job = await f.create('reminder');
+    const receipts = new Map<string, string>();
+    const deliver = vi.fn(({ run }: Parameters<RoutineDeliveryPort['deliver']>[0]) => {
+      const existing = receipts.get(run.id);
+      if (existing) return Promise.resolve({ ref: existing });
+      receipts.set(run.id, 'delivered');
+      return new Promise<never>(() => {});
+    });
+    const first = await f.start([reminder()], { deliver });
+    await vi.advanceTimersByTimeAsync(at - boot);
+    first.stop({});
+    await f.start([reminder()], { deliver });
+    expect(deliver).toHaveBeenCalledTimes(2);
+    expect(receipts.size).toBe(1);
+    expect(await f.store.getLatestRun({ routineId: job.id })).toMatchObject({ status: 'succeeded', refs: { delivery: 'delivered' } });
   });
 
   it('retries only delivery, survives a restart during backoff, and disables after exhaustion', async () => {
@@ -160,6 +179,29 @@ describe('generic routine runner', () => {
     expect(await f.store.listRunEntries?.({ runId: run!.id })).toEqual([
       expect.objectContaining({ text: 'cost not reported by engine example' }),
     ]);
+  });
+
+  it('records a payment cap independently of model cost and lets the handler finish', async () => {
+    const f = fixture();
+    const routine = await f.create('agent-run', undefined, { autoPay: true, capMicros: 1_000_000, currency: 'USD', per: 'run' });
+    const start = (ctx: RoutineJobContext) => ({
+      completion: (async () => {
+        ctx.record({ costMicros: 100_000 });
+        const blocked = await ctx.spendGate.request({
+          toolId: 'pay', summary: 'Purchase', quote: {
+            quoteId: 'payment-1', maxChargeMicros: 2_000_000, currency: 'USD', expiresAt: at + 60_000,
+          },
+        });
+        expect(blocked).toMatchObject({ decision: 'cap-reached', code: 'ROUTINE_SPEND_CAP_REACHED' });
+        expect(ctx.signal.aborted).toBe(false);
+        return { status: 'succeeded' as const, summary: 'Finished after payment was blocked' };
+      })(),
+    });
+    await f.start([handler('agent-run', start)]);
+    await vi.advanceTimersByTimeAsync(at - boot);
+    expect(await f.store.getLatestRun({ routineId: routine.id })).toMatchObject({
+      status: 'limited', costMicros: 100_000, errorCode: 'ROUTINE_SPEND_CAP_REACHED', summary: 'Finished after payment was blocked',
+    });
   });
 
   it('keeps a due job pending while its kind is full and can cancel the active job', async () => {

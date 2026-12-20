@@ -85,25 +85,13 @@ function defaultRoutineLog(): NonNullable<RoutineServiceOptions['log']> {
   };
 }
 
-/** Destructuring-default semantics: `undefined` falls back, everything else (including `null`) passes through; the fallback is only evaluated when used. */
-function orDefault<T>(value: T | undefined, fallback: () => T): T {
-  return value === undefined ? fallback() : value;
-}
-
-function resolveServiceOptions(options: RoutineServiceOptions): ResolvedServiceOptions {
-  return {
-    now: orDefault(options.now, () => Date.now),
-    monotonicNow: orDefault(options.monotonicNow, () => () => performance.now()),
-    newId: orDefault(options.newId, () => randomUUID),
-    timers: orDefault(options.timers, () => createTimeoutScheduler({}, {})),
-    holderId: options.holderId,
-    graceMs: orDefault(options.graceMs, () => DEFAULT_ROUTINE_GRACE_MS),
-    maxArmMs: orDefault(options.maxArmMs, () => 300_000),
-    leaseTtlMs: orDefault(options.leaseTtlMs, () => 90_000),
-    policy: orDefault(options.policy, () => ({})),
-    log: orDefault(options.log, defaultRoutineLog),
-    onInterrupted: orDefault(options.onInterrupted, () => async () => {}),
-  };
+function resolveServiceOptions({
+  now = Date.now, monotonicNow = () => performance.now(), newId = randomUUID,
+  timers = createTimeoutScheduler({}, {}), holderId, graceMs = DEFAULT_ROUTINE_GRACE_MS,
+  maxArmMs = 300_000, leaseTtlMs = 90_000, policy = {}, log = defaultRoutineLog(),
+  onInterrupted = async () => {},
+}: RoutineServiceOptions): ResolvedServiceOptions {
+  return { now, monotonicNow, newId, timers, holderId, graceMs, maxArmMs, leaseTtlMs, policy, log, onInterrupted };
 }
 
 export class RoutineService {
@@ -112,6 +100,7 @@ export class RoutineService {
   private runHandler: RoutineRunHandler | null = null;
   private started = false;
   private active = new Map<string, string>();
+  private readonly legacySlots = new Set<string>();
   private readonly durable: DurableScheduler | undefined;
   private readonly holderId: string | undefined;
   private readonly timerPort: SchedulerPort;
@@ -160,7 +149,7 @@ export class RoutineService {
     this.concurrency = { total: options.maxConcurrentRuns ?? 16, byKind: options.maxConcurrentRunsByKind ?? {} };
     this.delivery = new RoutineDelivery({
       persistence, delivery, now: this.now, timers: this.timerPort,
-      owned: () => this.leaseState() === 'owner',
+      owned: () => !this.durable || this.leaseState() === 'owner',
       disableOnce: (routine) => this.disableFinishedOnce(routine),
       report: (failure) => this.reportFailure({ failure, step: 'Deliver routine result', message: 'Could not deliver the routine result.' }),
     });
@@ -468,7 +457,7 @@ export class RoutineService {
       agentRunId: run.agentRunId,
       ...(this.durable ? { assistantMessageId: run.assistantMessageId, agentId: run.agentId, model: run.model } : {}),
     } });
-    if (this.active.get(attempt.routine.id) === attempt.runId) this.active.delete(attempt.routine.id);
+    this.releaseLegacySlot(attempt);
   }
 
   private failureCopy({ failure, step, message }: { failure: unknown; step: string; message: string }): string {
@@ -505,7 +494,7 @@ export class RoutineService {
           errorCode: null,
         } });
       })
-      .then(() => { if (this.active.get(attempt.routine.id) === attempt.runId) this.active.delete(attempt.routine.id); });
+      .then(() => { this.releaseLegacySlot(attempt); });
   }
 
   /**
@@ -539,7 +528,7 @@ export class RoutineService {
         error: this.failureCopy({ failure: error, step: 'Start routine', message: 'Could not start the routine run. Check the routine and try again.' }),
         errorCode: null,
       } });
-      if (this.active.get(attempt.routine.id) === attempt.runId) this.active.delete(attempt.routine.id);
+      this.releaseLegacySlot(attempt);
       throw error;
     }
   }
@@ -555,7 +544,10 @@ export class RoutineService {
     });
     const attempt = claimStrategy({ routine, trigger, startedAt, runId, handlerStart, options }, this.durable ? { holderId: this.holderId! } : {});
     const { run } = attempt;
-    if (!this.claimRunRow(attempt)) return handlerStart;
+    if (!this.claimRunRow(attempt)) {
+      this.releaseLegacySlot(attempt);
+      return handlerStart;
+    }
     // `await` stays inline here rather than moving into a helper: wrapping it in an extra async
     // frame would add microtask ticks that callers observe.
     try {
@@ -589,12 +581,14 @@ export class RoutineService {
 
     const routine = this.persistence.list().find((r) => r.id === routineId);
     if (!routine) throw new Error(`Routine ${routineId} not found`);
+    // Keep the legacy preflight and dispatch checks separate so removing a handler during admission cannot start work.
+    if (!routine.job && !this.runHandler) throw new Error('Routine run handler is not configured');
 
     this.checkAdmissionCapacity(routine, trigger);
     const startedAt = this.now();
     const runId = `routine-run-${this.newId()}`;
     const input = { routine, trigger, startedAt, runId, options };
-    const promise = routine.job ? this.runGeneric(input) : this.fireSlot(routine, trigger, startedAt, runId, options);
+    const promise = routine.job ? this.runGeneric(input) : this.launchLegacy(input);
     this.inflight.set(routineId, promise);
     // The trailing `finally(...)` returns a new promise that mirrors the original rejection;
     // without `.catch` it would surface as an unhandled rejection (fatal in modern Node) when the
@@ -613,13 +607,26 @@ export class RoutineService {
     if (routine.approvalPending) throw new RoutinePausedError({});
     const kind = routineJobKind(routine);
     const generic = this.jobs.activeRunIds().length;
-    const legacy = this.active.size;
+    const legacy = this.legacySlots.size;
     const byKind = kind === 'agent-prompt' ? legacy : this.jobs.activeKindCount(kind);
     const cap = this.concurrency.byKind[kind];
     // A scheduled slot stays due while capacity is exhausted.
     if (generic + legacy < this.concurrency.total && (cap === undefined || byKind < cap)) return;
     if (trigger === 'scheduled') throw new RoutineSlotPendingError(1_000, 'ROUTINE_CAPACITY_REACHED', 'all routine run slots for this job are in use');
     throw new RoutineActiveError();
+  }
+
+  private launchLegacy({ routine, trigger, startedAt, runId, options }: GenericRunInput): Promise<RoutineRunHandlerStart> {
+    // Reserve capacity before awaiting a legacy handler that may be preparing a run handle.
+    this.legacySlots.add(runId);
+    const started = this.fireSlot(routine, trigger, startedAt, runId, options);
+    void started.catch(() => { this.legacySlots.delete(runId); });
+    return started;
+  }
+
+  private releaseLegacySlot({ routine, runId }: RoutineRunAttempt): void {
+    this.legacySlots.delete(runId);
+    if (this.active.get(routine.id) === runId) this.active.delete(routine.id);
   }
 
   private runGeneric(input: GenericRunInput): Promise<RoutineRunHandlerStart> {
