@@ -5,18 +5,19 @@ import {
   createExcalidrawBoardScene, excalidrawBoardScene, realSketchEditorEngine, SketchEditor,
   type SketchScene, type SketchSvgExport,
 } from '@jini-ai/canvas/adapters/excalidraw';
-import { InspectPanel, type InspectPanelProps } from '@jini-ai/canvas/panels';
+import { GuidesPanel, InspectPanel, type GuidesPanelProps, type InspectPanelProps } from '@jini-ai/canvas/panels';
 import type { CanvasDrawingElement, CanvasScreenInspection, CanvasSnapshot } from '@jini-ai/canvas';
 import sample from '../examples/event-schedule.json';
 import { captureSample, contrastSample, measureSample } from './capture-fixture.js';
 
 const narrow = new URLSearchParams(location.search).has('narrow');
-const key = narrow ? 'canvas-browser-host-board' : 'canvas-browser-regression-board';
+const rulers = new URLSearchParams(location.search).has('rulers');
+const key = rulers ? 'canvas-browser-rulers' : narrow ? 'canvas-browser-host-board' : 'canvas-browser-regression-board';
 const layoutRef = createRef<BoardLayoutHandle>();
 const engine = narrow ? createExcalidrawBoardScene({
   UIOptions: { tools: { image: false } }, initialAppState: { viewBackgroundColor: '#f6fffa' },
   minFitZoom: 0.5, overlayCards: true,
-}) : excalidrawBoardScene;
+}) : rulers ? createExcalidrawBoardScene({ overlayCards: true }) : excalidrawBoardScene;
 let zoom = 0;
 const saved = localStorage.getItem(key);
 let board: CanvasSnapshot = saved ? JSON.parse(saved) as CanvasSnapshot : sample as CanvasSnapshot;
@@ -24,6 +25,12 @@ if (narrow && !saved) {
   const template = board.screens[0]!;
   const screens = Array.from({ length: 12 }, (_, i) => ({ ...template, id: 'card-' + i, x: i * 438 }));
   board = { ...board, screens, startScreenId: screens[0]!.id, hotspots: [] };
+}
+if (rulers) {
+  const screens = board.screens.slice(0, 2).map((screen, index) => ({
+    ...screen, width: 200, height: 260, viewportWidth: 400, x: 260 * index, y: 0,
+  }));
+  board = { ...board, screens, hotspots: [] };
 }
 let selection: readonly string[] = [];
 let liveDrawing: readonly CanvasDrawingElement[] = [];
@@ -104,7 +111,7 @@ const editor = <BoardCanvas layoutRef={layoutRef} fixedScreenSize={narrow}
 />;
 
 const root = createRoot(document.querySelector('#root')!);
-root.render(new URLSearchParams(location.search).has('inspect') ? <InspectionFixture />
+root.render(rulers ? <RulersFixture /> : new URLSearchParams(location.search).has('inspect') ? <InspectionFixture />
   : new URLSearchParams(location.search).has('drawing') ? <DrawingExportFixture /> : narrow
   ? <main style={{ width: 580, height: 640 }}>
     <div style={{ height: 100 }} />
@@ -165,6 +172,32 @@ const inspectLabels: InspectPanelProps['labels'] = {
   sides: { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' },
   layers: { margin: 'Margin', border: 'Border', padding: 'Padding' },
 };
+
+function RulersFixture() {
+  const [showRulers, onShowRulersChange] = useState(false);
+  const [snapshot, setSnapshot] = useState(board);
+  const screen = snapshot.screens[0]!;
+  const setGuides: GuidesPanelProps['setGuides'] = input => new Promise(resolve => {
+    // The test executes the real authorized command in Node and returns its stored snapshot.
+    Object.assign(window, { guideInput: input, finishGuides: (next: CanvasSnapshot) => {
+      board = next;
+      setSnapshot(next);
+      for (const listener of listeners) listener(next);
+      resolve({ revision: next.revision });
+    } });
+  });
+  return <>
+    <BoardCanvas layoutRef={layoutRef} board={snapshot} mode="editable" store={store}
+      scene={scene} showRulers={showRulers} documents={{ resolveDocument: ({ screen }) => screen.html }} />
+    <aside style={{ position: 'absolute', zIndex: 5, right: 0, top: 0, background: 'white' }}>
+      <GuidesPanel selection={{ boardId: snapshot.id, screenId: screen.id, expectedRevision: snapshot.revision,
+        guides: screen.guides ?? [] }}
+        showRulers={showRulers} onShowRulersChange={onShowRulersChange} setGuides={setGuides}
+        labels={{ title: 'Guides', rulers: 'Rulers', axis: 'Axis', x: 'X', y: 'Y', position: 'Position',
+          color: 'Color', add: 'Add', remove: 'Remove', save: 'Save', pending: 'Saving', failure: 'Could not save' }} />
+    </aside>
+  </>;
+}
 
 function InspectionFixture() {
   const [handle, select] = useState('summary');
