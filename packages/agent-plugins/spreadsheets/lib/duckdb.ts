@@ -79,12 +79,18 @@ function appendChunk(
   return true;
 }
 
+function resultBudget(limit: number, office?: true) {
+  // Office owns its result policy. Plugin queries still measure bytes for their transport budgets.
+  if (office) return { preview: false, maxBytes: Infinity, measure: () => 0 };
+  const preview = limit <= 100;
+  const maxBytes = preview ? 48 * 1024 : defaultLimits.maxBytes;
+  const measure = (value: SheetRow | string[]) => Buffer.byteLength(preview ? JSON.stringify(JSON.stringify(value)) : JSON.stringify(value));
+  return { preview, maxBytes, measure };
+}
+
 async function readResult(stream: DuckDBResult, { limit, offset = 0, signal, office }: QueryInput): Promise<Result<SheetResult>> {
   const columns = stream.deduplicatedColumnNames();
-  // Office owns its result policy. Keep the existing transport budgets for plugin queries.
-  const preview = !office && limit <= 100;
-  const maxBytes = office ? Infinity : preview ? 48 * 1024 : defaultLimits.maxBytes;
-  const measure = (value: SheetRow | string[]) => Buffer.byteLength(preview ? JSON.stringify(JSON.stringify(value)) : JSON.stringify(value));
+  const { preview, maxBytes, measure } = resultBudget(limit, office);
   const remaining = maxBytes - measure(columns);
   if (remaining < 0) return fail({ code: "output_too_large", message: "Shorten output column names." });
   const state = { rows: [] as SheetRow[], remaining, limit, skip: offset, measure };
