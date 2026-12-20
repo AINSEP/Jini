@@ -44,7 +44,7 @@ it('marks the agent in the picker list with the same icon, outside its radio', a
   const user = userEvent.setup();
   render(<AgentRuntimePicker agents={agents} value={{ agentId: 'claude' }} onChange={vi.fn()} />);
   expect(screen.queryByRole('button', { name: 'Full computer access' })).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+  await user.click(screen.getByRole('button', { name: 'Choose agent' }));
   const radio = screen.getByRole('radio', { name: /Antigravity/ });
   expect(radio).not.toHaveTextContent(note);
   expect(radio).toHaveAccessibleDescription(note);

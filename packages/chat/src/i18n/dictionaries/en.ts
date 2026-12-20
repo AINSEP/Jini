@@ -30,7 +30,6 @@ export const EN = {
   "Chat": "Chat",
   "Chat settings": "Chat settings",
   "Checking working directory…": "Checking working directory…",
-  "Choose AI runtime": "Choose AI runtime",
   "Choose a model to send.": "Choose a model to send.",
   "Choose a reasoning effort to send.": "Choose a reasoning effort to send.",
   "Choose agent": "Choose agent",

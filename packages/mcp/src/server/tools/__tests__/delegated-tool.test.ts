@@ -86,7 +86,8 @@ describe('createExecuteDelegatedToolTool', () => {
   it('declares the execute_delegated_tool name, schema, and write annotations', () => {
     const tool = createExecuteDelegatedToolTool(...splitGatewayFixture({ runId: 'run-1' }));
     expect(tool.name).toBe('execute_delegated_tool');
-    expect(tool.inputSchema).toMatchObject({ type: 'object', required: ['toolId'] });
+    expect(tool.inputSchema).toMatchObject({ type: 'object', required: ['toolId'], examples: [{ toolId: 'cancel_run', input: { runId: 'run-42' } }] });
+    expect(tool.description).toContain('{"toolId":"cancel_run","input":{"runId":"run-42"}}');
     expect(tool.annotations).toMatchObject({ readOnlyHint: false, title: 'Execute a Jini-registered tool' });
   });
 

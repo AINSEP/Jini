@@ -142,6 +142,11 @@
    working, but hidden the same way any visually-hidden-but-functional control is — never with
    opacity/visibility alone — so the browser's native file-input chrome never paints over the
    custom attach button. */
+/* Keep focus visible on the adjacent control when tabbing to the clipped native input. */
+.jini-composer-file-input:focus-visible + .jini-composer-attach {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
 .jini-composer-file-input {
   position: absolute;
   width: 1px;

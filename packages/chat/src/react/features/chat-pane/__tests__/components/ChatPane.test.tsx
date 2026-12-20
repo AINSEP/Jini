@@ -355,6 +355,9 @@ describe('ChatPane', () => {
       }),
     ));
     expect(screen.getByText('reference.png')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    await userEvent.type(screen.getByRole('textbox'), '  {Enter}');
+    expect(transport.calls).toHaveLength(0);
 
     await userEvent.type(screen.getByPlaceholderText('Send a message…'), 'Use this reference');
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -710,7 +713,7 @@ describe('ChatPane', () => {
         }}
       />,
     );
-    await userEvent.click(await screen.findByRole('button', { name: 'Choose AI runtime' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Choose agent' }));
     await userEvent.click(screen.getByRole('button', { name: 'Rescan PATH' }));
     expect(await screen.findByText('rescan answered 503')).toHaveAttribute('role', 'alert');
     expect(screen.queryByText('Connecting to the assistant…')).not.toBeInTheDocument();
@@ -759,7 +762,7 @@ describe('ChatPane', () => {
         }}
       />,
     );
-    await userEvent.click(await screen.findByRole('button', { name: 'Choose AI runtime' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Choose agent' }));
     await userEvent.click(screen.getByRole('button', { name: 'Rescan PATH' }));
     expect(rescanAgents).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole('radio', { name: /Claude CLI/ })).toBeInTheDocument();
@@ -805,7 +808,7 @@ describe('ChatPane', () => {
         onExecutionModeChange={onExecutionModeChange}
       />,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
     await userEvent.click(screen.getByRole('button', { name: 'Use API · BYOK' }));
     expect(onExecutionModeChange).toHaveBeenCalledWith('api');
   });

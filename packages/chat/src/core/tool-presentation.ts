@@ -23,3 +23,31 @@ export function toolPresentation(call: Call, _options: Record<string, never> = {
   const inner = { name: args.ToolName, input: args.Arguments };
   return { ...inner, wrapper: inner };
 }
+
+/** Read the delegated call from the bounded transcript copy. The gateway validates the live call. */
+export function delegatedCall({ input }: { input: unknown }, _options: Record<string, never> = {}): { name: string; input: unknown } | undefined {
+  const outer = transcriptArgumentObject({ input });
+  if (!outer) return undefined;
+  const args = delegatedTranscriptEnvelope({ outer });
+  if (typeof args.toolId !== 'string' || !args.toolId) return undefined;
+  const fields = Object.hasOwn(args, 'input') ? args.input : args.args;
+  return { name: args.toolId, input: transcriptArgumentObject({ input: fields }) ?? fields };
+}
+
+function delegatedTranscriptEnvelope({ outer }: { outer: Record<string, unknown> }): Record<string, unknown> {
+  const keys = Object.keys(outer);
+  const key = keys[0];
+  // A sole wrapper key can carry the whole call. Keep mixed objects in their original shape.
+  if (keys.length !== 1 || (key !== 'args' && key !== 'input' && key !== 'arguments')) return outer;
+  return transcriptArgumentObject({ input: outer[key] }) ?? outer;
+}
+
+function transcriptArgumentObject({ input }: { input: unknown }): Record<string, unknown> | undefined {
+  // A malformed string can be saved alongside a gateway error. Leave it available for inspection.
+  if (typeof input === 'string') {
+    try { input = JSON.parse(input) as unknown; }
+    catch { return undefined; }
+  }
+  return input !== null && typeof input === 'object' && !Array.isArray(input)
+    ? input as Record<string, unknown> : undefined;
+}

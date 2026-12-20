@@ -196,7 +196,7 @@ describe('useChatPane — a message sent mid-run goes to the running agent', () 
     expect(result.current.composer.attachments).toEqual([]);
   });
 
-  it.each([false, true])('waits for an uploading screenshot before sending mid-run (image only: %s)', async (imageOnly) => {
+  it('waits for an uploading screenshot before sending mid-run', async () => {
     const image = { path: 'attachment:uploaded', name: 'paste.png', kind: 'image' as const };
     let complete!: (attachments: typeof image[]) => void;
     const uploadAttachments = vi.fn(() => new Promise<typeof image[]>(resolve => { complete = resolve; }));
@@ -204,18 +204,17 @@ describe('useChatPane — a message sent mid-run goes to the running agent', () 
     const { result, transport } = await startStreamingRun(deliver, { uploadAttachments });
     let upload!: Promise<void>;
     act(() => {
-      if (imageOnly) result.current.composer.setDraft('');
       upload = result.current.addAttachments([new File(['pixels'], 'paste.png', { type: 'image/png' })]);
     });
 
     await act(() => result.current.send());
     expect(deliver).not.toHaveBeenCalled();
-    expect(result.current.queuedPrompt).toBe(imageOnly ? 'Review the attached file(s).' : 'also fix the footer');
+    expect(result.current.queuedPrompt).toBe('also fix the footer');
     act(() => result.current.composer.setDraft('a later, unsent draft'));
     await act(async () => { complete([image]); await upload; });
 
     await waitFor(() => expect(deliver).toHaveBeenCalledWith({
-      runId: 'run-1', text: imageOnly ? 'Review the attached file(s).' : 'also fix the footer', attachments: [image],
+      runId: 'run-1', text: 'also fix the footer', attachments: [image],
     }));
     expect(deliver).toHaveBeenCalledTimes(1);
     expect(transport.calls).toHaveLength(1);
@@ -356,7 +355,7 @@ describe('accepted queue recall', () => {
 });
 
 
-it('does not requeue staged attachments on another Enter after history updates', async () => {
+it('does not send or queue staged attachments without text during a run', async () => {
   const { result, transport } = await startStreamingRun(undefined);
   act(() => {
     result.current.composer.setDraft('');
@@ -364,11 +363,9 @@ it('does not requeue staged attachments on another Enter after history updates',
   });
   await act(() => result.current.send());
   await act(() => result.current.send());
-  expect(result.current.queuedPrompt).toBe('Review the attached file(s).');
-  act(() => transport.finish());
-  await waitFor(() => expect(transport.calls).toHaveLength(2));
-  expect(transport.calls[1]?.input.history.at(-1)?.content).toBe('Review the attached file(s).');
-  expect(transport.calls[1]?.input.attachments).toHaveLength(1);
+  expect(result.current.queuedPrompt).toBeNull();
+  expect(transport.calls).toHaveLength(1);
+  expect(result.current.composer.attachments).toEqual([{ path: 'attachment:once', name: 'once.png', kind: 'image' }]);
 });
 
 // MOVE: A queued upload must retain its input identity across later submissions and cancellation.

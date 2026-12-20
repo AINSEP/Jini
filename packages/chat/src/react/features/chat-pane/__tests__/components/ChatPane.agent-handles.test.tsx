@@ -11,14 +11,14 @@ describe('ChatPane handle forwarding', () => {
     renderWithChatSurfaces(<ChatPane agentHandle="help-pane" transport={createFakeChatTransport()} agents={agents} />);
     expect(screen.getByRole('textbox')).toHaveAttribute('data-agent-element', 'help-pane-composer-draft');
     expect(screen.getByRole('button', { name: 'Send' })).toHaveAttribute('data-agent-element', 'help-pane-composer-send');
-    expect(screen.getByRole('button', { name: 'Choose AI runtime' })).toHaveAttribute('data-agent-element', 'help-pane-runtime-trigger');
+    expect(screen.getByRole('button', { name: 'Choose agent' })).toHaveAttribute('data-agent-element', 'help-pane-runtime-trigger');
   });
 
   it('keeps false through composer and opened runtime menus', () => {
     renderWithChatSurfaces(<ChatPane agentHandle={false} transport={createFakeChatTransport()} agents={agents} />);
     expect(screen.getByRole('textbox')).not.toHaveAttribute('data-agent-element');
     expect(screen.getByRole('button', { name: 'Send' })).not.toHaveAttribute('data-agent-element');
-    fireEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
     expect(screen.getByRole('radio', { name: /Local runtime/ })).not.toHaveAttribute('data-agent-element');
     expect(document.querySelector('button[data-agent-element], input[data-agent-element], textarea[data-agent-element]')).toBeNull();
   });

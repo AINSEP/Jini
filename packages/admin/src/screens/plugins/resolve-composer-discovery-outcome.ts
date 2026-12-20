@@ -105,7 +105,7 @@ async function selectInstalledSkill(
   { selection, label, toolId }: { selection: ComposerDiscoverySelection; label: string; toolId: string },
   deps: ResolveComposerDiscoveryOutcomeDeps,
 ): Promise<ComposerDiscoveryOutcome> {
-  if (deps.skillsAvailable === false) throw new Error("This runtime has no tools. Choose a runtime with tools to use skills.");
+  if (deps.skillsAvailable === false) throw new Error("Choose an assistant with tools to use this skill.");
   const draft = draftAfterSkillSelection({ draft: deps.readDraft?.() ?? "", source: selection.source });
   const guidance = await deps.loadSkillDraft({ toolId });
   const name = label.replace(/ · Skill$/, "");

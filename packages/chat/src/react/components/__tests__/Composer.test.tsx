@@ -308,7 +308,9 @@ describe('Composer', () => {
     expect(screen.getByRole('group', { name: 'Files' })).toBeInTheDocument();
     const input = screen.getByLabelText('Attach files', { selector: 'input' });
     const inputClick = vi.spyOn(input, 'click');
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Attach files' }));
+    const attach = screen.getByRole('menuitem', { name: 'Attach files' });
+    expect(document.getElementById(attach.getAttribute('aria-controls')!)).toBe(input);
+    await userEvent.click(attach);
     expect(inputClick).toHaveBeenCalledTimes(1);
 
     const file = new File(['image'], 'reference.png', { type: 'image/png' });
@@ -491,7 +493,12 @@ describe('Composer', () => {
     );
     const input = screen.getByLabelText('Attach files', { selector: 'input' });
     const inputClick = vi.spyOn(input, 'click');
-    await userEvent.click(screen.getByRole('button', { name: 'Attach files' }));
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(input).toHaveFocus();
+    const attach = screen.getByRole('button', { name: 'Attach files' });
+    expect(document.getElementById(attach.getAttribute('aria-controls')!)).toBe(input);
+    await userEvent.click(attach);
     expect(inputClick).toHaveBeenCalledTimes(1);
 
     fireEvent.change(input, { target: { files: null } });
