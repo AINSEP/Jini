@@ -60,6 +60,41 @@
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js",
       "default": "./dist/testing.js"
+    },
+    "./slides/html": {
+      "types": "./dist/slides/html.d.ts",
+      "import": "./dist/slides/html.js",
+      "default": "./dist/slides/html.js"
+    },
+    "./slides/sqlite": {
+      "types": "./dist/slides/sqlite.d.ts",
+      "import": "./dist/slides/sqlite.js",
+      "default": "./dist/slides/sqlite.js"
+    },
+    "./slides/pptx": {
+      "types": "./dist/slides/pptx.d.ts",
+      "import": "./dist/slides/pptx.js",
+      "default": "./dist/slides/pptx.js"
+    },
+    "./slides/capture": {
+      "types": "./dist/slides/capture.d.ts",
+      "import": "./dist/slides/capture.js",
+      "default": "./dist/slides/capture.js"
+    },
+    "./slides/capture-electron": {
+      "types": "./dist/slides/capture-electron.d.ts",
+      "import": "./dist/slides/capture-electron.js",
+      "default": "./dist/slides/capture-electron.js"
+    },
+    "./slides/tools": {
+      "types": "./dist/slides/tools.d.ts",
+      "import": "./dist/slides/tools.js",
+      "default": "./dist/slides/tools.js"
+    },
+    "./slides/compatibility": {
+      "types": "./dist/slides/compatibility.d.ts",
+      "import": "./dist/slides/compatibility.js",
+      "default": "./dist/slides/compatibility.js"
     }
   },
   "files": [
@@ -77,5 +112,74 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.6.6"
+  },
+  "peerDependencies": {
+    "@jini-ai/core": "workspace:*",
+    "@jini-ai/desktop-host": "workspace:*",
+    "@jini-ai/agentic": "workspace:*",
+    "@jini-ai/protocol": "workspace:*",
+    "@fontsource-variable/dm-sans": "^5.2.8",
+    "@fontsource-variable/space-grotesk": "^5.2.10",
+    "electron": "^43.0.0",
+    "parse5": "^8.0.0",
+    "pdf-lib": "^1.17.1",
+    "playwright": "^1.58.2",
+    "pptxgenjs": "^4.0.1",
+    "tailwindcss": "^4.1.0"
+  },
+  "peerDependenciesMeta": {
+    "@jini-ai/core": {
+      "optional": true
+    },
+    "@jini-ai/desktop-host": {
+      "optional": true
+    },
+    "@jini-ai/agentic": {
+      "optional": true
+    },
+    "@jini-ai/protocol": {
+      "optional": true
+    },
+    "@fontsource-variable/dm-sans": {
+      "optional": true
+    },
+    "@fontsource-variable/space-grotesk": {
+      "optional": true
+    },
+    "electron": {
+      "optional": true
+    },
+    "parse5": {
+      "optional": true
+    },
+    "pdf-lib": {
+      "optional": true
+    },
+    "playwright": {
+      "optional": true
+    },
+    "pptxgenjs": {
+      "optional": true
+    },
+    "tailwindcss": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@jini-ai/core": "workspace:*",
+    "@jini-ai/desktop-host": "workspace:*",
+    "@jini-ai/agentic": "workspace:*",
+    "@jini-ai/protocol": "workspace:*",
+    "@fontsource-variable/dm-sans": "^5.2.8",
+    "@fontsource-variable/space-grotesk": "^5.2.10",
+    "electron": "^43.0.0",
+    "parse5": "^8.0.0",
+    "pdf-lib": "^1.17.1",
+    "playwright": "^1.58.2",
+    "pptxgenjs": "^4.0.1",
+    "tailwindcss": "^4.1.0"
   }
 }

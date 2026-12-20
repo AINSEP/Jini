@@ -15,3 +15,29 @@ The contract design comes from [DoItForMe’s Office extraction spec](https://gi
 ## Styling rule for later Office units
 
 Each piece must ship its default stylesheet as a separate, optional import, such as `@jini-ai/office/spreadsheets/styles.css`. JavaScript must never inject CSS. Default styles must read only `--jini-office-*` CSS custom properties for theme values, falling back to shared Jini tokens so hosts can override the variables. Components must expose stable class names and data attributes and work without any Jini CSS so hosts can supply all styling themselves. Use inline styles only for computed geometry. U1a ships no CSS.
+
+## Slides
+
+Source revision `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
+
+- `packages/contracts/src/document-style.ts` → `src/slides/document-style.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `packages/contracts/src/record-slug.ts` → `src/slides/record-slug.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `packages/contracts/src/slide-html.ts` → `src/slides/slide-html.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `packages/contracts/src/slides.ts` → `src/slides/schema.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `features/documents/src/core/deck-store.ts` → `src/slides/store.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `features/documents/src/core/slide-ports.ts` → `src/slides/slide-ports.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `features/documents/src/core/slide-markups.ts` → `src/slides/slide-markups.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `features/documents/src/adapters/slides/html.ts` → `src/slides/html.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `features/documents/src/adapters/slides/static-html.ts` → `src/slides/static-html.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `features/documents/src/adapters/slides/tailwind.ts` → `src/slides/tailwind.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `features/documents/src/adapters/slides/markups.ts` → `src/slides/markups.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `features/documents/src/adapters/slides/store.ts` → `src/slides/sqlite.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `features/documents/src/adapters/slides/render.ts` → `src/slides/pptx.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `apps/desktop/src/main/slides/screenshot-port.ts` → `src/slides/screenshot-port.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `apps/desktop/src/main/slides/electron-capture.ts` → `src/slides/capture-electron.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `apps/desktop/src/main/slides/render.ts` → `src/slides/capture.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `packages/contracts/src/slides.ts` → `src/slides/compatibility.ts`. Keep legacy wire IDs at the host boundary.
+- `packages/contracts/src/office.ts` and `features/documents/src/tools/command.ts` → `src/slides/tool-contract.ts`. Keep the Library response schema and inject the host registry.
+- `features/documents/src/tools/slides/tools.ts` → `src/slides/tools.ts`. Preserve tool names and schemas with host navigation, chat surfaces and export.
+- `features/documents/src/tools/slides/review.ts` → `src/slides/review.ts`. Preserve capture and markup responses with injected render and persistence.
+- `features/documents/src/tools/slides/guidance.ts` → `src/slides/guidance.ts`. Point to the existing design skill.
