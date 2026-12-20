@@ -1,0 +1,64 @@
+import type { FileDelivery, OfficeFile } from '../export.js';
+import { OfficeError } from '../storage.js';
+import type { BlobRef, OfficeAbortSignal, OfficeBlobStore, StagedBlob } from '../storage.js';
+import { snapshot } from './rows.js';
+
+let nextBlob = 0;
+
+export function checkCancellation(signal: OfficeAbortSignal | undefined, operation: string): void {
+  // Check before taking a byte snapshot or changing staged state.
+  if (signal?.aborted) {
+    throw new OfficeError('cancelled', `Office ${operation} was cancelled.`);
+  }
+}
+
+export function createMemoryBlobStore(): OfficeBlobStore {
+  const staging = new Map<StagedBlob, Uint8Array>();
+  const published = new Map<BlobRef, Uint8Array>();
+  return {
+    async read(ref, signal) {
+      checkCancellation(signal, 'blob read');
+      const bytes = published.get(ref);
+      // Staged or discarded bytes cannot be read as published content.
+      if (!bytes) throw new OfficeError('not-found', `Published Office blob "${ref}" was not found.`);
+      return snapshot(bytes);
+    },
+    async stage(bytes, signal) {
+      checkCancellation(signal, 'blob staging');
+      const ref = `fixture-blob-${++nextBlob}` as StagedBlob;
+      staging.set(ref, snapshot(bytes));
+      return ref;
+    },
+    async publish(staged) {
+      const ref = String(staged) as BlobRef;
+      // A publish retry returns the original blob without copying or republishing it.
+      if (published.has(ref)) return ref;
+      const bytes = staging.get(staged);
+      // A discarded stage has no bytes left to publish.
+      if (!bytes) throw new OfficeError('not-found', `Staged Office blob "${staged}" was not found.`);
+      published.set(ref, bytes);
+      staging.delete(staged);
+      return ref;
+    },
+    async discard(staged) {
+      staging.delete(staged);
+    },
+  };
+}
+
+export interface MemoryFileDelivery extends FileDelivery {
+  readonly downloads: readonly OfficeFile[];
+}
+
+export function createMemoryFileDelivery(): MemoryFileDelivery {
+  const files: OfficeFile[] = [];
+  return {
+    get downloads() {
+      return snapshot(files);
+    },
+    async download(file, signal) {
+      checkCancellation(signal, 'file delivery');
+      files.push(snapshot(file));
+    },
+  };
+}
