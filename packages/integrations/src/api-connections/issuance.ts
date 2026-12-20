@@ -9,7 +9,8 @@ export type IssuanceV2 = {
   issuer: string;
   client: OAuthClient;
   registration: { kind: 'static'; revision: string } |
-    { kind: 'dynamic'; endpoint: string; registered: RegisteredOAuthClient };
+    { kind: 'dynamic'; endpoint: string; registered: RegisteredOAuthClient } |
+    { kind: 'legacy-verified' };
   tokenEndpoint: string;
   resource: string | null;
   scopes: readonly string[];
@@ -32,9 +33,17 @@ export type GrantWrite =
   | { revoked: true };
 export type GrantCutover = 'migrated' | 'current' | 'reauthorize' | 'conflict';
 
+/** Evidence authenticated against the sealed v1 row, including proof of dynamic registration. */
+export type LegacyDynamicIssuance = Pick<IssuanceV2, 'key' | 'client' | 'tokenEndpoint' | 'scopes'> & {
+  kind: 'legacy-dynamic';
+  resource: string;
+  issuer?: never;
+  registration?: never;
+};
+
 export interface IssuanceSource {
   /** Authenticates issuance against this exact grant and sealed version before returning evidence. */
-  verified(key: GrantKey, prior: GrantVersion): Promise<IssuanceV2 | null>;
+  verified(key: GrantKey, prior: GrantVersion): Promise<IssuanceV2 | LegacyDynamicIssuance | null>;
 }
 
 export interface GrantFence {
@@ -100,6 +109,8 @@ function isRegistration(value: unknown, client: OAuthClient): boolean {
   // A static configuration revision cannot stand in for the original dynamic response.
   if (!isRecord(value)) return false;
   if (value.kind === 'static') return isNonemptyString(value.revision);
+  // Legacy cutover authenticates the client separately from the missing registration response.
+  if (value.kind === 'legacy-verified') return Object.keys(value).length === 1;
   return value.kind === 'dynamic' && isEndpoint(value.endpoint) && isRegistrationResponse(value.registered, client);
 }
 
@@ -123,4 +134,12 @@ export function matchesIssuance(value: unknown, key: GrantKey): value is Issuanc
     && isEndpoint(value.issuer) && isEndpoint(value.tokenEndpoint)
     && isClient(value.client) && isRegistration(value.registration, value.client)
     && isResource(value.resource) && isScopeList(value.scopes);
+}
+
+/** Require the original client, audience and scopes before doing any network I/O. */
+export function matchesLegacyDynamicIssuance(value: unknown, key: GrantKey): value is LegacyDynamicIssuance {
+  return isRecord(value) && value.kind === 'legacy-dynamic' && exactKey(value.key, key)
+    && value.issuer === undefined && value.registration === undefined
+    && isClient(value.client) && isEndpoint(value.tokenEndpoint)
+    && typeof value.resource === 'string' && isResource(value.resource) && isScopeList(value.scopes);
 }
