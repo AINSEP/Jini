@@ -171,7 +171,10 @@ export type ArgvPromptVariants = {
 };
 
 export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
-  /** Trusted host identity, never inferred from prompt text or CLI frames. */
+  /**
+   * Trusted host identity. When omitted on a local single-principal executor, the working
+   * directory and host-supplied resumeSessionId or newSessionId identify the conversation.
+   */
   readonly liveChat?: import('./live-chat/registry.js').LiveChatRunInput;
   /** @deprecated One-release alias of `liveChat`, with `siteName` as the label. */
   readonly warmChat?: { workspaceId: string; principalId: string; chatId: string; siteName: string };
