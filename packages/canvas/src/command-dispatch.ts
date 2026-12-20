@@ -1,3 +1,4 @@
+import type { IdGenerator } from '@jini-ai/core/primitives';
 import type { ToolExecutionContext } from '@jini-ai/core';
 import type { CanvasCheckpoint, CanvasSnapshot } from './contracts.js';
 import type { CanvasTurn, DesignCanvasDependencies } from './ports.js';
@@ -15,6 +16,7 @@ import {
   createComponent, link, patchScreenElement, setStart, setViewport, unlink, type Mutation,
 } from './commands/mutations.js';
 import { elementsFor, screenById } from './commands/screen.js';
+import { createScreen, duplicateScreen } from './commands/screen-tools.js';
 import type { DesignCommandId } from './schemas.js';
 import { revisionLegacyScreens } from './screen-revisions.js';
 
@@ -24,7 +26,7 @@ export interface Invocation {
   input: Input;
   turn: CanvasTurn;
   context: ToolExecutionContext;
-  revisionedScreens?: boolean;
+  screenIds?: IdGenerator;
 }
 
 export type Command = (invocation: Invocation) => unknown | Promise<unknown>;
@@ -53,7 +55,7 @@ async function commit({ invocation, changed, restoreExecutionId }: {
   context.signal.throwIfAborted();
   if (changed === board) return { revision: expectedRevision };
   // Hosts enabling revisioned commands must also fence screen changes made by legacy tools.
-  const canonical = invocation.revisionedScreens ? revisionLegacyScreens(board, changed, dependencies.now ?? Date.now) : changed;
+  const canonical = invocation.screenIds ? revisionLegacyScreens(board, changed, dependencies.now ?? Date.now) : changed;
   const next = { ...canonical, revision: expectedRevision + 1 };
   const restore = restoreExecutionId === undefined ? {} : { restoreExecutionId };
   const ok = await dependencies.store.commit({ ...turn, ...restore, expectedRevision, next }, { signal: context.signal });
@@ -76,6 +78,19 @@ function mutation(apply: (mutation: Mutation) => CanvasSnapshot): Command {
   };
 }
 
+function screenTool(plan: typeof createScreen): Command {
+  return async invocation => {
+    const { board, input, dependencies, context, screenIds } = invocation;
+    context.signal.throwIfAborted();
+    assertRevision({ board, expected: revision(input) });
+    // Only hosts binding revisioned design commands can allocate tool IDs.
+    if (!screenIds) rejectInput('canvas.port.missing', 'Bind designCommands.ids to use screen lifecycle tools.');
+    const changed = plan({ board, input, html: dependencies.html, newId: () => screenIds.newId() });
+    const result = await commit({ invocation, changed: changed.board });
+    return { ...result, screenId: changed.value.id, screenRevision: changed.value.revision };
+  };
+}
+
 async function restore(invocation: Invocation): Promise<{ revision: number }> {
   invocation.context.signal.throwIfAborted();
   assertRevision({ board: invocation.board, expected: revision(invocation.input) });
@@ -91,9 +106,11 @@ export const commands: Record<DesignCommandId, Command> = {
   'design.flow.unlink': mutation(unlink),
   'design.flow.setStart': mutation(setStart),
   'design.flow.read': ({ board }) => ({ revision: board.revision, startScreenId: board.startScreenId, hotspots: board.hotspots }),
+  'design.screen.create': screenTool(createScreen),
+  'design.screen.duplicate': screenTool(duplicateScreen),
   'design.screen.elements': ({ dependencies, board, input }) => {
     const screen = screenById({ board, screenId: id(input, 'screenId') });
-    return { revision: board.revision, elements: elementsFor({ screen, html: dependencies.html }).map(element => ({ handle: element.handle, textEditable: element.text !== undefined })) };
+    return { revision: board.revision, screenRevision: screen.revision ?? 0, elements: elementsFor({ screen, html: dependencies.html }).map(element => ({ handle: element.handle, textEditable: element.text !== undefined })) };
   },
   'design.screen.lint': lintScreen,
   'design.screen.inspect': inspectScreen,
