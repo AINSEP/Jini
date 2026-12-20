@@ -111,6 +111,7 @@ export async function verifyLegacyIssuance(
   const identifier = resource ?? discoveryUrl;
   // Use the configured issuer only for grants with no resource metadata identifier.
   const issuer = identifier === undefined ? configuredIssuer : await discoverResourceIssuer(identifier, ports);
+  // With no identifier, metadata cannot establish the grant's issuer.
   // Neither the resource origin nor the stored token endpoint establishes an issuer on its own.
   if (issuer == null) return null;
   const server = await discoverServerMetadata(issuer, ports, identifier === undefined);
