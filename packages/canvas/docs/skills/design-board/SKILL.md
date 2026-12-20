@@ -17,6 +17,10 @@ Use `design.screen.setGrid` and `design.screen.setGuides` to save screen alignme
 in document CSS pixels. Send the complete list with the current board revision and stable
 screen ID. Send an empty list to clear the settings.
 
+Use `design.screen.lint` after editing to check markup, inline token drift and hotspot
+references. Read coverage before interpreting an empty findings list. Scan-only hosts
+check handled source. Browser contrast and audits are reported as unchecked.
+
 Use `design.screen.elements` to find published handles. Use `design.screen.inspect` to read one
 handle’s authored inline CSS, token references, handled ancestry and explicit component props
 before requesting a patch. When `measurementCoverage` is `computed`, use the returned document

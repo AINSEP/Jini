@@ -120,6 +120,7 @@ export const designCommandSchemas = {
     ...positionPair,
   },
   'design.screen.elements': schema({ screenId: identifier }, ['screenId']),
+  'design.screen.lint': schema({ boardId: guideId, screenId: guideId }, []),
   'design.screen.inspect': schema({ boardId: guideId, screenId: guideId, handle: guideId }, ['screenId', 'handle']),
   'design.screen.patchElement': write({ ...element, text, style: { type: 'object', additionalProperties: { type: 'string' } } }, ['screenId', 'handle']),
   'design.screen.setViewport': write({ screenId: identifier, width: { type: 'integer', description: 'CSS pixels from 240 to 4096, independent of frame size.' } }, ['screenId', 'width']),

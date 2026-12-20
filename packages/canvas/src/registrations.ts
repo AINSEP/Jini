@@ -19,6 +19,7 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.screen.create': 'Create a screen at the origin or a supplied x/y pair using a host-allocated ID.',
   'design.screen.duplicate': 'Copy a revisioned screen beside the source or at a supplied x/y pair. Components stay linked. Outgoing hotspots are optional.',
   'design.screen.elements': 'List the screen revision, stable data-agent-element handles and whether each supports leaf text edits.',
+  'design.screen.lint': 'Check authored screen markup, token usage and hotspot references. Reports source and browser check coverage.',
   'design.screen.inspect': 'Inspect a handled element’s authored inline CSS, board token references and matches, handled ancestry and component instance.',
   'design.screen.patchElement': 'Edit escaped leaf text or allowlisted layout and spacing styles by stable handle.',
   'design.screen.setViewport': 'Set a screen viewport width in CSS pixels without changing board geometry.',
@@ -43,6 +44,7 @@ const descriptions: Record<DesignCommandId, string> = {
 
 const readOnly: ReadonlySet<DesignCommandId> = new Set([
   'design.checkpoint.list', 'design.checkpoint.diff', 'design.flow.read',
+  'design.screen.lint',
   'design.screen.elements', 'design.screen.inspect', 'design.component.list', 'design.token.list',
 ]);
 
