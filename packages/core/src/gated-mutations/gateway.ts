@@ -162,13 +162,17 @@ async function loadRedeemableToken(
   return record;
 }
 
+function requirePendingInput(binding: GatedMutationHooks<unknown, unknown>['approvalBinding']): void {
+  // A reviewed pending card must bind the validated input as well as the domain's plan.
+  if (!binding?.inputDigest) {
+    throw new ForbiddenError({ message: 'Pending cards require an input digest.', reasonCode: 'INPUT_BINDING_REQUIRED' });
+  }
+}
+
 function boundPlanHash(deps: GatewayDeps, hooks: GatedMutationHooks<unknown, unknown>, planHash: string): string {
   const binding = hooks.approvalBinding;
   const pending = deps.issuedApprovals?.requiresInputBinding;
-  // A reviewed pending card must bind the validated input as well as the domain's plan.
-  if (pending && !binding?.inputDigest) {
-    throw new ForbiddenError({ message: 'Pending cards require an input digest.', reasonCode: 'INPUT_BINDING_REQUIRED' });
-  }
+  if (pending) requirePendingInput(binding);
   // Legacy domains already carry their plan identity in the domain-specific hash.
   if (!binding) return planHash;
   binding.activation?.signal.throwIfAborted();
@@ -259,17 +263,8 @@ export async function confirm(
 
   await requireAuthorization({ deps, hooks, principalId, permission: hooks.mutatePermission });
 
-  // The approval must correspond to the input that produced the reviewed plan.
-  if (hooks.approvalBinding || deps.issuedApprovals?.requiresInputBinding) {
-    const current = await hooks.computePlan({});
-    if (boundPlanHash(deps, hooks, current.planHash) !== planHash) {
-      throw new PlanStaleError({ message: 'The approved input or plan has changed. Re-plan and re-confirm.' });
-    }
-  }
-  // Issuance mode is for a direct user, with no delegated or API-key redemption.
-  if (deps.issuedApprovals && principalKind !== "user") {
-    throw new ForbiddenError({ message: "An issued card requires direct owner confirmation.", reasonCode: "OWNER_REQUIRED" });
-  }
+  await verifyConfirmationPlan(deps, hooks, planHash);
+  requireDirectConfirmer(deps, principalKind);
   const issuedAt = await approvalIssuance({ deps, hooks, planId, planHash, principalId });
   const token = mintToken({
     planId,
@@ -291,6 +286,25 @@ export async function confirm(
   // Uninstall can win while the backing store is saving the token.
   hooks.approvalBinding?.activation?.signal.throwIfAborted();
   return token;
+}
+
+async function verifyConfirmationPlan(
+  deps: GatewayDeps, hooks: GatedMutationHooks<unknown, unknown>, planHash: string,
+): Promise<void> {
+  // Legacy confirmations without an input binding defer plan verification to execute.
+  if (!hooks.approvalBinding && !deps.issuedApprovals?.requiresInputBinding) return;
+  const current = await hooks.computePlan({});
+  // The approval must correspond to the input that produced the reviewed plan.
+  if (boundPlanHash(deps, hooks, current.planHash) !== planHash) {
+    throw new PlanStaleError({ message: 'The approved input or plan has changed. Re-plan and re-confirm.' });
+  }
+}
+
+function requireDirectConfirmer(deps: GatewayDeps, principalKind: PrincipalKind): void {
+  // Issuance mode is for a direct user, with no delegated or API-key redemption.
+  if (deps.issuedApprovals && principalKind !== 'user') {
+    throw new ForbiddenError({ message: 'An issued card requires direct owner confirmation.', reasonCode: 'OWNER_REQUIRED' });
+  }
 }
 
 function isDirectOwnerWhenRequired({ deps, principalKind, principalId, record }: {
