@@ -123,6 +123,8 @@ export interface FederatedMcpConnectionConfig {
   /** Remote names reviewed in a bundled plugin's mcp.json, independent of admission grants.
    * Remote readOnlyHint:false or destructiveHint:true vetoes each declaration. */
   readonly readOnlyRemoteNames?: ReadonlySet<string> | undefined;
+  /** Trusted connector policy. Unclassified writes need approval in unattended runs. */
+  readonly spends?: 'never' | 'unknown' | readonly string[];
   /**
    * SECOND list of REMOTE tool names (pre-namespacing) the operator has separately allowed to WRITE
    * ("may write"). The allowlist alone gates admission; this list gates CALLS: a tool `trust.ts`

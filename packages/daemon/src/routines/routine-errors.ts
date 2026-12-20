@@ -39,4 +39,12 @@ export class RoutinePausedError extends Error {
   }
 }
 
+/** Retry the same slot, even if it passes the routine's missed-run grace period meanwhile. */
+export class RoutineSlotPendingError extends Error {
+  constructor(readonly retryAfterMs: number, code: string, message: string) {
+    super(`${code}: ${message}`);
+    this.name = 'RoutineSlotPendingError';
+  }
+}
+
 export { RoutineScheduleError, type RoutineScheduleErrorCode } from '@jini-ai/core/routine-schedule';

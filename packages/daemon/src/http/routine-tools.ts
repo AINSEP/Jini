@@ -54,8 +54,14 @@ const routineFields = {
   name: text, prompt: text, schedule: { type: 'object' }, enabled: { type: 'boolean' },
   missedRun: { type: 'string', enum: ['catch-up-one', 'skip'] },
 };
+const spendField = {
+  type: ['object', 'null'], properties: {
+    autoPay: { type: 'boolean' }, capMicros: { type: 'integer', minimum: 0 }, currency: text,
+    per: { enum: ['run', 'day', 'week', 'month'] },
+  }, required: ['autoPay'], additionalProperties: false,
+};
 const idFields = { id: text, expectedRevision: { type: 'integer', minimum: 1 } };
-const scopeChanges = ({ name, prompt, schedule, enabled, missedRun }: Arguments) => ({ name, prompt, schedule, enabled, missedRun });
+const scopeChanges = ({ name, prompt, schedule, enabled, missedRun, spend }: Arguments) => ({ name, prompt, schedule, enabled, missedRun, spend });
 
 function routineTool({ id, purpose, description, properties, required, readOnly, operation, binding }: {
   id: string; purpose: string; description: string; properties: Arguments; required: readonly string[]; readOnly: boolean;
@@ -110,7 +116,7 @@ Side effects: Persists a routine and refreshes its schedule after confirmation.
 Fails when: ToolInputError for an invalid draft. The policy or confirmation gate can also refuse the call.
 Keywords: schedule task, repeat, reminder
 Example requests: “Send me a summary every Monday.” “Set up a daily check-in.”`, readOnly: false,
-      properties: routineFields, required: ['name', 'prompt', 'schedule'], operation: createRoutine }),
+      properties: { ...routineFields, spend: spendField }, required: ['name', 'prompt', 'schedule'], operation: createRoutine }),
     routineTool({ binding, id: 'routines.update', purpose: 'Update a routine or change its enabled state.', description: `Update a routine or change its enabled state.
 Use when: You have its current revision and the user requests a change.
 Don't use when: Use routines.create for a new routine and routines.run_now to start an existing one immediately.
@@ -120,7 +126,7 @@ Side effects: Persists changes and updates scheduling after confirmation.
 Fails when: ToolInputError for an invalid patch or revision, a missing routine, or a revision conflict. The policy or confirmation gate can also refuse the call.
 Keywords: reschedule, pause, edit reminder
 Example requests: “Move my daily update to 9 a.m.” “Pause the weekly summary.”`, readOnly: false,
-      properties: { ...idFields, ...routineFields }, required: ['id', 'expectedRevision'], operation: async (input, deps) => {
+      properties: { ...idFields, ...routineFields, spend: spendField }, required: ['id', 'expectedRevision'], operation: async (input, deps) => {
         const parsed = valueOf(updateRoute.parse(routeInput({ id: input.id, body: { ...scopeChanges(input), expectedRevision: requiredRevision(input.expectedRevision) } })));
         return valueOf(await updateRoute.handle({ input: parsed, deps }));
       } }),

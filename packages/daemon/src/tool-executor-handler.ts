@@ -193,6 +193,7 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
         signal: controller.signal,
       }, {
         ...surfaceOption(emitSurface),
+        ...(call.spend && { spend: call.spend }),
         onApprovalStateChange: ({ pending, decision }) => {
           if (settled || controller.signal.aborted) return;
           if (pending) controller.signal.addEventListener('abort', abandon, { once: true });

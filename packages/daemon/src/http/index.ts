@@ -131,6 +131,8 @@ export {
   routineRoutes,
   createRoutineListRoute, createRoutineCreateRoute, createRoutineGetRoute, createRoutineUpdateRoute,
   createRoutineDeleteRoute, createRoutineRunNowRoute, createRoutineRunsRoute,
+  createRoutinePauseRoute, createRoutineResumeRoute, createRoutineHandlersRoute, createRoutineCancelRunRoute,
+  routinePauseRoute, routineResumeRoute, routineHandlersRoute, routineCancelRunRoute,
   routineCreateRoute,
   routineDeleteRoute,
   routineGetRoute,
