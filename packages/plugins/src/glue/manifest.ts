@@ -37,7 +37,6 @@ export interface ValidateGlueManifestResult {
 }
 
 const REQUIRED_KEYS = ["id", "version", "sdkRange", "capabilities", "attachments"] as const;
-const ALLOWED_KEYS: ReadonlySet<string> = new Set<string>(REQUIRED_KEYS);
 
 const ID_PATTERN = /^[a-z0-9-]+$/;
 const MAX_ID_LENGTH = 50;
@@ -132,7 +131,7 @@ export function validateGlueManifest(
   const raw = manifest as Readonly<Record<string, unknown>>;
 
   const errors: GlueManifestValidationError[] = [
-    ...collectManifestKeyErrors({ raw, allowedKeys: ALLOWED_KEYS, requiredKeys: REQUIRED_KEYS, malformed }),
+    ...collectManifestKeyErrors({ raw, requiredKeys: REQUIRED_KEYS, malformed }),
     ...validateId(raw),
     ...validateVersionAndSdkRange(raw),
     ...validateCapabilities(raw, vocabulary),
