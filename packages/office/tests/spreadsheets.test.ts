@@ -5,8 +5,10 @@ import { detectCsvDelimiter } from '@jini-ai/file-processor/csv-dialect';
 import { createDuckDbAnalysis } from '@jini-ai/agent-plugins/spreadsheets/duckdb';
 import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
-import { bounds, createSheets, createWorkbookPort, type WorkbookRef, type WorkbookRow } from '../src/spreadsheets.js';
-import { createMemoryUnitOfWork } from '../src/testing.js';
+import { bounds, createSheets, createSpreadsheetLibrary, createWorkbookPort, type WorkbookRef, type WorkbookRow } from '../src/spreadsheets.js';
+import type { ArtifactRef } from '../src/export.js';
+import type { SourceRef } from '../src/storage.js';
+import { createMemoryOffice, createMemoryUnitOfWork } from '../src/testing.js';
 import { createNodeSheetCodec, encodeWorkbook } from '../src/spreadsheets/node.js';
 import { calculateWorkbook } from '../src/spreadsheets/calculate.js';
 import { createWorkbookDuckDbAnalysis } from '../src/spreadsheets/duckdb.js';
@@ -93,13 +95,40 @@ describe('spreadsheet compatibility', () => {
     expect(new TextDecoder().decode(sheets.encodeResult({ result }))).toBe('label,active,amount\n"Needs, review",true,2\n\'=1+2,true,4\n');
   });
 
+  it('publishes a detached CSV copy and rejects a result derived from a stale source revision', async () => {
+    const { artifacts, sources, sourceWriteback } = createMemoryOffice<string>();
+    const sourceRef = 'library-original' as SourceRef;
+    const destination = 'library-copy' as ArtifactRef;
+    await sources.transact(tx => tx.create(sourceRef, 'amount\n2\n'));
+    const library = createSpreadsheetLibrary({
+      artifacts,
+      destination: () => destination,
+      links: () => [],
+      async read() {
+        const source = (await sources.read(sourceRef))!;
+        return { file: { name: 'Budget.csv', mimeType: 'text/csv', bytes: csv(source.row) },
+          match: { ref: sourceRef, expectedRevision: source.revision } };
+      },
+      project: ref => artifacts.get(ref),
+    }, sheets);
+    const old = await library.load('library-original', {});
+    await sourceWriteback.writeback({ ref: sourceRef, expectedRevision: 1, content: 'amount\n3\n' });
+    await expect(library.saveResult({ name: 'Query.csv', bytes: csv('amount\n2\n'), match: old.match }, {}))
+      .rejects.toMatchObject({ code: 'stale-revision' });
+    await expect(artifacts.get(destination)).resolves.toBeUndefined();
+    await expect(library.saveCopy('library-original', [{ sheet: 'Sheet1', row: 1, column: 0, value: 7 }], {}))
+      .resolves.toMatchObject({ name: 'Budget (copy).csv' });
+    expect(new TextDecoder().decode(await artifacts.read(destination))).toBe('amount\n7\n');
+    expect((await sources.read(sourceRef))?.row).toBe('amount\n3\n');
+  });
+
   it('exposes the frozen IDs and applies a saved edit to the active selection', async () => {
     const workbooks = fixture();
     await workbooks.create({ ref, title: 'Budget' });
     const resolve: SpreadsheetToolHost['resolve'] = async () => ({ id: '00000000-0000-4000-8000-000000000000', ref, sheet: 'Sheet1', range: 'B2' });
     const host = { workbooks, sheets, resolve } as SpreadsheetToolHost;
     const tools = buildSpreadsheetTools(host);
-    const registry = createToolRegistry();
+    const registry = createToolRegistry({});
     registerSpreadsheetTools(registry, host, { authorize: () => 'allow' });
     expect(registry.list({}).map(tool => tool.id).sort()).toEqual(
       tools.filter(tool => !tool.uiOnly).map(tool => tool.id).sort(),
