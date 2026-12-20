@@ -1595,3 +1595,4 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Mask caller-supplied secrets in diagnostic text | `@jini-ai/core/redaction` | Pass `exactSecrets` alongside `environmentValues` to `redactDiagnosticDetail`. |
 | Observe closure of an opaque desktop IPC sidecar | `@jini-ai/sidecar/supervisor/node` | Pass the IPC handle as `child` to `createChildExitSignal`. |
 | Classify subscription probe evidence with a separate cap per output stream | `@jini-ai/agent-runtime/inventory` | Use `classifyCliAuth` with `probeMode: "subscription"`. |
+| Resolve executables using PATH alone with fixed Windows suffixes | `@jini-ai/agent-runtime` | Use `resolveOnPath` with `pathOnly: true` for Windows `.exe`, `.cmd`, `.bat` order independent of PATHEXT. |
