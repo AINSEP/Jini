@@ -99,7 +99,13 @@ export function createFailureDiagnostics(
         const operation = 'sqlite.trace.incident';
         const span = observability.trackOperation({ name: operation, attributes: { ...fields } });
         span.end({ outcome: 'failed', failed: true, attributes: { ...fields } });
-        void Promise.resolve(observability.reportError({ error, context: { operation, attributes: { ...fields }, trace: span.traceIds?.() } })).catch(() => {});
+        const trace = span.traceIds?.();
+        const context = {
+          operation, attributes: { ...fields },
+          // Some host adapters cannot supply correlation IDs.
+          ...(trace === undefined ? {} : { trace }),
+        };
+        void Promise.resolve(observability.reportError({ error, context })).catch(() => {});
       }, fallback: undefined, step: 'sqlite-trace.incident' });
     },
     shutdown() {
