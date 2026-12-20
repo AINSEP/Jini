@@ -44,8 +44,8 @@ export function migrateGrant(key: GrantKey, deps: GrantMigrationDeps): Promise<G
 
 async function resolveIssuance(key: GrantKey, prior: GrantVersion, deps: GrantMigrationDeps): Promise<IssuanceV2 | null> {
   const evidence = await deps.source.verified(key, prior);
-  // Complete issuance already proves its issuer and must bypass network discovery.
-  if (matchesIssuance(evidence, key)) return evidence;
+  // Complete issuance bypasses discovery. The legacy marker is reserved for the result of cutover.
+  if (matchesIssuance(evidence, key) && evidence.registration.kind !== 'legacy-verified') return evidence;
   // Only authenticated legacy dynamic evidence can justify a metadata lookup.
   if (!matchesLegacyDynamicIssuance(evidence, key) || !deps.discovery) return null;
   return verifyLegacyIssuance(evidence, deps.discovery);

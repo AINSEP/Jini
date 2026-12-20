@@ -209,3 +209,13 @@ it('returns a sanitized retryable error on a network failure and migrates on ret
   expect(await migrateGrant(key, deps)).toBe('migrated');
   expect(deps.discovery.fetchFn.mock.calls.map(([{ url }]) => url)).toEqual([...metadataUrls, ...metadataUrls]);
 });
+
+it('blocks a legacy row whose source claims the migration marker without discoverable evidence', async () => {
+  const deps = { ...fixture(legacy, {
+    ...issuance, resource: legacyDynamic.resource, registration: { kind: 'legacy-verified' },
+  }), discovery: discoveryFixture() };
+  expect(await migrateGrant(key, deps)).toBe('reauthorize');
+  expect(await deps.read()).toEqual({ ...legacy, state: 'blocked', revision: { ...revision, grantRevision: 1 } });
+  expect(deps.discovery.fetchFn).not.toHaveBeenCalled();
+  expect(deps.reseal).not.toHaveBeenCalled();
+});
