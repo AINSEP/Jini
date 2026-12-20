@@ -165,10 +165,11 @@ export async function loadProviderPlugins<E, O>({ state, pluginIds }: RuntimeArg
   const loaded: string[] = [];
   for (const record of await discoverActivePlugins({ state })) {
     if (!wanted.has(record.id) || !enabled.has(record.id) || !declaresProviders({ manifest: record.manifest })) continue;
-    // Register each provider generation only once if the host requests it after normal boot.
-    if (state.loadedVersions.get(record.id) === record.version) { loaded.push(record.id); continue; }
     try {
-      await attachProviderWithin({ state, record, timeoutMs: options.timeoutMs ?? 10_000 });
+      // Normal boot may already have attached this provider generation.
+      if (state.loadedVersions.get(record.id) !== record.version) {
+        await attachProviderWithin({ state, record, timeoutMs: options.timeoutMs ?? 10_000 });
+      }
       loaded.push(record.id);
     } catch (error) {
       warnPluginRuntimeFailure({ state, failure: error, step: "Load provider plugin", message: `provider plugin '${record.id}' failed to load. Its provider remains unavailable.` });
