@@ -1,4 +1,4 @@
-const destinations = new Map([
+const destinations: ReadonlyMap<string, { readonly path: RegExp; readonly field: string }> = new Map([
   ["hooks.slack.com", { path: /^\/services\/[\w-]+\/[\w-]+\/[\w-]+$/, field: "text" }],
   ["discord.com", { path: /^\/api\/webhooks\/\d+\/[\w-]+$/, field: "content" }],
 ]);

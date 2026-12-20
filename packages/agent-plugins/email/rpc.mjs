@@ -1,5 +1,3 @@
-import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
 import { emailCredential } from './credential.mjs';
 import { readEmailInbox, validCursor, withInbox } from './inbox.mjs';
 import { deliverEmail, verifyEmailSmtp } from './smtp.mjs';
@@ -90,7 +88,9 @@ function asMcpTool(tool) {
 
 export async function createEmailServer(required, options = {}) {
   // Load the optional MCP runtime only when the server is used.
-  const { createMcpToolServer } = await import(pathToFileURL(createRequire(import.meta.url).resolve('@jini-ai/mcp')).href);
+  const moduleUrl = process.env.JINI_PLUGIN_MCP_MODULE;
+  if (!moduleUrl?.startsWith('file:')) throw new Error('The host must supply the MCP runtime file URL.');
+  const { createMcpToolServer } = await import(moduleUrl);
   return createMcpToolServer({
     name: 'email',
     version: '1.0.0',

@@ -1,3 +1,4 @@
+import type { WorksheetSelection } from "./loaded-table.js";
 import { fitsWorkbookBudget } from "./workbook-size.js";
 // Use the pinned document reader without pulling the unused streaming XLSX stack into the payload.
 import Workbook from "exceljs/lib/doc/workbook.js";
@@ -30,19 +31,23 @@ export function jsonRows(text: string, limits: Limits): Result<Matrix> {
   return { ok: true, value: [names, ...records.map(record => names.map(name => textCell(Object.hasOwn(record, name) ? record[name] : null)))] };
 }
 
-export async function workbookRows(bytes: Buffer, limits: Limits): Promise<Result<Matrix>> {
+export async function workbookRows(bytes: Buffer, limits: Limits, requestedSheet?: string): Promise<Result<{ matrix: Matrix; selection: WorksheetSelection }>> {
   // XLSX is a ZIP archive with XML expansion independent of attachment size.
   if (!(await fitsWorkbookBudget(bytes, 16 * 1024 * 1024))) return fail({ code: "too_large", message: "The expanded workbook exceeds the XLSX limits." });
   const workbook = new Workbook();
   await workbook.xlsx.load(bytes as unknown as Parameters<typeof workbook.xlsx.load>[0]);
-  const sheet = workbook.worksheets[0];
+  const sheets = workbook.worksheets;
+  const sheet = requestedSheet === undefined ? sheets[0] : sheets.find(item => item.name === requestedSheet);
   // Bounds apply to the addressed grid, including sparse cells with large row or column indices.
-  if (!sheet) return fail({ code: "empty", message: "The workbook has no worksheets." });
+  if (!sheet) return fail({ code: "no_sheet", message: "Choose an available worksheet from this workbook." });
   if (sheet.rowCount > limits.maxRows + 1) return fail({ code: "too_many_rows", message: "The worksheet has too many rows." });
   if (sheet.columnCount > limits.maxColumns) return fail({ code: "too_many_columns", message: "The worksheet has too many columns." });
-  const rows: Matrix = [];
-  sheet.eachRow(row => {
-    rows.push(Array.from({ length: sheet.columnCount }, (_, index) => textCell(row.getCell(index + 1).value)));
+  const cells = (row: ReturnType<typeof sheet.getRow>) =>
+    Array.from({ length: sheet.columnCount }, (_, index) => textCell(row.getCell(index + 1).value));
+  // Row 1 supplies the header even when the worksheet begins with an empty row.
+  const matrix: Matrix = [cells(sheet.getRow(1))];
+  sheet.eachRow((row, index) => {
+    if (index !== 1) matrix.push(cells(row));
   });
-  return { ok: true, value: rows };
+  return { ok: true, value: { matrix, selection: { sheet: sheet.name, sheets: sheets.map(item => item.name) } } };
 }

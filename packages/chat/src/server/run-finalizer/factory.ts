@@ -103,8 +103,8 @@ const unrefTimers: RunTimerPort = {
 const consoleRunLog: RunLogPort = {
   error({ operation, runId, error }) {
     // A checkpoint is retried; a watch failure ends observation of this attempt.
-    if (operation === "checkpoint") return console.error(`[assistant-run-finalizer] checkpoint of run ${runId} failed`, error);
-    return console.error(`[assistant-run-finalizer] watching run ${runId} failed`, error);
+    if (operation === "checkpoint") return console.error(`[assistant-run-finalizer] checkpoint of run ${runId} failed`, describeErrorForLog({ err: error }));
+    return console.error(`[assistant-run-finalizer] watching run ${runId} failed`, describeErrorForLog({ err: error }));
   },
   warn: ({ error }) => console.warn("[assistant-run-finalizer] attempt resource cleanup unavailable", describeErrorForLog({ err: error })),
 };

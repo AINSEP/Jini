@@ -56,12 +56,14 @@ describe('validateSchedule for once', () => {
   it('refuses an at that is not a positive safe integer inside the Date range', () => {
     for (const bad of [0, -5, 1.5, Number.NaN, 9_000_000_000_000_000, '1765702800000']) {
       const schedule = { kind: 'once', at: bad, timezone: 'UTC' } as unknown as RoutineSchedule;
-      expect(validationError(schedule).message, String(bad)).toBe(`once.at must be a positive integer of epoch milliseconds no later than 8640000000000000; got ${String(bad)}`);
+      expect(validationError(schedule), String(bad)).toMatchObject({ code: 'ROUTINE_ONCE_INVALID', message: `ROUTINE_ONCE_INVALID: once.at must be a positive integer of epoch milliseconds no later than 8640000000000000; got ${String(bad)}` });
     }
   });
 
-  it('keeps the existing invalid-timezone text', () => {
-    expect(validationError({ kind: 'once', at, timezone: 'Mars/Base' }).message).toBe('Invalid timezone: Mars/Base');
+  it('rejects an unknown zone with a code and specific text', () => {
+    expect(validationError({ kind: 'once', at, timezone: 'Mars/Base' })).toMatchObject({
+      code: 'ROUTINE_TIMEZONE_INVALID', message: 'ROUTINE_TIMEZONE_INVALID: Invalid timezone: Mars/Base',
+    });
   });
 });
 
@@ -89,8 +91,10 @@ describe('validateSchedule for cron', () => {
       .toBe('ROUTINE_CRON_NEVER_FIRES: "0 12 29 2 *" never matches a real date');
   });
 
-  it('keeps the existing invalid-timezone text', () => {
-    expect(validationError({ kind: 'cron', expression: '* * * * *', timezone: 'Mars/Base' }).message).toBe('Invalid timezone: Mars/Base');
+  it('rejects an unknown zone with a code and specific text', () => {
+    expect(validationError({ kind: 'cron', expression: '* * * * *', timezone: 'Mars/Base' })).toMatchObject({
+      code: 'ROUTINE_TIMEZONE_INVALID', message: 'ROUTINE_TIMEZONE_INVALID: Invalid timezone: Mars/Base',
+    });
   });
 });
 
@@ -111,4 +115,27 @@ describe('validateSchedule for the existing kinds', () => {
     }
     expect(() => validateSchedule({ schedule: { kind: 'daily', time: '09:00', timezone: 'UTC' } }, { now })).not.toThrow();
   });
+});
+
+const grammarCases = [
+  ['0 9 * * SUN-SUN', ['2026-01-11T09:00:00.000Z', '2026-01-18T09:00:00.000Z']],
+  ['0 9 * * FRI-SUN', ['2026-01-09T09:00:00.000Z', '2026-01-10T09:00:00.000Z', '2026-01-11T09:00:00.000Z']],
+  ['0 9 * * SUN-MON', ['2026-01-11T09:00:00.000Z', '2026-01-12T09:00:00.000Z']],
+  ['0 9 * * 0-7', ['2026-01-08T09:00:00.000Z', '2026-01-09T09:00:00.000Z']],
+  ['0 9 * Jan,2 0,FRI-SUN/2,2', ['2026-01-09T09:00:00.000Z', '2026-01-11T09:00:00.000Z', '2026-01-13T09:00:00.000Z']],
+] as const;
+
+it.each(grammarCases)('finds the next instants for %s', (expression, expected) => {
+  let now = new Date('2026-01-08T00:00:00Z');
+  const schedule = { kind: 'cron', expression, timezone: 'UTC' } as const;
+  validateSchedule({ schedule }, { now });
+  const runs = expected.map(() => {
+    now = nextRunAtForSchedule({ schedule }, { now })!;
+    return now.toISOString();
+  });
+  expect(runs).toEqual(expected);
+});
+
+it.each(['0 9 * JAN2 *', '0 9 * * */MON'])('rejects the malformed operand in %s', (expression) => {
+  expect(() => validateSchedule({ schedule: { kind: 'cron', expression, timezone: 'UTC' } })).toThrow(expect.objectContaining({ code: 'ROUTINE_CRON_INVALID' }));
 });

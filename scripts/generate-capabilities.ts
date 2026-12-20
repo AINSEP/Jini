@@ -110,9 +110,16 @@ export function generateCapabilities(repoRoot = REPO_ROOT): string {
   const manifests = new Map(packages.map(pkg => [pkg.manifestFile, readManifest(join(repoRoot, pkg.manifestFile))]));
   const descriptions = ['CAPABILITIES.md', 'CAPABILITIES-INDEX.md'].flatMap(file =>
     parseDoc(readFileSync(join(repoRoot, file), 'utf8')).descriptions);
+  const rows: GenerationContext['rows'] = new Map();
+  for (const description of descriptions) {
+    const existing = rows.get(description.specifier);
+    // Descriptions are ordered by the guide, so retain append order within each entry.
+    if (existing) existing.push(description);
+    else rows.set(description.specifier, [description]);
+  }
   const providerPackage = manifests.get(join('packages', 'provider-plugins', 'package.json'));
   const context: GenerationContext = {
-    rows: Map.groupBy(descriptions, row => row.specifier), manifests, resolver: workspaceResolver(packages),
+    rows, manifests, resolver: workspaceResolver(packages),
     imports: new Map(),
     // Browser provider bundles embed their chart engines at build time.
     providers: new Set(Object.keys({ ...providerPackage?.dependencies, ...providerPackage?.devDependencies })),

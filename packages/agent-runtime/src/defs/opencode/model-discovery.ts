@@ -1,5 +1,6 @@
-import type { ConfiguredModelProvider, ModelCatalogSnapshot, ModelDiscoveryContext, ModelDiscoveryDeps } from '@jini-ai/core/contracts/agents';
+import type { ModelCatalogSnapshot, ModelDiscoveryContext, ModelDiscoveryDeps } from '@jini-ai/core/contracts/agents';
 import type { ConfigFile, ModelConfigAdapter } from '../../model-discovery-config-types.js';
+import type { VerifiedModelSettings } from '../../model-discovery-types.js';
 import { join } from 'node:path';
 import { json, parseSettingsJson, qualified, scalar } from '../../model-discovery-config-types.js';
 
@@ -38,20 +39,21 @@ export const opencodeModelConfig: ModelConfigAdapter = {
 };
 
 /** Ask OpenCode to apply its own layer precedence, substitutions, and project-config policy. */
-export async function probeOpenCodeConfiguredProviders({ context, deps, signal }: {
+export async function probeOpenCodeConfiguredSettings({ context, deps, signal }: {
   context: ModelDiscoveryContext;
   deps: ModelDiscoveryDeps;
   signal: AbortSignal;
-}, _optional: Record<string, never> = {}): Promise<readonly ConfiguredModelProvider[] | undefined> {
+}, _optional: Record<string, never> = {}): Promise<VerifiedModelSettings | undefined> {
   const { stdout } = await deps.process.run({ context, args: ['debug', 'config'], signal, timeoutMs: 2_000 });
   const settings = parseSettingsJson({ raw: stdout });
   // Unavailable or malformed output must never become evidence of an empty provider map.
   if (!settings) return undefined;
-  const providers = settings.provider;
-  if (providers === undefined) return [];
+  const providers = settings.provider ?? {};
   // The native schema uses a keyed object. Never copy provider options (which can hold secrets).
-  if (!providers || typeof providers !== 'object' || Array.isArray(providers)) return undefined;
-  return Object.keys(providers).sort().map(id => ({ id, source: 'config-file' }));
+  if (settings.provider === null || typeof providers !== 'object' || Array.isArray(providers)) return undefined;
+  const configuredProviders = Object.keys(providers).sort().map(id => ({ id, source: 'config-file' as const }));
+  const id = scalar({ value: settings.model });
+  return { configuredProviders, ...(id ? { configuredDefaultModel: { id, source: 'config-file' } } : {}) };
 }
 
 /** Validate provider-qualified IDs against the catalog yielded by the launch environment. */

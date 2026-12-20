@@ -258,6 +258,25 @@ result's `droppedWrites({})` counts overload losses and rolled-back entries for
 that writer. The database counter is updated on successful batch commits.
 SQLite I/O executes where the host's injected driver runs.
 
+Writer failures sent to the factory's `onFailure(event)` include `event.kind`
+and `event['db.sqlite.error_code']`, alongside a safe `event.error` whose message
+names the operation and reports the code. With `openSqliteTrace`, the callback is
+`onFailure(error, event)`. Import `SqliteTraceFailureKind` and
+`SqliteTraceDiagnostic` from the `/server` or `/load` subpath.
+
+The stable failure kinds are `migration_failed`, `database_corrupt`, `disk_full`,
+`busy_locked`, `constraint` and `unknown`. Extended result codes keep their
+original value in the diagnostic. A known SQLite condition takes precedence over
+`migration_failed` during migration. When no result code is available, the field
+is `unavailable`. The provider's own unsupported-schema error uses
+`sqlite_trace_unsupported_schema`. Diagnostics omit SQL and raw driver messages.
+
+Pass `failureObservability` to either factory or to `openSqliteTrace` to attach
+the same fields to `sqlite.trace.incident` spans and incident reports, and to
+`sqlite.trace.shutdown` when a writer encountered a failure. The shutdown span
+uses the writer's latest failure. Use an independent host observability sink
+that can report when this SQLite file is unavailable.
+
 Set `maxAgeMs` or `maxBytes` in provider settings to enable retention. An omitted
 age limit defaults to seven days and an omitted byte limit to 50 MiB. Retention
 runs after the first committed batch and hourly while the connection is open.
@@ -278,7 +297,7 @@ A memory incident is read back from the same file as a failing run.
 - **`resource_samples`** — one row per reading: `ts`, `role` (`site-server`, `daemon`,
   `renderer`, `main`, `cli-child`), `pid`, `rss`, `heap_used`, `external`, `array_buffers`,
   `sqlite_memory_used`, `event_log_retained_bytes`, and `trace_id`/`run_id`/`turn_id` while a
-  run is active. Pass `resourceSampling` to the provider options to sample every 10 s during
+  run is active. Pass `resourceSampling` to the `ai_trace/sqlite_trace` provider options to sample every 10 s during
   a run, every 60 s idle, and at each run/turn boundary:
 
   ```ts
@@ -293,8 +312,8 @@ A memory incident is read back from the same file as a failing run.
   ```
 
   `readMemory` defaults to `process.memoryUsage()` where a Node process exists; a renderer
-  injects its own. `schedule` is a timer port for tests. Enable it on one provider per
-  process, or samples double. When runs overlap, each active trace gets a row from
+  injects its own. `schedule` is a timer port for tests. Configure one AI trace provider per process for sampling. The observability
+  provider rejects this option because only the AI trace provider receives run boundaries. When runs overlap, each active trace gets a row from
   the same timer reading. A completed turn clears only its own trace's turn ID.
 
 - **Payload sizes** — `tool_calls.input_bytes`/`output_bytes` come from the captured text's
@@ -345,11 +364,23 @@ reused across tag sets.
 ```ts
 import { readTraceMemory, readTraceTimeline } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
 
-const timeline = await readTraceTimeline({ db, by: { incidentId } }, { app: 'jini', scenario: 'dev', commit });
-const memory = await readTraceMemory({ db, by: { runId } }, { app: 'jini', scenario: 'dev', commit });
+const input = { db, by: { incidentId } };
+const tags = { app: 'jini', scenario: 'dev', commit };
+let timeline = await readTraceTimeline(input, tags);
+for (;;) {
+  for (const event of timeline.events) processEvent(event);
+  if (!timeline.continuation) break;
+  timeline = await readTraceTimeline(input, tags, { continuation: timeline.continuation });
+}
 ```
 
-`--memory` (or `readTraceMemory`) prints one clock for the run: RSS/heap samples,
+Both reader functions return up to 100 rows per collection. A continuation resumes
+the collections that still have rows. Use the same selector and tags on each call.
+Supply a snapshot-backed query adapter when the file can change between pages.
+The CLI reads every page in one read-only snapshot and streams text or one JSON
+document to stdout.
+
+`readTraceMemory` returns memory evidence collections. The CLI's `--memory` view prints them on one clock for the run: RSS/heap samples,
 turn payload sizes, tool input/output and image bytes, `budget.*` cuts and guard rows, so
 a peak lines up with the tool call that caused it. `--json` returns the raw rows.
 

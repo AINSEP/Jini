@@ -14,11 +14,11 @@ function fakeFetch(initial: Mode) {
   const fetch = async ({ url }: { url: string }) => {
     urls.push(url);
     if (mode.kind === 'throw') throw mode.error;
-    if (mode.kind === 'status') return { ok: false, status: mode.status, json: async () => ({}) };
+    if (mode.kind === 'status') return { ok: false, status: mode.status, body: null, json: async () => ({}) };
     // Captured before the closure: `mode` is reassignable, so its narrowing does not
     // survive into the deferred `json` callback.
     const body = mode.body;
-    return { ok: true, status: 200, json: async () => body };
+    return { ok: true, status: 200, body: new Response(JSON.stringify(body)).body, json: async () => body };
   };
   return { fetch, urls, setMode: (next: Mode) => { mode = next; } };
 }
@@ -164,16 +164,14 @@ describe('createRegistryClient failures', () => {
 
   it('throws when the cached value is unreadable', async () => {
     const fake = fakeFetch({ kind: 'throw', error: new Error('offline') });
-    const memory = memoryCache();
-    memory.rows.set('connectors:registry:https://registry.test:::', { value: 'not json', expiresAtMs: Number.MAX_SAFE_INTEGER });
-    await expect(client(fake.fetch, memory.cache).list()).rejects.toBeInstanceOf(ConnectorError);
+    const cache = { get: () => 'not json', set: vi.fn() };
+    await expect(client(fake.fetch, cache).list()).rejects.toBeInstanceOf(ConnectorError);
   });
 
   it('throws when a cached value is JSON but not a page', async () => {
     const fake = fakeFetch({ kind: 'throw', error: new Error('offline') });
-    const memory = memoryCache();
-    memory.rows.set('connectors:registry:https://registry.test:::', { value: JSON.stringify({ listings: 'nope' }), expiresAtMs: Number.MAX_SAFE_INTEGER });
-    await expect(client(fake.fetch, memory.cache).list()).rejects.toBeInstanceOf(ConnectorError);
+    const cache = { get: () => JSON.stringify({ listings: 'nope' }), set: vi.fn() };
+    await expect(client(fake.fetch, cache).list()).rejects.toBeInstanceOf(ConnectorError);
   });
 });
 
@@ -193,6 +191,95 @@ describe('createRegistryClient defaults', () => {
     const fake = fakeFetch({ kind: 'ok', body: { servers: [] } });
     await createRegistryClient({ fetch: fake.fetch }).list();
     expect(fake.urls[0]?.startsWith('https://registry.modelcontextprotocol.io/v0/servers')).toBe(true);
+  });
+});
+
+describe('registry budgets and cache isolation', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('stops reading at the byte budget and cancels the response stream', async () => {
+    const cancel = vi.fn();
+    const pull = vi.fn((controller: ReadableStreamDefaultController<Uint8Array>) => {
+      controller.enqueue(new Uint8Array(4));
+      if (pull.mock.calls.length === 4) controller.close();
+    });
+    const body = new ReadableStream({ pull, cancel }, { highWaterMark: 0 });
+    const registry = createRegistryClient({ fetch: async () => new Response(body), maxResponseBytes: 8 });
+    await expect(registry.list()).rejects.toMatchObject({ code: 'CONNECTOR_REGISTRY_TOO_LARGE' });
+    expect(pull).toHaveBeenCalledTimes(3);
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it('times out while reading and aborts the transport', async () => {
+    vi.useFakeTimers();
+    const cancel = vi.fn();
+    let transportSignal: AbortSignal | undefined;
+    const registry = createRegistryClient({
+      timeoutMs: 20,
+      fetch: async ({ signal }) => {
+        transportSignal = signal;
+        return new Response(new ReadableStream({ cancel }));
+      },
+    });
+    const assertion = expect(registry.list()).rejects.toMatchObject({ code: 'CONNECTOR_REGISTRY_TIMEOUT' });
+    await vi.advanceTimersByTimeAsync(20);
+    await assertion;
+    expect(transportSignal?.aborted).toBe(true);
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it('rejects a page beyond the row limit', async () => {
+    const fake = fakeFetch({ kind: 'ok', body: { servers: Array(1001).fill(VALID_BODY.servers[0]) } });
+    await expect(client(fake.fetch).list()).rejects.toMatchObject({ code: 'CONNECTOR_REGISTRY_TOO_LARGE' });
+  });
+
+  it('accepts large consecutive pages with independent budgets', async () => {
+    const servers = Array.from({ length: 1000 }, (_, i) => ({ server: { name: `com.acme/item-${i}`, version: '1' } }));
+    const fake = fakeFetch({ kind: 'ok', body: { servers, metadata: { nextCursor: 'second' } } });
+    const registry = client(fake.fetch);
+    const first = await registry.list();
+    fake.setMode({ kind: 'ok', body: { servers: [{ server: { name: 'com.acme/last', version: '1' } }] } });
+    const second = await registry.list({ cursor: first.nextCursor! });
+    expect(first.listings).toHaveLength(1000);
+    expect(second.listings.map((row) => row.id)).toEqual(['com.acme/last']);
+    expect(second.nextCursor).toBeNull();
+    expect(fake.urls[1]).toContain('cursor=second');
+  });
+
+  it('keeps search and cursor fields distinct in the cache key', async () => {
+    const fake = fakeFetch({ kind: 'ok', body: VALID_BODY });
+    const memory = memoryCache();
+    const registry = client(fake.fetch, memory.cache);
+    await registry.list({ search: 'a:b', cursor: 'c' });
+    fake.setMode({ kind: 'status', status: 503 });
+    await expect(registry.list({ search: 'a', cursor: 'b:c' })).rejects.toMatchObject({ code: 'CONNECTOR_REGISTRY_UNAVAILABLE' });
+    expect((await registry.list({ search: 'a:b', cursor: 'c' })).stale).toBe(true);
+  });
+
+  it('treats a cached page with an invalid listing as a miss', async () => {
+    const report = vi.fn();
+    const fake = fakeFetch({ kind: 'status', status: 503 });
+    const registry = createRegistryClient({
+      fetch: fake.fetch,
+      cache: { get: () => JSON.stringify({ listings: [null], dropped: 0, nextCursor: null }), set: vi.fn() },
+      onCacheError: report,
+    });
+    await expect(registry.list()).rejects.toMatchObject({ code: 'CONNECTOR_REGISTRY_UNAVAILABLE' });
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ code: 'CONNECTOR_CACHE_INVALID' }));
+  });
+
+  it('reports rejecting cache ports without overriding the registry outcome', async () => {
+    const report = vi.fn();
+    const fake = fakeFetch({ kind: 'ok', body: VALID_BODY });
+    const registry = createRegistryClient({
+      fetch: fake.fetch,
+      cache: { get: vi.fn().mockRejectedValue(new Error('read')), set: vi.fn().mockRejectedValue(new Error('write')) },
+      onCacheError: report,
+    });
+    expect((await registry.list()).listings.map((row) => row.id)).toEqual(['com.acme/docs']);
+    fake.setMode({ kind: 'status', status: 503 });
+    await expect(registry.list()).rejects.toThrow('HTTP 503');
+    expect(report.mock.calls.map(([diagnostic]) => diagnostic.code)).toEqual(['CONNECTOR_CACHE_WRITE_FAILED', 'CONNECTOR_CACHE_READ_FAILED']);
   });
 });
 

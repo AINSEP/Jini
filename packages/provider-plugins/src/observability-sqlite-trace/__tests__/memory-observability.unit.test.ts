@@ -1,4 +1,4 @@
-import { createAiTraceRecorder } from '@jini-ai/core/contracts/ai-trace';
+import { createAiTraceRecorder, createFanOutAiTraceSink, createLazyAiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { describe, expect, it } from 'vitest';
 import { createSqliteAiTraceSink } from '../ai-trace-sink.js';
 import { createSqliteTraceObservabilityPort } from '../observability-port.js';
@@ -189,6 +189,50 @@ describe('memory observability rows', () => {
       .toEqual([{ turn_id: 'turn-1', raw_frames: 3, raw_bytes: 900, events_json_bytes: 5_000 }]);
   });
 
+  it('retains neighboring SQLite writes around an empty payload and applies partial lazy updates', async () => {
+    using database = openTestTraceDatabase();
+    const { db } = database;
+    const errors: unknown[] = [];
+    const store = createSqliteTraceStore({ tags, open: () => db, path: ':memory:' }, {
+      onFailure: ({ error }) => errors.push(error),
+    });
+    const sink = createLazyAiTraceSink({
+      load: async () => createFanOutAiTraceSink({ sinks: [createSqliteAiTraceSink({ store })] }),
+    });
+    const ids = { traceId: 'trace-1', turnId: 'turn-1' };
+    const turn = { kind: 'model_turn', ...ids, index: 0, startedAt: 1, endedAt: 2,
+      model: null, input: null, output: null, reasoning: null, usage: null, costUsd: null,
+      costSource: null, ttftMs: null, stopReason: null, error: null } as const;
+    store.recordAiTrace({ event: { ...turn, turnId: 'before-empty' } });
+    store.recordTurnPayload(ids);
+    store.recordAiTrace({ event: { ...turn, turnId: 'after-empty' } });
+    sink.record(turn);
+    sink.recordPayload?.({ ...ids, rawFrames: 0, rawBytes: 900, eventsJsonBytes: 5_000 });
+    await sink.ready;
+    sink.recordPayload?.({ ...ids, rawBytes: null });
+    await sink.flush?.();
+    expect(errors).toEqual([]);
+    expect(await db.query({ sql: 'SELECT turn_id, raw_frames, raw_bytes, events_json_bytes FROM turns ORDER BY turn_id' }))
+      .toEqual([
+        { turn_id: 'after-empty', raw_frames: null, raw_bytes: null, events_json_bytes: null },
+        { turn_id: 'before-empty', raw_frames: null, raw_bytes: null, events_json_bytes: null },
+        { turn_id: 'turn-1', raw_frames: 0, raw_bytes: null, events_json_bytes: 5_000 },
+      ]);
+  });
+
+  it.each([-1, NaN, Infinity, 0.5])('refuses an invalid payload counter %s before batching', value => {
+    using database = openTestTraceDatabase();
+    const errors: unknown[] = [];
+    const store = createSqliteTraceStore({ tags, open: () => database.db, path: ':memory:' }, {
+      onFailure: ({ error }) => errors.push(error),
+    });
+    store.recordTurnPayload({ traceId: 'trace-1', turnId: 'turn-1', rawBytes: value });
+    expect(errors).toEqual([expect.objectContaining({
+      code: 'INVALID_TRACE_PAYLOAD_SIZE',
+      message: 'rawBytes must be a non-negative safe integer or null',
+    })]);
+  });
+
   it('records a budget cut as a budget.* span with original and kept bytes', async () => {
     using database = openTestTraceDatabase();
     const { db } = database;
@@ -214,6 +258,7 @@ describe('memory observability rows', () => {
     const port = createSqliteTraceObservabilityPort({ store });
     expect(() => port.recordBudget(report)).toThrow(ErrorType);
     expect(() => port.recordBudget(report)).toThrow(message);
+    expect(() => port.recordBudget(report)).toThrow(expect.objectContaining({ code: "sqlite_trace_invalid_budget" }));
   });
 
   it('records a guard incident with its code, bounded samples and top holders under one error row', async () => {
@@ -236,9 +281,47 @@ describe('memory observability rows', () => {
     });
     expect(JSON.parse(String(row?.details))).toEqual({ holders, samples: samples.slice(-12) });
     expect(JSON.parse(String(row?.attributes))).toEqual({
-      'guard.open_chat_id': 'chat-1', 'guard.largest_message_bytes': 640_000_000, 'guard.event_log_bytes': 812_000_000,
+      'guard.open_chat_id': 'chat-1', 'guard.largest_message_bytes': 640_000_000, 'guard.event_log_bytes': 812_000_019,
       'guard.rss_bytes': 1_500_000_019, 'guard.heap_used_bytes': 400_000_000, 'guard.sample_count': 20,
     });
+  });
+
+  it('persists canonical budget and guard evidence even when custom attributes conflict', async () => {
+    using database = openTestTraceDatabase();
+    const { db } = database;
+    const store = createSqliteTraceStore({ tags, open: () => db, path: ':memory:' });
+    const port = createSqliteTraceObservabilityPort({ store }, { mintId: sequenceIds() });
+    port.recordBudget({ budget: 'event_log', originalBytes: 100, keptBytes: 50,
+      attributes: { 'budget.original_bytes': 1, 'budget.kept_bytes': 200, source: 'host' } });
+    port.recordGuardIncident({ code: 'rss_guard_restart', samples: [sample(0, { eventLogRetainedBytes: 123_000_000 })],
+      holders: { eventLogBytes: 456_000_000 },
+      attributes: { 'guard.event_log_bytes': 0, 'guard.rss_bytes': 0, 'guard.open_chat_id': 'fake', source: 'host' } });
+    await store.flush({});
+    const [budget] = await db.query({ sql: 'SELECT outcome, attributes FROM spans' });
+    expect(budget?.outcome).toBe('trimmed');
+    expect(JSON.parse(String(budget?.attributes))).toEqual({
+      'budget.original_bytes': 100, 'budget.kept_bytes': 50, source: 'host',
+    });
+    const [guard] = await db.query({ sql: 'SELECT message, attributes FROM errors' });
+    expect(guard?.message).toBe('Memory guard restart (rss_guard_restart); rss 1500.0 MB; event log 123.0 MB.');
+    expect(JSON.parse(String(guard?.attributes))).toEqual({
+      'guard.event_log_bytes': 123_000_000, 'guard.rss_bytes': 1_500_000_000,
+      'guard.heap_used_bytes': 400_000_000, 'guard.sample_count': 1, source: 'host',
+    });
+  });
+
+  it('bounds malformed recording diagnostics even for very long or circular inputs', () => {
+    using database = openTestTraceDatabase();
+    const store = createSqliteTraceStore({ tags, open: () => database.db, path: ':memory:' });
+    const port = createSqliteTraceObservabilityPort({ store });
+    const circular: { self?: unknown } = {};
+    circular.self = circular;
+    expect(() => port.recordBudget({ budget: 'x'.repeat(10_000), originalBytes: 1, keptBytes: 1 }))
+      .toThrow(expect.objectContaining({ code: 'sqlite_trace_invalid_budget',
+        message: expect.stringMatching(/^budget must be a lowercase dotted label.{0,150}$/) }));
+    expect(() => port.recordGuardIncident({ code: 'rss_guard_restart', message: circular as never, samples: [], holders: {} }))
+      .toThrow(expect.objectContaining({ code: 'sqlite_trace_invalid_guard',
+        message: expect.stringMatching(/^guard message must be non-empty specific text/) }));
   });
 
   it.each([
@@ -250,6 +333,9 @@ describe('memory observability rows', () => {
     const port = createSqliteTraceObservabilityPort({ store });
     expect(() => port.recordGuardIncident({ ...incident, samples: [], holders: {} })).toThrow(ErrorType);
     expect(() => port.recordGuardIncident({ ...incident, samples: [], holders: {} })).toThrow(message);
+    expect(() => port.recordGuardIncident({ ...incident, samples: [], holders: {} })).toThrow(
+      expect.objectContaining({ code: "sqlite_trace_invalid_guard" }),
+    );
   });
 });
 

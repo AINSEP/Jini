@@ -4328,10 +4328,11 @@ describe('AgentExecutor — terminal reason (RunEndPayload.reason)', () => {
 
     const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hello', cwd: '/work' });
     await flushAsync();
+    child.stdout.emit('data', `${JSON.stringify({ type: 'assistant', message: { id: 'm', content: [{ type: 'text', text: 'done' }] } })}\n`);
     child.stdout.emit('data', `${JSON.stringify({ type: 'result', stop_reason: 'end_turn' })}\n`);
     child.emit('close', 0, null);
     await runPromise;
-    await lifecycle.waitForTerminal({ runId: run.id });
+    expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('succeeded');
 
     const events = await collectEvents(lifecycle, run.id);
     expect(events.find((e) => e.kind === 'end')?.payload).not.toHaveProperty('reason');
@@ -7438,7 +7439,8 @@ describe('AgentExecutor — a run whose jini MCP bridge did not connect fails lo
     const events = await collectEvents(lifecycle, runId);
     const message = 'The assistant\'s tools did not load (MCP bridge "jini" status: failed). The run was stopped instead of continuing without them. Bridge exited with code 1: Error [ERR_MODULE_NOT_FOUND]: Cannot find package \'@modelcontextprotocol/sdk\'';
     expect(events.filter((event) => event.kind === 'error').map((event) => event.payload)).toEqual([{
-      message, error: { code: 'MCP_BRIDGE_UNAVAILABLE', message, details: { exitCode: 1, signal: null, stderrTail, elapsedMs: 12 } },
+      message, failure: { code: 'MCP_BRIDGE_UNAVAILABLE', vendorMessage: message, runId, exitCode: 1, stderrTail },
+      error: { code: 'MCP_BRIDGE_UNAVAILABLE', message, details: { exitCode: 1, signal: null, stderrTail, elapsedMs: 12 } },
     }]);
     expect(events.filter((event) => ['agent', 'error', 'end'].includes(event.kind)).map((event) => event.kind)).toEqual(['agent', 'error', 'end']);
   });
@@ -7451,7 +7453,8 @@ describe('AgentExecutor — a run whose jini MCP bridge did not connect fails lo
     await lifecycle.waitForTerminal({ runId });
     const message = 'The assistant\'s tools did not load (MCP bridge "jini" status: failed). The run was stopped instead of continuing without them.';
     expect((await collectEvents(lifecycle, runId)).filter((event) => event.kind === 'error').map((event) => event.payload)).toEqual([{
-      message, error: { code: 'MCP_BRIDGE_UNAVAILABLE', message, details: { exitCode: null, signal: null, stderrTail: '', elapsedMs: 3 } },
+      message, failure: { code: 'MCP_BRIDGE_UNAVAILABLE', vendorMessage: message, runId },
+      error: { code: 'MCP_BRIDGE_UNAVAILABLE', message, details: { exitCode: null, signal: null, stderrTail: '', elapsedMs: 3 } },
     }]);
     expect(probe).toHaveBeenCalledTimes(1);
   });
@@ -7465,7 +7468,8 @@ describe('AgentExecutor — a run whose jini MCP bridge did not connect fails lo
     expect(probe).not.toHaveBeenCalled();
     const message = 'The assistant\'s tools did not load (MCP bridge "jini" status: failed). The run was stopped instead of continuing without them.';
     expect((await collectEvents(lifecycle, runId)).filter((event) => event.kind === 'error').map((event) => event.payload)).toEqual([{
-      message, error: { code: 'MCP_BRIDGE_UNAVAILABLE', message },
+      message, failure: { code: 'MCP_BRIDGE_UNAVAILABLE', vendorMessage: message, runId },
+      error: { code: 'MCP_BRIDGE_UNAVAILABLE', message },
     }]);
   });
 
@@ -7478,7 +7482,8 @@ describe('AgentExecutor — a run whose jini MCP bridge did not connect fails lo
     const events = await collectEvents(lifecycle, runId);
     const message = 'The assistant\'s tools did not load (MCP bridge "jini" status: failed). The run was stopped instead of continuing without them.';
     expect(events.filter((event) => event.kind === 'error').map((event) => event.payload)).toEqual([{
-      message, error: { code: 'MCP_BRIDGE_UNAVAILABLE', message },
+      message, failure: { code: 'MCP_BRIDGE_UNAVAILABLE', vendorMessage: message, runId },
+      error: { code: 'MCP_BRIDGE_UNAVAILABLE', message },
     }]);
     expect(events.at(-1)?.kind).toBe('end');
   });
@@ -7505,7 +7510,8 @@ describe('AgentExecutor — a run whose jini MCP bridge did not connect fails lo
     const events = await collectEvents(lifecycle, runId);
     const message = `The assistant's tools did not load (MCP bridge "jini" status: ${status}). The run was stopped instead of continuing without them.`;
     expect(events.filter((event) => event.kind === 'error').map((event) => event.payload)).toEqual([
-      { message, error: { code: 'MCP_BRIDGE_UNAVAILABLE', message } },
+      { message, failure: { code: 'MCP_BRIDGE_UNAVAILABLE', vendorMessage: message, runId },
+      error: { code: 'MCP_BRIDGE_UNAVAILABLE', message } },
     ]);
     expect(agentPayloadTypes(events)).toEqual(['status']);
   });

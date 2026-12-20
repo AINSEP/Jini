@@ -9,6 +9,12 @@ function matchesSubstrings(secret: string, structured: boolean): boolean {
 }
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 
+export function hasExactTokenCharacter(text: string): boolean {
+  return WORD_CHAR.test(text);
+}
+
+export const EXACT_SECRET_MARKER = `[REDACTED:${CATEGORY.exactSecret}]`;
+
 /** Every non-empty caller-supplied value is eligible for exact-secret masking. */
 function isUsableNeedle(secret: string): boolean {
   return secret.length > 0;
@@ -21,12 +27,12 @@ function isWholeToken({ text, needle, start }: { text: string; needle: string; s
   const after = Array.from(text.slice(end, end + 2))[0] ?? '';
   const first = Array.from(needle.slice(0, 2))[0] ?? '';
   const last = Array.from(needle.slice(-2)).pop() ?? '';
-  return !(WORD_CHAR.test(first) && WORD_CHAR.test(before))
-    && !(WORD_CHAR.test(last) && WORD_CHAR.test(after));
+  return !(hasExactTokenCharacter(first) && hasExactTokenCharacter(before))
+    && !(hasExactTokenCharacter(last) && hasExactTokenCharacter(after));
 }
 
 /** Each usable secret plus its JSON-escaped spelling (`ab"cd` echoed inside JSON as `ab\"cd`). */
-function exactNeedles(secrets: ReadonlyArray<string | undefined | null>, literalOnly = false, structured = false): Map<string, boolean> {
+export function exactNeedles(secrets: ReadonlyArray<string | undefined | null>, literalOnly = false, structured = false): Map<string, boolean> {
   const needles = new Map<string, boolean>();
   for (const secret of secrets) {
     if (typeof secret !== 'string' || !isUsableNeedle(secret)) continue;

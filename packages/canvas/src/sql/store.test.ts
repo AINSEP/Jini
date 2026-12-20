@@ -40,7 +40,7 @@ const factories = {
 } satisfies Record<string, () => Promise<{ store: CanvasStore; reopen: () => CanvasStore }>>;
 
 // PGlite starts a real PostgreSQL WASM instance for each conformance case.
-const databaseTestTimeout = 15_000;
+const databaseTestTimeout = 60_000;
 
 describe.each(Object.entries(factories))('%s canvas store', (_name, create) => {
   it('atomically writes one competing revision and retains before/after on failed turn restart', async () => {

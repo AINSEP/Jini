@@ -92,6 +92,16 @@ function publicAuthUrl(authUrl: string): boolean {
   return parsed.protocol === 'https:' && !parsed.username && !parsed.password && !parsed.search && !parsed.hash;
 }
 
+function checkInstallCancellation(signal: AbortSignal): void {
+  if (signal.aborted) {
+    throw new ConnectorError({
+      code: 'CONNECTOR_INSTALL_CANCELLED',
+      message: 'Connector installation was cancelled before dispatch',
+      cause: signal.reason,
+    });
+  }
+}
+
 async function connectResult({ result, ctx, options, deliverAuthUrl }: {
   result: ConnectResult;
   ctx: ToolExecutionContext;
@@ -171,7 +181,14 @@ const APPROVAL_REFUSAL_CODES = {
  */
 export function connectConnectorHandler({ catalog, installer, askHuman, deliverAuthUrl }: ConnectorToolDeps, _optional = {}): ToolHandler {
   return createApprovalHandler<ApprovedConnectorTarget, ConnectorApprovalPreview>({
-    prepare: ({ ctx }) => prepareTarget(catalog, ctx.input),
+    async prepare({ ctx }) {
+      try {
+        return await prepareTarget(catalog, ctx.input);
+      } finally {
+        // The catalog read can outlive the caller's cancellation.
+        checkInstallCancellation(ctx.signal);
+      }
+    },
     describe: ({ prepared }) => ({ ask: true, description: describeConnectorTarget(prepared.listing) }),
     askHuman: askHuman ?? (() => {
       throw new ConnectorError({
@@ -183,7 +200,7 @@ export function connectConnectorHandler({ catalog, installer, askHuman, deliverA
       const request = 'url' in prepared ? { url: prepared.url } : { listing: prepared.listing };
       // Pasted endpoints are already fixed by the prepared input. Only catalog IDs are mutable.
       if ('catalogId' in prepared) await revalidateTarget(catalog, prepared.catalogId, prepared.listing);
-      ctx.signal.throwIfAborted();
+      checkInstallCancellation(ctx.signal);
       return connectResult({ result: await installer.connect(request), ctx, options, deliverAuthUrl });
     },
     notConfirmed({ reason }) {

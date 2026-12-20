@@ -234,6 +234,9 @@ scope so OpenCode applies its own config layers. Read the fields from
 no providers yields an empty array. The field is omitted when verification is
 unavailable. Provider settings and credentials are never returned.
 
+`configuredDefaultModel` reports the model declared by the same effective settings probe
+with source `config-file`. It is omitted when the probe has no verified default.
+
 `recentModel` reports the last model recorded by OpenCode with source `history`.
 It stays separate from configured providers and catalog rows. A recent model can
 still supply the default selection when settings leave it unspecified and the

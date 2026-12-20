@@ -27,11 +27,13 @@ describe('tool_gaps_list', () => {
     const inputSchema = { type: 'object', properties: {}, additionalProperties: false };
     expect(toolGapsAgentToolCatalog).toEqual([{
       name: 'tool_gaps_list', description: expect.stringContaining('redacted summary'),
+      purpose: 'List recent native-tool audit entries and tool gaps.',
       sideEffects: 'none', authorization: { permission: 'system.read' }, inputSchema,
     }]);
     expect([...toolGapsDerivedRisk]).toEqual([['tool_gaps_list', 'none']]);
     expect(registry.list({})).toEqual([{
       id: 'tool_gaps_list', description: toolGapsAgentToolCatalog[0]!.description,
+      purpose: toolGapsAgentToolCatalog[0]!.purpose,
       readOnly: true, sideEffects: 'none', inputSchema,
     }]);
   });

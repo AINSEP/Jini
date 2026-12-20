@@ -1,12 +1,13 @@
-import { appendFile, mkdtemp, rm } from 'node:fs/promises';
+import { appendFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { loadPackagedProviderPlugin } from '@jini-ai/plugins/host/node';
 import { openSqliteTrace } from '../load.js';
+import { createSqliteTraceProvider } from '../index.js';
 import { buildProviderPlugin } from '../../../../../scripts/testing/provider-plugin.js';
 
 // Use the README adapter with Node's native module even when Vitest transforms imports.
@@ -109,3 +110,42 @@ it('opens both providers from the sealed artifact and flushes them on close', as
   }
   // Building and importing the sealed artifact can take longer on a shared worker.
 }, 25_000);
+
+
+it('reports a corrupt database with the same fields on its incident and shutdown spans', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sqlite-trace-corrupt-'));
+  const file = path.join(root, 'trace.sqlite');
+  const onFailure = vi.fn();
+  const end = vi.fn();
+  const trackOperation = vi.fn((_input: { name: string }) => ({ end, run: <T>(work: () => T) => work() }));
+  const reportError = vi.fn();
+  try {
+    await writeFile(file, Buffer.alloc(512, 0x78));
+    const trace = await openSqliteTrace({
+      settings: { path: file },
+      loadProvider: async ({ settings }, { factoryOptions }) => {
+        // Both factory registrations receive the same options from the loader.
+        const { port, dispose } = createSqliteTraceProvider(settings, factoryOptions);
+        return { port, dispose };
+      },
+    }, { manifestPath: 'unused-by-test-loader', onFailure, failureObservability: { trackOperation, reportError } });
+    trace.aiTrace.record({ kind: 'run_started', traceId: 'trace-3', runId: 'run-3', at: 123,
+      agentId: 'agent', provider: 'provider', model: 'model', sessionId: null, input: null, tags: [] });
+    await trace.close();
+    await trace.close();
+
+    const fields = { kind: 'database_corrupt', 'db.sqlite.error_code': 26 };
+    const error = expect.objectContaining({ ...fields,
+      message: 'SQLite trace could not open the database: trace database is corrupt or is not a SQLite database (code 26). The batch was dropped.',
+    });
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith(error, { ...fields, error });
+    expect(reportError).toHaveBeenCalledExactlyOnceWith({ error, context: expect.objectContaining({ attributes: fields }) });
+    expect(trackOperation.mock.calls).toEqual([
+      [{ name: 'sqlite.trace.incident', attributes: fields }],
+      [{ name: 'sqlite.trace.shutdown', attributes: fields }],
+    ]);
+    expect(end.mock.calls).toEqual(Array.from({ length: 2 }, () => [{ outcome: 'failed', failed: true, attributes: fields }]));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

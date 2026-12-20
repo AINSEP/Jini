@@ -1,3 +1,7 @@
+import { createToolRegistry } from '@jini-ai/core';
+import { createToolExecutor } from '@jini-ai/daemon';
+import type { CanvasMeasurePort, DesignCommandInput } from '../index.js';
+import { createMemoryCanvasStore } from '../test-support/memory-store.js';
 import { describe, expect, it } from 'vitest';
 import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';
 import { createCanvasHtmlPort, createDesignCanvas } from '../index.js';
@@ -154,4 +158,162 @@ it('reports duplicate attributes and distinguishes foreign content from ordinary
   const slashValue = createSourceAnalysis()({ html: '<svg><path id=x/>' }).nodes[1]!;
   expect(slashValue).toMatchObject({ tag: 'path', recovered: true, attributes: [{ name: 'id', value: 'x/' }] });
   expect(slashValue).not.toHaveProperty('outer');
+});
+
+async function inspectFixture({ scanOnly = false, deny = false, source, measure }: {
+  scanOnly?: boolean; deny?: boolean; source?: string; measure?: CanvasMeasurePort;
+} = {}) {
+  const { createSourceAnalysis } = await import('../adapters/parse5/index.js');
+  const { seed, dependencies } = designFixture();
+  const html = source ?? `<main data-agent-element="outer"><article data-agent-element="middle"><div><button data-agent-element="target" style='content: &quot;a;b var(--Fake)&quot;; --Size: 8px; WIDTH: 8px ! /* keep */ important; padding: 8px; opacity: 0; margin: var(--Size, var(/* note */ --size, var(--unknown))); height: myvar(--Fake); top: v/**/ar(--Fake); color: red /* var(--Fake) */; width: 4px; border-width: 0'>Button</button></div></article></main>`;
+  const board = {
+    ...seed, revision: 7, screens: [{ ...seed.screens[0]!, html }],
+    instances: [{ screenId: 'start', handle: 'target', componentId: 'button', props: { shown: false, title: '' } }],
+    tokens: [
+      { name: '--Size', type: 'length', value: '8px' }, { name: '--size', type: 'length', value: '8px' },
+      { name: '--zero-number', type: 'number', value: '0' },
+    ] as const,
+  };
+  const store = createMemoryCanvasStore({ boards: [board] });
+  const port = createCanvasHtmlPort({ scan: scanHtmlRegions, ...(scanOnly ? {} : { analyze: createSourceAnalysis() }) });
+  const canvas = createDesignCanvas({ store, html: port, ...(measure ? { measure } : {}), policy: { authorize: () => deny ? 'deny' : 'allow' } });
+  const registry = createToolRegistry({});
+  canvas.register({ registry });
+  const executor = createToolExecutor({ registry });
+  const toolId = 'design.screen.inspect';
+  const input: DesignCommandInput<typeof toolId> = { boardId: 'demo', screenId: 'start', handle: 'target' };
+  const execute = (overrides: Record<string, unknown> = {}) => executor.execute({
+    principal: dependencies.principal, run: { id: 'inspect' }, toolId, input: { ...input, ...overrides },
+  });
+  const registration = canvas.registrations.find(row => row.descriptor.id === toolId);
+  const invoke = (overrides: Record<string, unknown>) => registration!.handler({
+    principal: dependencies.principal, run: { id: 'inspect' }, executionId: 'inspect',
+    signal: new AbortController().signal, input: { ...input, ...overrides },
+  });
+  return { board, store, execute, invoke, descriptor: registration?.descriptor };
+}
+
+describe('screen inspection through ToolExecutor', () => {
+  it('returns ordered authored declarations, exact references, typed ties, ancestry and explicit props without writing', async () => {
+    const { board, store, execute, descriptor } = await inspectFixture();
+    expect(descriptor).toMatchObject({ readOnly: true, sideEffects: 'none', inputSchema: {
+      required: ['boardId', 'screenId', 'handle'], additionalProperties: false,
+      properties: { handle: { minLength: 1, maxLength: 300, pattern: '^[^\\u0000-\\u001f\\u007f]+$' } },
+    } });
+    const declarations = [
+      ['content', '"a;b var(--Fake)"'], ['--Size', '8px'], ['width', '8px /* keep */', true], ['padding', '8px'],
+      ['opacity', '0'], ['margin', 'var(--Size, var(/* note */ --size, var(--unknown)))'],
+      ['height', 'myvar(--Fake)'], ['top', 'v/**/ar(--Fake)'], ['color', 'red /* var(--Fake) */'], ['width', '4px'], ['border-width', '0'],
+    ].map(([property, value, important]) => ({ property, value, important: important ?? false }));
+    const result = await execute();
+    expect(result.status).toBe('completed');
+    expect(result.output).toEqual({
+      revision: 7, screenId: 'start', handle: 'target', ancestors: ['outer', 'middle'], ancestryComplete: true, measurementCoverage: 'unbound',
+      declarations, instance: board.instances[0],
+      references: [{ property: 'margin', name: '--Size', value: '8px' }, { property: 'margin', name: '--size', value: '8px' },
+        { property: 'margin', name: '--unknown' }],
+      matches: [
+        ...['width', 'padding'].flatMap(property => board.tokens.slice(0, 2).map(token => ({ property, ...token }))),
+        { property: 'opacity', ...board.tokens[2] },
+      ],
+    });
+    expect(await store.read({ boardId: board.id })).toEqual(board);
+    expect(await store.checkpoints({ boardId: board.id })).toEqual([]);
+  });
+
+  it('continues to inspect scan-only hosts with explicitly incomplete ancestry', async () => {
+    const { execute } = await inspectFixture({ scanOnly: true });
+    expect(await execute()).toMatchObject({ status: 'completed', output: {
+      ancestors: ['outer', 'middle'], ancestryComplete: false,
+      declarations: expect.arrayContaining([{ property: 'content', value: '"a;b var(--Fake)"', important: false }]),
+    } });
+  });
+
+  it.each([
+    [{ handle: 5 }, 'canvas.input.field', 'bounded text for handle'],
+    [{ handle: 'x'.repeat(301) }, 'canvas.input.field', '1–300 characters'],
+    [{ handle: 'absent' }, 'canvas.handle.missing', 'Screen start has no handle absent'],
+  ])('reports coded input failures for %j', async (overrides, code, message) => {
+    const { execute, board, store } = await inspectFixture();
+    const result = await execute(overrides);
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain(message);
+    expect(result.error?.split(' Details: ').at(-1)).toBe(code);
+    expect(await store.read({ boardId: board.id })).toEqual(board);
+    expect(await store.checkpoints({ boardId: board.id })).toEqual([]);
+  });
+
+  it('rejects extra fields at the executor and preserves the coded runtime guard', async () => {
+    const { execute, invoke, board, store } = await inspectFixture();
+    expect(await execute({ extra: true })).toMatchObject({
+      status: 'failed', errorKind: 'validation',
+      error: "Unknown input 'extra'. Declared inputs: boardId (required), screenId (required), handle (required). Resend with the declared name.",
+    });
+    await expect(invoke({ extra: true })).rejects.toMatchObject({
+      code: 'canvas.input.field',
+      message: 'Unexpected field in the canvas command. extra must be a declared field. Details: canvas.input.field',
+    });
+    expect(await store.read({ boardId: board.id })).toEqual(board);
+    expect(await store.checkpoints({ boardId: board.id })).toEqual([]);
+  });
+
+  it('uses the recovered tree for nested list ancestry and accepts the maximum identifier length', async () => {
+    const handle = 'x'.repeat(300);
+    const source = '<ul data-agent-element="outer"><li data-agent-element="middle"><ul><li data-agent-element="' + handle
+      + '">nested</ul><li>peer</ul>';
+    const { execute } = await inspectFixture({ source });
+    expect(await execute({ handle })).toMatchObject({ status: 'completed', output: {
+      handle, ancestors: ['outer', 'middle'], ancestryComplete: true, declarations: [], references: [], matches: [],
+    } });
+  });
+
+  it('rejects ambiguous element handles in the parsed tree', async () => {
+    const source = '<div data-agent-element="target"></div><span data-agent-element="target"></span>';
+    const { execute } = await inspectFixture({ source });
+    expect(await execute()).toMatchObject({ status: 'failed',
+      error: 'Handle target occurs twice or more on start. Details: canvas.handle.duplicate',
+    });
+  });
+
+  const row = { handle: 'target', box: { x: 0, y: 400, width: 32, height: 18 }, styles: { color: 'rgb(0, 0, 0)' } };
+
+  it.each([
+    [[], 'row count'],
+    [[row, row], 'row count'],
+    [[{ ...row, box: { ...row.box, width: -1 } }], 'box'],
+  ])('rejects malformed measurement rows %# without writing', async (rows, field) => {
+    const { invoke, store, board } = await inspectFixture({ measure: { measure: async () => rows } });
+    await expect(invoke({})).rejects.toMatchObject({
+      code: 'canvas.port.invalid', message: `measure returned invalid ${field}. Details: canvas.port.invalid`,
+    });
+    expect(await store.read({ boardId: board.id })).toEqual(board);
+    expect(await store.checkpoints({ boardId: board.id })).toEqual([]);
+  });
+
+  it('returns computed data only if the measured board is still current', async () => {
+    let advance = async (): Promise<void> => {};
+    const { board, store, execute } = await inspectFixture({
+      measure: { async measure(request) {
+        expect(request).toMatchObject({ board: { id: 'demo', revision: 7 }, principal: { id: 'owner' }, screenId: 'start', handles: ['target'] });
+        await advance();
+        return [row];
+      } },
+    });
+    expect(await execute()).toMatchObject({ status: 'completed', output: { revision: 7, measurementCoverage: 'computed', computed: row } });
+    expect(await store.checkpoints({ boardId: board.id })).toEqual([]);
+    advance = async () => {
+      expect(await store.commit({ boardId: board.id, expectedRevision: board.revision, next: { ...board, revision: 8 },
+        principal: { id: 'owner' }, run: { id: 'concurrent-edit' } })).toBe(true);
+    };
+    const stale = await execute();
+    expect(stale.status).toBe('failed');
+    expect(stale.error).toContain('Board demo changed. Read its revision again. Details: canvas.revision.stale');
+  });
+
+  it('denies inspection through the host policy without writing the board', async () => {
+    const { execute, board, store } = await inspectFixture({ deny: true });
+    expect((await execute()).status).toBe('denied');
+    expect(await store.read({ boardId: board.id })).toEqual(board);
+    expect(await store.checkpoints({ boardId: board.id })).toEqual([]);
+  });
 });

@@ -6,8 +6,9 @@ The root exposes design commands and compiles without DOM types. It loads withou
 |---|---|
 | Root | `createDesignCanvas`, `designCommandSchemas`, `stepFlow`, snapshot and checkpoint contracts, storage/source/render/artifact ports |
 | `/board` | `BoardCanvas`, `ScreenFrame`, scene projection/reconciliation, scene and document ports |
+| `/panels` | `InspectPanel`, `LayoutPanel`, `LintPanel` and their props types for host-controlled React panels |
 | `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
-| `/adapters/browser-capture` | `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
+| `/adapters/browser-capture` | `createBrowserMeasure` for offline geometry, `createBrowserLint` for contrast, and `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
 | `/annotation-canvas` | `AnnotationCanvas`, mark/drawing contracts and host capture/submission port |
 | `/html-editor` | `InteractiveHtmlEditor` with explicit `dependencies`, the HTML lifecycle hook, parser-indexed source helpers and integrity errors |
@@ -54,14 +55,27 @@ checkpoint JSON storage.
 |---|---|
 | `checkpoint.list/diff/restore` | Report status/revisions and stable-ID additions, removals, and changes. Restore is a new compare-and-swap write after the executor's scoped, time-limited human confirmation. |
 | `flow.link/unlink/setStart/read` | An identified hotspot points to a handled source element. Navigate, back and one overlay are pure state transitions. |
+| `screen.create/duplicate` | Available with the host `designCommands` ID allocator and executor authorization. Each command creates one screen in one revision-fenced board write. |
+| `screen.explore` | Same host binding and authorization as duplicate. Takes `boardId`, `expectedRevision`, `screenId`, `screenRevision`, integer `count` (1–6) and optional `links` (none, copy or self). Returns `{ revision, screenIds }` in placement order after one commit. Copies start at screen revision zero. Capacity, placement or ID errors leave the board unchanged. |
+| `screen.inspect` | Read authored inline CSS and linked instance values by handle at the returned board revision. |
+| `screen.remove` | Available with the host `designCommands` ID binding. Takes `{ boardId, screenId, expectedRevision, screenRevision }` and returns `{ revision, screenId }`. The executor requires single-use confirmation of the frozen input and principal. Removal is one revision-fenced write to Trash that clears the screen's links, bindings and flow start. Checkpoint restore requires separate approval. |
+| `screen.layout` | Read authored inline layout of all handled elements or one specified handle. |
+| `screen.setConstraints` | Set or clear CSS pins on a handled element in one revision-checked write. |
+| `screen.setLayout` | Set a handled element’s container layout, child sizing, or both in one revision-checked write. |
 | `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
 | `screen.setGrid/setGuides` | Revision-fenced replacement of optional screen alignment metadata. An empty array clears the corresponding list. |
-| `component.create/update/bind/detach/list` | Board-local linked text definitions. Attached elements may override their text, and detach materializes the current value. |
-| `component.setProps` | Components may also define HTML with typed `data-prop` slots. Each call updates only the supplied instance values. Text is escaped and boolean values toggle `hidden` (true shows). Definition updates must accept all stored values. Replacing inner HTML must preserve handles referenced by instances and hotspots and cannot introduce duplicate handles. Detach keeps the rendered HTML. |
+| `component.create/update/bind/detach/list` | Board-local linked text definitions. Text instances may override their text. Detach preserves the current saved HTML. |
+| `component.setProps` | Components may also define HTML with typed `data-prop` slots. Each call updates only the supplied instance values. Text is escaped and boolean values toggle `hidden` (true shows). Definition updates must accept all stored values. Replacing inner HTML must preserve handles referenced by instances and hotspots and cannot introduce duplicate handles. |
+| `component.resetProps` | Supply `screenId`, `handle` and 1–64 unique property `names` with the board revision. Clear only those overrides and render the corresponding defaults. |
 | `token.list/set` | Typed board-local CSS variables. The host injects them into screen and board rendering. |
 | `board.arrange/saveLayout` | Arrange stable IDs using board-space coordinates, scale, or explicit base dimensions. The UI uses the same revision fence and injects its drawing save port. Host policy must restrict direct layout saves to human editor sessions. |
 | `export.png/pdf`, `markup.capture` | Pin by board, principal and expected revision. Return opaque references only. Markup geometry is CSS pixels from the origin, with scale and an explicit truncation flag. |
 | `export.svg` | Requires `boardId`, `screenId` and `expectedRevision`. Available only with `renderSvg` and an output port. The renderer must return 1–8388608 bytes and MIME `image/svg+xml`. Returns `{ref, revision, mime}` only if the board still matches the pinned revision after rendering and storage. The host delivers this screen snapshot as a download. |
+
+Nested linked roots and direct edits inside linked content are rejected. Instance root layout
+remains editable. Host screen HTML patches preserve referenced handles and linked inner HTML.
+Detach can repair older nested bindings. HTML definitions reject text overrides. Component writes
+cap changed screen HTML at 256 KiB per screen and 2 MiB per operation (UTF-8).
 
 HTML component writes require `CanvasHtmlPort.analyze` alongside the handled source scan. See the
 [binding migration example](../../README.md#opt-into-html-source-analysis). Scan-only hosts retain
@@ -78,6 +92,21 @@ optional fields as stored. The player resolves legacy duplicate triggers in stor
 `stepFlow` applies a selected hotspot synchronously, including overlay back and missing-target
 no-ops. Invalid trigger reuse, targets and directions report `canvas.flow.trigger`,
 `canvas.flow.target` and `canvas.flow.transition` respectively.
+
+Screen creation accepts `boardId`, `expectedRevision`, `title`, `frame` (`phone`, `tablet`
+or `desktop`), `html`, optional `css`, optional integer `viewportWidth` (240–4096 CSS pixels),
+and an optional `x`/`y` pair. The frame supplies the card dimensions and default viewport.
+Placement defaults to the origin. Duplication accepts `boardId`, `expectedRevision`,
+`screenId`, `screenRevision`, optional `title`, an optional `x`/`y` pair, and optional `links`.
+Without coordinates, the tool seeks space on the source row, right then left, with a 32-unit
+gap from scaled board cards that overlap vertically. Coordinates range from −100000 to 100000.
+
+Both writes return `{ revision, screenId, screenRevision: 0 }`. There is a 50-active-screen
+limit. `screen.elements` returns `screenRevision` (zero for older records). Copies retain
+component bindings, viewport, CSS and screen metadata. `links` defaults to `none`. `copy`
+allocates new outgoing hotspot IDs and keeps their targets. `self` also redirects self-targets
+to the duplicate. Incoming links and the board start keep their original targets. Repair
+broken source references before duplicating.
 
 Both alignment tools return `{ revision }`. `screen.setGrid` accepts up to eight
 `CanvasGrid` entries. Square grids use an integer `step` of 1–9999. Column and row
@@ -113,6 +142,17 @@ layout saves. Pass a `layoutRef` and await `flushLayout()` before closing the tr
 result means the revision conflicted and the host should keep the editor open or ask the owner to
 reload. A normal unmount also starts a flush. Reconciliation applies authoritative updates outside local undo. The host binds image
 placement and decides whether it is allowed in its current mode.
+
+### Drawing SVG
+
+`SketchEditorProps.onExportSvg(drawing: SketchSvgExport): Promise<void>` receives
+`{ bytes: Uint8Array, mime: 'image/svg+xml' }` from the drawing editor. The action
+requires this callback and `SketchEditorEnginePort.exportToSvg(options: SketchExportToSvgOptions)`.
+The engine receives the live nondeleted elements, sanitized app state and scene files
+used by PNG and returns an `SVGSVGElement`. The editor validates the serialized SVG
+before invoking the callback. Unsupported markup, unresolved local references and
+external references report `canvas.document.unsafe`. Render and save failures report
+`canvas.port.failed`.
 
 ## HTML composition
 
@@ -202,6 +242,145 @@ UTF-16 offsets into the original HTML. Implied elements may lack an opening or a
 Raw text, RCDATA, foreign, template and recovered elements have no analysis inner range.
 `problems` reports parser diagnostics and recovered nodes with a code, message and a range when
 available. Analysis is inspection metadata. A handled edit still needs a range from the host scan.
+
+### Layout panel
+
+`LayoutPanel` takes the current `{ boardId, screenId, handle, revision }` selection
+or `null`. Use stable `readLayout(input, { signal })` and `setLayout(input, { signal })`
+callbacks backed by the host executor. The panel reads authored declarations and
+the optional measured box. Its native form submits one command with the verified
+board revision. The unchanged choice omits that part of the command.
+
+After a successful write, use `onSaved({ revision })` to publish the refreshed
+selection revision, which triggers a fresh layout read. Publish revision changes
+from other writers too. The panel keeps a failed draft for the same element and
+requires an explicit submission to try it again at the refreshed revision.
+
+### Lint panel
+
+`LintPanel` takes a controlled `scope` containing the board ID, optional screen ID,
+and current revision, or `null` to suspend reads. Its typed `lint(input, { signal })`
+callback uses the host's authorized executor. Scope changes clear findings and cancel
+the previous read. Results must match the current revision. Host labels cover the
+read states, per-screen check coverage, severity, and truncation.
+
+Navigation calls `onJump({ screenId, handle })` for a handle the host confirms is
+uniquely selectable via `canJump`. The panel blocks handles flagged as duplicate,
+unsafe, or unstable anywhere in their screen's findings. Screen-level findings
+show navigation as unavailable.
+
+### Screen inspection
+
+`InspectPanel` takes a host-controlled selection with the current board revision, or `null`.
+Its typed `inspect(input, { signal })` callback must use the host's authorized executor.
+The panel passes only the board ID, screen ID and handle to the callback. On selection or
+revision changes it clears the old result immediately, aborts the old read and checks the
+returned address and revision. Hosts supply labels for pending, failed and missing-measurement
+states. A failed read offers keyboard-accessible retry. An optional pure `formatColour`
+callback formats computed `color` and `background-color` display text.
+
+`design.screen.inspect` accepts only `boardId`, `screenId` and `handle`. Each is a nonempty
+identifier of at most 300 characters without control characters. The usual host policy applies.
+
+`CanvasScreenInspection` returns `revision`, `screenId`, `handle`, `ancestors`,
+`ancestryComplete`, `declarations`, `references`, `matches` and an optional `instance`.
+Declarations retain source order, duplicates, comments in values and an explicit `important` flag.
+Custom property names preserve case. References list each CSS `var()` occurrence, including
+fallbacks, and include a `value` only for an exact board-token name match. Matches are probable
+associations between a whole literal and a compatible token type. All matching token names are
+returned. Parser ancestry follows the recovered HTML tree. Scan-only ancestry includes confirmed
+enclosing handled ranges and is marked incomplete. The command creates no checkpoint.
+
+The optional `CanvasMeasurePort.measure({ board, principal, screenId, handles }, { signal })` takes
+up to 500 distinct handles and returns exactly one `CanvasMeasurement` for each. The box is in
+document CSS pixels, with finite coordinates and nonnegative dimensions. Styles are bounded computed
+longhands for the box model, layout, typography and colour. Inspection returns the requested row
+as `computed` with `measurementCoverage: 'computed'`. An unbound host returns `'unbound'` and omits
+the row. Invalid rows and stale completion fail the read.
+
+`createBrowserMeasure({ document, resolveDocument }, { timeoutMs })` takes a host-resolved
+`BrowserOfflineSource` tied to the authorized board, principal, screen and revision. The resolver
+composes the current revision's HTML, CSS and tokens. The adapter verifies that identity, checks
+`assertCurrent` before and after layout, and uses one script-disabled, offline iframe per call.
+The default and maximum deadline is 15000 ms. It covers resolution, frame load, fonts and readback.
+
+### Screen lint
+
+`design.screen.lint` accepts only `boardId` and optional `screenId`. Omit the screen
+to check the whole board. The read-only `CanvasScreenLint` contains the board revision,
+ordered findings, coverage per screen and `truncated` (true if findings exceed 500).
+Diagnostics follow board screen order and source position, then rule code. Links
+with unresolved handles follow the screen's authored findings in handle order.
+Whole-board reads include links with missing source screens after the active screens.
+Finding codes cover duplicate, unsafe and unstable handles, missing alt and names,
+dangling hotspots and unambiguous inline token drift. Missing alt/name and token
+suggestions are heuristic warnings. Source coverage is `full` with source analysis,
+`handled` with a scan-only port or `unsafe` when source recovery limits confidence.
+The optional `CanvasLintPort.check({ board, principal, screenId }, { signal })`
+returns `{ contrast, samples }`. Each sample has a unique handle and either a ratio
+from 1 through 21 with `largeText`, or `ratio: 'unknown'`. The port returns at
+most 500 samples, and an unchecked screen returns an empty array. The tool checks
+the board pin around the call and skips browser checks for unsafe source.
+
+`createBrowserLint({ document, resolveDocument }, { timeoutMs })` shares the
+offline measurement lifecycle, including the identity checks, font wait and
+deadline. It samples visible direct text and reads solid sRGB foreground and
+ancestor backgrounds. Gradients, images, transparent page backdrops and unsupported
+compositing yield `canvas.lint.contrast-unknown`. The calculation covers ancestor
+paint and excludes overlapping elements and generated content. Ratios below 4.5
+for ordinary text or below 3 for large text yield `canvas.lint.contrast`. Large
+text is at least 24 CSS pixels, or at least 14 points at weight 700 or above.
+The tool compares the original ratio before formatting. `audit` is false.
+
+### Authored screen layout
+
+`design.screen.layout` accepts `boardId`, `screenId` and optional `handle`. It returns the
+board `revision` and ordered `entries` with each element’s `handle`, `mode`, `sizing`,
+`position` and authored `declarations`. Unrecognized patterns report `unknown`.
+Declarations include authored direction, wrapping, gap, padding and tracks when present.
+The read creates no checkpoint.
+
+`design.screen.setLayout` also requires `expectedRevision` and `handle`. Supply a
+`container`, a `child`, or both. Container options are:
+
+- `{ mode: 'stack', direction?, wrap? }` defaults to a row without wrapping.
+- `{ mode: 'grid', columns, rows? }` creates 1–24 equal tracks on either explicit axis.
+  Omit `rows` for automatic rows.
+- `{ mode: 'none' }` resets the managed container layout to block.
+
+Stack and grid accept optional `gap`, `padding`, `align` and `justify`. Their defaults
+are zero gap and padding, stretch alignment and start justification. The values for
+`align` are `start`, `center`, `end` and `stretch`. The values for `justify` are
+`start`, `center`, `end` and `space-between`.
+
+For child sizing, use `{ sizing: 'hug' }` to fit content, `{ sizing: 'fill' }`
+to stretch into the available space, or `{ sizing: 'fixed', width, height }` to
+set both dimensions. Child-only sizing preserves the element’s display. Numeric lengths
+use integer CSS pixels from 0 to 9999. A successful write returns the new `revision`.
+An edit without a container or child returns `canvas.layout.empty`. A conflicting
+authored declaration returns `canvas.layout.conflict` with the affected property and handle.
+
+### Screen constraints
+
+`design.screen.setConstraints` accepts `boardId`, `expectedRevision`, `screenId`, `handle`
+and `position`. `absolute` requires `horizontal` and `vertical` pins:
+
+- `{ pin: 'start' | 'end', offset }` uses a signed CSS-pixel offset from −100000 to 100000.
+- `{ pin: 'center' }` uses a 50% start edge and its own −50% translation.
+- `{ pin: 'stretch', start, end }` uses integer CSS pixels from 0 to 9999.
+- `{ pin: 'scale', start, end }` uses percentages from 0 to 100 whose sum is below 100.
+
+Stretch and scale set the corresponding dimension to `auto`. The containing block comes
+from CSS, typically the nearest positioned ancestor. Use `relative` on the intended parent
+to establish the block. `static` and `relative` take no axes and clear physical edges and
+the command’s own translation. The command preserves authored `transform`. Authored
+`translate` and conflicting inset declarations return `canvas.layout.conflict`. A scale sum
+of 100 or more returns `canvas.constraints.scale`.
+
+`design.screen.layout` resolves inline priorities before decoding recognizable anchors.
+It returns `measurementCoverage: 'computed'` with document CSS-pixel boxes when the host
+binds `measure`, or `'unbound'` for an authored-only read. Unfiltered screens without
+handles return an empty `entries` array.
 
 ### Board snap math
 

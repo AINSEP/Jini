@@ -70,7 +70,7 @@ describe('createRawBytesParser', () => {
         });
         const resp = new Response('quota exhausted for sample-private-value', { status: 403 });
         const request = { ...req(undefined), init: { headers: { authorization: 'Bearer sample-private-value' } } };
-        await expect(parser({ resp, ctx: baseCtx(), request })).rejects.toThrow(/^vendor x 403: quota exhausted for \[redacted\]$/);
+        await expect(parser({ resp, ctx: baseCtx(), request })).rejects.toThrow(/^vendor x 403: quota exhausted for \[REDACTED:exact_secret\]$/);
     });
     it('throws the configured message when the body decodes to zero bytes', async () => {
         const parser = createRawBytesParser<undefined>({

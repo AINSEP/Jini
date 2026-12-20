@@ -78,11 +78,8 @@ function rowWidth({ row }: { row: DiagramRow }): number {
 /** Content-driven box size: wide enough for the longest line, capped so one long label cannot
  * stretch a rank across the page (the renderer truncates instead of overflowing). */
 function nodeSize({ title, subtitle, rows }: { title: string; subtitle?: string | undefined; rows: readonly DiagramRow[] }): { width: number; height: number } {
-  const contentWidth = widest({ values: [
-    textWidth({ text: title }),
-    subtitle === undefined ? 0 : textWidth({ text: subtitle, perChar: ROW_CHAR_WIDTH }),
-    ...rows.map((row) => rowWidth({ row })),
-  ] });
+  let contentWidth = Math.max(textWidth({ text: title }), subtitle === undefined ? 0 : textWidth({ text: subtitle, perChar: ROW_CHAR_WIDTH }));
+  for (const row of rows) contentWidth = Math.max(contentWidth, rowWidth({ row }));
   const width = clamp({ value: contentWidth + 28, min: MIN_WIDTH, max: MAX_WIDTH });
   const header = HEADER_HEIGHT + (subtitle === undefined ? 0 : SUBTITLE_HEIGHT);
   return { width, height: header + rows.length * ROW_HEIGHT + FOOTER_HEIGHT };
@@ -156,8 +153,10 @@ function sweep({ groups, adjacency }: { groups: string[][]; adjacency: ReadonlyM
       return { id, barycenter, index };
     });
     scored.sort((a, b) => a.barycenter - b.barycenter || a.index - b.index);
-    group.splice(0, group.length, ...scored.map(({ id }) => id));
-    group.forEach((id, index) => positions.set(id, index));
+    scored.forEach(({ id }, index) => {
+      group[index] = id;
+      positions.set(id, index);
+    });
   }
 }
 
@@ -221,14 +220,25 @@ function withRows({ node, rows, subtitle }: { node: DiagramLayoutNode; rows: rea
   };
 }
 
-function rowY({ node, rowId }: { node: DiagramLayoutNode; rowId: string | undefined }): number {
-  if (rowId === undefined) return node.y + node.height / 2;
-  return node.rows.find((row) => row.id === rowId)?.y ?? node.y + node.height / 2;
+type RoutedNode = DiagramLayoutNode & { readonly rowCoordinates: ReadonlyMap<string, number> };
+
+function indexRowCoordinates(node: DiagramLayoutNode): RoutedNode {
+  const rowCoordinates = new Map<string, number>();
+  for (const { id, y } of node.rows) {
+    // Direct layout callers still resolve repeated row IDs to the first row.
+    if (!rowCoordinates.has(id)) rowCoordinates.set(id, y);
+  }
+  return { ...node, rowCoordinates };
+}
+
+function rowY({ node, rowId }: { node: RoutedNode; rowId: string | undefined }): number {
+  const center = node.y + node.height / 2;
+  return rowId === undefined ? center : node.rowCoordinates.get(rowId) ?? center;
 }
 
 /** A downward row connection turns in the gutter beside the box, preserving the row's y. */
 function verticalPort({ node, rowId, outgoing }: {
-  node: DiagramLayoutNode; rowId: string | undefined; outgoing: boolean;
+  node: RoutedNode; rowId: string | undefined; outgoing: boolean;
 }): DiagramPoint[] {
   if (rowId === undefined) {
     return [{ x: node.x + node.width / 2, y: outgoing ? node.y + node.height : node.y }];
@@ -239,7 +249,7 @@ function verticalPort({ node, rowId, outgoing }: {
 }
 
 function routePoints({ from, to, edge, direction, bounds }: {
-  from: DiagramLayoutNode; to: DiagramLayoutNode; edge: DiagramEdge;
+  from: RoutedNode; to: RoutedNode; edge: DiagramEdge;
   direction: 'right' | 'down'; bounds: { width: number; height: number };
 }): DiagramPoint[] {
   if (direction === 'right') {
@@ -267,7 +277,7 @@ function routePoints({ from, to, edge, direction, bounds }: {
 
 /** Turn outside the full endpoint ranks, then cross the skipped ranks outside the node bounds. */
 function routeShortcut({ from, to, edge, direction, bounds, fromBand, toBand }: {
-  from: DiagramLayoutNode; to: DiagramLayoutNode; edge: DiagramEdge;
+  from: RoutedNode; to: RoutedNode; edge: DiagramEdge;
   direction: 'right' | 'down'; bounds: { width: number; height: number };
   fromBand: RankBand; toBand: RankBand;
 }): { points: DiagramPoint[]; labelPoint: DiagramPoint } {
@@ -321,7 +331,7 @@ export function layoutDiagram({ spec }: { spec: DiagramSpec }, _options: Record<
   const inset = edges.some(({ to }) => rank.get(to) === 0) ? DETOUR : 0;
   const { placed, bands } = placeRanks({ groups, sizes, direction, inset });
   const nodes = spec.nodes.map((node) => withRows({ node: placed.get(node.id)!, rows: node.rows ?? [], subtitle: node.subtitle }));
-  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const byId = new Map(nodes.map((node) => [node.id, indexRowCoordinates(node)]));
   const bounds = {
     width: widest({ values: nodes.map((node) => node.x + node.width) }),
     height: widest({ values: nodes.map((node) => node.y + node.height) }),

@@ -1,6 +1,6 @@
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import type { CanvasDrawingElement, CanvasPosition, CanvasSnapshot, CanvasVectorItem } from '../contracts.js';
-import { fieldError, id, invalid, number, only, record, rejectInput, diagnosticLabel, type Input } from './input.js';
+import type { CanvasDrawingElement, CanvasPosition, CanvasScreen, CanvasSnapshot, CanvasVectorItem } from '../contracts.js';
+import { diagnosticLabel, fieldError, id, invalid, number, only, record, rejectInput, type Input } from './input.js';
 import { readVectorItem, positionLimits as position, scaleLimits, sizeLimits } from '../vector/path.js';
 
 export interface BoardArrangement extends CanvasPosition {
@@ -121,4 +121,33 @@ export function saveBoardLayout({ board, input }: { board: CanvasSnapshot; input
   const elements = currentDrawing({ board, incoming: drawing(input.drawing) });
   if (JSON.stringify(elements) === JSON.stringify(board.drawing)) return next;
   return { ...next, drawing: elements };
+}
+
+const copyGap = 32;
+
+function scaledBounds(item: CanvasScreen | CanvasSnapshot['items'][number]) {
+  const scale = item.scale ?? 1;
+  return { x: item.x, y: item.y, width: item.width * scale, height: item.height * scale };
+}
+
+export function positionBesideScreen(board: CanvasSnapshot, source: CanvasScreen): CanvasPosition {
+  const frame = scaledBounds(source);
+  const blocked = [...board.screens, ...board.items].map(scaledBounds)
+    .filter(item => item.y < frame.y + frame.height && item.y + item.height > frame.y)
+    .map(item => ({ left: item.x - frame.width - copyGap, right: item.x + item.width + copyGap }))
+    .sort((a, b) => a.left - b.left);
+
+  // A candidate x can touch either endpoint. The interval interior violates the gap.
+  let right = frame.x + frame.width + copyGap;
+  for (const interval of blocked) {
+    if (interval.left < right && right < interval.right) right = interval.right;
+  }
+  // Keep copies on the source row and try the other side when right runs out of space.
+  if (right <= position.max) return { x: right, y: source.y };
+  let left = frame.x - frame.width - copyGap;
+  for (const interval of blocked.sort((a, b) => b.right - a.right)) {
+    if (interval.left < left && left < interval.right) left = interval.left;
+  }
+  if (left >= position.min) return { x: left, y: source.y };
+  return rejectInput('canvas.screen.space', `No free position remains beside ${diagnosticLabel(source.id)}.`);
 }

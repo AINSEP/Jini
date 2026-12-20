@@ -229,7 +229,7 @@ describe('ScheduleFields cron mode', () => {
 
   it('shows an unknown-timezone error for an otherwise valid expression', () => {
     render(cronFields('0 9 * * *', 'Mars/Base'));
-    expect(screen.getByRole('alert').textContent).toBe('CRON_INVALID: Invalid timezone: Mars/Base');
+    expect(screen.getByRole('alert').textContent).toBe('ROUTINE_TIMEZONE_INVALID: Invalid timezone: Mars/Base');
   });
 
   it('previews the next three runs for a valid expression and reports edits', async () => {

@@ -13,6 +13,7 @@ import { createRetentionMaintenance, type TraceRetention } from './retention.js'
 import { migrate } from './schema.js';
 import { createWriteQueue } from './write-queue.js';
 import { createTraceIdentifiers } from './identifiers.js';
+import { createFailureDiagnostics, SqliteTraceFailure, type SqliteTraceDiagnostic, type SqliteTraceFailureObservability } from './failures.js';
 
 export interface SqliteTraceStore {
   readonly capture: AiContentCapture;
@@ -30,7 +31,7 @@ export interface SqliteTraceStore {
 }
 
 interface DatabaseOptions { open: OpenSqliteTraceDatabase; path: string; retention?: TraceRetention }
-type FailureReporter = (required: { readonly error: unknown }) => void;
+type FailureReporter = (required: SqliteTraceDiagnostic) => void;
 
 // A synchronous driver can wait for locks while another connection's migration awaits a microtask.
 // The serializer is owned by the host-supplied `open` driver, not by the module: the ai_trace and
@@ -46,11 +47,11 @@ function migrationChain({ open }: { open: OpenSqliteTraceDatabase }): { pending:
 }
 
 function closeDatabase({ db, report }: { db: SqliteTraceDatabase; report: FailureReporter }): Promise<void> {
-  return orFallback({ work: () => serializeTraceAccess(db, () => db.close({})), fallback: undefined, step: 'sqlite-trace.close' }, { observe: report });
+  return orFallback({ work: () => serializeTraceAccess(db, () => db.close({})), fallback: undefined, step: 'sqlite-trace.close' }, { observe: ({ error }) => report({ error: new SqliteTraceFailure('close', error) }) });
 }
 
 async function openDatabase({ options, report }: { options: DatabaseOptions; report: FailureReporter }): Promise<SqliteTraceDatabase> {
-  const db = await options.open({ path: options.path });
+  const db = await connectDatabase(options);
   try {
     await serializeTraceAccess(db, async () => {
       // SQLite can enable incremental page reclamation before the first table is written.
@@ -60,7 +61,15 @@ async function openDatabase({ options, report }: { options: DatabaseOptions; rep
     return db;
   } catch (error) {
     await closeDatabase({ db, report });
-    throw error;
+    throw new SqliteTraceFailure('migration', error, true);
+  }
+}
+
+async function connectDatabase(options: DatabaseOptions): Promise<SqliteTraceDatabase> {
+  try {
+    return await options.open({ path: options.path });
+  } catch (error) {
+    throw new SqliteTraceFailure('open', error, true);
   }
 }
 
@@ -69,6 +78,28 @@ function schedule<T>(open: OpenSqliteTraceDatabase, work: () => Promise<T>): Pro
   const next = chain.pending.then(work);
   chain.pending = next.then(() => undefined, () => undefined);
   return next;
+}
+
+const PAYLOAD_COUNTERS = ['rawFrames', 'rawBytes', 'eventsJsonBytes'] as const;
+
+class InvalidTracePayloadSize extends RangeError {
+  readonly code = 'INVALID_TRACE_PAYLOAD_SIZE';
+}
+
+function hasPayloadMeasurements(input: AiTracePayloadSizes, report: FailureReporter): boolean {
+  let measured = false;
+  for (const field of PAYLOAD_COUNTERS) {
+    const value = input[field];
+    // Omitted counters preserve stored values, while an explicit null clears them.
+    if (value === undefined) continue;
+    if (value !== null && (!Number.isSafeInteger(value) || value < 0)) {
+      // Reject the whole report before it can roll back neighboring writes in SQLite.
+      report({ error: new InvalidTracePayloadSize(field + ' must be a non-negative safe integer or null') });
+      return false;
+    }
+    measured = true;
+  }
+  return measured;
 }
 
 function admitIdentifiers(report: FailureReporter) {
@@ -86,14 +117,11 @@ function admitIdentifiers(report: FailureReporter) {
  */
 export function createSqliteTraceStore(required: DatabaseOptions & {
   tags: SqliteTraceTags; capture?: AiContentCapture; exactSecrets?: readonly string[];
-}, optional: { onFailure?: FailureReporter; resourceSampling?: ResourceSamplerOptions } = {}): SqliteTraceStore {
+}, optional: { onFailure?: FailureReporter; resourceSampling?: ResourceSamplerOptions; failureObservability?: SqliteTraceFailureObservability } = {}): SqliteTraceStore {
   const capture = required.capture ?? 'full';
   const secrets = [...(required.exactSecrets ?? [])];
   const settings = { tags: { ...required.tags }, capture, secrets };
-  // Diagnostics cannot fail the run.
-  const report: FailureReporter = ({ error }) => { orFallbackSync({
-    work: () => optional.onFailure?.({ error }), fallback: undefined, step: 'sqlite-trace.onFailure',
-  }); };
+  const { report, shutdown } = createFailureDiagnostics(optional.onFailure, optional.failureObservability);
   const ids = createTraceIdentifiers(settings);
   const admit = admitIdentifiers(report);
   const maintenance = required.retention === undefined ? undefined : createRetentionMaintenance({
@@ -109,6 +137,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
       await closeDatabase({ db, report });
     },
     report,
+    shutdown,
   });
   const sampler: ResourceSampler | undefined = optional.resourceSampling === undefined ? undefined
     : createResourceSampler({
@@ -142,7 +171,10 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     finishSpan: admit(ids.spanEnd, input => queue.write(() => spanEndStatement({ input, settings }))),
     recordError: admit(ids.error, input => queue.write(() => errorStatement({ input, settings }), true)),
     recordResourceSample: admit(ids.sample, input => queue.write(() => resourceSampleStatement({ input, settings }))),
-    recordTurnPayload: admit(ids.turn<AiTracePayloadSizes>, input => queue.write(() => turnPayloadStatement({ payload: input, settings }))),
+    recordTurnPayload: admit(ids.turn<AiTracePayloadSizes>, input => {
+      // An IDs-only report has no SQL assignments to enqueue.
+      if (hasPayloadMeasurements(input, report)) queue.write(() => turnPayloadStatement({ payload: input, settings }));
+    }),
     flush: queue.flush,
     droppedWrites: queue.droppedWrites,
     close: () => { sampler?.stop(); return queue.close(); },

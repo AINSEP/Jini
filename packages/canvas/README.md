@@ -9,9 +9,10 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 |---|---|---|
 | Root | Board design commands, flow, snapshots and checkpoints | None |
 | `/board` | Editable multi-screen board with injected scene and document ports | React |
+| `/panels` | Read-only element inspection and screen lint findings | React |
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
 | `/adapters/parse5` | Analyze HTML source and fragment context without a DOM | None |
-| `/adapters/browser-capture` | Offline PNG and the incoming `page.screenshot` port | html2canvas-pro |
+| `/adapters/browser-capture` | Offline screen measurement, PNG and the incoming `page.screenshot` port | html2canvas-pro |
 | `/sketch-editor` | Inject your own sketch engine | React, Jini UI |
 | `/annotation-canvas` | Draw marks over host content and inject capture/submission | React, React DOM, Jini UI |
 | `/html-editor` | Inject the editing engine and source-range parser | React, Jini UI |
@@ -39,6 +40,116 @@ const canvas = createDesignCanvas({
 canvas.register({ registry });
 ```
 
+### Create and duplicate screens
+
+Pass `{ designCommands: { ids: hostIds, authorize: authorizeHostCommand } }` as the second
+argument to `createDesignCanvas` before registering tools. The executor uses the supplied
+design tool policy for screen creation, duplication and exploration. The host supplies every new ID.
+
+Call `design.screen.create` with the board ID and revision, title, frame and HTML. Optional CSS
+and viewport width let a screen render at a different width from its board card. For
+`design.screen.duplicate`, read both revisions from `design.screen.elements` and pass them as
+`expectedRevision` and `screenRevision`. Copies keep their component links and independent
+property values. Use `links: 'copy'` to copy outgoing hotspots or `links: 'self'` to also redirect
+self-links to the copy. Create and duplicate return the new screen ID and revisions.
+
+Use `design.screen.explore` with the same board and screen revisions plus a `count` from 1 to 6.
+It returns `{ revision, screenIds }` in placement order. Each copy starts at screen revision zero.
+The batch uses the same component and hotspot defaults as duplication and saves in one board
+revision. If any copy fails, the board keeps its original screens.
+
+### Remove a screen
+
+With the same `designCommands` binding, call `design.screen.remove` through the executor
+with `{ boardId, screenId, expectedRevision, screenRevision }`. Read both revisions from
+`design.screen.elements`. The executor requests human confirmation for the exact screen
+and revisions. An intervening board edit requires a fresh read and confirmation.
+
+Success returns `{ revision, screenId }`. The screen moves to Trash, its incoming and outgoing
+hotspots and component bindings are removed, and the flow start is cleared if it pointed to
+that screen. Finish the turn to close its checkpoint. Restoring that checkpoint requires a
+separate confirmation and recovers the card, links, bindings and flow start.
+
+### Inspect a screen element
+
+Call `design.screen.inspect` with `{ boardId, screenId, handle }` through the host's executor.
+The response includes the board revision, ordered inline declarations, exact CSS variable
+references, probable literal token matches and any component instance with its explicit props.
+`ancestors` lists handled ancestors outermost first. Bind source analysis for parser ancestry and
+decoded attributes. Scan-only hosts report proven enclosing ranges with `ancestryComplete: false`.
+Hosts without a measurement binding get authored data with `measurementCoverage: 'unbound'`.
+To add computed data, bind `measure: createBrowserMeasure({ document, resolveDocument })`
+in the host's `createDesignCanvas` dependencies. Import the factory from
+`@jini-ai/canvas/adapters/browser-capture`. The resolver receives the pinned board, principal and
+screen ID. Return authorized script-free HTML with that screen's CSS and board tokens composed in,
+the screen viewport, `{ boardId, principalId, screenId, revision }` and an `assertCurrent` callback
+that checks the same identity and revision. Embed any required images and fonts as data URLs.
+
+A computed result has `measurementCoverage: 'computed'` and a `computed` row with a document-space
+CSS-pixel box and bounded computed styles. The adapter measures below the fold in one offline frame,
+waits for fonts, and rejects stale results and timeouts.
+
+In a React host, import `InspectPanel` from `@jini-ai/canvas/panels`. Pass the current
+`selection` as `{ boardId, screenId, handle, revision }` or `null`, localized `labels`, and a
+stable `inspect(input, { signal })` callback that forwards to the authorized
+`design.screen.inspect` executor. Update the selection revision when the board advances.
+The panel cancels replaced reads and discards late replies, preserves authored CSS when
+measurement is unavailable, and accepts an optional `formatColour(value, property)` for
+computed foreground and background colours.
+
+### Edit element layout in React
+
+Import `LayoutPanel` from `@jini-ai/canvas/panels` and supply the current
+`{ boardId, screenId, handle, revision }`, localized labels, and stable callbacks
+for the authorized `design.screen.layout` and `design.screen.setLayout` tools.
+Use `onSaved({ revision })` to refresh the host's board selection so the panel reads
+the confirmed layout and measured box. A failed write keeps the form draft.
+
+### Lint a screen or board
+
+Call `design.screen.lint` with `{ boardId, screenId? }` through the host's executor.
+Source analysis adds checks for unhandled markup. Scan-only hosts report handled
+coverage. The result includes the board revision, findings, per-screen coverage
+and a truncation flag. This read checks authored markup, token literals and hotspot
+references. To add computed contrast, bind the optional lint port:
+
+```ts
+import { createBrowserLint } from '@jini-ai/canvas/adapters/browser-capture';
+
+const lint = createBrowserLint({ document, resolveDocument });
+// Pass lint to createDesignCanvas with the existing store, policy and HTML port.
+```
+
+Reuse the authorized document resolver from `createBrowserMeasure`. Contrast checks
+visible direct text at unique handles and reports unknown backdrops separately.
+Inspect `coverage` to see whether contrast ran for each screen.
+
+Import `LintPanel` from `@jini-ai/canvas/panels` to show findings by screen with
+coverage and truncation notices. Pass the current `scope` as
+`{ boardId, screenId?, revision }` or `null`, localized `labels` and `screenLabel`,
+and a stable `lint` callback that forwards to the authorized executor. Supply
+`canJump` to verify a unique selectable handle at that revision and `onJump` to
+select it. Update the scope revision whenever the board advances.
+
+### Edit screen layout
+
+Call `design.screen.layout` with `{ boardId, screenId }` to read authored inline layout at
+the current board revision. Include `handle` to limit the read to one element. Pass that
+revision as `expectedRevision` when calling `design.screen.setLayout`.
+
+A layout edit can set a stack, grid or block container, change child sizing, or do both.
+For example, send `container: { mode: 'grid', columns: 3, gap: 15 }` for three equal
+columns with 15 CSS pixels between them. Send `child: { sizing: 'hug' }` to fit one child to
+its content while keeping its display unchanged. The browser applies the resulting CSS.
+
+Use `design.screen.setConstraints` with the same revision and handle to pin an element inside
+its CSS containing block. Set the intended parent to `position: 'relative'` first if it
+needs to establish that block. For example, send `position: 'absolute'`,
+`horizontal: { pin: 'scale', start: 10, end: 20 }` and `vertical: { pin: 'center' }`.
+The horizontal edges then follow the parent width while the element stays vertically centered.
+Use `position: 'static'` or `'relative'` to clear pins and their generated translation.
+Layout reads return recognized anchors and optional measured boxes when the host binds `measure`.
+
 ### Opt into HTML source analysis
 
 HTML component writes require an analyzer. Add it to the existing host binding as shown below.
@@ -58,6 +169,11 @@ offsets. The scan remains authoritative for handled edits. When both are bound, 
 must confirm an inner range before Canvas exposes it for an edit. Raw text and recovered
 boundaries may still appear in inspection. Scan-only hosts can keep their current binding for text
 tools, reads and snapshots.
+
+Use `design.component.resetProps` with `names: ['title']` to restore the authored default for one slot.
+Binding and definition edits preserve handle references and fail atomically when a changed screen
+would exceed 256 KiB or the operation would exceed 2 MiB of UTF-8 HTML. Pass text overrides for
+text definitions. Use `setProps` for HTML slots, or detach first to edit saved content directly.
 
 Invoke tools only through your existing `ToolExecutor`. Use the same authorized write path for
 the board UI and agents. The executor's `ExecutionDelegate.onConfirm` receives the exact restore
@@ -218,6 +334,23 @@ The adapter imports Excalidraw's public stylesheet
 `@excalidraw/excalidraw/index.css`. Your browser bundler resolves it using Excalidraw's
 `production` or `development` export condition. Excalidraw uses browser globals during
 initialization, so the packed-install guard bundles this entry rather than running it in Node.
+
+To enable **Export drawing SVG**, add the optional host save callback. The bundled adapter
+renders the same live drawing and files used for PNG export. A custom engine can opt in
+with `exportToSvg` on `SketchEditorEnginePort`. Existing hosts can keep their PNG callback.
+
+```tsx
+import { SketchEditor } from '@jini-ai/canvas/adapters/excalidraw';
+
+<SketchEditor {...editorProps} onExportSvg={async ({ bytes, mime }) => {
+  await saveDownload('diagram.svg', bytes, mime);
+}} />;
+```
+
+Drawing SVG contains editable sketch shapes and text. The file uses viewer fonts and
+supports local drawing references and embedded raster images. Active markup and external
+references fail before the save callback. Label browser-viewable HTML exports
+**Screen snapshot SVG** and use **Drawing SVG** for sketch exports.
 
 For `@jini-ai/canvas/adapters/grapesjs`, install `grapesjs`, `@jini-ai/ui`, and `react`.
 Let the browser bundler resolve vendor assets and keep any host asset-path configuration.

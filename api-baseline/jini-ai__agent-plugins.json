@@ -1254,6 +1254,24 @@
   "types": null,
   "symbols": {}
  },
+ "./spreadsheets/analysis": {
+  "types": "./dist/spreadsheets/types/engine.d.ts",
+  "symbols": {
+   "SheetAnalysis": "interface:fc294c4280",
+   "SheetResult": "interface:e4d4018542",
+   "SheetRow": "type:537ce52459",
+   "SheetTable": "interface:63b70526c1",
+   "SheetValue": "type:06af5d19b6",
+   "createArqueroAnalysis": "function:2e003915f4",
+   "createSpreadsheetEngine": "function:6a8a9316ba"
+  }
+ },
+ "./spreadsheets/duckdb": {
+  "types": "./dist/spreadsheets/types/duckdb.d.ts",
+  "symbols": {
+   "createDuckDbAnalysis": "function:d1bd3234e1"
+  }
+ },
  "./stripe": {
   "types": null,
   "symbols": {}

@@ -1,3 +1,4 @@
+import { canonicalJson } from '@jini-ai/core/records';
 import { CaptureUpdateAction, convertToExcalidrawElements, restoreElements } from '@excalidraw/excalidraw';
 import type { BoardSceneElement, BoardViewport } from '../../board/ports.js';
 import { sceneLink } from './board-visual-links.js';
@@ -13,11 +14,13 @@ function skeleton({ kind, id, x, y, width, height }: BoardSceneElement): Skeleto
   return { ...rect, type: 'rectangle', strokeColor: 'transparent', backgroundColor: 'transparent' };
 }
 
+function restoreDrawing(drawing: NonNullable<BoardSceneElement['drawing']>): Element {
+  // Restore applies the vendor's migrations/defaults before a persisted sketch re-enters the engine.
+  return restoreElements([drawing] as never, null)[0] as Element;
+}
+
 function convert(row: BoardSceneElement, overlay: boolean): Element {
-  if (row.drawing) {
-    // Restore applies the vendor's migrations/defaults before a persisted sketch re-enters the engine.
-    return restoreElements([row.drawing] as never, null)[0] as Element;
-  }
+  if (row.drawing) return restoreDrawing(row.drawing);
   const [element] = convertToExcalidrawElements([skeleton(row)], { regenerateIds: false });
   // Managed notes use fixed card geometry; the engine remeasures text elements on mount.
   if (row.kind === 'arrow' || row.kind === 'box') return { ...element, width: row.width, height: row.height } as Element;
@@ -42,7 +45,10 @@ export function fromBoardElements({ elements, known }: {
     .map(row => {
       const original = known.get(row.id);
       if (original && original.kind !== 'drawing') return { ...original, ...geometry(row) };
-      return { ...geometry(row), kind: 'drawing', drawing: row };
+      const saved = original?.drawing;
+      // Loading a saved stroke can fill in Excalidraw defaults without a user edit.
+      const drawing = saved && matchesDrawing(saved, row) ? saved : row;
+      return { ...geometry(row), kind: 'drawing', drawing };
     });
 }
 
@@ -57,8 +63,21 @@ function projectedType({ kind, overlay }: { kind: BoardSceneElement['kind']; ove
   return kind === 'box' || overlay ? 'rectangle' : 'embeddable';
 }
 
+function matchesDrawing(saved: NonNullable<BoardSceneElement['drawing']>, live: Element): boolean {
+  if (saved === live) return true;
+  // A new engine version can represent a real edit, even at the same position.
+  if (saved.version !== live.version || saved.versionNonce !== live.versionNonce) return false;
+  const snapshot = canonicalDrawing(live);
+  return canonicalDrawing(saved) === snapshot || canonicalDrawing(restoreDrawing(saved)) === snapshot;
+}
+
+function canonicalDrawing(drawing: NonNullable<BoardSceneElement['drawing']>): string {
+  // Excalidraw can reorder properties on reload. Compare the persisted JSON values before deciding to save.
+  return canonicalJson({ value: JSON.parse(JSON.stringify(drawing)) });
+}
+
 function matches({ row, old, overlay }: { row: BoardSceneElement; old: Element; overlay: boolean }): boolean {
-  if (row.drawing) return row.drawing === old || JSON.stringify(row.drawing) === JSON.stringify(old);
+  if (row.drawing) return matchesDrawing(row.drawing, old);
   const type = projectedType({ kind: row.kind, overlay });
   return old.type === type && old.x === row.x && old.y === row.y && old.width === row.width && old.height === row.height;
 }

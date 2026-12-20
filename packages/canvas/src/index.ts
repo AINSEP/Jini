@@ -7,7 +7,11 @@ export { stepFlow } from './commands/flow.js';
 export { diffCheckpoint } from './commands/checkpoint.js';
 export { arrangeBoard, saveBoardLayout, type BoardArrangement } from './commands/board.js';
 export type * from './contracts.js';
-export type * from './ports.js';
+export type {
+  BoardStorePort, CanvasCommit, CanvasElement, CanvasHtmlPort, CanvasLintChecks, CanvasLintPort, CanvasLintRequest, CanvasMeasurePort, CanvasMeasureRequest, CanvasOutputPort,
+  CanvasRenderPort, CanvasSignal, CanvasSourceAnalysis, CanvasSourceAnalyzer, CanvasSourceAttribute, CanvasSourceNode,
+  CanvasSourceProblem, CanvasSourceRange, CanvasStore, CanvasTurn, DesignCanvasDependencies,
+} from './ports.js';
 export { bindCanvasDesignCommands } from './design-commands.js';
 export type { BoardRef, CanvasDesignCommandPolicy, CanvasDesignCommandPorts, CanvasDesignCommands, DesignMutation, Screen, ScreenFields, ScreenRef, SketchMark } from './design-commands.js';
 export type { CanvasPathOpsPort, CanvasPathOperation } from './vector/ports.js';

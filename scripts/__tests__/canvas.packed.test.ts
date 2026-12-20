@@ -38,13 +38,20 @@ function expectDomFreeTypes(dir: string): void {
   const workspaceRoot = fileURLToPath(new URL('../../', import.meta.url));
   copyRuntimeTree(dir, '@types/node', join(workspaceRoot, 'node_modules', '@types', 'node'));
   writeFileSync(join(dir, 'consumer.ts'), `
-    import { createDesignCanvas, type CanvasBoardItem, type CanvasFlowTransition, type CanvasGrid, type CanvasGuide, type CanvasPathOpsPort, type CanvasRenderPort, type CanvasStore, type DesignCommandInput } from '@jini-ai/canvas';
+    import { createDesignCanvas, type CanvasBoardItem, type CanvasFlowTransition, type CanvasGrid, type CanvasGuide, type CanvasMeasurePort, type CanvasPathOpsPort, type CanvasRenderPort, type CanvasScreenInspection, type CanvasScreenLint, type CanvasStore, type DesignCommandInput } from '@jini-ai/canvas';
     const grids: readonly CanvasGrid[] = [{ id: 'square', kind: 'square', step: 8 }];
     const guides: readonly CanvasGuide[] = [{ id: 'left', axis: 'x', position: 24 }];
     const base = { boardId: 'demo', screenId: 'start', expectedRevision: 0 };
     const setGrid: DesignCommandInput<'design.screen.setGrid'> = { ...base, grids };
     const setGuides: DesignCommandInput<'design.screen.setGuides'> = { ...base, guides };
-    void [setGrid, setGuides];
+    const inspect: DesignCommandInput<'design.screen.inspect'> = { boardId: 'demo', screenId: 'start', handle: 'title' };
+    const result: CanvasScreenInspection = {
+      revision: 0, screenId: 'start', handle: 'title', ancestors: [], ancestryComplete: false,
+      declarations: [{ property: 'gap', value: '8px', important: false }], references: [], matches: [], measurementCoverage: 'unbound',
+    };
+    const lint: DesignCommandInput<'design.screen.lint'> = { boardId: 'demo' };
+    const lintResult: CanvasScreenLint = { revision: 0, findings: [], coverage: [], truncated: false };
+    void [setGrid, setGuides, inspect, result, lint, lintResult];
     const store: CanvasStore = {
       read: async () => undefined, checkpoints: async () => [], commit: async () => false, finishTurn: async () => {},
     };
@@ -77,9 +84,15 @@ function expectDomFreeTypes(dir: string): void {
         return { mime: 'image/svg+xml', bytes: new TextEncoder().encode(screenId) };
       },
     };
+    const measure: CanvasMeasurePort = {
+      measure: async ({ handles }, { signal }) => {
+        signal.throwIfAborted();
+        return handles.map(handle => ({ handle, box: { x: 0, y: 20, width: 100, height: 60 }, styles: { display: 'block' } }));
+      },
+    };
     const input: DesignCommandInput<'design.export.svg'> = { boardId: 'board', screenId: 'screen', expectedRevision: 0 };
     void createDesignCanvas({
-      store, render, pathOps, html: { elements: () => [] }, policy: { authorize: () => 'deny' },
+      store, render, measure, pathOps, html: { elements: () => [] }, policy: { authorize: () => 'deny' },
       output: { put: async ({ mime }) => mime },
     });
     void input;
@@ -120,8 +133,13 @@ describe('packed Canvas consumers', () => {
         assert.equal(typeof canvas.stepFlow, 'function');
         assert.equal(canvas.designCommandSchemas['design.screen.setGrid'].properties.grids.maxItems, 8);
         assert.equal(canvas.designCommandSchemas['design.screen.setGuides'].properties.guides.maxItems, 200);
+        const inspect = canvas.designCommandSchemas['design.screen.inspect'];
+        assert.deepEqual(inspect.required, ['boardId', 'screenId', 'handle']);
+        assert.equal(inspect.additionalProperties, false);
         assert.equal(canvas.createSqlCanvasStore, undefined);
         assert.equal(canvas.createBrowserCapture, undefined);
+        assert.equal(canvas.createBrowserMeasure, undefined);
+        assert.equal(canvas.createBrowserLint, undefined);
       `);
       expect(root.status, root.stderr || root.stdout).toBe(0);
       expectDomFreeTypes(dir);
@@ -133,12 +151,14 @@ describe('packed Canvas consumers', () => {
       const optional = run(dir, `
         import assert from 'node:assert/strict';
         import { createSqlCanvasStore, canvasMigrations } from '@jini-ai/canvas/sql';
-        import { createBrowserCaptureScreenshot } from '@jini-ai/canvas/adapters/browser-capture';
+        import { createBrowserCaptureScreenshot, createBrowserLint, createBrowserMeasure } from '@jini-ai/canvas/adapters/browser-capture';
         assert.equal(typeof createSqlCanvasStore, 'function');
         assert.deepEqual(canvasMigrations.map(step => step.id), [
           '0001_canvas_boards_and_checkpoints', '0002_canvas_thumbnail_render_signature',
         ]);
         assert.equal(typeof createBrowserCaptureScreenshot, 'function');
+        assert.equal(typeof createBrowserMeasure, 'function');
+        assert.equal(typeof createBrowserLint, 'function');
       `);
       expect(optional.status, optional.stderr || optional.stdout).toBe(0);
 
@@ -204,7 +224,7 @@ describe('packed Canvas consumers', () => {
       const manifest = readManifest(installed);
       expect(Object.keys(manifest.exports).sort()).toEqual([
         '.', './adapters/browser-capture', './adapters/excalidraw', './adapters/grapesjs', './adapters/grida-snap', './adapters/parse5', './annotation-canvas',
-        './board', './document-editor', './document-editor/style.css', './html-editor', './sketch-editor', './sql', './views', './views/core',
+        './board', './document-editor', './document-editor/style.css', './html-editor', './panels', './sketch-editor', './sql', './views', './views/core',
       ]);
       for (const target of Object.values(manifest.exports)) {
         // A stylesheet export points directly to an asset and has no type declaration.
@@ -219,6 +239,24 @@ describe('packed Canvas consumers', () => {
       for (const name of ['event-schedule.json', 'resource-checkout.json']) {
         expect(existsSync(join(installed, 'examples', name)), name).toBe(true);
       }
+      for (const peer of ['react', 'react-dom']) {
+        copyRuntimeTree(dir, peer, join(packages, 'canvas', 'node_modules', peer));
+      }
+      const inspection = run(dir, `
+        import assert from 'node:assert/strict';
+        import { createElement } from 'react';
+        import { renderToStaticMarkup } from 'react-dom/server';
+        import { InspectPanel, LayoutPanel } from '@jini-ai/canvas/panels';
+        const layout = renderToStaticMarkup(createElement(LayoutPanel, {
+          selection: null, labels: { title: 'Layout', emptySelection: 'Select an element' },
+        }));
+        assert.equal(layout, '<section aria-label="Layout"><h3>Layout</h3><p>Select an element</p></section>');
+        const html = renderToStaticMarkup(createElement(InspectPanel, {
+          selection: null, labels: { title: 'Inspect element', emptySelection: 'Select an element' },
+        }));
+        assert.equal(html, '<section aria-label="Inspect element" style="overflow-wrap:anywhere"><h3>Inspect element</h3><p>Select an element</p></section>');
+      `);
+      expect(inspection.status, inspection.stderr).toBe(0);
       expectEditorStyles(installed, manifest);
       await pack(dir, 'ui');
       const uiDir = join(dir, 'node_modules', '@jini-ai', 'ui');
@@ -304,4 +342,36 @@ describe('installed Canvas browser fixture', () => {
       await runCanvasHost({ directory, entry: 'browser.mjs' });
     } finally { rmSync(directory, { recursive: true, force: true }); }
   }, 150_000);
+
+  it('types the optional drawing SVG contract from installed tarballs', async () => {
+    const directory = fixture('canvas-drawing-');
+    try {
+      await installCanvasHost({ directory, tarballs, react: '19.2.7' });
+      writeFileSync(join(directory, 'drawing.mts'), `
+        import type { SketchEditorEnginePort, SketchEditorProps } from '@jini-ai/canvas/sketch-editor';
+        import type { SketchExportToSvgOptions, SketchSvgExport } from '@jini-ai/canvas/adapters/excalidraw';
+
+        declare const pngEngine: Pick<SketchEditorEnginePort, 'Excalidraw' | 'MainMenu' | 'exportToBlob'>;
+        const legacy: SketchEditorEnginePort = pngEngine;
+        const upgraded: SketchEditorEnginePort = {
+          ...legacy,
+          exportToSvg: async (_scene: SketchExportToSvgOptions) =>
+            document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
+        };
+        const host: Pick<SketchEditorProps, 'dependencies' | 'onExportSvg'> = {
+          dependencies: { engine: upgraded },
+          onExportSvg: async ({ bytes, mime }: SketchSvgExport) => {
+            const blob: Blob = new Blob([new Uint8Array(bytes)], { type: mime });
+            void blob;
+          },
+        };
+        void host;
+      `);
+      const tsc = fileURLToPath(new URL('../../node_modules/typescript/bin/tsc', import.meta.url));
+      const result = spawnSync(process.execPath, [tsc, '--noEmit', '--strict', '--skipLibCheck',
+        '--exactOptionalPropertyTypes', '--lib', 'ES2023,DOM', '--module', 'NodeNext', 'drawing.mts'],
+      { cwd: directory, encoding: 'utf8' });
+      expect(result.status, result.stderr || result.stdout).toBe(0);
+    } finally { rmSync(directory, { recursive: true, force: true }); }
+  }, 120_000);
 });

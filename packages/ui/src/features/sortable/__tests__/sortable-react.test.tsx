@@ -1,4 +1,4 @@
-import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import * as sortable from '../index.js';
@@ -108,5 +108,78 @@ it('ignores a command for a stale row but propagates an unexpected application e
     expect(onOrderChange).not.toHaveBeenCalled();
   } finally {
     apply.mockRestore();
+  }
+});
+
+
+function sortableRect(this: HTMLElement): DOMRect {
+  const rows: Record<string, [number, number]> = {
+    'group:work': [0, 90], 'item:inbox': [30, 30], 'item:tasks': [60, 30],
+    'group:personal': [100, 90], 'item:notes': [130, 30],
+  };
+  const [top, height] = rows[this.dataset['handle'] ?? ''] ?? [0, 0];
+  return new DOMRect(0, top, 100, height);
+}
+
+it.each([
+  ['mouse', 'item', true], ['touch', 'item', true], ['mouse', 'group', true], ['touch', 'group', true],
+  ['mouse', 'item', false], ['touch', 'item', false],
+] as const)('rejects a %s drop of kind %s outside every target (with an outside move: %s)', async (sensor, kind, outsideMove) => {
+  const geometry = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(sortableRect);
+  const onOrderChange = vi.fn();
+  const translate = vi.fn((message: string) => message);
+
+  try {
+    const { container } = render(<SortableGroups order={sortable.emptySortableOrder()} label="Pages"
+      onOrderChange={onOrderChange} translate={translate}>
+      <SortableGroup id="work" label="Work" header={<h2>Work</h2>}>
+        <SortableItem id="inbox" label="Inbox"><a href="/inbox">Inbox</a></SortableItem>
+        <SortableItem id="tasks" label="Tasks"><a href="/tasks">Tasks</a></SortableItem>
+      </SortableGroup>
+      <SortableGroup id="personal" label="Personal" header={<h2>Personal</h2>}>
+        <SortableItem id="notes" label="Notes"><a href="/notes">Notes</a></SortableItem>
+      </SortableGroup>
+    </SortableGroups>);
+    const start = kind === 'item' ? screen.getByRole('link', { name: 'Inbox' }) : screen.getByRole('heading', { name: 'Work' });
+    const startY = kind === 'item' ? 45 : 15;
+    // TouchSensor listens on the original target, even when the preview reparents the row.
+    const moveTarget = sensor === 'touch' ? start : document;
+    const touch = (clientX: number, clientY: number) => ({ identifier: 0, target: start, clientX, clientY });
+    if (sensor === 'mouse') {
+      fireEvent.mouseDown(start, { clientX: 20, clientY: startY });
+      fireEvent.mouseMove(document, { clientX: 20, clientY: startY + 10 });
+    } else {
+      fireEvent.touchStart(start, { touches: [touch(20, startY)] });
+      await waitFor(() => expect(screen.getByRole('group', { name: 'Pages' })).toHaveAttribute('data-dragging', kind));
+    }
+
+    fireEvent[sensor === 'mouse' ? 'mouseMove' : 'touchMove'](moveTarget, {
+      clientX: 20, clientY: 150, touches: [touch(20, 150)],
+    });
+    expect(screen.getByRole('group', { name: 'Pages' })).toHaveAttribute('data-dragging', kind);
+    expect(translate).toHaveBeenCalledWith('{name} is over {target}.', expect.anything());
+    if (kind === 'item') {
+      expect(screen.getByRole('link', { name: 'Inbox' }).closest('[data-part="group"]')).toHaveAttribute('data-handle', 'group:personal');
+    }
+
+    translate.mockClear();
+    if (outsideMove) fireEvent[sensor === 'mouse' ? 'mouseMove' : 'touchMove'](moveTarget, {
+      clientX: 500, clientY: 150, touches: [touch(500, 150)],
+    });
+    await act(async () => {
+      fireEvent[sensor === 'mouse' ? 'mouseUp' : 'touchEnd'](moveTarget, {
+        clientX: 500, clientY: 150, touches: [], changedTouches: [touch(500, 150)],
+      });
+    });
+
+    expect(onOrderChange).not.toHaveBeenCalled();
+    expect(translate).not.toHaveBeenCalledWith('Dropped {name}.', expect.anything());
+    expect(container.querySelector('[aria-live="polite"]')).toBeEmptyDOMElement();
+    expect(document.querySelector('[aria-live="assertive"]')).toBeEmptyDOMElement();
+    expect(screen.getByRole('group', { name: 'Pages' })).not.toHaveAttribute('data-dragging');
+    expect(Array.from(container.querySelectorAll('[data-handle]'), row => row.getAttribute('data-handle')))
+      .toEqual(['group:work', 'item:inbox', 'item:tasks', 'group:personal', 'item:notes']);
+  } finally {
+    geometry.mockRestore();
   }
 });

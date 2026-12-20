@@ -575,9 +575,9 @@ it('keeps saved pages readable only through the bound stdio surface', async () =
   expect(await surface.call(read, member)).toMatchObject({ isError: true });
 });
 
-it('returns a catalog schema larger than 300 KiB whole through saved-result pages instead of one oversized text', async () => {
+it.each([12, 75])('returns the complete catalog schema through caller-scoped pages (field guidance repeated %i times)', async repetitions => {
   const properties = Object.fromEntries(Array.from({ length: 1500 }, (_, index) =>
-    [`field_${index}`, { type: 'string', description: `Guidance for field ${index}. `.repeat(12) }] as const));
+    [`field_${index}`, { type: 'string', description: `Guidance for field ${index}. `.repeat(repetitions) }] as const));
   const inputSchema = { type: 'object', properties, additionalProperties: false };
   expect(JSON.stringify(inputSchema).length).toBeGreaterThan(300 * 1024);
   const commands = [{ id: open.id, description: open.description, readOnly: true, input: inputSchema }];
@@ -585,16 +585,24 @@ it('returns a catalog schema larger than 300 KiB whole through saved-result page
     resultScope: context => context.principal });
   const whole = textOf(await mcp.createCommandSurface<Context>({ commands, dispatch: vi.fn() })
     .call({ name: mcp.META_TOOLS.describe, input: { id: open.id } }, member));
-  expect(whole.length).toBeGreaterThan(300 * 1024);
+  expect(whole.length).toBeGreaterThan(repetitions === 75 ? 2_000_000 : 300 * 1024);
   const pointer = textOf(await surface.call({ name: mcp.META_TOOLS.describe, input: { id: open.id } }, member));
   const resultId = pointer.match(/"resultId":"([^"]+)"/u)?.[1];
   expect(resultId).toEqual(expect.any(String));
   expect(pointer).not.toContain('field_1499');
+  expect(Buffer.byteLength(pointer)).toBeLessThan(12_000);
+  const read = (offset: number) => ({ name: mcp.META_TOOLS.executeReadonly,
+    input: { toolId: 'read_tool_result', input: { resultId, offset, limit: 8000 } } });
+  expect(await surface.call(read(0), owner)).toMatchObject({
+    isError: true, structuredContent: { code: 'TOOL_RESULT_UNAVAILABLE' },
+  });
   let recovered = '';
   let nextOffset: number | null = 0;
   while (nextOffset !== null) {
-    const page = textOf(await surface.call({ name: mcp.META_TOOLS.executeReadonly,
-      input: { toolId: 'read_tool_result', input: { resultId, offset: nextOffset, limit: 8000 } } }, member));
+    const reply = await surface.call(read(nextOffset), member);
+    expect(reply.isError).toBeUndefined();
+    expect(Buffer.byteLength(JSON.stringify(reply))).toBeLessThan(12_000);
+    const page = textOf(reply);
     const newline = page.indexOf('\n');
     const cursor = JSON.parse(page.slice(0, newline)) as { nextOffset: number | null };
     recovered += page.slice(newline + 1);

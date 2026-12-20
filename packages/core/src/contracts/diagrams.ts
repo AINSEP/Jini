@@ -93,24 +93,28 @@ export interface DiagramProviderEntry<E = unknown> {
   load(input: Record<string, never>, options?: Record<string, never>): Promise<DiagramProvider<E>>;
 }
 
-function nodeIssues({ node }: { node: DiagramNode }): DiagramIssue[] {
-  const issues: DiagramIssue[] = [];
+function indexRows(node: DiagramNode, issues: DiagramIssue[]): ReadonlySet<string> {
   const rowIds = new Set<string>();
-  for (const row of node.rows ?? []) {
-    if (rowIds.has(row.id)) issues.push({ path: `nodes.${node.id}.rows.${row.id}`, message: `Row id "${row.id}" is used twice in node "${node.id}".` });
-    rowIds.add(row.id);
+  for (const { id } of node.rows ?? []) {
+    // Report every duplicate while retaining the identity for edge validation.
+    if (rowIds.has(id)) issues.push({ path: `nodes.${node.id}.rows.${id}`, message: `Row id "${id}" is used twice in node "${node.id}".` });
+    rowIds.add(id);
   }
-  return issues;
+  return rowIds;
 }
 
 // Report a row mismatch only when its endpoint node and row reference are both present.
 export function hasMissingDiagramRow(node: DiagramNode | undefined, rowId: string | undefined): boolean {
   if (!node || rowId === undefined) return false;
-  const rowIds = new Set((node.rows ?? []).map(({ id }) => id));
-  return !rowIds.has(rowId);
+  return !(node.rows ?? []).some(({ id }) => id === rowId);
 }
 
-function edgeIssues({ edge, index, nodes }: { edge: DiagramEdge; index: number; nodes: ReadonlyMap<string, DiagramNode> }): DiagramIssue[] {
+// An unknown endpoint already has its own issue.
+function missingIndexedRow(rows: ReadonlySet<string> | undefined, id: string | undefined): boolean {
+  return rows !== undefined && id !== undefined && !rows.has(id);
+}
+
+function edgeIssues({ edge, index, nodes }: { edge: DiagramEdge; index: number; nodes: ReadonlyMap<string, ReadonlySet<string>> }): DiagramIssue[] {
   const name = edge.id ?? `${edge.from}->${edge.to}`;
   const path = `edges.${edge.id ?? index}`;
   const source = nodes.get(edge.from);
@@ -118,10 +122,10 @@ function edgeIssues({ edge, index, nodes }: { edge: DiagramEdge; index: number; 
   const issues: DiagramIssue[] = [];
   if (!source) issues.push({ path, message: `Edge "${name}" references unknown node "${edge.from}".` });
   if (!target) issues.push({ path, message: `Edge "${name}" references unknown node "${edge.to}".` });
-  if (hasMissingDiagramRow(source, edge.fromRow)) {
+  if (missingIndexedRow(source, edge.fromRow)) {
     issues.push({ path, message: `Edge "${name}" fromRow "${edge.fromRow}" is not a row of node "${edge.from}".` });
   }
-  if (hasMissingDiagramRow(target, edge.toRow)) {
+  if (missingIndexedRow(target, edge.toRow)) {
     issues.push({ path, message: `Edge "${name}" toRow "${edge.toRow}" is not a row of node "${edge.to}".` });
   }
   return issues;
@@ -139,11 +143,13 @@ export function validateDiagramSpec(
   _options: Record<string, never> = {},
 ): readonly DiagramIssue[] {
   const issues: DiagramIssue[] = [];
-  const nodes = new Map<string, DiagramNode>();
+  const nodes = new Map<string, ReadonlySet<string>>();
   for (const node of spec.nodes) {
-    if (nodes.has(node.id)) issues.push({ path: `nodes.${node.id}`, message: `Node id "${node.id}" is used twice.` });
-    else nodes.set(node.id, node);
-    issues.push(...nodeIssues({ node }));
+    const duplicate = nodes.has(node.id);
+    // Edges continue to resolve to the first node, while duplicate nodes still get row diagnostics.
+    if (duplicate) issues.push({ path: `nodes.${node.id}`, message: `Node id "${node.id}" is used twice.` });
+    const rows = indexRows(node, issues);
+    if (!duplicate) nodes.set(node.id, rows);
   }
   const edgeIds = new Set<string>();
   spec.edges.forEach((edge, index) => {
@@ -151,7 +157,7 @@ export function validateDiagramSpec(
       if (edgeIds.has(edge.id)) issues.push({ path: `edges.${edge.id}`, message: `Edge id "${edge.id}" is used twice.` });
       edgeIds.add(edge.id);
     }
-    issues.push(...edgeIssues({ edge, index, nodes }));
+    for (const issue of edgeIssues({ edge, index, nodes })) issues.push(issue);
   });
   return issues;
 }

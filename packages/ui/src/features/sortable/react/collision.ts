@@ -1,7 +1,7 @@
 /**
  * @file Which group or item a drag is over.
  *
- * A group drag only sees groups: the one under the pointer, else the nearest.
+ * A group drag only sees groups. Pointer drags must hit a target before choosing a slot.
  *
  * An item drag places the dragged row among the rows (headings and items) by its top edge: it goes
  * after every row whose center would be above that edge if the dragged row were taken out of the
@@ -76,26 +76,43 @@ function targetAfter(args: Args, rows: readonly Row[], row: Row): Collision[] {
   return collision(args, index < home.list.indexOf(args.active.id) ? home.list[index + 1] ?? row.id : row.id);
 }
 
+function dropTargets(args: Args): DroppableContainer[] {
+  const kind = kindOf(args.active.id);
+  return args.droppableContainers.filter(({ id }) => kindOf(id) === kind || kindOf(id) === 'group');
+}
+
 /**
  * The collision detection for `<SortableGroups>`. It keeps the item-drag snapshot, so each
  * `DndContext` needs its own, and `reset()` must run when a drag starts.
  */
-export function createSortableCollision(): { detect: CollisionDetection; reset: () => void } {
+export function createSortableCollision() {
   let rows: Row[] | undefined;
-  const items = (args: Args) => closestCenter({ ...args, droppableContainers: ofKind(args.droppableContainers, 'item') });
+  let latest: Args | undefined;
   const detect: CollisionDetection = (args) => {
-    const groups = ofKind(args.droppableContainers, 'group');
-    if (kindOf(args.active.id) === 'group') {
-      const overGroup = pointerWithin({ ...args, droppableContainers: groups });
-      return overGroup.length ? overGroup : closestCenter({ ...args, droppableContainers: groups });
+    latest = args;
+    const kind = kindOf(args.active.id);
+    const targets = dropTargets(args);
+    // Only keyboard drags need a nearest-target fallback because they have no pointer.
+    if (!args.pointerCoordinates) {
+      return closestCenter({ ...args, droppableContainers: ofKind(targets, kind === 'group' ? 'group' : 'item') });
     }
+
+    const hits = pointerWithin({ ...args, droppableContainers: targets });
+    // A pointer outside every target has no slot, even if the preview still shows a move.
+    if (!hits.length || kind === 'group') return hits;
+
     rows ??= snapshotRows(args);
-    if (!args.pointerCoordinates || !args.collisionRect || !rows?.length) return items(args);
+    // Before rows are measured, use the actual hit instead of guessing an insertion slot.
+    if (!args.collisionRect || !rows?.length) return hits;
     const top = args.collisionRect.top;
-    const row = rows.findLast((candidate) => centerOf(candidate) < top) ?? rows[0];
-    return row ? targetAfter(args, rows, row) : [];
+    const row = rows.findLast((candidate) => centerOf(candidate) < top) ?? rows[0]!;
+    return targetAfter(args, rows, row);
   };
-  return { detect, reset: () => { rows = undefined; } };
+  const misses = (pointerCoordinates: NonNullable<Args['pointerCoordinates']>): boolean => {
+    // dnd-kit can end a drag without a move event for the release coordinates.
+    return Boolean(latest && !pointerWithin({ ...latest, pointerCoordinates, droppableContainers: dropTargets(latest) }).length);
+  };
+  return { detect, misses, reset: () => { rows = undefined; latest = undefined; } };
 }
 
 /** The `position` an item collision carries: `after` when the item lands below the one it names. */

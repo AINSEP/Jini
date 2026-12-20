@@ -6,7 +6,8 @@
  * their pending state so a card can tell which row is busy.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ConnectorError } from '../core/errors.js';
 import type {
   ConnectResult,
   ConnectorCatalogPort,
@@ -109,11 +110,95 @@ export interface LastConnect {
 export interface UseConnectorInstallerResult {
   readonly installed: readonly InstalledConnector[];
   readonly pendingId: string | null;
+  readonly pendingIds?: ReadonlySet<string>;
+  readonly urlConnect?: LastConnect | undefined;
+  readonly connectResults?: ReadonlyMap<string, ConnectResult>;
+  readonly connectionIds?: ReadonlyMap<string, string>;
+  readonly failure?: ConnectorError;
   readonly lastConnect: LastConnect | undefined;
   readonly error: Error | undefined;
   connect(request: { readonly listing: ConnectorListing } | { readonly url: string }): Promise<ConnectResult>;
   disconnect(id: string): Promise<void>;
   refresh(): void;
+}
+
+type InstallerAction = 'list' | 'connect' | 'disconnect';
+
+const ACTION_FAILURES = {
+  list: ['CONNECTOR_LIST_FAILED', 'Could not load installed connectors.'],
+  connect: ['CONNECTOR_CONNECT_FAILED', 'Could not connect this connector.'],
+  disconnect: ['CONNECTOR_DISCONNECT_FAILED', 'Could not disconnect this connector.'],
+} as const;
+
+const CONNECTION_MESSAGES: Partial<Record<ConnectorError['code'], string>> = {
+  CONNECTOR_ID_CONFLICT: 'The connector conflicts with an existing connection.',
+  CONNECTOR_LOCAL_NOT_ALLOWED: 'Local connector installation is disabled.',
+  CONNECTOR_NOT_FOUND: 'The connector could not be found.',
+  CONNECTOR_CONTEXT_CHANGED: 'The connector workspace changed during the operation.',
+};
+
+function actionFailure(action: InstallerAction, cause: unknown): ConnectorError {
+  const [fallbackCode, message] = ACTION_FAILURES[action];
+  // Port messages can contain credentials or workspace data. Preserve their stable codes for the UI.
+  const code = cause instanceof ConnectorError ? cause.code : fallbackCode;
+  return new ConnectorError({ code, message: CONNECTION_MESSAGES[code] ?? message, cause });
+}
+
+function contextChanged(): ConnectorError {
+  return new ConnectorError({ code: 'CONNECTOR_CONTEXT_CHANGED', message: 'The connector workspace changed during the operation.' });
+}
+
+interface InstallerState {
+  readonly generation: InstallerGeneration;
+  readonly installed: readonly InstalledConnector[];
+  readonly pending: ReadonlyMap<string, symbol>;
+  readonly results: ReadonlyMap<string, ConnectResult>;
+  readonly connectionIds: ReadonlyMap<string, string>;
+  readonly error?: Error | undefined;
+  readonly failure?: ConnectorError | undefined;
+  readonly lastConnect?: LastConnect | undefined;
+  readonly urlConnect?: LastConnect | undefined;
+}
+
+function emptyInstaller(generation: InstallerGeneration): InstallerState {
+  return { generation, installed: [], pending: new Map(), results: new Map(), connectionIds: new Map() };
+}
+
+function reconcileInstalled(state: InstallerState, rows: InstalledConnector[], clearFailure: boolean): InstallerState {
+  const saved = new Map(rows.map((row) => [row.id, row]));
+  const results = new Map(state.results);
+  for (const [target, result] of results) {
+    const row = saved.get(result.serverId);
+    // Only a persisted connected row supersedes an optimistic result or its sign-in link.
+    if (row?.status === 'connected') results.delete(target);
+  }
+  const latest = state.lastConnect;
+  return {
+    ...state, installed: rows, results,
+    ...(clearFailure ? { error: undefined, failure: undefined } : {}),
+    lastConnect: latest && results.has(latest.targetId) ? latest : undefined,
+    urlConnect: reconcileUrlConnect(state.urlConnect, saved),
+  };
+}
+
+function reconcileUrlConnect(
+  pending: LastConnect | undefined,
+  rows: ReadonlyMap<string, InstalledConnector>,
+): LastConnect | undefined {
+  // When the host reports the persisted sign-in is complete, retire the transient URL.
+  if (pending?.result.status !== 'needs_auth' || rows.get(pending.result.serverId)?.status !== 'connected') return pending;
+  return { ...pending, result: { status: 'connected', serverId: pending.result.serverId } };
+}
+
+function withoutConnection(state: InstallerState, id: string): InstallerState {
+  return {
+    ...state,
+    installed: state.installed.filter((row) => row.id !== id),
+    results: new Map([...state.results].filter(([, result]) => result.serverId !== id)),
+    connectionIds: new Map([...state.connectionIds].filter(([, serverId]) => serverId !== id)),
+    lastConnect: state.lastConnect?.result.serverId === id ? undefined : state.lastConnect,
+    urlConnect: state.urlConnect?.result.serverId === id ? undefined : state.urlConnect,
+  };
 }
 
 /**
@@ -129,71 +214,133 @@ export function useConnectorInstaller(props: UseConnectorInstallerProps = {}): U
   if (installer === undefined) {
     throw new Error('useConnectorInstaller: pass an installer port or render inside ConnectorUiProvider.');
   }
-  const [installed, setInstalled] = useState<readonly InstalledConnector[]>([]);
-  const [pendingId, setPendingId] = useState<string | null>(null);
-  const [lastConnect, setLastConnect] = useState<LastConnect | undefined>(undefined);
-  const [error, setError] = useState<Error | undefined>(undefined);
+  return useWorkspaceInstaller(installer);
+}
+
+function useWorkspaceInstaller(installer: ConnectorInstaller): UseConnectorInstallerResult {
+  const generation = useMemo(() => ({ installer, actionRevision: 0 }), [installer]);
+  const [state, setState] = useState(() => emptyInstaller(generation));
   const [reloadToken, setReloadToken] = useState(0);
+  const activeGeneration = useRef<typeof generation | undefined>(undefined);
+  // Reset before children can render with the replacement workspace's ports.
+  if (state.generation !== generation) setState(emptyInstaller(generation));
+  const update = useCallback((apply: (previous: InstallerState) => InstallerState) => {
+    // A queued update can be applied after React has committed a new workspace.
+    setState((previous) => previous.generation === generation ? apply(previous) : previous);
+  }, [generation]);
+
+  useLayoutEffect(() => {
+    activeGeneration.current = generation;
+    return () => { activeGeneration.current = undefined; };
+  }, [generation]);
 
   useEffect(() => {
     let active = true;
-    installer.list().then(
+    const actionRevision = generation.actionRevision;
+    void Promise.resolve().then(() => installer.list()).then(
       (rows) => {
-        if (active) setInstalled(rows);
+        // A newer refresh or workspace change supersedes this read.
+        if (active && generation === activeGeneration.current) {
+          update((previous) => reconcileInstalled(previous, rows, actionRevision === generation.actionRevision));
+        }
       },
       (caught: unknown) => {
-        if (active) setError(asError({ caught }));
+        if (active && generation === activeGeneration.current) {
+          update((previous) => ({ ...previous, error: asError({ caught }), failure: actionFailure('list', caught) }));
+        }
       },
     );
-    return () => {
-      active = false;
-    };
-  }, [installer, reloadToken]);
+    return () => { active = false; };
+  }, [generation, installer, reloadToken, update]);
 
-  const connect = useCallback(
-    async (request: { readonly listing: ConnectorListing } | { readonly url: string }): Promise<ConnectResult> => {
-      const targetId = 'listing' in request ? request.listing.id : request.url;
-      setPendingId(targetId);
-      try {
-        const result = await installer.connect(request);
-        setLastConnect({ targetId, result });
-        setError(undefined);
-        setReloadToken((token) => token + 1);
-        return result;
-      } catch (caught) {
-        setError(asError({ caught }));
-        throw caught;
-      } finally {
-        setPendingId(null);
-      }
-    },
-    [installer],
-  );
-
-  const disconnect = useCallback(
-    async (id: string): Promise<void> => {
-      setPendingId(id);
-      try {
-        await installer.disconnect(id);
-        setError(undefined);
-        setReloadToken((token) => token + 1);
-      } catch (caught) {
-        setError(asError({ caught }));
-        throw caught;
-      } finally {
-        setPendingId(null);
-      }
-    },
-    [installer],
-  );
+  const refresh = useCallback(() => setReloadToken((token) => token + 1), []);
+  const act = installerActions(generation, activeGeneration, update, refresh);
 
   return {
-    installed,
-    pendingId,
-    lastConnect,
-    error,
-    connect,
-    disconnect,
-    refresh: useCallback(() => setReloadToken((token) => token + 1), []),
+    installed: state.installed,
+    pendingId: [...state.pending.keys()].at(-1) ?? null,
+    pendingIds: new Set(state.pending.keys()),
+    lastConnect: state.lastConnect,
+    urlConnect: state.urlConnect,
+    connectResults: state.results,
+    connectionIds: state.connectionIds,
+    error: state.error,
+    ...(state.failure === undefined ? {} : { failure: state.failure }),
+    ...act,
+    refresh,
   };
+}
+
+interface InstallerGeneration {
+  readonly installer: ConnectorInstaller;
+  actionRevision: number;
+}
+
+function installerActions(
+  generation: InstallerGeneration,
+  activeGeneration: { readonly current: InstallerGeneration | undefined },
+  setState: (update: (state: InstallerState) => InstallerState) => void,
+  refresh: () => void,
+): Pick<UseConnectorInstallerResult, 'connect' | 'disconnect'> {
+  const { installer } = generation;
+
+  async function run<T>(
+    action: 'connect' | 'disconnect',
+    target: string,
+    perform: () => Promise<T>,
+    apply: (state: InstallerState, result: T) => InstallerState,
+  ): Promise<T> {
+    const isCurrent = () => generation === activeGeneration.current;
+    // A handler retained from another workspace cannot dispatch against its old port.
+    if (!isCurrent()) throw contextChanged();
+    generation.actionRevision += 1;
+    const token = Symbol();
+    setState((state) => ({ ...state, pending: new Map(state.pending).set(target, token) }));
+    try {
+      const result = await perform();
+      if (!isCurrent()) throw contextChanged();
+      setState((state) => updateAction(state, target, token, () => apply(state, result)));
+      refresh();
+      return result;
+    } catch (caught) {
+      if (!isCurrent()) throw contextChanged();
+      setState((state) => updateAction(state, target, token, () => ({
+        ...state, error: asError({ caught }), failure: actionFailure(action, caught),
+      })));
+      throw caught;
+    }
+  }
+
+  return {
+    connect(request) {
+      const targetId = 'listing' in request ? request.listing.id : request.url;
+      return run('connect', targetId, () => installer.connect(request), (state, result) =>
+        storeConnectResult(state, { targetId, result }, 'url' in request));
+    },
+    disconnect(id) {
+      return run('disconnect', id, () => installer.disconnect(id), (state) => ({
+        ...withoutConnection(state, id), error: undefined, failure: undefined,
+      }));
+    },
+  };
+}
+
+function storeConnectResult(state: InstallerState, latest: LastConnect, fromUrl: boolean): InstallerState {
+  const settled = { ...state, error: undefined, failure: undefined };
+  // URL imports have their own result surface and cannot grant catalog card ownership.
+  if (fromUrl) return { ...settled, urlConnect: latest };
+  return {
+    ...settled,
+    results: new Map(state.results).set(latest.targetId, latest.result),
+    connectionIds: new Map(state.connectionIds).set(latest.targetId, latest.result.serverId),
+    lastConnect: latest,
+  };
+}
+
+function updateAction(state: InstallerState, target: string, token: symbol, update: () => InstallerState): InstallerState {
+  // An older attempt for the same target cannot settle its replacement's UI.
+  if (state.pending.get(target) !== token) return state;
+  const pending = new Map(state.pending);
+  pending.delete(target);
+  return { ...update(), pending };
 }
