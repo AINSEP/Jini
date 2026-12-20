@@ -29,9 +29,10 @@ The in-memory fixture stores structured-cloneable data and assigns revision 1 at
 
 ## SQLite and object storage
 
-Install the optional `@jini-ai/db` and `kysely` peers to use the adapter. Pass a SQLite kernel and a private object store. The host owns both lifecycles and can reopen with the same database and object-store root.
+Install the optional `kysely` peer to use the adapter. Pass a SQLite kernel with an owned transaction runner and a private object store. The example uses `@jini-ai/db` for both the kernel and its transaction boundary. The host owns both lifecycles and can reopen with the same database and object-store root.
 
 ```ts
+import { withOwnedKernelTransaction } from '@jini-ai/db/kernel';
 import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import { openNodeSqlite } from '@jini-ai/db/sqlite';
 import { createSqliteOffice } from '@jini-ai/office/storage/sqlite';
@@ -40,11 +41,15 @@ import { createLocalFsObjectStore } from '@jini-ai/platform/object-store';
 const source = openNodeSqlite('office.sqlite');
 const kernel = sqliteKernel({ source });
 const objects = createLocalFsObjectStore({ rootDir: 'office-objects' });
-const office = await createSqliteOffice({ kernel, objects });
+const storage = {
+  ...kernel,
+  transact: <T>(work: () => Promise<T>) => withOwnedKernelTransaction({ kernel, work }),
+};
+const office = await createSqliteOffice({ kernel: storage, objects });
 await office.flushCleanup();
 ```
 
-Use `createSqliteUnitOfWork<Rows>(kernel)` for typed domain stores on the same kernel. The combined factory reserves the `artifact` entity and checks source revisions against the `source` entity. Within an Office transaction, use its enlisted store handles. The SQLite adapter persists V8-serializable row values and history snapshots, including typed arrays and ordinary JavaScript object graphs.
+Use `createSqliteUnitOfWork<Rows>(storage)` for typed domain stores on the same kernel. The combined factory reserves the `artifact` entity and checks source revisions against the `source` entity. Within an Office transaction, use its enlisted store handles. The SQLite adapter persists V8-serializable row values and history snapshots, including typed arrays and ordinary JavaScript object graphs.
 
 Artifact saves stage object bytes first. A single SQLite transaction checks the source and destination revisions, publishes blob references and metadata, and records cleanup for replaced objects. Soft trash retains bytes for restore. The cleanup queue persists across reopen and `flushCleanup()` retries provider deletions. With the standalone blob port, call `publish` or `discard` for every completed stage you own.
 

@@ -2,6 +2,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openNodeSqlite } from '@jini-ai/db/sqlite';
+import { withOwnedKernelTransaction } from '@jini-ai/db/kernel';
 import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import { createLocalFsObjectStore } from '@jini-ai/platform/object-store';
 import { describe, expect, it, onTestFinished } from 'vitest';
@@ -18,7 +19,11 @@ function connection(path = ':memory:') {
     // The reopen test explicitly closes its first connection.
     if (source.open) source.close();
   });
-  return { source, kernel: sqliteKernel({ source }) };
+  const kernel = sqliteKernel({ source });
+  return {
+    source,
+    kernel: { ...kernel, transact: <T>(work: () => Promise<T>) => withOwnedKernelTransaction({ kernel, work }) },
+  };
 }
 
 async function objectDirectory() {

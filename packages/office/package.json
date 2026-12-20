@@ -13,18 +13,23 @@
     "kind": "library",
     "runtime": "universal",
     "entries": {
-      "./storage/sqlite": "node"
+      "./docs": "universal",
+      "./slides": "universal",
+      "./spreadsheets": "universal",
+      "./pdf": "universal",
+      "./export": "universal",
+      "./notes": "universal",
+      "./stickies": "universal",
+      "./storage": "universal",
+      "./storage/sqlite": "node",
+      "./testing": "universal"
     },
     "optionalPeerEntries": {
-      "@jini-ai/db": [
-        "./storage/sqlite"
-      ],
       "kysely": [
         "./storage/sqlite"
       ]
     },
     "optionalPeers": {
-      "@jini-ai/db": "opt-in: SQLite storage \u2014 install @jini-ai/db to import @jini-ai/office/storage/sqlite.",
       "kysely": "opt-in: SQLite storage \u2014 install kysely to import @jini-ai/office/storage/sqlite."
     }
   },
@@ -107,13 +112,9 @@
     "kysely": "^0.29.6"
   },
   "peerDependencies": {
-    "@jini-ai/db": "workspace:^",
     "kysely": "^0.29.6"
   },
   "peerDependenciesMeta": {
-    "@jini-ai/db": {
-      "optional": true
-    },
     "kysely": {
       "optional": true
     }

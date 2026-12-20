@@ -1,6 +1,5 @@
 import { deserialize, serialize } from 'node:v8';
-import { withOwnedKernelTransaction, type KyselyKernel } from '@jini-ai/db/kernel';
-import { sql } from 'kysely';
+import { sql, type RawBuilder } from 'kysely';
 import { matchRevision, requireRow, validatePageLimit } from '../../core/rows.js';
 import { OfficeError } from '../../core/errors.js';
 import type {
@@ -8,7 +7,14 @@ import type {
   RevisionedTransaction, Versioned,
 } from '../../storage.js';
 
-export type OfficeSqliteKernel = KyselyKernel<unknown>;
+/** Bind query and execute to the same connection as the host-owned write transaction. */
+export interface OfficeSqliteKernel {
+  readonly dialect: string;
+  query<Row>(statement: RawBuilder<Row>): Promise<Row[]>;
+  execute(statement: RawBuilder<unknown>): Promise<void>;
+  /** Run and commit an independent transaction. Reject active host transactions. */
+  transact<T>(work: () => Promise<T>): Promise<T>;
+}
 
 export interface SqliteUnitOfWork<Rows> extends OfficeUnitOfWork<Rows> {
   store<Entity extends keyof Rows & string>(entity: Entity): RevisionedStore<Rows[Entity], OfficeRef<Entity>>;
@@ -177,9 +183,7 @@ async function transactionWork<Rows, T>(kernel: OfficeSqliteKernel, work: (tx: O
 
 export function bindSqliteUnitOfWork<Rows>(kernel: OfficeSqliteKernel): SqliteUnitOfWork<Rows> {
   function transact<T>(work: (tx: OfficeTransaction<Rows>) => Promise<T>) {
-    return officeIo('SQLite transaction', () => withOwnedKernelTransaction({
-      kernel, work: () => transactionWork(kernel, work),
-    }));
+    return officeIo('SQLite transaction', () => kernel.transact(() => transactionWork(kernel, work)));
   }
 
   return {

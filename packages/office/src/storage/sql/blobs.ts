@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import type { ObjectStore } from '@jini-ai/core/object-store';
-import { withOwnedKernelTransaction } from '@jini-ai/db/kernel';
 import { sql } from 'kysely';
 import { OfficeError } from '../../core/errors.js';
 import { checkCancellation } from '../../core/files.js';
@@ -56,17 +55,13 @@ async function flushCleanup(
 }
 
 export function bindSqliteBlobs(kernel: OfficeSqliteKernel, objects: ObjectStore) {
-  function transact<T>(work: () => Promise<T>) {
-    return withOwnedKernelTransaction({ kernel, work });
-  }
-
   async function queueCleanup(key: string) {
     await kernel.execute(sql`INSERT OR IGNORE INTO office_blob_cleanup(key) VALUES (${key})`);
   }
 
   async function cleanUnreferenced(key: string) {
     // Hold the publication lock through the reference check and deletion, as in the source cleanup.
-    await transact(async () => {
+    await kernel.transact(async () => {
       const [live] = await kernel.query(sql`SELECT 1 FROM office_blobs WHERE key = ${key}`);
       // The durable queue is safe to retry after a provider failure or a failed SQLite commit.
       if (!live) await objects.delete({ key });
@@ -121,7 +116,7 @@ export function bindSqliteBlobs(kernel: OfficeSqliteKernel, objects: ObjectStore
 
   async function discard(stage: StagedBlob) {
     return officeIo('blob discard', async () => {
-      const key = await transact(async () => {
+      const key = await kernel.transact(async () => {
         const [row] = await kernel.query(sql<{ key: string }>`
           DELETE FROM office_blobs WHERE stage = ${stage} AND published = 0 RETURNING key`);
         // Discard is idempotent and must preserve bytes already published by the caller.
@@ -136,8 +131,8 @@ export function bindSqliteBlobs(kernel: OfficeSqliteKernel, objects: ObjectStore
   const blobs: OfficeBlobStore = {
     stage,
     discard,
-    publish: stage => officeIo('blob publication', () => transact(() => publishStaged(stage))),
-    read: (ref, signal) => officeIo('blob read', () => transact(() => readPublished(ref, signal))),
+    publish: stage => officeIo('blob publication', () => kernel.transact(() => publishStaged(stage))),
+    read: (ref, signal) => officeIo('blob read', () => kernel.transact(() => readPublished(ref, signal))),
   };
 
   return { blobs, readPublished, publishStaged, retirePublished, flushCleanup: () => flushCleanup(kernel, cleanUnreferenced) };
