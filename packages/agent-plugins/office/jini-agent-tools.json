@@ -3,7 +3,7 @@
   "tools": [
     {
       "name": "doc_list",
-      "description": "List workspace Office docs by title.\nUse when: Finding files and their saved revisions before opening or editing.\nArguments: Optional title substring (search or query) and trash filter.\nReturns: The workspace catalog rows.\nSide effects: Reads the current workspace catalog.\nFails when: No workspace catalog is connected (OFFICE_CATALOG_UNAVAILABLE), the request is cancelled (ABORTED), or the catalog read fails (OFFICE_CATALOG_READ_FAILED).",
+      "description": "List workspace Office docs by title.\nUse when: Finding files and their saved revisions before opening or editing.\nDon't use when: You need spreadsheet rows or a document’s content.\nArguments: Optional title substring (search or query) and trash filter.\nReturns: The workspace catalog rows.\nSide effects: Reads the current workspace catalog.\nFails when: No workspace catalog is connected (OFFICE_CATALOG_UNAVAILABLE), the request is cancelled (ABORTED), or the catalog read fails (OFFICE_CATALOG_READ_FAILED).",
       "effect": "read",
       "module": "tools/list-docs.mjs",
       "inputSchema": {
@@ -21,11 +21,23 @@
           }
         },
         "additionalProperties": false
+      },
+      "purpose": "List workspace Office docs by title.",
+      "metadata": {
+        "title": "List Office documents",
+        "search": {
+          "keywords": "workspace office docs documents search find title catalog revision",
+          "queries": [
+            "List my Office documents",
+            "Find the Office document named Budget",
+            "Show the documents in Office Trash"
+          ]
+        }
       }
     },
     {
       "name": "sheet_list",
-      "description": "List workspace Office spreadsheets by title.\nUse when: Finding files and their saved revisions before opening or editing.\nArguments: Optional title substring (search or query) and trash filter.\nReturns: The workspace catalog rows.\nSide effects: Reads the current workspace catalog.\nFails when: No workspace catalog is connected (OFFICE_CATALOG_UNAVAILABLE), the request is cancelled (ABORTED), or the catalog read fails (OFFICE_CATALOG_READ_FAILED).",
+      "description": "List workspace Office spreadsheets by title.\nUse when: Finding files and their saved revisions before opening or editing.\nDon't use when: You need cell values or want to analyze a chat attachment.\nArguments: Optional title substring (search or query) and trash filter.\nReturns: The workspace catalog rows.\nSide effects: Reads the current workspace catalog.\nFails when: No workspace catalog is connected (OFFICE_CATALOG_UNAVAILABLE), the request is cancelled (ABORTED), or the catalog read fails (OFFICE_CATALOG_READ_FAILED).",
       "effect": "read",
       "module": "tools/list-spreadsheets.mjs",
       "inputSchema": {
@@ -43,6 +55,18 @@
           }
         },
         "additionalProperties": false
+      },
+      "purpose": "List workspace Office spreadsheets by title.",
+      "metadata": {
+        "title": "List Office spreadsheets",
+        "search": {
+          "keywords": "workspace office sheets spreadsheets workbook search find title catalog revision",
+          "queries": [
+            "List my Office spreadsheets",
+            "Find the Office spreadsheet named Budget",
+            "Show the spreadsheets in Office Trash"
+          ]
+        }
       }
     }
   ]
