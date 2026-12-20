@@ -14,7 +14,9 @@
     "runtime": "universal"
   },
   "type": "module",
-  "sideEffects": ["./styles/docs.css"],
+  "sideEffects": [
+    "./styles/docs.css"
+  ],
   "exports": {
     "./docs": {
       "types": "./dist/docs.d.ts",
@@ -61,6 +63,16 @@
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js",
       "default": "./dist/testing.js"
+    },
+    "./docs/docx": {
+      "types": "./dist/docs/docx.d.ts",
+      "import": "./dist/docs/docx.js",
+      "default": "./dist/docs/docx.js"
+    },
+    "./docs/print": {
+      "types": "./dist/docs/print.d.ts",
+      "import": "./dist/docs/print.js",
+      "default": "./dist/docs/print.js"
     }
   },
   "files": [
@@ -88,6 +100,15 @@
   },
   "devDependencies": {
     "@types/sanitize-html": "^2.16.2",
-    "@types/turndown": "^5.0.6"
+    "@types/turndown": "^5.0.6",
+    "@jini-ai/file-processor": "workspace:*"
+  },
+  "peerDependencies": {
+    "@jini-ai/file-processor": "^0.7.41"
+  },
+  "peerDependenciesMeta": {
+    "@jini-ai/file-processor": {
+      "optional": true
+    }
   }
 }

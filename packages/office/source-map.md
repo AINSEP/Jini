@@ -40,3 +40,16 @@ The extracted paths below were verified against upstream commit
 | `features/notes-office/src/core/stickies-i18n.ts:2` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Retain the Spanish Stickies label in the Office navigation. |
 | `packages/contracts/src/office.ts:27` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Turn the docs and sheets panel distinction into plain-name page routes selected within one host fragment. |
 | `features/notes-office/src/tools/office.ts:34` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Keep the catalog list arguments and search alias precedence, route each read through a host-bound catalog in the existing plugin runtime, and remove the slice and input cap. The host projects catalog rows and opaque refs. |
+
+## Docs format adapters
+
+| Upstream path | Commit | Adaptation |
+| --- | --- | --- |
+| `features/views-design/src/adapters/views/embedded-exports.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Keep HTML and Markdown projections, move DOCX and PDF rendering to optional file processor adapters. |
+| `features/views-design/src/adapters/views/embedded-documents.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Resolve stored image placeholders to embedded assets via an injected reader. |
+| `features/notes-office/src/adapters/word.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Bind rich DOCX and legacy Word reads through the processor, with no desktop process dependency. |
+| `features/notes-office/src/tools/document.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Project document inputs into the plugin tool manifest and hand each wire command to a workspace binding. |
+| `features/notes-office/src/tools/office.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Reuse catalog command names and selectors. |
+| `packages/contracts/src/embedded-editors.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Share legacy patch fields with document tool input schemas. |
+| `packages/contracts/src/editor-address.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Preserve the wire selectors. |
+| `features/views-design/src/tools/views/live-document.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Move the revision-checked request/update flow to the headless docs entry. |

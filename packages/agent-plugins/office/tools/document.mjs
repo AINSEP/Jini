@@ -1,0 +1,22 @@
+// The plugin loader uses snake-case names. The workspace port receives the original command IDs.
+export function documentTool(id) {
+  function withWorkspace({ documents } = {}) {
+    return {
+      async invoke(context) {
+        const { signal } = context;
+        if (signal?.aborted) return { error: { code: 'ABORTED', message: 'The document request was cancelled.' } };
+        if (!documents) return { error: { code: 'OFFICE_DOCS_UNAVAILABLE', message: 'The host has not connected Office documents.' } };
+        try {
+          return await documents.invoke({ ...context, id });
+        } catch (error) {
+          // Preserve host domain errors without disclosing uncoded I/O details.
+          if (typeof error?.code === 'string' && typeof error.message === 'string') {
+            return { error: { code: error.code, message: error.message } };
+          }
+          return { error: { code: 'OFFICE_DOC_COMMAND_FAILED', message: 'The Office document command failed.' } };
+        }
+      },
+    };
+  }
+  return { ...withWorkspace(), withWorkspace };
+}
