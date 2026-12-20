@@ -90,6 +90,10 @@ The extracted paths below were verified against upstream commit
 | `packages/contracts/src/library.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Reuse the Library reference pattern at the wire boundary. |
 | `features/views-design/src/tools/views/embedded-tools.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Project document reads and edits, make suggestion mode optional, and pass source revision preconditions to export publication. |
 
+Document agent commands apply saved edits directly unless the host opts into
+`DocCommandHost.suggestAgentEdits`. Save and export work with the current text
+and report pending suggestions without accepting them.
+
 ## Spreadsheets
 
 Spreadsheet extraction baseline `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
@@ -120,10 +124,6 @@ Spreadsheet extraction baseline `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
 | `apps/desktop/src/renderer/styles/difm-theme.css` | Mapped engine palette aliases to host Office variables at the grid and portal scopes. |
 | `features/documents/src/react/sheets/sheets-i18n.ts` | Extracted user-visible Spanish spreadsheet and export labels for host-overridable copy. |
 | `features/views-design/src/core/views-i18n.ts` | Extracted Spanish chart, suggestion, and native save labels. |
-
-Document agent commands apply saved edits directly unless the host opts into
-`DocCommandHost.suggestAgentEdits`. Save and export work with the current text
-and report pending suggestions without accepting them.
 
 Spreadsheet limits are host settings on the workbook and file services.
 Workbook dimensions default to 1,048,576 rows and 16,384 columns, and cell
