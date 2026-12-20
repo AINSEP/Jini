@@ -167,6 +167,7 @@ export interface RoutineSpendGateOptions {
   ledger?: RoutineSpendLedger | undefined;
   onLimit: (error: Error & { code: string }) => void;
   onSettled?: (amountMicros: number, currency: string | undefined) => void;
+  onApprovalWait?: (waiting: boolean) => void;
   entry: (line: { level: 'info' | 'warn'; text: string }) => void;
 }
 
@@ -186,11 +187,27 @@ function chargeReservation(input: ToolSpendRequest, terms: ReserveTerms, context
   };
 }
 
+function trackApprovalWait(onChange: RoutineSpendGateOptions['onApprovalWait']) {
+  let pending = 0;
+  return async (ask: ToolSpendApproval, request: Parameters<ToolSpendApproval>[0]): Promise<boolean> => {
+    pending += 1;
+    // Parallel payments can both await cards. The run leaves its waiting state only at zero.
+    try {
+      if (pending === 1) onChange?.(true);
+      return await ask(request);
+    } finally {
+      pending -= 1;
+      if (pending === 0) onChange?.(false);
+    }
+  };
+}
+
 export function createRoutineSpendGate(
-  { routine, runId, signal, now, ledger, onLimit, onSettled, entry }: RoutineSpendGateOptions,
+  { routine, runId, signal, now, ledger, onLimit, onSettled, onApprovalWait, entry }: RoutineSpendGateOptions,
   { approve }: { approve?: ToolSpendApproval | undefined } = {},
 ): RoutineSpendGate {
   const accounting = ledger ?? createMemoryRoutineSpendLedger();
+  const waitForApproval = trackApprovalWait(onApprovalWait);
   // Only a supplied ledger can enforce a cap across run instances.
   const cap = routine.spend && hasCap(routine.spend) ? routine.spend : undefined;
   let declines = 0;
@@ -221,7 +238,7 @@ export function createRoutineSpendGate(
   async function requestApproval(input: ToolSpendRequest, spendId: string, active: AbortSignal, ask: ToolSpendApproval | undefined) {
     const summary = approvalSummary(input, cap);
     // After three refusals from the user, decline without opening another card.
-    const accepted = declines < 3 && await ask?.({
+    const accepted = declines < 3 && ask && await waitForApproval(ask, {
       ...input, signal: active, summary, runId, routineId: routine.id,
       ...(routine.creatorId === undefined ? {} : { creatorId: routine.creatorId }),
       ...(routine.tenant === undefined ? {} : { tenant: routine.tenant }),

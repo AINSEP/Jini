@@ -14,6 +14,7 @@ export class RoutineExecution {
   private readonly stopped = new Promise<RoutineRunCompletion>(resolve => { this.finish = resolve; });
   private totals: RoutineLimits = {};
   private spendLimit?: Error;
+  private waitingForApproval = false;
   private readonly paid = new Map<string | undefined, number>();
 
   constructor(private readonly limits: RoutineLimits, private readonly timers: SchedulerPort) {}
@@ -25,7 +26,8 @@ export class RoutineExecution {
     // Preparation runs outside the wall clock budget.
     if (timeMs === undefined || this.signal.aborted) return;
     this.stopTimer = this.timers.schedule({ delayMs: timeMs, callback: () => {
-      this.limit(`run stopped after ${timeMs} ms (time cap for this job); raise the cap in the schedule's settings to let it finish`);
+      const waiting = this.waitingForApproval ? ' while it waited for approval' : '';
+      this.limit(`run stopped after ${timeMs} ms${waiting} (time cap for this job); raise the cap in the schedule's settings to let it finish`);
     } });
   }
 
@@ -37,10 +39,16 @@ export class RoutineExecution {
     // A call reporting usage at the cap must stop before starting the next paid model step.
     if (costMicros !== undefined && (this.totals.costMicros ?? 0) >= costMicros) {
       this.limit(`run stopped at ${dollars(this.totals.costMicros ?? 0)} of ${dollars(costMicros)} (cost cap for this job); raise the cap in the schedule's settings to let it finish`);
-    } else if (tokens !== undefined && (this.totals.tokens ?? 0) >= tokens) {
+      this.signal.throwIfAborted();
+    }
+    if (tokens !== undefined && (this.totals.tokens ?? 0) >= tokens) {
       this.limit(`run stopped at ${this.totals.tokens ?? 0} of ${tokens} tokens (token cap for this job); raise the cap in the schedule's settings to let it finish`);
     }
     this.signal.throwIfAborted();
+  }
+
+  setApprovalWaiting(waiting: boolean): void {
+    this.waitingForApproval = waiting;
   }
 
   markSpendLimit(error: Error): void {

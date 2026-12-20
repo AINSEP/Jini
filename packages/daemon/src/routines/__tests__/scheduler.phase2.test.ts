@@ -204,6 +204,27 @@ describe('generic routine runner', () => {
     });
   });
 
+  it('counts time spent waiting for a payment approval against the run limit', async () => {
+    const f = fixture();
+    const routine = await f.create('host-kind', { timeMs: 500 });
+    const approve = vi.fn(({ signal }: { signal: AbortSignal }) => new Promise<boolean>(resolve => {
+      signal.addEventListener('abort', () => resolve(false), { once: true });
+    }));
+    await f.start([handler('host-kind', ctx => ({
+      completion: ctx.spendGate.request({ toolId: 'pay', summary: 'Purchase' }, { approve })
+        .then(() => ({ status: 'succeeded' as const })),
+    }))]);
+    await vi.advanceTimersByTimeAsync(at - boot);
+    expect(approve).toHaveBeenCalledTimes(1);
+    expect(await f.store.getLatestRun({ routineId: routine.id })).toMatchObject({ status: 'running' });
+    await vi.advanceTimersByTimeAsync(500);
+    const run = await f.store.getLatestRun({ routineId: routine.id });
+    expect(run).toMatchObject({ status: 'limited', errorCode: 'ROUTINE_LIMIT_REACHED', error: expect.stringContaining('waited for approval') });
+    expect(await f.store.listRunEntries?.({ runId: run!.id })).toContainEqual(
+      expect.objectContaining({ text: 'Waiting for your approval to make a payment' }),
+    );
+  });
+
   it('keeps a due job pending while its kind is full and can cancel the active job', async () => {
     const f = fixture();
     const first = await f.create('host-kind');

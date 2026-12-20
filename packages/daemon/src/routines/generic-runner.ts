@@ -177,6 +177,10 @@ export class GenericRoutineRunner {
       ledger: this.input.persistence.spendLedger ?? (('claimDueSlot' in this.input.persistence) ? undefined : this.memoryLedger),
       onLimit: (error) => execution.markSpendLimit(error),
       onSettled: (amount, currency) => execution.recordSpend(amount, currency),
+      onApprovalWait: (waiting) => {
+        execution.setApprovalWaiting(waiting);
+        if (waiting) this.entry(runId, { level: 'info', text: 'Waiting for your approval to make a payment' });
+      },
       entry: line => this.entry(runId, line),
     }, { approve: this.input.approveSpend });
     return {

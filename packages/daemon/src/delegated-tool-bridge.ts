@@ -64,7 +64,7 @@ export interface CreateDelegatedToolBridgeOptions {
   readonly lifecycle: RunLifecycle;
   readonly toolExecutor: ToolExecutor;
   /** Resolve trusted scheduled scope by authenticated run ID, never from tool arguments. */
-  readonly resolveRunScope?: (runId: string) => Omit<RunRef, 'id'> | undefined;
+  readonly resolveRunScope?: ((runId: string) => Omit<RunRef, 'id'> | undefined) | undefined;
   /** Share with the executor and lifecycle only after the host negotiates marker v1. */
   readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
 }

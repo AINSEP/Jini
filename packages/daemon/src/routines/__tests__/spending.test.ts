@@ -115,6 +115,19 @@ describe('scheduled payment accounting', () => {
     }));
   });
 
+  it('reports the pending wait until the host answers the payment card', async () => {
+    const f = setup();
+    const approvalWait = vi.fn();
+    const gate = createRoutineSpendGate({ ...f.input, onApprovalWait: approvalWait });
+    let answer!: (accepted: boolean) => void;
+    const approval = new Promise<boolean>(resolve => { answer = resolve; });
+    const pending = gate.request({ toolId: 'pay', summary: 'shipping' }, { approve: () => approval });
+    expect(approvalWait.mock.calls).toEqual([[true]]);
+    answer(false);
+    await expect(pending).resolves.toMatchObject({ decision: 'declined', code: 'SPEND_DECLINED' });
+    expect(approvalWait.mock.calls).toEqual([[true], [false]]);
+  });
+
   it('opens no more cards after three user declines in a run', async () => {
     const f = setup();
     const approve = vi.fn(async () => false);
