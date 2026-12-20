@@ -199,6 +199,20 @@ function classifyProbedAuthFailure(
 }
 
 type AuthProbeDef = Pick<RuntimeAgentDef, 'id' | 'name' | 'authProbe'>;
+export type ClassifyAuthProbe = (input: {
+  agentId: string;
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+}) => Pick<AgentAuthProbeResult, 'status' | 'message'> | null;
+
+type AuthProbeOptions = {
+  hostName?: string;
+  args?: readonly string[] | undefined;
+  classify?: ClassifyAuthProbe | undefined;
+  signal?: AbortSignal | undefined;
+};
+
 type AuthProbeSpec = NonNullable<RuntimeAgentDef['authProbe']>;
 
 function stringOrEmpty(value: unknown): string {
@@ -216,26 +230,34 @@ function probedFailureWithContext(
   return withProbeTails({ ...failure, exitCode, signal }, stdoutText, stderrText);
 }
 
-async function runAuthProbe(
-  { def, probe, resolvedBin, env }: { def: AuthProbeDef; probe: AuthProbeSpec; resolvedBin: string; env: RuntimeEnv },
-  { hostName }: { hostName: string },
-): Promise<AgentAuthProbeResult> {
-  const { stdout, stderr } = await execAgentFile({ command: resolvedBin, args: probe.args }, { options: {
+function runAuthProbe(
+  { probe, resolvedBin, env }: { probe: AuthProbeSpec; resolvedBin: string; env: RuntimeEnv },
+  { signal }: AuthProbeOptions,
+) {
+  return execAgentFile({ command: resolvedBin, args: probe.args }, { options: {
     env: env as NodeJS.ProcessEnv,
     timeout: probe.timeoutMs ?? 5000,
     maxBuffer: 1024 * 1024,
+    ...(signal && { signal }),
   } });
+}
+
+function probeSuccessResult(
+  def: AuthProbeDef, { stdout, stderr }: { stdout: unknown; stderr: unknown },
+  { hostName, classify }: { hostName: string; classify?: ClassifyAuthProbe | undefined },
+): AgentAuthProbeResult {
   const stdoutText = stringOrEmpty(stdout);
   const stderrText = stringOrEmpty(stderr);
+  // A custom classifier can inspect successful output before applying default auth heuristics.
+  const custom = classify?.({ agentId: def.id, stdout: stdoutText, stderr: stderrText, exitCode: 0 });
+  if (custom) return custom;
   const output = `${stdoutText}\n${stderrText}`;
-  return (
-    probedFailureWithContext({ def, output, stdoutText, stderrText, exitCode: 0, signal: null }, { hostName }) ?? { status: 'ok' }
-  );
+  return probedFailureWithContext({ def, output, stdoutText, stderrText, exitCode: 0, signal: null }, { hostName }) ?? { status: 'ok' };
 }
 
 function probeRejectionResult(
   { def, probe, error }: { def: AuthProbeDef; probe: AuthProbeSpec; error: unknown },
-  { hostName }: { hostName: string },
+  { hostName, classify }: { hostName: string; classify?: ClassifyAuthProbe | undefined },
 ): AgentAuthProbeResult {
   const err = error as NodeJS.ErrnoException & {
     stdout?: unknown;
@@ -252,6 +274,11 @@ function probeRejectionResult(
   // meaningful as an exit code.
   const exitCode = typeof err.code === 'number' ? err.code : null;
   const signal = typeof err.signal === 'string' ? err.signal : null;
+  // An OS error, timeout or buffer overflow does not supply a complete auth response.
+  if (exitCode !== null && signal === null) {
+    const custom = classify?.({ agentId: def.id, stdout: stdoutText, stderr: stderrText, exitCode });
+    if (custom) return custom;
+  }
   const failure = probedFailureWithContext({ def, output, stdoutText, stderrText, exitCode, signal }, { hostName });
   if (failure) return failure;
   return withProbeTails(
@@ -270,14 +297,17 @@ function probeRejectionResult(
 // status/whoami command) and classify the result. Returns null when the
 // adapter declares no `authProbe` — those agents are never actively probed;
 // their auth status is inferred only from a real chat failure's error text.
-export async function probeAgentAuthStatus({ def, resolvedBin, env }: { def: Pick<RuntimeAgentDef, 'id' | 'name' | 'authProbe'>; resolvedBin: string; env: RuntimeEnv }, { hostName = DEFAULT_HOST_NAME }: { hostName?: string } = {}
+export async function probeAgentAuthStatus(
+  { def, resolvedBin, env }: { def: AuthProbeDef; resolvedBin: string; env: RuntimeEnv },
+  { hostName = DEFAULT_HOST_NAME, args, classify, signal }: AuthProbeOptions = {},
 ): Promise<AgentAuthProbeResult | null> {
-  const probe = def.authProbe;
+  const probe = args ? { ...def.authProbe, args: [...args] } : def.authProbe;
   if (!probe) return null;
-  if (hasProbeSatisfyingApiKey(def, env)) return { status: 'ok' };
-  try {
-    return await runAuthProbe({ def, probe, resolvedBin, env }, { hostName });
-  } catch (error) {
-    return probeRejectionResult({ def, probe, error }, { hostName });
-  }
+  // Explicit probes must collect evidence even when an environment key is present.
+  if (!args && !classify && hasProbeSatisfyingApiKey(def, env)) return { status: 'ok' };
+  const resultOptions = { hostName, classify };
+  return runAuthProbe({ probe, resolvedBin, env }, { signal }).then(
+    output => probeSuccessResult(def, output, resultOptions),
+    error => probeRejectionResult({ def, probe, error }, resultOptions),
+  );
 }

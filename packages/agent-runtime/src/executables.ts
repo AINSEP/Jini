@@ -216,6 +216,10 @@ function looksExecutableOnWindows(filePath: string, { env }: ResolvedOptions): b
   return executableExts.includes(ext);
 }
 
+export function isAgentExecutableFile(file: string, options: ExecutableResolutionOptions = {}): boolean {
+  return isRunnableFile(file, withDefaults(options));
+}
+
 // A regular file the host may launch: on Windows its extension must be in
 // PATHEXT, elsewhere it must carry the execute permission. Any stat/access
 // failure (missing, unreadable) counts as "not runnable".
