@@ -324,7 +324,7 @@
    "BoardPlacement": "interface:d3e455efd1",
    "BoardSceneChange": "interface:ca3b7a7128",
    "BoardSceneController": "interface:b692a669e4",
-   "BoardSceneElement": "interface:5b5ec8e30f",
+   "BoardSceneElement": "type:82f9b078c5",
    "BoardScenePort": "interface:3dad4fcce7",
    "BoardStorePort": "interface:e7d9a6f2d7",
    "BoardViewport": "interface:aa6da360a4",
