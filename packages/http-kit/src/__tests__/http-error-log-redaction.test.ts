@@ -50,6 +50,8 @@ function isLoggerRecordArg(arg: ts.Expression, index: number, file: ts.SourceFil
 }
 
 function rawErrorLogs(source: string): string[] {
+  // The AST matcher requires this contiguous receiver and method spelling in the original text.
+  if (!/(?:console|logger)\.(?:error|warn|log)/.test(source)) return [];
   const file = ts.createSourceFile('boundary.ts', source, ts.ScriptTarget.Latest, true);
   const violations: string[] = [];
   const visit = (node: ts.Node): void => {
