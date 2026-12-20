@@ -34,7 +34,7 @@ export function serve(channel, options) {
       'Read buffered Discord direct and allowed-channel messages from the connected gateway.\n' +
       'Use when: You want to poll for new incoming Discord messages after an optional cursor.\n' +
       "Don't use when: You only want to verify the bot token — use channel_inspect instead. To send text back, use channel_deliver.\n" +
-      'Arguments: Optional cursor (integer >= 0) returns buffered messages after that cursor.\n' +
+      'Arguments: Optional cursor (nonnegative safe integer) acknowledges buffered updates through that cursor and returns up to eight newer updates.\n' +
       'Returns: { updates, problem } where updates lists received messages and problem is true when the gateway is not ready, closed, or aborted.\n' +
       'Side effects: Opens and maintains a Discord Gateway v10 WebSocket session on first call (reopening if credentials or allowed channels change). Does not send any messages.\n' +
       'Fails when: Schema validation rejects a negative or non-integer cursor; throws Error `Provide bot credentials through the host credential port.`, `Invalid bot token.`, or `Provide up to 32 allowed channel IDs.`.\n' +
@@ -43,11 +43,11 @@ export function serve(channel, options) {
       object({ cursor: { type: 'integer', minimum: 0 } }), true, channel.receive),
     tool('channel_deliver',
       'Send approved plain text to a paired Discord peer or allowed channel.\n' +
-      'Use when: The host has approved sending a message and you have the target peer chatId/userId and text to deliver.\n' +
+      'Use when: You have the target peer chatId and userId and need the host to approve sending this text.\n' +
       "Don't use when: You want to read incoming messages — use channel_receive instead. To check bot connectivity, use channel_inspect.\n" +
-      'Arguments: peer ({ chatId, userId }, required 1-128 char IDs matching an allowed channel or DM), text (required string, 1-1800 characters); optional context (1-128 char message ID to reply to via message_reference) and requestReply (boolean).\n' +
+      'Arguments: peer ({ chatId, userId }, required IDs, with dm: before a direct-message channel ID or a configured server channel ID for chatId), text (required string, 1-1800 characters); optional context (1-128 char message ID to reply to via message_reference) and requestReply (boolean).\n' +
       'Returns: Delivery disposition: { kind: \'delivered\', messageId, confirmation: \'accepted\' }, { kind: \'confirmed-no-effect\' } (HTTP 429 rate limit), { kind: \'permanent-failure\' } (invalid credentials/target, declined or missing approval, aborted signal, or HTTP 400/401/403/404/413), or { kind: \'uncertain\' } (transport error or unexpected response).\n' +
-      'Side effects: Posts a Discord message (mentions disabled, embeds suppressed) via POST /channels/<channel>/messages and consumes the single-use host write approval.\n' +
+      'Side effects: Posts a Discord message (mentions disabled, embeds suppressed) via POST /channels/<channel>/messages after the host approval port approves the exact payload.\n' +
       'Fails when: Schema validation rejects missing/invalid peer, text (>1800 chars), or context; credential, approval, target, and Discord API/transport failures return structured kind dispositions.\n' +
       'Keywords: send discord, post message, reply discord, direct message\n' +
       'Example requests: "Send the status update to the user on Discord.", "Reply to that Discord message."',
