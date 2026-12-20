@@ -1597,3 +1597,4 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Classify subscription probe evidence with a separate cap per output stream | `@jini-ai/agent-runtime/inventory` | Use `classifyCliAuth` with `probeMode: "subscription"`. |
 | Resolve executables using PATH alone with fixed Windows suffixes | `@jini-ai/agent-runtime` | Use `resolveOnPath` with `pathOnly: true` for Windows `.exe`, `.cmd`, `.bat` order independent of PATHEXT. |
 | Observe discovery subprocesses and decorate probe results | `@jini-ai/agent-runtime` | Use `NativeDiscoveryPolicy.observeProcess` and the `wrapProbeAgent` detection option. |
+| Preview paths and undo availability during native turn capture | `@jini-ai/vibecoding` | Call `createNativeTurnCapture(...).preview()` to read checkpointed provenance without finishing. |
