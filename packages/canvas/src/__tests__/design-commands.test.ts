@@ -1,8 +1,9 @@
+import { Validator } from '@cfworker/json-schema';
 import { createToolRegistry } from '@jini-ai/core';
 import { createToolExecutor } from '@jini-ai/daemon';
 import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';
 import { expect, it, vi } from 'vitest';
-import { createCanvasHtmlPort, createDesignCanvas, type DesignCommandId, type DesignCommandInput } from '../index.js';
+import { createCanvasHtmlPort, createDesignCanvas, designCommandSchemas, type DesignCommandId, type DesignCommandInput } from '../index.js';
 import { revisionLegacyScreens } from '../screen-revisions.js';
 import { createMemoryCanvasStore } from '../test-support/memory-store.js';
 import { designFixture } from './design-fixture.js';
@@ -279,12 +280,25 @@ it('creates and copies screens through the executor with independent props and o
     expect(canvas.registrations.find(row => row.descriptor.id === toolId)?.descriptor)
       .toMatchObject({ readOnly: false, sideEffects: 'mutates-durable-state' });
   }
+  const cases = [
+    [toolIds[0], create, { x: 0 }, 'y'],
+    [toolIds[0], create, { viewportWidth: 239 }, 'viewportWidth'],
+    [toolIds[1], duplicate, { links: false }, 'links'],
+    [toolIds[1], duplicate, { id: 'caller-chosen' }, 'id'],
+  ] as const;
+  for (const [toolId, valid, patch, field] of cases) {
+    const commandSchema = new Validator(JSON.parse(JSON.stringify(designCommandSchemas[toolId])));
+    const invalid = { ...valid, ...patch, expectedRevision: 0 };
+    expect(commandSchema.validate(valid).valid).toBe(true);
+    expect(commandSchema.validate(invalid).valid).toBe(false);
+    expect(await execute(toolId, invalid)).toMatchObject({ status: 'failed', errorKind: 'validation',
+      error: expect.stringMatching(new RegExp(field + ' must be .+ Details: canvas.input.field$')),
+    });
+  }
   expect(await execute(toolIds[0], create)).toMatchObject({ status: 'denied' });
   expect(await execute(toolIds[1], { ...duplicate, expectedRevision: 0 })).toMatchObject({ status: 'denied' });
   expect(newId).not.toHaveBeenCalled();
   allowed = true;
-  expect(await execute(toolIds[0], { ...create, x: 0 })).toMatchObject({ status: 'failed',
-    error: expect.stringContaining('y must be a finite number. Details: canvas.input.field') });
   expect(await execute(toolIds[0], create)).toMatchObject({ status: 'completed',
     output: { revision: 1, screenId: 'phone', screenRevision: 0 } });
   expect(await execute('design.screen.elements', { boardId: seed.id, screenId: screen.id })).toMatchObject({
