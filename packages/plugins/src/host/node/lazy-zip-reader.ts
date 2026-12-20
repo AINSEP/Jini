@@ -49,12 +49,7 @@ export async function openLazyZip(
   { limits = {}, checkedByteLength }: LazyZipOptions = {},
 ): Promise<LazyZipArchive> {
   checkLimits(limits);
-  // A length checked by the caller must refer to the exact handle the caller validated.
-  if (typeof source === 'string' && checkedByteLength !== undefined) {
-    throw new TypeError('A checked ZIP byte length requires a borrowed file handle.');
-  }
-  const file = typeof source === 'string' ? await open(source, 'r') : source;
-  const owned = typeof source === 'string' ? file : undefined;
+  const { file, owned } = await openZipSource(source, checkedByteLength);
   try {
     const size = checkedByteLength ?? (await file.stat()).size;
     checkLimit(size, limits.archiveBytes, 'archiveBytes');
@@ -72,6 +67,14 @@ export async function openLazyZip(
     await owned?.close();
     throw error;
   }
+}
+
+async function openZipSource(source: string | FileHandle, checkedByteLength: number | undefined) {
+  if (typeof source !== 'string') return { file: source };
+  // A length checked by the caller must refer to the exact handle the caller validated.
+  if (checkedByteLength !== undefined) throw new TypeError('A checked ZIP byte length requires a borrowed file handle.');
+  const file = await open(source, 'r');
+  return { file, owned: file };
 }
 
 function checkLimits(limits: LazyZipLimits): void {
