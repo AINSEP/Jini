@@ -1,4 +1,5 @@
 import { ToolInputError } from '@jini-ai/core';
+import { rejectInput } from '../../commands/input.js';
 import type { PageScreenshotInput } from '@jini-ai/core/contracts/site/agentic-dom';
 import type { CaptureViewport } from './frame.js';
 
@@ -50,4 +51,23 @@ export function captureGeometry({ doc, viewport, request, scale, maxDimension, m
   const height = Math.min(desired.height, side, Math.floor(area / width));
   if (height < 1) throw new ToolInputError({ message: 'Capture limits cannot fit a single pixel at this scale.' });
   return { ...desired, width, height, scale, truncated: width < desired.width || height < desired.height };
+}
+
+export function assertSnapshotBounds(rects: Iterable<DOMRect>, { width, height }: CaptureViewport): void {
+  for (const rect of rects) {
+    // Empty line boxes paint nothing. Fractional edge coordinates can differ by a layout unit.
+    if (rect.width === 0 || rect.height === 0) continue;
+    if (rect.left < -0.02 || rect.top < -0.02 || rect.right > width + 0.02 || rect.bottom > height + 0.02) {
+      rejectInput('canvas.export.unsupported', 'Cannot represent viewport clipping in offline screen SVG. Use PNG.');
+    }
+  }
+}
+
+export function snapshotGeometry(doc: Document): CaptureViewport {
+  const { innerWidth: width, innerHeight: height } = doc.defaultView!;
+  const page = documentBounds({ doc, viewport: { width, height }, request: { fullPage: true } });
+  if (page.width > width || page.height > height) {
+    rejectInput('canvas.export.unsupported', 'Cannot represent viewport clipping in offline screen SVG. Use PNG.');
+  }
+  return { width, height };
 }

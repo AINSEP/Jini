@@ -8,6 +8,7 @@ import { captureGeometry, type BrowserCaptureGeometry } from './geometry.js';
 
 export type { BrowserCaptureGeometry } from './geometry.js';
 export { createBrowserMeasure } from './measure.js';
+export { createBrowserSvg } from './svg.js';
 export type { BrowserMeasureEnvironment, BrowserOfflineDocumentKey, BrowserOfflineSource } from './offline.js';
 
 interface CaptureOptions {
