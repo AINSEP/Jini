@@ -342,3 +342,10 @@ screen-specific alignment settings in document CSS pixels. Each tool takes the c
 board revision and replaces its list. Send an empty list to clear it. Older snapshots can
 omit either field. Alignment edits participate in checkpoint history and preserve the
 render inputs used for stored thumbnails.
+
+The built-in `BoardCanvas` cards draw saved grids and guides at document scale. Set
+`showRulers` to display rulers independently of that metadata. Custom cards can render
+`GuidesOverlay` in their own document-coordinate layer. In `@jini-ai/canvas/panels`,
+`GuidesPanel` takes the selected screen, its current board revision, host labels and a
+`setGuides` callback. Route that callback through the authorized `design.screen.setGuides`
+command and publish the resulting snapshot. Keep ruler visibility in host UI state.

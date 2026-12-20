@@ -6,7 +6,7 @@ The root exposes design commands and compiles without DOM types. It loads withou
 |---|---|
 | Root | `createDesignCanvas`, `designCommandSchemas`, `stepFlow`, snapshot and checkpoint contracts, storage/source/render/artifact ports |
 | `/board` | `BoardCanvas`, `ScreenFrame`, scene projection/reconciliation, scene and document ports |
-| `/panels` | `InspectPanel` and `InspectPanelProps` for controlled, read-only React inspection |
+| `/panels` | `InspectPanel`, `GuidesPanel` and their props for controlled React inspection and guide editing |
 | `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
 | `/adapters/browser-capture` | `createBrowserMeasure` for offline geometry, `createBrowserLint` for contrast, and `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
@@ -85,6 +85,16 @@ and optional hex `color`. IDs are unique within each list. Duplicates and invali
 track geometry report `canvas.guides.duplicate` and `canvas.guides.fit`.
 The `CanvasScreen` fields `grids` and `guides` are optional JSON metadata. They
 leave screen HTML, CSS and thumbnail signatures intact.
+
+`/board` exports `GuidesOverlay` and `GuidesOverlayProps`. The overlay takes a screen's
+alignment metadata and its document-space width and height. `BoardCanvas` and `ScreenFrame`
+accept optional `showRulers`, defaulting to false. Built-in cards draw the overlay below
+marks, omit off-frame guides and suppress tracks that no longer fit. The scene driver
+applies board zoom and pan to the card.
+
+`GuidesPanel` accepts `selection` with `boardId`, `screenId`, `expectedRevision` and optional
+`guides`. On save it calls `setGuides` with the complete replacement list. Host-controlled
+`showRulers` and `onShowRulersChange` manage visibility independently of the command.
 
 The host injects audit and confirmation through the existing executor. The host owns board isolation,
 storage provisioning, run IDs, snapshot publication, offline asset resolution and artifact retention.

@@ -289,7 +289,7 @@
   "types": "./dist/board/index.d.ts",
   "symbols": {
    "BoardCanvas": "function:2f444a51fe",
-   "BoardCanvasProps": "interface:6ebc78bbb8",
+   "BoardCanvasProps": "interface:1abad40a4b",
    "BoardDocumentPort": "interface:ad35f44659",
    "BoardLayoutHandle": "interface:e713bb5fa9",
    "BoardMark": "interface:68637a1b39",
@@ -305,7 +305,9 @@
    "CanvasSnapPort": "interface:a51a72ec6a",
    "CanvasSnapRequest": "interface:9d2f3dc7a4",
    "CanvasSnapResult": "interface:acc80c336a",
-   "ScreenFrame": "function:1c0ee191e2",
+   "GuidesOverlay": "function:30be466507",
+   "GuidesOverlayProps": "interface:7a4486662f",
+   "ScreenFrame": "function:8a3b035a98",
    "ScreenMarks": "function:a883dab179",
    "equalGap": "function:0e0273514b",
    "offlineScreenDocument": "function:5848506182",
@@ -356,6 +358,8 @@
  "./panels": {
   "types": "./dist/panels/index.d.ts",
   "symbols": {
+   "GuidesPanel": "function:6df8b3327e",
+   "GuidesPanelProps": "interface:e41e195192",
    "InspectPanel": "function:44d72dadb5",
    "InspectPanelProps": "interface:c9954d9653"
   }

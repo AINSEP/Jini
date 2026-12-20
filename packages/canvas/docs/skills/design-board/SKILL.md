@@ -9,7 +9,7 @@ layout without changing its frame on the board.
 
 Use `design.screen.setGrid` and `design.screen.setGuides` to save screen alignment metadata
 in document CSS pixels. Send the complete list with the current board revision and stable
-screen ID. Send an empty list to clear the settings.
+screen ID. Send an empty list to clear the settings. Ruler visibility is a host display toggle.
 
 Use `design.screen.lint` after editing to check markup, inline token drift and hotspot
 references. Read coverage before interpreting an empty findings list. Scan-only hosts
