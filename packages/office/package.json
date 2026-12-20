@@ -33,9 +33,11 @@
       "./spreadsheets/univer.css": "browser",
       "./spreadsheets/styles.css": "browser",
       "./spreadsheets/xlsx": "node",
-      "./spreadsheets/duckdb": "node"
+      "./spreadsheets/sql": "universal",
+      "./spreadsheets/sqlite": "node"
     },
     "optionalPeerEntries": {
+      "better-sqlite3": ["./spreadsheets/sqlite"],
       "@tiptap/core": [
         "./docs/tiptap"
       ],
@@ -109,6 +111,7 @@
       ]
     },
     "optionalPeers": {
+      "better-sqlite3": "opt-in: import @jini-ai/office/spreadsheets/sqlite. Install better-sqlite3 to run spreadsheet SQL.",
       "@tiptap/core": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/core to use this adapter.",
       "@tiptap/pm": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/pm to use this adapter.",
       "@tiptap/react": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/react to use this adapter.",
@@ -209,9 +212,13 @@
       "import": "./dist/spreadsheets/tools.js",
       "default": "./dist/spreadsheets/tools.js"
     },
-    "./spreadsheets/duckdb": {
-      "types": "./dist/spreadsheets/duckdb.d.ts",
-      "import": "./dist/spreadsheets/duckdb.js"
+    "./spreadsheets/sql": {
+      "types": "./dist/spreadsheets/sql.d.ts",
+      "import": "./dist/spreadsheets/sql.js"
+    },
+    "./spreadsheets/sqlite": {
+      "types": "./dist/spreadsheets/sqlite.d.ts",
+      "import": "./dist/spreadsheets/sqlite.js"
     },
     "./spreadsheets/styles.css": "./src/spreadsheets/styles.css",
     "./spreadsheets/univer.css": "./src/spreadsheets/univer.css",
@@ -274,7 +281,8 @@
     "csv-parse": "7.0.3",
     "csv-stringify": "6.9.0",
     "@jini-ai/file-processor": "workspace:*",
-    "@jini-ai/agent-plugins": "workspace:*",
+    "better-sqlite3": "13.0.3",
+    "@types/better-sqlite3": "7.6.13",
     "rxjs": "7.8.2",
     "@types/yauzl": "^3.4.0",
     "zod": "^4.3.6",
@@ -292,6 +300,7 @@
     "jszip": "3.10.2"
   },
   "peerDependencies": {
+    "better-sqlite3": "^13.0.0",
     "@tiptap/core": "3.35.1",
     "@tiptap/pm": "3.35.1",
     "@tiptap/react": "3.35.1",
@@ -316,6 +325,7 @@
     "kysely": "^0.29.6"
   },
   "peerDependenciesMeta": {
+    "better-sqlite3": { "optional": true },
     "@tiptap/core": {
       "optional": true
     },

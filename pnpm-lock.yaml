@@ -1731,9 +1731,6 @@ importers:
         specifier: ^7.2.5
         version: 7.2.5
     devDependencies:
-      '@jini-ai/agent-plugins':
-        specifier: workspace:*
-        version: link:../agent-plugins
       '@jini-ai/db':
         specifier: workspace:^
         version: link:../db
@@ -1764,6 +1761,9 @@ importers:
       '@tiptap/starter-kit':
         specifier: 3.35.1
         version: 3.35.1
+      '@types/better-sqlite3':
+        specifier: 7.6.13
+        version: 7.6.13
       '@types/react':
         specifier: ^19.2.0
         version: 19.2.17
@@ -1797,6 +1797,9 @@ importers:
       '@univerjs/sheets-formula':
         specifier: 1.6.2
         version: 1.6.2(react@19.2.7)(rxjs@7.8.2)
+      better-sqlite3:
+        specifier: 13.0.3
+        version: 13.0.3
       csv-parse:
         specifier: 7.0.3
         version: 7.0.3
@@ -2033,7 +2036,7 @@ importers:
         version: 1.260.2
       posthog-node:
         specifier: 5.55.1
-        version: 5.55.1
+        version: 5.55.1(rxjs@7.8.2)
       react:
         specifier: 19.2.7
         version: 19.2.7
@@ -18057,10 +18060,6 @@ snapshots:
       web-vitals: 4.2.4
     transitivePeerDependencies:
       - preact-render-to-string
-
-  posthog-node@5.55.1:
-    dependencies:
-      '@posthog/core': 1.60.1
 
   posthog-node@5.55.1(rxjs@7.8.2):
     dependencies:
