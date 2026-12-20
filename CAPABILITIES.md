@@ -1620,3 +1620,4 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Author purpose, usage notes, keywords and discovery metadata in `jini-agent-tools.json` | `@jini-ai/agent-plugins/lifecycle/tools` | Use `defineAgentPluginToolContribution` and `createAgentPluginToolProjection`. |
 | Project tool descriptions and search vocabulary | `@jini-ai/agentic`, `@jini-ai/mcp` | WebMCP registrations and MCP catalog entries carry `purpose`, `usageNotes` and `keywords`. |
 | Configure manifest, CSS, font and archive budgets through the packageLimits option | `@jini-ai/theming` | Share `ThemePackageLimits` across `checkThemePackage`, browser uploads and the appearance service. |
+| Require the exact Bearer scheme and spacing on local access requests | `@jini-ai/http-kit/local-access` | Set `strictBearer: true` on `LocalAccessPolicy`. |
