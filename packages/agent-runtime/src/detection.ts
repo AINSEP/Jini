@@ -330,9 +330,10 @@ async function probeAuthOnly(
   { def, launchPath, selectedPath, probeEnv }: { def: RuntimeAgentDef; launchPath: string; selectedPath: string; probeEnv: NodeJS.ProcessEnv },
   options: DetectionOptions,
 ): Promise<DetectedAgent> {
+  const { argsByAgent, ...authOptions } = options.authOnly ?? {};
   const auth = await runDiscoveryStage('auth', def, options, () => probeAgentAuthStatus(
     { def, resolvedBin: launchPath, env: probeEnv },
-    { args: options.authOnly?.argsByAgent?.[def.id], classify: options.authOnly?.classify, signal: options.signal },
+    { ...authOptions, args: argsByAgent?.[def.id], signal: options.signal },
   )).catch(error => {
     options.signal?.throwIfAborted();
     // A classifier failure must not change the executable-presence result.

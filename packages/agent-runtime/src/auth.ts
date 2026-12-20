@@ -207,13 +207,15 @@ export type ClassifyAuthProbe = (input: {
 }) => Pick<AgentAuthProbeResult, 'status' | 'message'> | null;
 
 export interface AuthOnlyDiscoveryOptions {
+  /** Maximum captured bytes per stream for the auth probe. Defaults to 1 MiB. */
+  maxBuffer?: number;
   /** Override the auth probe arguments for an agent, including agents without a built-in probe. */
   argsByAgent?: Readonly<Record<string, readonly string[]>>;
   /** Classify bounded output from a numeric exit. Return null to use the built-in classification. */
   classify?: ClassifyAuthProbe;
 }
 
-type AuthProbeOptions = {
+type AuthProbeOptions = Pick<AuthOnlyDiscoveryOptions, 'maxBuffer'> & {
   hostName?: string;
   args?: readonly string[] | undefined;
   classify?: ClassifyAuthProbe | undefined;
@@ -239,12 +241,12 @@ function probedFailureWithContext(
 
 async function runAuthProbe(
   { probe, resolvedBin, env }: { probe: AuthProbeSpec; resolvedBin: string; env: RuntimeEnv },
-  { signal }: AuthProbeOptions,
+  { signal, maxBuffer = 1024 * 1024 }: AuthProbeOptions,
 ) {
   return execAgentFile({ command: resolvedBin, args: probe.args }, { options: {
     env: env as NodeJS.ProcessEnv,
     timeout: probe.timeoutMs ?? 5000,
-    maxBuffer: 1024 * 1024,
+    maxBuffer,
     ...(signal && { signal }),
   } });
 }
@@ -308,14 +310,14 @@ function probeRejectionResult(
 // their auth status is inferred only from a real chat failure's error text.
 export async function probeAgentAuthStatus(
   { def, resolvedBin, env }: { def: AuthProbeDef; resolvedBin: string; env: RuntimeEnv },
-  { hostName = DEFAULT_HOST_NAME, args, classify, signal }: AuthProbeOptions = {},
+  { hostName = DEFAULT_HOST_NAME, args, classify, ...processOptions }: AuthProbeOptions = {},
 ): Promise<AgentAuthProbeResult | null> {
   const probe = args ? { ...def.authProbe, args: [...args] } : def.authProbe;
   if (!probe) return null;
   // Explicit probes must collect evidence even when an environment key is present.
   if (!args && !classify && hasProbeSatisfyingApiKey(def, env)) return { status: 'ok' };
   const resultOptions = { hostName, classify };
-  return runAuthProbe({ probe, resolvedBin, env }, { signal }).then(
+  return runAuthProbe({ probe, resolvedBin, env }, processOptions).then(
     output => probeSuccessResult(def, output, resultOptions),
     error => probeRejectionResult({ def, probe, error }, resultOptions),
   );
