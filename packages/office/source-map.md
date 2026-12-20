@@ -136,3 +136,15 @@ Source revision `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
 - `features/notes-office/src/tools/edits.ts` — Ported command metadata and schemas, with workspace-bound transport and approval.
 - `features/notes-office/src/tools/search.ts` — Ported command metadata and schemas, with workspace-bound transport and approval.
 - `features/notes-office/src/tools/stickies.ts` — Ported command metadata and schemas, with workspace-bound transport and approval.
+- `features/notes-office/src/react/NotesPage.tsx` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/NoteEditor.tsx` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/NoteLinks.tsx` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/Backlinks.tsx` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/QuickNoteDetails.tsx` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/ports.ts` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/notes.css` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/stickies/StickiesBoard.tsx` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/stickies/StickyEditor.tsx` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/stickies/StickyWindow.tsx` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/stickies/ports.ts` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/stickies/stickies.css` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.

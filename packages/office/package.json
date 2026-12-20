@@ -37,7 +37,11 @@
       "./notes/sqlite": "node",
       "./notes/wire": "universal",
       "./stickies/sqlite": "node",
-      "./stickies/wire": "universal"
+      "./stickies/wire": "universal",
+      "./notes/react": "browser",
+      "./notes/styles.css": "browser",
+      "./stickies/react": "browser",
+      "./stickies/styles.css": "browser"
     },
     "optionalPeerEntries": {
       "@tiptap/core": [
@@ -62,10 +66,14 @@
         "./docs/tiptap"
       ],
       "react": [
-        "./docs/tiptap"
+        "./docs/tiptap",
+        "./notes/react",
+        "./stickies/react"
       ],
       "react-dom": [
-        "./docs/tiptap"
+        "./docs/tiptap",
+        "./notes/react",
+        "./stickies/react"
       ],
       "jszip": [
         "./docs/docx"
@@ -110,6 +118,15 @@
       ],
       "kysely": [
         "./storage/sqlite"
+      ],
+      "@dnd-kit/core": [
+        "./stickies/react"
+      ],
+      "@dnd-kit/sortable": [
+        "./stickies/react"
+      ],
+      "@dnd-kit/utilities": [
+        "./stickies/react"
       ]
     },
     "optionalPeers": {
@@ -134,7 +151,10 @@
       "csv-parse": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install csv-parse before enabling the corresponding spreadsheet adapter.",
       "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install csv-stringify before enabling the corresponding spreadsheet adapter.",
       "rxjs": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install rxjs before enabling the corresponding spreadsheet adapter.",
-      "kysely": "opt-in: SQLite storage — install kysely to import @jini-ai/office/storage/sqlite."
+      "kysely": "opt-in: SQLite storage — install kysely to import @jini-ai/office/storage/sqlite.",
+      "@dnd-kit/core": "Optional sticky board adapter dependency. Install @dnd-kit/core to mount the board.",
+      "@dnd-kit/sortable": "Optional sticky board adapter dependency. Install @dnd-kit/sortable to mount the board.",
+      "@dnd-kit/utilities": "Optional sticky board adapter dependency. Install @dnd-kit/utilities to mount the board."
     }
   },
   "type": "module",
@@ -249,7 +269,17 @@
     "./stickies/wire": {
       "types": "./dist/stickies/wire.d.ts",
       "import": "./dist/stickies/wire.js"
-    }
+    },
+    "./notes/react": {
+      "types": "./dist/notes/react/index.d.ts",
+      "import": "./dist/notes/react/index.js"
+    },
+    "./notes/styles.css": "./styles/notes.css",
+    "./stickies/react": {
+      "types": "./dist/stickies/react/index.d.ts",
+      "import": "./dist/stickies/react/index.js"
+    },
+    "./stickies/styles.css": "./styles/stickies.css"
   },
   "files": [
     "dist",
@@ -259,7 +289,9 @@
     "source-map.md",
     "!dist/**/*.map",
     "TIPTAP-UI-LICENSE",
-    "src/spreadsheets/*.css"
+    "src/spreadsheets/*.css",
+    "styles/notes.css",
+    "styles/stickies.css"
   ],
   "publishConfig": {
     "access": "public",
@@ -309,7 +341,10 @@
     "react-dom": "^19.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "jszip": "3.10.2"
+    "jszip": "3.10.2",
+    "@dnd-kit/core": "6.3.1",
+    "@dnd-kit/sortable": "10.0.0",
+    "@dnd-kit/utilities": "3.2.2"
   },
   "peerDependencies": {
     "@tiptap/core": "3.35.1",
@@ -333,7 +368,10 @@
     "csv-parse": "7.0.3",
     "csv-stringify": "6.9.0",
     "rxjs": "7.8.2",
-    "kysely": "^0.29.6"
+    "kysely": "^0.29.6",
+    "@dnd-kit/core": "6.3.1",
+    "@dnd-kit/sortable": "10.0.0",
+    "@dnd-kit/utilities": "3.2.2"
   },
   "peerDependenciesMeta": {
     "@tiptap/core": {
@@ -400,6 +438,15 @@
       "optional": true
     },
     "kysely": {
+      "optional": true
+    },
+    "@dnd-kit/core": {
+      "optional": true
+    },
+    "@dnd-kit/sortable": {
+      "optional": true
+    },
+    "@dnd-kit/utilities": {
       "optional": true
     }
   }
