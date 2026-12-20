@@ -639,15 +639,17 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect(reports[0]?.error).toHaveProperty('message', `${bad.id}: input example ignored — does not match field "/id" Source: registry.`);
   });
 
-  it('refuses typed MCP publication for an authenticated frontend registration', async () => {
+  it('lists and calls typed MCP tools carrying frontend scope metadata', async () => {
     const draft = operation({ id: 'content_draft_state', metadata: { callerScope: 'authenticated-frontend' } });
-    const { client } = await bootWireServer({ tools: TOOL_CATALOG_TOOLS,
-      fetchImpl: async () => Response.json(draft), delegatedTools: { runId: 'run', initialTools: [draft] } });
-    const initial = (await client.listTools()).tools;
-    expect(initial.map(tool => tool.name)).toEqual(TOOL_CATALOG_TOOLS.map(tool => tool.name));
-    const result = await client.callTool({ name: 'describe_tool', arguments: { id: draft.id } });
-    expect(result.isError).toBe(true);
-    expect((await client.listTools()).tools).toEqual(initial);
+    const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ result: { status: 'completed', output: { opened: true } } }));
+    const { client } = await bootWireServer({ tools: TOOL_CATALOG_TOOLS, fetchImpl,
+      delegatedTools: { runId: 'run', initialTools: [draft] } });
+    const typed = (await client.listTools()).tools.find(tool => tool.annotations?.title === draft.id)!;
+    expect(typed.inputSchema).toEqual(draft.inputSchema);
+    const result = await client.callTool({ name: typed.name, arguments: { id: 'draft-1' } });
+    expect(result.isError).toBeUndefined();
+    expect(JSON.parse((result.content as { text: string }[])[0]!.text)).toEqual({ opened: true });
+    expect(fetchImpl).toHaveBeenCalledOnce();
   });
 
   it('keeps schema extensions and treats missing read-only classification conservatively', async () => {

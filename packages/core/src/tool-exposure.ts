@@ -216,7 +216,7 @@ export function createToolExposure(
   return Object.freeze({
     promote({ toolIds }: { toolIds: readonly string[] }, _optional = {}): ToolExposurePromotion {
       const descriptors = registry.list({}).filter(descriptor =>
-        descriptor.unavailableReason === undefined && descriptor.metadata?.callerScope !== 'host-only');
+        descriptor.unavailableReason === undefined);
       indexNames(names, descriptors.map(descriptor => descriptor.id));
       const result = promoteDescriptors(snapshot, toolIds, descriptors, names, { maxTools, maxSchemaBytes });
       snapshot = result.snapshot;
