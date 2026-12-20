@@ -27,8 +27,25 @@ const permission = 'commerce.payments.manage';
 const name = 'commerce_resolve_unknown';
 /** Declared resolution contract for hosts that audit their assembled tool catalogs. */
 export const commerceResolutionToolCatalog: AgentToolDefinition[] = [{
-  name, sideEffects: 'mutates-durable-state', authorization: { permission }, actorClassRule: 'confirmer-must-equal-own-delegatedBy',
-  description: 'Records a human-verified outcome for a stuck order payment after a confirmation card naming order, amount, mode and outcome. First verify the payment in the provider dashboard or with provider support; never infer failure from an expired replay window. Requires the buyer order ID, succeeded/failed and verification reason. Writes audited ledger evidence only after approval; does not contact the provider or move money.',
+  name,
+  purpose: 'Record a human-verified outcome for a stuck or unknown order payment.',
+  metadata: {
+    search: {
+      keywords: 'resolve stuck unknown payment order outcome reconcile ledger',
+      queries: [
+        'Mark a stuck order payment as failed after checking with the payment provider.',
+        'Record the verified result for a payment stuck in unknown status.',
+      ],
+    },
+  },
+  sideEffects: 'mutates-durable-state', authorization: { permission }, actorClassRule: 'confirmer-must-equal-own-delegatedBy',
+  description: `Record a human-verified succeeded or failed outcome in the payment ledger for a stuck or unknown order payment after human confirmation.
+Use when: An order payment is stuck with an unknown outcome or an unconfirmed session older than 25 hours, and a human has verified the actual result in the payment provider dashboard or with provider support.
+Don't use when: Reading a payment's current status — use commerce_payments_get instead; refunding a succeeded payment — use commerce_payments_refund instead; capturing or voiding an authorization — use commerce_payments_capture or commerce_payments_void instead. Never infer failure from a timeout or an expired replay window.
+Arguments: orderId (1–200 non-blank characters) is the buyer order ID; outcome must be 'succeeded' or 'failed' after provider verification; reason (1–500 non-blank characters) records the verification evidence. Payment scope, paymentId, and amount are loaded from storage, never from input.
+Returns: On settlement: { ok: true, payment, refund } (payment is the updated PaymentView; refund is null for intent resolution). On missing payment or non-confirmation: { ok: false, reason, message } (reason: 'order-payment-not-found', 'abandoned', or the confirmation refusal reason). On ledger refusal: { ok: false, error: { code: 'INVALID_REQUEST', message } }.
+Side effects: Shows a confirmation card naming order, payment, amount, mode, and outcome with no remembered approval; only after explicit human confirmation does it settle the payment in the ledger and append an audited operator action row. Does not contact the payment provider or move money.
+Fails when: Caller lacks commerce.payments.manage authorization, input has unknown, blank, or invalid fields or an invalid outcome (ToolInputError), no payment exists for the order in this workspace (reason 'order-payment-not-found'), the human declines or the run aborts (reason 'abandoned'), or the payment is not eligible for resolution (INVALID_REQUEST).`,
   inputExample: { orderId: 'example-order-id', outcome: 'failed', reason: 'Provider support confirmed the example payment failed.' },
   usageNotes: 'Replace all three example values with the real order ID, verified outcome and supporting evidence. The example outcome is not a default. Never infer failure from a timeout.',
   inputSchema: { type: 'object', additionalProperties: false, required: ['orderId', 'outcome', 'reason'], properties: {

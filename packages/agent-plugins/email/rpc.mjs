@@ -66,12 +66,48 @@ export function createEmailTools({ env, drivers, now = Date.now }) {
     additionalProperties: false,
   };
   return [
-    tool('channel_inspect', 'Verify the configured inbox and outgoing mail account.', {}, [], verifyAccount({ env, drivers })),
-    tool('channel_receive', 'Read recent authenticated inbox messages.', { cursor }, [], receiveMessages({ env, drivers, now })),
-    tool('channel_deliver', 'Send approved text or reply within an email thread.', {
-      peer, text: { type: 'string', minLength: 1, maxLength: 1800 }, context: { type: 'string', maxLength: 1024 },
-      requestReply: { type: 'boolean' },
-    }, ['peer', 'text'], sendMessage({ env, drivers }), false),
+    tool(
+      'channel_inspect',
+      'Verify the configured inbox (IMAP) and outgoing mail (SMTP) account login.\n' +
+      'Use when: You need to confirm that the configured email mailbox credentials can connect to both IMAP and SMTP.\n' +
+      'Don\'t use when: You want to read incoming emails — use channel_receive instead. To send an email, use channel_deliver.\n' +
+      'Arguments: None. Pass {} or omit input.\n' +
+      'Returns: { id, label } where both fields hold the verified mailbox email address.\n' +
+      'Side effects: None — read-only; opens and closes read-only IMAP and SMTP verification connections without modifying mailbox state.\n' +
+      'Fails when: Throws "Invalid email account configuration." when the stored credential is missing or malformed, or "Could not verify the inbox and outbound mail login." when either IMAP or SMTP verification fails.\n' +
+      'Keywords: verify email, test mailbox, check email login, imap smtp status\n' +
+      'Example requests: "Check if my email account is connected properly.", "Verify that inbox and outgoing mail work."',
+      {}, [], verifyAccount({ env, drivers }),
+    ),
+    tool(
+      'channel_receive',
+      'Read recent authenticated messages from the configured email inbox.\n' +
+      'Use when: You want to poll recent incoming emails (up to 8 per batch from the last 24 hours) and advance an inbox checkpoint.\n' +
+      'Don\'t use when: You only want to verify the account connection — use channel_inspect instead. To send an email or reply, use channel_deliver.\n' +
+      'Arguments: Optional cursor string matching `<uidValidity>:<uid>` from a prior call\'s checkpoint to resume after already-scanned messages.\n' +
+      'Returns: { updates, checkpoint, problem }, where updates is an array of { cursor, message } entries, checkpoint is the next cursor string, and problem is true if polling failed (leaving checkpoint unchanged).\n' +
+      'Side effects: None — opens INBOX with a read-only lock and never deletes, moves or marks messages read.\n' +
+      'Fails when: Throws "Invalid email account configuration." for malformed credentials or "Invalid inbox checkpoint." for a malformed cursor; IMAP search or fetch failures return { updates: [], checkpoint, problem: true } instead of throwing.\n' +
+      'Keywords: read email, check inbox, incoming emails, fetch mail, email messages\n' +
+      'Example requests: "Check my inbox for new emails.", "Read the latest messages sent to my email."',
+      { cursor }, [], receiveMessages({ env, drivers, now }),
+    ),
+    tool(
+      'channel_deliver',
+      'Send approved plain text or reply within an email thread to a direct recipient.\n' +
+      'Use when: The host has granted a single-use send approval and you need to send an email or thread reply to one direct mailbox address.\n' +
+      'Don\'t use when: You want to read incoming emails — use channel_receive instead. To verify account login, use channel_inspect.\n' +
+      'Arguments: peer requires { chatId, userId } set to the same direct recipient email address (never the configured mailbox itself); text is required (1–1800 chars, non-blank); optional context (up to 1024 chars) supplies thread reply headers; optional requestReply boolean.\n' +
+      'Returns: { kind: "delivered", messageId, confirmation: "accepted" }, { kind: "confirmed-no-effect" } (SMTP 4xx), { kind: "permanent-failure" } (invalid recipient/text/context, SMTP 5xx or EAUTH/EENVELOPE/ETLS), or { kind: "uncertain" } (timeout or unconfirmed acceptance).\n' +
+      'Side effects: Consumes the single-use send grant immediately and sends one outbound email over SMTP. Never retry automatically on uncertain outcomes.\n' +
+      'Fails when: Throws "An approved email delivery grant can only be used once." if called more than once per grant, or "Invalid email account configuration." if the write credential is missing or invalid; SMTP or recipient validation failures return a structured kind instead of throwing.\n' +
+      'Keywords: send email, reply email, email recipient, outbound mail\n' +
+      'Example requests: "Send an email reply to the customer.", "Email them the confirmation details."',
+      {
+        peer, text: { type: 'string', minLength: 1, maxLength: 1800 }, context: { type: 'string', maxLength: 1024 },
+        requestReply: { type: 'boolean' },
+      }, ['peer', 'text'], sendMessage({ env, drivers }), false,
+    ),
   ];
 }
 

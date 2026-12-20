@@ -14,7 +14,23 @@ export interface Deps { workspaceId: string; authorize: AuthorizeFn; paymentRunt
 /** Catalog for the admin service exposed through this standalone contributor. */
 export const catalog: AgentToolDefinition[] = [{
   name: "commerce_get_status",
-  description: "Checks store and commerce setup status and available payment providers. Call to ask whether checkout, subscriptions, webhooks or revenue reporting are supported yet. Returns {contractVersion, workspaceId, paymentRuntime, providers, configuration, capabilities}, with unavailable capabilities explicitly marked. The optional checkout field reports activated checkout readiness. Read-only: no money is moved, credentials returned, or configuration changed. Provider discovery alone does not mean checkout is configured.",
+  purpose: "Check workspace commerce setup status, available payment providers, and checkout readiness.",
+  description: `Checks store and commerce setup status, registered payment providers, capability availability, and optional checkout readiness for this workspace.
+Use when: Determining whether payment providers are composed and whether checkout, subscriptions, webhook reconciliation, or revenue reporting are currently available. Provider discovery alone does not mean checkout is ready.
+Don't use when: Creating products or prices — use commerce_create_product or commerce_create_price instead; inspecting payment transactions or payment provider details — use payments_get or payments_list_providers instead.
+Arguments: Takes no arguments (empty object {}).
+Returns: { contractVersion, workspaceId, paymentRuntime: { status, reason }, providers, checkout?, configuration: { status, schema, reason }, capabilities: { providerDiscovery, checkout, subscriptions, webhookReconciliation, revenue } }. When checkout is present it includes { active, ready, reason, webhookUrl?, needsAttention? } (up to 10 needsAttention entries).
+Side effects: None; read-only status lookup that moves no money, returns no credentials, runs no activation or migrations, and modifies no configuration.
+Fails when: Caller lacks admin.integrations.manage permission (ToolPermissionDeniedError), checkout status belongs to a different workspace (CommerceUnavailableError), or an injected status/provider runtime throws.`,
+  metadata: {
+    search: {
+      keywords: "store status commerce setup payment providers checkout readiness",
+      queries: [
+        "Is checkout and payment processing set up on my store yet?",
+        "Which payment providers and commerce features are available in this workspace?",
+      ],
+    },
+  },
   sideEffects: "none",
   authorization: { permission: "admin.integrations.manage" },
   inputExample: {},

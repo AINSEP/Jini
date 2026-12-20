@@ -62,7 +62,6 @@ function strict(properties: Readonly<Record<string, unknown>>, required: readonl
   return { type: "object", additionalProperties: false, required, properties };
 }
 
-const APPROVAL = "Shows the human a confirmation card naming the payment, amount, mode (live/test) and idempotency key; nothing happens unless they confirm. Returns {ok:false, reason} when refused, declined, expired or abandoned.";
 const EXAMPLE_PAYMENT_ID = "example-payment-id";
 const PAYMENT_NOTES = "Replace the fictional payment ID with the actual ID for the intended payment in this account.";
 const PAYMENT_AMOUNT_NOTES = `${PAYMENT_NOTES} Replace the sample amount with the exact amount the operator requested, in the payment's currency and in whole minor units.`;
@@ -83,33 +82,73 @@ export function paymentsToolCatalog(
   return [
     {
       name: PAYMENTS_TOOL_IDS.get,
-      description: "Reads one payment of the run's payment account: status, amount, captured, refunded, held and disputed money, reference and any next action. Read-only.",
+      purpose: "Read one payment's status, amounts, reference, and next action in the current account.",
+      description: `Read one payment's status, amounts, reference, and next action in the run's bound payment account.
+Use when: You have a paymentId and need to inspect its status, currency, captured/refunded/held/disputed amounts, reference, or next action before refunding, capturing, or voiding it.
+Don't use when: You want to see which payment providers and capabilities are registered — use commerce_payments_list_providers instead; or you want to move money — use commerce_payments_refund, commerce_payments_capture, or commerce_payments_void instead.
+Arguments: Required paymentId (1 to 128 chars) belonging to the run's bound payment account; no extra properties are accepted.
+Returns: { ok: true, payment } with status, amount, captured, refunded, held, disputed, reference, and nextAction, or { ok: false, reason: "no-payment-scope" | "payment-not-found", message }.
+Side effects: None; read-only and reveals no provider credentials.
+Fails when: Input is invalid or has extra keys (ToolInputError), or the caller lacks the configured read permission (default commerce.payments.read, ToolPermissionDeniedError); missing scope or unknown payment returns ok:false with reason "no-payment-scope" or "payment-not-found".
+Keywords: payment status, inspect transaction, payment details. Examples: "Check the status and amount of this payment." / "How much of this payment has been captured or refunded?"`,
       sideEffects: "none", authorization: read, inputSchema: strict({ paymentId: PAYMENT_ID }, ["paymentId"]),
       inputExample: { paymentId: EXAMPLE_PAYMENT_ID }, usageNotes: PAYMENT_NOTES,
     },
     {
       name: PAYMENTS_TOOL_IDS.listProviders,
-      description: "Lists the registered payment providers and what each supports (refunds none/full/partial, capture auto/manual). Read-only; says nothing about credentials.",
+      purpose: "List registered payment providers and their supported refund and capture capabilities.",
+      description: `List registered payment providers and what refund, capture, void, dispute, retrieve, and currency capabilities each supports.
+Use when: You need to check which payment providers are registered and whether they support manual capture, voids, or full/partial refunds.
+Don't use when: You want to inspect a specific payment record — use commerce_payments_get instead.
+Arguments: Takes no arguments; omit input or pass an empty object {}.
+Returns: { ok: true, providers } listing each provider's metadata and capabilities, or { ok: false, reason: "no-payment-scope", message }.
+Side effects: None; read-only and reveals no credentials or account secrets.
+Fails when: Any unexpected argument is supplied (ToolInputError), or the caller lacks the configured read permission (default commerce.payments.read, ToolPermissionDeniedError); missing payment scope returns ok:false with reason "no-payment-scope".
+Keywords: payment providers, gateway capabilities, refund support. Examples: "Which payment providers are available here?" / "Does our payment provider support partial refunds or manual capture?"`,
       sideEffects: "none", authorization: read, inputSchema: strict({}, []),
       inputExample: {},
     },
     {
       name: PAYMENTS_TOOL_IDS.refund,
-      description: `Refunds money from a succeeded payment back to the payer. Irreversible. ${APPROVAL}`,
+      purpose: "Refund money from a succeeded payment back to the payer after human confirmation.",
+      description: `Refund money from a succeeded payment back to the payer after explicit human confirmation.
+Use when: An operator asks to issue a full or partial refund on an already-captured payment in the run's bound payment account.
+Don't use when: The payment is only authorized and not yet captured — use commerce_payments_void instead; or you need to check the payment's currency and captured amount first — use commerce_payments_get instead.
+Arguments: Required paymentId and amount ({ minorUnits: integer >= 1, currency: 3-letter uppercase ISO-4217 code matching the payment }); optional reason (max 500 chars) and optional idempotencyKey to safely retry an earlier refund request.
+Returns: { ok: true, operation: "refund", replayed, idempotencyKey, payment, refund } on success; or { ok: false, reason, message } where reason is "no-payment-scope", "payment-not-found", "currency-mismatch", "declined", "expired", "abandoned", or "payment-error" (with error.code and idempotencyKey).
+Side effects: Irreversible money movement — shows a human confirmation card (never remembered), mints a single-use grant on approval, writes ledger rows, and calls the provider to refund the payer; nothing moves if declined, expired, or abandoned.
+Fails when: Input or amount is invalid (ToolInputError), the caller lacks the configured manage permission (default commerce.payments.manage, ToolPermissionDeniedError), human confirmation is not granted (reason: "declined" | "expired" | "abandoned"), scope/payment/currency checks fail ("no-payment-scope" | "payment-not-found" | "currency-mismatch"), or the provider rejects the refund (reason: "payment-error" with error.code such as CAPABILITY_UNSUPPORTED, CURRENCY_UNSUPPORTED, INVALID_REQUEST, DECLINED, TRANSPORT_ERROR, PROVIDER_ERROR, IDEMPOTENCY_CONFLICT, RISK_DENIED, NO_CREDENTIALS_CONFIGURED, PROVIDER_NOT_REGISTERED, or GRANT_INVALID).
+Keywords: refund payment, return money, partial refund. Examples: "Refund $12.00 on this customer's payment." / "Issue a full refund for this order payment."`,
       sideEffects: "mutates-durable-state", authorization: manage, actorClassRule: human,
       inputSchema: strict({ paymentId: PAYMENT_ID, amount: AMOUNT, reason: REASON, idempotencyKey: IDEMPOTENCY_KEY }, ["paymentId", "amount"]),
       inputExample: { paymentId: EXAMPLE_PAYMENT_ID, amount: { minorUnits: 1200, currency: "USD" } }, usageNotes: PAYMENT_AMOUNT_NOTES,
     },
     {
       name: PAYMENTS_TOOL_IDS.capture,
-      description: `Captures (collects) an authorized manual-capture payment, up to the authorized amount. Irreversible. ${APPROVAL}`,
+      purpose: "Capture funds from an authorized manual-capture payment after human confirmation.",
+      description: `Capture (collect) funds from an authorized manual-capture payment up to the authorized amount after explicit human confirmation.
+Use when: A payment was authorized with manual capture and an operator asks to collect the authorized funds.
+Don't use when: You want to release an uncaptured authorization without charging the payer — use commerce_payments_void instead; or you want to return already-collected money — use commerce_payments_refund instead; or you need to check the authorized amount first — use commerce_payments_get instead.
+Arguments: Required paymentId and amount ({ minorUnits: integer >= 1, currency: 3-letter uppercase ISO-4217 code matching the payment }); optional idempotencyKey to safely retry an earlier capture request.
+Returns: { ok: true, operation: "capture", replayed, idempotencyKey, payment } on success; or { ok: false, reason, message } where reason is "no-payment-scope", "payment-not-found", "currency-mismatch", "declined", "expired", "abandoned", or "payment-error" (with error.code, idempotencyKey, and optional payment).
+Side effects: Irreversible money movement — shows a human confirmation card (never remembered), mints a single-use grant on approval, writes ledger rows, and calls the provider to capture funds; nothing moves if declined, expired, or abandoned.
+Fails when: Input or amount is invalid (ToolInputError), the caller lacks the configured manage permission (default commerce.payments.manage, ToolPermissionDeniedError), human confirmation is not granted (reason: "declined" | "expired" | "abandoned"), scope/payment/currency checks fail ("no-payment-scope" | "payment-not-found" | "currency-mismatch"), or the provider rejects the capture (reason: "payment-error" with error.code such as CAPABILITY_UNSUPPORTED, CURRENCY_UNSUPPORTED, INVALID_REQUEST, DECLINED, TRANSPORT_ERROR, PROVIDER_ERROR, IDEMPOTENCY_CONFLICT, RISK_DENIED, NO_CREDENTIALS_CONFIGURED, PROVIDER_NOT_REGISTERED, or GRANT_INVALID).
+Keywords: capture payment, collect funds, settle authorization. Examples: "Capture the authorized payment for this order." / "Collect $12.00 from this held payment authorization."`,
       sideEffects: "mutates-durable-state", authorization: manage, actorClassRule: human,
       inputSchema: strict({ paymentId: PAYMENT_ID, amount: AMOUNT, idempotencyKey: IDEMPOTENCY_KEY }, ["paymentId", "amount"]),
       inputExample: { paymentId: EXAMPLE_PAYMENT_ID, amount: { minorUnits: 1200, currency: "USD" } }, usageNotes: PAYMENT_AMOUNT_NOTES,
     },
     {
       name: PAYMENTS_TOOL_IDS.void,
-      description: `Voids (releases) an uncaptured authorization so the payer is never charged. Irreversible. ${APPROVAL}`,
+      purpose: "Void an uncaptured payment authorization after human confirmation.",
+      description: `Void (release) an uncaptured payment authorization so the payer is never charged, after explicit human confirmation.
+Use when: An operator wants to cancel a held, uncaptured authorization and release the entire authorized amount.
+Don't use when: The payment has already been captured — use commerce_payments_refund instead; or you want to collect the authorized funds — use commerce_payments_capture instead; or you need to check whether the payment is still uncaptured — use commerce_payments_get instead.
+Arguments: Required paymentId; optional idempotencyKey to safely retry an earlier void request (no amount argument is accepted because void releases the full authorization).
+Returns: { ok: true, operation: "void", replayed, idempotencyKey, payment } on success; or { ok: false, reason, message } where reason is "no-payment-scope", "payment-not-found", "declined", "expired", "abandoned", or "payment-error" (with error.code, idempotencyKey, and optional payment).
+Side effects: Irreversible authorization release — shows a human confirmation card (never remembered), mints a single-use grant on approval, writes ledger rows, and calls the provider to void the hold; nothing changes if declined, expired, or abandoned.
+Fails when: Input is invalid or has extra keys (ToolInputError), the caller lacks the configured manage permission (default commerce.payments.manage, ToolPermissionDeniedError), human confirmation is not granted (reason: "declined" | "expired" | "abandoned"), scope or payment lookup fails ("no-payment-scope" | "payment-not-found"), or the provider rejects the void (reason: "payment-error" with error.code such as CAPABILITY_UNSUPPORTED, INVALID_REQUEST, DECLINED, TRANSPORT_ERROR, PROVIDER_ERROR, IDEMPOTENCY_CONFLICT, RISK_DENIED, NO_CREDENTIALS_CONFIGURED, PROVIDER_NOT_REGISTERED, or GRANT_INVALID).
+Keywords: void payment, release authorization, cancel hold. Examples: "Void this uncaptured payment authorization." / "Cancel the card hold so the customer is not charged."`,
       sideEffects: "mutates-durable-state", authorization: manage, actorClassRule: human,
       inputSchema: strict({ paymentId: PAYMENT_ID, idempotencyKey: IDEMPOTENCY_KEY }, ["paymentId"]),
       inputExample: { paymentId: EXAMPLE_PAYMENT_ID }, usageNotes: PAYMENT_NOTES,

@@ -155,7 +155,15 @@ export function createDaemonDbToolRegistrations(requiredArgs: CreateDaemonDbTool
     inspect: {
       descriptor: {
         id: DB_INSPECT_TOOL_ID,
-        description: 'Inspects the daemon SQLite database: schema version, table list, row counts, on-disk size.',
+        purpose: 'Inspect the daemon database schema version, tables, row counts, and size.',
+        description: `Inspect the daemon database to report its engine kind, location, schema version, tables, row counts, and on-disk size.
+Use when: You need an overview of the daemon database's current size, schema version, or table row counts before running maintenance or diagnosing storage growth.
+Don't use when: You want to check for SQLite corruption or foreign-key errors — use daemon.db.verify instead; or you want to reclaim unused disk space — use daemon.db.vacuum instead.
+Arguments: Takes no arguments (omit input or pass undefined).
+Returns: { kind, location, sizeBytes, schemaVersion, tables, generatedAt } where each entry in tables has { name, rowCount }.
+Side effects: None; read-only inspection (discloses internal schema names, row counts, and file size).
+Fails when: The configured ToolPolicy denies the call (default denyAllDaemonDbPolicy produces executor status 'denied' and HTTP code TOOL_OPERATION_DENIED), confirmation is refused ('confirmation-denied' / TOOL_OPERATION_DENIED), execution times out or is cancelled ('timed-out' / 'cancelled'), or operations.inspect() throws ('failed').
+Keywords: database status, table row counts, sqlite size. Examples: "How big is the daemon database right now?" / "Show me the tables and row counts in the database."`,
         ...descriptorExtras,
       },
       policy,
@@ -164,7 +172,15 @@ export function createDaemonDbToolRegistrations(requiredArgs: CreateDaemonDbTool
     verify: {
       descriptor: {
         id: DB_VERIFY_TOOL_ID,
-        description: 'Runs a SQLite integrity/foreign-key check against the daemon database.',
+        purpose: 'Run an integrity and foreign-key check against the daemon database.',
+        description: `Run a SQLite integrity and foreign-key check against the daemon database and report any detected issues.
+Use when: You suspect database corruption or broken foreign-key references, or want to verify database health before or after maintenance.
+Don't use when: You only need table counts, schema version, or file size — use daemon.db.inspect instead; or you want to compact the database file — use daemon.db.vacuum instead.
+Arguments: Optional boolean quick (defaults to false for a full integrity_check; set true for a faster quick_check).
+Returns: { ok, mode, issues, elapsedMs, generatedAt } where mode is 'integrity_check' or 'quick_check' and each issue has { kind: 'integrity' | 'foreign_key', message }.
+Side effects: None; read-only verification that does not modify or repair database rows.
+Fails when: The configured ToolPolicy denies the call (default denyAllDaemonDbPolicy produces executor status 'denied' and HTTP code TOOL_OPERATION_DENIED), confirmation is refused ('confirmation-denied' / TOOL_OPERATION_DENIED), execution times out or is cancelled ('timed-out' / 'cancelled'), or operations.verify() throws ('failed').
+Keywords: database integrity, check corruption, foreign key check. Examples: "Check if the daemon database has any corruption." / "Run a quick integrity check on the database."`,
         inputSchema: { type: 'object', additionalProperties: false, properties: { quick: { type: 'boolean' } } },
         inputExample: { quick: true },
         ...descriptorExtras,
@@ -179,7 +195,15 @@ export function createDaemonDbToolRegistrations(requiredArgs: CreateDaemonDbTool
     vacuum: {
       descriptor: {
         id: DB_VACUUM_TOOL_ID,
-        description: 'Runs SQLite VACUUM against the daemon database and reports reclaimed bytes.',
+        purpose: 'Compact the daemon database with SQLite VACUUM and report reclaimed bytes.',
+        description: `Compact the daemon database in place using SQLite VACUUM and report how many bytes were reclaimed.
+Use when: The database file has grown with unused space after deletions and you want to compact it on disk.
+Don't use when: You only want to check current size without modifying the file — use daemon.db.inspect instead; or you want to check for corruption — use daemon.db.verify instead.
+Arguments: Takes no arguments (omit input or pass undefined).
+Returns: { ok: true, beforeBytes, afterBytes, reclaimedBytes, elapsedMs }.
+Side effects: Rewrites the daemon database file in place to reclaim unused space; does not alter logical table contents or schema.
+Fails when: The configured ToolPolicy denies the call (default denyAllDaemonDbPolicy produces executor status 'denied' and HTTP code TOOL_OPERATION_DENIED), confirmation is refused ('confirmation-denied' / TOOL_OPERATION_DENIED), execution times out or is cancelled ('timed-out' / 'cancelled'), or operations.vacuum() throws ('failed').
+Keywords: compact database, reclaim disk space, sqlite vacuum. Examples: "Shrink the daemon database file to free up space." / "Run vacuum on the database and tell me how much space it freed."`,
         ...descriptorExtras,
       },
       policy,

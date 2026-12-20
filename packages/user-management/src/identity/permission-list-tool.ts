@@ -26,7 +26,15 @@ export function buildRegistrations({ deps, policy: hostPolicy }: { deps: Deps; p
 const catalog: AgentToolDefinition[] = [{
   name: "identity_policy_list_permissions",
   inputExample: { policyId: "example-editor-policy" },
-  description: `Reads the permissions and resource constraints granted by one policy. Call to explain what a role can do after finding its policy id with ${hostPolicy.policyReadToolId}. Returns {policyPermissions}, an empty array when nothing is granted. Read-only: no grants or revocations. Unknown policies are refused with lookup guidance.`,
+  purpose: "List the permissions and resource constraints granted by one access policy.",
+  description: `Reads the permission rows and resource constraints granted by a single access policy in this workspace.
+Use when: Explaining what actions a role or policy allows after obtaining its policyId from ${hostPolicy.policyReadToolId}.
+Don't use when: Finding available policies and their IDs — use ${hostPolicy.policyReadToolId} instead; listing workspace roles — use identity_role_list instead; changing or attaching a policy — use identity_policy_update or identity_policy_attach instead.
+Arguments: policyId (required non-empty string) obtained from ${hostPolicy.policyReadToolId}.
+Returns: { policyPermissions } — array of granted permission rows and resource constraints, or an empty array when the policy grants nothing.
+Side effects: None; read-only lookup that never grants, revokes, or modifies policies.
+Fails when: Caller lacks the required host read permission (ToolPermissionDeniedError), input is not an object or policyId is empty/non-string (ToolInputError), or no policy matches policyId in this workspace (ToolInputError).
+Keywords: policy permissions, access grants, role privileges. Examples: "What actions does this access policy allow?" "Show me the permissions granted by the editor policy."`,
   sideEffects: "none",
   authorization: { permission: hostPolicy.permission },
   inputSchema: { type: "object", additionalProperties: false, required: ["policyId"], properties: { policyId: { type: "string", minLength: 1 } } },

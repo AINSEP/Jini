@@ -8,7 +8,15 @@ export function agentPluginConnectAgentToolCatalogFor(required: { toolId: string
   return [
     {
       name: required.toolId,
-      description: required.description,
+      purpose: "Connect an installed Agent Plugin's account via OAuth sign-in or token card.",
+      description: `Connect an installed, enabled Agent Plugin's external account through OAuth sign-in, a declared API connection, or a token credential card. ${required.description}
+Use when: Signing in or linking an account for an installed Agent Plugin that declares an OAuth MCP server, a token-authenticated MCP server, or a declared API connection, or resuming after a previous waiting-for-sign-in result.
+Don't use when: Finding installed plugins or reading setup guidance — use search_agent_plugin_local or load_agent_plugin instead; enabling a disabled plugin — use plugins_set_enabled instead; saving a standalone API key directly — use credential_save or credential_copy_from_project instead.
+Arguments: pluginId (required non-empty string) is the ID of an installed, enabled Agent Plugin visible to the current user. Never pass plaintext secrets or tokens in tool arguments.
+Returns: { status: "connected", connectionRef? } (connectionRef is included only for a plugin-declared API connection; tokens, URLs, and row IDs are never returned), { status: "waiting-for-sign-in" } if the bounded wait elapses before sign-in finishes (call again once the user completes sign-in), or { status: "not-connected", reason, next? } / not-confirmed details (cancelled, reason, note) when skipped, declined, or cancelled.
+Side effects: Idempotently provisions the plugin's external-MCP or declared API-connection row, requests human access approval or destination choice when required, opens a sign-in or token card, and polls until connected, skipped, or timed out.
+Fails when: Caller lacks ${required.permission} (or the host's apiConnectionWrite permission for declared API connections); pluginId is invalid, not installed, disabled, has no connectable OAuth/token/API declaration, has multiple pending OAuth/token servers or API connections, changed declarations after approval, or OAuth sign-in start is refused (ToolInputError); or no interactive surface channel is available or an unsupported sign-in grant is returned (Error).
+Keywords: connect plugin, plugin sign in, oauth login, "Connect my Supabase plugin account", "Sign in to link this plugin"`,
       sideEffects: "mutates-durable-state",
       authorization: { permission: required.permission },
       inputExample: { pluginId: 'example-plugin' },

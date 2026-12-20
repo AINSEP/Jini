@@ -51,7 +51,15 @@ const SAVE_FIELD_GUIDANCE = Object.entries(SAVE_FIELDS)
 function buildCredentialSaveCatalog({ toolId, categories, description }: { toolId: string; categories: readonly string[]; description: string }): AgentToolDefinition[] {
   return [{
   name: toolId,
-  description: `${description} Choose kind first. Allowed metadata by kind (api with target rotates): ${SAVE_FIELD_GUIDANCE}.`,
+  purpose: 'Open a secure human form to save or rotate a workspace credential by domain kind.',
+  description: `${description}
+Use when: Saving a new credential, rotating an existing API credential, or updating a provider settings card through a secure human form. Never pass secrets in tool arguments; the human enters them directly in the form.
+Don't use when: Connecting an OAuth-backed plugin or integration — use agent_plugin_connect or external_mcp_oauth_connect instead; configuring an external MCP server — use external_mcp_save instead.
+Arguments: Choose kind first ('api' | 'media-provider' | 'source-control' | 'publish-host' | 'agent-plugin-token' | 'plugin-provider' | 'provider-settings'). Allowed non-secret metadata by kind (api with target rotates): ${SAVE_FIELD_GUIDANCE}. Omit target for kind 'api' creation; for 'publish-host', prefill must be a string-valued object without a target key.
+Returns: The routed domain adapter's save result (optionally transformed by the host's savedResult hook), reporting whether the human saved, cancelled, or encountered validation errors without ever returning secret values.
+Side effects: Opens the routed domain owner's human-only credential form and, on human submission, durably saves or rotates the sealed credential or provider settings; never writes silently.
+Fails when: Input is not an object or kind is missing/unknown (ToolInputError), a field is not allowed for the chosen kind or api rotation (ToolInputError), publish-host prefill is an array or includes target (ToolInputError), provider-settings is unavailable (ToolInputError), plugin-provider card authorization is unavailable (ToolInputError), a plugin card declares saveKind 'oauth' (ToolInputError), or the routed domain adapter denies permission or validation.
+Keywords: save credential, enter api key, rotate secret token. Examples: "Save my API key for this provider." "Rotate the access token for my installed plugin."`,
   sideEffects: 'mutates-durable-state',
   authorization: { permission: 'resolved-per-kind' },
   inputSchema: {

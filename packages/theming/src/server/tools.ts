@@ -21,13 +21,85 @@ function appearanceInput(input: unknown): Record<string, unknown> {
 
 function definitions(appearance: AppearanceService): ToolDefinition[] {
   return [
-    { descriptor: { id: 'appearance.get', description: 'Read appearance settings and list available design systems.', readOnly: true, sideEffects: 'none', inputSchema: empty },
+    { descriptor: {
+      id: 'appearance.get',
+      purpose: 'Read current appearance settings and list available design systems.',
+      description:
+        'Read appearance settings and list available design systems.\n' +
+        'Use when: You need the active theme, color mode, font or accent color, or the list of built-in and imported theme IDs before changing or exporting appearance.\n' +
+        'Don\'t use when: You want to change theme, mode, font or accent — use appearance.set instead. To export the active theme\'s CSS and fonts, use appearance.export; to add a new theme, use appearance.import.\n' +
+        'Arguments: None. Pass {} or omit input.\n' +
+        'Returns: AppearanceState ({ theme, mode, font, accent, imported, themes }), where themes lists each built-in and imported design system card (id, name, builtIn, optional description and preview).\n' +
+        'Side effects: None — read-only; reads stored appearance settings without modifying files.\n' +
+        'Fails when: The underlying appearance store fails to read settings (the store error propagates).',
+      metadata: {
+        search: {
+          keywords: 'theme appearance color mode font accent list design systems look',
+          queries: ['What theme and color mode am I using?', 'Show me the available design systems.'],
+        },
+      },
+      readOnly: true, sideEffects: 'none', inputSchema: empty,
+    },
       handler: () => appearance.get() },
-    { descriptor: { id: 'appearance.set', description: 'Set design system, color mode, font or accent. Use null to reset the accent.', readOnly: false, sideEffects: 'mutates-durable-state', inputSchema: settings },
+    { descriptor: {
+      id: 'appearance.set',
+      purpose: 'Update the active design system, color mode, font or accent color.',
+      description:
+        'Set design system, color mode, font or accent. Use null to reset the accent.\n' +
+        'Use when: The user wants to switch themes, change between light/dark/system mode, pick an allowed font, or set or reset the accent color.\n' +
+        'Don\'t use when: You need to see available theme IDs first — use appearance.get instead. To install new CSS or a theme package, use appearance.import; to download the active theme, use appearance.export.\n' +
+        'Arguments: Optional theme (a built-in or imported theme id from appearance.get), mode (light, dark or system), font (theme or an allowed host font choice id) and accent (hex color such as #c6de4a, or null to reset). Omitted fields stay unchanged.\n' +
+        'Returns: Updated AppearanceState ({ theme, mode, font, accent, imported, themes }).\n' +
+        'Side effects: Persists the updated install-local appearance settings to appearance.json. Does not import or delete themes.\n' +
+        'Fails when: Throws ToolInputError with code package-invalid (input is not an object), theme-not-found (unknown theme id), mode-invalid (mode not light/dark/system), font-not-available (disallowed font id) or accent-invalid (invalid hex color); aborts or storage write errors propagate.',
+      metadata: {
+        search: {
+          keywords: 'set theme dark mode light mode accent color change font appearance',
+          queries: ['Switch the app to dark mode.', 'Change the accent color to blue or reset it.'],
+        },
+      },
+      readOnly: false, sideEffects: 'mutates-durable-state', inputSchema: settings,
+    },
       handler: ctx => appearance.set(appearanceInput(ctx.input), { signal: ctx.signal }) },
-    { descriptor: { id: 'appearance.export', description: 'Export the active design system with manifest, CSS and base64 font files.', readOnly: true, sideEffects: 'none', inputSchema: empty },
+    { descriptor: {
+      id: 'appearance.export',
+      purpose: 'Export the active design system manifest, composed CSS and base64 fonts.',
+      description:
+        'Export the active design system with manifest, CSS and base64 font files.\n' +
+        'Use when: The user wants a portable copy of the currently active theme, including its manifest, composed CSS and embedded font files.\n' +
+        'Don\'t use when: You only want the current settings or theme list — use appearance.get instead. To import a theme package or CSS layer, use appearance.import.\n' +
+        'Arguments: None. Pass {} or omit input.\n' +
+        'Returns: ExportedTheme ({ manifest, css, fonts }), where fonts maps font file paths to base64 strings (empty object for built-in themes without custom fonts).\n' +
+        'Side effects: None — read-only; reads and composes the active theme without changing stored settings.\n' +
+        'Fails when: Throws ToolInputError with code theme-not-found (no built-in base theme available) or export-too-large (composed CSS exceeds 32 KB); storage read errors propagate.',
+      metadata: {
+        search: {
+          keywords: 'export theme css manifest fonts download backup design system',
+          queries: ['Export my current theme so I can save it.', 'Give me the CSS and manifest for my active look.'],
+        },
+      },
+      readOnly: true, sideEffects: 'none', inputSchema: empty,
+    },
       handler: () => appearance.exportActive() },
-    { descriptor: { id: 'appearance.import', description: 'Import and activate a package or a token-only theme.css layer.', readOnly: false, sideEffects: 'mutates-durable-state', inputSchema: importInput },
+    { descriptor: {
+      id: 'appearance.import',
+      purpose: 'Import and activate a custom theme package or token-only CSS layer.',
+      description:
+        'Import and activate a package or a token-only theme.css layer.\n' +
+        'Use when: The user supplies custom theme CSS or a theme package (manifest, css and optional fonts) to install and activate.\n' +
+        'Don\'t use when: You want to switch to an already-available theme — use appearance.set instead. To inspect existing themes, use appearance.get; to export the active theme, use appearance.export.\n' +
+        'Arguments: Provide either css (token-only CSS string, with optional name up to 60 characters) or package ({ manifest, css, fonts? } where fonts maps file paths to base64 strings).\n' +
+        'Returns: Updated AppearanceState ({ theme, mode, font, accent, imported, themes }) with the newly imported theme active.\n' +
+        'Side effects: Persists any uploaded font files, adds the new custom theme to imported themes, and sets it as the active theme in appearance.json (rolling back uploaded fonts if saving fails). Never removes existing themes.\n' +
+        'Fails when: Throws ToolInputError with code package-invalid (non-object input or invalid package/manifest/fonts), theme-limit (maximum imported themes already reached) or css-invalid (CSS fails validation); aborts or storage write errors propagate.',
+      metadata: {
+        search: {
+          keywords: 'import theme custom css upload design system install theme package',
+          queries: ['Install this custom theme CSS for me.', 'Import a new theme package and switch to it.'],
+        },
+      },
+      readOnly: false, sideEffects: 'mutates-durable-state', inputSchema: importInput,
+    },
       handler: ctx => appearance.importTheme(appearanceInput(ctx.input), { signal: ctx.signal }) },
   ];
 }

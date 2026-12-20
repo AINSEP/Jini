@@ -59,7 +59,23 @@ const NO_INPUT = { type: 'object', additionalProperties: false, properties: {} }
 export const catalog: AgentToolDefinition[] = [
   {
     name: 'search_query',
-    description: "Searches this site's published content. Returns {status:'ok', providerId, page:{hits:[{key, url, title, snippet, highlights, score}], nextCursor?}}, or {status:'invalid', message} / {status:'unavailable', reason}. Results are PUBLIC content only (never members-only or draft documents), each re-checked as visible right now. Snippets are plain text; highlights are character ranges into the snippet. Pass nextCursor back as cursor for the next page.",
+    purpose: 'Search this site’s published public content with optional collection, locale, and field filters.',
+    description: `Searches this site's published public content and returns ranked plain-text hits with highlight ranges.
+Use when: Finding published posts, pages, or other public site documents matching a search query.
+Don't use when: Checking which search backend is configured or how indexing is progressing (use search_status), or rebuilding a stale index (use search_reindex).
+Arguments: Pass text (required non-empty query string); optionally pass collections (array of collection names such as ["post","page"]), locale, filters (exact-match object of string, number, or boolean values), limit (1-100, default 10), and cursor (nextCursor from the previous page).
+Returns: {status: "ok", providerId, page: {hits: [{key, url, title, snippet, highlights, score}], nextCursor?}}, or {status: "invalid", message} or {status: "unavailable", reason}.
+Side effects: None; read-only. Never passes viewer audiences, so members-only and draft documents are never returned.
+Fails when: Caller lacks settings.read (host permission error), or text, collections, filters, limit, locale, or cursor is malformed (ToolInputError); bad query syntax returns status "invalid" and backend outages return status "unavailable".`,
+    metadata: {
+      search: {
+        keywords: 'site search find published content query articles',
+        queries: [
+          'Search the site for published articles mentioning pricing.',
+          'Find public pages in the blog collection about onboarding.',
+        ],
+      },
+    },
     sideEffects: 'none',
     authorization: { permission: SEARCH_READ_PERMISSION },
     inputSchema: {
@@ -76,14 +92,46 @@ export const catalog: AgentToolDefinition[] = [
   },
   {
     name: 'search_status',
-    description: "Reports this site's search setup. Returns {siteId, active, building}, each null or {providerId, generation, registered, counts:{pending, indexed, unknown, failed}}. `building` is set while a reindex or provider switch is filling a new index; `registered:false` means that provider's plugin is not loaded. Read-only.",
+    purpose: 'Inspect this site’s active and building search providers, generation, and indexing counts.',
+    description: `Reports this site's current search backend configuration, active and building index generations, and document indexing counts.
+Use when: Checking which search provider is active, whether a provider plugin is loaded, or whether a reindex or provider switch is currently building.
+Don't use when: Searching published content (use search_query), starting a rebuild (use search_reindex), or switching backends (use search_set_provider).
+Arguments: None; pass an empty object or omit arguments.
+Returns: {siteId, active, building}, where active and building are each null or {providerId, generation, registered, counts: {pending, indexed, unknown, failed}}.
+Side effects: None; read-only.
+Fails when: Caller lacks settings.read (host permission error) or unexpected arguments are supplied (ToolInputError).`,
+    metadata: {
+      search: {
+        keywords: 'search status index health search backend progress',
+        queries: [
+          'Which search engine is our site using right now?',
+          'Check if the search index rebuild has finished yet.',
+        ],
+      },
+    },
     sideEffects: 'none',
     authorization: { permission: SEARCH_READ_PERMISSION },
     inputSchema: NO_INPUT,
   },
   {
     name: 'search_reindex',
-    description: "Rebuilds this site's search index from scratch in the current provider (a new generation, filled in the background; the old index keeps serving until the new one is complete). This writes every public document to the provider and may cost money with a hosted vendor, so the human is asked to approve. Returns {started:true, providerId, generation} or {started:false, code|reason}.",
+    purpose: 'Rebuild this site’s search index in the active provider after human approval.',
+    description: `Starts a full background rebuild of this site's search index into a new generation on the active search provider, after human approval.
+Use when: Re-indexing all public site documents from scratch in the current search provider because results are missing or stale.
+Don't use when: Switching to a different search provider (use search_set_provider) or checking rebuild progress (use search_status).
+Arguments: None; pass an empty object or omit arguments.
+Returns: {started: true, providerId, generation} on approval and start, {started: false, code, message} when refused (not_configured or provider_not_registered), or {started: false, reason} when approval is not confirmed.
+Side effects: After human approval (may be remembered per provider), persists a new building generation and writes every public document to the provider in the background while the old index keeps serving; changes nothing if refused or not confirmed.
+Fails when: Caller lacks admin.integrations.manage (host permission error) or unexpected arguments are supplied (ToolInputError); returns code "not_configured" when no active provider is set or "provider_not_registered" when the active provider is not loaded.`,
+    metadata: {
+      search: {
+        keywords: 'rebuild search index reindex refresh search results',
+        queries: [
+          'Rebuild our site search index from scratch.',
+          'Refresh the search index so missing pages show up.',
+        ],
+      },
+    },
     sideEffects: 'mutates-durable-state',
     authorization: { permission: SEARCH_MANAGE_PERMISSION },
     actorClassRule: 'confirmer-must-equal-own-delegatedBy',
@@ -92,7 +140,23 @@ export const catalog: AgentToolDefinition[] = [
   {
     name: 'search_set_provider',
     inputExample: { providerId: BUILTIN_SEARCH_PROVIDER_ID },
-    description: "Switches this site's search backend to a registered provider id and starts filling it in the background; the current provider keeps serving until the new index is complete. Always asks the human. Returns {started:true, providerId, generation} or {started:false, reason}. An unknown provider id is an input error listing the registered ids.",
+    purpose: 'Switch this site’s search backend to a registered provider and start backfilling it after human approval.',
+    description: `Switches this site's search backend to a registered providerId and starts filling a new index generation in the background, after mandatory human confirmation.
+Use when: Moving site search from one configured backend (or none) to another registered provider such as "builtin".
+Don't use when: Rebuilding the index in the already-active provider (use search_reindex) or checking which provider is currently active (use search_status).
+Arguments: Pass providerId (required non-empty id of a registered search provider, e.g. "builtin").
+Returns: {started: true, providerId, generation} after confirmation, or {started: false, reason} when not confirmed.
+Side effects: Always asks the human for approval (never remembered); on approval, persists the site's search.provider setting and starts a background backfill generation while the current provider keeps serving; changes nothing if refused or not confirmed.
+Fails when: Caller lacks admin.integrations.manage (host permission error), or providerId is missing or not registered (ToolInputError listing the registered provider ids).`,
+    metadata: {
+      search: {
+        keywords: 'change search provider switch search backend configure search',
+        queries: [
+          'Switch site search to the built-in search provider.',
+          'Change which search backend our website uses.',
+        ],
+      },
+    },
     sideEffects: 'mutates-durable-state',
     authorization: { permission: SEARCH_MANAGE_PERMISSION },
     actorClassRule: 'confirmer-must-equal-own-delegatedBy',

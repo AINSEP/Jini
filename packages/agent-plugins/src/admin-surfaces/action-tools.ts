@@ -57,7 +57,17 @@ export function buildAdminSurfaceActionTools(required: {
       pluginId,
       ...(refFor && { connections: Object.freeze((descriptor.connections ?? []).map(({ id }) => refFor({ pluginId, connectionId: id }))) }),
       tool: {
-        name, description: `${descriptor.title}: ${action.name}. Browser sign-in actions return a URL to show the user.`,
+        name,
+        description:
+          `${descriptor.title}: ${action.name}. Browser sign-in actions return a URL to show the user.\n` +
+          `Use when: You need to run the ${action.name} action on the ${descriptor.title} admin surface with a payload matching its schema.\n` +
+          `Don't use when: You need a different action on this surface or another plugin's tool — search for that specific tool instead. This seam cannot open a browser directly.\n` +
+          `Arguments: payload is required (the sole input property) and must satisfy the declared input schema for ${action.name} within the admin surface payload size limit.\n` +
+          `Returns: The AdminSurfaceActionOutcome from the surface dispatcher, plus any host-issued sign-in URLs added by the host runner.\n` +
+          `Side effects: Executes the ${action.effect ?? 'write'} action "${action.name}" on "${descriptor.title}" after fresh principal authorization and any host confirmation; browser sign-in actions return a URL rather than launching a browser.\n` +
+          `Fails when: Throws ToolInputError if no authenticated principal is present ("Admin actions require an authenticated principal.") or if input is not a single-key { payload } object matching the schema and payload limit ("Supply payload matching the declared admin action schema."); authorization or action handler errors propagate.\n` +
+          `Keywords: ${descriptor.title}, ${action.name}, admin surface action, plugin action\n` +
+          `Example requests: "Run ${action.name} on ${descriptor.title}.", "Execute the ${descriptor.title} ${action.name} action."`,
         ...action.tool,
         effect: action.effect ?? 'write',
         inputSchema: { type: 'object', properties: { payload: action.input }, required: ['payload'], additionalProperties: false },
