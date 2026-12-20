@@ -1,0 +1,15 @@
+@import '@univerjs/preset-sheets-core/lib/index.css';
+
+/* The dedicated engine surface and the host's marked portal scope share palette tokens. */
+:is(.jini-office-spreadsheets__surface, [data-office-spreadsheets-portal]) {
+  --univer-gray-0: var(--jini-office-spreadsheets-grid-surface, var(--jini-surface, Canvas));
+  --univer-gray-50: var(--jini-office-spreadsheets-grid-surface, var(--jini-surface, Canvas));
+  --univer-gray-100: var(--jini-office-spreadsheets-grid-surface-raised, var(--jini-bg-elevated, Canvas));
+  --univer-gray-200: var(--jini-office-spreadsheets-grid-border, var(--jini-border, GrayText));
+}
+:is(.jini-office-spreadsheets__surface, [data-office-spreadsheets-portal])[data-color-scheme="dark"] {
+  --univer-gray-0: var(--jini-office-spreadsheets-grid-ink, var(--jini-text, CanvasText));
+  --univer-gray-800: var(--jini-office-spreadsheets-grid-surface-raised, var(--jini-bg-elevated, Canvas));
+  --univer-gray-900: var(--jini-office-spreadsheets-grid-surface, var(--jini-surface, Canvas));
+  --univer-gray-1000: var(--jini-office-spreadsheets-grid-surface, var(--jini-surface, Canvas));
+}

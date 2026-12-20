@@ -1,3 +1,234 @@
+import { spreadsheetFragment } from './fragment.mjs';
+import { mountSpreadsheetList } from './list.mjs';
+import { spreadsheetCopy } from "./copy.mjs";
+import { attachGrid } from './grid.mjs';
+import { renderPreview } from './preview.mjs';
+
+function systemAppearance(root) {
+  const document = root.ownerDocument;
+  const view = document.defaultView;
+  const scheme = document.documentElement.dataset.colorScheme || document.documentElement.dataset.theme;
+  return {
+    locale: document.documentElement.lang || 'en',
+    dark: scheme ? scheme === 'dark' : view.matchMedia('(prefers-color-scheme: dark)').matches,
+  };
+}
+
+function localeOverride(locale) {
+  return locale ? { locale } : {};
+}
+
+function actions({ root, state, bindings, target, change, save, report, signal }) {
+  const update = patch => change(() => bindings.patch({ ...target, revision: state.snapshot.revision, patch }, signal));
+  const format = type => bindings.download({ ...target, revision: state.snapshot.revision, format: type,
+    ...(type === 'csv' && { sheet: state.grid?.activeSheet() ?? state.selection.current?.sheet }) }, signal);
+  const handlers = {
+    accept: () => update({ op: 'accept' }),
+    undo: () => update({ op: 'undo' }),
+    ask: () => bindings.ask?.(state.selection.current),
+    retry: save,
+    pick: () => change(() => bindings.pick(signal)),
+    xlsx: () => format('xlsx'),
+    csv: () => format('csv'),
+  };
+  root.addEventListener('click', event => {
+    const button = event.target.closest('button[data-action]');
+    if (!button || button.disabled) return;
+    Promise.resolve().then(() => handlers[button.dataset.action]?.()).catch(report);
+  }, { signal });
+}
+
+function renderChrome(root, state, t, bindings) {
+  const { snapshot, dirty, failed } = state;
+  const { title, pending, canUndo } = snapshot ?? {};
+  root.dataset.suggested = String(Boolean(pending));
+  root.querySelector('[data-title]').textContent = title ?? t('Spreadsheets');
+  root.querySelector('[data-review]').hidden = !(pending || canUndo);
+  root.querySelector('[data-pending]').textContent = pending ? t('Suggestions awaiting review') : '';
+  root.querySelector('[data-grid]').inert = Boolean(pending);
+  root.querySelector('[data-action="retry"]').hidden = !(failed && dirty);
+  const enabled = enabledActions(state, bindings);
+  for (const button of root.querySelectorAll('[data-action]')) button.disabled = !enabled[button.dataset.action];
+}
+
+function enabledActions({ snapshot, dirty, loading }, bindings) {
+  const editable = Boolean(snapshot) && !dirty && !loading;
+  const { pending, canUndo } = snapshot ?? {};
+  const exportable = editable && !pending && bindings.download;
+  return {
+    ask: bindings.ask,
+    pick: bindings.pick,
+    accept: editable && pending,
+    undo: editable && canUndo,
+    retry: dirty && !loading,
+    xlsx: exportable,
+    csv: exportable,
+  };
+}
+
+function gridState() {
+  return { snapshot: undefined, grid: undefined, selection: { current: undefined, publish: undefined },
+    loading: false, dirty: false, failed: false, timer: undefined };
+}
+
+function sheetEditor({ root, state, bindings, target, loadGrid, appearance, readOnly, t, mountChart, full, report, signal }) {
+  const view = root.ownerDocument.defaultView;
+  const gridElement = root.querySelector('[data-grid]');
+  let removeGrid;
+  let removeCharts;
+  let editVersion = 0;
+  const status = root.querySelector('[role="status"]');
+
+  function render(snapshot, keepGrid = false) {
+    state.snapshot = snapshot;
+    removeCharts?.();
+    renderChrome(root, state, t, bindings);
+    const showGrid = Boolean(loadGrid && !readOnly);
+    gridElement.hidden = !showGrid;
+    removeCharts = renderPreview({ preview: root.querySelector('[data-preview]'), charts: root.querySelector('[data-charts]'),
+      snapshot, t, mountChart, showPreview: !showGrid });
+    if (!showGrid || keepGrid) return;
+    removeGrid?.();
+    state.grid = undefined;
+    status.textContent = t('Opening spreadsheet…');
+    removeGrid = attachGrid({ parent: gridElement, snapshot, appearance, loadGrid, selection: state.selection, changed, full,
+      opened: grid => {
+        state.grid = grid;
+        const selected = grid.selection();
+        state.selection.publish(selected);
+        status.textContent = '';
+      }, report });
+  }
+
+  async function change(work, keepGrid = false) {
+    if (state.loading || signal.aborted) return;
+    state.loading = true;
+    try {
+      const snapshot = await work();
+      if (snapshot && !signal.aborted) render(snapshot, keepGrid);
+      return snapshot;
+    } catch (error) {
+      report(error);
+    } finally {
+      state.loading = false;
+      if (!signal.aborted) renderChrome(root, state, t, bindings);
+    }
+  }
+
+  function schedule() {
+    view.clearTimeout(state.timer);
+    state.timer = view.setTimeout(save, 400);
+  }
+
+  function changed() {
+    editVersion++;
+    state.dirty = true;
+    state.failed = false;
+    renderChrome(root, state, t, bindings);
+    schedule();
+  }
+
+  async function save() {
+    const { grid, snapshot } = state;
+    if (!grid || !state.dirty || signal.aborted) return;
+    if (state.loading || grid.editing()) return schedule();
+    const version = editVersion;
+    const result = await change(() => bindings.patch({ ...target, revision: snapshot.revision,
+      patch: { op: 'sheet.capture', grid: grid.capture() } }, signal), true);
+    // A later edit may land while the prior capture is being published.
+    if (result && editVersion === version) {
+      state.dirty = state.failed = false;
+      status.textContent = '';
+      renderChrome(root, state, t, bindings);
+    }
+  }
+
+  state.selection.publish = next => {
+    state.selection.current = next;
+    bindings.select?.({ ...target, title: state.snapshot.title, ...next });
+  };
+  return { render, change, save, destroy() {
+    view.clearTimeout(state.timer);
+    removeGrid?.();
+    removeCharts?.();
+  } };
+}
+
+function editorTransport(invoke) {
+  const call = (name, input, signal) => {
+    if (!invoke) throw Object.assign(new Error('The host has no spreadsheet editor transport.'), { code: 'missing-capability' });
+    return invoke(name, input, { signal });
+  };
+  return {
+    open: (input, signal) => call('editorOpen', input, signal),
+    patch: (input, signal) => call('editorPatch', input, signal),
+  };
+}
+
+function translateControls(root, t) {
+  for (const element of root.querySelectorAll('[data-action], summary')) element.textContent = t(element.textContent.trim());
+  root.setAttribute('aria-label', t('Spreadsheets'));
+  root.querySelector('[data-grid]').setAttribute('aria-label', t('Spreadsheet grid'));
+}
+
+/** The host supplies its existing authenticated transport and can inject its own engine and UI hooks. */
+export function mountOfficeSpreadsheets({ root, invoke, page }, options = {}) {
+  const target = options.target ?? page?.target ?? {};
+  const t = options.t ?? (message => spreadsheetCopy(options.locale ?? root.ownerDocument.documentElement.lang, message));
+  translateControls(root, t);
+  options.decorateControls?.(root);
+  const bindings = options.bindings ?? editorTransport(invoke);
+  const state = gridState();
+  const listeners = new root.ownerDocument.defaultView.AbortController();
+  const signal = listeners.signal;
+  const report = error => {
+    if (signal.aborted) return;
+    const status = root.querySelector('[role="status"]');
+    status.dataset.code = error?.code ?? 'io-failed';
+    status.textContent = t(error?.message ?? 'Could not open the spreadsheet.');
+    state.failed = true;
+    renderChrome(root, state, t, bindings);
+  };
+  const refresh = () => {
+    // Keep any unsaved native changes on screen until their capture completes or the user retries.
+    if (state.dirty) return undefined;
+    return editor.change(() => bindings.open(target, signal));
+  };
+  const editor = sheetEditor({ root, state, bindings, target, loadGrid: options.loadGrid,
+    appearance: options.appearance ?? (() => ({ ...systemAppearance(root), ...localeOverride(options.locale) })), readOnly: options.readOnly, full: root.dataset.office === 'true',
+    t, mountChart: options.mountChart, report, signal });
+  actions({ root, state, bindings, target, change: editor.change, save: editor.save, report, signal });
+  renderChrome(root, state, t, bindings);
+  return { ready: refresh(), refresh, destroy() {
+    if (signal.aborted) return;
+    listeners.abort();
+    editor.destroy();
+  } };
+}
+
+export function createSpreadsheetPageAdapter(options = {}) {
+  const list = options.list ?? (({ invoke, query, signal }) => invoke('sheet_list', query, { signal }));
+  return {
+    async mount(context) {
+      const { root, route, signal, invoke, locale, t } = context;
+      if (route.view === 'list') return mountSpreadsheetList(context, list);
+      root.innerHTML = spreadsheetFragment;
+      const editor = mountOfficeSpreadsheets({ root: root.firstElementChild, invoke }, {
+        ...options, locale, t: message => {
+          const translated = t(message);
+          return translated === message ? spreadsheetCopy(locale, message) : translated;
+        }, target: route.params,
+      });
+      signal.addEventListener('abort', editor.destroy, { once: true });
+      await editor.ready;
+      return () => {
+        signal.removeEventListener('abort', editor.destroy);
+        editor.destroy();
+      };
+    },
+  };
+}
+
 export default Object.freeze({
   piece: 'spreadsheets',
   title: 'Spreadsheets',

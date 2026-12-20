@@ -10,3 +10,7 @@ export type {
 export { cleanDocument, fromMarkdown, toMarkdown } from './docs/transforms.js';
 export { patchDocument, readDocument } from './docs/patches.js';
 export { OfficeError } from './core/errors.js';
+export { updateLiveDocument } from './docs/live.js';
+export type { LiveDocOperation, LiveDocRequest, LiveDocSnapshot } from './docs/live.js';
+export { createDocCommands } from './docs/commands.js';
+export type { DocCommandHost } from './docs/commands.js';

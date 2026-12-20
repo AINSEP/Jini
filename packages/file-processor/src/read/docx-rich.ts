@@ -65,6 +65,7 @@ type RichOptions = {
   buffer: Buffer;
   maxOutputBytes: number;
   maxRunStyles: number;
+  preservePageBreaks?: boolean | undefined;
   rasterValidation: 'signature' | 'declared-type';
 };
 
@@ -76,6 +77,8 @@ export async function convertRichDocx(input: RichOptions,
     generatedStyles: new Map(),
     byFormatting: new Map(),
   };
+  // A void element survives Mammoth's empty-node simplifier and separates surrounding paragraphs.
+  if (input.preservePageBreaks) state.styleMap.push("br[type='page'] => hr[data-page-break='true']:fresh");
   const result = await mammoth.convertToHtml({ buffer: input.buffer }, {
     externalFileAccess: false,
     includeEmbeddedStyleMap: false,

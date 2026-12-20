@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/office",
   "version": "0.7.41",
-  "description": "Host-neutral Office contracts and an in-memory fixture.",
+  "description": "Host-neutral Office contracts, in-memory fixtures and opt-in SQLite storage.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -12,23 +12,9 @@
     "domain": "capability",
     "kind": "library",
     "runtime": "universal",
-    "optionalPeers": {
-      "@jini-ai/core": "opt-in: import @jini-ai/office/slides/tools \u2014 Install @jini-ai/core to enable this Slides adapter.",
-      "@jini-ai/protocol": "opt-in: import @jini-ai/office/slides/tools \u2014 Install @jini-ai/protocol to enable this Slides adapter.",
-      "@fontsource-variable/dm-sans": "opt-in: import @jini-ai/office/slides/html \u2014 Install @fontsource-variable/dm-sans to enable this Slides adapter.",
-      "@fontsource-variable/space-grotesk": "opt-in: import @jini-ai/office/slides/html \u2014 Install @fontsource-variable/space-grotesk to enable this Slides adapter.",
-      "electron": "opt-in: import @jini-ai/office/slides/capture-electron \u2014 Install electron to enable this Slides adapter.",
-      "parse5": "opt-in: import @jini-ai/office/slides/html \u2014 Install parse5 to enable this Slides adapter.",
-      "tailwindcss": "opt-in: import @jini-ai/office/slides/html \u2014 Install tailwindcss to enable this Slides adapter.",
-      "pdf-lib": "opt-in: import @jini-ai/office/slides/pptx \u2014 Install pdf-lib to enable this Slides adapter.",
-      "playwright": "opt-in: import @jini-ai/office/slides/capture \u2014 Install playwright to enable this Slides adapter.",
-      "pptxgenjs": "opt-in: import @jini-ai/office/slides/pptx \u2014 Install pptxgenjs to enable this Slides adapter.",
-      "react": "opt-in: import @jini-ai/office/slides/react \u2014 Install react to enable this Slides adapter.",
-      "react-dom": "opt-in: import @jini-ai/office/slides/react \u2014 Install react-dom to enable this Slides adapter."
-    },
     "entries": {
       "./docs": "universal",
-      "./docs/styles.css": "universal",
+      "./docs/styles.css": "browser",
       "./slides": "universal",
       "./spreadsheets": "universal",
       "./pdf": "universal",
@@ -36,7 +22,18 @@
       "./notes": "universal",
       "./stickies": "universal",
       "./storage": "universal",
+      "./storage/sqlite": "node",
       "./testing": "universal",
+      "./spreadsheets/univer-calc": "node",
+      "./spreadsheets/tools": "universal",
+      "./docs/docx": "node",
+      "./docs/print": "node",
+      "./docs/tiptap": "browser",
+      "./spreadsheets/univer": "browser",
+      "./spreadsheets/univer.css": "browser",
+      "./spreadsheets/styles.css": "browser",
+      "./spreadsheets/xlsx": "node",
+      "./spreadsheets/duckdb": "node",
       "./slides/html": "node",
       "./slides/sqlite": "node",
       "./slides/pptx": "node",
@@ -46,6 +43,131 @@
       "./slides/compatibility": "universal",
       "./slides/styles.css": "universal",
       "./slides/react": "universal"
+    },
+    "optionalPeerEntries": {
+      "@tiptap/core": [
+        "./docs/tiptap",
+        "/docs/tiptap"
+      ],
+      "@tiptap/pm": [
+        "./docs/tiptap",
+        "/docs/tiptap"
+      ],
+      "@tiptap/react": [
+        "./docs/tiptap",
+        "/docs/tiptap"
+      ],
+      "@tiptap/starter-kit": [
+        "./docs/tiptap",
+        "/docs/tiptap"
+      ],
+      "@tiptap/extension-table": [
+        "./docs/tiptap",
+        "/docs/tiptap"
+      ],
+      "@tiptap/extension-image": [
+        "./docs/tiptap",
+        "/docs/tiptap"
+      ],
+      "@tiptap/extension-list": [
+        "./docs/tiptap",
+        "/docs/tiptap"
+      ],
+      "react": [
+        "./docs/tiptap",
+        "/docs/tiptap"
+      ],
+      "react-dom": [
+        "./docs/tiptap",
+        "/docs/tiptap"
+      ],
+      "jszip": [
+        "./docs/docx",
+        "/docs/docx"
+      ],
+      "@univerjs/core": [
+        "./spreadsheets/univer",
+        "./spreadsheets/univer-calc",
+        "/spreadsheets/univer,"
+      ],
+      "@univerjs/engine-formula": [
+        "./spreadsheets/univer",
+        "./spreadsheets/univer-calc",
+        "/spreadsheets/univer,"
+      ],
+      "@univerjs/sheets": [
+        "./spreadsheets/univer",
+        "./spreadsheets/univer-calc",
+        "/spreadsheets/univer,"
+      ],
+      "@univerjs/sheets-formula": [
+        "./spreadsheets/univer",
+        "./spreadsheets/univer-calc",
+        "/spreadsheets/univer,"
+      ],
+      "@univerjs/preset-sheets-core": [
+        "./spreadsheets/univer",
+        "/spreadsheets/univer"
+      ],
+      "@univerjs/presets": [
+        "./spreadsheets/univer",
+        "/spreadsheets/univer"
+      ],
+      "exceljs": [
+        "./spreadsheets/xlsx",
+        "/spreadsheets/xlsx"
+      ],
+      "yauzl": [
+        "./spreadsheets/xlsx",
+        "/spreadsheets/xlsx"
+      ],
+      "csv-parse": [
+        "./spreadsheets/xlsx",
+        "/spreadsheets/xlsx"
+      ],
+      "csv-stringify": [
+        "./spreadsheets/xlsx",
+        "/spreadsheets/xlsx"
+      ],
+      "rxjs": [
+        "./spreadsheets/univer",
+        "./spreadsheets/univer-calc",
+        "/spreadsheets/univer,"
+      ],
+      "kysely": [
+        "./storage/sqlite",
+        "storage"
+      ],
+      "@jini-ai/core": [
+        "/slides/tools"
+      ],
+      "@jini-ai/protocol": [
+        "/slides/tools"
+      ],
+      "@fontsource-variable/dm-sans": [
+        "/slides/html"
+      ],
+      "@fontsource-variable/space-grotesk": [
+        "/slides/html"
+      ],
+      "electron": [
+        "/slides/capture-electron"
+      ],
+      "parse5": [
+        "/slides/html"
+      ],
+      "tailwindcss": [
+        "/slides/html"
+      ],
+      "pdf-lib": [
+        "/slides/pptx"
+      ],
+      "playwright": [
+        "/slides/capture"
+      ],
+      "pptxgenjs": [
+        "/slides/pptx"
+      ]
     }
   },
   "type": "module",
@@ -94,10 +216,56 @@
       "import": "./dist/storage.js",
       "default": "./dist/storage.js"
     },
+    "./storage/sqlite": {
+      "types": "./dist/storage/sqlite.d.ts",
+      "import": "./dist/storage/sqlite.js",
+      "default": "./dist/storage/sqlite.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js",
       "default": "./dist/testing.js"
+    },
+    "./spreadsheets/xlsx": {
+      "types": "./dist/spreadsheets/node.d.ts",
+      "import": "./dist/spreadsheets/node.js",
+      "default": "./dist/spreadsheets/node.js"
+    },
+    "./spreadsheets/univer": {
+      "types": "./dist/spreadsheets/univer.d.ts",
+      "import": "./dist/spreadsheets/univer.js",
+      "default": "./dist/spreadsheets/univer.js"
+    },
+    "./spreadsheets/univer-calc": {
+      "types": "./dist/spreadsheets/calculate.d.ts",
+      "import": "./dist/spreadsheets/calculate.js",
+      "default": "./dist/spreadsheets/calculate.js"
+    },
+    "./spreadsheets/tools": {
+      "types": "./dist/spreadsheets/tools.d.ts",
+      "import": "./dist/spreadsheets/tools.js",
+      "default": "./dist/spreadsheets/tools.js"
+    },
+    "./spreadsheets/duckdb": {
+      "types": "./dist/spreadsheets/duckdb.d.ts",
+      "import": "./dist/spreadsheets/duckdb.js"
+    },
+    "./spreadsheets/styles.css": "./src/spreadsheets/styles.css",
+    "./spreadsheets/univer.css": "./src/spreadsheets/univer.css",
+    "./docs/docx": {
+      "types": "./dist/docs/docx.d.ts",
+      "import": "./dist/docs/docx.js",
+      "default": "./dist/docs/docx.js"
+    },
+    "./docs/print": {
+      "types": "./dist/docs/print.d.ts",
+      "import": "./dist/docs/print.js",
+      "default": "./dist/docs/print.js"
+    },
+    "./docs/tiptap": {
+      "types": "./dist/docs/tiptap.d.ts",
+      "import": "./dist/docs/tiptap.js",
+      "default": "./dist/docs/tiptap.js"
     },
     "./slides/html": {
       "types": "./dist/slides/html.d.ts",
@@ -147,7 +315,9 @@
     "README.md",
     "LICENSE",
     "source-map.md",
-    "!dist/**/*.map"
+    "!dist/**/*.map",
+    "TIPTAP-UI-LICENSE",
+    "src/spreadsheets/*.css"
   ],
   "publishConfig": {
     "access": "public",
@@ -163,11 +333,42 @@
     "marked": "^17.0.6",
     "sanitize-html": "^2.18.2",
     "turndown": "^7.2.5",
+    "@jini-ai/core": "workspace:^",
     "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/sanitize-html": "^2.16.2",
     "@types/turndown": "^5.0.6",
+    "@jini-ai/db": "workspace:^",
+    "@jini-ai/platform": "workspace:^",
+    "kysely": "^0.29.6",
+    "@univerjs/core": "1.6.2",
+    "@univerjs/engine-formula": "1.6.2",
+    "@univerjs/sheets": "1.6.2",
+    "@univerjs/sheets-formula": "1.6.2",
+    "@univerjs/preset-sheets-core": "1.6.2",
+    "@univerjs/presets": "1.6.2",
+    "exceljs": "4.4.0",
+    "yauzl": "3.4.0",
+    "csv-parse": "7.0.3",
+    "csv-stringify": "6.9.0",
+    "@jini-ai/file-processor": "workspace:*",
+    "@jini-ai/agent-plugins": "workspace:*",
+    "rxjs": "7.8.2",
+    "@types/yauzl": "^3.4.0",
+    "zod": "^4.3.6",
+    "@tiptap/core": "3.35.1",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/react": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1",
+    "@tiptap/extension-table": "3.35.1",
+    "@tiptap/extension-image": "3.35.1",
+    "@tiptap/extension-list": "3.35.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "jszip": "3.10.2",
     "@jini-ai/core": "workspace:*",
     "@jini-ai/protocol": "workspace:*",
     "@fontsource-variable/dm-sans": "^5.2.8",
@@ -177,13 +378,31 @@
     "pdf-lib": "^1.17.1",
     "playwright": "^1.58.2",
     "pptxgenjs": "^4.0.1",
-    "tailwindcss": "^4.1.0",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "@types/react": "^19.2.0",
-    "@types/react-dom": "^19.2.0"
+    "tailwindcss": "^4.1.0"
   },
   "peerDependencies": {
+    "@tiptap/core": "3.35.1",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/react": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1",
+    "@tiptap/extension-table": "3.35.1",
+    "@tiptap/extension-image": "3.35.1",
+    "@tiptap/extension-list": "3.35.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "jszip": "3.10.2",
+    "@univerjs/core": "1.6.2",
+    "@univerjs/engine-formula": "1.6.2",
+    "@univerjs/sheets": "1.6.2",
+    "@univerjs/sheets-formula": "1.6.2",
+    "@univerjs/preset-sheets-core": "1.6.2",
+    "@univerjs/presets": "1.6.2",
+    "exceljs": "4.4.0",
+    "yauzl": "3.4.0",
+    "csv-parse": "7.0.3",
+    "csv-stringify": "6.9.0",
+    "rxjs": "7.8.2",
+    "kysely": "^0.29.6",
     "@jini-ai/core": "workspace:*",
     "@jini-ai/protocol": "workspace:*",
     "@fontsource-variable/dm-sans": "^5.2.8",
@@ -193,11 +412,75 @@
     "pdf-lib": "^1.17.1",
     "playwright": "^1.58.2",
     "pptxgenjs": "^4.0.1",
-    "tailwindcss": "^4.1.0",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "tailwindcss": "^4.1.0"
   },
   "peerDependenciesMeta": {
+    "@tiptap/core": {
+      "optional": true
+    },
+    "@tiptap/pm": {
+      "optional": true
+    },
+    "@tiptap/react": {
+      "optional": true
+    },
+    "@tiptap/starter-kit": {
+      "optional": true
+    },
+    "@tiptap/extension-table": {
+      "optional": true
+    },
+    "@tiptap/extension-image": {
+      "optional": true
+    },
+    "@tiptap/extension-list": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    },
+    "jszip": {
+      "optional": true
+    },
+    "@univerjs/core": {
+      "optional": true
+    },
+    "@univerjs/engine-formula": {
+      "optional": true
+    },
+    "@univerjs/sheets": {
+      "optional": true
+    },
+    "@univerjs/sheets-formula": {
+      "optional": true
+    },
+    "@univerjs/preset-sheets-core": {
+      "optional": true
+    },
+    "@univerjs/presets": {
+      "optional": true
+    },
+    "exceljs": {
+      "optional": true
+    },
+    "yauzl": {
+      "optional": true
+    },
+    "csv-parse": {
+      "optional": true
+    },
+    "csv-stringify": {
+      "optional": true
+    },
+    "rxjs": {
+      "optional": true
+    },
+    "kysely": {
+      "optional": true
+    },
     "@jini-ai/core": {
       "optional": true
     },
@@ -226,12 +509,6 @@
       "optional": true
     },
     "tailwindcss": {
-      "optional": true
-    },
-    "react": {
-      "optional": true
-    },
-    "react-dom": {
       "optional": true
     }
   }

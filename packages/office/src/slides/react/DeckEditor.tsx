@@ -1,7 +1,7 @@
 import type { DocumentsUi } from './ports.js';
 import { useRef, useState } from 'react';
 import type { WorkbookPickerPorts } from './ports.js';
-import { blankSlide, deckTheme, isHtmlDeck, maxDeckSlides, slideContent, type DecksBridge, type DeckEditRequest, type SlideContent, type SlideDeck } from '../../slides.js';
+import { blankSlide, deckTheme, isHtmlDeck, slideContent, type DecksBridge, type DeckEditRequest, type SlideContent, type SlideDeck } from '../../slides.js';
 import { DeckTitleDialog } from './DeckTitleDialog.js';
 import type { ExportFormat } from './export.js';
 import { useEditorFullscreen } from './fullscreen.js';
@@ -81,7 +81,7 @@ function Filmstrip({ ui, deck, bridge, index, disabled, select, edit }: {
   const t = useT();
   const designed = isHtmlDeck(deck);
   return <nav className="jini-office-slide-filmstrip" aria-label={t('Deck slides')}>
-    <button type="button" className="jini-office-button is-tonal" onClick={() => edit('add')} disabled={disabled || deck.slides.length >= maxDeckSlides}>{t('Add slide')}</button>
+    <button type="button" className="jini-office-button is-tonal" onClick={() => edit('add')} disabled={disabled}>{t('Add slide')}</button>
     <ol>
       {deck.slides.map(({ id, content }, position) => <li key={id} {...pageEntity({ kind: 'slide', id, parentId: deck.id, page: position + 1, revision: deck.revision, title: content.title })}>
         <button type="button" disabled={disabled && position !== index} aria-current={position === index ? 'step' : undefined}
@@ -99,7 +99,7 @@ function Filmstrip({ ui, deck, bridge, index, disabled, select, edit }: {
     <div className="jini-office-slide-actions">
       <button type="button" className="jini-office-button" disabled={disabled || index <= 0} onClick={() => edit('up')}>{t('Move up')}</button>
       <button type="button" className="jini-office-button" disabled={disabled || index >= deck.slides.length - 1} onClick={() => edit('down')}>{t('Move down')}</button>
-      <button type="button" className="jini-office-button" disabled={disabled || deck.slides.length >= maxDeckSlides} onClick={() => edit('duplicate')}>{t('Duplicate slide')}</button>
+      <button type="button" className="jini-office-button" disabled={disabled} onClick={() => edit('duplicate')}>{t('Duplicate slide')}</button>
       <button type="button" className="jini-office-button" disabled={disabled || deck.slides.length === 1} onClick={() => edit('remove')}>{t('Remove slide')}</button>
     </div>
   </nav>;
@@ -191,7 +191,6 @@ function useSlideDrop({ ui, state, action, deck, library, write }: {
     if (state.draft) throw new Error('Save or review your changes before dropping files here.');
     const image = files.find(isSlideImage);
     if (!image) throw new Error('Drop an image to add a slide');
-    if (deck.slides.length >= maxDeckSlides) throw new Error('This deck already has the maximum number of slides.');
     const imported = await dropLibraryFiles(library!, [image]);
     const id = imported.ids?.[0];
     if (!id) throw new Error(imported.failed[0]?.message ?? 'Could not import this file.');

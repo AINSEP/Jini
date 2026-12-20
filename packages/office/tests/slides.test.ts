@@ -1,3 +1,4 @@
+import { createChatDeckSpec } from '../src/slides/react/chat-deck.js';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
@@ -94,14 +95,18 @@ describe('Slides compatibility', () => {
     expect(html).not.toContain('<script>');
   });
 
-  it('preserves legacy wire IDs and deep links', () => {
+  it('preserves neutral wire IDs and preserves deep links', () => {
     const slideId = '00000000-0000-4000-8000-000000000001';
     const route = `${slidesHash('quarterly')}/present/audience/${slideId}`;
     expect(deckIdFromHash(route)).toBe('quarterly');
     expect(presentationFromHash(route)).toEqual({ mode: 'audience', slideId });
-    expect(deckChannels.request).toBe('difm:decks:request');
-    expect(deckChannels.changed).toBe('difm:decks:changed');
-    expect(chatDeckComponentId).toBe('DifmSlideDeck');
+    expect(deckChannels.request).toBe('office:slides:request');
+    expect(deckChannels.changed).toBe('office:slides:changed');
+    expect(chatDeckComponentId).toBe('OfficeSlideDeck');
+  });
+
+  it('uses the host component ID in the chat registration', () => {
+    expect(createChatDeckSpec({ component: 'HostDeck' }).id).toBe('HostDeck');
   });
 
   it('retains chart header, labels and signed numeric values', () => {

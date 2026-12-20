@@ -4,7 +4,13 @@ import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dir = new URL('../office/slides/', import.meta.url);
+const officeSource = new URL('../../office/src/', import.meta.url);
 const result = await build({
+  // Build from the workspace sources because Office's integration tests depend on this plugin.
+  alias: {
+    '@jini-ai/office/storage': fileURLToPath(new URL('storage.ts', officeSource)),
+    '@jini-ai/office/slides/react': fileURLToPath(new URL('slides/react/index.ts', officeSource)),
+  },
   entryPoints: {
     slides: fileURLToPath(new URL('mount.tsx', dir)),
     react: fileURLToPath(import.meta.resolve('react-dom/client')),
@@ -56,4 +62,4 @@ const modules = assets.map(({ path }) => basename(path));
 const fragment = await readFile(new URL('../ui/office.html', dir), 'utf8');
 const declared = ['slides/styles.css', ...modules.map(name => `slides/${name}`)];
 await writeFile(new URL('../ui/office-built.html', dir), fragment.replace('slides/page.mjs', ['slides/page.mjs', ...declared].join(' ')));
-await copyFile(fileURLToPath(import.meta.resolve('@jini-ai/office/slides/styles.css')), new URL('styles.css', dir));
+await copyFile(new URL('slides/styles.css', officeSource), new URL('styles.css', dir));

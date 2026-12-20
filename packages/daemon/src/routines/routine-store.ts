@@ -1,3 +1,4 @@
+import { anchorCancellationRun } from './anchor-cancellation.js';
 /**
  * `RoutineStore` — the CRUD + run-history persistence port for `@jini-ai/http-kit`'s routine routes.
  * Designed the same way `../event-log.js`'s `EventLog` is designed (that module's own doc
@@ -84,6 +85,9 @@ export interface RoutineStore {
   /** Returns up to `limit` runs for `routineId`, newest first, with a `nextCursor` when older runs exist. Returns an empty last page for an unknown routine rather than throwing — mirrors `list()`'s empty-collection convention. A malformed `cursor` throws `ToolInputError`. */
   listRuns(required: { readonly routineId: string; readonly limit?: number }, optional?: { readonly cursor?: string | null; readonly limit?: number }): Promise<ListPage<RoutineRun>>;
   setEnabled(required: { id: string; enabled: boolean }, optional?: { expectedRevision?: number }): Promise<Routine | null>;
+  /** Disable an anchored routine and record the calendar cancellation in the same write. */
+  cancelAnchor?(required: { id: string; note: string }, optional?: { expectedRevision?: number }): Promise<Routine | null>;
+
   setApproval(required: { runId: string; state: NonNullable<RoutineRun['approvalState']> },
     optional?: { ref?: string; expectedRef?: string; since?: number }): Promise<void>;
   listRunEntries?(required: { runId: string }): Promise<readonly RoutineRunEntry[]>;
@@ -310,6 +314,18 @@ export function createInMemoryRoutineStore(_requiredArgs: Record<string, never>,
       assertRoutineRevision(existing, expectedRevision);
       assertRoutineSpend(patch.spend);
       const updated = applyRoutinePatch({ existing, patch, updatedAt: now() });
+      routines.set(id, updated);
+      return withLastRun(updated);
+    },
+
+    async cancelAnchor({ id, note }, { expectedRevision } = {}) {
+      const routine = routines.get(id);
+      if (!routine?.anchor) return null;
+      assertRoutineRevision(routine, expectedRevision);
+      // Clearing the anchor makes a repeated deletion event idempotent.
+      const at = now();
+      const updated = applyRoutinePatch({ existing: routine, patch: { enabled: false, anchor: null }, updatedAt: at });
+      runs.push(anchorCancellationRun({ id: newId(), routineId: id, note, now: at }));
       routines.set(id, updated);
       return withLastRun(updated);
     },

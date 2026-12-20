@@ -52,7 +52,6 @@ export type SlideLayout = z.infer<typeof slideLayout>;
 export type DeckTheme = z.infer<typeof deckTheme>;
 export type ChartSource = z.infer<typeof chartSource>;
 export type ChartData = { series: string; points: { label: string; value: number }[] };
-export const maxDeckSlides = 60;
 
 export function blankSlide(layout: SlideLayout, title = '', notes = ''): SlideContent {
   switch (layout) {
@@ -76,10 +75,10 @@ const target = { id, revision: z.number().int().positive() };
 const slideId = { slideId: id };
 export const deckCreate = z.strictObject({
   title: deckTitle, theme: deckTheme.optional(), style: deckStylePatch.optional(),
-  slides: z.array(slideContent).min(1).max(maxDeckSlides).optional(),
+  slides: z.array(slideContent).min(1).optional(),
 });
 export const deckAddSlide = z.strictObject({ ...target, slide: slideContent, afterSlideId: id.optional(),
-  position: z.number().int().min(1).max(maxDeckSlides).optional() });
+  position: z.number().int().min(1).optional() });
 export const deckUpdateSlide = z.strictObject({ ...target, ...slideId, patch: slidePatch });
 export const deckApplyTheme = z.strictObject({ ...target, theme: deckTheme });
 export const deckAddress = z.string().min(1).max(180).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/iu);
@@ -101,7 +100,7 @@ export const deckRename = z.strictObject({ ...target, title: deckTitle });
 export const deckMoveSlide = z.strictObject({ ...target, ...slideId, direction: z.enum(['up', 'down']) });
 export const deckRemoveSlide = z.strictObject({ ...target, ...slideId });
 export const deckDuplicateSlide = z.strictObject({ ...target, ...slideId });
-export const deckMoveTo = z.strictObject({ ...target, ...slideId, position: z.number().int().min(1).max(maxDeckSlides) });
+export const deckMoveTo = z.strictObject({ ...target, ...slideId, position: z.number().int().min(1) });
 export const deckSetStyle = z.strictObject({ ...target, style: deckStylePatch });
 export const deckPreview = z.strictObject({ ...target, ...slideId, draft: slideContent.optional() });
 export const deckCapture = z.strictObject({ ...target, ...slideId, markup: z.boolean().optional() });

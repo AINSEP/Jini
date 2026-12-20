@@ -32,3 +32,10 @@ export function createMemoryOffice<Content = string>() {
     delivery: createMemoryFileDelivery(),
   };
 }
+
+export { testOfficeArtifactsConformance } from './conformance/artifacts.js';
+export type { OfficeArtifactsConformanceFixture } from './conformance/artifacts.js';
+export { testOfficeBlobStoreConformance } from './conformance/blobs.js';
+export { testRevisionedStoreConformance } from './conformance/rows.js';
+export type { RevisionedStoreConformanceFixture } from './conformance/rows.js';
+export type { OfficeConformanceRunner } from './conformance/runner.js';

@@ -8,14 +8,8 @@ import { changeFormValues, type PdfFormValue } from './pdf-form-fields.js';
 import { formWidgetDetails } from './pdf-form-widgets.js';
 import { fieldWidgets, hasAcroFormFallback } from '../read/pdf-form-mode.js';
 
-export class PdfEditError extends FileProcessingError {
-  readonly reason: 'encrypted' | 'signed' | 'malformed' | 'xfa' | 'unsupported-glyph';
-
-  constructor(reason: PdfEditError['reason'], message: string, cause?: unknown) {
-    super({ code: 'denied', message, cause });
-    this.reason = reason;
-  }
-}
+import { PdfEditError } from './pdf-edit-error.js';
+export { PdfEditError } from './pdf-edit-error.js';
 
 async function loadPdf(bytes: Uint8Array): Promise<PDFDocument> {
   if (!hasPdfEnvelope(bytes)) throw new PdfEditError('malformed', 'The input PDF is malformed and could not be opened.');

@@ -1,4 +1,5 @@
-import ExcelJS, { type CellValue, type Worksheet } from 'exceljs';
+import type { CellValue, Workbook, Worksheet } from 'exceljs';
+import { loadEngine } from '../base/optional-engine.js';
 import { FileProcessingError, type FileExporter, type FileOperationOptions } from '../base/contracts.js';
 import { jsonByteLength } from '../base/content.js';
 import { requireWithin, resolveLimits } from '../base/limits.js';
@@ -148,8 +149,9 @@ function applySheet(worksheet: Worksheet, sheet: XlsxSheet, { signal, dateFormat
   }
 }
 
-async function loadTemplate(original: Uint8Array | undefined, signal?: AbortSignal): Promise<ExcelJS.Workbook> {
-  const workbook = new ExcelJS.Workbook();
+async function loadTemplate(original: Uint8Array | undefined, signal?: AbortSignal): Promise<Workbook> {
+  const { default: engine } = await loadEngine(() => import('exceljs'), 'exceljs');
+  const workbook = new engine.Workbook();
   // Workbooks without a template use the existing blank-workbook path.
   if (original === undefined) return workbook;
   const checked = await preflightXlsxArchive({

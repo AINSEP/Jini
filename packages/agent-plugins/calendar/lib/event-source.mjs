@@ -17,6 +17,11 @@ function publicFields(event) {
 export function createCalendarEventSource({ store, onOmitted }) {
   return Object.freeze({
     id: 'workspace-calendar',
+    async get({ id, signal }) {
+      signal?.throwIfAborted();
+      const event = await store.get({ id, signal });
+      return event ? publicFields(event) : null;
+    },
     async list({ start, end, timeZone, signal }) {
       const range = bounds({ start, end, timeZone });
       signal.throwIfAborted();
@@ -70,7 +75,7 @@ export function calendarSourceContribution({ defineProviderContribution, store, 
       try {
         const source = exported({ store, onOmitted });
         return source?.id === 'workspace-calendar' && typeof source.list === 'function'
-          ? Object.freeze({ id: source.id, list: source.list.bind(source) })
+          ? Object.freeze({ id: source.id, list: source.list.bind(source), get: source.get.bind(source) })
           : { ok: false, reason: 'Invalid calendar source' };
       } catch {
         return { ok: false, reason: 'Calendar provider failed to initialize' };

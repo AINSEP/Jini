@@ -95,3 +95,14 @@ it('returns the exact cap error from the agent create tool without opening a car
   expect(requireHumanConfirm).not.toHaveBeenCalled();
   expect(await store.list()).toEqual([]);
 });
+
+it('re-arms approval when changing a reminder into an agent job or changing its prompt or time', async () => {
+  const { commands, store, approve, agent } = createFixture();
+  const { id } = await store.create({ ...draft, job: reminder, prompt: '', target });
+  expect(await commands.update({ actor, id, patch: { job: agentRun } }, { agent })).toMatchObject({ ok: true });
+  expect(await commands.update({ actor, id, patch: { job: { ...agentRun, input: { prompt: 'New prompt' } } } }, { agent }))
+    .toMatchObject({ ok: true });
+  expect(await commands.update({ actor, id, patch: { schedule: { ...schedule, time: '10:00' } } }, { agent }))
+    .toMatchObject({ ok: true });
+  expect(approve).toHaveBeenCalledTimes(3);
+});

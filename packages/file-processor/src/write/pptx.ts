@@ -1,4 +1,5 @@
-import PptxGenJS from 'pptxgenjs';
+import type PptxGenJS from 'pptxgenjs';
+import { loadEngine } from '../base/optional-engine.js';
 import { FileProcessingError, type FileExporter, type FileOperationOptions, type WrittenFile } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
 import { checkInputs, writeBounded, writeBudget, type EmbeddedImage } from './limits.js';
@@ -230,7 +231,8 @@ function applyCanvas(deck: PptxGenJS, canvas: PptxDocument['canvas']): void {
 }
 
 async function encodeDeck(document: PptxDeck, { signal }: FileOperationOptions): Promise<Uint8Array> {
-  const deck = new PptxGenJS();
+  const { default: Presentation } = await loadEngine(() => import('pptxgenjs'), 'pptxgenjs');
+  const deck = new Presentation();
   applyCanvas(deck, document.canvas);
   // The library supplies metadata defaults. Only override fields the caller provides;
   // a deck with a title and no subject reuses the title as its subject.

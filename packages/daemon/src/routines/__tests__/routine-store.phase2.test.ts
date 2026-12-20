@@ -1,3 +1,4 @@
+import { SQLITE_ROUTINE_AHEAD_SCHEMA } from '../sql/migrations/0004_jini_routine_ahead.js';
 import Database from 'better-sqlite3';
 import { afterEach, expect, it } from 'vitest';
 import { createSqliteRoutineStore, JINI_ROUTINES_MIGRATIONS, JINI_ROUTINES_LEDGER_TABLE,
@@ -16,6 +17,7 @@ function fixture() {
   db.exec(SQLITE_ROUTINES_SCHEMA);
   db.exec(SQLITE_ROUTINE_CREATOR_KIND_SCHEMA);
   db.exec(SQLITE_ROUTINE_JOBS_SCHEMA);
+  db.exec(SQLITE_ROUTINE_AHEAD_SCHEMA);
   db.exec(`CREATE TABLE ${JINI_ROUTINES_LEDGER_TABLE} (id TEXT PRIMARY KEY, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)`);
   for (const step of JINI_ROUTINES_MIGRATIONS) {
     db.prepare(`INSERT INTO ${JINI_ROUTINES_LEDGER_TABLE} VALUES (?, ?, 'now')`).run(step.id, step.checksum);

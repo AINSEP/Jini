@@ -4,7 +4,7 @@ import { requireWithin, resolveLimits } from '../base/limits.js';
 import { guardOfficeArchive, inspectOfficeArchive } from '../base/office-archive.js';
 import { isolatedWordText } from './legacy-word.js';
 import { cleanDocxHtml, type DocxHtmlStructureLimits } from './docx-html.js';
-import { convertRichDocx } from './docx-rich.js';
+import { loadEngine, MissingDocumentEngineError } from '../base/optional-engine.js';
 
 /** Check declared ZIP sizes without decompressing Word parts. Readers still verify payloads. */
 export const preflightDocxArchive = inspectOfficeArchive;
@@ -28,9 +28,14 @@ export async function readWordText(
     return await isolatedWordText({ bytes: buffer, maximum: budget.maxOutputBytes, maxCharacters, parser: wordParser(format, docxText) }, signal);
   } catch (cause) {
     signal?.throwIfAborted();
-    if (cause instanceof FileProcessingError) throw cause;
-    throw new FileProcessingError({ code: 'denied', message: `Could not decode the ${format} Word document body.`, cause });
+    throw wordReadError(format, cause);
   }
+}
+
+function wordReadError(format: WordInput['format'], cause: unknown): Error {
+  // Keep install instructions and typed parser limits visible through the worker boundary.
+  if (cause instanceof FileProcessingError || cause instanceof MissingDocumentEngineError) return cause;
+  return new FileProcessingError({ code: 'denied', message: `Could not decode the ${format} Word document body.`, cause });
 }
 
 function validateCharacterLimit(limit: number | undefined): void {
@@ -57,6 +62,7 @@ export interface DocxHtmlReadOptions extends DocxHtmlStructureLimits {
   /** Let the editor decode images declared as PNG, JPEG, GIF, or WebP. Signature checks are the default. */
   readonly rasterValidation?: 'signature' | 'declared-type';
   readonly maxRunStyles?: number;
+  readonly preservePageBreaks?: boolean;
   /** Optional editor limit measured in UTF-16 code units. */
   readonly maxHtmlCharacters?: number;
 }
@@ -84,12 +90,14 @@ export async function readDocxHtml(
   checkHtmlLimits(html);
   const { rasterValidation = 'signature', maxRunStyles = 256 } = html;
   const maxHtmlCharacters = html.maxHtmlCharacters ?? Number.MAX_SAFE_INTEGER;
+  const preservePageBreaks = Boolean(html.preservePageBreaks);
   const budget = resolveLimits(limits ?? {});
   const buffer = await guardOfficeArchive({ bytes, limits: budget, format: 'docx' }, { signal });
+  const { convertRichDocx } = await loadEngine(() => import('./docx-rich.js'), 'mammoth');
   try {
-    const { source, generatedStyles } = await convertRichDocx({ buffer, maxOutputBytes: budget.maxOutputBytes, rasterValidation, maxRunStyles }, { signal });
+    const { source, generatedStyles } = await convertRichDocx({ buffer, maxOutputBytes: budget.maxOutputBytes, rasterValidation, maxRunStyles, preservePageBreaks }, { signal });
     requireWithin({ count: Buffer.byteLength(source), max: budget.maxOutputBytes, message: 'Word HTML exceeds the output byte limit.' });
-    const result = cleanDocxHtml({ source, generatedStyles, externalLinks: true, rasterValidation, structure: html });
+    const result = cleanDocxHtml({ source, generatedStyles, externalLinks: true, rasterValidation, structure: html, paged: preservePageBreaks });
     checkHtmlSize(result, { maxHtmlCharacters, maxOutputBytes: budget.maxOutputBytes });
     return result;
   } catch (cause) {
