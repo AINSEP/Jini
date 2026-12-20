@@ -3,6 +3,7 @@ import { formatIncidentCopy } from '@jini-ai/core/errors/reporter';
 import { isToolIncidentId, recordedToolIncident, ReportedToolError } from '../core/tool-incident.js';
 import { APPROVAL_TIMEOUT_MESSAGE } from '../tool-executor-approval.js';
 import type { DelegatedResultCorrelation } from '../delegated-result-correlation.js';
+import type { CreateDelegatedToolBridgeOptions } from '../delegated-tool-bridge.js';
 import { toolOperationDenied } from './tool-operation-denied.js';
 import { nonEmptyString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 import { isNonArrayRecord } from '@jini-ai/core/records';
@@ -127,6 +128,7 @@ export interface DelegatedToolsHttpDeps {
   readonly commandInvocation?: Omit<InvocationKey, 'tool'>;
   /** The same negotiated digest store supplied to the run lifecycle and agent executor. */
   readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
+  readonly resolveRunScope?: CreateDelegatedToolBridgeOptions['resolveRunScope'];
   /** One bounded read after an interrupted call, for hosts whose jobs live in another process.
    * Must authorize with the supplied principal, never execute a write/retry, and impose its own
    * deadline. A throw is contained; absent facts remain unknown. No calls on the success path.
@@ -393,7 +395,9 @@ function toolExecutionResultToApiResult(
     }
     case 'denied':
     case 'confirmation-denied':
-      return toolOperationDenied({ status: result.status });
+      return result.errorCode && result.error
+        ? err({ error: createApiError({ code: result.errorCode, message: result.error }) })
+        : toolOperationDenied({ status: result.status });
     case 'timed-out':
     case 'cancelled':
       return err({ error: reportInternalError({ deps, report: { source: 'delegated-tool-execute', error: result.status, runId, toolId, ...(recoveryMessage ? { recoveryMessage } : {}), status: result.status, ...stampedIdOf(result) } }) });
@@ -469,7 +473,7 @@ function operationResult(
 ): Result<DelegatedToolExecuteResponse> | undefined {
   const { status, executionId } = result;
   if (status === 'denied' || status === 'confirmation-denied') {
-    return ok({ value: { result: { status, executionId }, operation: { status: 'denied', operationId } } });
+    return ok({ value: { result: { status, executionId, ...(result.errorCode && { errorCode: result.errorCode, error: result.error }) }, operation: { status: 'denied', operationId } } });
   }
   // Operational failures still use the route's redaction and recovery.
   if (status !== 'completed') return undefined;

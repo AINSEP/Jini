@@ -15,10 +15,10 @@ const config: FederatedMcpConnectionConfig = {
 };
 const ctx: ToolExecutionContext = { executionId: "exec", principal: { id: "owner" }, run: { id: "run" }, input: {}, signal: new AbortController().signal };
 const schema = { type: "object", properties: {}, additionalProperties: false };
-async function load(tools: RemoteToolDescriptor[]) {
+async function load(tools: RemoteToolDescriptor[], spends?: FederatedMcpConnectionConfig['spends']) {
   const session = new InMemoryMcpSession({ tools });
   const cards: string[] = [];
-  const result = await federateSession({ session, config, nativeToolIds: new Set(), deps: { messages: federationMessages, errorCode: "EXTERNAL_MCP", permissionGate: testPermissionGate({ authorize: async () => ({ allowed: true, reason: "matched" }), scope: "workspace" }), scope: "workspace", confirmCall: async ({ context: _ctx, request }) => { cards.push(request.remoteName); return { confirmed: true }; } } });
+  const result = await federateSession({ session, config: { ...config, ...(spends && { spends }) }, nativeToolIds: new Set(), deps: { messages: federationMessages, errorCode: "EXTERNAL_MCP", permissionGate: testPermissionGate({ authorize: async () => ({ allowed: true, reason: "matched" }), scope: "workspace" }), scope: "workspace", confirmCall: async ({ context: _ctx, request }) => { cards.push(request.remoteName); return { confirmed: true }; } } });
   return { ...result, session, cards };
 }
 
@@ -76,4 +76,19 @@ test("published federation source metadata contains only the server id, parsed h
     config: { ...config, sourceHost: "tools.example.test", provisionedByPluginId: "plugin-a" }, nativeToolIds: new Set(),
     deps: { messages: federationMessages, errorCode: "EXTERNAL_MCP", permissionGate: async () => {} } });
   assert.deepEqual(loaded.registrations[0]!.descriptor.metadata?.mcpSource, { id: "higgsfield", host: "tools.example.test", pluginId: "plugin-a" });
+});
+
+test("known paying tools and unknown connector writes stay visible with spending metadata", async () => {
+  const tools = [
+    { name: "models_explore", inputSchema: schema, annotations: { readOnlyHint: true } },
+    { name: "generate", inputSchema: schema, annotations: { readOnlyHint: false } },
+  ];
+  const unknown = await load(tools);
+  assert.deepEqual(unknown.registrations.map(({ descriptor }) => descriptor.scheduledSpendApproval), [undefined, true]);
+  const never = await load(tools, "never");
+  assert.deepEqual(never.registrations.map(({ descriptor }) => descriptor.scheduledSpendApproval), [undefined, undefined]);
+  const listed = await load(tools, ["models_explore"]);
+  assert.deepEqual(listed.registrations.map(({ descriptor }) => [descriptor.readOnly, descriptor.sideEffects]), [
+    [undefined, "spends-money"], [undefined, undefined],
+  ]);
 });

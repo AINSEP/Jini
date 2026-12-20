@@ -105,6 +105,8 @@ export interface ToolDescriptor {
   readonly readOnly?: boolean;
   /** Independently checked domain risk, retained for discovery; never grants permission. */
   readonly sideEffects?: AgentToolSideEffect;
+  /** Host-classified federated write with unverified spending behavior. */
+  readonly scheduledSpendApproval?: true;
 }
 
 /**

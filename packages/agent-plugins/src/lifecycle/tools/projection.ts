@@ -42,6 +42,7 @@ export interface AgentPluginContractTool {
   readonly inputExample?: NonNullable<ToolDescriptor['inputExample']>;
   /** Always set here; optional so the host's own snapshot type (where it is optional) fits the port. */
   readonly effect?: AgentPluginToolEffect;
+  readonly sideEffects?: 'spends-money';
   handler(required: AgentPluginToolInvocation, optional?: Record<string, never>): unknown;
 }
 /** A host adapter over another admitted contribution, using its existing execution owner. */
@@ -257,6 +258,7 @@ function contractTool({ required, tool, generationOf }: {
   const { descriptor, module } = tool.loaded;
   const contribution: AgentPluginContractTool = {
     name: descriptor.name, description: descriptor.description, inputSchema: tool.inputSchema, effect: descriptor.effect,
+    ...(descriptor.sideEffects && { sideEffects: descriptor.sideEffects }),
     ...(descriptor.purpose === undefined ? {} : { purpose: descriptor.purpose }),
     ...(descriptor.usageNotes === undefined ? {} : { usageNotes: descriptor.usageNotes }),
     ...(descriptor.keywords === undefined ? {} : { keywords: descriptor.keywords }),

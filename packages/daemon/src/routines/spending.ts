@@ -26,8 +26,8 @@ function currencyCode(currency: unknown): currency is string {
 }
 
 function hasCap(spend: RoutineSpend): spend is SpendCap {
-  return spend.autoPay === true && isMicros(spend.capMicros) && currencyCode(spend.currency)
-    && (spend.per === 'run' || spend.per === 'day' || spend.per === 'week' || spend.per === 'month');
+  const hasPeriod = spend.per !== undefined && ['run', 'day', 'week', 'month'].includes(spend.per);
+  return spend.autoPay === true && isMicros(spend.capMicros) && currencyCode(spend.currency) && hasPeriod;
 }
 
 export function assertRoutineSpend(spend: RoutineSpend | null | undefined): void {
@@ -86,7 +86,7 @@ export function createMemoryRoutineSpendLedger(): RoutineSpendLedger {
       const row = rows.get(spendId);
       // Settling an identical receipt is safe across retries. A contradictory receipt is not.
       if (row?.runId === runId && row.settled === amount) return;
-      if (row?.runId !== runId || row.state !== 'reserved') throw spendStateError();
+      if (row?.runId !== runId || (row.state !== 'reserved' && row.state !== 'needs-review')) throw spendStateError();
       row.state = 'settled';
       row.settled = amount;
     },
@@ -135,7 +135,8 @@ function approvalSummary({ quote, payee, summary }: ToolSpendRequest, cap: Spend
   if (!quote) return `This job wants to make a payment for ${summary}. This tool does not provide a price quote.`;
   const amount = money(quote.maxChargeMicros, quote.currency);
   const to = payee ?? quote.payee;
-  const payment = `This job wants to pay ${amount}${to ? ` to ${to}` : ''} for ${summary}.`;
+  const destination = to ? ` to ${to}` : '';
+  const payment = `This job wants to pay ${amount}${destination} for ${summary}.`;
   // A currency mismatch requires human approval in the quoted currency.
   if (cap && cap.currency !== quote.currency) {
     return `ROUTINE_SPEND_CURRENCY_MISMATCH: this job auto-pays in ${cap.currency}; a ${quote.currency} ${(quote.maxChargeMicros / 1_000_000).toFixed(2)} payment needs your approval. ${payment}`;
@@ -165,6 +166,7 @@ export interface RoutineSpendGateOptions {
   now: () => number;
   ledger?: RoutineSpendLedger | undefined;
   onLimit: (error: Error & { code: string }) => void;
+  onSettled?: (amountMicros: number, currency: string | undefined) => void;
   entry: (line: { level: 'info' | 'warn'; text: string }) => void;
 }
 
@@ -172,8 +174,20 @@ function blocked(spendId: string, code: string, message: string): ToolSpendDecis
   return { decision: code === 'ROUTINE_SPEND_CAP_REACHED' ? 'cap-reached' : 'declined', spendId, code, message };
 }
 
+type ReserveTerms = { spendId: string; decision: 'auto-approved' | 'approved'; cap?: SpendCap };
+
+function chargeReservation(input: ToolSpendRequest, terms: ReserveTerms, context: {
+  routineId: string; runId: string; at: number;
+}): RoutineSpendReservation {
+  const { quote, toolId } = input;
+  const { spendId, decision } = terms;
+  return { ...context, spendId, toolId, decision, quoteId: quote?.quoteId ?? spendId,
+    amount: quote?.maxChargeMicros ?? 0, currency: quote?.currency ?? '',
+  };
+}
+
 export function createRoutineSpendGate(
-  { routine, runId, signal, now, ledger, onLimit, entry }: RoutineSpendGateOptions,
+  { routine, runId, signal, now, ledger, onLimit, onSettled, entry }: RoutineSpendGateOptions,
   { approve }: { approve?: ToolSpendApproval | undefined } = {},
 ): RoutineSpendGate {
   const accounting = ledger ?? createMemoryRoutineSpendLedger();
@@ -182,56 +196,65 @@ export function createRoutineSpendGate(
   let declines = 0;
   let limit: string | undefined;
   const approvedCharges = new Map<string, ToolSpendQuote | undefined>();
+  const settledCharges = new Set<string>();
 
-  function reserve(input: ToolSpendRequest, terms: { spendId: string; decision: 'auto-approved' | 'approved'; cap?: SpendCap }) {
-    const { quote, toolId } = input;
+  function reserve(input: ToolSpendRequest, terms: ReserveTerms) {
     const { spendId, decision, cap: autoPay } = terms;
     const at = now();
-    const amount = quote?.maxChargeMicros ?? 0;
-    const prior = accounting.reserve({
-      spendId, routineId: routine.id, runId, toolId, quoteId: quote?.quoteId ?? spendId,
-      amount, currency: quote?.currency ?? '', at, decision,
-    }, autoPay && { amount: autoPay.capMicros, period: spendPeriod(autoPay.per, runId, at, ('timezone' in routine.schedule ? routine.schedule.timezone : 'UTC')) });
+    const charge = chargeReservation(input, terms, { routineId: routine.id, runId, at });
+    const timezone = 'timezone' in routine.schedule ? routine.schedule.timezone : 'UTC';
+    const ceiling = autoPay && { amount: autoPay.capMicros, period: spendPeriod(autoPay.per, runId, at, timezone) };
+    const prior = accounting.reserve(charge, ceiling);
+    // Store the refusal for later requests in the same run.
     if (prior !== undefined && autoPay) {
-      limit = capMessage(autoPay, prior, amount);
+      limit = capMessage(autoPay, prior, charge.amount);
       onLimit(Object.assign(new Error(limit), { code: 'ROUTINE_SPEND_CAP_REACHED' }));
       entry({ level: 'warn', text: limit });
       return blocked(spendId, 'ROUTINE_SPEND_CAP_REACHED', limit);
     }
-    approvedCharges.set(spendId, quote);
-    entry({ level: 'info', text: `${toolId}: ${decision}${quote ? ` up to ${money(amount, quote.currency)}` : ''}` });
+    approvedCharges.set(spendId, input.quote);
+    const maximum = input.quote ? ` up to ${money(charge.amount, charge.currency)}` : '';
+    entry({ level: 'info', text: `${input.toolId}: ${decision}${maximum}` });
     return { decision, spendId };
   }
 
+  async function requestApproval(input: ToolSpendRequest, spendId: string, active: AbortSignal, ask: ToolSpendApproval | undefined) {
+    const summary = approvalSummary(input, cap);
+    // After three refusals from the user, decline without opening another card.
+    const accepted = declines < 3 && await ask?.({ ...input, signal: active, summary });
+    active.throwIfAborted();
+    if (!accepted) {
+      declines += 1;
+      entry({ level: 'warn', text: `${input.toolId}: payment declined` });
+      return blocked(spendId, 'SPEND_DECLINED', 'SPEND_DECLINED: this payment was not approved');
+    }
+    // Waiting for the card may consume the quote's entire lifetime.
+    const expired = quoteError(input.quote, now());
+    if (expired) return blocked(spendId, expired.code, expired.message);
+    return reserve(input, { spendId, decision: 'approved' });
+  }
+
   return {
-    async request(input, { approve: executorApprove } = {}) {
-      signal.throwIfAborted();
+    async request(input, { approve: executorApprove, signal: invocationSignal } = {}) {
+      const active = invocationSignal ? AbortSignal.any([signal, invocationSignal]) : signal;
+      active.throwIfAborted();
       const spendId = randomUUID();
-      const { quote } = input;
-      // An expired quote or a cap refusal must never reach the payment provider.
-      const invalid = quoteError(quote, now());
+      const invalid = quoteError(input.quote, now());
       if (invalid) return blocked(spendId, invalid.code, invalid.message);
+      // A cap block is terminal for payment requests in this run, even if the period rolls over.
       if (limit) return blocked(spendId, 'ROUTINE_SPEND_CAP_REACHED', limit);
-      if (ledger && cap && quote?.currency === cap.currency) return reserve(input, { spendId, decision: 'auto-approved', cap });
-      const ask = approve ?? executorApprove;
-      const summary = approvalSummary(input, cap);
-      const accepted = declines < 3 && await ask?.({ ...input, signal, summary });
-      signal.throwIfAborted();
-      if (!accepted) {
-        declines += 1;
-        entry({ level: 'warn', text: `${input.toolId}: payment declined` });
-        return blocked(spendId, 'SPEND_DECLINED', 'SPEND_DECLINED: this payment was not approved');
-      }
-      // Waiting for the card may consume the quote's entire lifetime.
-      const expired = quoteError(quote, now());
-      if (expired) return blocked(spendId, expired.code, expired.message);
-      return reserve(input, { spendId, decision: 'approved' });
+      if (ledger && cap && input.quote?.currency === cap.currency) return reserve(input, { spendId, decision: 'auto-approved', cap });
+      return requestApproval(input, spendId, active, approve ?? executorApprove);
     },
     async settle({ spendId, amountMicros }) {
       const quote = approvedCharges.get(spendId);
       // Record the actual amount even if a provider violated its ceiling so the excess stays counted.
       if (!approvedCharges.has(spendId) || !isMicros(amountMicros)) throw spendStateError();
       accounting.settle({ spendId, runId, amount: amountMicros, at: now() });
+      // A repeated receipt is accepted by the ledger without counting it twice in the run.
+      if (settledCharges.has(spendId)) return;
+      settledCharges.add(spendId);
+      onSettled?.(amountMicros, quote?.currency);
       entry({ level: 'info', text: quote ? `Paid ${money(amountMicros, quote.currency)}` : `Payment recorded: ${amountMicros} micros` });
       if (quote && amountMicros > quote.maxChargeMicros) {
         throw new Error('ROUTINE_SPEND_QUOTE_EXCEEDED: the provider reported a charge above its approved maximum; review this payment');

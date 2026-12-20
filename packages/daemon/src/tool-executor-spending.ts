@@ -8,7 +8,8 @@ import type { createExecutionFailureResult } from './tool-executor-output.js';
 type GateResult = { call: AdmittedCall } | { failure: ToolExecutionResult };
 
 export function needsSpendApproval({ run, descriptor }: AdmittedCall): boolean {
-  return descriptor.sideEffects === 'spends-money' && (run.scheduled === true || run.spendGate !== undefined);
+  const unattended = run.scheduled === true || run.spendGate !== undefined;
+  return unattended && (descriptor.sideEffects === 'spends-money' || descriptor.scheduledSpendApproval === true);
 }
 
 async function quoteFor(call: AdmittedCall): Promise<ToolSpendQuote | undefined> {
@@ -48,16 +49,22 @@ export async function authorizeScheduledSpend({ call, confirmGate, appendEvent, 
     signal: controller.signal, now: Date.now, onLimit: () => {}, entry: () => {},
   });
   let shown: ToolExecutionResult | undefined;
-  const approve: ToolSpendApproval = async ({ summary, quote }) => {
-    shown = await confirmGate({ controller, request: approvalRequest(call, summary, quote) });
-    return shown === undefined;
+  const approve: ToolSpendApproval = async ({ summary, quote, signal }) => {
+    const stop = () => controller.abort(signal.reason);
+    signal.addEventListener('abort', stop, { once: true });
+    try {
+      shown = await confirmGate({ controller, request: approvalRequest(call, summary, quote) });
+      return shown === undefined;
+    } finally {
+      signal.removeEventListener('abort', stop);
+    }
   };
   try {
     const quote = await quoteFor(call);
     controller.signal.throwIfAborted();
     const result = await gate.request({
       toolId: descriptor.id, ...(quote && { quote }), summary: descriptor.purpose ?? descriptor.description ?? descriptor.id,
-    }, { approve });
+    }, { approve, signal: controller.signal });
     if ('code' in result) {
       // The confirmation gate records its own terminal decision when it displayed a card.
       if (!shown) appendEvent(executionId, 'confirmation-denied', result.code);

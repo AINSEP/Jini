@@ -106,7 +106,7 @@ export function resultContent({ result }: { readonly result: ToolExecutionResult
     case 'denied':
       return 'Tool execution denied by policy.';
     case 'confirmation-denied':
-      return 'Tool execution denied during confirmation.';
+      return result.errorCode && result.error ? result.error : 'Tool execution denied during confirmation.';
     case 'timed-out':
       return result.approvalTimedOut === true ? APPROVAL_TIMEOUT_MESSAGE : 'Tool execution timed out.';
     case 'cancelled':

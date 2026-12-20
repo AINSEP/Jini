@@ -66,7 +66,7 @@ export type ToolSpendApproval = (request: ToolSpendRequest & {
 
 /** Run-owned payment gate. The executor supplies the existing confirmation transport as a fallback. */
 export interface ToolSpendGate {
-  request(input: ToolSpendRequest, options?: { approve?: ToolSpendApproval }): Promise<ToolSpendDecision>;
+  request(input: ToolSpendRequest, options?: { approve?: ToolSpendApproval; signal?: AbortSignal }): Promise<ToolSpendDecision>;
   settle(input: { spendId: string; amountMicros: number }): Promise<void>;
   release(input: { spendId: string }): Promise<void>;
 }

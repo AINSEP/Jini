@@ -139,16 +139,17 @@ describe('scheduled executor spending', () => {
     const handler = vi.fn(async () => 'paid');
     const registry = registryFor(handler);
     let executionId!: string;
-    const presented = Promise.withResolvers<void>();
+    let notifyPresented!: () => void;
+    const presented = new Promise<void>(resolve => { notifyPresented = resolve; });
     const executor = createToolExecutor({ registry }, { delegate: { onConfirm: request => {
       expect(request.presentation?.summary).toBe('This job wants to make a payment for shipping. This tool does not provide a price quote.');
       executionId = request.executionId;
-      presented.resolve();
+      notifyPresented();
     } } });
     const run: RunRef = { id: 'agent', scheduled: true };
     expect(registry.list({}).map(tool => tool.id)).toEqual(['pay', 'read']);
     const pending = executor.execute({ principal, run, toolId: 'pay', input: {} });
-    await presented.promise;
+    await presented;
     expect(handler).not.toHaveBeenCalled();
     executor.resumeConfirmation({ executionId, decision: 'deny' });
     await expect(pending).resolves.toMatchObject({
