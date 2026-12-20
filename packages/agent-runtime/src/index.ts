@@ -20,7 +20,19 @@ export * from './paths.js';
 export * from './models.js';
 export * from './invocation.js';
 export * from './metadata.js';
-export * from './executables.js';
+export {
+  agentBinEnvKey,
+  agentSearchDirs,
+  codexAppBundleCandidates,
+  configureExecutableResolutionEnv,
+  inspectAgentExecutableResolution,
+  resolveAgentExecutable,
+  resolveAmrOpenCodeExecutable,
+  resolveDetectionHome,
+  resolveOnPath,
+  userToolchainBinDirs,
+  type ExecutableResolutionOptions,
+} from './executables.js';
 export * from './role-marker-guard.js';
 export * from './auth.js';
 export * from './env.js';
