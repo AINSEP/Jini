@@ -1,0 +1,114 @@
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
+
+export type SqliteTraceFailureKind =
+  | 'migration_failed' | 'database_corrupt' | 'disk_full' | 'busy_locked' | 'constraint' | 'unknown';
+
+export interface SqliteTraceFailureFields {
+  readonly kind: SqliteTraceFailureKind;
+  readonly 'db.sqlite.error_code': string | number;
+}
+
+export interface SqliteTraceDiagnostic {
+  readonly error: unknown;
+  readonly kind?: SqliteTraceFailureKind;
+  readonly 'db.sqlite.error_code'?: string | number;
+}
+
+export type SqliteTraceFailureObservability = Pick<ObservabilityPort, 'trackOperation' | 'reportError'>;
+type Phase = 'open' | 'migration' | 'batch' | 'retention' | 'close';
+
+const numericKinds = new Map<number, SqliteTraceFailureKind>([
+  [5, 'busy_locked'], [6, 'busy_locked'], [11, 'database_corrupt'],
+  [13, 'disk_full'], [19, 'constraint'], [26, 'database_corrupt'],
+]);
+const symbolicKinds = new Map<string, SqliteTraceFailureKind>([
+  ['BUSY', 'busy_locked'], ['LOCKED', 'busy_locked'], ['CORRUPT', 'database_corrupt'],
+  ['FULL', 'disk_full'], ['CONSTRAINT', 'constraint'], ['NOTADB', 'database_corrupt'],
+]);
+
+const descriptions: Record<SqliteTraceFailureKind, string> = {
+  migration_failed: 'schema migration failed',
+  database_corrupt: 'trace database is corrupt or is not a SQLite database',
+  disk_full: 'trace database is out of space',
+  busy_locked: 'trace database is busy or locked',
+  constraint: 'a trace database constraint was violated',
+  unknown: 'an unclassified error occurred',
+};
+
+const operations: Record<Phase, string> = {
+  open: 'open the database',
+  migration: 'prepare the schema',
+  batch: 'commit a batch',
+  retention: 'apply retention',
+  close: 'close the database',
+};
+
+function resultCode(error: unknown): string | number {
+  // The Node adapter keeps the primary failure first if rollback fails too.
+  const primary: unknown = error instanceof AggregateError ? error.errors[0] : error;
+  const { errcode, code } = (primary ?? {}) as { errcode?: unknown; code?: unknown };
+  // node:sqlite supplies the extended result in errcode; other drivers use code.
+  const numeric = errcode ?? code;
+  if (typeof numeric === 'number' && Number.isSafeInteger(numeric) && numeric >= 0) return numeric;
+  // Allow driver result identifiers and the provider's own fixed schema refusal.
+  if (typeof code === 'string' && /^(?:SQLITE_[A-Z0-9_]{1,64}|ERR_SQLITE_ERROR|sqlite_trace_unsupported_schema)$/.test(code)) return code;
+  return 'unavailable';
+}
+
+function resultKind(code: string | number): SqliteTraceFailureKind | undefined {
+  // Extended SQLite codes keep the primary code in the low byte.
+  if (typeof code === 'number') return numericKinds.get(code & 0xff);
+  return symbolicKinds.get(code.split('_')[1] ?? '');
+}
+
+export class SqliteTraceFailure extends Error implements SqliteTraceFailureFields {
+  readonly code: `sqlite_trace_${Phase}_failed`;
+  readonly kind: SqliteTraceFailureKind;
+  readonly 'db.sqlite.error_code': string | number;
+
+  constructor(phase: Phase, error: unknown, dropped = false) {
+    const code = resultCode(error);
+    // A recognized database condition is more informative than the migration phase alone.
+    const kind = resultKind(code) ?? (phase === 'migration' ? 'migration_failed' : 'unknown');
+    super(`SQLite trace could not ${operations[phase]}: ${descriptions[kind]} (code ${code}).${dropped ? ' The batch was dropped.' : ''}`);
+    this.code = `sqlite_trace_${phase}_failed`;
+    this.kind = kind;
+    this['db.sqlite.error_code'] = code;
+  }
+}
+
+function failureFields(error: SqliteTraceFailure): SqliteTraceFailureFields {
+  return { kind: error.kind, 'db.sqlite.error_code': error['db.sqlite.error_code'] };
+}
+
+export function createFailureDiagnostics(
+  onFailure?: (event: SqliteTraceDiagnostic) => void,
+  observability?: SqliteTraceFailureObservability,
+) {
+  let lastFailure: SqliteTraceFailureFields | undefined;
+  return {
+    report({ error }: { error: unknown }) {
+      const fields = error instanceof SqliteTraceFailure ? failureFields(error) : undefined;
+      // Bookkeeping and admission errors are separate from SQLite writer failures.
+      if (fields !== undefined) lastFailure = fields;
+      orFallbackSync({ work: () => onFailure?.({ error, ...fields }), fallback: undefined, step: 'sqlite-trace.onFailure' });
+      // Incident export must use a host sink independent of the failing trace database.
+      if (fields === undefined || observability === undefined) return;
+      orFallbackSync({ work: () => {
+        const operation = 'sqlite.trace.incident';
+        const span = observability.trackOperation({ name: operation, attributes: { ...fields } });
+        span.end({ outcome: 'failed', failed: true, attributes: { ...fields } });
+        void Promise.resolve(observability.reportError({ error, context: { operation, attributes: { ...fields }, trace: span.traceIds?.() } })).catch(() => {});
+      }, fallback: undefined, step: 'sqlite-trace.incident' });
+    },
+    shutdown() {
+      // The last writer failure describes the shutdown even when the final drain itself succeeds.
+      if (lastFailure === undefined || observability === undefined) return;
+      const attributes = { ...lastFailure };
+      orFallbackSync({ work: () => {
+        observability.trackOperation({ name: 'sqlite.trace.shutdown', attributes }).end({ outcome: 'failed', failed: true, attributes });
+      }, fallback: undefined, step: 'sqlite-trace.shutdown' });
+    },
+  };
+}
