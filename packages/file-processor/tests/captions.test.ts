@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCaptions, writeCaptions, type CaptionCue } from '../src/captions/index.js';
+import { CaptionMarkupError, parseCaptions, writeCaptions, type CaptionCue } from '../src/captions/index.js';
 
 const cue = Object.freeze({ startMs: 0, endMs: 1000, text: 'A cue' });
 const srt = (text: string) => parseCaptions({ format: 'srt', text });
@@ -120,6 +120,14 @@ describe('plain captions', () => {
     'rejects raw markup or control text (%#)',
     text => expect(() => srt(srtBody(text))).toThrow(new TypeError('Invalid plain SRT or WebVTT captions.')),
   );
+
+  it('reports malformed cue tags without rejecting escaped tags or plain comparisons', () => {
+    expect(() => srt(srtBody('<a<>'))).toThrow(CaptionMarkupError);
+    expect(() => vtt('WEBVTT\n\n00:00.000 --> 00:01.000\n<a<>')).toThrow(
+      expect.objectContaining({ code: 'INVALID_CUE_MARKUP', message: 'Malformed cue markup in plain SRT or WebVTT captions.' }),
+    );
+    expect(srt(srtBody('&lt;a&lt;&gt; and 1 < 2'))).toEqual([{ ...cue, text: '<a<> and 1 < 2' }]);
+  });
 
   it.each([
     { startMs: -1 }, { endMs: 0 }, { endMs: 1.5 }, { endMs: 3_596_400_001 },
