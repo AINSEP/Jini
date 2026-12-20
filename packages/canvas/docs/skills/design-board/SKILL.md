@@ -33,6 +33,11 @@ back or one overlay. Keep the hotspot ID when replacing a link. Click and hover 
 per handle. Use one after-delay link per screen and include its delay in milliseconds.
 Include direction only for slide and push.
 
+Use `design.screen.layout` to read container mode, child sizing and authored declarations.
+With the returned revision, use `design.screen.setLayout` to choose a stack, grid or block
+reset. Send only `child` for hug, fill or fixed sizing when the element’s display should
+stay as authored. Columns and explicit rows each support 1–24 equal tracks.
+
 Make a linked component when content should be kept in sync across screens. Prefer an explicit
 override to duplicating the component. A definition may carry HTML with `data-prop` slots and
 declare each slot as text or boolean; set per-instance values instead of editing the materialized
