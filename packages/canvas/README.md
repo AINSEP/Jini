@@ -170,6 +170,13 @@ must confirm an inner range before Canvas exposes it for an edit. Raw text and r
 boundaries may still appear in inspection. Scan-only hosts can keep their current binding for text
 tools, reads and snapshots.
 
+Declare `properties: { icon: 'swap' }` with an HTML slot such as
+`<span data-prop="icon">Default icon</span>`. Bind or call `design.component.setProps`
+with `props: { icon: 'checkmark' }` to insert the base defaults of the board-local
+`checkmark` component. The target must be a different definition without swap slots
+or element handles. Target updates refresh every referencing instance in the same
+revision. Reset the slot to restore its authored markup.
+
 Use `design.component.resetProps` with `names: ['title']` to restore the authored default for one slot.
 Binding and definition edits preserve handle references and fail atomically when a changed screen
 would exceed 256 KiB or the operation would exceed 2 MiB of UTF-8 HTML. Pass text overrides for
