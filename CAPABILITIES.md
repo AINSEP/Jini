@@ -1599,5 +1599,5 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Observe discovery subprocesses and decorate probe results | `@jini-ai/agent-runtime` | Use `NativeDiscoveryPolicy.observeProcess` and the `wrapProbeAgent` detection option. |
 | Preview paths and undo availability during native turn capture | `@jini-ai/vibecoding` | Call `createNativeTurnCapture(...).preview()` to read checkpointed provenance without finishing. |
 | Set the HTML limit for direct screen add and update commands | `@jini-ai/canvas` | Pass `screenHtmlMaxLength` to `createDesignCanvas`. |
-| Rebind an authenticated window while preserving its exchange subscription | `@jini-ai/daemon/surface-exchanges` | Call `createWindowExchangeBinding(...).rebind()` and pass the binding to `createWindowExchangeDelivery`. |
+| Rebind an authenticated window while preserving its exchange subscription | `@jini-ai/daemon/surface-exchanges/window-binding` and `@jini-ai/daemon/surface-exchanges` | Call `createWindowExchangeBinding(...).rebind()` and pass the binding to `createWindowExchangeDelivery`. |
 | Open both SQLite trace contracts with one provider setup | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Pass `loadProviders: loadPackagedProviderPlugins` to `openSqliteTrace`. |

@@ -21,9 +21,9 @@ export function createChildExitSignal({ child }: { child: ExitSignalChild | Clos
     exit = outcome;
     for (const listener of waiting.splice(0)) listener(outcome);
   };
+  if ("once" in child) child.once("exit", (code, signal) => record({ code, signal }));
   // The opaque handle already captures closure, including before this adapter subscribes.
-  if ("closed" in child) void child.closed.then(record);
-  else child.once("exit", (code, signal) => record({ code, signal }));
+  else void child.closed.then(record);
   return {
     onExit({ listener }, _options = {}) {
       if (exit !== null) {
