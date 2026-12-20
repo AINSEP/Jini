@@ -231,7 +231,7 @@ describe('createApprovalProposalStore', () => {
     const s = createApprovalProposalStore({ responseTool: 'reply', messages, ids: fixedIds('p'), scheduler: fakeScheduler() });
     const execute = vi.fn(async () => 'done');
     s.propose({ description: {}, execute, signal: new AbortController().signal });
-    expect(await s.respond({ approvalId: 'p', approved: false }, { source: 'human' })).toEqual({ status: 'declined' });
+    expect(await s.respond({ approvalId: 'p', approved: false })).toEqual({ status: 'declined' });
     expect(execute).not.toHaveBeenCalled();
   });
 
@@ -239,14 +239,14 @@ describe('createApprovalProposalStore', () => {
     const s = createApprovalProposalStore({ responseTool: 'reply', messages, ids: fixedIds('p'), scheduler: fakeScheduler() });
     const failure = new Error('effect failed');
     s.propose({ description: {}, execute: async () => { throw failure; }, signal: new AbortController().signal });
-    await expect(s.respond({ approvalId: 'p', approved: true }, { source: 'human' })).rejects.toBe(failure);
+    await expect(s.respond({ approvalId: 'p', approved: true })).rejects.toBe(failure);
     expect(s.getSnapshot()).toEqual({ pending: null, error: 'The approved action stopped with an error (Error).' });
   });
 
   it('publishes a non-Error rejection as a string', async () => {
     const s = createApprovalProposalStore({ responseTool: 'reply', messages, ids: fixedIds('p'), scheduler: fakeScheduler() });
     s.propose({ description: {}, execute: () => Promise.reject(42), signal: new AbortController().signal });
-    await expect(s.respond({ approvalId: 'p', approved: true }, { source: 'human' })).rejects.toBe(42);
+    await expect(s.respond({ approvalId: 'p', approved: true })).rejects.toBe(42);
     expect(s.getSnapshot().error).toBe('The approved action stopped with an error (number).');
   });
 });
