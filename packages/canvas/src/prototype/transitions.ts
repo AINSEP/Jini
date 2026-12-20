@@ -2,9 +2,9 @@ import type { CanvasFlowTransition } from '../contracts.js';
 import type { CanvasTransitionPort, CanvasTransitionRequest } from './ports.js';
 
 let nextName = 0;
-const offsets = new Map([
-  ['left', ['100%', '0']], ['right', ['-100%', '0']],
-  ['up', ['0', '100%']], ['down', ['0', '-100%']],
+const offsets = new Map<string, readonly [number, number]>([
+  ['left', [100, 0]], ['right', [-100, 0]],
+  ['up', [0, 100]], ['down', [0, -100]],
 ]);
 const easings = new Set(['linear', 'ease-in', 'ease-out', 'ease-in-out']);
 
@@ -44,8 +44,8 @@ function animationRules(name: string, transition: Exclude<CanvasFlowTransition, 
     ::view-transition-image-pair(${name}) { overflow: clip; }
     ::view-transition-old(${name}) { animation-name: ${outgoing}; mix-blend-mode: normal; }
     ::view-transition-new(${name}) { animation-name: ${name}-in; mix-blend-mode: normal; }
-    @keyframes ${name}-in { from { transform: translate(${x}, ${y}); } }
-    @keyframes ${name}-out { to { transform: translate(calc(-1 * ${x}), calc(-1 * ${y})); } }`;
+    @keyframes ${name}-in { from { transform: translate(${x}%, ${y}%); } }
+    @keyframes ${name}-out { to { transform: translate(${-x}%, ${-y}%); } }`;
 }
 
 async function captureDestination({ from, to, commit, signal }: CanvasTransitionRequest): Promise<void> {

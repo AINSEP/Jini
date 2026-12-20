@@ -118,16 +118,21 @@ function usePlaybackTransition(
   const wrapper = useRef<HTMLDivElement>(null);
   const active = useRef<AbortController>(null);
   const rendered = useRef<() => void>(null);
+  const mounted = useRef(false);
 
   useLayoutEffect(() => {
     rendered.current?.();
     rendered.current = null;
   }, [state]);
 
-  useLayoutEffect(() => () => {
-    // A replacement revision owns a fresh session. Release callbacks waiting on this DOM.
-    active.current?.abort();
-    rendered.current?.();
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      // A replacement revision owns a fresh session. Release callbacks waiting on this DOM.
+      mounted.current = false;
+      active.current?.abort();
+      rendered.current?.();
+    };
   }, []);
 
   function show(next: CanvasFlowState, transition: NonNullable<CanvasHotspot['transition']>) {
@@ -150,7 +155,7 @@ function usePlaybackTransition(
       from: element, to: element, transition, matches: [], signal: controller.signal,
       commit: () => new Promise<void>(resolve => {
         // An obsolete session has no destination DOM for a late adapter callback to update.
-        if (controller.signal.aborted && !element.isConnected) {
+        if (!mounted.current) {
           resolve();
           return;
         }
