@@ -1,5 +1,5 @@
-import { Document, HeadingLevel, ImageRun, Packer, Paragraph, Table, TableCell, TableRow } from 'docx';
-import htmlToDocx from 'html-to-docx';
+import type { Paragraph, Table, TableRow } from 'docx';
+import { loadEngine } from '../base/optional-engine.js';
 import JSZip from 'jszip';
 import { FileProcessingError, type FileExporter, type FileOperationOptions, type WrittenFile } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
@@ -23,7 +23,7 @@ export interface DocxHtmlDocument {
 }
 
 const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-const headings = { 1: HeadingLevel.HEADING_1, 2: HeadingLevel.HEADING_2, 3: HeadingLevel.HEADING_3 };
+type DocxEngine = typeof import('docx');
 
 function* blockInputs(block: DocxBlock): Iterable<InputBlock> {
   switch (block.kind) {
@@ -38,16 +38,18 @@ function* blockInputs(block: DocxBlock): Iterable<InputBlock> {
   }
 }
 
-function tableRow(values: readonly string[]): TableRow {
+function tableRow(values: readonly string[], { TableRow, TableCell, Paragraph }: DocxEngine): TableRow {
   return new TableRow({ children: values.map(text => new TableCell({ children: [new Paragraph({ text })] })) });
 }
 
-function components(block: DocxBlock): (Paragraph | Table)[] {
+function components(block: DocxBlock, engine: DocxEngine): (Paragraph | Table)[] {
+  const { HeadingLevel, ImageRun, Paragraph, Table } = engine;
+  const headings = { 1: HeadingLevel.HEADING_1, 2: HeadingLevel.HEADING_2, 3: HeadingLevel.HEADING_3 };
   switch (block.kind) {
     case 'heading': return [new Paragraph({ text: block.text, heading: headings[block.level ?? 1] })];
     case 'paragraph': return [new Paragraph({ text: block.text })];
     case 'list': return block.items.map(text => new Paragraph({ text, bullet: { level: 0 } }));
-    case 'table': return [new Table({ rows: block.rows.map(tableRow) })];
+    case 'table': return [new Table({ rows: block.rows.map(row => tableRow(row, engine)) })];
     case 'image': return [new Paragraph({ children: [new ImageRun({
       type: block.type === 'jpeg' ? 'jpg' : 'png', data: block.bytes,
       transformation: { width: block.width, height: block.height },
@@ -63,8 +65,9 @@ async function encodeDocx(
   { document }: { document: readonly DocxBlock[] }, { signal }: FileOperationOptions = {},
 ): Promise<Uint8Array> {
   signal?.throwIfAborted();
-  const doc = new Document({ sections: [{ children: document.flatMap(components) }] });
-  return Packer.toBuffer(doc);
+  const engine = await loadEngine(() => import('docx'), 'docx');
+  const doc = new engine.Document({ sections: [{ children: document.flatMap(block => components(block, engine)) }] });
+  return engine.Packer.toBuffer(doc);
 }
 
 function withDrawingDescription(drawing: string): string {
@@ -104,6 +107,7 @@ async function encodeHtmlDocx({ document, budget }: { document: DocxHtmlDocument
   const page = preparePagedHtml({ document, budget, format: 'docx' });
   // The converter interpolates metadata into XML, so escape literal text before passing it through.
   const metadataTitle = (title ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  const { default: htmlToDocx } = await loadEngine(() => import('html-to-docx'), 'html-to-docx');
   const output = await htmlToDocx(page.body || '<p></p>', page.header || null, {
     title: metadataTitle,
     ...wordPageOptions(page),
