@@ -97,6 +97,14 @@ The panel cancels replaced reads and discards late replies, preserves authored C
 measurement is unavailable, and accepts an optional `formatColour(value, property)` for
 computed foreground and background colours.
 
+### Edit element layout in React
+
+Import `LayoutPanel` from `@jini-ai/canvas/panels` and supply the current
+`{ boardId, screenId, handle, revision }`, localized labels, and stable callbacks
+for the authorized `design.screen.layout` and `design.screen.setLayout` tools.
+Use `onSaved({ revision })` to refresh the host's board selection so the panel reads
+the confirmed layout and measured box. A failed write keeps the form draft.
+
 ### Lint a screen or board
 
 Call `design.screen.lint` with `{ boardId, screenId? }` through the host's executor.

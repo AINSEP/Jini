@@ -10,7 +10,7 @@ type Options = { readonly signal: AbortSignal };
 const modes = ['', 'none', 'stack', 'grid'] as const;
 const sizes = ['', 'hug', 'fill', 'fixed'] as const;
 const directions = ['row', 'column'] as const;
-const alignments = ['start', 'center', 'end', 'stretch'] as const;
+const alignments = ['stretch', 'start', 'center', 'end'] as const;
 const justifications = ['start', 'center', 'end', 'space-between'] as const;
 const bounds = ['x', 'y', 'width', 'height'] as const;
 
@@ -59,7 +59,7 @@ function Select<T extends Choice>({ name, label, values, labels, change }: {
       change?.(next);
     }}>
       {values.map(option => <option key={option} value={option}>
-        {option ? labels.choices[option] : labels.choices.unchanged}
+        {option ? labels.choices[option as Exclude<Choice, ''>] : labels.choices.unchanged}
       </option>)}
     </select>
   </label>;
@@ -195,6 +195,13 @@ function useLayoutWrite(setLayout: LayoutPanelProps['setLayout'], onSaved: Layou
   return { save, status, savedRevision };
 }
 
+function LayoutReadStatus({ read, labels, retry }: { read: ReadState; labels: Labels; retry: () => void }) {
+  // Pending and failed reads have no verified entry to show.
+  if (!read) return <p role="status">{labels.reading}</p>;
+  if (read.entry) return <Readback entry={read.entry} labels={labels} />;
+  return <><p role="alert">{labels.readFailure}</p><button type="button" onClick={retry}>{labels.retry}</button></>;
+}
+
 function LayoutEditor({ selection, labels, readLayout, setLayout, onSaved }: LayoutPanelProps & { selection: Selection }) {
   const { boardId, screenId, handle, revision } = selection;
   const { read, retry } = useLayoutRead(selection, readLayout);
@@ -221,21 +228,23 @@ function LayoutEditor({ selection, labels, readLayout, setLayout, onSaved }: Lay
     const address = { boardId, screenId, handle, expectedRevision: revision };
     const child = sizing ? { child: childValue(data, sizing) } : {};
     // Omit the container entirely for child-only edits so their display stays authored.
-    if (mode) void save({ ...address, ...child, container: containerValue(data, mode) }, clear);
-    else if (sizing) void save({ ...address, child: childValue(data, sizing) }, clear);
+    if (mode) {
+      void save({ ...address, ...child, container: containerValue(data, mode) }, clear);
+      return;
+    }
+    // With a nonempty draft and unchanged container, sizing is the only edit.
+    if (sizing) void save({ ...address, child: childValue(data, sizing) }, clear);
   }
 
   return <>
-    {waitingForHost || !read ? <p role="status">{labels.reading}</p> : read.entry
-      ? <Readback entry={read.entry} labels={labels} />
-      : <><p role="alert">{labels.readFailure}</p><button type="button" onClick={retry}>{labels.retry}</button></>}
+    <LayoutReadStatus read={waitingForHost ? null : read} labels={labels} retry={retry} />
     {saving && <p role="status">{labels.saving}</p>}
     {status === 'failed' && <p role="alert">{labels.writeFailure}</p>}
     <form key={formKey} onSubmit={submit}>
       <fieldset disabled={!canEdit}>
         <Select name="mode" label={labels.container} values={modes} labels={labels} change={setMode} />
-        {/* A mode change discards the old controls and their incompatible draft values. */}
-        <ContainerFields key={mode} mode={mode} labels={labels} />
+        {/* Mode-specific controls unmount while shared spacing stays in the draft. */}
+        <ContainerFields mode={mode} labels={labels} />
         <Select name="sizing" label={labels.child} values={sizes} labels={labels} change={setSizing} />
         {sizing === 'fixed' && <>
           <NumberInput name="width" labels={labels} required />
