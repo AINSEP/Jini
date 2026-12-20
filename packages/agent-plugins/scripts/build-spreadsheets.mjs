@@ -44,7 +44,7 @@ function bundle(entry, output, format) {
   return build({
     absWorkingDir: root,
     entryPoints: [fileURLToPath(new URL("lib/" + entry + ".ts", plugin))],
-    outfile: fileURLToPath(new URL("runtime/" + output, plugin)),
+    outfile: fileURLToPath(new URL(output, plugin)),
     platform: 'node',
     target: 'node22',
     format,
@@ -59,8 +59,8 @@ function bundle(entry, output, format) {
 }
 
 const bundles = await Promise.all([
-  bundle('server', 'server.cjs', 'cjs'),
-  bundle('engine', 'analysis.mjs', 'esm'),
-  bundle('duckdb', 'duckdb.mjs', 'esm'),
+  bundle('server', 'runtime/server.cjs', 'cjs'),
+  bundle('engine', '../dist/spreadsheets/analysis.mjs', 'esm'),
+  bundle('duckdb', '../dist/spreadsheets/duckdb.mjs', 'esm'),
 ]);
 await writeLicenses(bundles.flatMap(result => Object.keys(result.metafile.inputs)));

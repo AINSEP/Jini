@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import type { DuckDBConnection, DuckDBDataChunk, DuckDBResult, DuckDBValue } from "@duckdb/node-api";
 import type { SheetAnalysis, SheetResult, SheetRow, SheetTable, SheetValue } from "./ports.js";
 import { fail, type Result } from "./types.js";
@@ -33,7 +34,8 @@ async function addSheet(connection: DuckDBConnection, table: SheetTable, signal:
   const appender = await connection.createAppender("sheet");
   try {
     for (let row = 0; row < table.rowCount; row++) {
-      signal.throwIfAborted();
+      // Yield periodically so cancellation and the deadline can interrupt a large import.
+      if (row % 256 === 0) await setImmediate(undefined, { signal });
       for (const { id } of table.columns) appender.appendValue(table.data[id]![row] ?? null);
       appender.endRow();
     }

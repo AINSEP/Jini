@@ -5,7 +5,7 @@
     "emitDeclarationOnly": true,
     "declarationMap": false,
     "rootDir": "lib",
-    "outDir": "runtime/types"
+    "outDir": "../dist/spreadsheets/types"
   },
   "include": ["lib/engine.ts", "lib/duckdb.ts", "lib/*.d.ts"]
 }

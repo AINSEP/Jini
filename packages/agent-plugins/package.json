@@ -411,12 +411,12 @@
     "./spreadsheets": "./spreadsheets/plugin.json",
     "./spreadsheets/*": "./spreadsheets/*",
     "./spreadsheets/analysis": {
-      "types": "./spreadsheets/runtime/types/engine.d.ts",
-      "import": "./spreadsheets/runtime/analysis.mjs"
+      "types": "./dist/spreadsheets/types/engine.d.ts",
+      "import": "./dist/spreadsheets/analysis.mjs"
     },
     "./spreadsheets/duckdb": {
-      "types": "./spreadsheets/runtime/types/duckdb.d.ts",
-      "import": "./spreadsheets/runtime/duckdb.mjs"
+      "types": "./dist/spreadsheets/types/duckdb.d.ts",
+      "import": "./dist/spreadsheets/duckdb.mjs"
     },
     "./ffmpeg-transcode": "./ffmpeg-transcode/plugin.json",
     "./ffmpeg-transcode/adapter": {
