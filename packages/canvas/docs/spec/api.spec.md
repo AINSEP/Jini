@@ -44,6 +44,7 @@ your own ports. The Canvas root does not load any editor peers.
 | `checkpoint.list/diff/restore` | Report status/revisions and stable-ID additions, removals, and changes. Restore is a new compare-and-swap write after the executor's scoped, time-limited human confirmation. |
 | `flow.link/unlink/setStart/read` | An identified hotspot points to a handled source element. Navigate, back and one overlay are pure state transitions. |
 | `screen.create/duplicate` | Available with the host `designCommands` ID allocator and executor authorization. Each command creates one screen in one revision-fenced board write. |
+| `screen.explore` | Same host binding and authorization as duplicate. Takes `boardId`, `expectedRevision`, `screenId`, `screenRevision`, integer `count` (1–6) and optional `links` (none, copy or self). Returns `{ revision, screenIds }` in placement order after one commit. Copies start at screen revision zero. Capacity, placement or ID errors leave the board unchanged. |
 | `screen.inspect` | Read authored inline CSS and linked instance values by handle at the returned board revision. |
 | `screen.layout` | Read authored inline layout of all handled elements or one specified handle. |
 | `screen.setLayout` | Set a handled element’s container layout, child sizing, or both in one revision-checked write. |
