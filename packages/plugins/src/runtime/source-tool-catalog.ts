@@ -128,11 +128,11 @@ Keywords: delete plugin draft file, remove file from plugin, unlink draft file. 
     name: pluginSourceToolIds.seal,
     purpose: 'Validate, version, install, and reload a site-local plugin draft.',
     description: `Validates a site-local plugin draft manifest, computes file integrity hashes, installs an immutable version, and reloads it if enabled.
-Use when: Publishing finished draft edits into an installed site-local plugin release (runs directly on desktop/dev; hosted installs require ${copy.localInstallEnv}=1). Every sdk.routes.add, sdk.tools.add, and sdk.widgets.add registration must match the manifest declaration.
+Use when: Publishing finished draft edits into an installed site-local plugin release on a host that permits local installation. On configured hosted deployments, hosted installs require ${copy.localInstallEnv}=1. Every sdk.routes.add, sdk.tools.add, and sdk.widgets.add registration must match the manifest declaration.
 Don't use when: Turning an installed plugin on or off — use plugins_set_enabled (family 'site-runtime') instead; reverting to the previous installed version — use plugin_source_rollback instead; still editing files — use plugin_source_write or plugin_source_edit instead.
 Arguments: id is the site plugin id of an existing draft. Keeps a manifest version strictly higher than the latest install, or automatically bumps the latest installed patch version.
 Returns: { installed: true, plugin, reloaded, reloadError?, reloadErrorId? }. Always inspect reloaded and reloadError (e.g. PLUGIN_EXPORT_INVALID or PLUGIN_SETUP_FAILED); initially disabled plugins stay OFF with reloaded: false.
-Side effects: Installs an immutable tier-3 plugin release (full server access; sandboxing deferred), records provenance, reloads enabled code in-process, and prunes older versions after a successful reload (retaining active versions plus the newest three); does not enable a disabled plugin.
+Side effects: Installs an immutable tier-3 plugin release (full server access; sandboxing deferred), records provenance, reloads enabled code in-process, and prunes retired versions after the reload attempt returns without throwing; does not enable a disabled plugin.
 Fails when: Caller lacks admin.plugins.enable permission, site has no plugin directory (ToolInputError), PluginInstallError, or PluginSourceError: PLUGIN_LOCAL_INSTALL_DISABLED, PLUGIN_MANIFEST_INVALID, PLUGIN_SOURCE_PATH_INVALID, PLUGIN_SHADOWS_BUILT_IN, PLUGIN_SOURCE_DRAFT_MISSING, PLUGIN_SOURCE_VERSION_INVALID, PLUGIN_SOURCE_BUSY.
 Keywords: publish plugin draft, install custom plugin, seal plugin version. Examples: "Build and install my plugin changes." "Publish the site plugin draft I just edited."`,
     sideEffects: MUTATES_DURABLE_STATE,
@@ -147,7 +147,7 @@ Use when: Reverting a broken or unwanted site-local plugin release to the immedi
 Don't use when: Publishing edits from the current draft — use plugin_source_seal instead; re-enabling a quarantined or disabled plugin after rollback — use plugins_set_enabled (family 'site-runtime') instead; removing the plugin — use plugins_uninstall instead.
 Arguments: id is the lowercase site plugin id that has at least two installed versions.
 Returns: { installed: true, plugin, reloaded, rollbackFrom, reloadError?, reloadErrorId? }. Check reloaded and reloadError; if a prior failure quarantined the plugin, enable it afterward with plugins_set_enabled.
-Side effects: Publishes a new patch version from the previous release's bytes, reloads enabled code, and prunes retired versions after a successful reload; preserves active versions, the newest three releases, and any unsealed draft.
+Side effects: Publishes a new patch version from the previous release's bytes, reloads enabled code, and prunes retired versions after the reload attempt returns without throwing, and preserves any unsealed draft.
 Fails when: Caller lacks admin.plugins.enable permission, site has no plugin directory (ToolInputError), PluginInstallError, or PluginSourceError: PLUGIN_SOURCE_NO_ROLLBACK, PLUGIN_LOCAL_INSTALL_DISABLED, PLUGIN_MANIFEST_INVALID, PLUGIN_SOURCE_PATH_INVALID, PLUGIN_SHADOWS_BUILT_IN, PLUGIN_SOURCE_DRAFT_MISSING, PLUGIN_SOURCE_VERSION_INVALID, PLUGIN_SOURCE_BUSY.
 Keywords: rollback plugin, revert plugin version, undo plugin update. Examples: "Roll back my custom plugin to the last working version." "Undo the latest site plugin update."`,
     sideEffects: MUTATES_DURABLE_STATE,
