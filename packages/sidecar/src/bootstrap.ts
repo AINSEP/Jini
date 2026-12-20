@@ -18,6 +18,11 @@ import type {
   SidecarStampShape,
 } from "./types.js";
 
+/** Read the host default when a Node adapter is called without an injected environment. */
+export function readProcessEnvironment(env = process.env): NodeJS.ProcessEnv {
+  return env;
+}
+
 /**
  * Compose the environment a child sidecar is launched with: the resolved base,
  * the stamp's ipc path, namespace, and source, layered over `extraEnv`.
@@ -27,7 +32,7 @@ export function createSidecarLaunchEnv<TStamp extends SidecarStampShape>({
   base,
   contract,
   stamp,
-}: SidecarLaunchEnvRequest<TStamp>, { extraEnv = process.env }: SidecarLaunchEnvRequestOptionalArgs = {}): NodeJS.ProcessEnv {
+}: SidecarLaunchEnvRequest<TStamp>, { extraEnv = readProcessEnvironment() }: SidecarLaunchEnvRequestOptionalArgs = {}): NodeJS.ProcessEnv {
   const normalizedStamp = contract.normalizeStamp({ input: stamp });
   return {
     ...extraEnv,

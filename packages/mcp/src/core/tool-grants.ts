@@ -5,6 +5,8 @@ export function firstUnlistedWriteIndex(
   _optional = {},
 ): number {
   const allowed = new Set(allowedToolNames);
+  // A full exposure grant includes every individually named write grant.
+  if (allowed.has("*")) return -1;
   return writeAllowedToolNames.findIndex(name => !allowed.has(name));
 }
 

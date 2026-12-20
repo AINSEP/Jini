@@ -11,6 +11,7 @@ interface TestEvent extends SseEvent {
 function makeRes() {
   const closeListeners: Array<() => void> = [];
   const drainListeners: Array<() => void> = [];
+  const finishListeners: Array<() => void> = [];
   const res = {
     write: vi.fn((_chunk: string) => true),
     statusCode: 0,
@@ -19,12 +20,19 @@ function makeRes() {
     end: vi.fn(() => {
       res.writableEnded = true;
     }),
+    destroy: vi.fn(),
     headersSent: false,
     writableEnded: false,
+    writableFinished: false,
     on: vi.fn((event: string, listener: () => void) => {
+      if (event === 'finish') finishListeners.push(listener);
       if (event === 'close') closeListeners.push(listener);
       if (event === 'drain') drainListeners.push(listener);
     }),
+    emitFinish: () => {
+      res.writableFinished = true;
+      finishListeners.forEach(listener => listener());
+    },
     emitClose: () => closeListeners.forEach((listener) => listener()),
     emitDrain: () => drainListeners.forEach((listener) => listener()),
   };
@@ -82,6 +90,68 @@ describe('@jini-ai/http-kit — sse — createSseChannel', () => {
     channel.open();
     channel.enqueue({ event: event('42') });
     expect(res.write).toHaveBeenCalledWith('custom:42\n\n');
+  });
+
+  it('applies caller headers and closes a stalled queue at the deadline', async () => {
+    const res = makeRes();
+    res.write.mockReturnValueOnce(false);
+    const channel = createSseChannel<TestEvent>({ res: asResponse(res) }, {
+      headers: { 'Cache-Control': 'no-store', 'X-Test': 'stream' },
+      deadlineMs: 10,
+    });
+    const closed = new Promise<void>(resolve => channel.onClose({ callback: resolve }));
+    channel.open();
+    expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+    expect(res.setHeader).toHaveBeenCalledWith('X-Test', 'stream');
+    channel.enqueue({ event: event('1') });
+    channel.enqueue({ event: event('2') });
+    channel.end();
+    expect(channel.isClosed()).toBe(false);
+    await closed;
+    res.emitDrain();
+    expect(channel.isClosed()).toBe(true);
+    expect(res.end).toHaveBeenCalledOnce();
+    expect(res.destroy).toHaveBeenCalledOnce();
+    expect(res.write).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['unfinished', 'finished', 'disconnected', 'abandoned'] as const)(
+    'keeps the hard deadline through end() when the response is %s',
+    (outcome) => {
+      vi.useFakeTimers();
+      try {
+        const res = makeRes();
+        const channel = createSseChannel({ res: asResponse(res) }, { deadlineMs: 10, hardDeadline: true });
+        const callback = vi.fn();
+        channel.onClose({ callback });
+        channel.open();
+        if (outcome === 'abandoned') channel.abandon();
+        else channel.end();
+        if (outcome === 'finished') res.emitFinish();
+        if (outcome === 'disconnected') res.emitClose();
+        vi.advanceTimersByTime(9);
+        expect(res.destroy).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(res.destroy).toHaveBeenCalledTimes(outcome === 'unfinished' ? 1 : 0);
+        expect(callback).toHaveBeenCalledOnce();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it('destroys an open response at the hard deadline even without observed backpressure', () => {
+    vi.useFakeTimers();
+    try {
+      const res = makeRes();
+      const channel = createSseChannel({ res: asResponse(res) }, { deadlineMs: 10, hardDeadline: true });
+      channel.open();
+      vi.advanceTimersByTime(10);
+      expect(channel.isClosed()).toBe(true);
+      expect(res.destroy).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   describe('backpressure', () => {

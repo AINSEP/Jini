@@ -1,3 +1,6 @@
+import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
+import { observeStartupPayload } from './startup-timing.js';
+import { processExitCause } from '../run-failure.js';
 import { fromThrown } from '@jini-ai/core/redaction';
 import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
 import type {
@@ -253,6 +256,19 @@ export function translateAgentRuntimeEvent({ rawEvent }: { readonly rawEvent: un
   return translator ? translator(event.value) : { kind: 'ignored' };
 }
 
+function acpApiError(error: Record<string, unknown> | null, fallback: string): Pick<RunErrorPayload, 'error'> {
+  const code = asOptionalString({ value: error?.code });
+  if (code === undefined) return {};
+  const retryable = error?.retryable;
+  return {
+    error: {
+      code,
+      message: asString({ value: error?.message }, { fallback }),
+      ...(typeof retryable === 'boolean' ? { retryable } : {}),
+    },
+  };
+}
+
 /**
  * Maps an ACP session's transport error into the canonical run-error shape.
  * ACP adapters may add a structured `error` member, but a daemon driver must
@@ -263,20 +279,12 @@ export function translateAcpError({ payload }: { payload: unknown }, _optional: 
   if (!isRecord(candidate)) return { message: asString({ value: payload }, { fallback: 'ACP agent failed' }) };
   const message = asString({ value: candidate.value.message }, { fallback: 'ACP agent failed' });
   const error = isRecord({ value: candidate.value.error }) ? candidate.value.error as Record<string, unknown> : null;
-  const code = error ? asOptionalString({ value: error.code }) : undefined;
-  const retryable = error && typeof error.retryable === 'boolean' ? error.retryable : undefined;
+  const cause = processExitCause(candidate.value.cause);
   return {
     message,
+    ...(cause ? { cause } : {}),
     ...streamFailure({ ...candidate.value, ...error }),
-    ...(code !== undefined
-      ? {
-          error: {
-            code,
-            message: asString({ value: error?.message }, { fallback: message }),
-            ...(retryable !== undefined ? { retryable } : {}),
-          },
-        }
-      : {}),
+    ...acpApiError(error, message),
   };
 }
 
@@ -313,17 +321,19 @@ export function applyAgentTranslationSideEffects({ payload, sessionId, sink }: {
 /** Translate RPC payloads with receipt-before-payload FIFO order and synchronous side-effect capture.
  * ACP's separate transport-error channel stays with its adapter. O(1) per payload.
  */
-export function createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit }: {
+export function createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit, startupTrace }: {
   runId: string; lifecycle: RunLifecycle;
   state: { capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean; terminalReason?: string | undefined };
   modelReceipt: ReturnType<typeof createModelReceiptTracker>;
   enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
+  startupTrace?: StartupTrace | undefined;
 }, _options = {}): (required: { payload: unknown }) => void {
   return ({ payload }) => {
     const translation = translateAgentRuntimeEvent({ rawEvent: payload });
     // Remember the parser's terminal reason; the close handler carries it onto `finish()`.
     if (translation.kind === 'run-end' && translation.reason !== undefined) state.terminalReason = translation.reason;
     if (translation.kind === 'agent') {
+      observeStartupPayload({ trace: startupTrace, payload: translation.payload });
       const receipt = modelReceipt(translation.payload);
       if (receipt) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: receipt } }));
       applyAgentTranslationSideEffects({ payload: translation.payload, sessionId: translation.sessionId, sink: {

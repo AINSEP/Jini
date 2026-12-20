@@ -1,0 +1,18 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "spreadsheets",
+  "version": "0.1.2",
+  "description": "Analyze chat spreadsheets, combine tables, and export results.",
+  "author": { "name": "Jini" },
+  "license": "Apache-2.0",
+  "keywords": ["spreadsheet", "csv", "xls", "xlsx", "json", "table", "arquero", "analyze my csv", "summarize spreadsheet", "group by", "pivot", "conversion rate by month"],
+  "extensions": {
+    "jini": {
+      "id": "jini/spreadsheets",
+      "displayName": "Spreadsheets",
+      "summary": "Analyze and export tables from your chat attachments.",
+      "provides": ["spreadsheets"],
+      "page": { "html": "ui/spreadsheets.html" }
+    }
+  }
+}

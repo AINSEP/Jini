@@ -1,4 +1,5 @@
 import { legacyWarmOption, type LegacyWarmOptions } from '@jini-ai/core/contracts/agents/live-chat-session';
+import type { AgentConfigHomeOptions } from '@jini-ai/core/contracts/agents';
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Logger } from "@jini-ai/core/primitives";
 import type { RunHomeSeams } from '../ports/agent-runtime.js';
@@ -131,6 +132,7 @@ export type AgentExecutorErrorCode =
   | 'NATIVE_TOOL_POLICY_UNSUPPORTED'
   | 'AGENT_MODEL_UNRESOLVED'
   | 'AGENT_PERMISSION_MODE_INVALID'
+  | 'EXTERNAL_DRIVER_DISABLED'
   | 'AGENT_NOT_FOUND'
   | 'AGENT_RUNTIME_UNSUPPORTED'
   | 'AGENT_BINARY_NOT_RESOLVED'
@@ -168,7 +170,7 @@ export type ArgvPromptVariants = {
   ) => Promise<void>;
 };
 
-export interface AgentExecutorRunInput {
+export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
   /** Trusted host identity, never inferred from prompt text or CLI frames. */
   readonly liveChat?: import('./live-chat/registry.js').LiveChatRunInput;
   /** @deprecated One-release alias of `liveChat`, with `siteName` as the label. */
@@ -275,6 +277,8 @@ export interface AgentExecutorRunInput {
   readonly disallowedTools?: readonly string[];
   /** Same mechanism as {@link disallowedTools}, forwarded to `RuntimeBuildOptions.allowedTools`. */
   readonly allowedTools?: readonly string[];
+  /** Claude Code only. Disable all built-in tools for an MCP-only launch. */
+  readonly disableNativeBuiltins?: boolean;
   /** Forwarded verbatim to `RuntimeBuildOptions.settingSources` (an empty list = load none of the CLI's settings layers). */
   readonly settingSources?: readonly string[];
   /** Forwarded verbatim to `RuntimeBuildOptions.settings` (extra settings JSON or file path for this run). */
@@ -301,7 +305,7 @@ export interface AgentExecutor {
    * underlying run is always already transitioned to `'failed'` via
    * `lifecycle.finish()` before this rejects (see index.ts module doc's Invariant).
    */
-  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength">): Promise<void>;
+  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "disableNativeBuiltins" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength"> & AgentConfigHomeOptions): Promise<void>;
   /**
    * Delivers a message the human sent while `runId` is going straight into its live agent process
    * (see {@link UserMessageDelivery} for each outcome). A stream-json agent queues the message
@@ -542,7 +546,7 @@ export type McpBridgeDelivery =
   | { readonly kind: 'claude-mcp-json'; readonly mcpJsonPath: string; readonly serverEntry: McpJsonServerEntry }
   /** `'acp-merge'` (the 9 ACP-native defs): `mcpServers` entries for the ACP `session/new` params. */
   | { readonly kind: 'acp-merge'; readonly mcpServers: readonly AcpMcpServerInput[] }
-  /** `'opencode-env-content'` / `'mimo-env-content'` (opencode, mimo): one spawn-env variable carrying the serialised config. */
+  /** A serialized configuration document delivered through one environment variable. */
   | { readonly kind: 'env-content'; readonly envVarName: string; readonly serverEntry: McpJsonServerEntry }
   /**
    * `'codex-toml'` (codex): no path yet — unlike `'claude-mcp-json'`'s `mcpJsonPath`, the scratch
@@ -619,6 +623,11 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
   readonly hostEnv: NodeJS.ProcessEnv;
   /** The host's OS-facing implementations (spawn, process control, file lock, atomic writer, command shell). */
   readonly runtime: AgentExecutorRuntimePorts;
+  /** Configure the sibling guard for bundled hosts, or opt out of parent-death monitoring. */
+  readonly processSupervisor?: {
+    readonly supervisorPath?: string;
+    readonly wrapper?: 'sibling' | 'none';
+  };
   /** The agent runtime the launcher consumes: definitions, launch resolution, sessions, stream parsers, model resolution, filesystem policy. Required: daemon has no default runtime. The binding (usually `createAgentRuntimeBindings`) owns the runtime state, the host env names and the Codex/Pi definition policies. */
   readonly agentRuntime: AgentRuntimePort;
   readonly lifecycle: RunLifecycle;

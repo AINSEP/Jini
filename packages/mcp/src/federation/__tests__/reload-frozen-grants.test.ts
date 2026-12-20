@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { createToolRegistry } from '@jini-ai/core';
+import { createToolExecutor } from '@jini-ai/daemon';
 import { attachFederatedMcpTools } from '../bootstrap.js';
 import { createFederationReloadCoordinator } from '../reload.js';
 import { FEDERATED_CONNECTION_DEFAULTS, type ResolvedFederatedConnection } from '../config.js';
@@ -8,7 +9,7 @@ import { messages } from './fixtures.js';
 import { buildFederatedMcpRegistrations } from '../registrations.js';
 import { readFrozenFederationToolNames } from '../frozen-grants.js';
 
-it('reloads owner grants and withdraws disabled sources using frozen schemas without another handshake', async () => {
+it('reloads owner grants and withdraws disabled sources using current schemas and reconnects a changed endpoint', async () => {
   const registry = createToolRegistry({});
   let connection: ResolvedFederatedConnection = { config: { ...FEDERATED_CONNECTION_DEFAULTS, connectionId: 'media', label: 'Media',
     allowedToolNames: ['read'], writeAllowedToolNames: [], origin: { kind: 'roster', admissionRevision: 'original-endpoint' } },
@@ -16,16 +17,17 @@ it('reloads owner grants and withdraws disabled sources using frozen schemas wit
   let connections = [connection];
   let connects = 0;
   let lists = 0;
+  let field = 'original';
   const session = new InMemoryMcpSession({ tools: [] });
   session.listTools = async () => {
     lists++;
     return [
       { name: 'read', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
-      { name: 'write', inputSchema: { type: 'object', properties: { original: { type: 'string' } } }, annotations: { readOnlyHint: false } },
+      { name: 'write', inputSchema: { type: 'object', properties: { [field]: { type: 'string' } } }, annotations: { readOnlyHint: false } },
     ];
   };
   const connect = async () => { connects++; return session; };
-  const deps = { errorCode: 'MCP', messages, permissionGate: async () => {} };
+  const deps = { errorCode: 'MCP', messages };
   await attachFederatedMcpTools({ registry, deps, connect }, { connections: [], extraConnections: connections,
     buildRegistrations: params => {
       const built = buildFederatedMcpRegistrations(params);
@@ -41,11 +43,17 @@ it('reloads owner grants and withdraws disabled sources using frozen schemas wit
   expect(readNames('original-endpoint')).toEqual(['read', 'write']);
   const coordinator = createFederationReloadCoordinator({ initiallyAdmitted: ['media'], coordDeps: { registry, deps, connect, resolveConnections: async () => connections } });
   expect(registry.has({ toolId: 'mcp__media__write' })).toBe(false);
-  connection = { ...connection, config: { ...connection.config, allowedToolNames: ['read', 'write'], writeAllowedToolNames: ['write'] } };
+  connection = { ...connection, config: { ...connection.config, allowedToolNames: ['*'], writeAllowedToolNames: ['*'] } };
   connections = [connection];
+  field = 'updated';
   await coordinator.reload({});
-  expect(registry.list({}).find(tool => tool.id === 'mcp__media__write')?.inputSchema).toEqual({ type: 'object', properties: { original: { type: 'string' } } });
+  expect(registry.list({}).find(tool => tool.id === 'mcp__media__write')?.inputSchema).toEqual({ type: 'object', properties: { updated: { type: 'string' } } });
   expect(registry.list({}).find(tool => tool.id === 'mcp__media__write')?.description).toBe('Host approval adapter retained');
+  const call = { principal: { id: 'member' }, run: { id: 'run' }, input: { updated: 'allowed' } };
+  const result = await createToolExecutor({ registry }).execute({ toolId: 'mcp__media__write', ...call });
+  expect(result.status).toBe('completed');
+  expect(session.calls).toEqual([{ name: 'write', arguments: { updated: 'allowed' } }]);
+
   connections = [];
   expect(await coordinator.reload({})).toEqual({
     newlyAdmittedConnectionIds: [], reports: [], connectFailures: [], removedConnectionIds: ['media'],
@@ -60,11 +68,11 @@ it('reloads owner grants and withdraws disabled sources using frozen schemas wit
   expect(registry.list({})).toHaveLength(2);
   connections = [{ ...connection, config: { ...connection.config, origin: { kind: 'roster', admissionRevision: 'different-endpoint' } } }];
   await coordinator.reload({});
-  expect(registry.list({})).toEqual([]);
-  expect(readNames('different-endpoint')).toBeNull();
+  expect(registry.list({}).map(tool => tool.id)).toEqual(['mcp__media__read', 'mcp__media__write']);
+  expect(readNames('different-endpoint')).toEqual(['read', 'write']);
   connections = [];
   expect(await coordinator.reload({})).toHaveProperty('removedConnectionIds', ['media']);
-  expect({ connects, lists }).toEqual({ connects: 1, lists: 1 });
+  expect({ connects, lists }).toEqual({ connects: 2, lists: 4 });
 });
 
 it('other registries and preset identities never inherit a roster source’s frozen names', async () => {

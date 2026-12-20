@@ -31,7 +31,6 @@ export const ZH_CN: ChatDictionary = {
   "Chat": "聊天",
   "Chat settings": "聊天设置",
   "Checking working directory…": "正在检查工作目录…",
-  "Choose AI runtime": "选择 AI 运行环境",
   "Choose a model to send.": "请选择模型后再发送。",
   "Choose a reasoning effort to send.": "请选择推理强度后再发送。",
   "Choose agent": "选择代理",

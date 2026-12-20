@@ -1,5 +1,5 @@
 import * as KernelCompositionModule from '../compose-jini-kernel.js';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import net from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
@@ -15,6 +15,7 @@ import { readLiveDaemonRegistryRecord, resolveDaemonRegistryPath } from '@jini-a
 import * as SidecarModule from '@jini-ai/sidecar';
 import * as SqliteModule from '@jini-ai/daemon/store/event-log/sqlite';
 import Database from 'better-sqlite3';
+import { assembleRunToolHost, startMcpHttpToolServer } from '@jini-ai/mcp';
 import {
   buildDaemonDbOperations,
   classifyRunFailureForRetry,
@@ -601,7 +602,7 @@ describe('createLocalNodeDaemon', () => {
       expect(json).toEqual({ error: { code: 'UNKNOWN_TOOL', message: 'There is no tool named "terminal.create". Find tools with search_tools.' } });
     });
 
-    it('and with the default (enabled) composition the terminal routes still mount but model dispatch cannot see the host-only tool', async () => {
+    it('mounts the default terminal routes and enforces authorization at dispatch', async () => {
       const daemon = await createLocalNodeDaemon({ ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite, resolveDelegatedPrincipal: () => ({ id: 'test-host' }), dataDir: makeTempDataDir(), packs: [makePingPack()] });
       daemonsToStop.push(daemon);
       const runId = await startRun(daemon.url);
@@ -611,8 +612,8 @@ describe('createLocalNodeDaemon', () => {
         runId, toolUseId: 'use-1', toolId: 'terminal.create', input: { cwd: '/tmp' },
       });
       expect((await fetch(`${daemon.url}/api/terminals`)).status).toBe(200);
-      expect(status).toBe(404);
-      expect(json).toMatchObject({ error: { code: 'UNKNOWN_TOOL' } });
+      expect(status).toBe(403);
+      expect(json).toMatchObject({ error: { code: 'TOOL_OPERATION_DENIED' } });
     });
 
     it('reports an unknown run rather than executing anything', async () => {
@@ -1105,6 +1106,56 @@ describe('createLocalNodeDaemon', () => {
     expect(response.status).toBe(500);
     const runId = (resolveRunInputCalls[0] as { runId: string }).runId;
     expect(await (await fetch(`${daemon.url}/api/runs/${runId}`)).json()).toMatchObject({ run: { state: 'failed' } });
+  });
+
+  it('runs a free OpenCode model fixture through the scoped MCP bridge to terminal success', async () => {
+    const dataDir = makeTempDataDir();
+    const executable = join(dataDir, 'opencode');
+    writeFileSync(executable, readFileSync(new URL('./fixtures/opencode-cli.cjs', import.meta.url)), { mode: 0o700 });
+    const env = { PATH: process.env.PATH ?? '', HOME: dataDir, OPENCODE_BIN: executable, OPENCODE_PID: 'parent' };
+    const calls: { runId: string; principal: string; input: unknown }[] = [];
+    let daemonUrl = '';
+    const prepareHttp = async ({ runId }: { runId: string }) => {
+      const host = await assembleRunToolHost({ runId, resolveBaseUrl: () => daemonUrl });
+      return startMcpHttpToolServer(host.required, { ...host.options, sessionMode: true });
+    };
+    const daemon = await createLocalNodeDaemon({
+      ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite, dataDir, packs: [], env,
+      resolveDelegatedPrincipal: () => ({ id: 'fixture-owner' }),
+      resolveRunInput: () => ({
+        agentId: 'opencode', prompt: 'Run the scoped fixture lookup', cwd: dataDir,
+        model: 'opencode/fixture-free', permissionMode: 'restricted', env,
+      }),
+      agentExecutor: { hostEnv: env, mcpJsonInjection: {
+        command: 'unused-stdio-fixture', daemonUrl: 'http://unused.invalid', httpPolicy: 'required', prepareHttp,
+      } },
+      toolRegistrations: [{
+        descriptor: { id: 'fixture.lookup', readOnly: true, inputSchema: {
+          type: 'object', required: ['key'], additionalProperties: false, properties: { key: { type: 'string' } },
+        } },
+        policy: { authorize: ({ principal }) => principal.id === 'fixture-owner' ? 'allow' : 'deny' },
+        handler: async ({ run, principal, input }) => {
+          calls.push({ runId: run.id, principal: principal.id, input });
+          return { value: 'scoped fixture value' };
+        },
+      }],
+    });
+    daemonsToStop.push(daemon);
+    daemonUrl = daemon.url;
+
+    const response = await fetch(`${daemon.url}/api/runs`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ contextRef: 'opencode-free-fixture', agentId: 'opencode' }),
+    });
+    expect(response.status).toBe(201);
+    const { run } = await response.json() as { run: { id: string } };
+    const stream = await fetch(`${daemon.url}/api/runs/${run.id}/events`, { signal: AbortSignal.timeout(10_000) });
+    const events = parseSseEvents(await stream.text());
+    expect(events.at(-1), JSON.stringify(events)).toMatchObject({ event: 'end', data: { payload: { status: 'succeeded', code: 0 } } });
+    expect(calls).toEqual([{ runId: run.id, principal: 'fixture-owner', input: { key: 'free' } }]);
+    expect(events).toContainEqual(expect.objectContaining({ event: 'agent', data: expect.objectContaining({
+      payload: { type: 'text_delta', delta: 'OpenCode fixture completed.' },
+    }) }));
   });
 
   it('onRunStarted takes precedence over resolveRunInput when both are supplied', async () => {

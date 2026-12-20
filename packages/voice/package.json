@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/voice",
-  "version": "0.7.31",
+  "version": "0.7.35",
   "description": "Voice capture and transcription contracts, push-to-talk controls, and opt-in platform adapters.",
   "license": "Apache-2.0",
   "repository": {
@@ -22,6 +22,7 @@
       "./desktop/preload": "desktop",
       "./macos": "node",
       "./macos/speech-helper.swift": "node",
+      "./providers/deepgram": "node",
       "./providers/elevenlabs": "node",
       "./android": "universal",
       "./ios": "universal",
@@ -99,6 +100,11 @@
       "default": "./dist/macos/index.js"
     },
     "./macos/speech-helper.swift": "./dist/macos/speech-helper.swift",
+    "./providers/deepgram": {
+      "types": "./dist/providers/deepgram.d.ts",
+      "import": "./dist/providers/deepgram.js",
+      "default": "./dist/providers/deepgram.js"
+    },
     "./providers/elevenlabs": {
       "types": "./dist/providers/elevenlabs.d.ts",
       "import": "./dist/providers/elevenlabs.js",

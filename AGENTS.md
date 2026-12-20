@@ -110,6 +110,8 @@ lost the ability.
 
 Before writing anything new, check [CAPABILITIES.md](CAPABILITIES.md) for reusable capabilities and search [CAPABILITIES-INDEX.md](CAPABILITIES-INDEX.md) for additional entry points.
 
+A PR that adds or removes an export subpath must update CAPABILITIES.md and CAPABILITIES-INDEX.md in the same PR (the guard enforces this).
+
 Before searching for code, planning a feature, or resolving "does this already exist?", **query the three local indexes below**. They are 100% local, need no API key, and cost nothing to read. Skipping them is how already-shipped code gets rebuilt — this exact failure happened on 2026-07-24 (a parallel tool-execution path was designed before noticing `packages/daemon/src/delegated-tool-bridge.ts` + `packages/mcp/src/bin/serve.ts` already implemented it end-to-end).
 
 **Order: `codebase-memory-mcp` → Graphify → understand-anything → `rg`.**
@@ -142,6 +144,12 @@ A general-purpose, reusable, headless, agent-drivable engine extracted from Open
 - `ADS-memory/reports/jini-port/` — all architecture docs, recon, and debate transcripts from the 2026-07-16 design session. **This is the locked architecture authority** (`START-HERE.md`, `extraction-plan.md`). It lived at `foundry/docs/jini-port/` until 2026-08-05 and was untracked for two days as collateral of the foundry untracking — which is how a code review came to cite a plan that was not in the repo. It is tracked now; keep it that way.
 - `scripts/` — `guard.ts`, `check-engine-boundaries.ts`, `check-protocol-purity.ts`.
 
+## Plugin and feature availability
+
+Plugins and their tools are available without product-specific admission lists. Features default on. Require an approval card before spending, posting, sending, or deleting. Obtain consent before analytics or cookies. Keep secrets and credentials private.
+
+Keep authentication on owner and admin API routes, owner credentials out of agent child processes, path traversal and symlink checks, SSRF and private-network checks, redaction, and shell sandboxing. Ignore unknown manifest keys. Give hosts configurable limits with generous defaults for reading user data.
+
 ## Hard boundaries (enforced by scripts/guard.ts)
 
 - `packages/@jini-ai/**` MUST NOT import `foundry/**`, `examples/**`, or `AI-Dev-Shop/**`.
@@ -149,6 +157,12 @@ A general-purpose, reusable, headless, agent-drivable engine extracted from Open
 - No product-identity strings (`Open Design`, `OD_`, `--od-stamp`, `/tmp/open-design`) in `packages/@jini-ai/**`.
 - `foundry/automation/**` MUST NOT share domain types with the engine (vocabulary firewall: engine {Run, Agent, Tool} vs automation {PipelineRun, WorkItem, JobAttempt, Persona}). It MAY consume `@jini-ai/agent-runtime` only as a pinned leaf subprocess library.
 - **Platform and provider variants are optional subpaths, never separate packages (owner hard rule, 2026-12-19).** One capability = one package. Its per-platform or per-provider adapters ship as optional subpath exports of that package (`@jini-ai/voice/ios`, `/android`, `/macos`, `/windows`, `/whisper`), with each variant's heavy dependencies as optional `peerDependencies`, and a root entry that imports none of them. A host imports only the variant it needs. Never create `@jini-ai/<pkg>-<platform>` packages, and never publish one: a design note or debate transcript saying otherwise does not override this. (Voice was wrongly split into five packages on 12-19 and published; they were unpublished and folded back.)
+
+## Agent approvals and settings
+
+Spend, post, send and delete still present an approval card and normally wait for the owner. A host can enable `allowAgentSelfApproval` for isolated tests so the agent can discover and answer its own pending cards. The default is off. An agent reply to an owner approval then fails with `ALLOW_AGENT_SELF_APPROVAL_DISABLED`. Record whether the agent or the human answered each card.
+
+Agents can read and change non-secret local-access, login and authentication settings through Jini's normal settings and tools, subject to their assigned permissions and any configured approval. Keep raw credentials and secrets out of all model-visible inputs and results. See [DR-004](docs/decisions/DR-004-human-surfaces-model-results.md).
 
 ## Commands
 

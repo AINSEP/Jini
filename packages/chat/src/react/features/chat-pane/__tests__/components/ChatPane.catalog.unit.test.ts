@@ -18,19 +18,25 @@ function mount(runtimeAccess: ChatPaneRuntimeAccess) {
     initialMessages: [{ id: 'reply', role: 'assistant', content: 'Done', runStatus: 'succeeded' }] }));
 }
 
-it('refreshes mismatched launch evidence within seconds despite a completed catalog deadline', async () => {
+it('refreshes two mismatched launch snapshots with renewed cache lifetimes without losing the draft', async () => {
   vi.useFakeTimers();
   const mismatch: ChatPaneAgent = { ...ready, modelCatalog: { launchFingerprint: 'new', source: 'rpc',
     freshness: 'fresh', coverage: 'account', fetchedAt: 'now', expiresAt: 'later' },
     defaultModelResolution: { status: 'resolved', id: 'claude-opus-5-5', source: 'rpc', resolvedAt: 'now', launchFingerprint: 'old' } };
-  const listAgents = vi.fn<ChatPaneRuntimeAccess['listAgents']>(async options => options?.fresh ? [ready] : [mismatch]);
+  const listAgents = vi.fn<ChatPaneRuntimeAccess['listAgents']>()
+    .mockResolvedValueOnce([mismatch]).mockResolvedValueOnce([mismatch]).mockResolvedValue([ready]);
   mount({ listAgents, getAgentsRefreshAt: () => Date.now() + 15 * 60_000,
     daemonOnline: async () => true, rescanAgents: vi.fn() });
   await act(async () => {});
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Follow up' } });
   expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
   await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
-  expect(listAgents).toHaveBeenLastCalledWith({ fresh: true });
+  expect(listAgents.mock.calls).toEqual([[], [{ fresh: true }]]);
+  expect(screen.getByRole('textbox')).toHaveValue('Follow up');
+  expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+  expect(listAgents.mock.calls).toEqual([[], [{ fresh: true }], [{ fresh: true }]]);
+  expect(screen.getByRole('textbox')).toHaveValue('Follow up');
   expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
 });
 

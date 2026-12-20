@@ -6,7 +6,7 @@ import type { LiveChatWire } from '../agent-executor/live-chat/session.js';
  * The binding owns the runtime state, the host env and the per-vendor definition policies (plugin loading, process shutdown
  * grace): the daemon passes none of them. */
 import type {
-  AgentLaunchResolution, DefaultModelResolution, ModelCatalogSnapshot, ModelDiscoveryContext, ModelIdentityKind,
+  AgentConfigHome, AgentConfigHomePolicy, AgentLaunchResolution, ExternalDriverPort, DefaultModelResolution, ModelCatalogSnapshot, ModelDiscoveryContext, ModelIdentityKind,
   NativeToolPolicyInput, PreparedAgentLogFile, PreparedPromptFile, RunPlan, RunPlanHost, RuntimeAgentDef, RuntimeBuildOptions,
   RuntimeCapabilityMap, RuntimeEnv, RuntimePromptBudgetError, NativeCapabilities, McpBridgeMechanism,
 } from '@jini-ai/core/contracts/agents';
@@ -26,7 +26,7 @@ export type AgentStreamSink = (event: Record<string, unknown>) => void;
 
 type LaunchProbe = { agentId: string; launchPath: string; env: RuntimeEnv };
 /** {@link AgentRuntimePort.filesystem.localFullSupport}'s answer: positive evidence, a known refusal, or no answer yet. */
-export type LocalFullSupportStatus = 'protected' | 'unsupported' | 'unknown';
+export type LocalFullSupportStatus = 'protected' | 'unsupported' | 'unsupported-implementation' | 'unknown';
 type McpServerDocument = Readonly<Record<string, unknown>>;
 type ReadMcpConfig = (required: { readonly path: string }) => Promise<string>;
 type StagedMcpConfig = { path: string; cleanup: () => Promise<void> };
@@ -96,6 +96,9 @@ export interface AgentRuntimeStrategies {
   /** Opens the definition's live wire session. The daemon supplies process and persistence effects. */
   readonly liveChatWire?: LiveChatWire;
   readonly mcpBridgeMechanism?: McpBridgeMechanism;
+  readonly expectsTerminalFrame?: boolean;
+  readonly reportedModelOnly?: boolean;
+  readonly catalogNamesRequireEvidence?: boolean;
   /** Re-shapes one parsed stream event so a native tool call carries its bridge-correlation candidate; absent: events pass unchanged. */
   readonly toolCallReceipt?: (required: { event: Record<string, unknown> }) => Record<string, unknown>;
   /** Optional diagnostic sink for latency from child spawn to the first parsed event. */
@@ -166,7 +169,7 @@ export interface AgentRuntimeStrategies {
     buildDelivery<E>(required: { serverEntry: E }): { readonly kind: StagedHomeStrategy; readonly serverEntry: E };
     withStagedHome(required: { env: NodeJS.ProcessEnv; homeDir: string }): NodeJS.ProcessEnv;
     /** True when the run turns off personal config, which only a staged home can do: with no staging available the host refuses the start. */
-    turnsOffPersonalConfig(required: { nativeCapabilities?: Partial<NativeCapabilities> }): boolean;
+    turnsOffPersonalConfig(required: { nativeToolAccess?: boolean | undefined; nativeCapabilities?: Partial<NativeCapabilities> }): boolean;
     stage(required: RunHomeStageInput & {
       entry: { readonly command: string; readonly args: readonly string[]; readonly env: Readonly<Record<string, string>> } | { readonly url: string; readonly token: string };
     }): Promise<RunHomeStageResult>;
@@ -189,6 +192,7 @@ interface RunHomeStageInput {
 type RunHomeStageResult = { readonly kind: 'staged'; readonly home: PreparedRunHome } | { readonly kind: 'refused'; readonly message: string };
 
 export interface AgentRuntimePort {
+  readonly externalDriver?: ExternalDriverPort;
   readonly defs: {
     /** The definition for an id, or `null` when the runtime does not know it. */
     get(required: { id: string }): RuntimeAgentDef | null;
@@ -200,11 +204,13 @@ export interface AgentRuntimePort {
   };
   readonly launch: {
     resolve(required: { def: RuntimeAgentDef }, optional?: { configuredEnv?: Record<string, string>; env?: RuntimeEnv }): AgentLaunchResolution;
-    applyEnv(required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'> }, optional?: { nodeBinDir?: string; appendPathDirs?: string[] }): RuntimeEnv;
+    applyEnv(required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'>; agentId?: string; configHome?: AgentConfigHome }, optional?: { nodeBinDir?: string; appendPathDirs?: string[] }): RuntimeEnv;
+    planConfigHome?(required: { def: RuntimeAgentDef; policy: AgentConfigHomePolicy }): boolean | string;
+    stageConfigHome?(required: { policy: AgentConfigHomePolicy; hostEnv: RuntimeEnv }): Promise<AgentConfigHome>;
     toolchainBinDirs(required: Record<string, never>, optional?: { env?: RuntimeEnv }): string[];
     /** Names of the host-configured env variables the runtime reads; the launcher copies only allowlisted names. */
     hostEnvNames(): readonly string[];
-    planRun(required: { def: { name: string; supportsNativeToolAccess?: boolean; mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string }; externalMcpInjection?: string; mcpHttp?: boolean }; policy: NativeToolPolicyInput; host?: RunPlanHost }): RunPlan;
+    planRun(required: { def: { name: string; supportsNativeToolAccess?: boolean; supportsIsolatedNativeToolAccess?: boolean; mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string }; externalMcpInjection?: string; mcpHttp?: boolean }; policy: NativeToolPolicyInput; host?: RunPlanHost }): RunPlan;
     resolveNativeToolPolicy(required: { def: { name?: string; fullCliAccessOnly?: boolean }; policy: NativeToolPolicyInput }): NativeToolPolicyInput;
     /** Each budget check returns `null` when the launch fits. */
     promptArgvBudget(required: { def: RuntimeAgentDef; composed: unknown }, optional?: { platform?: NodeJS.Platform }): RuntimePromptBudgetError | null;

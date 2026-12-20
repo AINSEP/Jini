@@ -8,6 +8,7 @@ import { errorMessageOf } from '@jini-ai/core/primitives';
  * acp/session-params.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { observeDiscoveryProcess } from '../../discovery-policy.js';
 import { createJsonLineStream } from '../core/json-line-stream.js';
 import type { JsonRpcId, UnknownRecord, TimerHandle } from './types.js';
 import { acpInitializeParams, DEFAULT_TIMEOUT_MS, MODEL_CONFIG_OPTION_IDS, unsupportedAcpProtocolVersionMessage } from './constants.js';
@@ -416,6 +417,7 @@ function startProbe({ config, resolve, reject }: {
     stdio: ['pipe', 'pipe', 'pipe'],
     env: { ...config.env },
   });
+  void observeDiscoveryProcess(child);
   child.stdout.setEncoding('utf8');
   child.stderr.setEncoding('utf8');
   const run: ProbeRun = {

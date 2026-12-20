@@ -31,7 +31,6 @@ export const AR: ChatDictionary = {
   "Chat": "محادثة",
   "Chat settings": "إعدادات المحادثة",
   "Checking working directory…": "جارٍ التحقق من مجلد العمل…",
-  "Choose AI runtime": "اختيار بيئة تشغيل الذكاء الاصطناعي",
   "Choose a model to send.": "اختر نموذجًا للإرسال.",
   "Choose a reasoning effort to send.": "اختر مستوى الاستدلال للإرسال.",
   "Choose agent": "اختيار وكيل",

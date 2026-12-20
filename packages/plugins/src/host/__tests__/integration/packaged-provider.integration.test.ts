@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it, onTestFinished, vi } from 'vitest';
-import { loadPackagedProviderPlugin } from '../../node/packaged-provider.js';
+import { loadPackagedProviderPlugin, loadPackagedProviderPlugins } from '../../node/packaged-provider.js';
 
 const source = `export default { definition: { setup(sdk) {
   sdk.providers.register({ contract: 'fixture', id: 'sample', contractVersion: 1,
@@ -37,6 +37,36 @@ it('loads one validated provider and disposes it once', async () => {
   finally { await resource.dispose({}); }
   await resource.dispose({});
   expect(close).toHaveBeenCalledTimes(1);
+});
+
+it('runs setup once for both provider contracts and closes both leases once', async () => {
+  const contracts = ['fixture', 'telemetry'];
+  const { required } = await fixture({
+    contributes: { providers: contracts.map(contract => ({ contract, id: 'sample', contractVersion: 1 })) },
+  }, `
+    let setups = 0;
+    export default { definition: { setup(sdk) {
+      const setupNumber = ++setups;
+      for (const contract of ['fixture', 'telemetry']) {
+        sdk.providers.register({ contract, id: 'sample', contractVersion: 1,
+          factory(input, options) {
+            return { port: { setupNumber }, dispose: () => options.close(contract) };
+          },
+        });
+      }
+    } } };
+  `);
+  const close = vi.fn();
+  const host = await loadPackagedProviderPlugins({
+    ...required, contracts: contracts.map(contract => ({ contract, validate: () => undefined })),
+  }, { factoryOptions: { close } });
+  try {
+    expect([...host.ports]).toEqual([['fixture', { setupNumber: 1 }], ['telemetry', { setupNumber: 1 }]]);
+  } finally {
+    await host.dispose();
+    await host.dispose();
+  }
+  expect(close.mock.calls).toEqual([['fixture'], ['telemetry']]);
 });
 
 it('preserves the validator reason and releases the refused port', async () => {

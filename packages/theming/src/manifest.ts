@@ -1,3 +1,5 @@
+import { fontCountError, manifestSizeError, maxPackageFontBytes, resolveThemePackageLimits, type ThemePackageLimits } from './package-limits.js';
+export { maxManifestBytes, maxPackageFonts, maxPackageFontBytes, maxPackageTotalFontBytes } from './package-limits.js';
 import { utf8Bytes } from './css.js';
 
 export type Scheme = 'light' | 'dark';
@@ -6,13 +8,6 @@ export type Preview = Record<Scheme, Swatch>;
 export type ThemeFont = { family: string; weight: string; style: 'normal' | 'italic'; file: string };
 export type PackageManifest = { name: string; description?: string; schemes: Scheme[]; fonts: ThemeFont[]; preview?: Preview };
 export type PackageResult<T> = { ok: true; value: T } | { ok: false; error: string };
-
-export const maxPackageFonts = 8;
-export const maxPackageFontBytes = 300_000;
-export const maxPackageTotalFontBytes = maxPackageFonts * maxPackageFontBytes;
-export const maxManifestBytes = 16_384;
-export const fontSizeError = 'Each font file can be up to 300 KB.';
-export const totalFontSizeError = 'Font files can use up to 2.4 MB per package.';
 
 const hex = /^#[0-9a-f]{6}$/i;
 const familyName = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,59}$/;
@@ -61,10 +56,10 @@ function readFont(entry: unknown): ThemeFont | undefined {
   return isThemeFont(font) ? font : undefined;
 }
 
-function readFontList(input: unknown): PackageResult<ThemeFont[]> {
+function readFontList(input: unknown, maxPackageFonts: number): PackageResult<ThemeFont[]> {
   if (input === undefined) return { ok: true, value: [] };
   if (!Array.isArray(input)) return fail('manifest.json fonts must be a list.');
-  if (input.length > maxPackageFonts) return fail('A design system can bring up to 8 font files.');
+  if (input.length > maxPackageFonts) return fail(fontCountError(maxPackageFonts));
   const fonts = input.map(readFont);
   if (!fonts.every((font): font is ThemeFont => !!font)) {
     return fail('Each font needs a family, a file such as fonts/brand.woff2, a weight such as 400 or "100 900", and normal or italic style.');
@@ -87,22 +82,22 @@ function manifestDescription(input: unknown): string | undefined {
   return input.trim();
 }
 
-export function readManifest(input: unknown): PackageResult<PackageManifest> {
+export function readManifest(input: unknown, limits = resolveThemePackageLimits()): PackageResult<PackageManifest> {
   const raw = asRecord(input);
   if (!raw) return fail('manifest.json must be a JSON object with at least a name.');
   const size = manifestSize(raw);
   if (size === undefined) return fail('manifest.json must contain valid JSON.');
-  if (size > maxManifestBytes) return fail('manifest.json can be up to 16 KB.');
+  if (size > limits.maxManifestBytes) return fail(manifestSizeError(limits.maxManifestBytes));
   const name = typeof raw.name === 'string' ? raw.name.trim() : '';
   if (!name.length || name.length > 60) return fail('manifest.json needs a name of 1 to 60 characters.');
-  return manifestDetails(raw, name);
+  return manifestDetails(raw, name, limits);
 }
 
-function manifestDetails(raw: Record<string, unknown>, name: string): PackageResult<PackageManifest> {
+function manifestDetails(raw: Record<string, unknown>, name: string, limits: ThemePackageLimits): PackageResult<PackageManifest> {
   if (!validSchemes(raw.schemes)) return fail('manifest.json schemes must include light and dark.');
   const description = manifestDescription(raw.description);
   if (raw.description !== undefined && description === undefined) return fail('manifest.json description must be text of up to 200 characters.');
-  return finishManifest({ raw, name, description });
+  return finishManifest({ raw, name, description }, limits);
 }
 
 function validSchemes(value: unknown): boolean {
@@ -112,10 +107,10 @@ function validSchemes(value: unknown): boolean {
 
 function finishManifest({ raw, name, description }: {
   raw: Record<string, unknown>; name: string; description: string | undefined;
-}): PackageResult<PackageManifest> {
+}, limits: ThemePackageLimits): PackageResult<PackageManifest> {
   const preview = readPreview(raw.preview);
   if (raw.preview !== undefined && !preview) return fail('manifest.json preview needs light and dark colours (bg, surface, text, accent, border) as #rrggbb.');
-  const fonts = readFontList(raw.fonts);
+  const fonts = readFontList(raw.fonts, limits.maxPackageFonts);
   if (!fonts.ok) return fonts;
   return { ok: true, value: { name, schemes: ['light', 'dark'], fonts: fonts.value,
     ...(description ? { description } : {}), ...(preview ? { preview } : {}) } };
@@ -125,15 +120,24 @@ const WOFF2_HEADER_BYTES = 48;
 
 // Header checks are cheap and apply to both upload and storage reads, before any use of the bytes.
 /** Checks the WOFF2 envelope without decompressing or interpreting font tables. */
-export function isWoff2(bytes: Uint8Array): boolean {
-  if (bytes.length < WOFF2_HEADER_BYTES || bytes.length > maxPackageFontBytes) return false;
+export function isWoff2(bytes: Uint8Array, maxBytes = maxPackageFontBytes): boolean {
+  if (bytes.length < WOFF2_HEADER_BYTES || bytes.length > maxBytes) return false;
   const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (header.getUint32(0) !== 0x774f4632 || header.getUint32(8) !== bytes.length || header.getUint16(14) !== 0) return false;
+  // Verify signature and length before interpreting table offsets.
+  if (!hasWoff2Header(header)) return false;
+  return hasWoff2Tables(header);
+}
+
+function hasWoff2Header(header: DataView): boolean {
+  return header.getUint32(0) === 0x774f4632 && header.getUint32(8) === header.byteLength && header.getUint16(14) === 0;
+}
+
+function hasWoff2Tables(header: DataView): boolean {
   const tables = header.getUint16(12);
   const compressedBytes = header.getUint32(20);
   // Every table directory entry needs at least a flags byte and a one-byte length.
   const earliestCompressedEnd = WOFF2_HEADER_BYTES + 2 * tables + compressedBytes;
-  return tables > 0 && compressedBytes > 0 && earliestCompressedEnd <= bytes.length
+  return tables > 0 && compressedBytes > 0 && earliestCompressedEnd <= header.byteLength
     && header.getUint32(16) >= 12 + 16 * tables
     && hasValidWoff2OptionalBlocks(header, earliestCompressedEnd);
 }

@@ -707,7 +707,12 @@
    "syncAgentPluginMcpEnabled": "function:27eb7c1651",
    "validateAgentPluginExportProps": "function:66db482df5",
    "validateMcpManifest": "function:c12eaf1e0f",
-   "validatePluginManifest": "function:3f5cefebb0"
+   "validatePluginManifest": "function:3f5cefebb0",
+   "PluginStdioServerError": "class:2c618ac434",
+   "PluginStdioServerOptions": "interface:efba270ed6",
+   "PluginStdioServerRequired": "interface:5d4d8c1a12",
+   "PluginStdioTool": "interface:f85d581596",
+   "servePluginStdio": "function:fed57cc6a0"
   }
  },
  "./lifecycle/host-tools": {
@@ -1248,6 +1253,24 @@
  "./software-engineering/*": {
   "types": null,
   "symbols": {}
+ },
+ "./spreadsheets/analysis": {
+  "types": "./dist/spreadsheets/types/engine.d.ts",
+  "symbols": {
+   "SheetAnalysis": "interface:fc294c4280",
+   "SheetResult": "interface:e4d4018542",
+   "SheetRow": "type:537ce52459",
+   "SheetTable": "interface:63b70526c1",
+   "SheetValue": "type:06af5d19b6",
+   "createArqueroAnalysis": "function:2e003915f4",
+   "createSpreadsheetEngine": "function:6a8a9316ba"
+  }
+ },
+ "./spreadsheets/duckdb": {
+  "types": "./dist/spreadsheets/types/duckdb.d.ts",
+  "symbols": {
+   "createDuckDbAnalysis": "function:d1bd3234e1"
+  }
  },
  "./stripe": {
   "types": null,

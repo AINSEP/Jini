@@ -26,6 +26,8 @@ export function assertExternalMcpPlainInput({ input, ports }: { input: SaveExter
   for (const field of ["serverId", "label", "command", "cwd", "args", "url", "transport", "authMode", "accessTokenEnvName"] as const) {
     assertExternalMcpPlainField({ value: input[field] ?? "", field }, ports);
   }
+  // Structured plugin arguments are stored as plain connection fields, like typed arguments.
+  for (const value of input.argsList ?? []) assertExternalMcpPlainField({ value, field: "args" }, ports);
   for (const [field, value] of Object.entries(input.oauth ?? {})) {
     if (field !== 'clientSecret' && typeof value === 'string') assertExternalMcpPlainField({ value, field: `oauth.${field}` }, ports);
   }

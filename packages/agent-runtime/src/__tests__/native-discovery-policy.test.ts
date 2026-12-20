@@ -2,7 +2,7 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { expect, it } from 'vitest';
-import { detectAgentsStream, type NativeDiscoveryPolicy } from '../detection.js';
+import { detectAgentsStream, type AgentDetectionModelOptions, type NativeDiscoveryPolicy } from '../detection.js';
 import { createAgentRuntimeState } from '../runtime-state.js';
 
 async function collect<T>(rows: AsyncIterable<T>): Promise<T[]> {
@@ -44,7 +44,8 @@ it.skipIf(process.platform === 'win32')('ignores cached denied agents, discovers
     expect(state.detections.size).toBe(1);
 
     await rm(crush);
-    const missing = await collect(detectAgentsStream(selection, { ...options, discoveryPolicy }));
+    expect(await collect(detectAgentsStream(selection, { ...options, discoveryPolicy: { ...discoveryPolicy } }))).toEqual([row]);
+    const missing = await collect(detectAgentsStream(selection, { ...options, discoveryPolicy, force: true }));
     expect(missing.map(agent => [agent.id, agent.available])).toEqual([['crush', false]]);
     expect(await readFile(calls, 'utf8')).toBe('crush --version\ncrush models\n');
   } finally {
@@ -100,4 +101,90 @@ it('closes an aborted scan without resolving or probing later agents', async () 
   await expect(stream.next()).rejects.toBe(reason);
   expect(seen).toHaveLength(1);
   expect(await stream.next()).toEqual({ value: undefined, done: true });
+});
+
+it('uses the injected probe only for admitted agents and reuses equivalent stage and launch scopes', async () => {
+  const calls: string[] = [];
+  const catalogs = new Set();
+  const probeAgent: NonNullable<AgentDetectionModelOptions['probeAgent']> = async ({ def }, { deps, runDiscoveryStage }) => {
+    calls.push(def.id);
+    catalogs.add(deps?.cache);
+    await runDiscoveryStage?.('models', async () => { calls.push('models'); });
+    return { ...def, available: true, models: [], modelsSource: 'fallback' };
+  };
+  const options = { state: createAgentRuntimeState({}), env: { PATH: '/unused' }, probeAgent };
+  const selection = { agentIds: ['opencode', 'crush'] };
+  const scan = (models: boolean, force = false, root = '/one') => collect(detectAgentsStream(selection, {
+    ...options, force, configuredEnvByAgent: { crush: { HOME: root } },
+    discoveryPolicy: {
+      admitAgent: ({ def }) => def.id === 'crush',
+      allowProbe: ({ stage }) => stage === 'version' || (models && stage === 'models'),
+      missingVersion: () => 'allow-invocable',
+    },
+  }));
+  expect((await scan(false)).map(row => row.id)).toEqual(['crush']);
+  await scan(false);
+  await scan(false, true);
+  expect(calls).toEqual(['crush', 'crush']);
+  expect(catalogs.size).toBe(1);
+  await scan(true);
+  await scan(true, false, '/two');
+  expect(calls).toEqual(['crush', 'crush', 'crush', 'models', 'crush', 'models']);
+  expect(catalogs.size).toBe(3);
+});
+
+it('starts no probe if policy evaluation cancels the scan while preparing another agent', async () => {
+  const controller = new AbortController();
+  const reason = new Error('stage policy cancelled the scan');
+  const admitted: string[] = [];
+  const probed: string[] = [];
+  const scan = detectAgentsStream({ agentIds: ['crush', 'opencode'] }, {
+    signal: controller.signal,
+    state: createAgentRuntimeState({}),
+    discoveryPolicy: {
+      admitAgent: ({ def }) => { admitted.push(def.id); return true; },
+      allowProbe({ def }) {
+        if (def.id === 'crush') controller.abort(reason);
+        return true;
+      },
+      missingVersion: () => 'allow-invocable',
+    },
+    async probeAgent({ def }) {
+      probed.push(def.id);
+      return { ...def, available: true, models: [], modelsSource: 'fallback' };
+    },
+  });
+  await expect(scan.next()).rejects.toBe(reason);
+  expect(admitted).toEqual(['opencode', 'crush']);
+  expect(probed).toEqual([]);
+});
+
+it.skipIf(process.platform === 'win32')('observes the default version subprocess and extends its inventory result', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'observed-discovery-'));
+  try {
+    const bin = path.join(root, 'opencode');
+    await writeFile(bin, '#!/bin/sh\nprintf "1.2.3\\n"\n', { mode: 0o755 });
+    const events: Array<Parameters<NonNullable<NativeDiscoveryPolicy['observeProcess']>>[0]> = [];
+    const options = {
+      state: createAgentRuntimeState({}),
+      env: { HOME: root, PATH: root },
+      discoveryPolicy: {
+        admitAgent: () => true, allowProbe: ({ stage }) => stage === 'version',
+        missingVersion: () => 'unavailable', observeProcess: event => events.push(event),
+      } satisfies NativeDiscoveryPolicy,
+    };
+    const selection = { agentIds: ['opencode'] };
+    const [extended] = await collect(detectAgentsStream(selection, {
+      ...options, wrapProbeAgent: async ({ run }) => ({ ...await run(), name: 'Observed runtime' }),
+    }));
+    expect(extended).toMatchObject({ available: true, version: '1.2.3', name: 'Observed runtime' });
+    expect(events).toMatchObject([
+      { def: { id: 'opencode' }, stage: 'version', kind: 'spawn', pid: expect.any(Number) },
+      { def: { id: 'opencode' }, stage: 'version', kind: 'close', pid: events[0]?.pid, code: 0, signal: null },
+    ]);
+    expect((await collect(detectAgentsStream(selection, options)))[0]?.name).toBe('OpenCode');
+    expect(events).toHaveLength(2);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

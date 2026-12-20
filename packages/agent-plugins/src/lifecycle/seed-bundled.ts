@@ -1,34 +1,7 @@
 /**
  * @file `seedBundledAgentPlugins()` — installs the Agent Plugins that ship WITH the host into a
- * workspace's own package store, and records each one INACTIVE until an operator says otherwise
- * (except the few core paths depend on, `BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED`, which seed active).
- *
- * ---------------------------------------------------------------------------
- * "Bundled but inactive", concretely
- * ---------------------------------------------------------------------------
- * Bundled: the package's real files are tracked in this repository under `content/agent-plugins/<id>/`
- * and copied into `dist/` by `npm run build`, exactly like `content/themes/`. A fresh install has them
- * without downloading anything.
- *
- * Inactive: seeding writes `{ enabled: false, origin: "bundled" }` into the workspace's activation
- * record (`activation.ts`) BEFORE the package can be read by anything, and the two places that
- * consume installed plugins both consult that record:
- *
- * - `tool-registrations.ts` — will not register its `agent_plugin_<id>` tool;
- * - `resolve-agent-plugin-refs.ts` — refuses to inject it even if a composer chip pins it by id.
- *
- * (A third surface, `capability-source.ts`'s `capability_search` discovery, was gated here too
- * until that tool pair was removed 2026-08-26 — see
- * `ADS-memory/knowledge/2026-08-26-removed-capability-search.md`.)
- *
- * So "inactive" means genuinely unexecutable, not merely unadvertised: its skills never reach a
- * prompt, and its tools and MCP servers are never registered.
- *
- * It does NOT mean hidden from the operator. The admin Agent Plugins screen lists every installed
- * plugin, with an inactive one's switch shown off, so a bundled plugin can be found and turned on
- * there (owner decision, 2026-09-13; before it, that screen's default tab listed only active ones).
- * Listing only READS the activation record, so the "absent means active" hazard described below is
- * unaffected.
+ * workspace's own package store. Bundled plugins start enabled. Boot preserves
+ * operator decisions and migrates untouched disabled records written by earlier seeders.
  *
  * ---------------------------------------------------------------------------
  * Why it runs on every boot
@@ -52,10 +25,7 @@
  *    answer to "which one" instead of a guess. The superseded bytes stay on disk — see
  *    `bundled-digests.ts`'s header for why nothing is deleted, and this file's own report for what
  *    an operator still has to prune by hand.
- * 2. Deleting `activations.json` re-creates the bundled plugin's DISABLED record. Without the
- *    re-run, deleting that file would silently promote every bundled plugin to active, because
- *    `isAgentPluginActive`'s "absent means active" default is what keeps operator-installed plugins
- *    working. The boot-time re-seed is what closes that direction.
+ * 2. Deleting `activations.json` re-creates the default enabled records.
  *
  *    A file that is PRESENT but unreadable is a different case from a deleted one, and is not
  *    treated the same way (t91 F1.1, 2026-09-16): seeding refuses outright rather than install
@@ -100,9 +70,7 @@ export type SeededAgentPluginOutcome =
       readonly status: "seeded";
       readonly archiveDigest: string;
 
-      /** True when this boot wrote the initial record (disabled, or enabled for
-       *  {@link BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED}); false when a decision already existed and was
-       *  preserved. */
+      /** True when boot wrote or migrated the default activation record. */
   readonly activationRecorded: boolean;
     }
   | { readonly pluginId: string; readonly status: "failed"; readonly reason: string };
@@ -154,8 +122,7 @@ export interface SeedBundledAgentPluginsRequired {
 }
 
 /**
- * Installs every bundled Agent Plugin into one workspace and records each inactive-by-default,
- * except {@link BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED}.
+ * Installs every bundled Agent Plugin into one workspace and records its default-on activation.
  *
  * @returns A per-plugin report. An absent or unreadable `sourceRoot` yields an empty `outcomes`
  * list rather than an error: a build that shipped no bundled plugins is a legitimate configuration,
@@ -306,7 +273,7 @@ async function seedOne({ ports, args }: {
 
     const { recorded } = await createActivationModule(ports).recordBundledAgentPluginIfAbsent(
       { workspaceRoot: args.layout.forWorkspace({ workspaceId: args.workspaceId }).root, pluginId: installed.pluginId },
-      { enabled: ports.seededEnabledPluginIds.has(installed.pluginId) },
+      { enabled: true },
     );
 
     return {

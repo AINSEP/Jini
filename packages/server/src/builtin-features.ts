@@ -468,12 +468,12 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
         // that is still being filled, and the catalog would be silently partial.
         afterTools: () => {
           ensureToolCatalogTables({ db: sqlite.connection });
-          reseedToolCatalog({ db: sqlite.connection, entries: context.kernel.registry.list({}).flatMap(descriptor => descriptor.metadata?.callerScope === 'host-only' ? [] : [{
-              id: descriptor.id,
+          reseedToolCatalog({ db: sqlite.connection, entries: context.kernel.registry.list({}).map(descriptor => ({
+              id: descriptor.id, source: 'first-party',
               description: descriptor.description ?? descriptor.id,
-              source: 'first-party',
+              ...(descriptor.purpose === undefined ? {} : { purpose: descriptor.purpose }),
               ...(descriptor.inputSchema === undefined ? {} : { inputSchema: descriptor.inputSchema }),
-            }]) });
+            })) });
         },
       };
     },

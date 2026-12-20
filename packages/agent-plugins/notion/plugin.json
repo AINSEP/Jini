@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "notion",
+  "version": "0.1.1",
+  "description": "Search connected pages and create a child page after approval.",
+  "license": "Apache-2.0",
+  "extensions": {
+    "jini": {
+      "id": "jini/notion",
+      "displayName": "Notion",
+      "provides": [
+        "notion"
+      ]
+    }
+  }
+}

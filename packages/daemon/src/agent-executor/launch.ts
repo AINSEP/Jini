@@ -12,7 +12,9 @@ import {
   type RuntimeAgentDef,
 } from '@jini-ai/core/contracts/agents';
 import type { CommandInvocation, StartupTrace } from '@jini-ai/core/contracts/runtime';
+import { dispatchExternalDriver } from './external-driver.js';
 import { traceAgentLaunch } from './startup-timing.js';
+import { requestsAgentConfigHome } from '@jini-ai/core/contracts/agents';
 import { selectRunModel } from './launch-model.js';
 import type { ImagePromptDelivery } from '../image-prompt-delivery.js';
 import {
@@ -53,8 +55,6 @@ import type { StagedConfigDir } from './staged-config-dir.js';
 import { acquireRuntimeLockIfConfigured } from './handoff.js';
 
 export type NoOptions = Record<string, never>;
-type RunRequired = Parameters<AgentExecutor['run']>[0];
-type RunOptions = NonNullable<Parameters<AgentExecutor['run']>[1]>;
 type StagedPromptFile = Awaited<ReturnType<typeof stagePromptFile>>;
 type StagedLogFile = Awaited<ReturnType<typeof stageLogFile>>;
 type RuntimeLockHold = Awaited<ReturnType<typeof acquireRuntimeLockIfConfigured>>;
@@ -231,8 +231,27 @@ async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorS
   input.cliParity = input.cliParity === true && input.permissionMode === 'bypass' && input.nativeToolAccess !== false;
   // Hosts show ASK as an owner card before calling the executor. This backstop must
   // run before HTTP preparation or environment inheritance can mint/expose a run token.
+  const isolatedConfigHome = planRuntimeConfigHome({ scope, input, def });
+  if (typeof isolatedConfigHome === 'string') {
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED', message: isolatedConfigHome });
+  }
+  await enforcePlan({ scope, input, def, isolatedConfigHome });
+  return isolatedConfigHome;
+}
+
+function planRuntimeConfigHome({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }): boolean | string {
+  const runtime = scope.agentRuntime.launch;
+  // An older runtime binding can handle ordinary runs but cannot honor a new isolation request.
+  if (!runtime.planConfigHome) return requestsAgentConfigHome(input) ? 'The agent runtime does not support a private configuration home.' : false;
+  const plan = runtime.planConfigHome({ def, policy: input });
+  // A runtime that opts into isolation must also stage the private directory before spawn.
+  if (plan === true && !runtime.stageConfigHome) return 'The agent runtime cannot stage its private configuration home.';
+  return plan;
+}
+
+async function enforcePlan({ scope, input, def, isolatedConfigHome }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; isolatedConfigHome: boolean }): Promise<void> {
   if (input.nativeToolAccess === undefined && input.nativeCapabilities === undefined) return;
-  const plan = scope.agentRuntime.launch.planRun({ def, policy: input });
+  const plan = scope.agentRuntime.launch.planRun({ def, policy: input, ...(isolatedConfigHome ? { host: { isolatedConfigHome } } : {}) });
   if (plan.verdict !== 'RUN') {
     const keys = plan.verdict === 'ASK' ? plan.keys.join(', ') : plan.reason;
     await scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',
@@ -288,7 +307,7 @@ function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: Execut
 /** Resolve the launch environment before staging the run's private temp overrides.
  * Mutates only this run's input; O(e) for e environment entries plus executable resolution I/O.
  */
-async function resolveRunLaunch({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }, _options = {}) {
+async function resolveRunLaunch({ scope, input, def, isolatedConfigHome }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; isolatedConfigHome: boolean }, _options = {}) {
   // The def's own declared env (e.g. claude's `ENABLE_TOOL_SEARCH=false`) is a default the run's
   // env can override. Detection already spawns with it (`detection.ts`); without this the run
   // spawn silently dropped it. Declared by the def itself, so it never widens SEC-001's allowlist.
@@ -299,12 +318,35 @@ async function resolveRunLaunch({ scope, input, def }: { scope: ExecutorScope; i
   const launch = await resolveLaunch({ input: { runId: input.runId, def, resolvedEnv }, deps: { resolveAgentLaunch: (required, optional) => scope.agentRuntime.launch.resolve(required, optional), failBeforeSpawn: scope.failBeforeSpawn } }
   );
 
-  const spawnEnv = scope.agentRuntime.launch.applyEnv({ env: { ...resolvedEnv }, launch });
-  return { launch, spawnEnv };
+  const configHome = isolatedConfigHome ? await stageRunConfigHome({ scope, input, def }) : undefined;
+  try {
+    const spawnEnv = scope.agentRuntime.launch.applyEnv({
+      env: { ...resolvedEnv }, launch, agentId: def.id, ...(configHome ? { configHome } : {}),
+    });
+    return { launch, spawnEnv };
+  } catch {
+    // Composing admitted config may fail on non-JSON host data. Release the scratch home before reporting.
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'Could not prepare the agent launch environment.' });
+  }
 }
 
-async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope; requiredArgs: RunRequired; optionalArgs: RunOptions }, _optional: NoOptions = {}): Promise<AdmittedLaunch> {
-  const { input, def, streamFormat } = await prepareRunContext({ scope, requiredArgs, optionalArgs }, {});
+async function stageRunConfigHome({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }) {
+  try {
+    // Isolation must use the host configuration, never environment values provided by the run.
+    const staged = await scope.agentRuntime.launch.stageConfigHome!({ policy: input, hostEnv: scope.options.hostEnv });
+    scope.filesystemTemps.set(input.runId, [...(scope.filesystemTemps.get(input.runId) ?? []), staged.home]);
+    return staged;
+  } catch {
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED',
+      message: `Could not isolate the ${def.name} configuration for this run.` });
+  }
+}
+
+async function admitLaunch({ scope, context }: {
+  scope: ExecutorScope;
+  context: Awaited<ReturnType<typeof prepareRunContext>>;
+}, _optional: NoOptions = {}): Promise<AdmittedLaunch | undefined> {
+  const { input, def, streamFormat } = context;
 
   if (scope.warm) input.prompt = await scope.warm.preparePrompt({ input, def });
 
@@ -318,12 +360,17 @@ async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: Execu
   // calls further down deliberately keep reading `input.prompt` verbatim, since those two
   // defs' own native protocol already delivers the image and must never also get this
   // treatment (the double-delivery hazard this mechanism exists to avoid).
-  await enforceNativeToolPolicy({ scope, input, def }, {});
+  const isolatedConfigHome = await enforceNativeToolPolicy({ scope, input, def }, {});
   const imageDelivery = await resolveImageDeliveryAndArgvBudget({ input: { runId: input.runId, def, prompt: input.prompt, imagePaths: input.imagePaths, extraAllowedDirs: input.extraAllowedDirs }, deps: { promptArgvBudget: (required, optional) => scope.agentRuntime.launch.promptArgvBudget(required, optional), failBeforeSpawn: scope.failBeforeSpawn } }
   );
   await enforceFilesystemPaths({ scope, input, imageDelivery }, {});
 
-  const { launch, spawnEnv } = await resolveRunLaunch({ scope, input, def }, {});
+  if (def.externalMcpInjection === 'external-driver') {
+    const { systemPromptOverlay } = resolveRunOverlay({ scope, input, def, imageDelivery });
+    await dispatchExternalDriver({ scope, input, system: systemPromptOverlay });
+    return;
+  }
+  const { launch, spawnEnv } = await resolveRunLaunch({ scope, input, def, isolatedConfigHome }, {});
   await enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv });
   const modelCatalog = await selectRunModel({ scope, input, def, launch, spawnEnv }, {});
   // Fill the def's `--help` capability gate before `buildArgs` reads it. Without this, only a
@@ -571,7 +618,7 @@ function createExecutorMessaging({ scope }: { scope: ExecutorScope }, _optional 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "processSupervisor" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const scope = createExecutorScope({ options });
   const messaging = createExecutorMessaging({ scope });
@@ -586,10 +633,13 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
    * @overallScore 100/100
    */
   const run: AgentExecutor['run'] = (requiredArgs, optionalArgs = {}) => traceAgentLaunch({
-    runId: requiredArgs.runId, options, work: async startupTrace => {
-      const runScope = startupTrace ? { ...scope, startupTrace } : scope;
+    runId: requiredArgs.runId, options, work: async selectTrace => {
       try {
-        const admitted = await admitLaunch({ scope: runScope, requiredArgs, optionalArgs });
+        const context = await prepareRunContext({ scope, requiredArgs, optionalArgs });
+        const startupTrace = selectTrace({ record: context.def.recordStartupTimings === true });
+        const runScope = startupTrace ? { ...scope, startupTrace } : scope;
+        const admitted = await admitLaunch({ scope: runScope, context });
+        if (!admitted) return;
         const prepared = await prepareLaunchInputs({ scope: runScope, admitted });
         const configuration = await stageLaunchConfiguration({ scope: runScope, prepared });
         const staged = await prepareLaunchInvocation({ scope: runScope, prepared, ...configuration });

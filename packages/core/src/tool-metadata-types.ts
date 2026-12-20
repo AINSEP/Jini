@@ -20,6 +20,8 @@ export interface ToolMetadata<A extends ToolApprovalMetadata = ToolApprovalMetad
   readonly search?: {
     readonly keywords?: string;
     readonly queries?: readonly string[];
+    /** Registered compatibility tools that index individual actions of this tool. */
+    readonly aliases?: readonly string[];
     /** Literal capability names that can be looked up even without keyword enrichment. */
     readonly names?: readonly string[];
   };
@@ -32,8 +34,7 @@ export interface ToolMetadata<A extends ToolApprovalMetadata = ToolApprovalMetad
   readonly example?: Readonly<Record<string, unknown>>;
   /** Tool id that reads the identifiers needed for the action. */
   readonly prerequisiteRead?: string;
-  /** Authenticated frontend tools belong to the bound session that owns their data.
-   * Host-only tools never enter model discovery or dispatch. */
+  /** Legacy host scope metadata. A host can enforce its own policy at dispatch. */
   readonly callerScope?: 'host' | 'host-only' | 'authenticated-frontend';
   /** Name of the result field carrying the reference the caller can use next. */
   readonly resultReference?: string;

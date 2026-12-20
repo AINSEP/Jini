@@ -11,7 +11,8 @@ import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { createErrorReporter } from '@jini-ai/core/errors/reporter';
 import { createFixedClock, createRecordingLogger, createSequenceIds } from '@jini-ai/core/errors/testing';
 import { combineObservabilityPorts } from '@jini-ai/diagnostics/observability';
-import { openTestTraceDatabase } from './trace-database.js';
+import { readTraceTimeline } from '../reader.js';
+import { openTestTraceDatabase, V1_SCHEMA } from './trace-database.js';
 
 interface Recorded { readonly sql: string; readonly params: readonly SqlValue[] }
 
@@ -61,7 +62,7 @@ describe('sqlite trace store', () => {
     await store.flush({});
     expect(open).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledWith({ path: '/tmp/trace.sqlite' });
-    expect(fake.version()).toBe(3);
+    expect(fake.version()).toBe(5);
     expect(fake.statements.some(entry => entry.sql.includes('CREATE TABLE IF NOT EXISTS runs'))).toBe(true);
     store.recordAiTrace({ event: { kind: 'run_finished', traceId: 't1', at: 2, outcome: 'succeeded', error: null, totals: { turns: 1, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null } } });
     await store.flush({});
@@ -116,7 +117,7 @@ describe('sqlite trace store', () => {
   });
 
   it('closes an incompatible connection and retries opening on the next write', async () => {
-    const incompatible = recordingDatabase({ initialVersion: 4 });
+    const incompatible = recordingDatabase({ initialVersion: 6 });
     const working = recordingDatabase({});
     const open = openOf(working).mockResolvedValueOnce(incompatible.db);
     const onFailure = vi.fn();
@@ -124,9 +125,14 @@ describe('sqlite trace store', () => {
     store.recordAiTrace({ event: runStarted({}) });
     await store.flush({});
     expect(incompatible.closed()).toBe(1);
-    expect(incompatible.version()).toBe(4);
+    expect(incompatible.version()).toBe(6);
     expect(incompatible.writes()).toHaveLength(0);
-    expect(onFailure).toHaveBeenCalledTimes(1);
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith({
+      kind: 'migration_failed', 'db.sqlite.error_code': 'sqlite_trace_unsupported_schema',
+      error: expect.objectContaining({
+        message: 'SQLite trace could not prepare the schema: schema migration failed (code sqlite_trace_unsupported_schema). The batch was dropped.',
+      }),
+    });
 
     store.recordAiTrace({ event: runStarted({ runId: 'r2' }) });
     const closing = store.close({});
@@ -228,4 +234,26 @@ describe('SQLite ErrorReporter wiring', () => {
     await expectLinkedReporterIncident(sqlitePort => combineObservabilityPorts({ ports: [sqlitePort, secondary] }));
     expect(reportError).toHaveBeenCalledTimes(1);
   });
+});
+
+it('migrates a version-one trace and reads explicit wrapper and bridge identities', async () => {
+  using memory = openTestTraceDatabase();
+  const { db } = memory;
+  await db.exec({ sql: V1_SCHEMA + `
+    INSERT INTO tool_calls (app, scenario, "commit", trace_id, tool_call_id, turn_id, name, started_at)
+      VALUES ('jini', 'checkout', 'abc123', 't1', 'legacy', 'turn1', 'read_page', 1);
+  ` });
+  const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags });
+  store.recordAiTrace({ event: runStarted({}) });
+  const tool = { kind: 'tool_call', traceId: 't1', turnId: 'turn1', name: 'read_page', input: null, output: null,
+    isError: false, errorClass: null, startedAt: 2, endedAt: 3 } as const;
+  store.recordAiTrace({ event: { ...tool, toolCallId: 'bridge', bridgeToolUseId: 'delegated-1' } });
+  store.recordAiTrace({ event: { ...tool, toolCallId: 'wrapper', delegatedToolUseId: 'delegated-1', startedAt: 3 } });
+  await store.flush({});
+  const timeline = await readTraceTimeline({ db, by: { traceId: 't1' } });
+  expect(timeline.events).toMatchObject([
+    { tool_call_id: 'legacy', bridge_tool_use_id: null, delegated_tool_use_id: null },
+    { tool_call_id: 'bridge', bridge_tool_use_id: 'delegated-1', delegated_tool_use_id: null },
+    { tool_call_id: 'wrapper', bridge_tool_use_id: null, delegated_tool_use_id: 'delegated-1' },
+  ]);
 });

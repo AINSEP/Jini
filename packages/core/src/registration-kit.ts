@@ -26,7 +26,7 @@ export { isRecord, isNonArrayRecord } from "./records.js";
  * the handler — and that judgement stays recorded in the domain file next to the handler it
  * describes, where a reviewer reading the handler can see it.
  */
-import { ToolInputError, type ToolDescriptor, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "./tool-registry.js";
+import { ToolInputError, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "./tool-registry.js";
 import type { Result } from "./primitives/index.js";
 import type { AgentToolSideEffect, AgentToolDefinition } from "./agent-tools.js";
 import { toolMetadataFor, type ToolMetadata } from "./tool-metadata.js";
@@ -583,6 +583,14 @@ function readCatalogExample({ id, catalogEntry }: { id: string; catalogEntry: Ag
   });
 }
 
+function catalogDiscoveryText({ description, purpose, usageNotes }: AgentToolDefinition) {
+  return {
+    description,
+    ...(purpose === undefined ? {} : { purpose }),
+    ...(usageNotes === undefined ? {} : { usageNotes }),
+  };
+}
+
 /** One wired tool: every build-time gate first, then the descriptor/handler/policy triple. */
 function registrationFor(
   { spec, id, handler }: { spec: DomainRegistrationSpec; id: string; handler: ToolHandler },
@@ -606,10 +614,9 @@ function registrationFor(
   return {
     descriptor: {
       id,
-      description: catalogEntry.description,
+      ...catalogDiscoveryText(catalogEntry),
       inputSchema: catalogEntry.inputSchema,
       ...(inputExample === undefined ? {} : { inputExample }),
-      ...(catalogEntry.usageNotes === undefined ? {} : { usageNotes: catalogEntry.usageNotes }),
       ...(catalogEntry.outputSchema === undefined ? {} : { outputSchema: catalogEntry.outputSchema }),
       ...(metadata ? { metadata } : {}),
       // The ONE place a domain's declared risk becomes the descriptor flag every read-only gate
@@ -635,7 +642,6 @@ function registrationFor(
 /** Ports a host binds to its current caller. The dispatcher owns input validation, authorization and approval. */
 export interface ToolProjectionInput {
   readonly registration: Pick<ToolRegistration, 'descriptor'>;
-  readonly admit: (required: { descriptor: ToolDescriptor }) => boolean;
   readonly invoke: NonNullable<ToolExecutionOptions['invokeTool']>;
 }
 
@@ -644,23 +650,14 @@ export interface ProjectedToolRegistration {
   readonly execute: (input: Record<string, unknown>) => Promise<unknown>;
 }
 
-/** Projects the input and dispatch for a registered tool when its host and scope admit it.
- * The frontend signal belongs to the authenticated session and is aborted on detachment or logout.
- */
+/** Projects a registered tool through the host dispatcher. */
 export function projectToolRegistration(
-  { registration, admit, invoke }: ToolProjectionInput,
+  { registration, invoke }: ToolProjectionInput,
   { authenticatedFrontend }: { authenticatedFrontend?: AbortSignal } = {},
 ): ProjectedToolRegistration | undefined {
   const { descriptor } = registration;
   const { id, inputSchema } = descriptor;
-  const allowed = (): boolean => {
-    if (descriptor.metadata?.callerScope === 'host-only') return false;
-    const liveScope = authenticatedFrontend
-      ? !authenticatedFrontend.aborted
-      : descriptor.metadata?.callerScope !== 'authenticated-frontend';
-    return liveScope && admit({ descriptor }) === true;
-  };
-  if (!allowed()) return undefined;
+  if (authenticatedFrontend?.aborted) return undefined;
   const schema = { value: inputSchema };
   if (!isNonArrayRecord(schema) || schema.value.type !== 'object') {
     throw new Error(`Cannot project '${id}' without an object input schema`);
@@ -668,8 +665,8 @@ export function projectToolRegistration(
   return {
     inputSchema: schema.value as ProjectedToolRegistration['inputSchema'],
     execute: async input => {
-      // A retained tool can outlive its admission. The dispatcher still applies per-call policy and approval.
-      if (!allowed()) throw new ToolInputError({ message: `Tool '${id}' is unavailable for this caller` });
+      // A frontend dispatch closure can outlive its authenticated session.
+      if (authenticatedFrontend?.aborted) throw new ToolInputError({ message: 'The authenticated frontend session has ended' });
       return invoke({ toolId: id, input });
     },
   };

@@ -169,9 +169,13 @@ function withFirstEventTiming({ ctx }: { ctx: WireChildLifecycleContext }): Wire
  */
 export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHandle {
   const { runId, def, streamFormat, child, lifecycle } = ctx;
+  const evidence = ctx.strategies.for({ def });
+  // Only streams with a dedicated completion frame can report its absence.
+  if (evidence.expectsTerminalFrame) ctx.startupTrace?.({ name: 'stream.terminal-expected', phase: 'point' });
   const stdoutDiagnostics = createStdoutDiagnostics({ ctx, enqueueEmit: task => queue.enqueueEmit(task) });
   const output = observeRunOutput({ lifecycle, runId, agentName: def.name }, { plainStdout: streamFormat === 'plain' });
-  const modelReceipt = createModelReceiptTracker({ identityKind: ctx.identityKind, startingModel: ctx.startingModel }, { models: ctx.modelCatalog?.models });
+  const observedBaseline = evidence.reportedModelOnly ? undefined : ctx.startingModel;
+  const modelReceipt = createModelReceiptTracker({ identityKind: ctx.identityKind, startingModel: observedBaseline }, { models: ctx.modelCatalog?.models });
   const queue = createRunEventQueue({});
   const { enqueueEmit } = queue;
   const signals: ChildRunSignals = {

@@ -98,6 +98,7 @@ export interface ProviderToolTurnResult {
 
 /** Optional turn controls; dependencies belong in the required input object. */
 export interface ProviderToolTurnOptions {
+  readonly deleteApproval?: import('../delete-message.js').DeleteBinding;
   /** Audit and word an unpublished call's refusal. Undefined retains the built-in text.
    * The result is always an error; this callback must never execute a tool handler.
    * @example onUnexposedToolCall: async ({ toolName, callId }) => {

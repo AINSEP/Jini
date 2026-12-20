@@ -90,7 +90,7 @@ export const DEFAULT_SURFACE_IDLE_TTL_MS = APPROVAL_WAIT_TIMEOUT_MS + 60 * 1000;
  * run-bound exchanges instead end with their executor lifetime.
  */
 export const DEFAULT_SURFACE_MAX_LIFETIME_MS = DEFAULT_SURFACE_IDLE_TTL_MS + 30 * 1000;
-interface Registered { binding: SurfaceExchangeBinding; windowDecision: boolean; accept: (params: Record<string, unknown>) => void }
+interface Registered { binding: SurfaceExchangeBinding; windowDecision: boolean; accept: (params: Record<string, unknown>, respondedBy: NonNullable<SurfaceDeliverySpec['respondedBy']>) => boolean }
 
 /** Distinguishes an ended exchange from an emitter failure without matching error text. */
 class SurfaceExchangeEndedError extends Error {
@@ -136,12 +136,12 @@ function createApprovalReceipts({ id, observer, runId, principalId }: {
   return {
     sending() { sendStarted = true; },
     open,
-    answered(params: Record<string, unknown>) {
+    answered(params: Record<string, unknown>, respondedBy: NonNullable<SurfaceDeliverySpec['respondedBy']>) {
       if (!observer || settled) return;
       open();
       settled = true;
       const { confirmed } = classifyConfirmationAnswer({ answer: { status: 'received', params } });
-      notify({ exchangeId: id, kind: 'answered', confirmed });
+      notify({ exchangeId: id, kind: 'answered', confirmed, respondedBy });
     },
     ended(reason: SurfaceMessage) {
       if (!observer || settled || !opened || (reason.status !== 'expired' && reason.status !== 'abandoned')) return;
@@ -161,7 +161,7 @@ function exchangeDeadlines({ leased, nowMs, maxLifetimeMs, idleTtlMs }: {
 }
 
 function createSurfaceConversationState(context: SurfaceStoreContext, { binding, emit }: Parameters<SurfaceExchangeStore['open']>[0],
-  { onApprovalReceipt }: { onApprovalReceipt?: ApprovalReceiptObserver } = {}) {
+  { onApprovalReceipt, approvalActivation }: NonNullable<Parameters<SurfaceExchangeStore['open']>[1]> = {}) {
   const { deps, openExchanges, restoration, idleTtlMs, maxLifetimeMs } = context;
   // Waiting without a live emitter is a deadlock; reject before allocating any timers or ID.
   if (typeof emit !== 'function') throw new Error('surface exchange requires an emitter');
@@ -176,12 +176,12 @@ function createSurfaceConversationState(context: SurfaceStoreContext, { binding,
   // belongs to. An unleased exchange never reports, whatever the caller injected.
   const receipts = createApprovalReceipts({ id, observer: leased ? onApprovalReceipt : undefined,
     runId: lifetime?.runId ?? '', principalId: binding.principalId });
-  const inbox: Record<string, unknown>[] = [];
+  const inbox: Extract<SurfaceMessage, { status: 'received' }>[] = [];
   const waiters: ((message: SurfaceMessage) => void)[] = [];
   const nowMs = deps.clock.nowMs();
   // Run-bound cards end with cancellation; plain emitters retain both timed budgets.
   const { lifetimeDeadline, idleDeadline } = exchangeDeadlines({ leased, nowMs, maxLifetimeMs, idleTtlMs });
-  return { id, lifetime, leased, recovery, receipts, inbox, waiters, terminal: undefined as SurfaceMessage | undefined,
+  return { id, lifetime, leased, recovery, receipts, inbox, waiters, approvalActivation, terminal: undefined as SurfaceMessage | undefined,
     cancelIdle: undefined as (() => void) | undefined, cancelLifetime: undefined as (() => void) | undefined,
     lifetimeDeadline, idleDeadline, binding, emit };
 }
@@ -190,6 +190,11 @@ function createSurfaceConversationLifecycle(context: SurfaceStoreContext, state:
   const { deps, openExchanges, idleTtlMs, maxLifetimeMs } = context;
   const { id, lifetime, recovery, waiters, leased, lifetimeDeadline } = state;
   const closeOnAbort = () => end({ status: 'abandoned' });
+  function closeOnRevoke(): void {
+    // A buffered answer is still outstanding if the plugin has not consumed it.
+    state.inbox.length = 0;
+    end({ status: 'abandoned' });
+  }
   function end(reason: SurfaceMessage): void {
     if (state.terminal) return;
     state.terminal = reason;
@@ -197,6 +202,7 @@ function createSurfaceConversationLifecycle(context: SurfaceStoreContext, state:
     state.cancelLifetime?.();
     openExchanges.delete(id);
     lifetime?.signal.removeEventListener('abort', closeOnAbort);
+    state.approvalActivation?.signal.removeEventListener('abort', closeOnRevoke);
     recovery?.end();
     state.receipts.ended(reason);
     while (waiters.length > 0) waiters.shift()!(reason);
@@ -223,7 +229,13 @@ function createSurfaceConversationLifecycle(context: SurfaceStoreContext, state:
       throw error;
     }
   }
-  return { end, expireIfDue, armIdle, installTimers, closeOnAbort };
+  function bindActivation(): void {
+    const signal = state.approvalActivation?.signal;
+    // A stale activation can reach open after its abort event has already fired.
+    if (signal?.aborted) closeOnRevoke();
+    else if (!state.terminal) signal?.addEventListener('abort', closeOnRevoke, { once: true });
+  }
+  return { end, expireIfDue, armIdle, installTimers, closeOnAbort, bindActivation };
 }
 
 function createSurfaceConversation(state: ReturnType<typeof createSurfaceConversationState>, lifecycle: ReturnType<typeof createSurfaceConversationLifecycle>): ReturnType<SurfaceExchangeStore['open']> {
@@ -243,10 +255,12 @@ function createSurfaceConversation(state: ReturnType<typeof createSurfaceConvers
       state.receipts.open();
     },
     async receive(_args: Record<string, never>, _optional = {}) {
+      // A closed exchange may still have buffered answers after its listener was removed.
+      if (state.approvalActivation?.signal.aborted) return { status: 'abandoned' };
       expireIfDue();
       // Preserve the original FIFO contract: already delivered answers precede terminal status.
       const buffered = inbox.shift();
-      if (buffered) { armIdle(); return { status: 'received', params: buffered }; }
+      if (buffered) { armIdle(); return buffered; }
       if (state.terminal) return state.terminal;
       return new Promise<SurfaceMessage>(resolve => waiters.push(resolve));
     },
@@ -263,27 +277,34 @@ function createSurfaceExchangeOpener(context: SurfaceStoreContext, windowDecisio
     const lifecycle = createSurfaceConversationLifecycle(context, state);
     // Register only after both timers are installed, so scheduler failure leaves no discoverable exchange.
     lifecycle.installTimers();
+    let answered = false;
     openExchanges.set(id, {
       binding: { ...binding },
       windowDecision,
-      accept(params) {
+      accept(params, respondedBy) {
         lifecycle.expireIfDue();
-        if (state.terminal) return;
+        // Both the owner and the test agent can reach a confirmation. The first claim wins.
+        if (state.terminal || (optional.singleAnswer && answered)) return false;
+        answered = true;
         recovery?.answered();
         // Reported before any waiter resolves, so the observer sees the answer before the handler acts.
-        state.receipts.answered(params);
+        state.receipts.answered(params, respondedBy);
         lifecycle.armIdle();
         const waiter = waiters.shift();
-        if (waiter) waiter({ status: 'received', params });
+        // Human deliveries keep their original shape. The agent marker comes from the trusted transport.
+        const message = { status: 'received' as const, params, ...(respondedBy === 'agent' && { respondedBy }) };
+        if (waiter) waiter(message);
         // The human can answer while the handler composes its next send. Queue rather than
         // drop: dropping would deadlock the exchange on an answer already given.
-        else inbox.push(params);
+        else inbox.push(message);
+        return openExchanges.has(id);
       },
     });
     if (leased) {
       lifetime!.signal.addEventListener('abort', lifecycle.closeOnAbort, { once: true });
       if (lifetime!.signal.aborted) lifecycle.closeOnAbort();
     }
+    lifecycle.bindActivation();
     return createSurfaceConversation(state, lifecycle);
   };
 }
@@ -294,7 +315,7 @@ function sameDeliveryChannel(binding: SurfaceExchangeBinding, spec: SurfaceDeliv
 
 function createSurfaceDelivery(context: SurfaceStoreContext, windowDecision = false): SurfaceExchangeStore['deliver'] {
   const { deps, openExchanges } = context;
-  return function deliver(requiredArgs: Pick<SurfaceDeliverySpec, "exchangeId" | "params" | "principalId">, optionalArgs: Pick<SurfaceDeliverySpec, "toolId" | "channel"> = {}) {
+  return function deliver(requiredArgs: Pick<SurfaceDeliverySpec, "exchangeId" | "params" | "principalId">, optionalArgs: Pick<SurfaceDeliverySpec, "toolId" | "channel" | "respondedBy"> = {}) {
     const spec: SurfaceDeliverySpec = { ...requiredArgs, ...optionalArgs };
     const entry = openExchanges.get(spec.exchangeId);
     // Unknown and closed are the same situation to a human whose dialog is no longer waiting.
@@ -306,8 +327,8 @@ function createSurfaceDelivery(context: SurfaceStoreContext, windowDecision = fa
       // A wrong-binding delivery must not consume a conversation the right human is still having.
       return { ok: false, reason: 'binding-mismatch' };
     }
-    entry.accept(spec.params);
-    return openExchanges.has(spec.exchangeId) ? { ok: true } : { ok: false, reason: 'unknown-or-closed' };
+    const accepted = entry.accept(spec.params, spec.respondedBy ?? 'human');
+    return accepted ? { ok: true } : { ok: false, reason: 'unknown-or-closed' };
   };
 }
 

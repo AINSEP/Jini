@@ -11,7 +11,7 @@ export interface OAuthUrlGuardOptions {
     /** Test/development exception for localhost, the full 127.0.0.0/8 range, ::1 and mapped IPv6 loopback. */
     readonly allowLoopbackHttp?: boolean;
 }
-function isLoopbackHost({ hostname }: { hostname: string }, _optionalArgs: Record<string, never> = {}): boolean {
+export function isLoopbackHost({ hostname }: { hostname: string }, _optionalArgs: Record<string, never> = {}): boolean {
     const host = trimCharsEnd({ text: hostname.toLowerCase().replace(/^\[|\]$/g, ''), chars: '.' });
     // URL parsing canonicalizes IPv4 and mapped IPv6; recognize their full loopback range.
     // This only gates plaintext. The required host policy still approves the destination.

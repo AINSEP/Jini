@@ -8,6 +8,10 @@ const agent: ChatPaneAgent = { id: 'codex', name: 'Codex', available: true,
   modelCatalog: { source: 'cli', freshness: 'fresh', fetchedAt: '2026-10-06T00:00:00.000Z', expiresAt: '2026-10-06T00:15:00.000Z', coverage: 'account', launchFingerprint: 'scope' },
   defaultModelResolution: { status: 'resolved', id: 'gpt-other', source: 'config-file', resolvedAt: '2026-10-06T00:00:00.000Z', launchFingerprint: 'scope' } };
 describe('concrete starting-model choices', () => {
+  it('offers models discovered from history', () => {
+    const observed: ChatPaneAgent = { ...agent, modelCatalog: { ...agent.modelCatalog!, source: 'history', coverage: 'observed' } };
+    expect(pickerModelLabel(observed, 'gpt-new')).toBe('GPT New');
+  });
   it('translates picker copy through the host locale without translating model names or timestamps', () => {
     // Chat supports arbitrary host locales through I18nAdapter, with no packaged dictionaries.
     const dictionaries = {

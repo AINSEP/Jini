@@ -93,9 +93,9 @@ function Controls({ state, resolvedScheme, fontChoices, busy, set }: {
   </fieldset>;
 }
 
-function applyUpload(files: File[], { client, allowedFontImports }: AppearanceProps, setError: (error: string) => void): () => Promise<void> {
+function applyUpload(files: File[], { client, allowedFontImports, packageLimits }: AppearanceProps, setError: (error: string) => void): () => Promise<void> {
   return async () => {
-    const parsed = await readThemeUpload(files, { ...(allowedFontImports ? { allowedFontImports } : {}) });
+    const parsed = await readThemeUpload(files, { ...(allowedFontImports ? { allowedFontImports } : {}), ...(packageLimits === undefined ? {} : { packageLimits }) });
     if (!parsed.ok) return setError(parsed.error);
     await client.importTheme({ package: parsed.value });
   };

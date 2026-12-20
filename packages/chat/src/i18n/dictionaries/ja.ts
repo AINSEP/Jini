@@ -31,7 +31,6 @@ export const JA: ChatDictionary = {
   "Chat": "チャット",
   "Chat settings": "チャット設定",
   "Checking working directory…": "作業ディレクトリを確認中…",
-  "Choose AI runtime": "AI ランタイムを選択",
   "Choose a model to send.": "送信するにはモデルを選択してください。",
   "Choose a reasoning effort to send.": "送信するには推論レベルを選択してください。",
   "Choose agent": "エージェントを選択",

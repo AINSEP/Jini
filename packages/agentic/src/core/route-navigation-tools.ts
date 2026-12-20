@@ -12,7 +12,16 @@ export const ROUTE_NAVIGATION_CAPABILITY = {
   id: 'navigation.route',
   inputExample: { route: '/pages' },
   usageNotes: 'Use a host route path, with only the query state declared for that route.',
-  description: 'Open a host route path such as /pages or /pages/42/edit. The host checks permissions and refuses if any mounted view has unsaved changes. Reports whether the landing was confirmed.',
+  description:
+    'Open a host route path such as /pages or /pages/42/edit. The host checks permissions and refuses if any mounted view has unsaved changes. Reports whether the landing was confirmed.\n' +
+    'Use when: You know the exact host route path (and any declared query parameters) and want to navigate the active UI session there.\n' +
+    'Don\'t use when: You want to open a published page by page ID or select a row — use navigation.open instead; to open a published entity route by { page, entity }, use page.navigate instead; to list available pages, use navigation.list.\n' +
+    'Arguments: route is a required host route path starting with / (no //, #, backslash, whitespace, or . / .. segments), with optional query parameters allowed by that route\'s declaration.\n' +
+    'Returns: { ok: true, routeId, confirmation: "confirmed" | "unsupported" } on success, or { ok: false, error: { code, reason } } on refusal.\n' +
+    'Side effects: Navigates the active session view to the route on an accepted request and spends one attempt from the run\'s navigation allowance (default 20) for each schema-valid call while attempts remain, even for a refused route. Changes no saved record.\n' +
+    'Fails when: Returns { ok: false, error: { code, reason } } with code route_not_available (invalid path, unknown route, not permitted, disallowed query or landing error), unsaved_changes, landing_unconfirmed, or navigation_limit_reached; throws ToolInputError for an unknown capability ID ("That tool is not a route navigation capability."), non-object input ("Pass an object containing the route navigation arguments.") or schema errors; aborts propagate.\n' +
+    'Keywords: open route, navigate path, go to url path, switch screen\n' +
+    'Example requests: "Open the editor for this page.", "Take me to the pages screen."',
   inputSchema: {
     type: 'object',
     properties: { route: { type: 'string', description: 'Host route path starting with /, with optional declared query parameters.' } },

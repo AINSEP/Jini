@@ -1,15 +1,16 @@
+import type { OpenCodeLaunchPolicy } from './defs/opencode/mcp-config.js';
 /** @file One binding of the agent runtime to daemon's `AgentRuntimePort` shape, shared by every host (a product, the
  * `server` preset). It imports nothing from daemon: the result is checked with `satisfies AgentRuntimePort` by the host.
  * The runtime's state, host env and definition policies are closed over here, so a launcher never passes them. */
 import type {
-  AgentLaunchResolution, ModelDiscoveryContext, NativeToolPolicyInput, RunPlanHost, RuntimeAgentDef, RuntimeBuildOptions, RuntimeEnv,
+  AgentConfigHome, AgentLaunchResolution, ModelDiscoveryContext, NativeToolPolicyInput, RunPlanHost, RuntimeAgentDef, RuntimeBuildOptions, RuntimeEnv,
 } from '@jini-ai/core/contracts/agents';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { attachAcpSession } from './agent-protocol/acp/session.js';
 import { type AttachAcpSessionOptions } from './agent-protocol/acp/session-types.js';
 import { attachPiRpcSession, type PiRpcSessionOptions } from './agent-protocol/pi-rpc/session.js';
 import {
-  claudeFilesystemRuntimePaths, claudeFilesystemSettings, createClaudeFilesystemSupportProbe, validateFilesystemLaunch, validateReadOnlyExtraDirs,
+  claudeFilesystemRuntimePaths, claudeFilesystemSettings, createClaudeFilesystemSupportProbe, isOpenClaudeExecutable, validateFilesystemLaunch, validateReadOnlyExtraDirs,
 } from './claude-filesystem-policy.js';
 import { createClaudeStreamHandler } from './claude-stream-handler.js';
 import { modelIdentityKind } from './core/model-discovery-shared.js';
@@ -19,10 +20,12 @@ import type { CodexDefOptions } from './defs/codex/options.js';
 import { createCodexSessionStore, type CodexSessionStore } from './defs/codex/session-store.js';
 import { userToolchainBinDirs } from './executables.js';
 import { createJsonEventStreamHandler } from './json-event-stream.js';
+import { planConfigHome, stageConfigHome } from './defs/opencode/config-home.js';
+import { applyAgentHousekeeping, isolatedOpenCodeEnv } from './env.js';
 import { applyAgentLaunchEnv } from './launch.js';
 import { prepareAgentLogFile } from './log-file.js';
 import { getRuntimeModelDiscoveryDeps } from './model-discovery-adapters.js';
-import { resolveModelForLaunch } from './model-discovery-native.js';
+import { resolveModelForLaunch, type ModelLaunchOptions } from './model-discovery-native.js';
 import { planRun, resolveNativeToolPolicy } from './native-tool-policy.js';
 import type { NativeAgentRuntime } from './native-runtime.js';
 import { checkPromptArgvBudget, checkWindowsCmdShimCommandLineBudget, checkWindowsDirectExeCommandLineBudget } from './prompt-budget.js';
@@ -47,13 +50,26 @@ function bindDefs({ runtime }: { runtime: NativeAgentRuntime }, { codex }: { cod
   };
 }
 
+function prepareLaunchEnv({ env, agentId, configHome = undefined, openCodeIsolation = configHome }: {
+  env: RuntimeEnv; agentId?: string; configHome?: AgentConfigHome; openCodeIsolation?: { home: string; providers: Readonly<Record<string, unknown>>; policy: OpenCodeLaunchPolicy };
+}, _options = {}): RuntimeEnv {
+  // OpenCode must receive the same housekeeping on real launches as on discovery probes.
+  if (openCodeIsolation) return isolatedOpenCodeEnv({ env, ...openCodeIsolation });
+  if (agentId !== 'opencode' && agentId !== 'opencode-acp') return env;
+  const prepared = { ...env };
+  applyAgentHousekeeping({ env: prepared, agentId });
+  return prepared;
+}
+
 function bindLaunch({ runtime }: { runtime: NativeAgentRuntime }, _optional: Record<string, never> = {}) {
   const { state, hostEnv } = runtime;
   return {
     resolve: (required: { def: RuntimeAgentDef }, optional: { configuredEnv?: Record<string, string>; env?: RuntimeEnv } = {}) => runtime.resolveAgentLaunch(required, optional),
     // The toolchain dirs come from this runtime's state and host env, never from the process defaults.
-    applyEnv: (required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'> }, optional: { nodeBinDir?: string; appendPathDirs?: string[] } = {}) =>
-      applyAgentLaunchEnv(required, { appendPathDirs: userToolchainBinDirs({}, { state, env: hostEnv }), ...optional }),
+    applyEnv: (required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'>; agentId?: string; configHome?: AgentConfigHome; openCodeIsolation?: { home: string; providers: Readonly<Record<string, unknown>>; policy: OpenCodeLaunchPolicy } }, optional: { nodeBinDir?: string; appendPathDirs?: string[] } = {}) =>
+      applyAgentLaunchEnv({ ...required, env: prepareLaunchEnv(required) }, { appendPathDirs: userToolchainBinDirs({}, { state, env: hostEnv }), ...optional }),
+    planConfigHome,
+    stageConfigHome,
     toolchainBinDirs: (_required: Record<string, never>, optional: { env?: RuntimeEnv } = {}) => userToolchainBinDirs({}, { env: hostEnv, ...optional, state }),
     hostEnvNames: (): readonly string[] => [...Object.values(state.executable.envNames), ...RUNTIME_STRATEGY_HOST_ENV_NAMES],
     planRun: (required: { def: PlanningDef; policy: NativeToolPolicyInput; host?: RunPlanHost }) => planRun(required),
@@ -73,9 +89,13 @@ function bindFilesystem(_required: Record<string, never> = {}, _optional: Record
     validateLaunch: (required: Parameters<typeof validateFilesystemLaunch>[0]) => validateFilesystemLaunch(required),
     validateReadOnlyExtraDirs: (required: { filesystemRoot: string; dirs: readonly string[] }, optional: { homeDir?: string } = {}) => validateReadOnlyExtraDirs(required, optional),
     assertSupport: (required: LaunchProbe) => assertFilesystemSupport(required),
-    localFullSupport: async (required: LaunchProbe): Promise<'protected' | 'unsupported' | 'unknown'> => {
+    localFullSupport: async (required: LaunchProbe): Promise<'protected' | 'unsupported' | 'unsupported-implementation' | 'unknown'> => {
+      // The Claude definition can select this fallback, whose version cannot establish protection.
+      if (required.agentId === 'claude' && isOpenClaudeExecutable(required)) return 'unsupported-implementation';
       const support = await assertFilesystemSupport(required);
-      return support === true ? 'protected' : support === false ? 'unsupported' : 'unknown';
+      // Unknown versions have no evidence of incompatibility.
+      if (support === undefined) return 'unknown';
+      return support ? 'protected' : 'unsupported';
     },
     createSupportProbe: () => {
       const probe = createClaudeFilesystemSupportProbe({});
@@ -119,12 +139,13 @@ function bindStrategies({ store }: { store: CodexSessionStore | undefined }): { 
 function assembleAgentRuntimeBindings({ runtime, store }: { runtime: NativeAgentRuntime; store: CodexSessionStore | undefined }) {
   const { state } = runtime;
   return {
+    ...(runtime.externalDriver ? { externalDriver: runtime.externalDriver } : {}),
     defs: bindDefs({ runtime }, { codex: store && { ...runtime.codex, sqliteHome: store.sqliteHome } }),
     launch: bindLaunch({ runtime }),
     filesystem: bindFilesystem({}),
     strategies: bindStrategies({ store }),
     models: {
-      resolveForLaunch: (required: { def: RuntimeAgentDef; context: ModelDiscoveryContext; effort?: string }, optional: { signal?: AbortSignal; startupTrace?: StartupTrace | undefined } = {}) =>
+      resolveForLaunch: (required: { def: RuntimeAgentDef; context: ModelDiscoveryContext; effort?: string }, optional: ModelLaunchOptions = {}) =>
         resolveModelForLaunch(required, { ...optional, deps: getRuntimeModelDiscoveryDeps({ state }) }),
       identityKind: ({ id }: { id: string }) => modelIdentityKind({ id }),
     },

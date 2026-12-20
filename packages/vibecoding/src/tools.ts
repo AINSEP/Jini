@@ -169,7 +169,24 @@ function buildListPartsDefinition(session: VibecodingSession): VibecodingToolDef
   return {
       descriptor: {
         id: VIBECODING_TOOL_IDS.LIST_PARTS,
-        description: 'List every editable part of the artifact currently being authored.',
+        purpose: 'List every editable part of the current artifact.',
+        description:
+          'List every editable part of the artifact currently being authored.\n' +
+          'Use when: You need valid part IDs and metadata before reading or proposing edits to an artifact.\n' +
+          "Don't use when: You already have a part ID and want its contents — use vibecoding.read_part instead. To modify parts, use vibecoding.propose_edits.\n" +
+          'Arguments: None ({}).\n' +
+          'Returns: Array of PartRef entries from the host target in host order. Pass a returned id to vibecoding.read_part or vibecoding.propose_edits.\n' +
+          'Side effects: Refreshes the session part list and drops cached content for parts the host no longer lists; changes no artifact content or undo history.\n' +
+          'Fails when: The host target listParts() rejects (recorded in session lastError and rethrown), or the 10,000 ms timeout expires.',
+        metadata: {
+          search: {
+            keywords: 'list parts files sections artifact outline editable targets vibecoding',
+            queries: [
+              'What parts of this project can I edit?',
+              'Show me the list of files in this artifact.',
+            ],
+          },
+        },
         inputSchema: EMPTY_INPUT_SCHEMA,
         readOnly: true,
         timeoutMs: 10_000,
@@ -185,7 +202,24 @@ function buildReadPartDefinition(session: VibecodingSession): VibecodingToolDefi
   return {
       descriptor: {
         id: VIBECODING_TOOL_IDS.READ_PART,
-        description: "Read one part's current content by id.",
+        purpose: "Read one artifact part's current content by ID.",
+        description:
+          "Read one artifact part's current content by ID.\n" +
+          'Use when: You have a part ID from vibecoding.list_parts and need to inspect its current text before answering or proposing edits.\n' +
+          "Don't use when: You do not know which part IDs exist — call vibecoding.list_parts first. To change a part's content, use vibecoding.propose_edits.\n" +
+          'Arguments: id is a required non-empty string from vibecoding.list_parts.\n' +
+          'Returns: { id, content } containing the part ID and its current string content.\n' +
+          'Side effects: Caches the read part in the session on cache miss; does not modify the artifact or edit history.\n' +
+          'Fails when: Input is not an object or id is missing/empty (ToolInputError); the host target readPart() rejects; or the 10,000 ms timeout expires.',
+        metadata: {
+          search: {
+            keywords: 'read part view file inspect content source code artifact',
+            queries: [
+              'Show me what is currently in this section of the artifact.',
+              'Read the contents of this editable file.',
+            ],
+          },
+        },
         inputSchema: READ_PART_INPUT_SCHEMA,
         readOnly: true,
         timeoutMs: 10_000,
@@ -202,10 +236,24 @@ function buildProposeEditsDefinition(session: VibecodingSession): VibecodingTool
   return {
       descriptor: {
         id: VIBECODING_TOOL_IDS.PROPOSE_EDITS,
+        purpose: 'Validate and apply replacement content for one or more artifact parts.',
         description:
-          'Propose replacement content for one or more parts in the current edit turn. Each edit ' +
-          'is validated before anything is written; a rejected edit leaves the artifact untouched ' +
-          'and its reason is returned for the next turn.',
+          'Apply replacement content for one or more parts in the current edit turn and report any rejected or failed edits.\n' +
+          'Use when: You have read the relevant parts and are ready to apply full replacement content for 1 to 50 parts as one undoable edit turn.\n' +
+          "Don't use when: You want to inspect parts first — use vibecoding.list_parts or vibecoding.read_part. To revert or replay an earlier turn, use vibecoding.undo or vibecoding.redo.\n" +
+          'Arguments: edits is a required array of 1 to 50 { id, content } objects (id from vibecoding.list_parts; content is the full replacement string, which may be empty); optional label is a non-empty string shown in undo history.\n' +
+          'Returns: { outcomes, corrections } where outcomes aligns with edits (status applied, rejected, or failed) and corrections lists { id, reason } for every non-applied edit.\n' +
+          'Side effects: Validates and writes accepted edits in order and refreshes the session cache and part list. Successful writes through local session history form one undoable turn and clear redo history. An injected adapter manages its own history.\n' +
+          'Fails when: Input is not an object, edits is empty or over 50 items, an edit lacks a non-empty id or string content, label is empty/non-string, or a scoped turn already ended (ToolInputError); the target or history transaction rejects; or the 15,000 ms timeout expires.',
+        metadata: {
+          search: {
+            keywords: 'propose edits write update replace modify artifact parts save changes',
+            queries: [
+              'Update the header text in this page.',
+              'Apply my changes to these artifact files.',
+            ],
+          },
+        },
         inputSchema: PROPOSE_EDITS_INPUT_SCHEMA,
         readOnly: false,
         timeoutMs: 15_000,
@@ -223,7 +271,24 @@ function buildUndoDefinition(session: VibecodingSession): VibecodingToolDefiniti
   return {
       descriptor: {
         id: VIBECODING_TOOL_IDS.UNDO,
-        description: 'Revert the most recent proposed-edits turn.',
+        purpose: 'Revert the most recent proposed-edits turn.',
+        description:
+          'Revert the most recent proposed-edits turn.\n' +
+          'Use when: The user wants to roll back the latest edit turn applied to this artifact.\n' +
+          "Don't use when: You want to re-apply an undone turn — use vibecoding.redo instead. To make a new targeted change, use vibecoding.propose_edits.\n" +
+          'Arguments: None ({}).\n' +
+          'Returns: { entry } with the reverted HistoryEntry, or { entry: null } when there is no turn to undo.\n' +
+          'Side effects: Replays prior part contents onto the artifact target, updates or reloads the session cache/part list, and enables vibecoding.redo for the undone turn.\n' +
+          'Fails when: TurnChangeConflictError if guarded files changed externally, another target replay error, or the 10,000 ms timeout expires.',
+        metadata: {
+          search: {
+            keywords: 'undo revert rollback previous change history back',
+            queries: [
+              'Undo the last change you made.',
+              'Roll back the previous edit to the artifact.',
+            ],
+          },
+        },
         inputSchema: EMPTY_INPUT_SCHEMA,
         readOnly: false,
         timeoutMs: 10_000,
@@ -236,7 +301,24 @@ function buildRedoDefinition(session: VibecodingSession): VibecodingToolDefiniti
   return {
       descriptor: {
         id: VIBECODING_TOOL_IDS.REDO,
-        description: 'Re-apply the most recently undone turn.',
+        purpose: 'Re-apply the most recently undone edit turn.',
+        description:
+          'Re-apply the most recently undone turn.\n' +
+          'Use when: The user wants to restore an edit turn that was just reverted with vibecoding.undo.\n' +
+          "Don't use when: You want to revert a live change — use vibecoding.undo instead. To author new changes, use vibecoding.propose_edits.\n" +
+          'Arguments: None ({}).\n' +
+          'Returns: { entry } with the re-applied HistoryEntry, or { entry: null } when there is no undone turn to redo.\n' +
+          'Side effects: Replays the undone turn onto the artifact target and updates or reloads the session cache/part list.\n' +
+          'Fails when: TurnChangeConflictError if guarded files changed externally, another target replay error, or the 10,000 ms timeout expires.',
+        metadata: {
+          search: {
+            keywords: 'redo reapply restore undone change history forward',
+            queries: [
+              'Redo the edit I just undid.',
+              'Put back the last change we rolled back.',
+            ],
+          },
+        },
         inputSchema: EMPTY_INPUT_SCHEMA,
         readOnly: false,
         timeoutMs: 10_000,

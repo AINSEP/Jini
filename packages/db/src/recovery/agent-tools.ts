@@ -107,21 +107,42 @@ function restoreFlowTools({ backupWorkflowGuidance, planRestoreSchema }: {
   return [
     {
       name: "backup_list_restore_points",
-      description: "Lists restore points for the current site, newest first, with their capture trigger and cost class.",
+      purpose: "List the current site's restore points.",
+      description: `List the current site's restore points.
+Use when: You need the ID or capture time of a backup for a restore preview.
+Don't use when: You need to see what a restore would discard. Use backup_plan_restore.
+Arguments: No arguments.
+Returns: items with id, trigger, costClass, kind, watermarkAtCapture, createdAt, and artifactRef, newest first.
+Side effects: Reads restore-point records.
+Fails when: ToolInputError for unexpected arguments and ForbiddenError without backup.read.`,
       sideEffects: "none",
       authorization: { permission: BACKUP_READ_PERMISSION },
       inputSchema: NO_INPUT_SCHEMA,
     },
     {
       name: "backup_get_capabilities",
-      description: `Reports this site's restore-point cost class and mechanism kind. ${backupWorkflowGuidance} Rendered static output commits are a separate publishing workflow.`,
+      purpose: "Check which restore-point mechanism is available for this site.",
+      description: `Check which restore-point mechanism is available for this site.
+Use when: You want to find out whether restore-point captures are available and whether they require cost acknowledgment. ${backupWorkflowGuidance}
+Don't use when: You want to find existing backups or investigate a recovery warning. Use backup_list_restore_points or recovery_get_status.
+Arguments: No arguments.
+Returns: costClass and kind, plus any host-provided capability guidance.
+Side effects: Reads backup capabilities.
+Fails when: ToolInputError for unexpected arguments and ForbiddenError without backup.read.`,
       sideEffects: "none",
       authorization: { permission: BACKUP_READ_PERMISSION },
       inputSchema: NO_INPUT_SCHEMA,
     },
     {
       name: "backup_plan_restore",
-      description: "Previews what restoring to a given restore point would change, including the discarded-write-window disclosure.",
+      purpose: "Preview restoring the site to a particular checkpoint.",
+      description: `Preview restoring the site to a particular checkpoint.
+Use when: You want to see the discarded-write-window disclosure before deciding whether to restore.
+Don't use when: You need to find the checkpoint ID or start the confirmed restore. Use backup_list_restore_points or backup_execute_restore.
+Arguments: Pass restorePointId from backup_list_restore_points.
+Returns: plan and disclosure. disclosure contains partial, watermarkBaselineAvailable, and per-category counts or unknown values.
+Side effects: Reads the restore point and watermarks and prepares a gated plan, which may record plan issuance.
+Fails when: ToolInputError for malformed input or an unknown restorePointId, ForbiddenError without backup.read. Planning can fail with COST_CLASS_UNAVAILABLE or RESTORE_POINT_NOT_FOUND.`,
       sideEffects: "none",
       authorization: { permission: BACKUP_READ_PERMISSION },
       inputSchema: planRestoreSchema,
@@ -131,9 +152,14 @@ function restoreFlowTools({ backupWorkflowGuidance, planRestoreSchema }: {
       // shows a confirm dialog and, only on the human's own click, confirms as that human and
       // executes as the agent acting for them. The model never sees or supplies a token.
       name: "backup_execute_restore",
-      description:
-        "Replaces this site's current data with a restore point. Shows the user a confirm dialog first and only runs if they confirm. " +
-        "No restore point is taken first, so it can't be undone. Call backup_plan_restore first to see what would be lost.",
+      purpose: "Restore the site to a checkpoint after human confirmation.",
+      description: `Restore the site to a checkpoint after human confirmation.
+Use when: The user asks to restore a specific backup after reviewing backup_plan_restore.
+Don't use when: You only want to see what a restore would discard. Use backup_plan_restore.
+Arguments: Pass restorePointId from backup_list_restore_points. The person confirms in chat.
+Returns: restored: true with restoreRunId, state, and restartRequired on success, or the confirmation outcome when the restore does not run.
+Side effects: Replaces the site's current database state with the chosen backup after confirmation. The restore workflow takes no new checkpoint first.
+Fails when: ToolInputError for malformed input or ForbiddenError without backup.restore. Restore errors include COST_CLASS_UNAVAILABLE, RESTORE_POINT_NOT_FOUND, NOT_AUTHORIZED, PLAN_STALE, TOKEN_EXPIRED, TOKEN_ALREADY_REDEEMED, RESTORE_CONFIRM_MALFORMED, and RESTORE_OPERATION_IN_FLIGHT.`,
       sideEffects: "mutates-durable-state",
       authorization: { permission: "backup.restore" },
       actorClassRule: "confirmer-must-equal-own-delegatedBy",
@@ -157,8 +183,14 @@ function restoreAdminTools({ citation }: { citation: string }): AgentToolDefinit
     {
       // Read-only "Recovery status bar + degraded banner" admin-UI section.
       name: "recovery_get_status",
-      description:
-        "Reports this site's current restore-point cost class plus the single highest-precedence degraded-state banner (migration interrupted, pending migration, an operation already in flight, cost class unavailable, or watermark baseline unavailable), if any.",
+      purpose: "Read the current recovery status and warning.",
+      description: `Read the current recovery status and warning.
+Use when: You want to check for a pending or interrupted migration, an operation in flight, or another recovery problem.
+Don't use when: You need information about backup mechanisms or actual restore points. Use backup_get_capabilities or backup_list_restore_points.
+Arguments: No arguments.
+Returns: costClass and banner, the highest-priority applicable recovery warning.
+Side effects: Reads backup capabilities, site status, and operation state.
+Fails when: ToolInputError for unexpected arguments and ForbiddenError without backup.read.`,
       sideEffects: "none",
       authorization: { permission: BACKUP_READ_PERMISSION },
       inputSchema: NO_INPUT_SCHEMA,
@@ -167,8 +199,14 @@ function restoreAdminTools({ citation }: { citation: string }): AgentToolDefinit
       // Read-only re-resolution of a deep-link envelope. Never trusts the envelope's own carried
       // values; every id is re-looked-up server-side.
       name: "recovery_resolve_deep_link",
-      description:
-        `Re-resolves a Database-Timeline deep-link envelope server-side${citation}: looks up the envelope's restorePointId against the current restore-points list rather than trusting the envelope's own carried value. A stale or forged id resolves to found:false.`,
+      purpose: "Check whether a database timeline link points to an existing restore point.",
+      description: `Check whether a database timeline link points to an existing restore point.
+Use when: You have a timeline link envelope${citation} and want to verify its referenced checkpoint.
+Don't use when: You need to pick a checkpoint without a link or preview a restore. Use backup_list_restore_points or backup_plan_restore.
+Arguments: Pass envelope with v, correlationId, siteId, ledgerEventId, restorePointId, drift, intent, and issuedAt. ledgerEventId and restorePointId may be null.
+Returns: found and restorePoint. When found, restorePoint contains restorePointId and capturedAt. A missing or unknown ID returns found: false and restorePoint: null.
+Side effects: Looks up restorePointId on the server.
+Fails when: ToolInputError for a malformed envelope and ForbiddenError without backup.read.`,
       sideEffects: "none",
       authorization: { permission: BACKUP_READ_PERMISSION },
       inputSchema: DEEP_LINK_ENVELOPE_SCHEMA,

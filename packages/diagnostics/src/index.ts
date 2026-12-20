@@ -57,3 +57,6 @@ export { createNodeDiagnosticsPorts } from "./node-ports.js";
 export { selectProcessTree, aggregateProcessMemory, createMemoryGrowthDetector, type ProcessMemoryReading, type MemoryKindSummary, type MemoryGrowthWarning } from './memory-growth.js';
 export { createStallWatchdog } from './stall-watchdog.js';
 export type { DiagnosticsFilesystemPort, DiagnosticsSystemPort, DiagnosticsArchivePort, DiagnosticsArchiveFactoryPort, DiagnosticsPorts } from "./ports.js";
+
+export { redactedError, type ErrorRedactionOptions } from "./observability/redacted-error.js";
+export { safeErrorSummary, type SafeErrorSummary, type SafeErrorSummaryOptions } from "./observability/safe-error-summary.js";

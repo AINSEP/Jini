@@ -39,7 +39,7 @@ import { parseMcpToolInputSchema } from '../adapters/sdk-wire.js';
 import { inspectCommand } from '../command-validation.js';
 import { randomUUID } from 'node:crypto';
 import { postDaemonJson } from '../daemon-client.js';
-import { appendNormalizationNotes, daemonCallOptions, readNormalizationNotes, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
+import { appendNormalizationNotes, daemonCallOptions, defineMcpTool, dispatchWithDeleteApproval, readNormalizationNotes, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 import { resolveMcpToolName } from '../tool-arguments.js';
 
 /** Response shape `POST /api/delegated-tool-calls` (`packages/daemon/src/http/delegated-tools.ts`) returns. */
@@ -161,7 +161,13 @@ export interface BoundCommandCall {
 interface DelegatedGatewayVariant {
   readonly name: string;
   readonly title: string;
-  readonly description: string;
+  readonly discoveryTitle: string;
+  readonly purpose: string;
+  readonly useWhen: string;
+  readonly dontUseWhen: string;
+  readonly effects: string;
+  readonly extraRefusal: string;
+  readonly search: NonNullable<NonNullable<McpToolDef['metadata']>['search']>;
   readonly readOnly: boolean;
 }
 
@@ -185,27 +191,46 @@ function createDelegatedGateway(
   { variant, runId }: CreateExecuteDelegatedToolToolRequiredArgs & { variant: DelegatedGatewayVariant },
   options: CreateExecuteDelegatedToolToolOptions,
 ): McpToolDef {
-  return {
-    name: variant.name,
-    description: `${variant.description} MCP-local tool names advertised here are also accepted through their existing handlers. ${APPROVAL_GUIDANCE} Put the tool's own arguments inside input; non-conflicting top-level tool arguments are moved there automatically.${operationGuidance(options)}`,
+  const example = { toolId: variant.readOnly ? 'get_run' : 'cancel_run', input: { runId: 'run-42' } };
+  return defineMcpTool({
+    name: variant.name, resolvesDeleteTarget: true,
+    purpose: variant.purpose,
+    description: delegatedGatewayDescription({ variant, options, example }),
+    metadata: { title: variant.discoveryTitle, search: variant.search },
+    inputExample: example,
     argumentNormalization: { foldIntoInput: true },
-    inputSchema: delegatedGatewayInputSchema(),
+    inputSchema: delegatedGatewayInputSchema({ example }),
     annotations: delegatedAnnotations({ title: variant.title, readOnly: variant.readOnly }),
     handler: delegatedGatewayHandler({ runId, readOnly: variant.readOnly }, options),
-  };
+  });
+}
+
+function delegatedGatewayDescription({ variant, options, example }: { variant: DelegatedGatewayVariant; options: CreateExecuteDelegatedToolToolOptions; example: DelegatedGatewayExample }): string {
+  return [
+    variant.purpose,
+    `Use when: ${variant.useWhen}`,
+    `Don't use when: ${variant.dontUseWhen}`,
+    `Arguments: Send one JSON object, for example ${JSON.stringify(example)}. Use a toolId from discovery or an advertised local command name. Put the chosen tool’s fields inside the input object. Use {} if it has no fields.`,
+    `Returns: The tool’s status and result, or its display content when present.${operationGuidance(options)}`,
+    `Side effects: ${variant.effects} ${APPROVAL_GUIDANCE}`,
+    `Fails when: A missing toolId raises ToolInputError. Daemon errors include BAD_REQUEST for invalid arguments, TOOL_OPERATION_DENIED for denial, TOOL_APPROVAL_TIMEOUT for expired approval, and TOOL_EXECUTION_FAILED or INTERNAL_ERROR for execution failures. ${variant.extraRefusal}`.trimEnd(),
+  ].join('\n');
 }
 
 function operationGuidance({ getOperationId }: CreateExecuteDelegatedToolToolOptions): string {
   return getOperationId ? ' A host-bound call returns a receipt with its operationId. A pending receipt means the operation did not start; a denied receipt means it was refused.' : '';
 }
 
-function delegatedGatewayInputSchema(): McpToolDef['inputSchema'] {
+type DelegatedGatewayExample = { toolId: string; input: { runId: string } };
+
+function delegatedGatewayInputSchema({ example }: { example: DelegatedGatewayExample }): McpToolDef['inputSchema'] {
   return {
     type: 'object',
+    examples: [example],
     properties: {
       toolId: {
         type: 'string',
-        description: 'Required registry id.',
+        minLength: 1,
       },
       input: {
         // `type` is load-bearing, not decoration. Declared without one, an MCP client has no
@@ -220,7 +245,7 @@ function delegatedGatewayInputSchema(): McpToolDef['inputSchema'] {
         // arguments are objects, and widening it later (a union type, say) is additive.
         type: 'object',
         additionalProperties: true,
-        description: 'Command arguments as an object. Omit for no arguments.',
+        description: 'Tool fields.',
       },
       operationId: { type: 'string', pattern: '\\S', description: 'Optional host operation id.' },
     },
@@ -244,12 +269,17 @@ function delegatedGatewayHandler(
     const requestedId = typeof args.operationId === 'string' ? args.operationId : undefined;
     const boundId = options.getOperationId?.({ runId, toolId: target, input });
     const operationId = boundId ?? requestedId;
-    const call = commandCall({ toolId: target, input, operationId, readOnly });
-    if (options.dispatch) return options.dispatch({ ...call, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) }, ctx);
     // A host operation must reach the authenticated dispatcher, never an MCP-local shortcut.
-    const local = operationId === undefined ? await ctx.callLocalTool?.({ name: toolId, input: input as Record<string, unknown>, requireReadOnly: readOnly }) : undefined;
-    if (local !== undefined) return local;
-    return postDelegatedGatewayCall({ ctx, runId, toolUseId: generateToolUseId({}), call, boundId, timeoutMs }, options);
+    // Local tools perform their own check after schema normalization.
+    if (!options.dispatch && operationId === undefined) {
+      const local = await ctx.callLocalTool?.({ name: toolId, input: input as Record<string, unknown>, requireReadOnly: readOnly });
+      if (local !== undefined) return local;
+    }
+    return dispatchWithDeleteApproval({ name: target, input, ctx }, async single => {
+      const call = commandCall({ toolId: target, input: single, operationId, readOnly });
+      if (options.dispatch) return options.dispatch({ ...call, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) }, ctx);
+      return postDelegatedGatewayCall({ ctx, runId, toolUseId: generateToolUseId({}), call, boundId, timeoutMs }, options);
+    });
   };
 }
 
@@ -303,8 +333,17 @@ export function createExecuteDelegatedToolTool(requiredArgs: CreateExecuteDelega
     variant: {
       name: 'execute_delegated_tool',
       title: 'Execute a Jini-registered tool',
-      description:
-        'Execute a Jini-registered tool (never an agent-vendor-specific tool name) against the current run, routed through the daemon\'s ToolExecutor deny-by-default gate — the same authorization/confirmation/audit path every other tool-execution mechanism in this host uses. On a completed outcome, returns {result} normally. A denial returns 403 TOOL_OPERATION_DENIED. An expired approval returns 408 TOOL_APPROVAL_TIMEOUT. Wait for a new request from the user before asking again. Other timeouts, cancellations and failures can return 500 INTERNAL_ERROR.',
+      discoveryTitle: 'Run a tool with changes',
+      purpose: 'Run a known tool that can make changes.',
+      useWhen: 'You have chosen a tool to create, update, delete, send, or publish something.',
+      dontUseWhen: 'The chosen tool only reads. Use execute_readonly_delegated_tool.',
+      effects: 'Depends on the chosen tool and may require approval.',
+      extraRefusal: 'If approval expires, wait for a new user request before asking again.',
+      search: { keywords: 'execute invoke run tool command write change update create delete publish action mutate', queries: [
+        'Run the tool I found to update this record.',
+        'Execute this write command with the arguments I have.',
+        'Call the selected tool to publish the changes.',
+      ] },
       readOnly: false,
     },
   }, options);
@@ -344,8 +383,17 @@ export function createExecuteReadonlyDelegatedToolTool(requiredArgs: CreateExecu
     variant: {
       name: 'execute_readonly_delegated_tool',
       title: 'Execute a read-only Jini-registered tool',
-      description:
-        'Execute a READ-ONLY Jini-registered tool (never an agent-vendor-specific tool name) against the current run. Identical to execute_delegated_tool — same ToolExecutor deny-by-default authorization/confirmation/audit path, same {result} envelope, same errors — except that the daemon first checks the requested toolId against the live registry and refuses anything not registered as read-only, with a 403 TOOL_OPERATION_DENIED naming the tool. Use this for any tool that only reads. For a tool that creates, updates, deletes, publishes, or mints anything, call execute_delegated_tool instead; this one will refuse it.',
+      discoveryTitle: 'Run a read-only tool',
+      purpose: 'Run a known tool that only reads information.',
+      useWhen: 'The selected tool is marked read-only and you are ready to call it.',
+      dontUseWhen: 'The chosen tool can make changes. Use execute_delegated_tool.',
+      effects: 'Only tools marked read-only can run through this command.',
+      extraRefusal: 'A tool without a read-only classification is refused with 403 TOOL_OPERATION_DENIED.',
+      search: { keywords: 'execute invoke run tool command readonly read-only fetch inspect retrieve lookup output', queries: [
+        'Invoke the read-only tool I found with these inputs.',
+        'Fetch the data using this known read-only command.',
+        'Run this lookup tool without allowing any changes.',
+      ] },
       readOnly: true,
     },
   }, options);
@@ -370,7 +418,7 @@ export function createTypedDelegatedToolTool(
   const readOnly = isReadOnlyTool({ descriptor });
   const handle = delegatedGatewayHandler({ runId, readOnly }, options);
   return {
-    name: wireName,
+    name: wireName, resolvesDeleteTarget: true,
     description: `${descriptor.description ?? descriptor.id} ${APPROVAL_GUIDANCE}${operationGuidance(options)}`,
     // Parse to check the MCP boundary, but publish the original schema, including extensions.
     inputSchema: schema as typeof inputSchema,

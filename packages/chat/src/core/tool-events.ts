@@ -1,6 +1,6 @@
 import type { ToolUseEvent } from './events.js';
 import { canonicalJson } from '@jini-ai/core/records';
-import { toolPresentation } from './tool-presentation.js';
+import { delegatedCall, toolPresentation } from './tool-presentation.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 /**
@@ -80,12 +80,6 @@ function wrapperCall({ event }: { event: ToolUseEvent }, _options: Record<string
   }
   const inner = delegatedCall({ input: call.input });
   return inner ? { ...inner, matchInput: wrapper !== undefined, buffered, bridgeOnly } : undefined;
-}
-
-/** The shared delegated gateway contract, independent of the CLI's envelope. Pure, O(1). */
-function delegatedCall({ input }: { input: unknown }, _options: Record<string, never> = {}): { name: string; input: unknown } | undefined {
-  const args = input !== null && typeof input === 'object' ? input as Record<string, unknown> : {};
-  return typeof args.toolId === 'string' && args.toolId ? { name: args.toolId, input: args.input } : undefined;
 }
 
 /**

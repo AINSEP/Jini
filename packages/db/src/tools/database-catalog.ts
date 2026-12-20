@@ -112,8 +112,8 @@ export function getDatabaseAgentToolCatalog(
   ];
 }
 
-function introspectionDefinition({ name, description }: { name: string; description: string }): AgentToolDefinition {
-  return { name, description, sideEffects: "none", authorization: { permission: DATABASE_READ_PERMISSION }, inputSchema: NO_INPUT_SCHEMA };
+function introspectionDefinition({ name, purpose, description }: { name: string; purpose: string; description: string }): AgentToolDefinition {
+  return { name, purpose, description, sideEffects: "none", authorization: { permission: DATABASE_READ_PERMISSION }, inputSchema: NO_INPUT_SCHEMA };
 }
 
 function createDatabaseReadCatalog({ messages }: { messages: DbMessages }): AgentToolDefinition[] {
@@ -125,21 +125,27 @@ function createDatabaseReadCatalog({ messages }: { messages: DbMessages }): Agen
     // has no seam anywhere in this codebase; interrupted-migration state lives on
     // `migrationRunsRepo`/`siteStatusRepo`, a separate port this tool does not read), so this
     // stays a minimal, honest subset rather than fabricating fields the description implies.
-    introspectionDefinition({ name: "database_get_health", description: messages.databaseHealth }),
+    introspectionDefinition({ name: "database_get_health", purpose: "Check whether the database is responding.", description: messages.databaseHealth }),
     // WIRED (tool-registrations.ts) against `adapter.sqlite.ts`'s `DatabaseIntrospectionPort.getSchemaState()`,
     // which reads the two real `SchemaSnapshot`s (`.site-meta.json`, `__drizzle_migrations`) this
     // entry's own comment used to say no adapter supplied, and passes them through `drift.ts`'s
     // `getDriftStatus` unchanged.
-    introspectionDefinition({ name: "database_get_schema_state", description: messages.databaseSchemaState }),
+    introspectionDefinition({ name: "database_get_schema_state", purpose: "Check whether the stored and applied schema identities agree.", description: messages.databaseSchemaState }),
     // WIRED (tool-registrations.ts) against `adapter.sqlite.ts`'s `DatabaseIntrospectionPort.listPendingMigrations()`
     // — diffs the bundled `db/drizzle/meta/_journal.json` against `__drizzle_migrations`'s
     // applied rows. Note this is the Drizzle-migration-file sense of "pending", distinct from
     // `migration_runs`'s own in-flight-migration-run tracking (`boot/reconcile-interrupted-migration.ts`).
-    introspectionDefinition({ name: "database_list_pending_migrations", description: messages.databasePendingMigrations }),
+    introspectionDefinition({ name: "database_list_pending_migrations", purpose: "List bundled database migrations that have yet to be applied.", description: messages.databasePendingMigrations }),
     {
       name: "database_query_timeline",
-      description:
-        "Returns a filtered, cursor-paginated page of the append-only database ledger (migrations, snapshots, restores, interrupted migrations), newest first.",
+      purpose: "Read a page of the database operations timeline.",
+      description: `Read a page of the database operations timeline.
+Use when: You want the history of migrations, backups, or restores.
+Don't use when: You need a list of currently available backups. Use database_list_restore_points.
+Arguments: All optional: kind, outcome, fromDate and toDate for inclusive ISO-8601 bounds, cursor from nextCursor, and limit (default 50, maximum 200).
+Returns: items with id, kind, createdAt, restorePointId, and outcome, newest first, plus nextCursor (null on the final page).
+Side effects: Reads the database ledger.
+Fails when: ToolInputError for malformed input or an invalid limit and ForbiddenError without database.read.`,
       sideEffects: "none",
       authorization: { permission: DATABASE_READ_PERMISSION },
       inputSchema: TIMELINE_QUERY_SCHEMA,
@@ -151,6 +157,7 @@ function createDatabaseWorkflowCatalog(messages: DbMessages, CREATE_RESTORE_POIN
   return [
     {
       name: "database_list_restore_points",
+      purpose: "List the recorded database restore points.",
       description: messages.databaseRestorePoints,
       sideEffects: "none",
       authorization: { permission: DATABASE_READ_PERMISSION },
@@ -165,6 +172,7 @@ function createDatabaseWorkflowCatalog(messages: DbMessages, CREATE_RESTORE_POIN
       // agent principal at all (the gateway's own actor-class rule reserves `confirm()` for a
       // human/api_key caller — ), and no tool in this catalog exposes `confirm`. See docs/decisions/DR-001-bounded-operational-timeline.md.
       name: "database_plan_migrate_forward",
+      purpose: "Preview the forward-migration plan and its restore-point cost class.",
       description: messages.databasePlanMigrate,
       sideEffects: "none",
       authorization: { permission: DATABASE_READ_PERMISSION },
@@ -176,8 +184,8 @@ function createDatabaseWorkflowCatalog(messages: DbMessages, CREATE_RESTORE_POIN
       // executes as the agent acting for them. A migrate-forward affects every domain at once, so
       // it stays gated; the model never sees or supplies a token.
       name: "database_execute_migrate_forward",
-      description:
-        messages.databaseExecuteMigrate,
+      purpose: "Run the confirmed database forward-migration workflow.",
+      description: messages.databaseExecuteMigrate,
       sideEffects: "mutates-durable-state",
       authorization: { permission: "database.migrate" },
       inputSchema: NO_INPUT_SCHEMA,
@@ -190,6 +198,7 @@ function createDatabaseWorkflowCatalog(messages: DbMessages, CREATE_RESTORE_POIN
       // pre-existing cross-domain id collision this dispatch found, not introduced by it); that
       // entry is deliberately left unwired in Recovery's own build function — see its file header.
       name: "backup_create_restore_point",
+      purpose: "Capture a manual database restore point.",
       description: messages.databaseCreateRestorePoint,
       sideEffects: "mutates-durable-state",
       authorization: { permission: "backup.create" },

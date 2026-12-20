@@ -36,7 +36,7 @@ import type { Logger } from '@jini-ai/core/primitives';
  */
 import { randomUUID } from 'node:crypto';
 import { createApiError, readDelegatedOperationReceipt, type DelegatedOperationReceipt } from '@jini-ai/protocol';
-import { batchOutcomeFor, ToolInputError, type Principal, type ToolRegistry } from '@jini-ai/core';
+import { batchOutcomeFor, CommandInvocationError, ToolInputError, type InvocationKey, type Principal, type ToolRegistry } from '@jini-ai/core';
 import { createDelegatedToolBridge, type RunLifecycle, type ToolExecutionResult, type ToolExecutor } from '../index.js';
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
@@ -54,7 +54,7 @@ import {
 import { authorizeRunBearer, type RunScopedCallerResolver } from '../run-credentials.js';
 import * as readOnlyTools from '../core/read-only-tools.js';
 import { SCOPED_TOOL_MISS } from './tool-catalog.js';
-import { canExposeRunTool, resolveToolTarget, unknownToolDetails, unknownToolMessage } from '../core/tool-target.js';
+import { resolveToolTarget, unknownToolDetails, unknownToolMessage } from '../core/tool-target.js';
 import { withValidationGuidance } from './validation-guidance.js';
 import type { ToolFamilyPort } from '../core/tool-family.js';
 import type { DelegatedToolErrorDisclosureResult } from '../tool-recovery/redaction.js';
@@ -67,6 +67,8 @@ export interface DelegatedToolExecuteRequest {
   /** Caller supplied an idempotency key, without requiring a registered host-operation receipt. */
   readonly allowPlainOperationResult?: true;
   readonly toolId: string;
+  /** Continue discovery on a family id using the previous response's nextCursor. */
+  readonly familyCursor?: number;
   readonly input?: unknown;
   /**
    * When `true`, the call is refused unless `toolId`'s registration declares itself read-only
@@ -121,6 +123,8 @@ export interface DelegatedToolsInternalErrorContext {
 }
 
 export interface DelegatedToolsHttpDeps {
+  /** Authenticated per-call identity for an in-process native command mount. */
+  readonly commandInvocation?: Omit<InvocationKey, 'tool'>;
   /** The same negotiated digest store supplied to the run lifecycle and agent executor. */
   readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
   /** One bounded read after an interrupted call, for hosts whose jobs live in another process.
@@ -210,18 +214,24 @@ function checkToolTarget(
   deps: DelegatedToolsHttpDeps,
   input: DelegatedToolExecuteRequest,
 ): ReturnType<typeof createApiError> | null {
-  if (deps.toolRegistry === undefined) return null;
-  const hostRegistry = deps.toolRegistry;
-  const registry = { list: () => hostRegistry.list({}).filter(tool => canExposeRunTool({ tool })) };
+  if (deps.toolRegistry === undefined) return familyContinuationRefusal(input.familyCursor);
+  const registry = deps.toolRegistry;
   // Do not consult a global family resolver for a scoped id, even to build recovery advice.
   if (deps.scopedRegistry) {
-    return registry.list().some(tool => tool.id === input.toolId)
+    const continuationRefusal = familyContinuationRefusal(input.familyCursor);
+    if (continuationRefusal !== null) return continuationRefusal;
+    return registry.list({}).some(tool => tool.id === input.toolId)
       ? null : createApiError({ code: 'UNKNOWN_TOOL', message: SCOPED_TOOL_MISS });
   }
-  const target = resolveToolTarget({ toolId: input.toolId, input: input.input, registry }, deps.toolFamilies === undefined ? {} : { families: deps.toolFamilies });
-  if (target.kind === 'tool') return null;
+  const target = resolveToolTarget({ toolId: input.toolId, input: input.input, registry }, { familyCursor: input.familyCursor ?? 0, ...(deps.toolFamilies === undefined ? {} : { families: deps.toolFamilies }) });
+  if (target.kind === 'tool') return familyContinuationRefusal(input.familyCursor);
   const details = unknownToolDetails({ target });
-  return createApiError({ code: 'UNKNOWN_TOOL', message: unknownToolMessage({ target }) }, details === undefined ? {} : { details });
+  return createApiError({ code: 'UNKNOWN_TOOL', message: unknownToolMessage({ target }, { familyCursor: input.familyCursor ?? 0 }) }, details === undefined ? {} : { details });
+}
+
+function familyContinuationRefusal(cursor: number | undefined): ReturnType<typeof createApiError> | null {
+  // A continuation must remain a discovery request when registry contents change.
+  return cursor === undefined ? null : validationError({ message: 'familyCursor requires a visible tool group id' });
 }
 
 /** The gates that read descriptors only, in their one order: the target decision, then the read-only constraint. */
@@ -322,8 +332,18 @@ function parseDelegatedToolExecute(input: RouteInputContext): Result<DelegatedTo
   if (rawOperationId !== undefined && operationId === null) {
     return err({ error: validationError({ message: 'operationId must be a non-empty string when supplied' }) });
   }
+  const familyCursor = bodyRecord.value.familyCursor;
+  // Only offsets emitted by the family pager are valid continuation inputs.
+  if (familyCursor !== undefined && !isFamilyCursor(familyCursor)) {
+    return err({ error: validationError({ message: 'familyCursor must be a positive safe integer' }) });
+  }
   const flags = delegatedExecuteFlags({ body: bodyRecord.value, operationId });
-  return ok({ value: { runId, toolUseId, toolId, input: bodyRecord.value.input, ...flags } });
+  const continuation = familyCursor === undefined ? {} : { familyCursor };
+  return ok({ value: { runId, toolUseId, toolId, input: bodyRecord.value.input, ...flags, ...continuation } });
+}
+
+function isFamilyCursor(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
 function delegatedExecuteFlags(
@@ -482,6 +502,8 @@ function executeDelegatedCall(
   // behaviour in the bridge or `ToolExecutor`.
   return bridge.execute({
     runId, toolUseId, toolId, principal, input: input.input, ...identity,
+    // Keep replay authority out of the parsed HTTP request body.
+    ...(deps.commandInvocation === undefined ? {} : { commandInvocation: deps.commandInvocation }),
     ...(signal !== undefined ? { signal } : {}),
   });
 }
@@ -550,13 +572,23 @@ export const delegatedToolExecuteRoute = defineJsonRoute<
       const guided = withValidationGuidance({ result, toolId, input: input.input, registry: deps.toolRegistry });
       return toolExecutionResultWithRecovery(deps, { principal, runId, toolId, operationId, result: guided, allowPlainOperationResult: input.allowPlainOperationResult });
     } catch (error) {
-      if (error instanceof ToolInputError) {
-        return err({ error: createApiError({ code: 'BAD_REQUEST', message: error.message }) });
-      }
-      return err({ error: reportInternalError({ deps, report: { source: 'delegated-tool-execute', error, runId: input.runId, toolId: input.toolId } }) });
+      return err({ error: delegatedExecutionError({ deps, input, error }) });
     }
   }
 }, { requireSameOrigin: true });
+
+function delegatedExecutionError({ deps, input, error }: {
+  deps: DelegatedToolsHttpDeps; input: DelegatedToolExecuteRequest; error: unknown;
+}) {
+  // These typed refusals contain no private binding fields and tell callers whether the ID is terminal.
+  if (error instanceof CommandInvocationError) {
+    return createApiError({ code: 'CONFLICT', message: error.message }, {
+      details: { invocationCode: error.code, ...(error.reason === undefined ? {} : { reason: error.reason }) },
+    });
+  }
+  if (error instanceof ToolInputError) return createApiError({ code: 'BAD_REQUEST', message: error.message });
+  return reportInternalError({ deps, report: { source: 'delegated-tool-execute', error, runId: input.runId, toolId: input.toolId } });
+}
 
 function authenticateDelegatedRun(
   { request, body, runScopedCallers }: { request: Request; body: unknown; runScopedCallers: RunScopedCallerResolver },

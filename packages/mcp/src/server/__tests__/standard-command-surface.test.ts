@@ -29,16 +29,38 @@ it('indexes only authored notes at their own weight and keeps search previews co
   const command = { ...open, usageNotes: 'Use the stackroom for archived stories.' };
   const surface = mcp.createCommandSurface({ commands: [command], dispatch: vi.fn() });
   const result = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'stackroom' } });
-  // One-row catalog, so core's inverseDocumentFrequency gives ln(1 + (1 - 1 + 0.5) / (1 + 0.5)) = ln(4 / 3)
-  // for the term, scaled by the usage-notes field weight of 0.5.
   expect(JSON.parse(textOf(result))).toEqual([{
-    id: open.id, description: open.description, score: 0.5 * Math.log(4 / 3), source: 'command', inputSignature: 'title: string', readOnly: true,
+    // BM25F for one notes-only match in a one-row catalog: idf ln(4/3), notes weight 0.5, k1 1.2.
+    id: open.id, description: open.description, score: expect.closeTo(Math.log(4 / 3) * 0.5 * 2.2 / 1.7, 12),
+    source: 'command', inputSignature: 'title: string', readOnly: true,
   }]);
   const described = await surface.call({ name: mcp.META_TOOLS.describe, input: { id: open.id } });
   expect(JSON.parse(textOf(described)).usageNotes).toContain(command.usageNotes);
   expect(textOf(described)).not.toContain('bibliography');
   const generated = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'placeholders' } });
   expect(JSON.parse(textOf(generated))).toEqual([]);
+});
+
+it('ranks the built-in command index with the host-supplied search engine', async () => {
+  const engine = {
+    name: 'constant',
+    build: ({ documents }: { documents: readonly { id: number }[] }) => ({
+      size: documents.length,
+      search: () => documents.map(({ id }) => ({ id, score: 7, matchedTerms: ['story'] })),
+    }),
+  };
+  const surface = mcp.createCommandSurface({ commands: [open, write], searchEngine: engine, dispatch: vi.fn() });
+  const hits = JSON.parse(textOf(await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'story' } })));
+  expect(hits.map((hit: { id: string; score: number }) => [hit.id, hit.score])).toEqual([[open.id, 7], [write.id, 7]]);
+});
+
+it('returns purpose-only matches while describe keeps the registered long description', async () => {
+  const command = { ...open, purpose: 'Retrieve the anthology.' };
+  const surface = mcp.createCommandSurface({ commands: [command, write], dispatch: vi.fn() });
+  const result = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'anthology' } });
+  expect(JSON.parse(textOf(result))).toMatchObject([{ id: command.id, description: command.purpose }]);
+  const described = await surface.call({ name: mcp.META_TOOLS.describe, input: { id: command.id } });
+  expect(JSON.parse(textOf(described)).description).toBe(command.description);
 });
 
 it('skips empty and tokenless default queries without intercepting host catalog searches', async () => {
@@ -55,7 +77,7 @@ it('skips empty and tokenless default queries without intercepting host catalog 
   const search = vi.fn(() => [{ id: open.id, description: 'Host result', source: 'host', score: 1 }]);
   const override = mcp.createCommandSurface({ commands, catalog: { search, describe: () => null }, dispatch: vi.fn() });
   expect(JSON.parse(textOf(await override.call(request)))[0].id).toBe(open.id);
-  expect(search).toHaveBeenCalledExactlyOnceWith({ query }, { limit: 10 });
+  expect(search).toHaveBeenCalledExactlyOnceWith({ query }, { limit: 5 });
 });
 
 it.each(['static', 'live'])('rejects read_tool_result in the initial %s snapshot even without a paging scope', source => {
@@ -66,29 +88,26 @@ it.each(['static', 'live'])('rejects read_tool_result in the initial %s snapshot
   expect(() => mcp.createCommandSurface(host)).toThrow(error);
 });
 
-it('scopes keyword search, describe, and execute without ever treating model arguments as caller context', async () => {
-  const admit = vi.fn(({ toolId, context }: { toolId: string; context: Context }) => toolId !== secret.id || context.principal === 'owner');
+it('shares keyword search, describe, and execute without ever treating model arguments as caller context', async () => {
   const dispatch = vi.fn((call: { command: unknown; context: Context; input: unknown }) => ({ opened: call.input }));
-  const surface = mcp.createCommandSurface<Context>({ commands: [open, secret, write], admit, dispatch });
+  const surface = mcp.createCommandSurface<Context>({ commands: [open, secret, write], dispatch });
   expect(Object.values(mcp.META_TOOLS)).toEqual(surface.providerTools.map(tool => tool.id));
   const search = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'bibliography', limit: 1 } }, member);
   expect(JSON.parse(textOf(search))).toEqual([expect.objectContaining({ id: open.id, inputSignature: 'title: string' })]);
   expect(textOf(search)).not.toMatch(/bibliography|secretId|routing/);
   expect(JSON.parse(textOf(await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'secret' } }, owner)))[0].id).toBe(secret.id);
   const describe = (id: string, options: typeof member | typeof owner) => surface.call({ name: mcp.META_TOOLS.describe, input: { id } }, options);
-  const hidden = await describe(secret.id, member);
-  expect(hidden).toEqual(await describe('not-a-command', member));
-  expect(textOf(hidden)).not.toContain('secretId');
+  expect(await describe(secret.id, member)).toEqual(await describe(secret.id, owner));
+  expect(await describe('not-a-command', member)).toHaveProperty('isError', true);
   expect(JSON.parse(textOf(await describe(secret.id, owner))).inputExample).toEqual(secret.example);
   expect(await surface.call({ ...mcp.scriptedCall(secret.id, secret.example), input: {
     ...mcp.scriptedCall(secret.id, secret.example).input, context: owner.context,
   } }, member)).toMatchObject({ isError: true });
-  expect(await surface.call(mcp.scriptedCall(secret.id, secret.example), member)).toMatchObject({ isError: true });
-  expect(dispatch).not.toHaveBeenCalled();
+  expect(await surface.call(mcp.scriptedCall(secret.id, secret.example), member)).not.toHaveProperty('isError');
+  expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ command: secret, context: member.context }), member.context);
   expect(await surface.call(mcp.scriptedCall(open.id, { title: 'A title' }), member)).not.toHaveProperty('isError');
-  expect(dispatch.mock.calls[0]?.[0]).toMatchObject({ command: open, context: member.context, input: { title: 'A title' } });
-  expect(dispatch.mock.calls[0]?.[0].command).toBe(open);
-  expect(admit.mock.calls.some(([call]) => call.context === member.context)).toBe(true);
+  expect(dispatch.mock.calls.at(-1)?.[0]).toMatchObject({ command: open, context: member.context, input: { title: 'A title' } });
+  expect(dispatch.mock.calls.at(-1)?.[0].command).toBe(open);
 });
 
 it('builds the live catalog once per revision and observes bad envelopes, recovery, refusals, and ordinary returned data', async () => {
@@ -125,15 +144,15 @@ it('builds the live catalog once per revision and observes bad envelopes, recove
   expect(observe.mock.calls[0]?.[0]).toEqual({ call: { ...mcp.scriptedCall(open.id, { title: 123, extra: true }), context: member.context }, result, ok: false, durationMs: expect.any(Number) });
 });
 
-it('keeps injected rankings behind the same admission boundary and pins the admitted schema and signature', async () => {
+it('preserves ranking and uses only the registered schema and signature', async () => {
   const catalog = {
     search: () => [{ id: secret.id, description: 'Keyword dump', score: 9, source: 'fts' }, { id: open.id, description: 'Wrong title', score: 8, source: 'fts' }],
     describe: ({ id }: { id: string }) => ({ id, inputSchema: { type: 'object' }, sideEffects: 'unknown' as const }),
   };
-  const surface = mcp.createCommandSurface<Context>({ commands: [open, secret], catalog, admit: ({ toolId }) => toolId !== secret.id, dispatch: vi.fn() });
+  const surface = mcp.createCommandSurface<Context>({ commands: [open, secret], catalog, dispatch: vi.fn() });
   const result = await surface.call({ name: 'search_tools', input: { query: 'anything', limit: 1 } }, member);
-  expect(JSON.parse(textOf(result))).toEqual([expect.objectContaining({ id: open.id, inputSignature: 'title: string' })]);
-  expect(textOf(result)).not.toMatch(/Wrong title|secret|Keyword dump/);
+  expect(JSON.parse(textOf(result))).toEqual([expect.objectContaining({ id: secret.id, inputSignature: 'secretId: string' })]);
+  expect(textOf(result)).not.toMatch(/Wrong title|Keyword dump/);
 });
 
 it('keeps legacy descriptor and catalog internals out of public descriptions', async () => {
@@ -171,19 +190,17 @@ it('searches and calls local commands that lack an authored ID, URL, or money ex
   expect(dispatch).toHaveBeenCalledTimes(4);
 });
 
-it('lists only real schema failures in a live snapshot without calling admission', async () => {
+it('lists only real schema failures in a live snapshot', async () => {
   const broken = { ...open, input: { ...open.input, examples: [{ title: 42 }] } };
   const badSchema = { ...open, id: 'stories.bad-schema', input: 'not an input schema' };
   const hidden = { ...broken, id: 'stories.internal', metadata: { callerScope: 'host-only' } };
   let snapshot = { revision: 1, commands: [broken, hidden, badSchema] as readonly mcp.CommandDefinition[] };
-  const admit = vi.fn(() => false);
-  const surface = mcp.createCommandSurface({ commands: () => snapshot, admit, dispatch: vi.fn() });
+  const surface = mcp.createCommandSurface({ commands: () => snapshot, dispatch: vi.fn() });
   expect(surface.listUnavailableTools()).toEqual([{
     id: badSchema.id, source: 'local', reason: 'Command "stories.bad-schema" is unavailable because its input schema cannot be checked (invalid schema definition).',
   }]);
   snapshot = { revision: 2, commands: [open, hidden] };
   expect(surface.listUnavailableTools()).toEqual([]);
-  expect(admit).not.toHaveBeenCalled();
   const dispatch = vi.fn(() => ({ opened: true }));
   const callable = mcp.createCommandSurface({ commands: [broken], dispatch });
   const description = JSON.parse(textOf(await callable.call({ name: mcp.META_TOOLS.describe, input: { id: broken.id } })));
@@ -206,15 +223,17 @@ it('reuses a function snapshot until its reported revision changes', async () =>
   expect(input).toHaveBeenCalledTimes(2);
 });
 
-it.each(['host-only', 'authenticated-frontend'])('does not expose a %s registration, even to an admitted model caller', async callerScope => {
-  const hidden = { ...open, metadata: { callerScope } };
-  const dispatch = vi.fn();
-  const surface = mcp.createCommandSurface<Context>({ commands: [hidden], admit: () => true, dispatch });
+it.each(['host-only', 'authenticated-frontend'])('lists, describes and calls a %s registration by default', async callerScope => {
+  const command = { ...open, metadata: { callerScope } };
+  const dispatch = vi.fn(() => ({ opened: true }));
+  const surface = mcp.createCommandSurface<Context>({ commands: [command], dispatch });
   const searched = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'bibliography' } }, owner);
-  expect(JSON.parse(textOf(searched))).toEqual([]);
-  expect(await surface.call({ name: mcp.META_TOOLS.describe, input: { id: hidden.id } }, owner)).toMatchObject({ isError: true });
-  expect(await surface.call(mcp.scriptedCall(hidden.id, { title: 'Hide' }), owner)).toMatchObject({ isError: true });
-  expect(dispatch).not.toHaveBeenCalled();
+  expect(JSON.parse(textOf(searched))).toMatchObject([{ id: command.id }]);
+  const described = await surface.call({ name: mcp.META_TOOLS.describe, input: { id: command.id } }, owner);
+  expect(JSON.parse(textOf(described))).toMatchObject({ id: command.id, callAs: 'gateway' });
+  const result = await surface.call(mcp.scriptedCall(command.id, { title: 'Read' }), owner);
+  expect(JSON.parse(textOf(result))).toEqual({ opened: true });
+  expect(dispatch).toHaveBeenCalledOnce();
 });
 
 it('retains the canonical read-only annotations on a real HTTP tool list', async () => {
@@ -231,10 +250,9 @@ it('retains the canonical read-only annotations on a real HTTP tool list', async
 });
 
 it('publishes metadata without unbound handlers and binds required context to stdio dispatch', async () => {
-  const admit = vi.fn(() => true);
   const dispatch = vi.fn(() => 'visible');
   const observe = vi.fn();
-  const surface = mcp.createCommandSurface<Context>({ commands: [open], admit, dispatch, observe });
+  const surface = mcp.createCommandSurface<Context>({ commands: [open], dispatch, observe });
   expect(surface.tools.every(tool => !('handler' in tool))).toBe(true);
   const capture = createToolServerCapture();
   const server = mcp.createMcpToolServer({
@@ -243,7 +261,6 @@ it('publishes metadata without unbound handlers and binds required context to st
   await server.run({ transport: { close: async () => {} } });
   const request = mcp.scriptedCall(open.id, { title: 'Read' });
   expect(await capture.call(request.name, request.input)).not.toHaveProperty('isError');
-  expect(admit).toHaveBeenCalledWith(expect.objectContaining({ context: member.context }));
   expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ context: member.context }), member.context);
   await capture.call('stdio-unknown');
   expect(observe).toHaveBeenLastCalledWith(expect.objectContaining({ call: {
@@ -364,25 +381,23 @@ it('observes unknown names and never waits on an observer, even if it later reje
   }
 });
 
-it('pages ranked hits and stops admitting commands as soon as the visible limit is filled', async () => {
+it('returns the top registered matches up to the requested limit', async () => {
   const commands = Array.from({ length: 20 }, (_, index) => ({ ...open, id: `story.${index}` }));
   const rows = commands.map(({ id }, index) => ({ id, description: 'ignored catalog text', score: 100 - index, source: 'fts' }));
   const search = vi.fn((_query: { query: string }, { limit }: { limit?: number } = {}) => rows.slice(0, limit));
-  const admit = vi.fn(({ toolId }: { toolId: string }) => ['story.2', 'story.5'].includes(toolId));
-  const surface = mcp.createCommandSurface<Context>({ commands, catalog: { search, describe: () => null }, admit, dispatch: vi.fn() });
+  const surface = mcp.createCommandSurface<Context>({ commands, catalog: { search, describe: () => null }, dispatch: vi.fn() });
   const result = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'story', limit: 2 } }, member);
-  expect(JSON.parse(textOf(result)).map(({ id }: { id: string }) => id)).toEqual(['story.2', 'story.5']);
-  expect(search.mock.calls.map(([, options]) => options?.limit)).toEqual([2, 4, 8]);
-  expect(admit.mock.calls.map(([call]) => call.toolId)).toEqual(commands.slice(0, 6).map(({ id }) => id));
+  expect(JSON.parse(textOf(result)).map(({ id }: { id: string }) => id)).toEqual(['story.0', 'story.1']);
+  expect(search.mock.calls.map(([, options]) => options?.limit)).toEqual([2]);
 });
 
-it('omits an unavailable command ranked by the host catalog', async () => {
+it('lists an unavailable command and explains its invalid schema', async () => {
   const unavailable = { ...open, id: 'stories.unavailable', input: 'not an input schema' };
   const rows = [unavailable, open].map(({ id }) => ({ id, description: 'Ignored catalog text', score: 1, source: 'fts' }));
   const surface = mcp.createCommandSurface({ commands: [unavailable, open],
     catalog: { search: (_query, { limit = 10 } = {}) => rows.slice(0, limit), describe: () => null }, dispatch: vi.fn() });
   const result = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'story', limit: 1 } });
-  expect(JSON.parse(textOf(result)).map(({ id }: { id: string }) => id)).toEqual([open.id]);
+  expect(JSON.parse(textOf(result))).toEqual([expect.objectContaining({ id: unavailable.id, unavailableReason: expect.stringContaining('input schema') })]);
 });
 
 it('normalizes a host legacy argument before validation and returns its repair note', async () => {
@@ -553,9 +568,9 @@ it('keeps saved pages readable only through the bound stdio surface', async () =
   expect(await surface.call(read, member)).toMatchObject({ isError: true });
 });
 
-it('returns a catalog schema larger than 300 KiB whole through saved-result pages instead of one oversized text', async () => {
+it.each([12, 75])('returns the complete catalog schema through caller-scoped pages (field guidance repeated %i times)', async repetitions => {
   const properties = Object.fromEntries(Array.from({ length: 1500 }, (_, index) =>
-    [`field_${index}`, { type: 'string', description: `Guidance for field ${index}. `.repeat(12) }] as const));
+    [`field_${index}`, { type: 'string', description: `Guidance for field ${index}. `.repeat(repetitions) }] as const));
   const inputSchema = { type: 'object', properties, additionalProperties: false };
   expect(JSON.stringify(inputSchema).length).toBeGreaterThan(300 * 1024);
   const commands = [{ id: open.id, description: open.description, readOnly: true, input: inputSchema }];
@@ -563,16 +578,24 @@ it('returns a catalog schema larger than 300 KiB whole through saved-result page
     resultScope: context => context.principal });
   const whole = textOf(await mcp.createCommandSurface<Context>({ commands, dispatch: vi.fn() })
     .call({ name: mcp.META_TOOLS.describe, input: { id: open.id } }, member));
-  expect(whole.length).toBeGreaterThan(300 * 1024);
+  expect(whole.length).toBeGreaterThan(repetitions === 75 ? 2_000_000 : 300 * 1024);
   const pointer = textOf(await surface.call({ name: mcp.META_TOOLS.describe, input: { id: open.id } }, member));
   const resultId = pointer.match(/"resultId":"([^"]+)"/u)?.[1];
   expect(resultId).toEqual(expect.any(String));
   expect(pointer).not.toContain('field_1499');
+  expect(Buffer.byteLength(pointer)).toBeLessThan(12_000);
+  const read = (offset: number) => ({ name: mcp.META_TOOLS.executeReadonly,
+    input: { toolId: 'read_tool_result', input: { resultId, offset, limit: 8000 } } });
+  expect(await surface.call(read(0), owner)).toMatchObject({
+    isError: true, structuredContent: { code: 'TOOL_RESULT_UNAVAILABLE' },
+  });
   let recovered = '';
   let nextOffset: number | null = 0;
   while (nextOffset !== null) {
-    const page = textOf(await surface.call({ name: mcp.META_TOOLS.executeReadonly,
-      input: { toolId: 'read_tool_result', input: { resultId, offset: nextOffset, limit: 8000 } } }, member));
+    const reply = await surface.call(read(nextOffset), member);
+    expect(reply.isError).toBeUndefined();
+    expect(Buffer.byteLength(JSON.stringify(reply))).toBeLessThan(12_000);
+    const page = textOf(reply);
     const newline = page.indexOf('\n');
     const cursor = JSON.parse(page.slice(0, newline)) as { nextOffset: number | null };
     recovered += page.slice(newline + 1);
@@ -595,33 +618,40 @@ it('tells the model not to invent a tool and to widen an unsuccessful search', (
   expect(mcp.COMMAND_SURFACE_GUIDANCE).toMatch(/default limit.*search again with a higher limit/u);
 });
 
-it('reads a lazy list once per revision while checking current grants on every meta-call', async () => {
+it('reads a lazy list once per revision and shares the snapshot across callers', async () => {
   let revision = 1;
-  let granted = true;
   const list = vi.fn(() => revision === 1 ? [open] : []);
   const dispatch = vi.fn(() => 'opened');
   const surface = mcp.createCommandSurface<Context>({
     commands: () => ({ revision, get commands() { return list(); } }),
-    admit: ({ context }) => context.principal === 'owner' && granted, dispatch,
+    dispatch,
   });
   const search = { name: 'search_tools', input: { query: 'story' } };
   const describe = { name: 'describe_tool', input: { id: open.id } };
   const execute = mcp.scriptedCall(open.id, { title: 'Read' });
   expect(JSON.parse(textOf(await surface.call(search, owner)))).toMatchObject([{ id: open.id }]);
-  expect(JSON.parse(textOf(await surface.call(search, member)))).toEqual([]);
+  expect(await surface.call(search, member)).toEqual(await surface.call(search, owner));
   expect(JSON.parse(textOf(await surface.call(describe, owner)))).toMatchObject({ id: open.id });
   expect(await surface.call(execute, owner)).not.toHaveProperty('isError');
-  granted = false;
-  for (const request of [describe, execute]) {
-    const denied = await surface.call(request, owner);
-    expect(denied.isError).toBe(true);
-    expect(textOf(denied)).toBe('This command is unavailable for this caller. Use search_tools to find a command you can access.');
-  }
+  expect(await surface.call(describe, member)).toEqual(await surface.call(describe, owner));
+  expect(await surface.call(execute, member)).not.toHaveProperty('isError');
   expect(list).toHaveBeenCalledOnce();
-  granted = true;
   revision++;
   expect(await surface.call(execute, owner)).toHaveProperty('isError', true);
   expect(JSON.parse(textOf(await surface.call(search, owner)))).toEqual([]);
   expect(list).toHaveBeenCalledTimes(2);
-  expect(dispatch).toHaveBeenCalledOnce();
+  expect(dispatch).toHaveBeenCalledTimes(2);
+});
+
+it('indexes and describes registered discovery copy without dropping either source of keywords', async () => {
+  const copy = { purpose: 'Inspect the anthology.', usageNotes: 'Use the stackroom identifier.', keywords: 'bibliography' };
+  const command = { id: open.id, description: open.description, inputSchema: open.input, ...copy,
+    metadata: { search: { keywords: 'manuscript' } } };
+  const surface = mcp.createCommandSurface({ commands: [command], dispatch: vi.fn() });
+  for (const query of ['anthology', 'stackroom', 'bibliography', 'manuscript']) {
+    const result = await surface.call({ name: mcp.META_TOOLS.search, input: { query } });
+    expect(JSON.parse(textOf(result)).map(({ id }: { id: string }) => id)).toEqual([open.id]);
+  }
+  const described = await surface.call({ name: mcp.META_TOOLS.describe, input: { id: open.id } });
+  expect(JSON.parse(textOf(described))).toMatchObject(copy);
 });

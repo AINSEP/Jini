@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/daemon",
-  "version": "0.7.31",
+  "version": "0.7.35",
   "description": "The stateful agent daemon runtime: run lifecycle, durable event-log port, the tool-execution boundary, agent executor, terminal sessions, and routines.",
   "license": "Apache-2.0",
   "repository": {
@@ -35,6 +35,7 @@
       "./scheduler": "universal",
       "./tool-audit": "universal",
       "./surface-exchanges": "universal",
+      "./surface-exchanges/window-binding": "node",
       "./session-coordination": "universal",
       "./run-start-decisions": "universal",
       "./run-credentials": "node",
@@ -212,6 +213,11 @@
       "import": "./dist/tool-audit.js",
       "default": "./dist/tool-audit.js"
     },
+    "./surface-exchanges/window-binding": {
+      "types": "./dist/surface-exchanges/window-binding.d.ts",
+      "import": "./dist/surface-exchanges/window-binding.js",
+      "default": "./dist/surface-exchanges/window-binding.js"
+    },
     "./surface-exchanges": {
       "types": "./dist/surface-exchanges.d.ts",
       "import": "./dist/surface-exchanges.js",
@@ -319,6 +325,7 @@
     "@jini-ai/protocol": "workspace:^",
     "@jini-ai/agent-runtime": "workspace:^",
     "@jini-ai/platform": "workspace:^",
+    "croner": "11.0.1",
     "kysely": "^0.29.6",
     "zod": "^4.6.6"
   },

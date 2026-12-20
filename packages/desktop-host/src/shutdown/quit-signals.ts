@@ -20,6 +20,7 @@ interface QuitSignalInput {
 
 interface QuitSignalOptions {
   setTimer?: QuitTimer;
+  stopAll?: () => Promise<void>;
 }
 
 /** Register persistent signal listeners. The first signal arms an unreferenced force-exit deadline and requests graceful quit exactly once. Register after the host is ready. @complexity O(1). */
@@ -31,7 +32,8 @@ function routeQuitSignals(input: QuitSignalInput, options: QuitSignalOptions = {
     if (requested) return;
     requested = true;
     setTimer({ fn: input.forceExit, ms: input.deadlineMs }).unref?.();
-    void stopAll();
+    // Older hosts can already have live children before they provide an explicit shutdown port.
+    void (options.stopAll ?? stopAll)();
     input.quit();
   };
 

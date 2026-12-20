@@ -95,6 +95,10 @@ export interface CreateInactivityWatchdogInput {
   readonly timeoutMs: number;
   /** Invoked once if `timeoutMs` elapses with no `noteActivity()` call in between. Never invoked after `cancel()`. */
   readonly onTimeout: () => void;
+  /** A synchronous, non-blocking probe for recent process activity. Grants at most one extension per window. */
+  readonly processActivity?: { readonly probe: () => boolean; readonly graceMs: number };
+  /** Absolute time from watchdog creation, independent of stream activity and probe grace. */
+  readonly hardDeadlineMs?: number;
 }
 
 /**
@@ -119,26 +123,57 @@ export function createInactivityWatchdog(
 ): InactivityWatchdog {
   const timers = scheduler ?? createTimeoutScheduler({});
   let cancelTimer: (() => void) | undefined;
-  // Terminal cancellation must survive activity arriving from an already-queued callback.
+  let cancelDeadline: (() => void) | undefined;
   let cancelled = false;
+  let timedOut = false;
+
+  const cancel = (): void => {
+    cancelled = true;
+    cancelTimer?.();
+    cancelDeadline?.();
+  };
+
+  const expire = (): void => {
+    // The idle and absolute timers can become due in the same scheduler turn.
+    if (cancelled || timedOut) return;
+    timedOut = true;
+    input.onTimeout();
+  };
+
+  const checkIdle = (): void => {
+    if (cancelled) return;
+    const activity = input.processActivity;
+    // Positive evidence buys one grace window. A silent child cannot keep asking for extensions.
+    if (activity && activeChild(activity.probe)) {
+      cancelTimer = timers.schedule({ delayMs: activity.graceMs, callback: expire });
+      return;
+    }
+    expire();
+  };
 
   const arm = (): void => {
+    // Terminal cancellation must survive activity arriving from an already-queued callback.
     if (cancelled) return;
+    timedOut = false;
     cancelTimer?.();
-    cancelTimer = timers.schedule({
-      delayMs: input.timeoutMs,
-      callback: () => { if (!cancelled) input.onTimeout(); },
-    });
+    cancelTimer = timers.schedule({ delayMs: input.timeoutMs, callback: checkIdle });
   };
 
   arm();
+  // The absolute timer is independent of the resettable idle window.
+  if (input.hardDeadlineMs !== undefined) {
+    cancelDeadline = timers.schedule({ delayMs: input.hardDeadlineMs, callback: () => {
+      try { expire(); } finally { cancel(); }
+    } });
+  }
+  return { noteActivity: arm, cancel };
+}
 
-  return {
-    noteActivity: arm,
-    cancel: (_args: Record<string, never>): void => {
-      cancelled = true;
-      cancelTimer?.();
-      cancelTimer = undefined;
-    },
-  };
+function activeChild(probe: () => boolean): boolean {
+  try {
+    return probe();
+  } catch {
+    // A child may exit between scheduling and sampling. Missing evidence must not extend the wait.
+    return false;
+  }
 }

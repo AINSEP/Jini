@@ -50,7 +50,7 @@ it("oversize generated text is never encoded", async () => {
   const tool = buildLibrarySaveAttachmentTool({ deps: deps(), getStore: () => undefined, getMessageAttachmentRefs: () => [],
     readFile: async () => new Uint8Array(), isAttachmentRejected: () => false, archiveReader: { entries: async function* () { yield* []; } },
     byteLengthUtf8: () => MAX_DOCUMENT_BYTES + 1, encodeUtf8, description: "Save privately" });
-  await expect(tool.handler(ctx({ name: "note.md", content: "text" }))).rejects.toThrow("at most 50 MiB");
+  await expect(tool.handler(ctx({ name: "note.md", content: "text" }))).rejects.toThrow("at most 100 MiB");
   expect(encodeUtf8).not.toHaveBeenCalled();
 });
 

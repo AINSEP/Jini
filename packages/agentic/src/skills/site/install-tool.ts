@@ -41,11 +41,14 @@ const GITHUB_SKILL_URL_EXAMPLE = "https://github.com/owner/repo/tree/main/skills
 
 export const catalog: AgentToolDefinition[] = [{
   name: SKILLS_INSTALL_TOOL_ID,
-  description:
-    "Installs a standalone Agent Skill (a folder with SKILL.md) from a public GitHub URL into this workspace. Use when the user asks to " +
-    "install or add a skill from GitHub. The skill is fetched from api.github.com at one pinned commit and validated before anything is " +
-    "written; the result names the skill, its source and commit. The installed skill is ON and becomes its own skill_<name> tool, found by search_tools. Refused if a skill with that name is " +
-    "already installed. Installation runs no code. Does not install plugins, Agent Plugins or themes, and does not take local files.",
+  purpose: "Install a standalone Agent Skill from a public GitHub URL into the current workspace.",
+  description: `Install a standalone Agent Skill (a folder containing SKILL.md) from a public GitHub URL into this workspace.
+Use when: The user asks to install or add an Agent Skill from a public GitHub repository or subfolder URL.
+Don't use when: The user wants to install a site plugin — use plugins_install instead; or an Agent Plugin — use agent_plugins_install instead; or upload a local folder or ZIP archive (handle that via the Skills screen upload path).
+Arguments: Required githubUrl (an https://github.com/... repository URL, optionally ending in /tree/<ref>/<skill-folder>); no other properties are accepted.
+Returns: { installed: true, skill, note } where skill includes the installed skill's name, toolId (skill_<name>), source, and pinned commit, and note explains that the skill is enabled and discoverable via search_tools.
+Side effects: Fetches the skill from api.github.com at one pinned commit, validates it, and writes the skill files under this workspace's skills directory with the skill enabled; executes no code and does not require a confirmation card.
+Fails when: The host denies admin.assistant.use, githubUrl is missing/blank or extra keys are supplied (ToolInputError), fetching or validating the GitHub skill fails (SkillInputError mapped to ToolInputError), a skill with the same toolId is already installed (ToolInputError), or the AbortSignal is aborted.`,
   sideEffects: "mutates-durable-state",
   authorization: { permission: "admin.assistant.use" },
   inputExample: { githubUrl: GITHUB_SKILL_URL_EXAMPLE },

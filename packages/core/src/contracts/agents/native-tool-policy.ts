@@ -34,6 +34,30 @@ export interface NativeToolPolicyInput {
   permissionMode?: 'bypass' | 'restricted';
 }
 
+/** Host-owned configuration used to launch a new restricted run in a private home. */
+export interface AgentConfigHomeOptions {
+  /** OpenCode only. Explicit, host-admitted provider map for a new restricted run with a private config home. */
+  readonly openCodeIsolatedProviders?: Readonly<Record<string, unknown>>;
+}
+
+export interface AgentConfigHomePolicy extends AgentConfigHomeOptions, NativeToolPolicyInput {
+  readonly resumeSessionId?: string | null | undefined;
+  readonly allowedTools?: readonly string[];
+  readonly disallowedTools?: readonly string[];
+}
+
+/** Staged host directory. The launcher registers it for cleanup before composing the child environment. */
+export interface AgentConfigHome {
+  readonly home: string;
+  readonly providers: Readonly<Record<string, unknown>>;
+  readonly policy: AgentConfigHomePolicy;
+}
+
+/** Legacy option detection lets older runtime bindings fail closed when a host requests isolation. */
+export function requestsAgentConfigHome(input: AgentConfigHomeOptions): boolean {
+  return input.openCodeIsolatedProviders !== undefined;
+}
+
 /** Consent keys are the existing master switch and independently stored native capabilities. */
 export type RunConsentKey = 'enabled' | keyof NativeCapabilities;
 export type RunPlan =
@@ -46,6 +70,8 @@ export interface RunPlanHost {
   auth?: 'ok' | 'missing' | 'unknown';
   locked?: string;
   isolationBlocked?: boolean;
+  /** The executor owns the fresh per-run config home and enforces this run’s tool policy in it. */
+  isolatedConfigHome?: boolean;
 }
 
 /** True when the host turned personal MCP off for this run: the master switch is off, or `userMcp` is

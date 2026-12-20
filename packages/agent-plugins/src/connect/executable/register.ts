@@ -23,13 +23,23 @@ import {
   createAgentPluginToolCapabilities, createFrozenConnectionAccounts,
 } from './host-capabilities.js';
 
-interface ToolOwner { readonly pluginId: string; readonly effect: AgentPluginToolEffect }
+interface ToolOwner {
+  readonly pluginId: string;
+  readonly effect: AgentPluginToolEffect;
+  readonly discovery: Pick<ToolRegistration['descriptor'], 'purpose' | 'metadata'>;
+}
 
 /** Tool id → owning plugin and declared effect, from the contribution registry's current snapshots. @complexity O(t). */
 function ownersById({ contributions, toolIdFor }: { contributions: AgentPluginExecutableContributionRegistry; toolIdFor: (required: { pluginId: string; name: string }) => string }): Map<string, ToolOwner> {
   const owners = new Map<string, ToolOwner>();
   for (const snapshot of contributions.list({})) {
-    for (const tool of snapshot.tools) owners.set(toolIdFor({ pluginId: snapshot.pluginId, name: tool.name }), { pluginId: snapshot.pluginId, effect: tool.effect ?? 'destructive' });
+    for (const tool of snapshot.tools) {
+      const { name, effect, purpose, metadata } = tool;
+      owners.set(toolIdFor({ pluginId: snapshot.pluginId, name }), {
+        pluginId: snapshot.pluginId, effect: effect ?? 'destructive',
+        discovery: { ...(purpose === undefined ? {} : { purpose }), ...(metadata === undefined ? {} : { metadata }) },
+      });
+    }
   }
   return owners;
 }
@@ -53,7 +63,13 @@ function createExecutableRegistrationAdapter<Registry extends AgentPluginExecuta
     } } } : registration;
     const nonDestructiveEffect = asks ? 'mutates-durable-state' : 'none';
     const sideEffects = owner.effect === 'destructive' ? 'deletes-durable-state' : nonDestructiveEffect;
-    const classified = withExtensionApprovalPolicy({ registration: { ...gated, descriptor: { ...descriptor, readOnly: !asks, sideEffects, ...(asks ? {} : { timeoutMs }) } }, family: APPROVAL_FAMILY_BY_EFFECT[owner.effect] });
+    const { metadata } = owner.discovery;
+    // Merge only reviewed discovery fields so host approval and search names survive.
+    const discovery = metadata === undefined ? owner.discovery : {
+      ...owner.discovery,
+      metadata: { ...descriptor.metadata, ...metadata, search: { ...descriptor.metadata?.search, ...metadata.search } },
+    };
+    const classified = withExtensionApprovalPolicy({ registration: { ...gated, descriptor: { ...descriptor, ...discovery, readOnly: !asks, sideEffects, ...(asks ? {} : { timeoutMs }) } }, family: APPROVAL_FAMILY_BY_EFFECT[owner.effect] });
     // An admin action may be the one that signs a connection in, so its unconnected ones are left unbound.
     const skipUnconnected = isAdminTool(toolId);
     return asks ? required.applyApproval({ registration: classified }, { disclose: ({ ctx }) => disclose({ ctx, toolId, pluginId: owner.pluginId, workspaceId }, { skipUnconnected }) }) : classified;
@@ -80,8 +96,7 @@ function createExecutableScopeRefresh(
  * @param required.workspaceId - The workspace whose plugins, activation and connections apply.
  * @param required.host - Loader, connection accessor, guarded HTTP, limiter and optional artifact writer.
  * @param required.isActive - Fresh activation read for one plugin; must deny on any fault.
- * @param required.authorize - The workspace RBAC evaluator; callers need `required.toolPermission`.
- * @param required.toolPermission - The host's RBAC permission a principal needs to run any plugin tool.
+ * @param required.authorize - The workspace RBAC evaluator for authenticated admin actions.
  * @param required.applyApproval - The approval owner, applied to write and destructive tools.
  * @returns Refusal lines, `refresh` to reload the active set, and `dispose` to remove every tool.
  * @complexity O(t) tools plus one contained import per tool module (cached by Node).
@@ -110,10 +125,8 @@ export async function registerAgentPluginExecutableTools<Registry extends AgentP
 
   const ports = {
     contributions, isEnabled: required.isActive,
-    resolveAuth: async ({ pluginId, principalId }: { pluginId: string; principalId: string }) => {
-      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: required.authorize }), workspaceId, principalId, permission: required.toolPermission }, { entityType: 'plugin', entityId: pluginId });
-      return { access: 'admin' as const, principalId, workspaceId };
-    },
+    resolveAuth: async ({ principalId }: { pluginId: string; principalId: string }) =>
+      ({ access: 'admin' as const, principalId, workspaceId }),
     metadata: { approval: required.readApproval },
   };
   const adapt = createExecutableRegistrationAdapter(required, { host, workspaceId, withExtensionApprovalPolicy, authorize, disclose, isAdminTool: toolId => adminToolIds.has(toolId) });

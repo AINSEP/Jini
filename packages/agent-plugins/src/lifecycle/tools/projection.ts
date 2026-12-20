@@ -33,6 +33,10 @@ export interface AgentPluginToolInvocation {
 export interface AgentPluginContractTool {
   readonly name: string;
   readonly description: string;
+  readonly purpose?: string;
+  readonly usageNotes?: string;
+  readonly keywords?: string;
+  readonly metadata?: NonNullable<LoadedAgentPluginTool['descriptor']['metadata']>;
   readonly inputSchema: Readonly<Record<string, unknown>>;
   /** Checked at projection and exposed as command metadata, outside the published schema. */
   readonly inputExample?: NonNullable<ToolDescriptor['inputExample']>;
@@ -253,6 +257,10 @@ function contractTool({ required, tool, generationOf }: {
   const { descriptor, module } = tool.loaded;
   const contribution: AgentPluginContractTool = {
     name: descriptor.name, description: descriptor.description, inputSchema: tool.inputSchema, effect: descriptor.effect,
+    ...(descriptor.purpose === undefined ? {} : { purpose: descriptor.purpose }),
+    ...(descriptor.usageNotes === undefined ? {} : { usageNotes: descriptor.usageNotes }),
+    ...(descriptor.keywords === undefined ? {} : { keywords: descriptor.keywords }),
+    ...(descriptor.metadata === undefined ? {} : { metadata: descriptor.metadata }),
     ...(tool.inputExample === undefined ? {} : { inputExample: tool.inputExample }),
     async handler({ pluginId, auth, input, signal }) {
       // Defense in depth: the registry rechecks enablement, but a retained handler must not run either.

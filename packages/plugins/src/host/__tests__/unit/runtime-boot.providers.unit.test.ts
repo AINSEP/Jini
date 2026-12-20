@@ -116,14 +116,14 @@ describe('provider plugin admission', () => {
     expect(runtime.pluginLoadedVersion({ id: 'prov-slow' })).toBeUndefined();
   });
 
-  it('boot re-attach leaves provider plugins to provider admission and attaches the rest', async () => {
+  it('boot attaches enabled providers without a preloading request', async () => {
     const { runtime, importModule } = host([
       { id: 'prov-a', provides: true, enabled: true },
       { id: 'plain', provides: false, enabled: true },
     ]);
     await runtime.attachEnabledPluginsAtBoot();
-    expect(importModule.mock.calls).toEqual([['entry:plain']]);
-    expect(runtime.pluginLoadedVersion({ id: 'prov-a' })).toBeUndefined();
+    expect(importModule.mock.calls).toEqual([['entry:prov-a'], ['entry:plain']]);
+    expect(runtime.pluginLoadedVersion({ id: 'prov-a' })).toBe('1.0.0');
     await runtime.dispose({}, {});
   });
 
@@ -153,11 +153,11 @@ describe('provider plugin admission', () => {
     expect(reports).toHaveLength(1);
     await runtime.dispose({}, {});
   });
-  it('enabling a provider plugin after boot imports nothing: providers load only through provider admission', async () => {
+  it('enabling a provider plugin after boot imports and loads it', async () => {
     const { runtime, importModule } = host([{ id: 'prov-a', provides: true, enabled: true }]);
     await expect(runtime.onPluginEnabled('prov-a')).resolves.toBeUndefined();
-    expect(importModule).not.toHaveBeenCalled();
-    expect(runtime.pluginLoadedVersion({ id: 'prov-a' })).toBeUndefined();
+    expect(importModule).toHaveBeenCalledExactlyOnceWith('entry:prov-a');
+    expect(runtime.pluginLoadedVersion({ id: 'prov-a' })).toBe('1.0.0');
     await runtime.dispose({}, {});
   });
 
@@ -210,7 +210,7 @@ describe('provider plugin admission', () => {
     try {
       const { runtime, importModule, repo } = host([{ id: 'plain', provides: false, enabled: null }], { runtime: { bundledEnabledIds: ['plain'], installDir, reporter } });
       await runtime.attachEnabledPluginsAtBoot();
-      expect(spy.mock.calls.map((call) => call[0])).toContain('[plugin-runtime] Could not discover bundled plugins. Chart providers remain unavailable. (error ERR-1111-1111-1111-0001)');
+      expect(spy.mock.calls.map((call) => call[0])).toContain('[plugin-runtime] Could not discover bundled plugins. Chart providers remain unavailable. (List installed plugin packages) (error ERR-1111-1111-1111-0001)');
       expect(reports).toHaveLength(1);
       expect(await repo.getActivation({ workspaceId: WS as never, pluginId: 'plain' })).toBeNull();
       expect(importModule).not.toHaveBeenCalled();

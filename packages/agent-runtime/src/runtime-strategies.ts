@@ -30,7 +30,7 @@ type McpHomeSlot = {
   readonly deliveryKind: 'codex-toml';
   buildDelivery<E>(required: { serverEntry: E }): { readonly kind: 'codex-toml'; readonly serverEntry: E };
   withStagedHome(required: { env: NodeJS.ProcessEnv; homeDir: string }): NodeJS.ProcessEnv;
-  turnsOffPersonalConfig(required: { nativeCapabilities?: Partial<NativeCapabilities> }): boolean;
+  turnsOffPersonalConfig(required: { nativeToolAccess?: boolean | undefined; nativeCapabilities?: Partial<NativeCapabilities> }): boolean;
   stage: typeof stageCodexHome;
   stageWithoutBridge?: typeof stageCodexHome;
 };
@@ -85,6 +85,7 @@ const MCP_HOME_BY_STRATEGY: ReadonlyMap<string, McpHomeSlot> = new Map([
 ]);
 
 /** Each delivery declaration owns its environment variable and merge handler together. */
+/** `'opencode-env-content'` / `'mimo-env-content'` (opencode, mimo): one spawn-env variable carrying the serialised config. */
 const ENV_CONTENT_BY_STRATEGY: ReadonlyMap<string, { envContentVar: string; envContent: EnvContentSlot }> = new Map([
   ['opencode-env-content', { envContentVar: OPENCODE_CONFIG_ENV, envContent: { mergeMcp: mergeEnvContentMcpConfig } }],
   ['mimo-env-content', { envContentVar: MIMO_CONFIG_ENV, envContent: { mergeMcp: mergeEnvContentMcpConfig } }],
@@ -122,7 +123,7 @@ const MCP_CONFIG_FILE_BY_STRATEGY: ReadonlyMap<string, McpConfigFileSlot> = new 
   ['claude-mcp-json', CLAUDE_MCP_CONFIG_FILE],
 ]);
 
-const MCP_BRIDGE_MECHANISM_BY_STRATEGY: Record<NonNullable<RuntimeAgentDef['externalMcpInjection']>, McpBridgeMechanism> = {
+const MCP_BRIDGE_MECHANISM_BY_STRATEGY: Record<Exclude<RuntimeAgentDef['externalMcpInjection'], undefined | 'external-driver'>, McpBridgeMechanism> = {
   'claude-mcp-json': 'config-file',
   'acp-merge': 'acp-merge',
   'opencode-env-content': 'env-content',
@@ -140,7 +141,7 @@ type StrategyDef = Pick<RuntimeAgentDef, 'id' | 'eventParser' | 'externalMcpInje
 /** The slots the declared `externalMcpInjection` strategy selects: how the MCP bridge reaches the CLI (an env-carried document, or a staged home). */
 function mcpStrategySlots({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
   const strategy = def.externalMcpInjection;
-  if (strategy === undefined) return {};
+  if (strategy === undefined || strategy === 'external-driver') return {};
 
   const mcpBridgeMechanism = Object.hasOwn(MCP_BRIDGE_MECHANISM_BY_STRATEGY, strategy)
     ? MCP_BRIDGE_MECHANISM_BY_STRATEGY[strategy] : undefined;
@@ -218,6 +219,11 @@ export function strategiesForDef({ def }: { def: StrategyDef }, _optional: Recor
     ...declaredSlots({ def }),
     ...stagingSlotsForDef({ def }),
     ...idSlots({ def }),
+    // OpenCode's launch argument is a request. Only its assistant metadata establishes the first observed model.
+    // Tool identity on that stream requires correlation evidence.
+    ...(def.id === 'opencode' ? { reportedModelOnly: true, catalogNamesRequireEvidence: true } : {}),
+    // These two JSON dialects have an explicit normal-completion frame.
+    ...(def.id === 'opencode' || def.eventParser === 'codex' ? { expectsTerminalFrame: true } : {}),
     // A shared filesystem hook does not attest to protection for explicit local access.
     ...(localAccessProtection === undefined ? {} : { localAccessProtection }),
   };

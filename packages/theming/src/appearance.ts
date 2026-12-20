@@ -21,10 +21,10 @@ export const appearanceRefusalText = {
   'package-invalid': 'Check manifest.json, theme.css, and the listed fonts before importing.',
   'css-invalid': 'Check that theme.css uses supported tokens and approved font imports.',
   'font-invalid': 'Replace the unreadable font with a valid WOFF2 file.',
-  'font-too-large': 'Reduce each font file to 300 KB or less.',
+  'font-too-large': 'Reduce the size of the font files to fit the design-system package limits.',
   'stored-font-invalid': 'A saved font is damaged or missing. Reimport the design system with a valid font.',
   'theme-limit': 'Remove an imported design system before adding another.',
-  'export-too-large': 'Reduce the active theme CSS to 32 KB or less before exporting.',
+  'export-too-large': 'Reduce the size of the active theme CSS before exporting.',
 } as const;
 
 export type AppearanceRefusalCode = keyof typeof appearanceRefusalText;

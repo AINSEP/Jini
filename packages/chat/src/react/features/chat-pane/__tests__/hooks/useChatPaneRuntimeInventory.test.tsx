@@ -528,26 +528,42 @@ it('waits for the host cache refresh deadline when it is later than the pending 
   const listAgents = vi.fn<ChatPaneRuntimeAccess['listAgents']>()
     .mockResolvedValueOnce([{ id: 'codex', name: 'Codex', discoveryPending: true }])
     .mockResolvedValue([{ id: 'codex', name: 'Codex' }]);
-  const access = runtimeAccess({ listAgents, getAgentsRefreshAt: () => Date.now() + 500 });
+  const access = runtimeAccess({ listAgents, getAgentsRefreshAt: () => Date.now() + 30_000 });
   const { unmount } = renderHook(() => useChatPaneRuntimeInventory({ access, retryDelaysMs: [20] }));
   await act(async () => {});
-  await act(async () => vi.advanceTimersByTime(499));
+  await act(async () => vi.advanceTimersByTime(29_999));
   expect(listAgents).toHaveBeenCalledTimes(1);
   await act(async () => vi.advanceTimersByTime(1));
   expect(listAgents).toHaveBeenCalledTimes(2);
   unmount();
 });
 
-it('schedules no pending retry when the host cache refresh deadline falls past the discovery window', async () => {
+it.each([
+  { cooldown: 60_000, expectedReads: 3 },
+  { cooldown: 16 * 60_000, expectedReads: 2 },
+])('honors a failed fresh read cooldown of $cooldown ms', async ({ cooldown, expectedReads }) => {
   vi.useFakeTimers();
-  const listAgents = vi.fn(async (): Promise<readonly ChatPaneAgent[]> => [
-    { id: 'codex', name: 'Codex', discoveryPending: true },
-  ]);
-  const access = runtimeAccess({ listAgents, getAgentsRefreshAt: () => Date.now() + 16 * 60_000 });
-  const { unmount } = renderHook(() => useChatPaneRuntimeInventory({ access, retryDelaysMs: [20] }));
+  const pending = [{ id: 'codex', name: 'Codex', discoveryPending: true }];
+  const ready = [{ id: 'codex', name: 'Codex' }];
+  const failure = new Error('GET /api/agents answered 503');
+  const listAgents = vi.fn<ChatPaneRuntimeAccess['listAgents']>()
+    .mockResolvedValueOnce(pending).mockRejectedValueOnce(failure).mockResolvedValue(ready);
+  let refreshAt = Date.now() + 16 * 60_000;
+  const access = runtimeAccess({ listAgents, getAgentsRefreshAt: () => refreshAt });
+  const { result, unmount } = renderHook(() => useChatPaneRuntimeInventory({ access, retryDelaysMs: [20] }));
   await act(async () => {});
-  await act(async () => vi.advanceTimersByTime(20 * 60_000));
   expect(listAgents).toHaveBeenCalledTimes(1);
+  expect(result.current.catalogStalled).toBe(false);
+  refreshAt = Date.now() + 5_000 + cooldown;
+  await act(async () => vi.advanceTimersByTimeAsync(5_000));
+  expect(listAgents.mock.calls).toEqual([[], [{ fresh: true }]]);
+  expect(result.current.runtimeInventoryError).toBe(failure);
+  expect(result.current.agents).toEqual(pending);
+  await act(async () => vi.advanceTimersByTimeAsync(cooldown - 1));
+  expect(listAgents).toHaveBeenCalledTimes(2);
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  expect(listAgents).toHaveBeenCalledTimes(expectedReads);
+  expect(result.current.catalogStalled).toBe(expectedReads === 2);
   unmount();
 });
 
@@ -564,19 +580,60 @@ it('schedules no pending-discovery retry when retryDelaysMs is empty', async () 
   unmount();
 });
 
-it('retries a failed load after 0ms when retryDelaysMs is empty, so an unreachable host is retried in a tight loop (reported, not fixed)', async () => {
+it.each([
+  { delays: [], description: 'empty' },
+  { delays: [0, -20, 0.5, NaN, Infinity, 2 ** 31], description: 'invalid' },
+])('disables automatic failure backoff for $description delays and keeps manual recovery', async ({ delays }) => {
   vi.useFakeTimers();
+  const failure = new Error('GET /api/agents answered 500');
+  const ready = [{ id: 'codex', name: 'Codex' }];
   const listAgents = vi.fn<ChatPaneRuntimeAccess['listAgents']>()
-    .mockRejectedValueOnce(new Error('GET /api/agents answered 500'))
-    .mockResolvedValue([{ id: 'codex', name: 'Codex' }]);
-  const access = runtimeAccess({ listAgents });
-  const { result, unmount } = renderHook(() => useChatPaneRuntimeInventory({ access, retryDelaysMs: [] }));
+    .mockRejectedValueOnce(failure).mockResolvedValue(ready);
+  const rescanAgents = vi.fn(async () => ready);
+  const access = runtimeAccess({ listAgents, rescanAgents });
+  const { result, unmount } = renderHook(() => useChatPaneRuntimeInventory({ access, retryDelaysMs: delays }));
   await act(async () => {});
   expect(result.current.connectingAgents).toBe(true);
-  await act(async () => vi.advanceTimersByTime(0));
-  expect(listAgents).toHaveBeenCalledTimes(2);
-  expect(result.current.agents).toEqual([{ id: 'codex', name: 'Codex' }]);
+  expect(result.current.runtimeInventoryError).toBe(failure);
+  await act(async () => vi.advanceTimersByTimeAsync(30_000));
+  expect(listAgents).toHaveBeenCalledTimes(1);
+  await act(() => result.current.rescanAgents());
+  expect(rescanAgents).toHaveBeenCalledTimes(1);
+  expect(result.current.agents).toEqual(ready);
+  expect(result.current.runtimeInventoryError).toBeNull();
   unmount();
+});
+
+it('recovers on reconnect with empty backoff and stops all reads on unmount', async () => {
+  vi.useFakeTimers();
+  const ready = [{ id: 'codex', name: 'Codex' }];
+  const listAgents = vi.fn<ChatPaneRuntimeAccess['listAgents']>()
+    .mockRejectedValueOnce(new Error('GET /api/agents answered 503')).mockResolvedValue(ready);
+  const daemonOnline = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+  const access = runtimeAccess({ listAgents, daemonOnline });
+  const { result, unmount } = renderHook(() =>
+    useChatPaneRuntimeInventory({ access, retryDelaysMs: [], pollIntervalMs: 100 }));
+  await act(async () => vi.advanceTimersByTimeAsync(99));
+  expect(listAgents).toHaveBeenCalledTimes(1);
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  expect(listAgents).toHaveBeenCalledTimes(2);
+  expect(result.current.agents).toEqual(ready);
+  unmount();
+  await act(async () => vi.advanceTimersByTimeAsync(30_000));
+  expect(listAgents).toHaveBeenCalledTimes(2);
+  expect(daemonOnline).toHaveBeenCalledTimes(2);
+});
+
+it('cancels an armed failure backoff on unmount', async () => {
+  vi.useFakeTimers();
+  const listAgents = vi.fn().mockRejectedValue(new Error('GET /api/agents answered 503'));
+  const access = runtimeAccess({ listAgents });
+  const { unmount } = renderHook(() => useChatPaneRuntimeInventory({ access, retryDelaysMs: [20] }));
+  await act(async () => vi.advanceTimersByTimeAsync(19));
+  expect(listAgents).toHaveBeenCalledTimes(1);
+  unmount();
+  await act(async () => vi.advanceTimersByTimeAsync(30_000));
+  expect(listAgents).toHaveBeenCalledTimes(1);
 });
 
 it('ignores a window focus while the tab is hidden', async () => {
@@ -644,22 +701,26 @@ describe('catalog readiness after a daemon restart', () => {
     vi.useFakeTimers();
     const listAgents = vi.fn<ChatPaneRuntimeAccess['listAgents']>(async () => mismatched);
     const access = runtimeAccess({ listAgents, getAgentsRefreshAt: () => Date.now() + 16 * 60_000 });
-    const { result, unmount } = renderHook(() => useChatPaneRuntimeInventory({ access, retryDelaysMs: [20] }));
+    const { result, unmount } = renderHook(() => useChatPaneRuntimeInventory({ access, retryDelaysMs: [15 * 60_000] }));
     await act(async () => {});
-    expect(result.current.catalogStalled).toBe(true);
+    expect(result.current.catalogStalled).toBe(false);
+    await act(async () => vi.advanceTimersByTimeAsync(15 * 60_000 - 1));
     expect(listAgents).toHaveBeenCalledTimes(1);
-    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await act(async () => vi.advanceTimersByTimeAsync(1));
     expect(listAgents).toHaveBeenCalledTimes(2);
+    expect(result.current.catalogStalled).toBe(true);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(listAgents).toHaveBeenCalledTimes(3);
     expect(listAgents).toHaveBeenLastCalledWith({ fresh: true });
     expect(result.current.catalogStalled).toBe(true);
     await act(async () => { setVisibility('visible'); });
-    expect(listAgents).toHaveBeenCalledTimes(3);
+    expect(listAgents).toHaveBeenCalledTimes(4);
     expect(listAgents).toHaveBeenLastCalledWith({ fresh: true });
     listAgents.mockResolvedValue(settled);
     await act(async () => { window.dispatchEvent(new Event('focus')); });
     expect(result.current.catalogStalled).toBe(false);
     await act(async () => { window.dispatchEvent(new Event('focus')); });
-    expect(listAgents).toHaveBeenCalledTimes(4);
+    expect(listAgents).toHaveBeenCalledTimes(5);
     unmount();
   });
 

@@ -1,3 +1,4 @@
+import { defineTool } from "@jini-ai/core";
 import type { AgentToolDefinition } from "@jini-ai/core";
 /**
  * @file The Workspace domain's agent-tool catalog, instantiating this package's shared
@@ -88,29 +89,76 @@ const UPDATE_WORKSPACE_SCHEMA = {
  */
 export function getWorkspaceAgentToolCatalog(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): AgentToolDefinition[] {
   return [
-    {
+    defineTool({
       name: "workspace_get",
       inputExample: {},
-      description: "Reports the caller's own workspace: id, name, slug, and creation time. v1 always has exactly one addressable workspace.",
+      purpose: "Read the current workspace’s id, name, slug, timestamps, and concurrency version.",
+      description: `Reads the current boot-wired workspace record, including its name, slug, id, creation time, and version.
+Use when: Inspecting the current workspace's details or reading expectedVersion before calling workspace_update.
+Don't use when: Renaming the workspace or changing its slug (use workspace_update), or listing available workspaces (use workspace_list).
+Arguments: Optional workspaceId — omit it to read the current workspace; if supplied, it must match the boot-wired workspace id (v1 exposes only one workspace).
+Returns: {workspace} containing the current WorkspaceRecord (id, name, slug, createdAt, version, and stored fields).
+Side effects: None; read-only.
+Fails when: Caller lacks workspace.manage (ForbiddenError), workspaceId names another workspace or input is invalid (ToolInputError), or the workspace row is missing (WorkspaceNotFoundError).`,
+      metadata: {
+        search: {
+          keywords: "workspace details get workspace info version slug",
+          queries: [
+            "What is the name and slug of our current workspace?",
+            "Check the current workspace details before renaming it.",
+          ],
+        },
+      },
       sideEffects: "none",
       authorization: { permission: "workspace.manage" },
       inputSchema: WORKSPACE_GET_SCHEMA,
-    },
-    {
+    }),
+    defineTool({
       name: "workspace_update",
       inputExample: { expectedVersion: 1, name: "Example Studio" },
-      description:
-        "Renames the caller's own workspace: updates name and/or slug. At least one field is required. Does not change the workspace's id or creation time, and has no cascading effects on other domains. Pass expectedVersion from workspace_get; if someone changed it since, nothing is saved and you must re-read.",
+      purpose: "Rename the current workspace or update its URL slug with optimistic concurrency.",
+      description: `Updates the name and/or URL slug of the current boot-wired workspace using optimistic concurrency.
+Use when: Renaming the workspace or changing its slug without creating a new workspace.
+Don't use when: Only checking the current workspace's name, slug, or version (use workspace_get).
+Arguments: Pass expectedVersion (required integer from workspace_get) and at least one of name (new workspace name) or slug (lowercase letters, numbers, and dashes only).
+Returns: {workspace} containing the updated WorkspaceRecord with its incremented version.
+Side effects: Persists the updated name and/or slug and increments version; preserves id, createdAt, and all related records.
+Fails when: Caller lacks workspace.manage (ForbiddenError), expectedVersion is missing or invalid (ToolInputError), supplied name or slug has the wrong type (ToolInputError), neither name nor slug is provided or either fails validation (WorkspaceValidationError), the workspace is missing (WorkspaceNotFoundError), the slug collides with another workspace (WorkspaceConflictError), or expectedVersion is stale (VERSION_CONFLICT).`,
+      metadata: {
+        search: {
+          keywords: "rename workspace update workspace slug change workspace name",
+          queries: [
+            "Rename our workspace to Example Studio.",
+            "Change the URL slug for this workspace.",
+          ],
+        },
+      },
       sideEffects: "mutates-durable-state",
       authorization: { permission: "workspace.manage" },
       inputSchema: UPDATE_WORKSPACE_SCHEMA,
-    },
+    }),
     {
       // EXCLUDED BY DESIGN, never wired: see this file's header. Inserts a row no other route can
       // ever address (every workspace route resolves strictly against the boot-wired
       // `workspaceId`), so wiring this would only let an agent mint permanently orphaned rows.
       name: "workspace_create",
-      description: "Creates a new workspace row. NEVER agent-callable — see file header.",
+      purpose: "Catalog-only placeholder for creating a workspace row; excluded from agent wiring in v1.",
+      description: `Declares the workspace creation operation in the catalog; deliberately excluded and never wired for agent invocation in v1 because hosts address a single boot-wired workspace.
+Use when: Never callable by an agent in v1; only present as an explicitly excluded catalog entry.
+Don't use when: Reading or renaming the existing workspace (use workspace_get, workspace_list, or workspace_update).
+Arguments: None; this entry declares no inputSchema and is never registered as a callable tool.
+Returns: Never executes in v1 (listed in UNWIRED_WORKSPACE_TOOL_IDS).
+Side effects: None; unwired and cannot mutate state through the agent runtime.
+Fails when: Any attempt to wire or invoke it is refused because it is excluded in UNWIRED_WORKSPACE_TOOL_IDS and has no derived risk or handler.`,
+      metadata: {
+        search: {
+          keywords: "create workspace new workspace add workspace",
+          queries: [
+            "Can I create a second workspace?",
+            "Add a new workspace to this installation.",
+          ],
+        },
+      },
       sideEffects: "mutates-durable-state",
       authorization: { permission: "workspace.manage" },
     },
@@ -121,17 +169,49 @@ export function getWorkspaceAgentToolCatalog(_required: Record<string, never> = 
       // irreversible, no per-domain undo. Same exclusion class as a forward database migration or a
       // backup restore.
       name: "workspace_delete",
-      description: "Deletes a workspace row. NEVER agent-callable — see file header.",
+      purpose: "Catalog-only placeholder for deleting a workspace row; excluded from agent wiring in v1.",
+      description: `Declares the workspace deletion operation in the catalog; deliberately excluded and never wired for agent invocation in v1 because deleting the sole addressable workspace is irreversible.
+Use when: Never callable by an agent in v1; only present as an explicitly excluded catalog entry.
+Don't use when: Reading or renaming the existing workspace (use workspace_get, workspace_list, or workspace_update).
+Arguments: None; this entry declares no inputSchema and is never registered as a callable tool.
+Returns: Never executes in v1 (listed in UNWIRED_WORKSPACE_TOOL_IDS).
+Side effects: None; unwired and cannot delete state through the agent runtime.
+Fails when: Any attempt to wire or invoke it is refused because it is excluded in UNWIRED_WORKSPACE_TOOL_IDS and has no derived risk or handler.`,
+      metadata: {
+        search: {
+          keywords: "delete workspace remove workspace destroy workspace",
+          queries: [
+            "Can I delete this workspace?",
+            "Remove the current workspace permanently.",
+          ],
+        },
+      },
       sideEffects: "mutates-durable-state",
       authorization: { permission: "workspace.manage" },
     },
-    {
+    defineTool({
       name: "workspace_list",
       inputExample: {},
-      description: "Lists the workspace addressable by this server. Returns {workspaces:[workspace]}; v1 exposes exactly the current workspace, even if other database rows exist. Requires workspace.manage. Call to discover its id before reading or renaming it; does not switch workspaces. Missing boot-bound workspace or denied permission is refused.",
+      purpose: "List the boot-addressable workspace available to the current session.",
+      description: `Lists the workspace available to the current session as a single-element array in v1.
+Use when: Discovering which workspace is addressable in this installation before reading or updating it.
+Don't use when: Reading the single workspace record directly (use workspace_get) or renaming it (use workspace_update).
+Arguments: None; pass an empty object or omit arguments.
+Returns: {workspaces} containing an array with the single current WorkspaceRecord.
+Side effects: None; read-only and does not switch workspaces.
+Fails when: Caller lacks workspace.manage (ForbiddenError), unexpected arguments are supplied (ToolInputError), or the workspace row is missing (WorkspaceNotFoundError).`,
+      metadata: {
+        search: {
+          keywords: "list workspaces available workspaces show workspaces",
+          queries: [
+            "Which workspaces are available in this session?",
+            "List the workspaces I can access right now.",
+          ],
+        },
+      },
       sideEffects: "none",
       authorization: { permission: "workspace.manage" },
       inputSchema: NO_INPUT_SCHEMA,
-    },
+    }),
   ];
 }

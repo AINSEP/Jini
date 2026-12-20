@@ -2,7 +2,7 @@ import { createHttpSession, SignInRequired } from './http-session.mjs';
 import { serve } from './rpc.mjs';
 
 const endpoint = 'https://mcp.higgsfield.ai/mcp';
-const credentialSchema = { type: 'string' };
+const credentialSchema = { type: 'string', description: 'The sign-in credential supplied by the app.' };
 
 function redact(value, credential) {
   if (typeof value === 'string') return value.replaceAll(credential, '[redacted]');
@@ -72,13 +72,41 @@ async function callTool(session, { tool, args }) {
 
 serve({
   proxy_list: {
+    title: 'List available media actions',
+    description: [
+      'List the media actions available through the signed-in Higgsfield account.',
+      'Use when: You need to discover which image or video actions the account supports.',
+      "Don't use when: You already know which action you need. Use proxy_call.",
+      'Arguments: The app supplies credential from the connected account.',
+      'Returns: { value } with the available action descriptors, or { signInRequired: true } if the credential is missing, malformed, or rejected with HTTP 401.',
+      'Side effects: Reads the list of actions from the media service.',
+      'Fails when: Transport, protocol, or pagination failures return the error result The Higgsfield request did not complete.',
+    ].join('\n'),
+    _meta: { search: {
+      keywords: 'available media actions, image generation tools, video generation tools',
+      queries: ['Which Higgsfield media actions are available?', 'List the image and video tools in my Higgsfield account.', 'Show me the actions my Higgsfield account supports.'],
+    } },
     inputSchema: { type: 'object', properties: { credential: credentialSchema }, required: ['credential'] },
     run: ({ credential }, signal) => withSession({ credential, signal, run: listTools }),
   },
   proxy_call: {
+    title: 'Run a media action',
+    description: [
+      'Run a specified media action through the signed-in Higgsfield account.',
+      'Use when: You already selected an action and have its inputs.',
+      "Don't use when: You need to discover available actions. Use proxy_list.",
+      'Arguments: Pass tool from proxy_list and optional args matching its input schema. The app supplies credential.',
+      'Returns: { value } with the action content and any structuredContent or isError fields, or { signInRequired: true } if the credential is missing, malformed, or rejected with HTTP 401.',
+      'Side effects: Invokes the selected action on the connected Higgsfield account. Any further effects depend on that action.',
+      'Fails when: Transport or protocol failures return the error result The Higgsfield request did not complete. The action can also report isError in value.',
+    ].join('\n'),
+    _meta: { search: {
+      keywords: 'run a media action, make an image, generate a video',
+      queries: ['Run this selected Higgsfield video action.', 'Send these inputs to the Higgsfield image action I chose.', 'Use the Higgsfield action I picked to create this clip.'],
+    } },
     inputSchema: {
       type: 'object',
-      properties: { credential: credentialSchema, tool: { type: 'string' }, args: { type: 'object' } },
+      properties: { credential: credentialSchema, tool: { type: 'string', description: 'Action name returned in the media action list.' }, args: { type: 'object', description: 'Inputs accepted by the selected media action.' } },
       required: ['credential', 'tool'],
     },
     run: ({ credential, tool, args }, signal) => withSession({

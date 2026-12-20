@@ -2,13 +2,28 @@
  * ports; no separate catalog, executor, permission vocabulary, or approval engine is created. */
 import { createToolRegistrationScope, requireInputRecord, ToolInputError, type ToolRegistry, type ToolRegistration, type ToolMetadata } from '@jini-ai/core';
 import { pluginToolIdFor, type PluginContributionRegistry } from './contributions.js';
-import { type PluginAuthContext } from '@jini-ai/core/contracts/plugin-sdk';
+import { type PluginAuthContext, type PluginToolContribution } from '@jini-ai/core/contracts/plugin-sdk';
 export interface PluginToolContributionPorts {
   readonly contributions: PluginContributionRegistry;
   readonly isEnabled: (required: { pluginId: string }, optional?: Record<string, never>) => Promise<boolean>;
   readonly resolveAuth: (required: { pluginId: string; principalId: string }, optional?: Record<string, never>) => Promise<PluginAuthContext | null>;
   readonly metadata: ToolMetadata;
 }
+function discoveryFields({ purpose, usageNotes, keywords, metadata }: PluginToolContribution, host: ToolMetadata) {
+  // Plugin metadata describes the tool. Approval and other policy remain owned by the host.
+  const { title, search } = metadata ?? {};
+  return {
+    ...(purpose === undefined ? {} : { purpose }),
+    ...(usageNotes === undefined ? {} : { usageNotes }),
+    ...(keywords === undefined ? {} : { keywords }),
+    metadata: {
+      ...host,
+      ...(title === undefined ? {} : { title }),
+      ...(search === undefined ? {} : { search: { ...host.search, ...search } }),
+    },
+  };
+}
+
 /** Generation + durable activation are checked before authorization and after confirmation.
  * Arbitrary tier-3 handlers cannot establish read-only safety; the host supplies approval policy. */
 export function buildPluginContributionToolRegistrations(required: PluginToolContributionPorts, _optional: Record<string, never> = {}): ToolRegistration[] {
@@ -22,7 +37,7 @@ export function buildPluginContributionToolRegistrations(required: PluginToolCon
         inputSchema: tool.inputSchema, readOnly: false,
         ...(tool.inputExample === undefined ? {} : { inputExample: tool.inputExample }),
         requiresConfirmation: tool.effect === 'destructive' || required.metadata.approval?.confirmation !== 'direct',
-        timeoutMs: 30000, maxOutputBytes: 65536, metadata: required.metadata,
+        timeoutMs: 30000, maxOutputBytes: 65536, ...discoveryFields(tool, required.metadata),
       },
       policy: { authorize: async ctx => {
         if (!await active()) return 'deny';

@@ -1,6 +1,8 @@
 export type CaptionFormat = 'srt' | 'vtt';
 export type CaptionCue = { startMs: number; endMs: number; text: string };
 
+export type ParseCaptionsOptions = { allowWebVttHeaderArrow?: boolean };
+
 const MAX_BYTES = 48 * 1024;
 const MAX_CUES = 500;
 const MAX_CUE_TEXT = 1000;
@@ -70,21 +72,33 @@ function withoutCueIdentifier(lines: string[], format: CaptionFormat): string[] 
   return lines.slice(1);
 }
 
+export class CaptionMarkupError extends TypeError {
+  readonly code = 'INVALID_CUE_MARKUP';
+
+  constructor() {
+    super('Malformed cue markup in plain SRT or WebVTT captions.');
+  }
+}
+
 function readCue(block: string, format: CaptionFormat): CaptionCue {
   const [timing = '', ...body] = withoutCueIdentifier(block.split('\n'), format);
   const rawText = body.join('\n');
+  // The old parser tried to detect empty tags and tag starts without a closing bracket before decoding escaped text.
+  // Those forms can be literal cue text; a second opening bracket inside a tag-like token is malformed.
+  if (/<(?:[A-Za-z/!?]|[0-9]+:)[^\s<>]*</.test(rawText)) throw new CaptionMarkupError();
   if (/<[^<>]+>/.test(rawText)) throw invalidCaption();
   const text = rawText.replace(/&(amp|lt|gt|nbsp|lrm|rlm);/g, match => entities[match as keyof typeof entities]);
   return validateCue({ ...readTiming(timing, format), text });
 }
 
-function captionBlocks(text: string, format: CaptionFormat): string[] {
+function captionBlocks(text: string, format: CaptionFormat, options: ParseCaptionsOptions): string[] {
   if (text.includes('\0')) throw invalidCaption();
   const source = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
   const blocks = source ? source.split(/\n(?:[ \t]*\n)+/) : [];
   if (format === 'srt') return blocks;
   const header = blocks.shift() ?? '';
-  if (!/^WEBVTT(?:[ \t][^\n]*)?$/.test(header) || header.includes('-->')) throw invalidCaption();
+  // Some producers use the timing delimiter in title text. The option applies only to the header.
+  if (!/^WEBVTT(?:[ \t][^\n]*)?$/.test(header) || (!options.allowWebVttHeaderArrow && header.includes('-->'))) throw invalidCaption();
   return blocks.filter(block => !/^NOTE(?:[ \t]|\n|$)/.test(block));
 }
 
@@ -92,11 +106,14 @@ function byTime(a: CaptionCue, b: CaptionCue): number {
   return a.startMs - b.startMs || a.endMs - b.endMs;
 }
 
-/** Parse bounded, plain-text cues in timestamp order. */
-export function parseCaptions({ format, text }: { format: CaptionFormat; text: string }): CaptionCue[] {
+/** Parse bounded, plain-text cues in timestamp order. Limits throw RangeError and invalid syntax throws TypeError. */
+export function parseCaptions(
+  { format, text }: { format: CaptionFormat; text: string },
+  options: ParseCaptionsOptions = {},
+): CaptionCue[] {
   checkFormat(format);
   checkSize(text);
-  const blocks = captionBlocks(text, format);
+  const blocks = captionBlocks(text, format, options);
   checkCueCount(blocks.length);
   return blocks.map(block => readCue(block, format)).sort(byTime);
 }

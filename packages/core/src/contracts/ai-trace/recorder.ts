@@ -46,6 +46,8 @@ interface OpenTurn {
 }
 
 interface PendingTool {
+  readonly bridgeToolUseId?: string;
+  readonly delegatedToolUseId?: string;
   readonly id: string;
   readonly name: string;
   readonly input: unknown;
@@ -259,7 +261,12 @@ function mediaSummary({ media }: { media: unknown }): { imageCount: number; imag
   return imageCount === 0 ? undefined : { imageCount, imageBytes };
 }
 
-function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result: { content: string | null; isError: boolean; endedAt: number | null; failureStage?: unknown; media?: unknown } }): void {
+// Keep the terminal marker separate from tool success and failure.
+function abandonedEvidence({ abandoned }: { abandoned?: true }): { abandoned?: true } {
+  return abandoned === true ? { abandoned } : {};
+}
+
+function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result: { content: string | null; isError: boolean; endedAt: number | null; failureStage?: unknown; media?: unknown; abandoned?: true } }): void {
   const content = result.content ?? '';
   const failureStage = result.isError ? readToolInputFailureStage({ stage: result.failureStage, name: tool.name, content }) : undefined;
   let errorClass: AiToolErrorClass | null = null;
@@ -267,7 +274,10 @@ function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result:
   c.totals.toolCalls += 1;
   if (result.isError) c.totals.toolErrors += 1;
   const media = mediaSummary({ media: result.media });
-  record(c, { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId, name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt, ...media });
+  record(c, { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId,
+    ...abandonedEvidence(result),
+    ...(tool.bridgeToolUseId ? { bridgeToolUseId: tool.bridgeToolUseId } : {}),
+    ...(tool.delegatedToolUseId ? { delegatedToolUseId: tool.delegatedToolUseId } : {}), name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt, ...media });
 }
 
 function onStatus(c: RecorderCtx, event: AgentEvent): void {
@@ -282,7 +292,8 @@ function onStatus(c: RecorderCtx, event: AgentEvent): void {
     // Sample the request immediately, even if the first token takes several timer ticks.
     c.requestedTurnId = announceTurn(c);
   }
-  c.model = str(event.model) ?? c.model;
+  // OpenCode starting_model describes the requested model. Observed metadata can arrive later or be absent.
+  if (c.agentId !== 'opencode' || event.label !== 'starting_model') c.model = str(event.model) ?? c.model;
   const ttft = num(event.ttftMs);
   if (ttft !== null) ensureTurn(c).ttftMs = ttft;
 }
@@ -302,6 +313,15 @@ function onThinkingDelta(c: RecorderCtx, event: AgentEvent): void {
   if (c.captureOptions.mode === 'full') open.reasoning += delta;
 }
 
+function toolLinks(c: RecorderCtx, event: AgentEvent, id: string): Pick<PendingTool, 'bridgeToolUseId' | 'delegatedToolUseId'> {
+  const bridgeToolUseId = event.toolOrigin === 'bridge' ? safeCode(c, { code: id }) : null;
+  const delegatedToolUseId = safeCode(c, { code: str(event.delegatedToolUseId) });
+  return {
+    ...(bridgeToolUseId ? { bridgeToolUseId } : {}),
+    ...(delegatedToolUseId ? { delegatedToolUseId } : {}),
+  };
+}
+
 function onToolUse(c: RecorderCtx, event: AgentEvent): void {
   const id = str(event.id);
   if (!id) return;
@@ -313,7 +333,7 @@ function onToolUse(c: RecorderCtx, event: AgentEvent): void {
   // HTTP adapters report usage while streaming and emit tool_use only after the stream ends,
   // so usage leaves this request open until its delayed calls have been attributed.
   const tools = c.pending.get(id) ?? [];
-  tools.push({ id: scopedId, name: str(event.name) ?? 'unknown', input: event.input, startedAt: c.now(), turnId });
+  tools.push({ id: scopedId, name: str(event.name) ?? 'unknown', input: event.input, startedAt: c.now(), turnId, ...toolLinks(c, event, id) });
   c.pending.set(id, tools);
 }
 
@@ -374,7 +394,7 @@ function observeEvent(c: RecorderCtx, event: AgentEvent): void {
 function flushOpenWork(c: RecorderCtx): void {
   if (c.turn) closeTurn(c);
   for (const tools of c.pending.values()) {
-    for (const tool of tools) emitTool(c, { tool, result: { content: null, isError: false, endedAt: null } });
+    for (const tool of tools) emitTool(c, { tool, result: { content: null, isError: false, endedAt: null, abandoned: true } });
   }
   c.pending.clear();
 }

@@ -303,7 +303,7 @@ export async function createDiskAttachmentStore(requiredArgs: Omit<CreateDiskAtt
   const {
     uploadDirectory,
     maxAttachments = 10,
-    maxBatchBytes = 50 * 1024 * 1024,
+    maxBatchBytes = 100 * 1024 * 1024,
     maxStoredAttachments = 100,
     maxStoredBytes = 200 * 1024 * 1024,
     retentionMs = 60 * 60 * 1_000,

@@ -69,6 +69,34 @@
   "types": null,
   "symbols": {}
  },
+ "./observability-sqlite-trace/load": {
+  "types": "./dist/observability-sqlite-trace/load.d.ts",
+  "symbols": {
+   "OpenSqliteTraceOptions": "interface:7395306f0c",
+   "OpenSqliteTraceSettings": "interface:b8aecab9c7",
+   "SqliteTraceDiagnostic": "interface:1970df18b8",
+   "SqliteTraceFailureFields": "interface:109c1af7dd",
+   "SqliteTraceFailureKind": "type:a0d879e562",
+   "SqliteTraceFailureObservability": "type:13f2f13f3e",
+   "SqliteTraceHandle": "interface:e2c5df2cfe",
+   "SqliteTraceProviderLoader": "type:fdd6a129e5",
+   "openSqliteTrace": "function:967f9042f0"
+  }
+ },
+ "./observability-sqlite-trace/server": {
+  "types": "./dist/observability-sqlite-trace/index.d.ts",
+  "symbols": {
+   "ResourceSamplerOptions": "interface:424048a01a",
+   "SqliteTraceDiagnostic": "interface:1970df18b8",
+   "SqliteTraceFailureFields": "interface:109c1af7dd",
+   "SqliteTraceFailureKind": "type:a0d879e562",
+   "SqliteTraceFailureObservability": "type:13f2f13f3e",
+   "TraceProcessRole": "type:10bb39a964",
+   "createSqliteObservabilityProvider": "function:684b9c1920",
+   "createSqliteTraceProvider": "function:f9353aac1d",
+   "default": "variable:ee4c89ada8"
+  }
+ },
  "./package.json": {
   "types": null,
   "symbols": {}

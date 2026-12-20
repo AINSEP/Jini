@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "email",
+  "version": "1.0.1",
+  "description": "Read authenticated inbox messages and send approved email replies.",
+  "author": { "name": "Jini" },
+  "license": "Apache-2.0",
+  "keywords": ["email", "imap", "smtp", "messaging"],
+  "extensions": {
+    "jini": {
+      "id": "jini/email",
+      "displayName": "Email",
+      "provides": ["messaging.channel"]
+    }
+  }
+}

@@ -3,6 +3,7 @@
  * defaults, the boot conflict pass, per-plugin re-attach and bounded provider loading. Every failure
  * here is logged and isolated per plugin; nothing throws out of boot.
  */
+import { PluginDiscoveryFault, pluginFailureStep } from "../boot-failure.js";
 import { observed } from "@jini-ai/core/errors/idioms";
 import { initializeBundledPlugins } from "../bundled-initialization.js";
 import type { PluginDiscoveryRecord } from "../discovery-types.js";
@@ -36,12 +37,26 @@ async function quarantineConflictingAtBoot<E, O>(
   return quarantined;
 }
 
-async function initializeBootDefaults<E, O>({ state }: RuntimeArgs<E, O>, _options = {}) {
+type BootDiscoveryReports = { reportedDiscovery: Set<string> };
+
+function warnBootDiscovery<E, O>({ state, reportedDiscovery, error, step, message }: RuntimeArgs<E, O> & BootDiscoveryReports & {
+  error: unknown; step: string; message: string;
+}): void {
+  // The bundled-default and active-conflict scans can both hit the same on-disk fault this boot.
+  if (error instanceof PluginDiscoveryFault) {
+    const key = pluginFailureStep(error, step);
+    if (reportedDiscovery.has(key)) return;
+    reportedDiscovery.add(key);
+  }
+  warnPluginRuntimeFailure({ state, failure: error, step, message });
+}
+
+async function initializeBootDefaults<E, O>({ state, reportedDiscovery }: RuntimeArgs<E, O> & BootDiscoveryReports, _options = {}) {
   const { optional, required } = state;
   // Serialize first-boot defaults with boot attachment. Existing disabled/quarantined rows win.
   const initialized = await initializeBundledPlugins({
     deps: { clock: required.clock, repo: required.activationRepo, discovery: optional.bundledEnabledIds?.length ? await discoverPlugins({ state }).catch((error: unknown) => {
-      warnPluginRuntimeFailure({ state, failure: error, step: "Discover bundled plugins", message: "Could not discover bundled plugins. Chart providers remain unavailable." });
+      warnBootDiscovery({ state, reportedDiscovery, error, step: "Discover bundled plugins", message: "Could not discover bundled plugins. Chart providers remain unavailable." });
       return [];
     }) : [], onEnabled: (pluginId) => onPluginEnabled({ state, pluginId }) },
     input: { workspaceId: required.workspaceId, pluginIds: optional.bundledEnabledIds ?? [] },
@@ -55,7 +70,7 @@ async function initializeBootDefaults<E, O>({ state }: RuntimeArgs<E, O>, _optio
 /** Discovery + conflict quarantine for the enabled set. Returns null (after turning every enabled plugin
  * off) when the pass could not finish. */
 async function runBootConflictPass<E, O>(
-  { state, enabledHere }: RuntimeArgs<E, O> & { enabledHere: readonly { pluginId: string }[] },
+  { state, enabledHere, reportedDiscovery }: RuntimeArgs<E, O> & BootDiscoveryReports & { enabledHere: readonly { pluginId: string }[] },
   _options = {},
 ): Promise<{ discovery: readonly PluginDiscoveryRecord[]; quarantined: ReadonlySet<string> } | null> {
   try {
@@ -70,7 +85,7 @@ async function runBootConflictPass<E, O>(
     // Fail closed: without a finished conflict pass there is no telling which of two clashing
     // plugins should run, so none is attached this boot (each would previously have failed its
     // own discovery read here anyway). Logged, not thrown — same isolation as a per-plugin failure.
-    warnPluginRuntimeFailure({ state, failure: error, step: "Check plugin boot conflicts", message: "boot conflict check failed, no plugin attached" });
+    warnBootDiscovery({ state, reportedDiscovery, error, step: "Check plugin boot conflicts", message: "boot conflict check failed, no plugin attached" });
     for (const record of enabledHere) onPluginDisabled({ state, pluginId: record.pluginId });
     return null;
   }
@@ -78,13 +93,14 @@ async function runBootConflictPass<E, O>(
 
 export async function attachEnabledPluginsAtBoot<E, O>({ state }: RuntimeArgs<E, O>, _options = {}): Promise<void> {
   await state.snapshots?.ready;
-  const initialized = await initializeBootDefaults({ state }, {});
+  const reportedDiscovery = new Set<string>();
+  const initialized = await initializeBootDefaults({ state, reportedDiscovery }, {});
   const records = await state.required.activationRepo.listAll();
   const enabledHere = records.filter(
     (record) => record.workspaceId === state.required.workspaceId && record.enabled
   );
   if (enabledHere.length === 0) return;
-  const pass = await runBootConflictPass({ state, enabledHere });
+  const pass = await runBootConflictPass({ state, enabledHere, reportedDiscovery });
   if (pass === null) return;
   for (const record of enabledHere) {
     // The initializer already attached it.
@@ -100,8 +116,14 @@ async function reattachBootPlugin<E, O>({ state, pluginId, discovery }: RuntimeA
     const discovered = discovery.find((candidate) => candidate.id === pluginId);
     if (!discovered) throw new PluginLoadError(pluginId, "PLUGIN_EXPORT_INVALID");
     // A tier-1 plugin has no code to re-attach; its declared types were stored at enable.
-    // Provider plugins were already loaded by `loadProviderPlugins`, ahead of application work.
-    if (discovered.manifest?.tier === "tier-1" || declaresProviders({ manifest: discovered.manifest })) return;
+    if (discovered.manifest?.tier === "tier-1") return;
+    if (declaresProviders({ manifest: discovered.manifest })) {
+      // A host can preload providers before other boot work. Attach the remaining enabled ones here.
+      if (state.loadedVersions.get(pluginId) !== discovered.version) {
+        await attachProviderWithin({ state, record: discovered, timeoutMs: 10_000 });
+      }
+      return;
+    }
     await attachPlugin({ state, pluginId, record: discovered });
   } catch (error) {
     warnPluginRuntimeFailure({ state, failure: error, step: "Reattach plugin at boot", message: `boot re-attach failed for '${pluginId}'` });
@@ -118,7 +140,9 @@ async function attachProviderWithin<E, O>({ state, record, timeoutMs }: RuntimeA
   const attached = attachPlugin({ state, pluginId: record.id, record });
   // Observed even after the deadline wins, so a late failure is never an unhandled rejection.
   observed({ promise: attached });
-  try { await Promise.race([attached, deadline]); } finally { clearTimeout(timer); }
+  try { await Promise.race([attached, deadline]); }
+  catch (error) { onPluginDisabled({ state, pluginId: record.id }); throw error; }
+  finally { clearTimeout(timer); }
 }
 
 /** Ids of the plugins whose activation row is enabled in THIS workspace. */
@@ -141,12 +165,13 @@ export async function loadProviderPlugins<E, O>({ state, pluginIds }: RuntimeArg
   const loaded: string[] = [];
   for (const record of await discoverActivePlugins({ state })) {
     if (!wanted.has(record.id) || !enabled.has(record.id) || !declaresProviders({ manifest: record.manifest })) continue;
-    state.selectedProviders.add(record.id);
     try {
-      await attachProviderWithin({ state, record, timeoutMs: options.timeoutMs ?? 10_000 });
+      // Normal boot may already have attached this provider generation.
+      if (state.loadedVersions.get(record.id) !== record.version) {
+        await attachProviderWithin({ state, record, timeoutMs: options.timeoutMs ?? 10_000 });
+      }
       loaded.push(record.id);
     } catch (error) {
-      onPluginDisabled({ state, pluginId: record.id });
       warnPluginRuntimeFailure({ state, failure: error, step: "Load provider plugin", message: `provider plugin '${record.id}' failed to load. Its provider remains unavailable.` });
     }
   }

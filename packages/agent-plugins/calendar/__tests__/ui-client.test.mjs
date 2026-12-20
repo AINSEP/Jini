@@ -256,3 +256,20 @@ test('today restores the current week and stale scope or confirmation buttons ar
   action('cancel').click();
   assert.equal(find('aside'), null);
 });
+
+test('uses the host page timezone to load a local day', async t => {
+  const { window } = new JSDOM(html);
+  const root = window.document.querySelector('.jini-calendar');
+  Object.assign(root.dataset, { today: '2026-03-03', view: 'day' });
+  const calls = [];
+  const app = mountCalendar({
+    root, page: { timeZone: 'Pacific/Apia' },
+    invoke(name, input) { calls.push({ name, input }); return { events: [] }; },
+  });
+  t.after(() => { app.destroy(); window.close(); });
+  await app.ready;
+  assert.deepEqual(calls, [{
+    name: 'calendar_list_events',
+    input: { range: { start: '2026-03-02T11:00:00.000Z', end: '2026-03-03T11:00:00.000Z', timeZone: 'Pacific/Apia' }, limit: 200 },
+  }]);
+});

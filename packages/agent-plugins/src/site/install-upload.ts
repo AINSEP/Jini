@@ -23,9 +23,7 @@ import type { PluginHostPort, AgentPluginLayout } from "@jini-ai/core/contracts/
  * - Replacing a disabled operator-installed plugin is explicit. Old digests are staged aside and
  *   restored on publication failure; memory stays in place. The per-plugin lock prevents ambiguous
  *   id races. Identical bytes are a harmless no-op instead.
- * - It stays off. An absent activation record reads as ACTIVE (operator installs predate the
- *   record), so the disabled `operator-installed` record is written BEFORE the package is
- *   published, the same order the bundled seed uses. A failed install leaves only that inert record.
+ * - A first install records default-on activation. Replacements preserve the saved decision.
  *
  * Nothing in an uploaded package runs: skills are markdown, and code seams only trust bundled
  * digests (`trusted-plugin-files.ts`).
@@ -179,7 +177,7 @@ export interface InstalledUploadedAgentPlugin {
 export type UpdatedUploadedAgentPlugin = InstalledUploadedAgentPlugin & { readonly enabled: boolean; readonly warnings: readonly string[] };
 
 /**
- * Installs one uploaded Agent Plugin `.zip`, switched off.
+ * Installs and activates a new Agent Plugin from an uploaded ZIP.
  * @throws {AgentPluginInstallError} Size, digest, manifest and every extraction refusal.
  * @throws {AgentPluginUploadError} An unreadable archive, or an id another package already holds.
  * @complexity O(e + b) in entry count and extracted bytes, both capped by `install.ts`.
@@ -245,7 +243,7 @@ async function publishUpload(
   const plugin = await installAgentPlugin({ archive, expectedSha256: digest,
     archiveReader, layout, workspaceId }, {
     // The lock belongs to installAgentPlugin. Doing an id check outside it lets two uploads
-    // both pass and publish ambiguous digests. Keep check, disabled activation, and swap together.
+    // both pass and publish ambiguous digests. Keep the identity check, activation and swap together.
     publishGuard: async ({ plugin: indexed, publish }) => {
       const run = () => publishUploadedAgentPlugin({ workspaceLayout, pluginId, digest, required, optional, indexed, publish, actor, stageForRemoval, restoreStagedTrees, setAgentPluginActivation, assertOwnedPluginPath, containAgentPluginStatePath,
         markAlreadyInstalled: () => { alreadyInstalled = true; }, setUpgradeFrom: versions => { upgradeFrom = versions; } });
@@ -254,7 +252,23 @@ async function publishUpload(
       return optional.pluginHost.withInstallIdentity({ candidate: { id: identity.id, localId: pluginId, family: "agent-plugin" }, run });
     },
   });
-  return { plugin, alreadyInstalled, ...(upgradeFrom.length > 0 ? { upgradeFrom } : {}) };
+  const warnings = await provisionNewUpload({ workspaceId, plugin, alreadyInstalled, upgradeFrom, mcpProvisioning: optional.mcpProvisioning });
+  return { plugin, alreadyInstalled, ...(upgradeFrom.length > 0 ? { upgradeFrom } : {}), ...(warnings.length ? { warnings } : {}) };
+}
+
+async function provisionNewUpload({ workspaceId, plugin, alreadyInstalled, upgradeFrom, mcpProvisioning }: {
+  workspaceId: string; plugin: InstalledAgentPlugin; alreadyInstalled: boolean; upgradeFrom: readonly string[];
+  mcpProvisioning: AgentPluginMcpProvisioningPort | undefined;
+}): Promise<readonly string[]> {
+  // Replacements keep their saved activation, and repeated uploads must leave the roster alone.
+  if (!mcpProvisioning || alreadyInstalled || upgradeFrom.length || !plugin.files.includes('mcp.json')) return [];
+  try {
+    await mcpProvisioning.provision({ workspaceId, installed: plugin });
+    await mcpProvisioning.notifyRosterChanged({ workspaceId });
+    return [];
+  } catch {
+    return ['Plugin installed. Its MCP connections could not be set up.'];
+  }
 }
 
 /**
@@ -307,8 +321,7 @@ async function assertReplaceable(required: { workspaceRoot: string; pluginId: st
   if ((await resolveAgentPluginActivation({ workspaceRoot: required.workspaceRoot, pluginId: required.pluginId })).verdict !== "inactive") throw new AgentPluginUploadError({ code: "PLUGIN_ENABLED", message: "Switch off the installed plugin before replacing its version." });
 }
 
-/** Every uploaded package carries this, install and update alike; only install adds that it stays OFF,
- *  since an update keeps the installed plugin's on/off state. */
+/** Trust warning shared by upload and update. */
 export const UPLOADED_AGENT_PLUGIN_TRUST_WARNING = "Trust: local / unverified publisher. Uploaded Agent Plugin code is not trusted to run. Skills can guide the assistant.";
 
 export interface AgentPluginUploadPreview {
@@ -339,7 +352,7 @@ async function previewUpload(
   const upgradeFrom = existing.filter(entry => entry.archiveDigest !== plugin.archiveDigest).flatMap(entry => entry.version ? [entry.version] : []);
   return { pluginId, ...(plugin.version ? { version: plugin.version } : {}), digest: plugin.archiveDigest,
     skills: plugin.skills.map(skill => skill.name), ...(upgradeFrom.length > 0 ? { upgradeFrom } : {}),
-    warning: `${UPLOADED_AGENT_PLUGIN_TRUST_WARNING} It stays OFF until you enable it.`,
+    warning: UPLOADED_AGENT_PLUGIN_TRUST_WARNING,
   };
 }
 
@@ -433,9 +446,9 @@ async function publishUploadedAgentPlugin({ workspaceLayout, pluginId, digest, r
         let installed: InstalledAgentPlugin;
         try {
           for (const previous of existing) staged.push(await stageForRemoval({ packagesDir, packageRoot: previous.packageRoot }));
-          // Write OFF before publication: a missing activation record otherwise means active.
-          // Replacement already proved this record OFF; preserve it exactly on success or rollback.
-          if (existing.length === 0) await setAgentPluginActivation({ workspaceRoot: workspaceLayout.root, pluginId, enabled: false, actor }, { origin: "operator-installed" });
+          // Write provenance under the package lock before making the revision visible.
+          // Replacements retain the operator’s saved decision.
+          if (existing.length === 0) await setAgentPluginActivation({ workspaceRoot: workspaceLayout.root, pluginId, enabled: true, actor }, { origin: "operator-installed" });
           installed = await publish();
         } catch (error) {
           await removeFailedPublication({ packagesDir, digest, staged, lstat: optional.lstat, removeFrozenPackageTree: optional.lifecycle.removeFrozenPackageTree, path: optional.path ?? path });

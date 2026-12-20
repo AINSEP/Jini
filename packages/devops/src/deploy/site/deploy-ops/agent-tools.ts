@@ -41,18 +41,49 @@ export function getDeployOpsAgentToolCatalog(required: {
   // (github-actions has none). Bundled data cannot say which do; the handler refuses the rest.
   const secrets = loaded ? loaded.filter(p => typeof p.module.listSecrets === "function").map(p => p.descriptor) : platforms;
   const secretsListed = registry ? platformList(secrets) : " Platforms: whichever deploy platforms have a secrets adapter.";
-  const common = `${listed} Use these instead of custom_credential_make_request for deploy checks on these platforms. They don't deploy or change anything; to start a deploy use deployment_ops_deploy. For a static-site publish use deployment_get_static_publish_capabilities / the publish tools instead. Refuses unknown platforms, ambiguous credentials, saved-host mismatches, and rejected auth (use custom_credential_verify).`;
+  const common = ` Unknown platforms, ambiguous labels, blocked hosts, cancellation, and provider refusals such as HTTP 401 or 403 can also raise ToolInputError. For rejected authentication, use custom_credential_verify.`;
   const base = { platform: { type: "string", enum: ids }, target: { type: "string", minLength: 1, maxLength: 200, description: "App name or owner/repo, as required by the platform." }, credentialLabel: { type: "string", minLength: 1, maxLength: 200 }, runId: { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$" }, branch: { type: "string", minLength: 1, maxLength: 200 } };
-  const definition = ({ name, description, properties, required, example }: { name: string; description: string; properties: Record<string, unknown>; required: string[]; example: ReturnType<typeof exampleFor> }, _options = {}): AgentToolDefinition => ({ name, description: description + common, sideEffects: "none", authorization: { permission: readPermission }, inputSchema: { type: "object", additionalProperties: false, properties, required }, ...example });
+  const definition = ({ name, description, properties, required, example }: { name: string; description: string; properties: Record<string, unknown>; required: string[]; example: ReturnType<typeof exampleFor> }, _options = {}): AgentToolDefinition => ({ name, purpose: description.split("\n", 1)[0]!, description: description + common + listed, sideEffects: "none", authorization: { permission: readPermission }, inputSchema: { type: "object", additionalProperties: false, properties, required }, ...example });
   const target = exampleFor(ids[0], EXAMPLE_TARGET);
   return [
-    definition({ name: "deployment_ops_status", description: "Check whether an app is up, running and healthy or whether a deployment workflow build passed or failed. Returns platform, target, healthy/deploying/failing/stopped/unknown state, summary, machine/job items, optional run URL and checkedAt.", properties: base, required: ["platform", "target"], example: target }),
-    definition({ name: "deployment_ops_logs", description: "Read bounded error logs to explain why a hosted app crashed or a deployment workflow build failed. Returns platform, target, lines with message and optional time/source/level, and truncated. Workflow adapters return failed steps and check annotations, not the redirected full log archive.", properties: { ...base, limit: { type: "integer", minimum: 1, maximum: 500, clamp: true, default: 100 } }, required: ["platform", "target"], example: target }),
-    definition({ name: "deployment_ops_wait", description: "Wait until an app is healthy or a workflow is finished; poll status every 10 seconds and tell the user when it is done. Returns reached, waitedSeconds, polls and last status; reached:false on timeout. Finished includes failure/stopped; unknown is not finished. Cancellation stops polling.", properties: { ...base, until: { type: "string", enum: ["healthy", "finished"] }, timeoutSeconds: { type: "integer", minimum: 10, maximum: MAX_WAIT_SECONDS, default: 180 } }, required: ["platform", "target", "until"], example: exampleFor(ids[0], { ...EXAMPLE_TARGET, until: "healthy" }) }),
-    definition({ name: "deployment_ops_list_targets", description: "List my apps or other deployment targets on a supported platform before choosing one to inspect. Returns platform and targets with id, name and optional state. Listing may be unsupported by the platform; then supply a target to status.", properties: { platform: base.platform, credentialLabel: base.credentialLabel, org: { type: "string", minLength: 1, maxLength: 200, description: "Optional organization slug." } }, required: ["platform"], example: exampleFor(platformFor(loaded, ids[0], "listTargets")) }),
+    definition({ name: "deployment_ops_status", description: `Check a hosted app's health or workflow status.
+Use when: You need the current state of a particular app or workflow run.
+Don't use when: You need error details. Use deployment_ops_logs. To poll for a terminal state, use deployment_ops_wait.
+Arguments: Pass platform and target. credentialLabel, runId, and branch are optional; select a run where supported.
+Returns: platform, target, state, summary, items, checkedAt, and an optional run URL. Missing credentials can return executed:false and credentialSetup.
+Side effects: Reads the hosting platform.
+Fails when: ToolInputError for invalid input, unavailable platform support, or rejected provider requests.`, properties: base, required: ["platform", "target"], example: target }),
+    definition({ name: "deployment_ops_logs", description: `Read bounded logs for a hosted app or deployment workflow.
+Use when: You need the errors behind a crash or failed deployment.
+Don't use when: You only need the current state. Use deployment_ops_status.
+Arguments: Pass platform and target. credentialLabel, runId, branch, and limit are optional. limit defaults to 100 and accepts 1 through 500.
+Returns: platform, target, lines (message, optional at/source/level), and truncated. Workflow adapters may return annotations and failed steps. Missing credentials can return executed:false and credentialSetup.
+Side effects: Reads the hosting platform.
+Fails when: ToolInputError for invalid input, unavailable platform support, or rejected provider requests.`, properties: { ...base, limit: { type: "integer", minimum: 1, maximum: 500, clamp: true, default: 100 } }, required: ["platform", "target"], example: target }),
+    definition({ name: "deployment_ops_wait", description: `Wait for a hosted app or workflow to reach a requested state.
+Use when: You want to wait for a healthy app or a finished workflow and report the last observation.
+Don't use when: You need a single status check. Use deployment_ops_status. To start a deployment, use deployment_ops_deploy.
+Arguments: Pass platform, target, and until (healthy or finished). Optionally pass credentialLabel, runId, branch, and timeoutSeconds (default 180).
+Returns: reached, waitedSeconds, polls, and last. A timeout returns reached:false. Finished includes healthy, failing, and stopped states. Missing credentials can return executed:false and credentialSetup.
+Side effects: Polls the hosting platform without changing the deployment.
+Fails when: ToolInputError for invalid input, unavailable platform support, or rejected provider requests.`, properties: { ...base, until: { type: "string", enum: ["healthy", "finished"] }, timeoutSeconds: { type: "integer", minimum: 10, maximum: MAX_WAIT_SECONDS, default: 180 } }, required: ["platform", "target", "until"], example: exampleFor(ids[0], { ...EXAMPLE_TARGET, until: "healthy" }) }),
+    definition({ name: "deployment_ops_list_targets", description: `List targets on a hosting platform.
+Use when: You need the available app names or target IDs before checking a deployment.
+Don't use when: You already have a target and want its health. Use deployment_ops_status.
+Arguments: Pass platform and optionally credentialLabel and org.
+Returns: platform and targets with id, name, and optional state. Missing credentials can return executed:false and credentialSetup.
+Side effects: Reads the hosting platform.
+Fails when: ToolInputError if the platform lacks target listing, input is invalid, or the provider refuses access. If listing is unavailable, supply a target to deployment_ops_status.`, properties: { platform: base.platform, credentialLabel: base.credentialLabel, org: { type: "string", minLength: 1, maxLength: 200, description: "Optional organization slug." } }, required: ["platform"], example: exampleFor(platformFor(loaded, ids[0], "listTargets")) }),
     {
       name: "deployment_ops_deploy",
-      description: `Deploy, ship or redeploy my server app now through a supported platform, using one saved credential. Returns platform, target, started (false means nothing was dispatched; follow the summary to select or enable a workflow), summary, and when the platform provides them runId, sha, machineIds, image and url. For workflow-based platforms, target identifies the repository holding the deployment workflow; the hosting plugin describes its workflow, ref pinning and required credential permissions. started means the platform accepted the deploy, not that it has landed: next call deployment_ops_wait with the same platform and target (plus runId when returned) until 'finished', then check the live site with fetch_live_url. Never retry a deploy whose connection dropped before checking deployment_ops_status. Refuses platforms without a deploy adapter, unknown platforms, ambiguous credentials, saved-host mismatches and rejected auth (use custom_credential_verify). Does not copy site content to the server; a static-site publish uses deployment_execute_static_publish.${listed}`,
+      purpose: "Start a hosted server app deployment.",
+      description: `Start a hosted server app deployment.
+Use when: You want to ship or redeploy an app on a supported hosting platform.
+Don't use when: You only need to check a rollout. Use deployment_ops_status or deployment_ops_wait. For rendered static site publication, use deployment_execute_static_publish.
+Arguments: Pass platform and target, plus optional ref, workflowFile, and credentialLabel. Workflow-based platforms use the repository holding the workflow as target.
+Returns: platform, target, started, summary, and optionally runId, sha, machineIds, image, or url. started:true confirms acceptance. Use deployment_ops_wait to observe completion. Missing credentials can return executed:false and credentialSetup.
+Side effects: May dispatch a deployment on the hosting platform. If the connection drops during dispatch, check deployment_ops_status before retrying.
+Fails when: ToolInputError for malformed input, unsupported or unknown platforms, ambiguous credentials, blocked hosts, provider errors including rejected HTTP 401/403, malformed adapter results, or cancellation.${listed}`,
       sideEffects: "mutates-durable-state",
       authorization: { permission: required.writePermission },
       inputSchema: { type: "object", additionalProperties: false, properties: { platform: base.platform, target: base.target, ref: { type: "string", minLength: 1, maxLength: 200, description: "Branch, tag or commit, as the platform supports; the hosting plugin's skill says which." }, workflowFile: { type: "string", description: "Optional workflow filename from an installed, active deployment config. Required when several workflows are declared." }, credentialLabel: base.credentialLabel }, required: ["platform", "target"] },
@@ -65,12 +96,19 @@ export function getDeployOpsAgentToolCatalog(required: {
 function secretTools(required: { platforms: string[]; target: Record<string, unknown>; credentialLabel: Record<string, unknown>; listed: string; readPermission: string; writePermission: string; secretNameDescription: string; unsetSecretDescription: string }): AgentToolDefinition[] {
   const { platforms, target, credentialLabel, listed } = required;
   const name = { type: "string", pattern: "^[A-Za-z_][A-Za-z0-9_]{0,127}$", description: required.secretNameDescription };
-  const common = ` Works for any platform whose adapter supports secrets; others are refused with the list of platforms that do. Never returns a secret value or accepts one in model input.${listed}`;
+  const common = " ToolInputError also covers invalid input, unsupported adapters, ambiguous credentials, blocked hosts, provider refusals, and cancellation.";
   const targetProps = { platform: { type: "string", enum: platforms }, target, credentialLabel };
   return [
     {
       name: "deployment_ops_list_secrets",
-      description: `List the secrets (environment variables) set on a hosted app: names, the platform's own digest and update time only, never values. Returns platform, target, secrets [{name, digest?, updatedAt?}], truncated, appliesOn (next-deploy | vendor-restart | immediately), supportsStaging and deployNeeded (true when writes wait for the next deploy).${common}`,
+      purpose: "List the names of secrets configured on a hosted app.",
+      description: `List the names of secrets configured on a hosted app.
+Use when: You want to check whether an environment variable is configured.
+Don't use when: You want to add or replace a secret. Use deployment_ops_set_secret.
+Arguments: Pass platform and target, plus optional credentialLabel.
+Returns: platform, target, secrets with name and optional digest and updatedAt, truncated, appliesOn, supportsStaging, and deployNeeded. Missing credentials can return executed:false and credentialSetup.
+Side effects: Reads secret metadata.
+Fails when: ToolInputError for invalid input, unavailable platform support, or rejected provider requests.${common}${listed}`,
       sideEffects: "none",
       authorization: { permission: required.readPermission },
       inputSchema: { type: "object", additionalProperties: false, properties: targetProps, required: ["platform", "target"] },
@@ -78,7 +116,14 @@ function secretTools(required: { platforms: string[]; target: Record<string, unk
     },
     {
       name: "deployment_ops_set_secret",
-      description: `Set or copy a secret (environment variable) on a hosted app from a server-side source or a masked secure card; the assistant never sees the value. source {kind:'typed'} opens the masked card for a new key such as API_KEY; the human types the value there. source {kind:'site-key'} copies this site's own site key (needs the site-key permission); source {kind:'secret', name} copies another secret already on the same target (platform side, value never shown). Compares first: if the stored value is identical nothing is written (comparison 'same'). Replacing an existing secret asks the human to confirm on a card; creating a new one does not. dryRun:true only compares. Returns platform, target, name, source, comparison (same | different | absent | unknown), changed, fingerprint and fingerprintKind ('site-key' fingerprints match the admin Security page), appliesOn, supportsStaging, deployNeeded, optional version and dryRun, and summary; a declined card returns changed:false with cancelled/reason/note. Writes are staged where the platform allows: when deployNeeded is true, run deployment_ops_deploy afterwards.${common}`,
+      purpose: "Add or replace a secret on a hosted app.",
+      description: `Add or replace a secret on a hosted app.
+Use when: You want to enter a new value in a masked card, copy this site's key, or copy a secret already on the same target.
+Don't use when: You want to inspect configured names. Use deployment_ops_list_secrets. To remove one, use deployment_ops_unset_secret.
+Arguments: Pass platform, target, name, and source. Use source.kind typed for a secure card, site-key for the site's key (requires permission), or secret with source.name for a copy. Optional credentialLabel and dryRun. Keep values out of tool input.
+Returns: platform, target, name, source, comparison, changed, fingerprint, fingerprintKind, appliesOn, supportsStaging, deployNeeded, optional version or dryRun, and summary or cancellation details. The secure card can return a shorter cancellation or failure result. Missing credentials can return executed:false and credentialSetup.
+Side effects: Writes a secret after comparison and, if it may replace an existing value, human confirmation. An identical value or dryRun skips the write. If deployNeeded is true, use deployment_ops_deploy.
+Fails when: DEPLOY_OPS_NO_CONFIRMATION_CHANNEL when required confirmation cannot be shown. ToolInputError for invalid input, an unavailable or unsupported source, or a missing confirmation callback.${common}${listed}`,
       sideEffects: "mutates-durable-state",
       authorization: { permission: required.writePermission },
       inputSchema: { type: "object", additionalProperties: false, properties: {
@@ -90,7 +135,14 @@ function secretTools(required: { platforms: string[]; target: Record<string, unk
     },
     {
       name: "deployment_ops_unset_secret",
-      description: required.unsetSecretDescription + common,
+      purpose: "Remove a secret from a hosted app.",
+      description: `${required.unsetSecretDescription}${listed}
+Use when: You want to remove a named environment variable from the app.
+Don't use when: You want to replace its value. Use deployment_ops_set_secret. For the list of names, use deployment_ops_list_secrets.
+Arguments: Pass platform, target and name, plus optional credentialLabel.
+Returns: platform, target, name, removed, appliesOn, supportsStaging, deployNeeded, and optional version, summary, or cancellation details. Missing credentials can return executed:false and credentialSetup.
+Side effects: Removes the named secret after confirmation and a fresh version check. If deployNeeded is true, use deployment_ops_deploy.
+Fails when: DEPLOY_OPS_NO_CONFIRMATION_CHANNEL when required confirmation cannot be shown. ToolInputError when confirmation is unavailable, the provider cannot identify the current version, or it changes before deletion.${common}`,
       sideEffects: "deletes-durable-state",
       authorization: { permission: required.writePermission },
       inputSchema: { type: "object", additionalProperties: false, properties: { ...targetProps, name }, required: ["platform", "target", "name"] },

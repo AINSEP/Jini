@@ -41,6 +41,18 @@ describe("followDurableRun without a checkpoint handler", () => {
     expect(h.onEvent).toHaveBeenCalledTimes(1);
   });
 
+  it("separates the saved exit notice from its recovery instruction", async () => {
+    const { ports, timers } = fakePorts([saved({ runStatus: "failed", events: [{
+      kind: "status", label: "Run failed — the agent process exited without answering",
+      detail: "Check what finished before trying again.",
+    }] })]);
+    const h = handlers();
+    followDurableRun({ runId: "run", ports, notices: NOTICES, bindings: new Map(), handlers: h });
+    timers[0]!();
+    await flush();
+    expect(h.onError).toHaveBeenCalledWith(new Error("Run failed — the agent process exited without answering. Check what finished before trying again."));
+  });
+
   it("finishes a succeeded row with no saved events as an empty transcript", async () => {
     const { ports, timers } = fakePorts([saved({ runStatus: "succeeded" })]);
     const h = handlers();

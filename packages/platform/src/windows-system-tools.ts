@@ -1,5 +1,10 @@
 import { win32 } from "node:path";
 
+/** Read the live host default at the Node OS boundary so callers can inject an environment. */
+export function readProcessEnvironment(env = process.env): NodeJS.ProcessEnv {
+  return env;
+}
+
 /**
  * Absolute path of a Windows system tool under `%SystemRoot%\System32`. A bare name such as
  * `reg.exe` is resolved by the child-process search, which on Windows consults the current
@@ -9,7 +14,7 @@ import { win32 } from "node:path";
  */
 export function windowsSystemTool(
   { relativePath }: { relativePath: readonly string[] },
-  { env = process.env }: { env?: NodeJS.ProcessEnv } = {},
+  { env = readProcessEnvironment() }: { env?: NodeJS.ProcessEnv } = {},
 ): string {
   return win32.join(env.SystemRoot ?? env.windir ?? "C:\\Windows", "System32", ...relativePath);
 }

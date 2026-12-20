@@ -31,7 +31,6 @@ export const TH: ChatDictionary = {
   "Chat": "แชต",
   "Chat settings": "การตั้งค่าแชต",
   "Checking working directory…": "กำลังตรวจสอบไดเรกทอรีทำงาน…",
-  "Choose AI runtime": "เลือกสภาพแวดล้อมการทำงานของ AI",
   "Choose a model to send.": "เลือกโมเดลก่อนส่ง",
   "Choose a reasoning effort to send.": "เลือกระดับการให้เหตุผลก่อนส่ง",
   "Choose agent": "เลือกเอเจนต์",

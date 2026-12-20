@@ -9,14 +9,14 @@ export const nativeWire = {
   anthropic: Object.freeze<ProviderWire>({
     nativeSuffix: '/v1/messages', credentialHeader: 'x-api-key', validate: validateAnthropic, observe: observeAnthropic,
     outbound: ({ binding, apiKey }) => ({
-      url: anthropicRequestUrl({ baseUrl: binding.origin }),
+      url: binding.endpoint ?? anthropicRequestUrl({ baseUrl: binding.origin }),
       headers: anthropicCredentialHeaders({ apiKey }),
     }),
   }),
   openai: Object.freeze<ProviderWire>({
     nativeSuffix: '/chat/completions', credentialHeader: 'authorization', validate: validateOpenAi, observe: observeOpenAi,
     outbound: ({ binding, apiKey }) => ({
-      url: openAiRequestUrl({ baseUrl: binding.origin }),
+      url: binding.endpoint ?? openAiRequestUrl({ baseUrl: binding.origin }),
       headers: openAiHeaders({ apiKey }),
     }),
   }),
@@ -24,7 +24,7 @@ export const nativeWire = {
     nativeSuffix: '/v1beta/models/{model}:streamGenerateContent', credentialHeader: 'x-goog-api-key',
     validate: validateGoogle, observe: observeGoogle,
     outbound: ({ binding, apiKey }) => ({
-      url: googleStreamGenerateContentUrl({ baseUrl: binding.origin, model: binding.model }),
+      url: binding.endpoint ?? googleStreamGenerateContentUrl({ baseUrl: binding.origin, model: binding.model }),
       headers: googleCredentialHeaders({ apiKey }),
     }),
   }),

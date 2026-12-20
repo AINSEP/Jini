@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { set } from "../write-values.js";
 import { definition, fixture, target } from "./write-tool-fixture.js";
 
@@ -13,6 +13,20 @@ test("workspace and caller-only user writes return previous and persist isolated
   assert.equal(await f.settingsRepo.getUserValue({ workspaceId: "ws-1", principalId: "other", settingId: "setting-1" }), null);
   // The canonical permission helper forwards only supplied optional entity fields.
   assert.deepEqual(f.authorizeCalls[2], { principalId: "caller", permission: "settings.user.self.write", workspaceId: "ws-1", entityType: "setting-value" });
+});
+
+test("an authorized agent can discover, read and change a non-secret login setting", async () => {
+  const login = { namespace: "security.auth", key: "requireLogin" };
+  const f = fixture([definition({ ...login, schema: { type: "boolean" }, defaultValue: true })]);
+  const actor = { principal: { id: "agent" } };
+  const read = () => f.call("settings_get_effective", { namespace: login.namespace }, actor);
+  expect(await f.call("settings_list_definitions", { namespace: login.namespace }, actor)).toMatchObject({
+    data: [{ ...login, agentWritable: true, confirmationRequired: false }],
+  });
+  assert.deepEqual(await read(), { data: [{ key: login.key, value: true, sourceLayer: "default", defVersion: 1 }] });
+  assert.deepEqual(await f.call("settings_set_value", { ...login, value: false }, actor),
+    { key: "security.auth.requireLogin", scope: "workspace", previous: null, value: false, revisionSeq: 1 });
+  assert.deepEqual(await read(), { data: [{ key: login.key, value: false, sourceLayer: "workspace", defVersion: 1 }] });
 });
 
 for (const [name, defs, input, message] of [

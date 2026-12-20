@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "signal",
+  "version": "1.0.1",
+  "description": "Receive private messages and send approved replies through a linked messaging bridge.",
+  "license": "Apache-2.0",
+  "extensions": {
+    "jini": {
+      "id": "jini/signal",
+      "displayName": "Signal",
+      "provides": ["messaging:signal"]
+    }
+  }
+}

@@ -45,12 +45,13 @@
  */
 import type { CreateToolExecutorOptions, ToolExecutor } from './tool-executor-types.js';
 import { prepareToolRegistry } from '@jini-ai/core/composition';
-import { inspectCommand, reportIgnoredCommandExample } from './tool-command-validation.js';
+import { inspectRegisteredCommand, reportIgnoredCommandExample } from './tool-command-validation.js';
 import { createExecutionState, createExecutionRetireAudit, createExecutionAppendEvent, createExecutionOpenAudit } from './tool-executor-audit.js';
 import { createExecutionApprovalStateChange, createExecutionApprovalRefusal, createExecutionResumeConfirmation, createExecutionCancel, createExecutionWatchTransportAbort, createExecutionConfirmGate } from './tool-executor-approval.js';
 import { createExecutionAuthorize, createExecutionAuthorizationFailure, createExecutionAdmitAuthorized } from './tool-executor-authorization.js';
 import { createExecutionTerminal, createExecutionOperationalFailure, createExecutionFailureResult, createExecutionSettleOutput } from './tool-executor-output.js';
 import { createExecutionPrepareGuidanceSafely, createExecutionWantsGuidance, createExecutionNestedFailureMessage, createExecutionNestedInvoker, createExecutionRunHandler } from './tool-executor-handler.js';
+import { createCommandInvocation } from './command-lifecycle.js';
 import { createExecutionExecute } from './tool-executor-invocation.js';
 
 
@@ -71,11 +72,11 @@ import { createExecutionExecute } from './tool-executor-invocation.js';
  * @complexity Known-id `execute` adds schema-guided normalization to the handler's cost; unknown ids scan O(n) descriptors for hints. `resumeConfirmation`/`cancel`/`getAuditRecord` are O(1) map lookups.
  * @overallScore 100/100
  */
-export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions, "registry">, optionalArgs: Pick<CreateToolExecutorOptions, "delegate" | "now" | "prepareGuidance" | "redactNestedFailure" | "settleNestedFailure" | "failureReporting" | "maxAuditRecords" | "outputValidation"> = {}): ToolExecutor {
+export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions, "registry">, optionalArgs: Pick<CreateToolExecutorOptions, "delegate" | "now" | "prepareGuidance" | "redactNestedFailure" | "settleNestedFailure" | "failureReporting" | "maxAuditRecords" | "outputValidation" | "commandLifecycle"> = {}): ToolExecutor {
   const options: CreateToolExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const { registry, delegate, now, maxAuditRecords, audits, finishedAudits, pendingConfirmations, approvalWaits, activeControllers } = createExecutionState(options);
   prepareToolRegistry({ registry, inspect: descriptor => {
-    const inspection = inspectCommand(descriptor);
+    const inspection = inspectRegisteredCommand(descriptor);
     reportIgnoredCommandExample({ inspection, reporter: options.failureReporting?.reporter });
     return inspection;
   } });
@@ -85,9 +86,10 @@ export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions,
   const approvalRefusal = createExecutionApprovalRefusal({ approvalWaits, appendEvent });
   const openAudit = createExecutionOpenAudit({ audits, appendEvent });
   const authorize = createExecutionAuthorize({ delegate });
-  const terminal = createExecutionTerminal({ appendEvent }, options.failureReporting);
-  const operationalFailure = createExecutionOperationalFailure({ appendEvent }, options.failureReporting);
-  const failureResult = createExecutionFailureResult({ terminal, appendEvent }, { failureReporting: options.failureReporting });
+  const failureReporting = options.failureReporting && { ...options.failureReporting, ownershipOf: (executionId: string) => audits.get(executionId) };
+  const terminal = createExecutionTerminal({ appendEvent }, failureReporting);
+  const operationalFailure = createExecutionOperationalFailure({ appendEvent }, failureReporting);
+  const failureResult = createExecutionFailureResult({ terminal, appendEvent }, { failureReporting });
   const resumeConfirmation = createExecutionResumeConfirmation({ pendingConfirmations });
   const cancel = createExecutionCancel({ activeControllers });
   const watchTransportAbort = createExecutionWatchTransportAbort({ cancel });
@@ -100,7 +102,9 @@ export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions,
   const nestedInvoker = createExecutionNestedInvoker({ getExecute: () => execute, nestedFailureMessage }, { settleNestedFailure: options.settleNestedFailure });
   const settleOutput = createExecutionSettleOutput({ terminal, failureResult, appendEvent }, { outputValidation: options.outputValidation });
   const runHandler = createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely, terminal, approvalRefusal, approvalStateChange, appendEvent, nestedInvoker, settleOutput, failureResult });
-  const execute = createExecutionExecute({ registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult });
+  // Legacy handlers retain their established execution path when the host has no journal.
+  const commandInvocation = options.commandLifecycle && createCommandInvocation(options.commandLifecycle);
+  const execute = createExecutionExecute({ commandInvocation, registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult });
   const getAuditRecord: ToolExecutor['getAuditRecord'] = ({ executionId }) => audits.get(executionId) ?? null;
   return { execute, resumeConfirmation, cancel, getAuditRecord };
 }

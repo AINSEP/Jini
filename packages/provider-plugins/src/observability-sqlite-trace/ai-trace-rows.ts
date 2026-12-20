@@ -74,6 +74,11 @@ function modelTurn({ event, settings }: { event: AiTraceModelTurn; settings: AiT
   } });
 }
 
+function safeToolLink(value: string, settings: AiTraceRowSettings): string | null {
+  // Never persist a link that was redacted or is too long to be a stable identity.
+  return /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/.test(value) && mask({ text: value, secrets: settings.secrets }) === value ? value : null;
+}
+
 function toolCall({ event, settings }: { event: AiTraceToolCall; settings: AiTraceRowSettings }): Statement {
   const input = captured({ value: event.input, settings });
   const output = captured({ value: event.output, settings });
@@ -83,8 +88,10 @@ function toolCall({ event, settings }: { event: AiTraceToolCall; settings: AiTra
     input_chars: input.chars, input_bytes: input.bytes, input_text: input.text,
     output_chars: output.chars, output_bytes: output.bytes, output_text: output.text,
     image_count: event.imageCount ?? null, image_bytes: event.imageBytes ?? null,
-    is_error: event.isError ? 1 : 0,
+    is_error: event.isError ? 1 : 0, abandoned: Number(event.abandoned === true),
     error_class: event.errorClass, failure_stage: event.failureStage ?? null,
+    bridge_tool_use_id: event.bridgeToolUseId === undefined ? null : safeToolLink(event.bridgeToolUseId, settings),
+    delegated_tool_use_id: event.delegatedToolUseId === undefined ? null : safeToolLink(event.delegatedToolUseId, settings),
     started_at: event.startedAt, ended_at: event.endedAt,
   } });
 }

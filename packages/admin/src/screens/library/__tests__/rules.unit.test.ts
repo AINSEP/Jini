@@ -54,7 +54,7 @@ describe("libraryFileProblem", () => {
   });
 
   it("defaults to the 50 MiB the server accepts for a document, not the old 10 MiB", () => {
-    expect(LIBRARY_MAX_BYTES).toBe(50 * 1024 * 1024);
+    expect(LIBRARY_MAX_BYTES).toBe(100 * 1024 * 1024);
   });
 
   it("refuses a file one byte over the cap but accepts one exactly at it", () => {

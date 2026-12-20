@@ -30,7 +30,7 @@ can be consumed once, and is bound to workspace, plugin, revision, server and to
 it launches without credential lookup. One child/session serves exactly one call. Activation
 and revision are checked before and after vault resolution and after execution. Credentials
 are redacted from JSON results and all errors use fixed text without an upstream cause.
-The host still owns deadlines, result size limits, credential custody and tool admission.
+The host owns deadlines, configurable result size limits, credential custody, and approval cards before spending, posting, sending, or deleting. Plugins and tools are available by default.
 
 ## Service binding
 
@@ -39,7 +39,7 @@ Call `definePluginServiceContribution` with `kind` (`channel`, `feed-parser`, or
 Descriptors use the existing `{ id, module, label? }` provider contribution shape.
 Service IDs may contain hyphens. When contributing directly to a core provider registry,
 choose IDs in that registry's stricter `[a-z][a-z0-9_]{0,63}` grammar; loading a service
-does not change registry admission rules.
+preserves the registry’s tool identity and discovery contract.
 Modules default-export a synchronous `{ create({ scope }) }` factory. The factory returns
 an adapter implementing the host's contract; the injected validator checks that adapter.
 Factories receive only captured host scope. Bind additional host capabilities in the
@@ -52,3 +52,18 @@ caller requests `requireActive: false`; digest trust and contained imports stay 
 existing lifecycle owner. Channels retain host-owned pairing/delivery policy; feed parsers
 return data for host validation; offline schema upgrades run only when the host explicitly
 invokes their adapter. Nothing publishes these services to a model or automatically runs migrations.
+
+### Bundled messaging and calendar connectors
+
+Install `@jini-ai/mcp` in the host that launches the connector. Set
+`JINI_PLUGIN_MCP_MODULE` in `runtime.launchEnv` to the file URL returned by
+`import.meta.resolve('@jini-ai/mcp')` from the host. The same binding works for
+installed packages and extracted plugin archives. For connector-specific native
+libraries, such as the Email drivers, the host can set `NODE_PATH` to its
+absolute dependency directory. Keep these values out of vault credentials and
+tool arguments.
+
+Use the per-plugin README to map the vault fields and host write approval to a
+single-use credential grant. Keep a host-owned instance for connectors that
+buffer inbound messages between polls. A fresh stdio child is appropriate for
+individual calls that do not depend on a surviving inbound connection.

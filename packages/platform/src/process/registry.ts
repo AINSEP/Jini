@@ -1,5 +1,7 @@
 import { constants } from "node:os";
 import type { ChildProcess } from "node:child_process";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createProviderRegistry } from "@jini-ai/core/provider-registry";
 
 export const QUIT_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 export interface StopOptions { graceMs?: number }
@@ -18,10 +20,12 @@ const host = process as NodeJS.Process & { [key]?: Registry };
 
 function createRegistry(): Registry {
   const live = new Map<ChildProcess, Lifetime>();
-  const listeners = new Map<NodeJS.Signals, () => void>();
   let shuttingDown = false;
-  for (const signal of QUIT_SIGNALS) {
-    const onSignal = () => {
+  const listeners = createProviderRegistry({ contract: "process-quit-signal" }, {
+    seed: QUIT_SIGNALS.map(signal => ({ id: signal.toLowerCase(), provider: { signal, onSignal: onQuit(signal) } })),
+  });
+  function onQuit(signal: typeof QUIT_SIGNALS[number]): () => void {
+    return () => {
       // Respect an application's own quit deadline (in particular Chromium's).
       const ownsExit = process.listenerCount(signal) === 1;
       if (shuttingDown) return;
@@ -31,9 +35,8 @@ function createRegistry(): Registry {
         if (ownsExit) process.exit(128 + constants.signals[signal]);
       });
     };
-    listeners.set(signal, onSignal);
-    process.on(signal, onSignal);
   }
+  for (const { provider: { signal, onSignal } } of listeners.list()) process.on(signal, onSignal);
   function onExit() {
     // No timers or promises can complete during 'exit'.
     for (const lifetime of live.values()) {
@@ -43,7 +46,7 @@ function createRegistry(): Registry {
   }
   process.on("exit", onExit);
   return { live, dispose() {
-    for (const [signal, listener] of listeners) process.off(signal, listener);
+    for (const { provider: { signal, onSignal } } of listeners.list()) process.off(signal, onSignal);
     process.off("exit", onExit);
   } };
 }
@@ -63,7 +66,7 @@ export async function stopAll(options: StopOptions = {}): Promise<void> {
   const live = host[key]?.live;
   if (!live) return;
   await Promise.all(Array.from(live.values(), lifetime => lifetime.stop(options).catch(error => {
-    process.emitWarning(String(error));
+    createConsoleLogger({ prefix: "" }).warn({ message: "Could not stop a registered child" }, { error });
   })));
 }
 

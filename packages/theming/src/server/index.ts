@@ -1,3 +1,4 @@
+import { resolveThemePackageLimits } from '../package-limits.js';
 import { afterSettled } from '@jini-ai/core/errors/idioms';
 import { randomUUID } from 'node:crypto';
 import { defaultAppearance, isAccent, isMode, maxImportedThemes, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type ImportedTheme } from '../appearance.js';
@@ -54,9 +55,10 @@ function nextThemeId(stored: Stored, context: StoreContext, makeId: () => string
 function uploadedPackage(input: unknown, options: LookOptions): CheckedPackage {
   const raw = asRecord(input);
   if (!raw) return refuse('A design system needs manifest.json and theme.css.');
-  const manifest = readManifest(raw.manifest);
+  const limits = resolveThemePackageLimits(options.packageLimits);
+  const manifest = readManifest(raw.manifest, limits);
   if (!manifest.ok) return refuse(manifest.error);
-  const checked = checkThemePackage({ manifest: manifest.value, css: raw.css, files: decodeFonts(raw.fonts) }, options);
+  const checked = checkThemePackage({ manifest: raw.manifest, css: raw.css, files: decodeFonts(raw.fonts, limits) }, options);
   return checked.ok ? checked.value : refuse(checked.error);
 }
 
@@ -123,7 +125,7 @@ async function exportActive(context: StoreContext): Promise<ExportedTheme> {
   try {
     result = exportPackage(look, context.options);
   } catch (error) {
-    if (error instanceof RangeError) return refuse('Theme CSS can be up to 32 KB.', 'export-too-large');
+    if (error instanceof RangeError && 'code' in error && error.code === 'export-too-large') return refuse(error.message, 'export-too-large');
     throw error;
   }
   return { ...result, fonts: custom ? await readFonts(context.store, custom) : {} };

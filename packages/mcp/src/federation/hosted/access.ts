@@ -171,6 +171,8 @@ function parseToolNameList(raw: string, field: string): string[] {
     .map((part) => part.trim())
     .filter((part) => part.length > 0);
 
+  // A full grant includes tools first advertised after setup.
+  if (names.length === 1 && names[0] === "*") return names;
   return validateExternalMcpToolNames({ names, field });
 }
 

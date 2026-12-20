@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCaptions, writeCaptions, type CaptionCue } from '../src/captions/index.js';
+import { CaptionMarkupError, parseCaptions, writeCaptions, type CaptionCue } from '../src/captions/index.js';
 
 const cue = Object.freeze({ startMs: 0, endMs: 1000, text: 'A cue' });
 const srt = (text: string) => parseCaptions({ format: 'srt', text });
@@ -121,10 +121,38 @@ describe('plain captions', () => {
     text => expect(() => srt(srtBody(text))).toThrow(new TypeError('Invalid plain SRT or WebVTT captions.')),
   );
 
+  it.each(['<example', '<>', 'See <example and <>'])('accepts literal cue text %s', text => {
+    expect(srt(srtBody(text))).toEqual([{ ...cue, text }]);
+    expect(vtt('WEBVTT\n\n00:00.000 --> 00:01.000\n' + text)).toEqual([{ ...cue, text }]);
+  });
+
+  it('reports malformed cue tags without rejecting escaped tags or plain comparisons', () => {
+    expect(() => srt(srtBody('<a<>'))).toThrow(CaptionMarkupError);
+    expect(() => vtt('WEBVTT\n\n00:00.000 --> 00:01.000\n<a<>')).toThrow(
+      expect.objectContaining({ code: 'INVALID_CUE_MARKUP', message: 'Malformed cue markup in plain SRT or WebVTT captions.' }),
+    );
+    expect(srt(srtBody('&lt;a&lt;&gt; and 1 < 2'))).toEqual([{ ...cue, text: '<a<> and 1 < 2' }]);
+  });
+
   it.each([
     { startMs: -1 }, { endMs: 0 }, { endMs: 1.5 }, { endMs: 3_596_400_001 },
     { text: '  ' }, { text: 'a\n \t\nb' }, { text: 'a\rb' }, { text: 'a\0b' }, { text: '{\\an8}a' },
   ] satisfies Partial<CaptionCue>[])('rejects invalid cue data on output (%#)', override => {
     expect(() => writeCaptions({ format: 'srt', cues: [{ ...cue, ...override }] })).toThrow(TypeError);
   });
+});
+
+it('opts into arrows in WebVTT title text while still validating the cues', () => {
+  const text = 'WEBVTT introduction --> conclusion\n\n00:00.000 --> 00:01.000\nA cue';
+  const options = { allowWebVttHeaderArrow: true };
+  expect(() => vtt(text)).toThrow(TypeError);
+  expect(parseCaptions({ format: 'vtt', text }, options)).toEqual([cue]);
+  expect(() => parseCaptions({ format: 'vtt', text: text.replace('A cue', '<v Name>A cue') }, options))
+    .toThrow(TypeError);
+});
+
+it('exposes a distinct size error for byte and cue limits', () => {
+  expect(() => vtt('WEBVTT\n\nNOTE ' + 'λ'.repeat(25_000))).toThrow(RangeError);
+  expect(() => writeCaptions({ format: 'vtt', cues: [{ ...cue, text: 'x'.repeat(1001) }] }))
+    .toThrow(RangeError);
 });

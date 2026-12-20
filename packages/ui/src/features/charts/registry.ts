@@ -2,10 +2,17 @@
 import { z } from 'zod/v3';
 import { InteractiveUiRegistry } from '../interactive-ui/registry.js';
 import type { InteractiveComponentManifest } from '../interactive-ui/types.js';
-import type { ChartKind, ChartProviderEntry, ChartSpec } from '@jini-ai/core/contracts/charts';
+import { chartPort, type ChartKind, type ChartProvider, type ChartProviderEntry, type ChartSpec } from '@jini-ai/core/contracts/charts';
+import { defineProviderEntry, providerEntryValidator, type ProviderEntry } from '@jini-ai/core/provider-entry';
+import { createProviderRegistry, type RegisteredProvider } from '@jini-ai/core/provider-registry';
 import { orderChartProviders } from './provider-order.js';
 
-export type RegisteredChartProvider = ChartProviderEntry<HTMLElement> & InteractiveComponentManifest;
+type ChartEntry = ProviderEntry<ChartProvider<HTMLElement>>;
+export type RegisteredChartProvider = InteractiveComponentManifest & ChartEntry & Pick<ChartProviderEntry, 'label' | 'default'> & {
+  readonly kinds: readonly ChartKind[];
+  readonly enabled: boolean;
+  readonly definition: RegisteredProvider<ChartEntry>;
+};
 export type ChartProviderRegistry = InteractiveUiRegistry<RegisteredChartProvider>;
 
 /** Each kind has a distinct capability, so a pie-only provider can never satisfy a bar request. */
@@ -13,20 +20,48 @@ export function chartCapability({ kind }: { kind: ChartKind }, _options: Record<
   return `${kind}-chart`;
 }
 
-/** Register providers in host-supplied preference order, reusing immutable replacement by id.
- * @example createChartProviderRegistry({ providers: admittedProviders })
- */
+const contract = 'charts';
+
+/** Dotted plugin ids and hyphenated names stay on the wire. The core registry rejects
+ * collisions between their canonical forms instead of silently selecting a different plugin. */
+function chartDefinition(source: ChartProviderEntry<HTMLElement>) {
+  const id = source.id.replace(/[.-]/g, '_');
+  const { enabled } = source;
+  const kinds = Object.freeze([...source.kinds]);
+  const supports = source.supports?.bind(source);
+  const provider = defineProviderEntry<ChartProvider<HTMLElement>>({
+    contract, port: chartPort, version: 1, credentialKeys: [],
+    capabilities: kinds.map(kind => chartCapability({ kind })),
+    supports(request) {
+      if (!enabled || typeof request !== 'object' || request === null || !('spec' in request)) return false;
+      const spec = request.spec as ChartSpec;
+      return kinds.includes(spec?.kind) && (supports?.({ spec }) ?? true);
+    },
+    load: () => source.load({}),
+  });
+  return { id, provider, kinds };
+}
+
+/** Register lazy resources once, then expose the snapshot under existing UI ids. */
 export function createChartProviderRegistry(
   { providers }: { providers: readonly ChartProviderEntry<HTMLElement>[] }, _options: Record<string, never> = {},
 ): ChartProviderRegistry {
-  let registry = new InteractiveUiRegistry<RegisteredChartProvider>({ entries: [] });
-  for (const provider of providers) {
-    registry = registry.register({ entry: {
-      ...provider, provider: provider.id, kinds: Object.freeze([...provider.kinds]),
-      capabilities: provider.kinds.map((kind) => chartCapability({ kind })), propsSchema: z.object({}),
-    } });
-  }
-  return registry;
+  const registry = createProviderRegistry<ChartEntry>({ contract }, {
+    validate: providerEntryValidator({ contract, port: chartPort }),
+  });
+  const entries = providers.map(source => {
+    const { id, provider, kinds } = chartDefinition(source);
+    registry.register({ definition: { id, provider } });
+    const definition = registry.get({ id })!;
+    return {
+      ...definition.provider, definition, id: source.id, provider: source.id,
+      kinds, enabled: source.enabled, propsSchema: z.object({}),
+      // The resource definition holds invocation data. Keep authored UI metadata on the registry entry.
+      ...(source.label !== undefined && { label: source.label }),
+      ...(source.default !== undefined && { default: source.default }),
+    };
+  });
+  return new InteractiveUiRegistry<RegisteredChartProvider>({ entries });
 }
 
 /** Apply the two explicit pins to the runtime registry's enabled capability matches. */

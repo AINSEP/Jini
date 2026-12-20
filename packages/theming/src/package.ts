@@ -1,8 +1,9 @@
+import { cssSizeError, fontSizeError, resolveThemePackageLimits, totalFontSizeError, type ThemePackageLimits } from './package-limits.js';
 import { convert } from '@asamuzakjp/css-color';
 import { accentInk, isAccent, type AppearanceSettings, type FontChoice } from './appearance.js';
 import { maxThemeCssBytes, normalizeSelector, splitThemeCss, stripCssComments, themeCssText, utf8Bytes, validateThemeCss, type ThemeCssOptions } from './css.js';
 import { requiredTokens } from './contract.js';
-import { fail, fontSizeError, isWoff2, maxPackageFontBytes, readManifest, swatchKeys,
+import { fail, isWoff2, readManifest, swatchKeys,
   type PackageManifest, type PackageResult, type Preview, type Scheme, type Swatch, type ThemeFont } from './manifest.js';
 
 type Blocks = { root: Map<string, string>; light: Map<string, string>; dark: Map<string, string> };
@@ -48,34 +49,35 @@ function mergeBlocks(sheets: readonly Blocks[], block: keyof Blocks): Map<string
 }
 
 /** Expand var() references up to eight substitutions. Cycles remain unresolved. */
-export function resolveToken(tokens: ReadonlyMap<string, string>, name: string): string {
+export function resolveToken(tokens: ReadonlyMap<string, string>, name: string, maxBytes = maxThemeCssBytes): string {
   let value = tokens.get(name) ?? '';
   for (let depth = 0; depth < 8 && value.includes('var('); depth++) {
-    const next = expandToken(value, tokens);
+    const next = expandToken(value, tokens, maxBytes);
     if (next === undefined || next === value) break;
     value = next;
   }
   return value;
 }
 
-function expandToken(value: string, tokens: ReadonlyMap<string, string>): string | undefined {
+function expandToken(value: string, tokens: ReadonlyMap<string, string>, maxBytes: number): string | undefined {
   let output = '';
   let start = 0;
   for (const match of value.matchAll(/var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*))?\)/g)) {
     output += value.slice(start, match.index) + (tokens.get(match[1]!) ?? match[2]?.trim() ?? '');
     start = match.index + match[0].length;
     // The depth bound alone cannot curb repeated references that multiply the output.
-    if (output.length > maxThemeCssBytes) return undefined;
+    if (output.length > maxBytes) return undefined;
   }
   output += value.slice(start);
-  return output.length > maxThemeCssBytes ? undefined : output;
+  return output.length > maxBytes ? undefined : output;
 }
 
 /** Card colours use the theme's own CSS values, independent of a browser document. */
 export function previewFromCss(sheets: readonly string[], options: ThemeCssOptions = {}): Preview {
+  const { maxThemeCssBytes } = resolveThemePackageLimits(options.packageLimits);
   const swatch = (scheme: Scheme): Swatch => {
     const tokens = effectiveTokens(sheets, scheme, options);
-    return Object.fromEntries(swatchKeys.map(key => [key, resolveToken(tokens, swatchTokens[key])])) as Swatch;
+    return Object.fromEntries(swatchKeys.map(key => [key, resolveToken(tokens, swatchTokens[key], maxThemeCssBytes)])) as Swatch;
   };
   return { light: swatch('light'), dark: swatch('dark') };
 }
@@ -131,20 +133,27 @@ export function exportPackage({ name, description, sheets, look, fonts = [] }: {
   name: string; description?: string; sheets: readonly string[]; look: Look; fonts?: ThemeFont[];
 }, options: LookOptions = {}): ThemePackage {
   const css = composeThemeCss(sheets, look, options);
-  if (utf8Bytes(css) > maxThemeCssBytes) throw new RangeError('Theme CSS can be up to 32 KB.');
+  const { maxThemeCssBytes } = resolveThemePackageLimits(options.packageLimits);
+  if (utf8Bytes(css) > maxThemeCssBytes) {
+    throw Object.assign(new RangeError(cssSizeError(maxThemeCssBytes)), { code: 'export-too-large' });
+  }
   const preview = exportPreview(previewFromCss([css], options));
   const manifest: PackageManifest = { name, ...(description ? { description } : {}), schemes: ['light', 'dark'], fonts,
     ...(preview ? { preview } : {}) };
   return { manifest, css };
 }
 
-function checkedFonts(listed: ThemeFont[], files: Record<string, Uint8Array>): PackageResult<CheckedPackage['fonts']> {
+function checkedFonts(listed: ThemeFont[], files: Record<string, Uint8Array>, limits: ThemePackageLimits): PackageResult<CheckedPackage['fonts']> {
   const fonts: CheckedPackage['fonts'] = [];
+  let totalBytes = 0;
   for (const font of listed) {
     const data = files[font.file];
     if (!(data instanceof Uint8Array)) return fail('A font listed in manifest.json is missing from the package.');
-    if (data.byteLength > maxPackageFontBytes) return fail(fontSizeError);
-    if (!isWoff2(data)) return fail('A font is not a valid WOFF2 file.');
+    if (data.byteLength > limits.maxPackageFontBytes) return fail(fontSizeError(limits.maxPackageFontBytes));
+    totalBytes += data.byteLength;
+    // Direct callers can import decoded fonts without using the browser or base64 adapters.
+    if (totalBytes > limits.maxPackageTotalFontBytes) return fail(totalFontSizeError(limits.maxPackageTotalFontBytes));
+    if (!isWoff2(data, limits.maxPackageFontBytes)) return fail('A font is not a valid WOFF2 file.');
     fonts.push({ ...font, data });
   }
   return { ok: true, value: fonts };
@@ -165,9 +174,10 @@ function checkedCss(input: unknown, options: ThemeCssOptions): PackageResult<str
 /** Validate manifest, token-only CSS, and each listed WOFF2 file. */
 export function checkThemePackage({ manifest, css, files }: { manifest: unknown; css: unknown; files: Record<string, Uint8Array> },
   options: ThemeCssOptions = {}): PackageResult<CheckedPackage> {
-  const raw = readManifest(manifest);
+  const limits = resolveThemePackageLimits(options.packageLimits);
+  const raw = readManifest(manifest, limits);
   if (!raw.ok) return raw;
-  const fonts = checkedFonts(raw.value.fonts, files);
+  const fonts = checkedFonts(raw.value.fonts, files, limits);
   if (!fonts.ok) return fonts;
   const sheet = checkedCss(css, options);
   if (!sheet.ok) return sheet;

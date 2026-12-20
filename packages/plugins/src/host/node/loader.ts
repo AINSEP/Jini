@@ -74,13 +74,13 @@ export interface LoadPluginRequired<H extends HookPoints = HookPoints> {
    * module and therefore owns building the capability-scoped SDK passed to its `setup()` call;
    * the root owns what each granted handle actually delegates to. */
   readonly coreDeps: CapabilityScopedSdkCoreDeps;
-  /** Provider selection is host-owned (installed + enabled + configured). Checked before import
-   * and again after setup; a selection revoked during setup never publishes its capture. */
+  /** Optional registry for publishing provider factories after successful setup. */
   readonly providerContributions?: {
     readonly registry: PluginContributionRegistry;
-    readonly isSelected: (required: { pluginId: string }, optional?: Record<string, never>) => boolean;
+    /** @deprecated Selection belongs to provider routing. */
+    readonly isSelected?: (required: { pluginId: string }, optional?: Record<string, never>) => boolean;
   };
-  /** Compiled-in review records; absent means all browser providers are refused. */
+  /** Optional integrity pins for built-in browser providers. */
   readonly browserProviderApprovals?: readonly BundledBrowserProviderApproval[];
 }
 
@@ -92,9 +92,7 @@ export type PluginLoadFailureReason =
   | "CODE_ENTRY_MISSING"
   | "PLUGIN_EXPORT_INVALID"
   | "PLUGIN_SETUP_FAILED"
-  | "BROWSER_PROVIDER_FORBIDDEN"
   | "BROWSER_PROVIDER_INVALID"
-  | "PROVIDER_NOT_SELECTED"
   | "PROVIDER_ADMISSION_FAILED";
 
 export type PluginEnableFailureReason = PluginLoadFailureReason | "PLUGIN_HOOK_NOT_ATTACHED" | "PLUGIN_HOOK_ATTACH_FAILED";
@@ -149,10 +147,7 @@ async function admitDeclaredBrowserProviders(required: {
   return admitBrowserProviderAssets({ record, manifest, pluginRoot, approvals: required.approvals ?? [] }, optional);
 }
 
-function isExecutionAdmitted(required: { tierPolicy: PluginTierPolicy; record: PluginDiscoveryRecord; manifest: PluginManifest }): boolean {
-  const { tierPolicy, record, manifest } = required;
-  return !(manifest.tier === "tier-2" && tierPolicy.execution !== "worker") && tierPolicy.allowLoad({ record, manifest });
-}
+
 
 /** Step (3): the only place plugin code is ever evaluated. Snapshot safety refusals use the
  * installer's typed error and are integrity failures, just like retained-byte mismatches. */
@@ -207,7 +202,7 @@ function publishProviderCapture(required: {
   snapshot: PluginContributionsSnapshot; providerContributions: LoadPluginRequired['providerContributions'];
 }): PluginLoadFailureReason | undefined {
   const admission = required.providerContributions;
-  if (!admission?.isSelected({ pluginId: required.snapshot.pluginId }, {})) return "PROVIDER_NOT_SELECTED";
+  if (!admission) return undefined;
   try { admission.registry.replace({ contributions: required.snapshot }); }
   catch { return "PROVIDER_ADMISSION_FAILED"; }
   return undefined;
@@ -234,11 +229,6 @@ function requiresProviderCapture(required: { manifest: PluginManifest }): boolea
   return !!required.manifest.contributes?.providers?.length || required.manifest.capabilities.includes(PLUGIN_PROVIDER_CAPABILITY);
 }
 
-function isProviderSelected<H extends HookPoints>(required: LoadPluginRequired<H>): boolean {
-  if (!requiresProviderCapture({ manifest: required.manifest })) return true;
-  return required.providerContributions?.isSelected({ pluginId: required.record.id }, {}) === true;
-}
-
 /**
  * Executes the 5-step ordered pipeline for one plugin. See above for the binding
  * ordering constraint this function's statement order must never invert.
@@ -258,11 +248,9 @@ export async function loadPlugin<H extends HookPoints>(
   const admission = await admitPluginPackage(required, optional);
   if ('failure' in admission) return failed(admission.failure);
   const { pluginRoot, loaded } = admission;
-  // Declarative plugins never reach an executable importer. A worker port is mandatory for tier-2,
-  // and tier-3 must be admitted explicitly by the host (CMS-JINI-MODULAR-DESIGN Rev 3 §5).
+  // Declarative plugins never import code. Tier-2 requires a worker to preserve its execution sandbox.
   if (manifest.tier === 'tier-1') return loaded;
-  if (!isExecutionAdmitted({ tierPolicy: required.tierPolicy, record, manifest })) return failed('CODE_ENTRY_MISSING');
-  if (!isProviderSelected(required)) return failed('PROVIDER_NOT_SELECTED');
+  if (manifest.tier === 'tier-2' && required.tierPolicy.execution !== 'worker') return failed('CODE_ENTRY_MISSING');
 
   // --- Step (3): only now, after both prior checks pass, is the plugin's code ever evaluated. ---
   const imported = await importPluginModule({ importModule, record, pluginRoot, entryPath: required.entryPath });

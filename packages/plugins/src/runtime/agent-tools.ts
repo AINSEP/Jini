@@ -86,8 +86,23 @@ export function createPluginAgentToolCatalog({ copy }: { copy: PluginHostCopy },
   return [
   {
     name: pluginManagementToolIds.list,
-    description:
-      "Read the plugin inventory: every discovered plugin (built-in and site-installed) with its id, name, version, source, trust tier, validation status, current enabled state, and any validation errors. Read-only. Also returns agentPlugins: every installed Agent Plugin (pluginId, version, archiveDigest, skill names, and exports with component/version/props schema/consent/availability and a ready embed snippet).",
+    purpose: "List installed site-runtime plugins and Agent Plugins with status and exports.",
+    description: `Read the plugin inventory: every discovered site-runtime plugin (built-in and site-installed) and every installed Agent Plugin in this workspace.
+Use when: You need to inspect installed plugins, find a plugin's family and ID, check enabled state, validation status, trust tier, conflicts, or list Agent Plugin skills and embeddable exports before enabling, uninstalling, or calling plugin tools.
+Don't use when: You want to search local Agent Plugins by task or capability query — use search_agent_plugin_local instead. To turn a plugin on or off, use plugins_set_enabled; to install or remove a plugin, use plugins_install or plugins_uninstall.
+Arguments: None ({}). Any supplied fields are rejected.
+Returns: { plugins, agentPlugins }. Enabled site-runtime entries return id, name, version, source, trust tier, validation status, enabled state, validation errors, and conflicts; disabled site-runtime entries return { id, enabled: false, status, description }. Active Agent Plugins return { pluginId, version, archiveDigest, skills, exports }; inactive ones return { pluginId, enabled: false, description } (agentPlugins degrades to [] if Agent Plugin indexing fails).
+Side effects: None — read-only discovery scan; changes no plugin state.
+Fails when: Unexpected arguments are supplied (ToolInputError), caller lacks admin.plugins.read permission (ForbiddenError), or site-plugin discovery/activation storage fails.`,
+    metadata: {
+      search: {
+        keywords: "plugins list inventory installed extensions site runtime agent plugins enabled status exports",
+        queries: [
+          "What plugins are installed on this site?",
+          "Show me which plugins are enabled or disabled.",
+        ],
+      },
+    },
     sideEffects: "none",
     authorization: { permission: "admin.plugins.read" },
     inputExample: {},
@@ -95,17 +110,24 @@ export function createPluginAgentToolCatalog({ copy }: { copy: PluginHostCopy },
   },
   {
     name: pluginManagementToolIds.setEnabled,
+    purpose: "Enable or disable an installed site-runtime plugin or Agent Plugin.",
     description:
-      `Turns a plugin ON or OFF. This is the ONE tool for enabling and disabling plugins, and it covers BOTH of ${copy.productName}'s plugin systems — ` +
-      "say which with the required 'family' argument: 'agent-plugin' for an Agent Plugin found by search_agent_plugin_local (e.g. the " +
-      `image/video plugin), 'site-runtime' for a ${copy.sitePluginFormat} site plugin listed by ${copy.pluginListToolName}. Use this when the ` +
-      "user asks to enable, disable, turn on, turn off, activate or deactivate a plugin, or when a plugin you need is installed but not " +
-      "active. Both switches run directly. Agent Plugins may still require account sign-in through agent_plugin_connect. " +
-      "Author site-local behavior with plugin_source_create/open → write/edit → seal → enable (family 'site-runtime'). " +
-      "Site plugins support content filters, content types and fields, plus sdk.routes.add (http.route.register + contributes.routes, mounted under /api/p/<plugin-id>), sdk.tools.add (tools.register + contributes.tools, ids p_<normalized-plugin-id>__<name>), and sdk.widgets.add (render.contribute + contributes.widgets, public SSR partials). Refuses to enable a site-runtime plugin whose discovery status is 'invalid' " +
-      "or 'incompatible'; enabling one with a data module runs live schema DDL (snapshot-protected, transactional schema changes) — reversible in the sense that disabling flips the " +
-      "activation flag back, but not a pure no-op toggle. Installing and uninstalling are SEPARATE tools, deliberately: this one only flips " +
-      "an already-installed plugin's switch and its listed access; it never installs or removes plugin packages.",
+      `Turns an installed plugin ON or OFF. This covers BOTH of ${copy.productName}'s plugin systems.\n` +
+      `Use when: The user asks to enable, disable, turn on, turn off, activate, or deactivate an installed ${copy.sitePluginFormat} site plugin (from ${copy.pluginListToolName}) or Agent Plugin (from search_agent_plugin_local), or when a needed installed plugin is currently off.\n` +
+      `Don't use when: You do not yet know the plugin's family or ID — call ${copy.pluginListToolName} or search_agent_plugin_local first. To install or uninstall a plugin package, use plugins_install or plugins_uninstall instead. To sign an enabled Agent Plugin into an account, use agent_plugin_connect. To author site-local behavior, use plugin_source_create/open → write/edit → seal → enable.\n` +
+      `Arguments: family (required: 'site-runtime' for a ${copy.sitePluginFormat} site plugin or 'agent-plugin' for an Agent Plugin), pluginId (required non-empty string from the matching list/search tool), and enabled (required boolean: true to turn on, false to turn off).\n` +
+      "Returns: On success, { changed: true, cancelled: false, family, plugin | agentPlugin, warnings?, restartRequired, note } — report a change only when changed is true, and follow note (Agent Plugins load guidance with load_agent_plugin and may need account sign-in through agent_plugin_connect; site-runtime plugins support content filters, content types/fields, sdk.routes.add, sdk.tools.add, and sdk.widgets.add, and enabling sets restartRequired: true for contributed tools). Non-throwing refusals return { changed: false, cancelled, family, pluginId, restartRequired: false, reason, code?, providerPluginId?, note } with reason 'linked', 'host-incompatible', 'update-pending', 'activations-busy', 'activations-unreadable', or declined/abandoned confirmation.\n" +
+      "Side effects: Mutates durable workspace activation state. Both switches run directly when no additional consent is needed. Enabling a site-runtime plugin with a data module runs live schema DDL (snapshot-protected, transactional schema changes). Enabling an Agent Plugin can provision MCP connections. For either family, disabling flips the activation flag back and takes effect immediately, lowering tool access while retaining saved Agent Plugin connection rows and credentials. Never installs or removes plugin packages.\n" +
+      "Fails when: Input is not an object or family/pluginId/enabled is missing or invalid (ToolInputError), caller lacks admin.plugins.enable permission (ForbiddenError), pluginId is not installed or missing from discovery (ToolInputError), the installed plugin or access changed before commit (ToolInputError `PLUGINS_STALE_APPROVAL`), a site-runtime plugin's status is 'invalid'/'incompatible' or collides with another plugin's names (`PLUGINS_CONFLICT` via PluginConflictError), or activation storage fails.",
+    metadata: {
+      search: {
+        keywords: "enable disable plugin turn on off activate deactivate toggle site runtime agent plugin",
+        queries: [
+          "Enable the plugin I just installed.",
+          "Turn off this plugin in my workspace.",
+        ],
+      },
+    },
     sideEffects: "mutates-durable-state",
     authorization: { permission: "admin.plugins.enable" },
     inputExample: { family: "site-runtime", pluginId: "example-plugin", enabled: false },
@@ -114,20 +136,24 @@ export function createPluginAgentToolCatalog({ copy }: { copy: PluginHostCopy },
   },
   {
     name: pluginManagementToolIds.uninstall,
+    purpose: "Uninstall a site-installed runtime plugin or workspace Agent Plugin after human confirmation.",
     description:
-      `Uninstalls a plugin. This is the ONE tool for uninstalling plugins, and it covers BOTH of ${copy.productName}'s plugin systems — say ` +
-      "which with the required 'family' argument, same as plugins_set_enabled. For family 'site-runtime': moves a " +
-      "site-installed plugin to the Trash (restorable for 60 days from Admin → Trash; only a human can delete it permanently), " +
-      "removing it for all workspaces on this site. Refused if the plugin is a built-in (nothing to remove), or if it is " +
-      "currently enabled in ANY workspace (the on-disk artifact is shared across every workspace this instance serves, so " +
-      "removing it while another workspace still has it enabled would silently break that workspace) — call " +
-      "plugins_set_enabled with enabled:false everywhere it is on first. For family 'agent-plugin': PERMANENTLY removes the " +
-      `Agent Plugin from THIS workspace — its package and activation record. This is NOT reversible from inside ${copy.productName}: there ` +
-      "is no Trash for this family, and reinstalling means re-running the install with the plugin's archive. Refused if the " +
-      `id is not installed in this workspace or is BUNDLED with ${copy.productName} (bundled plugins are re-seeded on every boot) — call ` +
-      "plugins_set_enabled with family 'agent-plugin' and enabled false instead. Either way, ALWAYS ASKS THE HUMAN FIRST: " +
-      "this tool opens a confirmation dialog and waits for their answer; nothing is removed unless they confirm, and a " +
-      "cancel or no answer comes back as a result, not an error.",
+      `Uninstalls a plugin across both ${copy.productName} plugin systems after explicit human confirmation: moves a site-installed 'site-runtime' plugin to Admin Trash (restorable for 60 days) or permanently removes a workspace 'agent-plugin'.\n` +
+      "Use when: The user explicitly asks to uninstall or remove a site-installed runtime plugin or a non-bundled workspace Agent Plugin.\n" +
+      `Don't use when: You only want to disable a plugin (use plugins_set_enabled with enabled: false — required first everywhere a site-runtime plugin is enabled, and required for built-in or bundled plugins), inspect installed plugins (use ${copy.pluginListToolName} or search_agent_plugin_local), or install/replace a plugin (use plugins_install).\n` +
+      `Arguments: family (required: 'site-runtime' for a ${copy.sitePluginFormat} site plugin from ${copy.pluginListToolName}, or 'agent-plugin' for an Agent Plugin from search_agent_plugin_local — never guessed) and pluginId (required non-empty string).\n` +
+      "Returns: For confirmed site-runtime removal, { pluginId, trashed }; if declined, expired, abandoned, or changed during confirmation, returns { pluginId, uninstalled: false, cancelled, reason, note } (including reason 'changed-since-confirmation') instead of throwing. Agent Plugin removal returns the workspace Agent Plugin uninstall result.\n" +
+      `Side effects: Always opens a human confirmation dialog first and removes nothing unless confirmed. For 'site-runtime', moves the shared on-disk plugin to Admin Trash across all workspaces (restorable for 60 days; only a human can delete permanently). For 'agent-plugin', permanently deletes the package and activation record from this workspace with no Trash inside ${copy.productName}.\n` +
+      `Fails when: Input is not an object or family/pluginId is missing or invalid (ToolInputError), caller lacks admin.plugins.enable permission (ForbiddenError), site-runtime preview refuses an unknown plugin (PluginNotFoundError), built-in plugin (NotUninstallableError), or still-enabled plugin (EnabledError) before confirmation, or Agent Plugin uninstall refuses a plugin that is not installed or is BUNDLED with ${copy.productName}.`,
+    metadata: {
+      search: {
+        keywords: "uninstall remove delete trash plugin site runtime agent plugin package",
+        queries: [
+          "Uninstall this plugin from my site.",
+          "Remove the Agent Plugin I installed earlier.",
+        ],
+      },
+    },
     sideEffects: "deletes-durable-state",
     authorization: { permission: "admin.plugins.enable" },
     inputExample: { family: "site-runtime", pluginId: "example-plugin" },

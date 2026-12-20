@@ -154,8 +154,14 @@ function readAgentTools(): AgentToolDefinition[] {
   return [
     {
       name: "settings_list_definitions",
-      description:
-        "Lists active setting definitions visible to this workspace (platform core/theme definitions plus this workspace's own site-owned definitions), optionally filtered by search text and exact namespace: namespace, key, owner kind, scope bitmask, status, version, schema, agentWritable and confirmationRequired. Use before writing a setting. Metadata only — never a value.",
+      purpose: "Find the settings available in this workspace.",
+      description: `Find the settings available in this workspace.
+Use when: You need a setting's key, allowed scopes, value schema, or confirmation policy.
+Don't use when: You need a current value. Use settings_get_effective or settings_get_raw.
+Arguments: Optionally pass search to filter namespace.key case-insensitively or namespace for an exact namespace match.
+Returns: data contains definition rows with namespace, key, ownerKind, scopes, status, version, schema, agentWritable, and confirmationRequired.
+Side effects: Reads workspace and platform definitions.
+Fails when: ToolInputError for malformed filters. ForbiddenError without settings.read.definitions.`,
       sideEffects: "none",
       authorization: { permission: "settings.read.definitions" },
       inputSchema: LIST_DEFINITIONS_SCHEMA,
@@ -163,8 +169,14 @@ function readAgentTools(): AgentToolDefinition[] {
     },
     {
       name: "settings_get_effective",
-      description:
-        "Returns the effective (precedence-resolved: user, then workspace, then global, then default) value of every active setting registered in a namespace.",
+      purpose: "See which setting values apply in a namespace.",
+      description: `See which setting values apply in a namespace.
+Use when: You need the values currently in effect after inheritance and overrides.
+Don't use when: You need each layer for one setting. Use settings_get_raw. To find configurable keys, use settings_list_definitions.
+Arguments: Pass namespace and optionally principalId. Omit principalId to read your own user layer.
+Returns: data contains key, value, sourceLayer, and defVersion for each resolved setting in the namespace.
+Side effects: Reads settings.
+Fails when: ToolInputError for malformed arguments. ForbiddenError without settings.read or when reading another principal without settings.user.read.`,
       sideEffects: "none",
       authorization: { permission: "settings.read" },
       inputSchema: GET_EFFECTIVE_SCHEMA,
@@ -172,7 +184,14 @@ function readAgentTools(): AgentToolDefinition[] {
     },
     {
       name: "settings_get_raw",
-      description: "Returns the per-layer raw values (global, workspace, user, default) of one setting key, unresolved by precedence.",
+      purpose: "Compare the stored layers for one setting.",
+      description: `Compare the stored layers for one setting.
+Use when: You need to identify whether a user, workspace, or global override is set.
+Don't use when: You need the values that actually apply across the namespace. Use settings_get_effective.
+Arguments: Pass namespace and key from settings_list_definitions. Optionally pass principalId to read a different user layer.
+Returns: key, global, workspace, user, and default. Unset or cleared override layers are null.
+Side effects: Reads one setting definition and its override layers.
+Fails when: ToolInputError for malformed arguments. ForbiddenError without settings.read.raw or when reading another principal without settings.user.read. A missing definition throws an Error.`,
       sideEffects: "none",
       authorization: { permission: "settings.read.raw" },
       inputSchema: GET_RAW_SCHEMA,
@@ -187,8 +206,14 @@ function boundedWriteAgentTools(): AgentToolDefinition[] {
   return [
     {
       name: "settings_set_ui_preference",
-      description:
-        "Sets one of the operator's own admin-UI preferences (interface language, theme, accent color, or notification sounds) and returns the stored value. Writes only to the calling operator's own user layer — it cannot target another operator, another scope, or any setting outside its fixed list. Use settings_get_effective to read current values first.",
+      purpose: "Change one of your own admin interface preferences.",
+      description: `Change one of your own admin interface preferences.
+Use when: You want to change your theme, language, accent color, or notification preferences.
+Don't use when: You need to change a different registered setting. Use settings_set_value.
+Arguments: Pass a supported setting ID and the value required by that preference.
+Returns: setting, stored value, scope (user), and revisionSeq.
+Side effects: Writes an override in the caller's user layer.
+Fails when: ToolInputError for malformed input. An unsupported setting or missing value throws an Error. The settings service can reject a missing definition, invalid value, or denied write.`,
       sideEffects: MUTATES_DURABLE_STATE,
       // The narrowest write grant in the system, and it is what this tool derives BECAUSE it never
       // names a target principal (`write-service.ts`'s `deriveRequiredPermission`). Declared here
@@ -200,7 +225,14 @@ function boundedWriteAgentTools(): AgentToolDefinition[] {
     },
     {
       name: "settings_set_value",
-      description: "Sets one registered setting at workspace scope (default) or the caller's own user scope. Call settings_list_definitions for valid keys, schemas, scopes and confirmation policy. Returns {key, scope, previous, value, revisionSeq}; previous is the old override, or null if absent. Privacy, instructions and host-protected assistant settings need a human confirmation card; the agent cannot confirm itself. Rejects unknown/tombstoned keys, disallowed scopes, invalid values and missing permissions. Cannot write globally, target another operator, reset a namespace or change definitions.",
+      purpose: "Save one registered setting override.",
+      description: `Save one registered setting override.
+Use when: You want to set a workspace-wide or personal value and have identified a writable key with settings_list_definitions.
+Don't use when: You want to restore inheritance. Use settings_clear_value. For your own admin interface preferences, use settings_set_ui_preference.
+Arguments: Pass namespace, key, and JSON value matching the definition schema. scope is workspace by default or user for your own override.
+Returns: key, scope, previous, value, and revisionSeq. previous is null when there is no prior override.
+Side effects: Writes one override. Protected changes require human confirmation.
+Fails when: ToolInputError for invalid input, unknown or unsupported keys or scopes, denied writes, missing or declined confirmation, stale revisions, or a run that ends before the write.`,
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: "settings.workspace.write" },
       inputSchema: SET_VALUE_SCHEMA,
@@ -209,7 +241,14 @@ function boundedWriteAgentTools(): AgentToolDefinition[] {
     },
     {
       name: "settings_clear_value",
-      description: "Clears one setting override at workspace scope (default) or the caller's own user scope so the next layer/default applies. Use to put one setting back to its inherited value; not to reset a namespace or delete a definition. Returns {key, scope, previous, effective}; restore a non-null previous override with settings_set_value. Protected assistant settings require a human confirmation card. Rejects unknown/tombstoned keys, disallowed scopes and missing permissions; cannot target global or another operator's layer.",
+      purpose: "Remove one setting override to restore inheritance.",
+      description: `Remove one setting override to restore inheritance.
+Use when: You want one workspace or personal setting to inherit its value again.
+Don't use when: You want to replace the override with a particular value. Use settings_set_value.
+Arguments: Pass namespace and key from settings_list_definitions. scope is workspace by default or user for your own override.
+Returns: key, scope, previous, and effective. previous and effective can be null.
+Side effects: Clears one override. Protected changes require human confirmation.
+Fails when: ToolInputError for invalid input, unknown or unsupported keys or scopes, denied writes, missing or declined confirmation, stale revisions, or a run that ends before the write.`,
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: "settings.workspace.write" },
       inputSchema: CLEAR_VALUE_SCHEMA,

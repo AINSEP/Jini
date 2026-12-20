@@ -17,7 +17,7 @@ TypeScript `moduleResolution: "node"` consumers, which ignore `exports`.
 | `./ports` | universal | The interfaces a host binds: `ConnectorInstaller`, `RegistryFetch`, `ListingCache`, `Clock`, `ConnectorCatalogPort`, `ConnectorsCopy`, and the listing/result data types. Types only. |
 | `./catalog` | universal | `createRegistryClient` over the MCP registry, zod-validated pages with cache fallback, `normalizeEntry`, `filterListings`, `mergeCurated`, `listingFromUrl`. |
 | `./mcp` | node | `createMcpFederationInstaller`: `ConnectorInstaller` over `@jini-ai/mcp`'s hosted federation store and the host's OAuth sign-in service. |
-| `./tools` | universal | `find_connector` / `connect_connector` catalog, handlers, risk map and approval preview. |
+| `./tools` | universal | `find_connector` / `connect_connector` catalog, handlers, risk map and target-bound approval. Wire the host confirmation transport through `askHuman` when creating the handlers. Use `deliverAuthUrl` to send private OAuth links directly to the person. |
 | `./react` | browser | `ConnectorsPage`, `ConnectorCard`, `useConnectorCatalog`, `useConnectorInstaller` and the optional `ConnectorUiProvider`. |
 
 ## Ports first
@@ -36,8 +36,11 @@ const listings = filterListings({ listings: mergeCurated({ registry: page.listin
 ```
 
 `RegistryFetch` is a fetch-like function (`({ url, signal? }) => response`), so the
-catalog runs on the host's transport and in tests without one. `ListingCache` is a
-TTL cache whose `set` receives the absolute expiry, keeping the cache clock-free.
+client can read the response's byte stream and cancel through the signal. Native
+`Response` works directly. Each page defaults to 4 MiB, 15 seconds and at most
+1,000 entries. The client accepts `maxResponseBytes` and `timeoutMs` overrides.
+`ListingCache` is a TTL cache whose `set` receives the absolute expiry. Use
+`onCacheError` for coded cache diagnostics.
 
 ## Trust rules
 

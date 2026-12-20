@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 1,
+  "tools": [
+    {
+      "name": "parse_tracker",
+      "purpose": "Parse a CSV or Markdown job-application tracker into structured application rows.",
+      "description": "Parse a CSV or Markdown application tracker into structured job-application drafts.\nUse when: The user supplies an existing job tracker as Markdown tables or CSV rows and you need normalized company, role, status, URL, and metadata records.\nDon't use when: You want to fetch live job openings from a Greenhouse board — use job_feed instead. To parse an already-fetched Greenhouse JSON feed, use parse_feed.\nArguments: Pass exactly one of markdown (string up to 2,000,000 chars containing Markdown table(s) outside code fences) or csvRows (up to 501 rows of up to 100 string cells, first row headers). Tables must include Company, Role, and Status columns (aliases supported).\nReturns: { rows: [{ line, trackerStatus, input: { typeId: 'job-application', title, fields, sourceUrl, status, reason?, evidence? } }], ignored } where ignored counts skipped rows with a mismatched width or missing company or role.\nSide effects: None — pure in-memory parsing; writes no files and submits no applications.\nFails when: Schema validation rejects missing, oversized, or combined inputs; throws Error `Choose a tracker with at most 500 application rows.` if over 500 valid rows are found; throws Error `Include tracker rows with Company, Role, and Status columns.` if no valid rows are parsed.",
+      "metadata": {
+        "title": "Parse job application tracker",
+        "search": {
+          "keywords": "job tracker parse csv markdown table application spreadsheet roles companies status",
+          "queries": [
+            "Import my job search spreadsheet into structured applications.",
+            "Parse this Markdown table of roles I applied to.",
+            "Turn this table of my job applications into tracker entries."
+          ]
+        }
+      },
+      "effect": "read",
+      "module": "tracker.mjs",
+      "inputSchema": {
+        "type": "object",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "markdown": {
+                "type": "string",
+                "maxLength": 2000000
+              }
+            },
+            "required": [
+              "markdown"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "csvRows": {
+                "type": "array",
+                "maxItems": 501,
+                "items": {
+                  "type": "array",
+                  "maxItems": 100,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 16000
+                  }
+                }
+              }
+            },
+            "required": [
+              "csvRows"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "job_feed",
+      "purpose": "Fetch the latest job postings from a public Greenhouse board.",
+      "description": "Read the latest posts from a public Greenhouse job board.\nUse when: You have a company's Greenhouse board slug and want to fetch up to 10 of its most recently updated public job openings.\nDon't use when: You already downloaded the Greenhouse JSON feed text and only need to normalize it — use parse_feed instead. To import a user's tracker table, use parse_tracker.\nArguments: board is a required lowercase slug matching ^[a-z0-9_-]{1,80}$ (used in https://boards-api.greenhouse.io/v1/boards/<board>/jobs).\nReturns: { url, items: [{ key, text }] } containing the board API URL and up to 10 newest postings (key is string job ID, text includes title, location, and HTTPS posting link).\nSide effects: None — read-only HTTPS GET request with an 8-second timeout and a 2 MB response limit.\nFails when: Throws Error `Use a public job board API URL.`, `The public job board could not be read.`, `The job board feed is too large.`, `The board returned an invalid jobs list.`, `The job board returned an invalid posting.`, JSON SyntaxError, or network/timeout errors.",
+      "metadata": {
+        "title": "Read public job board feed",
+        "search": {
+          "keywords": "job board greenhouse openings fetch jobs latest roles careers feed",
+          "queries": [
+            "Check the latest open roles on Acme's Greenhouse board.",
+            "Fetch recent job postings from this company's job board.",
+            "See what jobs are open on the Greenhouse board for this company."
+          ]
+        }
+      },
+      "effect": "read",
+      "module": "feed.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,80}$"
+          }
+        },
+        "required": [
+          "board"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "parse_feed",
+      "purpose": "Normalize an already-fetched Greenhouse public job feed JSON string.",
+      "description": "Normalize a previously retrieved public Greenhouse job feed JSON payload.\nUse when: You already have the raw JSON response text and URL from a Greenhouse jobs endpoint and want up to 2,000 normalized postings sorted newest first.\nDon't use when: You need to fetch the feed over the network — use job_feed instead. To parse a CSV or Markdown application tracker, use parse_tracker.\nArguments: url (required string <= 300 chars, must be https://boards-api.greenhouse.io/v1/boards/<slug>/jobs with no query, hash, or credentials) and text (required JSON string <= 2,000,000 chars).\nReturns: { items: [{ key, text }] } with up to 2,000 postings ordered by updated_at descending.\nSide effects: None — pure local JSON parsing; makes no network requests.\nFails when: Throws Error `Use a public job board API URL.`, `The board returned an invalid jobs list.`, `The job board returned an invalid posting.`, or JSON SyntaxError.",
+      "metadata": {
+        "title": "Normalize public job feed",
+        "search": {
+          "keywords": "parse job feed normalize greenhouse json job listings postings",
+          "queries": [
+            "Normalize this Greenhouse jobs JSON I already downloaded.",
+            "Extract the job titles and links from this saved job feed.",
+            "Turn this saved Greenhouse job feed into a list of open roles."
+          ]
+        }
+      },
+      "effect": "read",
+      "module": "parse-feed.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2000000
+          }
+        },
+        "required": [
+          "url",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

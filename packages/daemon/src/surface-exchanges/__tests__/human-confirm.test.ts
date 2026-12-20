@@ -136,6 +136,9 @@ it("uses an explicit offered alternative from the real exchange and reports its 
     expect(surfaces.surfaceExchanges.deliver({
       exchangeId: openId, principalId: "person", params: { decision: "confirm", choice: "once" },
     }, { toolId: "delete" })).toEqual({ ok: true });
+    expect(surfaces.surfaceExchanges.deliver({
+      exchangeId: openId, principalId: "person", params: { decision: "cancel" },
+    }, { toolId: "delete", respondedBy: "agent" })).toEqual({ ok: false, reason: "unknown-or-closed" });
   }, { exchangeLifetime: { signal: ctx.signal, runId: "r", toolId: "delete", principalId: "person", retry: async () => {} } });
   const outcome = await requireHumanConfirm({
     ctx, spec,
@@ -153,7 +156,7 @@ it("uses an explicit offered alternative from the real exchange and reports its 
   ]);
   expect(receipt.mock.calls).toEqual([
     [{ receipt: { exchangeId: "exchange", kind: "open" }, runId: "r", principalId: "person" }, {}],
-    [{ receipt: { exchangeId: "exchange", kind: "answered", confirmed: true }, runId: "r", principalId: "person" }, {}],
+    [{ receipt: { exchangeId: "exchange", kind: "answered", confirmed: true, respondedBy: "human" }, runId: "r", principalId: "person" }, {}],
   ]);
   expect(surfaces.surfaceExchanges.size()).toBe(0);
 });

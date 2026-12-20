@@ -1,6 +1,6 @@
 import type { SqliteTraceDatabase } from './contract.js';
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 5;
 const TABLES = ['runs', 'turns', 'tool_calls', 'spans', 'errors', 'resource_samples'] as const;
 
 class UnsupportedTraceSchemaError extends RangeError {
@@ -73,7 +73,15 @@ const INCIDENT_TABLES = [
   'CREATE TABLE IF NOT EXISTS trace_counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT',
   'ALTER TABLE errors ADD COLUMN synthetic INTEGER NOT NULL DEFAULT 0 CHECK (synthetic IN (0, 1))',
 ];
-const FRESH_SCHEMA = [...STRICT_TABLES, ...V2_COLUMNS, ...INDEXES, ...INCIDENT_TABLES];
+/** v4: bridge and delegated tool-use ids, so a tool call row joins the bridge's own correlation ids. */
+const SCHEMA_V4: readonly string[] = [
+  'ALTER TABLE tool_calls ADD COLUMN bridge_tool_use_id TEXT',
+  'ALTER TABLE tool_calls ADD COLUMN delegated_tool_use_id TEXT',
+];
+const SCHEMA_V5 = [
+  'ALTER TABLE tool_calls ADD COLUMN abandoned INTEGER NOT NULL DEFAULT 0 CHECK (abandoned IN (0, 1))',
+];
+const FRESH_SCHEMA = [...STRICT_TABLES, ...V2_COLUMNS, ...INDEXES, ...INCIDENT_TABLES, ...SCHEMA_V4, ...SCHEMA_V5];
 const SCHEMA_V3 = [
   ...TABLES.map(table => `ALTER TABLE ${table} RENAME TO trace_v2_${table}`),
   ...STRICT_TABLES,
@@ -87,7 +95,7 @@ const SCHEMA_V3 = [
 ];
 
 /** Every schema version's statements, applied in order from the file's stored `user_version`. */
-const MIGRATIONS: Readonly<Record<number, readonly string[]>> = { 1: SCHEMA_V1, 2: SCHEMA_V2, 3: SCHEMA_V3 };
+const MIGRATIONS: Readonly<Record<number, readonly string[]>> = { 1: SCHEMA_V1, 2: SCHEMA_V2, 3: SCHEMA_V3, 4: SCHEMA_V4, 5: SCHEMA_V5 };
 
 /** The file's schema version; a version this build does not know is refused, never guessed at. */
 async function storedVersion({ db }: { db: SqliteTraceDatabase }): Promise<number> {

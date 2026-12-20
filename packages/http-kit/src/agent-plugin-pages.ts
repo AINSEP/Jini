@@ -6,11 +6,14 @@ interface TrustedPluginPage {
 }
 type PluginVerdict<Plugin> = { readonly trusted: Plugin } | { readonly refusal: string };
 type Fragment = { html: string; assets: readonly string[] };
+export type AgentPluginPageResponse = Fragment & { readonly timeZone?: string };
 
 const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 
 export interface AgentPluginPageReaderPorts<Plugin extends TrustedPluginPage> {
   readonly findTrustedPluginPackages: (query: { workspaceId: string; filename: string; contribution: string; requireActive: true }) => Promise<readonly PluginVerdict<Plugin>[]>;
+  /** Resolve the workspace's display timezone for an authorized plugin page. */
+  readonly resolveTimeZone?: (input: { workspaceId: string; pluginId: string }) => string | undefined | Promise<string | undefined>;
   readonly readFragment: (input: { plugin: Plugin; entryPath: string }) => Promise<Fragment>;
   readonly readAsset: (input: { plugin: Plugin; assetPath: string }) => Promise<{ body: Uint8Array; contentType: string; headers: Readonly<Record<string, string>> }>;
 }
@@ -44,8 +47,8 @@ function loadPage<Plugin extends TrustedPluginPage>(plugin: Plugin, ports: Agent
 }
 
 async function servePage<Plugin extends TrustedPluginPage>(
-  { plugin, assetBase, assetPath, ports, pending }: {
-    plugin: Plugin; assetBase: string; assetPath: string | undefined;
+  { plugin, workspaceId, assetBase, assetPath, ports, pending }: {
+    plugin: Plugin; workspaceId: string; assetBase: string; assetPath: string | undefined;
     ports: AgentPluginPageReaderPorts<Plugin>; pending: WeakMap<Plugin, PageLoad>;
   },
 ): Promise<Response> {
@@ -58,7 +61,13 @@ async function servePage<Plugin extends TrustedPluginPage>(
       const asset = await ports.readAsset({ plugin, assetPath });
       return new Response(Buffer.from(asset.body), { headers: { ...asset.headers, ...headers, 'Content-Type': asset.contentType } });
     }
-    return Response.json({ ok: true, value: { html: page.html, assets: page.assets.map(path => assetBase + path) } }, { headers });
+    const timeZone = await ports.resolveTimeZone?.({ workspaceId, pluginId: plugin.pluginId });
+    const value: AgentPluginPageResponse = {
+      html: page.html, assets: page.assets.map(path => assetBase + path),
+      // Preserve the existing JSON shape for hosts without a configured zone.
+      ...(timeZone === undefined ? {} : { timeZone }),
+    };
+    return Response.json({ ok: true, value }, { headers });
   } catch {
     // Reader refusal can include file details, which must stay off the public response.
     return unavailable();
@@ -76,7 +85,7 @@ export function createAgentPluginPageHandler<Plugin extends TrustedPluginPage>(
     const match = verdicts.find(verdict => 'trusted' in verdict && verdict.trusted.pluginId === pluginId);
     if (!match || !('trusted' in match) || !match.trusted.readPageText) return unavailable();
     const assetBase = basePath + '/' + encodeURIComponent(pluginId) + '/assets/';
-    return servePage({ plugin: match.trusted, assetBase, assetPath, ports, pending });
+    return servePage({ plugin: match.trusted, workspaceId, assetBase, assetPath, ports, pending });
   };
 }
 

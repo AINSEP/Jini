@@ -5,10 +5,11 @@ const mocks = vi.hoisted(() => ({
   spawn: vi.fn(), exec: vi.fn(), invocation: vi.fn(), snapshots: vi.fn(), collect: vi.fn(), stop: vi.fn(), wait: vi.fn(),
   read: vi.fn(), write: vi.fn(), remove: vi.fn(),
 }));
-vi.mock("node:child_process", () => ({ spawn: mocks.spawn, execFileSync: mocks.exec }));
+vi.mock("node:child_process", async (importOriginal) => ({ ...await importOriginal<object>(), spawn: mocks.spawn }));
 // collectProcessTreePids is a pure helper owned by core's runtime contract; the rest of that entry stays real.
-// planCommandInvocation is recorded the same way: the planner the adapter calls with the host's command shell.
-vi.mock("@jini-ai/core/contracts/runtime", async (importOriginal) => ({ ...await importOriginal<object>(), collectProcessTreePids: mocks.collect, planCommandInvocation: mocks.invocation }));
+// planCommandInvocation is recorded at import: the planner the adapter calls with the host's command shell.
+// The collector is recorded through the injected process port.
+vi.mock("@jini-ai/core/contracts/runtime", async (importOriginal) => ({ ...await importOriginal<object>(), planCommandInvocation: mocks.invocation }));
 vi.mock("../../daemon-registry.js", () => ({ readLiveDaemonRegistryRecord: mocks.read, writeDaemonRegistryRecord: mocks.write, removeDaemonRegistryRecordIfCurrent: mocks.remove }));
 
 import { createNodeDaemonProcessAdapter, createSupervisorRegistry } from "../supervisor-node.js";
@@ -19,7 +20,7 @@ import { writeJsonFileAtomicAsync } from '@jini-ai/platform/fs';
 const testWriter = { writeJson: writeJsonFileAtomicAsync };
 
 /** The process control port (recording fakes) and the command shell the adapter now takes from its host. */
-const ports = { process: { listProcessSnapshots: mocks.snapshots, stopProcesses: mocks.stop, waitForProcessExit: mocks.wait },
+const ports = { process: { listProcessSnapshots: mocks.snapshots, collectProcessTreePids: mocks.collect, stopProcesses: mocks.stop, waitForProcessExit: mocks.wait },
   commandShell: { platform: "linux" as const, fallbackComSpec: undefined } };
 
 afterEach(() => { vi.restoreAllMocks(); vi.resetAllMocks(); });
@@ -93,7 +94,7 @@ test("Windows termination uses platform tree stopping without a POSIX group sign
   const child: SpawnedDaemonProcess = { pid: 42, on: vi.fn(), kill: vi.fn() };
   const registry = createSupervisorRegistry({ writer: testWriter, registryPath: "/host/daemon.json" });
   mocks.snapshots.mockResolvedValue([]); mocks.collect.mockReturnValue([42]); mocks.stop.mockResolvedValue({ remainingPids: [] }); mocks.remove.mockResolvedValue(undefined);
-  await createNodeDaemonProcessAdapter({ ...ports, command: "node", args: [], cwd: "/host", env: {}, registry }, { platform: "win32" }).terminateProcess({ child });
+  await createNodeDaemonProcessAdapter({ ...ports, command: "node", args: [], cwd: "/host", env: {}, registry }, { platform: "win32", execFileSync: mocks.exec }).terminateProcess({ child });
   expect(kill).not.toHaveBeenCalled(); expect(mocks.stop).toHaveBeenCalledWith({ pids: [42] });
   expect(mocks.exec).toHaveBeenCalledWith(win32.join(process.env.SystemRoot ?? process.env.windir ?? "C:\\Windows", "System32", "taskkill.exe"), ["/pid", "42", "/T", "/F"], { stdio: "ignore" });
 });
@@ -137,7 +138,7 @@ test("Windows termination waits on the port with the spawned pid before forcing 
   const registry = createSupervisorRegistry({ writer: testWriter, registryPath: "/host/daemon.json" });
   mocks.wait.mockResolvedValue(true); mocks.snapshots.mockResolvedValue([]); mocks.collect.mockReturnValue([42]);
   mocks.stop.mockResolvedValue({ remainingPids: [] }); mocks.remove.mockResolvedValue(undefined);
-  await createNodeDaemonProcessAdapter({ ...ports, command: "node", args: [], cwd: "/host", env: {}, registry }, { platform: "win32" }).terminateProcess({ child });
+  await createNodeDaemonProcessAdapter({ ...ports, command: "node", args: [], cwd: "/host", env: {}, registry }, { platform: "win32", execFileSync: mocks.exec }).terminateProcess({ child });
   expect(mocks.wait).toHaveBeenCalledWith({ pid: 42 }); expect(mocks.exec).not.toHaveBeenCalled();
   expect(mocks.stop).toHaveBeenCalledWith({ pids: [42] });
 });

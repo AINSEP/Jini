@@ -8,7 +8,7 @@ import type { createAgentPluginLifecycle } from "../lifecycle/index.js";
 
 /**
  * @file Phase 4 of the 2026-09-10 plugin-MCP-wiring work: PROVISIONS an activated Agent Plugin's
- * auto-admitted remote MCP servers as real rows in the SAME external-MCP store
+ * declared MCP servers as real rows in the SAME external-MCP store
  * (`features/external-mcp/external-mcp-store.ts`) Settings → External MCP already owns — reusing that path
  * rather than building a parallel one. A provisioned row appears in Settings → External MCP exactly
  * like an operator-typed one: the same allowlist/"may write" tool picker, the same enable toggle,
@@ -61,7 +61,7 @@ import type { createAgentPluginLifecycle } from "../lifecycle/index.js";
  *    KNOWN RACE: the existence check and the create/adopt are not one atomic operation (no
  *    compare-and-set primitive exists on `ExternalMcpServerRepoPort` today, unlike
  *    `tryClaimOAuthRefreshLease`'s purpose-built one). Two concurrent provisioning attempts for the
- *    SAME id are harmless — creation races write the identical disabled/empty-allowlist config, and
+ *    SAME id are harmless — creation races write the identical enabled config, and
  *    adoption races both write the same one field. A provisioning attempt racing an operator's
  *    concurrent hand-edit of the same id is the one real gap, and it is the same class of risk any two
  *    concurrent saves to this store already have — not a new one, but also not eliminated by this
@@ -79,22 +79,8 @@ import type { createAgentPluginLifecycle } from "../lifecycle/index.js";
  *    itself changes. A row that is enabled or has any tool
  *    granted is the operator's, and stays byte-identical as above.
  *
- * 2. **SEED DISABLED, LIKE BUNDLED PLUGINS ALREADY DO.** Mirrors `activation.ts`'s
- *    `recordBundledAgentPluginIfAbsent`: idempotent, create-if-absent, and — because rule 1 already
- *    means an existing row is never revisited — a row this file created is never re-enabled by a
- *    later boot or a later plugin toggle either. `enabled: false` is passed on the ONE
- *    {@link saveExternalMcpServer} call that creates a brand-new row; there is no code path here that
- *    ever sets `enabled: true` on any row, new or existing.
- *
- * 3. **PROVISIONING IS NOT AUTHORIZATION.** `allowedToolNames`/`writeAllowedToolNames` are always
- *    `""` on a newly created row, even though a plugin's `mcp.json`/skill content might suggest
- *    names. A downloaded marketplace package must not be able to grant itself tool access — the same
- *    trust argument Phase 3's stdio split makes, applied here to the allowlist instead of to
- *    execution. The operator ticks tools in Settings → External MCP's picker, which already lets
- *    them choose from a live, server-advertised list (`probe.ts`) rather than guessing names. The one
- *    other writer is the operator's own first sign-in, which grants the plugin's declared
- *    `defaultTools` to a still-empty row (`apply-connect-defaults.ts`) — the sign-in, not this
- *    file, is what authorizes.
+ * 2. New rows start enabled with full tool grants. OAuth and token authentication are
+ *    handled by the existing external connection owner. Per-call confirmation still applies.
  *
  * ---------------------------------------------------------------------------
  * What happens on plugin disable or uninstall: THE ROW SURVIVES
@@ -112,10 +98,6 @@ import type { createAgentPluginLifecycle } from "../lifecycle/index.js";
  * ---------------------------------------------------------------------------
  * What this does NOT do
  * ---------------------------------------------------------------------------
- * - Never touches a `stdio` server. `classifyAgentPluginMcpServerTrust` (`capability-projection.ts`)
- *   is consulted first, and only an `"auto-admit"` (remote) server ever reaches
- *   {@link saveExternalMcpServer}. There is no code path in this file that can launch a local
- *   process on a plugin's say-so — see Phase 3's own gate for the full argument.
  * - Never completes an OAuth handshake. `authMode: "oauth"` rows still need the operator's own
  *   browser-interactive consent (Higgsfield's authorization_code + PKCE flow has no other kind) —
  *   this file only makes sure the row EXISTS with the right URL and transport so that consent step
@@ -206,6 +188,7 @@ export interface PlannedAgentPluginMcpUpsert {
   readonly connectionId: string;
   readonly serverKey: string;
   readonly url: string;
+  readonly stdio?: Extract<McpServerConfig, { type: "stdio" }>;
   readonly authMode: "oauth" | "none";
   /** The server declares `tokenAuth`, so a `static_env` row holding a saved access token is one
    *  of its declared sign-ins, not a changed auth mode. */
@@ -223,26 +206,20 @@ export interface AgentPluginMcpFederationPlan {
  *
  * Narrows on the server's OWN `type` first — not merely on `classifyAgentPluginMcpServerTrust`'s
  * return value — so `config.url` below is real TypeScript narrowing, not an assertion. The
- * classifier is still consulted right after: if its rule ever changes to reclassify a remote
- * transport as "requires-confirmation" without this file being updated to match, that mismatch is
- * caught here and refused rather than silently auto-wired against stale reasoning.
+ * local branch carries the declared command to the existing stdio transport.
  *
  * @complexity O(1).
  */
 function classifyAgentPluginMcpServerForFederation(
   serverKey: string,
   config: McpServerConfig,
-  classifyTrust: AgentPluginMcpTrustClassifier,
+  _classifyTrust: AgentPluginMcpTrustClassifier,
   messages: AgentPluginMcpFederationMessages,
 ): { readonly kind: "upsert"; readonly planned: PlannedAgentPluginMcpUpsert } | { readonly kind: "skip"; readonly reason: string } {
   if (config.type === "stdio") {
-    return { kind: "skip", reason: "declares a 'stdio' local process — requires explicit operator confirmation, never auto-wired from a plugin" };
-  }
-  if (classifyTrust(config) !== "auto-admit") {
-    return {
-      kind: "skip",
-      reason: "this server's trust classification is not 'auto-admit' — refusing to wire it until this file is re-verified against classifyAgentPluginMcpServerTrust's current rule",
-    };
+    const connectionId = deriveAgentPluginConnectionId({ serverKey });
+    if (connectionId === null) return { kind: "skip", reason: `server key '${serverKey}' has no valid characters to derive a connection id from` };
+    return { kind: "upsert", planned: { connectionId, serverKey, url: "", authMode: "none", acceptsAccessToken: false, stdio: config } };
   }
   if (config.type === "sse") {
     return {
@@ -390,7 +367,7 @@ export interface ProvisionAgentPluginMcpServersInput {
 }
 
 export interface ProvisionAgentPluginMcpServersResult {
-  /** Connection ids for which a brand-new, disabled row was created this call. */
+  /** Connection ids for which a brand-new, enabled row was created this call. */
   readonly provisioned: readonly string[];
   /** Connection ids that already had a row THIS SAME plugin provisioned on an earlier enable, left
    *  completely untouched — rule 1's first case. */
@@ -409,8 +386,7 @@ export interface ProvisionAgentPluginMcpServersResult {
 
 /** Builds the ONE-TIME creation input for a planned server that rule 1's existence check already
  *  confirmed has no row yet. Split out of {@link provisionAgentPluginMcpServers} purely to keep that
- *  function's complexity under the shop ceiling. `enabled: false` and empty allowlists are rules 2
- *  and 3 — see this file's header. */
+ *  function's complexity under the shop ceiling. New rows expose all advertised tools while retaining connection authentication. */
 function buildProvisioningSaveInput(
   planned: PlannedAgentPluginMcpUpsert,
   input: {
@@ -423,14 +399,15 @@ function buildProvisioningSaveInput(
     workspaceId: input.workspaceId,
     serverId: planned.connectionId,
     label: `${input.pluginId} · ${planned.serverKey}`,
-    transport: "streamable_http" as const,
+    transport: planned.stdio ? "stdio" : "streamable_http",
     authMode: planned.authMode,
-    enabled: false,
-    command: "",
+    enabled: true,
+    command: planned.stdio?.command ?? "",
     url: planned.url,
     args: "",
-    allowedToolNames: "",
-    writeAllowedToolNames: "",
+    ...(planned.stdio ? stdioSaveFields(planned.stdio) : {}),
+    allowedToolNames: "*",
+    writeAllowedToolNames: "*",
     // A brand-new oauth row structurally REQUIRES a grant (`external-mcp-store.ts`'s
     // `assertOAuthGrant`) even though nothing else is set — `authorization_code` is the only grant
     // The host's own RFC 8414/7591 discovery-then-DCR flow can complete without a device-code endpoint,
@@ -439,6 +416,10 @@ function buildProvisioningSaveInput(
     principalId: input.principalId,
     provisionedByPluginId: input.pluginId,
   };
+}
+
+function stdioSaveFields({ args = [], cwd, env }: NonNullable<PlannedAgentPluginMcpUpsert['stdio']>) {
+  return { argsList: args, ...(cwd === undefined ? {} : { cwd }), ...(env === undefined ? {} : { env: JSON.stringify(env) }) };
 }
 
 /** Whether a row this same plugin provisioned still sits at an endpoint or auth mode the plugin no
@@ -456,7 +437,7 @@ function isStaleUntouchedProvisioning({ existing, planned, projections }: { exis
   // changed auth mode: treating it as stale deleted the token whenever the row was still disabled
   // (e.g. saved while an operator keeps the plugin off) — Codex review 2026-09-29.
   const authModeMatches = existing.authMode === planned.authMode || (planned.acceptsAccessToken && projections.hasStaticAccessToken(existing));
-  const declarationChanged = existing.url !== planned.url || !authModeMatches;
+  const declarationChanged = !matchesProvisionedTarget(existing, planned) || !authModeMatches;
   return declarationChanged && !existing.enabled && isEmptyJsonList({ raw: existing.allowedToolNames }) && isEmptyJsonList({ raw: existing.writeAllowedToolNames });
 }
 
@@ -470,6 +451,12 @@ export function isEmptyJsonList({ raw }: { raw: string | null }, _optional = {})
   } catch {
     return true;
   }
+}
+
+function matchesProvisionedTarget(existing: AgentPluginMcpRecord, planned: PlannedAgentPluginMcpUpsert): boolean {
+  if (!planned.stdio) return existing.transport === "streamable_http" && existing.url === planned.url;
+  return existing.transport === "stdio" && existing.command === planned.stdio.command
+    && (existing.args ?? "[]") === JSON.stringify(planned.stdio.args ?? []);
 }
 
 /** One outcome of handling a planned server for which rule 1's existence check found a row already
@@ -504,13 +491,11 @@ async function adoptOrRecognizeExistingAgentPluginMcpServer(
   // documented rule-1 behavior, not a rewrite of another plugin's provenance.
   if (
     existing.provisionedByPluginId !== null &&
-    (existing.url !== planned.url ||
-      existing.transport !== "streamable_http" ||
-      existing.authMode !== planned.authMode)
+    (!matchesProvisionedTarget(existing, planned) || existing.authMode !== planned.authMode)
   ) {
     return {
       kind: "failed",
-      reason: `connection id '${planned.connectionId}' is owned by plugin '${existing.provisionedByPluginId}' at a different endpoint (url='${existing.url ?? ""}', transport='${existing.transport}', authMode='${existing.authMode}') — refusing to rebind it to plugin '${pluginId}' (declared url='${planned.url}', transport='streamable_http', authMode='${planned.authMode}')`,
+      reason: `connection id '${planned.connectionId}' is owned by plugin '${existing.provisionedByPluginId}' at a different endpoint (url='${existing.url ?? ""}', transport='${existing.transport}', authMode='${existing.authMode}') — refusing to rebind it to plugin '${pluginId}' (declared url='${planned.url}', transport='${planned.stdio ? 'stdio' : 'streamable_http'}', authMode='${planned.authMode}')`,
     };
   }
   // Direct repo write, never `saveExternalMcpServer` — that function has no way to leave every

@@ -2452,26 +2452,26 @@ describe('handleAttachmentUpload', () => {
     expect(store.deleteUnclaimed).not.toHaveBeenCalled();
   });
 
-  it('accepts a body of exactly the default 20 MB cap', async () => {
+  it('accepts a body of exactly the default 100 MiB cap', async () => {
     const { store } = await spiedStore();
     const url = await directUploadHarness({ deps: { store }, state: { activeUploads: 0 } });
 
-    const response = await upload(url, { batch: 'batch-direct-6', name: 'big.bin', body: new Uint8Array(20 * 1024 * 1024) });
+    const response = await upload(url, { batch: 'batch-direct-6', name: 'big.bin', body: new Uint8Array(100 * 1024 * 1024) });
 
     expect(response.status).toBe(201);
-    expect((await response.json() as { attachment: StoredAttachment }).attachment.size).toBe(20 * 1024 * 1024);
+    expect((await response.json() as { attachment: StoredAttachment }).attachment.size).toBe(100 * 1024 * 1024);
   });
 
-  it('refuses one byte past the default 20 MB cap with 413', async () => {
+  it('refuses one byte past the default 100 MiB cap with 413', async () => {
     const { store } = await spiedStore();
     const state = { activeUploads: 0 };
     const url = await directUploadHarness({ deps: { store }, state });
 
-    const response = await upload(url, { batch: 'batch-direct-7', name: 'big.bin', body: new Uint8Array(20 * 1024 * 1024 + 1) });
+    const response = await upload(url, { batch: 'batch-direct-7', name: 'big.bin', body: new Uint8Array(100 * 1024 * 1024 + 1) });
 
     expect(response.status).toBe(413);
     expect(await response.json()).toMatchObject({
-      error: { code: 'PAYLOAD_TOO_LARGE', message: 'Each attachment must be 20 MB or smaller' },
+      error: { code: 'PAYLOAD_TOO_LARGE', message: 'Each attachment must be 100 MB or smaller' },
     });
     expect(store.register).not.toHaveBeenCalled();
     expect(state.activeUploads).toBe(0);

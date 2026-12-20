@@ -1,6 +1,7 @@
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import type { CanvasDrawingElement, CanvasPosition, CanvasSnapshot } from '../contracts.js';
-import { id, invalid, number, only, record, type Input } from './input.js';
+import type { CanvasDrawingElement, CanvasPosition, CanvasScreen, CanvasSnapshot, CanvasVectorItem } from '../contracts.js';
+import { diagnosticLabel, fieldError, id, invalid, number, only, record, rejectInput, type Input } from './input.js';
+import { readVectorItem, positionLimits as position, scaleLimits, sizeLimits } from '../vector/path.js';
 
 export interface BoardArrangement extends CanvasPosition {
   readonly id: string;
@@ -8,12 +9,27 @@ export interface BoardArrangement extends CanvasPosition {
   readonly height?: number;
 }
 
-const position = { min: -100_000, max: 100_000 };
-const scaleLimits = { min: 0.2, max: 4 };
-const sizeLimits = { min: 1, max: 100_000 };
 const MAX_DRAWING_ELEMENTS = 2_000;
 const MAX_DRAWING_BYTES = 450_000;
 const drawingTypes: ReadonlySet<string> = new Set(['rectangle', 'diamond', 'ellipse', 'arrow', 'line', 'freedraw', 'text', 'frame', 'image']);
+
+function boardIdReserved(board: CanvasSnapshot, key: string): boolean {
+  return [...board.screens, ...board.items, ...board.drawing, ...(board.screenTrash ?? [])].some(row => row.id === key);
+}
+
+// TODO(row 36): Route normalized creation through this planner and the existing board CAS.
+export function appendVectorItem({ board, item }: { board: CanvasSnapshot; item: unknown }): CanvasSnapshot {
+  // Vectors spend a separate quota so adding paths cannot consume a sketch's remaining marks.
+  if (board.items.filter(row => row.kind === 'vector').length >= 250) {
+    fieldError('items', 'at most 250 vectors', 'This board already has 250 vectors.');
+  }
+  const vector: CanvasVectorItem = readVectorItem(item);
+  // A new vector must get a new checkpoint identity across all board-owned records.
+  if (boardIdReserved(board, vector.id)) {
+    rejectInput('canvas.vector.id', `Result ID ${diagnosticLabel(vector.id)} is reserved.`);
+  }
+  return { ...board, items: [...board.items, vector] };
+}
 
 function arrangement(value: unknown): BoardArrangement {
   const input = record(value);
@@ -105,4 +121,33 @@ export function saveBoardLayout({ board, input }: { board: CanvasSnapshot; input
   const elements = currentDrawing({ board, incoming: drawing(input.drawing) });
   if (JSON.stringify(elements) === JSON.stringify(board.drawing)) return next;
   return { ...next, drawing: elements };
+}
+
+const copyGap = 32;
+
+function scaledBounds(item: CanvasScreen | CanvasSnapshot['items'][number]) {
+  const scale = item.scale ?? 1;
+  return { x: item.x, y: item.y, width: item.width * scale, height: item.height * scale };
+}
+
+export function positionBesideScreen(board: CanvasSnapshot, source: CanvasScreen): CanvasPosition {
+  const frame = scaledBounds(source);
+  const blocked = [...board.screens, ...board.items].map(scaledBounds)
+    .filter(item => item.y < frame.y + frame.height && item.y + item.height > frame.y)
+    .map(item => ({ left: item.x - frame.width - copyGap, right: item.x + item.width + copyGap }))
+    .sort((a, b) => a.left - b.left);
+
+  // A candidate x can touch either endpoint. The interval interior violates the gap.
+  let right = frame.x + frame.width + copyGap;
+  for (const interval of blocked) {
+    if (interval.left < right && right < interval.right) right = interval.right;
+  }
+  // Keep copies on the source row and try the other side when right runs out of space.
+  if (right <= position.max) return { x: right, y: source.y };
+  let left = frame.x - frame.width - copyGap;
+  for (const interval of blocked.sort((a, b) => b.right - a.right)) {
+    if (interval.left < left && left < interval.right) left = interval.left;
+  }
+  if (left >= position.min) return { x: left, y: source.y };
+  return rejectInput('canvas.screen.space', `No free position remains beside ${diagnosticLabel(source.id)}.`);
 }

@@ -1,4 +1,5 @@
 import { useId, type ReactElement } from 'react';
+import { GuidesOverlay } from './GuidesOverlay.js';
 import type { CanvasScreen } from '../contracts.js';
 import type { BoardMark, BoardSceneElement } from './ports.js';
 
@@ -7,6 +8,11 @@ const policy = "default-src 'none'; img-src data: blob:; style-src 'unsafe-inlin
 export function offlineScreenDocument({ body, viewportWidth }: { body: string; viewportWidth: number }): string {
   // CSP comes before the host-resolved body to block external resources before they can be requested.
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=${viewportWidth}"><style>html,body{margin:0;min-height:100%}</style></head><body>${body}</body></html>`;
+}
+
+function makeInert(frame: HTMLIFrameElement | null): void {
+  // Also exclude the preview from keyboard focus and assistive technology.
+  frame?.setAttribute('inert', '');
 }
 
 function ScreenMark({ mark, arrow }: { mark: BoardMark; arrow: string }): ReactElement | null {
@@ -31,8 +37,8 @@ export function ScreenMarks({ marks, width, height }: {
   </svg>;
 }
 
-export function ScreenFrame({ screen, element, body, marks = [] }: {
-  screen: CanvasScreen; element: BoardSceneElement; body: string; marks?: readonly BoardMark[];
+export function ScreenFrame({ screen, element, body, marks = [], showRulers = false }: {
+  screen: CanvasScreen; element: BoardSceneElement; body: string; marks?: readonly BoardMark[]; showRulers?: boolean;
 }): ReactElement {
   const innerWidth = screen.viewportWidth;
   const scale = element.width / innerWidth;
@@ -40,10 +46,11 @@ export function ScreenFrame({ screen, element, body, marks = [] }: {
   return <div style={{ width: element.width, height: element.height, position: 'relative', overflow: 'hidden', pointerEvents: 'none' }}>
     <div style={{ width: innerWidth, height: innerHeight, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
       <iframe
-        title={screen.title ?? 'Design screen'} tabIndex={-1} sandbox=""
+        ref={makeInert} title={screen.title ?? 'Design screen'} tabIndex={-1} sandbox=""
         srcDoc={offlineScreenDocument({ body, viewportWidth: innerWidth })}
         style={{ width: innerWidth, height: innerHeight, border: 0, pointerEvents: 'none' }}
       />
+      <GuidesOverlay screen={screen} width={innerWidth} height={innerHeight} showRulers={showRulers} />
       <ScreenMarks marks={marks} width={innerWidth} height={innerHeight} />
     </div>
   </div>;

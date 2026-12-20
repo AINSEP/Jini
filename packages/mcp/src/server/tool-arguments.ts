@@ -10,6 +10,7 @@
  */
 import type { OutputUnit } from '@cfworker/json-schema';
 import { ToolInputError, decodeToolInputObject, isNonArrayRecord, unwrapToolInputEnvelope } from '@jini-ai/core';
+import { commandValidationHint } from '@jini-ai/core/tool-command-validation';
 import { missingArgumentGuidance } from '@jini-ai/core/tool-input-repairs';
 import type { Tool } from './adapters/sdk-wire.js';
 
@@ -112,16 +113,53 @@ function assertNoMisplacedInputKey({ args, schema }: { args: Record<string, unkn
   if (misplaced !== undefined) throw new ToolInputError({ message: `move \`input.${misplaced}\` to top-level \`${misplaced}\`` });
 }
 
+function decodeDelegatedArguments({ rawArgs }: { rawArgs: unknown }): unknown {
+  const decoded = { value: decodeToolInputObject({ input: rawArgs }) };
+  if (!isNonArrayRecord(decoded)) return decoded.value;
+  const args = decoded.value;
+  // A single wrapper key can enclose the gateway envelope. Keep mixed fields for validation.
+  const keys = Object.keys(args);
+  const outer = keys[0];
+  if (keys.length === 1 && (outer === 'args' || outer === 'input' || outer === 'arguments')) {
+    const nested = { value: decodeToolInputObject({ input: args[outer] }) };
+    // Only a nested gateway id identifies an envelope rather than the tool's own fields.
+    if (isNonArrayRecord(nested) && Object.hasOwn(nested.value, 'toolId')) return nested.value;
+  }
+  return args;
+}
+
+function usesDelegatedEnvelope({ tool }: { tool: McpToolArgumentContract }): boolean {
+  return tool.argumentNormalization?.foldIntoInput === true && Object.hasOwn(tool.inputSchema.properties ?? {}, 'toolId');
+}
+
+function moveDelegatedArgsAlias({ args }: { args: Record<string, unknown> }): void {
+  // Only the bare alias is unambiguous. Preserve fields inside the canonical input object.
+  if (!Object.hasOwn(args, 'toolId') || !Object.hasOwn(args, 'args') || Object.hasOwn(args, 'input')) return;
+  if (Object.keys(args).some(key => key !== 'toolId' && key !== 'args' && key !== 'operationId')) return;
+  // A scalar args field can belong to the selected tool and already has a flat-field fallback.
+  if (!looksLikeArgumentObject({ value: args.args })) return;
+  args.input = decodeToolInputObject({ input: args.args });
+  delete args.args;
+}
+
+function looksLikeArgumentObject({ value }: { value: unknown }): boolean {
+  return isNonArrayRecord({ value }) || (typeof value === 'string' && value.trimStart().startsWith('{'));
+}
+
 /**
  * Copy the tool's transport arguments, decoding only schema-directed delegated envelopes.
  * @returns Detached arguments; declared tool-owned `input` fields retain their meaning.
  * @throws ToolInputError for JSON strings that do not encode objects.
  * @complexity O(k + n) time/space for k keys and n JSON characters; no I/O.
  */
-function argumentSource({ tool, rawArgs }: { tool: McpToolArgumentContract; rawArgs: Record<string, unknown> }): Record<string, unknown> {
+function argumentSource({ tool, rawArgs }: { tool: McpToolArgumentContract; rawArgs: unknown }): Record<string, unknown> {
+  const delegated = usesDelegatedEnvelope({ tool });
+  const checked = { value: delegated ? decodeDelegatedArguments({ rawArgs }) : rawArgs };
+  if (!isNonArrayRecord(checked)) throw new ToolInputError({ message: 'replace `arguments` with a JSON object' });
   const source = tool.argumentNormalization?.schemaInput
-    ? unwrapToolInputEnvelope({ input: rawArgs, schema: tool.inputSchema }) : rawArgs;
+    ? unwrapToolInputEnvelope({ input: checked.value, schema: tool.inputSchema }) : checked.value;
   const args = { ...(source as Record<string, unknown>) };
+  if (delegated) moveDelegatedArgsAlias({ args });
   // The gateway owns an object-valued `input`; clients sometimes JSON-encode that field.
   // Decode before folding/validation so every delegated tool receives the same object contract.
   if (tool.argumentNormalization?.foldIntoInput && Object.hasOwn(args, 'input')) {
@@ -138,9 +176,7 @@ export function normalizeToolArguments(
   { tool, rawArgs }: { tool: McpToolArgumentContract; rawArgs: unknown },
   _options: Record<string, never> = {},
 ): Record<string, unknown> {
-  const checked = { value: rawArgs };
-  if (!isNonArrayRecord(checked)) throw new ToolInputError({ message: 'replace `arguments` with a JSON object' });
-  const args = argumentSource({ tool, rawArgs: checked.value });
+  const args = argumentSource({ tool, rawArgs });
   const properties = tool.inputSchema.properties ?? {};
   applyAliases({ args, aliases: tool.argumentNormalization?.aliases ?? {} });
   coerceIntegerStrings({ args, properties });
@@ -218,7 +254,7 @@ export function argumentShapeMessage(
   const error = errors.find((entry) => entry.keyword === 'required' || entry.keyword === 'additionalProperties' || entry.instanceLocation !== '#') ?? errors[0];
   if (error === undefined) return 'supply arguments matching the declared input schema';
   const path = pointerToFieldPath({ instanceLocation: error.instanceLocation });
-  const message = namedFieldMessage({ error, path, inputSchema, ...(isKnownTool === undefined ? {} : { isKnownTool }) }) ?? `change \`${path || 'arguments'}\`: ${error.error}`;
+  const message = namedFieldMessage({ error, path, inputSchema, ...(isKnownTool === undefined ? {} : { isKnownTool }) }) ?? `change \`${path || 'arguments'}\`: ${commandValidationHint({ issue: error, schema: inputSchema })}`;
   // Wrong keys also need the accepted names and units, not a sequence of remove/retry guesses.
   if (!includeContract && !errors.some(entry => ['required', 'items'].includes(entry.keyword))) return message;
   return withArgumentContract({ message, inputSchema });

@@ -48,8 +48,6 @@ export const MAX_DECLARED_FIELDS = 50;
 export const MAX_DECLARED_QUERYABLE_FIELDS = 20;
 const MAX_LABEL_LENGTH = 100;
 
-const DECL_KEYS: ReadonlySet<string> = new Set(["key", "label", "fields"]);
-const FIELD_KEYS: ReadonlySet<string> = new Set(["name", "kind", "required", "queryable"]);
 
 /**
  * The content-type vocabulary the declaration grammar is checked against. Supplied by the host from
@@ -104,12 +102,6 @@ export interface ParseDeclaredContentTypesResult {
 
 function declError(message: string): PluginValidationError {
   return { code: "CONTENT_TYPE_DECL_INVALID", file: null, message };
-}
-
-function unknownKeyErrors(raw: Record<string, unknown>, allowed: ReadonlySet<string>, where: string): PluginValidationError[] {
-  return Object.keys(raw)
-    .filter((key) => !allowed.has(key))
-    .map((key) => declError(`${where} has an unknown key '${key}'`));
 }
 
 function optionalFlag(raw: Record<string, unknown>, flag: "required" | "queryable", where: string, errors: PluginValidationError[]): boolean {
@@ -380,7 +372,7 @@ function parseField(rules: DeclarativeRules, { raw, index, typeKey }: { raw: unk
   if (!isNonArrayRecord(holder)) return { errors: [declError(`content type '${typeKey}' field ${index} must be an object`)] };
   const record = holder.value;
   const where = `content type '${typeKey}' field '${String(record.name)}'`;
-  const errors = unknownKeyErrors(record, FIELD_KEYS, where);
+  const errors: PluginValidationError[] = [];
   const identity = fieldIdentity(rules, { raw: record, typeKey, errors });
   const required = optionalFlag(record, "required", where, errors);
   const queryable = optionalFlag(record, "queryable", where, errors);
@@ -421,7 +413,7 @@ function parseDecl(rules: DeclarativeRules, raw: unknown, index: number): { decl
   const holder = { value: raw };
   if (!isNonArrayRecord(holder)) return { errors: [declError(`contentTypes[${index}] must be an object`)] };
   const record = holder.value;
-  const errors = [...unknownKeyErrors(record, DECL_KEYS, `contentTypes[${index}]`), ...keyErrors(rules, record.key, index)];
+  const errors = keyErrors(rules, record.key, index);
   const key = String(record.key);
   if (!labelValid(record.label)) errors.push(declError(`content type '${key}' needs a label of 1-${MAX_LABEL_LENGTH} characters`));
   const fields = parseFields(rules, record.fields, key);

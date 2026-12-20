@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/plugins",
-  "version": "0.7.30",
+  "version": "0.7.35",
   "description": "Host-independent extension glue and site-plugin runtime with injected SDK, trust, archive and storage ports.",
   "license": "Apache-2.0",
   "repository": {
@@ -256,7 +256,10 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "@types/react": "^19.2.0",
-    "@types/react-dom": "^19.2.0"
+    "@types/react-dom": "^19.2.0",
+    "@types/yauzl": "3.4.0",
+    "yauzl": "3.4.0",
+    "yazl": "3.3.1"
   },
   "peerDependenciesMeta": {
     "kysely": {

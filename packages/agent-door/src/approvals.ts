@@ -1,13 +1,16 @@
+import { AGENT_SELF_APPROVAL_DISABLED, type ApprovalResponseAudit } from '@jini-ai/core';
 import type { DisplayClaim } from './display-claim.js';
 import type { ApprovalAnswer, ApprovalSource, Card, PendingApproval, AnswerReceipt } from './contracts.js';
 
 const isolatedClaim = Symbol('isolated test approval');
+
+const selfApprovalRefusal = { accepted: false, ...AGENT_SELF_APPROVAL_DISABLED };
 interface ProtectedSource extends ApprovalSource {
   [isolatedClaim]?(input: ApprovalAnswer): Promise<AnswerReceipt>;
 }
 
 type Presentation = Omit<PendingApproval, 'id'>;
-type Respond = (input: Omit<ApprovalAnswer, 'id'>) => boolean | Promise<boolean>;
+type Respond = (input: Omit<ApprovalAnswer, 'id'>, respondedBy: ApprovalResponseAudit['respondedBy']) => boolean | Promise<boolean>;
 export interface ApprovalRegistrationOptions {
   /** The callback claims this handle under the host's execution lock. The registry owns teardown. */
   displayClaim?: Pick<DisplayClaim<unknown>, 'expiresAt' | 'close'>;
@@ -15,6 +18,8 @@ export interface ApprovalRegistrationOptions {
 
 export interface ApprovalRegistry extends ApprovalSource {
   register(card: Presentation, respond: Respond, options?: ApprovalRegistrationOptions): () => void;
+  /** Trusted renderer entry point for the authenticated owner action. */
+  answerHuman(input: ApprovalAnswer): Promise<AnswerReceipt>;
 }
 
 function expired(card: PendingApproval) {
@@ -28,7 +33,9 @@ function valid(card: PendingApproval, answer: ApprovalAnswer) {
 }
 
 /** Bind a rendered card's lifetime to its existing answer callback. No token store is enumerated. */
-export function createApprovalRegistry(source: string): ApprovalRegistry {
+export function createApprovalRegistry(source: string, { auditResponse }: {
+  auditResponse?: (response: ApprovalResponseAudit) => void;
+} = {}): ApprovalRegistry {
   const cards = new Map<string, { card: PendingApproval; respond: Respond; claimed: boolean; displayClaim?: ApprovalRegistrationOptions['displayClaim'] }>();
   const listeners = new Set<() => void>();
   function changed() { for (const listener of listeners) listener(); }
@@ -39,11 +46,15 @@ export function createApprovalRegistry(source: string): ApprovalRegistry {
     entry.displayClaim?.close();
     changed();
   }
-  async function deliver(entry: NonNullable<ReturnType<typeof cards.get>>, input: ApprovalAnswer) {
+  async function deliver(entry: NonNullable<ReturnType<typeof cards.get>>, input: ApprovalAnswer, respondedBy: ApprovalResponseAudit['respondedBy']) {
     entry.claimed = true;
     try {
-      const accepted = await entry.respond({ decision: input.decision, ...(input.picks && { picks: input.picks }) });
-      if (accepted) dispose(input.id);
+      const accepted = await entry.respond({ decision: input.decision, ...(input.picks && { picks: input.picks }) }, respondedBy);
+      if (accepted) {
+        // Retire before calling the audit sink, even if the sink throws.
+        dispose(input.id);
+        auditResponse?.({ approvalId: input.id, respondedBy, decision: input.decision });
+      }
       return { accepted };
     } finally {
       // A registered display claim retires even when the operation rejects or declines the answer.
@@ -51,11 +62,12 @@ export function createApprovalRegistry(source: string): ApprovalRegistry {
       entry.claimed = false;
     }
   }
-  async function claim(input: ApprovalAnswer, isolated: boolean) {
+  async function claim(input: ApprovalAnswer, allowProtected: boolean, respondedBy: ApprovalResponseAudit['respondedBy']) {
     const entry = cards.get(input.id);
-    if (!entry || entry.claimed || !valid(entry.card, input) ||
-        (!isolated && (entry.card.humanOnly || entry.card.agentMayConfirm === false))) return { accepted: false };
-    return deliver(entry, input);
+    if (!entry || entry.claimed || !valid(entry.card, input)) return { accepted: false };
+    // Preserve the pending card and its owner reply after a disabled test attempt.
+    if (!allowProtected && isProtected(entry.card)) return { ...selfApprovalRefusal };
+    return deliver(entry, input, respondedBy);
   }
   const registry: ApprovalRegistry & ProtectedSource = {
     source,
@@ -71,10 +83,15 @@ export function createApprovalRegistry(source: string): ApprovalRegistry {
       for (const [id, { card }] of cards) if (expired(card)) dispose(id);
       return Array.from(cards.values(), entry => structuredClone(entry.card));
     },
-    answer: input => claim(input, false),
-    [isolatedClaim]: input => claim(input, true),
+    answer: input => claim(input, false, 'agent'),
+    answerHuman: input => claim(input, true, 'human'),
+    [isolatedClaim]: input => claim(input, true, 'agent'),
   };
   return registry;
+}
+
+function isProtected(card: PendingApproval): boolean {
+  return card.humanOnly === true || card.agentMayConfirm === false;
 }
 
 /** Explicit wire allowlist. Host records can contain credentials or owner/window bindings. */
@@ -86,7 +103,7 @@ function project(card: PendingApproval, source: string, id: string): Card {
     ...(card.conversationId !== undefined && { conversationId: card.conversationId }),
     ...(card.expiresAt !== undefined && { expiresAt: card.expiresAt }),
     ...(card.checkboxIds && { checkboxIds: [...card.checkboxIds] }),
-    humanOnly: card.humanOnly === true || card.agentMayConfirm === false,
+    humanOnly: isProtected(card),
   };
 }
 
@@ -95,14 +112,14 @@ export interface MergedApprovals extends ApprovalSource {
 }
 
 export function mergeApprovalSources(sources: readonly ApprovalSource[],
-  profile: { dev: boolean; testProfile?: boolean } = { dev: false }): MergedApprovals {
-  const isolated = profile.dev === true && profile.testProfile === true;
+  profile: { dev?: boolean; testProfile?: boolean; allowAgentSelfApproval?: boolean } = {}): MergedApprovals {
+  const isolated = profile.allowAgentSelfApproval ?? (profile.dev === true && profile.testProfile === true);
   const router = approvalRouter(sources, isolated);
   return { ...router, answer: input => router.answer(input) };
 }
 
-function admits(route: Route | undefined, input: ApprovalAnswer, allowHuman: boolean): route is Route {
-  return !!route && !route.claimed && !(route.card.humanOnly && !allowHuman) && valid(route.card, input);
+function admits(route: Route | undefined, input: ApprovalAnswer): route is Route {
+  return !!route && !route.claimed && valid(route.card, input);
 }
 
 interface Route { source: ProtectedSource; local: string; card: Card; claimed: boolean }
@@ -156,9 +173,9 @@ export function approvalRouter(sources: readonly ApprovalSource[], isolated: boo
   async function answer(input: ApprovalAnswer, allowHuman = isolated): Promise<AnswerReceipt> {
     await list();
     const route = [...routes.values()].find(entry => entry.card.id === input.id);
-    if (!admits(route, input, allowHuman)) {
-      return { accepted: false };
-    }
+    if (!admits(route, input)) return { accepted: false };
+    // The router also fences host sources that do not use the local registry.
+    if (route.card.humanOnly && !allowHuman) return { ...selfApprovalRefusal };
     route.claimed = true;
     const claim = allowHuman && route.source[isolatedClaim];
     const answer = claim || route.source.answer.bind(route.source);

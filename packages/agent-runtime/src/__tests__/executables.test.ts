@@ -929,6 +929,16 @@ describe('executable resolution characterization', () => {
   });
 
   describe('win32 extension handling', () => {
+    it('uses a fixed EXE, CMD, BAT order in PATH-only mode even with incompatible PATHEXT', () => {
+      onPlatform('win32');
+      for (const suffix of ['.com', '.bat', '.cmd', '.exe']) makeExecutable(path.join(dir, 'fixed' + suffix));
+      env.PATHEXT = '.com;.bat;.cmd';
+      env.PATH = dir;
+      expect(resolveOnPath({ bin: 'fixed' }, { env, state, pathOnly: true })).toBe(path.join(dir, 'fixed.exe'));
+      rmSync(path.join(dir, 'fixed.exe'));
+      expect(resolveOnPath({ bin: 'fixed' }, { env, state, pathOnly: true })).toBe(path.join(dir, 'fixed.cmd'));
+      expect(resolveOnPath({ bin: 'fixed' }, { env, state })).toBe(path.join(dir, 'fixed.com'));
+    });
     it('resolveOnPath defaults PATHEXT to .EXE;.CMD;.BAT when unset', () => {
       onPlatform('win32');
       makeExecutable(path.join(dir, 'char-bin.BAT'));

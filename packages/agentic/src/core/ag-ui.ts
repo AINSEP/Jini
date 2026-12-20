@@ -81,7 +81,7 @@ export interface AgUiRegistration {
   readonly execute: ProjectedToolRegistration['execute'];
 }
 
-/** A session-private registration requires both a bound authenticated frontend and live host admission. */
+/** Project a registered tool and honor the lifetime of any bound frontend session. */
 export function projectAgUiRegistration(
   required: ToolProjectionInput,
   optional: { authenticatedFrontend?: AbortSignal } = {},

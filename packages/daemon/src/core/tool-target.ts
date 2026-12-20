@@ -2,13 +2,7 @@ import type { ToolDescriptor, ToolRegistry } from '@jini-ai/core';
 import type { ApiError } from '@jini-ai/protocol';
 import { toolFamilySentence, unknownToolSentence } from '@jini-ai/core/tool-call-text';
 import { toolCandidates } from './tool-candidates.js';
-import { selectedFamilyMember, visibleToolFamily, type ToolFamily, type ToolFamilyPort } from './tool-family.js';
-
-/** A model run has no authenticated frontend session, even when it shares the owner's principal. */
-export function canExposeRunTool({ tool }: { tool: ToolDescriptor }, _optional: Record<string, never> = {}): boolean {
-  const scope = tool.metadata?.callerScope;
-  return scope !== 'host-only' && scope !== 'authenticated-frontend' && tool.unavailableReason === undefined;
-}
+import { selectedFamilyMember, visibleToolFamily, visibleToolFamilyPage, type ToolFamilyPage, type ToolFamilyPort } from './tool-family.js';
 
 /**
  * The one answer to "which tool did this request name?", read from descriptors only: a registered
@@ -17,7 +11,7 @@ export function canExposeRunTool({ tool }: { tool: ToolDescriptor }, _optional: 
  */
 export type ToolTarget =
   | { readonly kind: 'tool'; readonly toolId: string; readonly descriptor: ToolDescriptor }
-  | { readonly kind: 'unknown'; readonly toolId: string; readonly candidates: readonly string[]; readonly family?: ToolFamily };
+  | { readonly kind: 'unknown'; readonly toolId: string; readonly candidates: readonly string[]; readonly family?: ToolFamilyPage };
 
 /** The one id the daemon route is told about that no registry holds: an MCP-local tool, never a registry tool. */
 const MCP_LOCAL_CHECK_MESSAGES = 'check_messages';
@@ -39,17 +33,25 @@ export const CHECK_MESSAGES_INSTRUCTION = 'check_messages is an MCP-local tool; 
  */
 export function resolveToolTarget(
   { toolId, input, registry }: { readonly toolId: string; readonly input?: unknown; readonly registry: Pick<ToolRegistry, 'list'> },
-  { families }: { readonly families?: ToolFamilyPort } = {},
+  { families, familyCursor }: { readonly families?: ToolFamilyPort; readonly familyCursor?: number } = {},
 ): ToolTarget {
   const tools = registry.list({});
   const descriptor = tools.find((candidate) => candidate.id === toolId);
   if (descriptor !== undefined) return { kind: 'tool', toolId, descriptor };
   const description = families?.describeFamily({ familyId: toolId });
-  const family = description === undefined ? undefined
-    : visibleToolFamily({ familyId: toolId, description, visibleIds: new Set(tools.map(({ id }) => id)) });
-  const selected = family === undefined ? undefined : selectedFamilyMember({ family, input });
+  const family = description === undefined ? undefined : resolveFamily({ toolId, input, tools, description, familyCursor });
+  const selected = family?.selectedMember ?? (family === undefined ? undefined : selectedFamilyMember({ family, input }));
   const candidates = toolCandidates({ toolId, tools, ...(selected === undefined ? {} : { target: selected }) });
   return { kind: 'unknown', toolId, candidates, ...(family === undefined ? {} : { family }) };
+}
+
+function resolveFamily({ toolId, input, tools, description, familyCursor }: {
+  toolId: string; input: unknown; tools: readonly ToolDescriptor[];
+  description: Parameters<typeof visibleToolFamily>[0]['description']; familyCursor: number | undefined;
+}): ToolFamilyPage | undefined {
+  const required = { familyId: toolId, description, visibleIds: new Set(tools.map(({ id }) => id)) };
+  // Internal callers can still inspect the complete descriptor; HTTP requests always take a page.
+  return familyCursor === undefined ? visibleToolFamily(required) : visibleToolFamilyPage({ ...required, input, cursor: familyCursor });
 }
 
 /**
@@ -61,13 +63,21 @@ export function resolveToolTarget(
  */
 export function unknownToolMessage(
   { target }: { readonly target: Extract<ToolTarget, { kind: 'unknown' }> },
-  _optional: Record<string, never> = {},
+  { familyCursor = 0 }: { familyCursor?: number } = {},
 ): string {
   if (target.toolId === MCP_LOCAL_CHECK_MESSAGES) {
     return CHECK_MESSAGES_INSTRUCTION;
   }
-  if (target.family !== undefined) return toolFamilySentence({ familyId: target.family.id, members: target.family.members });
+  if (target.family !== undefined) return familyMessage(target.family, familyCursor);
   return unknownToolSentence({ toolId: target.toolId, candidates: target.candidates });
+}
+
+function familyMessage(family: ToolFamilyPage, cursor: number): string {
+  // Preserve the inline explanation for small, single-page families.
+  if (!cursor && family.nextCursor === undefined && family.members.length <= 4) return toolFamilySentence({ familyId: family.id, members: family.members });
+  const suggestion = family.selectedMember === undefined ? '' : ` Suggested tool: ${family.selectedMember}.`;
+  const continuation = family.nextCursor === undefined ? '' : ` Request familyCursor ${family.nextCursor} for more.`;
+  return `"${family.id}" is a tool group. Choose a member from the family details.${suggestion}${continuation}`;
 }
 
 /**
@@ -85,5 +95,5 @@ export function unknownToolDetails(
   if (family === undefined) return undefined;
   const selector = family.selector === undefined ? {}
     : { selector: { keys: [...family.selector.keys], byValue: { ...family.selector.byValue } } };
-  return { family: { id: family.id, members: [...family.members], ...selector } };
+  return { family: { id: family.id, members: [...family.members], ...selector, ...(family.nextCursor === undefined ? {} : { nextCursor: family.nextCursor }) } };
 }

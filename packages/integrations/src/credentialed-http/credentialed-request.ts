@@ -24,7 +24,7 @@ import { redactJsonResponseBody, redactResponseHeaders, resolveRedactedResponseB
 export class CredentialNotFoundError extends IntegrationError {}
 // Multiple saved origins support providers with separate API hosts. A single absolute URL keeps
 // host/path fields from drifting; compare parsed origins exactly, never prefixes or substrings.
-function allowedOriginsFor(record: CredentialTarget): readonly string[] {
+export function allowedOriginsFor(record: CredentialTarget): readonly string[] {
   return [...new Set([new URL(record.baseUrl).origin, ...record.additionalHosts])];
 }
 
@@ -46,14 +46,14 @@ const FORBIDDEN_REQUEST_HEADER_NAMES: ReadonlySet<string> = new Set(["authorizat
 const SUPPORTED_METHODS: ReadonlySet<string> = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 type SupportedMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
-function requireLabel(raw: unknown): string {
+export function requireLabel(raw: unknown): string {
   if (typeof raw !== "string" || raw.trim() === "") {
     throw new CredentialedRequestValidationError({ message: "label must be a non-empty string" });
   }
   return raw;
 }
 
-function validateMethod(raw: unknown): SupportedMethod {
+export function validateMethod(raw: unknown): SupportedMethod {
   if (typeof raw !== "string" || !SUPPORTED_METHODS.has(raw)) {
     throw new CredentialedRequestValidationError({ message: "method must be one of GET, POST, PUT, PATCH, DELETE" });
   }
@@ -63,7 +63,7 @@ function validateMethod(raw: unknown): SupportedMethod {
 /** Parse an absolute HTTP(S) request URL without userinfo; no I/O or credential-origin decision.
  * @throws CredentialedRequestValidationError for malformed input.
  * @complexity O(n) parsing for n URL characters. */
-function parseRequestUrl(candidate: unknown): URL {
+export function parseRequestUrl(candidate: unknown): URL {
   if (typeof candidate !== "string" || candidate.trim() === "") {
     throw new CredentialedRequestValidationError({ message: "url must be a non-empty string" });
   }
@@ -94,7 +94,7 @@ function resolveAllowedRequestUrl(candidate: unknown, allowedOrigins: readonly s
 }
 
 // Keep one entry's rejection logic separate so the collection validator has a single per-entry call.
-function validateHeaderEntry(key: string, value: unknown): string {
+export function validateHeaderEntry(key: string, value: unknown): string {
   if (typeof value !== "string") {
     throw new CredentialedRequestValidationError({ message: `header '${key}' must be a string value` });
   }
@@ -104,7 +104,7 @@ function validateHeaderEntry(key: string, value: unknown): string {
   return value;
 }
 
-function validateExtraHeaders(raw: unknown): Record<string, string> {
+export function validateExtraHeaders(raw: unknown): Record<string, string> {
   if (raw === undefined) return {};
   const candidate = { value: raw };
   if (!isNonArrayRecord(candidate)) {
@@ -216,10 +216,10 @@ export interface CredentialedRequestAuditPort {
 }
 
 // Per-request audit fields fixed before the send; the status (and any refusal) is added per outcome.
-type AuditBase = Omit<CredentialedRequestAuditEntry, "status" | "egressRefusal">;
+export type AuditBase = Omit<CredentialedRequestAuditEntry, "status" | "egressRefusal">;
 
 // Keep the entry's field order identical for every outcome so serialized audit lines stay stable.
-function auditEntry(base: AuditBase, status: number): CredentialedRequestAuditEntry {
+export function auditEntry(base: AuditBase, status: number): CredentialedRequestAuditEntry {
   return { label: base.label, host: base.host, method: base.method, status, bodyBytes: base.bodyBytes, at: base.at };
 }
 
@@ -321,25 +321,24 @@ export async function probeCredentialConnection(
     // URL parse errors may contain their input; probe failures must never echo caller values.
     throw new CredentialedRequestValidationError({ message: "credential probe requires an absolute HTTP(S) URL without embedded credentials" });
   }
-  return classifyCredentialProbeStatus(await sendCredentialGet({ ...required, url }, { strict: true }));
+  return classifyCredentialProbeStatus(await sendCredentialGet({ ...required, url }));
 }
 
 /** One bodyless authenticated GET shared by the probe and verification. Returns the HTTP status,
  * or 0 when the transport failed; transport errors are dropped because they can echo request values.
- * `strict` refuses redirects and bounds the whole operation (the probe contract); verification omits
- * it to keep its original follow-redirect, idle-timeout-only policy so its results do not change.
+ * Both authenticated and anonymous requests refuse redirects and have a total deadline.
  * @complexity One HTTP send plus O(r) auth matching for r scheme rules. */
 async function sendCredentialGet(
   required: { connection: CredentialConnection; url: URL; schemes: readonly CredentialSchemeRule[]; httpClient: HttpClientPort },
-  optional: { strict?: boolean } = {},
+  optional: { anonymous?: boolean } = {},
 ): Promise<number> {
   try {
     const response = await required.httpClient.send({ request: {
       method: "GET", url: required.url.href,
-      headers: { Authorization: buildAuthorizationHeader(required) },
+      headers: optional.anonymous ? {} : { Authorization: buildAuthorizationHeader(required) },
       timeoutMs: CREDENTIALED_REQUEST_TIMEOUT_MS,
-      ...(optional.strict ? { totalDeadlineMs: CREDENTIALED_REQUEST_TIMEOUT_MS } : {}),
-    } }, optional.strict ? { redirect: "error" } : undefined);
+      totalDeadlineMs: CREDENTIALED_REQUEST_TIMEOUT_MS,
+    } }, { redirect: "error" });
     return response.status;
   } catch {
     return 0;
@@ -397,7 +396,7 @@ function resolveVerificationUrl(baseUrl: string, path: unknown): URL {
  * @param optional Optional relative path and existing diagnostic mapping policy.
  * @returns The existing valid/invalid/unreachable result, without response bodies or secrets.
  * @throws CredentialedRequestValidationError for invalid labels/paths; resolver/registry errors propagate.
- * @complexity One credential resolution, registry load and bounded HTTP probe; O(r) scheme matching.
+ * @complexity One credential resolution, registry load and up to two bounded HTTP requests; O(r) scheme matching.
  * @example await verifyCustomCredential({ deps, input }, { path: "/user" });
  */
 // Probe the primary saved origin to answer whether the credential works at all, rather than trying
@@ -412,14 +411,19 @@ export async function verifyCustomCredential(required: { deps: CredentialedReque
   const auditBase: AuditBase = { label, host: url.hostname, method: "GET", bodyBytes: 0, at: checkedAt };
   const schemes = await deps.schemeRegistry.load({ workspaceId: input.workspaceId });
 
-  const status = await sendCredentialGet({ connection, url, schemes, httpClient: deps.httpClient });
+  const probe = { connection, url, schemes, httpClient: deps.httpClient };
+  const status = await sendCredentialGet(probe);
   deps.audit.record({ entry: auditEntry(auditBase, status) });
   if (status === 0) {
     return { status: "unreachable", message: `Could not reach '${label}' to verify this credential — this does not necessarily mean the credential is bad.`, checkedAt };
   }
 
   const outcomes = { ok: "valid", refused: "invalid", unavailable: "unreachable" } as const;
-  const outcome = outcomes[classifyCredentialProbeStatus(status)];
+  const classification = classifyCredentialProbeStatus(status);
+  // A public success page proves nothing about the credential. The same guarded endpoint
+  // must affirmatively reject a request that carries no Authorization header.
+  const outcome = classification === "ok" && !isAuthRejectionStatus(await sendCredentialGet(probe, { anonymous: true }))
+    ? "unreachable" : outcomes[classification];
   const authDiagnostic = isAuthRejectionStatus(status) ? mapAuthDiagnostic(connection, status, schemes, optional) : undefined;
   return { status: outcome, message: buildVerificationMessage(label, status, outcome), checkedAt, ...(authDiagnostic ? { authDiagnostic } : {}) };
 }
@@ -449,7 +453,7 @@ export interface MakeCredentialedRequestInput {
 // resolved scheme as header building: a leftover username must not invent a Basic payload never sent.
 // Keep an explicit three-way match: grouping self-describing with "not Basic" once silently used
 // Bearer's incomplete two-secret list and leaked a reflected bare value.
-function buildResponseSecrets(connection: CredentialConnection, authorizationHeader: string, schemes: readonly CredentialSchemeRule[]): readonly string[] {
+export function buildResponseSecrets(connection: CredentialConnection, authorizationHeader: string, schemes: readonly CredentialSchemeRule[]): readonly string[] {
   const resolvedScheme = resolveAuthorizationScheme(connection, schemes);
   if (resolvedScheme.kind === "self-describing") return [authorizationHeader, connection.token, resolvedScheme.value];
   if (resolvedScheme.kind === "basic") return [authorizationHeader, connection.token, buildBasicAuthPayload(resolvedScheme.username, resolvedScheme.token)];
@@ -497,7 +501,7 @@ export async function makeCredentialedRequest(required: { deps: CredentialedRequ
 }
 
 // What redaction and diagnostics need from the resolved credential; never leaves this module.
-interface ResponseRedaction {
+export interface ResponseRedaction {
   readonly connection: CredentialConnection;
   readonly schemes: readonly CredentialSchemeRule[];
   readonly secrets: readonly string[];
@@ -525,7 +529,7 @@ function describeEgressRefusal(err: unknown, policy: CredentialedRequestErrorPol
 
 // Redact before returning: headers and body may reflect the injected secrets. A 401/403 adds the
 // auth diagnostic alongside the provider's own answer, never in place of it.
-function buildExecutedResult(
+export function buildExecutedResult(
   required: { response: HttpResponse; redaction: ResponseRedaction },
   optional: Pick<CredentialedRequestOptions, "diagnosticMapper" | "responseFormat">,
 ): CredentialedRequestExecutedResult {
@@ -547,6 +551,8 @@ function redactExecutedBody(
 ): string {
   if (options.responseFormat === "json") {
     if (response.bodyTruncated || response.bodyBytesTruncated) throw new CredentialedRequestValidationError({ message: "JSON response must be complete" });
+    // A complete 204 carries no representation; expose its JSON equivalent.
+    if (response.status === 204 && response.bodyText === "") return "null";
     try {
       return redactJsonResponseBody({ bodyText: response.bodyText, token: redaction.connection.token, secrets: redaction.secrets });
     } catch {

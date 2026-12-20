@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildAgentListHandles } from '../index.js';
+import { buildAgentListHandleMap, buildAgentListHandles } from '../index.js';
 
 /**
  * @file Ported from a host app's own per-feature test suite for its `buildExternalMcpCardHandles`
@@ -23,6 +23,19 @@ describe('buildAgentListHandles', () => {
 
   it('falls back to the position for an id with nothing sluggable left in it', () => {
     expect(buildAgentListHandles({ prefix: 'mcp-server', ids: ['***', '…'] })).toEqual(['mcp-server-1', 'mcp-server-2']);
+  });
+
+  it('uses the shared item fallback and resolves collisions with actual slugs', () => {
+    const handles = buildAgentListHandles(
+      { prefix: 'entry', ids: ['item', 'item-2', '…', '***', 'valid'] },
+      { emptySlugFallback: 'item' },
+    );
+    expect(handles).toEqual(['entry-item', 'entry-item-2', 'entry-item-3', 'entry-item-4', 'entry-valid']);
+  });
+
+  it('passes the shared fallback through the id map', () => {
+    const handles = buildAgentListHandleMap({ prefix: 'entry', ids: ['…', '***'] }, { emptySlugFallback: 'item' });
+    expect([...handles]).toEqual([['…', 'entry-item'], ['***', 'entry-item-2']]);
   });
 
   it('keeps two ids that slugify identically apart', () => {

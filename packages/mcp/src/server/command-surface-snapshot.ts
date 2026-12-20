@@ -1,7 +1,8 @@
-import { isNonArrayRecord, toolRegistryRevision, type ToolDescriptor } from '@jini-ai/core';
+import { toolRegistryRevision, type ToolDescriptor } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createMemoryCatalog } from '@jini-ai/core/tool-catalog-memory';
 import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
+import type { ToolSearchEngine } from '@jini-ai/core/tool-search-ranker';
 import { inspectCommand } from './command-validation.js';
 import type { CommandDefinition, CommandSurfaceHost, LiveCommands, SurfaceCommand, UnavailableTool } from './command-surface-types.js';
 import { commandSource } from './tools/tool-catalog-tools.js';
@@ -19,35 +20,49 @@ export function isStaticSource(source: Source): source is readonly SurfaceComman
 }
 
 function descriptorOf(command: CommandDefinition, schema: CommandSchema): ToolDescriptor {
-  const { id, description, input, readOnly, usageNotes } = command;
+  const { id, description, purpose, input, readOnly, usageNotes } = command;
   const descriptor = { id, description, inputSchema: schema(input), ...(readOnly === undefined ? {} : { readOnly }),
-    ...(usageNotes === undefined ? {} : { usageNotes }) };
+    ...(usageNotes === undefined ? {} : { usageNotes }), ...(purpose === undefined ? {} : { purpose }) };
   // Read optional metadata inside core's example check, never inside schema conversion.
   return Object.defineProperty(descriptor, 'inputExample', { get: () => command.example, enumerable: true });
 }
 
+function withStatus(checked: ReturnType<typeof inspectCommand<ToolDescriptor>>, unavailableReason: string | undefined) {
+  // A schema diagnostic takes precedence when there is no safe contract to dispatch.
+  if (unavailableReason === undefined || 'reason' in checked) return checked;
+  return { ...checked, descriptor: { ...checked.descriptor, unavailableReason } };
+}
+
 function prepareCommand(original: SurfaceCommand, schema: CommandSchema) {
-  if (!isStructuralCommand(original)) return inspectCommand(original, { generateExample: false });
+  if (!isStructuralCommand(original)) {
+    // Preserve lazy example access while checking the schema independently of authored status.
+    const fields = Object.getOwnPropertyDescriptors(original);
+    Reflect.deleteProperty(fields, 'unavailableReason');
+    const descriptor = Object.defineProperties({}, fields) as ToolDescriptor;
+    return withStatus(inspectCommand(descriptor, { generateExample: false }), original.unavailableReason);
+  }
   const descriptor = orFallbackSync({
     work: () => descriptorOf(original, schema), fallback: undefined, step: 'Read command input schema',
   });
-  if (descriptor && descriptor.inputSchema != null) return inspectCommand(descriptor);
+  if (descriptor && descriptor.inputSchema != null) return withStatus(inspectCommand(descriptor), original.unavailableReason);
   const { id, description, readOnly } = original;
   return inspectCommand({ id, description, ...(readOnly === undefined ? {} : { readOnly }),
     unavailableReason: `Command "${id}" is unavailable because its input schema could not be read.` });
 }
 
 function indexedRow({ original, descriptor }: { original: SurfaceCommand; descriptor: ToolDescriptor }) {
-  const { id, description = id, inputSchema } = descriptor;
-  const keywords = isStructuralCommand(original) ? original.keywords?.join(' ') : original.metadata?.search?.keywords;
-  // The empty-string defaults deliberately opt all surface rows into weighted search.
-  // Leaving both fields undefined would select legacy substring scoring.
+  const { id, description = id, purpose, inputSchema, metadata } = descriptor;
+  // Structural command aliases are search vocabulary. Only registered descriptor copy is public.
+  const authoredKeywords = isStructuralCommand(original) ? original.keywords?.join(' ') : descriptor.keywords;
+  const keywords = [authoredKeywords, metadata?.search?.keywords].filter(Boolean).join(' ');
+  // Index authored notes only. Command inspection can append generated example instructions.
+  // Every row carries keywords and usage notes, even empty, so all rows index the same fields.
   return { id, inputSchema, inputSignature: discoveryInputSignature({ inputSchema }), source: 'command',
-    description, keywords: keywords ?? '', usageNotes: original.usageNotes ?? '' };
+    description, ...(purpose === undefined ? {} : { purpose }), keywords, usageNotes: original.usageNotes ?? '' };
 }
 
-function createDefaultIndex(rows: readonly ReturnType<typeof indexedRow>[]) {
-  const { search, describe } = createMemoryCatalog(rows);
+function createDefaultIndex(rows: readonly ReturnType<typeof indexedRow>[], engine: ToolSearchEngine | undefined) {
+  const { search, describe } = createMemoryCatalog(rows, { engine });
   // Blank input would return the whole memory catalog, and punctuation can match incidental separators.
   // Neither is evidence for a command match.
   return { describe, search: (request: Parameters<typeof search>[0], options?: Parameters<typeof search>[1]) =>
@@ -64,10 +79,8 @@ function prepareRow({ original, schema, byId, reservedId }: {
   if (id === reservedId) throw new SnapshotCommandError(id, 'reserved');
   if (byId.has(id)) throw new SnapshotCommandError(id, 'duplicate');
   try {
-    if (!isPublicCommand(original)) return [];
     const availability = prepareCommand(original, schema);
     byId.set(id, { original, availability });
-    if ('reason' in availability) return [];
     return [indexedRow({ original, descriptor: availability.descriptor })];
   } catch (cause) {
     throw new SnapshotCommandError(id, 'prepare', { cause });
@@ -76,7 +89,7 @@ function prepareRow({ original, schema, byId, reservedId }: {
 
 function prepareSnapshot(
   { commands, schema, report, reservedId, revision }: { commands: readonly SurfaceCommand[]; schema: CommandSchema; report: Report; reservedId: string; revision: string | number },
-  { live = false }: { live?: boolean } = {},
+  { live = false, engine }: { live?: boolean; engine?: ToolSearchEngine | undefined } = {},
 ) {
   const byId: SnapshotEntries = new Map();
   const rejected = new Map<string, UnavailableTool>();
@@ -90,7 +103,7 @@ function prepareSnapshot(
   });
   // Collect live faults in one pass for CI, but never publish a partial revision.
   if (rejected.size) throw new RejectedRevisionError([...rejected.values()]);
-  const index = createDefaultIndex(rows);
+  const index = createDefaultIndex(rows, engine);
   const unavailable: UnavailableTool[] = [];
   for (const [id, { original, availability }] of byId) {
     if ('reason' in availability) {
@@ -128,22 +141,18 @@ function commandRejection(error: SnapshotCommandError, original: SurfaceCommand)
   return Object.freeze({ id: error.commandId, source, reason: `${commandPreparationMessage(error.commandId, error.fault)} Keeping the last good commands.` });
 }
 
-function isPublicCommand(command: SurfaceCommand): boolean {
-  const metadata = { value: command.metadata };
-  if (!isNonArrayRecord(metadata)) return true;
-  const scope = metadata.value.callerScope;
-  return scope !== 'host-only' && scope !== 'authenticated-frontend';
-}
-
 export type PreparedSnapshot = ReturnType<typeof prepareSnapshot>;
 
-/** Capture one immutable index per registry revision, with no permissions cached across calls.
+/** Capture one immutable index per registry revision, used by both discovery and execution.
  * Only an accepted revision replaces the cached index; the snapshot records which one it is. */
-export function commandSnapshots({ source, schema, report, reservedId }: { source: Source; schema: CommandSchema; report: Report; reservedId: string }) {
+export function commandSnapshots(
+  { source, schema, report, reservedId }: { source: Source; schema: CommandSchema; report: Report; reservedId: string },
+  { engine }: { engine?: ToolSearchEngine | undefined } = {},
+) {
   const prepare = (
     { commands, revision }: { commands: readonly SurfaceCommand[]; revision: string | number },
     options?: { live?: boolean },
-  ) => prepareSnapshot({ commands, schema, report, reservedId, revision }, options);
+  ) => prepareSnapshot({ commands, schema, report, reservedId, revision }, { ...options, engine });
   if (isStaticSource(source)) {
     const snapshot = prepare({ commands: source, revision: 0 });
     return () => snapshot;

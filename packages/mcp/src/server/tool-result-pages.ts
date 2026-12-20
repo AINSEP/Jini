@@ -1,7 +1,10 @@
-import { readCommandInputRecovery, ToolInputError } from '@jini-ai/core';
+import { readCommandInputRecovery } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
+import { createCatalogResultStorage, type PageText, type ResultScope } from './catalog-result-storage.js';
+import { CommandRefusal } from './command-refusal.js';
 import type { CallToolResult } from './adapters/sdk-wire.js';
-import type { McpToolContext, McpToolDef } from './tool-protocol.js';
+import { appendNormalizationNotes, defineMcpTool, errorResult, mcpFailureReference, normalizationNotesFor,
+  type McpToolContext, type McpToolDef } from './tool-protocol.js';
 
 const INLINE_CHARS = 12000;
 const MAX_STORED_CHARS = 8_000_000;
@@ -11,13 +14,13 @@ const MAX_SCOPES = 32;
 const SMALL_BLOCK_CHARS = 1024;
 const READ_INSTEAD = 'Do not repeat a write. Use a narrower read-only command.';
 
-type Scope = object | string;
+type SaveCatalog = (result: CallToolResult) => CallToolResult;
 
 // The LRU holds at most 32 scopes, 32 pages and 2M characters per scope, and 8M characters total.
 function createPageStore(generateId: () => string) {
-  const scopes = new Map<Scope, Map<string, string>>();
+  const scopes = new Map<ResultScope, Map<string, string>>();
   let stored = 0;
-  function touch(scope: Scope, bucket: Map<string, string>) {
+  function touch(scope: ResultScope, bucket: Map<string, string>) {
     scopes.delete(scope);
     scopes.set(scope, bucket);
   }
@@ -27,7 +30,7 @@ function createPageStore(generateId: () => string) {
     scopes.delete(scope);
   }
   /** Evict oldest entries until the new result fits; limits are per scope, plus one total cap. */
-  function save(scope: Scope, texts: string[], chars: number) {
+  function save(scope: ResultScope, texts: string[], chars: number) {
     const ids = texts.map(() => generateId());
     const bucket = scopes.get(scope) ?? new Map<string, string>();
     const previousChars = countChars(bucket.values());
@@ -39,7 +42,7 @@ function createPageStore(generateId: () => string) {
     return ids;
   }
   return { save,
-    read(scope: Scope, id: string) {
+    read(scope: ResultScope, id: string) {
       const bucket = scopes.get(scope);
       const text = bucket?.get(id);
       if (bucket && text !== undefined) touch(scope, bucket);
@@ -67,58 +70,130 @@ function countChars(texts: Iterable<string>): number {
 const READ_TOOL_RESULT_INPUT_SCHEMA: McpToolDef['inputSchema'] = {
   type: 'object', required: ['resultId'], additionalProperties: false, properties: {
     resultId: { type: 'string', minLength: 1, description: 'The saved result ID from the oversized tool response.' },
-    offset: { type: 'integer', minimum: 0, description: 'Zero-based character offset. Start at 0 and continue from the previous page’s nextOffset.' },
-    limit: { type: 'integer', minimum: 1, maximum: 8000, clamp: true },
+    offset: { type: 'integer', minimum: 0, description: 'Zero-based UTF-16 offset. Start at 0 and continue from the previous page’s nextOffset.' },
+    limit: { type: 'integer', minimum: 1, maximum: 8000, clamp: true, description: 'Maximum UTF-16 units to return. Defaults to 4000 and is capped at 8000.' },
   },
 };
 
 /** Keep large text in this MCP run rather than a CLI-owned spill file outside the site sandbox.
- * Text is paged losslessly; image/resource blocks and result error flags pass through unchanged.
+ * Text is paged losslessly; image/resource blocks and result error flags are preserved.
  * Pages belong to one run or one caller scope.
  */
 export function createToolResultPages(_required: Record<string, never>, {
   generateId = randomUUID, scopeOf, delegated = false,
-}: { generateId?: () => string; scopeOf?: (ctx: McpToolContext) => Scope | undefined; delegated?: boolean } = {}) {
+}: { generateId?: () => string; scopeOf?: (ctx: McpToolContext) => ResultScope | undefined; delegated?: boolean } = {}) {
   const store = createPageStore(generateId);
+  const catalog = createCatalogResultStorage(generateId);
   const run = {};
+  let closed = false;
   const callerScope = (ctx?: McpToolContext) => scopeOf ? ctx && scopeOf(ctx) : run;
   return {
     tool: createReadToolResult((id, ctx) => {
       const scope = callerScope(ctx);
-      return scope === undefined ? undefined : store.read(scope, id);
+      return scope === undefined ? undefined : store.read(scope, id) ?? catalog.read(scope, id);
     }),
-    /** `oversize: 'inline'` keeps a result the store cannot hold whole readable: catalog reads are
-     * answered in full rather than refused for size. Ordinary tool calls keep the explicit refusal. */
-    project({ result, ctx, oversize = 'refuse' }: { result: CallToolResult; ctx?: McpToolContext; oversize?: 'refuse' | 'inline' }) {
+    project({ result, ctx, oversize = 'refuse' }: {
+      result: CallToolResult; ctx?: McpToolContext; oversize?: 'refuse' | 'catalog';
+    }) {
+      // Late calls must not refill a closed store. Keep any specific failure already returned by the tool.
+      if (closed) return result.isError === true ? result : pageFailure(
+        'TOOL_RESULT_UNAVAILABLE', `The run closed before its tool result could be delivered. ${READ_INSTEAD}`);
       const scope = callerScope(ctx);
-      return scope === undefined ? result : projectToolResult(result, (texts, chars) => store.save(scope, texts, chars), delegated, oversize);
+      // Unbound callers have no authorized continuation channel.
+      if (scope === undefined) return result;
+      const saveCatalog: SaveCatalog | undefined = oversize === 'catalog'
+        ? result => saveCatalogResult(result, text => catalog.save(scope, text), { ctx, delegated })
+        : undefined;
+      return projectToolResult(result, (texts, chars) => store.save(scope, texts, chars), delegated, saveCatalog);
     },
-    clear(_required: Record<string, never>) { store.clear(); },
+    clear(_required: Record<string, never>) { closed = true; store.clear(); catalog.clear(); },
   };
 }
 
-function createReadToolResult(read: (resultId: string, ctx: McpToolContext) => string | undefined): McpToolDef {
-  return {
+function createReadToolResult(read: (resultId: string, ctx: McpToolContext) => PageText | undefined): McpToolDef {
+  const purpose = 'Read the next page of a tool result that was too large to show at once.';
+  return defineMcpTool({
     name: 'read_tool_result',
-    description: `Read a page of a saved oversized tool result in this run. Use resultId from the tool response, offset (default 0), and limit (default 4000, max 8000). Returns one text block with JSON cursor metadata ({ resultId, offset, nextOffset, totalChars }) on its first line, then exact result text. Follow nextOffset until null. Unknown or evicted IDs fail. ${READ_INSTEAD} Never read CLI spill files with Bash.`,
+    purpose,
+    description: [
+      purpose,
+      'Use when: A tool response gives you a saved result id instead of the full text.',
+      "Don't use when: You need to read an uploaded or workspace file. Use read_file.",
+      'Arguments: Pass the resultId from the tool response. Start at offset 0 and pass nextOffset as the new offset until it is null. Avoid shell commands that read files left by the client.',
+      'Returns: One block with resultId, offset, nextOffset, and totalChars on the first line, followed by the exact saved text for that page.',
+      'Side effects: Reads saved output for the current run without repeating the original action.',
+      `Fails when: The id is unknown or evicted, or the offset is past the end. ${READ_INSTEAD}`,
+    ].join('\n'),
+    metadata: { title: 'Read saved tool output', search: {
+      keywords: 'read saved tool result output page oversized truncated continuation offset pagination',
+      queries: [
+        'Read the rest of this oversized tool result.',
+        'Get the next page using the saved result id.',
+        'Show more of the tool output that was too large to display.',
+      ],
+    } },
+    inputExample: { resultId: 'result-42', offset: 0 },
     inputSchema: READ_TOOL_RESULT_INPUT_SCHEMA,
     argumentNormalization: { clamp: true },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     handler({ args, ctx }) {
       const resultId = args['resultId'] as string;
       const text = read(resultId, ctx);
-      if (text === undefined) throw new ToolInputError({ message: `Saved result is unavailable in this run. ${READ_INSTEAD}` });
+      // Missing and out-of-scope IDs intentionally receive the same response.
+      if (text === undefined) throw new CommandRefusal({
+        code: 'TOOL_RESULT_UNAVAILABLE', message: 'Saved result is unavailable in this run.', userAction: READ_INSTEAD,
+      });
       const offset = (args['offset'] as number | undefined) ?? 0;
-      if (offset > text.length) throw new RangeError('offset exceeds the saved result length.');
-      const end = Math.min(text.length, offset + ((args['limit'] as number | undefined) ?? 4000));
-      const cursor = { resultId, offset, nextOffset: end < text.length ? end : null, totalChars: text.length };
-      return { content: [{ type: 'text', text: `${JSON.stringify(cursor)}\n${text.slice(offset, end)}` }] };
+      const limit = (args['limit'] as number | undefined) ?? 4000;
+      const page = readResultPage(text, offset, limit, ctx);
+      const cursor = { resultId, offset, nextOffset: page.end < text.length ? page.end : null, totalChars: text.length };
+      return { content: [{ type: 'text', text: `${JSON.stringify(cursor)}\n${page.body}` }] };
     },
-  };
+  });
+}
+
+function readResultPage(text: PageText, offset: number, limit: number, ctx: McpToolContext) {
+  // EOF is a valid cursor and returns an empty final page.
+  if (offset > text.length) throw new CommandRefusal({
+    code: 'TOOL_RESULT_OFFSET_INVALID',
+    message: `Saved-result offset ${offset} is outside the valid range 0 to ${text.length}.`,
+    userAction: 'Start at offset 0 or use nextOffset from the previous page.',
+  });
+  const start = Math.max(0, offset - 1);
+  const end = Math.min(text.length, offset + limit);
+  // Read one neighbor on either side so boundary checks also work for stored catalog pages.
+  let window: string;
+  try {
+    window = text.slice(start, Math.min(text.length, end + 1));
+  } catch (error) {
+    mcpFailureReference({ error, step: 'Read catalog continuation', operation: 'mcp.tool.result.read', ctx });
+    throw new CommandRefusal({ code: 'TOOL_RESULT_STORAGE_FAILED',
+      message: 'The saved catalog continuation could not be read.', userAction: 'Retry the read-only catalog command.' });
+  }
+  const boundary = scalarPageEnd(window, { offset: offset - start, end: end - start, requestedOffset: offset });
+  return { end: start + boundary, body: window.slice(offset - start, boundary) };
+}
+
+function scalarPageEnd(text: string, { offset, end, requestedOffset }: {
+  offset: number; end: number; requestedOffset: number;
+}): number {
+  // Rounding the caller's offset silently could duplicate or discard a character.
+  if (splitsSurrogatePair(text, offset)) throw new CommandRefusal({
+    code: 'TOOL_RESULT_OFFSET_INVALID',
+    message: `Saved-result offset ${requestedOffset} splits a Unicode character.`,
+    userAction: `Resume at offset ${requestedOffset - 1} to read the full character.`,
+  });
+  // End before the pair unless that would stall a one-unit read at a supplementary character.
+  if (splitsSurrogatePair(text, end)) return end === offset + 1 ? end + 1 : end - 1;
+  return end;
+}
+
+function splitsSurrogatePair(text: string, offset: number): boolean {
+  return (text.codePointAt(offset - 1) ?? 0) > 0xffff;
 }
 
 function projectToolResult(result: CallToolResult, save: (texts: string[], chars: number) => string[], delegated: boolean,
-  oversize: 'refuse' | 'inline'): CallToolResult {
+  saveCatalog: SaveCatalog | undefined): CallToolResult {
   // The selected descriptor is the one bounded exception to paging: the engine needs it to repair
   // this call even when its client only forwards MCP text, without a second discovery round trip.
   if (result.isError === true && readCommandInputRecovery({ value: result.structuredContent })) return result;
@@ -132,8 +207,10 @@ function projectToolResult(result: CallToolResult, save: (texts: string[], chars
   if (totalChars <= INLINE_CHARS) return result;
   const retained = texts.filter(text => text.length > SMALL_BLOCK_CHARS);
   const retainedChars = countChars(retained);
-  if (!fitsSavedScope(retained, retainedChars, totalChars)) return oversize === 'inline' ? result : { isError: true, content: [{ type: 'text',
-    text: `Tool result exceeds the saved-result limit. ${READ_INSTEAD} Never use Bash to read CLI spill files.` }] };
+  // Keep a catalog reply retrievable when its text cannot fit in one memory-store transaction.
+  if (!fitsSavedScope(retained, retainedChars, totalChars)) return saveCatalog?.(result) ?? pageFailure(
+    'TOOL_RESULT_LIMIT_EXCEEDED', `Tool result exceeds the saved-result limit. ${READ_INSTEAD} Never use Bash to read CLI spill files.`);
+
   const ids = save(retained, retainedChars).values();
   // Copy the envelope so private normalization notes survive until rendering, not into the page text.
   return { ...(pageStructured ? rest : result), content: content.map((block, index) =>
@@ -150,10 +227,45 @@ function pageResultBlock(block: CallToolResult['content'][number], { ids, delega
   ids: IterableIterator<string>; delegated: boolean; structured: boolean;
 }): CallToolResult['content'][number] {
   if (block.type !== 'text' || block.text.length <= SMALL_BLOCK_CHARS) return block;
-  const input = { resultId: ids.next().value!, offset: 0 };
+  const label = structured ? 'structured tool result (JSON)' : 'tool result';
+  return { ...block, text: savedResultText({ id: ids.next().value!, length: block.text.length, delegated, label }) };
+}
+
+function savedResultText({ id, length, delegated, label }: { id: string; length: number; delegated: boolean; label: string }) {
+  const input = { resultId: id, offset: 0 };
   const command = delegated
     ? `execute_readonly_delegated_tool(${JSON.stringify({ toolId: 'read_tool_result', input })})`
     : `read_tool_result(${JSON.stringify(input)})`;
-  const label = structured ? 'structured tool result (JSON)' : 'tool result';
-  return { ...block, text: `Saved ${label} (${block.text.length} characters). Read it with ${command}; follow nextOffset until null. Never use Bash or shell commands to read saved tool results.` };
+  return `Saved ${label} (${length} characters). Read it with ${command}; follow nextOffset until null. Never use Bash or shell commands to read saved tool results.`;
+}
+
+function pageFailure(code: string, message: string): CallToolResult {
+  return { ...errorResult({ message }), structuredContent: { code, message } };
+}
+
+function plainCatalogText({ content, ...metadata }: CallToolResult): string | undefined {
+  const [block] = content;
+  // Preserve the normal text representation for catalog descriptors. Other envelopes need their full JSON.
+  if (Object.keys(metadata).some(key => key !== 'isError') || content.length !== 1 || block?.type !== 'text'
+    || Object.keys(block).length !== 2) return undefined;
+  return block.text;
+}
+
+function saveCatalogResult(result: CallToolResult, save: (text: string) => string, { ctx, delegated }: {
+  ctx: McpToolContext | undefined; delegated: boolean;
+}): CallToolResult {
+  const plain = plainCatalogText(result);
+  const label = plain === undefined ? 'catalog tool result envelope (JSON)' : 'tool result';
+  try {
+    const text = plain ?? JSON.stringify(result);
+    const id = save(text);
+    return appendNormalizationNotes({
+      ...(result.isError === undefined ? {} : { isError: result.isError }),
+      content: [{ type: 'text', text: savedResultText({ id, length: text.length, delegated, label }) }],
+    }, normalizationNotesFor(result));
+  } catch (error) {
+    // A storage failure is actionable and never exposes the backing file path.
+    if (ctx !== undefined) mcpFailureReference({ error, step: 'Save catalog continuation', operation: 'mcp.tool.result.save', ctx });
+    return pageFailure('TOOL_RESULT_STORAGE_FAILED', 'The catalog continuation could not be saved. Retry with a narrower catalog read.');
+  }
 }

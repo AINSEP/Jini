@@ -355,6 +355,9 @@ describe('ChatPane', () => {
       }),
     ));
     expect(screen.getByText('reference.png')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    await userEvent.type(screen.getByRole('textbox'), '  {Enter}');
+    expect(transport.calls).toHaveLength(0);
 
     await userEvent.type(screen.getByPlaceholderText('Send a message…'), 'Use this reference');
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -710,29 +713,38 @@ describe('ChatPane', () => {
         }}
       />,
     );
-    await userEvent.click(await screen.findByRole('button', { name: 'Choose AI runtime' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Choose agent' }));
     await userEvent.click(screen.getByRole('button', { name: 'Rescan PATH' }));
     expect(await screen.findByText('rescan answered 503')).toHaveAttribute('role', 'alert');
     expect(screen.queryByText('Connecting to the assistant…')).not.toBeInTheDocument();
   });
 
   it('offers Retry instead of waiting forever once the model catalog stalls, and Retry rescans', async () => {
-    const stuck = { ...agents[0]!, discoveryPending: true };
-    const rescanAgents = vi.fn(async () => [agents[0]!]);
-    renderWithChatSurfaces(
-      <ChatPane transport={createFakeChatTransport()} agents={[]} initialMessages={[welcome]}
-        runtimeAccess={{
-          listAgents: async () => [stuck],
-          getAgentsRefreshAt: () => Date.now() + 16 * 60_000,
-          rescanAgents,
-          daemonOnline: async () => true,
-        }} />,
-    );
-    const notice = await screen.findByText("The model catalog didn't load.");
-    expect(screen.queryByText('Waiting for the active model catalog.')).not.toBeInTheDocument();
-    await userEvent.click(within(notice.parentElement!).getByRole('button', { name: 'Retry' }));
-    expect(rescanAgents).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(screen.queryByText("The model catalog didn't load.")).not.toBeInTheDocument());
+    vi.useFakeTimers();
+    try {
+      const stuck = { ...agents[0]!, discoveryPending: true };
+      const rescanAgents = vi.fn(async () => [agents[0]!]);
+      renderWithChatSurfaces(
+        <ChatPane transport={createFakeChatTransport()} agents={[]} initialMessages={[welcome]}
+          runtimeAccess={{
+            listAgents: async () => [stuck],
+            getAgentsRefreshAt: () => Date.now() + 16 * 60_000,
+            rescanAgents,
+            daemonOnline: async () => true,
+          }} />,
+      );
+      // A long host TTL still allows fresh reads, so wait for the actual sweep to end.
+      await act(async () => {});
+      expect(screen.queryByText("The model catalog didn't load.")).not.toBeInTheDocument();
+      await act(async () => vi.advanceTimersByTimeAsync(15 * 60_000));
+      const notice = screen.getByText("The model catalog didn't load.");
+      expect(screen.queryByText('Waiting for the active model catalog.')).not.toBeInTheDocument();
+      await act(async () => { fireEvent.click(within(notice.parentElement!).getByRole('button', { name: 'Retry' })); });
+      expect(rescanAgents).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText("The model catalog didn't load.")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('delegates an explicit rescan to runtimeAccess and reflects the refreshed inventory', async () => {
@@ -750,7 +762,7 @@ describe('ChatPane', () => {
         }}
       />,
     );
-    await userEvent.click(await screen.findByRole('button', { name: 'Choose AI runtime' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Choose agent' }));
     await userEvent.click(screen.getByRole('button', { name: 'Rescan PATH' }));
     expect(rescanAgents).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole('radio', { name: /Claude CLI/ })).toBeInTheDocument();
@@ -796,7 +808,7 @@ describe('ChatPane', () => {
         onExecutionModeChange={onExecutionModeChange}
       />,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
     await userEvent.click(screen.getByRole('button', { name: 'Use API · BYOK' }));
     expect(onExecutionModeChange).toHaveBeenCalledWith('api');
   });

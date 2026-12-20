@@ -2,6 +2,42 @@
 
 Public standalone functions and factories accept a required-argument object followed, when needed, by an optional-settings object. Tracker methods follow the same required/optional object rule. Redaction export names are retained; the clock types now come from `@jini-ai/core/primitives`. The previous positional signatures have no compatibility wrappers.
 
+## Report-safe error summaries
+
+Import `safeErrorSummary` and `redactedError` from either `@jini-ai/diagnostics`
+or `@jini-ai/diagnostics/observability`.
+
+```ts
+const { code, message, truncated } = safeErrorSummary(
+  { error },
+  { maxLength: 512, exactSecrets: [credential] },
+);
+```
+
+The summary applies the conservative `@jini-ai/core/redaction` policy, including
+any supplied `exactSecrets` and `extraPatterns`, before capping the message.
+`maxLength` defaults to 1024 UTF-16 code units and accepts any nonnegative safe
+integer. Invalid limits use the default.
+
+A code comes from the thrown value's own data property `code` when it contains
+1 to 64 ASCII characters, starts with a letter, uses only letters, digits,
+underscores, periods, or hyphens, and survives redaction unchanged. Fallbacks
+are `AGGREGATE_ERROR`, `ERROR`, `THROWN_NULL`, and `THROWN_<TYPEOF>` (for
+example, `THROWN_STRING`, `THROWN_OBJECT`, or `THROWN_UNDEFINED`).
+
+The message includes string-valued own `message` fields, primitive values,
+and up to 32 total values across the original error, its causes, and aggregate
+members. It omits stacks and unrelated object fields and skips accessors and
+custom serialization hooks. A cycle contributes a fixed marker. The
+`truncated` flag indicates a length cut, a traversal limit, or a failure that
+forced the function to discard the message. Supply known credentials through
+`exactSecrets` when they have no recognizable shape.
+
+Use `redactedError` when an existing consumer needs an `Error` with its
+message and stack redacted. It can return the original error if those fields
+already pass redaction. `describeReportedError` uses the provider's
+secret-only policy and retains its existing grouping labels and stack frames.
+
 ## Root text and memory API
 
 `redactText({ text }, options)` and `maskLocalPaths({ text }, { keepRoots }?)` remain available, along with `RedactionOptions`. Process memory consumers use `aggregateProcessMemory`, `createMemoryGrowthDetector`, `ProcessMemoryReading`, `MemoryKindSummary`, and `MemoryGrowthWarning`.
@@ -12,7 +48,7 @@ The unused support ZIP, log collection, manifest, download constants, and reques
 
 | Subpath | Runtime | Public behavior |
 |---|---|---|
-| `redaction/secrets-only` | universal | `redactSecretShapes({ text, policy })`; also exports `SECRET_PATTERNS`, `PEM_PATTERN_NAME` and policy/rule types. Preserves paths and ordinary error prose. |
+| `redaction/secrets-only` | universal | `redactSecretShapes({ text, policy })`; also exports `SECRET_PATTERNS`, `PEM_PATTERN_NAME` and policy/rule types. The policy redactor preserves paths and ordinary error prose. Use `redactPageMessage` and `pageMessageRedactorSource` for untrusted page messages. |
 | `observability` | universal | Telemetry configuration, provider fanout, span ports, instrumentation, and the no-op tracker. |
 | `observability/tool-registrations` | universal | `contributeObservabilityTools({ testErrorMessage }, options = {})` and `createObservabilityAgentToolCatalog({ testErrorMessage })`: the `observability_send_test_error` contributor over the host's injected `sendTelemetryTest`, gated by `system.write`; the host supplies the fixed diagnostic message its description names. |
 | `server-logs/tool-registrations` | universal | `contributeServerLogsTools({ serverLogs }, options = {})`: the read-only `system_read_server_logs` contributor, gated by `system.read`; reads `deps.serverLogs` when given, else the host-bound `serverLogs` source. |
@@ -130,3 +166,9 @@ Hosts interpret environment/packaging facts and pass the resulting boolean as th
 provider factory's `exportEnabled` option. Labels, DSNs and release strings are not launch evidence.
 
 `readPageBodyOptions` validates `find`, `textOnly` and `maxBytes` in that order and retains omitted option keys as `undefined`. `shapePageBody` retains raw byte clipping, while visible text and find snippets clip at UTF-8 boundaries. Find offsets are UTF-16 positions, counts cover the full shaped source, and at most 20 snippets share the byte budget. HTML traversal omits script, style, noscript and template subtrees and remains iterative for deeply nested input.
+
+## Page messages
+
+Embed only the fixed expression returned by `pageMessageRedactorSource()` in a nonce-approved script. Pass text as data at event time. Never stringify a thrown object. Validate the sender and event on receipt, then call `redactPageMessage({ text, limit: 500 })` again on the host before logging or displaying the result. A page can bypass its own redactor.
+
+The limit must be a nonnegative safe integer. Both sides scan at most 4,096 UTF-16 code units and cap output at the smaller of the limit and 4,096. Messages may lose surrounding prose, especially after headers, data URLs or unclosed quotes. Keep trusted stack coordinates separate from the message.

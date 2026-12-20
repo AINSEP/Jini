@@ -80,7 +80,7 @@ export function createRawBytesParser<Meta = undefined>(options: RawBytesParserOp
   return async ({ resp, request }) => {
     if (!resp.ok) {
       const tag = resolve(options.errorTag, { meta: request.meta });
-      throw await vendorHttpError(resp, `${tag}`);
+      throw await vendorHttpError(resp, `${tag}`, request.init.headers);
     }
     const bytes = Buffer.from(await resp.arrayBuffer());
     if (bytes.length === 0) {
@@ -132,10 +132,10 @@ export function createHexEnvelopeAudioParser<Meta extends HexEnvelopeAudioMeta>(
   const { errorTag } = options;
   return async ({ resp, request }) => {
     if (!resp.ok) {
-      throw await vendorHttpError(resp, `${errorTag}`);
+      throw await vendorHttpError(resp, `${errorTag}`, request.init.headers);
     }
     const respText = await resp.text();
-    const data = parseHexEnvelopeBody({ respText, errorTag });
+    const data = parseHexEnvelopeBody({ respText, errorTag, headers: request.init.headers });
     const bytes = decodeHexEnvelopeAudio({ data, errorTag });
     const seconds = formatAudioSeconds(data.extra_info?.audio_length);
     return {
@@ -147,16 +147,16 @@ export function createHexEnvelopeAudioParser<Meta extends HexEnvelopeAudioMeta>(
 }
 
 /** Parses an OK hex-envelope body and rejects a non-JSON body or a logical (`base_resp.status_code !== 0`) failure. */
-function parseHexEnvelopeBody(required: { respText: string; errorTag: string }): HexEnvelopeAudioResponse {
-  const { respText, errorTag } = required;
+function parseHexEnvelopeBody(required: { respText: string; errorTag: string; headers: RequestInit['headers'] }): HexEnvelopeAudioResponse {
+  const { respText, errorTag, headers } = required;
   let data: HexEnvelopeAudioResponse;
   try {
     data = JSON.parse(respText);
   } catch {
-    throw vendorBodyError(`${errorTag} non-JSON`, respText);
+    throw vendorBodyError(`${errorTag} non-JSON`, respText, undefined, headers);
   }
   if (data.base_resp && data.base_resp.status_code !== 0) {
-    throw vendorBodyError(`${errorTag} api error ${data.base_resp.status_code}`, data.base_resp.status_msg || 'unknown', String(data.base_resp.status_code));
+    throw vendorBodyError(`${errorTag} api error ${data.base_resp.status_code}`, data.base_resp.status_msg || 'unknown', String(data.base_resp.status_code), headers);
   }
   return data;
 }

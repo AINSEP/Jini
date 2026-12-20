@@ -8,6 +8,22 @@ Full capture by default. Captured content and observability text pass through
 Never point `path` at the application database. The plugin opens its own file on first
 write, runs `PRAGMA user_version` migrations, and closes it once on dispose.
 
+## Open both trace ports from Node
+
+Supply the host's `loadPackagedProviderPlugins` from `@jini-ai/plugins/host/node` to check the installed
+trace artifact's integrity and set it up once for both contracts. The adapter opens a separate SQLite trace file using Node's built-in
+driver. The returned close function drains both providers and releases their handles.
+
+```ts
+import { loadPackagedProviderPlugins } from '@jini-ai/plugins/host/node';
+import { openSqliteTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
+
+const { aiTrace, observability, close } = await openSqliteTrace({
+  settings: { path: '/var/state/trace.sqlite', capture: 'metadata' },
+  loadProviders: loadPackagedProviderPlugins,
+});
+```
+
 ## Failed runs
 
 Full capture writes a `run.failure` incident for each failed trace carrying a
@@ -53,6 +69,26 @@ It runs setup with a scoped SDK and initializes one provider. For the observabil
 port, make a separate call with `contract: 'observability'` and a validator for that
 port. Dispose each resource when its work finishes. Supply `exactSecrets` and
 `onFailure` alongside `open` to configure redaction and report write failures.
+
+### Hosts that import the server module directly
+
+Use the unversioned server export when your host needs a literal import for its bundler.
+Keep checking that the resolved module is the one beside the manifest. Verify the
+`server/index.mjs` integrity digest before importing, as with any direct plugin load.
+
+```ts
+const manifestUrl = import.meta.resolve('@jini-ai/provider-plugins/observability-sqlite-trace');
+const expectedEntry = new URL('server/index.mjs', manifestUrl).href;
+const resolvedEntry = import.meta.resolve('@jini-ai/provider-plugins/observability-sqlite-trace/server');
+if (resolvedEntry !== expectedEntry) {
+  throw new Error(
+    `SQLite trace plugin entry mismatch. Manifest entry: ${expectedEntry}. Resolved entry: ${resolvedEntry}. ` +
+    'Use @jini-ai/provider-plugins/observability-sqlite-trace/server from the same installed package as the manifest. Reinstall the package if the paths still differ.',
+  );
+}
+// Verify the manifest's server/index.mjs digest against the file at expectedEntry here.
+const { default: plugin } = await import('@jini-ai/provider-plugins/observability-sqlite-trace/server');
+```
 
 ## Site host
 
@@ -222,6 +258,25 @@ result's `droppedWrites({})` counts overload losses and rolled-back entries for
 that writer. The database counter is updated on successful batch commits.
 SQLite I/O executes where the host's injected driver runs.
 
+Writer failures sent to the factory's `onFailure(event)` include `event.kind`
+and `event['db.sqlite.error_code']`, alongside a safe `event.error` whose message
+names the operation and reports the code. With `openSqliteTrace`, the callback is
+`onFailure(error, event)`. Import `SqliteTraceFailureKind` and
+`SqliteTraceDiagnostic` from the `/server` or `/load` subpath.
+
+The stable failure kinds are `migration_failed`, `database_corrupt`, `disk_full`,
+`busy_locked`, `constraint` and `unknown`. Extended result codes keep their
+original value in the diagnostic. A known SQLite condition takes precedence over
+`migration_failed` during migration. When no result code is available, the field
+is `unavailable`. The provider's own unsupported-schema error uses
+`sqlite_trace_unsupported_schema`. Diagnostics omit SQL and raw driver messages.
+
+Pass `failureObservability` to either factory or to `openSqliteTrace` to attach
+the same fields to `sqlite.trace.incident` spans and incident reports, and to
+`sqlite.trace.shutdown` when a writer encountered a failure. The shutdown span
+uses the writer's latest failure. Use an independent host observability sink
+that can report when this SQLite file is unavailable.
+
 Set `maxAgeMs` or `maxBytes` in provider settings to enable retention. An omitted
 age limit defaults to seven days and an omitted byte limit to 50 MiB. Retention
 runs after the first committed batch and hourly while the connection is open.
@@ -242,7 +297,7 @@ A memory incident is read back from the same file as a failing run.
 - **`resource_samples`** — one row per reading: `ts`, `role` (`site-server`, `daemon`,
   `renderer`, `main`, `cli-child`), `pid`, `rss`, `heap_used`, `external`, `array_buffers`,
   `sqlite_memory_used`, `event_log_retained_bytes`, and `trace_id`/`run_id`/`turn_id` while a
-  run is active. Pass `resourceSampling` to the provider options to sample every 10 s during
+  run is active. Pass `resourceSampling` to the `ai_trace/sqlite_trace` provider options to sample every 10 s during
   a run, every 60 s idle, and at each run/turn boundary:
 
   ```ts
@@ -257,8 +312,8 @@ A memory incident is read back from the same file as a failing run.
   ```
 
   `readMemory` defaults to `process.memoryUsage()` where a Node process exists; a renderer
-  injects its own. `schedule` is a timer port for tests. Enable it on one provider per
-  process, or samples double. When runs overlap, each active trace gets a row from
+  injects its own. `schedule` is a timer port for tests. Configure one AI trace provider per process for sampling. The observability
+  provider rejects this option because only the AI trace provider receives run boundaries. When runs overlap, each active trace gets a row from
   the same timer reading. A completed turn clears only its own trace's turn ID.
 
 - **Payload sizes** — `tool_calls.input_bytes`/`output_bytes` come from the captured text's
@@ -271,7 +326,9 @@ A memory incident is read back from the same file as a failing run.
 - **Budget events** — `port.recordBudget({ budget, originalBytes, keptBytes })` writes a
   `budget.<budget>` span with `budget.original_bytes`/`budget.kept_bytes`. Wire every cap
   that cuts data to it: for the in-memory event log, pass `onBudget` when creating it and
-  forward the report. A cut is then a span, never an invisible trim.
+  forward the complete report. A per-run cut with a `runId` appears in that run's memory view
+  when the tag scope has one matching owner, even outside an active span. Whole-log cuts
+  stay unassigned.
 
 - **Guard incidents** — `port.recordGuardIncident({ code, message, samples, holders })`
   writes one `errors` row (`operation = 'memory.guard'`) with the code, the specific
@@ -307,11 +364,23 @@ reused across tag sets.
 ```ts
 import { readTraceMemory, readTraceTimeline } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
 
-const timeline = await readTraceTimeline({ db, by: { incidentId } }, { app: 'jini', scenario: 'dev', commit });
-const memory = await readTraceMemory({ db, by: { runId } }, { app: 'jini', scenario: 'dev', commit });
+const input = { db, by: { incidentId } };
+const tags = { app: 'jini', scenario: 'dev', commit };
+let timeline = await readTraceTimeline(input, tags);
+for (;;) {
+  for (const event of timeline.events) processEvent(event);
+  if (!timeline.continuation) break;
+  timeline = await readTraceTimeline(input, tags, { continuation: timeline.continuation });
+}
 ```
 
-`--memory` (or `readTraceMemory`) prints one clock for the run: RSS/heap samples,
+Both reader functions return up to 100 rows per collection. A continuation resumes
+the collections that still have rows. Use the same selector and tags on each call.
+Supply a snapshot-backed query adapter when the file can change between pages.
+The CLI reads every page in one read-only snapshot and streams text or one JSON
+document to stdout.
+
+`readTraceMemory` returns memory evidence collections. The CLI's `--memory` view prints them on one clock for the run: RSS/heap samples,
 turn payload sizes, tool input/output and image bytes, `budget.*` cuts and guard rows, so
 a peak lines up with the tool call that caused it. `--json` returns the raw rows.
 
@@ -342,3 +411,7 @@ ORDER BY time_ms IS NULL, time_ms, kind_order, id;
 ## Packaging
 
 The provider distribution builds the plugin and generates the artifact integrity digests.
+
+SQLite validates opaque identifiers and pseudonymizes sensitive values in newly recorded evidence.
+Use stored identifiers when querying that evidence. Configure the same redaction secrets on
+related writers in a tag scope so their pseudonyms join.

@@ -193,7 +193,7 @@ export function createToolGapCollector(required: {
   sink: ToolAttemptAuditSink; workspaceId: string; principalId: string;
   site: string; chatId: string; runId: string; provider: string;
   redact: (text: string) => string;
-}, optional: { onError?: (error: unknown) => void } = {}) {
+}, optional: { onError?: (error: unknown) => void; catalogNamesRequireEvidence?: boolean } = {}) {
   const seen = new Set<string>();
   let state = INITIAL_GAP_STATE;
   let pending = Promise.resolve();
@@ -216,7 +216,7 @@ export function createToolGapCollector(required: {
   const recordToolUse = (tool: ToolUse, ts: number) => {
     if (seen.has(tool.id)) return;
     // Catalog bridge calls are already audited by the catalog itself and are never marked seen.
-    if (CATALOG_BRIDGE_TOOLS.has(tool.name.replace(/^(?:mcp__jini__|functions\.)/, ''))) return;
+    if (!optional.catalogNamesRequireEvidence && CATALOG_BRIDGE_TOOLS.has(tool.name.replace(/^(?:mcp__jini__|functions\.)/, ''))) return;
     seen.add(tool.id);
     const summary = nativeFallbackSummary({ name: tool.name, input: tool.input }, {});
     if (summary === null) append(toolUseEntry({ identity: required, tool, summary, ts, safe, gapLine: null }));
@@ -230,8 +230,9 @@ export function createToolGapCollector(required: {
       if (event.kind !== 'agent') return;
       const payload = event.payload;
       if (payload.type === 'text_delta') state = afterDelta({ state, delta: payload.delta, safe });
+      // A verified echo or a canonical bridge-origin call is already covered by the delegated audit.
       // A bridge-origin tool_use is a registered tool the delegated bridge already executed and audited.
-      if (payload.type === 'tool_use' && payload.toolOrigin !== 'bridge') recordToolUse(payload, event.ts);
+      if (payload.type === 'tool_use' && payload.toolOrigin !== 'bridge' && payload.delegatedToolUseId === undefined) recordToolUse(payload, event.ts);
     },
     /** Await outstanding audit writes during graceful shutdown/tests. */
     flush: () => pending,

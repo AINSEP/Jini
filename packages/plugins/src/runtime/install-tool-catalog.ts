@@ -8,13 +8,15 @@ export const PLUGINS_INSTALL_TOOL_ID = "plugins_install";
 export function createInstallToolCatalog({ copy, installSourceSchema }: { copy: PluginHostCopy; installSourceSchema: Readonly<Record<string, unknown>> }, _optional = {}): AgentToolDefinition[] {
   return [{
   name: PLUGINS_INSTALL_TOOL_ID,
-  description:
-    `Installs a SITE plugin (${copy.sitePluginFormat}, the kind ${copy.pluginListToolName} lists) from a local folder or .zip on the machine ${copy.productName} runs on, or a chat ZIP source.attachmentRef (get it from chat_list_pending_attachments). ` +
-    "Use when the user asks to install or add a plugin from a folder or zip. The package is inspected and an invalid one is refused before " +
-    "anything is written; the result names its trust tier and carries a warning saying whether it runs code — tell the user. Set replace:true to replace an installed version (refused while that plugin is on). The plugin is " +
-    "installed OFF in every workspace — turn it on afterwards with plugins_set_enabled (family 'site-runtime'). Hosted servers refuse installs " +
-    `without ${copy.localInstallEnv}=1; desktop and dev sites install directly. To AUTHOR a site plugin use plugin_source_create/open, write/edit files, seal, then enable. Does not install Agent Plugins, ` +
-    "themes or skills, and does not download anything.",
+  purpose: "Install a site runtime plugin package from a local folder, local ZIP, or chat ZIP attachment.",
+  description: `Installs a SITE plugin (${copy.sitePluginFormat}, listed by ${copy.pluginListToolName}) from a local folder or .zip on the machine ${copy.productName} runs on, or a chat ZIP attachment (source.attachmentRef from chat_list_pending_attachments) after inspecting its manifest and file integrity.
+Use when: The user asks to install, add, or replace a packaged site plugin from a local folder or ZIP file.
+Don't use when: You want to install an Agent Plugin (use agent_plugins_install instead), turn an already-installed plugin on or off (use plugins_set_enabled instead), list installed plugins (use plugins_list instead), or author a site plugin from scratch (use plugin_source_create or plugin_source_open instead). Does not install themes or standalone skills, and does not download remote URLs.
+Arguments: source (required: { kind: "folder" | "zip", path } with an absolute local path, or { kind: "zip", attachmentRef } with an attachment:<uuid> ref; never supply both path and attachmentRef) and optional replace (boolean, default false; set true to replace an existing disabled version of the same plugin id).
+Returns: { installed: true, enabled: false, plugin: { id, name, version, tier, upgradeFrom? }, warning, note } on success (always relay the trust tier and code-execution warning to the user, then enable via plugins_set_enabled with family "site-runtime"), or { installed: false, pluginId?, reason, note } when local installs are disabled or a post-preview check refuses the install. Hosted servers refuse installs without ${copy.localInstallEnv}=1; desktop and development hosts can allow them directly.
+Side effects: Stages and writes the verified plugin package into the host's site-plugin install directory (retiring older versions on upgrade). Installs the plugin OFF in every workspace, executes no plugin code, and makes no network requests.
+Fails when: Caller lacks admin.plugins.enable permission, input or archive reading fails (ToolInputError), local installs are disabled on a hosted server (returns reason PLUGIN_LOCAL_INSTALL_DISABLED), or package/destination checks refuse via ToolInputError (during preview) or { installed: false, reason } (during commit) with PluginInstallError codes PLUGIN_SOURCE_INVALID, PLUGIN_PACKAGE_UNSAFE, PLUGIN_PACKAGE_TOO_LARGE, PLUGIN_MANIFEST_INVALID, PLUGIN_INTEGRITY_INVALID, PLUGIN_SHADOWS_BUILT_IN, PLUGIN_ID_CONFLICT, PLUGIN_IN_TRASH, PLUGIN_ENABLED, PLUGIN_DOWNGRADE, PLUGIN_VERSION_EXISTS, PLUGIN_INSTALL_BUSY, PLUGIN_CHANGED_SINCE_PREVIEW, or PLUGIN_INSTALL_RECOVERY_REQUIRED.
+Keywords: install site plugin, add plugin zip, sideload plugin folder. Example requests: "install this site plugin zip from my chat attachment", "add a local plugin folder to my site"`,
   sideEffects: "mutates-durable-state",
   authorization: { permission: "admin.plugins.enable" },
   inputExample: { source: { kind: "zip", attachmentRef: "attachment:example-plugin" } },

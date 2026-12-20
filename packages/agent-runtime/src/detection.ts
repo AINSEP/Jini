@@ -1,9 +1,10 @@
+import { inventoryAgent } from './detection-inventory.js';
 import { rememberLiveModels } from './models.js';
 import { noopAmrProfileResolver, type AmrProfileResolver } from './amr-profile-resolver.js';
 import { createHash } from 'node:crypto';
 import { isAbsolute } from 'node:path';
-import { userToolchainBinDirs } from './executables.js';
-import { createAgentRuntimeState, defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js';
+import { isAgentExecutableFile, userToolchainBinDirs } from './executables.js';
+import { createAgentRuntimeState, defaultRuntimeState, policyDetectionStates, type AgentRuntimeState } from './runtime-state.js';
 import { getRuntimeModelDiscoveryDeps } from './model-discovery-adapters.js';
 /** Probe registered agents and publish availability plus scoped model catalogs. */
 import { execAgentFile } from './invocation.js';
@@ -24,15 +25,16 @@ import { installMetaForAgent } from './metadata.js';
 import { AGENT_DEFS } from './registry.js';
 import { applyAgentLaunchEnv, resolveAgentLaunch } from './launch.js';
 import { spawnEnvForAgent } from './env.js';
-import { probeAgentAuthStatus, type AgentAuthProbeResult } from './auth.js';
+import { probeAgentAuthStatus, type AgentAuthProbeResult, type AuthOnlyDiscoveryOptions } from './auth.js';
 import { buildAuthDiagnostic, buildExecutableDiagnostic, buildNotInvocableDiagnostic, type NotInvocableCause } from './diagnostics.js';
 import type {
   DetectedAgent,
 } from './types.js';
 import type { AgentDiagnostic } from '@jini-ai/protocol';
 import { omitKeys } from '@jini-ai/core/records';
-import { DiscoveryProbeDenied, inDiscoveryStage, type DiscoveryStage, type NativeDiscoveryPolicy } from './discovery-policy.js';
-export type { DiscoveryStage, NativeDiscoveryPolicy } from './discovery-policy.js';
+import { completedDetections, DiscoveryProbeDenied, observeDetection, runDiscoveryStage, type DiscoveryStage, type NativeDiscoveryPolicy } from './discovery-policy.js';
+export type { AuthOnlyDiscoveryOptions } from './auth.js';
+export type { DiscoveryProcessEvent, DiscoveryStage, NativeDiscoveryPolicy } from './discovery-policy.js';
 
 type FetchedRuntimeModels = {
   models: RuntimeModelOption[];
@@ -247,7 +249,7 @@ export type ProbedAgentModels = {
  *
  * @returns `source: 'live'` when the CLI supplied a list; otherwise the def's `fallbackModels` with
  * `source: 'fallback'` (including when the binary is not found). Never rejects.
- * @complexity At most one model-listing spawn, bounded by the def's own timeout.
+ * @complexity One bounded catalog listing, with an optional bounded probe for effective provider configuration.
  */
 export async function probeAgentModels({ def }: { def: RuntimeAgentDef }, { configuredEnv = {}, amrProfileResolver = noopAmrProfileResolver, context, version, deps, force = false, state = defaultRuntimeState, env = process.env }: { state?: AgentRuntimeState; env?: NodeJS.ProcessEnv; configuredEnv?: Record<string, string>; amrProfileResolver?: AmrProfileResolver; context?: ModelDiscoveryContext; version?: string | null; deps?: ModelDiscoveryDeps; force?: boolean } = {}
 ): Promise<ProbedAgentModels> {
@@ -299,6 +301,8 @@ async function probe(
 function probeScopedLaunch(def: RuntimeAgentDef, context: ModelDiscoveryContext, options: DetectionOptions) {
   // Relative paths would reintroduce host defaults and PATH search into an explicitly scoped scan.
   if (!isAbsolute(context.executable) || !isAbsolute(context.cwd)) return unavailableAgent({ def });
+  // Explicit paths normally get an OS check at version spawn. Auth-only may never spawn.
+  if (options.authOnly && !isAgentExecutableFile(context.executable, { env: context.env })) return unavailableAgent({ def });
   return probeResolved({ def, launchPath: context.executable, selectedPath: context.executable, probeEnv: context.env,
     notInvocable: () => undefined }, options);
 }
@@ -307,6 +311,8 @@ async function probeResolved({ def, launchPath, selectedPath, probeEnv, notInvoc
   def: RuntimeAgentDef; launchPath: string; selectedPath: string; probeEnv: NodeJS.ProcessEnv;
   notInvocable(cause: NotInvocableCause): AgentDiagnostic | undefined;
 }, options: DetectionOptions): Promise<DetectedAgent> {
+  // Auth-only inventory derives availability from the resolved executable.
+  if (options.authOnly) return probeAuthOnly({ def, launchPath, selectedPath, probeEnv }, options);
   const outcome = await runDiscoveryStage('version', def, options, () => probeVersionAtPath(def, launchPath, probeEnv));
   // A denied version stage has no invocability evidence.
   if (!outcome) return unavailableAgent({ def });
@@ -320,6 +326,22 @@ async function probeResolved({ def, launchPath, selectedPath, probeEnv, notInvoc
   return probeInvocableAgent({ def, launchPath, selectedPath, probeEnv, version }, options);
 }
 
+async function probeAuthOnly(
+  { def, launchPath, selectedPath, probeEnv }: { def: RuntimeAgentDef; launchPath: string; selectedPath: string; probeEnv: NodeJS.ProcessEnv },
+  options: DetectionOptions,
+): Promise<DetectedAgent> {
+  const auth = await runDiscoveryStage('auth', def, options, () => probeAgentAuthStatus(
+    { def, resolvedBin: launchPath, env: probeEnv },
+    { args: options.authOnly?.argsByAgent?.[def.id], classify: options.authOnly?.classify, signal: options.signal },
+  )).catch(error => {
+    options.signal?.throwIfAborted();
+    // A classifier failure must not change the executable-presence result.
+    if (error instanceof DiscoveryProbeDenied) return null;
+    return { status: 'unknown' as const, message: `${def.name} authentication classification failed.` };
+  });
+  return availableAgent({ def, selectedPath, version: null, fetched: undefined, auth: auth ?? null });
+}
+
 function recordVersion({ def, launchPath, outcome }: { def: RuntimeAgentDef; launchPath: string; outcome: VersionProbeOutcome }, state: AgentRuntimeState) {
   // Clear stale evidence on a failed refresh. A launch without detection uses the safe fallback.
   const versionKey = `${def.id}\u0000${launchPath}`;
@@ -330,15 +352,6 @@ function recordVersion({ def, launchPath, outcome }: { def: RuntimeAgentDef; lau
 function scopedVersion(def: RuntimeAgentDef, version: string | null, policy?: NativeDiscoveryPolicy): string | null | undefined {
   if (!policy || version) return version;
   return policy.missingVersion({ def }) === 'allow-invocable' ? null : undefined;
-}
-
-async function runDiscoveryStage<T>(stage: DiscoveryStage, def: RuntimeAgentDef, { discoveryPolicy: policy, signal, context }: DetectionOptions, work: () => Promise<T>): Promise<T | undefined> {
-  if (!policy) return work();
-  signal?.throwIfAborted();
-  if (!policy.allowProbe({ def, stage })) return undefined;
-  const result = await inDiscoveryStage({ policy, def, stage, signal, cwd: context?.cwd }, work);
-  signal?.throwIfAborted();
-  return result;
 }
 
 /** Drop stale capability evidence (always on force) and re-probe through the shared cache. */
@@ -444,8 +457,27 @@ function stripFns(def: RuntimeAgentDef): Omit<DetectedAgent, 'models' | 'modelsS
  * Explicit force queues after the current scan, so a rescan cannot overlap its predecessor.
  * Hash credentials rather than retaining them in keys. @complexity O(e) launch-env hashing. */
 function safeProbe({ def, configuredEnv }: { def: RuntimeAgentDef; configuredEnv: Record<string, string> }, options: DetectionOptions): Promise<DetectedAgent> {
+  // Auth-only observations depend on caller callbacks and must never populate the full inventory cache.
+  const work = () => options.authOnly ? executeSafeProbe({ def, configuredEnv }, options) : cachedDetection({ def, configuredEnv }, options);
+  // Wrap outside the cache so host decorations never enter the built-in inventory.
+  return options.wrapProbeAgent ? runProbeWrapper({ def, run: work }, options.wrapProbeAgent) : work();
+}
+
+async function runProbeWrapper(input: Parameters<WrapProbeAgent>[0], wrap: WrapProbeAgent): Promise<DetectedAgent> {
+  let pending: Promise<DetectedAgent> | undefined;
+  const run = () => pending ??= input.run();
+  try {
+    return await wrap({ ...input, run });
+  } catch {
+    // A diagnostics hook failure must not erase the built-in detection result.
+    return run();
+  }
+}
+
+function cachedDetection({ def, configuredEnv }: { def: RuntimeAgentDef; configuredEnv: Record<string, string> }, options: DetectionOptions): Promise<DetectedAgent> {
   // Policy scans isolate every mutable cache from discovery used for launches.
-  if (options.discoveryPolicy) return executeSafeProbe({ def, configuredEnv }, options);
+  // The policy scope already keys the state by admission, stages and launch inputs.
+  if (options.discoveryPolicy) return cachedPolicyProbe({ def, configuredEnv }, options);
   const { state } = options;
   let key: string;
   try { key = detectionCacheKey({ def, configuredEnv, options }); }
@@ -455,6 +487,26 @@ function safeProbe({ def, configuredEnv }: { def: RuntimeAgentDef; configuredEnv
     ? previous.then(agent => refreshExpiredCatalog({ def, agent, configuredEnv }, options))
     : (previous ?? Promise.resolve()).then(() => executeSafeProbe({ def, configuredEnv }, options));
   state.detections.set(key, pending);
+  return pending;
+}
+
+function cachedPolicyProbe(input: { def: RuntimeAgentDef; configuredEnv: Record<string, string> }, options: DetectionOptions) {
+  const { detections } = options.state;
+  const key = input.def.id;
+  const previous = detections.get(key);
+  const fresh = async () => {
+    options.signal?.throwIfAborted();
+    const row = await executeSafeProbe(input, options);
+    options.signal?.throwIfAborted();
+    return row;
+  };
+  // A cancelled probe must not poison the next observer, including a queued force.
+  const pending = previous?.then(options.force ? fresh : row => row, fresh) ?? fresh();
+  detections.set(key, pending);
+  void pending.catch(() => {
+    // A newer observer may already have queued fresh work behind this one.
+    if (detections.get(key) === pending) detections.delete(key);
+  });
   return pending;
 }
 
@@ -488,7 +540,8 @@ async function executeSafeProbe(
   options: DetectionOptions,
 ): Promise<DetectedAgent> {
   try {
-    if (options.probeAgent && !options.discoveryPolicy) return await options.probeAgent({ def, configuredEnv, amrProfileResolver: options.amrProfileResolver ?? noopAmrProfileResolver }, options);
+    // A replacement full probe can run version and models, which auth-only excludes.
+    if (!options.authOnly && options.probeAgent) return await executeInjectedProbe({ def, configuredEnv }, options, options.probeAgent);
     return await probe(def, configuredEnv, options);
   } catch {
     options.signal?.throwIfAborted();
@@ -498,6 +551,19 @@ async function executeSafeProbe(
     // probes — must not collapse the whole agent picker.
     return unavailableAgent({ def });
   }
+}
+
+function executeInjectedProbe(
+  { def, configuredEnv }: { def: RuntimeAgentDef; configuredEnv: Record<string, string> },
+  options: DetectionOptions, probeAgent: NonNullable<AgentDetectionModelOptions['probeAgent']>,
+) {
+  const input = { def, configuredEnv, amrProfileResolver: options.amrProfileResolver ?? noopAmrProfileResolver };
+  // A replacement probe starts at version. Host adapters can explicitly enter
+  // later stages through the supplied runner before performing those effects.
+  const runStage: NonNullable<AgentDetectionModelOptions['runDiscoveryStage']> = (stage, work) =>
+    runDiscoveryStage(stage, def, options, work);
+  return runStage('version', () => probeAgent(input, { ...options, runDiscoveryStage: runStage }))
+    .then(row => row ?? unavailableAgent({ def }));
 }
 
 function rememberDetectedModelList(
@@ -512,32 +578,25 @@ function rememberDetectedModelList(
   rememberLiveModels({ agentId: def.id, models: models.filter((row) => row.identityKind !== 'routing-mode') }, { scope: scope, state });
 }
 
-export interface AgentDetectionModelOptions { discoveryPolicy?: NativeDiscoveryPolicy; amrProfileResolver?: AmrProfileResolver; context?: ModelDiscoveryContext | undefined; deps?: ModelDiscoveryDeps; force?: boolean; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv;
+export type WrapProbeAgent = (input: { def: RuntimeAgentDef; run(): Promise<DetectedAgent> }) => Promise<DetectedAgent>;
+
+export interface AgentDetectionModelOptions { authOnly?: AuthOnlyDiscoveryOptions; discoveryPolicy?: NativeDiscoveryPolicy; amrProfileResolver?: AmrProfileResolver; context?: ModelDiscoveryContext | undefined; deps?: ModelDiscoveryDeps; force?: boolean; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv;
+  /** Replacement probes must enter later discovery stages through this runner before performing their effects. */
+  runDiscoveryStage?: <T>(stage: DiscoveryStage, work: () => Promise<T>) => Promise<T | undefined>;
+  signal?: AbortSignal | undefined;
+  /** Wrap the selected probe, including its existing stage policy and caches. */
+  wrapProbeAgent?: WrapProbeAgent;
   probeAgent?: (input: { def: RuntimeAgentDef; configuredEnv: Record<string, string>; amrProfileResolver: AmrProfileResolver }, options: AgentDetectionModelOptions) => Promise<DetectedAgent>;
 }
 
 /** Options accepted by {@link detectAgents}. */
-type DetectAgentsOptions = { discoveryPolicy?: NativeDiscoveryPolicy; signal?: AbortSignal; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv; configuredEnvByAgent?: Record<string, Record<string, string>>; amrProfileResolver?: AmrProfileResolver; modelContextByAgent?: Record<string, ModelDiscoveryContext>; modelDiscoveryDeps?: ModelDiscoveryDeps; force?: boolean; probeAgent?: AgentDetectionModelOptions['probeAgent'] };
+type DetectAgentsOptions = { authOnly?: AuthOnlyDiscoveryOptions; discoveryPolicy?: NativeDiscoveryPolicy; signal?: AbortSignal; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv; configuredEnvByAgent?: Record<string, Record<string, string>>; amrProfileResolver?: AmrProfileResolver; modelContextByAgent?: Record<string, ModelDiscoveryContext>; modelDiscoveryDeps?: ModelDiscoveryDeps; force?: boolean; probeAgent?: AgentDetectionModelOptions['probeAgent']; wrapProbeAgent?: WrapProbeAgent };
 
 /** Select existing registry entries; an empty or unknown-only list does no work. */
 function selectedDefs(agentIds?: readonly string[]): RuntimeAgentDef[] {
   if (!agentIds) return AGENT_DEFS;
   const selected = new Set(agentIds);
   return AGENT_DEFS.filter(def => selected.has(def.id));
-}
-
-/** Cancellation detaches this observer; a coalesced probe still serves other callers and the cache. */
-async function observeDetection<T>(pending: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return pending;
-  // Observe the pending work even if the signal was aborted while constructing the jobs.
-  if (signal.aborted) return Promise.race([Promise.reject(signal.reason), pending]);
-  let abort!: () => void;
-  const stopped = new Promise<never>((_resolve, reject) => {
-    abort = () => reject(signal.reason);
-    signal.addEventListener('abort', abort, { once: true });
-  });
-  try { return await Promise.race([pending, stopped]); }
-  finally { signal.removeEventListener('abort', abort); }
 }
 
 /** Probe the selected inventory (all agents when omitted), reusing the existing host cache.
@@ -552,9 +611,9 @@ function detectionJobs({ agentIds }: { agentIds?: readonly string[] }, optional:
 }
 
 function detectionOptions({ state = defaultRuntimeState, env = process.env, force = false,
-  modelDiscoveryDeps, probeAgent, amrProfileResolver = noopAmrProfileResolver }: DetectAgentsOptions): DetectionOptions {
+  modelDiscoveryDeps, probeAgent, wrapProbeAgent, authOnly, signal, amrProfileResolver = noopAmrProfileResolver }: DetectAgentsOptions): DetectionOptions {
   return { deps: modelDiscoveryDeps ?? getRuntimeModelDiscoveryDeps({ state }), force, state, env, amrProfileResolver,
-    ...(probeAgent ? { probeAgent } : {}) };
+    ...(authOnly ? { authOnly, signal } : {}), ...(probeAgent ? { probeAgent } : {}), ...(wrapProbeAgent ? { wrapProbeAgent } : {}) };
 }
 
 function legacyJobs(defs: RuntimeAgentDef[], { configuredEnvByAgent = {}, modelContextByAgent = {} }: DetectAgentsOptions, base: DetectionOptions) {
@@ -562,27 +621,61 @@ function legacyJobs(defs: RuntimeAgentDef[], { configuredEnvByAgent = {}, modelC
     const configuredEnv = configuredEnvByAgent[def.id] ?? {};
     const context = modelContextByAgent[def.id];
     const agent = await safeProbe({ def, configuredEnv }, { ...base, context });
+    // Auth-only scans report no model evidence and must not erase remembered picker models.
+    if (base.authOnly) return agent;
     // Publish exactly the list shown to the picker so later selection validation sees it.
     rememberDetectedModelList({ def, configuredEnv, models: agent.models, amrProfileResolver: base.amrProfileResolver ?? noopAmrProfileResolver }, base);
-    return agent;
+    return inventoryAgent(agent);
   });
 }
 
+const discoveryStages = ['version', 'help', 'auth', 'models'] as const;
+
 function policyJobs(defs: RuntimeAgentDef[], options: DetectAgentsOptions, base: DetectionOptions, policy: NativeDiscoveryPolicy, signal?: AbortSignal) {
-  const state = createAgentRuntimeState({});
-  Object.assign(state.executable.envNames, base.state.executable.envNames);
-  // Host effect ports still apply, but their detection caches cannot be safely shared across policies.
-  const deps = { ...base.deps, cache: state.modelCatalog };
   const admitted = defs.filter(def => {
     signal?.throwIfAborted();
     return policy.admitAgent({ def });
   });
   signal?.throwIfAborted();
-  return admitted.map(def => {
+  // Snapshot all host policy decisions before starting work, so a callback
+  // failure cannot leave a probe running without an observer.
+  const scoped = admitted.map(def => {
+    signal?.throwIfAborted();
     const configuredEnv = options.configuredEnvByAgent?.[def.id] ?? {};
     const context = options.modelContextByAgent?.[def.id];
-    return safeProbe({ def, configuredEnv }, { ...base, state, deps, discoveryPolicy: policy, signal, ...(context && { context }) });
+    const scope = policyProbeOptions({ def, configuredEnv, options: { ...base, context, signal } }, policy);
+    return { def, configuredEnv, scope };
   });
+  signal?.throwIfAborted();
+  return scoped.map(({ def, configuredEnv, scope }) => safeProbe({ def, configuredEnv }, scope));
+}
+
+function sortedEnv(env: NodeJS.ProcessEnv) {
+  return Object.entries(env).sort(([a], [b]) => a.localeCompare(b));
+}
+
+function policyProbeOptions({ def, configuredEnv, options }: {
+  def: RuntimeAgentDef; configuredEnv: Record<string, string>; options: DetectionOptions;
+}, policy: NativeDiscoveryPolicy): DetectionOptions {
+  const allowed = discoveryStages.filter(stage => policy.allowProbe({ def, stage }));
+  const missingVersion = policy.missingVersion({ def });
+  const { context, env, state: host } = options;
+  const key = createHash('sha256').update(JSON.stringify({
+    id: def.id, allowed, missingVersion, env: sortedEnv(env), configuredEnv: sortedEnv(configuredEnv),
+    context: context && Object.entries({ ...context, env: sortedEnv(context.env) }).sort(([a], [b]) => a.localeCompare(b)),
+    cwd: process.cwd(), envNames: host.executable.envNames, customProbe: Boolean(options.probeAgent),
+  })).digest('hex');
+  const scopes = policyDetectionStates.get(host) ?? new Map<string, AgentRuntimeState>();
+  policyDetectionStates.set(host, scopes);
+  // Host effect ports still apply, but their detection caches cannot be safely shared across policies.
+  const state = scopes.get(key) ?? createAgentRuntimeState({});
+  scopes.set(key, state);
+  Object.assign(state.executable.envNames, host.executable.envNames);
+  return {
+    ...options, state, deps: { ...options.deps, cache: state.modelCatalog },
+    discoveryPolicy: { admitAgent: () => true, allowProbe: ({ stage }) => allowed.includes(stage), missingVersion: () => missingVersion,
+      ...(policy.observeProcess ? { observeProcess: policy.observeProcess.bind(policy) } : {}) },
+  };
 }
 
 export async function detectAgents(required: { agentIds?: readonly string[] }, optional: DetectAgentsOptions = {}) {
@@ -593,22 +686,13 @@ export async function detectAgents(required: { agentIds?: readonly string[] }, o
 // Yield in completion order so a fast agent need not wait for the slowest CLI.
 export async function* detectAgentsStream(required: { agentIds?: readonly string[] }, optional: DetectAgentsOptions = {}): AsyncGenerator<DetectedAgent> {
   optional.signal?.throwIfAborted();
-  const scan = optional.discoveryPolicy ? new AbortController() : undefined;
-  const signal = scan && optional.signal ? AbortSignal.any([scan.signal, optional.signal]) : scan?.signal ?? optional.signal;
+  // Auth-only probes are also private to this stream and can be cancelled on early return.
+  const scan = optional.discoveryPolicy || optional.authOnly ? new AbortController() : undefined;
+  const signals = [scan?.signal, optional.signal].filter(signal => signal !== undefined);
+  const signal = signals.length ? AbortSignal.any(signals) : undefined;
   try {
     yield* completedDetections(detectionJobs(required, { ...optional, ...(signal && { signal }) }), signal);
   } finally {
     scan?.abort();
-  }
-}
-
-async function* completedDetections(jobs: Promise<DetectedAgent>[], signal?: AbortSignal): AsyncGenerator<DetectedAgent> {
-  const tagged = jobs.map((job, index) => job.then(agent => ({ index, agent })));
-  const pending = new Set(tagged.keys());
-  while (pending.size > 0) {
-    const { index, agent } = await observeDetection(Promise.race(tagged.filter((_, i) => pending.has(i))), signal);
-    signal?.throwIfAborted();
-    pending.delete(index);
-    yield agent;
   }
 }

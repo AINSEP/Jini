@@ -16,8 +16,8 @@ it('uses injected picker state, translated policy copy, handle and overlay place
     ]} value={{ agentId: 'cli' }} onChange={vi.fn()} useAgentHandleHook={() => 'injected-runtime'}
       useTHook={() => (key) => `injected:${key}`} useAgentRuntimePickerHook={useAgentRuntimePickerHook}
       useOverlayContainerHook={() => overlay} />);
-    expect(screen.getByRole('button', { name: 'injected:Choose AI runtime' })).toHaveAttribute('data-agent-element', 'injected-runtime-trigger');
-    expect(within(overlay).getByRole('dialog', { name: 'injected:Choose AI runtime' })).toHaveAttribute('data-theme', 'dark');
+    expect(screen.getByRole('button', { name: 'injected:Choose agent' })).toHaveAttribute('data-agent-element', 'injected-runtime-trigger');
+    expect(within(overlay).getByRole('dialog', { name: 'injected:Choose agent' })).toHaveAttribute('data-theme', 'dark');
     expect(view.container.querySelector('.jini-runtime-access-note')).toHaveTextContent('injected:Fixture policy copy');
     view.unmount();
   } finally { overlay.remove(); }

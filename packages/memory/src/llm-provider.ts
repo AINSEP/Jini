@@ -1,4 +1,5 @@
-import { failureError, fromHttpResponse, fromThrown } from '@jini-ai/core/redaction';
+import { sanitizeUntrustedText } from "@jini-ai/core/text";
+import { fromHttpResponse, fromThrown, type FailureRecord } from '@jini-ai/core/redaction';
 import { outermostBraces, trimTrailing } from './text-scan.js';
 /**
  * @module llm-provider
@@ -226,7 +227,22 @@ function mergedHeaders(required: Record<string, string>, extra: Record<string, s
   return { ...extra, ...required };
 }
 
-/** Posts a vendor request and parses its envelope; failures select redacted diagnostic fields.
+function providerResponseError({ response, message, headers, apiKey, failure }: {
+  response: Response; message: string; headers: Record<string, string>; apiKey: string; failure?: FailureRecord;
+}): Error {
+  const error = new Error(message);
+  // Keep bounded provider diagnostics on the structured record instead of the caller-facing message.
+  if (failure) Object.assign(error, { failure, code: failure.code });
+  const requestId = response.headers.get('x-request-id') ?? response.headers.get('request-id');
+  // Provider bodies can contain prompts and model output. Keep correlation evidence in the cause
+  // while preserving the message that reaches callers.
+  if (!requestId) return error;
+  const safeId = sanitizeUntrustedText({ text: requestId }, { exactSecrets: [apiKey, ...Object.values(headers)], maxLength: 96 });
+  return Object.defineProperty(error, 'cause', { value: new Error(`Vendor request ID: ${safeId}`), configurable: true });
+}
+
+/** Posts a vendor request and parses its envelope; failures select redacted diagnostic fields
+ * and retain only redacted correlation metadata.
  * O(n) time/space in the successful response size; network effects use the caller's deadline. */
 async function postJson({ url, headers, body, resolved, providerTag }: {
   url: string; headers: Record<string, string>; body: unknown; resolved: ResolvedLlmCall; providerTag: string;
@@ -246,7 +262,7 @@ async function postJson({ url, headers, body, resolved, providerTag }: {
   }
   if (!resp.ok) {
     const failure = await fromHttpResponse({ response: resp }, { exactSecrets });
-    throw failureError({ failure, message: `${providerTag} ${resp.status}: request rejected` });
+    throw providerResponseError({ response: resp, message: `${providerTag} ${resp.status}: request rejected`, headers, apiKey: resolved.apiKey, failure });
   }
   const text = await resp.text().catch(error => {
     throw Object.assign(new Error(`${providerTag} response could not be read`), { failure: fromThrown({ error }, { exactSecrets }) });
@@ -254,7 +270,7 @@ async function postJson({ url, headers, body, resolved, providerTag }: {
   try {
     return text === '' ? {} : JSON.parse(text);
   } catch {
-    throw new Error(`${providerTag} non-JSON response`);
+    throw providerResponseError({ response: resp, message: `${providerTag} non-JSON response`, headers, apiKey: resolved.apiKey });
   }
 }
 

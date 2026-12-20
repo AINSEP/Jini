@@ -2,6 +2,90 @@
   "version": 1,
   "allow": [
     {
+      "id": "4ebbd3058f07",
+      "reason": "Transcript projection now parses encoded gateway arguments, so its old constant-time guarantee is obsolete."
+    },
+    {
+      "id": "a91d9dbc573d",
+      "reason": "The original comment assumes every successful delegated receipt has a bridge event. Transcript folding now owns correlation and cards render unmatched events."
+    },
+    {
+      "id": "5fc5a84d9ba4",
+      "reason": "Successful unmatched wrappers now use the same rendering path as failures, so the failure-only explanation no longer applies."
+    },
+    {
+      "id": "9e87e874f440",
+      "reason": "Wrappers now reach the card on success as well as failure. The replacement comment documents the inner envelope."
+    },
+    {
+      "id": "3ca29dfb5032",
+      "reason": "ChatPane requires user text, so there is no stand-in prompt to describe."
+    },
+    {
+      "id": "e94ace2e2e6a",
+      "reason": "The stand-in prompt and its helper were removed. All composer send paths trim the actual draft."
+    },
+    {
+      "id": "b18fcdcac498",
+      "reason": "Row 28 fulfills this TODO by isolating exact shared handle regions before native capture. Smart still dissolves when the regions cannot be isolated."
+    },
+    {
+      "id": "c887639372c4",
+      "reason": "Row 27 fulfills this TODO by adding the optional transition port and animating committed playback steps."
+    },
+    {
+      "id": "6ae46a3e797b",
+      "reason": "Row 23 completes this TODO by providing the offline browser screen snapshot SVG renderer in the capture adapter."
+    },
+    {
+      "id": "3c11a53a8f3b",
+      "reason": "Row 13 fulfills this TODO. Layout decodes authored pins and attaches boxes from the shared revision-bound measurement path."
+    },
+    {
+      "id": "ed2e0e405d0b",
+      "reason": "Row 10 fulfills this TODO. Explore reuses the duplicate planner with one working snapshot and commits only after all copies are planned."
+    },
+    {
+      "id": "aa7b2171049c",
+      "reason": "Job 16 implements the TODO by reusing the offline frame lifecycle for contrast."
+    },
+    {
+      "id": "1d7763c5d7c1",
+      "reason": "Job 16 implements revision-bound contrast. The remaining audit TODO for job 17 stays beside lint coverage."
+    },
+    {
+      "id": "0cccc903c24c",
+      "reason": "Row 26 fulfills this TODO. The player selects the first stored link for each trigger and owns timer scheduling and cancellation."
+    },
+    {
+      "id": "272001cc588f",
+      "reason": "Row 06 fulfills this TODO. The inspection command measures only with a host binding and rechecks the board revision before returning computed data."
+    },
+    {
+      "id": "972051a61366",
+      "reason": "Row 04 completes this TODO. The final source tree and reference owners are checked before commit, and ignored closing tags are rejected during slot validation."
+    },
+    {
+      "id": "19fd485c24b7",
+      "reason": "Connector cards now resolve by authoritative identity. The old comment described the superseded endpoint matching rule."
+    },
+    {
+      "id": "9bf174f7ce30",
+      "reason": "The catalog deadline now cancels the in-flight list request directly. The updated comment documents cancellation ownership."
+    },
+    {
+      "id": "2e30a02a700a",
+      "reason": "Catalog collection now enforces an aggregate resource budget. The updated comment documents that budget and preserves ordered collection."
+    },
+    {
+      "id": "64ce0b5d6de2",
+      "reason": "PR #189 supersedes verification's redirect-following, idle-timeout-only behavior. The fixture now requires redirect refusal and a total deadline on both GETs because a public redirect must never count as verified access."
+    },
+    {
+      "id": "71e813dc6044",
+      "reason": "PR #189 removes the legacy verification exception to redirect refusal and total deadlines. The replacement helper comment preserves value-free transport failure handling and documents the shared policy for both GETs."
+    },
+    {
       "id": "bbfed6a7336d",
       "reason": "Catalog refresh now accepts host composite revisions alongside registry revisions. The updated comment documents both revision sources and retains the rationale for reusing the backend."
     },
@@ -2362,12 +2446,300 @@
       "reason": "multi-principal warning replaced by a lock in #144; notePrincipal's new comment ('Lock before the first mailbox read') explains it."
     },
     {
+      "id": "0a8ade3f44f1",
+      "reason": "BrowserSpec in packages/provider-plugins/src/__tests__/artifact.integration.test.ts now supports both chart and diagram declarations. The artifact test defaults an omitted kind to chart and verifies the explicit diagram kind for diagram-dagre."
+    },
+    {
       "id": "b31e8ca5bb2e",
       "reason": "The saved working directory now contributes to admission identity when configured. The replacement comment preserves the original hash contract for records without a working directory."
     },
     {
       "id": "9cbb07b949b4",
       "reason": "Local launches are now supported through an explicit host connector. The replacement comment explains the remaining defensive check: refuse to switch transports if the saved row changes between reads."
+    },
+    {
+      "id": "aa8ffeefe899",
+      "reason": "Legacy rows (no keywords or usage notes) no longer have their own scoring path: every row is ranked by the shared BM25F ranker over the same four fields, so there is no combined id+description legacy field left to explain."
+    },
+    {
+      "id": "aee6321d564b",
+      "reason": "The memory catalog no longer mirrors SQLite's bm25() column weights by hand. Both stores now rank through @jini-ai/core/tool-search-ranker, whose TOOL_SEARCH_FIELDS holds the one weight list (id 6, description 1, keywords 4, usage notes 0.5)."
+    },
+    {
+      "id": "b4d93ddf5615",
+      "reason": "The word-start regex it explained was deleted. The shared ranker matches whole analyzed tokens only, so a short query term can never match inside a longer word."
+    },
+    {
+      "id": "47e615b31102",
+      "reason": "createMemoryCatalog no longer ranks by word-prefix or substring evidence. Its doc comment was rewritten to describe the shared BM25F ranking, registration-order ties and the @complexity of the new index."
+    },
+    {
+      "id": "af75ee95efe1",
+      "reason": "Empty keywords/usageNotes no longer select between weighted and legacy substring scoring, because legacy scoring was removed. The replacement comment says why every row still carries both fields."
+    },
+    {
+      "id": "02445831fbac",
+      "reason": "createMemoryCatalogStoreFactory no longer ranks by matched substrings. Its doc comment was rewritten for the shared ranker and the swappable engine, keeping the no-storage note and an updated @complexity."
+    },
+    {
+      "id": "5e9cb8c9f637",
+      "reason": "The module header was rewritten, not dropped: the snapshot, no-migrate.ts and external-content paragraphs remain. The FTS5 + bm25() ranking paragraph was replaced, because ranking now comes from the shared ranker and FTS5 is only kept for a future pre-filter."
+    },
+    {
+      "id": "f3799e23563e",
+      "reason": "The FTS5 MATCH-string tokenizer it explained was deleted. Queries no longer build FTS5 syntax; the shared ranker reads them as plain words, as the rewritten module header states."
+    },
+    {
+      "id": "c6d3d6064aae",
+      "reason": "The FTS5 proximity/OR term lists it explained were deleted. The shared ranker's parseToolSearchQuery now owns the query-term handling, including the phrase and NEAR terms."
+    },
+    {
+      "id": "95212987f164",
+      "reason": "The SQLite OR/phrase/NEAR work bound it explained was deleted along with the FTS5 query. The 16-term limit now lives in the shared ranker (MAX_QUERY_TERMS) and is documented there and in the module header."
+    },
+    {
+      "id": "206c535225c3",
+      "reason": "The SQL CASE phrase/NEAR boost it explained was deleted. The 1.5 phrase and 1.35 NEAR boosts are now applied by the shared ranker after the engine, where their mutual exclusion is documented."
+    },
+    {
+      "id": "a9244a2c5cb0",
+      "reason": "searchToolCatalog's doc comment was rewritten, not dropped: the candidates-only and no-empty-query sentences remain verbatim. The OR-vs-AND FTS5 paragraph was replaced, because FTS5 no longer ranks."
+    },
+    {
+      "id": "0692e63c323b",
+      "reason": "The bm25() cost inversion it explained was deleted with the FTS5 query. Shared-ranker scores are positive by construction."
+    },
+    {
+      "id": "e07bc7cfb4fb",
+      "reason": "The one-database-per-snapshot requirement is obsolete because each snapshot now activates its rows before reading. The replacement module comment retains the ownership, ranking parity, and Node subpath rationale."
+    },
+    {
+      "id": "3f837aa8a335",
+      "reason": "The test-local simplified IDF helper was replaced by shared-ranker parity and independent exact scores in the registry tests."
+    },
+    {
+      "id": "980ec0e5dc68",
+      "reason": "The simplified scorer assertion helper was replaced by exact shared-ranker parity for whole hits."
+    },
+    {
+      "id": "f5f81285cea6",
+      "reason": "The ScoredRow type was used only by the retired simplified scorer assertion helper."
+    },
+    {
+      "id": "67ecc9ee031d",
+      "reason": "The replacement case uses the whole word alphabet and separately asserts that alpha has no prefix match."
+    },
+    {
+      "id": "8a0bff7f9888",
+      "reason": "Legacy scoring was replaced by shared BM25F. The replacement test still pins the blank-query score and registration order."
+    },
+    {
+      "id": "a7ce1bcbb6f8",
+      "reason": "The whole-word analyzer replaces word-prefix matching so the example filler no longer matches letters.alpha."
+    },
+    {
+      "id": "e5ab012205be",
+      "reason": "Legacy substring matching was replaced by the same whole-word analyzer for all rows."
+    },
+    {
+      "id": "9c37e0c8053e",
+      "reason": "The whole-word analyzer treats punctuation as separators, so the replacement case pins both C and C++ at equal scores."
+    },
+    {
+      "id": "17b86ebb6ddd",
+      "reason": "The memory catalog uses the shared BM25F index, and its replacement doc comment explains the indexed fields, tie order and query cost."
+    },
+    {
+      "id": "22adb6eeecf9",
+      "reason": "The per-term text scan was replaced by a postings index. The IDF calculation is now alongside the BM25F scorer."
+    },
+    {
+      "id": "43501cb196a8",
+      "reason": "An adjacent assertion comment pins the updated BM25F score, including the usage-notes weight and saturation."
+    },
+    {
+      "id": "33e95985f90a",
+      "reason": "The rewritten doc comment explains both registry and host revisions, preserving the borrowed connection and cache-hit rationale."
+    },
+    {
+      "id": "bfa7bd5e7991",
+      "reason": "The rewritten module header retains host ownership and the Node subpath rationale and describes the shared ranker and snapshot activation."
+    },
+    {
+      "id": "d1d5677a5f64",
+      "reason": "The daemon routines/timezone.ts no longer implements timezone math or depends directly on Intl.DateTimeFormat. It re-exports the shared implementation in packages/core/src/routine-schedule/timezone.ts."
+    },
+    {
+      "id": "3deb47584609",
+      "reason": "RecurringSchedulePicker.tsx now edits once and cron schedules alongside the presets. Its ScheduleValue in schedule-picker/types.ts aliases the neutral RoutineSchedule contract, replacing the standalone union described by the old comment."
+    },
+    {
+      "id": "ccdd75c4edc8",
+      "reason": "ScheduleFields.tsx now sends once schedules to OnceFields for date, time, and timezone, and cron schedules to CronFields for an expression, timezone, and preview. The old time-plus-timezone claim no longer covers every non-hourly kind."
+    },
+    {
+      "id": "85be8536a756",
+      "reason": "schedule-picker/types.ts now aliases RoutineSchedule from @jini-ai/core/contracts/site/routines, which includes once and cron. The separate four-kind union and host mapping it described are gone."
+    },
+    {
+      "id": "e0b6f79b3835",
+      "reason": "J33 corrects the broad prefix guard. The replacement regression verifies that a two-dot-prefixed child is accepted."
+    },
+    {
+      "id": "186654cee260",
+      "reason": "J35 makes the previously hardcoded grace period configurable. The test now documents that its real child uses the default."
+    },
+    {
+      "id": "18c4d11845a5",
+      "reason": "J35 deliberately replaces throwing on non-ESRCH signals with per-PID failure evidence and continued cleanup."
+    },
+    {
+      "id": "573ca48f4209",
+      "reason": "False now: contracts/charts.ts re-exports the chartMethods and chartPort values from provider-entry, so it is no longer types only (#179). The DOM-free half survives as the new first comment: 'Element type belongs to the host so the contract needs no DOM library.'"
+    },
+    {
+      "id": "6b80dc11c4b7",
+      "reason": "Obsolete: the test no longer flushes microtasks; it awaits an explicit `recovered` promise that the second provider's mount resolves (#179), so there is no lifecycle flush left to explain."
+    },
+    {
+      "id": "170aaa0afad6",
+      "reason": "False now: createChartProviderRegistry registers through the core provider registry, which rejects duplicate ids instead of replacing them (#179). The new comment above it ('Register lazy resources once...') and chartDefinition's comment on canonical-id collisions explain the current behaviour."
+    },
+    {
+      "id": "ce2a97c2aa68",
+      "reason": "Tavily is no longer the only supported provider. In research.ts, parseResearchSearch can pass an explicit provider ID to searchResearch, which uses selectWebSearchProvider against the host registry."
+    },
+    {
+      "id": "6efacca74a47",
+      "reason": "All kinds now enforce the shared metadata contract before dispatch. Domain owners still validate values."
+    },
+    {
+      "id": "3b85158ec1ab",
+      "reason": "Kept the domain forwarding explanation. Shared field validation now refuses provider target overrides before this function."
+    },
+    {
+      "id": "8d434ba9db1e",
+      "reason": "A terminal submit verdict now retries the storage write on transient failure. The new comment preserves the reason no vendor submit is retried."
+    },
+    {
+      "id": "eaccd80c7c8f",
+      "reason": "The initialization promise still handles rejection immediately. Its handler now reports the incident once and settles false so later ticks skip reconciliation."
+    },
+    {
+      "id": "ce250db0fc02",
+      "reason": "Catalog results now use caller-scoped continuations. The command-surface comment still explains why discovery uses the same paging channel as delegated results."
+    },
+    {
+      "id": "5e78543ac32a",
+      "reason": "The old catalog delivery policy was replaced. The page-store comment now explains why catalog results need an additional continuation path."
+    },
+    {
+      "id": "7cea00f68218",
+      "reason": "The previous catalog delivery policy is obsolete. The replacement explains the continuation available for catalog discovery."
+    },
+    {
+      "id": "b536016ca71a",
+      "reason": "Dagre now schedules large first draws and reports their result through ready. The old synchronous readiness guarantee is obsolete, and the replacement comment documents the cancellation boundary."
+    },
+    {
+      "id": "94120fbeb39f",
+      "reason": "Cron now resolves complete name operands. Only a named Sunday endpoint that closes a descending range uses the numeric Sunday alias."
+    },
+    {
+      "id": "eb70097150bd",
+      "reason": "Cron no longer substitutes names before parsing. The replacement comment on the rejection helper documents the unsupported tokens."
+    },
+    {
+      "id": "33c365b29083",
+      "reason": "The cron editor setter now applies the raw draft length limit. Its documentation reflects the bound."
+    },
+    {
+      "id": "86a3dbcdf136",
+      "reason": "The cron editor state now has a raw draft length limit. The replacement field comment documents the bounded draft."
+    },
+    {
+      "id": "fc8f1994693b",
+      "reason": "The projection still uses the host dispatcher, but its optional admission predicate has been removed."
+    },
+    {
+      "id": "526bded934b2",
+      "reason": "Authored status now describes availability and does not decide whether the registry can dispatch the command."
+    },
+    {
+      "id": "873d70fd4d2c",
+      "reason": "Run catalog entries carry authored status through discovery. A status on a descriptor or row is no longer a veto."
+    },
+    {
+      "id": "6e1ec05c8542",
+      "reason": "Legacy catalog rows now rank registered commands. The replacement test exercises stale, mismatched, blank and unavailable rows as ranking metadata."
+    },
+    {
+      "id": "7ce4fa09b3b9",
+      "reason": "Authored status is exposed in discovery, so the old assertion about the execution refusal text has been replaced by success and status assertions."
+    },
+    {
+      "id": "48c33afcb0bf",
+      "reason": "Discovery exposes registered commands and their status independently of caller context or whether the status is blank."
+    },
+    {
+      "id": "a572bf5b90ca",
+      "reason": "The old comment joined valid ranking rules with a legacy refusal rule. The ranking projection now builds the response solely from the registered descriptor."
+    },
+    {
+      "id": "a26b09daeb0e",
+      "reason": "Denied ranks can no longer displace visible hits. The replacement projection comment explains why adapter metadata is discarded."
+    },
+    {
+      "id": "9c4e58a4b108",
+      "reason": "The old legacy describe gate has been removed. A ranker cannot author discovery or execution contracts."
+    },
+    {
+      "id": "b3dc34994f19",
+      "reason": "Search uses registered fallback matches when the adapter omits a match. It no longer widens the ranked prefix to cover admission denials."
+    },
+    {
+      "id": "6fe7dd6cc042",
+      "reason": "Snapshots still publish only accepted revisions. The updated comment drops the obsolete premise that a separate permission evaluation exists."
+    },
+    {
+      "id": "a56eef691857",
+      "reason": "All callers use the registry snapshot. The remaining description keeps the example validation behavior."
+    },
+    {
+      "id": "46f3681edfcb",
+      "reason": "The command surface no longer takes a caller-specific catalog contract. The replacement comment describes the optional ranking adapter."
+    },
+    {
+      "id": "b6f71436a09a",
+      "reason": "The normalizer retains its order before input validation without an admission step."
+    },
+    {
+      "id": "bda6e96ccc0e",
+      "reason": "The host admission predicate and its visibility controls have been removed."
+    },
+    {
+      "id": "b8201c395ea0",
+      "reason": "Authored reasons appear in discovery and no longer prevent dispatch. An actual schema diagnostic still fails validation."
+    },
+    {
+      "id": "ea1e129c7139",
+      "reason": "A legacy catalog row cannot disable a registered command."
+    },
+    {
+      "id": "5ec8f2b6cc14",
+      "reason": "The remaining comment preserves the ToolExecutor single-validation contract. The command surface no longer gates calls on catalog admission."
+    },
+    {
+      "id": "ba201131d9e0",
+      "reason": "Chat now defaults to 100 MiB per attachment. The old 20 MB default no longer applies."
+    },
+    {
+      "id": "1ef24a597112",
+      "reason": "Chat now defaults to 100 MiB per batch. The old 50 MB default no longer applies."
+    },
+    {
+      "id": "114af6b0fb5d",
+      "reason": "Document ingress now has a configurable payload limit and archive bounds that vary by extension. The replacement comment preserves extension and MIME validation."
     }
   ]
 }

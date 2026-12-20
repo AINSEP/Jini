@@ -52,6 +52,8 @@ export type {
   SketchEditorDependencies,
   SketchEditorEnginePort,
   SketchExportToBlobOptions,
+  SketchExportToSvgOptions,
+  SketchSvgExport,
   SketchMainMenuComponent,
   SketchMainMenuItemProps,
 } from './ports.js';

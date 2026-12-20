@@ -211,6 +211,14 @@ describe("buildExternalMcpFieldSpecs — the reactive show/hide + required contr
     expect(requiredOf(values, "oauthGrant")).toBe(false);
   });
 
+  it("offers an optional working directory for local commands only", () => {
+    const local = buildExternalMcpFieldSpecs({ transport: "stdio" });
+    expect(local.find((spec) => spec.key === "cwd")).toEqual({
+      key: "cwd", label: "Working directory", kind: "text", placeholder: "Optional directory on the server",
+    });
+    expect(keysOf({ transport: "streamable_http" })).not.toContain("cwd");
+  });
+
   it("the OAuth access-token env var is only required for stdio + oauth, never for a hosted transport", () => {
     expect(keysOf({ transport: "stdio", authMode: "oauth" })).toContain("oauthTokenEnvName");
     expect(requiredOf({ transport: "stdio", authMode: "oauth" }, "oauthTokenEnvName")).toBe(true);
@@ -303,6 +311,7 @@ describe("buildExternalMcpFieldSpecs — exhaustive coverage of the PUT route's 
     transport: true,
     enabled: true,
     command: true,
+    cwd: true,
     url: true,
     args: true,
     allowedToolNames: true,

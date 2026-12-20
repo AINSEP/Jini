@@ -1,4 +1,5 @@
 /** Redaction and secret-pattern vocabulary without the core composition/tool barrel. */
+export { createStreamingRedactor, type StreamingRedactor, type StreamingRedactionOptions } from './redaction-stream.js';
 export { redactSecrets, redactSecretsWithCounts, redactValue } from './redact.js';
 export {
   SECRET_SHAPE_PATTERNS, PEM_PATTERN_NAME,
@@ -9,3 +10,4 @@ export {
   type SecretRedactionPattern, type SecretRedactionOptions,
 } from './redaction-patterns.js';
 export * from './failure-record.js';
+export { redactDiagnosticDetail } from './diagnostic-redaction.js';

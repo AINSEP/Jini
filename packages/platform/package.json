@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/platform",
-  "version": "0.7.31",
+  "version": "0.7.35",
   "description": "Generic OS/platform primitives: process exec and lifecycle, filesystem containment, HTTP readiness polling, toolchain discovery, and public URL and DNS guards.",
   "license": "Apache-2.0",
   "repository": {
@@ -49,6 +49,8 @@
       "./web": "node",
       "./command": "node",
       "./process": "node",
+      "./installer": "node",
+      "./process/supervisor": "node",
       "./toolchain": "node",
       "./proxy-env": "node",
       "./shell": "node",
@@ -65,16 +67,24 @@
       "./secrets/root-key/ordered-keyring": "node",
       "./secrets/root-key/sources": "node",
       "./secrets/root-key/ensure": "node",
-      "./secrets/root-key/site-keyring-copy": "node"
+      "./secrets/root-key/site-keyring-copy": "node",
+      "./sandbox": "node",
+      "./sandbox/macos": "node",
+      "./sandbox/linux": "node"
     },
     "isolation": {
       "entries": {
+        "./installer": "fs",
         "./command": "os",
         "./process": "os",
+        "./process/supervisor": "os",
         "./toolchain": "os",
         "./proxy-env": "os",
         "./shell": "os",
-        "./child-environment": "os"
+        "./child-environment": "os",
+        "./sandbox": "os",
+        "./sandbox/macos": "os",
+        "./sandbox/linux": "os"
       },
       "shared": [
         "src/web/html-document.ts",
@@ -274,10 +284,20 @@
       "import": "./dist/command.js",
       "default": "./dist/command.js"
     },
+    "./installer": {
+      "types": "./dist/installer/index.d.ts",
+      "import": "./dist/installer/index.js",
+      "default": "./dist/installer/index.js"
+    },
     "./process": {
       "types": "./dist/process.d.ts",
       "import": "./dist/process.js",
       "default": "./dist/process.js"
+    },
+    "./process/supervisor": {
+      "types": "./dist/process/supervisor.d.ts",
+      "import": "./dist/process/supervisor.js",
+      "default": "./dist/process/supervisor.js"
     },
     "./toolchain": {
       "types": "./dist/toolchain.d.ts",
@@ -363,6 +383,21 @@
       "types": "./dist/secrets/root-key/site-keyring-copy.d.ts",
       "import": "./dist/secrets/root-key/site-keyring-copy.js",
       "default": "./dist/secrets/root-key/site-keyring-copy.js"
+    },
+    "./sandbox": {
+      "types": "./dist/sandbox/index.d.ts",
+      "import": "./dist/sandbox/index.js",
+      "default": "./dist/sandbox/index.js"
+    },
+    "./sandbox/macos": {
+      "types": "./dist/sandbox/macos.d.ts",
+      "import": "./dist/sandbox/macos.js",
+      "default": "./dist/sandbox/macos.js"
+    },
+    "./sandbox/linux": {
+      "types": "./dist/sandbox/linux.d.ts",
+      "import": "./dist/sandbox/linux.js",
+      "default": "./dist/sandbox/linux.js"
     }
   },
   "files": [
@@ -375,7 +410,8 @@
     "!dist/**/*.test.js.map",
     "!dist/**/*.test.d.ts.map",
     "!dist/**/__tests__/**",
-    "!dist/**/*.map"
+    "!dist/**/*.map",
+    "sandbox-assets/lockdown.c"
   ],
   "dependencies": {
     "@jini-ai/core": "workspace:^",

@@ -63,12 +63,21 @@ describe("requestJsonIpc reply parsing", () => {
   it("assembles a reply split across chunks, including a multibyte character cut mid-sequence", async () => {
     const reply = Buffer.from(`${JSON.stringify({ ok: true, result: { word: "héllo ✓" } })}\n`);
     const cut = reply.indexOf(0xc3) + 1; // between the two bytes of "é"
-    const socketPath = await serve("split", (socket) => {
+    let onRequest!: (socket: Socket) => void;
+    const connection = new Promise<Socket>((resolve) => { onRequest = resolve; });
+    const socketPath = await serve("split", onRequest);
+    const sendReply = connection.then(async (socket) => {
+      // Wait for each read before writing again so the stream cannot coalesce the chunks.
       socket.write(reply.subarray(0, 5));
-      setTimeout(() => socket.write(reply.subarray(5, cut)), 15);
-      setTimeout(() => socket.write(reply.subarray(cut)), 30);
+      await vi.waitFor(() => expect(count("client.data")).toBe(1));
+      socket.write(reply.subarray(5, cut));
+      await vi.waitFor(() => expect(count("client.data")).toBe(2));
+      socket.write(reply.subarray(cut));
     });
-    await expect(requestJsonIpc({ socketPath, payload: { type: "X" } }, { timeoutMs: 2000 })).resolves.toEqual({ word: "héllo ✓" });
+    await Promise.all([
+      sendReply,
+      expect(requestJsonIpc({ socketPath, payload: { type: "X" } }, { timeoutMs: 2000 })).resolves.toEqual({ word: "héllo ✓" }),
+    ]);
     expect(count("client.data")).toBe(3);
     expect(count("client.response_success")).toBe(1);
   });

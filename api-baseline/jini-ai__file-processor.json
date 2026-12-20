@@ -1,0 +1,208 @@
+{
+ ".": {
+  "types": "./dist/base/index.d.ts",
+  "symbols": {
+   "AttachmentReader": "interface:2993cb5ce0",
+   "CsvDelimiter": "type:bf0843c42e",
+   "CsvReadOptions": "interface:83ea349b88",
+   "ExtractedContent": "type:579c643a67",
+   "FileAttachment": "interface:416abdb2e7",
+   "FileContent": "type:c48213b638",
+   "FileExporter": "interface:c89e9b8a95",
+   "FileExtractor": "interface:c3e21c681e",
+   "FileOperationOptions": "interface:9c5cdc55a8",
+   "FileProcessingError": "class:4a60813242",
+   "FileReadLimits": "interface:6b6df3ffaf",
+   "FileReadRefusal": "type:dd63b25787",
+   "FileReadRequest": "type:e8bdadd3cd",
+   "FileReadResult": "type:f80d5089f0",
+   "FileReader": "interface:fb1294c99e",
+   "FileReaderOptions": "interface:5bbb4f4011",
+   "FileRefusalCode": "type:1b460667db",
+   "FileWriteLimits": "interface:e604ff6e26",
+   "GuardedTextHost": "interface:e5bad31474",
+   "OpenGuardedRoot": "type:0ff34e00c6",
+   "WrittenFile": "interface:6760ca7b0d",
+   "buildFileReadTool": "function:278e9362ef",
+   "createFileReader": "function:68b0f99832",
+   "csvExporter": "variable:2b9ba97f9f",
+   "fileReadToolDescriptor": "variable:7704379863",
+   "guardOfficeArchive": "function:c3f0ffd05b",
+   "readGuardedText": "function:6305c5d8ce"
+  }
+ },
+ "./captions": {
+  "types": "./dist/captions/index.d.ts",
+  "symbols": {
+   "CaptionCue": "type:7483772b58",
+   "CaptionFormat": "type:73b66a9c68",
+   "ParseCaptionsOptions": "type:c71c1a1fe8",
+   "parseCaptions": "function:b04ccd0241",
+   "writeCaptions": "function:afed9e2f25"
+  }
+ },
+ "./csv-dialect": {
+  "types": "./dist/base/csv-dialect.d.ts",
+  "symbols": {
+   "csvDelimiters": "variable:87467706f8",
+   "detectCsvDelimiter": "function:ed52f5c76a",
+   "isCsvDelimiter": "function:8597a99689"
+  }
+ },
+ "./isolated": {
+  "types": "./dist/isolated/index.d.ts",
+  "symbols": {
+   "IsolatedFileReader": "interface:0e73bf1f7e",
+   "IsolatedFileReaderError": "class:f1d778b757",
+   "IsolatedFileReaderOptions": "interface:03962634ba",
+   "IsolatedFileResult": "interface:eb7adf8cdb",
+   "createIsolatedFileReader": "function:43aa8bbbf5"
+  }
+ },
+ "./metadata/image": {
+  "types": "./dist/metadata/image.d.ts",
+  "symbols": {
+   "stripImageMetadata": "function:39ef7430f5"
+  }
+ },
+ "./metadata/pdf": {
+  "types": "./dist/metadata/pdf.d.ts",
+  "symbols": {
+   "stripPdfMetadata": "function:b09f8fb87c"
+  }
+ },
+ "./read/docx": {
+  "types": "./dist/read/docx.d.ts",
+  "symbols": {
+   "DocxHtmlReadOptions": "interface:e898ac9cda",
+   "docxExtractor": "variable:92ea351f2c",
+   "preflightDocxArchive": "variable:355ccf976e",
+   "readDocxHtml": "function:f615cb42df",
+   "readWordText": "function:bfad5b57e4"
+  }
+ },
+ "./read/pdf": {
+  "types": "./dist/read/pdf.d.ts",
+  "symbols": {
+   "PdfPageLayout": "interface:bb55ff862f",
+   "PdfSigningSuggestion": "interface:dbffd3a00d",
+   "PdfTextRun": "interface:3f71779412",
+   "findPdfSignatureLines": "function:71ec27893a",
+   "openPdfViewer": "function:9e17653759",
+   "pdfExtractor": "variable:b908598e39"
+  }
+ },
+ "./read/pdf-raster": {
+  "types": "./dist/read/pdf-raster.d.ts",
+  "symbols": {
+   "PdfRasterOptions": "interface:e0a5d46a9d",
+   "openPdfRaster": "function:ad44cd789a"
+  }
+ },
+ "./read/pdf/browser": {
+  "types": "./dist/read/pdf-viewer.d.ts",
+  "symbols": {
+   "PdfSigningSuggestion": "interface:dbffd3a00d",
+   "PdfViewerBounds": "interface:75cf42769e",
+   "PdfViewerDocument": "type:d62dcfe14b",
+   "PdfViewerFailure": "interface:54bb1ceed6",
+   "PdfViewerLine": "interface:1c5b9d7c39",
+   "PdfViewerLoader": "type:b850d186c7",
+   "PdfViewerPathOperators": "interface:81bdc94c0a",
+   "createPdfViewerReader": "function:dc1fc6cc10",
+   "findPdfSignatureLines": "function:71ec27893a",
+   "pdfViewerFailure": "function:27b3fd9f25",
+   "readPdfViewerLayout": "function:d0ce55cabb",
+   "viewerPdfText": "function:5d63493022"
+  }
+ },
+ "./read/xlsx": {
+  "types": "./dist/read/xlsx.d.ts",
+  "symbols": {
+   "SpreadsheetError": "type:6cf4ec5bf1",
+   "SpreadsheetValue": "type:16d1fcc3ec",
+   "XlsxArchiveBudget": "type:1935be3735",
+   "XlsxCell": "interface:b2b430e502",
+   "XlsxSheet": "interface:8bdcadc97f",
+   "readXlsx": "function:6609cb65dd",
+   "xlsxExtractor": "variable:fec7c89324"
+  }
+ },
+ "./write/docx": {
+  "types": "./dist/write/docx.d.ts",
+  "symbols": {
+   "DocxBlock": "type:abceaf496d",
+   "DocxHtmlDocument": "interface:e4671e0643",
+   "RichPageSetup": "interface:b75a8fd785",
+   "docxExporter": "variable:1267544497"
+  }
+ },
+ "./write/pdf": {
+  "types": "./dist/write/pdf.d.ts",
+  "symbols": {
+   "PdfEditError": "class:9b08cea378",
+   "PdfExportDocument": "interface:db8ce8596f",
+   "PdfFormValue": "type:99c7d08e62",
+   "PdfGraphic": "type:1d7cc98004",
+   "PdfMergeInput": "interface:e09faae9c4",
+   "PdfPage": "interface:dfc59e74e6",
+   "PdfPageChange": "type:498975317f",
+   "PdfPageRange": "interface:8dd84f93f8",
+   "PdfSignInput": "interface:1575bb22ac",
+   "PdfSignatureAppearance": "type:e79683f44c",
+   "PdfSigningField": "interface:a7f3c21eb5",
+   "PdfText": "interface:b0baf7ae1f",
+   "TextPdfInput": "interface:f32cda7bb4",
+   "createTextPdf": "function:6ac2d4598b",
+   "editPdfPages": "function:fca20cf2c9",
+   "fillPdfForm": "function:1d8005d69f",
+   "findPdfSignatureWidgets": "function:6af2237444",
+   "flattenPdf": "function:41d3b91428",
+   "inspectPdfForm": "function:f2f6d643ab",
+   "mergePdfs": "function:8ea2f87daf",
+   "pdfExporter": "variable:dd4d53d1f3",
+   "signPdfCopy": "function:e3f61a6dd2",
+   "splitPdf": "function:4542eab443"
+  }
+ },
+ "./write/pdf/browser": {
+  "types": "./dist/write/pdf-browser.d.ts",
+  "symbols": {
+   "PdfExportDocument": "interface:db8ce8596f",
+   "PdfGraphic": "type:1d7cc98004",
+   "PdfPage": "interface:dfc59e74e6",
+   "PdfText": "interface:b0baf7ae1f",
+   "pdfExporter": "variable:dd4d53d1f3"
+  }
+ },
+ "./write/pdf/html": {
+  "types": "./dist/write/pdf-html.d.ts",
+  "symbols": {
+   "PdfHtmlDocument": "interface:c4ef861d83",
+   "RichPageSetup": "interface:b75a8fd785",
+   "pdfHtmlExporter": "variable:46dc9b8547"
+  }
+ },
+ "./write/pptx": {
+  "types": "./dist/write/pptx.d.ts",
+  "symbols": {
+   "PptxDeck": "interface:c6c32d2605",
+   "PptxDocument": "interface:3a678d71ff",
+   "PptxGraphic": "type:bb6137927a",
+   "PptxSlide": "interface:46ae3bb355",
+   "pptxExporter": "variable:e0d9a7575c"
+  }
+ },
+ "./write/xlsx": {
+  "types": "./dist/write/xlsx.d.ts",
+  "symbols": {
+   "SpreadsheetError": "type:6cf4ec5bf1",
+   "SpreadsheetValue": "type:16d1fcc3ec",
+   "XlsxCell": "interface:b2b430e502",
+   "XlsxExportDocument": "interface:ba64ed0be0",
+   "XlsxSheet": "interface:8bdcadc97f",
+   "XlsxWriteOptions": "interface:69dd0ff9c7",
+   "xlsxExporter": "variable:9d8c686e3a"
+  }
+ }
+}

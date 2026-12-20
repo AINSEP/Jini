@@ -1,3 +1,4 @@
+import { DEFAULT_ROUTINE_GRACE_MS } from './missed-slots.js';
 /**
  * `RoutineService` — a multi-routine scheduler: a list of user-defined routines, each with its
  * own schedule, that fires a host-registered run handler. Schedule kinds covered: hourly (every
@@ -90,7 +91,7 @@ function resolveServiceOptions(options: RoutineServiceOptions): ResolvedServiceO
     newId: orDefault(options.newId, () => randomUUID),
     timers: orDefault(options.timers, () => createTimeoutScheduler({}, {})),
     holderId: options.holderId,
-    graceMs: orDefault(options.graceMs, () => 60_000),
+    graceMs: orDefault(options.graceMs, () => DEFAULT_ROUTINE_GRACE_MS),
     maxArmMs: orDefault(options.maxArmMs, () => 300_000),
     leaseTtlMs: orDefault(options.leaseTtlMs, () => 90_000),
     policy: orDefault(options.policy, () => ({})),

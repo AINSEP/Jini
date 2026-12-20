@@ -61,6 +61,58 @@ describe('every registered definition has discovery and default-resolution capab
   }
 });
 
+describe('OpenCode discovery provenance', () => {
+  it('reports the effective settings default separately from raw settings and history', async () => {
+    const fake = fakeDeps();
+    fake.files.set('/workspace/opencode.json', '{"model":"raw/default"}');
+    fake.files.set('/home/fake/.local/state/opencode/model.json', '{"recent":[{"providerID":"previous","modelID":"used"}]}');
+    fake.deps.process.run = async ({ args }) => ({
+      stdout: args[0] === 'models' ? 'effective/selected\nprevious/used\n'
+        : '{"model":"effective/selected","provider":{"effective":{}}}',
+      stderr: '',
+    });
+    const def = AGENT_DEFS.find(row => row.id === 'opencode')!;
+    const catalog = await def.discoverModels!({ context }, { deps: fake.deps });
+    expect(catalog.configuredDefaultModel).toEqual({ id: 'effective/selected', source: 'config-file' });
+    expect(catalog.configuredProviders).toEqual([{ id: 'effective', source: 'config-file' }]);
+    expect(catalog.recentModel).toEqual({ id: 'previous/used', source: 'history' });
+  });
+
+  it('reports merged provider IDs independently of recent model history', async () => {
+    const fake = fakeDeps();
+    const scope = { ...context, env: { ...context.env, OPENCODE_CONFIG_CONTENT: '{"provider":{"inline":{}}}' } };
+    fake.files.set('/workspace/opencode.json', '{"provider":{"raw-only":{}}}');
+    fake.files.set('/home/fake/.local/state/opencode/model.json', '{"recent":[{"providerID":"previous","modelID":"used"}]}');
+    const commands: string[][] = [];
+    fake.deps.process.run = async ({ args, context: actual }) => {
+      expect(actual).toEqual(scope);
+      commands.push([...args]);
+      return { stdout: args[0] === 'models' ? 'merged/current\nprevious/used\n'
+        : '{"provider":{"merged":{"options":{"apiKey":"secret"}},"inline":{}}}', stderr: '' };
+    };
+    const def = AGENT_DEFS.find(row => row.id === 'opencode')!;
+    const catalog = await def.discoverModels!({ context: scope }, { deps: fake.deps });
+    expect(commands).toEqual([['debug', 'config'], ['models']]);
+    expect(catalog.configuredProviders).toEqual([
+      { id: 'inline', source: 'config-file' }, { id: 'merged', source: 'config-file' },
+    ]);
+    expect(catalog.recentModel).toEqual({ id: 'previous/used', source: 'history' });
+    expect(catalog.configuredDefaultModel).toBeUndefined();
+    expect(catalog.models.map(({ id }) => id)).toEqual(['merged/current', 'previous/used']);
+    expect(await def.resolveDefaultModel!({ context: scope, catalog }, { deps: fake.deps }))
+      .toMatchObject({ status: 'resolved', id: 'previous/used', source: 'history' });
+    expect(await def.discoverModels!({ context: scope }, { deps: fake.deps })).toEqual(catalog);
+    expect(commands).toHaveLength(2);
+
+    fake.files.set('/workspace/opencode.json', '{"model":"merged/current","provider":{"raw-only":{}}}');
+    const configured = await def.discoverModels!({ context: scope }, { deps: fake.deps });
+    expect(configured.configuredProviders).toEqual(catalog.configuredProviders);
+    expect(configured.recentModel).toEqual(catalog.recentModel);
+    expect(await def.resolveDefaultModel!({ context: scope, catalog: configured }, { deps: fake.deps }))
+      .toMatchObject({ status: 'resolved', id: 'merged/current', source: 'config-file' });
+  });
+});
+
 describe('shared adapter conformance', () => {
   it('includes Gemini 4 Argon variants in the offline Antigravity catalog', async () => {
     const fake = fakeDeps();
@@ -152,6 +204,8 @@ describe('shared adapter conformance', () => {
     expect(first.freshness).toBe('stale');
     expect(Date.parse(first.expiresAt)).toBe(MODEL_NEGATIVE_TTL_MS);
     const initialCalls = fake.calls;
+    // OpenCode refreshes the effective configuration alongside its model listing.
+    const refreshCalls = agentId === 'opencode' ? 2 : 1;
     fake.advance(MODEL_NEGATIVE_TTL_MS - 1);
     fake.fail(null); fake.setOutput(liveOutput);
     expect(await def.discoverModels!({ context }, { deps: fake.deps })).toEqual(first);
@@ -162,10 +216,10 @@ describe('shared adapter conformance', () => {
     expect(next.freshness).toBe('fresh');
     expect(Date.parse(next.expiresAt)).toBe(MODEL_NEGATIVE_TTL_MS + MODEL_CATALOG_TTL_MS);
     expect(concurrent).toEqual(next);
-    expect(fake.calls).toBe(initialCalls + 1);
+    expect(fake.calls).toBe(initialCalls + refreshCalls);
     fake.advance(MODEL_CATALOG_TTL_MS - 1);
     expect(await def.discoverModels!({ context }, { deps: fake.deps })).toEqual(next);
-    expect(fake.calls).toBe(initialCalls + 1);
+    expect(fake.calls).toBe(initialCalls + refreshCalls);
   });
   it('labels packaged rows as offline fallback and never resolves a routing mode', async () => {
     const fake = fakeDeps(); fake.fail(new Error('secret-test-key'));
@@ -221,6 +275,52 @@ describe('shared adapter conformance', () => {
 
 
 describe('launch compatibility and cache recovery', () => {
+  it('opts into a first concrete launch model without changing the default policy', async () => {
+    const fake = fakeDeps();
+    const def = cliPort();
+    fake.setOutput('provider/preferred\nprovider/alternate\n');
+    const policyContext = { ...context, launchPolicy: 'preserve-or-first-concrete' as const };
+    await expect(resolveModelForLaunch({ def, context }, { deps: fake.deps })).rejects.toThrow('pick a concrete model');
+    expect((await resolveModelForLaunch({ def, context: policyContext }, { deps: fake.deps })).model).toBe('provider/preferred');
+    expect((await resolveModelForLaunch({
+      def, context: { ...policyContext, model: 'provider/alternate' },
+    }, { deps: fake.deps })).model).toBe('provider/alternate');
+    await expect(resolveModelForLaunch({
+      def, context: { ...policyContext, resumeSessionId: 'resumed' },
+    }, { deps: fake.deps })).rejects.toThrow('Resumed session model metadata is required');
+  });
+
+  it('preserves a catalog alias in argv selection while retaining its resolved model as evidence', async () => {
+    const fake = fakeDeps();
+    const def = {
+      fallbackModels: [
+        { id: 'stable-alias', label: 'Alias', identityKind: 'alias' as const, resolvedId: 'provider/concrete' },
+        { id: 'provider/concrete', label: 'Concrete' },
+      ],
+    };
+    const pinned = { ...context, model: 'stable-alias' };
+    expect((await resolveModelForLaunch({ def, context: pinned }, { deps: fake.deps })).model).toBe('provider/concrete');
+    expect(await resolveModelForLaunch({
+      def, context: { ...pinned, launchPolicy: 'preserve-or-first-concrete' },
+    }, { deps: fake.deps })).toMatchObject({ model: 'stable-alias', resolution: { id: 'provider/concrete' } });
+  });
+
+  it('validates a provider-qualified OpenCode model with the selected launch environment', async () => {
+    const fake = fakeDeps();
+    const def = AGENT_DEFS.find(row => row.id === 'opencode')!;
+    fake.deps.process.run = async ({ context: { env } }) => {
+      if (env.OPENCODE_CONFIG === '/blocked.json') throw new Error('provider error may contain a secret');
+      return { stdout: env.OPENCODE_CONFIG === '/approved.json' ? 'example/free\n' : 'other/model\n', stderr: '' };
+    };
+    const select = (config: string, model: string) => resolveModelForLaunch({
+      def, context: { ...context, env: { ...context.env, OPENCODE_CONFIG: config }, model },
+    }, { deps: fake.deps });
+    expect((await select('/approved.json', 'example/free')).model).toBe('example/free');
+    await expect(select('/approved.json', 'example/missing')).rejects.toThrow('model is unavailable');
+    await expect(select('/other.json', 'example/free')).rejects.toThrow('provider is missing');
+    await expect(select('/blocked.json', 'example/free')).rejects.toThrow('could not load the model catalog');
+  });
+
   it('passes an explicit unlisted custom model unchanged unless the definition disables custom models', async () => {
     const fake = fakeDeps();
     const def = { ...cliPort(), supportsCustomModel: true };
@@ -285,7 +385,9 @@ describe('launch compatibility and cache recovery', () => {
       fake.files.set(configPath, id === 'codex' ? 'model = "gpt-cached"' : JSON.stringify({ model }));
       fake.files.set(diskPath, id === 'codex' ? '{"models":[{"slug":"gpt-cached"}]}' : id === 'opencode' ? '{"openai":{"models":{"gpt-cached":{}}}}' : JSON.stringify({ model, additionalModelOptionsCache: [{ value: model }] }));
       let finish!: (result: { stdout: string; stderr: string }) => void;
-      fake.deps.process.run = () => new Promise(resolve => { finish = resolve; });
+      fake.deps.process.run = ({ args }) => id === 'opencode' && args.join(' ') === 'debug config'
+        ? Promise.resolve({ stdout: '{}', stderr: '' })
+        : new Promise(resolve => { finish = resolve; });
       try {
         const result = await resolveModelForLaunch({ def, context }, { deps: fake.deps });
         expect(result.model).toBe(model);

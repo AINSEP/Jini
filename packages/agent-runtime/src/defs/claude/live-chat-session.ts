@@ -1,4 +1,5 @@
 import type { ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
 import type { BoundLiveTurn as RuntimeBoundLiveTurn, Frame, LiveBinding, LiveChatLaunchError, LiveTurnSink as RuntimeLiveTurnSink, RuntimeLiveSession, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
@@ -37,6 +38,7 @@ function serverErrors(value: unknown): Record<string, string> {
 
 /** How long an owner turn waits for an interrupted peer turn to end before the process is replaced. */
 const PEER_INTERRUPT_BARRIER_MS = 2_000;
+const IDLE_SHUTDOWN_GRACE_MS = 250;
 
 function ownerGate({ setOwner }: Pick<LiveSessionPorts, 'setOwner'>) {
   let active = false;
@@ -333,7 +335,7 @@ class ClaudeStreamJsonSession implements LiveSession {
     } finally { void this.stop(true); }
   };
 
-  private async detachChild(exited: boolean) {
+  private async detachChild(exited: boolean, idle: boolean) {
     const { child, runId } = this;
     try { this.setOwner(false); } catch {
       this.ports.warn({ message: 'Claude’s tool gate did not close. Stopping the process and removing its private folder.' });
@@ -342,7 +344,12 @@ class ClaudeStreamJsonSession implements LiveSession {
     child.stdout?.off('data', this.stdout);
     child.stderr?.off('data', this.stderr);
     if (!exited) {
+      // Idle sessions can flush on EOF. Bound the wait so an unresponsive child still gets stopped.
+      const closed = idle && child.exitCode === null && child.signalCode === null
+        ? once(child, 'close', { signal: AbortSignal.timeout(IDLE_SHUTDOWN_GRACE_MS) }).catch(() => undefined)
+        : undefined;
       child.stdin?.end();
+      await closed;
       await this.ports.terminateChild({ child, runId });
     }
   }
@@ -353,7 +360,7 @@ class ClaudeStreamJsonSession implements LiveSession {
     this.barrier = undefined;
     this.pending?.settle({ ok: false, error: 'the chat closed', errors: {} });
     const current = this.takeSink();
-    if (this.child) await this.detachChild(exited);
+    if (this.child) await this.detachChild(exited, current === undefined);
     this.releaseIo?.();
     if (current) {
       if (exited) current.fail('Claude Code stopped unexpectedly. Your conversation is saved. Send another message to reconnect.');

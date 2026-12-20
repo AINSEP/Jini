@@ -1,3 +1,7 @@
+## Unreleased
+
+- Remove the host command admission hook. Registered commands share search, describe and dispatch across callers. Authored unavailable reasons are status in discovery.
+
 ## 0.7.28
 
 - Release 0.7.28. No functional change in this package; versions move together.

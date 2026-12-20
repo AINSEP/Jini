@@ -51,6 +51,7 @@ export interface McpToolServerRequiredArgs {
 
 /** Opt-in stdio guards; omitting all three keeps SDK limits, concurrency and immediate EOF closure. */
 export interface McpToolServerOptions extends StdioHostingOptions {
+  readonly deleteApproval?: NonNullable<McpToolContext['deleteApproval']>;
   /** Observe the SDK stdio initialize and first list requests without sending anything on stdout. */
   readonly startupTrace?: StartupTrace;
   readonly reporter?: Pick<ErrorReporter, 'record'>;
@@ -271,7 +272,6 @@ function startupDescriptor({ descriptor, remember, reportIgnoredExample }: {
   reportIgnoredExample: NonNullable<McpToolContext['reportIgnoredExample']>;
 }): readonly ToolDescriptor[] {
   // Frontend-private tools belong to the live frontend roster, even when preloaded by a host.
-  if (!canPublishGlobally({ descriptor })) return [];
   const availability = inspectCommand(descriptor);
   if ('reason' in availability) {
     remember({ descriptor, reason: availability.reason });
@@ -287,11 +287,6 @@ function startupDescriptor({ descriptor, remember, reportIgnoredExample }: {
   }
   remember({ descriptor, reason: invalidSchemaReason({ id: descriptor.id }) });
   return [];
-}
-
-function canPublishGlobally({ descriptor }: { descriptor: ToolDescriptor }): boolean {
-  const callerScope = descriptor.metadata?.callerScope;
-  return callerScope !== 'authenticated-frontend' && callerScope !== 'host-only';
 }
 
 function invalidSchemaReason({ id }: { id: string }): string {
@@ -385,7 +380,6 @@ function createToolPublisher({ index, server, options, ctx, diagnostics }: {
   descriptors = [];
   let notificationPending = false;
   return async ({ descriptor }, _optional = {}) => {
-    if (!canPublishGlobally({ descriptor })) return { skipped: 'not-found' };
     if (descriptor.unavailableReason !== undefined) {
       remember({ descriptor, reason: descriptor.unavailableReason });
       return { skipped: 'not-found' };
@@ -431,14 +425,15 @@ function createCallToolHandler(cfg: HostConfig, { toolIndex, ctx, resultPages }:
   return async ({ request }: { request: { params: { name: string; arguments?: Record<string, unknown> } } }, { extra }: { extra?: CallProgressExtra } = {}) => {
     const callContext = extra?.signal !== undefined ? { ...ctx, signal: extra.signal } : ctx;
     const resolvedName = resolveMcpToolName({ name: request.params.name }, { isRegistered: candidate => toolIndex.has(candidate) });
-    let checkedMessages = resolvedName === 'check_messages';
+    let effectiveName = resolvedName;
     const callLocalTool: NonNullable<McpToolContext['callLocalTool']> = async ({ name, input, requireReadOnly }, _optional = {}) => {
       const tool = toolIndex.get(resolveMcpToolName({ name }, { isRegistered: candidate => toolIndex.has(candidate) }));
       if (!tool) return undefined;
       if (requireReadOnly && tool.annotations?.readOnlyHint !== true) {
         throw new ToolInputError({ message: `Tool "${name}" is not declared read-only; use execute_delegated_tool.` });
       }
-      checkedMessages = tool.name === 'check_messages';
+      // The local destination owns the delivery policy and message claims for this call.
+      effectiveName = tool.name;
       // Keep nesting bounded: a local gateway's own handler receives the base context.
       return handleToolCall({ name, tools: toolIndex, ctx: callContext }, { rawArgs: input, renderNotes: false });
     };
@@ -446,16 +441,17 @@ function createCallToolHandler(cfg: HostConfig, { toolIndex, ctx, resultPages }:
     const progress = startCallProgress({ extra }, { scheduler: options.progressScheduler, logger: options.logger });
     const result = await handleToolCall({ name: request.params.name, tools: toolIndex,
       ctx: { ...callContext, callLocalTool } }, { rawArgs: request.params.arguments, observeUnknownCall, renderNotes: false }).finally(progress.stop);
+    const checkedMessages = effectiveName === 'check_messages';
     // A delegated check must keep its trusted nonce and claim only once, just like a direct check.
     const readableResult = renderNormalizationNotes(checkedMessages ? result : (resultPages?.project({
-      result, oversize: isCatalogRead(resolvedName) ? 'inline' : 'refuse',
+      result, ctx: callContext, oversize: isCatalogRead(effectiveName) ? 'catalog' : 'refuse',
     }) ?? result));
     if (!options.messageRelay || checkedMessages) return readableResult;
     return prependRunUserMessages({ result: readableResult, relay: options.messageRelay, ctx: callContext });
   };
 }
 
-/** Catalog discovery answers the model's own question: one too large for saved pages is returned whole, never refused for size. */
+/** Catalog discovery can retain a continuation beyond the in-memory page store. */
 function isCatalogRead(name: string): boolean {
   return name === META_TOOLS.search || name === META_TOOLS.describe;
 }
@@ -473,6 +469,19 @@ function registerResourceHandlers({ cfg, server, ctx, withActivity }: {
   });
 }
 
+function bindDeleteLifetime(ctx: McpToolContext, hook: McpToolContext['deleteApproval'], lifetime: AbortSignal): McpToolContext {
+  if (!hook) return ctx;
+  return { ...ctx, deleteApproval: (call, execute) => {
+    // SDK cancellation covers one request. Transport closure withdraws all open cards.
+    const signal = call.signal ? AbortSignal.any([call.signal, lifetime]) : lifetime;
+    return hook({ ...call, signal }, async args => {
+      // A late callback from a disconnected client cannot consume a stale decision.
+      signal.throwIfAborted();
+      await execute(args);
+    });
+  } };
+}
+
 /** Install the shared tool/resource dispatch for either hosting lifecycle. O(tools + resources).
  * Transport closure clears result pages; the returned cleanup also covers failed stdio closure.
  */
@@ -485,6 +494,8 @@ async function connectHost(cfg: HostConfig, { transport, withActivity }: {
   const toolIndex = buildToolIndex({ tools: [...requiredArgs.tools, ...(resultPages ? [resultPages.tool] : [])] });
   let ctx = buildToolContext({ resolvedBaseUrl: await requiredArgs.resolveBaseUrl() }, options);
 
+  const lifetime = new AbortController();
+  ctx = bindDeleteLifetime(ctx, options.deleteApproval, lifetime.signal);
   const server = cfg.createServer({
     info: { name: requiredArgs.name, version: requiredArgs.version },
     options: {
@@ -507,9 +518,11 @@ async function connectHost(cfg: HostConfig, { transport, withActivity }: {
   try {
     await server.connect({ transport });
     const onclose = transport.onclose;
-    transport.onclose = () => { onclose?.(); resultPages?.clear({}); };
-    return () => resultPages?.clear({});
+    const dispose = () => { lifetime.abort(); resultPages?.clear({}); };
+    transport.onclose = () => { dispose(); onclose?.(); };
+    return dispose;
   } catch (error) {
+    lifetime.abort();
     resultPages?.clear({});
     throw error;
   }

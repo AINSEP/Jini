@@ -64,7 +64,15 @@ describe("public status snapshot", () => {
 describe("commerce status tool contribution", () => {
   test("the complete catalog declares an empty read-only input and the integration permission", () => {
     expect(catalog).toEqual([{ name: "commerce_get_status",
-      description: "Checks store and commerce setup status and available payment providers. Call to ask whether checkout, subscriptions, webhooks or revenue reporting are supported yet. Returns {contractVersion, workspaceId, paymentRuntime, providers, configuration, capabilities}, with unavailable capabilities explicitly marked. The optional checkout field reports activated checkout readiness. Read-only: no money is moved, credentials returned, or configuration changed. Provider discovery alone does not mean checkout is configured.",
+      purpose: "Check workspace commerce setup status, available payment providers, and checkout readiness.",
+      metadata: { search: {
+        keywords: "store status commerce setup payment providers checkout readiness",
+        queries: [
+          "Is checkout and payment processing set up on my store yet?",
+          "Which payment providers and commerce features are available in this workspace?",
+        ],
+      } },
+      description: "Checks store and commerce setup status, registered payment providers, capability availability, and optional checkout readiness for this workspace.\nUse when: Determining whether payment providers are composed and whether checkout, subscriptions, webhook reconciliation, or revenue reporting are currently available. Provider discovery alone does not mean checkout is ready.\nDon't use when: Creating products or prices — use commerce_create_product or commerce_create_price instead; inspecting payment transactions or payment provider details — use commerce_payments_get or commerce_payments_list_providers instead.\nArguments: Takes no arguments (empty object {}).\nReturns: { contractVersion, workspaceId, paymentRuntime: { status, reason }, providers, checkout?, configuration: { status, schema, reason }, capabilities: { providerDiscovery, checkout, subscriptions, webhookReconciliation, revenue } }. When checkout is present it includes { active, ready, reason, webhookUrl?, needsAttention? } (up to 10 needsAttention entries).\nSide effects: None; read-only status lookup that moves no money, returns no credentials, runs no activation or migrations, and modifies no configuration.\nFails when: Caller lacks admin.integrations.manage permission (ForbiddenError), checkout status belongs to a different workspace (COMMERCE_UNAVAILABLE), or an injected status/provider runtime throws.",
       sideEffects: "none", authorization: { permission: "admin.integrations.manage" },
       inputExample: {},
       inputSchema: { type: "object", additionalProperties: false, properties: {} },

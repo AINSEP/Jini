@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/diagnostics",
-  "version": "0.7.31",
+  "version": "0.7.35",
   "description": "Diagnostics-bundle tooling: JSON/text secret redaction, log-source collection, manifest building, and zip packaging for support exports.",
   "license": "Apache-2.0",
   "repository": {
@@ -39,6 +39,7 @@
       "./tool-audit/repo.memory": "universal",
       "./tool-audit/repo": "node",
       "./tool-audit/tool-gaps.repo": "node",
+      "./tool-audit/tool-registrations": "universal",
       "./web-evidence/agent-tools": "universal",
       "./web-evidence/web-screenshot/agent-tools": "universal",
       "./web-evidence/web-screenshot/tool-registrations": "universal",
@@ -197,6 +198,11 @@
       "types": "./dist/tool-audit/tool-gaps.repo.d.ts",
       "import": "./dist/tool-audit/tool-gaps.repo.js",
       "default": "./dist/tool-audit/tool-gaps.repo.js"
+    },
+    "./tool-audit/tool-registrations": {
+      "types": "./dist/tool-audit/tool-registrations.d.ts",
+      "import": "./dist/tool-audit/tool-registrations.js",
+      "default": "./dist/tool-audit/tool-registrations.js"
     },
     "./web-evidence/agent-tools": {
       "types": "./dist/web-evidence/agent-tools.d.ts",

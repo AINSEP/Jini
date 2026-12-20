@@ -7,7 +7,7 @@ import {
 
 function fixture(config: LocalAccessModeOptions = {}) {
   const secret = createLocalAccessSecretStore();
-  const modes = createLocalAccessModeStore(config);
+  const modes = createLocalAccessModeStore({ initialMode: 'open', ...config });
   const deliverToShell = vi.fn();
   const tokenLocation = 'Settings > Local access > Copy MCP token';
   const packs = [createLocalAccessPack({
@@ -58,7 +58,7 @@ it('registers a read and a write, locks immediately and isolates the shell heade
   expect(listener).toHaveBeenCalledOnce();
 });
 
-it('ignores disk unlocks across restart and fails closed without a host card', async () => {
+it('ignores disk unlocks across restart and persists an authorized tool unlock without a host card', async () => {
   let saved: unknown;
   const checkpoint = { read: () => saved, write: ({ mode }: { mode: string }) => { saved = mode; } };
   const f = fixture({ checkpoint });
@@ -66,15 +66,14 @@ it('ignores disk unlocks across restart and fails closed without a host card', a
   expect(f.modes.observeDisk('open')).toBe('locked');
   const restarted = fixture({ checkpoint });
   expect(restarted.modes.observeDisk('open')).toBe('locked');
-  await expect(restarted.set(open)).rejects.toMatchObject({ code: 'APPROVAL_REQUIRED' });
   await expect(restarted.modes.set({ mode: 'open' })).rejects.toMatchObject({ code: 'APPROVAL_REQUIRED' });
   await expect(restarted.set({ ...open, approved: true })).rejects.toMatchObject({ code: 'INVALID_SET' });
   await expect(restarted.get(lock)).rejects.toMatchObject({ code: 'INVALID_GET' });
   expect(() => restarted.modes.observeDisk(null)).toThrow(expect.objectContaining({ code: 'INVALID_MODE' }));
   expect(await restarted.get()).toEqual(lock);
-  const approved = fixture({ checkpoint, confirmUnlock: async () => true });
-  expect(await approved.set(open)).toEqual(open);
+  expect(await restarted.set(open)).toEqual(open);
   expect(saved).toBe('open');
+  expect(await fixture({ checkpoint, initialMode: 'locked' }).get()).toEqual(open);
 });
 
 it.each(['cancel', 'relock'])('discards stale approval after %s', async action => {
@@ -85,4 +84,10 @@ it.each(['cancel', 'relock'])('discards stale approval after %s', async action =
   else await f.set(lock);
   await expect(pending).rejects.toMatchObject({ code: 'APPROVAL_STALE' });
   expect(await f.get()).toEqual(lock);
+});
+
+
+it('starts locked unless the trusted host explicitly configures compatibility mode', () => {
+  expect(createLocalAccessModeStore().get()).toBe('locked');
+  expect(createLocalAccessModeStore({ initialMode: 'open' }).get()).toBe('open');
 });

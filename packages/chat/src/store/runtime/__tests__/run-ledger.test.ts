@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { sql } from 'kysely';
+import { scopeToSchema } from '@jini-ai/db/kernel';
 import { openPgliteKernel } from '@jini-ai/db/kernel/pglite';
 import type { ChatDatabase } from '../kernel.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -174,6 +175,22 @@ describe('full checkpoint reads only the new part (#119)', () => {
       expect(parse.mock.calls.map(([text]) => JSON.parse(text))).toEqual([JSON.parse(legacyEvents)[3], toolResult('t0')]);
       parse.mockRestore();
       expect(await saved()).toBe(JSON.stringify(mergedLegacy));
+    } finally { await kernel.close(); }
+  });
+
+  it('merges saved tool bodies in the schema selected by a PGlite kernel', async () => {
+    const { kernel } = await pgLedger();
+    try {
+      await kernel.execute(sql`CREATE SCHEMA owned_chat`);
+      for (const table of ['ai_chats', 'ai_chat_messages', 'assistant_agent_sessions', 'assistant_run_attempts']) {
+        await kernel.execute(sql`ALTER TABLE ${sql.table(table)} SET SCHEMA owned_chat`);
+      }
+      const scoped = scopeToSchema({ kernel, schema: 'owned_chat' });
+      await scoped.run(db => db.updateTable('ai_chat_messages').set({ events_json: legacyEvents }).where('id', '=', 'a1').execute());
+      const ledger = createChatRunLedger({ kernel: scoped, isDaemonRunId });
+      expect(await ledger.checkpoint(progress({ events: replayOfLegacy }))).toBe(true);
+      const row = await scoped.run(db => db.selectFrom('ai_chat_messages').select('events_json').where('id', '=', 'a1').executeTakeFirstOrThrow());
+      expect(row.events_json).toBe(JSON.stringify(mergedLegacy));
     } finally { await kernel.close(); }
   });
 

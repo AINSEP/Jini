@@ -1,7 +1,8 @@
+import { toolSearchDescriptionLead } from '@jini-ai/core/tool-search-ranker';
 import { toolDiscoveryMetadata, toolRegistryRevision } from '@jini-ai/core';
 import { nowIso } from '@jini-ai/core/primitives';
-import type { CatalogBuilderArgs, CatalogStoreFactory, ToolCatalogEntry, ToolCatalogQuery } from './ports.js';
-import { discoveryInputSignature, inputSignature } from '@jini-ai/core/tool-call-text';
+import type { CatalogBuilderArgs, CatalogStoreFactory, ToolCatalogEntry, ToolCatalogQuery, ToolDescriptor } from './ports.js';
+import { DEFAULT_TOOL_SEARCH_LIMIT, discoveryInputSignature, inputSignature, toolSearchHitText } from '@jini-ai/core/tool-call-text';
 
 type SearchNameIndex = Map<string, ToolCatalogEntry[]>;
 type StoreHits = ReturnType<ReturnType<CatalogStoreFactory['create']>['search']>;
@@ -37,21 +38,69 @@ function includeNamedHits({ query, limit, ranked, index }: {
   return [...named.values(), ...remaining].slice(0, limit);
 }
 
+/** Keep aliases live for exact describe and invocation while sharing one search result. */
+export function toolSearchAliasTargets(descriptors: readonly ToolDescriptor[]): ReadonlyMap<string, string> {
+  const targets = descriptors.filter(({ metadata }) => metadata?.search?.aliases?.length);
+  const canonicalIds = new Set(targets.map(({ id }) => id));
+  const ids = new Set(descriptors.map(({ id }) => id));
+  const pairs = targets.flatMap(({ id, metadata }) => (metadata?.search?.aliases ?? [])
+    // Only fold aliases that exist in this caller's snapshot and cannot themselves redirect.
+    .filter(alias => ids.has(alias) && !canonicalIds.has(alias)).map(alias => [alias, id] as const));
+  return new Map(pairs);
+}
+
+function collapseSearchAliases(hits: StoreHits, aliases: ReadonlyMap<string, string>, limit: number): StoreHits {
+  const unique = new Map<string, StoreHits[number]>();
+  for (const hit of hits) {
+    const id = aliases.get(hit.id) ?? hit.id;
+    // Ranked hits arrive in order, so the first matching action carries the best score.
+    if (!unique.has(id)) unique.set(id, { ...hit, id });
+  }
+  return [...unique.values()].slice(0, limit);
+}
+
 /** Live overview, preserving registration order; vocabulary and source policy are host-owned. */
 export function listToolCatalogEntries(
   required: Pick<CatalogBuilderArgs, 'source' | 'enricher' | 'classifier'>, _optional: Record<string, never> = {},
 ): ToolCatalogEntry[] {
-  return required.source.list().map(descriptor => ({
+  const descriptors = required.source.list();
+  const aliases = toolSearchAliasTargets(descriptors);
+  return descriptors.filter(({ id }) => !aliases.has(id)).map(descriptor => ({
     id: descriptor.id,
     source: required.classifier.classify({ id: descriptor.id }),
     description: required.enricher.authoredDescription({ description: descriptor.description ?? '' }),
   }));
 }
 
+function indexedCopy({ descriptor, enricher, includeSearchKeywords, includeDoc2query }: {
+  descriptor: ToolDescriptor;
+  enricher: CatalogBuilderArgs['enricher'];
+  includeSearchKeywords: boolean;
+  includeDoc2query: boolean;
+}): { description: string; keywords?: string } {
+  const { id, description = '', metadata, keywords } = descriptor;
+  // The host can disable all enrichment, even when the descriptor declares vocabulary.
+  if (!includeSearchKeywords) return { description };
+  const input = { id, ...(metadata === undefined ? {} : { metadata }) };
+  const options = { includeDoc2query };
+  // The ranker skips structured sections, so put vocabulary in its own field for those rows.
+  if (toolSearchDescriptionLead({ description }) !== description) {
+    return { description, keywords: [keywords, enricher.indexedDescription({ ...input, description: '' }, options)].filter(Boolean).join(' ') };
+  }
+  return { description: enricher.indexedDescription({ ...input, description }, options), ...(keywords === undefined ? {} : { keywords }) };
+}
+
+function authoredVocabulary({ keywords, usageNotes }: Pick<ToolDescriptor, 'keywords' | 'usageNotes'>) {
+  return {
+    ...(keywords === undefined ? {} : { keywords }),
+    ...(usageNotes === undefined ? {} : { usageNotes }),
+  };
+}
+
 /** Disposable discovery snapshot; no SQLite construction or provider import in this builder.
  * Descriptor, enrichment, source-classification and backend construction are host ports; this
  * assembly does not import the storage catalog or a concrete ranking provider. Search defaults
- * to ten hits while ranking belongs to the backend. Authored descriptions stay in the snapshot,
+ * to five hits while ranking belongs to the backend. Authored descriptions stay in the snapshot,
  * so keyword-only indexed text never leaks as a human description, including empty authored text.
  * Duplicate IDs reject before backend allocation and invalid limits before backend queries.
  * Input-schema references are immutable by host/backend agreement. Enrichment marker/dictionaries
@@ -62,11 +111,15 @@ export function buildToolCatalogQuery(
   required: CatalogBuilderArgs,
   optional: { includeSearchKeywords?: boolean; includeDoc2query?: boolean } = {},
 ): ToolCatalogQuery {
+  const { includeSearchKeywords = true, includeDoc2query = true } = optional;
   const descriptors = [...required.source.list()];
   if (new Set(descriptors.map(descriptor => descriptor.id)).size !== descriptors.length) {
-    throw new Error('catalog tool IDs must be unique');
+    throw Object.assign(new Error('catalog tool IDs must be unique'), {
+      code: 'TOOL_CATALOG_DUPLICATE_ID' as const,
+    });
   }
-  const authored = new Map<string, string>();
+  const aliases = toolSearchAliasTargets(descriptors);
+  const authored = new Map<string, { description: string; purpose: string | null } & ReturnType<typeof authoredVocabulary>>();
   const names: SearchNameIndex = new Map();
   // Hits carry a compact signature, never the schema (PROP §6.1): every hit's first call needs the
   // required names and types, while full schemas on every hit doubled each search's output.
@@ -74,68 +127,94 @@ export function buildToolCatalogQuery(
   const effects = new Map(descriptors.map(descriptor => [descriptor.id, toolDiscoveryMetadata({ descriptor })]));
   const entries = descriptors.map(descriptor => {
     const description = descriptor.description ?? '';
-    authored.set(descriptor.id, required.enricher.authoredDescription({ description }));
+    const authoredDescription = required.enricher.authoredDescription({ description });
+    authored.set(descriptor.id, { description: authoredDescription, purpose: descriptor.purpose ?? null, ...authoredVocabulary(descriptor) });
     const entry = {
       id: descriptor.id,
+      ...(descriptor.purpose === undefined ? {} : { purpose: descriptor.purpose }),
+      ...(descriptor.usageNotes === undefined ? {} : { usageNotes: descriptor.usageNotes }),
       source: required.classifier.classify({ id: descriptor.id }),
-      description: (optional.includeSearchKeywords ?? true)
-        ? required.enricher.indexedDescription({ id: descriptor.id, description,
-          ...(descriptor.metadata ? { metadata: descriptor.metadata } : {}),
-        }, {
-          includeDoc2query: optional.includeDoc2query ?? true,
-        }) : description,
+      ...indexedCopy({ descriptor, enricher: required.enricher, includeSearchKeywords, includeDoc2query }),
       ...(descriptor.inputSchema === undefined ? {} : { inputSchema: descriptor.inputSchema }),
     };
-    indexSearchNames({ index: names, names: descriptor.metadata?.search?.names, entry });
+    // Named hits bypass the backing store, so give them only public catalog fields.
+    const { keywords: _keywords, usageNotes: _notes, ...namedEntry } = entry;
+    indexSearchNames({ index: names, names: descriptor.metadata?.search?.names, entry: namedEntry });
     return entry;
   });
   const store = required.storeFactory.create({ entries, builtAtIso: nowIso({ clock: required.clock }) });
-  const descriptionFor = (entry: ToolCatalogEntry): string => authored.get(entry.id)
+  const descriptionFor = (entry: ToolCatalogEntry): string => authored.get(entry.id)?.description
     ?? required.enricher.authoredDescription({ description: entry.description });
   return {
-    search({ query }, { limit = 10 } = {}) {
-      if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError('catalog limit must be a nonnegative integer');
-      const ranked = store.search({ query }, { limit });
-      return includeNamedHits({ query, limit, ranked, index: names }).map(({ inputSchema: _schema, inputSignature: _inputSignature, signature: _signature, ...hit }) => {
+    search({ query }, { limit = DEFAULT_TOOL_SEARCH_LIMIT } = {}) {
+      // Validate at the query boundary so storage backends receive the same valid limits.
+      if (!Number.isSafeInteger(limit) || limit < 0) {
+        throw Object.assign(new RangeError('catalog limit must be a nonnegative integer'), {
+          code: 'TOOL_CATALOG_INVALID_LIMIT' as const,
+        });
+      }
+      // Each alias can take up one extra position before folding into the canonical tool.
+      const fetchLimit = Math.min(Number.MAX_SAFE_INTEGER, limit + aliases.size);
+      const ranked = store.search({ query }, { limit: fetchLimit });
+      const packed = includeNamedHits({ query, limit: fetchLimit, ranked, index: names });
+      return collapseSearchAliases(packed, aliases, limit).map(({ inputSchema: _schema, inputSignature: _inputSignature, signature: _signature, purpose: _purpose, ...hit }) => {
         const signature = signatures.get(hit.id);
+        const copy = authored.get(hit.id);
         return { ...hit, ...effects.get(hit.id), inputSignature: signature ?? discoveryInputSignature({ inputSchema: undefined }),
-          ...(signature === undefined ? {} : { signature }), description: descriptionFor(hit) };
+          ...(signature === undefined ? {} : { signature }), description: copy ? toolSearchHitText(copy) : descriptionFor(hit) };
       });
     },
     describe({ id }) {
       const entry = store.describe({ id });
-      return entry === null ? null : { ...entry, ...effects.get(entry.id), description: descriptionFor(entry) };
+      // The store can return search-only vocabulary alongside its authored fields.
+      if (entry === null) return null;
+      const { keywords: _keywords, usageNotes: _notes, ...visible } = entry;
+      const copy = authored.get(id);
+      // Backends can return enriched vocabulary or omit it. Publish the registration's own copy.
+      return { ...visible, ...effects.get(id), ...authoredVocabulary(copy ?? {}), description: descriptionFor(entry) };
     },
   };
 }
 
 export interface RefreshingToolCatalogQuery<S extends { readonly query: ToolCatalogQuery }> extends ToolCatalogQuery {
-  /** The snapshot current requests must use, reseeded first if the catalog revision changed.
+  /** The snapshot current requests must use, reseeded first if either revision changed.
    * Hosts that answer from more than `query` (a namespace overview built from the same entries)
    * read it here so both halves come from one seed and cannot disagree. */
   current(): S;
 }
 
-/** Search and describe reseed when the registry revision or the host revision key changes.
- * Hosts can provide a stable composite key covering every source consulted by `seed`.
+/** Revocable host scopes advance a registry revision (`@jini-ai/core`'s `toolRegistryRevision`);
+ * every read compares it and the optional host revision, then reseeds if either changed.
  * The host's seed decides what a reseed reuses: reseeding the SAME backend connection keeps one
  * snapshot owner and avoids leaking a replacement connection per revision. A static registry
- * without a revision (`undefined`) never reseeds, so it stays a plain snapshot.
- * @complexity O(1) per request when the revision is unchanged; one `seed()` when it moved. */
+ * without a revision stays a plain snapshot unless the host supplies a changing revision.
+ * The host callback should be cheap and return a stable value until its seed inputs change.
+ * @complexity O(1) per request when both revisions are unchanged; one `seed()` when either moves. */
 export function createRefreshingToolCatalogQuery<S extends { readonly query: ToolCatalogQuery }>(
-  required: { seed: () => S } & ({ registry: object } | { getRevision: () => string | number | undefined }),
+  required: { seed: () => S } & (
+    | { registry: object; revision?: () => string | number | undefined }
+    | { getRevision: () => string | number | undefined }
+  ),
   _optional: Record<string, never> = {},
 ): RefreshingToolCatalogQuery<S> {
   // A host aggregating several registries owns the revision of the composite view.
-  const readRevision = 'getRevision' in required
+  const readRegistryRevision = 'getRevision' in required
     ? required.getRevision
     : () => toolRegistryRevision({ registry: required.registry });
+  const readHostRevision = 'registry' in required ? required.revision : undefined;
   // Capture before seeding so a revision advanced during seed is checked on the next request.
-  let revision = readRevision();
+  let revision = readRegistryRevision();
+  let hostRevision = readHostRevision?.();
   let snapshot = required.seed();
   const current = (): S => {
-    const next = readRevision();
-    if (next !== revision) { snapshot = required.seed(); revision = next; }
+    const next = readRegistryRevision();
+    const nextHost = readHostRevision?.();
+    // Sample before seeding and publish revisions only after success so a failed seed is retried.
+    if (next !== revision || !Object.is(nextHost, hostRevision)) {
+      snapshot = required.seed();
+      revision = next;
+      hostRevision = nextHost;
+    }
     return snapshot;
   };
   return {

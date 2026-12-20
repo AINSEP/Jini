@@ -1,6 +1,6 @@
 import { captureMediaUploaded } from "./analytics.js";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
-import { requireInputRecord, requireString, ToolInputError, type ToolRegistration } from '@jini-ai/core';
+import { defineTool, requireInputRecord, requireString, ToolInputError, type ToolRegistration } from '@jini-ai/core';
 import { adaptLegacyAuthorize, requireToolPermission } from '../../core/index.js';
 import { MAX_DOCUMENT_BYTES, MediaValidationError, uploadMedia, documentContentType, documentDisplayFilename, type MediaToolDeps, type DocumentArchiveReaderPort } from '../index.js';
 import { toolMetadata } from '@jini-ai/core/tool-metadata/media';
@@ -10,7 +10,7 @@ import { resolveChatAttachmentBytes, type ChatAttachmentLookup } from './promote
  * Jini owns validation,
  * private blob ingestion and attribution; storage failures retain the normal redaction path.
  * @returns Private document metadata, never a public URL. @throws ToolInputError on policy refusal.
- * @complexity O(bytes) time/space, bounded by Jini's 50 MiB document policy.
+ * @complexity O(bytes) time/space, bounded by Jini's 100 MiB document policy.
  * @example await saveLibraryDocument({ deps, bytes, name: 'BRAND.md', principalId }, { archiveReader }); */
 export async function saveLibraryDocument({ deps, bytes, name, principalId }: {
   deps: MediaToolDeps & { tracker?: Tracker }; bytes: Uint8Array; name: string; principalId: string;
@@ -39,8 +39,33 @@ function generatedDocument({ input, byteLengthUtf8, encodeUtf8 }: {
   const name = requireString({ input, key: 'name' });
   const content = requireString({ input, key: 'content' });
   if (!/\.(md|txt)$/i.test(name)) throw new ToolInputError({ message: 'Generated documents need a .md or .txt name' });
-  if (byteLengthUtf8({ text: content }) > MAX_DOCUMENT_BYTES) throw new ToolInputError({ message: 'document must be non-empty and at most 50 MiB' });
+  if (byteLengthUtf8({ text: content }) > MAX_DOCUMENT_BYTES) throw new ToolInputError({ message: 'document must be non-empty and at most 100 MiB' });
   return { name, bytes: encodeUtf8({ text: content }) };
+}
+
+export function librarySaveAttachmentDescriptor({ description }: { description: string }) {
+  return defineTool({
+    id: 'library_save_attachment', metadata: toolMetadata.library_save_attachment,
+    purpose: "Save an attached document or generated text to the private Library.",
+    description: `Save an attached document or generated text to the private Library.
+Use when: You want to keep a document from the current message or save drafted Markdown or plain text for future use.
+Don't use when: You want a public media asset. Use media_promote_chat_attachment for an attached image or video.
+Arguments: Use the current message’s attachment reference, or provide a plain .md or .txt filename with the text.
+${description.replace(/^/gm, "> ").trim()}
+Returns: Read document for the saved id, filename, type, size, and recorded uploader. It has no public URL.
+Side effects: Saves a private document on the current site.
+Fails when: The reference is from another message, the document is unsupported, the name is invalid, the size exceeds the limit, or you lack permission.`,
+    inputExample: { name: 'notes.txt', content: 'Example project notes.' },
+    usageNotes: 'Use a plain .md or .txt filename for generated content, or pass only an attachment ref from the current message.',
+    inputSchema: { type: 'object', additionalProperties: false, oneOf: [
+      { required: ['attachmentRef'], not: { anyOf: [{ required: ['name'] }, { required: ['content'] }] } },
+      { required: ['name', 'content'], not: { required: ['attachmentRef'] } },
+    ], properties: {
+      attachmentRef: { type: 'string', minLength: 1, description: 'The attachment:<id> ref from this current message; paths and old-message refs are refused.' },
+      name: { type: 'string', minLength: 1, maxLength: 255, description: 'Generated document filename, e.g. BRAND.md or notes.txt; no folder paths.' },
+      content: { type: 'string', minLength: 1, maxLength: MAX_DOCUMENT_BYTES, description: 'Generated Markdown or plain text; at most 100 MiB encoded as UTF-8.' },
+    } },
+  });
 }
 
 /** Manual promotion uses the existing attachment resolver and media upload lifecycle. The refs
@@ -58,20 +83,7 @@ export function buildLibrarySaveAttachmentTool(required: {
 }, _optional: Record<string, never> = {}): ToolRegistration {
   const { deps } = required;
   return {
-    descriptor: {
-      id: 'library_save_attachment', metadata: toolMetadata.library_save_attachment,
-      description: required.description,
-      inputExample: { name: 'notes.txt', content: 'Example project notes.' },
-      usageNotes: 'Use a plain .md or .txt filename for generated content, or pass only an attachment ref from the current message.',
-      inputSchema: { type: 'object', additionalProperties: false, oneOf: [
-        { required: ['attachmentRef'], not: { anyOf: [{ required: ['name'] }, { required: ['content'] }] } },
-        { required: ['name', 'content'], not: { required: ['attachmentRef'] } },
-      ], properties: {
-        attachmentRef: { type: 'string', minLength: 1, description: 'The attachment:<id> ref from this current message; paths and old-message refs are refused.' },
-        name: { type: 'string', minLength: 1, maxLength: 255, description: 'Generated document filename, e.g. BRAND.md or notes.txt; no folder paths.' },
-        content: { type: 'string', minLength: 1, maxLength: MAX_DOCUMENT_BYTES, description: 'Generated Markdown or plain text; at most 50 MiB encoded as UTF-8.' },
-      } },
-    },
+    descriptor: librarySaveAttachmentDescriptor({ description: required.description }),
     policy: { authorize: () => 'allow' },
     handler: async ctx => {
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: 'media.upload' }, { entityType: 'media' });

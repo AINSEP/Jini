@@ -12,33 +12,8 @@ import { refreshFrozenFederationGrants } from './frozen-grants.js';
  * authorized) at that moment contributed no tools until the whole process restarted — see that file's
  * `registerFederationReloadRoute` call site for how an operator-authorized event now reaches here.
  *
- * ## What this does NOT do, on purpose
- *
- * `trust.ts` R5 freezes an ALREADY-ADMITTED connection's remote definitions at connect, forever, for this
- * process's lifetime — the rug-pull protection that file's own header explains. This module never
- * re-lists or replaces the remote definitions of a connectionId with admitted tools that has gone through
- * {@link attachFederatedMcpTools} once, whether that pass ran at boot or at an earlier reload
- * ({@link selectUnadmittedConnections} is the whole enforcement mechanism: a connectionId already in
- * `admittedConnectionIds` is filtered out before `attach` is ever called on it again). It only ever
- * widens the set of connections that have been admitted AT ALL — new rows, never revised ones — which
- * is the same guarantee a fresh boot already gives, just applied to a connection that did not exist
- * yet when this process started. `ToolRegistry` (`@jini-ai/core`) is deliberately append-only with no
- * unregister. The existing core registration scope now withdraws/restores a roster source and
- * replays owner grant changes against its original definitions, without a new handshake or listing.
- * A roster row admitted with an empty allowlist and no tools can wait for its first operator grant.
- * Retrying that row replaces no tool or classification; after its first nonempty admission it freezes
- * just like every other connection. An unchanged empty grant never triggers another handshake.
- *
- * That admission freeze no longer means an operator's edit is inert until restart, though —
- * `external-mcp-revocation.ts`'s per-call gate (`mcp-federation/registrations.ts`'s
- * `FederationDeps.assertConnectionUsable`) re-reads the connection's row on every call, independent of
- * this reload path. Turning a connection off, deleting it, disconnecting its OAuth, or narrowing its
- * allowlist or write list all take effect on the very NEXT call, with no restart and no reload
- * required. Widening the allowlist can now admit another originally listed tool through the same
- * frozen snapshot. Changing the server's address, command, args or sign-in method still needs a
- * real restart: definitions from a changed source are never registered, and the old ones refuse as
- * `"changed"` (the row's admission revision no longer matches what the tool was admitted under) until
- * the process restarts and re-admits the connection fresh.
+ * Existing roster sessions refresh their schemas and tool lists. A changed endpoint or auth
+ * identity retires its old registration scope before connecting to the new source.
  *
  * ## Concurrency
  *
@@ -169,8 +144,9 @@ interface FederationReloadState {
 async function runOnePass(state: FederationReloadState): Promise<FederationReloadResult> {
   const { coordDeps, admitted, awaitingGrants, attach } = state;
   const allConnections = await coordDeps.resolveConnections();
-  const { reports: refreshed, removedConnectionIds } = refreshFrozenFederationGrants({ registry: coordDeps.registry, connections: allConnections });
+  const { reports: refreshed, removedConnectionIds, replaceConnectionIds } = await refreshFrozenFederationGrants({ registry: coordDeps.registry, connections: allConnections });
   const withdrawals = removedConnectionIds.length > 0 ? { removedConnectionIds } : {};
+  for (const id of replaceConnectionIds) admitted.delete(id);
   const eligibleIds = new Set(admitted);
   for (const connection of allConnections) {
     if (awaitingGrants.has(connection.config.connectionId) && connection.config.allowedToolNames.length > 0) eligibleIds.delete(connection.config.connectionId);

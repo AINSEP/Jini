@@ -60,9 +60,17 @@ describe('createRawBytesParser', () => {
             note: () => '',
             suggestedExt: '.mp3',
         });
-        const longBody = 'e'.repeat(500);
+        const longBody = 'quota exhausted. '.repeat(40);
         const resp = new Response(longBody, { status: 500 });
-        await expect(parser({ resp: resp, ctx: baseCtx(), request: req(undefined) })).rejects.toThrow(new RegExp(`vendor x 500: e{239}…$`));
+        await expect(parser({ resp: resp, ctx: baseCtx(), request: req(undefined) })).rejects.toThrow(`vendor x 500: ${longBody.slice(0, 239)}…`);
+    });
+    it('keeps vendor failure evidence while masking an echoed short credential', async () => {
+        const parser = createRawBytesParser({
+            errorTag: 'vendor x', zeroBytesMessage: 'zero', note: () => '', suggestedExt: '.mp3',
+        });
+        const resp = new Response('quota exhausted for sample-private-value', { status: 403 });
+        const request = { ...req(undefined), init: { headers: { authorization: 'Bearer sample-private-value' } } };
+        await expect(parser({ resp, ctx: baseCtx(), request })).rejects.toThrow(/^vendor x 403: quota exhausted for \[REDACTED:exact_secret\]$/);
     });
     it('throws the configured message when the body decodes to zero bytes', async () => {
         const parser = createRawBytesParser<undefined>({
@@ -165,7 +173,8 @@ describe('createHexEnvelopeAudioParser', () => {
         expect(result.providerNote).toBe('acme/acme-v2 · voice-1 · 1.2s · 1 bytes');
     });
     it('truncates a long non-JSON body to 200 chars plus an ellipsis', async () => {
-        await expect(parser({ resp: new Response('x'.repeat(300), { status: 200 }), ctx: baseCtx(), request: req(meta) })).rejects.toThrow(/^acme tts non-JSON: x{199}…$/);
+        const body = 'upstream service unavailable. '.repeat(20);
+        await expect(parser({ resp: new Response(body, { status: 200 }), ctx: baseCtx(), request: req(meta) })).rejects.toThrow(`acme tts non-JSON: ${body.slice(0, 199)}…`);
     });
     it('throws a raw TypeError on a JSON `null` body instead of a tagged error (reported, not fixed)', async () => {
         await expect(parser({ resp: new Response('null', { status: 200 }), ctx: baseCtx(), request: req(meta) })).rejects.toThrow(TypeError);

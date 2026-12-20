@@ -20,7 +20,19 @@ export * from './paths.js';
 export * from './models.js';
 export * from './invocation.js';
 export * from './metadata.js';
-export * from './executables.js';
+export {
+  agentBinEnvKey,
+  agentSearchDirs,
+  codexAppBundleCandidates,
+  configureExecutableResolutionEnv,
+  inspectAgentExecutableResolution,
+  resolveAgentExecutable,
+  resolveAmrOpenCodeExecutable,
+  resolveDetectionHome,
+  resolveOnPath,
+  userToolchainBinDirs,
+  type ExecutableResolutionOptions,
+} from './executables.js';
 export * from './role-marker-guard.js';
 export * from './auth.js';
 export * from './env.js';
@@ -31,6 +43,7 @@ export * from './diagnostics.js';
 export * from './detection.js';
 export * from './prompt-budget.js';
 export * from './prompt-file.js';
+export { stageCliImages, type CliImage } from './cli-attachments.js';
 export * from './log-file.js';
 export * from './model-catalog-cache.js';
 
@@ -74,7 +87,7 @@ export {
 export * from './model-discovery-native.js';
 export { getRuntimeModelDiscoveryDeps, defaultModelDiscoveryDeps, parseClaudeInitializeMetadata, parsePiRpcMetadata } from './model-discovery-adapters.js';
 
-export * from './runtime-state.js';
+export { agentCapabilities, createAgentRuntimeState, defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js';
 
 export * from './native-runtime.js';
 export type { CodexDefOptions, CodexProfileState } from './defs/codex/options.js';
@@ -123,3 +136,9 @@ export * from './mmd-routes.js';
 export * from './mcp.js';
 export * from './model-registry.js';
 export * from './prompt-augmenter.js';
+export { DeleteApprovalError, readDeleteRevision } from './delete-approval.js';
+export type { DeleteTargetKind, ResolvedDeleteTarget, DeleteApprovalProposal, DeleteApprovalDecision,
+  DeleteContext, DeleteApprovalPort, DeleteScope } from './delete-approval.js';
+export { prepareDeleteMessage, createMcpDeleteHook } from './delete-message.js';
+export type { DeleteBinding, DeleteCall, DeleteAction, DeleteExecutor, DeleteOutcome } from './delete-message.js';
+export { createNativeDeleteHook } from './native-delete-hook.js';

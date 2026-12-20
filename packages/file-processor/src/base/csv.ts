@@ -1,18 +1,31 @@
 import Papa, { type ParseStepResult, type Parser } from 'papaparse';
-import { FileProcessingError, type FileContent, type FileExporter, type FileReadLimits } from './contracts.js';
+import { FileProcessingError, type CsvDelimiter, type FileContent, type FileExporter, type FileReadLimits, type FileReadRefusal } from './contracts.js';
 import { requireWithin } from './limits.js';
 import { jsonByteLength } from './content.js';
 import { checkCellLengths, spreadsheetLimits, type SpreadsheetValue } from './spreadsheet.js';
 import { writeBudget } from './write-budget.js';
 
+export interface CsvReadOptions {
+  /** Preserve physically empty records, or skip them while keeping quoted empty fields. */
+  blankRecords: 'keep' | 'skip';
+  /** Maximum UTF-8 source bytes per record, excluding its terminating newline. */
+  maxRecordBytes?: number;
+  /** Maximum UTF-16 code units per decoded field. */
+  maxCellChars?: number;
+}
+
 type CsvContent = Extract<FileContent, { kind: 'csv' }>;
-type CsvPage = { header?: string[]; rows: string[][]; index: number; bytes: number; hasNext: boolean; error?: FileProcessingError };
+type CsvPage = { header?: string[]; rows: string[][]; index: number; bytes: number; hasNext: boolean; position: number; malformedAt?: number; error?: FileProcessingError };
+
+export { csvDelimiters, detectCsvDelimiter, isCsvDelimiter } from './csv-dialect.js';
 
 function appendRow(
-  { row, page, parser, limits }: { row: string[]; page: CsvPage; parser: Parser; limits: FileReadLimits },
+  { row, page, parser, limits, offset }: { row: string[]; page: CsvPage; parser: Parser; limits: FileReadLimits; offset: number },
 ): void {
-  const rowBytes = jsonByteLength(row) + 1;
-  if (page.rows.length === limits.maxRows || page.bytes + rowBytes > limits.maxOutputBytes) {
+  const rowBytes = jsonByteLength(row) + Number(page.rows.length > 0);
+  // Reserve the actual cursor for this candidate page without charging a comma on its first row.
+  const cursorBytes = jsonByteLength({ nextCursor: String(offset + page.rows.length + 1) }) - 1;
+  if (page.rows.length === limits.maxRows || page.bytes + rowBytes + cursorBytes > limits.maxOutputBytes) {
     if (page.rows.length === 0) {
       page.error = new FileProcessingError({ code: 'too_large', message: 'A single CSV row exceeds the output byte limit.' });
     }
@@ -25,39 +38,87 @@ function appendRow(
 }
 
 function recordCsvRow(
-  { result, parser, page, offset, limits }: {
-    result: ParseStepResult<string[]>; parser: Parser; page: CsvPage; offset: number; limits: FileReadLimits;
+  { result, parser, page, offset, limits, keepBlank = false }: {
+    result: ParseStepResult<string[]>; parser: Parser; page: CsvPage; offset: number; limits: FileReadLimits; keepBlank?: boolean;
   },
 ): void {
   if (result.errors.length) {
-    page.error = new FileProcessingError({ code: 'denied', message: 'The CSV contains malformed quoted fields.' });
+    page.malformedAt = page.position;
     parser.abort();
     return;
   }
+  page.position = result.meta.cursor;
+  // Match Papa's empty-row rule while tracking the input position through skipped records.
+  // Explicit CsvReadOptions already decided which blank records to keep.
+  if (!keepBlank && result.data.length === 1 && result.data[0] === '') return;
   if (page.header === undefined) {
     page.header = result.data;
-    // Reserve room for a safe-integer row cursor, JSON escaping, and the repeated header.
-    const lastCursor = Math.min(Number.MAX_SAFE_INTEGER, offset + limits.maxRows);
-    page.bytes = jsonByteLength({ kind: 'csv', header: page.header, rows: [], nextCursor: String(lastCursor) });
+    page.bytes = jsonByteLength({ kind: 'csv', header: page.header, rows: [] });
     return;
   }
   if (page.index++ < offset) return;
-  appendRow({ row: result.data, page, parser, limits });
+  appendRow({ row: result.data, page, parser, limits, offset });
 }
 
-/** Text has no magic number. Infer comma tables only when two parsed records agree on a multi-column width. */
-export function looksLikeCsv(text: string): boolean {
-  const { data, errors } = Papa.parse<string[]>(text, { delimiter: ',', preview: 2, skipEmptyLines: true });
-  const [header, sample] = data;
-  if (errors.length || header === undefined || sample === undefined) return false;
-  return header.length > 1 && header.length === sample.length;
+/** Text has no magic number. Infer delimited tables only when two parsed records agree on a multi-column width. */
+export function looksLikeCsv(text: string, delimiter: CsvDelimiter): boolean {
+  const widths: number[] = [];
+  // Papa's non-streaming preview counts blank records before filtering them out.
+  Papa.parse<string[]>(text, { delimiter, skipEmptyLines: true, step: (result, parser) => {
+    if (result.errors.length) {
+      parser.abort();
+      return;
+    }
+    widths.push(result.data.length);
+    if (widths.length === 2) parser.abort();
+  } });
+  const [header, sample] = widths;
+  return header !== undefined && header > 1 && header === sample;
 }
 
-export function pageCsv({ text, offset, limits }: { text: string; offset: number; limits: FileReadLimits }): CsvContent {
+function acceptCsvRecord(
+  { source, newline, fields, options }: { source: string; newline: string; fields: string[]; options: CsvReadOptions },
+): boolean {
+  // Papa emits a zero-width record after a trailing separator. A physical blank consumes a newline.
+  if (source.length === 0 || (options.blankRecords === 'skip' && source === newline)) return false;
+  const record = source.endsWith(newline) ? source.slice(0, -newline.length) : source;
+  requireWithin({ count: Buffer.byteLength(record), max: options.maxRecordBytes ?? Infinity, message: 'A CSV record exceeds the input byte limit.' });
+  for (const field of fields) {
+    requireWithin({ count: field.length, max: options.maxCellChars ?? Infinity, message: 'A CSV field exceeds the text length limit.' });
+  }
+  return true;
+}
+
+export function pageCsv(
+  { text, offset, limits, delimiter, options }: {
+    text: string; offset: number; limits: FileReadLimits; delimiter: CsvDelimiter; options?: CsvReadOptions | undefined;
+  },
+): CsvContent | FileReadRefusal {
+  // Papa strips a leading BOM. Account for it before using its character cursors to bound source records.
+  const sourceText = text.startsWith('\uFEFF') ? text.slice(1) : text;
   // Stream logical records, not newline fragments. Look ahead only one row to tell whether to page.
-  const page: CsvPage = { rows: [], index: 0, bytes: 0, hasNext: false };
-  Papa.parse<string[]>(text, { delimiter: ',', skipEmptyLines: true,
-    step: (result, parser) => recordCsvRow({ result, parser, page, offset, limits }) });
+  const page: CsvPage = { rows: [], index: 0, bytes: 0, hasNext: false, position: 0 };
+  let start = 0;
+  Papa.parse<string[]>(text, { delimiter,
+    step(result, parser) {
+      // With explicit blank handling, source offsets distinguish an empty line from an empty quoted field.
+      if (options !== undefined) {
+        const { cursor, linebreak } = result.meta;
+        const source = sourceText.slice(start, cursor);
+        start = cursor;
+        if (!acceptCsvRecord({ source, newline: linebreak, fields: result.data, options })) {
+          page.position = cursor;
+          return;
+        }
+      }
+      recordCsvRow({ result, parser, page, offset, limits, keepBlank: options !== undefined });
+    },
+  });
+  // Report the physical line where the malformed record starts, even after a multiline field.
+  if (page.malformedAt !== undefined) {
+    const line = text.slice(0, page.malformedAt).split(/\r\n|[\r\n]/).length;
+    return { ok: false, code: 'denied', message: 'The CSV contains malformed quoted fields at line ' + line + ' (delimiter ' + JSON.stringify(delimiter) + ').' };
+  }
   if (page.error) throw page.error;
   const header = page.header ?? [];
   requireWithin({ count: header.length, max: limits.maxColumns, message: 'The CSV header has too many columns.' });

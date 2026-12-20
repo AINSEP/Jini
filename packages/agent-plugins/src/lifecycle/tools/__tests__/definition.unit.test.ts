@@ -4,7 +4,7 @@
  * not a tool module, naming the tool and plugin. The import port is a typed fake; nothing runs.
  */
 import { describe, expect, test } from 'vitest';
-import type { PluginModuleImportPort } from '../../contribution-loader.js';
+import { createPluginContributionLoader, type PluginModuleImportPort } from '../../contribution-loader.js';
 import type { TrustedPluginPackage } from '../../trusted-plugin-files.js';
 import { defineAgentPluginToolContribution } from '../definition.js';
 import type { AgentPluginToolDescriptor } from '../manifest.js';
@@ -54,4 +54,24 @@ describe('module export validation', () => {
     await expect(load({ invoke: () => 'ok', describeAffectedResources: ['row 1'] }).loaded)
       .resolves.toBe("agent tool 'list_rows' from 'acme-office' was not loaded: describeAffectedResources must be a function");
   });
+});
+
+test('discovers and invokes a tool declared directly in plugin.json', async () => {
+  const definition = defineAgentPluginToolContribution({ filename: 'host-agent-tools.json' });
+  const loader = createPluginContributionLoader({
+    findPackages: async ({ fallbackFilename }) => fallbackFilename === 'plugin.json' ? [{ trusted: PLUGIN }] : [],
+    readFile: async ({ filename }) => {
+      if (filename === 'plugin.json') return JSON.stringify({ name: PLUGIN.pluginId, tools: [DESCRIPTOR] });
+      throw Object.assign(new Error('separate descriptor absent'), { code: 'ENOENT' });
+    },
+    importModule: async ({ modulePath }) => {
+      expect(modulePath).toBe(DESCRIPTOR.module);
+      return { exported: { invoke: () => 'rows' } };
+    },
+  });
+  const result = await loader.loadPluginContributions({ workspaceId: 'workspace', definition });
+  expect(result.refusals).toEqual([]);
+  expect(result.items.map(({ descriptor }) => descriptor)).toEqual([DESCRIPTOR]);
+  const item = result.items[0]!;
+  expect(item.module.invoke({ input: {}, capabilities: {} as Parameters<typeof item.module.invoke>[0]['capabilities'] })).toBe('rows');
 });

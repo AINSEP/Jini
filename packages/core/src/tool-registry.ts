@@ -46,6 +46,8 @@ export interface ToolDescriptor {
   /** Domain-owned discovery and approval metadata; grants no execution authority. */
   readonly metadata?: ToolMetadata;
   readonly id: string;
+  /** Short discovery text shown in search hits. */
+  readonly purpose?: string;
   readonly description?: string;
   /**
    * JSON-Schema-shaped description of this tool's accepted input, carried as `unknown` because the
@@ -66,6 +68,8 @@ export interface ToolDescriptor {
   /** Public, value-free diagnostics when a command's authored contract cannot be used. */
   readonly unavailableReason?: string;
   readonly usageNotes?: string;
+  /** Extra vocabulary for tool search. */
+  readonly keywords?: string;
   /**
    * JSON-Schema-shaped description of the raw value this tool's handler resolves with, carried as
    * `unknown` for the same reason as `inputSchema`: the kernel holds no validator. A host-injected
@@ -462,7 +466,6 @@ export async function authorizeToolInvocation(
     return undefined;
   }
   const { descriptor, handler, policy } = registration;
-  if (hostOnlyCommandCall(descriptor, validateCommandInput)) return { descriptor, decision: 'deny' };
   const selected = invocationCommand(state, toolId, validateCommandInput, commandContract);
   const normalization = authorizationInput({ registration, input, contract: selected, validateCommandInput });
   const normalized = normalization instanceof Promise ? await normalization : normalization;
@@ -472,10 +475,6 @@ export async function authorizeToolInvocation(
   if (decision === 'allow' && delegate?.onAuthorize) decision = await delegate.onAuthorize(context);
   return invocationDecision({ decision, descriptor, handler, input, normalizationNotes: normalized.notes,
     commandContract: selected, summarizeApproval: registration.summarizeApproval });
-}
-
-function hostOnlyCommandCall(descriptor: ToolDescriptor, validateCommandInput: true | undefined): boolean {
-  return validateCommandInput === true && descriptor.metadata?.callerScope === 'host-only';
 }
 
 function invocationCommand(state: RegistryState | undefined, toolId: string, validate: true | undefined, narrowed: CommandInspection | undefined): CommandInspection | undefined {

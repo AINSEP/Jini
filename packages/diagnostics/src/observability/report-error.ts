@@ -1,8 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import { redactSecrets, type SecretRedactionPattern } from "@jini-ai/core";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { redactOperationAttributes } from "./otel.js";
+import { redactedError, type ErrorRedactionOptions } from "./redacted-error.js";
 
 /**
  * @file The shared way a host hands an error to `ObservabilityPort.reportError` (provider wave 2,
@@ -33,30 +33,7 @@ export function runWithErrorReportScope<T>({ scope, work }: { scope: ErrorReport
   return requestScope.run(reuseCurrent ? requestScope.getStore() ?? scope : scope, work);
 }
 
-type ExactSecrets = readonly string[] | undefined;
-type ExtraPatterns = readonly SecretRedactionPattern[] | undefined;
-interface RedactOptions { exactSecrets?: ExactSecrets; extraPatterns?: ExtraPatterns }
-const redact = (text: string, { exactSecrets, extraPatterns }: RedactOptions): string =>
-  redactSecrets({ input: text }, { ...(exactSecrets ? { exactSecrets } : {}), ...(extraPatterns ? { extraPatterns } : {}) });
-
-/**
- * A copy of `error` with its message and stack redacted, or the original when nothing needed
- * redacting (so identity survives for callers that compare). Non-Error throws become an Error.
- * `exactSecrets` (e.g. the credential a failing call used) are blanked even without a known shape;
- * `extraPatterns` are host-owned credential shapes (a product's own key format) Jini cannot know.
- * @complexity O(n) in message + stack length.
- */
-export function redactedError({ error }: { error: unknown }, options: RedactOptions = {}): Error {
-  if (!(error instanceof Error)) return new Error(redact(typeof error === "string" ? error : `non-Error thrown: ${typeof error}`, options));
-  const message = redact(error.message, options);
-  const stack = error.stack === undefined ? undefined : redact(error.stack, options);
-  if (message === error.message && stack === error.stack) return error;
-  const copy = new Error(message);
-  copy.name = error.name;
-  if (stack === undefined) delete copy.stack;
-  else copy.stack = stack;
-  return copy;
-}
+export { redactedError } from "./redacted-error.js";
 
 /** Pending and accepted admissions share the same slot; only a settled refusal frees it. */
 function errorsFor({ scope, observability }: { scope: ErrorReportScope | undefined; observability: ObservabilityPort }): WeakSet<object> | undefined {
@@ -71,7 +48,7 @@ function errorsFor({ scope, observability }: { scope: ErrorReportScope | undefin
 
 interface ErrorReportOptions {
   attributes?: Attributes;
-  exactSecrets?: ExactSecrets;
+  exactSecrets?: ErrorRedactionOptions["exactSecrets"];
   level?: 'warning' | 'error';
 }
 

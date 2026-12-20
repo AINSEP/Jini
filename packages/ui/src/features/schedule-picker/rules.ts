@@ -5,8 +5,14 @@
  * package's i18n convention (`rules.ts` stays hook-free by design; the
  * React layer wraps the return value).
  */
+import {
+  isValidOnceInstant, isValidTimezone, MAX_RAW_CRON_EXPRESSION_LENGTH, RoutineScheduleError, validateFutureOnceInstant,
+  validateOnceInstant, validateRoutineTimezone,
+} from '@jini-ai/core/routine-schedule';
+import { dateTimeLocalToInstant, dateTimeLocalValue } from '../../utils/timezone.js';
 import { DEFAULT_WEEKDAYS } from './constants.js';
-import type { ScheduleEditorState, ScheduleKind, ScheduleSummaryParts, ScheduleValue, Weekday, WeekdayOption } from './types.js';
+import { CronExpressionError, parseCronExpression } from './cron.js';
+import type { OnceWallDraft, ScheduleEditorState, ScheduleKind, ScheduleSummaryParts, ScheduleValue, Weekday, WeekdayOption } from './types.js';
 
 /** Clamp a candidate "minute of the hour" to a valid integer 0-59. Non-finite
  *  input (e.g. `NaN` from an emptied number input) clamps to 0. */
@@ -33,6 +39,20 @@ function weekdayLongName(weekday: Weekday, weekdays: WeekdayOption[]): string {
 }
 
 /**
+ * Plain-English date-and-time label for a `once` instant, shown on the
+ * trigger pill: `'Jan 5, 9:00 AM'` in the schedule's own timezone. Falls back
+ * to the ISO instant when the timezone is one Intl does not know.
+ */
+export function onceScheduleLabel({ at, timezone }: { at: number; timezone: string }, _optional: Record<string, never> = {}): string {
+  // Invalid stored instants need a readable trigger so the editor can still be opened.
+  if (!isValidOnceInstant(at)) return 'Invalid once date and time';
+  if (!isValidTimezone({ tz: timezone })) return new Date(at).toISOString();
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+  }).format(new Date(at));
+}
+
+/**
  * Decompose a {@link ScheduleValue} into display-ready, still-untranslated
  * parts — single source of truth shared by {@link describeScheduleSummary}
  * (a plain string) and the React layer's structured pill-segment renderer,
@@ -44,6 +64,12 @@ export function decomposeSchedule(
 ): ScheduleSummaryParts {
   if (schedule.kind === 'hourly') {
     return { kind: 'hourly', minute: String(schedule.minute).padStart(2, '0') };
+  }
+  if (schedule.kind === 'once') {
+    return { kind: 'timed', freq: 'Once', time: onceScheduleLabel({ at: schedule.at, timezone: schedule.timezone }), tz: schedule.timezone };
+  }
+  if (schedule.kind === 'cron') {
+    return { kind: 'timed', freq: 'Cron', time: schedule.expression, tz: schedule.timezone };
   }
   let freq: string;
   if (schedule.kind === 'daily') freq = 'Daily';
@@ -91,17 +117,98 @@ export function scheduleEditorStateFromValue(
   if (value.kind === 'weekly') {
     return { ...base, kind: 'weekly', weekday: value.weekday, time: value.time, timezone: value.timezone };
   }
+  if (value.kind === 'once') {
+    // A committed once value supersedes its previous wall draft and zone override.
+    const { onceWall: _onceWall, onceTimezone: _onceTimezone, ...rest } = base;
+    return { ...rest, kind: 'once', onceAt: value.at, timezone: value.timezone };
+  }
+  if (value.kind === 'cron') {
+    return { ...base, kind: 'cron', cronExpression: boundedCronDraft(value.expression), timezone: value.timezone };
+  }
   return { ...base, kind: value.kind, time: value.time, timezone: value.timezone };
 }
 
-/** Project an editor state down to the tagged-union `ScheduleValue` its
- *  active `kind` actually needs. */
-export function buildScheduleValue(state: ScheduleEditorState): ScheduleValue {
+export { isWholeScheduleInstant } from '@jini-ai/core/routine-schedule';
+
+export function boundedCronDraft(expression: string): string {
+  // Retain one extra character so an out-of-bounds draft still receives a validation error.
+  return expression.slice(0, MAX_RAW_CRON_EXPRESSION_LENGTH + 1);
+}
+
+export function onceEditorTimezone(state: ScheduleEditorState): string {
+  return state.onceTimezone ?? state.timezone;
+}
+
+/**
+ * The `once` row: a date and a time input, both read as wall time in the
+ * chosen timezone, plus that timezone. The instant stays the source of truth,
+ * so an untouched value round-trips exactly even below minute precision.
+ * Once edited, the wall draft preserves the entered text.
+ */
+export function onceWallFromState(state: ScheduleEditorState): OnceWallDraft {
+  if (state.onceWall) return state.onceWall;
+  if (!isValidOnceInstant(state.onceAt)) return { date: '', time: state.time };
+  const timezone = onceEditorTimezone(state);
+  // Use UTC to display a recoverable instant when its saved zone is unavailable.
+  const local = dateTimeLocalValue({ timezone: isValidTimezone({ tz: timezone }) ? timezone : 'UTC', at: state.onceAt });
+  const [date = '', time = ''] = local.split('T');
+  return { date, time };
+}
+
+export function onceInstantFromWall({ date, time }: OnceWallDraft, timezone: string): number | null {
+  // Keep incomplete drafts and edits in unknown zones without attempting conversion.
+  if (!date || !time || !isValidTimezone({ tz: timezone })) return null;
+  return dateTimeLocalToInstant({ timezone, value: `${date}T${time}` });
+}
+
+export function checkedOnceSchedule(state: ScheduleEditorState, now: Date): Extract<ScheduleValue, { kind: 'once' }> {
+  const timezone = onceEditorTimezone(state);
+  validateRoutineTimezone(timezone);
+  const at = state.onceAt;
+  if (at == null) {
+    const wall = onceWallFromState(state);
+    if (!wall.date || !wall.time) {
+      throw new RoutineScheduleError({ code: 'ROUTINE_ONCE_INCOMPLETE', detail: 'Enter a date and time for the once schedule' });
+    }
+    throw new RoutineScheduleError({ code: 'ROUTINE_ONCE_INVALID', detail: 'Enter a valid calendar date and time for the once schedule' });
+  }
+  // Check the editor input before comparing it with the clock.
+  validateOnceInstant(at);
+  validateFutureOnceInstant(at, now);
+  return { kind: 'once', at, timezone };
+}
+
+export function scheduleInputError(error: unknown): string {
+  if (error instanceof RoutineScheduleError || error instanceof CronExpressionError) return error.message;
+  throw error;
+}
+
+/** Validate exactly the fields of the selected kind, using the clock supplied for this submission. */
+export function checkedScheduleValue(state: ScheduleEditorState, now: Date): ScheduleValue {
   if (state.kind === 'hourly') return { kind: 'hourly', minute: state.minute };
   if (state.kind === 'weekly') {
     return { kind: 'weekly', weekday: state.weekday, time: state.time, timezone: state.timezone };
   }
+  if (state.kind === 'once') return checkedOnceSchedule(state, now);
+  if (state.kind === 'cron') {
+    const { expression } = parseCronExpression(state.cronExpression ?? '');
+    validateRoutineTimezone(state.timezone);
+    return { kind: 'cron', expression, timezone: state.timezone };
+  }
   return { kind: state.kind, time: state.time, timezone: state.timezone };
+}
+
+/** Project an editor state down to the tagged-union `ScheduleValue` its
+ *  active `kind` actually needs, or `null` when that kind's input is not
+ *  usable yet (a `once` with no date-time, a `cron` whose expression does
+ *  not parse) so a caller never emits an invalid schedule. */
+export function buildScheduleValue(state: ScheduleEditorState): ScheduleValue | null {
+  try {
+    return checkedScheduleValue(state, new Date(Date.now()));
+  } catch (error) {
+    scheduleInputError(error);
+    return null;
+  }
 }
 
 /** Is `kind` one that shows the weekday grid? Only `'weekly'` does. */

@@ -11,16 +11,16 @@ import { createToolResultPages } from '../../tool-result-pages.js';
 const ctx: McpToolContext = { baseUrl: 'http://d.example', fetchImpl: fetch };
 const fallbackSignature = 'call describe_tool for the arguments';
 
-it('batch startup skips gateway-only descriptors but rejects frontend-only descriptors', async () => {
+it('batch startup skips gateway-only descriptors and publishes frontend-scoped descriptors', async () => {
   const normal = { id: 'catalog.read', description: 'Read the catalog', readOnly: true, inputSchema: { type: 'object' } };
   const gateway = { ...normal, id: 'browser.read', metadata: { mcpGatewayOnly: true } };
-  const frontend = { ...normal, id: 'frontend.read', metadata: { callerScope: 'authenticated-frontend', mcpGatewayOnly: true } };
+  const frontend = { ...normal, id: 'frontend.read', metadata: { callerScope: 'authenticated-frontend' } };
   postDaemonJson.mockResolvedValueOnce({ descriptors: [normal, gateway] })
     .mockResolvedValueOnce({ descriptors: [normal, frontend] });
 
   await expect(fetchStartupToolDescriptors({ ids: [normal.id, gateway.id], ctx })).resolves.toEqual([normal]);
   await expect(fetchStartupToolDescriptors({ ids: [normal.id, frontend.id], ctx }))
-    .rejects.toThrow("Tool 'frontend.read' is unavailable for this caller");
+    .resolves.toEqual([normal, { ...normal, id: frontend.id }]);
 });
 
 describe('createToolCatalogTools', () => {
@@ -138,35 +138,39 @@ describe('TOOL_CATALOG_TOOLS', () => {
 });
 
 describe('searchToolsTool', () => {
-  it.each(['daemon', 'host'])('keeps a default %s search page inline even with 25-skill tools and leaves full descriptions to describe', async mode => {
-    // The reported page held two hits because several plugins advertised all 25 skill summaries.
-    const summary = 'Load installed workspace guidance.';
-    const description = summary + ' ' + Array.from({ length: 25 }, (_, index) =>
-      `Skill ${index}: ${'Detailed guidance for preparing and reviewing workspace projects. '.repeat(5)}`).join(' | ');
-    const hits = Array.from({ length: 10 }, (_, index) => ({
-      id: index < 3 ? `agent_plugin_workspace_${index}` : `workspace.list_${index}`,
-      description: index < 3 ? description : 'List workspace records.', source: 'workspace', score: 10 - index,
-    }));
-    const full = hits[0]!;
-    if (mode === 'daemon') getDaemonJson.mockResolvedValueOnce({ hits });
-    const definitions = mode === 'daemon' ? TOOL_CATALOG_TOOLS : createToolCatalogTools({
-      search: (_query, { limit = 10 } = {}) => hits.slice(0, limit),
-      describe: () => full,
-    }, { executeInstruction: () => 'Use host_execute' });
-    const tools = buildToolIndex({ tools: definitions });
-    const result = await handleToolCall({ name: 'search_tools', tools, ctx }, { rawArgs: { query: 'workspace' } });
-    const pages = createToolResultPages({});
-    const inline = pages.project({ result });
-    expect(inline === result).toBe(true);
-    const block = inline.content[0];
-    if (block?.type !== 'text') throw new Error('Expected a JSON search result');
-    expect(block.text.length).toBeLessThan(6_000);
-    expect(JSON.parse(block.text)).toEqual(hits.map((hit, index) => ({ ...hit,
-      description: index < 3 ? `${summary} (truncated; describe_tool has the full text)` : hit.description, inputSignature: fallbackSignature,
-    })));
-    if (mode === 'daemon') getDaemonJson.mockResolvedValueOnce(full);
-    await expect(definitions[1]!.handler({ args: { id: full.id }, ctx })).resolves.toMatchObject({ description });
-  });
+  it.each([['daemon', 5], ['host', 5], ['daemon', 10], ['host', 10]] as const)(
+    'keeps a %s search page of %i hits inline even with 25-skill tools and leaves full descriptions to describe',
+    async (mode, count) => {
+      // The reported page held two hits because several plugins advertised all 25 skill summaries.
+      const summary = 'Load installed workspace guidance.';
+      const description = summary + ' ' + Array.from({ length: 25 }, (_, index) =>
+        `Skill ${index}: ${'Detailed guidance for preparing and reviewing workspace projects. '.repeat(5)}`).join(' | ');
+      const hits = Array.from({ length: count }, (_, index) => ({
+        id: index < 3 ? `agent_plugin_workspace_${index}` : `workspace.list_${index}`,
+        description: index < 3 ? description : 'List workspace records.', source: 'workspace', score: 10 - index,
+      }));
+      const full = hits[0]!;
+      if (mode === 'daemon') getDaemonJson.mockResolvedValueOnce({ hits });
+      const definitions = mode === 'daemon' ? TOOL_CATALOG_TOOLS : createToolCatalogTools({
+        search: (_query, { limit = 10 } = {}) => hits.slice(0, limit),
+        describe: () => full,
+      }, { executeInstruction: () => 'Use host_execute' });
+      const tools = buildToolIndex({ tools: definitions });
+      const result = await handleToolCall({ name: 'search_tools', tools, ctx }, {
+        rawArgs: { query: 'workspace', ...(count === 5 ? {} : { limit: count }) },
+      });
+      const pages = createToolResultPages({});
+      const inline = pages.project({ result });
+      expect(inline === result).toBe(true);
+      const block = inline.content[0];
+      if (block?.type !== 'text') throw new Error('Expected a JSON search result');
+      expect(block.text.length).toBeLessThan(6_000);
+      expect(JSON.parse(block.text)).toEqual(hits.map((hit, index) => ({ ...hit,
+        description: index < 3 ? `${summary} (truncated; describe_tool has the full text)` : hit.description, inputSignature: fallbackSignature,
+      })));
+      if (mode === 'daemon') getDaemonJson.mockResolvedValueOnce(full);
+      await expect(definitions[1]!.handler({ args: { id: full.id }, ctx })).resolves.toMatchObject({ description });
+    });
 
   it('bounds a long first sentence without losing the lexical match or passing through an oversized signature alias', async () => {
     const description = 'é'.repeat(350) + ' zebra';
@@ -305,6 +309,16 @@ describe('describeToolTool', () => {
     expect(getDaemonJson).toHaveBeenCalledWith({ baseUrl: 'http://d.example', route: '/api/tools/page.fill' }, { fetchImpl: ctx.fetchImpl });
     // A descriptor with no input schema is information only: it says so instead of promising a call.
     expect(result).toEqual({ id: 'page.fill', description: 'Fill a field', callAs: 'none' });
+  });
+
+  it('publishes the daemon catalog entry’s authored discovery fields', async () => {
+    const copy = { purpose: 'Open a manuscript.', usageNotes: 'Use the edition identifier.', keywords: 'bibliography' };
+    const descriptor = { id: 'page.read', description: 'Read a page', readOnly: true, inputSchema: { type: 'object' }, ...copy };
+    const publishTool = vi.fn(async () => ({ wireName: descriptor.id }));
+    getDaemonJson.mockResolvedValueOnce(descriptor);
+    const result = await describeToolTool.handler({ args: { id: descriptor.id }, ctx: { ...ctx, publishTool } });
+    expect(result).toMatchObject(copy);
+    expect(publishTool).toHaveBeenCalledWith({ descriptor });
   });
 
   it('keeps schema-less descriptions informational and publishes only concrete fields the daemon described', async () => {
