@@ -1594,3 +1594,4 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Use a shared fallback for empty list slugs and suffix collisions | `@jini-ai/core/agent-handles` | `buildAgentListHandles` with the empty-slug fallback option |
 | Configure the shell session cookie name | `@jini-ai/http-kit/local-access` | Set `shellCookieName` on `LocalAccessPolicy` and `createLocalAccessSecretStore` |
 | Supply a host process runner for sandbox-wrapped launches | `@jini-ai/platform/sandbox` | Set `Confinement.runner` or pass it through `createConfinement` overrides |
+| Bound command history in units of the host persistence format | `@jini-ai/core` | Set `createCommandHistoryRecorder` options `measureSize` and `byteLimit` together |
