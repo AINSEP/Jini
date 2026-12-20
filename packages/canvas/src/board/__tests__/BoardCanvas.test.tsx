@@ -1,8 +1,8 @@
-import { createRef, useEffect } from 'react';
+import { createRef, useEffect, type ComponentProps } from 'react';
 import { act, fireEvent, render } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { designFixture } from '../../__tests__/design-fixture.js';
-import { BoardCanvas, type BoardCanvasProps, type BoardLayoutHandle, type BoardScenePort } from '../index.js';
+import { BoardCanvas, type BoardCanvasProps, type BoardCardDrag, type BoardLayoutHandle, type BoardScenePort } from '../index.js';
 
 it('routes supported image drops with the live board fence only in editable mode', () => {
   const { seed } = designFixture();
@@ -117,4 +117,65 @@ it('lets a host discard a conflicting draft in place and save another move', asy
   expect(await layoutRef.current!.flushLayout()).toBe(true);
   expect(saveLayout).toHaveBeenCalledTimes(2);
   mounted.unmount();
+});
+
+it('adjusts an editable group once and clears transient drag guides without replacing the scene', async () => {
+  const { seed } = designFixture();
+  const template = seed.screens[0]!;
+  const board = { ...seed, screens: [0, 230, 450, 700].map((x, index) => ({
+    ...template, id: 'card-' + index, x, width: 200, height: 200, viewportWidth: 400,
+  })) };
+  const driver = createRef<ComponentProps<BoardScenePort['Surface']>>();
+  const replaceScene = vi.fn();
+  const controller = { fit: vi.fn(), replaceScene };
+  const scene: BoardScenePort = {
+    supportsDragAdjustment: true,
+    Surface(props) {
+      useEffect(() => props.onConnect(controller), [props.onConnect]);
+      driver.current = props;
+      return null;
+    },
+  };
+  const snap = vi.fn((request: Parameters<NonNullable<BoardCanvasProps['snap']>['snap']>[0]) => request.axis === 'y'
+    ? { delta: -3, hits: [{ movingIndex: 0, targetIndex: 0 }] } : { delta: 0, hits: [] });
+  const layoutRef = createRef<BoardLayoutHandle>();
+  const saveLayout = vi.fn(async () => false);
+  const props: BoardCanvasProps = {
+    board, scene, layoutRef, mode: 'editable', snap: { snap, measure: ({ to }) => ({ dx: to.x, dy: to.y, distance: Math.hypot(to.x, to.y) }) },
+    store: { read: async () => board, subscribe: () => () => undefined, saveLayout },
+    documents: { resolveDocument: () => '' },
+  };
+  const mounted = render(<BoardCanvas {...props} />);
+  const original = driver.current!.initialScene;
+  const elements = original.slice(1, 3).map(row => ({ ...row, x: row.x + 8, y: 3 }));
+  const viewport = { x: 0, y: 0, zoom: 1 };
+  const drag: BoardCardDrag = { kind: 'move', elements, viewport };
+  function adjust(value: BoardCardDrag | null) {
+    let result;
+    act(() => { result = driver.current!.adjustCardDrag!(value); });
+    return result;
+  }
+  expect(adjust(drag)).toEqual({ x: 2, y: -3 });
+  expect(snap).toHaveBeenCalledTimes(2);
+  expect([...mounted.container.querySelectorAll('[data-canvas-drag-gap]')].map(node => node.textContent)).toEqual(['40', '40']);
+  expect(mounted.container.querySelectorAll('[data-canvas-drag-guides] line')).toHaveLength(3);
+  expect(adjust(null)).toEqual({ x: 0, y: 0 });
+  expect(mounted.container.querySelector('[data-canvas-drag-guides]')).toBeNull();
+  expect(adjust({ ...drag, kind: 'resize' })).toEqual({ x: 0, y: 0 });
+  expect(adjust({ ...drag, elements: [{ ...elements[0]!, kind: 'drawing' }] })).toEqual({ x: 0, y: 0 });
+  expect(snap).toHaveBeenCalledTimes(2);
+  expect(saveLayout).not.toHaveBeenCalled();
+
+  const moved = elements.map(row => ({ ...row, x: row.x + 2, y: row.y - 3 }));
+  act(() => driver.current!.onChange({ scene: [original[0]!, ...moved, original[3]!], selectedIds: moved.map(row => row.id), viewport }));
+  await act(async () => { expect(await layoutRef.current!.flushLayout()).toBe(false); });
+  expect(saveLayout).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    items: [{ id: 'card-1', x: 240, y: 0 }, { id: 'card-2', x: 460, y: 0 }],
+  }), {});
+  expect(replaceScene).not.toHaveBeenCalled();
+  expect(adjust(drag)).toEqual({ x: 0, y: 0 });
+  act(() => { expect(layoutRef.current!.discardConflict()).toBe(true); });
+  mounted.rerender(<BoardCanvas {...props} mode="read-only" />);
+  expect(adjust(drag)).toEqual({ x: 0, y: 0 });
+  expect(snap).toHaveBeenCalledTimes(2);
 });

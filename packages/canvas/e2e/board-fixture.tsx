@@ -15,11 +15,14 @@ import { captureSample, contrastSample, measureConstraintResize, measureGridTrac
 const params = new URLSearchParams(location.search);
 const narrow = params.has('narrow');
 const rulers = params.has('rulers');
+const smartGuides = params.has('smart-guides');
 const screenToolsKey = 'canvas-browser-screen-tools-board';
 const boardKey = narrow ? 'canvas-browser-host-board' : 'canvas-browser-regression-board';
-const key = rulers ? 'canvas-browser-rulers' : params.has('screen-tools') ? screenToolsKey : boardKey;
+const key = smartGuides ? 'canvas-browser-smart-guides'
+  : rulers ? 'canvas-browser-rulers' : params.has('screen-tools') ? screenToolsKey : boardKey;
 const layoutRef = createRef<BoardLayoutHandle>();
-const engine = narrow ? createExcalidrawBoardScene({
+const nativeSnap = createExcalidrawBoardScene({ overlayCards: true, initialAppState: { objectsSnapModeEnabled: true } });
+const engine = smartGuides ? nativeSnap : narrow ? createExcalidrawBoardScene({
   UIOptions: { tools: { image: false } }, initialAppState: { viewBackgroundColor: '#f6fffa' },
   minFitZoom: 0.5, overlayCards: true,
 }) : rulers ? createExcalidrawBoardScene({ overlayCards: true }) : excalidrawBoardScene;
@@ -34,6 +37,12 @@ if (narrow && !saved) {
 if (rulers) {
   const screens = board.screens.slice(0, 2).map((screen, index) => ({
     ...screen, width: 200, height: 260, viewportWidth: 400, x: 260 * index, y: 0,
+  }));
+  board = { ...board, screens, items: [], hotspots: [] };
+}
+if (smartGuides && !saved) {
+  const screens = board.screens.map((screen, index) => ({
+    ...screen, width: 200, height: 200, x: [0, 230, 480][index]!, y: 0,
   }));
   board = { ...board, screens, items: [], hotspots: [] };
 }
@@ -107,6 +116,7 @@ Object.assign(window, { canvasSmoke: {
     listeners.forEach(listener => listener(board));
   },
   saveScreenToolsBoard: (snapshot: CanvasSnapshot) => localStorage.setItem(screenToolsKey, JSON.stringify(snapshot)),
+  revision: () => board.revision,
   zoom: () => zoom,
   fit: () => layoutRef.current?.fit(),
   changeZoom: (to: number) => layoutRef.current?.zoom({ to }),
