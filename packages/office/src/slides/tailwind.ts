@@ -18,24 +18,18 @@ const fontFiles: Partial<Record<StyleGuide['fonts']['body'], () => string>> = {
   'Space Grotesk': () => require.resolve('@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2'),
 };
 
-let base: Promise<string> | undefined;
-const fonts = new Map<string, Promise<string>>();
-
-function tailwindSource() {
-  base ??= readFile(require.resolve('tailwindcss/index.css'), 'utf8');
-  return base;
-}
-
-function fontFace(name: StyleGuide['fonts']['body'], report?: DocumentFailure) {
+async function fontFace(name: StyleGuide['fonts']['body'], report?: DocumentFailure) {
   const file = fontFiles[name];
-  if (!file) return Promise.resolve('');
-  let face = fonts.get(name);
-  if (!face) {
-    face = Promise.resolve().then(file).then((path) => readFile(path)).then((bytes) => `@font-face{font-family:'${name}';font-style:normal;font-display:block;` +
-      `font-weight:100 900;src:url(data:font/woff2;base64,${bytes.toString('base64')}) format('woff2');}`).catch((error: unknown) => { report?.({ operation: 'slides.font.read', error }); return ''; });
-    fonts.set(name, face);
+  // System font stacks do not require any embedded bytes.
+  if (!file) return '';
+  try {
+    const bytes = await readFile(file());
+    return `@font-face{font-family:'${name}';font-style:normal;font-display:block;` +
+      `font-weight:100 900;src:url(data:font/woff2;base64,${bytes.toString('base64')}) format('woff2');}`;
+  } catch (error) {
+    report?.({ operation: 'slides.font.read', error });
+    return '';
   }
-  return face;
 }
 
 /** Style guide tokens become Tailwind utilities, for example bg-primary, text-ink, font-display and rounded-card. */
@@ -61,7 +55,7 @@ function candidates(html: string) {
 }
 
 export async function compileSlideCss(html: string | readonly string[], style: StyleGuide, report?: DocumentFailure) {
-  const source = await tailwindSource();
+  const source = await readFile(require.resolve('tailwindcss/index.css'), 'utf8');
   const compiler = await compile(`${source}\n${themeCss(style)}`, { base: '/' });
   const pages = typeof html === 'string' ? [html] : html;
   const css = compiler.build(pages.flatMap(candidates));

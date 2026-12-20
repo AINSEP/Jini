@@ -36,7 +36,7 @@ function useDeckAction() {
   return { pending, error, run, clear: () => setError('') };
 }
 
-function DeckToolbar({ ui, useEditorFullscreenHook = useEditorFullscreen, deck, slideId, disabled, bridge, write, present, action }: {
+function DeckToolbar({ ui, useEditorFullscreenHook = ui.useFullscreen ?? useEditorFullscreen, deck, slideId, disabled, bridge, write, present, action }: {
   deck: SlideDeck; slideId: string; disabled: boolean; bridge: DecksBridge; write: Write; present: () => void; action: ReturnType<typeof useDeckAction>;
 } & { ui: DocumentsUi; useEditorFullscreenHook?: typeof useEditorFullscreen }) {
   const { useT, IconButton, Glyph } = ui;
@@ -45,7 +45,7 @@ function DeckToolbar({ ui, useEditorFullscreenHook = useEditorFullscreen, deck, 
   const { fullscreen, toggle } = useEditorFullscreenHook();
   const target = { id: deck.id, revision: deck.revision };
   const exportAs = (format: ExportFormat) => action.run(async () => {
-    const { downloadDeck } = await import('./export.js');
+    const { downloadDeck } = await import('./delivery.js');
     await downloadDeck(ui, deck, format, format === 'png' ? slideId : undefined);
   });
   return <header className="jini-office-slide-toolbar" data-fullscreen={fullscreen ? 'true' : undefined}>
@@ -79,7 +79,6 @@ function Filmstrip({ ui, deck, bridge, index, disabled, select, edit }: {
 } & { ui: DocumentsUi }) {
   const { useT, pageEntity } = ui;
   const t = useT();
-  const theme = themes[deck.theme];
   const designed = isHtmlDeck(deck);
   return <nav className="jini-office-slide-filmstrip" aria-label={t('Deck slides')}>
     <button type="button" className="jini-office-button is-tonal" onClick={() => edit('add')} disabled={disabled || deck.slides.length >= maxDeckSlides}>{t('Add slide')}</button>

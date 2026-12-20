@@ -64,3 +64,4 @@ Source revision `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
 - `features/documents/src/react/slides/style-fields.tsx` → `src/slides/react/style-fields.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
 - `packages/contracts/src/nav/slides.ts` → `src/slides/routes.ts`. Preserve Slides hash routes and presentation selectors.
 - `features/documents/src/core/slide-chart.ts` → `src/slides/chart.ts`. Extract spreadsheet range projection against a structural worksheet port.
+- `features/documents/src/react/slides/export.ts` → `src/slides/react/delivery.ts`. Keep download delivery on the host, with the editable structured codec injected separately.

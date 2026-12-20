@@ -409,7 +409,7 @@
       "default": "./dist/plugin-ui/index.js"
     },
     "./office": "./office/plugin.json",
-    "./office/slides": "./office/slides/slides.html",
+    "./office/slides": "./office/slides/page.html",
     "./office/slides/*": "./office/slides/*",
     "./calendar": "./calendar/plugin.json",
     "./calendar/*": "./calendar/*",
@@ -742,6 +742,7 @@
     "charts-echarts",
     "calendar",
     "office/plugin.json",
+    "office/README.md",
     "office/slides/*.html",
     "office/slides/*.mjs",
     "office/slides/*.css",

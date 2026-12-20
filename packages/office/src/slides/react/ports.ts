@@ -7,7 +7,7 @@ export type LibraryItem = { id: string; name: string };
 export type LibraryPage = { items: LibraryItem[]; more?: boolean };
 export type LibraryImport = { ids?: string[]; failed: { message: string }[] };
 export type LibraryBridge = { request(input: { type: 'list'; filter: { kinds?: string[]; query: string; limit: number; offset?: number } }): Promise<LibraryPage> };
-export type WorkbookPickerPorts = { library: LibraryBridge; sheets?: { request(input: { type: 'list'; format: 'csv' | 'xlsx'; query: string; offset: number }): Promise<LibraryPage> } };
+export type WorkbookPickerPorts = { library?: LibraryBridge; sheets?: { request(input: { type: 'list'; format: 'csv' | 'xlsx'; query: string; offset: number }): Promise<LibraryPage> } };
 export const libraryReference = ({ id }: LibraryItem): `LIB:${string}` => `LIB:${id}`;
 export const libraryFileHref = (id: string) => `#/files/${encodeURIComponent(id)}`;
 
@@ -21,6 +21,7 @@ type ButtonProps = Omit<ComponentPropsWithRef<'button'>, 'type' | 'title' | 'ari
 export type SlideAssetReader = { image(reference: string): Promise<Uint8Array>; chart(source: ChartSource): Promise<ChartData> };
 export interface SlideExportControls {
   exportDeck(input: { id: string; revision: number; format: DeckExportFormat; slideId?: string | undefined }): Promise<SlideDeck | { name: string; bytes: Uint8Array }>;
+  renderStructured?(assets: SlideAssetReader, deck: SlideDeck, format: DeckExportFormat, slideId?: string): Promise<Blob>;
   deliverDownload(blob: Blob, name: string): void;
   slideAssets: SlideAssetReader;
 }
@@ -41,6 +42,7 @@ export interface DocumentsUi extends SlideExportControls {
   useT(): Translate;
   useFormats(): { t: Translate; locale: string; number(value: number): string };
   usePageHash(): string;
+  useFullscreen?(): { fullscreen: boolean; toggle(): void };
   useLibraryAction(): { run(input: { work: () => Promise<string | void> }): Promise<void>; status: string; error: string; busy: boolean };
   useLibraryQuery<T>(input: { bridge: LibraryBridge; read: () => Promise<T> }): { data?: T; error?: string } | undefined;
   useFileDrop(receive: (files: File[]) => void, disabled?: boolean): { over: boolean; handlers: {

@@ -47,4 +47,7 @@ export const officeExportFile = z.strictObject({
 });
 
 export type FileExporter = (file: { name: string; mime: string; bytes: Uint8Array },
-  options: { chatId?: string | undefined; signal?: AbortSignal | undefined }) => Promise<z.output<typeof officeExportFile>>;
+  options: { chatId?: string | undefined; signal?: AbortSignal | undefined;
+    /** The host checks the saved revision again inside artifact publication. */
+    source: { id: string; expectedRevision: number };
+  }) => Promise<z.output<typeof officeExportFile>>;

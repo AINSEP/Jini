@@ -3,7 +3,6 @@ import { officeExportFile, type FileExporter, type WorkspaceContext } from './to
 import type { SlideFailure as DocumentFailure } from './slide-ports.js';
 import { OfficeError } from '../storage.js';
 import { randomUUID } from 'node:crypto';
-import { validatedA2uiMessage } from '@jini-ai/agentic/render-surface';
 import type { SurfaceEmitter } from '@jini-ai/core';
 import { A2UI_DISPLAY_ONLY_PROPERTY, createLabCatalog, parseAgentToRendererMessage } from '@jini-ai/protocol/a2ui';
 import { z } from 'zod';
@@ -31,7 +30,7 @@ export const deckGuidance = designedDeckGuidance + ' For structured outline deck
 type Ports = { store: DeckStore; assets: SlideAssets; documents: SlideDocuments;
   exportFile: FileExporter; renderer: SlideRenderer; navigate: (page: string) => void; report?: DocumentFailure;
   setWorkspace: (caller: CommandCaller, workspace: WorkspaceContext) => void; };
-const catalogId = createLabCatalog({}).catalogId;
+
 
 function outline(deck: SlideDeck) {
   const { id, slug, title, theme, revision, canUndo, slides } = deck;
@@ -42,13 +41,15 @@ function outline(deck: SlideDeck) {
 
 async function emitDeck(emit: SurfaceEmitter, deck: SlideDeck) {
   const surfaceId = randomUUID();
+  const { catalogId } = createLabCatalog({});
   const messages = [
     { createSurface: { surfaceId, catalogId, surfaceProperties: { [A2UI_DISPLAY_ONLY_PROPERTY]: true } } },
     { updateComponents: { surfaceId, components: [{ id: 'root', component: chatDeckComponentId, deckId: deck.id, title: deck.title }] } },
   ];
   for (const raw of messages) {
-    const message = validatedA2uiMessage({ message: { version: 'v1.0', ...raw }, label: 'deck.create', parseAgentMessage: parseAgentToRendererMessage });
-    await emit({ channel: 'a2ui', payload: { message } });
+    const parsed = parseAgentToRendererMessage({ raw: { version: 'v1.0', ...raw } });
+    if (!parsed.ok) throw new OfficeError('bad-format', `Could not encode the slide preview: ${parsed.message}`);
+    await emit({ channel: 'a2ui', payload: { message: parsed.message } });
   }
   return surfaceId;
 }
@@ -129,8 +130,12 @@ function registerDeckExport({ registry, store, exportFile, documents, renderer }
       const bytes = designed ? await renderer.render(deck, documents, format, index, caller.signal)
         : await renderStructuredDeck(deck, format, slideId, caller);
       if (caller.actor === 'user') return { name, bytes };
-      const file = await exportFile({ name, mime: deckExportMime[format], bytes },
-        { chatId: caller.chatScope?.libraryChatId, signal: caller.signal });
+      // Rendering may take long enough for another writer to supersede the selected revision.
+      savedDeck(store, { id: deck.id, revision: deck.revision }, caller);
+      const file = await exportFile({ name, mime: deckExportMime[format], bytes }, {
+        chatId: caller.chatScope?.libraryChatId, signal: caller.signal,
+        source: { id: deck.id, expectedRevision: deck.revision },
+      });
       return { ...file, revision: deck.revision };
     } }));
 }
@@ -234,5 +239,45 @@ export function registerDeckCommands(ports: Ports & { registry: SlideToolRegistr
   registerDesignedDeckWrites(ports);
 }
 
-export { registerSlideReview } from './review.js';
+import { registerSlideReview } from './review.js';
+export { registerSlideReview };
 export type { SlideToolRegistry, SlideTool, CommandCaller } from './tool-contract.js';
+
+/** Bind the frozen Slides definitions to Jini's existing executor and the host's session policy. */
+export function registerSlidesTools({
+  registry, policy, caller, ...ports
+}: Ports & {
+  registry: import('@jini-ai/core').ToolRegistry;
+  policy: import('@jini-ai/core').ToolPolicy;
+  caller: (context: import('@jini-ai/core').ToolExecutionContext) => CommandCaller;
+  markups: import('./slide-markups.js').SlideMarkups;
+}) {
+  const slides: SlideToolRegistry = {
+    register: (tool) => {
+      registry.register({
+        policy,
+        descriptor: {
+          id: tool.id,
+          description: tool.description,
+          inputSchema: tool.inputSchema ?? z.toJSONSchema(tool.input, { io: 'input' }),
+          readOnly: tool.risk === 'read',
+          ...(tool.outputSchema && { outputSchema: tool.outputSchema }),
+        },
+        // The open tool discovers the canonical id field but still accepts the legacy deckId field.
+        invocationSchema: z.toJSONSchema(tool.input, { io: 'input' }),
+        handler: async (context, options) => {
+          const parsed = tool.input.safeParse(context.input);
+          if (!parsed.success) throw new OfficeError('invalid-data', parsed.error.issues.map(({ message }) => message).join('. '));
+          const scope = caller(context);
+          return tool.apply(parsed.data, {
+            ...scope,
+            signal: context.signal,
+            ...(options && { tool: { options } }),
+          });
+        },
+      });
+    },
+  };
+  registerDeckCommands({ ...ports, registry: slides });
+  registerSlideReview({ ...ports, registry: slides });
+}

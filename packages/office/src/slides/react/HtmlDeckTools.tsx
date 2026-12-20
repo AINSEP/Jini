@@ -89,7 +89,7 @@ function SlideMarkupDialog({ ui, useMarkupPortHook = useMarkupPort, bridge, deck
       <h2>{t('Mark up slide {position}', { position: index + 1 })}</h2>
       <p>{t('Draw, box or type on the slide, add a note, then send it to the assistant.')}</p>
     </div>
-    <div className="jini-office-slide-markup-stage" ref={stage} style={{ width: 'min(760px, calc(100vw - 100px))', aspectRatio: `${slideSize.width} / ${slideSize.height}` }}>
+    <div className="jini-office-slide-markup-stage" ref={stage} style={{ aspectRatio: `${slideSize.width} / ${slideSize.height}` }}>
       <AnnotationCanvas active port={port} toolbarHost={dock} onActiveChange={(active) => { if (!active) onClose(); }}>
         <HtmlSlideFrame ui={ui} bridge={bridge} deck={snapshot} index={index} />
       </AnnotationCanvas>

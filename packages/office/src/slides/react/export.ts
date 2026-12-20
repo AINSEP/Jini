@@ -1,5 +1,5 @@
-import type { SlideAssetReader, SlideExportControls } from './ports.js';
-import { deckExportMime, deckExportName, type DeckExportFormat, type SlideContent, type SlideDeck } from '../../slides.js';
+import type { SlideAssetReader } from './ports.js';
+import { deckExportMime, type DeckExportFormat, type SlideContent, type SlideDeck } from '../../slides.js';
 import type PptxGenJS from 'pptxgenjs';
 import { assetKey, readAsset } from './slide-assets.js';
 import { drawScene, makeScene, slideFont, slideHeight, slideWidth } from './slide-design.js';
@@ -105,17 +105,6 @@ async function exportPng(assets: SlideAssetReader, deck: SlideDeck, slideId?: st
     if (blob) resolve(blob);
     else reject(new Error('Slide capture returned no image.'));
   }, deckExportMime.png));
-}
-
-export async function downloadDeck(controls: SlideExportControls, deck: SlideDeck, format: ExportFormat, slideId?: string) {
-  const saved = await controls.exportDeck({ id: deck.id, revision: deck.revision, format, slideId });
-  if ('bytes' in saved) {
-    controls.deliverDownload(new Blob([new Uint8Array(saved.bytes)], { type: deckExportMime[format] }), saved.name);
-    return;
-  }
-  const blob = await renderDeck(controls.slideAssets, saved, format, slideId);
-  const position = slideId ? saved.slides.findIndex(({ id }) => id === slideId) + 1 : 1;
-  controls.deliverDownload(blob, deckExportName(saved.title, format, position));
 }
 
 export function renderDeck(assets: SlideAssetReader, deck: SlideDeck, format: ExportFormat, slideId?: string) {

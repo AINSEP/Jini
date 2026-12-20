@@ -25,7 +25,9 @@ function ImportedPresentations({ ui, library }: { library: LibraryBridge } & { u
   const { useT, useLibraryQuery } = ui;
   const t = useT();
   const read = useCallback(() => library.request({ type: 'list', filter: { query: '.pptx', limit: 100 } }), [library]);
-  const presentations = useLibraryQuery({ bridge: library, read })?.data?.items.filter(({ name }) => /\.pptx$/iu.test(name)) ?? [];
+  const result = useLibraryQuery({ bridge: library, read });
+  if (result?.error) return <p role="alert">{t(result.error)}</p>;
+  const presentations = result?.data?.items.filter(({ name }) => /\.pptx$/iu.test(name)) ?? [];
   if (!presentations.length) return null;
   return <section className="jini-office-slides-imports">
     <h2>{t('Imported presentations')}</h2>

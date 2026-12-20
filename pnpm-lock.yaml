@@ -1728,15 +1728,9 @@ importers:
       '@fontsource-variable/space-grotesk':
         specifier: ^5.2.10
         version: 5.3.1
-      '@jini-ai/agentic':
-        specifier: workspace:*
-        version: link:../agentic
       '@jini-ai/core':
         specifier: workspace:*
         version: link:../core
-      '@jini-ai/desktop-host':
-        specifier: workspace:*
-        version: link:../desktop-host
       '@jini-ai/protocol':
         specifier: workspace:*
         version: link:../protocol

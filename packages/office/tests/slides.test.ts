@@ -1,8 +1,10 @@
 import { DatabaseSync } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { blankSlide, pointsFrom, slidesHash, deckIdFromHash, presentationFromHash } from '../src/slides.js';
+import { blankSlide, createDeckStore, createDeckPort, createMemoryDeckPersistence, pointsFrom, slidesHash, deckIdFromHash, presentationFromHash } from '../src/slides.js';
 import { deckChannels, chatDeckComponentId } from '../src/slides/compatibility.js';
-import { createSlideDocuments, compileSlideCss } from '../src/slides/html.js';
+import { createSlideDocuments, compileSlideCss, sanitizeSlide, sanitizeStyle } from '../src/slides/html.js';
+import { registerDeckCommands, registerSlideReview, type SlideToolRegistry } from '../src/slides/tools.js';
 import { openSlideDecks, openSlideMarkups } from '../src/slides/sqlite.js';
 
 describe('Slides compatibility', () => {
@@ -23,6 +25,44 @@ describe('Slides compatibility', () => {
     const undone = reopened.edit({ type: 'undo', id: deck.id, revision: 2 });
     expect(undone).toEqual({ ...deck, revision: 3 });
     expect(changes).toBe(3);
+  });
+
+  it('uses typed refs and reopens a renamed deck through a saved slug', async () => {
+    const storage = createMemoryDeckPersistence();
+    const store = createDeckStore({ storage, newId: randomUUID, changed: () => {}, sanitizer: { sanitizeSlide, sanitizeStyle } });
+    const port = createDeckPort({ store });
+    const deck = await port.create({ title: 'Original', slides: [{ title: 'Designed', layout: 'html', html: '<p>Draft</p>' }] });
+    const renamed = await port.edit({ type: 'rename', ref: deck.ref, expectedRevision: deck.revision, title: 'Next title' });
+    expect(store.get({ id: deck.slug! })).toMatchObject({ id: deck.id, slug: renamed.slug, revision: 2 });
+    await expect(port.preview({ ref: deck.ref, slideId: deck.slides[0]!.id })).rejects.toMatchObject({ code: 'missing-capability' });
+    expect(await port.undo({ ref: deck.ref, expectedRevision: renamed.revision })).toMatchObject({ title: 'Original', revision: 3 });
+  });
+
+  it('keeps every deck tool and the deck.open alias on the host boundary', async () => {
+    using db = new DatabaseSync(':memory:');
+    const store = openSlideDecks({ db, changed: () => {} });
+    const deck = store.create({ title: 'Open me' });
+    const registrations = new Map<string, (input: unknown) => unknown>();
+    const registry: SlideToolRegistry = { register: (tool) => registrations.set(tool.id,
+      (input) => tool.apply(tool.input.parse(input), { actor: 'agent' })) };
+    const documents = async () => '<p>Slide</p>';
+    const renderer = { capture: async () => 'AAAA', render: async () => new Uint8Array() };
+    registerDeckCommands({
+      registry, store, documents, renderer,
+      assets: { chart: async () => ({ series: 'Value', points: [] }), image: async () => new Uint8Array() },
+      exportFile: async () => ({ libraryId: deck.id, name: 'Open me.pdf', reference: 'output', path: 'Open me.pdf' }),
+      navigate: () => {}, setWorkspace: () => {},
+    });
+    registerSlideReview({ registry, store, documents, renderer, markups: openSlideMarkups(db) });
+    expect([...registrations.keys()].sort()).toEqual([
+      'add_slide', 'apply_theme', 'capture', 'chart', 'create', 'duplicate_slide', 'export', 'get', 'image',
+      'list', 'move_slide', 'move_to', 'open', 'present', 'preview', 'remove_slide', 'rename', 'save',
+      'save_markup', 'set_style', 'undo', 'update_slide',
+    ].map((name) => `deck.${name}`));
+    expect(registrations.get('deck.open')?.({ deckId: deck.id })).toEqual({
+      id: deck.id, title: deck.title, theme: deck.theme, revision: 1, canUndo: false, designed: false,
+      slides: [{ id: deck.slides[0]!.id, title: deck.title, layout: 'title' }], route: slidesHash(deck.id),
+    });
   });
 
   it('keeps an overlay attached to its slide across revisions', () => {

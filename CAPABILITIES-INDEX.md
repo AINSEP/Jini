@@ -1167,6 +1167,9 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/computer-use` | Inspect and operate one authorized desktop window with explicit approval for input. |
 | `@jini-ai/agent-plugins/weather` | Get a US city forecast with daily highs, lows, and precipitation |
 | `@jini-ai/agent-plugins/wordpress` | Connect a domain or plan a WordPress.com redirect (soon) |
+| `@jini-ai/agent-plugins/office` | asset | universal | unscanned |
+| `@jini-ai/agent-plugins/office/slides` | asset | universal | unscanned |
+| `@jini-ai/agent-plugins/office/slides/*` | files under this path | universal | unscanned |
 
 ## `@jini-ai/agent-runtime`
 
@@ -3580,11 +3583,20 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/office/export` | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` | universal | — |
 | `@jini-ai/office/notes` | `Note` | universal | — |
 | `@jini-ai/office/pdf` | `Pdf` | universal | — |
-| `@jini-ai/office/slides` | `Deck` | universal | — |
+| `@jini-ai/office/slides` | `createDeckStore`, `createMemoryDeckPersistence`, `createDeckPort`, `deckTheme`, `slideLayout`, `libraryAsset`, `deckTitle`, `chartSource`, `slideSize`, `maxSlideHtml`, `maxChromeHtml`, `htmlSlide`, `deckStyle`, `deckStylePatch`, `DeckStyle`, `defaultDeckStyle`, `slideContent`, `slidePatch`, `SlideContent`, `SlidePatch`, `SlideLayout`, `DeckTheme`, `ChartSource`, `ChartData`, `maxDeckSlides`, `blankSlide`, `DeckSlide`, `DeckDraft`, `DeckTarget`, `SlideDeck`, `DeckSummary`, `deckCreate`, `deckAddSlide`, `deckUpdateSlide`, `deckApplyTheme`, `deckAddress`, `deckGet`, `deckUndo`, `DeckExportFormat`, `deckSaved`, `deckExport`, `deckPresent`, `deckExportMime`, `deckExportName`, `deckRename`, `deckMoveSlide`, `deckRemoveSlide`, `deckDuplicateSlide`, `deckMoveTo`, `deckSetStyle`, `deckPreview`, `deckCapture`, `deckMarkupSave`, `deckRequest`, `DeckRequest`, `DeckEditRequest`, `DeckDownload`, `SlideScreenshot`, `isHtmlDeck`, `DecksBridge`, `designFonts`, `styleColors`, `styleGuide`, `StyleGuide`, `defaultStyleGuide`, `stylePatch`, `recordSlugBase`, `allocateRecordSlug`, `DeckRecord`, `DeckPersistence`, `DeckSanitizer`, `DeckStore`, `SlideAssets`, `SlideDocuments`, `SlideCapture`, `OpenSlideCapture`, `PdfMerger`, `SlideRenderer`, `SlideFailure`, `SlideMarkups`, `escapeHtml`, `libraryRefs`, `slideDocument`, `slidesHash`, `deckIdFromHash`, `presentationFromHash`, `SlideCellValue`, `SlideWorksheet`, `pointsFrom`, `Deck`, `DeckRef`, `DeckSnapshot`, `DeckSelector`, `DeckSlideSelector`, `DeckPresentation`, `DeckPresenterState`, `DeckPort` | universal | unscanned |
 | `@jini-ai/office/spreadsheets` | `Workbook` | universal | — |
 | `@jini-ai/office/stickies` | `Sticky` | universal | — |
 | `@jini-ai/office/storage` | `OfficeRef`, `RevisionMatch`, `Versioned`, `PageQuery`, `RowQuery`, `Page`, `HistoryEntry`, `RevisionedStore`, `RevisionedTransaction`, `OfficeTransaction`, `OfficeUnitOfWork`, `SourceRef`, `SourceWriteback`, `SourceWritebackPort`, `BlobRef`, `StagedBlob`, `OfficeAbortSignal`, `OfficeBlobStore`, `OfficeErrorCode`, `OfficeError` | universal | — |
 | `@jini-ai/office/testing` | `createMemoryBlobStore`, `createMemoryFileDelivery`, `MemoryFileDelivery`, `createMemoryUnitOfWork`, `MemoryUnitOfWork`, `bindMemorySourceWriteback`, `createMemoryOffice` | universal | — |
+| `@jini-ai/office/slides/html` | `createSlideDocuments`, `sanitizeSlide`, `sanitizeStyle`, `SlideDocuments`, `sanitizeSlideHtml`, `compileSlideCss` | node | unscanned |
+| `@jini-ai/office/slides/sqlite` | `openSlideDecks`, `openSlideMarkups`, `sqliteDeckPersistence` | node | unscanned |
+| `@jini-ai/office/slides/pptx` | `createSlideRenderer` | node | unscanned |
+| `@jini-ai/office/slides/capture` | `createBrowserSlideCapture` | node | unscanned |
+| `@jini-ai/office/slides/capture-electron` | `createElectronSlideCapture` | node | unscanned |
+| `@jini-ai/office/slides/tools` | `registerDeckCommands`, `registerSlideReview`, `registerSlidesTools`, `deckGuidance`, `SlideToolRegistry`, `SlideTool`, `CommandCaller` | node | unscanned |
+| `@jini-ai/office/slides/compatibility` | `deckChannels`, `chatDeckComponentId` | universal | unscanned |
+| `@jini-ai/office/slides/styles.css` | asset | universal | unscanned |
+| `@jini-ai/office/slides/react` | `renderDeck`, `slidesEs`, `chatDeckSpec`, `SlidesPage`, `DeckEditor`, `DeckEmbed`, `Presenter`, `DocumentsUi`, `SlideAssetReader`, `SlideExportControls`, `OfficeBridge` | universal | unscanned |
 
 </details>
 

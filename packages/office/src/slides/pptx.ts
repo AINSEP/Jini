@@ -1,3 +1,4 @@
+import { OfficeError } from '../storage.js';
 import { PDFDocument } from 'pdf-lib';
 import PptxGenJS from 'pptxgenjs';
 import { slideSize, type SlideDeck } from '../slides.js';
@@ -18,7 +19,7 @@ const pdfMerger: PdfMerger = async ({ title, pages }) => {
 };
 
 function pngBase64(bytes: Uint8Array) {
-  if (!bytes.length) throw new Error('Slide capture returned no image.');
+  if (!bytes.length) throw new OfficeError('bad-format', 'Slide capture returned no image.');
   return Buffer.from(bytes).toString('base64');
 }
 
@@ -45,31 +46,44 @@ async function makePptx(deck: SlideDeck, documents: SlideDocuments, page: SlideC
   return new Uint8Array(await result.write({ outputType: 'nodebuffer', compression: true }) as Buffer);
 }
 
+function assertCaptureActive(signal?: AbortSignal) {
+  if (signal?.aborted) throw new OfficeError('cancelled', 'Slide capture was cancelled.', { cause: signal.reason });
+}
+
+function captureFailure(error: unknown): OfficeError {
+  return error instanceof OfficeError ? error : new OfficeError('io-failed', 'Could not render the slide.', { cause: error });
+}
+
 export function createSlideRenderer({ open, merge = pdfMerger, report }: {
   open: OpenSlideCapture; merge?: PdfMerger; report?: DocumentFailure;
 }): SlideRenderer {
   const withPage = async <T>(scale: number, signal: AbortSignal | undefined, work: (page: SlideCapture) => Promise<T>) => {
-    signal?.throwIfAborted();
-    const page = await open({ scale, signal });
-    const close = () => page.close().catch((error: unknown) => { report?.({ operation: 'deck.capture', error }); });
+    assertCaptureActive(signal);
+    const page = await open({ scale, signal }).catch((error: unknown) => {
+      assertCaptureActive(signal);
+      throw captureFailure(error);
+    });
+    let closing: Promise<void> | undefined;
+    // Cancellation and normal completion can race to close the same capture page.
+    const close = () => closing ??= page.close().catch((error: unknown) => { report?.({ operation: 'deck.capture', error }); });
     const abort = () => { void close(); };
     signal?.addEventListener('abort', abort, { once: true });
     const check = async <R>(operation: () => Promise<R>) => {
-      signal?.throwIfAborted();
+      assertCaptureActive(signal);
       const value = await operation();
-      signal?.throwIfAborted();
+      assertCaptureActive(signal);
       return value;
     };
     try {
       return await check(() => work({
         load: (html) => check(() => page.load(html)),
         captureScreenshot: (...args) => check(() => page.captureScreenshot(...args)),
-        print: () => check(page.print),
+        print: () => check(() => page.print()),
         close,
       }));
     } catch (error) {
-      signal?.throwIfAborted();
-      throw error;
+      assertCaptureActive(signal);
+      throw captureFailure(error);
     } finally {
       signal?.removeEventListener('abort', abort);
       await close();
@@ -80,16 +94,14 @@ export function createSlideRenderer({ open, merge = pdfMerger, report }: {
       await page.load(html);
       return pngBase64((await page.captureScreenshot({})).bytes);
     }),
-    render: async (deck, documents, format, index, signal) => {
-      const bytes = await withPage(format === 'pdf' ? 1 : 2, signal, async (page) => {
+    render: (deck, documents, format, index, signal) =>
+      withPage(format === 'pdf' ? 1 : 2, signal, async (page) => {
         if (format === 'pdf') return merge({ title: deck.title, pages: printPages(deck, documents, page) });
         if (format === 'pptx') return makePptx(deck, documents, page);
         await page.load(await documents(deck, index));
         const { bytes: png } = await page.captureScreenshot({});
-        if (!png.length) throw new Error('Slide capture returned no image.');
+        if (!png.length) throw new OfficeError('bad-format', 'Slide capture returned no image.');
         return png;
-      });
-      return bytes;
-    },
+      }),
   };
 }

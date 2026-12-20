@@ -1,8 +1,7 @@
 import { createRoot } from 'react-dom/client';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { OfficeError } from '@jini-ai/office/storage';
-import { SlidesPage, slidesEs, type DocumentsUi, type OfficeBridge, renderDeck } from '@jini-ai/office/slides/react';
-import { deckExportName } from '@jini-ai/office/slides';
+import { SlidesPage, slidesEs, type DocumentsUi, type OfficeBridge } from '@jini-ai/office/slides/react';
 
 type MountOptions = {
   root: HTMLElement;
@@ -33,7 +32,7 @@ function deliverDownload(blob: Blob, name: string) {
 function nativeChrome(): Pick<DocumentsUi, 'IconButton' | 'Glyph' | 'DialogX' | 'FileDropHint' | 'PageHeading' | 'EmptyState'> {
   return {
     IconButton: ({ label, icon: _icon, ...props }) => <button type="button" {...props}>{label}</button>,
-    Glyph: () => null,
+    Glyph: () => <span aria-hidden>←</span>,
     DialogX: ({ onClose, disabled, label }) => <button type="button" disabled={disabled} onClick={onClose}>{label ?? 'Close'}</button>,
     FileDropHint: ({ label }) => <p>{label}</p>,
     PageHeading: ({ title, actions }) => <header className="jini-office-slide-toolbar"><h1>{title}</h1>{actions}</header>,
@@ -59,6 +58,20 @@ function bindTransport(invoke: NonNullable<MountOptions['invoke']>, onChanged?: 
   };
 }
 
+function useLibraryQuery<T>({ read }: { read: () => Promise<T> }) {
+  const [result, setResult] = useState<{ data?: T; error?: string }>();
+  useEffect(() => {
+    let active = true;
+    void read().then(data => {
+      if (active) setResult({ data });
+    }, (error: unknown) => {
+      if (active) setResult({ error: error instanceof Error ? error.message : 'Could not read Library files.' });
+    });
+    return () => { active = false; };
+  }, [read]);
+  return result;
+}
+
 function bindUi(options: MountOptions, decks: OfficeBridge['decks'], invoke: NonNullable<MountOptions['invoke']>): DocumentsUi {
   const locale = options.locale ?? 'en';
   const translations: Record<string, string> = locale.startsWith('es') ? slidesEs : {};
@@ -73,18 +86,12 @@ function bindUi(options: MountOptions, decks: OfficeBridge['decks'], invoke: Non
     createDeck: (title) => decks.request({ type: 'create', title }),
     editDeck: (input) => decks.request(input),
     invoke: (key, input) => invoke(key, input) as never,
-    exportDeck: async (input) => {
-      const result = await decks.request({ ...input, type: 'export' });
-      if ('bytes' in result) return result;
-      const bytes = new Uint8Array(await (await renderDeck(slideAssets, result, input.format, input.slideId)).arrayBuffer());
-      const index = input.slideId ? result.slides.findIndex((slide) => slide.id === input.slideId) + 1 : 1;
-      return { name: deckExportName(result.title, input.format, index), bytes };
-    },
+    exportDeck: (input) => decks.request({ ...input, type: 'export' }),
     useT: () => t,
     useFormats: () => ({ t, locale, number: (value) => new Intl.NumberFormat(locale).format(value) }),
     usePageHash: () => useSyncExternalStore(subscribeHash, hash, hash),
     useFileDrop: () => ({ over: false, handlers: {} }),
-    useLibraryQuery: () => undefined,
+    useLibraryQuery,
     useLibraryAction: () => ({ run: async () => {}, error: '', status: '', busy: false }),
     pageEntity: ({ id, kind }, selected) => ({ 'data-record-id': id, 'data-record-kind': kind, 'data-selected': selected ? 'true' : undefined }),
     composeForAssistant: () => {},

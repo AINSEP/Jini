@@ -11,7 +11,29 @@
   "jini": {
     "domain": "capability",
     "kind": "library",
-    "runtime": "universal"
+    "runtime": "universal",
+    "optionalPeers": {
+      "@jini-ai/core": "opt-in: import @jini-ai/office/slides/tools \u2014 Install @jini-ai/core to enable this Slides adapter.",
+      "@jini-ai/protocol": "opt-in: import @jini-ai/office/slides/tools \u2014 Install @jini-ai/protocol to enable this Slides adapter.",
+      "@fontsource-variable/dm-sans": "opt-in: import @jini-ai/office/slides/html \u2014 Install @fontsource-variable/dm-sans to enable this Slides adapter.",
+      "@fontsource-variable/space-grotesk": "opt-in: import @jini-ai/office/slides/html \u2014 Install @fontsource-variable/space-grotesk to enable this Slides adapter.",
+      "electron": "opt-in: import @jini-ai/office/slides/capture-electron \u2014 Install electron to enable this Slides adapter.",
+      "parse5": "opt-in: import @jini-ai/office/slides/html \u2014 Install parse5 to enable this Slides adapter.",
+      "tailwindcss": "opt-in: import @jini-ai/office/slides/html \u2014 Install tailwindcss to enable this Slides adapter.",
+      "pdf-lib": "opt-in: import @jini-ai/office/slides/pptx \u2014 Install pdf-lib to enable this Slides adapter.",
+      "playwright": "opt-in: import @jini-ai/office/slides/capture \u2014 Install playwright to enable this Slides adapter.",
+      "pptxgenjs": "opt-in: import @jini-ai/office/slides/pptx \u2014 Install pptxgenjs to enable this Slides adapter.",
+      "react": "opt-in: import @jini-ai/office/slides/react \u2014 Install react to enable this Slides adapter.",
+      "react-dom": "opt-in: import @jini-ai/office/slides/react \u2014 Install react-dom to enable this Slides adapter."
+    },
+    "entries": {
+      "./slides/html": "node",
+      "./slides/sqlite": "node",
+      "./slides/pptx": "node",
+      "./slides/capture": "node",
+      "./slides/capture-electron": "node",
+      "./slides/tools": "node"
+    }
   },
   "type": "module",
   "sideEffects": [
@@ -126,8 +148,6 @@
   },
   "peerDependencies": {
     "@jini-ai/core": "workspace:*",
-    "@jini-ai/desktop-host": "workspace:*",
-    "@jini-ai/agentic": "workspace:*",
     "@jini-ai/protocol": "workspace:*",
     "@fontsource-variable/dm-sans": "^5.2.8",
     "@fontsource-variable/space-grotesk": "^5.2.10",
@@ -142,12 +162,6 @@
   },
   "peerDependenciesMeta": {
     "@jini-ai/core": {
-      "optional": true
-    },
-    "@jini-ai/desktop-host": {
-      "optional": true
-    },
-    "@jini-ai/agentic": {
       "optional": true
     },
     "@jini-ai/protocol": {
@@ -186,8 +200,6 @@
   },
   "devDependencies": {
     "@jini-ai/core": "workspace:*",
-    "@jini-ai/desktop-host": "workspace:*",
-    "@jini-ai/agentic": "workspace:*",
     "@jini-ai/protocol": "workspace:*",
     "@fontsource-variable/dm-sans": "^5.2.8",
     "@fontsource-variable/space-grotesk": "^5.2.10",

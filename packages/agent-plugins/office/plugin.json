@@ -11,7 +11,7 @@
       "displayName": "Office",
       "summary": "Edit and present saved slide decks.",
       "provides": ["office.slides"],
-      "page": { "html": "slides/slides.html" }
+      "page": { "html": "slides/page.html" }
     }
   }
 }

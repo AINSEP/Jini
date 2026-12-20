@@ -7,7 +7,7 @@ import { SlideModal } from './SlideModal.js';
 import { slideError } from './live-decks.js';
 
 type Kind = 'image' | 'csv' | 'xlsx';
-type PickerBridge = WorkbookPickerPorts;
+type PickerBridge = WorkbookPickerPorts & { library: NonNullable<WorkbookPickerPorts['library']> };
 type Result = { page?: LibraryPage | undefined; error?: string | undefined };
 
 function useAssets({ library, sheets }: PickerBridge, kind: Kind, query: string, offset: number) {

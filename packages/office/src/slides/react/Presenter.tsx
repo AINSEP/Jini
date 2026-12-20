@@ -3,6 +3,7 @@ import { useEffect, useState, type KeyboardEvent } from 'react';
 import type { DecksBridge, SlideDeck } from '../../slides.js';
 import { SlideNav } from './DeckEmbed.js';
 import { SlideModal } from './SlideModal.js';
+import { useEditorFullscreen } from './fullscreen.js';
 import { SlidePreview } from './SlidePreview.js';
 
 function keyDestination(event: KeyboardEvent<HTMLDialogElement>, index: number, count: number) {
@@ -36,6 +37,8 @@ export function Presenter({ ui, deck, bridge, startIndex, audience, onMode, onCl
 } & { ui: DocumentsUi }) {
   const { useT, pageEntity } = ui;
   const t = useT();
+  const useFullscreen = ui.useFullscreen ?? useEditorFullscreen;
+  const { fullscreen, toggle } = useFullscreen();
   const [selected, setSelected] = useState({ startIndex, position: startIndex });
   if (selected.startIndex !== startIndex) setSelected({ startIndex, position: startIndex });
   const index = Math.min(selected.startIndex === startIndex ? selected.position : startIndex, deck.slides.length - 1);
@@ -47,12 +50,13 @@ export function Presenter({ ui, deck, bridge, startIndex, audience, onMode, onCl
       const destination = keyDestination(event, index, deck.slides.length);
       if (destination !== undefined) { event.preventDefault(); select(destination); }
     }}>
-    <div className="jini-office-slide-dialog-header">
+    <div className="jini-office-slide-dialog-header" data-fullscreen={fullscreen ? 'true' : undefined}>
       <h2>{deck.title}</h2>
       <SlideNav ui={ui} index={index} count={deck.slides.length} select={select} />
       <button type="button" className="jini-office-button" onClick={() => onMode(id, audience ? 'presenter' : 'audience')}>
         {audience ? t('Presenter view') : t('Audience view')}
       </button>
+      <button type="button" className="jini-office-button" onClick={toggle}>{t(fullscreen ? 'Exit full screen' : 'Full screen')}</button>
       <button type="button" autoFocus className="jini-office-button" onClick={onClose}>{t('Exit presentation')}</button>
     </div>
     <div className="jini-office-slide-presenter-body" data-audience={audience ? 'true' : undefined}>

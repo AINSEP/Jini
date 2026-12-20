@@ -57,14 +57,14 @@ function AssetFields({ ui, bridge, content, update }: {
   const clear = () => update(image ? { ...content, image: null } : { ...content, source: null });
   return <>
     <div className="jini-office-slide-actions">
-      <button className="jini-office-button" type="button" onClick={() => setPicker(true)} disabled={!image && !bridge.sheets}>
+      <button className="jini-office-button" type="button" onClick={() => setPicker(true)} disabled={!bridge.library || (!image && !bridge.sheets)}>
         {source ? t('Replace') : t('Choose')} {image ? t('image') : t('spreadsheet')}
       </button>
       {source && <button className="jini-office-button" type="button" onClick={clear}>{t('Clear')}</button>}
     </div>
     <AssetDetails ui={ui} content={content} update={update} />
     {source && <p className="jini-office-slide-hint jini-office-slide-reference">{source.reference}</p>}
-    {picker && <AssetPicker ui={ui} bridge={bridge} chart={!image} onSelect={choose} onClose={() => setPicker(false)} />}
+    {picker && bridge.library && <AssetPicker ui={ui} bridge={{ ...bridge, library: bridge.library }} chart={!image} onSelect={choose} onClose={() => setPicker(false)} />}
   </>;
 }
 
