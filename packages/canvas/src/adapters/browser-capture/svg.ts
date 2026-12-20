@@ -47,7 +47,7 @@ const effects: Record<string, string> = {
   'box-shadow': 'none', 'text-shadow': 'none', 'outline-style': 'none',
   'text-overflow': 'clip', 'content-visibility': 'visible', 'animation-name': 'none',
   'container-type': 'normal', contain: 'none', float: 'none', clear: 'none',
-  content: 'normal', zoom: '1', 'column-count': 'auto', 'column-width': 'auto',
+  content: 'normal', visibility: 'visible', zoom: '1', 'column-count': 'auto', 'column-width': 'auto',
 };
 
 function unsupported(feature: string): never {
@@ -74,7 +74,7 @@ function assertStyles(element: Element, view: Window, style: CSSStyleDeclaration
     if (value && value !== supported) unsupported(name);
   }
   // Hidden content can have a used box even when no text or pixels belong in the download.
-  if (style.display === 'none' || style.visibility !== 'visible' || style.opacity === '0') unsupported('hidden layout boxes');
+  if (style.display === 'none' || style.opacity === '0') unsupported('hidden layout boxes');
   if (['fixed', 'sticky'].includes(style.position) || style.display.includes('list-item')) {
     unsupported('fixed, sticky or list-item layout');
   }

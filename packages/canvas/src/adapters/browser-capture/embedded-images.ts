@@ -1,3 +1,4 @@
+import { readImageHeader } from '@jini-ai/core/primitives';
 import { rejectInput } from '../../commands/input.js';
 
 const IMAGE_ATTRS = ['src', 'href', 'xlink:href'] as const;
@@ -43,29 +44,29 @@ export function keepEmbeddedCloneImages(document: Document): void {
   }
 }
 
-const PNG_SIGNATURE = '\x89PNG\r\n\x1a\n';
-const JPEG_SIGNATURE = '\xff\xd8\xff';
-const maxImageBase64Length = 1_400_000;
+const maxImageUrlLength = 1_400_000;
 
 function invalidSnapshotImage(): never {
   return rejectInput('canvas.export.unsupported', 'Cannot represent an image without bounded embedded PNG or JPEG data in offline screen SVG. Use PNG.');
 }
 
-function signedImage(data: string, mime: string): boolean {
-  // Decode only enough bytes for the signature. Chromium must also have decoded the complete image.
-  const signature = mime === 'png' ? PNG_SIGNATURE : JPEG_SIGNATURE;
-  return atob(data.slice(0, 12)).startsWith(signature);
+function validImageHeader(data: string, mime: string): boolean {
+  // Reject malformed base64 before decoding and use encoded dimensions to catch density-adjusted images.
+  if (data.length % 4 !== 0) return false;
+  const header = readImageHeader({ body: Uint8Array.from(atob(data), byte => byte.charCodeAt(0)) });
+  return header?.mimeType === `image/${mime}` && header.width * header.height <= 16_000_000;
 }
 
 export function snapshotImageSource(image: HTMLImageElement): string {
   const src = image.getAttribute('src') ?? '';
   const match = /^data:image\/(png|jpeg);base64,([a-z0-9+/]+={0,2})$/iu.exec(src);
-  const data = match?.[2];
   // Responsive sources can select a different image than the bounded src being serialized.
-  if (!data || data.length > maxImageBase64Length || data.length % 4 !== 0 || image.currentSrc !== src) {
+  if (!match || src.length > maxImageUrlLength || image.currentSrc !== src) {
     return invalidSnapshotImage();
   }
-  if (!signedImage(data, match![1]!.toLowerCase()) || !image.complete || !image.naturalWidth
-      || image.naturalWidth * image.naturalHeight > 16_000_000) return invalidSnapshotImage();
+  // Require a decoded image as well as a valid binary header. A forged header alone cannot supply pixels.
+  if (!validImageHeader(match[2]!, match[1]!.toLowerCase()) || !image.complete || !image.naturalWidth) {
+    return invalidSnapshotImage();
+  }
   return src;
 }
