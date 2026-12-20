@@ -75,7 +75,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Serve your tools to agents over MCP | `@jini-ai/mcp` | `startMcpHttpToolServer` |
 | Drop in a chat pane with an agent/model picker | `@jini-ai/chat/react/chat-pane` | `ChatPane`, `AgentRuntimePicker`, `useChatPane` |
 | Save chat conversations | `@jini-ai/chat/store/sqlite` | `createSqliteChatStore` |
-| Let agents answer their approval cards in a host-enabled test and audit the responder | `@jini-ai/agent-door`, `@jini-ai/core` | `mountAgentDoor` or `createApprovalProposalStore` with `allowAgentSelfApproval`, and a `createApprovalRegistry` or proposal store `auditResponse` sink |
+| Let agents answer their approval cards in a host-enabled test and audit the responder | `@jini-ai/agent-door`, `@jini-ai/core` | `mountAgentDoor` or `createApprovalProposalStore` with `allowAgentSelfApproval`, an `auditResponse` sink, and `HumanConfirmSurfaceDeps.approvalCards` for live daemon cards |
 | Read or change local access without exposing the shell credential | `@jini-ai/http-kit/local-access` | `createLocalAccessPack` registers `settings.local_access.get` and `settings.local_access.set` with the host's tool policy |
 | Track runs and gate tool calls behind approval | `@jini-ai/daemon` | `createRunLifecycle`, `createToolExecutor` |
 | Format single-line run and bridge diagnostics | `@jini-ai/daemon` | `formatRunLogLine` |

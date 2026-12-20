@@ -115,7 +115,8 @@ it.each([
   remote.register({ choices: ['yes'], agentMayConfirm: false, runId: 'two' }, respond);
   const target = createDoorChannel();
   const serving = serveDoorChat(target.binding, observeChatPanes(), [remote]);
-  const door = await mountAgentDoor({ ...ports, appId, enabled: true, dev, testProfile, allowAgentSelfApproval, target,
+  const door = await mountAgentDoor({ ...ports, appId, enabled: true, dev, testProfile, target,
+    ...(allowAgentSelfApproval !== undefined && { allowAgentSelfApproval }),
     approvals: [local], env: { JINI_AGENT_DOOR: '1', JINI_AGENT_DOOR_TEST_PROFILE: env }, audit: vi.fn() });
   async function invoke(name: string, input = {}) {
     const response = await (await post(name, input)).json();
