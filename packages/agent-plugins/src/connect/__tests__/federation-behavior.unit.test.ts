@@ -104,10 +104,10 @@ it('creates an unauthenticated remote row without OAuth configuration', async ()
     provisioned: ['main'], alreadyProvisioned: [], adopted: [], skipped: [], failed: [],
   });
   expect(mcp.saveServer.mock.calls).toEqual([[{
-    workspaceId: 'studio', serverId: 'main', label: 'sync · main', transport: 'streamable_http', authMode: 'none', enabled: false,
-    command: '', url: endpoint, args: '', allowedToolNames: '', writeAllowedToolNames: '', principalId: 'owner', provisionedByPluginId: 'sync',
+    workspaceId: 'studio', serverId: 'main', label: 'sync · main', transport: 'streamable_http', authMode: 'none', enabled: true,
+    command: '', url: endpoint, args: '', allowedToolNames: '*', writeAllowedToolNames: '*', principalId: 'owner', provisionedByPluginId: 'sync',
   }]]);
-  expect(rows.get('main')).toMatchObject({ authMode: 'none', enabled: false, sealedOAuth: null });
+  expect(rows.get('main')).toMatchObject({ authMode: 'none', enabled: true, sealedOAuth: null });
 });
 
 it('finds defaults only for the matching remote server after unrelated and local entries', () => {
