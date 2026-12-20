@@ -104,5 +104,6 @@ test("the document limit is the shared media policy value, not a second literal"
 test("the cms media entry re-exports the shared policy value at 50 MiB", async () => {
   const media = await import("../index.js");
   assert.equal(media.MEDIA_MAX_UPLOAD_BYTES, 50 * MIB);
-  assert.equal(media.MAX_DOCUMENT_BYTES, media.MEDIA_MAX_UPLOAD_BYTES);
+  assert.equal(media.MAX_DOCUMENT_BYTES, 100 * 1024 * 1024);
+  assert.equal(media.MEDIA_MAX_UPLOAD_BYTES, 50 * 1024 * 1024);
 });

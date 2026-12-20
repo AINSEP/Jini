@@ -5,13 +5,13 @@ import { validateDocumentIngress, MAX_DOCUMENT_BYTES, type DocumentArchiveReader
 import { documentDisplayFilename } from '../document-types.js';
 import { MediaValidationError } from '../types.js';
 
-test('document admission uses the inclusive 50 MiB upload limit and names it on refusal', async () => {
-  assert.equal(MAX_DOCUMENT_BYTES, 50 * 1024 * 1024);
-  assert.deepEqual(await validateDocumentIngress({ filename: 'large.txt', bytes: Buffer.alloc(50 * 1024 * 1024, 65) }), { contentType: 'text/plain' });
-  await assert.rejects(validateDocumentIngress({ filename: 'large.txt', bytes: Buffer.alloc(50 * 1024 * 1024 + 1, 65) }),
+test('document admission uses the inclusive 100 MiB upload limit and names it on refusal', async () => {
+  assert.equal(MAX_DOCUMENT_BYTES, 100 * 1024 * 1024);
+  assert.deepEqual(await validateDocumentIngress({ filename: 'large.txt', bytes: Buffer.alloc(100 * 1024 * 1024, 65) }), { contentType: 'text/plain' });
+  await assert.rejects(validateDocumentIngress({ filename: 'large.txt', bytes: Buffer.alloc(100 * 1024 * 1024 + 1, 65) }),
     (error: unknown) => {
       assert.ok(error instanceof MediaValidationError);
-      assert.equal(error.message, 'document must be non-empty and at most 50 MiB');
+      assert.equal(error.message, 'document must be non-empty and at most 100 MiB');
       return true;
     });
 });

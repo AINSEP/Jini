@@ -35,14 +35,14 @@ import type { ChatPaneAttachmentUploadOptions, ChatPaneProps } from './types.js'
 export interface CreateDaemonAttachmentUploaderOptions {
   /** Host-bound decorator for raw uploads and partial-upload cleanup requests. */
   readonly trackFetch?: (fetch: typeof globalThis.fetch) => typeof globalThis.fetch;
-  /** Per-file cap checked before any request is sent. Defaults to 20 MB, matching the route pack. */
+  /** Per-file cap checked before any request is sent. Defaults to 100 MiB, matching the route pack. */
   readonly maxAttachmentBytes?: number;
   /** Per-file cap chosen from the file itself (a host that lets videos exceed every other type passes one
    *  function backed by its single upload-limit source). Wins over {@link maxAttachmentBytes} when given. */
   readonly maxAttachmentBytesFor?: (file: { readonly name: string; readonly type: string }) => number;
   /** Files per composer turn. Defaults to 10, matching the route pack. */
   readonly maxAttachmentCount?: number;
-  /** Total bytes per composer turn. Defaults to 50 MB, matching the route pack. */
+  /** Total bytes per composer turn. Defaults to 100 MiB, matching the route pack. */
   readonly maxBatchBytes?: number;
   /** Abort deadline for one call, covering every file in it. Defaults to 30s. */
   readonly timeoutMs?: number;

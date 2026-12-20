@@ -27,6 +27,8 @@ export interface MediaUploadInput {
 export interface MediaUploadRouteDeps {
   workspaceId: string;
   maxJsonUploadBytes: number;
+  /** Document payload limit in decoded bytes. Defaults to 100 MiB. */
+  maxDocumentBytes?: number;
   /** The host's upload pipeline (repositories, blob store, document archive reader, byte cap). */
   storeUpload: (required: MediaUploadInput) => Promise<MediaUploadResult<MediaRecord>>;
   /** Persists the sniffed type of a stored media blob (documents are typed by filename and skip it). */
@@ -98,15 +100,15 @@ function parseUploadOrRefuse({ rawBody }: { rawBody: unknown }, _optional: Recor
  * @complexity O(n) in the encoded payload length.
  */
 function decodeUploadPayload(
-  { kind, filename, contentType, dataBase64, maxJsonUploadBytes }: Pick<UploadRequestFields, "kind" | "filename" | "contentType" | "dataBase64"> & { maxJsonUploadBytes: number },
+  { kind, filename, contentType, dataBase64, maxJsonUploadBytes, maxDocumentBytes }: Pick<UploadRequestFields, "kind" | "filename" | "contentType" | "dataBase64"> & { maxJsonUploadBytes: number; maxDocumentBytes: number },
   _optional: Record<string, never> = {},
 ): { bytes: Uint8Array; contentType: string } {
   // Refuse document base64 inflation before allocation, then let the shared ingress owner
   // check actual bytes. Authorization precedes decoding, archive work, and storage I/O.
-  if (kind === "document" && dataBase64.length > 4 * Math.ceil(MAX_DOCUMENT_BYTES / 3)) {
+  if (kind === "document" && dataBase64.length > 4 * Math.ceil(maxDocumentBytes / 3)) {
     // The decoded size follows from the payload length alone, so it is reported without allocating.
     const fileBytes = Math.floor(dataBase64.length / 4) * 3 - (dataBase64.endsWith("==") ? 2 : dataBase64.endsWith("=") ? 1 : 0);
-    throw new MediaUploadSizeError({ message: "document exceeds the 50 MiB limit", fileBytes, limitBytes: MAX_DOCUMENT_BYTES });
+    throw new MediaUploadSizeError({ message: `document exceeds the ${maxDocumentBytes / (1024 * 1024)} MiB limit`, fileBytes, limitBytes: maxDocumentBytes });
   }
   const bytes = decodeMediaUploadBase64({ value: dataBase64, limitBytes: maxJsonUploadBytes });
   // Trust sniffed bytes rather than the client label. HTML/unknown bytes are rejected;
@@ -122,7 +124,7 @@ async function persistUpload(
   _optional: Record<string, never> = {},
 ): Promise<MediaUploadResult<AdminMediaDto>> {
   const { kind, filename, alt, caption, credit } = fields;
-  const { bytes, contentType } = decodeUploadPayload({ ...fields, maxJsonUploadBytes: deps.maxJsonUploadBytes });
+  const { bytes, contentType } = decodeUploadPayload({ ...fields, maxJsonUploadBytes: deps.maxJsonUploadBytes, maxDocumentBytes: deps.maxDocumentBytes ?? MAX_DOCUMENT_BYTES });
   const result = await deps.storeUpload({ kind, bytes, filename, contentType, alt, caption, credit, createdByPrincipal: actorId });
   const { media } = result;
   // Only media uses the per-blob sniff cache; document type is its validated filename policy.

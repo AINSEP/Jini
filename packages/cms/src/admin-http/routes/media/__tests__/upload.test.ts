@@ -129,8 +129,8 @@ describe("mediaUploadRoute", () => {
   it("refuses invalid base64 and an over-long document payload with the flat 400 before storing", async () => {
     const log: string[] = [];
     expect(await refusalOf(() => run({ ...FIELDS, dataBase64: "@@@" }, deps(log)))).toEqual({ status: 400, body: { error: "dataBase64 is not valid base64" } });
-    const huge = "A".repeat(4 * Math.ceil((50 * 1024 * 1024) / 3) + 4);
-    expect(await refusalOf(() => run({ ...FIELDS, kind: "document", filename: "a.txt", dataBase64: huge }, deps(log)))).toMatchObject({ status: 400, body: { error: "document exceeds the 50 MiB limit", code: "MEDIA_UPLOAD_TOO_LARGE" } });
+    const huge = "A".repeat(4 * Math.ceil((100 * 1024 * 1024) / 3) + 4);
+    expect(await refusalOf(() => run({ ...FIELDS, kind: "document", filename: "a.txt", dataBase64: huge }, deps(log)))).toMatchObject({ status: 400, body: { error: "document exceeds the 100 MiB limit", code: "MEDIA_UPLOAD_TOO_LARGE" } });
     expect(log).toEqual([]);
   });
 
@@ -180,9 +180,9 @@ describe("mediaUploadRoute", () => {
     });
 
     it("carries the decoded size for the early document payload check", async () => {
-      const huge = "A".repeat(4 * Math.ceil(50 * 1024 * 1024 / 3) + 4);
+      const huge = "A".repeat(4 * Math.ceil(100 * 1024 * 1024 / 3) + 4);
       expect(await refusalOf(() => run({ ...FIELDS, kind: "document", filename: "a.txt", dataBase64: huge }))).toEqual({ status: 400, body: {
-        error: "document exceeds the 50 MiB limit", code: "MEDIA_UPLOAD_TOO_LARGE", fileBytes: huge.length / 4 * 3, limitBytes: 50 * 1024 * 1024 } });
+        error: "document exceeds the 100 MiB limit", code: "MEDIA_UPLOAD_TOO_LARGE", fileBytes: huge.length / 4 * 3, limitBytes: 100 * 1024 * 1024 } });
     });
 
     it("leaves forbidden-type, invalid-payload and arbitrary validation refusals unlabelled", async () => {
@@ -200,7 +200,7 @@ it("reports precise decoded bytes for padded document payloads refused before st
     expect(await refusalOf(() => run({
       ...FIELDS, kind: "document", filename: "oversized.txt", dataBase64: partial + lastTwo,
     }, deps(writes)))).toStrictEqual({ status: 400, body: {
-      error: "document exceeds the 50 MiB limit", code: "MEDIA_UPLOAD_TOO_LARGE", fileBytes, limitBytes: 52_428_800,
+      error: "document exceeds the 100 MiB limit", code: "MEDIA_UPLOAD_TOO_LARGE", fileBytes, limitBytes: 52_428_800,
     } });
     expect(writes).toEqual([]);
   }
