@@ -1,7 +1,11 @@
 export type CaptionFormat = 'srt' | 'vtt';
 export type CaptionCue = { startMs: number; endMs: number; text: string };
 
-export type ParseCaptionsOptions = { allowWebVttHeaderArrow?: boolean };
+export type ParseCaptionsOptions = {
+  allowWebVttHeaderArrow?: boolean;
+  /** Treat unfinished tag-like text as literal when it has no closing bracket. */
+  lenientCueMarkup?: boolean;
+};
 
 const MAX_BYTES = 48 * 1024;
 const MAX_CUES = 500;
@@ -80,12 +84,14 @@ export class CaptionMarkupError extends TypeError {
   }
 }
 
-function readCue(block: string, format: CaptionFormat): CaptionCue {
+function readCue(block: string, format: CaptionFormat, options: ParseCaptionsOptions): CaptionCue {
   const [timing = '', ...body] = withoutCueIdentifier(block.split('\n'), format);
   const rawText = body.join('\n');
-  // The old parser tried to detect empty tags and tag starts without a closing bracket before decoding escaped text.
-  // Those forms can be literal cue text; a second opening bracket inside a tag-like token is malformed.
-  if (/<(?:[A-Za-z/!?]|[0-9]+:)[^\s<>]*</.test(rawText)) throw new CaptionMarkupError();
+  // An unfinished tag can be plain text. A closing bracket still makes a nested opening malformed.
+  const malformed = options.lenientCueMarkup
+    ? /<(?:[A-Za-z/!?]|[0-9]+:)[^\s<>]*<+[^<>\n]*>/
+    : /<(?:[A-Za-z/!?]|[0-9]+:)[^\s<>]*</;
+  if (malformed.test(rawText)) throw new CaptionMarkupError();
   if (/<[^<>]+>/.test(rawText)) throw invalidCaption();
   const text = rawText.replace(/&(amp|lt|gt|nbsp|lrm|rlm);/g, match => entities[match as keyof typeof entities]);
   return validateCue({ ...readTiming(timing, format), text });
@@ -115,7 +121,7 @@ export function parseCaptions(
   checkSize(text);
   const blocks = captionBlocks(text, format, options);
   checkCueCount(blocks.length);
-  return blocks.map(block => readCue(block, format)).sort(byTime);
+  return blocks.map(block => readCue(block, format, options)).sort(byTime);
 }
 
 function writeTime(ms: number, format: CaptionFormat): string {
