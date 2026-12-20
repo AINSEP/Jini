@@ -45,7 +45,7 @@ function swapTargets(board: CanvasSnapshot, owner: CanvasComponent, html?: Canva
 }
 
 function VariantFields({ component, selected, labels, save }: {
-  component: CanvasComponent; selected?: CanvasVariantKey; labels: Labels; save: (key: CanvasVariantKey | null) => void;
+  component: CanvasComponent; selected: CanvasVariantKey | undefined; labels: Labels; save: (key: CanvasVariantKey | null) => void;
 }) {
   const rows = component.variants ?? [];
   const [key, setKey] = useState(selected ?? rows[0]?.key ?? {});
