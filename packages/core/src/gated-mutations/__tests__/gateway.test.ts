@@ -714,6 +714,11 @@ test('revocation removes every pending card in the activation and invalidates a 
 });
 
 
+const replyScheduler = {
+  schedule: ({ callback, delayMs }: { callback: () => void; delayMs: number }) => setTimeout(callback, delayMs),
+  cancel: ({ handle }: { handle: unknown }) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
+
 test('pending card replies settle only the matching owner wait and leave confirmation available', async () => {
   const store = createPendingApprovalStore<string>({ clock });
   const tokens = counterIdGen();
@@ -724,10 +729,10 @@ test('pending card replies settle only the matching owner wait and leave confirm
   const second = await plan(ctx);
   const firstCard = { ownerPrincipalId: 'owner', planId: first.planId };
   const secondCard = { ...firstCard, planId: second.planId };
-  const firstWait = store.waitForReply(firstCard);
+  const firstWait = store.waitForReply(firstCard, { scheduler: replyScheduler });
   assert.equal(store.reply({ ...firstCard, ownerPrincipalId: 'other', reply: 'wrong owner' }), false);
   assert.equal(store.reply({ ...secondCard, reply: 'queued before waiting' }), true);
-  assert.deepEqual(await store.waitForReply(secondCard), { ok: true, reply: 'queued before waiting' });
+  assert.deepEqual(await store.waitForReply(secondCard, { scheduler: replyScheduler }), { ok: true, reply: 'queued before waiting' });
   assert.equal(store.reply({ ...firstCard, reply: 'approved' }), true);
   assert.equal(store.reply({ ...firstCard, reply: 'duplicate' }), false);
   assert.deepEqual(await firstWait, { ok: true, reply: 'approved' });
@@ -739,6 +744,7 @@ test('pending waits use their own deadlines and settle immediately on activation
   vi.useFakeTimers();
   vi.setSystemTime(new Date(NOW));
   try {
+    const scheduler = { ...replyScheduler, schedule: vi.fn(replyScheduler.schedule) };
     const liveClock = { nowMs: () => Date.now() };
     const store = createPendingApprovalStore({ clock: liveClock });
     const deps = { ...makeDeps(), clock: liveClock, issuedApprovals: store, ttlSeconds: 1 };
@@ -747,10 +753,11 @@ test('pending waits use their own deadlines and settle immediately on activation
     const hooks = { ...makeHooks(), approvalBinding: { inputDigest: 'reviewed', activation: scopes.activate(scope) } };
     const ctx = { deps, hooks, principalId: 'owner', principalKind: 'user' as const };
     const early = await plan(ctx);
-    const earlyWait = store.waitForReply({ ownerPrincipalId: 'owner', planId: early.planId });
+    const earlyWait = store.waitForReply({ ownerPrincipalId: 'owner', planId: early.planId }, { scheduler });
     await vi.advanceTimersByTimeAsync(500);
     const later = await plan(ctx);
-    const laterWait = store.waitForReply({ ownerPrincipalId: 'owner', planId: later.planId });
+    const laterWait = store.waitForReply({ ownerPrincipalId: 'owner', planId: later.planId }, { scheduler });
+    assert.deepEqual(scheduler.schedule.mock.calls.map(([job]) => job.delayMs), [1_001, 1_001]);
     await vi.advanceTimersByTimeAsync(501);
     assert.deepEqual(await earlyWait, { ok: false, code: 'APPROVAL_CARD_EXPIRED', message: 'The approval card deadline passed before a reply arrived.' });
     assert.deepEqual(store.list({ ownerPrincipalId: 'owner' }).map(card => card.planId), [later.planId]);

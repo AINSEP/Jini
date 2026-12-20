@@ -1,3 +1,4 @@
+import type { ApprovalSchedulerPort } from '../approval.js';
 import type { Clock } from '../primitives/index.js';
 import type { IssuedApproval, IssuedApprovalStore } from './gateway.js';
 
@@ -52,7 +53,7 @@ export function createPendingApprovalStore<TReply = unknown>({ clock }: { clock:
   dismiss(selection: CardSelection): boolean;
   /** Record one chat reply. The gateway still owns confirmation and claim. */
   reply(selection: CardSelection & { reply: TReply }): boolean;
-  waitForReply(selection: CardSelection): Promise<PendingApprovalReplyResult<TReply>>;
+  waitForReply(selection: CardSelection, options: { scheduler: ApprovalSchedulerPort }): Promise<PendingApprovalReplyResult<TReply>>;
 } {
   const issuedIds = new Set<string>();
   const pending = new Map<string, Entry<TReply>>();
@@ -100,19 +101,23 @@ export function createPendingApprovalStore<TReply = unknown>({ clock }: { clock:
     return entry.card;
   }
 
-  function startWait(entry: Entry<TReply>): Promise<PendingApprovalReplyResult<TReply>> {
+  function startWait(entry: Entry<TReply>, scheduler: ApprovalSchedulerPort): Promise<PendingApprovalReplyResult<TReply>> {
     const { planId, expiresAt } = entry.card;
     const deadline = Date.parse(expiresAt);
     return new Promise(resolve => {
-      let timer: ReturnType<typeof setTimeout>;
+      let cancelTimer: (() => void) | undefined;
       function checkDeadline() {
         const left = deadline - clock.nowMs();
         // Timers can fire early, and JS timer delays cannot exceed the signed 32-bit range.
-        if (left >= 0) timer = setTimeout(checkDeadline, Math.min(left + 1, 2_147_483_647));
-        else remove(planId, 'APPROVAL_CARD_EXPIRED');
+        if (left >= 0) {
+          const handle = scheduler.schedule({ callback: checkDeadline, delayMs: Math.min(left + 1, 2_147_483_647) });
+          cancelTimer = () => scheduler.cancel({ handle });
+        } else {
+          remove(planId, 'APPROVAL_CARD_EXPIRED');
+        }
       }
       entry.finishWait = result => {
-        clearTimeout(timer);
+        cancelTimer?.();
         delete entry.finishWait;
         resolve(result);
       };
@@ -170,7 +175,7 @@ export function createPendingApprovalStore<TReply = unknown>({ clock }: { clock:
       entry.replyResult ??= Promise.resolve(result);
       return true;
     },
-    async waitForReply({ planId, ownerPrincipalId }) {
+    async waitForReply({ planId, ownerPrincipalId }, { scheduler }) {
       const entry = pending.get(planId);
       // Owner mismatches have the same result as an unknown ID.
       if (entry?.card.ownerPrincipalId !== ownerPrincipalId) return waitFailure('APPROVAL_CARD_NOT_FOUND');
@@ -180,7 +185,7 @@ export function createPendingApprovalStore<TReply = unknown>({ clock }: { clock:
         return waitFailure(reason);
       }
       // A waiter arriving after the chat reply receives the same result as existing waiters.
-      entry.replyResult ??= startWait(entry);
+      entry.replyResult ??= startWait(entry, scheduler);
       return entry.replyResult;
     },
   };
