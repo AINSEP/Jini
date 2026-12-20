@@ -1,6 +1,6 @@
 # Spreadsheets
 
-Spreadsheets 0.1.0 is a Jini agent plugin for analyzing chat attachments with Arquero. Enable the plugin and its stdio MCP server in your workspace. Attach a CSV, TSV, XLS, XLSX or JSON file in chat and pass its opaque ID as `jiniAttachmentId` to `spreadsheet_load`.
+Spreadsheets is a Jini agent plugin for analyzing chat attachments with Arquero. Enable the plugin and its stdio MCP server in your workspace. Attach a CSV, TSV, XLS, XLSX or JSON file in chat and pass its opaque ID as `jiniAttachmentId` to `spreadsheet_load`.
 
 The generic federation transport checks the current run's attachment grant and passes the file bytes as MCP metadata on that call. The server accepts no filesystem path or URL. Tables are held in the workspace connector's MCP process and are cleared on restart. Loading the same name replaces that table after a successful parse.
 

@@ -42,12 +42,14 @@ export async function exportSqlResult(engine: Engine, input: ExportOptions & { s
 async function encodeRows({ columns, rows, name, format, signal }: {
   columns: string[]; rows: Iterable<SheetRow>; name: string; format: "csv" | "json"; signal?: AbortSignal | undefined;
 }) {
-  const csv = format === "csv";
-  const chunks = [csv ? csvRecord(columns) : "["];
-  let bytes = Buffer.byteLength(chunks[0]!) + (csv ? 0 : 1);
+  const encoding = rowEncoding(format, columns);
+  const chunks = [encoding.start];
+  let bytes = Buffer.byteLength(encoding.start) + Buffer.byteLength(encoding.end);
+  // Very wide CSV headers can exceed the limit even when the query returns no rows.
+  if (bytes > maxBytes) return exportBytesError();
   let rowCount = 0;
   for (const row of rows) {
-    const record = csv ? csvRecord(columns, row) : (rowCount === 0 ? "" : ",") + JSON.stringify(row);
+    const record = encoding.record(row, rowCount);
     bytes += Buffer.byteLength(record);
     // Check the encoded file size before retaining each record.
     if (bytes > maxBytes) return exportBytesError();
@@ -56,13 +58,19 @@ async function encodeRows({ columns, rows, name, format, signal }: {
     // Large exports leave time for other calls and cancellation.
     if (rowCount % 1024 === 0) await setImmediate(undefined, { signal });
   }
-  if (bytes > maxBytes) return exportBytesError();
-  if (!csv) chunks.push("]");
-  const data = chunks.join("");
+  chunks.push(encoding.end);
+  return { ok: true as const, value: { fileName: downloadName(name, format), mediaType: encoding.mediaType, data: chunks.join(""), rowCount } };
+}
+
+function rowEncoding(format: "csv" | "json", columns: string[]) {
+  return format === "csv"
+    ? { start: csvRecord(columns), end: "", mediaType: "text/csv", record: (row: SheetRow) => csvRecord(columns, row) }
+    : { start: "[", end: "]", mediaType: "application/json", record: (row: SheetRow, index: number) => (index === 0 ? "" : ",") + JSON.stringify(row) };
+}
+
+function downloadName(name: string, format: "csv" | "json") {
   const suffix = "." + format;
-  const fileName = name.toLowerCase().endsWith(suffix) ? name : name + suffix;
-  const mediaType = format === "csv" ? "text/csv" : "application/json";
-  return { ok: true as const, value: { fileName, mediaType, data, rowCount } };
+  return name.toLowerCase().endsWith(suffix) ? name : name + suffix;
 }
 
 function exportBytesError() {

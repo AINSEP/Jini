@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const plugin = new URL('../spreadsheets/', import.meta.url);
+const { version } = JSON.parse(await readFile(new URL('plugin.json', plugin), 'utf8'));
 const root = fileURLToPath(new URL('../', import.meta.url));
 
 async function packageOwner(input) {
@@ -53,7 +54,7 @@ function bundle(entry, output, format) {
     metafile: true,
     legalComments: 'inline',
     external: ['@duckdb/node-api', '@e965/xlsx'],
-    define: { IMPORT_WORKER_PATH: 'spreadsheetImportWorker' },
+    define: { IMPORT_WORKER_PATH: 'spreadsheetImportWorker', SPREADSHEET_VERSION: JSON.stringify(version) },
     banner: { js: format === 'esm'
       ? "import { fileURLToPath } from 'node:url'; const spreadsheetImportWorker = fileURLToPath(new URL('../../spreadsheets/runtime/import-worker.cjs', import.meta.url));"
       : "const spreadsheetImportWorker = __dirname + '/import-worker.cjs';" },

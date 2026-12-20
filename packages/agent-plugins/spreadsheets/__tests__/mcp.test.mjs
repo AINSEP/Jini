@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import ExcelJS from 'exceljs';
 import * as XLS from '@e965/xlsx';
+import manifest from '../plugin.json' with { type: 'json' };
 import pluginMcp from '../mcp.json' with { type: 'json' };
 import { createToolSearchIndex } from '../../../core/dist/tool-search-ranker.js';
 import { pluginAttachmentMetadata } from '../../../mcp/dist/federation/chat-attachments.js';
@@ -77,7 +78,7 @@ async function collectExport(client, first) {
 
 test('the installed launcher advertises tools and requires the generic granted attachment metadata', async t => {
   const client = await connect(t);
-  assert.deepEqual(client.getServerVersion(), { name: 'spreadsheets', version: '0.1.0' });
+  assert.deepEqual(client.getServerVersion(), { name: 'spreadsheets', version: manifest.version });
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map(tool => tool.name), ['spreadsheet_load', 'spreadsheet_tables', 'spreadsheet_describe', 'spreadsheet_query', 'spreadsheet_export']);
   for (const tool of tools) {
@@ -283,4 +284,13 @@ test('keeps quoted fields and multibyte text across CSV chunks', async t => {
   const result = await call(client, 'spreadsheet_export', { table: 'chunks', format: 'json' });
   const chunks = await collectExport(client, result);
   assert.deepEqual(JSON.parse(chunks.join('')), [{ id: '001', text: padding + 'é"quoted\r\nfield' }, { id: '002', text: 'done' }]);
+});
+
+test('loads one million data rows and returns the final page at a large offset', async t => {
+  const client = await connect(t);
+  const count = 1_000_000;
+  const csv = 'value\n' + '1\n'.repeat(count - 1) + '2';
+  assert.equal((await load(client, 'million.csv', csv, 'million')).rowCount, count);
+  const page = await call(client, 'spreadsheet_query', { table: 'million', steps: [], offset: count - 2 });
+  assert.deepEqual(page, { table: 'million', columns: ['value'], rowCount: count, truncated: false, rows: [{ value: 1 }, { value: 2 }] });
 });

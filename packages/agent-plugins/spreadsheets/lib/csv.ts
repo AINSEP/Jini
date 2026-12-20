@@ -79,11 +79,17 @@ export async function parseDelimited(input: DelimitedInput): Promise<Result<numb
     if (count > input.maxRows + 1) return tooManyRows(input.maxRows);
     await setImmediate();
   }
-  const tail = parseChunk(state, emit, pending, delimiter, input.maxColumns, 0);
+  const finished = finishInput(state, emit, parseChunk(state, emit, pending, delimiter, input.maxColumns, 0));
+  if (!finished.ok) return finished;
+  return count > input.maxRows + 1 ? tooManyRows(input.maxRows) : { ok: true, value: count };
+}
+
+function finishInput(state: RowState, emit: DelimitedInput["emit"], tail: Result<string>): Result<undefined> {
   if (!tail.ok) return tail;
+  // EOF inside a quoted record cannot be recovered as a complete row.
   if (state.quoted) return fail({ code: "bad_csv", message: "The file ends inside a quoted field." });
   finishRow(state, emit);
-  return count > input.maxRows + 1 ? tooManyRows(input.maxRows) : { ok: true, value: count };
+  return { ok: true, value: undefined };
 }
 
 function tooManyRows(maxRows: number) {
