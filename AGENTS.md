@@ -144,6 +144,12 @@ A general-purpose, reusable, headless, agent-drivable engine extracted from Open
 - `ADS-memory/reports/jini-port/` — all architecture docs, recon, and debate transcripts from the 2026-07-16 design session. **This is the locked architecture authority** (`START-HERE.md`, `extraction-plan.md`). It lived at `foundry/docs/jini-port/` until 2026-08-05 and was untracked for two days as collateral of the foundry untracking — which is how a code review came to cite a plan that was not in the repo. It is tracked now; keep it that way.
 - `scripts/` — `guard.ts`, `check-engine-boundaries.ts`, `check-protocol-purity.ts`.
 
+## Plugin and feature availability
+
+Plugins and their tools are available without product-specific admission lists. Features default on. Require an approval card before spending, posting, sending, or deleting. Obtain consent before analytics or cookies. Keep secrets and credentials private.
+
+Keep authentication on owner and admin API routes, owner credentials out of agent child processes, path traversal and symlink checks, SSRF and private-network checks, redaction, and shell sandboxing. Ignore unknown manifest keys. Give hosts configurable limits with generous defaults for reading user data.
+
 ## Hard boundaries (enforced by scripts/guard.ts)
 
 - `packages/@jini-ai/**` MUST NOT import `foundry/**`, `examples/**`, or `AI-Dev-Shop/**`.

@@ -30,7 +30,7 @@ can be consumed once, and is bound to workspace, plugin, revision, server and to
 it launches without credential lookup. One child/session serves exactly one call. Activation
 and revision are checked before and after vault resolution and after execution. Credentials
 are redacted from JSON results and all errors use fixed text without an upstream cause.
-The host still owns deadlines, result size limits, credential custody and tool admission.
+The host owns deadlines, configurable result size limits, credential custody, and approval cards before spending, posting, sending, or deleting. Plugins and tools are available by default.
 
 ## Service binding
 
@@ -39,7 +39,7 @@ Call `definePluginServiceContribution` with `kind` (`channel`, `feed-parser`, or
 Descriptors use the existing `{ id, module, label? }` provider contribution shape.
 Service IDs may contain hyphens. When contributing directly to a core provider registry,
 choose IDs in that registry's stricter `[a-z][a-z0-9_]{0,63}` grammar; loading a service
-does not change registry admission rules.
+preserves the registry’s tool identity and discovery contract.
 Modules default-export a synchronous `{ create({ scope }) }` factory. The factory returns
 an adapter implementing the host's contract; the injected validator checks that adapter.
 Factories receive only captured host scope. Bind additional host capabilities in the
