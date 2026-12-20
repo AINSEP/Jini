@@ -77,6 +77,30 @@ editable or preview surface. The wrapper accepts data-paged, data-paper,
 data-orientation and data-margin. The CSS reads Office custom properties
 and falls back to shared Jini tokens.
 
+### Document adapters
+
+- `@jini-ai/office/docs/docx` reads editable DOCX HTML and legacy Word text and writes DOCX bytes.
+- `@jini-ai/office/docs/print` produces PDF bytes and HTML or Markdown downloads.
+- `@jini-ai/office/docs/tiptap` exports the browser editor and its imperative mount adapter.
+- `@jini-ai/office/docs/styles.css` supplies optional document and editor styles.
+
+Provide the file processor to these adapters from the host.
+
+```ts
+import { bindDocx } from '@jini-ai/office/docs/docx';
+import { bindPrint } from '@jini-ai/office/docs/print';
+import { readDocxHtml, readWordText } from '@jini-ai/file-processor/read/docx';
+import { docxExporter } from '@jini-ai/file-processor/write/docx';
+import { pdfHtmlExporter } from '@jini-ai/file-processor/write/pdf/html';
+
+const { importWord, exportDocx } = bindDocx({ readDocxHtml, readWordText, docxExporter });
+const exportPrint = bindPrint({ pdfHtmlExporter });
+```
+
+DOCX import maps the final Word section's paper size, orientation and margin to
+the editor's document-wide page preset. It imports default repeating regions as
+paragraph text and keeps explicit page breaks in the editable body.
+
 ## Spreadsheets
 
 Import `@jini-ai/office/spreadsheets` for the sparse workbook model, A1 range operations,

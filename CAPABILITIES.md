@@ -1392,7 +1392,7 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/manifest` | Strict plugin/MCP manifest parsing and namespace metadata readers. | `parseAgentPluginManifest`, `parseAgentPluginMcpConfig`, `readAgentPluginExtension` |
 | `@jini-ai/agent-plugins/persistent-state` | Lock plugin data and migrate layouts. State survives uninstall by default. | `pluginStatePaths`, `createPluginMemory`, `migratePluginLayout` |
 | `@jini-ai/agent-plugins/office/*` | Office fragment, localized client and workspace catalog tool declarations. | `ui/office.mjs`, `jini-agent-tools.json` |
-| `@jini-ai/agent-plugins/office/docs` | Docs list and editor routes. | `default` |
+| `@jini-ai/agent-plugins/office/docs` | Mount the Docs catalog and editor with host storage, live editor and delivery ports. | `default`, `createDocsPage` |
 | `@jini-ai/agent-plugins/office/export` | Export route. | `default` |
 | `@jini-ai/agent-plugins/office/notes` | Notes list and editor routes. | `default` |
 | `@jini-ai/agent-plugins/office/pdf` | PDF list, viewer and signing routes. | `default` |
@@ -1633,7 +1633,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 
 | Entry point | Capability | Use |
 |---|---|---|
-| `@jini-ai/office/docs` | Headless HTML and Markdown transforms, section and selection patches, and document host ports. | `Doc`, `DocRef`, `DocPort`, `DocSnapshot`, `DocSelection`, `DocumentPatch`, `cleanDocument`, `fromMarkdown`, `toMarkdown`, `readDocument`, `patchDocument` |
+| `@jini-ai/office/docs` | Headless HTML and Markdown transforms, section and selection patches, and document host ports. | `Doc`, `DocRef`, `DocPort`, `DocSnapshot`, `DocSelection`, `DocumentPatch`, `cleanDocument`, `fromMarkdown`, `toMarkdown`, `readDocument`, `patchDocument`, `createDocCommands`, `updateLiveDocument`, `LiveDocOperation`, `LiveDocRequest`, `LiveDocSnapshot`, `DocCommandHost` |
 | `@jini-ai/office/docs/styles.css` | Optional token-based document surface and page defaults. | CSS |
 | `@jini-ai/office/export` | File and chart-image values, revision-checked artifact publication and host file delivery. | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` |
 | `@jini-ai/office/notes` | Note model name. | `Note` |
@@ -1652,5 +1652,8 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/storage/sqlite` | SQLite unit of work and object-store artifact publication with queued blob cleanup. | `createSqliteOffice`, `createSqliteUnitOfWork`, `OfficeSqliteKernel`, `SqliteUnitOfWork` |
 | `@jini-ai/office/testing` | In-memory fixtures and shared storage conformance suites. | `createMemoryBlobStore`, `createMemoryFileDelivery`, `MemoryFileDelivery`, `createMemoryUnitOfWork`, `MemoryUnitOfWork`, `bindMemorySourceWriteback`, `createMemoryOffice`, `testRevisionedStoreConformance`, `testOfficeBlobStoreConformance`, `testOfficeArtifactsConformance`, `OfficeConformanceRunner`, `RevisionedStoreConformanceFixture`, `OfficeArtifactsConformanceFixture` |
 | Record undo and redo history with host-defined payloads | `@jini-ai/core` | Use `createCommandHistoryRecorder<Payload>` with caller-owned stacks or a `CommandHistoryPort<Payload>`. Omitting Payload defaults to JsonValue. |
+| `@jini-ai/office/docs/docx` | Optional Word import and export, with editable DOCX HTML and legacy Word ingestion. | `bindDocx`, `DocxProcessor` |
+| `@jini-ai/office/docs/print` | Optional headless PDF render and standalone HTML and Markdown downloads. | `bindPrint` |
+| `@jini-ai/office/docs/tiptap` | Optional TipTap document editor with page setup, formatting controls and live selection and revision hooks. | `WordProcessor`, `mountEditor`, `WordProcessorHandle`, `EditorImageSource`, `EditorIcon` |
 | Require authenticated human replies on pending approval cards | `@jini-ai/core/gated-mutations` | Set `humanOnly: true` in the second argument to `createPendingApprovalStore`. Pass `source: 'human'` to `reply` from the authenticated host dialog. Agent replies throw `approval_self_response` and replayed replies return false. |
 | Parse captions in an app without installing document engines or fonts | `@jini-ai/file-processor/captions` | Import `parseCaptions`. Document adapters load their optional peers on use and report `MISSING_OPTIONAL_PEER:<package>` when a required peer is absent. |

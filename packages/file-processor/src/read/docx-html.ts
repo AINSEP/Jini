@@ -81,6 +81,8 @@ const pageAttributes: Readonly<Record<string, RegExp>> = {
 };
 
 function safePageAttribute(tag: string, name: string, value: string): boolean {
+  // The DOCX reader uses a void HR marker to represent an explicit Word page break.
+  if (tag === 'hr' && name === 'data-page-break') return value === 'true';
   if (tag === 'p' && name === 'data-paragraph-style') return /^(?:title|subtitle)$/u.test(value);
   return tag === 'div' && Object.hasOwn(pageAttributes, name) && pageAttributes[name]!.test(value);
 }

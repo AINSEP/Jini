@@ -42,7 +42,22 @@
               "editor"
             ],
             "tools": [
-              "doc_list"
+              "doc_list",
+              "doc_create",
+              "doc_open",
+              "doc_rename",
+              "doc_duplicate",
+              "doc_trash",
+              "doc_read",
+              "doc_undo",
+              "doc_insert",
+              "doc_replace_section",
+              "doc_rewrite_selection",
+              "doc_replace_text",
+              "doc_format",
+              "doc_save",
+              "doc_export",
+              "doc_import_files"
             ]
           },
           "spreadsheets": {

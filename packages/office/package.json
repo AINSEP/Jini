@@ -13,12 +13,8 @@
     "kind": "library",
     "runtime": "universal",
     "entries": {
-      "./spreadsheets/univer": "browser",
-      "./spreadsheets/univer.css": "browser",
-      "./spreadsheets/styles.css": "browser",
-      "./spreadsheets/xlsx": "node",
-      "./spreadsheets/duckdb": "node",
       "./docs": "universal",
+      "./docs/styles.css": "browser",
       "./slides": "universal",
       "./spreadsheets": "universal",
       "./pdf": "universal",
@@ -30,9 +26,46 @@
       "./testing": "universal",
       "./spreadsheets/univer-calc": "node",
       "./spreadsheets/tools": "universal",
-      "./docs/styles.css": "browser"
+      "./docs/docx": "node",
+      "./docs/print": "node",
+      "./docs/tiptap": "browser",
+      "./spreadsheets/univer": "browser",
+      "./spreadsheets/univer.css": "browser",
+      "./spreadsheets/styles.css": "browser",
+      "./spreadsheets/xlsx": "node",
+      "./spreadsheets/duckdb": "node"
     },
     "optionalPeerEntries": {
+      "@tiptap/core": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/pm": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/react": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/starter-kit": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-table": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-image": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-list": [
+        "./docs/tiptap"
+      ],
+      "react": [
+        "./docs/tiptap"
+      ],
+      "react-dom": [
+        "./docs/tiptap"
+      ],
+      "jszip": [
+        "./docs/docx"
+      ],
       "@univerjs/core": [
         "./spreadsheets/univer",
         "./spreadsheets/univer-calc"
@@ -76,6 +109,16 @@
       ]
     },
     "optionalPeers": {
+      "@tiptap/core": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/core to use this adapter.",
+      "@tiptap/pm": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/pm to use this adapter.",
+      "@tiptap/react": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/react to use this adapter.",
+      "@tiptap/starter-kit": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/starter-kit to use this adapter.",
+      "@tiptap/extension-table": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/extension-table to use this adapter.",
+      "@tiptap/extension-image": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/extension-image to use this adapter.",
+      "@tiptap/extension-list": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/extension-list to use this adapter.",
+      "react": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install react to use this adapter.",
+      "react-dom": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install react-dom to use this adapter.",
+      "jszip": "opt-in: import @jini-ai/office/docs/docx \u2014 Install jszip to use this adapter.",
       "@univerjs/core": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install @univerjs/core before enabling the corresponding spreadsheet adapter.",
       "@univerjs/engine-formula": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install @univerjs/engine-formula before enabling the corresponding spreadsheet adapter.",
       "@univerjs/sheets": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install @univerjs/sheets before enabling the corresponding spreadsheet adapter.",
@@ -171,7 +214,22 @@
       "import": "./dist/spreadsheets/duckdb.js"
     },
     "./spreadsheets/styles.css": "./src/spreadsheets/styles.css",
-    "./spreadsheets/univer.css": "./src/spreadsheets/univer.css"
+    "./spreadsheets/univer.css": "./src/spreadsheets/univer.css",
+    "./docs/docx": {
+      "types": "./dist/docs/docx.d.ts",
+      "import": "./dist/docs/docx.js",
+      "default": "./dist/docs/docx.js"
+    },
+    "./docs/print": {
+      "types": "./dist/docs/print.d.ts",
+      "import": "./dist/docs/print.js",
+      "default": "./dist/docs/print.js"
+    },
+    "./docs/tiptap": {
+      "types": "./dist/docs/tiptap.d.ts",
+      "import": "./dist/docs/tiptap.js",
+      "default": "./dist/docs/tiptap.js"
+    }
   },
   "files": [
     "dist",
@@ -180,6 +238,7 @@
     "LICENSE",
     "source-map.md",
     "!dist/**/*.map",
+    "TIPTAP-UI-LICENSE",
     "src/spreadsheets/*.css"
   ],
   "publishConfig": {
@@ -191,7 +250,58 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
+  "dependencies": {
+    "linkedom": "^0.18.15",
+    "marked": "^17.0.6",
+    "sanitize-html": "^2.18.2",
+    "turndown": "^7.2.5",
+    "@jini-ai/core": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/sanitize-html": "^2.16.2",
+    "@types/turndown": "^5.0.6",
+    "@jini-ai/db": "workspace:^",
+    "@jini-ai/platform": "workspace:^",
+    "kysely": "^0.29.6",
+    "@univerjs/core": "1.6.2",
+    "@univerjs/engine-formula": "1.6.2",
+    "@univerjs/sheets": "1.6.2",
+    "@univerjs/sheets-formula": "1.6.2",
+    "@univerjs/preset-sheets-core": "1.6.2",
+    "@univerjs/presets": "1.6.2",
+    "exceljs": "4.4.0",
+    "yauzl": "3.4.0",
+    "csv-parse": "7.0.3",
+    "csv-stringify": "6.9.0",
+    "@jini-ai/file-processor": "workspace:*",
+    "@jini-ai/agent-plugins": "workspace:*",
+    "rxjs": "7.8.2",
+    "@types/yauzl": "^3.4.0",
+    "zod": "^4.3.6",
+    "@tiptap/core": "3.35.1",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/react": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1",
+    "@tiptap/extension-table": "3.35.1",
+    "@tiptap/extension-image": "3.35.1",
+    "@tiptap/extension-list": "3.35.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "jszip": "3.10.2"
+  },
   "peerDependencies": {
+    "@tiptap/core": "3.35.1",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/react": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1",
+    "@tiptap/extension-table": "3.35.1",
+    "@tiptap/extension-image": "3.35.1",
+    "@tiptap/extension-list": "3.35.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "jszip": "3.10.2",
     "@univerjs/core": "1.6.2",
     "@univerjs/engine-formula": "1.6.2",
     "@univerjs/sheets": "1.6.2",
@@ -206,6 +316,36 @@
     "kysely": "^0.29.6"
   },
   "peerDependenciesMeta": {
+    "@tiptap/core": {
+      "optional": true
+    },
+    "@tiptap/pm": {
+      "optional": true
+    },
+    "@tiptap/react": {
+      "optional": true
+    },
+    "@tiptap/starter-kit": {
+      "optional": true
+    },
+    "@tiptap/extension-table": {
+      "optional": true
+    },
+    "@tiptap/extension-image": {
+      "optional": true
+    },
+    "@tiptap/extension-list": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    },
+    "jszip": {
+      "optional": true
+    },
     "@univerjs/core": {
       "optional": true
     },
@@ -242,34 +382,5 @@
     "kysely": {
       "optional": true
     }
-  },
-  "devDependencies": {
-    "@types/sanitize-html": "^2.16.2",
-    "@types/turndown": "^5.0.6",
-    "@jini-ai/db": "workspace:^",
-    "@jini-ai/platform": "workspace:^",
-    "kysely": "^0.29.6",
-    "@univerjs/core": "1.6.2",
-    "@univerjs/engine-formula": "1.6.2",
-    "@univerjs/sheets": "1.6.2",
-    "@univerjs/sheets-formula": "1.6.2",
-    "@univerjs/preset-sheets-core": "1.6.2",
-    "@univerjs/presets": "1.6.2",
-    "exceljs": "4.4.0",
-    "yauzl": "3.4.0",
-    "csv-parse": "7.0.3",
-    "csv-stringify": "6.9.0",
-    "@jini-ai/file-processor": "workspace:*",
-    "@jini-ai/agent-plugins": "workspace:*",
-    "rxjs": "7.8.2",
-    "@types/yauzl": "^3.4.0",
-    "zod": "^4.3.6"
-  },
-  "dependencies": {
-    "linkedom": "^0.18.15",
-    "marked": "^17.0.6",
-    "sanitize-html": "^2.18.2",
-    "turndown": "^7.2.5",
-    "@jini-ai/core": "workspace:^"
   }
 }

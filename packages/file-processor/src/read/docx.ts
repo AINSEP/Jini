@@ -62,6 +62,7 @@ export interface DocxHtmlReadOptions extends DocxHtmlStructureLimits {
   /** Let the editor decode images declared as PNG, JPEG, GIF, or WebP. Signature checks are the default. */
   readonly rasterValidation?: 'signature' | 'declared-type';
   readonly maxRunStyles?: number;
+  readonly preservePageBreaks?: boolean;
   /** Optional editor limit measured in UTF-16 code units. */
   readonly maxHtmlCharacters?: number;
 }
@@ -89,13 +90,14 @@ export async function readDocxHtml(
   checkHtmlLimits(html);
   const { rasterValidation = 'signature', maxRunStyles = 256 } = html;
   const maxHtmlCharacters = html.maxHtmlCharacters ?? Number.MAX_SAFE_INTEGER;
+  const preservePageBreaks = Boolean(html.preservePageBreaks);
   const budget = resolveLimits(limits ?? {});
   const buffer = await guardOfficeArchive({ bytes, limits: budget, format: 'docx' }, { signal });
   const { convertRichDocx } = await loadEngine(() => import('./docx-rich.js'), 'mammoth');
   try {
-    const { source, generatedStyles } = await convertRichDocx({ buffer, maxOutputBytes: budget.maxOutputBytes, rasterValidation, maxRunStyles }, { signal });
+    const { source, generatedStyles } = await convertRichDocx({ buffer, maxOutputBytes: budget.maxOutputBytes, rasterValidation, maxRunStyles, preservePageBreaks }, { signal });
     requireWithin({ count: Buffer.byteLength(source), max: budget.maxOutputBytes, message: 'Word HTML exceeds the output byte limit.' });
-    const result = cleanDocxHtml({ source, generatedStyles, externalLinks: true, rasterValidation, structure: html });
+    const result = cleanDocxHtml({ source, generatedStyles, externalLinks: true, rasterValidation, structure: html, paged: preservePageBreaks });
     checkHtmlSize(result, { maxHtmlCharacters, maxOutputBytes: budget.maxOutputBytes });
     return result;
   } catch (cause) {
