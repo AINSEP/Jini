@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { createToolRegistry } from '@jini-ai/core';
+import { pollUntil } from './canvas-devtools.mjs';
 import { launchChromium, runElectron, serveCanvasFixture } from './canvas-runtime.mjs';
 import { click, drag, selectTool, visibleCard } from './canvas-gestures.mjs';
 
@@ -81,7 +82,12 @@ async function checkScreenTools(browser) {
   const previousLoad = await browser.eval('performance.timeOrigin');
   await browser.eval('window.canvasSmoke.saveScreenToolsBoard(' + saved + '); history.replaceState(null, "", "?screen-tools")');
   await browser.reload();
-  await browser.waitFor('performance.timeOrigin !== ' + previousLoad + ' && window.canvasSmoke?.cards().length === 2');
+  const reloaded = 'performance.timeOrigin !== ' + previousLoad + ' && window.canvasSmoke?.cards().length === 2';
+  await pollUntil(() => browser.eval(reloaded).catch(error => {
+    // Chromium can discard an evaluation while it swaps the renderer for a reload.
+    if (/^Runtime\.evaluate: (?:Inspected target navigated or closed|.*context (?:was destroyed|with specified id))/iu.test(error.message)) return false;
+    throw error;
+  }), 'both screen cards in the reloaded document');
   assert.deepEqual(await browser.eval('window.canvasSmoke.cards()'), ['phone', 'phone-copy']);
   for (const screenId of ['phone', 'phone-copy']) {
     const screen = await browser.eval(`window.canvasSmoke.screen(${JSON.stringify(screenId)})`);
