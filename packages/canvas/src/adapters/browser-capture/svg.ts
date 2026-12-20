@@ -17,13 +17,13 @@ const structuralTags = new Set([
   'tfoot', 'th', 'thead', 'tr', 'u',
 ]);
 const metadata = new Set(['style', 'link', 'meta', 'base', 'title', 'template']);
-const positionProperties = ['top', 'right', 'bottom', 'left', 'z-index'];
+const positionProperties = ['top', 'right', 'bottom', 'left'];
 // These longhands have no resource-bearing CSS grammar. CSSOM resolves variables in the source frame.
 const properties = [
   'display', 'position', 'box-sizing', 'width', 'height', 'min-width', 'max-width', 'min-height', 'max-height',
   'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
   'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
-  'overflow-x', 'overflow-y', 'opacity', 'visibility', 'background-color', 'color',
+  'opacity', 'z-index', 'background-color', 'color',
   'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color',
   'border-top-style', 'border-right-style', 'border-bottom-style', 'border-left-style',
   'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width',
@@ -40,7 +40,7 @@ const properties = [
   'object-fit', 'object-position',
 ];
 const effects: Record<string, string> = {
-  'background-image': 'none', 'border-image-source': 'none', 'list-style-image': 'none',
+  'background-image': 'none', 'background-clip': 'border-box', 'border-image-source': 'none', 'list-style-image': 'none',
   'mask-image': 'none', 'clip-path': 'none', clip: 'auto', filter: 'none', 'backdrop-filter': 'none',
   transform: 'none', translate: 'none', rotate: 'none', scale: 'none', perspective: 'none',
   'offset-path': 'none', 'mix-blend-mode': 'normal', 'background-blend-mode': 'normal',
@@ -73,6 +73,8 @@ function assertStyles(element: Element, view: Window, style: CSSStyleDeclaration
     // Computed image values expose CSS-escaped URLs as image values, including blocked loads.
     if (value && value !== supported) unsupported(name);
   }
+  // Hidden content can have a used box even when no text or pixels belong in the download.
+  if (style.display === 'none' || style.visibility !== 'visible' || style.opacity === '0') unsupported('hidden layout boxes');
   if (['fixed', 'sticky'].includes(style.position) || style.display.includes('list-item')) {
     unsupported('fixed, sticky or list-item layout');
   }
@@ -164,8 +166,7 @@ function viewportTree(source: Document, tree: SnapshotTree): HTMLElement {
   const { width, height } = tree.viewport;
   const viewport = tree.doc.createElementNS(XHTML, 'div');
   viewport.style.cssText = `width:${width}px;height:${height}px;display:flow-root;background-color:${background}`;
-  // A hidden body has no rendered descendants to include or disclose.
-  if (bodyStyle.display !== 'none') copyChildren(source.body, body, tree, 0);
+  copyChildren(source.body, body, tree, 0);
   html.append(body);
   viewport.append(html);
   return viewport;

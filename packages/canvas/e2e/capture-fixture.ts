@@ -99,6 +99,7 @@ async function readSvgDownload(bytes: Uint8Array) {
       namespaces: [svg.namespaceURI, foreign.namespaceURI, xhtml.namespaceURI],
       size: [svg.getAttribute('width'), svg.getAttribute('height')],
       samples: edgeSamples(doc, Array.from(xhtml.querySelectorAll('b'))),
+      embeddedImageWidth: xhtml.querySelector('img')?.naturalWidth,
       serialized: await blob.text(),
     };
   } finally {
@@ -121,11 +122,14 @@ export async function svgSample(assetUrl: string, scenario: 'static' | 'active' 
     b:last-of-type { right: 0; bottom: 0; background: #00f; color: white; }
   </style><!--secret-comment--><b title="secret-attribute" onclick="fetch('${assetUrl}')">A &amp; B</b>
   <b>Bottom</b>`;
+  const pixel = document.createElement('canvas');
+  pixel.width = pixel.height = 1;
+  pixel.getContext('2d')!.fillRect(0, 0, 1, 1);
   const additions = {
-    static: '',
+    static: `<img src="${pixel.toDataURL('image/png')}">`,
     active: '<script>throw new Error("blocked")</script>',
     forged: '<img src="data:image/png;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="1" height="1">',
-    escaped: `<style>b { background-image: u\\72l("${assetUrl}") }</style>`,
+    escaped: `<style>b:first-of-type { background-image: u\\72l("${assetUrl}") }</style>`,
     clipped: '<style>b:first-of-type { left: -1px }</style>',
   };
   // Read the real source layout while its pinned offline frame is still mounted.

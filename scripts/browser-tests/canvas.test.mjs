@@ -135,6 +135,7 @@ test('Chromium opens a standalone offline screen snapshot SVG', { timeout }, asy
   assert.deepEqual(output.size, ['200', '100']);
   assert.deepEqual(output.samples.map(row => [row.label, row.fill]), [['A & B', 'rgb(255, 0, 0)'], ['Bottom', 'rgb(0, 0, 255)']]);
   assert.deepEqual(output.samples, output.expected);
+  assert.equal(output.embeddedImageWidth, 1);
   assert.doesNotMatch(output.serialized, /secret-|onclick|blocked\.png|<style[> ]/u);
   assert.deepEqual(await render('active'), { error: 'Screen start contains blocked active content. Details: canvas.document.unsafe' });
   for (const [scenario, feature] of [['forged', 'an image without bounded embedded PNG or JPEG data'],

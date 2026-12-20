@@ -78,7 +78,6 @@ function unsupportedClipping(): never {
 
 export function assertSnapshotElement(element: Element, style: CSSStyleDeclaration, viewport: CaptureViewport): void {
   assertSnapshotBounds(element.getClientRects(), viewport);
-  // Local overflow can clip content even when every box fits the overall viewport.
-  if ((style.overflowX !== 'visible' && element.scrollWidth > element.clientWidth)
-      || (style.overflowY !== 'visible' && element.scrollHeight > element.clientHeight)) unsupportedClipping();
+  // Scroll metrics omit negative overflow and cannot prove that a local clip is empty.
+  if (style.overflowX !== 'visible' || style.overflowY !== 'visible') unsupportedClipping();
 }
