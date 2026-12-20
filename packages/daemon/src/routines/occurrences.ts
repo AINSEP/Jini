@@ -37,6 +37,12 @@ export function listRoutineOccurrences(routines: readonly Routine[], { from, to 
     .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
 }
 
+function reminderTemplate(routine: Routine, content: { title: string; body: string }, channels: string[]) {
+  const timezone = 'timezone' in routine.schedule ? routine.schedule.timezone : Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return { routineId: routine.id, channels, ...content, title: routine.name,
+    severity: routine.delivery?.severity ?? 'normal', timezone } as const;
+}
+
 function upcomingForRoutine(routine: Routine, options: {
   now: number; horizonMs: number; limit: number; matches: (channels: string[]) => boolean;
   getHandler: (kind: string) => RoutineJobHandler | undefined;
@@ -47,10 +53,9 @@ function upcomingForRoutine(routine: Routine, options: {
   const content = options.getHandler(routine.job.kind)?.aheadContent?.(routine.job.input);
   if (!content) return [];
   const entries: RoutineAheadOccurrence[] = [];
+  const notice = reminderTemplate(routine, content, channels);
   for (const { at } of routineOccurrences(routine, options.now + 1, options.now + options.horizonMs)) {
-    entries.push({ routineId: routine.id, at, channels, ...content, title: routine.name,
-      severity: routine.delivery?.severity ?? 'normal',
-      timezone: 'timezone' in routine.schedule ? routine.schedule.timezone : Intl.DateTimeFormat().resolvedOptions().timeZone });
+    entries.push({ ...notice, at });
     // No single routine can contribute more rows than the final result limit.
     if (entries.length >= options.limit) break;
   }

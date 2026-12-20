@@ -66,16 +66,9 @@ function scheduleFrom(form, rules, previous) {
   return rules.checkedScheduleValue(draft, new Date());
 }
 
-function initialize(form, row, context, rules) {
-  form.reset();
-  const schedule = row?.schedule ?? { kind: 'once' };
-  const zone = schedule.timezone ?? context.timeZone;
-  form.elements.timezone.value = zone;
-  form.elements.name.value = row?.name ?? '';
+function loadTimingFields(form, schedule, zone, rules) {
   form.elements.kind.value = schedule.kind;
-  form.elements.job.value = row?.job?.kind ?? 'reminder';
-  form.elements.input.value = JSON.stringify(row?.job?.input ?? { text: '' }, null, 2);
-  form.elements.missedRun.value = row?.missedRun ?? 'catch-up-one';
+  form.elements.timezone.value = zone;
   for (const key of ['minute', 'time', 'weekday', 'expression']) {
     if (schedule[key] !== undefined) form.elements[key].value = schedule[key];
   }
@@ -83,6 +76,16 @@ function initialize(form, row, context, rules) {
     const { date, time } = rules.onceWallFromState({ onceAt: schedule.at, timezone: zone });
     form.elements.at.value = `${date}T${time}`;
   }
+}
+
+function initialize(form, row = {}, context, rules) {
+  form.reset();
+  const { schedule = { kind: 'once' }, name = '', job = {}, missedRun = 'catch-up-one' } = row;
+  form.elements.name.value = name;
+  form.elements.job.value = job?.kind ?? 'reminder';
+  form.elements.input.value = JSON.stringify(job?.input ?? { text: '' }, null, 2);
+  form.elements.missedRun.value = missedRun;
+  loadTimingFields(form, schedule, schedule.timezone ?? context.timeZone, rules);
   syncFields(form);
 }
 

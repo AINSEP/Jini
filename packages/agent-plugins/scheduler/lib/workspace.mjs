@@ -45,6 +45,7 @@ export function createSchedulerPort({ commands, service, actor, agentApprove, li
       return listOccurrences(schedules, { from: Date.parse(start), to: Date.parse(end) });
     },
     list,
+    async get({ id }) { return result(await commands.get(actorFor(id))).routine; },
     history,
     async create(draft) {
       return result(await commands.create({ actor, draft }, options())).routine;

@@ -18,12 +18,21 @@ function noticeOf({ routine, run, text, severity, items }) {
 async function deliverChannel(channel, notice) {
   const auth = await channel.authorization?.();
   if (auth === 'denied') return { denied: true };
-  const state = await channel.list?.();
+  const state = await channel.list?.() ?? { delivered: [], pending: [] };
+  return deliverWithState(channel, notice, state);
+}
+
+function deliverWithState(channel, notice, state) {
   // Delivered state is evidence. A pending local item can still be handed back before delivery.
-  if (channel.capabilities.reportsDelivered && state?.delivered.includes(notice.key)) return { deliveredBy: channel.id };
-  if (channel.capabilities.remote && state?.pending.includes(notice.key)) return { ref: notice.key };
+  if (channel.capabilities.reportsDelivered && state.delivered.includes(notice.key)) return { deliveredBy: channel.id };
+  if (channel.capabilities.remote && state.pending.includes(notice.key)) return { ref: notice.key };
   if (!channel.capabilities.deliverNow) return {};
-  if (state?.pending.includes(notice.key)) await channel.cancel?.([notice.key]);
+  if (state.pending.includes(notice.key)) return handBackAndDeliver(channel, notice);
+  return channel.deliver(notice);
+}
+
+async function handBackAndDeliver(channel, notice) {
+  await channel.cancel?.([notice.key]);
   return channel.deliver(notice);
 }
 
@@ -58,7 +67,7 @@ async function reconcileChannel(channel, rows, { groups, now, suspending, ledger
 }
 
 /** The ledger stores notice fingerprints across restarts and is scoped by the host. */
-export function createNotificationRouter({ channels, scheduler, ledger, groups = {}, now = Date.now, horizonMs = 604_800_000, timers, report = () => {} }) {
+export function createNotificationRouter({ channels, scheduler, ledger, groups = { desktop: channels.filter(channel => !channel.capabilities.remote).map(channel => channel.id) }, now = Date.now, horizonMs = 604_800_000, timers, report = () => {} }) {
   let queue = Promise.resolve();
   let stopTimer;
   let stopped;

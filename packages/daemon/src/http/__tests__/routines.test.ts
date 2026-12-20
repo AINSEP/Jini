@@ -945,3 +945,28 @@ describe('once and cron schedules over HTTP', () => {
     }
   });
 });
+
+describe('routine occurrence query', () => {
+  it('uses engine time-zone math and keeps results scoped to the host tenant', async () => {
+    const store = createInMemoryRoutineStore({});
+    const schedule = { kind: 'daily', time: '09:00', timezone: 'America/Los_Angeles' } as const;
+    const routine = await store.create({ name: 'Visible', schedule, target: { mode: 'create_each_run' }, prompt: 'Test', tenant: 'a' });
+    await store.create({ name: 'Hidden', schedule, target: { mode: 'create_each_run' }, prompt: 'Test', tenant: 'b' });
+    const { routineOccurrencesRoute } = await import('../routines.js');
+    const from = '2030-12-01T00:00:00Z';
+    const to = '2030-12-02T00:00:00Z';
+    const input = routineOccurrencesRoute.parse({ body: {}, query: { from, to }, params: {} });
+    if (!input.ok) throw new Error(input.error.message);
+    expect(await routineOccurrencesRoute.handle({ input: input.value, deps: { store, tenant: 'a' } })).toEqual({
+      ok: true, value: { occurrences: [{
+        id: routine.id, name: 'Visible', at: Date.UTC(2030, 11, 1, 17), nextAt: Date.UTC(2030, 11, 2, 17), previousAt: null,
+      }] },
+    });
+  });
+
+  it('rejects local timestamps with a coded range error', async () => {
+    const { routineOccurrencesRoute } = await import('../routines.js');
+    expect(routineOccurrencesRoute.parse({ body: {}, query: { from: '2030-12-01T00:00:00', to: '2030-12-02T00:00:00Z' }, params: {} }))
+      .toMatchObject({ ok: false, error: { details: { reason: 'ROUTINE_OCCURRENCE_RANGE_INVALID' } } });
+  });
+});

@@ -102,3 +102,19 @@ for (const answer of [true, false]) {
     assert.deepEqual(changes, [answer]);
   });
 }
+
+test('suspend hands a near-term reminder back to macOS and an unshown reminder delivers late', async () => {
+  const { router, clock, pending, calls } = harness();
+  clock(45_000);
+  await router.start();
+  assert.equal(pending.has('0:60000'), false);
+  await router.suspend();
+  assert.equal(pending.has('0:60000'), true);
+  clock(80_000);
+  await router.start();
+  await router.deliver({ routine: { id: '0', name: 'Reminder' }, run: { slotAt: 60_000, catchUp: true },
+    text: 'Send draft (was due at 9:00 AM)', channels: ['desktop'], severity: 'normal' });
+  assert.deepEqual(calls.at(-1), ['deliver', {
+    key: '0:60000', title: 'Reminder', body: 'Send draft (was due at 9:00 AM)', severity: 'normal', items: undefined, dueAt: 60_000,
+  }]);
+});

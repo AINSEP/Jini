@@ -1,4 +1,4 @@
-import { refusal, schedulerTool } from '../lib/tool.mjs';
+import { describeSchedule, refusal, schedulerTool } from '../lib/tool.mjs';
 
 function parseInstant(at) {
   if (Number.isSafeInteger(at) && at > 0 && at <= 8_640_000_000_000_000) return at;
@@ -25,11 +25,12 @@ export default schedulerTool(async ({ scheduler, input, timeZone, resolveAnchor,
     delivery: { channels: ['desktop'], severity: remind.severity ?? 'normal' },
     ...(remind.anchor ? { anchor: remind.anchor } : {}),
   }, { signal });
-}, ({ input }, workspace) => {
+}, async ({ input }, workspace) => {
   const remind = input.remind;
-  const zone = workspace?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const at = remind?.at ?? input.schedule?.at;
-  const time = at === undefined ? input.schedule?.time ?? input.schedule?.expression ?? 'relative to event' :
-    new Intl.DateTimeFormat('en', { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' }).format(parseInstant(at));
-  return [`${remind ? 'Reminder' : 'Schedule'}: ${remind?.text ?? input.name}, ${time} ${zone}`];
+  if (!remind) return [describeSchedule(input.name, input.schedule, workspace?.timeZone)];
+  const name = `Reminder: "${remind.text}"`;
+  // When an unbound manifest describes an anchor, keep the event identity in the copy.
+  if (remind.anchor && !workspace?.resolveAnchor) return [`${name}, relative to event ${remind.anchor.id}`];
+  const at = await reminderTime(remind, workspace?.resolveAnchor);
+  return [describeSchedule(name, { kind: 'once', at }, workspace?.timeZone)];
 });

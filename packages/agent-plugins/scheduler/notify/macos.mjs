@@ -47,3 +47,33 @@ export function createMacOSChannel({ request = nativeRequest(), appName = 'this 
     setLoginItem: enabled => invoke('loginItem', enabled),
   };
 }
+
+export function isMacOSBackgroundLaunch({ app, argv = process.argv }) {
+  return argv.includes('--background') || app.getLoginItemSettings().wasOpenedAtLogin === true;
+}
+
+export function bindMacOSNotificationLifecycle({ app, powerMonitor, router, wakeRoutines, report }) {
+  const suspend = () => { void router.suspend().catch(report); };
+  const resume = () => { void router.start().then(wakeRoutines).catch(report); };
+  let allowedToQuit = false;
+  let quitting = false;
+  function beforeQuit(event) {
+    if (allowedToQuit) return;
+    // Electron's before-quit event does not await promises, so defer quit until the OS is armed.
+    event.preventDefault();
+    if (quitting) return;
+    quitting = true;
+    void router.suspend().catch(report).finally(() => {
+      allowedToQuit = true;
+      app.quit();
+    });
+  }
+  powerMonitor.on('suspend', suspend);
+  powerMonitor.on('resume', resume);
+  app.on('before-quit', beforeQuit);
+  return () => {
+    powerMonitor.off('suspend', suspend);
+    powerMonitor.off('resume', resume);
+    app.off('before-quit', beforeQuit);
+  };
+}

@@ -2,6 +2,22 @@ export function refusal(code, message) {
   return Object.assign(new Error(`${code}: ${message}`), { code });
 }
 
+function asErrorResult(error, signal) {
+  if (signal?.aborted) return { error: 'ABORTED', message: 'The scheduler request was canceled.' };
+  // Phase 2 exposes its actionable error through ClientFacingError.
+  const apiError = error?.apiError;
+  const code = apiError?.details?.reason ?? apiError?.code ?? error?.code;
+  if (typeof code === 'string') return { error: code, message: apiError?.message ?? error.message };
+  return { error: 'SCHEDULER_FAILED', message: 'The scheduler could not complete this request.' };
+}
+
+function getWorkspace(workspace, capabilities) {
+  const context = workspace ?? capabilities?.scheduler;
+  if (!context?.scheduler) throw refusal('SCHEDULER_UNAVAILABLE', 'this workspace has no scheduler');
+  const timeZone = context.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return { ...context, timeZone };
+}
+
 export function schedulerTool(run, describeAffectedResources) {
   function withWorkspace(workspace) {
     return {
@@ -11,20 +27,29 @@ export function schedulerTool(run, describeAffectedResources) {
       async invoke({ input, signal, capabilities }) {
         try {
           signal?.throwIfAborted();
-          const context = workspace ?? capabilities?.scheduler;
-          if (!context?.scheduler) throw refusal('SCHEDULER_UNAVAILABLE', 'this workspace has no scheduler');
-          const timeZone = context.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-          return await run({ ...context, timeZone, input, signal });
+          return await run({ ...getWorkspace(workspace, capabilities), input, signal });
         } catch (error) {
-          // Phase 2 exposes its actionable error through ClientFacingError.
-          if (signal?.aborted) return { error: 'ABORTED', message: 'The scheduler request was canceled.' };
-          const code = error.apiError?.details?.reason ?? error.apiError?.code ?? error.code;
-          return typeof code === 'string'
-            ? { error: code, message: error.apiError?.message ?? error.message }
-            : { error: 'SCHEDULER_FAILED', message: 'The scheduler could not complete this request.' };
+          return asErrorResult(error, signal);
         }
       },
     };
   }
   return { ...withWorkspace(), withWorkspace };
+}
+
+export function describeSchedule(name, schedule, timeZone) {
+  if (!schedule) return name;
+  const zone = timeZone ?? schedule.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (schedule.kind === 'once') {
+    const at = new Intl.DateTimeFormat('en', { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' }).format(schedule.at);
+    return `${name}, ${at} ${zone}`;
+  }
+  if (schedule.kind === 'hourly') return `${name}, hourly at :${String(schedule.minute).padStart(2, '0')} ${zone}`;
+  return `${name}, ${schedule.kind} ${schedule.time ?? schedule.expression} ${zone}`;
+}
+
+export async function describeExistingSchedule({ input }, workspace) {
+  const row = await workspace?.scheduler?.get?.({ id: input.id });
+  return [describeSchedule(input.patch?.name ?? row?.name ?? `Schedule ${input.id}`,
+    input.patch?.schedule ?? row?.schedule, workspace?.timeZone)];
 }
