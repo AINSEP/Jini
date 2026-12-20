@@ -370,3 +370,21 @@ it('creates and copies screens through the executor with independent props and o
   await canvas.finishTurn({ ...turn, status: 'completed' });
   expect(await store.checkpoints(turn)).toMatchObject([{ status: 'completed', before: { revision: 0 }, after: next }]);
 });
+
+it('allows hosts to raise the HTML cap for screen add and update while retaining the default', async () => {
+  const { dependencies, seed } = designFixture();
+  const designCommands = {
+    ids: { newId: () => 'large-screen' },
+    authorize: async () => ({ boardId: seed.id, principal: dependencies.principal, run: { id: 'html-turn' } }),
+  };
+  const standard = createDesignCanvas(dependencies, { designCommands }).commands;
+  const custom = createDesignCanvas(dependencies, { designCommands, screenHtmlMaxLength: 16_002 }).commands;
+  const ref = { appId: 'app', boardId: seed.id };
+  const html = 'a'.repeat(16_001);
+  const add = { ...ref, mutation: { command: 'screen.add', title: 'Long', html, frame: 'desktop' } } as const;
+  await expect(standard.mutate(add)).rejects.toThrow('up to 16000 characters');
+  await expect(custom.mutate(add)).resolves.toMatchObject({ value: { id: 'large-screen', html } });
+  const update = { ...ref, mutation: { command: 'screen.update', screenId: 'large-screen', revision: 0, patch: { html: html + 'b' } } } as const;
+  await expect(standard.mutate(update)).rejects.toThrow('up to 16000 characters');
+  await expect(custom.mutate(update)).resolves.toMatchObject({ value: { html: html + 'b' } });
+});
