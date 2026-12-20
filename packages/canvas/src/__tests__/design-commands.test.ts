@@ -1,8 +1,11 @@
+import { Validator } from '@cfworker/json-schema';
 import { createToolRegistry } from '@jini-ai/core';
 import { createToolExecutor } from '@jini-ai/daemon';
+import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';
 import { expect, it, vi } from 'vitest';
-import { createDesignCanvas } from '../index.js';
+import { createCanvasHtmlPort, createDesignCanvas, designCommandSchemas, type DesignCommandId, type DesignCommandInput } from '../index.js';
 import { revisionLegacyScreens } from '../screen-revisions.js';
+import { createMemoryCanvasStore } from '../test-support/memory-store.js';
 import { designFixture } from './design-fixture.js';
 
 it('rejects stale screen edits while retaining independent sketch changes', async () => {
@@ -238,4 +241,109 @@ it.each([false, true])('keeps a no-op patch unchanged and places a copy with a c
     .toMatchObject({ boardRevision: 1, value: { revision: 1 } });
   expect(await commands.mutate({ ...board, mutation: { command: 'screen.duplicate', screenId: 'start', revision: 1 } }))
     .toMatchObject({ boardRevision: 2, value: { x: scaleWidth ? 412.5 : 812.5, revision: 0 } });
+});
+
+it('creates and copies screens through the executor with independent props and optional outgoing links', async () => {
+  const { seed, dependencies } = designFixture();
+  const screen = { ...seed.screens[0]!, revision: 4, scale: 0.5, css: 'h1 { color: red }',
+    html: '<h1 data-agent-element="title"><span data-prop="label">Old</span><i data-prop="show" hidden>Icon</i></h1>',
+  };
+  const instance = { screenId: screen.id, handle: 'title', componentId: 'heading', props: { label: 'Old', show: false } };
+  const outgoing = { id: 'self-link', screenId: screen.id, handle: 'title', targetId: screen.id, action: 'navigate' } as const;
+  const incoming = { ...outgoing, id: 'incoming', screenId: 'detail' };
+  const mark = { id: 'mark', kind: 'box', x: 440, y: 20, width: 120, height: 80, scale: 2 } as const;
+  const detail = { ...seed.screens[1]!, y: -1000, html: '<p data-agent-element="title">Detail</p>' };
+  const store = createMemoryCanvasStore({ boards: [{ ...seed, screens: [screen, detail],
+    components: [{ id: 'heading', text: 'Old', html: '<span data-prop="label">Old</span><i data-prop="show">Icon</i>',
+      properties: { label: 'text', show: 'boolean' } }],
+    instances: [instance], hotspots: [outgoing, incoming], items: [mark],
+  }] });
+  const commit = vi.spyOn(store, 'commit');
+  const ids = ['phone', 'none', 'copy', 'copied-link', 'self', 'redirected-link'].values();
+  const newId = vi.fn(() => ids.next().value!);
+  const turn = { boardId: seed.id, principal: dependencies.principal, run: { id: 'screen-tool-turn' } };
+  const html = createCanvasHtmlPort({ scan: scanHtmlRegions });
+  let allowed = false;
+  const ports = { ...dependencies, store, html, policy: { authorize: () => allowed ? 'allow' as const : 'deny' as const } };
+  const registry = createToolRegistry({});
+  const canvas = createDesignCanvas(ports, { designCommands: { ids: { newId }, authorize: async () => turn } });
+  canvas.register({ registry });
+  const executor = createToolExecutor({ registry });
+  const execute = (toolId: DesignCommandId, input: unknown) => executor.execute({ ...turn, toolId, input });
+
+  const create = { boardId: seed.id, expectedRevision: 0, title: 'Phone', frame: 'phone',
+    viewportWidth: 320, html: '<p>Phone</p>', css: 'p { color: blue }' } satisfies DesignCommandInput<'design.screen.create'>;
+  const duplicate = { boardId: seed.id, expectedRevision: 1, screenId: screen.id,
+    screenRevision: 4 } satisfies DesignCommandInput<'design.screen.duplicate'>;
+  const toolIds = ['design.screen.create', 'design.screen.duplicate'] as const;
+  const unbound = createDesignCanvas(ports).registrations.map(row => row.descriptor.id);
+  for (const toolId of toolIds) {
+    expect(unbound).not.toContain(toolId);
+    expect(canvas.registrations.find(row => row.descriptor.id === toolId)?.descriptor)
+      .toMatchObject({ readOnly: false, sideEffects: 'mutates-durable-state' });
+  }
+  expect(await execute(toolIds[0], create)).toMatchObject({ status: 'denied' });
+  expect(await execute(toolIds[1], { ...duplicate, expectedRevision: 0 })).toMatchObject({ status: 'denied' });
+  expect(newId).not.toHaveBeenCalled();
+  allowed = true;
+  const cases = [
+    [toolIds[0], create, { x: 0 }, 'y'],
+    [toolIds[0], create, { viewportWidth: 239 }, 'viewportWidth'],
+    [toolIds[1], duplicate, { links: false }, 'links'],
+  ] as const;
+  for (const [toolId, valid, patch, field] of cases) {
+    const commandSchema = new Validator(JSON.parse(JSON.stringify(designCommandSchemas[toolId])));
+    const invalid = { ...valid, ...patch, expectedRevision: 0 };
+    expect(commandSchema.validate(valid).valid).toBe(true);
+    expect(commandSchema.validate(invalid).valid).toBe(false);
+    expect(await execute(toolId, invalid)).toMatchObject({ status: 'failed', errorKind: 'validation',
+      error: expect.stringMatching(new RegExp(field + ' must be .+ Details: canvas.input.field$')),
+    });
+  }
+  const callerId = { ...duplicate, expectedRevision: 0, id: 'caller-chosen' };
+  const duplicateSchema = new Validator(JSON.parse(JSON.stringify(designCommandSchemas[toolIds[1]])));
+  expect(duplicateSchema.validate(callerId).valid).toBe(false);
+  // The core normalizer rejects unknown fields before the Canvas handler runs.
+  expect(await execute(toolIds[1], callerId)).toMatchObject({ status: 'failed', errorKind: 'validation',
+    error: expect.stringContaining("Unknown input 'id'.") });
+  expect(await execute(toolIds[0], create)).toMatchObject({ status: 'completed',
+    output: { revision: 1, screenId: 'phone', screenRevision: 0 } });
+  expect(await execute('design.screen.elements', { boardId: seed.id, screenId: screen.id })).toMatchObject({
+    output: { revision: 1, screenRevision: 4, elements: [{ handle: 'title', textEditable: false }] },
+  });
+  const beforeFailures = await store.read(turn);
+  expect(await execute(toolIds[1], { ...duplicate, screenRevision: 3 })).toMatchObject({ status: 'failed',
+    error: expect.stringContaining('Screen start changed. Reload it before editing. Details: canvas.screen.stale') });
+  expect(await store.read(turn)).toEqual(beforeFailures);
+  expect(commit).toHaveBeenCalledTimes(1);
+
+  expect(await execute(toolIds[1], duplicate)).toMatchObject({ status: 'completed',
+    output: { revision: 2, screenId: 'none', screenRevision: 0 } });
+  expect(await execute(toolIds[1], { ...duplicate, expectedRevision: 2, links: 'copy', x: 30, y: 900 })).toMatchObject({
+    status: 'completed', output: { revision: 3, screenId: 'copy', screenRevision: 0 },
+  });
+  expect(await execute(toolIds[1], { ...duplicate, expectedRevision: 3, links: 'self', x: 500, y: 900 })).toMatchObject({
+    status: 'completed', output: { revision: 4, screenId: 'self', screenRevision: 0 },
+  });
+  const next = (await store.read(turn))!;
+  expect(next.startScreenId).toBe(screen.id);
+  expect(next.screens[2]).toMatchObject({ id: 'phone', width: 390, height: 844, viewportWidth: 320, x: 0, y: 0, css: create.css });
+  expect(next.screens[3]).toEqual({ ...screen, id: 'none', title: 'Screen copy', x: 712, revision: 0 });
+  expect(next.instances).toEqual([instance, ...['none', 'copy', 'self'].map(screenId => ({ ...instance, screenId }))]);
+  const planned = commit.mock.calls[1]![0].next;
+  expect(planned.instances[1]?.props).not.toBe(planned.instances[0]?.props);
+  expect(next.hotspots).toEqual([outgoing, incoming,
+    { ...outgoing, id: 'copied-link', screenId: 'copy' },
+    { ...outgoing, id: 'redirected-link', screenId: 'self', targetId: 'self' },
+  ]);
+
+  // A failed parse must leave the preceding successful checkpoint intact.
+  newId.mockReturnValueOnce('invalid');
+  const duplicated = '<p data-agent-element="same"></p>'.repeat(2);
+  expect(await execute(toolIds[0], { ...create, expectedRevision: 4, html: duplicated })).toMatchObject({ status: 'failed',
+    error: expect.stringContaining('Handle same occurs twice or more on invalid. Details: canvas.handle.duplicate') });
+  expect(await store.read(turn)).toEqual(next);
+  expect(commit).toHaveBeenCalledTimes(4);
+  await canvas.finishTurn({ ...turn, status: 'completed' });
+  expect(await store.checkpoints(turn)).toMatchObject([{ status: 'completed', before: { revision: 0 }, after: next }]);
 });
