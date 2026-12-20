@@ -163,35 +163,6 @@ test('Chromium measures offscreen handles with fonts in one offline frame and cl
   assert.equal(requests, 0);
 });
 
-test('Chromium measures offscreen handles with fonts in one offline frame and cleans up on timeout', { timeout }, async (t) => {
-  let requests = 0;
-  const assets = createServer((_request, response) => { requests++; response.writeHead(404).end(); });
-  await new Promise(resolve => assets.listen(0, '127.0.0.1', resolve));
-  t.after(() => assets.close());
-  const asset = JSON.stringify(`http://127.0.0.1:${assets.address().port}/blocked.png`);
-  const url = await serveCanvasFixture(t);
-  const browser = await launchChromium(t);
-  await browser.open(url);
-  await browser.waitFor('typeof window.canvasSmoke?.measure === "function"');
-  const measure = scenario => browser.eval(`window.canvasSmoke.measure(${asset}, ${JSON.stringify(scenario)})`);
-  const normal = await measure('normal');
-  assert.deepEqual(normal.rows?.map(row => row.handle), ['below["fold"]', 'image']);
-  assert.deepEqual(normal.rows[0].box, { x: 0, y: 320, width: 80, height: 22 });
-  assert.equal(normal.rows[0].font, 'OfflineFixture');
-  assert.equal(normal.loadedFont, true);
-  assert.equal(normal.peakFrames, 1);
-  assert.equal(normal.framesRemaining, 0);
-  assert.deepEqual(await measure('swapped'), {
-    error: 'Screen start no longer matches revision 3. Details: canvas.document.stale',
-    loadedFont: false, peakFrames: 0, framesRemaining: 0,
-  });
-  const timedOut = await measure('timeout');
-  assert.equal(timedOut.error, 'Offline rendering exceeded 1000 ms. Details: canvas.document.timeout');
-  assert.equal(timedOut.peakFrames, 1);
-  assert.equal(timedOut.framesRemaining, 0);
-  assert.equal(requests, 0);
-});
-
 async function clickDrawingMenu(browser, action) {
   const menu = '[data-testid="main-menu-trigger"]';
   const item = `[data-testid="sketch-menu-export-${action}"]`;
