@@ -1,4 +1,5 @@
 import { ToolInputError } from '@jini-ai/core';
+import { diagnosticLabel, rejectInput } from '../../commands/input.js';
 import type { CaptureDeadline } from './deadline.js';
 
 export interface CaptureViewport {
@@ -30,28 +31,31 @@ export function createCaptureFrame({ document, html, viewport }: {
   return frame;
 }
 
-function loadedDocument(frame: HTMLIFrameElement): Document {
+function loadedDocument(frame: HTMLIFrameElement, screenId?: string): Document {
   const doc = frame.contentDocument;
   if (!doc?.head?.querySelector(`meta[${POLICY_MARKER}]`) || !doc.body) {
     throw new ToolInputError({ message: 'The offline capture document did not load.' });
   }
   if (doc.querySelector(ACTIVE_DOCUMENT_CONTENT)) {
+    // Measurement diagnostics identify the pinned screen; PNG capture keeps its existing error.
+    if (screenId !== undefined) rejectInput('canvas.document.unsafe', `Screen ${diagnosticLabel(screenId)} contains blocked active content.`);
     throw new ToolInputError({ message: 'Capture requires a script-free document without embedded browsing contexts.' });
   }
   return doc;
 }
 
-export async function loadCaptureFrame({ body, frame, deadline }: {
+export async function loadCaptureFrame({ body, frame, deadline, screenId }: {
   body: HTMLElement;
   frame: HTMLIFrameElement;
   deadline: CaptureDeadline;
+  screenId?: string;
 }): Promise<Document> {
   const events = new AbortController();
   const loaded = new Promise<void>((resolve) => frame.addEventListener('load', () => resolve(), { once: true, signal: events.signal }));
   try {
     body.append(frame);
     await deadline.wait(loaded);
-    return loadedDocument(frame);
+    return loadedDocument(frame, screenId);
   } finally {
     events.abort();
   }
