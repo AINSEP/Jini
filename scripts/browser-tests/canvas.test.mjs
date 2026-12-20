@@ -308,8 +308,10 @@ test('Chromium navigates lint findings by keyboard and drops obsolete revisions'
   await browser.key({ type: 'rawKeyDown', key: 'Tab', windowsVirtualKeyCode: 9 });
   await browser.key({ type: 'keyUp', key: 'Tab', windowsVirtualKeyCode: 9 });
   assert.equal(await browser.eval(`document.activeElement === ${schedule}.querySelector("button")`), true);
-  await browser.key({ type: 'keyDown', key: 'Enter', windowsVirtualKeyCode: 13 });
-  await browser.key({ type: 'keyUp', key: 'Enter', windowsVirtualKeyCode: 13 });
+  // Space activates a focused native button on key release.
+  await browser.key({ type: 'rawKeyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+  await browser.key({ type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+  await browser.waitFor('document.querySelector("output").textContent === "schedule/summary"');
   assert.equal(await browser.eval('document.querySelector("output").textContent'), 'schedule/summary');
 
   await browser.eval(`${advance}.click()`);
