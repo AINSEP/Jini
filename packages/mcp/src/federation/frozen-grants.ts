@@ -94,18 +94,20 @@ export async function refreshFrozenFederationGrants(
       if (frozen.sourcePresent) removedConnectionIds.push(connectionId);
       hideConnection({ frozen });
       frozen.sourcePresent = false;
-    } else if (JSON.stringify(current.config.origin) !== JSON.stringify(frozen.config.origin)) {
-      // Old handlers must stop using the original endpoint before opening the replacement.
+      continue;
+    }
+    if (!isDeepStrictEqual(current.config.origin, frozen.config.origin)) {
+      // Revoke old handlers before opening a replacement endpoint.
       hideConnection({ frozen });
       active?.delete(connectionId);
       replaceConnectionIds.push(connectionId);
       await frozen.session.close({}).catch(() => undefined);
-    } else {
-      frozen.sourcePresent = true;
-      // A listing error must not prevent refreshing another roster connection.
-      const report = await refreshConnection({ registry, frozen, current }).catch(() => null);
-      if (report) reports.push({ connectionId, report, isPreset: false });
+      continue;
     }
+    frozen.sourcePresent = true;
+    // A listing error must not prevent refreshing another roster connection.
+    const report = await refreshConnection({ registry, frozen, current }).catch(() => null);
+    if (report) reports.push({ connectionId, report, isPreset: false });
   }
   return { reports, removedConnectionIds, replaceConnectionIds };
 }

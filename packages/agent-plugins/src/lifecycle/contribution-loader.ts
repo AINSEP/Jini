@@ -36,8 +36,21 @@ export interface LoadPluginContributionsOptional {
   readonly packageRefusal?: (input: { readonly plugin: TrustedPluginPackage }) => string | undefined;
 }
 
-function fallbackQuery(fallback: { readonly filename: string } | undefined) {
-  return fallback ? { fallbackFilename: fallback.filename } : {};
+async function readContribution<D, T>({ readFile, plugin, definition }: {
+  readFile: PluginContributionPorts['readFile']; plugin: TrustedPluginPackage; definition: PluginContributionDefinition<D, T>;
+}): Promise<{ raw: string; source: Pick<PluginContributionDefinition<D, T>, 'filename' | 'parse'> } | { refusals: readonly string[] }> {
+  try {
+    return { raw: await readFile({ plugin, filename: definition.filename }), source: definition };
+  } catch (error) {
+    const fallback = definition.fallback;
+    // An unsafe or unreadable primary path must surface its own error.
+    if (fallback && (error as NodeJS.ErrnoException | null)?.code === 'ENOENT') {
+      return { raw: await readFile({ plugin, filename: fallback.filename }), source: fallback };
+    }
+    const refusals = definition.onReadError?.({ plugin, error });
+    if (refusals === undefined) throw error;
+    return { refusals };
+  }
 }
 
 /** Bind traversal to the lifecycle's existing trust/read/import owner. Parser and error policies
@@ -54,20 +67,9 @@ export function createPluginContributionLoader(required: PluginContributionPorts
     _options: Record<string, never> = {},
   ): Promise<PluginContributionResult<T>> {
     const { plugin, definition } = input;
-    let raw: string;
-    let source = definition;
-    try { raw = await required.readFile({ plugin, filename: definition.filename }); }
-    catch (error) {
-      const fallback = definition.fallback;
-      // A malformed or unsafe primary path must surface its own error.
-      if (!fallback || (error as NodeJS.ErrnoException | null)?.code !== 'ENOENT') {
-        const refusals = definition.onReadError?.({ plugin, error });
-        if (refusals === undefined) throw error;
-        return { items: [], refusals };
-      }
-      source = { ...definition, ...fallback };
-      raw = await required.readFile({ plugin, filename: source.filename });
-    }
+    const read = await readContribution({ readFile: required.readFile, plugin, definition });
+    if ('refusals' in read) return { items: [], refusals: read.refusals };
+    const { raw, source } = read;
     const parsed = source.parse({ raw });
     if (!parsed.ok) return { items: [], refusals: [`${definition.contribution} from '${plugin.pluginId}' were not loaded: ${source.filename} is invalid: ${parsed.reason}`] };
     const items: T[] = [];
@@ -91,7 +93,7 @@ export function createPluginContributionLoader(required: PluginContributionPorts
     const { packageRefusal, requireActive = true, ...discovery } = options;
     const verdicts = await required.findPackages({
       ...discovery, workspaceId: input.workspaceId, filename: definition.filename,
-      ...fallbackQuery(definition.fallback), contribution: definition.contribution, requireActive: definition.kind === 'executable' || requireActive,
+      ...(definition.fallback ? { fallbackFilename: definition.fallback.filename } : {}), contribution: definition.contribution, requireActive: definition.kind === 'executable' || requireActive,
     });
     const items: T[] = [];
     const refusals: string[] = [];
