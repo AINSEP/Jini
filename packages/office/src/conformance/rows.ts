@@ -40,10 +40,11 @@ export function testRevisionedStoreConformance(
       const row = { title: 'saved' };
       await docs.transact(async tx => {
         const created = await tx.create(doc, row);
-        await tx.appendHistory(doc, { revision: created.revision, snapshot: row });
+        const append = tx.appendHistory(doc, { revision: created.revision, snapshot: row });
+        row.title = 'external mutation';
+        await append;
         const changed = await tx.compareAndSwap(doc, 1, { title: 'second' });
         await tx.appendHistory(doc, { revision: changed.revision, snapshot: changed.row });
-        row.title = 'external mutation';
       });
       const history = await docs.transact(tx => tx.readHistory(doc));
       expect(history).toEqual([

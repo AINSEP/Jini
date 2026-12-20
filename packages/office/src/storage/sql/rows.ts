@@ -92,9 +92,9 @@ function queries<Row, Ref extends string>(kernel: OfficeSqliteKernel, entity: st
         WHERE ${where(ref)} AND revision = ${revision} RETURNING *`);
       return saved && decode<Row, Ref>(saved);
     },
-    async appendHistory(ref: Ref, entry: HistoryEntry) {
+    async appendHistory(ref: Ref, entry: Uint8Array) {
       await kernel.execute(sql`INSERT INTO office_history(entity, ref, entry)
-        VALUES (${entity}, ${key(ref)}, ${encode(entry)})`);
+        VALUES (${entity}, ${key(ref)}, ${entry})`);
     },
     async readHistory(ref: Ref) {
       const rows = await kernel.query(sql<{ entry: Uint8Array }>`
@@ -139,9 +139,11 @@ function configureTransaction<Row, Ref extends string>(
       return change(ref, expected, sql`content = ${encode(row)}`);
     },
     appendHistory: (ref, entry) => run(async () => {
+      // Own the history snapshot before the asynchronous row existence check.
+      const encoded = encode(entry);
       await load(ref);
       assertActive();
-      await query.appendHistory(ref, entry);
+      await query.appendHistory(ref, encoded);
     }),
     readHistory: ref => run(() => query.readHistory(ref)),
     setTrash: (ref, expected, trashed) => change(ref, expected, sql`trashed = ${Number(trashed)}`),
