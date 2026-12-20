@@ -107,6 +107,7 @@ import {
   type RoutineStore,
   type RoutineUpdateInput,
 } from '../index.js';
+import { listRoutineOccurrences, type RoutineOccurrence } from '../routines/occurrences.js';
 import { parseJobFields, configuredRoutine, withRoutineWarnings, assertRoutineResume } from '../routines/job-configuration.js';
 import {
   attachNextRunAt, ROUTINE_NOT_FOUND_MESSAGE,
@@ -547,6 +548,30 @@ export function createRoutineCancelRunRoute({ path, copy }: RoutePathCopy, _opti
   }, { requireSameOrigin: true });
 }
 
+function rangeInstant(value: unknown): number {
+  return typeof value === 'string' && /(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? Date.parse(value) : NaN;
+}
+
+export function createRoutineOccurrencesRoute({ path }: RoutePathCopy, _optional = {}) {
+  return defineJsonRoute<{ from: number; to: number }, { occurrences: RoutineOccurrence[] }, Pick<RoutineHttpDeps, 'store' | 'tenant'>>({
+    method: 'get', path,
+    parse: ({ query }) => {
+      const from = rangeInstant(query.from);
+      const to = rangeInstant(query.to);
+      if (!(to > from && to - from <= 50 * 86_400_000)) {
+        const reason = 'ROUTINE_OCCURRENCE_RANGE_INVALID';
+        return err({ error: { ...validationError({ message: `${reason}: provide offset timestamps for a positive range of up to 50 days` }), details: { reason } } });
+      }
+      return ok({ value: { from, to } });
+    },
+    handle: async ({ input, deps }) => {
+      const routines = await deps.store.list(deps.tenant === undefined ? undefined : { tenant: deps.tenant });
+      return ok({ value: { occurrences: listRoutineOccurrences(routines, input) } });
+    },
+  });
+}
+
+export const routineOccurrencesRoute = createRoutineOccurrencesRoute({ path: '/api/routines/occurrences', copy: {} });
 export const routinePauseRoute = createRoutinePauseRoute({ path: '/api/routines/:id/pause', copy: {} });
 export const routineResumeRoute = createRoutineResumeRoute({ path: '/api/routines/:id/resume', copy: {} });
 export const routineHandlersRoute = createRoutineHandlersRoute({ path: '/api/routines/handlers', copy: {} });
@@ -558,6 +583,7 @@ export function routineRoutes({ deps, host }: { readonly deps: RoutineHttpDeps; 
     gatedJsonRoute({ spec: routineListRoute, deps, host }),
     gatedJsonRoute({ spec: routineCreateRoute, deps, host }),
     gatedJsonRoute({ spec: routineHandlersRoute, deps, host }),
+    gatedJsonRoute({ spec: routineOccurrencesRoute, deps, host }),
     gatedJsonRoute({ spec: routineGetRoute, deps, host }),
     gatedJsonRoute({ spec: routineUpdateRoute, deps, host }),
     gatedJsonRoute({ spec: routineDeleteRoute, deps, host }),

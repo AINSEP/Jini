@@ -29,7 +29,7 @@ export type RoutineCommandOptions = {
 type ActorAndId = { actor: RoutineActor; id: string };
 
 export interface RoutineCommandsRequired {
-  readonly store: Pick<RoutineStore, 'list' | 'get' | 'create' | 'update' | 'setEnabled' | 'delete' | 'listRuns'>;
+  readonly store: Pick<RoutineStore, 'list' | 'get' | 'create' | 'update' | 'setEnabled' | 'delete' | 'listRuns' | 'cancelAnchor'>;
   readonly service: Pick<RoutineService, 'rescheduleOne' | 'unschedule'> &
     Partial<Pick<RoutineService, 'jobHandler' | 'validateJob' | 'describeRun'>> & {
     runNow(required: { readonly routineId: string }): Promise<{ runId?: string; projectId?: string; conversationId?: string; agentRunId?: string }>;
@@ -145,6 +145,13 @@ export function createRoutineCommands(required: RoutineCommandsRequired, options
     return { ...refusals[availability], status: 503, ok: false, availability };
   }
 
+  async function scopedRoutine(id: string): Promise<Routine | null> {
+    const routine = await store.get({ id });
+    // The host-selected tenant scopes identity operations as well as listing.
+    if (required.tenant !== undefined && routine?.tenant !== required.tenant) return null;
+    return routine;
+  }
+
   function committed(kind: Command, routine: Routine | null) {
     // A vanished row is a refusal and triggers no scheduling.
     if (routine === null) return missing;
@@ -161,7 +168,7 @@ export function createRoutineCommands(required: RoutineCommandsRequired, options
     async get({ actor, id }: ActorAndId, _optional: Record<string, never> = {}) {
       const denial = await gate(actor);
       if (denial) return denial;
-      const routine = await store.get({ id });
+      const routine = await scopedRoutine(id);
       return routine ? { ok: true as const, routine: publicRow(routine) } : missing;
     },
     async create({ actor, draft }: { actor: RoutineActor; draft: Draft }, options: RoutineCommandOptions = {}) {
@@ -184,7 +191,7 @@ export function createRoutineCommands(required: RoutineCommandsRequired, options
     async update({ actor, id, patch }: ActorAndId & { patch: Patch }, options: RoutineCommandOptions = {}) {
       const denial = await gate(actor);
       if (denial) return denial;
-      const previous = await store.get({ id });
+      const previous = await scopedRoutine(id);
       if (!previous) return missing;
       const picked = pick(patch, CONFIG_FIELDS);
       const changes = { ...picked, ...commandJobFields(picked) } as RoutineUpdateInput;
@@ -199,14 +206,27 @@ export function createRoutineCommands(required: RoutineCommandsRequired, options
     async setEnabled({ actor, id, enabled }: ActorAndId & { enabled: boolean }, options: RoutineCommandOptions = {}) {
       const denial = await gate(actor);
       if (denial) return denial;
-      const current = enabled ? await store.get({ id }) : undefined;
+      const current = enabled || required.tenant !== undefined ? await scopedRoutine(id) : undefined;
+      if (required.tenant !== undefined && !current) return missing;
       assertRoutineResume(current);
       const revision = options.expectedRevision ?? current?.revision;
       return committed('setEnabled', await store.setEnabled({ id, enabled }, revision === undefined ? {} : { expectedRevision: revision }));
     },
+    async cancelAnchor({ actor, id, note }: ActorAndId & { note: string }, options: RoutineCommandOptions = {}) {
+      const denial = await gate(actor);
+      if (denial) return denial;
+      if (!store.cancelAnchor) {
+        return { ok: false as const, reason: 'ROUTINE_ANCHOR_UNAVAILABLE', status: 503,
+          message: 'ROUTINE_ANCHOR_UNAVAILABLE: this routine store cannot record anchor cancellations' };
+      }
+      if (required.tenant !== undefined && !await scopedRoutine(id)) return missing;
+      const routine = await store.cancelAnchor({ id, note }, options.expectedRevision === undefined ? {} : { expectedRevision: options.expectedRevision });
+      return committed('setEnabled', routine);
+    },
     async delete({ actor, id }: ActorAndId, options: RoutineCommandOptions = {}) {
       const denial = await gate(actor);
       if (denial) return denial;
+      if (required.tenant !== undefined && !await scopedRoutine(id)) return missing;
       // A missing or stale row must not unschedule a different committed revision.
       if (!await store.delete({ id }, options.expectedRevision === undefined ? {} : { expectedRevision: options.expectedRevision })) return missing;
       afterCommit('delete', id, false);
@@ -216,7 +236,7 @@ export function createRoutineCommands(required: RoutineCommandsRequired, options
       const denial = await gate(actor);
       if (denial) return denial;
       // Only known routines can launch from this surface.
-      const routine = await store.get({ id });
+      const routine = await scopedRoutine(id);
       if (!routine) return missing;
       const { runId, projectId, conversationId, agentRunId } = await service.runNow({ routineId: id });
       return { ok: true as const, run: routine.job ? { runId } : { projectId, conversationId, agentRunId } };
@@ -225,7 +245,7 @@ export function createRoutineCommands(required: RoutineCommandsRequired, options
       const denial = await gate(actor);
       if (denial) return denial;
       // Distinguish a missing routine from an existing routine with an empty history.
-      const routine = await store.get({ id });
+      const routine = await scopedRoutine(id);
       if (!routine) return missing;
       const page = await store.listRuns({ routineId: id }, options);
       const runs = await Promise.all(page.items.map(async run => {

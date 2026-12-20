@@ -129,6 +129,8 @@ export type {
 } from './routines.js';
 export {
   routineRoutes,
+  createRoutineOccurrencesRoute,
+  routineOccurrencesRoute,
   createRoutineListRoute, createRoutineCreateRoute, createRoutineGetRoute, createRoutineUpdateRoute,
   createRoutineDeleteRoute, createRoutineRunNowRoute, createRoutineRunsRoute,
   createRoutinePauseRoute, createRoutineResumeRoute, createRoutineHandlersRoute, createRoutineCancelRunRoute,

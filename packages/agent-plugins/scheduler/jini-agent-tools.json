@@ -1,0 +1,897 @@
+{
+  "schemaVersion": 1,
+  "tools": [
+    {
+      "name": "scheduler_context",
+      "description": "Read the current time, workspace IANA zone and registered job schemas before interpreting a schedule.",
+      "effect": "read",
+      "module": "tools/context.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scheduler_create",
+      "description": "Create a scheduled job or a reminder with either an explicit instant or an event anchor.",
+      "effect": "write",
+      "module": "tools/create.mjs",
+      "inputSchema": {
+        "oneOf": [
+          {
+            "required": [
+              "remind"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "name"
+                  ]
+                },
+                {
+                  "required": [
+                    "schedule"
+                  ]
+                },
+                {
+                  "required": [
+                    "job"
+                  ]
+                },
+                {
+                  "required": [
+                    "missedRun"
+                  ]
+                },
+                {
+                  "required": [
+                    "limits"
+                  ]
+                },
+                {
+                  "required": [
+                    "delivery"
+                  ]
+                },
+                {
+                  "required": [
+                    "grants"
+                  ]
+                },
+                {
+                  "required": [
+                    "spend"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "required": [
+              "name",
+              "schedule",
+              "job"
+            ],
+            "not": {
+              "required": [
+                "remind"
+              ]
+            }
+          }
+        ],
+        "type": "object",
+        "properties": {
+          "remind": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                ]
+              },
+              "anchor": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "offsetMs": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "source",
+                  "id",
+                  "offsetMs"
+                ],
+                "additionalProperties": false
+              },
+              "severity": {
+                "enum": [
+                  "low",
+                  "normal",
+                  "high",
+                  "critical"
+                ]
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "required": [
+                  "at"
+                ]
+              },
+              {
+                "required": [
+                  "anchor"
+                ]
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "once"
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "at": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "kind",
+                  "timezone",
+                  "at"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "cron"
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "expression": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "dialect": {
+                    "const": "extended"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "timezone",
+                  "expression"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "hourly"
+                  },
+                  "minute": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 59
+                  }
+                },
+                "required": [
+                  "kind",
+                  "minute"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "daily"
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "time": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "kind",
+                  "timezone",
+                  "time"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "weekdays"
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "time": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "kind",
+                  "timezone",
+                  "time"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "weekly"
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "time": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "weekday": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 6
+                  }
+                },
+                "required": [
+                  "kind",
+                  "timezone",
+                  "time",
+                  "weekday"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "job": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "minLength": 1
+              },
+              "input": {}
+            },
+            "required": [
+              "kind",
+              "input"
+            ],
+            "additionalProperties": false
+          },
+          "missedRun": {
+            "enum": [
+              "catch-up-one",
+              "skip"
+            ]
+          },
+          "limits": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "timeMs": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "tokens": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "costMicros": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delivery": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "channels": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "severity": {
+                    "enum": [
+                      "low",
+                      "normal",
+                      "high",
+                      "critical"
+                    ]
+                  },
+                  "meta": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "required": [
+                  "channels",
+                  "severity"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "grants": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "browser": {
+                    "enum": [
+                      "none",
+                      "read",
+                      "full"
+                    ]
+                  },
+                  "denyTools": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "spend": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "autoPay": {
+                    "type": "boolean"
+                  },
+                  "capMicros": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "currency": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "per": {
+                    "enum": [
+                      "run",
+                      "day",
+                      "week",
+                      "month"
+                    ]
+                  }
+                },
+                "required": [
+                  "autoPay"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scheduler_list",
+      "description": "List saved schedules by optional offset and limit.",
+      "effect": "read",
+      "module": "tools/list.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scheduler_history",
+      "description": "Read recent run history, optionally for one schedule, before a sequence cursor.",
+      "effect": "read",
+      "module": "tools/history.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "before": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scheduler_update",
+      "description": "Change a saved schedule by ID.",
+      "effect": "write",
+      "module": "tools/update.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "patch": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "schedule": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "once"
+                      },
+                      "timezone": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "at": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "timezone",
+                      "at"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "cron"
+                      },
+                      "timezone": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "expression": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "dialect": {
+                        "const": "extended"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "timezone",
+                      "expression"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "hourly"
+                      },
+                      "minute": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 59
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "minute"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "daily"
+                      },
+                      "timezone": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "time": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "timezone",
+                      "time"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "weekdays"
+                      },
+                      "timezone": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "time": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "timezone",
+                      "time"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "weekly"
+                      },
+                      "timezone": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "time": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "weekday": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 6
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "timezone",
+                      "time",
+                      "weekday"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "job": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "input": {}
+                },
+                "required": [
+                  "kind",
+                  "input"
+                ],
+                "additionalProperties": false
+              },
+              "missedRun": {
+                "enum": [
+                  "catch-up-one",
+                  "skip"
+                ]
+              },
+              "limits": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "timeMs": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "tokens": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "costMicros": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "delivery": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "channels": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "severity": {
+                        "enum": [
+                          "low",
+                          "normal",
+                          "high",
+                          "critical"
+                        ]
+                      },
+                      "meta": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    "required": [
+                      "channels",
+                      "severity"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "grants": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "browser": {
+                        "enum": [
+                          "none",
+                          "read",
+                          "full"
+                        ]
+                      },
+                      "denyTools": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "spend": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "autoPay": {
+                        "type": "boolean"
+                      },
+                      "capMicros": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "currency": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "per": {
+                        "enum": [
+                          "run",
+                          "day",
+                          "week",
+                          "month"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "autoPay"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "patch"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scheduler_pause",
+      "description": "Pause a saved schedule.",
+      "effect": "write",
+      "module": "tools/pause.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scheduler_resume",
+      "description": "Resume a paused schedule.",
+      "effect": "write",
+      "module": "tools/resume.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scheduler_cancel",
+      "description": "Cancel an active run by run ID, or delete the schedule if no run ID is given.",
+      "effect": "write",
+      "module": "tools/cancel.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

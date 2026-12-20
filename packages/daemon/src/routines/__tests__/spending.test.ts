@@ -1,3 +1,4 @@
+import { SQLITE_ROUTINE_AHEAD_SCHEMA } from '../sql/migrations/0004_jini_routine_ahead.js';
 import Database from 'better-sqlite3';
 import { createToolRegistry, type RunRef, type ToolRegistration, type ToolSpendQuote } from '@jini-ai/core';
 import { assertToolIsWirable } from '@jini-ai/core/registration-kit';
@@ -25,6 +26,7 @@ function database() {
   db.exec(SQLITE_ROUTINES_SCHEMA);
   db.exec(SQLITE_ROUTINE_CREATOR_KIND_SCHEMA);
   db.exec(SQLITE_ROUTINE_JOBS_SCHEMA);
+  db.exec(SQLITE_ROUTINE_AHEAD_SCHEMA);
   return db;
 }
 
