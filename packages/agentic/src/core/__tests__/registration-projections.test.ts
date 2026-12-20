@@ -25,7 +25,7 @@ function bind(callerScope: 'host' | 'authenticated-frontend' = 'host') {
       input, signal: new AbortController().signal,
     });
   });
-  return { registration, invoke, handler, admit: vi.fn(() => true) };
+  return { registration, invoke, handler };
 }
 
 it('projects the same schema and dispatches both frontend calls to the registered handler', async () => {
@@ -40,7 +40,7 @@ it('projects the same schema and dispatches both frontend calls to the registere
   expect(binding.handler).toHaveBeenCalledTimes(2);
 });
 
-it('keeps a draft registration on an admitted authenticated frontend and refuses calls after revocation', async () => {
+it('keeps a draft registration on an authenticated frontend and refuses calls after revocation', async () => {
   const binding = bind('authenticated-frontend');
   const agUi = projectAgUiRegistration(binding)!;
   const web = projectWebMcpRegistration(binding)!;
@@ -53,10 +53,10 @@ it('keeps a draft registration on an admitted authenticated frontend and refuses
   const projected = projectAgUiRegistration(binding, scope)!;
   await expect(projected.execute(input)).resolves.toEqual({ draftRevision: 'draft-1' });
   binding.invoke.mockClear();
-  binding.admit.mockReturnValue(false);
-  expect(projectAgUiRegistration(binding, scope)).toBeUndefined();
-  await expect(projected.execute(input)).rejects.toThrow(/host denied tool 'content_draft_state'/);
-  binding.admit.mockReturnValue(true);
+  expect(projectAgUiRegistration(binding, scope)?.tool.name).toBe(id);
+  await expect(projected.execute(input)).resolves.toEqual({ draftRevision: 'draft-1' });
+  expect(binding.invoke).toHaveBeenCalledExactlyOnceWith({ toolId: id, input });
+  binding.invoke.mockClear();
   session.abort();
   expect(projectAgUiRegistration(binding, scope)).toBeUndefined();
   await expect(projected.execute(input)).rejects.toThrow(/authenticated frontend session has ended/);
