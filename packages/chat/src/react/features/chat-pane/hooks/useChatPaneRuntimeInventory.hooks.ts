@@ -132,7 +132,7 @@ export function useChatPaneRuntimeInventory({
       // Without a host deadline there is no cheap staleness signal; Rescan stays the manual path.
       if (!pending && refreshAt !== undefined) settled.current = { refreshAt };
       retry.answered({ pending });
-      const retrying = pending && scheduleCatalogRetry(retry, refreshAt,
+      const retrying = pending && scheduleCatalogRetry(retry, refreshAt, nextAgents,
         () => void loadAgents({ fresh: true }));
       const stalled = pending && !retrying;
       retry.setStalled(stalled);
@@ -200,9 +200,18 @@ export function useChatPaneRuntimeInventory({
 }
 
 // A fresh read can recover a stale catalog, but scheduling still respects discovery cooldowns.
-function scheduleCatalogRetry(retry: InventoryRetry, refreshAt: number | undefined, reload: () => void): boolean {
+function scheduleCatalogRetry(retry: InventoryRetry, refreshAt: number | undefined, agents: readonly ChatPaneAgent[], reload: () => void): boolean {
+  const now = Date.now();
+  const nextRefreshAt = refreshAt ?? now;
+  // Root: a mismatched catalog could inherit a full 15-minute cache lifetime before its first fresh read.
+  // Only a successful answer may bypass that cache deadline; failure cooldowns and the hard stop stay intact.
+  // A later successful snapshot can renew its TTL past the original sweep deadline.
+  const fullInventoryLifetime = nextRefreshAt - now >= PENDING_DISCOVERY_WINDOW_MS;
+  const discoveryPending = agents.some(agent => agent.discoveryPending);
+  // If the host is actively discovering models, its short deadline is a deliberate cooldown.
+  const capCacheDelay = fullInventoryLifetime || !discoveryPending;
   return retry.schedule(reload, {
-    pending: true, nextRefreshAt: refreshAt ?? Date.now(), capCacheDelay: true,
+    pending: true, nextRefreshAt: capCacheDelay ? Math.min(nextRefreshAt, now + CATALOG_RECHECK_MS) : nextRefreshAt,
   });
 }
 
@@ -337,9 +346,8 @@ interface InventoryRetry {
   answered(input: { pending: boolean }): void;
   /** True while a discovery window exists, including after it stalled. */
   hasPendingWindow(): boolean;
-  /** Advances backoff; unanswered failures repeat the last step, pending discovery stops at its budget.
-   *  `capCacheDelay` lets a successful pending answer bypass a full inventory lifetime. */
-  schedule(attempt: () => void, options?: { pending?: boolean; nextRefreshAt?: number; capCacheDelay?: boolean }): boolean;
+  /** Advances backoff; unanswered failures repeat the last step, pending discovery stops at its budget. */
+  schedule(attempt: () => void, options?: { pending?: boolean; nextRefreshAt?: number }): boolean;
   /** Whether the last answer left agents awaiting a catalog with no retry left to schedule. */
   isStalled(): boolean;
   setStalled(stalled: boolean): void;
@@ -380,12 +388,9 @@ function useInventoryRetry(delaysMs: readonly number[]): InventoryRetry {
       pendingStepRef.current = 0;
       pendingDeadlineRef.current = undefined;
     };
-    const schedulePending = (attempt: () => void, nextRefreshAt: number, capCacheDelay: boolean): boolean => {
+    const schedulePending = (attempt: () => void, nextRefreshAt: number): boolean => {
       const now = Date.now();
       pendingDeadlineRef.current ??= now + PENDING_DISCOVERY_WINDOW_MS;
-      // A cached inventory can retain a full lifetime after a daemon restart. Cap that lifetime,
-      // while honoring the shorter cooldown the host deliberately gave an in-progress discovery.
-      if (capCacheDelay && nextRefreshAt - now >= PENDING_DISCOVERY_WINDOW_MS) nextRefreshAt = now + CATALOG_RECHECK_MS;
       const delay = pendingRetryDelayMs({
         delaysMs: delaysRef.current, step: pendingStepRef.current, now, deadline: pendingDeadlineRef.current, nextRefreshAt,
       });
@@ -401,9 +406,9 @@ function useInventoryRetry(delaysMs: readonly number[]): InventoryRetry {
         if (!pending) restart();
       },
       hasPendingWindow: () => pendingDeadlineRef.current !== undefined,
-      schedule: (attempt, { pending = false, nextRefreshAt = 0, capCacheDelay = false } = {}) => {
+      schedule: (attempt, { pending = false, nextRefreshAt = 0 } = {}) => {
         cancel();
-        if (pending) return schedulePending(attempt, nextRefreshAt, capCacheDelay);
+        if (pending) return schedulePending(attempt, nextRefreshAt);
         const delays = delaysRef.current;
         const delay = delays[Math.min(stepRef.current, delays.length - 1)];
         // An empty schedule disables automatic backoff, including before the first answer.
