@@ -28,6 +28,7 @@ export async function readWordText(
     return await isolatedWordText({ bytes: buffer, maximum: budget.maxOutputBytes, maxCharacters, parser: wordParser(format, docxText) }, signal);
   } catch (cause) {
     signal?.throwIfAborted();
+    // Keep an absent peer distinct from corrupt document or font data.
     if (cause instanceof FileProcessingError || cause instanceof MissingDocumentEngineError) throw cause;
     throw new FileProcessingError({ code: 'denied', message: `Could not decode the ${format} Word document body.`, cause });
   }

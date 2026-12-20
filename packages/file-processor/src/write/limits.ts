@@ -44,6 +44,7 @@ export async function writeBounded(
     bytes = await encode();
   } catch (error) {
     signal?.throwIfAborted();
+    // Keep install instructions visible through the encoder boundary.
     if (error instanceof FileProcessingError || error instanceof MissingDocumentEngineError) throw error;
     throw new FileProcessingError({ code: 'denied', cause: error, message: `The ${format} could not be encoded. Check that the source text, images or pages are valid.` });
   }

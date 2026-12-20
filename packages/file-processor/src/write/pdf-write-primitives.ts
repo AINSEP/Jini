@@ -20,6 +20,7 @@ export async function embedTextFont(pdf: PDFDocument, bytes?: Uint8Array, subset
     pdf.registerFontkit(fontkit);
     return await pdf.embedFont(fontBytes, { subset });
   } catch (cause) {
+    // Keep an absent peer distinct from corrupt document or font data.
     if (cause instanceof MissingDocumentEngineError) throw cause;
     throw new FileProcessingError({ code: 'denied', message: 'The PDF text font could not be embedded.', cause });
   }
