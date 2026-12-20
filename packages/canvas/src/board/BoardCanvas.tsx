@@ -13,7 +13,7 @@ function content({ element, props }: { element: BoardSceneElement; props: BoardC
   if (!screen) return null;
   if (documents.renderScreen) return documents.renderScreen({ screen, element, board });
   const marks = documents.marks?.({ screenId: screen.id, board });
-  return <ScreenFrame screen={screen} element={element} body={documents.resolveDocument({ screen, board })} {...(marks ? { marks } : {})} />;
+  return <ScreenFrame screen={screen} element={element} showRulers={props.showRulers ?? false} body={documents.resolveDocument({ screen, board })} {...(marks ? { marks } : {})} />;
 }
 
 function conflictNotice({ props, handle }: { props: BoardCanvasProps; handle: BoardLayoutHandle }): ReactNode {
@@ -42,6 +42,7 @@ function MountedBoard({
   return <div ref={root} className={props.className} style={{ position: 'relative', width: '100%', height: '100%' }}>
     <Surface boardId={board.id} mode={runtime.layoutConflict ? 'read-only' : props.mode} initialScene={runtime.initialScene} onConnect={runtime.onConnect} onChange={runtime.onChange}
       renderItem={element => <div style={{ width: '100%', height: '100%', pointerEvents: props.interactiveCards ? 'auto' : 'none' }}>{content({ element, props: liveProps })}</div>} />
+    {/* TODO(job 32): Render transient drag guides and gap labels above the scene. */}
     {runtime.layoutConflict ? conflictNotice({ props, handle: runtime.handle }) : null}
     {props.renderCopy?.({ board, selectedIds: runtime.selectedIds })}
   </div>;

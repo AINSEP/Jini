@@ -165,6 +165,66 @@ test('Chromium edits the real board, replays a persisted stroke, and captures be
   assert.deepEqual(capture, { width: 400, height: 1200, geometry, belowFoldPixel: [255, 0, 0, 255], signature: '137,80,78,71,13,10,26,10' });
 });
 
+test('Chromium rulers stay screen-local and let card drags pass through', { timeout }, async t => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url + '?rulers');
+  await browser.waitFor('document.querySelectorAll("iframe").length === 2');
+  assert.equal(await browser.eval('document.querySelectorAll("[data-canvas-guides]").length'), 0);
+  await browser.eval('document.querySelector("aside input").click()');
+  await browser.waitFor('document.querySelectorAll("[data-canvas-rulers]").length === 2');
+  assert.equal(await browser.eval('document.querySelectorAll("[data-canvas-guide]").length'), 0);
+  await browser.eval('document.querySelector("aside button").click()');
+  await browser.waitFor('Boolean(document.querySelector("aside input[type=number]"))');
+  await browser.eval(`(() => {
+    const input = document.querySelector('aside input[type=number]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '100');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await browser.waitFor('document.querySelector("aside input[type=number]").value === "100"');
+  await browser.eval('document.querySelector("aside button[type=submit]").click()');
+  await browser.waitFor('Boolean(window.guideInput)');
+  const input = await browser.eval('window.guideInput');
+  assert.deepEqual(input.guides, [{ id: 'guide-1', axis: 'x', position: 100 }]);
+
+  const { createDesignCanvas } = await import('../../packages/canvas/dist/index.js');
+  const { createMemoryCanvasStore } = await import('../../packages/canvas/dist/test-support/memory-store.js');
+  const { createToolExecutor } = await import('../../packages/daemon/dist/index.js');
+  const screens = await browser.eval('["event-list", "session-detail"].map(id => window.canvasSmoke.screen(id))');
+  const seed = { id: input.boardId, revision: input.expectedRevision, screens, items: [], drawing: [],
+    components: [], instances: [], hotspots: [], tokens: [] };
+  const store = createMemoryCanvasStore({ boards: [seed] });
+  const principal = { id: 'owner', kind: 'user', roles: [] };
+  const canvas = createDesignCanvas({ store, principal, policy: { authorize: () => 'allow' },
+    html: { elements: () => [] } });
+  const registry = createToolRegistry({});
+  canvas.register({ registry });
+  const executor = createToolExecutor({ registry }, { delegate: {} });
+  const turn = { boardId: seed.id, principal, run: { id: 'rulers' } };
+  const result = await executor.execute({ ...turn, toolId: 'design.screen.setGuides', input });
+  await canvas.finishTurn({ ...turn, status: 'completed' });
+  assert.deepEqual(result.output, { revision: seed.revision + 1 });
+  await browser.eval(`window.finishGuides(${JSON.stringify(await store.read({ boardId: seed.id }))})`);
+  await browser.eval('window.canvasSmoke.fit()');
+  await browser.waitFor("document.querySelector('[data-canvas-guide]').getBoundingClientRect().left > 200");
+  await browser.eval('window.canvasSmoke.changeZoom(2)');
+  await browser.waitFor('window.canvasSmoke.zoom() === 2');
+  const point = await browser.eval(`(() => {
+    const guide = document.querySelector('[data-canvas-guide]');
+    const frame = guide.ownerSVGElement.getBoundingClientRect();
+    const line = guide.getBoundingClientRect();
+    const x = line.left;
+    const y = frame.top + frame.height / 2;
+    return { x, y, offset: line.left - frame.left, hit: document.elementFromPoint(x, y)?.tagName };
+  })()`);
+  assert.equal(point.offset, 100);
+  assert.equal(point.hit, 'CANVAS', JSON.stringify(point));
+  assert.equal(await browser.eval('document.querySelectorAll("[data-canvas-guide]").length'), 1);
+  await drag(browser, { x: point.x, y: point.y }, { x: point.x + 30, y: point.y + 20 });
+  await browser.waitFor('window.canvasSmoke.screen("event-list").x !== 0');
+  assert.deepEqual(await browser.eval('window.canvasSmoke.savedDrawing()'), []);
+});
+
 test('Chromium projects created screens and independently edited variations after reload, removal and restore', { timeout }, async (t) => {
   const url = await serveCanvasFixture(t);
   const browser = await launchChromium(t);
