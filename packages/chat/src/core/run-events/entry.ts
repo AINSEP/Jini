@@ -315,8 +315,11 @@ export function readTerminalOutcome({ raw }: { raw: string | undefined }, _optio
 
 function frameFailure(payload: Record<string, unknown> | null | undefined): FailureRecord | undefined {
   if (isRecord(payload?.failure) && typeof payload.failure.code === 'string') return fromThrown({ error: payload.failure });
-  if (payload?.status !== 'failed' || typeof payload.reason !== 'string' || !payload.reason.trim()) return;
-  return fromThrown({ error: payload.reason }, { code: 'AGENT_EXECUTION_FAILED' });
+  if (payload?.status !== 'failed' || typeof payload.reason !== 'string') return;
+  const reason = payload.reason.trim();
+  // The provider end reason is a machine token here; the separate error frame carries evidence.
+  if (!reason || reason === 'error') return;
+  return fromThrown({ error: reason }, { code: 'AGENT_EXECUTION_FAILED' });
 }
 
 function failureNotice(failure: FailureRecord): AgentEvent {
