@@ -42,34 +42,6 @@ function providesErrors({ provides }) {
   return valid ? [] : ['Plugin provides must be an array of capability names.'];
 }
 
-function localeStrings(value) {
-  // Optional display metadata must survive independently of malformed sibling fields.
-  if (!object(value)) return undefined;
-  const locales = [];
-  for (const [locale, strings] of Object.entries(value)) {
-    // Skip malformed locales but preserve arbitrary locale and source keys.
-    if (!object(strings)) continue;
-    const pairs = Object.entries(strings).filter(([, text]) => typeof text === 'string');
-    locales.push([locale, Object.fromEntries(pairs)]);
-  }
-  return Object.fromEntries(locales);
-}
-
-/** Copy optional locale dictionaries from a selected plugin extension and its source-hash sidecar.
- * @param {{extension: unknown, i18nSources?: unknown}} required
- * @returns {import('./plugin-directory.js').PluginLocalization}
- * @complexity O(n) time and space in locale and source-string entries. */
-export function readPluginLocalization({ extension, i18nSources }) {
-  const metadata = object(extension) ? extension : {};
-  const i18n = localeStrings(metadata.i18n);
-  // A packaged sidecar is the translation tool's record of the source text it used.
-  const sources = localeStrings(i18nSources) ?? localeStrings(metadata.i18nSources);
-  return {
-    ...(i18n === undefined ? {} : { i18n }),
-    ...(sources === undefined ? {} : { i18nSources: sources }),
-  };
-}
-
 /** Collects identity errors without mutating the portable manifest. Absent metadata is legacy.
  * @param {{manifest: unknown, namespace: string, legacyNamespace?: string | undefined}} required
  * @param {Record<string, never>} [optional]
@@ -209,5 +181,33 @@ export function createPluginLookup({ listPlugins }, optional = {}) {
     async findProviders({ capability }, { enabledOnly = false } = {}) {
       return (await snapshot()).filter(plugin => (!enabledOnly || plugin.enabled) && plugin.provides.includes(capability));
     },
+  };
+}
+
+function localeStrings(value) {
+  // Optional display metadata must survive independently of malformed sibling fields.
+  if (!object(value)) return undefined;
+  const locales = [];
+  for (const [locale, strings] of Object.entries(value)) {
+    // Skip malformed locales but preserve arbitrary locale and source keys.
+    if (!object(strings)) continue;
+    const pairs = Object.entries(strings).filter(([, text]) => typeof text === 'string');
+    locales.push([locale, Object.fromEntries(pairs)]);
+  }
+  return Object.fromEntries(locales);
+}
+
+/** Copy optional locale dictionaries from a selected plugin extension and its source-hash sidecar.
+ * @param {{extension: unknown, i18nSources?: unknown}} required
+ * @returns {import('./plugin-directory.js').PluginLocalization}
+ * @complexity O(n) time and space in locale and source-string entries. */
+export function readPluginLocalization({ extension, i18nSources }) {
+  const metadata = object(extension) ? extension : {};
+  const i18n = localeStrings(metadata.i18n);
+  // A packaged sidecar is the translation tool's record of the source text it used.
+  const sources = localeStrings(i18nSources) ?? localeStrings(metadata.i18nSources);
+  return {
+    ...(i18n === undefined ? {} : { i18n }),
+    ...(sources === undefined ? {} : { i18nSources: sources }),
   };
 }
