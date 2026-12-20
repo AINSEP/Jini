@@ -188,7 +188,7 @@
     "@types/react-dom": "19.2.3",
     "echarts": "6.1.0",
     "esbuild": "^0.28.1",
-    "jsdom": "25.0.1",
+    "jsdom": ">=25.0.1 <30",
     "langfuse": "3.39.2",
     "posthog-js": "1.260.2",
     "posthog-node": "5.55.1",

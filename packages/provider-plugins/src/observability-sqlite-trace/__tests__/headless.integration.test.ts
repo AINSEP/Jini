@@ -1,4 +1,5 @@
-import { appendFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -145,6 +146,55 @@ it('reports a corrupt database with the same fields on its incident and shutdown
       [{ name: 'sqlite.trace.shutdown', attributes: fields }],
     ]);
     expect(end.mock.calls).toEqual(Array.from({ length: 2 }, () => [{ outcome: 'failed', failed: true, attributes: fields }]));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+function writeFutureTraceInWal(file: string): void {
+  // Exiting without closing leaves the new user_version in WAL, as after an interrupted writer.
+  execFileSync(process.execPath, ['-e', `
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(process.argv[1]);
+    db.exec('PRAGMA journal_mode = WAL; PRAGMA user_version = 999');
+    process.exit(0);
+  `, file]);
+}
+
+function writeFutureTraceInMainFile(file: string): void {
+  const db = new DatabaseSync(file);
+  try {
+    // A rollback-journal file exposes the persistent header change made by enabling WAL.
+    db.exec('PRAGMA journal_mode = DELETE; PRAGMA user_version = 999');
+  } finally {
+    db.close();
+  }
+}
+
+it.each([
+  { journal: 'rollback journal', writeFutureTrace: writeFutureTraceInMainFile },
+  { journal: 'pending WAL', writeFutureTrace: writeFutureTraceInWal },
+])('leaves a newer trace database with $journal byte-for-byte unchanged', async ({ writeFutureTrace }) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sqlite-trace-future-'));
+  const file = path.join(root, 'trace.sqlite');
+  const onFailure = vi.fn();
+  try {
+    writeFutureTrace(file);
+    const before = await readFile(file);
+    const trace = await openSqliteTrace({
+      settings: { path: file },
+      loadProvider: async ({ settings }, { factoryOptions }) => createSqliteTraceProvider(settings, factoryOptions),
+    }, { manifestPath: 'unused-by-test-loader', onFailure });
+    try {
+      trace.aiTrace.record({ kind: 'run_started', traceId: 'future', runId: 'future', at: 123,
+        agentId: 'agent', provider: 'provider', model: 'model', sessionId: null, input: null, tags: [] });
+    } finally {
+      await trace.close();
+    }
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith(expect.any(Error), expect.objectContaining({
+      kind: 'migration_failed', 'db.sqlite.error_code': 'sqlite_trace_unsupported_schema',
+    }));
+    expect(await readFile(file)).toEqual(before);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

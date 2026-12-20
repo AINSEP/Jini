@@ -826,7 +826,7 @@
     "@types/semver": "^7.5.8",
     "@jini-ai/oauth": "workspace:^",
     "fast-check": "4.3.0",
-    "jsdom": "^26.1.0",
+    "jsdom": ">=26 <30",
     "@types/jsdom": "^21.1.7",
     "esbuild": "^0.28.1",
     "react": "^19.2.0",

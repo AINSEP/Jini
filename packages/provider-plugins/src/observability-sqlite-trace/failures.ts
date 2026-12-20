@@ -69,10 +69,12 @@ export class SqliteTraceFailure extends Error implements SqliteTraceFailureField
 
   constructor(phase: Phase, error: unknown, dropped = false) {
     const code = resultCode(error);
+    // The default opener can now detect an unsupported schema before the migration starts.
+    const failurePhase = code === 'sqlite_trace_unsupported_schema' ? 'migration' : phase;
     // A recognized database condition is more informative than the migration phase alone.
-    const kind = resultKind(code) ?? (phase === 'migration' ? 'migration_failed' : 'unknown');
-    super(`SQLite trace could not ${operations[phase]}: ${descriptions[kind]} (code ${code}).${dropped ? ' The batch was dropped.' : ''}`);
-    this.code = `sqlite_trace_${phase}_failed`;
+    const kind = resultKind(code) ?? (failurePhase === 'migration' ? 'migration_failed' : 'unknown');
+    super(`SQLite trace could not ${operations[failurePhase]}: ${descriptions[kind]} (code ${code}).${dropped ? ' The batch was dropped.' : ''}`);
+    this.code = `sqlite_trace_${failurePhase}_failed`;
     this.kind = kind;
     this['db.sqlite.error_code'] = code;
   }

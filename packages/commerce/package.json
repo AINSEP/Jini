@@ -165,7 +165,7 @@
     "@types/react-dom": "^19.0.0",
     "@testing-library/react": "^16.0.0",
     "@testing-library/jest-dom": "^6.0.0",
-    "jsdom": "^26.0.0",
+    "jsdom": ">=26 <30",
     "tsx": "^4.20.0",
     "vitest": "^3.2.6",
     "@jini-ai/cms": "workspace:*",
