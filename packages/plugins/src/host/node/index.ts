@@ -7,7 +7,7 @@ export * from './module-snapshot.js';
 export * from './source-drafts.js';
 export * from './browser-provider-assets.js';
 export * from './provider-artifact.js';
-export { loadPackagedProviderPlugin } from './packaged-provider.js';
+export { loadPackagedProviderPlugin, loadPackagedProviderPlugins } from './packaged-provider.js';
 export { PackagedProviderPluginError } from './packaged-provider-errors.js';
 export * from './invocation-binding.js';
 export * from './archive-policy.js';

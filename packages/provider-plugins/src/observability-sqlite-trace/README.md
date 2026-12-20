@@ -15,12 +15,12 @@ trace artifact with integrity checks. The adapter opens a separate SQLite trace 
 driver. The returned close function drains both providers and releases their handles.
 
 ```ts
-import { loadPackagedProviderPlugin } from '@jini-ai/plugins/host/node';
+import { loadPackagedProviderPlugins } from '@jini-ai/plugins/host/node';
 import { openSqliteTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
 
 const { aiTrace, observability, close } = await openSqliteTrace({
   settings: { path: '/var/state/trace.sqlite', capture: 'metadata' },
-  loadProvider: loadPackagedProviderPlugin,
+  loadProviders: loadPackagedProviderPlugins,
 });
 ```
 

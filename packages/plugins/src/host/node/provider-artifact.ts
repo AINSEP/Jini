@@ -4,7 +4,7 @@ import { PLUGIN_MANIFEST_FILENAME } from '../plugin-format.js';
 import { artifactLoadError, PackagedProviderPluginError } from './packaged-provider-errors.js';
 import { createPluginContributionRegistry } from '../contributions.js';
 import { InvalidProviderPortError } from '../provider-errors.js';
-import { createPluginProviderHost, type PluginProviderContract } from '../provider-host.js';
+import { createPluginProviderHost, type PluginProviderContract, type PluginProviderHost, type PluginProviderLease } from '../provider-host.js';
 import type { PluginProviderResource, HookPoints } from '@jini-ai/core/contracts/plugin-sdk';
 import { loadPlugin, type LoadPluginRequired, type LoadPluginResult } from './loader.js';
 
@@ -25,6 +25,18 @@ export async function loadProviderPluginArtifact<H extends HookPoints>(required:
   checkedManifestPath?: string;
   factoryOptions?: Readonly<Record<string, unknown>>;
 } = {}): Promise<PluginProviderResource> {
+  const loaded = await loadProviderPluginArtifacts({ ...required, selectedContracts: [required.contract] }, optional);
+  return { port: loaded.ports.get(required.contract), dispose: loaded.dispose };
+}
+
+type ArtifactRequests<H extends HookPoints> = Omit<Parameters<typeof loadProviderPluginArtifact<H>>[0], 'contract'> & {
+  selectedContracts: readonly string[];
+};
+
+/** Load and set up one artifact, then initialize its selected contracts in order. */
+export async function loadProviderPluginArtifacts<H extends HookPoints>(
+  required: ArtifactRequests<H>, optional: NonNullable<Parameters<typeof loadProviderPluginArtifact<H>>[1]> = {},
+): Promise<{ ports: ReadonlyMap<string, unknown>; dispose(): Promise<void> }> {
   const { record, manifest, entryPath, pluginSdkBinding } = required.load;
   const manifestPath = optional.checkedManifestPath ?? path.join(path.dirname(path.dirname(entryPath)), PLUGIN_MANIFEST_FILENAME);
   const location = { pluginId: record.id, manifestPath };
@@ -40,12 +52,7 @@ export async function loadProviderPluginArtifact<H extends HookPoints>(required:
       location, sdkRange: manifest.sdkRange,
       hostSdkVersion: pluginSdkBinding.runtimeSdkVersion, checkedManifestPath: optional.checkedManifestPath,
     });
-    const resource = await host.initialize({ contract: required.contract, id: required.id, input: required.input }, optional);
-    if (!resource) throw new PackagedProviderPluginError({
-      ...location, code: 'PROVIDER_PLUGIN_NOT_CONTRIBUTED',
-      message: `Provider plugin ${record.id} does not contribute ${required.contract}/${required.id}.`,
-    });
-    return { port: resource.port, dispose: () => host.dispose({}) };
+    return await initializeArtifactPorts({ host, required, location }, optional);
   } catch (error) {
     await host.dispose({});
     // Domain factories own their errors, including configuration codes and recovery details.
@@ -53,6 +60,35 @@ export async function loadProviderPluginArtifact<H extends HookPoints>(required:
       ...location, code: 'PROVIDER_PLUGIN_PORT_INVALID', message: error.message,
     }, { cause: error });
     throw error;
+  }
+}
+
+async function initializeArtifactPorts({ host, required, location }: {
+  host: PluginProviderHost;
+  required: Pick<ArtifactRequests<HookPoints>, 'selectedContracts' | 'id' | 'input'>;
+  location: { pluginId: string; manifestPath: string };
+}, optional: { factoryOptions?: Readonly<Record<string, unknown>> }) {
+  const leases: PluginProviderLease[] = [];
+  const ports = new Map<string, unknown>();
+  for (const contract of required.selectedContracts) {
+    const resource = await host.initialize({ contract, id: required.id, input: required.input }, optional);
+    if (!resource) throw new PackagedProviderPluginError({
+      ...location, code: 'PROVIDER_PLUGIN_NOT_CONTRIBUTED',
+      message: `Provider plugin ${location.pluginId} does not contribute ${contract}/${required.id}.`,
+    });
+    leases.push(resource);
+    ports.set(contract, resource.port);
+  }
+  let closing: Promise<void> | undefined;
+  return { ports, dispose: () => closing ??= disposeArtifactPorts(leases, host) };
+}
+
+async function disposeArtifactPorts(leases: readonly PluginProviderLease[], host: PluginProviderHost): Promise<void> {
+  try {
+    // Two ports can flush to the same backing store. Close in initialization order.
+    for (const lease of leases) await lease.dispose({});
+  } finally {
+    await host.dispose({});
   }
 }
 

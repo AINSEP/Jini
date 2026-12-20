@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it, vi } from 'vitest';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
-import { loadPackagedProviderPlugin } from '@jini-ai/plugins/host/node';
+import { loadPackagedProviderPlugin, loadPackagedProviderPlugins } from '@jini-ai/plugins/host/node';
 import { openSqliteTrace } from '../load.js';
 import { createSqliteTraceProvider } from '../index.js';
 import { buildProviderPlugin } from '../../../../../scripts/testing/provider-plugin.js';
@@ -85,7 +85,7 @@ it('opens both providers from the sealed artifact and flushes them on close', as
     const directory = path.join(root, artifact.path);
     const manifestPath = path.join(directory, 'jini.plugin.json');
     const settings = { path: path.join(root, 'new', 'trace.sqlite'), app: 'host-fixture' };
-    const trace = await openSqliteTrace({ settings, loadProvider: loadPackagedProviderPlugin }, { manifestPath });
+    const trace = await openSqliteTrace({ settings, loadProviders: loadPackagedProviderPlugins }, { manifestPath });
     try {
       trace.aiTrace.record({ kind: 'run_started', traceId: 'trace-2', runId: 'run-2', at: 123,
         agentId: 'agent', provider: 'provider', model: 'model', sessionId: null, input: null, tags: [] });
@@ -102,7 +102,7 @@ it('opens both providers from the sealed artifact and flushes them on close', as
       db.close();
     }
     await appendFile(path.join(directory, 'server/index.mjs'), '\n// altered');
-    await expect(openSqliteTrace({ settings, loadProvider: loadPackagedProviderPlugin }, { manifestPath })).rejects.toMatchObject({
+    await expect(openSqliteTrace({ settings, loadProviders: loadPackagedProviderPlugins }, { manifestPath })).rejects.toMatchObject({
       code: 'PROVIDER_PLUGIN_INTEGRITY_FAILED',
     });
   } finally {
