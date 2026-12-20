@@ -1,0 +1,156 @@
+const fields = {
+  once: ['at', 'timezone'], hourly: ['minute'], daily: ['time', 'timezone'],
+  weekdays: ['time', 'timezone'], weekly: ['time', 'weekday', 'timezone'], cron: ['expression', 'timezone'],
+};
+
+function format(at, timeZone) {
+  return at == null ? 'No upcoming run' : new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium', timeStyle: 'short', timeZone,
+  }).format(at);
+}
+
+function syncFields(form) {
+  for (const label of form.querySelectorAll('[data-field]')) {
+    label.hidden = !fields[form.elements.kind.value].includes(label.dataset.field);
+    label.firstElementChild.disabled = label.hidden;
+  }
+}
+
+function scheduleFrom(form, rules, previous) {
+  const values = Object.fromEntries(new FormData(form));
+  const { kind, timezone, at } = values;
+  const draft = { ...values, minute: Number(values.minute), weekday: Number(values.weekday), cronExpression: values.expression };
+  if (kind === 'once') {
+    const [date, time] = at.split('T');
+    draft.onceWall = { date, time };
+    draft.onceAt = rules.onceInstantFromWall(draft.onceWall, timezone);
+  }
+  // Editing a name must keep an existing once instant, including a completed occurrence.
+  if (previous?.kind === 'once' && kind === 'once' && previous.timezone === timezone &&
+      rules.onceWallFromState({ onceAt: previous.at, timezone }).date + 'T' +
+      rules.onceWallFromState({ onceAt: previous.at, timezone }).time === at) return previous;
+  return rules.checkedScheduleValue(draft, new Date());
+}
+
+function initialize(form, row, context, rules) {
+  form.reset();
+  const schedule = row?.schedule ?? { kind: 'once' };
+  const zone = schedule.timezone ?? context.timeZone;
+  form.elements.timezone.value = zone;
+  form.elements.name.value = row?.name ?? '';
+  form.elements.kind.value = schedule.kind;
+  form.elements.job.value = row?.job?.kind ?? 'reminder';
+  form.elements.input.value = JSON.stringify(row?.job?.input ?? { text: '' }, null, 2);
+  form.elements.missedRun.value = row?.missedRun ?? 'catch-up-one';
+  for (const key of ['minute', 'time', 'weekday', 'expression']) {
+    if (schedule[key] !== undefined) form.elements[key].value = schedule[key];
+  }
+  if (schedule.kind === 'once' && schedule.at != null) {
+    const { date, time } = rules.onceWallFromState({ onceAt: schedule.at, timezone: zone });
+    form.elements.at.value = `${date}T${time}`;
+  }
+  syncFields(form);
+}
+
+function textElement(doc, tag, text) {
+  const element = doc.createElement(tag);
+  element.textContent = text;
+  return element;
+}
+
+/** The host supplies the same framework-free rules used by its React picker. */
+export function mountScheduler({ root, invoke, rules }) {
+  const doc = root.ownerDocument;
+  const abort = new AbortController();
+  const find = selector => root.querySelector(selector);
+  const form = find('[data-editor]');
+  const history = find('[data-history]');
+  const status = find('[data-status]');
+  const preview = find('[data-preview]');
+  let context;
+  let editing;
+
+  async function call(name, input) {
+    const response = await invoke(`scheduler_${name}`, input);
+    if (response.error) throw new Error(response.message ?? response.error);
+    return response;
+  }
+  async function perform(action) {
+    try { status.textContent = ''; await action(); }
+    catch (error) { status.textContent = error.message; }
+  }
+  function button(label, action) {
+    const element = textElement(doc, 'button', label);
+    element.type = 'button';
+    element.addEventListener('click', () => void perform(action), { signal: abort.signal });
+    return element;
+  }
+  function edit(row) {
+    editing = row;
+    initialize(form, row, context, rules);
+    find('[data-editor-title]').textContent = row ? 'Edit schedule' : 'New schedule';
+    form.hidden = false;
+    form.elements.name.focus();
+  }
+  async function showHistory(row) {
+    const entries = await call('history', { id: row.id });
+    find('[data-runs]').replaceChildren(...entries.map(run => textElement(doc, 'li',
+      `${format(run.startedAt, context.timeZone)} · ${run.status} · ${run.error ?? run.summary ?? ''}`)));
+    if (!entries.length) find('[data-runs]').append(textElement(doc, 'li', 'No runs yet'));
+    history.hidden = false;
+  }
+  function renderRow(row) {
+    const item = doc.createElement('li');
+    const { id, revision: expectedRevision } = row;
+    item.append(textElement(doc, 'strong', row.name),
+      textElement(doc, 'span', format(row.nextRunAt, context.timeZone)),
+      textElement(doc, 'span', row.lastRun?.status ?? 'No runs yet'),
+      button(row.enabled ? 'Pause' : 'Resume', async () => {
+        await call(row.enabled ? 'pause' : 'resume', { id, expectedRevision });
+        await refresh();
+      }), button('Edit', () => edit(row)), button('History', () => showHistory(row)));
+    return item;
+  }
+  async function refresh() {
+    const { schedules } = await call('list', {});
+    find('[data-list]').replaceChildren(...schedules.map(renderRow));
+    if (!schedules.length) status.textContent = 'No schedules yet';
+  }
+  async function save() {
+    const values = new FormData(form);
+    const schedule = scheduleFrom(form, rules, editing?.schedule);
+    const patch = { name: values.get('name'), missedRun: values.get('missedRun'),
+      job: { kind: values.get('job'), input: JSON.parse(values.get('input')) } };
+    // Avoid revalidating an unchanged completed once schedule on metadata updates.
+    if (schedule !== editing?.schedule) patch.schedule = schedule;
+    if (editing) await call('update', { id: editing.id, expectedRevision: editing.revision, patch });
+    else await call('create', patch);
+    form.hidden = true;
+    await refresh();
+  }
+  function showPreview() {
+    syncFields(form);
+    preview.textContent = '';
+    if (form.elements.kind.value !== 'cron') return;
+    const result = rules.cronPreview({ expression: form.elements.expression.value, timezone: form.elements.timezone.value, now: new Date() });
+    preview.textContent = result.ok ? result.runs.map(at => format(at, form.elements.timezone.value)).join(' · ') : result.error;
+  }
+
+  find('[data-new]').addEventListener('click', () => edit(), { signal: abort.signal });
+  find('[data-close-editor]').addEventListener('click', () => { form.hidden = true; }, { signal: abort.signal });
+  find('[data-close-history]').addEventListener('click', () => { history.hidden = true; }, { signal: abort.signal });
+  form.addEventListener('input', showPreview, { signal: abort.signal });
+  form.addEventListener('submit', event => { event.preventDefault(); void perform(save); }, { signal: abort.signal });
+  find('[data-new]').disabled = true;
+  const ready = perform(async () => {
+    context = await call('context', {});
+    for (const handler of context.handlers) {
+      const option = textElement(doc, 'option', handler.label);
+      option.value = handler.kind;
+      form.elements.job.append(option);
+    }
+    await refresh();
+    find('[data-new]').disabled = false;
+  });
+  return { ready, dispose: () => abort.abort() };
+}

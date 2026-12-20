@@ -11,8 +11,12 @@
       "id": "jini/scheduler",
       "displayName": "Scheduler",
       "provides": [
-        "scheduler"
-      ]
+        "scheduler",
+        "calendar.event-source"
+      ],
+      "page": {
+        "html": "ui/scheduler.html"
+      }
     }
   }
 }

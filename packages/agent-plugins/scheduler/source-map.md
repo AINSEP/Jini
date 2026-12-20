@@ -7,3 +7,4 @@ Upstream extraction at commit `a99665d7cc3d8a2948a44565bf9f16ea93b008e2`.
 | `features/tasks/src/adapters/schedule/service.ts` | `lib/handlers.mjs` | Extracted the reminder outcome and history entry, bound them to RoutineService, and added late and ahead content. |
 | `features/tasks/src/tools/schedules.ts` | `tools/*.mjs` | Adapted reminder shorthand normalization and schedule read/write intents to the workspace port and requested tool names. |
 | `packages/contracts/src/task-schedules.ts` | `jini-agent-tools.json` | Retained offset/limit and history cursor inputs. Mapped timing, job and delivery to the shared routine contract. |
+| `plugins/agent/difm-calendar/src/core/sources.mts` | `providers/event-source.mjs` | Extracted timed and dense calendar projection and moved recurrence calculation behind the routine occurrence port. |

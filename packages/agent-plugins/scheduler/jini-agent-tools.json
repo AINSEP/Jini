@@ -159,10 +159,6 @@
                       "kind": {
                         "const": "hourly"
                       },
-                      "timezone": {
-                        "type": "string",
-                        "minLength": 1
-                      },
                       "minute": {
                         "type": "integer",
                         "minimum": 0,
@@ -171,7 +167,6 @@
                     },
                     "required": [
                       "kind",
-                      "timezone",
                       "minute"
                     ],
                     "additionalProperties": false
