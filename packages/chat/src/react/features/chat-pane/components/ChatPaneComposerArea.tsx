@@ -131,7 +131,7 @@ export function ChatPaneComposerArea({
         // rather than refusing it, so the operator can keep writing while the agent thinks.
         disabled={disabled || unavailable}
         // The one blocker `send()` handles itself. Every other refusal still greys out the button.
-        sendDisabled={!pane.canSend && pane.sendBlocker !== 'streaming'}
+        sendDisabled={!pane.canSend && (pane.sendBlocker !== 'streaming' || !pane.composer.draft.trim())}
         {...definedProps({ source: { sendDisabledReason, sendDisabledReasonId: showsNotice ? sendDisabledReasonId : undefined } })}
         running={pane.conversation.isStreaming}
         onCancel={pane.conversation.cancel}

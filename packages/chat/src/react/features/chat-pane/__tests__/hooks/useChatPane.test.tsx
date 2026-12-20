@@ -263,7 +263,7 @@ describe('useChatPane', () => {
     expect(getAttachmentPreviewSource({ path: 'attachment:0' })).toBe(file);
   });
 
-  it('blocks send while a directory is pending/invalid and supports attachment-only send', async () => {
+  it('requires text with an attachment after the directory is ready', async () => {
     let resolveExists!: (exists: boolean) => void;
     const exists = new Promise<boolean>((resolve) => {
       resolveExists = resolve;
@@ -291,10 +291,16 @@ describe('useChatPane', () => {
     expect(transport.calls).toHaveLength(0);
 
     await act(async () => resolveExists(true));
+    expect(result.current.canSend).toBe(false);
+    await act(() => result.current.send());
+    expect(transport.calls).toHaveLength(0);
+
+    act(() => result.current.composer.setDraft('Check this file.'));
     expect(result.current.canSend).toBe(true);
     await act(() => result.current.send());
     expect(transport.calls[0]?.input.history.at(-1)?.content)
-      .toBe('Review the attached file(s).');
+      .toBe('Check this file.');
+    expect(transport.calls[0]?.input.attachments).toEqual([{ path: '/tmp/example.txt', name: 'example.txt', kind: 'file' }]);
   });
 
   it('tracks overlapping uploads and ignores late results after reset or unmount', async () => {
