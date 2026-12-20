@@ -1,4 +1,3 @@
-import { provisionAgentPluginMcp } from '../lifecycle/mcp-provisioning.js';
 import type { ValidatingArchiveReader } from '../lifecycle/yauzl-archive-reader.js';
 import { toObjectArgArchiveReader, toZeroArgArchiveReader } from './archive-reader-abi.js';
 export { toObjectArgArchiveReader, toZeroArgArchiveReader } from './archive-reader-abi.js';
@@ -264,7 +263,8 @@ async function provisionNewUpload({ workspaceId, plugin, alreadyInstalled, upgra
   // Replacements keep their saved activation, and repeated uploads must leave the roster alone.
   if (!mcpProvisioning || alreadyInstalled || upgradeFrom.length || !plugin.files.includes('mcp.json')) return [];
   try {
-    await provisionAgentPluginMcp({ workspaceId, installed: plugin, mcpProvisioning });
+    await mcpProvisioning.provision({ workspaceId, installed: plugin });
+    await mcpProvisioning.notifyRosterChanged({ workspaceId });
     return [];
   } catch {
     return ['Plugin installed. Its MCP connections could not be set up.'];
