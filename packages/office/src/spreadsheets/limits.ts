@@ -1,3 +1,4 @@
+import type { SheetFormat } from './ports.js';
 import { OfficeError } from '../core/errors.js';
 export const sheetLimits = {
   bytes: 12 * 1024 * 1024,
@@ -13,7 +14,7 @@ export const sheetLimits = {
   sqlChars: 8_000,
 } as const;
 
-export function sheetFormat({ name, mime }: { name: string; mime: string }) {
+export function sheetFormat({ name, mime }: { name: string; mime: string }): SheetFormat | undefined {
   if (mime === 'text/csv' || (mime === 'text/plain' && /\.csv$/iu.test(name))) return 'csv';
   if (mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') return 'xlsx';
   return undefined;

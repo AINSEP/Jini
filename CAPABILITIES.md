@@ -1620,7 +1620,12 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/notes` | Note model name. | `Note` |
 | `@jini-ai/office/pdf` | PDF model name. | `Pdf` |
 | `@jini-ai/office/slides` | Slide deck model name. | `Deck` |
-| `@jini-ai/office/spreadsheets` | Workbook model name. | `Workbook` |
+| `@jini-ai/office/spreadsheets` | Headless sparse workbook model, A1 range edits, revision history and suggested edits. | `WorkbookPort`, `createWorkbookPort`, `patchWorkbook`, `readRange`, `bounds` |
+| `@jini-ai/office/spreadsheets/xlsx` | CSV and XLSX import, staged copy editing and export with original-workbook fidelity. | `createNodeSheetCodec`, `encodeWorkbook` |
+| `@jini-ai/office/spreadsheets/univer` and `/univer-calc` | Optional browser grid and headless formula engines. | `mountSheetGrid`, `calculateWorkbook` |
+| `@jini-ai/office/spreadsheets/duckdb` | Workbook SQL queries through the existing Spreadsheets plugin adapter. | `createWorkbookDuckDbAnalysis` |
+| `@jini-ai/office/spreadsheets/tools` | Spreadsheet tool schemas and saved-editor and Library tool bindings. | `buildSpreadsheetTools`, `sheetPatchSchema`, `sheetRequest` |
+| `@jini-ai/agent-plugins/office/spreadsheets` | Office spreadsheet editor fragment with an injected browser grid, chart slot and file delivery. | `mountOfficeSpreadsheets` |
 | `@jini-ai/office/stickies` | Sticky model name. | `Sticky` |
 | `@jini-ai/office/storage` | Revisioned storage, shared transactions, source writeback and staged blobs. | `OfficeRef`, `RevisionMatch`, `Versioned`, `PageQuery`, `RowQuery`, `Page`, `HistoryEntry`, `RevisionedStore`, `RevisionedTransaction`, `OfficeTransaction`, `OfficeUnitOfWork`, `SourceRef`, `SourceWriteback`, `SourceWritebackPort`, `BlobRef`, `StagedBlob`, `OfficeAbortSignal`, `OfficeBlobStore`, `OfficeErrorCode`, `OfficeError` |
 | `@jini-ai/office/testing` | In-memory Office fixtures for revision, blob, artifact and delivery contracts. | `createMemoryBlobStore`, `createMemoryFileDelivery`, `MemoryFileDelivery`, `createMemoryUnitOfWork`, `MemoryUnitOfWork`, `bindMemorySourceWriteback`, `createMemoryOffice` |

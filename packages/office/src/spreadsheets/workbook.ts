@@ -1,6 +1,6 @@
 import { OfficeError } from '../core/errors.js';
 import { type ICellData, type IWorkbookData, type IWorksheetData } from '@univerjs/core';
-import { checkSheetSize, sheetLimits } from './limits.js';
+import { checkCoordinates, checkSheetSize } from './limits.js';
 import type { SheetCell, SheetDocument, Worksheet } from './ports.js';
 
 export function idFor({ index }: { index: number }) { return `sheet-${index}`; }
@@ -38,7 +38,14 @@ export function readGridCell({ row, column, cell }: { row: number; column: numbe
 }
 
 function workbookGrid(grid?: string): Partial<IWorkbookData> {
-  return grid ? JSON.parse(grid) as Partial<IWorkbookData> : {};
+  if (!grid) return {};
+  try {
+    const parsed = JSON.parse(grid) as Partial<IWorkbookData> | null;
+    if (parsed && typeof parsed === 'object') return parsed;
+  } catch (cause) {
+    throw new OfficeError('bad-format', 'The spreadsheet grid contains malformed JSON.', { cause });
+  }
+  throw new OfficeError('bad-format', 'The spreadsheet grid must contain a workbook object.');
 }
 
 function worksheetId(name: string, index: number, previous: Partial<IWorkbookData>) {
@@ -119,15 +126,11 @@ function projectCells({ cellData }: Partial<IWorksheetData>) {
   return cells;
 }
 
-function gridCoordinate(index: number, limit: number) {
-  return Number.isInteger(index) && index >= 0 && index < limit;
-}
-
 function validateCell({ row, column, value }: SheetCell) {
-  if (!gridCoordinate(row, sheetLimits.rows) || !gridCoordinate(column, sheetLimits.columns)) {
-    throw new OfficeError('invalid-data', 'This cell exceeds the workbook bounds.');
+  checkCoordinates(row, column);
+  if (value !== null && !['string', 'number', 'boolean'].includes(typeof value)) {
+    throw new OfficeError('invalid-data', 'This cell has an unsupported value.');
   }
-  if (value !== null && !['string', 'number', 'boolean'].includes(typeof value)) throw new OfficeError('invalid-data', 'This cell has an unsupported value.');
 }
 
 export function captureWorkbook(grid: string, format: SheetDocument['format']): SheetDocument {
@@ -181,10 +184,11 @@ export function numberFormats(document: SheetDocument) {
     const id = worksheetId(tab.name, index, grid);
     const data = grid.sheets?.[id]?.cellData;
     if (!data) continue;
-    const cells = tab.cells.flatMap(({ row, column }) => {
-      const pattern = formatPattern(data[row]?.[column], grid.styles);
-      return pattern ? [{ row, column, pattern }] : [];
-    });
+    const cells = Object.entries(data).flatMap(([row, entries]) =>
+      Object.entries(entries as Record<string, ICellData | undefined>).flatMap(([column, cell]) => {
+        const pattern = formatPattern(cell, grid.styles);
+        return pattern ? [{ row: Number(row), column: Number(column), pattern }] : [];
+      }));
     if (cells.length) formats.set(tab.name, cells);
   }
   return formats;

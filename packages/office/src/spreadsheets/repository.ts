@@ -3,7 +3,7 @@ import { OfficeError, type OfficeRef, type RevisionedStore, type RevisionedTrans
 import { sheetFormat } from './limits.js';
 import type { SheetPatch, WorkbookContent, WorkbookReveal } from './model.js';
 import type { SheetDocument, SheetFormat } from './ports.js';
-import { bounds, emptyWorksheet, patchWorkbook, readRange, worksheet } from './ranges.js';
+import { emptyWorksheet, patchWorkbook, readRange, worksheet } from './ranges.js';
 import type { Sheets } from './service.js';
 
 export type WorkbookRef = OfficeRef<'spreadsheets'>;
@@ -15,6 +15,7 @@ export interface WorkbookRow {
   accepted: WorkbookContent;
   draft: WorkbookContent;
   pending: number;
+  undoRevision?: number | undefined;
   canUndo: boolean;
   original?: OfficeFile | undefined;
   reveal?: WorkbookReveal | undefined;
@@ -86,14 +87,7 @@ function snapshot({ ref, revision, row }: Version): WorkbookSnapshot {
 
 function nextReveal(content: WorkbookContent, patch: SheetPatch): WorkbookReveal | undefined {
   if (patch.op !== 'sheet.set_range') return undefined;
-  const { start } = bounds(patch.range);
-  return { sheet: worksheet(content, patch.sheet).name, range: patch.range.includes(':') ? patch.range : cellName(start) };
-}
-
-function cellName({ row, column }: { row: number; column: number }): string {
-  let letters = '';
-  for (let n = column + 1; n > 0; n = Math.floor((n - 1) / 26)) letters = String.fromCharCode(65 + (n - 1) % 26) + letters;
-  return letters + (row + 1);
+  return { sheet: worksheet(content, patch.sheet).name, range: patch.range };
 }
 
 async function write(tx: Tx, current: Version, next: WorkbookRow) {
@@ -103,10 +97,26 @@ async function write(tx: Tx, current: Version, next: WorkbookRow) {
 }
 
 async function undoRow(tx: Tx, current: Version) {
-  if (!current.row.canUndo) return snapshot(current);
-  const entry = (await tx.readHistory(current.ref)).findLast(item => item.revision < current.revision);
+  if (!current.row.canUndo) throw new OfficeError('invalid-data', 'There are no spreadsheet edits to undo.');
+  const history = await tx.readHistory(current.ref);
+  // Older stored rows only indicate whether history is present.
+  const revision = current.row.undoRevision ?? current.revision - 1;
+  const entry = history.find(item => item.revision === revision);
   if (!entry) throw new OfficeError('invalid-data', 'The spreadsheet has no saved edit to undo.');
-  return write(tx, current, { ...(entry.snapshot as WorkbookRow), canUndo: false });
+  const before = entry.snapshot as WorkbookRow;
+  // Once suggestions have been accepted, editor undo still reverts their values without reopening review.
+  const next = current.row.pending ? before : { ...before, accepted: before.draft, pending: 0 };
+  return write(tx, current, { ...next, reveal: undefined });
+}
+
+async function applyEdit(tx: Tx, current: Version, input: WorkbookEdit, adapters: WorkbookAdapters) {
+  const { row } = current;
+  const draft = await patchWorkbook(row.draft, input.patch, adapters.calculate);
+  // Calculation can intentionally advance the revision even when cached values match.
+  if (input.patch.op !== 'sheet.recalc' && JSON.stringify(draft) === JSON.stringify(row.draft)) return snapshot(current);
+  const pending = input.suggestion ? row.pending + 1 : row.pending;
+  return write(tx, current, { ...row, draft, pending, accepted: pending ? row.accepted : draft,
+    undoRevision: current.revision, canUndo: true, reveal: nextReveal(draft, input.patch) });
 }
 
 export function createWorkbookPort(store: RevisionedStore<WorkbookRow, WorkbookRef>, adapters: WorkbookAdapters = {}): WorkbookPort {
@@ -128,16 +138,10 @@ export function createWorkbookPort(store: RevisionedStore<WorkbookRow, WorkbookR
     create,
     open: async target => snapshot(await load(target)),
     readRange: async input => readRange((await load(input)).row.draft, input.sheet, input.range),
-    edit: input => mutate(input, async (tx, current) => {
-      const { row } = current;
-      const draft = await patchWorkbook(row.draft, input.patch, adapters.calculate);
-      const pending = input.suggestion ? row.pending + 1 : row.pending;
-      return write(tx, current, { ...row, draft, pending, accepted: pending ? row.accepted : draft,
-        canUndo: true, reveal: nextReveal(draft, input.patch) });
-    }),
+    edit: input => mutate(input, (tx, current) => applyEdit(tx, current, input, adapters)),
     accept: input => mutate(input, async (tx, current) => {
-      if (!current.row.pending) return snapshot(current);
-      return write(tx, current, { ...current.row, accepted: current.row.draft, pending: 0, canUndo: true });
+      if (!current.row.pending) throw new OfficeError('invalid-data', 'There are no spreadsheet suggestions to accept.');
+      return write(tx, current, { ...current.row, accepted: current.row.draft, pending: 0 });
     }),
     undo: input => mutate(input, undoRow),
     inspect: input => required(adapters.sheets, 'inspection').inspect(input),
@@ -151,6 +155,7 @@ export function createWorkbookPort(store: RevisionedStore<WorkbookRow, WorkbookR
     export: async (input) => {
       const current = await load(input);
       checkRevision(current, input.expectedRevision);
+      if (current.row.pending) throw new OfficeError('invalid-data', 'Review spreadsheet suggestions before exporting.');
       const original = current.row.original?.mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         ? current.row.original.bytes : undefined;
       const { bytes, mime } = await required(adapters.encode, 'export')({

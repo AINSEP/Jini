@@ -6,10 +6,9 @@ import enUS from '@univerjs/preset-sheets-core/locales/en-US';
 import esES from '@univerjs/preset-sheets-core/locales/es-ES';
 import { CommandType, createUniver, LocaleType, mergeLocales, type IRange, type IWorksheetData } from '@univerjs/presets';
 import { idFor, readGridCell, restoreWorkbook } from './workbook.js';
-import { sheetLimits } from './limits.js';
 import type { SheetCell, SheetDocument, SheetEdit, Worksheet } from './ports.js';
 
-function cellKey({ row, column }: Pick<SheetCell, 'row' | 'column'>) { return row * sheetLimits.columns + column; }
+function cellKey({ row, column }: Pick<SheetCell, 'row' | 'column'>) { return row * 16_384 + column; }
 
 function currentCells({ cellData = {} }: Pick<Partial<IWorksheetData>, 'cellData'>) {
   const cells = new Map<number, SheetCell>();
@@ -96,6 +95,7 @@ function gridLocale(locale: string) {
 }
 
 export function mountSheetGrid({ container, name, document, onChange, onEditing, onSelection, initialSelection, full = false, dark = false, locale = 'en' }: GridOptions) {
+  container.dataset.colorScheme = dark ? 'dark' : 'light';
   const { univer, univerAPI } = createUniver({
     locale: gridLocale(locale), locales: { [LocaleType.EN_US]: mergeLocales(enUS), [LocaleType.ES_ES]: mergeLocales(esES) }, darkMode: dark,
     presets: [UniverSheetsCorePreset({ container, header: full, toolbar: full, contextMenu: full, formulaBar: full,
@@ -120,7 +120,10 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
       reveal: (next: Selection) => restoreSelection(workbook, next),
       setLocale: (next: string) => univer.setLocale(gridLocale(next)),
       choose: ({ index }: { index: number }) => { workbook.setActiveSheet(idFor({ index })); },
-      setDark: (value: boolean) => univerAPI.toggleDarkMode(value),
+      setDark: (value: boolean) => {
+        container.dataset.colorScheme = value ? 'dark' : 'light';
+        univerAPI.toggleDarkMode(value);
+      },
       activeSheet: () => workbook.getActiveSheet().getSheetName(),
       editing: () => workbook.isCellEditing(),
       capture: () => JSON.stringify(workbook.save()),

@@ -11,10 +11,19 @@
   "jini": {
     "domain": "capability",
     "kind": "library",
-    "runtime": "universal"
+    "runtime": "universal",
+    "entries": {
+      "./spreadsheets/univer": "browser",
+      "./spreadsheets/univer.css": "browser",
+      "./spreadsheets/styles.css": "browser",
+      "./spreadsheets/xlsx": "node",
+      "./spreadsheets/duckdb": "node"
+    }
   },
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     "./docs": {
       "types": "./dist/docs.d.ts",
@@ -84,14 +93,17 @@
     "./spreadsheets/duckdb": {
       "types": "./dist/spreadsheets/duckdb.d.ts",
       "import": "./dist/spreadsheets/duckdb.js"
-    }
+    },
+    "./spreadsheets/styles.css": "./src/spreadsheets/styles.css",
+    "./spreadsheets/univer.css": "./src/spreadsheets/univer.css"
   },
   "files": [
     "dist",
     "README.md",
     "LICENSE",
     "source-map.md",
-    "!dist/**/*.map"
+    "!dist/**/*.map",
+    "src/spreadsheets/*.css"
   ],
   "publishConfig": {
     "access": "public",
@@ -115,7 +127,8 @@
     "csv-stringify": "6.9.0",
     "@jini-ai/file-processor": "workspace:*",
     "@jini-ai/agent-plugins": "workspace:*",
-    "rxjs": "7.8.2"
+    "rxjs": "7.8.2",
+    "@jini-ai/core": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@univerjs/core": {
@@ -156,6 +169,9 @@
     },
     "rxjs": {
       "optional": true
+    },
+    "@jini-ai/core": {
+      "optional": true
     }
   },
   "devDependencies": {
@@ -173,6 +189,7 @@
     "@jini-ai/agent-plugins": "workspace:*",
     "rxjs": "7.8.2",
     "@types/yauzl": "^3.4.0",
-    "zod": "^4.3.6"
+    "zod": "^4.3.6",
+    "@jini-ai/core": "workspace:*"
   }
 }

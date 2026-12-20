@@ -137,7 +137,9 @@ async function writeNewWorkbook(sheets: ReturnType<typeof readSheets>, formats?:
       const key = row * 16_384 + column;
       cells.set(key, { ...(cells.get(key) ?? { row, column, value: null }), numberFormat: pattern });
     }
-    return { ...sheet, cells: [...cells.values()].map(({ numberFormat, ...cell }) =>
+    const rows = Math.max(sheet.rows, ...Array.from(formats?.get(sheet.name) ?? [], cell => cell.row + 1));
+    const columns = Math.max(sheet.columns, ...Array.from(formats?.get(sheet.name) ?? [], cell => cell.column + 1));
+    return { ...sheet, rows, columns, cells: [...cells.values()].map(({ numberFormat, ...cell }) =>
       numberFormat ? { ...cell, numberFormat } : cell) };
   });
   return (await xlsxExporter.write({ document, limits: {} })).bytes;
@@ -158,6 +160,6 @@ function putCell(target: ExcelSheet, { row, column, value, formula }: SheetCell)
   if (cell.isMerged && cell.master !== cell) throw new OfficeError('bad-format', 'Edit the top-left cell of a merged range.');
   if (formula) {
     const result = value === null ? undefined : value;
-    cell.value = { ...formulaForCopy({ value: cell.value, formula: formula.slice(1) }), result };
+    cell.value = { ...formulaForCopy({ value: cell.value, formula: formula.slice(1) }), ...(result === undefined ? {} : { result }) };
   } else if (cell.formula || scalar({ value: cell.value }) !== value) cell.value = value;
 }

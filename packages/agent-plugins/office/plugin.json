@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "office",
+  "version": "0.1.0",
+  "description": "Open and edit Office spreadsheets in the workspace.",
+  "author": { "name": "Jini" },
+  "license": "Apache-2.0",
+  "extensions": {
+    "jini": {
+      "id": "jini/office",
+      "displayName": "Office",
+      "provides": ["office.spreadsheets"],
+      "page": { "html": "spreadsheets/spreadsheets.html" }
+    }
+  }
+}

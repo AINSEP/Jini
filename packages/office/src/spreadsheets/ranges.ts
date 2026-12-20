@@ -129,6 +129,14 @@ export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch,
   const next = structuredClone(content);
   if (patch.op === 'sheet.capture') return captureNative(next, patch.grid);
   if (patch.op === 'sheet.format') return formatCells(next, patch);
+  applyPatch(next, patch);
+  // A chart changes presentation only. Avoid touching cached cell results.
+  if (patch.op !== 'sheet.add_chart' && calculate) next.workbook = await calculate(next.workbook);
+  if (patch.op === 'sheet.recalc' && !calculate) throw new OfficeError('missing-capability', 'No spreadsheet calculation adapter is configured.');
+  return next;
+}
+
+function applyPatch(next: WorkbookContent, patch: Exclude<SheetPatch, { op: 'sheet.capture' | 'sheet.format' }>) {
   switch (patch.op) {
     case 'sheet.edit':
     case 'sheet.set_range':
@@ -137,10 +145,6 @@ export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch,
     case 'sheet.add_chart': addChart(next, patch); break;
     case 'sheet.recalc': break;
   }
-  // A chart changes presentation only. Avoid touching cached cell results.
-  if (patch.op !== 'sheet.add_chart' && calculate) next.workbook = await calculate(next.workbook);
-  if (patch.op === 'sheet.recalc' && !calculate) throw new OfficeError('missing-capability', 'No spreadsheet calculation adapter is configured.');
-  return next;
 }
 
 function captureNative(next: WorkbookContent, grid: string) {

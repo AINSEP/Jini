@@ -202,7 +202,9 @@
       "./slack": "universal",
       "./slack/*": "node",
       "./email": "universal",
-      "./email/*": "node"
+      "./email/*": "node",
+      "./office": "universal",
+      "./office/spreadsheets": "dom"
     },
     "isolation": {
       "entries": {
@@ -244,9 +246,16 @@
       ]
     },
     "optionalPeerEntries": {
-      "@e965/xlsx": ["./spreadsheets/analysis"],
-      "@duckdb/node-api": ["./spreadsheets/duckdb"],
-      "react": ["./react/*", "./react/use-agent-plugins.hooks"],
+      "@e965/xlsx": [
+        "./spreadsheets/analysis"
+      ],
+      "@duckdb/node-api": [
+        "./spreadsheets/duckdb"
+      ],
+      "react": [
+        "./react/*",
+        "./react/use-agent-plugins.hooks"
+      ],
       "imapflow": [
         "./email/*"
       ],
@@ -713,7 +722,9 @@
     "./slack": "./slack/plugin.json",
     "./slack/*": "./slack/*",
     "./email": "./email/plugin.json",
-    "./email/*": "./email/*"
+    "./email/*": "./email/*",
+    "./office": "./office/plugin.json",
+    "./office/spreadsheets": "./office/spreadsheets/page.mjs"
   },
   "files": [
     "formspree",
@@ -793,7 +804,8 @@
     "whatsapp",
     "slack",
     "email",
-    "!**/__tests__/**"
+    "!**/__tests__/**",
+    "office"
   ],
   "publishConfig": {
     "access": "public",
@@ -853,8 +865,12 @@
     "nodemailer": "^10.6.2"
   },
   "peerDependenciesMeta": {
-    "@e965/xlsx": { "optional": true },
-    "@duckdb/node-api": { "optional": true },
+    "@e965/xlsx": {
+      "optional": true
+    },
+    "@duckdb/node-api": {
+      "optional": true
+    },
     "react": {
       "optional": true
     },

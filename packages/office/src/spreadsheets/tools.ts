@@ -1,4 +1,6 @@
+import type { ToolPolicy, ToolRegistry } from '@jini-ai/core';
 import { z } from 'zod';
+import type { RevisionMatch, SourceRef } from '../storage.js';
 import { OfficeError } from '../core/errors.js';
 import { sheetLimits } from './limits.js';
 import { bounds, readRange } from './ranges.js';
@@ -77,7 +79,7 @@ export interface SpreadsheetCaller {
 
 type Target = z.output<typeof officeTarget>;
 type Resolved = EditorTarget & { id: string; node?: string; sheet?: string | undefined; range?: string | undefined };
-type LocalSource = { bytes: Uint8Array; format: SheetFormat };
+type LocalSource = { bytes: Uint8Array; format: SheetFormat; match: RevisionMatch<SourceRef> };
 type CatalogAction = 'list' | 'create' | 'open' | 'rename' | 'duplicate' | 'trash';
 
 export interface SpreadsheetToolHost {
@@ -89,7 +91,7 @@ export interface SpreadsheetToolHost {
   listLocal(input: z.output<(typeof sheetRequest.options)[0]>, caller: SpreadsheetCaller): Promise<unknown>;
   openLocal(id: string, caller: SpreadsheetCaller): Promise<unknown>;
   saveCopy(input: { id: string; edits: SheetEdit[] }, caller: SpreadsheetCaller): Promise<unknown>;
-  saveResult(input: { reference: string; name: string; bytes: Uint8Array }, caller: SpreadsheetCaller):
+  saveResult(input: { reference: string; name: string; bytes: Uint8Array; match: RevisionMatch<SourceRef> }, caller: SpreadsheetCaller):
     Promise<{ reference: string; name: string }>;
   recordUndo?(caller: SpreadsheetCaller, action: () => Promise<unknown>): void;
 }
@@ -151,7 +153,7 @@ function editTool(host: SpreadsheetToolHost, op: SheetPatch['op'], description: 
     const selected = await host.resolve({ id, node, officeId }, caller);
     const patch = sheetPatchSchema.safeParse({ ...defaults(op, selected), ...fields, op });
     if (!patch.success) throw new OfficeError('invalid-range', patch.error.message, { cause: patch.error });
-    const next = await host.workbooks.edit({ ref: selected.ref, expectedRevision: revision, patch: patch.data, suggestion: true });
+    const next = await host.workbooks.edit({ ref: selected.ref, expectedRevision: revision, patch: patch.data });
     if (next.revision !== revision) host.recordUndo?.(caller, () => host.workbooks.undo({ ref: selected.ref, expectedRevision: next.revision }));
     return editReply(selected, next);
   }, 'local-reversible');
@@ -171,9 +173,10 @@ function libraryTools(host: SpreadsheetToolHost) {
     define('sheet.query', 'Query a shared spreadsheet using the table named sheet.', query, async (data, caller) =>
       host.sheets.query({ ...await host.load(data.reference, caller), ...data, signal: caller.signal })),
     define('sheet.saveResult', 'Save spreadsheet query results as a new Library CSV.', save, async (data, caller) => {
-      const result = await host.sheets.query({ ...await host.load(data.reference, caller), ...data, signal: caller.signal }, { save: true });
+      const source = await host.load(data.reference, caller);
+      const result = await host.sheets.query({ ...source, ...data, signal: caller.signal }, { save: true });
       const name = /\.csv$/iu.test(data.name) ? data.name : `${data.name}.csv`;
-      const item = await host.saveResult({ reference: data.reference, name, bytes: host.sheets.encodeResult({ result }) }, caller);
+      const item = await host.saveResult({ reference: data.reference, match: source.match, name, bytes: host.sheets.encodeResult({ result }) }, caller);
       return { ...item, rowCount: result.rows.length };
     }, 'local-reversible'),
     define('sheet.listLocal', 'List local CSV or XLSX spreadsheets.', list, (data, caller) => host.listLocal(data, caller), 'read', true),
@@ -190,7 +193,7 @@ function catalogTools(host: SpreadsheetToolHost) {
     tool('list', z.strictObject({ search: z.string().max(240).optional(), query: z.string().max(240).optional().describe('Same as search.'),
       trash: z.boolean().optional() }), 'read'),
     tool('create', z.strictObject({ title, quickNote: z.boolean().optional() })),
-    tool('open', officeOnly, 'read'),
+    tool('open', officeOnly),
     tool('rename', officeRevision.extend({ title })),
     tool('duplicate', officeRevision),
     tool('trash', officeRevision.extend({ trashed: z.boolean() }), 'delete'),
@@ -218,4 +221,17 @@ export function buildSpreadsheetTools(host: SpreadsheetToolHost): SpreadsheetToo
     editTool(host, 'sheet.format', 'Apply a number format to cells or columns.'),
     editTool(host, 'sheet.recalc', 'Recalculate workbook formulas.'),
   ];
+}
+
+/** Register agent-visible tools with the host's existing tool executor and session policy. */
+export function registerSpreadsheetTools(registry: ToolRegistry, host: SpreadsheetToolHost, policy: ToolPolicy) {
+  for (const tool of buildSpreadsheetTools(host)) {
+    // UI-only commands stay on the page transport and never enter agent discovery.
+    if (tool.uiOnly) continue;
+    registry.register({
+      descriptor: { id: tool.id, description: tool.description, inputSchema: tool.inputSchema, readOnly: tool.risk === 'read' },
+      policy,
+      handler: ({ input, run, signal }) => tool.execute(input, { runId: run.id, signal }),
+    });
+  }
 }

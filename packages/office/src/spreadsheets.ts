@@ -4,3 +4,7 @@ export * from './spreadsheets/repository.js';
 export { bounds, emptyWorksheet, patchWorkbook, readRange } from './spreadsheets/ranges.js';
 export { createSheets } from './spreadsheets/service.js';
 export { sheetFormat } from './spreadsheets/limits.js';
+
+export type { SheetDocument as Workbook } from './spreadsheets/ports.js';
+export { createSpreadsheetLibrary } from './spreadsheets/library.js';
+export type { SpreadsheetLibraryHost, SpreadsheetLibrarySource } from './spreadsheets/library.js';

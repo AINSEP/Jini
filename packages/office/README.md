@@ -33,3 +33,26 @@ This package currently ships contracts and fixtures. CSS will ship with future O
 1. Each piece ships its default CSS as a separate, optional import, such as `@jini-ai/office/spreadsheets/styles.css`. JavaScript never injects the stylesheet.
 2. Default styles read only `--jini-office-*` CSS custom properties for theme values, with fallbacks to the shared Jini tokens. Hosts can restyle the defaults by overriding those variables.
 3. Components expose stable class names and data attributes and work without Jini CSS. Hosts can omit the default stylesheet and style everything from scratch. Inline styles are limited to computed geometry.
+
+## Spreadsheets
+
+Import `@jini-ai/office/spreadsheets` for the sparse workbook model, A1 range operations,
+and a workbook service backed by a host `RevisionedStore`. The browser grid, formula
+engine, file codec, and SQL engine are separate subpaths under `spreadsheets`.
+Install the optional peers required for the adapters selected by the host.
+
+- `spreadsheets/xlsx` provides `createNodeSheetCodec` and `encodeWorkbook` for CSV/XLSX.
+- `spreadsheets/univer-calc` provides headless formula calculation.
+- `spreadsheets/univer` mounts the selected workbook in a browser.
+- `spreadsheets/duckdb` adapts the existing Spreadsheets plugin's SQL engine.
+- `spreadsheets/tools` provides frozen tool inputs, IDs, and host adapters.
+- `spreadsheets/styles.css` and `spreadsheets/univer.css` opt into the default chrome
+  and engine structural/palette styles, respectively. Use
+  `--jini-office-spreadsheets-grid-*` variables and the grid and portal data hooks
+  to control appearance.
+
+The Office plugin's spreadsheet fragment is available at
+`@jini-ai/agent-plugins/office/spreadsheets`. Mount it with the host's authenticated
+editor bridge and supply a lazy grid loader for editing. Library selection, file
+delivery, chart rendering, assistant focus, localization, and appearance are
+injected through the page's mount options.

@@ -39,3 +39,8 @@ Spreadsheet extraction baseline `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
 | `features/notes-office/src/tools/office.ts` | Retained spreadsheet catalog tool shapes behind the host catalog port. |
 | `features/documents/src/tools/sheets/tools.ts` | Retained shared spreadsheet inspection, query, and CSV artifact registrations. |
 | `features/documents/src/tools/sheets/local.ts` | Retained local picker and detached-copy IDs and input shapes. |
+| `features/documents/src/core/sheets-service.ts` | Extracted Library file loading, detached copies and checked publication through Office artifacts. |
+| `features/views-design/src/react/views/EmbeddedSheet.tsx` | Ported debounced grid capture, measurable mount, native selection, preview and numeric chart projection into fragment lifecycle hooks. |
+| `features/views-design/src/react/views/embedded-editors.css` | Ported full-page sizing, menu, preview, suggestion and chart hooks to optional Office CSS. |
+| `features/documents/src/react/sheets/sheets.css` | Ported the embedded grid layout and tokenized dimensions. |
+| `apps/desktop/src/renderer/styles/d&#105;fm-theme.css` | Mapped engine palette aliases to host Office variables at the grid and portal scopes. |
