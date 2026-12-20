@@ -37,6 +37,24 @@ async function withProviderSignal<T>(
   }
 }
 
+async function flushCleanup(
+  kernel: OfficeSqliteKernel, cleanUnreferenced: (key: string) => Promise<void>,
+) {
+  return officeIo('blob cleanup', async () => {
+    const pending = await kernel.query(sql<{ key: string }>`SELECT key FROM office_blob_cleanup`);
+    const failures: unknown[] = [];
+    for (const { key } of pending) {
+      try {
+        await cleanUnreferenced(key);
+      } catch (error) {
+        // A failure for one object must not prevent the remaining entries from being processed.
+        failures.push(error);
+      }
+    }
+    if (failures.length) throw new AggregateError(failures, 'Office could not remove all queued objects.');
+  });
+}
+
 export function bindSqliteBlobs(kernel: OfficeSqliteKernel, objects: ObjectStore) {
   function transact<T>(work: () => Promise<T>) {
     return withOwnedKernelTransaction({ kernel, work });
@@ -53,22 +71,6 @@ export function bindSqliteBlobs(kernel: OfficeSqliteKernel, objects: ObjectStore
       // The durable queue is safe to retry after a provider failure or a failed SQLite commit.
       if (!live) await objects.delete({ key });
       await kernel.execute(sql`DELETE FROM office_blob_cleanup WHERE key = ${key}`);
-    });
-  }
-
-  async function flushCleanup() {
-    return officeIo('blob cleanup', async () => {
-      const pending = await kernel.query(sql<{ key: string }>`SELECT key FROM office_blob_cleanup`);
-      const failures: unknown[] = [];
-      for (const { key } of pending) {
-        try {
-          await cleanUnreferenced(key);
-        } catch (error) {
-          // A failure for one object must not prevent the remaining entries from being processed.
-          failures.push(error);
-        }
-      }
-      if (failures.length) throw new AggregateError(failures, 'Office could not remove all queued objects.');
     });
   }
 
@@ -138,5 +140,5 @@ export function bindSqliteBlobs(kernel: OfficeSqliteKernel, objects: ObjectStore
     read: (ref, signal) => officeIo('blob read', () => transact(() => readPublished(ref, signal))),
   };
 
-  return { blobs, readPublished, publishStaged, retirePublished, flushCleanup };
+  return { blobs, readPublished, publishStaged, retirePublished, flushCleanup: () => flushCleanup(kernel, cleanUnreferenced) };
 }
