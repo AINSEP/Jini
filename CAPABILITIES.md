@@ -1607,3 +1607,4 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Await a chat reply on an issued approval card | @jini-ai/core/gated-mutations | Use waitForReply and reply with the owner and plan ID. Each wait settles on its card deadline or activation revocation. |
 | Read lenient caption tracks with discarded NOTE blocks and literal brackets | @jini-ai/file-processor/captions | Set lenientCueMarkup. WebVTT NOTE blocks are ignored before NUL validation. Closed nested tags, including those with whitespace, report INVALID_CUE_MARKUP. |
 | Handle concurrent pending approval proposals | @jini-ai/core | Set allowConcurrentProposals, read getPendingProposals, and reply by approvalId with the existing agent-response rules. |
+| Type undo and redo payloads with a host-defined shape | @jini-ai/core | Use CommandHistoryStep<Payload>. Omitting Payload keeps the JsonValue contract. |

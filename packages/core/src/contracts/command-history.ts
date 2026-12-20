@@ -7,8 +7,8 @@ interface CommandIdentity {
   readonly label: string;
 }
 
-export type CommandHistoryStep = CommandIdentity & (
-  | { readonly undo: JsonValue; readonly redo: JsonValue; readonly reason?: never }
+export type CommandHistoryStep<Payload = JsonValue> = CommandIdentity & (
+  | { readonly undo: Payload; readonly redo: Payload; readonly reason?: never }
   | { readonly reason: 'irreversible' | 'unverified'; readonly undo?: never; readonly redo?: never }
 );
 
