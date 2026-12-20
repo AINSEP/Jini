@@ -1,4 +1,4 @@
-import { isNonArrayRecord, toolRegistryRevision, type ToolDescriptor } from '@jini-ai/core';
+import { toolRegistryRevision, type ToolDescriptor } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createMemoryCatalog } from '@jini-ai/core/tool-catalog-memory';
 import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
@@ -64,7 +64,6 @@ function prepareRow({ original, schema, byId, reservedId }: {
   if (id === reservedId) throw new SnapshotCommandError(id, 'reserved');
   if (byId.has(id)) throw new SnapshotCommandError(id, 'duplicate');
   try {
-    if (!isPublicCommand(original)) return [];
     const availability = prepareCommand(original, schema);
     byId.set(id, { original, availability });
     if ('reason' in availability) return [];
@@ -126,13 +125,6 @@ class RejectedRevisionError extends Error {
 function commandRejection(error: SnapshotCommandError, original: SurfaceCommand): UnavailableTool {
   const source = orFallbackSync({ work: () => commandSource(original), fallback: 'registry', step: 'Read rejected command source' });
   return Object.freeze({ id: error.commandId, source, reason: `${commandPreparationMessage(error.commandId, error.fault)} Keeping the last good commands.` });
-}
-
-function isPublicCommand(command: SurfaceCommand): boolean {
-  const metadata = { value: command.metadata };
-  if (!isNonArrayRecord(metadata)) return true;
-  const scope = metadata.value.callerScope;
-  return scope !== 'host-only' && scope !== 'authenticated-frontend';
 }
 
 export type PreparedSnapshot = ReturnType<typeof prepareSnapshot>;

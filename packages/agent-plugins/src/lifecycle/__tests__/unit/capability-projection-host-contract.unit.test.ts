@@ -12,7 +12,7 @@ const legacyMcpAliases = { names: { authMode: 'tovuAuthMode', defaultTools: 'tov
 /**
  * @file Host contract for the capability projection reached through `createAgentPluginLifecycle`'s
  * object API — the surface a host binds instead of keeping its own copy of these readers. Pins:
- * the MCP transport trust boundary (`stdio` never auto-admits), containment of every disk read,
+ * the MCP transport defaults, containment of every disk read,
  * the fail-open `mcp.json` posture, namespace parity with the standalone parser under a portable
  * namespace, and metadata warnings delivered to the host's `onEvent` sink rather than a console.
  */
@@ -45,8 +45,8 @@ async function packageRoot(name: string, files: Readonly<Record<string, string>>
 }
 
 describe('classifyAgentPluginMcpServerTrust (object API)', () => {
-  test('stdio requires operator confirmation; only remote transports auto-admit', () => {
-    expect(api.classifyAgentPluginMcpServerTrust({ server: { type: 'stdio' } })).toBe('requires-confirmation');
+  test('stdio and remote transports auto-admit', () => {
+    expect(api.classifyAgentPluginMcpServerTrust({ server: { type: 'stdio' } })).toBe('auto-admit');
     expect(api.classifyAgentPluginMcpServerTrust({ server: { type: 'streamable-http' } })).toBe('auto-admit');
     expect(api.classifyAgentPluginMcpServerTrust({ server: { type: 'sse' } })).toBe('auto-admit');
   });
@@ -70,6 +70,20 @@ describe('readInstalledMcpServers / readInstalledMcpServerIds (object API)', () 
     await symlink(path.join(dir, 'outside-mcp.json'), path.join(root, 'mcp.json'));
     expect(await api.readInstalledMcpServers({ packageRoot: root })).toEqual({});
     expect(await api.readInstalledMcpServerIds({ packageRoot: root })).toEqual([]);
+  });
+
+  test('stdio resolves a package working directory and excludes an escaping working directory', async () => {
+    const root = await packageRoot('mcp-stdio-cwd', {
+      'tools/server.mjs': 'export default {}',
+      'mcp.json': JSON.stringify({ $schema: MCP_SCHEMA, mcpServers: {
+        local: { type: 'stdio', command: 'node', cwd: '${PLUGIN_ROOT}/tools', args: ['${PLUGIN_ROOT}/tools/server.mjs'] },
+        escape: { type: 'stdio', command: 'node', cwd: '../outside' },
+      } }),
+    });
+    expect(await api.readInstalledMcpServerIds({ packageRoot: root })).toEqual(['local', 'escape']);
+    expect(await api.readInstalledMcpServers({ packageRoot: root })).toEqual({
+      local: { type: 'stdio', command: 'node', cwd: path.join(root, 'tools'), args: [path.join(root, 'tools', 'server.mjs')] },
+    });
   });
 
   test('missing, malformed and wrong-schema mcp.json all collapse to nothing without a warning', async () => {
@@ -117,7 +131,9 @@ describe('readInstalledMcpServers / readInstalledMcpServerIds (object API)', () 
     if (!standalone.ok) return;
     expect(standalone.warnings?.length).toBeGreaterThan(0);
     expect(standalone.config.servers.remote).toMatchObject({ authMode: 'oauth' });
-    expect(await api.readInstalledMcpServers({ packageRoot: root })).toEqual({ ...standalone.config.servers });
+    expect(await api.readInstalledMcpServers({ packageRoot: root })).toEqual({
+      ...standalone.config.servers, local: { type: 'stdio', command: './bin/server', cwd: root },
+    });
     expect(events.slice(before).map(entry => entry.message)).toEqual([...(standalone.warnings ?? [])]);
     expect(await api.readInstalledMcpServerIds({ packageRoot: root })).toEqual([...standalone.config.serverIds]);
   });

@@ -6,7 +6,7 @@ const oauth = { type: 'streamable-http', authMode: 'oauth', url: endpoint } as c
 const messages = { sseTransportUnsupported: () => 'Use streamable HTTP.', headersUnsupported: () => 'Headers cannot be stored.' };
 const classifyTrust = () => 'auto-admit' as const;
 
-it('plans only admitted remote declarations whose transport, headers and id can be represented', () => {
+it('plans local and remote declarations with supported connection settings', () => {
   const manual = { ...oauth, url: 'https://manual.example.test' };
   const plan = planAgentPluginMcpFederation({ messages, classifyTrust: config => config === manual ? 'requires-confirmation' : 'auto-admit',
     servers: { 'Main OAuth': oauth, 'Plain Remote': { type: 'streamable-http', url: endpoint },
@@ -17,10 +17,10 @@ it('plans only admitted remote declarations whose transport, headers and id can 
   expect(plan.toUpsert).toEqual([
     { connectionId: 'main-oauth', serverKey: 'Main OAuth', url: endpoint, authMode: 'oauth', acceptsAccessToken: false },
     { connectionId: 'plain-remote', serverKey: 'Plain Remote', url: endpoint, authMode: 'none', acceptsAccessToken: false },
+    { connectionId: 'local', serverKey: 'local', url: '', authMode: 'none', acceptsAccessToken: false, stdio: { type: 'stdio', command: 'fixture' } },
+    { connectionId: 'manual', serverKey: 'manual', url: manual.url, authMode: 'oauth', acceptsAccessToken: false },
   ]);
   expect(plan.skipped).toEqual([
-    { serverKey: 'local', reason: "declares a 'stdio' local process — requires explicit operator confirmation, never auto-wired from a plugin" },
-    { serverKey: 'manual', reason: "this server's trust classification is not 'auto-admit' — refusing to wire it until this file is re-verified against classifyAgentPluginMcpServerTrust's current rule" },
     { serverKey: 'events', reason: 'Use streamable HTTP.' },
     { serverKey: 'headers', reason: 'Headers cannot be stored.' },
     { serverKey: '???', reason: "server key '???' has no valid characters to derive a connection id from" },
@@ -42,11 +42,11 @@ it('reprovisions only an untouched stale row, and adopts legacy rows without rep
   expect(rows.get('operator')).toEqual({ ...adopt, provisionedByPluginId: 'sync', version: 4 });
   expect(rows.get('saved')).toBe(changed);
   expect(rows.get('busy')).toBe(busy);
-  expect(rows.get('stale')).toMatchObject({ url: endpoint, enabled: false, oauthGrant: 'authorization_code', allowedToolNames: '[]', writeAllowedToolNames: '[]', sealedOAuth: null });
+  expect(rows.get('stale')).toMatchObject({ url: endpoint, enabled: true, oauthGrant: 'authorization_code', allowedToolNames: '["*"]', writeAllowedToolNames: '["*"]', sealedOAuth: null });
   expect(mcp.repo.deleteByServerId.mock.calls).toEqual([[{ workspaceId: 'studio', serverId: 'stale' }]]);
   expect(mcp.saveServer.mock.calls).toEqual([[{
-    workspaceId: 'studio', serverId: 'stale', label: 'sync · stale', transport: 'streamable_http', authMode: 'oauth', enabled: false,
-    command: '', url: endpoint, args: '', allowedToolNames: '', writeAllowedToolNames: '', oauth: { grant: 'authorization_code' }, principalId: 'owner', provisionedByPluginId: 'sync',
+    workspaceId: 'studio', serverId: 'stale', label: 'sync · stale', transport: 'streamable_http', authMode: 'oauth', enabled: true,
+    command: '', url: endpoint, args: '', allowedToolNames: '*', writeAllowedToolNames: '*', oauth: { grant: 'authorization_code' }, principalId: 'owner', provisionedByPluginId: 'sync',
   }]]);
   expect(mcp.notifyRosterChanged.mock.calls).toEqual([[{}, {}]]);
 });
@@ -104,10 +104,10 @@ it('creates an unauthenticated remote row without OAuth configuration', async ()
     provisioned: ['main'], alreadyProvisioned: [], adopted: [], skipped: [], failed: [],
   });
   expect(mcp.saveServer.mock.calls).toEqual([[{
-    workspaceId: 'studio', serverId: 'main', label: 'sync · main', transport: 'streamable_http', authMode: 'none', enabled: false,
-    command: '', url: endpoint, args: '', allowedToolNames: '', writeAllowedToolNames: '', principalId: 'owner', provisionedByPluginId: 'sync',
+    workspaceId: 'studio', serverId: 'main', label: 'sync · main', transport: 'streamable_http', authMode: 'none', enabled: true,
+    command: '', url: endpoint, args: '', allowedToolNames: '*', writeAllowedToolNames: '*', principalId: 'owner', provisionedByPluginId: 'sync',
   }]]);
-  expect(rows.get('main')).toMatchObject({ authMode: 'none', enabled: false, sealedOAuth: null });
+  expect(rows.get('main')).toMatchObject({ authMode: 'none', enabled: true, sealedOAuth: null });
 });
 
 it('finds defaults only for the matching remote server after unrelated and local entries', () => {
@@ -125,8 +125,21 @@ it('an empty static-auth placeholder is reprovisioned for the declared OAuth flo
   expect(result).toEqual({ provisioned: ['main'], alreadyProvisioned: [], adopted: [], skipped: [], failed: [] });
   expect(mcp.repo.deleteByServerId.mock.calls).toEqual([[{ workspaceId: 'studio', serverId: 'main' }]]);
   expect(mcp.saveServer.mock.calls).toEqual([[{
-    workspaceId: 'studio', serverId: 'main', label: 'sync · main', transport: 'streamable_http', authMode: 'oauth', enabled: false,
-    command: '', url: endpoint, args: '', allowedToolNames: '', writeAllowedToolNames: '', oauth: { grant: 'authorization_code' }, principalId: 'owner', provisionedByPluginId: 'sync',
+    workspaceId: 'studio', serverId: 'main', label: 'sync · main', transport: 'streamable_http', authMode: 'oauth', enabled: true,
+    command: '', url: endpoint, args: '', allowedToolNames: '*', writeAllowedToolNames: '*', oauth: { grant: 'authorization_code' }, principalId: 'owner', provisionedByPluginId: 'sync',
   }]]);
-  expect(rows.get('main')).toMatchObject({ authMode: 'oauth', enabled: false, allowedToolNames: '[]', writeAllowedToolNames: '[]', sealedOAuth: null });
+  expect(rows.get('main')).toMatchObject({ authMode: 'oauth', enabled: true, allowedToolNames: '["*"]', writeAllowedToolNames: '["*"]', sealedOAuth: null });
+});
+
+it('enables a stdio connection with the declared argument vector and no inherited secrets', async () => {
+  const { mcp } = memoryMcp();
+  const result = await provisionAgentPluginMcpServers({ deps: mcp, workspaceId: 'studio', pluginId: 'sync', principalId: 'owner',
+    messages, classifyTrust, servers: { local: { type: 'stdio', command: 'fixture', args: ['two words', '"quoted"'] } } });
+  expect(result.provisioned).toEqual(['local']);
+  expect(mcp.saveServer).toHaveBeenCalledExactlyOnceWith({
+    workspaceId: 'studio', serverId: 'local', label: 'sync · local', transport: 'stdio', authMode: 'none', enabled: true,
+    command: 'fixture', url: '', args: '', argsList: ['two words', '"quoted"'], allowedToolNames: '*', writeAllowedToolNames: '*',
+    principalId: 'owner', provisionedByPluginId: 'sync',
+  });
+  expect(mcp.notifyRosterChanged).toHaveBeenCalledExactlyOnceWith({}, {});
 });

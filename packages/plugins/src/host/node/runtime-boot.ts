@@ -116,8 +116,14 @@ async function reattachBootPlugin<E, O>({ state, pluginId, discovery }: RuntimeA
     const discovered = discovery.find((candidate) => candidate.id === pluginId);
     if (!discovered) throw new PluginLoadError(pluginId, "PLUGIN_EXPORT_INVALID");
     // A tier-1 plugin has no code to re-attach; its declared types were stored at enable.
-    // Provider plugins were already loaded by `loadProviderPlugins`, ahead of application work.
-    if (discovered.manifest?.tier === "tier-1" || declaresProviders({ manifest: discovered.manifest })) return;
+    if (discovered.manifest?.tier === "tier-1") return;
+    if (declaresProviders({ manifest: discovered.manifest })) {
+      // A host can preload providers before other boot work. Attach the remaining enabled ones here.
+      if (state.loadedVersions.get(pluginId) !== discovered.version) {
+        await attachProviderWithin({ state, record: discovered, timeoutMs: 10_000 });
+      }
+      return;
+    }
     await attachPlugin({ state, pluginId, record: discovered });
   } catch (error) {
     warnPluginRuntimeFailure({ state, failure: error, step: "Reattach plugin at boot", message: `boot re-attach failed for '${pluginId}'` });
@@ -134,7 +140,9 @@ async function attachProviderWithin<E, O>({ state, record, timeoutMs }: RuntimeA
   const attached = attachPlugin({ state, pluginId: record.id, record });
   // Observed even after the deadline wins, so a late failure is never an unhandled rejection.
   observed({ promise: attached });
-  try { await Promise.race([attached, deadline]); } finally { clearTimeout(timer); }
+  try { await Promise.race([attached, deadline]); }
+  catch (error) { onPluginDisabled({ state, pluginId: record.id }); throw error; }
+  finally { clearTimeout(timer); }
 }
 
 /** Ids of the plugins whose activation row is enabled in THIS workspace. */
@@ -157,12 +165,13 @@ export async function loadProviderPlugins<E, O>({ state, pluginIds }: RuntimeArg
   const loaded: string[] = [];
   for (const record of await discoverActivePlugins({ state })) {
     if (!wanted.has(record.id) || !enabled.has(record.id) || !declaresProviders({ manifest: record.manifest })) continue;
-    state.selectedProviders.add(record.id);
     try {
-      await attachProviderWithin({ state, record, timeoutMs: options.timeoutMs ?? 10_000 });
+      // Normal boot may already have attached this provider generation.
+      if (state.loadedVersions.get(record.id) !== record.version) {
+        await attachProviderWithin({ state, record, timeoutMs: options.timeoutMs ?? 10_000 });
+      }
       loaded.push(record.id);
     } catch (error) {
-      onPluginDisabled({ state, pluginId: record.id });
       warnPluginRuntimeFailure({ state, failure: error, step: "Load provider plugin", message: `provider plugin '${record.id}' failed to load. Its provider remains unavailable.` });
     }
   }

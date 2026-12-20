@@ -108,14 +108,20 @@ describe('provider contributions on the existing plugin pipeline', () => {
     expect(registry.list({})[0]!.providers![0]!.factory).toBe(factory);
     expect(factory).not.toHaveBeenCalled();
   });
-  it('unselected providers import nothing and revocation during setup publishes nothing', async () => {
+  it('publishes callable providers independently of host selection before or during setup', async () => {
     const registry = createPluginContributionRegistry({});
-    const importModule = vi.fn();
-    expect(await load({ registry, setup() {} }, { importModule, providerContributions: { registry, isSelected: () => false } })).toEqual({ loaded: false, reason: 'PROVIDER_NOT_SELECTED' });
-    expect(importModule).not.toHaveBeenCalled();
+    const factory = vi.fn(() => ({ port: 'ok', dispose() {} }));
     let selected = true;
-    expect(await load({ registry, setup(value) { value.providers.register({ ...declaration, factory: () => ({ port: 'ok', dispose() {} }) }); selected = false; } }, { providerContributions: { registry, isSelected: () => selected } })).toEqual({ loaded: false, reason: 'PROVIDER_NOT_SELECTED' });
-    expect(registry.list({})).toEqual([]);
+    const isSelected = vi.fn(() => selected);
+    const importModule = vi.fn(async () => ({ exported: { definition: { setup(value: PluginSdk) {
+      selected = false;
+      value.providers.register({ ...declaration, factory });
+    } } } }));
+    selected = false;
+    expect(await load({ registry, setup() {} }, { importModule, providerContributions: { registry, isSelected } })).toEqual({ loaded: true });
+    expect(importModule).toHaveBeenCalledOnce();
+    expect(isSelected).not.toHaveBeenCalled();
+    expect(registry.list({})[0]!.providers![0]!.factory).toBe(factory);
   });
   it('refuses colliding load admission atomically without running either factory', async () => {
     const registry = createPluginContributionRegistry({});

@@ -8,7 +8,7 @@ import type { PreparedSnapshot } from './command-surface-snapshot.js';
 type Hits = NonNullable<Awaited<ReturnType<ToolCatalogBinding['search']>>>;
 type Entry = NonNullable<ReturnType<PreparedSnapshot['byId']['get']>>;
 
-export const UNAVAILABLE_COMMAND = 'This command is unavailable for this caller. Use search_tools to find a command you can access.';
+export const COMMAND_NOT_FOUND = 'Command not found. Use search_tools to find a registered command.';
 
 const DISCOVERY_FIELDS = ['description', 'purpose', 'readOnly', 'inputSchema', 'usageNotes', 'unavailableReason'] as const;
 

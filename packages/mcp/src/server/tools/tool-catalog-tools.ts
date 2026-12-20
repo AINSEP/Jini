@@ -46,22 +46,13 @@ export function gatewayOnlyDescriptor({ descriptor }: { descriptor: ToolDescript
   return { ...descriptor, metadata };
 }
 
-function allowsMcpPublication({ id, data }: { id: string; data: Record<string, unknown> }): boolean {
-  const metadata = { value: data.metadata };
-  if (!isNonArrayRecord(metadata)) return true;
-  if (metadata.value.callerScope === 'authenticated-frontend' || metadata.value.callerScope === 'host-only') {
-    throw new ToolInputError({ message: `Tool '${id}' is unavailable for this caller` });
-  }
-  return metadata.value.mcpGatewayOnly !== true;
-}
-
 type DescriptorCall = 'publish' | 'gateway' | 'none';
 
-function descriptorCall({ id, data }: { id: string; data: Record<string, unknown> }): DescriptorCall {
-  const publish = allowsMcpPublication({ id, data });
+function descriptorCall(data: Record<string, unknown>): DescriptorCall {
   // A family can describe its members without owning an executable input contract.
   if (data.inputSchema == null) return 'none';
-  return publish ? 'publish' : 'gateway';
+  const metadata = { value: data.metadata };
+  return isNonArrayRecord(metadata) && metadata.value.mcpGatewayOnly === true ? 'gateway' : 'publish';
 }
 
 function matchingDescription({ id, data }: { id: string; data: unknown }, _optional: Record<string, never> = {}): Record<string, unknown> | undefined {
@@ -69,7 +60,7 @@ function matchingDescription({ id, data }: { id: string; data: unknown }, _optio
   return isNonArrayRecord(checked) && checked.value.id === id ? checked.value : undefined;
 }
 
-/** Check every position and MCP caller restriction before exposing any descriptor. */
+/** Check the identity and direct-publication mode of every startup descriptor. */
 export async function fetchStartupToolDescriptors({ ids, ctx }: { ids: readonly string[]; ctx: McpToolContext },
   _optional: Record<string, never> = {},
 ): Promise<readonly ToolDescriptor[]> {
@@ -81,7 +72,7 @@ export async function fetchStartupToolDescriptors({ ids, ctx }: { ids: readonly 
   return ids.flatMap((id, index) => {
     const entry = matchingDescription({ id, data: descriptors[index] });
     if (!entry) throw new Error('The daemon returned a mismatched startup tool descriptor.');
-    const mode = descriptorCall({ id, data: entry });
+    const mode = descriptorCall(entry);
     const descriptor = describedDescriptor({ id, data: entry });
     return mode === 'publish' || descriptor.unavailableReason !== undefined ? [descriptor] : [];
   });
@@ -329,7 +320,7 @@ const daemonDescribeTool: McpToolDef = {
       if (ctx.publishTool === undefined) return data;
       throw new Error('daemon returned a mismatched tool descriptor');
     }
-    const mode = descriptorCall({ id, data: checked });
+    const mode = descriptorCall(checked);
     const descriptor = describedDescriptor({ id, data: checked });
     if (descriptor.unavailableReason !== undefined) {
       await ctx.publishTool?.({ descriptor });
@@ -356,7 +347,7 @@ function createBoundSearch({ bindingFor, options }: { bindingFor: BindingFor; op
       const binding = bindingFor(ctx);
       const query = requireString({ value: args.query, name: 'query' });
       const hits = await binding.search({ query }, { limit: typeof args.limit === 'number' ? args.limit : DEFAULT_TOOL_SEARCH_LIMIT });
-      if (hits == null) throw new ToolInputError({ message: options.unavailableReason ?? 'The caller has no available tool catalog.' });
+      if (hits == null) throw new ToolInputError({ message: options.unavailableReason ?? 'No tool catalog is configured.' });
       return searchResult({ query, hits, previews: await Promise.all(hits.map(async hit => projectCatalogHit({ hit,
         inputSchema: hit.inputSchema ?? (boundedSignature(hit) === undefined ? (await binding.describe({ id: hit.id }))?.inputSchema : undefined),
       }))) });
@@ -409,7 +400,7 @@ function createBoundDescribe({ bindingFor, options }: { bindingFor: BindingFor; 
     async handler({ args, ctx }) {
       const id = requireString({ value: args.id, name: 'id' });
       const data = await bindingFor(ctx).describe({ id });
-      if (data?.id !== id) throw new ToolInputError({ message: options.unavailableReason ?? `Tool '${id}' is unavailable for this caller` });
+      if (data?.id !== id) throw new ToolInputError({ message: options.unavailableReason ?? `Tool '${id}' was not found` });
       if (data.unavailableReason !== undefined) return unavailableCommandDescription({ id, reason: data.unavailableReason, ctx });
       if (data.inputSchema == null) return { ...describeFields(data, false), callAs: 'none' };
       const { sideEffects, ...descriptor } = data;

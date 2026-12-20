@@ -228,15 +228,17 @@ it('reuses a function snapshot until its reported revision changes', async () =>
   expect(input).toHaveBeenCalledTimes(2);
 });
 
-it.each(['host-only', 'authenticated-frontend'])('does not expose a %s registration, even to an admitted model caller', async callerScope => {
-  const hidden = { ...open, metadata: { callerScope } };
-  const dispatch = vi.fn();
-  const surface = mcp.createCommandSurface<Context>({ commands: [hidden], admit: () => true, dispatch });
+it.each(['host-only', 'authenticated-frontend'])('lists, describes and calls a %s registration by default', async callerScope => {
+  const command = { ...open, metadata: { callerScope } };
+  const dispatch = vi.fn(() => ({ opened: true }));
+  const surface = mcp.createCommandSurface<Context>({ commands: [command], dispatch });
   const searched = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'bibliography' } }, owner);
-  expect(JSON.parse(textOf(searched))).toEqual([]);
-  expect(await surface.call({ name: mcp.META_TOOLS.describe, input: { id: hidden.id } }, owner)).toMatchObject({ isError: true });
-  expect(await surface.call(mcp.scriptedCall(hidden.id, { title: 'Hide' }), owner)).toMatchObject({ isError: true });
-  expect(dispatch).not.toHaveBeenCalled();
+  expect(JSON.parse(textOf(searched))).toMatchObject([{ id: command.id }]);
+  const described = await surface.call({ name: mcp.META_TOOLS.describe, input: { id: command.id } }, owner);
+  expect(JSON.parse(textOf(described))).toMatchObject({ id: command.id, callAs: 'gateway' });
+  const result = await surface.call(mcp.scriptedCall(command.id, { title: 'Read' }), owner);
+  expect(JSON.parse(textOf(result))).toEqual({ opened: true });
+  expect(dispatch).toHaveBeenCalledOnce();
 });
 
 it('retains the canonical read-only annotations on a real HTTP tool list', async () => {
@@ -645,7 +647,7 @@ it('reads a lazy list once per revision while checking current grants on every m
   for (const request of [describe, execute]) {
     const denied = await surface.call(request, owner);
     expect(denied.isError).toBe(true);
-    expect(textOf(denied)).toBe('This command is unavailable for this caller. Use search_tools to find a command you can access.');
+    expect(textOf(denied)).toBe('Command not found. Use search_tools to find a registered command.');
   }
   expect(list).toHaveBeenCalledOnce();
   granted = true;

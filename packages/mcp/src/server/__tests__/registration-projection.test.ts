@@ -37,8 +37,15 @@ it('publishes the registered schema and routes the wire call to the registered h
   expect(binding.handler).toHaveBeenCalledTimes(1);
 });
 
-it('does not project a frontend-private or denied registration', () => {
-  expect(projectMcpRegistration(bind('authenticated-frontend'))).toBeUndefined();
+it('lists and calls a scoped registration by default and honors explicit host admission', async () => {
+  const { registration, invoke } = bind('authenticated-frontend');
+  const tool = projectMcpRegistration({ registration, invoke })!;
+  expect(toolsToList({ tools: [tool] }).map(entry => entry.name)).toEqual([id]);
+  const tools = buildToolIndex({ tools: [tool] });
+  const ctx = { baseUrl: 'http://localhost', fetchImpl: vi.fn<typeof fetch>() };
+  const result = await handleToolCall({ name: id, tools, ctx }, { rawArgs: input });
+  expect(result.content).toEqual([{ type: 'text', text: JSON.stringify({ operationId: 'operation-1' }) }]);
+  expect(invoke).toHaveBeenCalledExactlyOnceWith({ toolId: id, input });
   const denied = bind();
   denied.admit.mockReturnValue(false);
   expect(projectMcpRegistration(denied)).toBeUndefined();

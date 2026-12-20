@@ -464,7 +464,6 @@ export async function authorizeToolInvocation(
     return undefined;
   }
   const { descriptor, handler, policy } = registration;
-  if (hostOnlyCommandCall(descriptor, validateCommandInput)) return { descriptor, decision: 'deny' };
   const selected = invocationCommand(state, toolId, validateCommandInput, commandContract);
   const normalization = authorizationInput({ registration, input, contract: selected, validateCommandInput });
   const normalized = normalization instanceof Promise ? await normalization : normalization;
@@ -474,10 +473,6 @@ export async function authorizeToolInvocation(
   if (decision === 'allow' && delegate?.onAuthorize) decision = await delegate.onAuthorize(context);
   return invocationDecision({ decision, descriptor, handler, input, normalizationNotes: normalized.notes,
     commandContract: selected, summarizeApproval: registration.summarizeApproval });
-}
-
-function hostOnlyCommandCall(descriptor: ToolDescriptor, validateCommandInput: true | undefined): boolean {
-  return validateCommandInput === true && descriptor.metadata?.callerScope === 'host-only';
 }
 
 function invocationCommand(state: RegistryState | undefined, toolId: string, validate: true | undefined, narrowed: CommandInspection | undefined): CommandInspection | undefined {

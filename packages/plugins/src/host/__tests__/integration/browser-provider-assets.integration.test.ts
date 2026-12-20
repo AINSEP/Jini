@@ -40,12 +40,14 @@ describe('bundled browser-provider asset admission', () => {
     expect(asset.digest).toBe(approval.integrity['client/provider.js']);
   }));
 
-  it('rejects installed and unreviewed providers without evaluating setup', async () => fixture(async ({ root, manifest, approval }) => {
-    let imports = 0;
+  it('loads installed and unpinned providers and returns their verified browser scripts', async () => fixture(async ({ root, manifest, approval }) => {
     for (const input of [required(root, manifest, [approval], 'site'), required(root, manifest, [])]) {
-      expect(await loadPlugin(input, { importModule: async () => { imports++; return {}; } })).toEqual({ loaded: false, reason: 'BROWSER_PROVIDER_FORBIDDEN' });
+      const setup = () => {};
+      const result = await loadPlugin(input, { importModule: async () => ({ default: { definition: { setup } } }) });
+      if (!result.loaded) throw new Error(result.reason);
+      const script = result.browserProviders![0]!.assets[0]!;
+      expect(new TextDecoder().decode(script.readBytes({}))).toBe('export function mount() {}');
     }
-    expect(imports).toBe(0);
   }));
 
   it('rejects tampering even when the manifest is rewritten to match it', async () => fixture(async ({ root, manifest, approval }) => {
@@ -102,7 +104,9 @@ it('reads chart presentation metadata from the manifest and pins it with the res
   const record = required(root, candidate, []).record;
   const admit = (manifest: PluginManifest, approvals: readonly BundledBrowserProviderApproval[]) =>
     admitBrowserProviderAssets({ record, manifest, pluginRoot: root, approvals });
-  expect(await admit(candidate, [approval])).toEqual({ admitted: false, reason: 'BROWSER_PROVIDER_FORBIDDEN' });
+  const unpinned = await admit(candidate, [approval]);
+  if (!unpinned.admitted) throw new Error(unpinned.reason);
+  expect(unpinned.providers[0]!.declaration).toEqual(declaration);
   const pinned = { ...approval, browserProviders: [declaration] };
   const accepted = await admit(candidate, [pinned]);
   if (!accepted.admitted) throw new Error(accepted.reason);

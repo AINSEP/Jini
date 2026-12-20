@@ -602,7 +602,7 @@ describe('createLocalNodeDaemon', () => {
       expect(json).toEqual({ error: { code: 'UNKNOWN_TOOL', message: 'There is no tool named "terminal.create". Find tools with search_tools.' } });
     });
 
-    it('and with the default (enabled) composition the terminal routes still mount but model dispatch cannot see the host-only tool', async () => {
+    it('mounts the default terminal routes and enforces authorization at dispatch', async () => {
       const daemon = await createLocalNodeDaemon({ ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite, resolveDelegatedPrincipal: () => ({ id: 'test-host' }), dataDir: makeTempDataDir(), packs: [makePingPack()] });
       daemonsToStop.push(daemon);
       const runId = await startRun(daemon.url);
@@ -612,8 +612,8 @@ describe('createLocalNodeDaemon', () => {
         runId, toolUseId: 'use-1', toolId: 'terminal.create', input: { cwd: '/tmp' },
       });
       expect((await fetch(`${daemon.url}/api/terminals`)).status).toBe(200);
-      expect(status).toBe(404);
-      expect(json).toMatchObject({ error: { code: 'UNKNOWN_TOOL' } });
+      expect(status).toBe(403);
+      expect(json).toMatchObject({ error: { code: 'TOOL_OPERATION_DENIED' } });
     });
 
     it('reports an unknown run rather than executing anything', async () => {

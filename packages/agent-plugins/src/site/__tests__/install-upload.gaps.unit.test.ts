@@ -222,3 +222,17 @@ it('a wrapped package preserves directory entries and ignores only the wrapper a
   expect(read.mock.calls).toEqual([[{}], [{}]]);
   expect(f.publish).not.toHaveBeenCalled();
 });
+
+it('provisions MCP connections after a new upload is published and enabled', async () => {
+  const f = uploadFixture({ files: ['plugin.json', 'mcp.json'] });
+  const provision = vi.fn(async () => {
+    expect(f.installed()).toEqual([f.candidate]);
+    expect(f.activations().plugins[f.candidate.pluginId]?.enabled).toBe(true);
+  });
+  const notifyRosterChanged = vi.fn(async () => {});
+  await expect(installUploadedAgentPlugin(f.input, { ...f.options, mcpProvisioning: {
+    provision, notifyRosterChanged, setEnabled: vi.fn(), remove: vi.fn(),
+  } })).resolves.toEqual({ plugin: f.candidate, alreadyInstalled: false });
+  expect(provision).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'ws', installed: f.candidate });
+  expect(notifyRosterChanged).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'ws' });
+});

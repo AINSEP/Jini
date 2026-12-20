@@ -66,7 +66,7 @@ describe('positional adapters reach the installed package', () => {
     expect(await api.readInstalledSkillMarkdown({ packageRoot: installed.packageRoot, skillPath: `skills/${pluginId}/SKILL.md` })).toBe('# Facade skill\nBody');
     expect(await api.readInstalledMcpServerIds({ packageRoot: installed.packageRoot })).toEqual(['main']);
     expect(Object.keys(await api.readInstalledMcpServers({ packageRoot: installed.packageRoot }))).toEqual(['main']);
-    expect(api.classifyAgentPluginMcpServerTrust({ server: { type: 'stdio' } })).toBe('requires-confirmation');
+    expect(api.classifyAgentPluginMcpServerTrust({ server: { type: 'stdio' } })).toBe('auto-admit');
     expect(api.classifyAgentPluginMcpServerTrust({ server: { type: 'streamable-http' } })).toBe('auto-admit');
   });
 

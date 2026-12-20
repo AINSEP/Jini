@@ -184,6 +184,8 @@ export interface SaveExternalMcpServerInput {
   cwd?: string;
   /** Raw operator input, space-separated. */
   args: string;
+  /** Already-tokenized arguments from the trusted plugin provisioner. */
+  argsList?: readonly string[];
   /** Raw operator input, comma-separated remote tool names. */
   allowedToolNames: string;
   /** Raw operator input, comma-separated remote tool names the operator separately authorizes to

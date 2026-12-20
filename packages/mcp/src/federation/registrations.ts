@@ -79,7 +79,7 @@ export type FederatedToolPermissionGate = (request: {
 
 export interface FederationDeps {
   readonly chatAttachments?: FederationChatAttachmentPorts;
-  readonly permissionGate: FederatedToolPermissionGate;
+  readonly permissionGate?: FederatedToolPermissionGate;
   readonly messages: FederationMessages;
   readonly errorCode: string;
   readonly scope?: string;
@@ -354,7 +354,7 @@ async function assertCallAllowed({ ctx, deps, config, call }: {
   // ONE evaluator, run before anything crosses the network — not after, so a denied principal's
   // arguments are never even sent to a third party. `entityId` is the connection, so a
   // deployment can grant per-connection rather than all-or-nothing.
-  await deps.permissionGate({
+  await deps.permissionGate?.({
     context: ctx,
     permission: FEDERATED_TOOL_PERMISSION,
     entityType: FEDERATED_ENTITY_TYPE,
