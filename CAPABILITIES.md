@@ -842,7 +842,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/canvas` | Authorize design commands, revision writes, restore, prototype triggers and transitions, screen alignment metadata, linked content, tokens and artifact output. | `createDesignCanvas`, `CanvasDesignCommands`, `stepFlow`, `createCanvasHtmlPort`, `CanvasGrid`, `CanvasGuide` |
-| `@jini-ai/canvas` | Lint authored markup, token drift and hotspot references with explicit per-screen coverage using `design.screen.lint`. | `CanvasScreenLint`, `CanvasLintFinding`, `CanvasLintCoverage` |
+| `@jini-ai/canvas` | Lint authored markup, token drift and hotspot references with optional revision-bound text contrast and per-screen coverage. | `design.screen.lint`, `CanvasLintPort`, `CanvasScreenLint`, `CanvasLintFinding`, `CanvasLintCoverage` |
 | `@jini-ai/canvas` | Protect linked component content and hotspot handles across atomic edits, reset selected overrides, and detach while preserving saved HTML. | `designCommandSchemas`, `bindCanvasDesignCommands` |
 | `@jini-ai/canvas` | Export a revision-pinned screen snapshot SVG through optional host rendering and artifact output. | `CanvasRenderPort`, `CanvasOutputPort`, `designCommandSchemas` |
 | `@jini-ai/canvas` | Let hosts choose the duplicate title, starting screen revision, duplicate spacing and scale, and whether unchanged patches advance revisions. | `bindCanvasDesignCommands`, `CanvasDesignCommandPolicy` |

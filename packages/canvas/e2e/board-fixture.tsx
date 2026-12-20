@@ -8,7 +8,7 @@ import {
 import { InspectPanel, type InspectPanelProps } from '@jini-ai/canvas/panels';
 import type { CanvasDrawingElement, CanvasScreenInspection, CanvasSnapshot } from '@jini-ai/canvas';
 import sample from '../examples/event-schedule.json';
-import { captureSample, measureSample } from './capture-fixture.js';
+import { captureSample, contrastSample, measureSample } from './capture-fixture.js';
 
 const narrow = new URLSearchParams(location.search).has('narrow');
 const key = narrow ? 'canvas-browser-host-board' : 'canvas-browser-regression-board';
@@ -86,6 +86,7 @@ Object.assign(window, { canvasSmoke: {
   savedDrawing: () => board.drawing,
   capture: captureSample,
   measure: measureSample,
+  contrast: contrastSample,
   componentPreview,
   zoom: () => zoom,
   fit: () => layoutRef.current?.fit(),

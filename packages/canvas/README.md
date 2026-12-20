@@ -73,7 +73,18 @@ Call `design.screen.lint` with `{ boardId, screenId? }` through the host's execu
 Source analysis adds checks for unhandled markup. Scan-only hosts report handled
 coverage. The result includes the board revision, findings, per-screen coverage
 and a truncation flag. This read checks authored markup, token literals and hotspot
-references. Browser contrast and audit are reported as unchecked.
+references. To add computed contrast, bind the optional lint port:
+
+```ts
+import { createBrowserLint } from '@jini-ai/canvas/adapters/browser-capture';
+
+const lint = createBrowserLint({ document, resolveDocument });
+// Pass lint to createDesignCanvas with the existing store, policy and HTML port.
+```
+
+Reuse the authorized document resolver from `createBrowserMeasure`. Contrast checks
+visible direct text at unique handles and reports unknown backdrops separately.
+Inspect `coverage` to see whether contrast ran for each screen.
 
 ### Opt into HTML source analysis
 

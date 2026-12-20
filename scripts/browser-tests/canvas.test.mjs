@@ -136,6 +136,24 @@ test('Chromium measures offscreen handles with fonts in one offline frame and cl
   assert.equal(requests, 0);
 });
 
+test('Chromium checks 100 handled nodes for contrast in one offline frame', { timeout }, async (t) => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url);
+  await browser.waitFor('typeof window.canvasSmoke?.contrast === "function"');
+  const { contrast, samples, opened, framesRemaining } = await browser.eval('window.canvasSmoke.contrast()');
+  assert.equal(contrast, true);
+  assert.equal(opened, 1);
+  assert.equal(framesRemaining, 0);
+  assert.deepEqual(samples.map(row => row.handle), ['dark', 'light', 'gradient',
+    ...Array.from({ length: 94 }, (_, i) => `text-${i}`)]);
+  // Black text on 50% red over black and white should use different ancestor layers.
+  assert.ok(Math.abs(samples[0].ratio - 1.9101029293) < 1e-8);
+  assert.ok(Math.abs(samples[1].ratio - 8.6227198802) < 1e-8);
+  assert.deepEqual(samples[2], { handle: 'gradient', ratio: 'unknown' });
+  assert.deepEqual(samples[3], { handle: 'text-0', ratio: 21, largeText: false });
+});
+
 async function clickDrawingMenu(browser, action) {
   const menu = '[data-testid="main-menu-trigger"]';
   const item = `[data-testid="sketch-menu-export-${action}"]`;
