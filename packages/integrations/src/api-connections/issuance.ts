@@ -35,14 +35,14 @@ export type GrantCutover = 'migrated' | 'current' | 'reauthorize' | 'conflict';
 
 /** Evidence authenticated against the sealed v1 row before issuer discovery. */
 type LegacyIssuanceFields = Pick<IssuanceV2, 'key' | 'client' | 'tokenEndpoint' | 'scopes'> & {
-  resource: string;
   issuer?: never;
   registration?: never;
 };
 
 /** Evidence authenticated against the sealed v1 row, including proof of dynamic registration. */
-export type LegacyDynamicIssuance = LegacyIssuanceFields & { kind: 'legacy-dynamic' };
-export type LegacyStaticIssuance = LegacyIssuanceFields & { kind: 'legacy-static' };
+export type LegacyDynamicIssuance = LegacyIssuanceFields & { kind: 'legacy-dynamic'; resource: string };
+/** An absent or null resource records authenticated omission at issuance. */
+export type LegacyStaticIssuance = LegacyIssuanceFields & { kind: 'legacy-static'; resource?: string | null };
 export type LegacyIssuance = LegacyDynamicIssuance | LegacyStaticIssuance;
 
 export interface IssuanceSource {
@@ -152,9 +152,15 @@ export function matchesLegacyIssuance(value: unknown, key: GrantKey): value is L
   return isRecord(value) && isLegacyKind(value.kind) && exactKey(value.key, key)
     && value.issuer === undefined && value.registration === undefined
     && isClient(value.client) && isEndpoint(value.tokenEndpoint)
-    && typeof value.resource === 'string' && isResource(value.resource) && isScopeList(value.scopes);
+    && isLegacyResource(value.kind, value.resource) && isScopeList(value.scopes);
 }
 
 function isLegacyKind(kind: unknown): boolean {
   return kind === 'legacy-dynamic' || kind === 'legacy-static';
+}
+
+function isLegacyResource(kind: unknown, resource: unknown): boolean {
+  // Only static grants may provide authenticated evidence that no resource was issued.
+  if (kind === 'legacy-static' && resource == null) return true;
+  return typeof resource === 'string' && isResource(resource);
 }

@@ -344,3 +344,44 @@ it('leaves the legacy grant usable for migration after an aborted SQLite write a
     ...sealed, envelope: replacement.sealedOAuth, revision: { ...revision, grantRevision: 1 },
   });
 });
+
+
+it('refreshes a migrated static grant without sending the host discovery URL as a resource', async () => {
+  const db = fixture({ grant: { ...sealed, schema: 1 } });
+  const discoveryUrl = 'https://resource.example/mcp';
+  const guard = createOAuthUrlGuard({ assertAllowed: vi.fn() });
+  const discover = vi.fn<OAuthFetch>()
+    .mockResolvedValueOnce(Response.json({ resource: discoveryUrl, authorization_servers: [issuance.issuer] }))
+    .mockResolvedValueOnce(Response.json({ issuer: issuance.issuer, token_endpoint: issuance.tokenEndpoint }));
+  const reseal = vi.fn<GrantMigrationDeps['reseal']>().mockResolvedValue(replacement.sealedOAuth);
+  await expect(migrateGrant(key, {
+    ...migrationFor(db.fence()), discoveryUrl, discovery: { guard, fetchFn: discover }, reseal,
+    source: { verified: async () => ({
+      kind: 'legacy-static', key, client: issuance.client, tokenEndpoint: issuance.tokenEndpoint, scopes: issuance.scopes,
+    }) },
+  })).resolves.toBe('migrated');
+  expect(reseal).toHaveBeenCalledTimes(1);
+  const [, migratedIssuance] = reseal.mock.calls[0]!;
+  const fetchFn = vi.fn<OAuthFetch>().mockResolvedValue(Response.json({
+    access_token: 'rotated-access', refresh_token: 'rotated-refresh', token_type: 'Bearer',
+  }));
+  await expect(refreshSealedOAuthGrant(key, {
+    ...refreshFixture().deps, store: db.fence(),
+    open: async (_key, prior) => {
+      expect(prior.sealedOAuth).toEqual(replacement.sealedOAuth);
+      return { issuance: migratedIssuance, tokens: expiring };
+    },
+    checkEgress: async context => { expect(context.tokenEndpoint).toBe(issuance.tokenEndpoint); },
+    redeem: ({ issuance: context, refreshToken }) => refreshAccessToken(
+      { clock, guard, fetchFn, client: context.client, tokenEndpoint: context.tokenEndpoint, refreshToken },
+      // Refresh only sends the resource recorded at issuance.
+      { scopes: context.scopes, ...(context.resource === null ? {} : { resource: context.resource }) },
+    ),
+  })).resolves.toMatchObject({ accessToken: 'rotated-access', refreshToken: 'rotated-refresh' });
+  expect(fetchFn).toHaveBeenCalledTimes(1);
+  const [target, request] = fetchFn.mock.calls[0]!;
+  expect(target.url).toBe(issuance.tokenEndpoint);
+  const form = new URLSearchParams(String(request?.body));
+  expect(form.get('refresh_token')).toBe(expiring.refreshToken);
+  expect(form.has('resource')).toBe(false);
+});

@@ -71,9 +71,9 @@ async function readMetadata(url: URL | null, ports: OAuthHttpPorts): Promise<Rec
   }
 }
 
-function advertisedIssuer(document: Record<string, unknown> | null, resource: string): string | null {
+function advertisedIssuer(document: Record<string, unknown> | null, identifier: string): string | null {
   // RFC 9728 requires the resource identifier to match; multiple issuers leave provenance ambiguous.
-  if (document?.resource !== resource) return null;
+  if (document?.resource !== identifier) return null;
   const issuers = document.authorization_servers;
   if (!Array.isArray(issuers) || issuers.length !== 1) return null;
   const [issuer] = issuers;
@@ -81,10 +81,16 @@ function advertisedIssuer(document: Record<string, unknown> | null, resource: st
   return typeof issuer === 'string' && !/[?#]/u.test(issuer) ? issuer : null;
 }
 
-export async function verifyLegacyIssuance(evidence: LegacyIssuance, ports: OAuthHttpPorts): Promise<IssuanceV2 | null> {
-  const { key, client, tokenEndpoint, resource, scopes } = evidence;
-  const protectedResource = await readMetadata(metadataUrl(resource, 'oauth-protected-resource', ports), ports);
-  const issuer = advertisedIssuer(protectedResource, resource);
+export async function verifyLegacyIssuance(
+  evidence: LegacyIssuance, ports: OAuthHttpPorts, discoveryUrl?: string,
+): Promise<IssuanceV2 | null> {
+  const { key, client, tokenEndpoint, resource = null, scopes } = evidence;
+  // A host URL locates metadata but cannot establish a resource parameter for refresh.
+  const identifier = resource ?? discoveryUrl;
+  // With no identifier, metadata cannot establish the grant's issuer.
+  if (identifier === undefined) return null;
+  const protectedResource = await readMetadata(metadataUrl(identifier, 'oauth-protected-resource', ports), ports);
+  const issuer = advertisedIssuer(protectedResource, identifier);
   // Neither the resource origin nor the stored token endpoint establishes an issuer on its own.
   if (issuer === null) return null;
   const server = await readMetadata(metadataUrl(issuer, 'oauth-authorization-server', ports), ports);
