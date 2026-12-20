@@ -58,7 +58,7 @@ function encloses(candidate: CanvasElement, target: CanvasElement, sourceLength:
     && inner.start <= target.start && target.openEnd <= inner.end;
 }
 
-const attributeEntities = new Map([
+const attributeEntities: ReadonlyMap<string, string> = new Map([
   ['quot', '"'], ['apos', "'"], ['amp', '&'], ['lt', '<'], ['gt', '>'],
   ['semi', ';'], ['colon', ':'], ['lpar', '('], ['rpar', ')'], ['Tab', '\t'], ['NewLine', '\n'],
 ]);
