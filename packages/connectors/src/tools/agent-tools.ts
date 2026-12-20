@@ -48,12 +48,12 @@ const FIND_CONNECTOR_TOOL: ConnectorsToolDefinition = {
   name: 'find_connector',
   purpose: 'Search the connector registry for MCP servers available to connect to this workspace.',
   description: `Searches the connector registry for MCP servers that can be connected to this workspace.
-Use when: You need to discover available MCP connectors by purpose or registry name, or look up a listing id before installing one.
+Use when: You need to discover available MCP connectors by purpose or registry name, or find a listing ID before installing one.
 Don't use when: You already have a connector id or an https MCP endpoint URL ready to connect — use connect_connector instead.
 Arguments: query (required non-empty search text or registry name, e.g. "docs" or "acme/docs") and optional includeCommunity (boolean, defaults to false; set true only when the user asked to see unverified community publishers).
-Returns: { connectors: [{ id, title, publisher, description, version, transport, url, auth, requiredHeaders, verifiedPublisher, source }], stale? } where requiredHeaders lists header names only (never values) and stale is true only when served from cache. Pass id to connect_connector.
-Side effects: None; read-only and safe to repeat.
-Fails when: Input is not an object or query is missing or blank (ToolInputError), or the registry lookup fails (ConnectorError: CONNECTOR_REGISTRY_UNAVAILABLE, CONNECTOR_REGISTRY_TIMEOUT, CONNECTOR_REGISTRY_TOO_LARGE, CONNECTOR_REGISTRY_INVALID_RESPONSE, CONNECTOR_CACHE_READ_FAILED, CONNECTOR_LIST_FAILED).
+Returns: { connectors: [{ id, title, publisher, description, version, transport, url, auth, requiredHeaders, verifiedPublisher, source }], stale? } where requiredHeaders lists header names only, url is a display URL or null, and stale: true indicates stale catalog results. Pass id to connect_connector.
+Side effects: Reads the connector catalog, which can refresh its registry cache. The workspace's installed connectors stay as they are.
+Fails when: ToolInputError for missing or malformed input. Registry errors include CONNECTOR_REGISTRY_UNAVAILABLE, CONNECTOR_REGISTRY_TIMEOUT, CONNECTOR_REGISTRY_TOO_LARGE, and CONNECTOR_REGISTRY_INVALID_RESPONSE when stale results are unavailable.
 Keywords: find connector, search integrations, mcp directory. Example requests: "find a connector for Notion", "search available MCP servers for docs"`,
   sideEffects: 'none',
   authorization: { permission: CONNECTORS_MANAGE_PERMISSION },
@@ -67,10 +67,10 @@ const CONNECT_CONNECTOR_TOOL: ConnectorsToolDefinition = {
   description: `Connects one MCP connector to this workspace using either a listing id from find_connector or an absolute https MCP endpoint URL, gated by human confirmation.
 Use when: You have a connector id from find_connector or a user-supplied https MCP URL and want to connect it to this workspace.
 Don't use when: You need to search the registry or look up a connector id first — use find_connector instead.
-Arguments: Provide exactly one of id (a listing id returned by find_connector) or url (an absolute https MCP endpoint URL); supplying both or neither is rejected.
-Returns: { status: "connected", serverId } when stored, { status: "needs_auth", serverId, authUrl? } when the user still needs to sign in or add credentials (parameterized sign-in URLs are delivered privately via the host UI instead of returned in authUrl), or { status: "disabled", serverId } when the connection is disabled.
-Side effects: Persists a connector configuration in durable workspace state after showing a human approval card with publisher, Verified/Community trust status, and URL. Does not store credentials directly.
-Fails when: Input supplies neither or both of id and url (ToolInputError), the listing is missing (ConnectorError CONNECTOR_NOT_FOUND), the URL is invalid (CONNECTOR_INVALID_URL), confirmation cannot run or is not granted (CONNECTOR_APPROVAL_UNAVAILABLE, CONNECTOR_APPROVAL_DECLINED, CONNECTOR_APPROVAL_EXPIRED, CONNECTOR_APPROVAL_ABANDONED), the listing changed mid-approval (CONNECTOR_APPROVAL_STALE), the call is aborted (CONNECTOR_INSTALL_CANCELLED), or installation fails (CONNECTOR_CONNECT_FAILED, CONNECTOR_ID_CONFLICT, CONNECTOR_LOCAL_NOT_ALLOWED, CONNECTOR_UNSUPPORTED_HEADERS, CONNECTOR_AUTH_MODE_CONFLICT).`,
+Arguments: Provide exactly one of id (a listing id returned by find_connector) or url (an absolute HTTPS MCP endpoint URL without embedded credentials).
+Returns: { status: "connected", serverId } when stored, { status: "needs_auth", serverId, authUrl? } when sign-in or credentials are needed (authUrl is returned only for HTTPS links without credentials, query parameters, or a fragment. Other links can be sent privately when the host supports it), or { status: "disabled", serverId } when the connection is disabled.
+Side effects: Shows a human approval card with publisher, Verified/Community trust status, and the display URL when available. After approval, can save or resume a connection and start sign-in. The installer can save an access token supplied by the host. When a new header-authenticated connector still needs a token, the installer returns needs_auth without saving it.
+Fails when: ToolInputError for malformed input or when neither or both of id and url are supplied. Connector errors include CONNECTOR_NOT_FOUND for a missing listing or local launch command, CONNECTOR_INVALID_URL for an invalid endpoint, CONNECTOR_APPROVAL_UNAVAILABLE, CONNECTOR_APPROVAL_DECLINED, CONNECTOR_APPROVAL_EXPIRED, CONNECTOR_APPROVAL_ABANDONED, CONNECTOR_APPROVAL_STALE for a changed listing, and CONNECTOR_INSTALL_CANCELLED for cancellation before dispatch. Installation can fail with CONNECTOR_ID_CONFLICT, CONNECTOR_LOCAL_NOT_ALLOWED, CONNECTOR_INVALID_ARGUMENTS, CONNECTOR_UNSUPPORTED_HEADERS, or CONNECTOR_AUTH_MODE_CONFLICT.`,
   sideEffects: 'mutates-durable-state',
   actorClassRule: 'confirmer-must-equal-own-delegatedBy',
   authorization: { permission: CONNECTORS_MANAGE_PERMISSION },
@@ -78,7 +78,7 @@ Fails when: Input supplies neither or both of id and url (ToolInputError), the l
     title: 'Connect connector',
     summary: 'Connect one MCP connector to this workspace.',
     search: {
-      keywords: 'connect integration install mcp server add connector',
+      keywords: 'connect install integration',
       queries: [
         'Connect the docs connector to my workspace.',
         'Add this MCP server URL so I can use it here.',
