@@ -5,7 +5,7 @@ import { check } from './validate.mjs';
 
 // Both adapters complete a read/modify/write without yielding. A database shared
 // across processes must additionally compare the previous revision in the write.
-export function bindCalendarStore({ rows, nowMs = Date.now, newId = () => globalThis.crypto.randomUUID() }) {
+export function bindCalendarStore({ rows, nowMs = Date.now, newId = () => globalThis.crypto.randomUUID(), publish, report }) {
   function current(id, etag) {
     const event = rows.get(id);
     check(event, 'NOT_FOUND');
@@ -24,6 +24,8 @@ export function bindCalendarStore({ rows, nowMs = Date.now, newId = () => global
     else check(exceptions.length < existing.length, 'NOT_FOUND');
     return store.update({ id, etag, event: { exceptions }, signal });
   }
+
+  const emit = change => publishCalendarChange({ publish, report, change });
 
   const store = {
     async addException({ exception, ...input }) {
@@ -70,6 +72,7 @@ export function bindCalendarStore({ rows, nowMs = Date.now, newId = () => global
         updatedAt: new Date(nowMs()).toISOString(),
       };
       if (!rows.replace(updated, etag)) current(id, etag);
+      await emit({ type: 'calendar.event.changed', id, event: updated });
       return updated;
     },
 
@@ -77,13 +80,14 @@ export function bindCalendarStore({ rows, nowMs = Date.now, newId = () => global
       signal?.throwIfAborted();
       current(id, etag);
       if (!rows.remove(id, etag)) current(id, etag);
+      await emit({ type: 'calendar.event.deleted', id });
     },
   };
   return store;
 }
 
 /** Each in-memory instance represents one workspace. */
-export function createCalendarStore({ nowMs, newId } = {}) {
+export function createCalendarStore({ nowMs, newId, publish, report } = {}) {
   const events = new Map();
   const rows = {
     get: id => structuredClone(events.get(id)),
@@ -105,5 +109,14 @@ export function createCalendarStore({ nowMs, newId } = {}) {
       }).map(event => structuredClone(event));
     },
   };
-  return bindCalendarStore({ rows, nowMs, newId });
+  return bindCalendarStore({ rows, nowMs, newId, publish, report });
+}
+
+/** Report subscriber failures separately because the calendar mutation has already committed. */
+export async function publishCalendarChange({ publish, report, change }) {
+  try {
+    await publish?.(change);
+  } catch (error) {
+    report?.(error);
+  }
 }
