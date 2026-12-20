@@ -32,8 +32,7 @@ import { Icon } from './Icon.js';
 import { SAFE_LINK_HREF } from './Markdown.js';
 import { TodoCard } from './TodoCard.js';
 import { targetAtOffset, toolRowTarget } from './ToolCard.rules.js';
-import { toolPresentation } from '../../core/tool-presentation.js';
-import { delegatedCall } from '../../core/tool-events.js';
+import { delegatedCall, toolPresentation } from '../../core/tool-presentation.js';
 
 type ToolUseEvent = Extract<AgentEvent, { kind: 'tool_use' }>;
 type ToolResultEvent = Extract<AgentEvent, { kind: 'tool_result' }>;

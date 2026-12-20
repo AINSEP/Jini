@@ -71,7 +71,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Serve your tools to agents over MCP | `@jini-ai/mcp` | `startMcpHttpToolServer` |
 | Drop in a chat pane with an agent/model picker | `@jini-ai/chat/react/chat-pane` | `ChatPane`, `AgentRuntimePicker`, `useChatPane` |
 | Attach files through a labelled picker, send with user text, and expand completed tool calls | `@jini-ai/chat/react/chat-pane` | `ChatPane`, `toolCallDisplay: 'collapsed'` |
-| Recover encoded or wrapped arguments to delegated MCP tools | `@jini-ai/mcp` | `execute_delegated_tool`, `execute_readonly_delegated_tool` |
+| Recover encoded or wrapped arguments to delegated MCP tools | `@jini-ai/mcp` | `createExecuteDelegatedToolTool`, `createExecuteReadonlyDelegatedToolTool` |
 | Save chat conversations | `@jini-ai/chat/store/sqlite` | `createSqliteChatStore` |
 | Track runs and gate tool calls behind approval | `@jini-ai/daemon` | `createRunLifecycle`, `createToolExecutor` |
 | Format single-line run and bridge diagnostics | `@jini-ai/daemon` | `formatRunLogLine` |
