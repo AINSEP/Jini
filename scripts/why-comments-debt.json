@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "b18fcdcac498",
+      "reason": "Row 28 fulfills this TODO by isolating exact shared handle regions before native capture. Smart still dissolves when the regions cannot be isolated."
+    },
+    {
       "id": "c887639372c4",
       "reason": "Row 27 fulfills this TODO by adding the optional transition port and animating committed playback steps."
     },

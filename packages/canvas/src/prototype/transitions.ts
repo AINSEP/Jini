@@ -175,6 +175,7 @@ async function animate(
       // The old snapshot owns its own copies. Remove them before rendering the destination.
       sourceCleanup?.();
       sourceCleanup = undefined;
+      // Only one wrapper can carry the same name in either snapshot.
       from.style.viewTransitionName = original;
       to.style.viewTransitionName = name;
       await captureDestination(request);
@@ -211,7 +212,7 @@ export function nativeTransition(shared?: SharedRegions): CanvasTransitionPort {
   return {
     async run(request) {
       const { from, transition, signal } = request;
-      // Unsupported documents still commit through the same once-only callback.
+      // Keep fallback synchronous with respect to the adapter and avoid mutating unsupported documents.
       if (transition.kind === 'instant' || !from.ownerDocument.startViewTransition || signal.aborted) {
         await request.commit();
         return;

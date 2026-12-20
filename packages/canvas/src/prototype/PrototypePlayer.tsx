@@ -186,7 +186,8 @@ function usePlaybackTransition(
     await runTransition(props.transition ?? nativeTransition(regions), {
       from: element, to: element, transition, matches: regions?.matches ?? [], signal,
       commit: () => new Promise<void>(resolve => {
-        // Ignore late callbacks from a replaced session or a superseded step.
+        // An obsolete session has no destination DOM for a late adapter callback to update.
+        // A superseded step must also leave the newer playback state alone.
         if (!mounted.current || active.current !== controller) {
           resolve();
           return;
