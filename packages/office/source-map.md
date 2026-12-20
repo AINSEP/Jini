@@ -98,3 +98,33 @@ Source revision for the paths below is `a99665d7cc3d8a2948a44565bf9f16ea93b008e2
 | `features/documents/src/tools/pdf/arrange-commands.ts` | Relocated to `src/pdf/tools/arrange-commands.ts` with host session and capability ports. |
 | `features/documents/src/tools/pdf/signing-questions.ts` | Relocated to `src/pdf/tools/signing-questions.ts` with host session and capability ports. |
 | `features/documents/src/adapters/pdf/page-reader.ts` | Relocated to `src/pdf/signing/page-reader.ts` with host session and capability ports. |
+
+## PDF viewer and catalog page
+
+Source revision for the paths below is `a99665d7cc3d8a2948a44565bf9f16ea93b008e2`.
+
+| Source | Change |
+| --- | --- |
+| `features/documents/src/react/pdf/PdfFields.tsx` | Relocated to `office/pdf/src/pdf/PdfFields.tsx` with host-neutral hooks. |
+| `features/documents/src/react/pdf/PdfFile.tsx` | Relocated to `office/pdf/src/pdf/PdfFile.tsx` with host-neutral hooks. |
+| `features/documents/src/react/pdf/PdfSigningPage.tsx` | Relocated to `office/pdf/src/pdf/PdfSigningPage.tsx` with host-neutral hooks. |
+| `features/documents/src/react/pdf/PdfSigningWorkspace.tsx` | Relocated to `office/pdf/src/pdf/PdfSigningWorkspace.tsx` with host-neutral hooks. |
+| `features/documents/src/react/pdf/PdfViewer.tsx` | Relocated to `office/pdf/src/pdf/PdfViewer.tsx` with host-neutral hooks. |
+| `features/documents/src/react/pdf/SignatureDialog.tsx` | Relocated to `office/pdf/src/pdf/SignatureDialog.tsx` with host-neutral hooks. |
+| `features/documents/src/react/pdf/SigningControls.tsx` | Relocated to `office/pdf/src/pdf/SigningControls.tsx` with host-neutral hooks. |
+| `features/documents/src/react/pdf/SigningFieldDialogs.tsx` | Relocated to `office/pdf/src/pdf/SigningFieldDialogs.tsx` with host-neutral hooks. |
+| `features/documents/src/react/pdf/field-geometry.ts` | Relocated to `office/pdf/src/pdf/field-geometry.ts` with host-neutral hooks. |
+| `features/documents/src/react/pdf/page-order.ts` | Relocated to `office/pdf/src/pdf/page-order.ts` with host-neutral hooks. |
+| `features/documents/src/react/pdf/pdf-i18n.ts` | Relocated to `office/pdf/src/pdf/pdf-i18n.ts` with host-neutral hooks. |
+| `features/documents/src/react/pdf/pdf.css` | Combined into the opt-in Office PDF stylesheet with Office theme variables. |
+| `features/documents/src/react/pdf/scroll-pages.ts` | Relocated to `office/pdf/src/pdf/scroll-pages.ts` with host-neutral hooks. |
+| `features/documents/src/react/pdf/signing-dialog.tsx` | Relocated to `office/pdf/src/pdf/signing-dialog.tsx` with host-neutral hooks. |
+| `features/documents/src/react/pdf/signing-images.tsx` | Relocated to `office/pdf/src/pdf/signing-images.tsx` with host-neutral hooks. |
+| `features/documents/src/react/pdf/signing-state.ts` | Relocated to `office/pdf/src/pdf/signing-state.ts` with host-neutral hooks. |
+| `features/documents/src/react/pdf/view-state.ts` | Relocated to `office/pdf/src/pdf/view-state.ts` with host-neutral hooks. |
+| `features/documents/src/react/pdfs/PdfsPage.tsx` | Relocated to `office/pdf/src/pdfs/PdfsPage.tsx` with host-neutral hooks. |
+| `features/documents/src/react/pdfs/pdfs-i18n.ts` | Relocated to `office/pdf/src/pdfs/pdfs-i18n.ts` with host-neutral hooks. |
+| `features/documents/src/react/pdfs/pdfs.css` | Combined into the opt-in Office PDF stylesheet with Office theme variables. |
+| `features/documents/src/react/ports.ts` | Relocated to `office/pdf/src/ports.ts` with host-neutral hooks. |
+| `packages/contracts/src/nav/pdfs.ts` | Relocated to `Office PDF route helpers` with host-neutral hooks. |
+| `apps/desktop/src/main/composition/transport/pdf.ts` | Mapped the same command IDs and projections onto the host page transport. |

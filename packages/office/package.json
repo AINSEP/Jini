@@ -14,7 +14,9 @@
     "runtime": "universal"
   },
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./styles.css"
+  ],
   "exports": {
     "./docs": {
       "types": "./dist/docs.d.ts",
@@ -93,7 +95,8 @@
     "./pdf/signing-sqlite": {
       "types": "./dist/pdf/signing/signing-store.d.ts",
       "default": "./dist/pdf/signing/signing-store.js"
-    }
+    },
+    "./pdf/styles.css": "./styles.css"
   },
   "files": [
     "dist",
@@ -101,7 +104,8 @@
     "README.md",
     "LICENSE",
     "source-map.md",
-    "!dist/**/*.map"
+    "!dist/**/*.map",
+    "styles.css"
   ],
   "publishConfig": {
     "access": "public",

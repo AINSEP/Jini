@@ -1,0 +1,7 @@
+# Office PDF page
+
+The page fragment is `ui/pdf.html`. Serve its declared asset through the agent-plugin HTML fragment loader. The agent-plugins build generates `ui/pdf.mjs` from `src/mount.tsx`.
+
+Import the module and call `mountPdf({ root, transport, library, ui })` with the section element, the signed-in host’s tool transport, and its library and UI slots. The transport carries the existing `pdf.*` command IDs and native binary results. A host can pass a `PdfBridge` as `pdf` instead. Call `destroy()` when the page unmounts. The host supplies the React module URLs for `react`, `react/jsx-runtime` and `react-dom/client` so injected components and page hooks use the same runtime.
+
+The host selects a viewer through `ui.bindPdfViewer`. The Office PDF.js browser adapter needs a worker factory and the bridge’s asset loader. The optional `@jini-ai/office/pdf/styles.css` stylesheet uses the Office theme variables. Keep it alongside the font files in the Office package when serving the CSS without a bundler. The page exports English source strings through its components and Spanish translations as `pdfEs` and `pdfsEs`.

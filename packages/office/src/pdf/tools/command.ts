@@ -62,12 +62,16 @@ export async function runPdfCommand<Input extends z.ZodType>(
   if (!parsed.success) throw new CommandRefusal('INPUT', parsed.error.message);
   caller.signal?.throwIfAborted();
   const input = parsed.data;
-  const needsApproval = definition.requiresRendererApproval || (definition.riskFor?.(input, caller) ?? definition.risk) === 'external';
+  const needsApproval = requiresReview(definition, input, caller);
   if (needsApproval) await reviewPdfCommand({ definition, input, caller, review });
   const inverse = definition.inverse?.(input, caller);
   const result = await definition.apply(input, caller);
   const output = definition.output.parse(result);
   return { output, inverse: inverse?.(output, result) };
+}
+
+function requiresReview<Input extends z.ZodType>(definition: PdfCommandDefinition<Input>, input: z.output<Input>, caller: CommandCaller) {
+  return definition.requiresRendererApproval || (definition.riskFor?.(input, caller) ?? definition.risk) === 'external';
 }
 
 async function reviewPdfCommand<Input extends z.ZodType>({ definition, input, caller, review }: {

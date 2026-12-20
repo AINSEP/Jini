@@ -112,3 +112,12 @@ export interface PdfSigningBridge {
   adopt(input: { appearance: PdfSignatureAppearance | null }): Promise<void>;
   finish(input: PdfSigningTarget & { values?: Readonly<Record<string, PdfValue>> | undefined; includeCertificate?: boolean | undefined }): Promise<PdfSigningDraft>;
 }
+
+const PDFS_PANEL_ID = 'pdfs';
+
+export const pdfsHash = (id?: string) => id ? `#/${PDFS_PANEL_ID}/${id}` : `#/${PDFS_PANEL_ID}`;
+
+export function pdfIdFromHash(hash: string) {
+  const [route, record] = hash.replace(/^#\/?/u, '').split('?')[0]!.split('/');
+  return route === PDFS_PANEL_ID ? record && new RegExp(`^${pdfFileIdPattern}$`, 'iu').test(record) ? record : undefined : undefined;
+}

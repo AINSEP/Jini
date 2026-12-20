@@ -1,0 +1,19 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "office-pdf",
+  "version": "0.1.0",
+  "description": "Read, fill and sign PDFs in the Office workspace.",
+  "author": {
+    "name": "Jini"
+  },
+  "license": "Apache-2.0",
+  "extensions": {
+    "jini": {
+      "id": "jini/office-pdf",
+      "displayName": "PDFs",
+      "page": {
+        "html": "ui/pdf.html"
+      }
+    }
+  }
+}

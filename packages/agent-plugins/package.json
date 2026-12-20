@@ -244,9 +244,16 @@
       ]
     },
     "optionalPeerEntries": {
-      "@e965/xlsx": ["./spreadsheets/analysis"],
-      "@duckdb/node-api": ["./spreadsheets/duckdb"],
-      "react": ["./react/*", "./react/use-agent-plugins.hooks"],
+      "@e965/xlsx": [
+        "./spreadsheets/analysis"
+      ],
+      "@duckdb/node-api": [
+        "./spreadsheets/duckdb"
+      ],
+      "react": [
+        "./react/*",
+        "./react/use-agent-plugins.hooks"
+      ],
       "imapflow": [
         "./email/*"
       ],
@@ -258,13 +265,13 @@
       ]
     },
     "optionalPeers": {
-      "@e965/xlsx": "opt-in: import @jini-ai/agent-plugins/spreadsheets/analysis — Legacy XLS parsing requires @e965/xlsx; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs — the workbook worker loads it lazily for XLS imports.",
-      "@duckdb/node-api": "opt-in: import @jini-ai/agent-plugins/spreadsheets/duckdb — DuckDB SQL analysis requires @duckdb/node-api; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs — the bundled spreadsheets plugin's server runtime loads it lazily for its SQL tools.",
-      "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
-      "imapflow": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load imapflow. Install it to enable standard mail.",
-      "mailparser": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load mailparser. Install it to enable standard mail.",
-      "nodemailer": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load nodemailer. Install it to enable standard mail.",
-      "@jini-ai/platform": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load @jini-ai/platform. Install it to enable standard mail."
+      "@e965/xlsx": "opt-in: import @jini-ai/agent-plugins/spreadsheets/analysis \u2014 Legacy XLS parsing requires @e965/xlsx; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs \u2014 the workbook worker loads it lazily for XLS imports.",
+      "@duckdb/node-api": "opt-in: import @jini-ai/agent-plugins/spreadsheets/duckdb \u2014 DuckDB SQL analysis requires @duckdb/node-api; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs \u2014 the bundled spreadsheets plugin's server runtime loads it lazily for its SQL tools.",
+      "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks \u2014 React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
+      "imapflow": "opt-in: import @jini-ai/agent-plugins/email/* \u2014 The email connector could not load imapflow. Install it to enable standard mail.",
+      "mailparser": "opt-in: import @jini-ai/agent-plugins/email/* \u2014 The email connector could not load mailparser. Install it to enable standard mail.",
+      "nodemailer": "opt-in: import @jini-ai/agent-plugins/email/* \u2014 The email connector could not load nodemailer. Install it to enable standard mail.",
+      "@jini-ai/platform": "opt-in: import @jini-ai/agent-plugins/email/* \u2014 The email connector could not load @jini-ai/platform. Install it to enable standard mail."
     }
   },
   "type": "module",
@@ -793,15 +800,16 @@
     "whatsapp",
     "slack",
     "email",
-    "!**/__tests__/**"
+    "!**/__tests__/**",
+    "office/pdf"
   ],
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs && tsc -p spreadsheets/tsconfig.api.json && node scripts/build-spreadsheets.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p spreadsheets/tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs && tsc -p spreadsheets/tsconfig.api.json && node scripts/build-spreadsheets.mjs && node scripts/build-office-pdf.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p spreadsheets/tsconfig.json --noEmit && tsc -p office/pdf/tsconfig.json",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },
@@ -841,7 +849,8 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "imapflow": "^1.2.0",
     "mailparser": "^3.9.0",
-    "nodemailer": "^10.6.2"
+    "nodemailer": "^10.6.2",
+    "@jini-ai/office": "workspace:^"
   },
   "peerDependencies": {
     "@e965/xlsx": "^0.20.3",
@@ -853,8 +862,12 @@
     "nodemailer": "^10.6.2"
   },
   "peerDependenciesMeta": {
-    "@e965/xlsx": { "optional": true },
-    "@duckdb/node-api": { "optional": true },
+    "@e965/xlsx": {
+      "optional": true
+    },
+    "@duckdb/node-api": {
+      "optional": true
+    },
     "react": {
       "optional": true
     },
