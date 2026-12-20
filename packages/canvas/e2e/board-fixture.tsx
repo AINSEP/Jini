@@ -100,11 +100,19 @@ Object.assign(window, { canvasSmoke: {
   hasEditTools,
 } });
 
+function sampleScreenText(html: string): string | undefined {
+  // Render the saved heading as inert React text.
+  return new DOMParser().parseFromString(html, 'text/html').querySelector('h1')?.textContent ?? undefined;
+}
+
 const editor = <BoardCanvas layoutRef={layoutRef} fixedScreenSize={narrow}
   board={board} mode="editable" store={store} scene={scene} onSelection={ids => { selection = ids; }}
   documents={{
     resolveDocument: ({ screen }) => screen.html,
-    renderScreen: ({ screen }) => <article className="sample-card" data-screen-card={screen.id}><h2>{screen.title}</h2></article>,
+    renderScreen: ({ screen }) => <article className="sample-card" data-screen-card={screen.id}>
+      <h2>{screen.title}</h2>
+      {params.has('screen-tools') && <p>{sampleScreenText(screen.html)}</p>}
+    </article>,
   }}
 />;
 
