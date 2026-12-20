@@ -14,7 +14,7 @@ async function initialHash({ route, invoke }) {
 }
 
 export async function loadSlidesPage() {
-  const { mountSlides } = await import('./slides.mjs');
+  const { mountSlides } = await import('./slides.bundle.mjs');
   return {
     async mount(context) {
       const start = await initialHash(context);

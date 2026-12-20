@@ -11,7 +11,7 @@ const result = await build({
   },
   outdir: fileURLToPath(dir),
   chunkNames: 'chunk-[hash]',
-  outExtension: { '.js': '.mjs' },
+  outExtension: { '.js': '.bundle.mjs' },
   platform: 'browser',
   target: 'es2022',
   jsx: 'automatic',
@@ -33,7 +33,7 @@ const result = await build({
 });
 // Multiple entry points give React its own chunk. Publish only chunks reachable from the page.
 const outputs = new Map(Object.entries(result.metafile.outputs));
-const page = [...outputs.keys()].find(path => basename(path) === 'slides.mjs');
+const page = [...outputs.keys()].find(path => basename(path) === 'slides.bundle.mjs');
 const reachable = new Set();
 function visit(path) {
   if (reachable.has(path)) return;
@@ -45,7 +45,7 @@ const assets = result.outputFiles.filter(file =>
   [...reachable].some(path => resolve(path) === file.path));
 // A rebuild may assign new content hashes. Keep stale generated modules out of the published plugin.
 for (const entry of await readdir(dir)) {
-  if (!/^chunk-[A-Z0-9]+\.mjs$/u.test(entry) || assets.some(asset => basename(asset.path) === entry)) continue;
+  if (!/^chunk-[A-Z0-9]+(?:\.bundle)?\.mjs$/u.test(entry) || assets.some(asset => basename(asset.path) === entry)) continue;
   await unlink(new URL(entry, dir));
 }
 for (const asset of assets) {

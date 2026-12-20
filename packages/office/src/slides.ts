@@ -7,6 +7,7 @@ export * from './slides/slide-markups.js';
 export * from './slides/slide-html.js';
 export * from './slides/routes.js';
 export * from './slides/chart.js';
+/** Reserved for the Deck model. */
 export type { SlideDeck as Deck } from './slides/schema.js';
 export { createMemoryDeckPersistence } from './slides/memory.js';
 export * from './slides/port.js';

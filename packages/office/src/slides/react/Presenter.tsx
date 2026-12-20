@@ -35,14 +35,13 @@ function fullscreenLabel(fullscreen: boolean) {
   return fullscreen ? 'Exit full screen' : 'Full screen';
 }
 
-export function Presenter({ ui, deck, bridge, startIndex, audience, onMode, onClose }: {
+export function Presenter({ ui, useFullscreenHook = ui.useFullscreen ?? useEditorFullscreen, deck, bridge, startIndex, audience, onMode, onClose }: {
   deck: SlideDeck; bridge: DecksBridge; startIndex: number; audience: boolean;
   onMode: (slideId: string, mode: 'presenter' | 'audience') => void; onClose: () => void;
-} & { ui: DocumentsUi }) {
+} & { ui: DocumentsUi; useFullscreenHook?: typeof useEditorFullscreen }) {
   const { useT, pageEntity } = ui;
   const t = useT();
-  const useFullscreen = ui.useFullscreen ?? useEditorFullscreen;
-  const { fullscreen, toggle } = useFullscreen();
+  const { fullscreen, toggle } = useFullscreenHook();
   const [selected, setSelected] = useState({ startIndex, position: startIndex });
   if (selected.startIndex !== startIndex) setSelected({ startIndex, position: startIndex });
   const index = Math.min(selected.startIndex === startIndex ? selected.position : startIndex, deck.slides.length - 1);
