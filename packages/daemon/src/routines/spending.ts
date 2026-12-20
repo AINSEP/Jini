@@ -1,0 +1,245 @@
+import { randomUUID } from 'node:crypto';
+import type { ToolSpendApproval, ToolSpendDecision, ToolSpendGate, ToolSpendQuote, ToolSpendRequest } from '@jini-ai/core';
+import { ClientFacingError } from '@jini-ai/core/contracts/server';
+import type { RoutineSchedule, RoutineSpend } from '@jini-ai/core/contracts/site/routines';
+import { localDateStart, partsInTimezone } from './timezone.js';
+
+export type { RoutineSpend };
+export type RoutineSpendGate = ToolSpendGate;
+
+const CAP_REQUIRED = 'ROUTINE_SPEND_CAP_REQUIRED';
+const CAP_REQUIRED_TEXT = CAP_REQUIRED + ': auto-pay is on but no spending cap is set; set a maximum amount per run, day, week or month before saving';
+
+interface SpendCap extends RoutineSpend {
+  autoPay: true;
+  capMicros: number;
+  currency: string;
+  per: 'run' | 'day' | 'week' | 'month';
+}
+
+function isMicros(amount: unknown): amount is number {
+  return typeof amount === 'number' && Number.isSafeInteger(amount) && amount >= 0;
+}
+
+function currencyCode(currency: unknown): currency is string {
+  return typeof currency === 'string' && /^[A-Z]{3}$/.test(currency);
+}
+
+function hasCap(spend: RoutineSpend): spend is SpendCap {
+  return spend.autoPay === true && isMicros(spend.capMicros) && currencyCode(spend.currency)
+    && (spend.per === 'run' || spend.per === 'day' || spend.per === 'week' || spend.per === 'month');
+}
+
+export function assertRoutineSpend(spend: RoutineSpend | null | undefined): void {
+  // A zero cap is a valid ceiling. Missing or malformed dimensions cannot define a ceiling.
+  if (spend?.autoPay && !hasCap(spend)) {
+    throw new ClientFacingError({ apiError: { code: CAP_REQUIRED, message: CAP_REQUIRED_TEXT } });
+  }
+}
+
+type SpendPeriod = { runId: string } | { start: number; end: number };
+export interface RoutineSpendReservation {
+  spendId: string;
+  routineId: string;
+  runId: string;
+  toolId: string;
+  quoteId: string;
+  amount: number;
+  currency: string;
+  at: number;
+  decision: ToolSpendDecision['decision'];
+}
+
+export interface RoutineSpendLedger {
+  /** The comparison and reservation share a write transaction. Returns prior spend when blocked. */
+  reserve(reservation: RoutineSpendReservation, cap?: { period: SpendPeriod; amount: number }): number | undefined;
+  settle(input: { spendId: string; runId: string; amount: number; at: number }): void;
+  release(input: { spendId: string; runId: string; at: number }): void;
+  reconcile(runId: string): void;
+}
+
+type SpendRecord = RoutineSpendReservation & { state: 'reserved' | 'settled' | 'released' | 'needs-review'; settled?: number };
+
+function inPeriod(row: SpendRecord, period: SpendPeriod): boolean {
+  return 'runId' in period ? row.runId === period.runId : row.at >= period.start && row.at < period.end;
+}
+
+function countedAmount(row: SpendRecord): number {
+  return row.state === 'released' ? 0 : row.settled ?? row.amount;
+}
+
+export function createMemoryRoutineSpendLedger(): RoutineSpendLedger {
+  const rows = new Map<string, SpendRecord>();
+  return {
+    reserve(reservation, cap) {
+      const total = cap && [...rows.values()]
+        .filter(row => row.routineId === reservation.routineId && row.currency === reservation.currency && inPeriod(row, cap.period))
+        .reduce((sum, row) => sum + countedAmount(row), 0);
+      // In-memory calls never yield between checking the total and inserting.
+      const blocked = cap !== undefined && total! > cap.amount - reservation.amount;
+      rows.set(reservation.spendId, {
+        ...reservation, state: blocked ? 'released' : 'reserved', ...(blocked && { decision: 'cap-reached' }),
+      });
+      return blocked ? total : undefined;
+    },
+    settle({ spendId, runId, amount }) {
+      const row = rows.get(spendId);
+      // Settling an identical receipt is safe across retries. A contradictory receipt is not.
+      if (row?.runId === runId && row.settled === amount) return;
+      if (row?.runId !== runId || row.state !== 'reserved') throw spendStateError();
+      row.state = 'settled';
+      row.settled = amount;
+    },
+    release({ spendId, runId }) {
+      const row = rows.get(spendId);
+      if (row?.runId !== runId || row.state === 'settled') throw spendStateError();
+      row.state = 'released';
+    },
+    reconcile(runId) {
+      for (const row of rows.values()) {
+        // A stopped run could have charged its reservation before writing the receipt.
+        if (row.runId === runId && row.state === 'reserved') row.state = 'needs-review';
+      }
+    },
+  };
+}
+
+export function spendStateError(): Error {
+  return new Error('ROUTINE_SPEND_STATE_INVALID: the payment reservation does not match this run or has already been resolved');
+}
+
+function dateBoundary(day: Date, timezone: string): number {
+  const at = localDateStart({ day: day.toISOString().slice(0, 10), timezone });
+  // Routine schedule validation guarantees a usable timezone.
+  if (at === null) throw new Error('ROUTINE_SPEND_PERIOD_INVALID: could not resolve the spending period in the routine time zone');
+  return at;
+}
+
+function spendPeriod(per: SpendCap['per'], runId: string, at: number, timezone: string): SpendPeriod {
+  if (per === 'run') return { runId };
+  const { year, month, day } = partsInTimezone({ timezone, atUtc: new Date(at) });
+  const start = new Date(Date.UTC(year, month - 1, day));
+  // Calendar weeks use Monday regardless of host locale.
+  if (per === 'week') start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
+  if (per === 'month') start.setUTCDate(1);
+  const end = new Date(start);
+  if (per === 'month') end.setUTCMonth(end.getUTCMonth() + 1);
+  else end.setUTCDate(end.getUTCDate() + (per === 'week' ? 7 : 1));
+  return { start: dateBoundary(start, timezone), end: dateBoundary(end, timezone) };
+}
+
+const money = (amount: number, currency: string) =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(amount / 1_000_000);
+
+function approvalSummary({ quote, payee, summary }: ToolSpendRequest, cap: SpendCap | undefined): string {
+  if (!quote) return `This job wants to make a payment for ${summary}. This tool does not provide a price quote.`;
+  const amount = money(quote.maxChargeMicros, quote.currency);
+  const to = payee ?? quote.payee;
+  const payment = `This job wants to pay ${amount}${to ? ` to ${to}` : ''} for ${summary}.`;
+  // A currency mismatch requires human approval in the quoted currency.
+  if (cap && cap.currency !== quote.currency) {
+    return `ROUTINE_SPEND_CURRENCY_MISMATCH: this job auto-pays in ${cap.currency}; a ${quote.currency} ${(quote.maxChargeMicros / 1_000_000).toFixed(2)} payment needs your approval. ${payment}`;
+  }
+  return payment;
+}
+
+function capMessage(cap: SpendCap, total: number, amount: number): string {
+  const period = { run: 'per-run', day: 'daily', week: 'weekly', month: 'monthly' }[cap.per];
+  return `ROUTINE_SPEND_CAP_REACHED: this job has paid ${money(total, cap.currency)} of its ${money(cap.capMicros, cap.currency)} ${period} cap; a ${money(amount, cap.currency)} payment was blocked. Raise the cap in the job's settings or approve it manually`;
+}
+
+function quoteError(quote: ToolSpendQuote | undefined, at: number): { code: string; message: string } | undefined {
+  if (!quote) return undefined;
+  // Invalid server-side quotes never authorize a charge, even with a card.
+  if (!quote.quoteId || !isMicros(quote.maxChargeMicros) || !currencyCode(quote.currency) || !Number.isSafeInteger(quote.expiresAt)) {
+    return { code: 'ROUTINE_SPEND_QUOTE_INVALID', message: 'ROUTINE_SPEND_QUOTE_INVALID: the tool returned an invalid payment quote; request a new quote' };
+  }
+  if (at >= quote.expiresAt) return { code: 'ROUTINE_SPEND_QUOTE_EXPIRED', message: 'ROUTINE_SPEND_QUOTE_EXPIRED: the payment quote expired; request a new quote' };
+  return undefined;
+}
+
+export interface RoutineSpendGateOptions {
+  routine: { id: string; schedule: Pick<Extract<RoutineSchedule, { timezone: string }>, 'timezone'> | Extract<RoutineSchedule, { kind: 'hourly' }>; spend?: RoutineSpend | null };
+  runId: string;
+  signal: AbortSignal;
+  now: () => number;
+  ledger?: RoutineSpendLedger | undefined;
+  onLimit: (error: Error & { code: string }) => void;
+  entry: (line: { level: 'info' | 'warn'; text: string }) => void;
+}
+
+function blocked(spendId: string, code: string, message: string): ToolSpendDecision {
+  return { decision: code === 'ROUTINE_SPEND_CAP_REACHED' ? 'cap-reached' : 'declined', spendId, code, message };
+}
+
+export function createRoutineSpendGate(
+  { routine, runId, signal, now, ledger, onLimit, entry }: RoutineSpendGateOptions,
+  { approve }: { approve?: ToolSpendApproval | undefined } = {},
+): RoutineSpendGate {
+  const accounting = ledger ?? createMemoryRoutineSpendLedger();
+  // Only a supplied ledger can enforce a cap across run instances.
+  const cap = routine.spend && hasCap(routine.spend) ? routine.spend : undefined;
+  let declines = 0;
+  let limit: string | undefined;
+  const approvedCharges = new Map<string, ToolSpendQuote | undefined>();
+
+  function reserve(input: ToolSpendRequest, terms: { spendId: string; decision: 'auto-approved' | 'approved'; cap?: SpendCap }) {
+    const { quote, toolId } = input;
+    const { spendId, decision, cap: autoPay } = terms;
+    const at = now();
+    const amount = quote?.maxChargeMicros ?? 0;
+    const prior = accounting.reserve({
+      spendId, routineId: routine.id, runId, toolId, quoteId: quote?.quoteId ?? spendId,
+      amount, currency: quote?.currency ?? '', at, decision,
+    }, autoPay && { amount: autoPay.capMicros, period: spendPeriod(autoPay.per, runId, at, ('timezone' in routine.schedule ? routine.schedule.timezone : 'UTC')) });
+    if (prior !== undefined && autoPay) {
+      limit = capMessage(autoPay, prior, amount);
+      onLimit(Object.assign(new Error(limit), { code: 'ROUTINE_SPEND_CAP_REACHED' }));
+      entry({ level: 'warn', text: limit });
+      return blocked(spendId, 'ROUTINE_SPEND_CAP_REACHED', limit);
+    }
+    approvedCharges.set(spendId, quote);
+    entry({ level: 'info', text: `${toolId}: ${decision}${quote ? ` up to ${money(amount, quote.currency)}` : ''}` });
+    return { decision, spendId };
+  }
+
+  return {
+    async request(input, { approve: executorApprove } = {}) {
+      signal.throwIfAborted();
+      const spendId = randomUUID();
+      const { quote } = input;
+      // An expired quote or a cap refusal must never reach the payment provider.
+      const invalid = quoteError(quote, now());
+      if (invalid) return blocked(spendId, invalid.code, invalid.message);
+      if (limit) return blocked(spendId, 'ROUTINE_SPEND_CAP_REACHED', limit);
+      if (ledger && cap && quote?.currency === cap.currency) return reserve(input, { spendId, decision: 'auto-approved', cap });
+      const ask = approve ?? executorApprove;
+      const summary = approvalSummary(input, cap);
+      const accepted = declines < 3 && await ask?.({ ...input, signal, summary });
+      signal.throwIfAborted();
+      if (!accepted) {
+        declines += 1;
+        entry({ level: 'warn', text: `${input.toolId}: payment declined` });
+        return blocked(spendId, 'SPEND_DECLINED', 'SPEND_DECLINED: this payment was not approved');
+      }
+      // Waiting for the card may consume the quote's entire lifetime.
+      const expired = quoteError(quote, now());
+      if (expired) return blocked(spendId, expired.code, expired.message);
+      return reserve(input, { spendId, decision: 'approved' });
+    },
+    async settle({ spendId, amountMicros }) {
+      const quote = approvedCharges.get(spendId);
+      // Record the actual amount even if a provider violated its ceiling so the excess stays counted.
+      if (!approvedCharges.has(spendId) || !isMicros(amountMicros)) throw spendStateError();
+      accounting.settle({ spendId, runId, amount: amountMicros, at: now() });
+      entry({ level: 'info', text: quote ? `Paid ${money(amountMicros, quote.currency)}` : `Payment recorded: ${amountMicros} micros` });
+      if (quote && amountMicros > quote.maxChargeMicros) {
+        throw new Error('ROUTINE_SPEND_QUOTE_EXCEEDED: the provider reported a charge above its approved maximum; review this payment');
+      }
+    },
+    async release({ spendId }) {
+      accounting.release({ spendId, runId, at: now() });
+      entry({ level: 'info', text: 'Payment reservation released without a charge' });
+    },
+  };
+}

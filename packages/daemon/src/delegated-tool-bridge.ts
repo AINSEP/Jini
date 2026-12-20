@@ -62,6 +62,8 @@ export interface DelegatedToolBridge {
 export interface CreateDelegatedToolBridgeOptions {
   readonly lifecycle: RunLifecycle;
   readonly toolExecutor: ToolExecutor;
+  /** Resolve trusted scheduled scope by authenticated run ID, never from tool arguments. */
+  readonly resolveRunScope?: (runId: string) => Omit<RunRef, 'id'> | undefined;
   /** Share with the executor and lifecycle only after the host negotiates marker v1. */
   readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
 }
@@ -273,10 +275,10 @@ function executorIdentity({ commandInvocation, principal, runId, operationId }: 
   return { commandScope: actor.scope, operationId: invocationId };
 }
 
-export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedToolBridgeOptions, 'lifecycle' | 'toolExecutor'>, optionalArgs: Pick<CreateDelegatedToolBridgeOptions, 'delegatedResultCorrelation'> = {}): DelegatedToolBridge {
+export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedToolBridgeOptions, 'lifecycle' | 'toolExecutor'>, optionalArgs: Pick<CreateDelegatedToolBridgeOptions, 'delegatedResultCorrelation' | 'resolveRunScope'> = {}): DelegatedToolBridge {
   // A route may pass its broader deps as options; its wrapped executor remains authoritative.
   const { lifecycle, toolExecutor } = requiredArgs;
-  const { delegatedResultCorrelation } = { ...requiredArgs, ...optionalArgs };
+  const { delegatedResultCorrelation, resolveRunScope } = { ...requiredArgs, ...optionalArgs };
 
   async function execute(requiredArgs: Parameters<DelegatedToolBridge['execute']>[0], optionalArgs: Pick<DelegatedToolInvocation, "signal"> = {}): Promise<ToolExecutionResult> {
     // Merged rather than read from `optionalArgs` alone: a caller may hand `signal` in the first
@@ -293,7 +295,7 @@ export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedTool
 
     const cancellation = linkCancellation(call, invocation);
     const seam = createSurfaceSeam(call);
-    const run: RunRef = { id: runId };
+    const run: RunRef = { ...resolveRunScope?.(runId), id: runId };
     frontendCallIds.set(run, toolUseId);
 
     try {

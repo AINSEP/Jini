@@ -18,7 +18,8 @@ export type AgentToolSideEffect =
   | "none"
   | "mutates-durable-state"
   | "deletes-durable-state"
-  | "mints-token";
+  | "mints-token"
+  | "spends-money";
 
 export type AgentToolActorClassRule = "confirmer-must-equal-own-delegatedBy" | "user-only" | "none";
 
@@ -36,4 +37,43 @@ export interface AgentToolDefinition {
   inputExample?: Readonly<Record<string, JsonValue>>;
   usageNotes?: string;
   outputSchema?: Readonly<Record<string, unknown>>;
+}
+
+/** A trusted server-side maximum, bound to the provider's quote and deadline. */
+export interface ToolSpendQuote {
+  readonly quoteId: string;
+  readonly maxChargeMicros: number;
+  readonly currency: string;
+  readonly expiresAt: number;
+  readonly payee?: string;
+}
+
+export interface ToolSpendRequest {
+  readonly toolId: string;
+  readonly quote?: ToolSpendQuote;
+  readonly payee?: string;
+  readonly summary: string;
+}
+
+export type ToolSpendDecision =
+  | { decision: 'auto-approved' | 'approved'; spendId: string }
+  | { decision: 'declined' | 'cap-reached'; spendId: string; code: string; message: string };
+
+export type ToolSpendApproval = (request: ToolSpendRequest & {
+  readonly signal: AbortSignal;
+  readonly summary: string;
+}) => Promise<boolean>;
+
+/** Run-owned payment gate. The executor supplies the existing confirmation transport as a fallback. */
+export interface ToolSpendGate {
+  request(input: ToolSpendRequest, options?: { approve?: ToolSpendApproval }): Promise<ToolSpendDecision>;
+  settle(input: { spendId: string; amountMicros: number }): Promise<void>;
+  release(input: { spendId: string }): Promise<void>;
+}
+
+/** Payment terms and accounting callbacks for the authorized tool implementation. */
+export interface ToolSpendAuthorization {
+  readonly quote?: ToolSpendQuote;
+  settle(amountMicros: number): Promise<void>;
+  release(): Promise<void>;
 }
