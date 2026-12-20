@@ -67,9 +67,9 @@ test("REQ-01 (1.1.1 fix): a manifest with an out-of-vocabulary `tier` value is M
   assert.ok(codesOf(result).includes("MANIFEST_MALFORMED"));
 });
 
-test("REQ-01: unknown top-level manifest keys fail validation", () => {
+test("unknown top-level manifest keys are ignored", () => {
   const result = validateManifest(required({ ...validManifest(), unexpectedKey: true } as never));
-  assert.ok(codesOf(result).includes("MANIFEST_MALFORMED"));
+  assert.deepEqual(codesOf(result), []);
 });
 
 test("REQ-01: engine newer than the runtime supports is ENGINE_UNSUPPORTED", () => {

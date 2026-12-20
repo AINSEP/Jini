@@ -74,10 +74,6 @@ const REQUIRED_KEYS = [
   "integrity",
 ] as const;
 
-/** REQ-01's "parsed-and-stored but unused in v1" forward-compat keys — allowed, never validated. */
-const OPTIONAL_KEYS = ["adminSurfaces", "contentTypes", "provenance", "dependencies", "contributes", "keywords", "extensions", "browserProviders"] as const;
-
-const ALLOWED_KEYS: ReadonlySet<string> = new Set<string>([...REQUIRED_KEYS, ...OPTIONAL_KEYS]);
 const VALID_TIERS: ReadonlySet<PluginTier> = new Set<PluginTier>(["tier-1", "tier-2", "tier-3"]);
 const VALID_FIELD_TYPES: ReadonlySet<string> = new Set(["string", "integer", "number", "boolean"]);
 /** The one plugin-contract version this runtime understands in v1 (REQ-01). A manifest declaring
@@ -467,7 +463,7 @@ export function validateManifest<H extends HookPoints>(
   const { errors: idErrors, id } = validateId(raw, folderName, builtInIds, required.coreOwnerName);
 
   const errors: PluginValidationError[] = [
-    ...collectManifestKeyErrors({ raw, allowedKeys: ALLOWED_KEYS, requiredKeys: REQUIRED_KEYS, malformed }),
+    ...collectManifestKeyErrors({ raw, requiredKeys: REQUIRED_KEYS, malformed }),
     ...validatePluginIdentity({ manifest: raw, namespace: required.identityNamespace, legacyNamespace: required.legacyIdentityNamespace }).errors.map(message => ({ code: "PLUGIN_IDENTITY_INVALID", file: null, message })),
     ...idErrors,
     ...validateIdentityFields(raw),
