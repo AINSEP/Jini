@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-// The audit parses every workspace export closure, including source outside Core, before checking these contracts.
+// Vitest 3 fails a synchronous test that overruns its timeout (Vitest 2 could not); this one runs a full subpath-closure audit (~21 s in base).
 it("isolates neutral settings from the kernel root and retires the Express entry", async () => {
   const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
   // Use the same source-closure guard as pnpm guard; importing the tooling by runtime path
