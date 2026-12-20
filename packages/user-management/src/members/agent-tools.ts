@@ -85,7 +85,15 @@ export const membersAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "members_create",
     inputExample: { email: "reader@example.test", name: "Morgan Reader" },
-    description: "Creates a pending site visitor member by email, with an optional name. Returns {member}. Use to add a member to the roster without sending mail. Does not verify their email, grant consent or a subscription, or issue a sign-in token/session. Existing email addresses and malformed input are refused. Requires member.manage; use members_request_magic_link separately to send a sign-in link.",
+    purpose: "Create a pending site visitor member account by email without sending mail.",
+    description: `Creates a pending site visitor member account by email, with an optional display name.
+Use when: Adding a new site visitor member to the roster before or without emailing them a sign-in link.
+Don't use when: Sending a passwordless sign-in link (use members_request_magic_link), editing an existing member's name (use members_update_profile), or creating an admin operator account (use identity_user_create).
+Arguments: Pass email (required, trimmed and lowercased) and optional name (non-empty display name).
+Returns: {member} containing id, email, status ("pending"), createdAt, updatedAt, version, and optional name and emailVerifiedAt.
+Side effects: Creates a member principal and pending member record; does not send email, verify the address, grant consent or subscriptions, or mint a sign-in token or session.
+Fails when: Caller lacks member.manage (MEMBERS_FORBIDDEN), email is malformed or name is invalid (MEMBERS_VALIDATION_FAILED), or a member with that email already exists including in Trash (MEMBERS_CONFLICT).
+Keywords: add member, new subscriber, create visitor account. Example requests: "Add a new member with this email address." "Create a site member account for Morgan Reader without emailing them."`,
     sideEffects: DURABLE_MUTATION, authorization: { permission: MEMBER_MANAGE_PERMISSION },
     inputSchema: { type: "object", additionalProperties: false, required: ["email"], properties: {
       email: { type: "string", minLength: 1 }, name: { type: "string", minLength: 1 },
@@ -94,7 +102,15 @@ export const membersAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "members_update_profile",
     inputExample: { memberId: EXAMPLE_MEMBER_ID, name: "Morgan Reader" },
-    description: "Updates a site visitor member's public display name by memberId. Returns {member} with its new version. Leaves email, verification, status, subscriptions and operator-only notes unchanged. Call to edit a member profile; missing members, blank names and denied member.manage permission are refused.",
+    purpose: "Update a site visitor member's public display name by member id.",
+    description: `Updates a site visitor member's public display name by memberId.
+Use when: Renaming or correcting the public display name on an existing site member's profile.
+Don't use when: Creating a new member (use members_create), finding a member's id first (use members_list), or disabling or removing a member (use members_disable or members_delete).
+Arguments: Pass memberId (obtain from members_list or members_get_by_id) and name (required non-blank display name).
+Returns: {member} containing id, email, status, createdAt, updatedAt, incremented version, and optional name and emailVerifiedAt.
+Side effects: Updates the member's name, updatedAt, and version; leaves email, email verification, status, subscriptions, operator notes, and extension fields unchanged.
+Fails when: Caller lacks member.manage (MEMBERS_FORBIDDEN), memberId does not exist (MEMBERS_NOT_FOUND), or name is blank or invalid (MEMBERS_VALIDATION_FAILED).
+Keywords: rename member, edit profile, change member name. Example requests: "Change this member's display name to Morgan Reader." "Update the name on a subscriber's profile."`,
     sideEffects: DURABLE_MUTATION, authorization: { permission: MEMBER_MANAGE_PERMISSION },
     inputSchema: { type: "object", additionalProperties: false, required: ["memberId", "name"], properties: {
       memberId: MEMBER_ID_SCHEMA, name: { type: "string", minLength: 1 },
@@ -102,8 +118,15 @@ export const membersAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "members_list",
-    description:
-      "Lists the workspace's members (any status: pending/active/disabled), one page at a time. Read-only. Call this to find a member's id before getting details or disabling them. When more members exist the result has a non-null nextCursor and a `more` note: call again with cursor set to nextCursor.",
+    purpose: "List site visitor members across pending, active, and disabled statuses one page at a time.",
+    description: `Lists the workspace's site visitor members (pending, active, and disabled) one page at a time.
+Use when: Browsing the member roster or finding a member's id before reading, updating, disabling, or deleting them.
+Don't use when: You already know the memberId and want one record (use members_get_by_id), or you want admin operator accounts (use identity_user_list).
+Arguments: All optional — pass cursor (nextCursor from a previous page) or legacy afterId (a known member id; do not pass both), and limit (1-100, default 100).
+Returns: {members} array of {id, email, status, createdAt, updatedAt, version, name?, emailVerifiedAt?} plus paging fields (nextCursor and a more note when additional pages exist).
+Side effects: None; read-only.
+Fails when: Caller lacks member.manage (MEMBERS_FORBIDDEN), or pagination input is malformed (ToolInputError), including passing both cursor and afterId or an unknown afterId.
+Keywords: member list, site subscribers, visitor roster. Example requests: "Show me all the people signed up as members." "List our site members so I can find someone's account."`,
     sideEffects: "none",
     authorization: { permission: MEMBER_MANAGE_PERMISSION },
     inputSchema: {
@@ -120,7 +143,15 @@ export const membersAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "members_get_by_id",
     inputExample: { memberId: EXAMPLE_MEMBER_ID },
-    description: "Fetches a single member's details by id. Read-only.",
+    purpose: "Fetch a single site visitor member's account details by member id.",
+    description: `Fetches a single site visitor member's details by memberId.
+Use when: Inspecting one member's status, email, verification time, name, or version when you already have their memberId.
+Don't use when: You need to browse or look up a member without their id (use members_list).
+Arguments: Pass memberId (obtain from members_list).
+Returns: {member} containing id, email, status, createdAt, updatedAt, version, and optional name and emailVerifiedAt.
+Side effects: None; read-only.
+Fails when: Caller lacks member.manage (MEMBERS_FORBIDDEN), memberId is missing or invalid (ToolInputError), or no member with that id exists (MEMBERS_NOT_FOUND).
+Keywords: member details, look up member, check member status. Example requests: "Show me the account details for this member id." "Check whether this member's email is verified."`,
     sideEffects: "none",
     authorization: { permission: MEMBER_MANAGE_PERMISSION },
     inputSchema: MEMBER_ID_ONLY_INPUT_SCHEMA,
@@ -128,7 +159,15 @@ export const membersAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "members_delete",
     inputExample: { memberId: EXAMPLE_MEMBER_ID },
-    description: "Moves a member to Trash and revokes their sessions and sign-in links. Restore with trash_restore_item; permanent deletion uses the existing Trash confirmation flow.",
+    purpose: "Move a site visitor member to Trash and revoke their sessions and sign-in links.",
+    description: `Moves a site visitor member to Trash and atomically revokes their live sessions and sign-in links.
+Use when: Removing a member from the active roster by moving them to Trash (reversible via trash_restore_item).
+Don't use when: Suspending a member's access in place without moving them to Trash (use members_disable).
+Arguments: Pass memberId (obtain from members_list or members_get_by_id).
+Returns: {deleted: true}.
+Side effects: Marks the member as trashed, revokes all active sessions and sign-in credentials, and hides them from normal member reads; does not permanently purge the record (use Trash restore or purge flows).
+Fails when: Caller lacks member.manage (MEMBERS_FORBIDDEN), member Trash is unavailable in the runtime (MEMBERS_VALIDATION_FAILED), memberId is missing or already trashed (MEMBERS_NOT_FOUND), or the member changed concurrently (MEMBERS_CONFLICT).
+Keywords: delete member, remove subscriber, trash member account. Example requests: "Delete this member and move them to the trash." "Remove this visitor's membership account."`,
     sideEffects: DURABLE_MUTATION,
     authorization: { permission: MEMBER_MANAGE_PERMISSION },
     inputSchema: MEMBER_ID_ONLY_INPUT_SCHEMA,
@@ -136,8 +175,15 @@ export const membersAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "members_disable",
     inputExample: { memberId: EXAMPLE_MEMBER_ID },
-    description:
-      "Disables a member, revoking their access and every one of their live sessions. Use members_delete to move a member to Trash instead. Idempotent — disabling an already-disabled member is a no-op. There is no agent-callable re-enable tool for members (unlike identity users) because the admin UI does not expose one either.",
+    purpose: "Disable a site visitor member account and revoke all of their live sessions.",
+    description: `Disables a site visitor member, setting their status to disabled and revoking every live session.
+Use when: Blocking or suspending a member's access while keeping their record out of Trash.
+Don't use when: Moving a member to Trash (use members_delete), or disabling an admin operator user (use identity_user_disable).
+Arguments: Pass memberId (obtain from members_list or members_get_by_id).
+Returns: {member} containing id, email, status ("disabled"), createdAt, updatedAt, version, and optional name and emailVerifiedAt.
+Side effects: Sets status to disabled, records credentialsRevokedAt, increments version, and revokes all live sessions; idempotent if already disabled (no agent-callable re-enable tool exists for members).
+Fails when: Caller lacks member.manage (MEMBERS_FORBIDDEN), memberId is invalid (ToolInputError), or no member with that id exists (MEMBERS_NOT_FOUND).
+Keywords: disable member, suspend visitor, block member access. Example requests: "Disable this member so they can't log in anymore." "Suspend a subscriber's account and end their active sessions."`,
     sideEffects: DURABLE_MUTATION,
     authorization: { permission: MEMBER_MANAGE_PERMISSION },
     inputSchema: MEMBER_ID_ONLY_INPUT_SCHEMA,
@@ -145,8 +191,15 @@ export const membersAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "members_request_magic_link",
     inputExample: { email: "reader@example.test" },
-    description:
-      "Requests (or resends) a passwordless sign-in link for a member's email — the same 'resend sign-in link' action available in the admin UI. Returns {delivered, mailDeliveryAvailable:true}: delivered:true means the mail provider accepted the link, not that it reached the inbox; delivered:false means no provider accepted it (disabled member, test-mode capture or a provider failure). Refuses with MEMBERS_SIGN_IN_UNAVAILABLE when email or the site address is not set up; check system_get_mail_status. Rate-limited per email; malformed addresses and denied permission are refused.",
+    purpose: "Send or resend a passwordless sign-in link and code to a member's email.",
+    description: `Requests or resends a passwordless sign-in link and six-digit code for a member's email address.
+Use when: Helping a member sign in by sending a fresh passwordless login email, matching the admin UI's resend sign-in link action.
+Don't use when: Creating a pending member record without sending mail (use members_create), or checking whether site email delivery is configured (use system_get_mail_status).
+Arguments: Pass email (required member email address) and optional redirectPath (local relative path starting with "/"; unsafe or non-local paths are ignored).
+Returns: {delivered, mailDeliveryAvailable: true}; delivered:true means the mail provider accepted the message (not inbox delivery), and delivered:false means no provider accepted it (disabled/trashed member, test capture, or provider failure).
+Side effects: For eligible addresses, saves a single-use hashed challenge token and code and sends transactional email; does not create a member record or session in this call. A new address may receive a sign-in challenge.
+Fails when: Caller lacks member.manage (MEMBERS_FORBIDDEN), email is blank or malformed (MEMBERS_VALIDATION_FAILED), per-email rate limit is exceeded (MEMBERS_RATE_LIMITED), or site email or canonical site origin is not configured (MEMBERS_SIGN_IN_UNAVAILABLE).
+Keywords: resend login link, magic link email, passwordless sign in. Example requests: "Send a fresh sign-in link to this member's email." "A subscriber can't log in, can you resend their magic link?"`,
     sideEffects: DURABLE_MUTATION,
     authorization: { permission: MEMBER_MANAGE_PERMISSION },
     inputSchema: {

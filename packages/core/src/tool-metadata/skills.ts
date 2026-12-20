@@ -5,7 +5,11 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
 export const toolMetadata = {
   "skills_install": {
     search: {
-      keywords: "skill skills install add new repo repository url agent skill SKILL.md from",
+      keywords: "install skill add skill GitHub",
+      queries: [
+        "Install this skill from GitHub.",
+        "Add this skill so the assistant can use it.",
+      ],
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },

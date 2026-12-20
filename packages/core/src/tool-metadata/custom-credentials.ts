@@ -83,6 +83,7 @@ export const toolMetadata = {
     search: {
       keywords: "credential username set add fix repair update change login sign in basic auth account name saved " +
         "api key token 401 unauthorized broken not working",
+      queries: ["Fix the username for my saved connection.", "Remove the username from this saved account."],
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },
@@ -101,6 +102,7 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "custom_credential_write_files": {
+    search: { keywords: "commit repository files", queries: ["Save these files to my repository.", "Update these files on the project branch."] },
     approval: { class: 'edit', confirmation: 'direct' },
   },
 } as const satisfies ToolMetadataById<ToolApprovalPolicy>;

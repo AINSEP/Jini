@@ -3,7 +3,15 @@ import { MAX_CONTAINS_LENGTH, MAX_SERVER_LOG_LIMIT, SERVER_LOG_LEVELS } from "./
 /** Catalog for the read-only server-log diagnostic (gap A-04). */
 export const serverLogsAgentToolCatalog = [{
   name: "system_read_server_logs",
-  description: `Reads this site's recent server log lines: console output of the server and its assistant daemon (source "server" or "daemon"), including errors, warnings and unhandled rejections, kept across restarts. Use when the owner asks what went wrong, for recent server errors, or why something failed on the server. Optional input: level (minimum severity: ${SERVER_LOG_LEVELS.join(", ")}; "warn" returns warnings and errors), sinceIso (ISO-8601 date-time), contains (case-insensitive text, at most ${MAX_CONTAINS_LENGTH} characters), limit (1-${MAX_SERVER_LOG_LIMIT}, default 100). Returns {entries: [{seq, at, level, source, message}], matched, buffered, truncated, capturing}; entries are oldest first and are the newest matching lines. Secret values are redacted. capturing false means no log is being recorded, so an empty list is not proof of no errors. seq restarts at 1 after a server restart. Read-only; requires system.read, like the admin server-logs route.`,
+  purpose: "Read recent server and daemon log lines with optional severity, time, text, and count filters.",
+  description: `Reads this site's recent server and assistant daemon log lines (source "server" or "daemon"), including errors, warnings, and unhandled rejections kept across restarts.
+Use when: The user asks what went wrong, wants to inspect recent server errors or warnings, or needs to diagnose why a server action failed.
+Don't use when: You want to send a synthetic test error to observability (use observability_send_test_error instead) or inspect a live rendered web page or screenshot (use web_screenshot_page instead).
+Arguments: All fields are optional: level (minimum severity: debug, info, warn, error; warn returns warnings and errors), sinceIso (ISO-8601 date-time lower bound), contains (case-insensitive text, at most 200 characters), and limit (1-500, default 100).
+Returns: { entries: [{ seq, at, level, source, message }], matched, buffered, truncated, capturing } where entries are the newest matching lines ordered oldest first, secrets are redacted, seq restarts at 1 after a restart, and capturing: false means logging is not active (an empty list does not prove there were no errors).
+Side effects: None; read-only.
+Fails when: Input is not an object or any filter is invalid (ToolInputError from ServerLogFilterError), or the caller lacks system.read permission (SERVER_LOGS_FORBIDDEN).
+Keywords: server logs, error logs, backend errors. Example requests: "check the server logs for recent errors", "why did my site fail just now?"`,
   sideEffects: "none" as const,
   authorization: { permission: "system.read" },
   inputSchema: {

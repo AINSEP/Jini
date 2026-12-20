@@ -96,7 +96,17 @@ export function createChatSettingsGetRegistration(required: {
   readSnapshot(input: { runId: string; principalId: string }): ChatSettingsSnapshot | undefined;
 }, _optional: Record<string, never> = {}): ToolRegistration {
   return {
-    descriptor: { id: 'chat_settings_get', description: 'Read this run’s effective tool settings, source mode, planner reason and admitted tools. Call when explaining your own access. Takes no arguments. Returns the launch snapshot, up to 2 KiB; unavailable after the run ends.',
+    descriptor: {
+      id: 'chat_settings_get',
+      purpose: 'Read this chat run’s effective agent settings, capabilities, isolation mode, and admitted tools.',
+      description: `Reads this active run's launch snapshot of effective agent tool settings, capabilities, isolation mode, planner verdict, and admitted tools and servers.
+Use when: You need to explain your own current permissions, model, capabilities, live-chat always-on setting, or which tools and MCP server hostnames are admitted in this chat run.
+Don't use when: You want to read or edit workspace or site settings (use settings_get_effective, settings_get_raw, or settings_set_value instead) or read server logs (use system_read_server_logs instead).
+Arguments: Takes no arguments (empty object {} or omitted). Extra properties and non-object inputs are rejected.
+Returns: { agent, model, effort, enabled, capabilities, sources, source, isolation, verdict, keys, reason?, toolIds, servers: [{ id, host }], truncated, alwaysOn?: { value, source } } bounded to 2 KiB UTF-8 JSON; truncated is true if agent, model, or effort was clipped, or an inventory entry would have exceeded the snapshot budget. Individual inventory identifiers and hostnames have separate length limits.
+Side effects: None; read-only. Reads only the in-memory run snapshot and exposes no credentials, configs, or stdio command arguments.
+Fails when: Arguments are supplied or the run snapshot is missing or has ended (ToolInputError), or the run policy denies access for a foreign principal or unavailable snapshot.
+Keywords: chat settings, agent permissions, active tools. Example requests: "what tools and permissions do you have right now?", "which model and settings are active in this chat?"`,
       inputSchema: { type: 'object', properties: {}, additionalProperties: false }, readOnly: true, sideEffects: 'none', requiresConfirmation: false, maxOutputBytes: 2048 },
     policy: { authorize: ({ run, principal }) => required.readSnapshot({ runId: run.id, principalId: principal.id }) ? 'allow' : 'deny' },
     handler: async ctx => {

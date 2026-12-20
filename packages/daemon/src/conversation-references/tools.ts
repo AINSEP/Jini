@@ -56,12 +56,44 @@ export function buildConversationReferenceTools(ports: ConversationReferenceTool
     liveScope({ ports, runId: run.id, principalId: principal.id }) ? 'allow' : 'deny' };
   return [
     { descriptor: { id: 'chat_references_list', readOnly: true, sideEffects: 'none',
-      description: 'List sources the user selected for this conversation. Carry grantId and reference together when citing a source in a review card.',
+      purpose: 'List the files, notes, and drafts the user selected for this conversation.',
+      description: `Lists every reference grant the user has selected for the current conversation, along with its grant ID, title, and pinned revision.
+Use when: Seeing which Library files, source notes, or generated drafts the user shared with this chat before reading one or citing it on a review card.
+Don't use when: Reading the actual text of a selected source — use chat_reference_resolve instead.
+Arguments: Takes no arguments (empty object {}).
+Returns: { grants } where each entry contains { id, scope, issuedAt, reference: { kind, id, revision }, title }. Pass entry.id as grantId together with entry.reference to chat_reference_resolve or review card citations.
+Side effects: None; read-only lookup scoped to the active run and conversation.
+Fails when: Run scope authorization denies the call, or ToolInputError ("Reference scope is unavailable") if the run has ended, its conversation scope is missing or rebound, or the request signal is aborted.`,
+      metadata: {
+        search: {
+          keywords: 'attached files shared sources conversation references library notes',
+          queries: [
+            'What files or notes did I share with this chat?',
+            'List the sources I attached to this conversation.',
+          ],
+        },
+      },
       inputExample: {},
       inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
     policy, handler: (call, _optional = {}) => invoke({ ports, call, resolve: false }) },
     { descriptor: { id: 'chat_reference_resolve', readOnly: true, sideEffects: 'none',
-      description: 'Read one selected Library file, source note or generated draft in this conversation. Unavailable means the user must select or share the source again.',
+      purpose: 'Read the text of one user-selected file, note, or draft in this conversation.',
+      description: `Resolves and reads the bounded text of one Library file, source note, or generated draft that the user selected for this conversation.
+Use when: Reading the contents of a specific source returned by chat_references_list.
+Don't use when: Discovering which sources are attached to this conversation — use chat_references_list instead.
+Arguments: grantId (non-empty string) and reference ({ kind: 'library-file' | 'source-note' | 'generated-draft', id, revision }), copied together from the same entry returned by chat_references_list. Extra fields on input or reference are rejected.
+Returns: { status: 'resolved', citation, source: { reference, title, text, href?, mediaType? } } when accessible, or { status: 'unavailable', citation } when revoked, removed, or changed (the user must share the source again).
+Side effects: None; read-only lookup that rechecks scope and revision without modifying grants or files.
+Fails when: Run scope authorization denies the call, or ToolInputError for unavailable/aborted/rebound scope ("Reference scope is unavailable"), missing/invalid grantId or reference ("A grantId and a typed reference are required"), or extra properties ("Unexpected reference fields").`,
+      metadata: {
+        search: {
+          keywords: 'read attached file open shared note view conversation source',
+          queries: [
+            'Read the file I attached to this conversation.',
+            'Open the source note I shared with you.',
+          ],
+        },
+      },
       inputExample: { grantId: 'example-grant', reference: { kind: 'library-file', id: 'example-file', revision: 'example-revision' } },
       usageNotes: 'Copy the grantId and the entire reference from the same entry returned by chat_references_list.',
       inputSchema: { type: 'object', required: ['grantId', 'reference'], additionalProperties: false,

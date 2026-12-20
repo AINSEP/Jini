@@ -130,7 +130,20 @@ const REFUSAL_MESSAGE = 'The fixture refuses to open this record.';
 const REFUSAL_ACTION = 'Ask the fixture owner for access.';
 
 function fixtureRead() {
-  return { id: READ, description: 'Read a fixture record', readOnly: true,
+  return { id: READ,
+    purpose: 'Read a published fixture record by ID.',
+    description:
+      'Read a fixture record in the command-surface test harness.\n' +
+      'Use when: Testing read-only command discovery, schema recovery, and execution against an admitted fixture record.\n' +
+      "Don't use when: You want to test write gating (use fixture.write), structured refusals (use fixture.refusal), or partial batch outcomes (use fixture.batch).\n" +
+      'Arguments: recordId (required string, e.g. fixture-record) and limit (required integer, e.g. 1). No extra properties allowed.\n' +
+      'Returns: { observed: \'fixture.read\' }.\n' +
+      'Side effects: Appends the read to the in-memory fixture dispatch log.\n' +
+      'Fails when: Invalid or missing recordId/limit or unexpected properties trigger `[jini:invalid_command_arguments]` recovery; wrong context fails host admission.\n' +
+      'Keywords: fixture record, read fixture, test command\n' +
+      'Example requests: "Read a published fixture record.", "Fetch the test fixture record with limit 1."',
+    keywords: ['fixture', 'record', 'read', 'test'],
+    readOnly: true,
     input: { type: 'object', properties: { recordId: { type: 'string' }, limit: { type: 'integer' } },
       required: ['recordId', 'limit'], additionalProperties: false },
     example: { recordId: 'fixture-record', limit: 1 }, usageNotes: 'Choose a published fixture record ID.' };
@@ -140,15 +153,101 @@ function fixtureCommands() {
   const read = fixtureRead();
   return [
     read,
-    { ...read, id: WRITE, description: 'Write a fixture record', readOnly: false },
-    { ...read, id: DENIED, description: 'Read an admitted-only fixture record' },
-    { ...read, id: REFUSAL, description: 'Request a refused fixture record' },
-    { ...read, id: BATCH, description: 'Read a batch of fixture records' },
-    { id: UNAVAILABLE, description: 'Read an unavailable fixture record', input: 'not an input schema' },
-    { ...read, id: BAD_EXAMPLE, description: 'Read a fixture record with an invalid example',
+    { ...read, id: WRITE,
+      purpose: 'Write a fixture record through the regular command gateway.',
+      description:
+        'Write a fixture record in the command-surface test harness.\n' +
+        'Use when: Testing non-read-only command execution through the regular execute gateway or verifying that the readonly gateway refuses writes.\n' +
+        "Don't use when: You want a read-only fixture lookup — use fixture.read instead. To test batch partial failure, use fixture.batch.\n" +
+        'Arguments: recordId (required string) and limit (required integer). No extra properties allowed.\n' +
+        'Returns: { observed: \'fixture.write\' }.\n' +
+        'Side effects: Appends the write call to the fixture dispatch log (readOnly: false); changes no real storage.\n' +
+        'Fails when: Called through the read-only gateway (refused), given invalid arguments (`[jini:invalid_command_arguments]`), or called with a mismatched context.\n' +
+        'Keywords: fixture record, write fixture, mutate test\n' +
+        'Example requests: "Write to a fixture record.", "Update the test fixture record."',
+      keywords: ['fixture', 'record', 'write', 'mutate'],
+      readOnly: false },
+    { ...read, id: DENIED,
+      purpose: 'Attempt to read an admission-denied fixture record.',
+      description:
+        'Attempt a fixture read that the default host always denies.\n' +
+        'Use when: Verifying that host admission vetoes block execution for a denied command.\n' +
+        "Don't use when: You want an admitted read — use fixture.read instead. To test an unavailable schema, use fixture.unavailable.\n" +
+        'Arguments: recordId (required string) and limit (required integer).\n' +
+        'Returns: Never succeeds under the default fixture host because admit() rejects fixture.denied.\n' +
+        'Side effects: None — rejected before dispatch, so nothing is added to the dispatch log.\n' +
+        'Fails when: Always fails host admission veto on the default fixture host (`isError: true`).\n' +
+        'Keywords: fixture record, denied fixture, admission veto\n' +
+        'Example requests: "Try reading the admission-denied fixture record.", "Test host admission denial on a fixture."',
+      keywords: ['fixture', 'record', 'denied', 'admission'] },
+    { ...read, id: REFUSAL,
+      purpose: 'Request a fixture record that always returns a structured CommandRefusal.',
+      description:
+        'Request a refused fixture record to test structured CommandRefusal handling.\n' +
+        'Use when: Verifying that a thrown CommandRefusal preserves code, message, and userAction in tool output.\n' +
+        "Don't use when: You want a successful fixture read — use fixture.read instead. To test admission denial before dispatch, use fixture.denied.\n" +
+        'Arguments: recordId (required string) and limit (required integer).\n' +
+        'Returns: Never succeeds; always fails with structured refusal details { code: \'fixture_refusal\', message, userAction }.\n' +
+        'Side effects: Appends the call to the fixture dispatch log before throwing CommandRefusal.\n' +
+        'Fails when: Always throws CommandRefusal (`fixture_refusal`: `The fixture refuses to open this record.`), or fails `[jini:invalid_command_arguments]` on invalid input.\n' +
+        'Keywords: fixture record, refusal fixture, command refusal\n' +
+        'Example requests: "Request the refused fixture record.", "Test a structured refusal on a fixture."',
+      keywords: ['fixture', 'record', 'refusal', 'error'] },
+    { ...read, id: BATCH,
+      purpose: 'Read a batch of fixture records with a partial-failure outcome.',
+      description:
+        'Read a batch of fixture records returning one succeeded item and one failed item.\n' +
+        'Use when: Testing partial-failure batch error wrapping and per-item evidence preservation.\n' +
+        "Don't use when: You want a single successful fixture read — use fixture.read instead. To test a CommandRefusal, use fixture.refusal.\n" +
+        'Arguments: recordId (required string) and limit (required integer).\n' +
+        'Returns: { batch: true, results: [{ index: 0, ok: true, result: \'fixture-opened\' }, { index: 1, ok: false, error: \'fixture-not-found\' }] } wrapped as an error with outcome `partial_failure`.\n' +
+        'Side effects: Appends the call to the fixture dispatch log; modifies no external state.\n' +
+        'Fails when: Reports `isError: true` with `outcome: \'partial_failure\'` because item 1 returns `fixture-not-found`, or fails `[jini:invalid_command_arguments]` on invalid input.\n' +
+        'Keywords: fixture record, batch fixture, partial failure\n' +
+        'Example requests: "Read a batch of fixture records.", "Test partial failure across multiple fixture items."',
+      keywords: ['fixture', 'record', 'batch', 'partial'] },
+    { id: UNAVAILABLE,
+      purpose: 'Represent a fixture record command with an unreadable input schema.',
+      description:
+        'Read an unavailable fixture record whose declared input schema is invalid.\n' +
+        'Use when: Verifying that commands with unreadable input schemas are excluded from search and marked unavailable.\n' +
+        "Don't use when: You want a callable fixture command — use fixture.read instead. To test an invalid example on a valid schema, use fixture.bad-example.\n" +
+        'Arguments: Declares an invalid non-schema input value (\'not an input schema\'), so no valid call contract exists.\n' +
+        'Returns: Never executes; excluded from catalog search and reported in snapshot unavailable diagnostics.\n' +
+        'Side effects: None — never dispatched.\n' +
+        'Fails when: Snapshot preparation rejects its input schema (`Command "fixture.unavailable" is unavailable because its input schema could not be read.`).\n' +
+        'Keywords: fixture record, unavailable fixture, broken schema\n' +
+        'Example requests: "Check how an unavailable fixture command is handled.", "Inspect the fixture with a bad schema."',
+      keywords: ['fixture', 'record', 'unavailable', 'schema'],
+      input: 'not an input schema' },
+    { ...read, id: BAD_EXAMPLE,
+      purpose: 'Read a fixture record whose authored example is invalid while execution remains valid.',
+      description:
+        'Read a fixture record with an invalid authored example to verify examples do not block execution.\n' +
+        'Use when: Testing that describe omits an invalid inputExample while valid calls still search and execute normally.\n' +
+        "Don't use when: You need a valid recovery example returned on error — use fixture.read instead. To test a broken schema, use fixture.unavailable.\n" +
+        'Arguments: recordId (required enum \'fixture-record\') and limit (required integer). Authored example omits limit and is dropped by describe.\n' +
+        'Returns: { observed: \'fixture.bad-example\' }.\n' +
+        'Side effects: Appends valid calls to the in-memory fixture dispatch log.\n' +
+        'Fails when: Missing/invalid recordId or limit triggers `[jini:invalid_command_arguments]`; wrong context fails host admission.\n' +
+        'Keywords: fixture record, bad example, invalid example\n' +
+        'Example requests: "Read the fixture record that has an invalid example.", "Call the bad-example fixture record with valid inputs."',
+      keywords: ['fixture', 'record', 'bad-example', 'example'],
       input: { ...read.input, properties: { ...read.input.properties, recordId: { enum: ['fixture-record'] } } },
       example: { recordId: 'fixture-record' } },
-    { ...read, id: HIDDEN, description: 'Read a private fixture record',
+    { ...read, id: HIDDEN,
+      purpose: 'Represent an unadmitted private fixture record hidden from discovery.',
+      description:
+        'Read a private fixture record that must never appear in search, describe, or execution responses.\n' +
+        'Use when: Verifying that unadmitted commands and their schema contracts are completely hidden and indistinguishable from absent commands.\n' +
+        "Don't use when: You want a publicly discoverable fixture read — use fixture.read instead.\n" +
+        'Arguments: The fixture declares a required field for this hidden command. The gateway withholds the schema.\n' +
+        'Returns: Never succeeds under the default fixture host because admit() denies fixture.hidden.\n' +
+        'Side effects: None — rejected before dispatch; never enters the dispatch log.\n' +
+        'Fails when: Always refused identically to an absent command (`isError: true`) without leaking its input schema.\n' +
+        'Keywords: fixture record, hidden fixture, private command\n' +
+        'Example requests: "Verify the hidden fixture record cannot be discovered.", "Check that a private fixture is refused."',
+      keywords: ['fixture', 'record', 'hidden', 'private'],
       input: { type: 'object', properties: { [HIDDEN_FIELD]: { type: 'string' } }, required: [HIDDEN_FIELD] },
       example: { [HIDDEN_FIELD]: 'fixture-private-example' } },
   ];

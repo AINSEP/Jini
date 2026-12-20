@@ -93,49 +93,59 @@ export function createRoutineToolRegistrations(binding: RoutineToolBinding, _opt
   return [
     routineTool({ binding, id: 'routines.list', purpose: 'List scheduled routines in this workspace.', description: `List scheduled routines in this workspace.
 Use when: You need routine IDs, current revisions, or schedules.
-Don't use when: You need to change a schedule or launch a run.
+Don't use when: You need to change a schedule or launch a run. Use routines.update or routines.run_now.
 Arguments: None.
-Returns: Workspace routines and their current configuration.
+Returns: { routines }, with nextRunAt supplied from the scheduler when available.
 Side effects: None.
-Fails when: The caller cannot read routines in this workspace.`, readOnly: true,
+Fails when: The policy denies access, the call is aborted, or reading the scoped routine store fails.
+Keywords: scheduled tasks, reminders, routines
+Example requests: “What do I have scheduled?” “Show me my recurring tasks.”`, readOnly: true,
       properties: {}, required: [], operation: async (_input, deps) => valueOf(await routineListRoute.handle({ input: undefined, deps })) }),
     routineTool({ binding, id: 'routines.create', purpose: 'Create a routine with a prompt and schedule.', description: `Create a routine with a prompt and schedule.
 Use when: The user wants a recurring assistant task.
-Don't use when: Use run now for an existing routine or update to change it.
-Arguments: Name, prompt, and schedule. Optionally set enabled and missed-run policy.
-Returns: The newly created routine.
+Don't use when: Use routines.run_now to start an existing routine or routines.update to change it.
+Arguments: Pass name, prompt, and schedule. Optionally pass enabled and missedRun (catch-up-one or skip). The host selects the target.
+Returns: { routine } with the new stored routine.
 Side effects: Persists a routine and refreshes its schedule after confirmation.
-Fails when: The draft is invalid, permission is denied, or confirmation is not granted.`, readOnly: false,
+Fails when: ToolInputError for an invalid draft. The policy or confirmation gate can also refuse the call.
+Keywords: schedule task, repeat, reminder
+Example requests: “Send me a summary every Monday.” “Set up a daily check-in.”`, readOnly: false,
       properties: routineFields, required: ['name', 'prompt', 'schedule'], operation: createRoutine }),
     routineTool({ binding, id: 'routines.update', purpose: 'Update a routine or change its enabled state.', description: `Update a routine or change its enabled state.
 Use when: You have its current revision and the user requests a change.
-Don't use when: Use create for a new routine and run now for a one-off start.
-Arguments: Routine ID and expected revision, plus the fields to change.
-Returns: The updated routine.
+Don't use when: Use routines.create for a new routine and routines.run_now to start an existing one immediately.
+Arguments: Pass id and expectedRevision from routines.list, plus any changes to name, prompt, schedule, enabled, or missedRun.
+Returns: { routine } with updated settings and the next run time when available.
 Side effects: Persists changes and updates scheduling after confirmation.
-Fails when: The routine is missing, its revision changed, or the change is not permitted.`, readOnly: false,
+Fails when: ToolInputError for an invalid patch or revision, a missing routine, or a revision conflict. The policy or confirmation gate can also refuse the call.
+Keywords: reschedule, pause, edit reminder
+Example requests: “Move my daily update to 9 a.m.” “Pause the weekly summary.”`, readOnly: false,
       properties: { ...idFields, ...routineFields }, required: ['id', 'expectedRevision'], operation: async (input, deps) => {
         const parsed = valueOf(updateRoute.parse(routeInput({ id: input.id, body: { ...scopeChanges(input), expectedRevision: requiredRevision(input.expectedRevision) } })));
         return valueOf(await updateRoute.handle({ input: parsed, deps }));
       } }),
     routineTool({ binding, id: 'routines.run_now', purpose: 'Ask the scheduler to start a routine now.', description: `Ask the scheduler to start a routine now.
 Use when: The user wants an existing routine to run immediately.
-Don't use when: Use update to change when future executions are scheduled.
+Don't use when: Use routines.update to change the schedule for future runs.
 Arguments: Routine ID.
-Returns: The scheduler’s response to the immediate run request.
+Returns: routine, run, projectId, conversationId, and agentRunId. routine or run can be null.
 Side effects: Requests an execution after confirmation.
-Fails when: The routine is unavailable, the scheduler refuses, or confirmation is not granted.`, readOnly: false,
+Fails when: ToolInputError for a bad ID or a missing routine. The scheduler can throw RoutinePausedError or RoutineActiveError. The policy or confirmation gate can refuse the call.
+Keywords: run now, start task, manual run
+Example requests: “Run my weekly summary now.” “Start the daily check right away.”`, readOnly: false,
       properties: { id: text }, required: ['id'], operation: async (input, deps) => {
         const id = valueOf(routineRunNowRoute.parse(routeInput({ id: input.id })));
         return valueOf(await routineRunNowRoute.handle({ input: id, deps }));
       } }),
     routineTool({ binding, id: 'routines.delete', purpose: 'Remove a scheduled routine.', description: `Remove a scheduled routine.
 Use when: The user wants future executions to stop permanently.
-Don't use when: Pause instead when the user may want to resume it later.
-Arguments: Routine ID and expected revision.
-Returns: The removal result.
+Don't use when: Use routines.update with enabled set to false if the user may want to resume later.
+Arguments: Pass id and expectedRevision from routines.list.
+Returns: { ok: true } when the routine is removed.
 Side effects: Removes the routine after confirmation.
-Fails when: The routine is missing, its revision changed, or the deletion is not permitted.`, readOnly: false,
+Fails when: ToolInputError for an invalid revision, a missing routine, or a revision conflict. The policy or confirmation gate can also refuse the call.
+Keywords: delete routine, remove reminder, stop schedule
+Example requests: “Delete the Monday summary.” “Remove that daily reminder for good.”`, readOnly: false,
       properties: idFields, required: ['id', 'expectedRevision'], operation: async (input, deps) => {
         const parsed = valueOf(deleteRoute.parse(routeInput({ id: input.id, revision: requiredRevision(input.expectedRevision) })));
         return valueOf(await deleteRoute.handle({ input: parsed, deps }));

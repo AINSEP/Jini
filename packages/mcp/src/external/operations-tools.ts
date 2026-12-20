@@ -36,7 +36,15 @@ export function createExternalMcpOperationsToolCatalog({ copy }: { copy: Externa
   return [
   {
     name: "external_mcp_probe_connection",
-    description: "Tests a saved external MCP connection (needs the full gateway: it can store data) by connecting once, listing advertised tools and closing, just like the admin External MCP page's probe. Call to check live reachability and see which remote tools would be allowed or refused. Returns { tools, probedAt }; does not invoke remote tools or change the assistant's live roster. May refresh and persist an OAuth grant. Local commands require the host to approve the exact saved launch. Hosted servers must be enabled. Refuses unknown servers, expired authorization, unreachable endpoints and excessive attempts. Use external_mcp_get_admissions for the actual live roster.",
+    purpose: "Probe a saved external MCP server once to verify reachability and list its advertised tools.",
+    description: `Tests a saved external MCP connection by connecting once, listing advertised tools and closing.
+Use when: Checking live reachability of a saved external MCP server and inspecting which remote tools it advertises or which would be refused.
+Don't use when: Checking the assistant's actual live admitted tool roster (use external_mcp_get_admissions), or opening the setup form to configure a server (use external_mcp_save).
+Arguments: Pass id, the required non-empty saved server ID of 1–64 characters from the inventory tool named in the usage notes. Pass only id and keep credentials out of arguments.
+Returns: {tools, probedAt} listing the remote server's advertised tools and the probe timestamp.
+Side effects: Opens and closes one probe connection and may refresh and persist a saved OAuth grant; does not invoke remote tools or modify the assistant's live tool roster.
+Fails when: Input contains unsupported fields or an invalid id (ToolInputError), caller lacks the external MCP manage permission (ForbiddenError), workspace probe rate limit is exceeded (ToolInputError), or the probe fails (ToolInputError). Underlying probe codes include INVALID_MCP_SERVER, MCP_SERVER_DISABLED, PROBE_UNSUPPORTED_TRANSPORT, MCP_AUTH_REJECTED, MCP_TIMEOUT, and MCP_SERVER_UNREACHABLE.
+Keywords: test mcp server, probe mcp connection, check remote tools. Example requests: "Test whether our saved external MCP server is reachable." "Check which tools this external MCP connection is advertising."`,
     sideEffects: "mutates-durable-state",
     authorization: { permission: EXTERNAL_MCP_MANAGE_PERMISSION },
     inputExample: { id: "example-server" }, usageNotes: `Use a saved server ID from ${copy.listToolName}.`,
@@ -44,7 +52,15 @@ export function createExternalMcpOperationsToolCatalog({ copy }: { copy: Externa
   },
   {
     name: "external_mcp_get_admissions",
-    description: `Shows the server's current external MCP tool admissions (needs the full gateway: it can store data): the tools actually admitted, refused, missing from allowlists, and configuration failures. Call when saved tool selections differ from what the assistant can use. Returns { connections, configFailures? }, preserving the live server report. Starts server federation if needed and may refresh saved OAuth grants; does not change tool grants or server settings. An unavailable report produces an actionable error, never an empty roster. Use ${copy.listToolName} for saved server configuration and status, external_mcp_probe_connection to test a hosted endpoint, or external_mcp_save to open the human setup form.`,
+    purpose: "Inspect the server’s live external MCP tool admissions, refusals, and configuration failures.",
+    description: `Shows the server's current live external MCP tool admissions report, including admitted tools, refused tools, allowlist misses, and configuration failures.
+Use when: Diagnosing why saved external MCP tool selections differ from what the assistant can actually call right now.
+Don't use when: Probing a single saved server endpoint on demand (use external_mcp_probe_connection), or opening the human setup form (use external_mcp_save). Use ${copy.listToolName} for saved server configuration.
+Arguments: None; pass an empty object or omit arguments (any unexpected fields are refused).
+Returns: {connections} plus optional configFailures when configuration errors exist, preserving the live server report.
+Side effects: May start server federation and refresh and persist saved OAuth grants; does not modify tool grants or saved server settings.
+Fails when: Input contains unsupported fields (ToolInputError), caller lacks the external MCP manage permission (ForbiddenError), or the live admissions report is unavailable (ToolInputError wrapping the message from AGENT_DAEMON_UNAVAILABLE).
+Keywords: mcp admissions, live mcp tools, external tool roster. Example requests: "Which external MCP tools are actually available to the assistant right now?" "Check if any external MCP tools were refused or failed to load."`,
     sideEffects: "mutates-durable-state",
     authorization: { permission: EXTERNAL_MCP_MANAGE_PERMISSION },
     inputExample: {},

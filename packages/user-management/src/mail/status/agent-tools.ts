@@ -2,20 +2,44 @@
  *  controls share one catalog. */
 export const mailStatusAgentToolCatalog = [{
   name: "system_get_mail_status",
-  description: "Reports whether this site can send real email, the current mail driver, and a setup note. Use when email is not arriving, a magic link did not arrive, or to check whether sending is configured. Returns {mailDeliveryAvailable, driver, note} plus, when available, state (ready|unconfigured|degraded), lanes (transactional/bulk provider and state), warnings (sender_unverified, sender_unknown) and providers; console means messages are printed locally and never sent, unconfigured means no provider is chosen. This checks configuration, not whether a particular message reached an inbox. The providers list contains active adapters only. Before saying a mail provider is missing, call mail_list_providers to discover installed plugins that are switched off, then load_agent_plugin for setup guidance. Each providers entry is the safe configuration (lanes it sends for, capabilities, credential {required, saved, label}, selectable/refusal, setup fields), as mail_list_providers returns it. Also returns checkedAt and, after a provider failure, lastError {at, providerId, source (send|check), code, message}. The result is cached for about 30 seconds; pass refresh: true after changing a key or provider to check again now. Does not expose credentials or send mail. Requires admin.forms.manage, like the admin mail-status route. Immediately after startup it can still show the unresolved console fallback.",
+  purpose: "Check whether site email delivery is configured, which mail driver is active, and any recent provider errors.",
+  description: `Reports whether this site can send real email, the active mail driver, lane readiness, warnings, active providers, and any recent provider error.
+Use when: Diagnosing why email or sign-in links are not arriving, or checking whether transactional and bulk email sending is configured.
+Don't use when: Discovering installed mail plugins that are switched off (use mail_list_providers), changing the active mail provider (use mail_set_provider), sending a live test message (use mail_send_test), or checking whether a specific email reached a recipient (use mail_list_activity).
+Arguments: Optional refresh boolean — pass refresh: true after saving a key or switching providers to bypass the ~30-second cache and re-run provider checks.
+Returns: {mailDeliveryAvailable, driver, note} plus, when available, state ("ready" | "unconfigured" | "degraded"), lanes (transactional/bulk provider and state), warnings ("sender_unverified", "sender_unknown"), providers (active adapters with capabilities, credential {required, saved, label}, selectable/refusal, setup fields), checkedAt, and lastError {at, providerId, source, code, message}.
+Side effects: None; read-only configuration check that never exposes credentials or sends mail.
+Fails when: Caller lacks admin.forms.manage (MAIL_STATUS_FORBIDDEN) or input is not an object (ToolInputError).
+Keywords: email status, mail configuration, check email setup. Example requests: "Why aren't emails being sent from our site?" "Check which mail provider is configured right now."`,
   sideEffects: "none" as const,
   authorization: { permission: "admin.forms.manage" },
   inputSchema: { type: "object", additionalProperties: false, properties: { refresh: { type: "boolean", description: "Re-run the provider checks instead of using the briefly cached result." } } },
 }, {
   name: "mail_set_provider",
   inputExample: { providerId: "smtp" },
-  description: "Chooses which installed mail provider sends ALL of this site's email (sign-in links, confirmations, form notifications and newsletters), for both the transactional and bulk lanes. Pass providerId from system_get_mail_status's providers list. The provider must be installed and its key saved (mail_configure_provider shows how); its availability is checked again at the moment of the switch, and nothing is changed if it fails. Shows the person a confirmation card every time (approval cannot be remembered). Does not send mail; follow with mail_send_test. Requires settings.workspace.write.",
+  purpose: "Switch the active mail provider used for all transactional and bulk site email after human confirmation.",
+  description: `Switches the site's active mail provider for both transactional and bulk email lanes after mandatory human confirmation.
+Use when: Activating an installed, already-configured mail provider to send all site email (sign-in links, confirmations, form notifications, and newsletters).
+Don't use when: Checking which providers are installed or configured (use system_get_mail_status or mail_list_providers), saving or rotating a provider's API key (use mail_configure_provider), or verifying delivery end to end (use mail_send_test).
+Arguments: Pass providerId (required string id of an installed provider from system_get_mail_status or mail_list_providers).
+Returns: {set: true, providerId} after the user confirms and activation succeeds, or the approval handler's non-confirmed result if declined or cancelled.
+Side effects: Always shows a confirmation card (approval cannot be remembered); on confirmation, updates the core.mail.provider setting for both lanes and invalidates cached mailers. Does not send email; changes nothing if refused or cancelled.
+Fails when: Caller lacks settings.workspace.write (MAIL_STATUS_FORBIDDEN), providerId is missing or invalid (ToolInputError), provider selection or its revision snapshot is unavailable, the provider cannot be selected, or the selection changed while the card was open (ToolInputError).
+Keywords: switch mail provider, change email service, set smtp provider. Example requests: "Switch our website to send emails through SMTP." "Activate the configured mail provider for site emails."`,
   sideEffects: "mutates-durable-state" as const,
   authorization: { permission: "settings.workspace.write" },
   inputSchema: { type: "object", additionalProperties: false, required: ["providerId"], properties: { providerId: { type: "string", description: "An installed provider id from system_get_mail_status." } } },
 }, {
   name: "mail_send_test",
-  description: "Sends one test email through the active provider and the site's delivery rules (suppression, test mode, rate limits), after a confirmation card that shows the actual destination. Sends to the signed-in operator's own account address unless to names one other address. Use after mail_set_provider or when checking delivery end to end. Returns {sent, outcome, to, from, driver, at} where outcome is accepted (the provider took it; providerMessageId), captured (kept locally by test mode or the console driver; nothing left the server), redirected (test mode sent it to redirectedTo instead) or failed (errorCode, message, retryable, retryAfterMs). accepted is not delivered: inbox delivery is only known from later provider feedback. Repeated sends are throttled (MAIL_TEST_DUPLICATE, MAIL_TEST_RATE_LIMITED). Requires admin.forms.manage.",
+  purpose: "Send one test email through the active mail provider and site delivery rules after human confirmation.",
+  description: `Sends a single test email through the active mail provider and site delivery rules (suppression, test mode, rate limits) after showing a confirmation card with the resolved destination.
+Use when: Verifying email sending end to end after switching providers with mail_set_provider or troubleshooting mail delivery.
+Don't use when: Checking mail configuration without sending a message (use system_get_mail_status), changing providers (use mail_set_provider), or reviewing past sent messages (use mail_list_activity).
+Arguments: Optional to (single recipient email address, max 254 characters); omit to send to the signed-in operator's own account email address.
+Returns: {sent, outcome, to, from, driver, at} where sent is true only for outcome "accepted" (with providerMessageId; not proof of inbox delivery) or "redirected" (with redirectedTo and providerMessageId), and false for "captured" (with where: "capture" | "console" and providerMessageId) or "failed" / "unknown" (with errorCode, message, retryable, and optional retryAfterMs).
+Side effects: Shows a confirmation card; on confirmation, dispatches one test email (or captures/redirects it under test mode) and records a delivery attempt. Changes nothing if declined or cancelled.
+Fails when: Caller lacks admin.forms.manage (MAIL_STATUS_FORBIDDEN), to is invalid or input is not an object (ToolInputError), or approval is unavailable. Throttled sends return outcome "failed" with MAIL_TEST_DUPLICATE or MAIL_TEST_RATE_LIMITED. Provider-side failures return outcome "failed" or "unknown" with errorCode.
+Keywords: test email, send test message, verify mail delivery. Example requests: "Send me a test email to make sure our mail setup works." "Try sending a test message to check if emails are going out."`,
   sideEffects: "mutates-durable-state" as const,
   authorization: { permission: "admin.forms.manage" },
   inputSchema: { type: "object", additionalProperties: false, properties: { to: { type: "string", maxLength: 254, description: "One recipient address; omit to use your own account address." } } },

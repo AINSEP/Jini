@@ -213,7 +213,7 @@ function delegatedGatewayDescription({ variant, options, example }: { variant: D
     `Arguments: Send one JSON object, for example ${JSON.stringify(example)}. Use a toolId from discovery or an advertised local command name. Put the chosen tool’s fields inside the input object. Use {} if it has no fields.`,
     `Returns: The tool’s status and result, or its display content when present.${operationGuidance(options)}`,
     `Side effects: ${variant.effects} ${APPROVAL_GUIDANCE}`,
-    `Fails when: Access is refused (403 TOOL_OPERATION_DENIED), approval expires (408 TOOL_APPROVAL_TIMEOUT), or the tool stops or fails (which can return 500 INTERNAL_ERROR). ${variant.extraRefusal}`.trimEnd(),
+    `Fails when: A missing toolId raises ToolInputError. Daemon errors include BAD_REQUEST for invalid arguments, TOOL_OPERATION_DENIED for denial, TOOL_APPROVAL_TIMEOUT for expired approval, and TOOL_EXECUTION_FAILED or INTERNAL_ERROR for execution failures. ${variant.extraRefusal}`.trimEnd(),
   ].join('\n');
 }
 

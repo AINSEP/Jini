@@ -56,28 +56,60 @@ export const newsletterDeliveryAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "newsletter_send_test",
     inputExample: campaignExample,
-    description: "Sends a test copy of an existing newsletter issue only to the site owner's stored email, without a confirmation card. Call before a subscriber send; never accepts recipient addresses. Returns {delivered,mailDeliveryAvailable}. Refuses missing owner email, unconfigured mail or an unverified origin. A successful result means provider acceptance, not confirmed inbox delivery.",
+    purpose: "Send a test copy of a newsletter campaign to the site owner's stored email.",
+    description: `Sends a test copy of an existing newsletter campaign only to the site owner's stored email address, without a confirmation card.
+Use when: Previewing a newsletter issue in the site owner's own inbox before sending to subscribers.
+Don't use when: Launching a campaign to subscribers — use newsletter_send_campaign instead; scheduling a future send date — use newsletter_schedule_campaign instead; editing campaign text — use newsletter_update_campaign instead.
+Arguments: campaignId (required non-empty string) from newsletter_list_campaigns. Never accepts recipient email addresses or any other properties.
+Returns: { delivered: true, mailDeliveryAvailable: true } on provider acceptance (not guaranteed inbox delivery), { delivered: false, mailDeliveryAvailable: true, note } if the provider rejected the test, or { delivered: false, mailDeliveryAvailable: false, note } when mail delivery is disabled.
+Side effects: Sends one outbound test email to the site owner's stored address; does not email subscribers or change campaign status.
+Fails when: NEWSLETTER_FORBIDDEN, NEWSLETTER_CAMPAIGN_NOT_FOUND, NEWSLETTER_VALIDATION_FAILED, or ToolInputError for extra fields, missing campaignId, missing owner email, or unmet launch-gate preconditions (NewsletterLaunchGateBlockedError).
+Keywords: test newsletter, preview email campaign, send proof to owner. Examples: "Send me a test copy of this newsletter first." "Email a preview of the draft campaign to my inbox."`,
     sideEffects: MUTATES_DURABLE_STATE, authorization: { permission: "admin.newsletter.campaign.send_test" },
     inputSchema: { type: "object", additionalProperties: false, required: ["campaignId"], properties: { campaignId: campaignIdSchema } },
   },
   {
     name: "newsletter_send_campaign",
     inputExample: campaignExample,
-    description: "Launches an existing newsletter issue to its subscriber list after a human confirmation card. Call to send an issue now, not to compose a draft or test it. Returns {confirmed,started,campaignId,status,delivered:false,mailDeliveryAvailable}; launch is not inbox delivery. Refuses mail-off, failed launch readiness, stale confirmation or unavailable confirmation channel.",
+    purpose: "Launch an existing newsletter campaign to its subscriber list after human confirmation.",
+    description: `Launches an existing newsletter campaign to its subscriber list after a browser confirmation card.
+Use when: Sending a scheduled newsletter issue to subscribers now after human review and confirmation.
+Don't use when: Sending a test proof to the owner — use newsletter_send_test instead; saving a scheduled date — use newsletter_schedule_campaign instead; resuming a paused send — use newsletter_resume_campaign instead; creating or editing a draft — use newsletter_create_campaign or newsletter_update_campaign. To move a draft into scheduled status before launch, use newsletter_schedule_campaign.
+Arguments: campaignId (required non-empty string) from newsletter_list_campaigns.
+Returns: { confirmed: true, started: true, campaignId, status, delivered: false, mailDeliveryAvailable: true, note? } once confirmed (launch is not inbox delivery; note appears if fan-out needs send-log review), { confirmed: false, reason, delivered: false, mailDeliveryAvailable: true } if declined/expired/abandoned, or { delivered: false, mailDeliveryAvailable: false, note } if mail delivery is off.
+Side effects: Opens a human confirmation card, commits campaign authorization, freezes the subscriber audience snapshot, and starts outbound batch delivery; cannot be undone once sent.
+Fails when: NEWSLETTER_FORBIDDEN, NEWSLETTER_CAMPAIGN_NOT_FOUND, NEWSLETTER_CAMPAIGN_NOT_EDITABLE, NEWSLETTER_VALIDATION_FAILED, NEWSLETTER_STALE_CONFIRMATION (ToolInputError), or ToolInputError for missing campaignId, unmet launch-gate preconditions (NewsletterLaunchGateBlockedError), or unavailable confirmation channel.
+Keywords: send newsletter, launch email campaign, email subscribers now. Examples: "Send this newsletter to all subscribers now." "Go ahead and launch the email campaign."`,
     sideEffects: MUTATES_DURABLE_STATE, authorization: { permission: "admin.newsletter.campaign.send" },
     inputSchema: { type: "object", additionalProperties: false, required: ["campaignId"], properties: { campaignId: campaignIdSchema } },
   },
   {
     name: "newsletter_schedule_campaign",
     inputExample: { ...campaignExample, scheduledAt: "2035-04-15T09:00:00Z" },
-    description: "Saves a draft newsletter issue's scheduled date after a human confirmation card. Call to record when a subscriber send should occur. Returns {confirmed,scheduled,campaignId,status,scheduledAt,delivered:false,mailDeliveryAvailable,note}. Automatic timed delivery is not wired: use newsletter_send_campaign when due. Refuses mail-off, invalid dates, non-drafts, stale confirmation or unavailable confirmation channel.",
+    purpose: "Save a scheduled send timestamp on a draft newsletter campaign after confirmation.",
+    description: `Saves a scheduled send date and time on a draft newsletter campaign after a human confirmation card.
+Use when: Recording when a draft newsletter issue should go out to subscribers. Automatic timed delivery is not wired; call newsletter_send_campaign when due.
+Don't use when: Sending to subscribers immediately — use newsletter_send_campaign instead; sending a test to the owner — use newsletter_send_test instead; cancelling a campaign — use newsletter_cancel_campaign instead.
+Arguments: campaignId (required non-empty string) from newsletter_list_campaigns. scheduledAt (required string) must be a valid ISO date-time with an explicit timezone (e.g. "2035-04-15T09:00:00Z").
+Returns: { confirmed: true, scheduled: true, campaignId, status, scheduledAt, delivered: false, mailDeliveryAvailable: true, note } on confirmation, { confirmed: false, reason, delivered: false, mailDeliveryAvailable: true } if declined/expired/abandoned, or { delivered: false, mailDeliveryAvailable: false, note } if mail delivery is off.
+Side effects: Opens a human confirmation card and persists the campaign's scheduled status and scheduledAt timestamp; does not send email automatically when the time arrives.
+Fails when: NEWSLETTER_FORBIDDEN, NEWSLETTER_CAMPAIGN_NOT_FOUND, NEWSLETTER_CAMPAIGN_NOT_EDITABLE, NEWSLETTER_VALIDATION_FAILED (invalid scheduledAt format/timezone), NEWSLETTER_STALE_CONFIRMATION (ToolInputError), or ToolInputError for missing fields or unavailable confirmation channel.
+Keywords: schedule newsletter, set campaign send date, plan email blast. Examples: "Schedule this newsletter for Friday at 9 AM UTC." "Set a future send date on my draft email campaign."`,
     sideEffects: MUTATES_DURABLE_STATE, authorization: { permission: "admin.newsletter.campaign.schedule" },
     inputSchema: { type: "object", additionalProperties: false, required: ["campaignId", "scheduledAt"], properties: { campaignId: campaignIdSchema, scheduledAt: { type: "string", format: "date-time", description: "ISO date-time with explicit timezone." } } },
   },
   {
     name: "newsletter_resume_campaign",
     inputExample: campaignExample,
-    description: "Resumes a paused newsletter issue's remaining subscriber delivery after a human confirmation card. Use after newsletter_pause_campaign, not to resend a finished issue. Returns {confirmed,started,campaignId,status,delivered:false,mailDeliveryAvailable}. Refuses mail-off, failed launch readiness, stale confirmation, wrong status or unavailable confirmation channel.",
+    purpose: "Resume delivery of a paused newsletter campaign after human confirmation.",
+    description: `Resumes outbound subscriber delivery for a paused newsletter campaign after a human confirmation card.
+Use when: Continuing delivery of remaining recipients after a campaign was paused with newsletter_pause_campaign.
+Don't use when: Launching a scheduled campaign for the first time — use newsletter_send_campaign instead; pausing an active send — use newsletter_pause_campaign instead; sending a test copy — use newsletter_send_test instead.
+Arguments: campaignId (required non-empty string) of a paused campaign from newsletter_list_campaigns.
+Returns: { confirmed: true, started: true, campaignId, status, delivered: false, mailDeliveryAvailable: true, note? } once confirmed (note appears if requeue or fan-out needs send-log inspection), { confirmed: false, reason, delivered: false, mailDeliveryAvailable: true } if declined/expired/abandoned, or { delivered: false, mailDeliveryAvailable: false, note } if mail delivery is off.
+Side effects: Opens a human confirmation card, transitions the paused campaign back to sending, and resumes batch delivery for remaining recipients; does not resend a finished campaign.
+Fails when: NEWSLETTER_FORBIDDEN, NEWSLETTER_CAMPAIGN_NOT_FOUND, NEWSLETTER_CAMPAIGN_NOT_EDITABLE (campaign is not paused), NEWSLETTER_VALIDATION_FAILED, NEWSLETTER_STALE_CONFIRMATION (ToolInputError), or ToolInputError for missing campaignId, unmet launch-gate preconditions (NewsletterLaunchGateBlockedError), or unavailable confirmation channel.
+Keywords: resume newsletter, continue paused campaign, restart email delivery. Examples: "Unpause this newsletter and finish sending it." "Resume the paused email campaign to the remaining subscribers."`,
     sideEffects: MUTATES_DURABLE_STATE, authorization: { permission: "admin.newsletter.campaign.send" },
     inputSchema: { type: "object", additionalProperties: false, required: ["campaignId"], properties: { campaignId: campaignIdSchema } },
   },

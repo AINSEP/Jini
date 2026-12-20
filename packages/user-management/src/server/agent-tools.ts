@@ -152,32 +152,61 @@ const PRINCIPAL_ONLY_INPUT_SCHEMA = {
 export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   {
     name: "identity_user_list",
-    description:
-      "Lists the workspace's human operator users with their principalId, version, username, status, and assigned role ids. Read-only. Call this to find a user's principalId before updating, disabling, enabling, or assigning a role to them. Pass the returned version as expectedVersion when editing email or username; a stale edit is refused. There is no password-reset tool. The owner resets a user's password from the Users screen in the admin (Reset password).",
+    purpose: "List the workspace's human operator users with their IDs, versions, statuses, and roles.",
+    description: `Lists the workspace's human operator users with their principalId, version, username, email, status, and assigned roleIds.
+Use when: You need to see who has operator access, check a user's status or roles, or look up a user's principalId and current version before editing, disabling, enabling, or granting access.
+Don't use when: You want to list roles (use identity_role_list instead), list policies (use identity_policy_list instead), create a user (use identity_user_create instead), or reset a user's password.
+Arguments: Takes no arguments (empty object {}).
+Returns: { users: [{ principalId, version, username, status, roleIds, email? }] }, plus truncated: true and totalCount when more than 200 human users exist. Use principalId to target follow-up user tools and pass version as expectedVersion to identity_user_update_email or identity_user_change_username.
+Side effects: None; read-only. Never returns password hashes or non-human principals.
+Fails when: Input validation fails (extra properties rejected), or the caller holds neither user.manage nor member.manage (IdentityForbiddenError).
+Keywords: list users, operator accounts, team members. Example requests: "show me all admin users", "who has access to this workspace?"
+There is no password-reset tool. The owner resets a user's password from the Users screen in the admin (Reset password).`,
     sideEffects: "none",
     authorization: { permission: USER_MANAGE, orPermission: "member.manage" },
     inputSchema: NO_INPUT_SCHEMA,
   },
   {
     name: "identity_role_list",
-    description:
-      "Lists the workspace's roles (the four built-ins plus any custom ones) with their id, name, and isBuiltin flag. Read-only. Call this to find a roleId before assigning, renaming, or deleting a role.",
+    purpose: "List the workspace's built-in and custom roles with their IDs and versions.",
+    description: `Lists all roles in the workspace (the built-in roles plus any custom ones) with their id, name, isBuiltin flag, and version.
+Use when: You need to see existing roles or obtain a roleId and version before assigning, renaming, or deleting a role.
+Don't use when: You want to list users (use identity_user_list instead), list policies (use identity_policy_list instead), or create a new role (use identity_role_create instead).
+Arguments: Takes no arguments (empty object {}).
+Returns: { roles: [{ id, name, isBuiltin, version }] }. Pass id as roleId to identity_role_assign, identity_role_rename, or identity_role_delete, and pass version as expectedVersion to identity_role_rename.
+Side effects: None; read-only.
+Fails when: Input validation fails (extra properties rejected), or the caller lacks role.manage (IdentityForbiddenError).
+Keywords: list roles, access roles, permission groups. Example requests: "what roles exist?", "show me all workspace roles"`,
     sideEffects: "none",
     authorization: { permission: ROLE_MANAGE },
     inputSchema: NO_INPUT_SCHEMA,
   },
   {
     name: "identity_policy_list",
-    description:
-      "Lists the workspace's policies (built-ins plus any custom ones) with their id, name, description, isBuiltin, and isFrozen flags. Read-only. Call this to find a policyId before renaming, deleting, or attaching a policy.",
+    purpose: "List the workspace's built-in and custom policies with their IDs, flags, and versions.",
+    description: `Lists all policies in the workspace (built-in and custom) with their id, version, name, description, isBuiltin, and isFrozen flags.
+Use when: You need to inspect existing policies or look up a policyId and version before updating, deleting, or attaching a policy to a user.
+Don't use when: You want to list roles (use identity_role_list instead), list users (use identity_user_list instead), or create a new policy (use identity_policy_create instead).
+Arguments: Takes no arguments (empty object {}).
+Returns: { policies: [{ id, version, name, isBuiltin, isFrozen, description? }] }. Pass id as policyId to identity_policy_update, identity_policy_delete, or identity_policy_attach, and pass version as expectedVersion to identity_policy_update.
+Side effects: None; read-only.
+Fails when: Input validation fails (extra properties rejected), or the caller lacks role.manage (IdentityForbiddenError).
+Keywords: list policies, permission policies, access rules. Example requests: "show me all policies", "which access policies are available?"`,
     sideEffects: "none",
     authorization: { permission: ROLE_MANAGE },
     inputSchema: NO_INPUT_SCHEMA,
   },
   {
     name: "identity_user_create",
-    description:
-      "Creates a new human operator user, minting a new principal and its credential row together. The new user starts with NO roles and therefore no permissions — grant access afterwards with identity_role_assign. Fails if the username is already taken.",
+    purpose: "Create a new human operator user account with a username and initial password.",
+    description: `Creates a new human operator user by minting a fresh active principal and its hashed credential row together.
+Use when: You need to add a new human operator account to the workspace.
+Don't use when: You want to edit an existing user's email (use identity_user_update_email instead), change an existing username (use identity_user_change_username instead), re-enable a disabled user (use identity_user_enable instead), or grant permissions to an existing user (use identity_role_assign or identity_policy_attach instead).
+Arguments: username (required login name, trimmed, lowercased, and Unicode-NFC-normalized before storage, unique per workspace) and optional email. The approval-gated tool collects the initial password in a secure form. The direct registration requires password in its input.
+Returns: { user: { principalId, version, username, status, roleIds, email? } } where roleIds starts as [] and status is "active". The approval-gated tool also returns created: true on success or created: false when no user was created. Use principalId with identity_role_assign or identity_policy_attach to grant permissions.
+Side effects: The approval-gated tool opens a password form. Successful creation saves a new kind="user" principal and its hashed credential in durable storage. Does not assign any roles or permissions; never stores or returns the plaintext password.
+Fails when: Input fails schema validation, the caller lacks user.manage (IdentityForbiddenError), username or password is blank or violates password policy (IdentityValidationError), or the normalized username is already in use (IdentityConflictError). Passing a password to the approval-gated tool gives IDENTITY_PASSWORD_NOT_ACCEPTED. That tool reports failed saves as ToolInputError.
+Keywords: create user, add teammate, new account. Example requests: "create a new admin account for Sam", "add a user named alex"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: USER_MANAGE },
     inputSchema: {
@@ -200,9 +229,17 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_user_update_email",
+    purpose: "Set or clear an existing operator user's contact email address.",
     inputExample: { principalId: EXAMPLE_PRINCIPAL_ID, email: "editor@example.test", expectedVersion: 1 },
-    description:
-      "Sets or clears an existing user's email address. Requires user.manage for other operator users; member.manage permits only editing your own email. Only an owner may edit an owner account. Omitting 'email' (or passing an empty string) CLEARS the stored value rather than leaving it unchanged. Username and password are not editable through this tool. There is no password-reset tool. The owner resets a user's password from the Users screen in the admin (Reset password).",
+    description: `Sets or clears an existing human operator user's email address using optimistic version checking.
+Use when: You need to add, change, or clear the email address on an existing operator account.
+Don't use when: You want to change a login username (use identity_user_change_username instead), create a new user (use identity_user_create instead), or reset a password.
+Arguments: principalId (from identity_user_list or identity_user_create), expectedVersion (integer version returned by identity_user_list), and optional email (omitting email or passing "" clears the stored email).
+Returns: { user: { principalId, version, username, status, roleIds, email? } } with the incremented version (email is omitted when cleared).
+Side effects: Updates the user's email and increments version in durable storage. Does not change username, password, roles, or active sessions.
+Fails when: expectedVersion is missing (Error) or stale (VERSION_CONFLICT), input fails schema validation, the caller lacks user.manage for another user or both user.manage and member.manage for their own profile (IdentityForbiddenError), the target user does not exist (IdentityNotFoundError), or a non-owner tries to edit an owner account (OwnerRequiredError).
+Keywords: update email, change user email, remove email. Example requests: "change Jordan's email address", "clear my contact email"
+There is no password-reset tool. The owner resets a user's password from the Users screen in the admin (Reset password).`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: USER_MANAGE, orPermission: "member.manage" },
     inputSchema: {
@@ -217,8 +254,16 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_user_change_username",
+    purpose: "Change an existing operator user's login username.",
     inputExample: { principalId: EXAMPLE_PRINCIPAL_ID, username: "morgan-editor", expectedVersion: 1 },
-    description: "Changes an operator user's login username. Call after finding their principalId with identity_user_list. Returns { user } with the normalized username; email, password and existing sessions stay unchanged. Requires user.manage even for your own profile; only owners may rename owner accounts. Fails for blank names, missing users, users in Trash, or names reserved by any user including Trash. Choose a different name or restore/purge the conflicting trashed user before retrying.",
+    description: `Changes an operator user's login username and records a transactional rename audit entry.
+Use when: You need to rename an existing operator user's login handle while keeping their account, roles, email, and sessions intact.
+Don't use when: You want to update a user's email (use identity_user_update_email instead), create a new user (use identity_user_create instead), or rename a role (use identity_role_rename instead).
+Arguments: principalId (from identity_user_list), username (required non-blank new login name, trimmed, lowercased, and Unicode-NFC-normalized), and expectedVersion (integer version returned by identity_user_list).
+Returns: { user: { principalId, version, username, status, roleIds, email? } } with the normalized username and incremented version.
+Side effects: Updates the user's username, increments version, and appends a username-change audit record in durable storage. Does not change email, password, principalId, roles, or existing sessions.
+Fails when: expectedVersion is missing (Error) or stale (VERSION_CONFLICT), input fails schema validation, username changes are unconfigured (Error), the caller lacks user.manage even for self edits (IdentityForbiddenError), the user is missing (IdentityNotFoundError), a non-owner targets an owner account (OwnerRequiredError), the normalized username is blank (IdentityValidationError), the target user is in Trash (IdentityConflictError with code USER_IN_TRASH), or the requested username is already taken by an active or trashed user (IdentityConflictError with code RESOURCE_CONFLICT or USERNAME_IN_TRASH).
+Keywords: change username, rename user, update login name. Example requests: "change Morgan's username to morgan-editor", "rename a team member's login"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: USER_MANAGE },
     inputSchema: {
@@ -234,26 +279,47 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_user_disable",
+    purpose: "Disable an operator user account to revoke its access without deleting audit history.",
     inputExample: { principalId: EXAMPLE_PRINCIPAL_ID },
-    description:
-      "Disables a user, revoking their access. Principals are never hard-deleted because the audit trail references them, so this is how a user is removed. Refuses to disable the seeded owner, and refuses any disable that would leave the workspace with no active owner. Already-disabled is a no-op.",
+    description: `Disables an operator user account, revoking their access while keeping the principal record for the audit trail.
+Use when: You need to remove or suspend a teammate's operator access (principals are never hard-deleted).
+Don't use when: You want to restore a disabled user's access (use identity_user_enable instead), delete a role (use identity_role_delete instead), or look up who exists first (use identity_user_list instead).
+Arguments: principalId (required; obtain from identity_user_list).
+Returns: { user: { principalId, version, username, status, roleIds, email? } } with status "disabled".
+Side effects: Sets the principal's status to "disabled" and records disabledAt in durable storage; calling on an already-disabled user is an idempotent no-op. Does not hard-delete the principal or audit records.
+Fails when: Input fails schema validation, the caller lacks user.manage (IdentityForbiddenError), the principal is missing (IdentityNotFoundError), the target is the seeded owner, disabling them would leave zero active owners, or a non-owner targets an owner account (OwnerRequiredError). The host account guard refuses self-disable (SELF_DELETE) and protected account changes (OWNER_REQUIRED) as ToolInputError.
+Keywords: disable user, revoke access, suspend account. Example requests: "remove Sam's access to the workspace", "deactivate an old admin account"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: USER_MANAGE },
     inputSchema: PRINCIPAL_ONLY_INPUT_SCHEMA,
   },
   {
     name: "identity_user_enable",
+    purpose: "Re-enable a previously disabled human operator user account.",
     inputExample: { principalId: EXAMPLE_PRINCIPAL_ID },
-    description:
-      "Re-enables a previously disabled human user. Already-active is a no-op. Only kind='user' principals can be enabled this way.",
+    description: `Re-enables a previously disabled human (kind="user") operator account so they can access the workspace again.
+Use when: You need to restore access for an existing disabled human user.
+Don't use when: You want to suspend a user (use identity_user_disable instead), create a brand-new user (use identity_user_create instead), or grant new roles to an active user (use identity_role_assign instead).
+Arguments: principalId (required; obtain from identity_user_list).
+Returns: { user: { principalId, version, username, status, roleIds, email? } } with status "active".
+Side effects: Sets the principal's status to "active" and clears disabledAt in durable storage; calling on an already-active user is an idempotent no-op. Does not modify roles, email, or password.
+Fails when: Input fails schema validation, the caller lacks user.manage (IdentityForbiddenError), the principal is missing (IdentityNotFoundError), the target is not a kind="user" principal (IdentityValidationError), or a non-owner targets an owner account (OwnerRequiredError). The host account guard reports a protected-account refusal as OWNER_REQUIRED (ToolInputError).
+Keywords: enable user, reactivate account, restore access. Example requests: "re-enable Jordan's account", "turn Alex's login back on"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: USER_MANAGE },
     inputSchema: PRINCIPAL_ONLY_INPUT_SCHEMA,
   },
   {
     name: "identity_role_create",
-    description:
-      "Creates a new custom role. The role starts with no policies attached and therefore confers no permissions until one is attached, which is not an agent-callable operation.",
+    purpose: "Create a new custom role with no policies attached yet.",
+    description: `Creates a new custom role (isBuiltin: false) in the workspace.
+Use when: You need to define a new named custom role before managing or assigning it.
+Don't use when: You want to list existing roles (use identity_role_list instead), rename a role (use identity_role_rename instead), assign a role to a user (use identity_role_assign instead), or create a policy (use identity_policy_create instead).
+Arguments: name (required non-blank human-readable role name; trimmed before saving).
+Returns: { role: { id, name, isBuiltin, version } } with isBuiltin false and version 1. Pass id as roleId to identity_role_assign, identity_role_rename, or identity_role_delete.
+Side effects: Saves a new custom role row in durable storage. Starts with no policies attached and confers no permissions (attaching policies to a role is not an agent-callable operation).
+Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), or name is blank/whitespace-only (IdentityValidationError).
+Keywords: create role, new role, custom role. Example requests: "make a new role called Editors", "create a custom access role"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
     inputSchema: {
@@ -264,9 +330,17 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_role_assign",
+    purpose: "Assign an existing role to a human user to grant that role's permissions.",
     inputExample: { principalId: EXAMPLE_PRINCIPAL_ID, roleId: EXAMPLE_ROLE_ID },
-    description:
-      "Assigns an existing role to an existing user. This is the step that actually grants permissions. The caller can only confer permissions it already holds itself unconstrained, so assigning a role more powerful than the caller's own is refused. There is no tool to remove a role from a user, and no unassign operation exists anywhere in this system yet; tell the owner rather than trying another tool.",
+    description: `Assigns an existing role to an existing human (kind="user") principal, conferring every permission carried by that role's policies.
+Use when: You need to grant a user the permissions of an existing role (such as after creating a user with identity_user_create).
+Don't use when: You want to attach a policy directly to a user (use identity_policy_attach instead), list available roles first (use identity_role_list instead), or remove a role from a user.
+Arguments: principalId (user id from identity_user_list or identity_user_create) and roleId (role id from identity_role_list or identity_role_create).
+Returns: { assigned: { principalId, roleId } } confirming the linked user and role.
+Side effects: Saves a principal-role assignment row in durable storage. One-directional: cannot be undone by any tool, and never modifies the role's policies or other users.
+Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), the principal or role does not exist (IdentityNotFoundError), the target is not kind="user" (IdentityValidationError), a non-owner targets an owner account (OwnerRequiredError), or the role confers any permission the caller does not itself hold unconstrained (GrantExceedsIssuerError).
+Keywords: assign role, grant permissions, give role. Example requests: "give Sam the editor role", "make Alex an admin"
+There is no tool to remove a role from a user, and no unassign operation exists anywhere in this system yet; tell the owner rather than trying another tool.`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
     inputSchema: {
@@ -277,9 +351,16 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_role_rename",
+    purpose: "Rename an existing custom role.",
     inputExample: { roleId: EXAMPLE_ROLE_ID, name: "Editorial team", expectedVersion: 1 },
-    description:
-      "Renames a custom role. Built-in roles cannot be renamed — relabelling 'viewer' to read as trusted is a social-engineering variant of privilege escalation, so it is refused.",
+    description: `Renames an existing custom (non-built-in) role using optimistic version checking.
+Use when: You need to change the display name of a custom role without changing its assignments or policies.
+Don't use when: You want to create a new role (use identity_role_create instead), delete a role (use identity_role_delete instead), rename a policy (use identity_policy_update instead), or rename a user (use identity_user_change_username instead).
+Arguments: roleId (from identity_role_list), name (required non-blank new name; trimmed), and expectedVersion (integer version returned by identity_role_list).
+Returns: { role: { id, name, isBuiltin, version } } with the updated name and incremented version.
+Side effects: Updates the role's name and increments version in durable storage. Does not change which users or policies are linked to the role.
+Fails when: expectedVersion is missing (Error) or stale (VERSION_CONFLICT), input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), the role is missing (IdentityNotFoundError), or the role is built-in (isBuiltin: true) or name is blank (IdentityValidationError).
+Keywords: rename role, edit role name, update role. Example requests: "rename the Writers role to Editorial team", "change a custom role's name"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
     inputSchema: {
@@ -290,9 +371,16 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_role_delete",
+    purpose: "Delete an unused custom role.",
     inputExample: { roleId: EXAMPLE_ROLE_ID },
-    description:
-      "Deletes a custom role. Built-in roles cannot be deleted. A role still assigned to at least one user is refused — this system has no unassign operation, so a role in use cannot be removed at all.",
+    description: `Permanently deletes a custom role that is not assigned to any principal.
+Use when: You need to remove an unused custom role from the workspace.
+Don't use when: You want to delete a policy (use identity_policy_delete instead), rename a role (use identity_role_rename instead), or disable a user (use identity_user_disable instead).
+Arguments: roleId (required; obtain from identity_role_list and verify isBuiltin is false).
+Returns: { deleted: { roleId } } on success. The approval-gated tool returns deleted: false if confirmation is refused.
+Side effects: Permanently deletes the role row from durable storage. The approval-gated tool first asks the user to confirm. Does not modify any users or policies.
+Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), the role does not exist (IdentityNotFoundError), the role is built-in (IdentityValidationError), or the role is still assigned to at least one principal (IdentityConflictError). The approval-gated tool throws ToolInputError for a missing role or changed role or dependencies.
+Keywords: delete role, remove role, drop custom role. Example requests: "delete the old test role", "remove an unused custom role"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
     inputSchema: {
@@ -303,8 +391,15 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_policy_create",
-    description:
-      "Creates a new custom policy. The policy starts with no permissions and therefore confers none until permissions are added, which is not an agent-callable operation — identity_policy_write_permission is deliberately not wired (see this file's own header comment). Attaching a freshly created, still-empty policy to anyone is a no-op.",
+    purpose: "Create a new custom policy with no permissions attached yet.",
+    description: `Creates a new custom, mutable policy (isBuiltin: false, isFrozen: false) with an optional description.
+Use when: You need to create a named custom policy record in the workspace.
+Don't use when: You want to list existing policies (use identity_policy_list instead), update a policy's name or description (use identity_policy_update instead), attach an existing policy to a user (use identity_policy_attach instead), or create a role (use identity_role_create instead).
+Arguments: name (required non-blank policy name; trimmed) and optional description.
+Returns: { policy: { id, version, name, isBuiltin, isFrozen, description? } } with isBuiltin false, isFrozen false, and version 1. Pass id as policyId to identity_policy_update, identity_policy_delete, or identity_policy_attach.
+Side effects: Saves a new custom policy row in durable storage. Starts with zero permissions (adding permissions to a policy is human-UI-only, not agent-callable).
+Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), or name is blank/whitespace-only (IdentityValidationError).
+Keywords: create policy, new policy, custom permission policy. Example requests: "create a new policy for editors", "add a custom access policy"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
     inputSchema: {
@@ -318,9 +413,16 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_policy_update",
+    purpose: "Rename or update the description of a custom, non-frozen policy.",
     inputExample: { policyId: EXAMPLE_POLICY_ID, description: "Publishing access for the editorial team", expectedVersion: 1 },
-    description:
-      "Renames and/or re-describes a custom policy. Built-in and frozen policies are refused. At least one of 'name'/'description' must be supplied.",
+    description: `Updates the name and/or description of a custom, non-frozen policy using optimistic version checking.
+Use when: You need to rename a custom policy or change its human-readable description.
+Don't use when: You want to create a policy (use identity_policy_create instead), delete a policy (use identity_policy_delete instead), attach a policy to a user (use identity_policy_attach instead), or rename a role (use identity_role_rename instead).
+Arguments: policyId (from identity_policy_list), expectedVersion (integer version from identity_policy_list), and at least one of name (non-blank if provided; omit to leave unchanged) or description (omit to leave unchanged).
+Returns: { policy: { id, version, name, isBuiltin, isFrozen, description? } } with the updated fields and incremented version.
+Side effects: Updates the policy's name and/or description and increments version in durable storage. Does not change the policy's permissions or which users/roles reference it.
+Fails when: expectedVersion is missing (Error) or stale (VERSION_CONFLICT), input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), the policy does not exist (IdentityNotFoundError), or the policy is built-in or frozen, neither name nor description is supplied, or name is blank (IdentityValidationError).
+Keywords: update policy, rename policy, edit policy description. Example requests: "change the description on the editorial policy", "rename a custom policy"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
     inputSchema: {
@@ -336,9 +438,16 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_policy_delete",
+    purpose: "Delete an unused custom, non-frozen policy and its own permission rows.",
     inputExample: { policyId: EXAMPLE_POLICY_ID },
-    description:
-      "Deletes a custom policy. Built-in and frozen policies cannot be deleted. A policy still referenced by at least one role or attached to at least one user is refused — deletion fails safe (it only ever removes access, never orphans a reference) exactly like identity_role_delete.",
+    description: `Permanently deletes a custom, non-frozen policy along with its own permission rows when nothing references it.
+Use when: You need to remove an unused custom policy from the workspace.
+Don't use when: You want to delete a role (use identity_role_delete instead), edit a policy (use identity_policy_update instead), or list policies first (use identity_policy_list instead).
+Arguments: policyId (required; obtain from identity_policy_list and verify isBuiltin and isFrozen are false).
+Returns: { deleted: { policyId } } on success. The approval-gated tool returns deleted: false if confirmation is refused.
+Side effects: Deletes the policy's own policy_permissions rows and its policy row in one transaction. The approval-gated tool first asks the user to confirm. Does not affect other policies, roles, or users.
+Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), the policy does not exist (IdentityNotFoundError), the policy is built-in or frozen (IdentityValidationError), or the policy is still referenced by any role or attached to any user (IdentityConflictError). The approval-gated tool throws ToolInputError for a missing policy or changed policy or dependencies.
+Keywords: delete policy, remove policy, drop custom policy. Example requests: "delete the unused draft policy", "remove a custom policy"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
     inputSchema: {
@@ -349,10 +458,16 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   },
   {
     name: "identity_policy_attach",
+    purpose: "Attach an existing policy directly to a human user to grant its permissions.",
     inputExample: { principalId: EXAMPLE_PRINCIPAL_ID, policyId: EXAMPLE_POLICY_ID },
-    description:
-      // See docs/decisions/DR-002-grant-authority-and-admin-safety.md for the invariant behind this refusal; keep external identifiers out of caller-facing messages.
-      "Attaches an existing policy directly to an existing user, granting every permission the policy carries. This is the direct-grant counterpart to identity_role_assign, targets exactly one named user per call, and carries the identical grant-authority clamp: the caller can only confer permissions it already holds itself unconstrained, so attaching a policy more powerful than the caller's own is refused. There is no detach operation.",
+    description: `Attaches an existing policy directly to a single human (kind="user") principal, granting every permission the policy carries.
+Use when: You need to grant a specific user the permissions of an existing policy directly rather than through a role.
+Don't use when: You want to grant a role to a user (use identity_role_assign instead), list policies first (use identity_policy_list instead), or remove a policy from a user (no detach operation exists).
+Arguments: principalId (user id from identity_user_list or identity_user_create) and policyId (policy id from identity_policy_list or identity_policy_create).
+Returns: { attached: { principalId, policyId } } confirming the linked user and policy.
+Side effects: Saves a principal-policy attachment row in durable storage for that single user. One-directional (no detach tool); does not modify the policy or any other user.
+Fails when: Input fails schema validation, the caller lacks role.manage (IdentityForbiddenError), the principal or policy does not exist (IdentityNotFoundError), the target is not kind="user" (IdentityValidationError), a non-owner targets an owner account (OwnerRequiredError), or the policy confers any permission the caller does not itself hold unconstrained (GrantExceedsIssuerError).
+Keywords: attach policy, grant policy, direct permissions. Example requests: "attach the publishing policy to Sam", "give Alex this permission policy directly"`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
     inputSchema: {

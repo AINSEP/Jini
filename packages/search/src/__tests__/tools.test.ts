@@ -263,7 +263,16 @@ describe('search tool catalog contract (F3)', () => {
   const NO_INPUT = { type: 'object', additionalProperties: false, properties: {} };
   it('matches exactly', () => {
     expect(catalog).toEqual([
-      { name: 'search_query', description: text, sideEffects: 'none', authorization: { permission: SEARCH_READ_PERMISSION },
+      { name: 'search_query', purpose: 'Search this site’s published public content with optional collection, locale, and field filters.', description: text,
+        metadata: {
+          search: {
+            keywords: 'site search find published content query articles',
+            queries: [
+              'Search the site for published articles mentioning pricing.',
+              'Find public pages in the blog collection about onboarding.',
+            ],
+          },
+        }, sideEffects: 'none', authorization: { permission: SEARCH_READ_PERMISSION },
         inputSchema: { type: 'object', additionalProperties: false, required: ['text'], properties: {
           text: { type: 'string', minLength: 1, description: text },
           collections: { type: 'array', items: { type: 'string' }, description: text },
@@ -272,10 +281,37 @@ describe('search tool catalog contract (F3)', () => {
           limit: { type: 'integer', minimum: 1, maximum: 100, description: text },
           cursor: { type: 'string', description: text },
         } } },
-      { name: 'search_status', description: text, sideEffects: 'none', authorization: { permission: SEARCH_READ_PERMISSION }, inputSchema: NO_INPUT },
-      { name: 'search_reindex', description: text, sideEffects: 'mutates-durable-state', authorization: { permission: SEARCH_MANAGE_PERMISSION },
+      { name: 'search_status', purpose: 'Inspect this site’s active and building search providers, generation, and indexing counts.', description: text,
+        metadata: {
+          search: {
+            keywords: 'search status index health search backend progress',
+            queries: [
+              'Which search engine is our site using right now?',
+              'Check if the search index rebuild has finished yet.',
+            ],
+          },
+        }, sideEffects: 'none', authorization: { permission: SEARCH_READ_PERMISSION }, inputSchema: NO_INPUT },
+      { name: 'search_reindex', purpose: 'Rebuild this site’s search index in the active provider after human approval.', description: text,
+        metadata: {
+          search: {
+            keywords: 'rebuild search index reindex refresh search results',
+            queries: [
+              'Rebuild our site search index from scratch.',
+              'Refresh the search index so missing pages show up.',
+            ],
+          },
+        }, sideEffects: 'mutates-durable-state', authorization: { permission: SEARCH_MANAGE_PERMISSION },
         actorClassRule: 'confirmer-must-equal-own-delegatedBy', inputSchema: NO_INPUT },
-      { name: 'search_set_provider', description: text, sideEffects: 'mutates-durable-state', authorization: { permission: SEARCH_MANAGE_PERMISSION },
+      { name: 'search_set_provider', purpose: 'Switch this site’s search backend to a registered provider and start backfilling it after human approval.', description: text,
+        metadata: {
+          search: {
+            keywords: 'change search provider switch search backend configure search',
+            queries: [
+              'Switch site search to the built-in search provider.',
+              'Change which search backend our website uses.',
+            ],
+          },
+        }, sideEffects: 'mutates-durable-state', authorization: { permission: SEARCH_MANAGE_PERMISSION },
         actorClassRule: 'confirmer-must-equal-own-delegatedBy',
         inputExample: { providerId: 'builtin' },
         inputSchema: { type: 'object', additionalProperties: false, required: ['providerId'], properties: { providerId: { type: 'string', minLength: 1, description: text } } } },

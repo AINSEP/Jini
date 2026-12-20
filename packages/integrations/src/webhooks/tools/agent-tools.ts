@@ -106,7 +106,15 @@ const GET_DELIVERIES_SCHEMA = {
 const UPDATE_SUBSCRIPTION_TOOL: AgentToolDefinition = {
   name: "webhooks_update_subscription",
   inputExample: { subscriptionId: "post-notifications", label: "Post notifications", targetUrl: "https://example.com/webhooks/site", topics: ["post.published"], expectedVersion: 3 },
-  description: "Replaces a webhook subscription's label, HTTPS targetUrl and topics by subscriptionId. Supply all three fields; use {{read:webhook_subscription}} to read current values first. Returns {subscription}, with signing version metadata but no secret. Status and signing generation stay unchanged. Missing ids, empty labels/topics, malformed targets, denied permission and disallowed egress are refused. Requires admin.integrations.manage. Pass expectedVersion from {{read:webhook_subscription}}; if someone changed it since, nothing is saved and you must re-read.",
+  purpose: "Replace a webhook subscription's label, HTTPS target URL, and topics with version-checked optimistic concurrency.",
+  description: `Replaces a webhook subscription's label, HTTPS targetUrl, and event topics by subscriptionId using optimistic concurrency via expectedVersion.
+Use when: Renaming a webhook subscription, changing its HTTPS destination URL, or updating the list of event topics it subscribes to.
+Don't use when: Creating a new webhook subscription — use webhooks_create_subscription instead; pausing or resuming deliveries — use webhooks_pause_subscription instead; soft-deleting a subscription — use webhooks_delete_subscription instead; inspecting current fields and version before updating — use {{read:webhook_subscription}} or webhooks_list_subscriptions first.
+Arguments: subscriptionId (required non-empty string), label (required non-empty string), targetUrl (required absolute https:// URL allowed by workspace egress policy), topics (required non-empty array of event topic strings; blanks dropped and duplicates de-duplicated), and expectedVersion (required non-negative integer version from {{read:webhook_subscription}}). Supply all three editable fields because this is a full replacement.
+Returns: {subscription} containing {id, label, targetUrl, topics, status, secretVersion, previousSecretVersion, createdAt, updatedAt, disabledAt, version, lastDelivery} with signing version metadata only (never a signing secret).
+Side effects: Updates label, targetUrl, topics, updatedAt, and increments version on the subscription record. Does not change status (active/paused/disabled) or signing-secret generation.
+Fails when: Caller lacks admin.integrations.manage (WEBHOOKS_FORBIDDEN), subscriptionId does not exist (WEBHOOKS_SUBSCRIPTION_NOT_FOUND), label/topics/targetUrl are invalid or disallowed by egress policy (WEBHOOKS_VALIDATION_FAILED), someone else modified the record since expectedVersion (VERSION_CONFLICT; nothing is saved — re-read and retry), or required fields or expectedVersion are missing or malformed (ToolInputError).
+Keywords: update webhook, edit webhook URL, change webhook topics. Example requests: "Change the URL and events for our post-notifications webhook." "Update the label on an existing webhook subscription."`,
   sideEffects: "mutates-durable-state", authorization: { permission: MANAGE_INTEGRATIONS_PERMISSION },
   inputSchema: { type: "object", additionalProperties: false, required: ["subscriptionId", "label", "targetUrl", "topics", "expectedVersion"], properties: {
     expectedVersion: { type: "integer", minimum: 0, description: "The record's version from {{read:webhook_subscription}}. Required." },
@@ -116,7 +124,15 @@ const UPDATE_SUBSCRIPTION_TOOL: AgentToolDefinition = {
 
 const LIST_SUBSCRIPTIONS_TOOL: AgentToolDefinition = {
   name: "webhooks_list_subscriptions",
-  description: "Lists the workspace's webhook subscriptions, each annotated with its most recent delivery attempt (if any). Read-only.",
+  purpose: "List all webhook subscriptions in this workspace along with each subscription's most recent delivery.",
+  description: `Lists every webhook subscription in this workspace, each annotated with its most recent delivery attempt (if any) and signing version metadata without exposing any signing secrets.
+Use when: Reviewing configured webhook endpoints, finding a subscriptionId and current version before editing/pausing/deleting, or checking each subscription's status and last delivery result.
+Don't use when: Reading the full delivery attempt history for one subscription — use webhooks_get_deliveries instead; creating or modifying a subscription — use webhooks_create_subscription or webhooks_update_subscription instead.
+Arguments: Takes no arguments (omit input or pass an empty object {}).
+Returns: {subscriptions: [{id, label, targetUrl, topics, status, secretVersion, previousSecretVersion, createdAt, updatedAt, disabledAt, version, lastDelivery}]}. lastDelivery is the latest delivery view ({id, subscriptionId, eventId, topic, status, attempts, nextAttemptAt, lastResponseStatus, lastError, signedWithVersion, createdAt, deliveredAt, deadAt}) or null. Pass id as subscriptionId to webhooks_get_deliveries, webhooks_update_subscription, webhooks_pause_subscription, or webhooks_delete_subscription.
+Side effects: None; read-only workspace query that never exposes signing secrets.
+Fails when: Caller lacks admin.integrations.manage (WEBHOOKS_FORBIDDEN) or unexpected input keys are passed (ToolInputError).
+Keywords: list webhooks, webhook subscriptions, outbound webhooks. Example requests: "Show me all the webhooks set up for this site." "Which webhook subscriptions are active right now?"`,
   sideEffects: "none",
   authorization: { permission: MANAGE_INTEGRATIONS_PERMISSION },
   inputSchema: {
@@ -130,7 +146,15 @@ const LIST_SUBSCRIPTIONS_TOOL: AgentToolDefinition = {
 const GET_DELIVERIES_TOOL: AgentToolDefinition = {
   name: "webhooks_get_deliveries",
   inputExample: { subscriptionId: "post-notifications", limit: 10 },
-  description: "Fetches the delivery log (status, attempts, last response, timestamps) for one webhook subscription, newest first.",
+  purpose: "Fetch the recent delivery log for one webhook subscription, newest first.",
+  description: `Fetches the delivery attempt log (status, attempts, HTTP response status, error message, signing generation, and timestamps) for one webhook subscription, ordered newest first.
+Use when: Debugging why a webhook endpoint is failing, checking whether a specific event was delivered or retried, or inspecting response codes and errors for a subscription.
+Don't use when: Finding subscription IDs or checking only the single latest delivery across all subscriptions — use webhooks_list_subscriptions instead; pausing or editing a failing subscription — use webhooks_pause_subscription or webhooks_update_subscription instead.
+Arguments: subscriptionId (required non-empty string from webhooks_list_subscriptions or webhooks_create_subscription) and optional limit (1–200 as a whole number; defaults to 50).
+Returns: {deliveries: [{id, subscriptionId, eventId, topic, status, attempts, nextAttemptAt, lastResponseStatus, lastError, signedWithVersion, createdAt, deliveredAt, deadAt}]}, sorted newest first by createdAt.
+Side effects: None; read-only delivery log query. Does not retry or resend any webhook delivery.
+Fails when: Caller lacks admin.integrations.manage (WEBHOOKS_FORBIDDEN), subscriptionId does not exist in this workspace (WEBHOOKS_SUBSCRIPTION_NOT_FOUND), or subscriptionId is missing or limit is not a finite number (ToolInputError).
+Keywords: webhook deliveries, webhook logs, failed webhook attempts. Example requests: "Why is our post-notifications webhook failing to deliver?" "Show the last 10 delivery attempts for this webhook."`,
   sideEffects: "none",
   authorization: { permission: MANAGE_INTEGRATIONS_PERMISSION },
   inputSchema: GET_DELIVERIES_SCHEMA,
@@ -139,8 +163,15 @@ const GET_DELIVERIES_TOOL: AgentToolDefinition = {
 const CREATE_SUBSCRIPTION_TOOL: AgentToolDefinition = {
   name: "webhooks_create_subscription",
   inputExample: { label: "Post notifications", targetUrl: "https://example.com/webhooks/site", topics: ["post.published"] },
-  description:
-    "Creates a new webhook subscription. Starts active at signing-secret generation 1 — the signing secret itself is never generated or exposed by this tool (it is derived at delivery time from the install site key, never stored).",
+  purpose: "Create a new active webhook subscription for an HTTPS endpoint and one or more event topics.",
+  description: `Creates a new webhook subscription that starts active at signing-secret generation 1 without generating, storing, or exposing any signing secret (secrets are derived at delivery time from the install site key).
+Use when: Registering a new HTTPS endpoint to receive outbound webhook events for one or more topics (for example "post.published" or a wildcard like "post.*").
+Don't use when: Updating an existing subscription's label, URL, or topics — use webhooks_update_subscription instead; resuming a paused subscription — use webhooks_pause_subscription instead; checking existing subscriptions first — use webhooks_list_subscriptions.
+Arguments: label (required non-empty string shown in the admin UI), targetUrl (required absolute https:// URL allowed by this workspace's egress allowlist), and topics (required non-empty array of event topic strings; blanks are dropped and duplicates de-duplicated).
+Returns: {subscription} containing {id, label, targetUrl, topics, status ("active"), secretVersion (1), previousSecretVersion (null), createdAt, updatedAt, disabledAt (null), version, lastDelivery (null)}. Use subscription.id for follow-up calls.
+Side effects: Inserts a new durable webhook subscription record attributed to the calling principal (with createdByKind "agent"). Never stores or reveals a signing secret and does not immediately fire a test delivery.
+Fails when: Caller lacks admin.integrations.manage (WEBHOOKS_FORBIDDEN), label/topics/targetUrl fail validation or targetUrl is not https:// or is blocked by the egress allowlist (WEBHOOKS_VALIDATION_FAILED), or required string fields are missing or non-string (ToolInputError).
+Keywords: create webhook, add webhook endpoint, subscribe to site events. Example requests: "Set up a new webhook to notify our server whenever a post is published." "Create a webhook subscription pointing to https://example.com/hook."`,
   sideEffects: "mutates-durable-state",
   authorization: { permission: MANAGE_INTEGRATIONS_PERMISSION },
   inputSchema: CREATE_SUBSCRIPTION_SCHEMA,
@@ -149,7 +180,15 @@ const CREATE_SUBSCRIPTION_TOOL: AgentToolDefinition = {
 const PAUSE_SUBSCRIPTION_TOOL: AgentToolDefinition = {
   name: "webhooks_pause_subscription",
   inputExample: { subscriptionId: "post-notifications", paused: true },
-  description: "Pauses or resumes a webhook subscription's deliveries. One tool, both directions (paused defaults to true). Refused if the subscription is already deleted (disabled).",
+  purpose: "Pause or resume outbound deliveries for an active or paused webhook subscription.",
+  description: `Pauses an active webhook subscription or resumes a paused one back to active; one tool handles both directions via the paused boolean.
+Use when: Temporarily halting outbound deliveries to a webhook endpoint (paused: true, the default) or turning a paused subscription back on (paused: false).
+Don't use when: Permanently disabling a subscription — use webhooks_delete_subscription instead; re-enabling a soft-deleted ("disabled") subscription (disabled is terminal — create a new one with webhooks_create_subscription); changing URL, label, or topics — use webhooks_update_subscription instead.
+Arguments: subscriptionId (required non-empty string from webhooks_list_subscriptions) and optional paused (boolean, defaults to true to pause; pass false to resume).
+Returns: {subscription} containing the updated {id, label, targetUrl, topics, status ("paused" | "active"), secretVersion, previousSecretVersion, createdAt, updatedAt, disabledAt, version, lastDelivery (null)}.
+Side effects: Flips the subscription's durable status between "active" and "paused" and updates updatedAt/version. Does not alter label, targetUrl, topics, signing generation, or delivery history.
+Fails when: Caller lacks admin.integrations.manage (WEBHOOKS_FORBIDDEN), subscriptionId does not exist (WEBHOOKS_SUBSCRIPTION_NOT_FOUND), the subscription is already soft-deleted with status "disabled" (WEBHOOKS_VALIDATION_FAILED), the record changes before the write (VERSION_CONFLICT), or subscriptionId/paused have invalid types (ToolInputError).
+Keywords: pause webhook, resume webhook, stop webhook deliveries. Example requests: "Temporarily pause deliveries for our post-notifications webhook." "Turn that paused webhook back on."`,
   sideEffects: "mutates-durable-state",
   authorization: { permission: MANAGE_INTEGRATIONS_PERMISSION },
   inputSchema: PAUSE_SUBSCRIPTION_SCHEMA,
@@ -158,8 +197,15 @@ const PAUSE_SUBSCRIPTION_TOOL: AgentToolDefinition = {
 const DELETE_SUBSCRIPTION_TOOL: AgentToolDefinition = {
   name: "webhooks_delete_subscription",
   inputExample: { subscriptionId: "post-notifications" },
-  description:
-    "Soft-deletes a webhook subscription (never row-deleted, for audit durability). Safe to call again on an already-deleted subscription — it does not error, though disabledAt/updatedAt are stamped again.",
+  purpose: "Permanently soft-delete (disable) a webhook subscription after human confirmation.",
+  description: `Soft-deletes a webhook subscription by setting status to "disabled" and stamping disabledAt after explicit human confirmation (the row is retained for audit durability, but cannot be reactivated).
+Use when: Permanently removing a webhook subscription so it will never deliver events again.
+Don't use when: Temporarily stopping deliveries so you can turn them back on later — use webhooks_pause_subscription instead; editing the endpoint URL or topics — use webhooks_update_subscription instead; viewing existing subscriptions — use webhooks_list_subscriptions instead.
+Arguments: subscriptionId (required non-empty string from webhooks_list_subscriptions).
+Returns: On confirmation, {deleted: true, cancelled: false, subscription} with status "disabled" and disabledAt set; on user decline, {deleted: false, cancelled: true, subscription}; on expiration or run abort, {deleted: false, cancelled: false, reason, note} (or {deleted: false, ...notConfirmedResult}).
+Side effects: Displays a human confirmation dialog; on confirmation, permanently transitions the subscription to status "disabled" and stamps disabledAt/updatedAt (irreversible — disabled subscriptions cannot be resumed, though calling again on an already-disabled subscription succeeds and re-stamps timestamps). Does not hard-delete the audit row or delivery history. Changes nothing if declined, expired, or abandoned.
+Fails when: Caller lacks admin.integrations.manage at prepare or confirm time (WEBHOOKS_FORBIDDEN), subscriptionId does not exist (WEBHOOKS_SUBSCRIPTION_NOT_FOUND), subscriptionId is missing or the subscription changed while the confirmation dialog was open (ToolInputError; nothing is deleted and a new confirmation is required).
+Keywords: delete webhook, remove webhook subscription, disable webhook permanently. Example requests: "Delete the old post-notifications webhook permanently." "Remove this unused webhook subscription."`,
   // Classified `deletes-durable-state`, not `mutates-durable-state`, despite being a soft
   // delete at the storage layer: the same "no agent-reachable undo" standard that justifies
   // `content_post_delete`'s classification (the post tool wiring) applies
