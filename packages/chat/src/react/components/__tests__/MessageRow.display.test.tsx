@@ -77,6 +77,24 @@ describe('MessageRow toolCallDisplay', () => {
     expect(cardTitles()).toHaveLength(0);
   });
 
+  it('shows arguments and outcomes for completed delegated calls without bridge events', async () => {
+    const message = assistant('saved', [
+      { kind: 'tool_use', id: 'read', name: 'execute_delegated_tool', input: { toolId: 'record.read', input: { id: 'record-42' } } },
+      { kind: 'tool_result', toolUseId: 'read', content: 'record found', isError: false },
+      { kind: 'tool_use', id: 'update', name: 'execute_delegated_tool', input: { toolId: 'record.update', input: { id: 'record-43' } } },
+      { kind: 'tool_result', toolUseId: 'update', content: 'record missing', isError: true },
+    ]);
+    render(<MessageRow message={message} runSucceeded toolCallDisplay="collapsed" />);
+
+    await userEvent.click(screen.getByRole('button', { name: /Used 2 tools/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Tool call · Record Read/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Tool call · Record Update/ }));
+    expect(screen.getByText(/"id": "record-42"/, { selector: 'pre' })).toBeVisible();
+    expect(screen.getByText(/"id": "record-43"/, { selector: 'pre' })).toBeVisible();
+    expect(screen.getByText('record found', { selector: 'pre' })).toBeVisible();
+    expect(screen.getByText('record missing', { selector: 'pre' })).toBeVisible();
+  });
+
   it('collapsed names the running tool live instead of a count', () => {
     const running = assistant('running', [{ kind: 'text', text: 'Working. ' }, use('t1', 'alpha'), result('t1'), use('t2', 'gamma_check')], 'running');
     render(<MessageRow message={running} runStreaming toolCallDisplay="collapsed" />);
