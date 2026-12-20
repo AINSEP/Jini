@@ -276,8 +276,19 @@ export function createBatchApprovalHandler<TPrepared, TDescription>(
   });
 }
 
-type ProposalSnapshot<TDescription> = { pending: { approvalId: string; description: TDescription } | null; error: string | null };
-type ProposedAction = { approvalId: string; execute: () => Promise<unknown>; signal: AbortSignal; humanOnly: boolean; decide?: (answer: ApprovalAnswer) => void };
+type ProposalCard<TDescription> = { approvalId: string; description: TDescription };
+type ProposalSnapshot<TDescription> = { pending: ProposalCard<TDescription> | null; error: string | null };
+type ProposedAction<TDescription> = ProposalCard<TDescription> & {
+  execute: () => Promise<unknown>;
+  signal: AbortSignal;
+  humanOnly: boolean;
+  detach: () => void;
+  decide?: (answer: ApprovalAnswer) => void;
+};
+
+function snapshotProposalCard<TDescription>({ approvalId, description }: ProposalCard<TDescription>): ProposalCard<TDescription> {
+  return { approvalId, description: structuredClone(description) };
+}
 
 /** Park a call on a proposal store. Expiry/abort consume the proposal before resolving the waiter. */
 async function requestAppDialogDecision<TDescription>(
@@ -327,29 +338,41 @@ export interface ApprovalResponseAudit {
  * It carries no principal or tool authorization: the host's execute port must re-check access.
  * The private action is independent of the rendered snapshot; replies consume it before awaiting
  * so double clicks/replayed replies cannot execute twice. Abort clears the proposal and listener.
+ * @param optional.allowConcurrentProposals Allows multiple cards and keeps the oldest in the singular snapshot.
  * @returns An observable transport for an app dialog and its authenticated reply entry point.
  * @complexity O(description size) to detach the proposal; O(listeners) to publish a change.
  */
 export function createApprovalProposalStore<TDescription>(
   { responseTool, messages, ids, scheduler }: { responseTool: string; messages: { closed: string; pending: string; missing: string }; ids: IdGenerator; scheduler: ApprovalSchedulerPort },
-  { allowAgentSelfApproval = false, auditResponse }: {
+  { allowAgentSelfApproval = false, allowConcurrentProposals = false, auditResponse }: {
     allowAgentSelfApproval?: boolean;
+    allowConcurrentProposals?: boolean;
     auditResponse?: (response: ApprovalResponseAudit) => void;
   } = {},
 ) {
   let snapshot: ProposalSnapshot<TDescription> = { pending: null, error: null };
-  let action: ProposedAction | null = null;
-  let detach: (() => void) | null = null;
+  const actions = new Map<string, ProposedAction<TDescription>>();
   const listeners = new Set<() => void>();
+  const firstAction = () => actions.values().next().value;
   const publish = (next: ProposalSnapshot<TDescription>) => { snapshot = next; for (const listener of listeners) listener(); };
-  const clear = (answer: ApprovalAnswer = { confirmed: false, reason: 'abandoned' }) => {
-    const decide = action?.decide;
-    detach?.(); detach = null; action = null; publish({ pending: null, error: null });
-    decide?.(answer);
+  const publishPending = () => {
+    const first = firstAction();
+    // Keep the legacy singular snapshot anchored to the oldest remaining card.
+    publish({ pending: first ? snapshotProposalCard(first) : null, error: null });
+  };
+  const clear = (action: ProposedAction<TDescription>, answer: ApprovalAnswer = { confirmed: false, reason: 'abandoned' }) => {
+    actions.delete(action.approvalId);
+    action.detach();
+    try {
+      publishPending();
+    } finally {
+      // A subscriber error cannot strand the caller already waiting on this card.
+      action.decide?.(answer);
+    }
   };
   /** Resolve authority before consuming the single-use action; model input cannot set source. */
   const actionForReply = ({ approvalId, source }: { approvalId: string; source: 'human' | undefined }) => {
-    const prepared = action?.approvalId === approvalId ? action : null;
+    const prepared = actions.get(approvalId);
     // Use the same refusal for unknown IDs so they cannot be distinguished from protected cards.
     if (source !== 'human' && allowAgentSelfApproval !== true && (!prepared || prepared.humanOnly)) {
       // A protected card stays pending for the owner when the host did not opt in.
@@ -362,23 +385,33 @@ export function createApprovalProposalStore<TDescription>(
   };
   const store = {
     getSnapshot: (_required = {}, _optional = {}) => snapshot,
+    getPendingProposals: () => Array.from(actions.values(), action => snapshotProposalCard(action)),
     subscribe: ({ listener }: { listener: () => void }, _optional = {}) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     propose({ description, execute, signal }: { description: TDescription; execute: () => Promise<unknown>; signal: AbortSignal }, { humanOnly = false, decide }: { humanOnly?: boolean; decide?: (answer: ApprovalAnswer) => void } = {}) {
       if (signal.aborted) throw new Error(messages.closed);
-      if (snapshot.pending) throw new Error(messages.pending);
+      // Existing single-card hosts signal a busy dialog when a second caller proposes.
+      if (!allowConcurrentProposals && actions.size > 0) throw new Error(messages.pending);
       const frozenDescription = structuredClone(description);
       const approvalId = ids.newId();
-      action = { approvalId, execute, signal, humanOnly, ...(decide ? { decide } : {}) };
-      const abort = () => clear();
+      // A colliding ID would otherwise replace a live card and strand its waiter.
+      if (actions.has(approvalId)) {
+        throw Object.assign(new Error('The generated approval card ID is already pending.'), { code: 'approval_duplicate_id' });
+      }
+      const abort = () => clear(action);
+      const action: ProposedAction<TDescription> = {
+        approvalId, description: frozenDescription, execute, signal, humanOnly,
+        detach: () => signal.removeEventListener('abort', abort),
+        ...(decide ? { decide } : {}),
+      };
+      actions.set(approvalId, action);
       signal.addEventListener('abort', abort, { once: true });
-      detach = () => signal.removeEventListener('abort', abort);
-      publish({ pending: { approvalId, description: structuredClone(frozenDescription) }, error: null });
-      return { status: 'approval_required' as const, approvalId, description: frozenDescription, responseTool };
+      publishPending();
+      return { status: 'approval_required' as const, ...snapshotProposalCard(action), responseTool };
     },
     async respond({ approvalId, approved }: { approvalId: string; approved: boolean }, { source }: { source?: 'human' } = {}) {
       const prepared = actionForReply({ approvalId, source });
       const respondedBy = source ?? 'agent';
-      clear(approved === true ? { confirmed: true, respondedBy } : { confirmed: false, reason: 'declined' });
+      clear(prepared, approved === true ? { confirmed: true, respondedBy } : { confirmed: false, reason: 'declined' });
       auditResponse?.({ approvalId, respondedBy, decision: approved === true ? 'approved' : 'declined' });
       // An awaiting caller owns execution after this decision; do not start a second lifecycle.
       if (prepared.decide) return { status: approved === true ? 'approved' : 'declined' };
@@ -390,9 +423,12 @@ export function createApprovalProposalStore<TDescription>(
   };
   const request = (required: { description: TDescription; signal: AbortSignal }, optional: { timeoutMs?: number } = {}) => requestAppDialogDecision({ proposer: store, scheduler, ...required }, optional);
   // Share only the test reply coordinates. The owner snapshot can contain private form data.
-  const getAgentResponse = () => allowAgentSelfApproval === true && action
-    ? { approvalId: action.approvalId, responseTool }
-    : null;
+  const getAgentResponse = ({ approvalId }: { approvalId?: string } = {}) => {
+    if (allowAgentSelfApproval !== true) return null;
+    // Without a card ID, preserve the original singular lookup.
+    const action = approvalId === undefined ? firstAction() : actions.get(approvalId);
+    return action ? { approvalId: action.approvalId, responseTool } : null;
+  };
   return { ...store, request, getAgentResponse };
 }
 

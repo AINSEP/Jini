@@ -124,3 +124,33 @@ describe('slide-design plugin', () => {
     expect(() => JSON.parse(raw)).not.toThrow();
   });
 });
+
+describe('localized plugin display metadata', () => {
+  const plugin = {
+    $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+    name: 'forecast',
+    description: 'Local forecast',
+  };
+
+  it('reads the selected namespace’s name, description and tool-title translations and source hashes', () => {
+    // Existing plugin manifests carry exact source strings as dictionary keys.
+    const i18n = { es: { Forecast: 'Pronóstico', 'Local forecast': 'Pronóstico local', 'Check the forecast': 'Consultar pronóstico' } };
+    const i18nSources = { es: { Forecast: 'f1' } };
+    const result = parseAgentPluginManifest({ value: {
+      ...plugin,
+      extensions: { host: { id: 'example/forecast', i18n, i18nSources, futureMetadata: true } },
+    } }, { identityNamespace: 'host' });
+    expect(result).toMatchObject({ ok: true, warnings: [], manifest: { name: 'forecast', description: 'Local forecast', i18n, i18nSources } });
+    if (!result.ok) throw new Error(result.errors.join('; '));
+    expect(result.manifest).not.toHaveProperty('futureMetadata');
+  });
+
+  it('keeps valid translations when optional metadata has an invalid sibling', () => {
+    const result = parseAgentPluginManifest({ value: {
+      ...plugin, extensions: { jini: { id: 'example/forecast', i18n: { es: { Forecast: 'Pronóstico', Bad: false }, de: null }, i18nSources: [] } },
+    } });
+    if (!result.ok) throw new Error(result.errors.join('; '));
+    expect(result.manifest.i18n).toEqual({ es: { Forecast: 'Pronóstico' } });
+    expect(result.manifest).not.toHaveProperty('i18nSources');
+  });
+});

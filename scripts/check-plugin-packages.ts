@@ -11,7 +11,7 @@ import { AGENT_PLUGINS_PACKAGE, isPublishedAgentPluginFile } from './lib/agent-p
 import { discoverJiniPackages, type JiniPackageEntry } from './lib/pack-jini-packages.js';
 import { parseNpmPackJson } from './lib/npm-pack-json.js';
 import { assertPackedExports } from './lib/packed-exports.js';
-import { catalogEntry, type CatalogEntry } from '../packages/plugin-catalog/scripts/generate.js';
+import { catalogEntry, readCatalogI18nSources, type CatalogEntry } from '../packages/plugin-catalog/scripts/generate.js';
 import { computePluginIntegrity } from '@jini-ai/plugins/host/node';
 
 interface PackageInventory { manifest: PluginIsolationManifest & { exports?: unknown }; packedPaths: readonly string[] }
@@ -123,7 +123,12 @@ async function assertCatalogArtifact(required: { entry: CatalogEntry; packageRoo
   const pkg = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8')) as Parameters<typeof catalogEntry>[0]['packageManifest'];
   const plugin = JSON.parse(readFileSync(join(artifactRoot, entry.kind === 'agent' ? 'plugin.json' : 'jini.plugin.json'), 'utf8')) as PluginManifest;
   const digests = await pluginDigests({ root: artifactRoot, kind: entry.kind });
-  const actual = { ...catalogEntry({ id: entry.id, packageManifest: pkg, pluginManifest: plugin }, { kind: entry.kind }), expectedDigests: digests };
+  const sources = await readCatalogI18nSources({
+    entry: { ...entry, expectedDigests: digests },
+    artifactRoot,
+    readJson: async file => JSON.parse(readFileSync(file, 'utf8')) as unknown,
+  });
+  const actual = { ...catalogEntry({ id: entry.id, packageManifest: pkg, pluginManifest: plugin }, { kind: entry.kind }), ...sources, expectedDigests: digests };
   if (plugin.version !== entry.pluginVersion || !isDeepStrictEqual(actual, entry)
     || (entry.kind === 'provider' && !isDeepStrictEqual(plugin.integrity, digests))) {
     throw new TypeError(`Release catalog mismatch: ${entry.kind}:${entry.id} in ${entry.packageName}@${entry.version}`);

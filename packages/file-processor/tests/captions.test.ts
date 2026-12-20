@@ -167,3 +167,29 @@ it.each([{}, { allowWebVttHeaderArrow: true }])('keeps literal brackets with len
   expect(() => parseCaptions(track('<a<>'), options)).toThrow(CaptionMarkupError);
   expect(() => parseCaptions(track('<b>markup</b>'), options)).toThrow(TypeError);
 });
+
+it('discards WebVTT NOTE blocks before validating NULs in lenient mode', () => {
+  const options = { lenientCueMarkup: true };
+  const track = (text: string) => ({ format: 'vtt' as const, text });
+  const withNote = track('WEBVTT\n\nNOTE discarded\ncomment with \0\n\n00:00.000 --> 00:01.000\nA cue');
+  expect(parseCaptions(withNote, options)).toEqual([cue]);
+  expect(() => parseCaptions(withNote)).toThrow(new TypeError('Invalid plain SRT or WebVTT captions.'));
+  expect(() => parseCaptions(track('WEBVTT title\0'), options))
+    .toThrow(new TypeError('Invalid plain SRT or WebVTT captions.'));
+  expect(() => parseCaptions(track('WEBVTT\n\nid\0\n00:00.000 --> 00:01.000\nA cue'), options))
+    .toThrow(new TypeError('Invalid plain SRT or WebVTT captions.'));
+  expect(() => parseCaptions(track('WEBVTT\n\n00:00.000 --> 00:01.000\nA\0cue'), options))
+    .toThrow(new TypeError('Invalid plain SRT or WebVTT captions.'));
+  expect(() => parseCaptions({ format: 'srt', text: srtBody('A\0cue') }, options))
+    .toThrow(new TypeError('Invalid plain SRT or WebVTT captions.'));
+});
+
+it.each(['<a <>', '<a\t<>', '<a title <>'])('rejects a malformed tag with whitespace in lenient mode (%s)', text => {
+  const track = (text: string) => ({ format: 'srt' as const, text: srtBody(text) });
+  const options = { lenientCueMarkup: true };
+  const malformed = { code: 'INVALID_CUE_MARKUP', message: 'Malformed cue markup in plain SRT or WebVTT captions.' };
+  expect(() => parseCaptions(track('<a<>'), options)).toThrow(expect.objectContaining(malformed));
+  expect(() => parseCaptions(track(text), options)).toThrow(expect.objectContaining(malformed));
+  expect(parseCaptions(track('<'), options)).toEqual([{ ...cue, text: '<' }]);
+  expect(parseCaptions(track(text))).toEqual([{ ...cue, text }]);
+});
