@@ -102,12 +102,12 @@ export async function refreshFrozenFederationGrants(
       active?.delete(connectionId);
       replaceConnectionIds.push(connectionId);
       await frozen.session.close({}).catch(() => undefined);
-      continue;
+    } else {
+      frozen.sourcePresent = true;
+      // A listing error must not prevent refreshing another roster connection.
+      const report = await refreshConnection({ registry, frozen, current }).catch(() => null);
+      if (report) reports.push({ connectionId, report, isPreset: false });
     }
-    frozen.sourcePresent = true;
-    // A listing error must not prevent refreshing another roster connection.
-    const report = await refreshConnection({ registry, frozen, current }).catch(() => null);
-    if (report) reports.push({ connectionId, report, isPreset: false });
   }
   return { reports, removedConnectionIds, replaceConnectionIds };
 }
