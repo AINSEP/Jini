@@ -84,7 +84,7 @@ export interface CanvasFlowState {
   readonly overlayId?: string;
 }
 
-export type CanvasComponentPropertyType = 'text' | 'boolean';
+export type CanvasComponentPropertyType = 'text' | 'boolean' | 'swap';
 
 /** Exact choices for the axes of a component variant. */
 export type CanvasVariantKey = Readonly<Record<string, string>>;
@@ -111,7 +111,7 @@ export interface CanvasInstance {
   readonly override?: string;
   /** Omitted when the instance uses the base definition. */
   readonly variant?: CanvasVariantKey;
-  /** Per-instance values for the definition's declared properties. A boolean slot shows when true. */
+  /** Per-instance values for the definition's declared properties. Boolean true shows the slot. A swap value is a board-local component ID. */
   readonly props?: Readonly<Record<string, string | boolean>>;
 }
 

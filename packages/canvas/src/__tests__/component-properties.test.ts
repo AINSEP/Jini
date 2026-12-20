@@ -17,6 +17,43 @@ const definitionHtml = '<h2 data-prop="title">Default</h2><p data-prop="body">Bo
 const properties = { title: 'text', body: 'text', badge: 'boolean' };
 
 describe('component properties', () => {
+  it('updates swap dependents together and rolls back invalid swaps and target upgrades', async () => {
+    const { call, store, seed, dependencies } = htmlFixture();
+    const card = '<section data-agent-element="card">Old</section>';
+    await store.commit({ boardId: seed.id, principal: dependencies.principal, run: { id: 'seed' }, expectedRevision: 0,
+      next: { ...seed, revision: 1, screens: seed.screens.map(screen => ({ ...screen, html: card })) } });
+
+    await call('design.component.create', { componentId: 'label', text: '1 < 2', expectedRevision: 1 });
+    const slot = { html: '<span data-prop="label">Default</span>', properties: { label: 'swap' } };
+    await call('design.component.create', {
+      componentId: 'card', text: 'Card', ...slot, expectedRevision: 2, screenId: 'start', handle: 'card', props: { label: 'label' },
+    });
+    await call('design.component.bind', {
+      componentId: 'card', expectedRevision: 3, screenId: 'detail', handle: 'card', props: { label: 'label' },
+    });
+    const read = () => store.read({ boardId: seed.id });
+    const screenHtml = (content: string) => card.replace('Old', slot.html.replace('Default', content));
+    expect((await read())?.screens.map(screen => screen.html)).toEqual([screenHtml('1 &lt; 2'), screenHtml('1 &lt; 2')]);
+
+    await call('design.component.update', { componentId: 'label', text: '2 < 3', expectedRevision: 4 });
+    const before = await read();
+    expect(before?.revision).toBe(5);
+    expect(before?.screens.map(screen => screen.html)).toEqual([screenHtml('2 &lt; 3'), screenHtml('2 &lt; 3')]);
+    const error = { code: 'canvas.component.swap', message: 'Choose a different, handle-free component without swaps for label. Details: canvas.component.swap' };
+    await expect(call('design.component.update', { componentId: 'label', text: 'Invalid',
+      html: '<b data-agent-element="nested">Nested</b>', expectedRevision: 5 })).rejects.toMatchObject(error);
+    await expect(call('design.component.update', { componentId: 'label', text: 'Chain', ...slot, expectedRevision: 5 })).rejects.toMatchObject(error);
+    for (const label of ['card', 'missing']) {
+      await expect(call('design.component.setProps', { screenId: 'start', handle: 'card', props: { label }, expectedRevision: 5 }))
+        .rejects.toMatchObject(error);
+    }
+    expect(await read()).toEqual(before);
+
+    await call('design.component.update', { componentId: 'label', text: 'Rich',
+      html: '<b data-prop="title">Base</b>', properties: { title: 'text' }, expectedRevision: 5 });
+    await call('design.component.resetProps', { screenId: 'start', handle: 'card', names: ['label'], expectedRevision: 6 });
+    expect((await read())?.screens.map(screen => screen.html)).toEqual([screenHtml('Default'), screenHtml('<b data-prop="title">Base</b>')]);
+  });
   it('keeps instance values across definition updates and materializes them on detach', async () => {
     const { call, store, seed, dependencies } = htmlFixture();
     const card = '<section data-agent-element="card">Old</section>';
