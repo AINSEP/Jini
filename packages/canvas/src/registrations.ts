@@ -68,7 +68,7 @@ const descriptions: Record<DesignCommandId, Pick<ToolRegistration['descriptor'],
     } },
   },
   'design.flow.link': {
-    purpose: 'Create or replace a stable hotspot on a handled element, with navigate, overlay or back behavior. Supports click, hover, or a screen-wide delay, plus optional transition data.',
+    purpose: 'Create or replace a prototype hotspot that navigates, opens an overlay, or goes back.',
     description: [
       'Create or replace a stable hotspot on a handled element, with navigate, overlay or back behavior. Supports click, hover, or a screen-wide delay, plus optional transition data.',
       'Use when: You want a prototype interaction to navigate, go back or display an overlay.',
