@@ -5,11 +5,15 @@ type TraceConnection = Pick<DatabaseSync, 'exec' | 'close'> & {
   prepare(sql: string): { get(): { user_version?: unknown } | undefined };
 };
 
+export function checkTraceSchema(db: Pick<TraceConnection, 'prepare'>): void {
+  validateTraceSchemaVersion(db.prepare('PRAGMA user_version').get()?.user_version);
+}
+
 /** Turn on WAL before returning an open database to the trace provider. */
 export function enableTraceWal(db: TraceConnection): void {
   try {
     // Switching journal modes writes to the file header, so refuse unsupported schemas first.
-    validateTraceSchemaVersion(db.prepare('PRAGMA user_version').get()?.user_version);
+    checkTraceSchema(db);
     db.exec('PRAGMA journal_mode = WAL');
   } catch (error) {
     // Cleanup can also fail. Keep the original storage diagnosis first.

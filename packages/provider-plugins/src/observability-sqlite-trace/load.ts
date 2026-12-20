@@ -1,11 +1,11 @@
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import type { PluginProviderResource } from '@jini-ai/core/contracts/plugin-sdk';
-import { enableTraceWal } from './node-database.js';
+import { checkTraceSchema, enableTraceWal } from './node-database.js';
 import type { OpenSqliteTraceDatabase } from './contract.js';
 import type { SqliteTraceDiagnostic, SqliteTraceFailureObservability } from './failures.js';
 
@@ -88,6 +88,15 @@ async function transaction<T>(db: DatabaseSync, work: () => T | Promise<T>): Pro
 const open: OpenSqliteTraceDatabase = ({ path }) => {
   const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  // Closing a writable handle can checkpoint a pending WAL and change an unsupported file.
+  if (existsSync(`${path}-wal`)) {
+    const reader = new DatabaseSync(path, { readOnly: true, timeout: 5000 });
+    try {
+      checkTraceSchema(reader);
+    } finally {
+      reader.close();
+    }
+  }
   const db = new DatabaseSync(path, { timeout: 5000 });
   enableTraceWal(db);
   return {
