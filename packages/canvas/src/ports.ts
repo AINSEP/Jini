@@ -4,6 +4,7 @@ import type {
 } from './contracts.js';
 
 import type { BoardArrangement } from './commands/board.js';
+import type { CanvasPathOpsPort } from './vector/ports.js';
 
 export type CanvasSignal = ToolExecutionContext['signal'];
 
@@ -171,6 +172,7 @@ export interface DesignCanvasDependencies {
   readonly render?: CanvasRenderPort;
   readonly output?: CanvasOutputPort;
   readonly now?: () => number;
+  readonly pathOps?: CanvasPathOpsPort;
 }
 
 /** Browser-independent board facade. A host routes layout saves through the registered command,

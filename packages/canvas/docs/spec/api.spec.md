@@ -32,10 +32,22 @@ your own ports. The Canvas root does not load any editor peers.
 | `CanvasHtmlPort` | Host-supplied handled scan ranges and optional `analyze({ html, contextTag? })` for parsed fragment inspection. Bind with `createCanvasHtmlPort({ scan, analyze })`. |
 | `/adapters/parse5` | Universal `createSourceAnalysis()` factory. The fragment context defaults to HTML `div`. |
 | `CanvasRenderPort` | Resolve a pinned screen or host-composed board to PNG or PDF without accepting a caller URL. Optional `renderSvg` receives the pinned board, principal, screen ID and signal for a screen snapshot SVG. |
+| `CanvasPathOpsPort` | Optional path normalization and boolean geometry contract. Returns a local path and its bounds before rebasing. Combine takes ordered operands in scaled board-space frames. |
 | `CanvasOutputPort` | Store authorized bytes by board and revision, returning only an opaque reference. |
 | `BoardStorePort` | Snapshot subscription, authorized revision-fenced layout and thumbnail persistence. |
 | `BoardScenePort`, `BoardDocumentPort` | Editor surface, non-undoable reconciliation and isolated host-owned screen/asset rendering. |
 | `CapturePageScreenshot` | Resolve an authorized offline page and verify its revision before returning bounded PNG bytes. |
+
+### Vector records
+
+`CanvasBoardItem` discriminates `kind: 'vector'` from existing items. A vector requires
+`path: { d, fillRule, viewWidth, viewHeight }`, `fill`, and `stroke`. Paint is six-digit hex
+or `none`. The path uses explicit absolute M/L/C/Z commands with finite coordinates and every
+contour closes with Z. The bounds are 16,000 characters and 512 segments, including closing segments.
+The fill rule is `nonzero` or `evenodd`. The canonical port result uses a zero local origin.
+Each board can hold 250 vectors independently of its 250 sketch marks. Vector IDs share the
+board's item, drawing, screen and Trash namespaces. Vector records use existing snapshot and
+checkpoint JSON storage.
 
 ## Design commands
 

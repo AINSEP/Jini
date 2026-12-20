@@ -14,3 +14,4 @@ export type {
 } from './ports.js';
 export { bindCanvasDesignCommands } from './design-commands.js';
 export type { BoardRef, CanvasDesignCommandPolicy, CanvasDesignCommandPorts, CanvasDesignCommands, DesignMutation, Screen, ScreenFields, ScreenRef, SketchMark } from './design-commands.js';
+export type { CanvasPathOpsPort, CanvasPathOperation } from './vector/ports.js';

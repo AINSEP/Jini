@@ -245,6 +245,17 @@ To enable the existing agentic page tool, pass
 `{ captureScreenshot: createBrowserCaptureScreenshot({ document, resolveDocument }) }`
 when composing its page port. The adapter rejects stale or cancelled captures and blocks network resources.
 
+## Vector snapshot contract
+
+Boards can persist `CanvasVectorItem` records in `items`. Each vector carries a closed,
+absolute M/L/C/Z path, a fill rule, local view dimensions, and solid fill and stroke paints.
+Paths can contain multiple closed contours, including holes. Vectors have a separate 250-item
+budget from sketch marks and retain their item IDs in checkpoints.
+
+When reading heterogeneous `items`, narrow by `item.kind === 'vector'` before using `item.path`.
+Existing snapshot records load without migration. `CanvasPathOpsPort` defines an optional headless
+geometry binding. The board contract ships ahead of the geometry adapter, card renderer and tools.
+
 ## Browser regressions
 
 From a Jini checkout after building Canvas, run
