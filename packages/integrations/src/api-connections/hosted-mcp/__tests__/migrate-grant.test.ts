@@ -1,6 +1,7 @@
+import { createOAuthUrlGuard } from '@jini-ai/oauth';
 import { expect, it, vi } from 'vitest';
-import type { GrantKey, IssuanceV2 } from '../../issuance.js';
-import { migrateGrant } from '../migrate-grant.js';
+import type { GrantKey, IssuanceV2, LegacyDynamicIssuance } from '../../issuance.js';
+import { migrateGrant, type GrantMigrationDeps } from '../migrate-grant.js';
 import { createHostedGrantFence, type HostedGrantWriter, type StoredGrant } from '../oauth-row-writes.js';
 
 const key: GrantKey = { owner: 'owner', server: 'server', incarnation: 'first', grant: 'grant' };
@@ -15,7 +16,7 @@ const issuance: IssuanceV2 = {
 };
 const replacement = { ...envelope, ciphertext: 'migrated' };
 
-function fixture(initial: StoredGrant = legacy, evidence: IssuanceV2 | null = issuance) {
+function fixture(initial: StoredGrant = legacy, evidence: IssuanceV2 | LegacyDynamicIssuance | null = issuance) {
   let stored = initial;
   const read = vi.fn(async () => stored);
   const writer: HostedGrantWriter = {
@@ -56,8 +57,9 @@ it('preserves a dynamic registration response and the original resource', async 
         registrationClientUri: null, clientIdIssuedAt: 1, clientSecretExpiresAt: null },
     },
   };
-  const deps = fixture(legacy, dynamic);
+  const deps = { ...fixture(legacy, dynamic), discovery: discoveryFixture() };
   expect(await migrateGrant(key, deps)).toBe('migrated');
+  expect(deps.discovery.fetchFn).not.toHaveBeenCalled();
   expect(deps.reseal).toHaveBeenCalledWith({ ...revision, sealedOAuth: envelope }, dynamic);
 });
 
@@ -100,4 +102,110 @@ it('fails closed on a transient read failure without blocking or resealing the g
   expect(await deps.read()).toEqual(legacy);
   expect(deps.source.verified).not.toHaveBeenCalled();
   expect(deps.reseal).not.toHaveBeenCalled();
+});
+
+const legacyDynamic: LegacyDynamicIssuance = {
+  kind: 'legacy-dynamic', key, scopes: ['read'],
+  client: { clientId: 'registered', clientSecret: 'sealed-client-secret', authMethod: 'client_secret_basic' },
+  resource: 'https://resource.example/mcp',
+  tokenEndpoint: 'https://tokens.example/issued-token',
+};
+const discoveredIssuer = 'https://issuer.example/tenant';
+const metadataUrls = [
+  'https://resource.example/.well-known/oauth-protected-resource/mcp',
+  'https://issuer.example/.well-known/oauth-authorization-server/tenant',
+];
+const resourceMetadata = { resource: legacyDynamic.resource, authorization_servers: [discoveredIssuer] };
+const serverMetadata = { issuer: discoveredIssuer, token_endpoint: legacyDynamic.tokenEndpoint };
+
+function discoveryFixture() {
+  const assertAllowed = vi.fn();
+  const guard = createOAuthUrlGuard({ assertAllowed });
+  const fetchFn = vi.fn<NonNullable<GrantMigrationDeps['discovery']>['fetchFn']>(async ({ url }) => {
+    expect(metadataUrls).toContain(url);
+    return Response.json(url === metadataUrls[0] ? resourceMetadata : serverMetadata);
+  });
+  return { guard, fetchFn, assertAllowed };
+}
+
+it('reseals a legacy dynamic grant using guarded RFC metadata and preserves authenticated fields', async () => {
+  const deps = { ...fixture(legacy, legacyDynamic), discovery: discoveryFixture() };
+  expect(await migrateGrant(key, deps)).toBe('migrated');
+  expect(deps.discovery.fetchFn.mock.calls.map(([{ url }]) => url)).toEqual(metadataUrls);
+  for (const url of metadataUrls) {
+    expect(deps.discovery.assertAllowed).toHaveBeenCalledWith(expect.objectContaining({ url: new URL(url) }));
+  }
+  for (const [, init] of deps.discovery.fetchFn.mock.calls) {
+    expect(init).toEqual({
+      method: 'GET', headers: { Accept: 'application/json' }, redirect: 'manual', signal: expect.any(AbortSignal),
+    });
+  }
+  const expected: IssuanceV2 = {
+    schema: 2, key, issuer: discoveredIssuer, registration: { kind: 'legacy-verified' },
+    client: legacyDynamic.client, tokenEndpoint: legacyDynamic.tokenEndpoint,
+    resource: legacyDynamic.resource, scopes: legacyDynamic.scopes,
+  };
+  expect(deps.reseal).toHaveBeenCalledWith({ ...revision, sealedOAuth: envelope }, expected);
+  expect(await deps.read()).toEqual({ ...legacy, schema: 2, envelope: replacement, revision: { ...revision, grantRevision: 1 } });
+  deps.openCurrent.mockResolvedValueOnce(expected);
+  expect(await migrateGrant(key, deps)).toBe('current');
+  expect(deps.discovery.fetchFn).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  ['different issuer', { ...serverMetadata, issuer: 'https://issuer.example/other' }],
+  ['different token endpoint', { ...serverMetadata, token_endpoint: 'https://tokens.example/replaced' }],
+  ['token endpoint with added whitespace', { ...serverMetadata, token_endpoint: ` ${legacyDynamic.tokenEndpoint}` }],
+])('blocks legacy dynamic evidence with %s', async (_label, document) => {
+  const deps = { ...fixture(legacy, legacyDynamic), discovery: discoveryFixture() };
+  deps.discovery.fetchFn
+    .mockResolvedValueOnce(Response.json(resourceMetadata))
+    .mockResolvedValueOnce(Response.json(document));
+  expect(await migrateGrant(key, deps)).toBe('reauthorize');
+  expect(await deps.read()).toEqual({ ...legacy, state: 'blocked', revision: { ...revision, grantRevision: 1 } });
+  expect(deps.reseal).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['missing protected-resource metadata', () => new Response(null, { status: 404 })],
+  ['malformed protected-resource metadata', () => new Response('invalid JSON')],
+  ['another resource', () => Response.json({ ...resourceMetadata, resource: 'https://resource.example/other' })],
+  ['ambiguous issuer', () => Response.json({
+    ...resourceMetadata, authorization_servers: [discoveredIssuer, 'https://other.example'],
+  })],
+  ['redirect', () => Response.redirect('https://other.example/metadata')],
+] as const)('blocks on %s before contacting an issuer', async (_label, response) => {
+  const deps = { ...fixture(legacy, legacyDynamic), discovery: discoveryFixture() };
+  deps.discovery.fetchFn.mockResolvedValueOnce(response());
+  expect(await migrateGrant(key, deps)).toBe('reauthorize');
+  expect(await deps.read()).toEqual({ ...legacy, state: 'blocked', revision: { ...revision, grantRevision: 1 } });
+  expect(deps.discovery.fetchFn).toHaveBeenCalledTimes(1);
+  expect(deps.reseal).not.toHaveBeenCalled();
+});
+
+it('blocks when the host egress guard refuses the advertised issuer', async () => {
+  const deps = { ...fixture(legacy, legacyDynamic), discovery: discoveryFixture() };
+  deps.discovery.assertAllowed.mockImplementation(({ url }: { url: URL }) => {
+    if (url.hostname === 'issuer.example') throw new Error('fixture-private-policy-detail');
+  });
+  expect(await migrateGrant(key, deps)).toBe('reauthorize');
+  expect(await deps.read()).toEqual({ ...legacy, state: 'blocked', revision: { ...revision, grantRevision: 1 } });
+  expect(deps.discovery.fetchFn).toHaveBeenCalledTimes(1);
+});
+
+it('returns a sanitized retryable error on a network failure and migrates on retry', async () => {
+  const deps = { ...fixture(legacy, legacyDynamic), discovery: discoveryFixture() };
+  const failure = new Error(`private-access-token ${legacyDynamic.client.clientSecret}`);
+  deps.discovery.fetchFn.mockResolvedValueOnce(Response.json(resourceMetadata)).mockRejectedValueOnce(failure);
+  const rejected = await migrateGrant(key, deps).catch((error: unknown) => error);
+  expect(rejected).toEqual(Object.assign(new Error('Hosted OAuth grant metadata discovery is unavailable. Retry migration.'), {
+    code: 'OAUTH_GRANT_DISCOVERY_UNAVAILABLE',
+  }));
+  expect(rejected).not.toHaveProperty('cause');
+  expect(String(rejected)).not.toContain('private-access-token');
+  expect(String(rejected)).not.toContain(legacyDynamic.client.clientSecret);
+  expect(await deps.read()).toEqual(legacy);
+  expect(deps.reseal).not.toHaveBeenCalled();
+  expect(await migrateGrant(key, deps)).toBe('migrated');
+  expect(deps.discovery.fetchFn.mock.calls.map(([{ url }]) => url)).toEqual([...metadataUrls, ...metadataUrls]);
 });
