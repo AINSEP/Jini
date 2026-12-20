@@ -17,11 +17,41 @@ function build(maxFiles = 7) {
 describe('buildCustomCredentialsAgentToolCatalog', () => {
   it('names five tools with host ids, copy, risk and permission split', () => {
     expect(build().map(t => [t.name, t.description, t.sideEffects, t.authorization?.permission])).toEqual([
-      ['t_list', 'List text', 'none', 'p.read'],
-      ['t_verify', 'Verify text', 'none', 'p.read'],
-      ['t_req', 'Request text', 'mutates-durable-state', 'p.write'],
-      ['t_user', 'User text', 'mutates-durable-state', 'p.write'],
-      ['t_files', 'Files text', 'mutates-durable-state', 'p.write'],
+      ['t_list', `List text
+Use when: You need to find a saved connection label or check its allowed hosts.
+Don't use when: You need to test one credential. Use t_verify.
+Arguments: No arguments.
+Returns: credentials with saved metadata such as labels, base URLs, additional hosts, optional usernames, and timestamps. Matching plugin entries can include pluginId and usedFor.
+Side effects: Reads metadata without decrypting credentials.
+Fails when: ToolInputError for unexpected arguments. ForbiddenError if the caller lacks the required read permission.`, 'none', 'p.read'],
+      ['t_verify', `Verify text
+Use when: You need a credential check before relying on a saved connection.
+Don't use when: You need to call a particular endpoint. Use t_req. To list saved labels, use t_list.
+Arguments: Pass label from t_list.
+Returns: status (valid, invalid, or unreachable), message, checkedAt, and optional authDiagnostic. Missing setup can return executed:false and credentialSetup.
+Side effects: Makes a credentialed GET to the saved origin and may make an anonymous comparison request. Records an audit entry.
+Fails when: ToolInputError or CredentialedRequestValidationError for invalid input. ForbiddenError if permission is denied. CustomCredentialNotFoundError when a missing label is not handled by setup recovery. An inconclusive check can return unreachable.`, 'none', 'p.read'],
+      ['t_req', `Request text
+Use when: You need a specific request to the service's allowed endpoint.
+Don't use when: You only want to check if a saved connection works. Use t_verify. For a single commit containing file edits, use t_files.
+Arguments: Pass label, method (GET, POST, PUT, PATCH, or DELETE), and url on an allowed origin. Optionally pass headers with string values and body as text. Authentication is attached on the server.
+Returns: executed:true with status, redacted headers and bodyText, and optional authDiagnostic. Other results may report credentialSetup or confirmation cancellation.
+Side effects: Sends an external request once authorized. DELETE waits for human confirmation. The provider may change its records. Requests are audited.
+Fails when: ToolInputError for invalid requests or if DELETE has no confirmation channel. CredentialedRequestValidationError for invalid DELETE preflight. ForbiddenError if write permission is denied. Unapproved DELETE returns without sending.`, 'mutates-durable-state', 'p.write'],
+      ['t_user', `User text
+Use when: You need to fix the saved username for a provider that uses it for sign-in.
+Don't use when: You want to test the credential. Use t_verify. To replace a token, use credential_save.
+Arguments: Pass label and username. Use a non-empty string to set the name or null to clear it.
+Returns: Updated credential metadata.
+Side effects: Updates the saved account name without changing its token.
+Fails when: ToolInputError or CustomCredentialValidationError for malformed or unexpected fields. CustomCredentialNotFoundError for a missing label. ForbiddenError if write permission is denied.`, 'mutates-durable-state', 'p.write'],
+      ['t_files', `Files text
+Use when: You want to create or update a batch of files using a saved credential.
+Don't use when: You need a general API call. Use t_req. To verify the saved credential, use t_verify.
+Arguments: Pass label, owner, repo, branch, commitMessage, and files with path and content for each file.
+Returns: executed:true with commitSha, commitUrl, and filesWritten. An aborted or unsuccessful commit returns executed:false and reason, with message on commit failure.
+Side effects: Checks the destination and submits a single commit against the planned branch state.
+Fails when: ToolInputError for invalid file or target input. CustomCredentialNotFoundError for a missing label. ForbiddenError without write permission. Provider discovery and planning can throw Error.`, 'mutates-durable-state', 'p.write'],
     ]);
   });
 
