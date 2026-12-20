@@ -1,6 +1,7 @@
 import { useImperativeHandle, useRef, type ReactElement, type ReactNode } from 'react';
 import { useBoardRuntime, useBoardSnapshot } from './board-hooks.js';
 import { useCanvasGuards } from './canvas-guards.js';
+import { DragGuidesOverlay } from './GuidesOverlay.js';
 import { ScreenFrame } from './ScreenFrame.js';
 import { VectorCard } from './VectorCard.js';
 import type { BoardCanvasProps, BoardLayoutHandle, BoardSceneElement } from './ports.js';
@@ -47,8 +48,9 @@ function MountedBoard({
   const { Surface } = props.scene;
   return <div ref={root} className={props.className} style={{ position: 'relative', width: '100%', height: '100%' }}>
     <Surface boardId={board.id} mode={runtime.layoutConflict ? 'read-only' : props.mode} initialScene={runtime.initialScene} onConnect={runtime.onConnect} onChange={runtime.onChange}
+      {...(runtime.adjustCardDrag ? { adjustCardDrag: runtime.adjustCardDrag } : { onCardDrag: runtime.onCardDrag })}
       renderItem={element => <div style={{ width: '100%', height: '100%', pointerEvents: props.interactiveCards ? 'auto' : 'none' }}>{content({ element, props: liveProps })}</div>} />
-    {/* TODO(job 32): Render transient drag guides and gap labels above the scene. */}
+    {runtime.dragGuides && <DragGuidesOverlay {...runtime.dragGuides} />}
     {runtime.layoutConflict ? conflictNotice({ props, handle: runtime.handle }) : null}
     {props.renderCopy?.({ board, selectedIds: runtime.selectedIds })}
   </div>;

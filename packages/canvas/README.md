@@ -239,6 +239,15 @@ Hosts with custom scene drivers can opt into snap math by installing `@grida/cma
 The helper uses a five-screen-pixel radius and returns a board-unit correction and paired anchor indices.
 The port also measures signed offsets and straight-line distances in board units.
 
+To enable live smart guides with a custom driver, declare `supportsDragAdjustment: true` on
+`BoardScenePort` and pass the math provider as `BoardCanvas.snap`. Call the supplied `adjustCardDrag`
+with the proposed geometry of the entire selected group and apply its returned board-unit offset
+once to every card. Pass `null` when the drag ends or is canceled.
+
+The Excalidraw adapter supports native snapping through
+`createExcalidrawBoardScene({ initialAppState: { objectsSnapModeEnabled: true } })`.
+The board displays adjacent distances from the native drag. The engine manages snapping and undo.
+
 For a narrow editor, pass `createExcalidrawBoardScene({ UIOptions: { tools: { image: false } },
 minFitZoom: 0.5, overlayCards: true })`. Overlay cards use draggable rectangles without link badges.
 Saved vector items render as SVG cards in both board modes without a `renderImage` callback.

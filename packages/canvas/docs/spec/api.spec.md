@@ -437,6 +437,14 @@ resulting equal gap when the moving range lies between its neighbors.
 The universal `/adapters/grida-snap` entry offers `createGridaSnap()` using the optional
 `@grida/cmath` peer. These helpers calculate geometry without scene writes.
 
+`BoardCardDrag` contains the gesture kind, proposed scene elements for the entire selection,
+and the board viewport. An editable custom surface can opt in with
+`BoardScenePort.supportsDragAdjustment` and `BoardCanvasProps.snap`. Apply the result of
+`adjustCardDrag(drag)` once before moving the group. Native surfaces instead report their
+current geometry through `onCardDrag(drag)`. Both callbacks take `null` to clear drag feedback
+on release or cancellation. Only managed card translations participate. Layout persistence
+continues through the existing scene change callback and board revision check.
+
 ## Browser prototype entry
 
 `@jini-ai/canvas/prototype` exports `PrototypePlayer` and the

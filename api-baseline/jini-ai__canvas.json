@@ -317,7 +317,8 @@
   "symbols": {
    "BoardArrangement": "interface:d66c867ca2",
    "BoardCanvas": "function:2f444a51fe",
-   "BoardCanvasProps": "interface:1abad40a4b",
+   "BoardCanvasProps": "interface:7d35efc871",
+   "BoardCardDrag": "interface:80bf32fbc8",
    "BoardDocumentPort": "interface:ad35f44659",
    "BoardLayoutHandle": "interface:0b3db71d2f",
    "BoardMark": "interface:68637a1b39",
@@ -326,7 +327,7 @@
    "BoardSceneChange": "interface:ca3b7a7128",
    "BoardSceneController": "interface:b692a669e4",
    "BoardSceneElement": "type:82f9b078c5",
-   "BoardScenePort": "interface:3dad4fcce7",
+   "BoardScenePort": "interface:7f9d4e284a",
    "BoardStorePort": "interface:e7d9a6f2d7",
    "BoardViewport": "interface:aa6da360a4",
    "BoardZoom": "type:bffefa8a92",
