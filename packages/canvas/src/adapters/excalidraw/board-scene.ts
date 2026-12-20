@@ -107,6 +107,7 @@ export function boardViewport(state: Pick<AppState, 'scrollX' | 'scrollY' | 'zoo
 
 export function nativeCardDrag(scene: readonly BoardSceneElement[], state: AppState): BoardCardDrag | null {
   // Excalidraw owns the drag and snapping. Ignore its other selection transforms.
-  if (!state.objectsSnapModeEnabled || !state.selectedElementsAreBeingDragged || state.isResizing || state.isRotating) return null;
+  if (!state.objectsSnapModeEnabled || !state.selectedElementsAreBeingDragged) return null;
+  if (state.isResizing || state.isRotating) return null;
   return { kind: 'move', elements: scene.filter(row => state.selectedElementIds[row.id]), viewport: boardViewport(state) };
 }

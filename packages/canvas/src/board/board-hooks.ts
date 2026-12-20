@@ -1,5 +1,5 @@
 import { orFallback } from '@jini-ai/core/errors/idioms';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type RefObject } from 'react';
 import type { CanvasGrid, CanvasSnapshot } from '../contracts.js';
 import { thumbnailSignature } from '../thumbnail-signature.js';
 import { createBoardSync, type BoardSync } from './board-sync.js';
@@ -77,7 +77,7 @@ interface BoardRuntime {
   readonly selectedIds: readonly string[];
   readonly layoutConflict: boolean;
   readonly dragGuides: DragGuides | null;
-  readonly adjustCardDrag: NonNullable<React.ComponentProps<BoardCanvasProps['scene']['Surface']>['adjustCardDrag']> | undefined;
+  readonly adjustCardDrag: NonNullable<ComponentProps<BoardCanvasProps['scene']['Surface']>['adjustCardDrag']> | undefined;
   readonly onCardDrag: (drag: BoardCardDrag | null) => void;
   readonly handle: BoardLayoutHandle;
 }
@@ -101,6 +101,7 @@ const axes = ['x', 'y'] as const;
 const noCorrection = { x: 0, y: 0 };
 
 function isCard(row: BoardSceneElement): boolean {
+  // TODO(job 35): Include vector cards when the driver can project them as managed cards.
   return row.kind === 'screen' || row.kind === 'note' || row.kind === 'image';
 }
 
@@ -115,18 +116,21 @@ function bounds(rows: readonly BoardSceneElement[]): Bounds {
     height: Math.max(...rows.map(row => row.y + row.height)) - y };
 }
 
+function sameCardSize(original: BoardSceneElement, proposed: BoardSceneElement): boolean {
+  return proposed.kind === original.kind && proposed.width === original.width && proposed.height === original.height;
+}
+
 function groupFor(drag: BoardCardDrag, scene: readonly BoardSceneElement[]) {
   // A custom driver must propose a translation of managed cards, with one correction for the whole group.
-  if (drag.kind !== 'move' || drag.elements.length === 0 || !Number.isFinite(drag.viewport.zoom) || drag.viewport.zoom <= 0) return;
+  if (drag.kind !== 'move' || drag.elements.length === 0 || !Number.isFinite(drag.viewport.zoom) || drag.viewport.zoom <= 0) return null;
   const ids = new Set(drag.elements.map(row => row.id));
   const cards = scene.filter(isCard);
   const selected = new Map(cards.filter(row => ids.has(row.id)).map(row => [row.id, row]));
-  if (ids.size !== drag.elements.length || selected.size !== ids.size) return;
+  if (ids.size !== drag.elements.length || selected.size !== ids.size) return null;
   if (drag.elements.some(row => {
     const original = selected.get(row.id)!;
-    return row.kind !== original.kind || row.width !== original.width || row.height !== original.height ||
-      !Number.isFinite(row.x) || !Number.isFinite(row.y);
-  })) return;
+    return !sameCardSize(original, row) || !Number.isFinite(row.x) || !Number.isFinite(row.y);
+  })) return null;
   return { moving: bounds(drag.elements), neighbors: cards.filter(row => !ids.has(row.id)) };
 }
 
@@ -172,6 +176,12 @@ function screenAnchors(screen: CanvasSnapshot['screens'][number], frame: Bounds,
     ...grids.map(value => frame[axis] + value * scale)];
 }
 
+function gapCorrection(moving: Bounds, neighbors: readonly BoardSceneElement[], axis: CanvasSnapAxis, zoom: number): number {
+  const { before, moving: span, after } = adjacent(moving, neighbors, axis);
+  const gap = before && after ? equalGap({ before, moving: span, after }) : null;
+  return gap && Math.abs(gap.delta) <= 5 / zoom ? gap.delta : 0;
+}
+
 function dragSnap({ group, board, viewport, port }: {
   group: NonNullable<ReturnType<typeof groupFor>>; board: CanvasSnapshot; viewport: BoardViewport; port: CanvasSnapPort;
 }) {
@@ -185,15 +195,10 @@ function dragSnap({ group, board, viewport, port }: {
       return [...anchors(row, axis), ...(screen ? screenAnchors(screen, row, axis, moving) : [])];
     });
     const result = snapAxis(port, { axis, moving, targets, zoom: viewport.zoom });
-    correction[axis] = result.delta;
     const positions = new Set(result.hits.map(hit => targets[hit.targetIndex]!));
     for (const position of positions) lines.push({ axis, position });
-    // Edge alignment takes priority. Equal gaps can snap when neither edge lands on a target.
-    if (positions.size === 0) {
-      const { before, moving: span, after } = adjacent(group.moving, group.neighbors, axis);
-      const gap = before && after ? equalGap({ before, moving: span, after }) : null;
-      if (gap && Math.abs(gap.delta) <= 5 / viewport.zoom) correction[axis] = gap.delta;
-    }
+    // Edge alignment takes priority over equal spacing on the same axis.
+    correction[axis] = positions.size ? result.delta : gapCorrection(group.moving, group.neighbors, axis, viewport.zoom);
   }
   return { correction, lines };
 }
@@ -205,7 +210,8 @@ function dragGaps(moving: Bounds, neighbors: readonly BoardSceneElement[], port?
     return pairs.flatMap(([start, end]) => {
       // Touching edges have no visible gap to label.
       if (start === undefined || end === undefined || end <= start) return [];
-      const distance = port?.measure({ from: { x: 0, y: 0 }, to: { x: end - start, y: 0 } }).distance ?? end - start;
+      const to = { x: 0, y: 0, [axis]: end - start };
+      const distance = port?.measure({ from: noCorrection, to }).distance ?? end - start;
       return Number.isFinite(distance) && distance > 0 ? [{ axis, start, end, cross, distance }] : [];
     });
   });
