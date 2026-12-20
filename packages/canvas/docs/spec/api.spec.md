@@ -45,6 +45,7 @@ your own ports. The Canvas root does not load any editor peers.
 | `flow.link/unlink/setStart/read` | An identified hotspot points to a handled source element. Navigate, back and one overlay are pure state transitions. |
 | `screen.create/duplicate` | Available with the host `designCommands` ID allocator and executor authorization. Each command creates one screen in one revision-fenced board write. |
 | `screen.inspect` | Read authored inline CSS and linked instance values by handle at the returned board revision. |
+| `screen.remove` | Available with the host `designCommands` ID binding. Takes `{ boardId, screenId, expectedRevision, screenRevision }` and returns `{ revision, screenId }`. The executor requires single-use confirmation of the frozen input and principal. Removal is one revision-fenced write to Trash that clears the screen's links, bindings and flow start. Checkpoint restore requires separate approval. |
 | `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
 | `screen.setGrid/setGuides` | Revision-fenced replacement of optional screen alignment metadata. An empty array clears the corresponding list. |
 | `component.create/update/bind/detach/list` | Board-local linked text definitions. Text instances may override their text. Detach preserves the current saved HTML. |

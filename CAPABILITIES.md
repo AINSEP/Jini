@@ -846,6 +846,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas` | Protect linked component content and hotspot handles across atomic edits, reset selected overrides, and detach while preserving saved HTML. | `designCommandSchemas`, `bindCanvasDesignCommands` |
 | `@jini-ai/canvas` | Export a revision-pinned screen snapshot SVG through optional host rendering and artifact output. | `CanvasRenderPort`, `CanvasOutputPort`, `designCommandSchemas` |
 | `@jini-ai/canvas` | Create HTML screens and duplicate linked variations with optional outgoing hotspots through the authorized executor. | `createDesignCanvas`, `designCommandSchemas` |
+| `@jini-ai/canvas` | Move a revisioned screen to Trash with human confirmation and recover its card, links and component bindings through a separately confirmed checkpoint restore. | `design.screen.remove`, `design.checkpoint.restore` |
 | `@jini-ai/canvas` | Let hosts choose the duplicate title, starting screen revision, duplicate spacing and scale, and whether unchanged patches advance revisions. | `bindCanvasDesignCommands`, `CanvasDesignCommandPolicy` |
 | `@jini-ai/canvas` | Inspect authored CSS, token references, ancestry, props and optional revision-bound computed measurements through `design.screen.inspect`. | `CanvasScreenInspection`, `CanvasMeasurePort`, `CanvasMeasurement` |
 | `@jini-ai/canvas/panels` | Render CSS, box measurements, tokens and component props for a host-controlled selection. | `InspectPanel`, `InspectPanelProps` |

@@ -53,6 +53,18 @@ and viewport width let a screen render at a different width from its board card.
 property values. Use `links: 'copy'` to copy outgoing hotspots or `links: 'self'` to also redirect
 self-links to the copy. Both commands return the new screen ID and revisions.
 
+### Remove a screen
+
+With the same `designCommands` binding, call `design.screen.remove` through the executor
+with `{ boardId, screenId, expectedRevision, screenRevision }`. Read both revisions from
+`design.screen.elements`. The executor requests human confirmation for the exact screen
+and revisions. An intervening board edit requires a fresh read and confirmation.
+
+Success returns `{ revision, screenId }`. The screen moves to Trash, its incoming and outgoing
+hotspots and component bindings are removed, and the flow start is cleared if it pointed to
+that screen. Finish the turn to close its checkpoint. Restoring that checkpoint requires a
+separate confirmation and recovers the card, links, bindings and flow start.
+
 ### Inspect a screen element
 
 Call `design.screen.inspect` with `{ boardId, screenId, handle }` through the host's executor.
