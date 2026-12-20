@@ -97,8 +97,9 @@ test('Chromium rulers stay screen-local and let card drags pass through', { time
   await browser.eval('document.querySelector("aside input").click()');
   await browser.waitFor('document.querySelectorAll("[data-canvas-rulers]").length === 2');
   assert.equal(await browser.eval('document.querySelectorAll("[data-canvas-guide]").length'), 0);
+  await browser.eval('document.querySelector("aside button").click()');
+  await browser.waitFor('Boolean(document.querySelector("aside input[type=number]"))');
   await browser.eval(`(() => {
-    document.querySelector('aside button').click();
     const input = document.querySelector('aside input[type=number]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '100');
     input.dispatchEvent(new Event('input', { bubbles: true }));
