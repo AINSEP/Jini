@@ -199,7 +199,9 @@ export function useChatPaneRuntimeInventory({
   };
 }
 
-// A fresh read can recover a stale catalog, but scheduling still respects discovery cooldowns.
+// Pending retries go past any host cache: a cached snapshot is what is stuck.
+// A successful but pending answer needs a fresh read even if the host cache lasts longer.
+// The timer distinguishes that cache lifetime from an active discovery cooldown.
 function scheduleCatalogRetry(retry: InventoryRetry, refreshAt: number | undefined, agents: readonly ChatPaneAgent[], reload: () => void): boolean {
   const now = Date.now();
   const nextRefreshAt = refreshAt ?? now;
@@ -346,7 +348,10 @@ interface InventoryRetry {
   answered(input: { pending: boolean }): void;
   /** True while a discovery window exists, including after it stalled. */
   hasPendingWindow(): boolean;
-  /** Advances backoff; unanswered failures repeat the last step, pending discovery stops at its budget. */
+  /** Advances backoff; unanswered failures repeat the last step, pending discovery stops at its budget.
+   *  `capCacheDelay` is for a successful pending answer whose host cache deadline may exceed the next
+   *  backoff step: the read is fresh anyway, so its cache delay is capped inside the window.
+   *  The caller computes that cap only for stale inventory lifetimes before passing the deadline. */
   schedule(attempt: () => void, options?: { pending?: boolean; nextRefreshAt?: number }): boolean;
   /** Whether the last answer left agents awaiting a catalog with no retry left to schedule. */
   isStalled(): boolean;

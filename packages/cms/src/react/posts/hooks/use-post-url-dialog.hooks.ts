@@ -62,7 +62,8 @@ export function usePostUrlDialog({ editor, getEmbedUrlFromYoutubeUrl }: { editor
     if (kind !== null) return;
     const trigger = opener.current;
     opener.current = null;
-    // An injected dialog can omit opener restoration; wait until its modal layout cleanup.
+    // The dialog's layout cleanup restores the opener first; TipTap owns the final focus.
+    // An injected dialog can omit opener restoration, so the controller also ensures it here.
     if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     // Insertion returns to the editor after the opener; cancellation leaves focus on the opener.
     if (focusAfterInsert.current) {
