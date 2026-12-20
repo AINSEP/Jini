@@ -21,6 +21,8 @@ const layers: Readonly<Record<string, number>> = {
   'http-kit': 3, sidecar: 3, 'agent-runtime': 3, cli: 3, agentic: 3,
   'capability-providers': 3, registry: 3,
   'file-processor': 3,
+  // Office contracts sit above platform storage and below agent plugin composition.
+  office: 3,
   daemon: 4, 'user-management': 4, cms: 4, 'cms-forms': 4, mcp: 4,
   integrations: 4, 'agent-plugins': 4, devops: 4, chat: 4, plugins: 4, analytics: 4,
   // Connectors compose the MCP federation store (L4) through an optional peer, so they sit above it.

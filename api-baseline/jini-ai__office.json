@@ -1,0 +1,94 @@
+{
+ "./deck": {
+  "types": "./dist/deck.d.ts",
+  "symbols": {
+   "Deck": "type:1be275d9bf"
+  }
+ },
+ "./docs": {
+  "types": "./dist/docs.d.ts",
+  "symbols": {
+   "Doc": "type:bfc56a480f"
+  }
+ },
+ "./export": {
+  "types": "./dist/export.d.ts",
+  "symbols": {
+   "Artifact": "interface:beeb025d48",
+   "ArtifactLinkRef": "type:931321bb3c",
+   "ArtifactPage": "type:aa4e9fce8f",
+   "ArtifactPreconditions": "interface:85df036094",
+   "ArtifactQuery": "type:39a52a3f71",
+   "ArtifactRef": "type:b3ff229ec1",
+   "ArtifactRename": "interface:2d351fc7bd",
+   "ArtifactShare": "interface:01557fdf80",
+   "ArtifactTrash": "interface:bfb6cd4c2d",
+   "ArtifactWrite": "interface:ccd84a6c29",
+   "FileDelivery": "interface:0fb394751d",
+   "OfficeArtifacts": "interface:1b063f05d4",
+   "OfficeChartImage": "interface:d9c3ee2072",
+   "OfficeFile": "interface:a5fa13c46c"
+  }
+ },
+ "./notes": {
+  "types": "./dist/notes.d.ts",
+  "symbols": {
+   "Note": "type:a6e9e42bf7"
+  }
+ },
+ "./pdf": {
+  "types": "./dist/pdf.d.ts",
+  "symbols": {
+   "Pdf": "type:dfcc15f18b"
+  }
+ },
+ "./stickies": {
+  "types": "./dist/stickies.d.ts",
+  "symbols": {
+   "Sticky": "type:65740a0616"
+  }
+ },
+ "./storage": {
+  "types": "./dist/storage.d.ts",
+  "symbols": {
+   "BlobRef": "type:473dac6cb9",
+   "HistoryEntry": "interface:2bac86f5b1",
+   "OfficeAbortSignal": "interface:1317d0e2db",
+   "OfficeBlobStore": "interface:4876435864",
+   "OfficeError": "class:de62fa3f00",
+   "OfficeErrorCode": "type:aa4532053a",
+   "OfficeRef": "type:937ed38a63",
+   "OfficeTransaction": "interface:ff7ade89ab",
+   "OfficeUnitOfWork": "interface:895ca6efed",
+   "Page": "interface:26b8373fb7",
+   "PageQuery": "interface:110a3b2521",
+   "RevisionMatch": "type:e9873cb70b",
+   "RevisionedStore": "interface:c9091cf5b2",
+   "RevisionedTransaction": "interface:5e11d4f332",
+   "RowQuery": "interface:0c60f5d8a6",
+   "SourceRef": "type:427cb3d15b",
+   "SourceWriteback": "interface:9486010a0a",
+   "SourceWritebackPort": "interface:569fa26864",
+   "StagedBlob": "type:e53afd3896",
+   "Versioned": "type:48f0e3a388"
+  }
+ },
+ "./testing": {
+  "types": "./dist/testing.d.ts",
+  "symbols": {
+   "MemoryFileDelivery": "interface:b432669d62",
+   "MemoryUnitOfWork": "interface:cffb905cc4",
+   "bindMemorySourceWriteback": "function:283ffe143e",
+   "createMemoryBlobStore": "function:c904b717d1",
+   "createMemoryFileDelivery": "function:27f81d75b8",
+   "createMemoryOffice": "function:2236f2e580",
+   "createMemoryUnitOfWork": "function:8d7dd88e30"
+  }
+ },
+ "./workbook": {
+  "types": "./dist/workbook.d.ts",
+  "symbols": {
+   "Workbook": "type:7f271c8502"
+  }
+ }
+}

@@ -1,0 +1,27 @@
+# @jini-ai/office
+
+Host-neutral Office contracts for editing, persistence and file publication. Import only the piece you need.
+
+```ts
+import type { Workbook } from '@jini-ai/office/workbook';
+```
+
+| Subpath | Contents |
+| --- | --- |
+| `/docs` | Document model name |
+| `/deck` | Slide deck model name |
+| `/workbook` | Workbook model name |
+| `/pdf` | PDF model name |
+| `/export` | File and chart-image values, artifact publication, host file delivery |
+| `/notes` | Note model name |
+| `/stickies` | Sticky model name |
+| `/storage` | Opaque references, revisioned storage and history, unit of work, source writeback, blobs and coded errors |
+| `/testing` | In-memory fixtures for storage, artifact publication, source writeback and delivery |
+
+The package exposes subpaths only. The model names are placeholders for later Office units. All entries are universal and independently importable.
+
+Hosts bind their own identifiers to `OfficeRef` at their storage or transport boundary. A revisioned store commits row and history changes together. For a change that spans entities, use `OfficeUnitOfWork.transact` and enlist each store with `tx.store(entity)`. Bind source writeback to the active transaction when it accompanies a document edit.
+
+Supply `ifMatch.destination` for artifact publication. Use a revision to replace an existing artifact or `null` to create one. Supply `ifMatch.source` with the source ref and its `expectedRevision` when the bytes derive from a saved source. Publication checks the revisions inside the transaction and commits the whole batch together. Hosts deliver downloads through `FileDelivery`.
+
+The in-memory fixture stores structured-cloneable data and assigns revision 1 at creation. Compare-and-swap and trash changes increment revisions. Enlist related writes using the transaction handles the callback receives. The fixture reads committed state through the outer store and serializes top-level transactions. Use the enlisted stores for reads and writes during a transaction.

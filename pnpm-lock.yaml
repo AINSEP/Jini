@@ -1713,6 +1713,8 @@ importers:
         specifier: 4.3.0
         version: 4.3.0
 
+  packages/office: {}
+
   packages/platform:
     dependencies:
       '@jini-ai/core':

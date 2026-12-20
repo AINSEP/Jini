@@ -1610,4 +1610,18 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Type undo and redo payloads with a host-defined shape | @jini-ai/core | Use CommandHistoryStep<Payload>. Omitting Payload keeps the JsonValue contract. |
 | Carry plugin name, description and tool-title translations with source hashes | @jini-ai/agent-plugins/manifest, @jini-ai/plugin-catalog/catalog | Supply optional i18n and i18nSources in the plugin identity extension. The catalog also reads the published agent plugin i18n-sources.json sidecar. |
 | Migrate a legacy static MCP grant using the issuer configured by the host | `@jini-ai/integrations/api-connections` | Pass `GrantMigrationDeps.configuredIssuer` with guarded discovery when the grant has no resource or discovery URL. Exact metadata matches preserve `resource: null` for refresh. |
+
+## capability · `@jini-ai/office`
+
+| Entry point | Capability | Use |
+|---|---|---|
+| `@jini-ai/office/deck` | Slide deck model name. | `Deck` |
+| `@jini-ai/office/docs` | Document model name. | `Doc` |
+| `@jini-ai/office/export` | File and chart-image values, revision-checked artifact publication and host file delivery. | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` |
+| `@jini-ai/office/notes` | Note model name. | `Note` |
+| `@jini-ai/office/pdf` | PDF model name. | `Pdf` |
+| `@jini-ai/office/stickies` | Sticky model name. | `Sticky` |
+| `@jini-ai/office/storage` | Revisioned storage, shared transactions, source writeback and staged blobs. | `OfficeRef`, `RevisionMatch`, `Versioned`, `PageQuery`, `RowQuery`, `Page`, `HistoryEntry`, `RevisionedStore`, `RevisionedTransaction`, `OfficeTransaction`, `OfficeUnitOfWork`, `SourceRef`, `SourceWriteback`, `SourceWritebackPort`, `BlobRef`, `StagedBlob`, `OfficeAbortSignal`, `OfficeBlobStore`, `OfficeErrorCode`, `OfficeError` |
+| `@jini-ai/office/testing` | In-memory Office fixtures for revision, blob, artifact and delivery contracts. | `createMemoryBlobStore`, `createMemoryFileDelivery`, `MemoryFileDelivery`, `createMemoryUnitOfWork`, `MemoryUnitOfWork`, `bindMemorySourceWriteback`, `createMemoryOffice` |
+| `@jini-ai/office/workbook` | Workbook model name. | `Workbook` |
 | Record undo and redo history with host-defined payloads | `@jini-ai/core` | Use `createCommandHistoryRecorder<Payload>` with caller-owned stacks or a `CommandHistoryPort<Payload>`. Omitting Payload defaults to JsonValue. |
