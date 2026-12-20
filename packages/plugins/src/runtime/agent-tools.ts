@@ -87,14 +87,13 @@ export function createPluginAgentToolCatalog({ copy }: { copy: PluginHostCopy },
   {
     name: pluginManagementToolIds.list,
     purpose: "List installed site-runtime plugins and Agent Plugins with status and exports.",
-    description:
-      "Read the plugin inventory: every discovered site-runtime plugin (built-in and site-installed) and every installed Agent Plugin in this workspace.\n" +
-      "Use when: You need to inspect installed plugins, find a plugin's family and ID, check enabled state, validation status, trust tier, conflicts, or list Agent Plugin skills and embeddable exports before enabling, uninstalling, or calling plugin tools.\n" +
-      "Don't use when: You want to search local Agent Plugins by task or capability query — use search_agent_plugin_local instead. To turn a plugin on or off, use plugins_set_enabled; to install or remove a plugin, use plugins_install or plugins_uninstall.\n" +
-      "Arguments: None ({}). Any supplied fields are rejected.\n" +
-      "Returns: { plugins, agentPlugins }. Enabled site-runtime entries return id, name, version, source, trust tier, validation status, enabled state, validation errors, and conflicts; disabled site-runtime entries return { id, enabled: false, status, description }. Active Agent Plugins return { pluginId, version, archiveDigest, skills, exports }; inactive ones return { pluginId, enabled: false, description } (agentPlugins degrades to [] if Agent Plugin indexing fails).\n" +
-      "Side effects: None — read-only discovery scan; changes no plugin state.\n" +
-      "Fails when: Unexpected arguments are supplied (ToolInputError), caller lacks admin.plugins.read permission (ForbiddenError), or site-plugin discovery/activation storage fails.",
+    description: `Read the plugin inventory: every discovered site-runtime plugin (built-in and site-installed) and every installed Agent Plugin in this workspace.
+Use when: You need to inspect installed plugins, find a plugin's family and ID, check enabled state, validation status, trust tier, conflicts, or list Agent Plugin skills and embeddable exports before enabling, uninstalling, or calling plugin tools.
+Don't use when: You want to search local Agent Plugins by task or capability query — use search_agent_plugin_local instead. To turn a plugin on or off, use plugins_set_enabled; to install or remove a plugin, use plugins_install or plugins_uninstall.
+Arguments: None ({}). Any supplied fields are rejected.
+Returns: { plugins, agentPlugins }. Enabled site-runtime entries return id, name, version, source, trust tier, validation status, enabled state, validation errors, and conflicts; disabled site-runtime entries return { id, enabled: false, status, description }. Active Agent Plugins return { pluginId, version, archiveDigest, skills, exports }; inactive ones return { pluginId, enabled: false, description } (agentPlugins degrades to [] if Agent Plugin indexing fails).
+Side effects: None — read-only discovery scan; changes no plugin state.
+Fails when: Unexpected arguments are supplied (ToolInputError), caller lacks admin.plugins.read permission (ForbiddenError), or site-plugin discovery/activation storage fails.`,
     metadata: {
       search: {
         keywords: "plugins list inventory installed extensions site runtime agent plugins enabled status exports",

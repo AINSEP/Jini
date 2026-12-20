@@ -39,11 +39,11 @@ export function createExternalMcpOperationsToolCatalog({ copy }: { copy: Externa
     purpose: "Probe a saved external MCP server once to verify reachability and list its advertised tools.",
     description: `Tests a saved external MCP connection by connecting once, listing advertised tools and closing.
 Use when: Checking live reachability of a saved external MCP server and inspecting which remote tools it advertises or which would be refused.
-Don't use when: Checking the assistant's actual live admitted tool roster (use external_mcp_get_admissions), listing saved server configurations to find an id (use ${copy.listToolName}), or opening the setup form to configure a server (use external_mcp_save).
-Arguments: Pass id, the required non-empty saved server ID of 1–64 characters from ${copy.listToolName}. Pass only id and keep credentials out of arguments.
+Don't use when: Checking the assistant's actual live admitted tool roster (use external_mcp_get_admissions), or opening the setup form to configure a server (use external_mcp_save).
+Arguments: Pass id, the required non-empty saved server ID of 1–64 characters from the inventory tool named in the usage notes. Pass only id and keep credentials out of arguments.
 Returns: {tools, probedAt} listing the remote server's advertised tools and the probe timestamp.
 Side effects: Opens and closes one probe connection and may refresh and persist a saved OAuth grant; does not invoke remote tools or modify the assistant's live tool roster.
-Fails when: Input contains unsupported fields or an invalid id (ToolInputError), caller lacks the external MCP manage permission (ToolPermissionDeniedError), workspace probe rate limit is exceeded (ToolInputError), or the probe fails (ToolInputError). Underlying probe codes include INVALID_MCP_SERVER, MCP_SERVER_DISABLED, PROBE_UNSUPPORTED_TRANSPORT, MCP_AUTH_REJECTED, MCP_TIMEOUT, and MCP_SERVER_UNREACHABLE.
+Fails when: Input contains unsupported fields or an invalid id (ToolInputError), caller lacks the external MCP manage permission (ForbiddenError), workspace probe rate limit is exceeded (ToolInputError), or the probe fails (ToolInputError). Underlying probe codes include INVALID_MCP_SERVER, MCP_SERVER_DISABLED, PROBE_UNSUPPORTED_TRANSPORT, MCP_AUTH_REJECTED, MCP_TIMEOUT, and MCP_SERVER_UNREACHABLE.
 Keywords: test mcp server, probe mcp connection, check remote tools. Example requests: "Test whether our saved external MCP server is reachable." "Check which tools this external MCP connection is advertising."`,
     sideEffects: "mutates-durable-state",
     authorization: { permission: EXTERNAL_MCP_MANAGE_PERMISSION },
@@ -59,7 +59,7 @@ Don't use when: Probing a single saved server endpoint on demand (use external_m
 Arguments: None; pass an empty object or omit arguments (any unexpected fields are refused).
 Returns: {connections} plus optional configFailures when configuration errors exist, preserving the live server report.
 Side effects: May start server federation and refresh and persist saved OAuth grants; does not modify tool grants or saved server settings.
-Fails when: Input contains unsupported fields (ToolInputError), caller lacks the external MCP manage permission (ToolPermissionDeniedError), or the live admissions report is unavailable (ToolInputError wrapping the message from AGENT_DAEMON_UNAVAILABLE).
+Fails when: Input contains unsupported fields (ToolInputError), caller lacks the external MCP manage permission (ForbiddenError), or the live admissions report is unavailable (ToolInputError wrapping the message from AGENT_DAEMON_UNAVAILABLE).
 Keywords: mcp admissions, live mcp tools, external tool roster. Example requests: "Which external MCP tools are actually available to the assistant right now?" "Check if any external MCP tools were refused or failed to load."`,
     sideEffects: "mutates-durable-state",
     authorization: { permission: EXTERNAL_MCP_MANAGE_PERMISSION },
