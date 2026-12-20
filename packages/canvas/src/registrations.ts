@@ -37,7 +37,10 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.component.detach': 'Unlink an existing instance while preserving its saved HTML.',
   'design.component.setProps': 'Set the property values of one instance and materialize them into its element.',
   'design.component.resetProps': 'Clear selected instance property overrides so those slots use their component defaults.',
-  'design.component.list': 'List board-local component definitions, instances and explicit overrides.',
+  'design.component.addVariant': 'Add an exact row to a board-local HTML component’s variant matrix.',
+  'design.component.removeVariant': 'Remove a variant row that no linked instance selects.',
+  'design.component.setVariant': 'Select an exact variant for one linked instance, or send null to restore its base HTML with the same overrides.',
+  'design.component.list': 'List board-local component definitions and variant matrices, instances and explicit overrides.',
   'design.token.list': 'List board-local typed CSS variable tokens.',
   'design.token.set': 'Set a named board-local CSS variable with a color, length or number value.',
   'design.board.arrange': 'Arrange board screens, reference images and marks by ID, through the same revision fence as dragging.',
@@ -189,6 +192,10 @@ export function createDesignCanvas(dependencies: DesignCanvasDependencies, { res
   };
 }
 
+const variantWrites: ReadonlySet<DesignCommandId> = new Set([
+  'design.component.addVariant', 'design.component.removeVariant', 'design.component.setVariant',
+]);
+
 const lifecycleTools: ReadonlySet<DesignCommandId> = new Set(['design.screen.create', 'design.screen.duplicate', 'design.screen.explore', removeId]);
 
 function available({ toolId, dependencies, screenIds }: {
@@ -196,6 +203,8 @@ function available({ toolId, dependencies, screenIds }: {
 }): boolean {
   // Lifecycle tools share the host ID allocator and the revision fence.
   if (lifecycleTools.has(toolId)) return typeof screenIds?.newId === 'function';
+  // Variant writes validate authored slots and need the rich HTML analyzer.
+  if (variantWrites.has(toolId)) return typeof dependencies.html.analyze === 'function';
   // PNG and PDF renderers do not necessarily support the independent SVG capability.
   if (toolId === 'design.export.svg') return typeof dependencies.render?.renderSvg === 'function' && Boolean(dependencies.output);
   if (toolId.startsWith('design.export.') || toolId === 'design.markup.capture') return Boolean(dependencies.render && dependencies.output);
