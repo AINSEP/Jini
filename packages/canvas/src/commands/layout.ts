@@ -1,9 +1,11 @@
 import type { Invocation } from '../command-dispatch.js';
 import type { CanvasInlineDeclaration, CanvasLayoutEntry, CanvasScreenLayout } from '../contracts.js';
+import { readAnchors } from './constraints.js';
+import { assertBoardIdentity, measureScreen } from './inspect.js';
 import type { Mutation } from './mutations.js';
 import { decodeStyleAttribute, literalValue, readInlineStyle } from './inline-style.js';
 import { diagnosticLabel, fieldError, id, record, rejectInput, type Input } from './input.js';
-import { assertComponentEdit, elementByHandle, elementsFor, patchGeneratedStyle, replaceScreen, screenById } from './screen.js';
+import { assertComponentEdit, checkedStyle, elementByHandle, elementsFor, patchGeneratedStyle, replaceScreen, screenById } from './screen.js';
 
 type Updates = ReadonlyMap<string, string | null>;
 
@@ -123,19 +125,6 @@ function layoutConflict(property: string, handle: string): never {
   return rejectInput('canvas.layout.conflict', `Resolve ${property} on ${diagnosticLabel(handle)} before applying layout.`);
 }
 
-function checkedStyle(source: string, handle: string, updates: Updates): readonly CanvasInlineDeclaration[] {
-  const decoded = decodeStyleAttribute(source);
-  const declarations = readInlineStyle(decoded);
-  if (source === decoded) return declarations;
-  const managed = (rows: readonly CanvasInlineDeclaration[]) => rows.map(row => row.property).filter(key => updates.has(key));
-  const original = managed(readInlineStyle(source, { rawAttribute: true }));
-  const effective = managed(declarations);
-  const mismatched = effective.find((key, index) => key !== original[index]) ?? original[effective.length];
-  // Encoded names or delimiters can hide declarations from the raw source patcher.
-  if (mismatched) layoutConflict(mismatched, handle);
-  return declarations;
-}
-
 export function setLayout({ board, input, html }: Mutation) {
   const updates = parseUpdates(input);
   const screen = screenById({ board, screenId: id(input, 'screenId') });
@@ -197,21 +186,28 @@ function layoutEntry(handle: string, style: string): CanvasLayoutEntry {
   const declarations = readInlineStyle(style);
   const values = effectiveValues(declarations);
   const position = values.get('position');
-  // TODO(job 13): Decode constraint anchors. TODO(job 13, using job 06): Attach revision-bound boxes.
+  const anchors = readAnchors(values);
   return {
     handle, declarations, mode: mode(values), sizing: sizing(values),
     position: position === 'static' || position === 'relative' || position === 'absolute' ? position : 'unknown',
+    ...(anchors && { anchors }),
   };
 }
 
-export function readLayout({ board, dependencies: { html }, input, context }: Invocation): CanvasScreenLayout {
+export async function readLayout(invocation: Invocation): Promise<CanvasScreenLayout> {
+  const { board, dependencies: { html, measure }, input, context, turn } = invocation;
   context.signal.throwIfAborted();
+  assertBoardIdentity(board.id, turn.boardId);
   const screen = screenById({ board, screenId: id(input, 'screenId') });
   const elements = elementsFor({ screen, html });
   // A filtered read must report a missing handle instead of returning an ambiguous empty list.
   const selected = input.handle === undefined ? elements : [
     elementByHandle({ screen, html, elements, handle: id(input, 'handle') }),
   ];
-  return { revision: board.revision, entries: selected.map(row =>
-    layoutEntry(row.handle, decodeStyleAttribute(row.style?.value ?? ''))) };
+  const entries = selected.map(row => layoutEntry(row.handle, decodeStyleAttribute(row.style?.value ?? '')));
+  // Source-only hosts can still read the authored layout and pins.
+  if (!measure) return { revision: board.revision, entries, measurementCoverage: 'unbound' };
+  const boxes = await measureScreen(invocation, screen.id, entries.map(row => row.handle), 'screen layout');
+  return { revision: board.revision, measurementCoverage: 'computed',
+    entries: entries.map(row => ({ ...row, box: boxes.get(row.handle)!.box })) };
 }

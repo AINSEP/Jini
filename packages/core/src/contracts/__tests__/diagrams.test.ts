@@ -85,3 +85,19 @@ it('checks row IDs only for known endpoints naming a row', () => {
   expect(hasMissingDiagramRow(node, undefined)).toBe(false);
   expect(hasMissingDiagramRow(undefined, 'r')).toBe(false);
 });
+
+it('indexes row identities independently of the number of references', () => {
+  function readsFor(count: number): number {
+    let reads = 0;
+    const rows = Array.from({ length: count }, (_, index) => ({
+      get id() { reads++; return String(index); },
+      label: 'Column',
+    }));
+    const nodes = [{ id: 'table', title: 'Table', rows }];
+    const edges = rows.map((_, index) => ({ from: 'table', to: 'table', toRow: String(index) }));
+    expect(validateDiagramSpec({ spec: { nodes, edges } })).toEqual([]);
+    return reads;
+  }
+
+  expect(readsFor(64)).toBe(2 * readsFor(32));
+});

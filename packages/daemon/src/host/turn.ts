@@ -203,7 +203,10 @@ export function bindStartTurn<Scope, Signals, Message>(
     assertOpen(state);
     const run = await beginRun({ state, contextRef: required.identity.contextRef, agentId: input.agentId, scope, runId }, conversation);
     assertOpen(state);
+    const runtime = required.run.agentRuntime;
+    const def = runtime.defs.get({ id: input.agentId });
     const audit = createRunAudit({
+      catalogNamesRequireEvidence: def ? runtime.strategies.for({ def }).catalogNamesRequireEvidence : undefined,
       location: { runId: run.id, site: plan.auditLocation, chatId: run.conversationId ?? run.id, provider: input.agentId },
       identity: required.identity, lifecycle: state.lifecycle, conversations: required.conversations,
       reporter, redact: args => required.diagnostics.redact(args),

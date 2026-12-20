@@ -601,3 +601,65 @@ describe('screen snapshot SVG artifacts', () => {
     expect(dependencies.output.put).toHaveBeenCalledTimes(port === 'render' ? 0 : 1);
   });
 });
+
+describe('screen exploration', () => {
+  const toolId = 'design.screen.explore';
+  const input = { boardId: 'demo', expectedRevision: 0, screenId: 'start', screenRevision: 0, count: 6 } satisfies DesignCommandInput<typeof toolId>;
+
+  function fixture(screens: (seed: CanvasSnapshot) => CanvasSnapshot['screens'] = seed => seed.screens,
+    candidates = Array.from({ length: 6 }, (_, index) => 'copy-' + (index + 1))) {
+    const { seed, dependencies } = designFixture();
+    const board = { ...seed, screens: screens(seed) };
+    const store = createMemoryCanvasStore({ boards: [board] });
+    const commit = vi.spyOn(store, 'commit');
+    const turn = { boardId: seed.id, principal: dependencies.principal, run: { id: 'explore' } };
+    const ids = candidates.values();
+    const newId = vi.fn(() => ids.next().value!);
+    const authorize = vi.fn((): 'allow' | 'deny' => 'allow');
+    const ports = { ...dependencies, store, policy: { authorize } };
+    const canvas = createDesignCanvas(ports, { designCommands: { ids: { newId }, authorize: async () => turn } });
+    const registry = createToolRegistry({});
+    canvas.register({ registry });
+    const executor = createToolExecutor({ registry });
+    return { board, store, commit, turn, newId, authorize, canvas, ports, execute: (fields: unknown) =>
+      executor.execute({ ...turn, toolId, input: fields }) };
+  }
+
+  it('projects six ordered copies from one commit and one turn checkpoint', async () => {
+    const { execute, store, commit, canvas, turn, ports, authorize, newId } = fixture();
+    expect(createDesignCanvas(ports).registrations.map(row => row.descriptor.id)).not.toContain(toolId);
+    expect(canvas.registrations.find(row => row.descriptor.id === toolId)?.descriptor)
+      .toMatchObject({ readOnly: false, sideEffects: 'mutates-durable-state' });
+    authorize.mockReturnValueOnce('deny');
+    expect(await execute(input)).toMatchObject({ status: 'denied' });
+    expect(newId).not.toHaveBeenCalled();
+
+    const screenIds = ['copy-1', 'copy-2', 'copy-3', 'copy-4', 'copy-5', 'copy-6'];
+    expect(await execute(input)).toMatchObject({ status: 'completed', output: { revision: 1, screenIds } });
+    const saved = await store.read(turn);
+    expect(saved?.screens.slice(2)).toEqual(screenIds.map((id, index) => ({
+      ...saved!.screens[0], id, revision: 0, title: 'Screen copy', x: 1682 + index * 832,
+    })));
+    expect(commit).toHaveBeenCalledTimes(1);
+    await canvas.finishTurn({ ...turn, status: 'completed' });
+    expect(await store.checkpoints(turn)).toMatchObject([{ before: { revision: 0 }, after: saved }]);
+  });
+
+  const crowded = (seed: CanvasSnapshot) => [seed.screens[0]!, ...Array.from({ length: 48 }, (_, index) => ({
+    ...seed.screens[1]!, id: 'existing-' + index,
+  }))];
+  const noRoom = (seed: CanvasSnapshot) => [{ ...seed.screens[0]!, width: 100_000 }];
+  it.each([
+    { name: 'seven copies', count: 7, message: /count must be .+ Details: canvas.input.field$/u },
+    { name: '49 active screens plus two', count: 2, screens: crowded, message: /2 copies would exceed 50 active screens\. Details: canvas.screen.capacity$/u },
+    { name: 'collision on copy three', count: 3, ids: ['first', 'second', 'first'], message: /Allocated ID first is already reserved\. Details: canvas.screen.id$/u },
+    { name: 'no room beside the source', count: 1, screens: noRoom, message: /No free position remains beside start\. Details: canvas.screen.space$/u },
+  ])('leaves the board untouched for $name', async ({ count, screens, ids, message }) => {
+    const { execute, board, store, commit, turn, canvas } = fixture(screens, ids);
+    expect(await execute({ ...input, count })).toMatchObject({ status: 'failed', error: expect.stringMatching(message) });
+    expect(commit).not.toHaveBeenCalled();
+    expect(await store.read(turn)).toEqual(board);
+    await canvas.finishTurn({ ...turn, status: 'completed' });
+    expect(await store.checkpoints(turn)).toEqual([]);
+  });
+});

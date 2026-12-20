@@ -1,6 +1,7 @@
 import { setImmediate } from 'node:timers/promises';
 import { serializeTraceAccess, type SqliteTraceDatabase } from './contract.js';
 import type { Statement } from './statements.js';
+import { SqliteTraceFailure } from './failures.js';
 
 const CAPACITY = 2_048;
 const INCIDENT_RESERVE = 128;
@@ -9,20 +10,13 @@ const BATCH_SIZE = 128;
 type CreateStatements = () => readonly Statement[];
 type FailureReporter = (input: { readonly error: unknown }) => void;
 
-export class SqliteTraceBatchError extends Error {
-  readonly code = 'sqlite_trace_batch_failed' as const;
-
-  constructor(cause: unknown) {
-    super('The SQLite trace writer could not commit a batch. The batch was dropped.', { cause });
-  }
-}
-
 interface WriterOptions {
   connect(): Promise<SqliteTraceDatabase>;
   serialize<T>(work: () => Promise<T>): Promise<T>;
   afterCommit(db: SqliteTraceDatabase): Promise<void> | undefined;
   close(db: SqliteTraceDatabase): Promise<void>;
   report: FailureReporter;
+  shutdown(): void;
 }
 
 async function commitBatch(db: SqliteTraceDatabase, batch: readonly CreateStatements[], dropped: number) {
@@ -96,7 +90,8 @@ export function createWriteQueue(options: WriterOptions) {
     } catch (cause) {
       // Count the entire rolled-back batch. Retrying automatically could spin on a broken disk.
       dropped += batch.length;
-      options.report({ error: new SqliteTraceBatchError(cause) });
+      // Connection setup has already classified the failing phase and removed driver details.
+      options.report({ error: cause instanceof SqliteTraceFailure ? cause : new SqliteTraceFailure('batch', cause, true) });
     } finally {
       inFlight = 0;
       barrier.complete(batch.length);
@@ -133,6 +128,7 @@ export function createWriteQueue(options: WriterOptions) {
     close: () => closing ??= Promise.resolve(active).then(async () => {
       if (db) await options.close(db);
       db = undefined;
+      options.shutdown();
     }),
   };
 }

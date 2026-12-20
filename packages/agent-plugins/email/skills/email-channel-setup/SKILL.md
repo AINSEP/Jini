@@ -1,5 +1,5 @@
 ---
-name: channel-setup
+name: email-channel-setup
 description: Connect dedicated IMAP and SMTP mailboxes for authenticated inbound messages and threaded replies.
 ---
 

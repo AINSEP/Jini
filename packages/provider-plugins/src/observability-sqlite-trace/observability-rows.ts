@@ -4,7 +4,7 @@ import { ERROR_KEY, SPAN_KEY, update, upsert, type Statement } from './statement
 
 /** Evidence text is bounded like a stack: a guard's samples must fit one row, not grow the file. */
 const MAX_DETAILS_CHARS = 16_384;
-const GUARD_ID_FIELDS = new Set(['traceId', 'runId', 'turnId', 'openChatId']);
+const GUARD_ID_FIELDS: ReadonlySet<string> = new Set(['traceId', 'runId', 'turnId', 'openChatId']);
 
 interface RowSettings {
   tags: SqliteTraceTags;

@@ -87,6 +87,13 @@ describe('installed package stdio calls', () => {
     expect(f.credentialEnv).not.toHaveBeenCalled();
     expect(f.open).not.toHaveBeenCalled();
   });
+  it.each(['JINI_PLUGIN_MCP_MODULE', 'jini_plugin_mcp_module'])('keeps %s under host control', async key => {
+    const f = fixture();
+    f.credentialEnv.mockResolvedValue({ API_KEY: 'private-token', [key]: 'file:///different-runtime.js' });
+    const grant = f.api.issueCredentialGrant({ scope, credentialRef: 'vault-row' });
+    await expect(f.api.call(f.request, { grant })).rejects.toThrow('Plugin request failed');
+    expect(f.open).not.toHaveBeenCalled();
+  });
   it('rejects forged grants and containment failures before starting a child', async () => {
     const f = fixture();
     await expect(f.api.call(f.request, { grant: {} as never })).rejects.toThrow('Plugin request failed');

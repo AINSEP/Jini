@@ -378,6 +378,13 @@ function statusDomainState(state: SenderDomainVerification["state"]): MailDomain
   return ["verified", "pending", "failed", "not_found"].includes(state) ? state as MailDomainState : undefined;
 }
 
+function statusDomainVerdict(verdict: SenderDomainVerification): SenderDomainVerification {
+  // Polling status is safe to log and share, so provider error bodies stay on the explicit diagnostic port.
+  if (verdict.state !== "unknown" || verdict.failure === undefined) return verdict;
+  return { state: verdict.state, providerId: verdict.providerId, ...(verdict.domain && { domain: verdict.domain }),
+    reason: "The provider domain check could not complete." };
+}
+
 /** Start independent reads together, then await lane keys and domain verification in that order.
  * Null means no sender; an unanswered check stays undefined and must not claim a sender is missing.
  * @complexity O(c + p) credential facts/providers, O(lanes) decrypts; domain work uses its own deadline. */
@@ -392,7 +399,7 @@ async function computeStatusReport<TRecord extends MailCredentialFact>(required:
   if (verdict.state === "unknown") recordError({ state, error: { providerId: verdict.providerId, source: "check" } });
   const status = computeMailStatus({ setting, registry: catalog.registry, hasCredential: id => credentials.has(id) }, domainState === undefined ? {} : { senderDomainState: domainState });
   const { providers } = deps.describeProviders({ catalog, records: rows, setting });
-  return { ...status, providers, refusals: catalog.refusals, checkedAt, senderDomainVerification: verdict };
+  return { ...status, providers, refusals: catalog.refusals, checkedAt, senderDomainVerification: statusDomainVerdict(verdict) };
 }
 
 /** Failed sends overlay cached status immediately; configuration alone never proves sending. */

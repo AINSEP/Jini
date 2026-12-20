@@ -32,11 +32,18 @@ test("unsafe, missing and fragment bases fall back to the final page URL", () =>
   assert.equal(md('<a href="javascript:x">J</a><a href="https://b.example"></a><img src="data:image/png,AA">'), "J");
 });
 
-test("pathologically deep nesting degrades to text BEFORE recursive library traversal", () => {
-  const deep = "<div>".repeat(5000) + "<b>deep</b><script>hidden</script>" + "</div>".repeat(5000);
-  assert.equal(md(deep), "deep");
-  assert.equal(htmlToText({ html: deep }), "deep");
-  assert.equal(readHtmlDocument({ html: deep + "<a href='/x'>x</a>", pageUrl }).links.length, 1);
+const deeplyNestedHtml = "<div>".repeat(5000) + "<b>deep</b><script>hidden</script>" + "</div>".repeat(5000);
+
+test("pathologically deep nesting degrades to Markdown text before recursive traversal", () => {
+  assert.equal(md(deeplyNestedHtml), "deep");
+});
+
+test("pathologically deep nesting degrades to plain text", () => {
+  assert.equal(htmlToText({ html: deeplyNestedHtml }), "deep");
+});
+
+test("document facts still include links after pathologically deep nesting", () => {
+  assert.equal(readHtmlDocument({ html: deeplyNestedHtml + "<a href='/x'>x</a>", pageUrl }).links.length, 1);
 });
 
 test("hostile table spans cannot amplify output; the existing first-row contract remains", () => {

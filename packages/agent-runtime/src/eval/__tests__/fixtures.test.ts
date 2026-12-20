@@ -106,7 +106,9 @@ it("handles request-local fixture errors without losing subsequent turns", async
     const url = server.baseUrl + "/v1beta/models/unit:streamGenerateContent";
     const failed = await fetch(url, { method: "POST" });
     expect(failed.status).toBe(500);
-    expect((await failed.json()).error.message).toBe("fake model server: scripted turn failed: Error: broken script");
+    expect(await failed.json()).toEqual({ error: {
+      code: 500, message: "fake model server: scripted turn failed: Error: broken script", status: "INTERNAL",
+    } });
     const success = await fetch(url, { method: "POST" });
     expect(JSON.parse((await success.text()).slice(6)).candidates[0].content.parts).toEqual([]);
   } finally {

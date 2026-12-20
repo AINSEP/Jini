@@ -61,8 +61,10 @@ describe('DoItForMe cron conformance', () => {
     expect(error.message).toBe('ROUTINE_CRON_NEVER_FIRES: "0 0 30 2 *" never matches a real date');
   });
 
-  it('rejects an invalid time zone with the existing schedule text', () => {
-    expect(() => next({ expression: '* * * * *', timezone: 'Mars/Base', after: '2026-01-01T00:00Z' })).toThrow(new Error('Invalid timezone: Mars/Base'));
+  it('rejects an invalid time zone with a code and specific text', () => {
+    expect(() => next({ expression: '* * * * *', timezone: 'Mars/Base', after: '2026-01-01T00:00Z' })).toThrow(expect.objectContaining({
+      code: 'ROUTINE_TIMEZONE_INVALID', message: 'ROUTINE_TIMEZONE_INVALID: Invalid timezone: Mars/Base',
+    }));
   });
 
   it('moves a Los Angeles fixed time out of the spring gap and fires it once in the fall fold', () => {
@@ -233,4 +235,26 @@ describe('nextCronRunAt', () => {
     expect(nextCronRunAt({ rule, timezone: 'UTC', now: new Date(8_640_000_000_000_000 - 30 * 86_400_000) })).toBeNull();
     expect(nextCronRunAt({ rule, timezone: 'UTC', now: new Date(Number.NaN) })).toBeNull();
   });
+});
+
+const grammarCases = [
+  ['0 9 * * SUN-SUN', ['2026-01-11T09:00:00.000Z', '2026-01-18T09:00:00.000Z']],
+  ['0 9 * * FRI-SUN', ['2026-01-09T09:00:00.000Z', '2026-01-10T09:00:00.000Z', '2026-01-11T09:00:00.000Z']],
+  ['0 9 * * SUN-MON', ['2026-01-11T09:00:00.000Z', '2026-01-12T09:00:00.000Z']],
+  ['0 9 * * 0-7', ['2026-01-08T09:00:00.000Z', '2026-01-09T09:00:00.000Z']],
+  ['0 9 * Jan,2 0,FRI-SUN/2,2', ['2026-01-09T09:00:00.000Z', '2026-01-11T09:00:00.000Z', '2026-01-13T09:00:00.000Z']],
+] as const;
+
+it.each(grammarCases)('finds the next instants for %s', (expression, expected) => {
+  let now = new Date('2026-01-08T00:00:00Z');
+  const rule = parseCron(expression);
+  const runs = expected.map(() => {
+    now = nextCronRunAt({ rule, timezone: 'UTC', now })!;
+    return now.toISOString();
+  });
+  expect(runs).toEqual(expected);
+});
+
+it.each(['0 9 * JAN2 *', '0 9 * * */MON'])('rejects the malformed operand in %s', (expression) => {
+  expect(() => parseCron(expression)).toThrow(expect.objectContaining({ code: 'ROUTINE_CRON_INVALID' }));
 });

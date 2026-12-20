@@ -235,7 +235,11 @@ describe('packed Canvas consumers', () => {
         import assert from 'node:assert/strict';
         import { createElement } from 'react';
         import { renderToStaticMarkup } from 'react-dom/server';
-        import { InspectPanel } from '@jini-ai/canvas/panels';
+        import { InspectPanel, LayoutPanel } from '@jini-ai/canvas/panels';
+        const layout = renderToStaticMarkup(createElement(LayoutPanel, {
+          selection: null, labels: { title: 'Layout', emptySelection: 'Select an element' },
+        }));
+        assert.equal(layout, '<section aria-label="Layout"><h3>Layout</h3><p>Select an element</p></section>');
         const html = renderToStaticMarkup(createElement(InspectPanel, {
           selection: null, labels: { title: 'Inspect element', emptySelection: 'Select an element' },
         }));

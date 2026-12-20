@@ -123,7 +123,7 @@ test("a browser that cannot open a context surfaces its error and has nothing to
 
 test("a caller that cancels while the deadline closes the page keeps the raw abort reason", async () => {
   // Only the budget's own per-step timer is frozen, so the native deadline (AbortSignal.timeout) always fires first.
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   try {
     const caller = new AbortController();
     const fake = fakeBrowser({ goto: () => new Promise(() => {}) }, { onClose: () => caller.abort(new Error("caller stop")) });

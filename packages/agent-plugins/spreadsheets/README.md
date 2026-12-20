@@ -4,7 +4,7 @@ Spreadsheets 0.1.0 is a Jini agent plugin for analyzing chat attachments with Ar
 
 The generic federation transport checks the current run's attachment grant and passes the file bytes as MCP metadata on that call. The server accepts no filesystem path or URL. Tables are held in the workspace connector's MCP process and are cleared on restart. Loading the same name replaces that table after a successful parse.
 
-CSV and TSV use the first row as headers. XLSX reads the first worksheet, uses cached formula values when present, and does not evaluate formulas. JSON accepts an array of row objects. The plugin accepts up to 4 MiB per attachment, 50,000 rows, 200 columns, and eight loaded tables. Workbook expansion is capped at 16 MiB. Numeric columns retain leading-zero identifiers as text.
+CSV and TSV use the first row as headers. Detection supports comma, semicolon, tab and pipe. For XLSX, pass an exact worksheet name with `sheet` or omit it for the first worksheet. Row 1 supplies the headers and formula cells use their cached values. JSON accepts an array of row objects. The plugin accepts up to 4 MiB per attachment, 50,000 rows, 200 columns, and eight loaded tables. Workbook expansion is capped at 16 MiB. Numeric columns retain leading-zero identifiers as text.
 
 ## Tools
 
@@ -12,11 +12,19 @@ CSV and TSV use the first row as headers. XLSX reads the first worksheet, uses c
 | --- | --- |
 | `spreadsheet_load` | Load the granted attachment into an optional `table` name. |
 | `spreadsheet_tables` | List loaded names and row counts. |
-| `spreadsheet_describe` | Show headers, types, five sample rows, and column statistics. |
+| `spreadsheet_describe` | Inspect worksheet names, the selected sheet, headers, inferred types, row count, sample rows and column statistics. |
 | `spreadsheet_query` | Run up to 12 steps and return the first 200 result rows, total row count, and a truncation flag. |
 | `spreadsheet_export` | Return `fileName`, `mediaType`, `data`, and `rowCount` as CSV or JSON. Pass the preview recipe to export the same result. |
 
-Omit `table` when exactly one is loaded. An empty recipe previews the original table. Export accepts up to 5,000 rows and 512 KiB and returns an error for larger results. CSV neutralizes formula-shaped text when opened in spreadsheet software.
+Omit `table` when exactly one is loaded. Describe, query and export also accept `jiniAttachmentId` with an optional XLSX `sheet` for a single operation on a granted attachment. An empty recipe previews the original table. Export accepts up to 5,000 rows and 512 KiB and returns an error for larger results. CSV neutralizes formula-shaped text when opened in spreadsheet software.
+
+## SQL and downloadable results
+
+Recipes use Arquero by default. With the optional `@duckdb/node-api` peer available to the connector process, pass `sql` instead of `steps` to query the selected worksheet as the table `sheet`. Quote column names returned by `spreadsheet_describe`. The adapter accepts one read-only statement and returns up to 100 rows with a truncation flag. It uses an isolated, memory-limited database with external access disabled.
+
+To download a complete SQL result, pass the same `sql` to `spreadsheet_export` with `format: "csv"` and an optional `fileName`. Exports reject partial results and enforce the 1,000-row SQL and 512 KiB output limits. The plugin page downloads returned CSV content.
+
+For host composition, `@jini-ai/agent-plugins/spreadsheets/analysis` exports the `SheetAnalysis` type and the default Arquero implementation. Import `createDuckDbAnalysis` from `@jini-ai/agent-plugins/spreadsheets/duckdb` to supply an optional SQL adapter. For an installed MCP copy, make the native peer resolvable from the connector's server file.
 
 ## Recipe examples
 

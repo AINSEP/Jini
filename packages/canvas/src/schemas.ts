@@ -1,5 +1,5 @@
 import type { BoardArrangement } from './commands/board.js';
-import type { CanvasComponentPropertyType, CanvasDrawingElement, CanvasFlowTransition, CanvasGrid, CanvasGuide, CanvasLayoutChild, CanvasLayoutContainer } from './contracts.js';
+import type { CanvasComponentPropertyType, CanvasConstraintAxis, CanvasConstraints, CanvasDrawingElement, CanvasFlowTransition, CanvasGrid, CanvasGuide, CanvasLayoutChild, CanvasLayoutContainer } from './contracts.js';
 
 const identifier = { type: 'string', minLength: 1, maxLength: 300 } as const;
 const svgIdentifier = { ...identifier, pattern: '^[^\\u0000-\\u001f\\u007f]+$' } as const;
@@ -118,7 +118,21 @@ const screenPosition = {
   x: { type: 'number', minimum: -100000, maximum: 100000 },
   y: { type: 'number', minimum: -100000, maximum: 100000 },
 } as const;
+const percentage = { type: 'number', minimum: 0, maximum: 100 } as const;
+const constraintAxis = { oneOf: [
+  schemaOption({ pin: { enum: ['start', 'end'] }, offset: screenPosition.x }),
+  schemaOption({ pin: { const: 'center' } }),
+  schemaOption({ pin: { const: 'stretch' }, start: pixels, end: pixels }),
+  schemaOption({ pin: { const: 'scale' }, start: percentage, end: percentage }),
+], description: 'Scale requires the sum of start and end percentages to be less than 100.' } as const;
+
+function schemaOption<const T extends Readonly<Record<string, unknown>>>(properties: T) {
+  return { type: 'object', additionalProperties: false, properties, required: Object.keys(properties) } as const;
+}
+
+const constraintPosition = { type: 'string', enum: ['static', 'relative', 'absolute'] } as const;
 const positionPair = { dependentRequired: { x: ['y'], y: ['x'] } } as const;
+const screenRevision = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } as const;
 const screenWrite = { boardId: guideId, expectedRevision: guideRevision, ...screenPosition };
 
 export const designCommandSchemas = {
@@ -138,11 +152,18 @@ export const designCommandSchemas = {
   },
   'design.screen.duplicate': {
     ...schema({
-      ...screenWrite, screenId: guideId, screenRevision: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+      ...screenWrite, screenId: guideId, screenRevision,
       title: text, links: { type: 'string', enum: ['none', 'copy', 'self'], default: 'none' },
     }, ['expectedRevision', 'screenId', 'screenRevision']),
     ...positionPair,
   },
+  'design.screen.explore': schema({
+    boardId: guideId, expectedRevision: guideRevision, screenId: guideId,
+    screenRevision: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+    count: { type: 'integer', minimum: 1, maximum: 6 },
+    links: { type: 'string', enum: ['none', 'copy', 'self'], default: 'none' },
+  }, ['expectedRevision', 'screenId', 'screenRevision', 'count']),
+  'design.screen.remove': write({ boardId: guideId, expectedRevision: guideRevision, screenId: guideId, screenRevision }, ['screenId', 'screenRevision']),
   'design.screen.elements': schema({ screenId: identifier }, ['screenId']),
   'design.screen.lint': schema({ boardId: guideId, screenId: guideId }, []),
   'design.screen.inspect': schema({ boardId: guideId, screenId: guideId, handle: guideId }, ['screenId', 'handle']),
@@ -151,6 +172,13 @@ export const designCommandSchemas = {
     ...schema({ ...layoutAddress, expectedRevision: guideRevision, container: layoutContainer, child: layoutChild },
       ['screenId', 'handle', 'expectedRevision']),
     anyOf: [{ required: ['container'] }, { required: ['child'] }],
+  },
+  'design.screen.setConstraints': {
+    ...schema({ ...layoutAddress, expectedRevision: guideRevision, position: constraintPosition,
+      horizontal: constraintAxis, vertical: constraintAxis }, ['screenId', 'handle', 'expectedRevision', 'position']),
+    if: { properties: { position: { const: 'absolute' } } },
+    then: { required: ['horizontal', 'vertical'] },
+    else: { not: { anyOf: [{ required: ['horizontal'] }, { required: ['vertical'] }] } },
   },
   'design.screen.patchElement': write({ ...element, text, style: { type: 'object', additionalProperties: { type: 'string' } } }, ['screenId', 'handle']),
   'design.screen.setViewport': write({ screenId: identifier, width: { type: 'integer', description: 'CSS pixels from 240 to 4096, independent of frame size.' } }, ['screenId', 'width']),
@@ -184,6 +212,7 @@ type Value<Field> = Field extends { readonly enum: readonly (infer Literal)[] } 
   : Field extends { readonly type: 'integer' | 'number' } ? number
   : Field extends typeof layoutContainer ? CanvasLayoutContainer
   : Field extends typeof layoutChild ? CanvasLayoutChild
+  : Field extends typeof constraintAxis ? CanvasConstraintAxis
   : Field extends typeof transition ? CanvasFlowTransition
   : Field extends typeof grids ? readonly CanvasGrid[]
   : Field extends typeof guides ? readonly CanvasGuide[]
@@ -205,5 +234,6 @@ type SchemaInput<Id extends DesignCommandId> = {
 export type DesignCommandInput<Id extends DesignCommandId> = SchemaInput<Id> & (
   Id extends 'design.screen.setLayout'
     ? { readonly container: CanvasLayoutContainer } | { readonly child: CanvasLayoutChild }
-    : unknown
+    : Id extends 'design.screen.setConstraints' ? CanvasConstraints
+      : unknown
 );

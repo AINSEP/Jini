@@ -1,6 +1,6 @@
-import type { CanvasScreen, CanvasSnapshot } from '../contracts.js';
+import type { CanvasInlineDeclaration, CanvasScreen, CanvasSnapshot } from '../contracts.js';
 import type { CanvasElement, CanvasHtmlPort } from '../ports.js';
-import { patchInlineStyle } from './inline-style.js';
+import { decodeStyleAttribute, patchInlineStyle, readInlineStyle } from './inline-style.js';
 import { diagnosticLabel, fieldError, record, rejectInput } from './input.js';
 
 export function screenById({ board, screenId }: { board: CanvasSnapshot; screenId: string }): CanvasScreen {
@@ -146,4 +146,18 @@ export function assertHostHtmlPatch({ board, before, after, html }: {
     // Opening attributes such as style belong to the screen. Linked inner bytes have a single writer.
     if (linkedBytes(before, source.get(handle)) !== linkedBytes(after, root)) assertUnowned(handle);
   }
+}
+
+export function checkedStyle(source: string, handle: string, updates: ReadonlyMap<string, string | null>): readonly CanvasInlineDeclaration[] {
+  const decoded = decodeStyleAttribute(source);
+  const declarations = readInlineStyle(decoded);
+  if (source === decoded) return declarations;
+  const managed = (rows: readonly CanvasInlineDeclaration[]) => rows.map(row => row.property).filter(key => updates.has(key));
+  const original = managed(readInlineStyle(source, { rawAttribute: true }));
+  const effective = managed(declarations);
+  const mismatched = effective.find((key, index) => key !== original[index]) ?? original[effective.length];
+  // Encoded names or delimiters can hide declarations from the raw source patcher.
+  if (mismatched) rejectInput('canvas.layout.conflict',
+    `Resolve ${mismatched} on ${diagnosticLabel(handle)} before applying layout.`);
+  return declarations;
 }

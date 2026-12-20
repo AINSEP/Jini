@@ -201,3 +201,20 @@ export async function svgSample(assetUrl: string, scenario: 'static' | 'active' 
     return { error: (error as Error).message };
   }
 }
+
+export async function measureConstraintResize(html: string) {
+  const board: CanvasSnapshot = {
+    id: 'constraints', revision: 2, screens: [], hotspots: [], components: [], instances: [], tokens: [], items: [], drawing: [],
+  };
+  const screenId = 'screen';
+  const principal = { id: 'owner' };
+  const handles = ['scale', 'center'];
+  return Promise.all([400, 800].map(async width => {
+    const port = createBrowserMeasure({ document, resolveDocument: async () => ({
+      boardId: board.id, screenId, principalId: principal.id, revision: board.revision,
+      html, viewport: { width, height: 200 }, assertCurrent: () => true,
+    }) });
+    const rows = await port.measure({ board, principal, screenId, handles }, { signal: new AbortController().signal });
+    return rows.map(({ box }) => ({ x: box.x, width: box.width }));
+  }));
+}

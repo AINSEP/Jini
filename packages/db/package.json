@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/db",
-  "version": "0.7.31",
+  "version": "0.7.33",
   "description": "Database ports, connection helpers, ownership, isolated Kysely kernels and migrations. All peers are optional; drivers are injected.",
   "license": "Apache-2.0",
   "repository": {
@@ -177,9 +177,9 @@
       "default": "./dist/owner-store/index.js"
     },
     "./secrets-vault": {
-      "types": "./dist/secrets-vault/index.d.ts",
-      "import": "./dist/secrets-vault/index.js",
-      "default": "./dist/secrets-vault/index.js"
+      "types": "./dist/migrate/secrets-vault/entry.d.ts",
+      "import": "./dist/migrate/secrets-vault/entry.js",
+      "default": "./dist/migrate/secrets-vault/entry.js"
     },
     "./settings": {
       "types": "./dist/settings/repo.sql.d.ts",
@@ -291,7 +291,7 @@
         "./dist/owner-store/index.d.ts"
       ],
       "secrets-vault": [
-        "./dist/secrets-vault/index.d.ts"
+        "./dist/migrate/secrets-vault/entry.d.ts"
       ],
       "settings": [
         "./dist/settings/repo.sql.d.ts"

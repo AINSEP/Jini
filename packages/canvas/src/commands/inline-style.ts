@@ -127,7 +127,7 @@ export function patchInlineStyle({ source, updates }: {
   return preserved + delimiter + append;
 }
 
-const attributeEntities = new Map([
+const attributeEntities: ReadonlyMap<string, string> = new Map([
   ['quot', '"'], ['apos', "'"], ['amp', '&'], ['lt', '<'], ['gt', '>'],
   ['semi', ';'], ['colon', ':'], ['lpar', '('], ['rpar', ')'], ['Tab', '\t'], ['NewLine', '\n'],
 ]);

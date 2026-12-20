@@ -6,6 +6,14 @@
       "reason": "Row 23 completes this TODO by providing the offline browser screen snapshot SVG renderer in the capture adapter."
     },
     {
+      "id": "3c11a53a8f3b",
+      "reason": "Row 13 fulfills this TODO. Layout decodes authored pins and attaches boxes from the shared revision-bound measurement path."
+    },
+    {
+      "id": "ed2e0e405d0b",
+      "reason": "Row 10 fulfills this TODO. Explore reuses the duplicate planner with one working snapshot and commits only after all copies are planned."
+    },
+    {
       "id": "aa7b2171049c",
       "reason": "Job 16 implements the TODO by reusing the offline frame lifecycle for contrast."
     },
@@ -2592,6 +2600,26 @@
     {
       "id": "7cea00f68218",
       "reason": "The previous catalog delivery policy is obsolete. The replacement explains the continuation available for catalog discovery."
+    },
+    {
+      "id": "b536016ca71a",
+      "reason": "Dagre now schedules large first draws and reports their result through ready. The old synchronous readiness guarantee is obsolete, and the replacement comment documents the cancellation boundary."
+    },
+    {
+      "id": "94120fbeb39f",
+      "reason": "Cron now resolves complete name operands. Only a named Sunday endpoint that closes a descending range uses the numeric Sunday alias."
+    },
+    {
+      "id": "eb70097150bd",
+      "reason": "Cron no longer substitutes names before parsing. The replacement comment on the rejection helper documents the unsupported tokens."
+    },
+    {
+      "id": "33c365b29083",
+      "reason": "The cron editor setter now applies the raw draft length limit. Its documentation reflects the bound."
+    },
+    {
+      "id": "86a3dbcdf136",
+      "reason": "The cron editor state now has a raw draft length limit. The replacement field comment documents the bounded draft."
     }
   ]
 }
