@@ -91,6 +91,8 @@ function RecurringScheduleFields({ picker, kinds, weekdays, t }: {
         onTimeChange={picker.setTime}
         onTimezoneChange={picker.setTimezone}
         onOnceAtChange={picker.setOnceAt}
+        onOnceWallChange={picker.setOnceWall}
+        commitError={picker.commitError}
         onCronExpressionChange={picker.setCronExpression}
       />
 

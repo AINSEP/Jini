@@ -8,10 +8,17 @@ command to move or scale a screen, image or note. Use the viewport command to ch
 layout without changing its frame on the board.
 
 When advertised, use `design.screen.create` to add an HTML screen and
-`design.screen.duplicate` to make a linked variation. Read `revision` and `screenRevision` from
-`design.screen.elements` before copying. Supply both coordinates when placing a card explicitly.
+`design.screen.duplicate` to make one linked variation. Use `design.screen.explore` with
+`count` from 1 to 6 to place a batch beside the same source in one write. Read `revision` and `screenRevision` from
+`design.screen.elements` before copying. For duplicate, supply both coordinates when placing a card explicitly.
 Request outgoing hotspot copies with `links: 'copy'` or redirect self-links with `links: 'self'`
 when the user wants those links on the new screen.
+
+Use `design.screen.remove` when the user wants to move a screen to Trash. Read both revisions
+from `design.screen.elements` and let the executor ask for confirmation. Removal clears
+the screen's incoming and outgoing hotspots and component bindings. If it was the start screen,
+choose a new start only when requested. Expired approval or a changed revision requires a fresh
+request. To recover the screen and its references, request a separate checkpoint restore.
 
 Use `design.screen.setGrid` and `design.screen.setGuides` to save screen alignment metadata
 in document CSS pixels. Send the complete list with the current board revision and stable
@@ -32,6 +39,13 @@ escaped text. Use the layout allowlist for spacing edits. Prototype links descri
 back or one overlay. Keep the hotspot ID when replacing a link. Click and hover are unique
 per handle. Use one after-delay link per screen and include its delay in milliseconds.
 Include direction only for slide and push.
+
+Use `design.screen.layout` to read container mode, child sizing and authored declarations.
+With the returned revision, use `design.screen.setLayout` to choose a stack, grid or block
+reset. Send only `child` for hug, fill or fixed sizing when the element’s display should
+stay as authored. Columns and explicit rows each support 1–24 equal tracks.
+The React layout panel refreshes the measured box once the host publishes the saved
+revision. A conflict leaves the form draft available for review before resubmission.
 
 Make a linked component when content should be kept in sync across screens. Prefer an explicit
 override to duplicating the component. A definition may carry HTML with `data-prop` slots and
@@ -61,3 +75,8 @@ returned scale. A truncated capture does not cover the page beyond its reported 
 
 Use **Export drawing SVG** in the sketch editor when the host offers it. Its path geometry
 represents the drawing. Refer to HTML screen exports as **Screen snapshot SVG**.
+
+Use `design.screen.setConstraints` with the current board revision for independent horizontal
+and vertical pins on an absolute element. Use relative positioning on the intended parent to
+establish its CSS containing block. When resetting constraints, send static or relative positioning
+without axes. Check anchors in `design.screen.layout` and use measured boxes when available.

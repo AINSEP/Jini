@@ -14,6 +14,7 @@ export {
 } from './rules.js';
 
 export {
+  CRON_PREVIEW_MAX_COUNT,
   CRON_SEARCH_DAYS,
   CronExpressionError,
   cronExpressionError,

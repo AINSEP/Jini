@@ -99,7 +99,8 @@ describe('maxReserializedJsonBytes', () => {
     expect(maxReserializedJsonBytes({ parserLimitBytes: 5 })).toBe(27);
   });
 
-  it('bounds every JSON number token of up to 6 characters, and only the `<digit>e20` family reaches it', () => {
+  // Enumerating 2.5 million tokens shares the larger exhaustive sweep's execution budget.
+  it('bounds every JSON number token of up to 6 characters, and only the `<digit>e20` family reaches it', { timeout: 120_000 }, () => {
     const result = sweep(numberTokens({ maxLength: 6, mantissaDigits: ALL_DIGITS }));
     expect(result.count).toBe(2_584_000);
     expect(result.overBound).toEqual([]);

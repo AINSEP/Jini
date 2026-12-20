@@ -22,13 +22,13 @@ type Request = (path: string, body?: unknown) => Promise<unknown>;
 
 // Use the same run-scoped routes as jini-mcp. In particular, never accept a principal,
 // operation binding, tool-use ID, request path or callback token from the driver.
-async function requestFor({ bridge, runId, signal }: Turn): Promise<Request> {
+async function requestFor({ bridge, runId, signal }: Turn, fetcher: typeof fetch = fetch): Promise<Request> {
   if (!bridge) throw new Error('No tool bridge');
   const origin = callbackOrigin(bridge.daemonUrl);
   const credential = await bridge.credential?.({ runId });
   if (bridge.credential && !credential) throw new Error('Missing callback credential');
   return async (path, body) => {
-    const response = await fetch(origin + path, {
+    const response = await fetcher(origin + path, {
       signal, redirect: 'error',
       headers: { 'content-type': 'application/json', ...(credential ? { authorization: 'Bearer ' + credential } : {}) },
       ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
@@ -55,9 +55,9 @@ function invoke(request: Request, runId: string, { name, input }: Call): Promise
   return request('/api/delegated-tool-calls', { runId, toolUseId: randomUUID(), toolId: name, input });
 }
 
-export async function runTools(turn: Turn) {
+export async function runTools(turn: Turn, fetcher?: typeof fetch) {
   if (!turn.bridge) return { catalog: [], call: async (_call: Call) => ({ isError: true, error: 'No tools configured' }) };
-  const request = await requestFor(turn);
+  const request = await requestFor(turn, fetcher);
   const ids = turn.bridge.startupToolIds?.({ runId: turn.runId }) ?? [];
   const catalog: unknown[] = [];
   for (const id of new Set(ids)) {

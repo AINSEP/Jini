@@ -6,11 +6,11 @@ const XLINK_NS = 'http://www.w3.org/1999/xlink';
 const MIME = 'image/svg+xml';
 
 // The drawing exporter uses this static vocabulary. Unknown elements and attributes fail closed.
-const elements = new Set([
+const elements: ReadonlySet<string> = new Set([
   'svg', 'g', 'defs', 'metadata', 'style', 'title', 'desc', 'path', 'rect', 'circle', 'ellipse',
   'line', 'polyline', 'polygon', 'clipPath', 'mask', 'text', 'tspan', 'symbol', 'image', 'use',
 ]);
-const plainAttributes = new Set([
+const plainAttributes: ReadonlySet<string> = new Set([
   'version', 'viewBox', 'width', 'height', 'x', 'y', 'x1', 'x2', 'y1', 'y2', 'cx', 'cy',
   'r', 'rx', 'ry', 'dx', 'dy', 'd', 'points', 'id', 'class', 'data-id', 'transform',
   'preserveAspectRatio', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
@@ -20,7 +20,7 @@ const plainAttributes = new Set([
 ]);
 const fragment = /^#([\w-][\w.:-]*)$/u;
 const localUrl = /^url\(#([\w-][\w.:-]*)\)$/u;
-const referenceTargets = new Map([['clip-path', 'clipPath'], ['mask', 'mask']]);
+const referenceTargets: ReadonlyMap<string, string> = new Map([['clip-path', 'clipPath'], ['mask', 'mask']]);
 const color = /^(?:#[\da-f]{3,8}|[a-z]+|(?:rgb|rgba|hsl|hsla)\([\d\s.,%+/-]+\))$/iu;
 const rasterImage = /^data:image\/(?:png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/|gif;base64,R0lGOD|webp;base64,UklGR)[\da-z+/]*={0,2}$/iu;
 

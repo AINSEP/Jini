@@ -13,7 +13,8 @@
  */
 import type { JsonValue } from '@jini-ai/core/primitives';
 import { ignoredInputExample } from '@jini-ai/core/tool-command-validation';
-import { readToolSearchMetadata, type AgentPluginToolDescriptor } from '../lifecycle/tools/manifest.js';
+import { readToolSearchMetadata } from '../core/tool-search-metadata.js';
+import type { AgentPluginToolDescriptor } from '../lifecycle/tools/manifest.js';
 import type { PluginContributionParseResult } from '../lifecycle/contribution-types.js';
 import { checkAdminSurfaceActionSchema, validateAdminSurfaceActionValue, type AdminSurfaceActionSchema } from './action-schema.js';
 import { parseAdminSurfaceCapabilityDeclarations, type AdminSurfaceCapabilityDeclarations } from './capability-declarations.js';

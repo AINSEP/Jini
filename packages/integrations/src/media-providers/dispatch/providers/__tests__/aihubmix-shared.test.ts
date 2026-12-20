@@ -137,7 +137,7 @@ describe('aihubmixGeminiImageBytes', () => {
   it('falls back to an empty error body when reading the non-OK response text itself fails', async () => {
     const doFetch = async () =>
       ({ ok: false, status: 500, text: () => Promise.reject(new Error('stream closed')) }) as unknown as Response;
-    await expect(aihubmixGeminiImageBytes({ req: baseReq, doFetch })).rejects.toThrow(/^aihubmix image \(gemini\) 500: $/);
+    await expect(aihubmixGeminiImageBytes({ req: baseReq, doFetch })).rejects.toThrow(/^aihubmix image \(gemini\) 500$/);
   });
 
   it('throws when the response has no inline image data anywhere', async () => {

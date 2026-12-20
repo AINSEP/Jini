@@ -67,6 +67,20 @@ export async function measureSample(assetUrl: string, scenario: 'normal' | 'swap
   return { ...result, loadedFont, peakFrames, framesRemaining: frames().length };
 }
 
+export async function measureGridTracks(html: string): Promise<number[]> {
+  const frame = document.createElement('iframe');
+  // Measure the fixture as an isolated document and keep its scripts disabled.
+  frame.sandbox.add('allow-same-origin');
+  const loaded = new Promise<void>(resolve => frame.addEventListener('load', () => resolve(), { once: true }));
+  frame.srcdoc = html;
+  document.body.append(frame);
+  try {
+    await loaded;
+    return [...frame.contentDocument!.querySelectorAll('main > div')].map(node => node.getBoundingClientRect().width);
+  } finally {
+    frame.remove();
+  }
+}
 
 export async function contrastSample() {
   const screenId = 'start';
@@ -102,4 +116,21 @@ export async function contrastSample() {
   } finally {
     observer.disconnect();
   }
+}
+
+export async function measureConstraintResize(html: string) {
+  const board: CanvasSnapshot = {
+    id: 'constraints', revision: 2, screens: [], hotspots: [], components: [], instances: [], tokens: [], items: [], drawing: [],
+  };
+  const screenId = 'screen';
+  const principal = { id: 'owner' };
+  const handles = ['scale', 'center'];
+  return Promise.all([400, 800].map(async width => {
+    const port = createBrowserMeasure({ document, resolveDocument: async () => ({
+      boardId: board.id, screenId, principalId: principal.id, revision: board.revision,
+      html, viewport: { width, height: 200 }, assertCurrent: () => true,
+    }) });
+    const rows = await port.measure({ board, principal, screenId, handles }, { signal: new AbortController().signal });
+    return rows.map(({ box }) => ({ x: box.x, width: box.width }));
+  }));
 }

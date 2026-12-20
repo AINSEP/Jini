@@ -258,6 +258,25 @@ result's `droppedWrites({})` counts overload losses and rolled-back entries for
 that writer. The database counter is updated on successful batch commits.
 SQLite I/O executes where the host's injected driver runs.
 
+Writer failures sent to the factory's `onFailure(event)` include `event.kind`
+and `event['db.sqlite.error_code']`, alongside a safe `event.error` whose message
+names the operation and reports the code. With `openSqliteTrace`, the callback is
+`onFailure(error, event)`. Import `SqliteTraceFailureKind` and
+`SqliteTraceDiagnostic` from the `/server` or `/load` subpath.
+
+The stable failure kinds are `migration_failed`, `database_corrupt`, `disk_full`,
+`busy_locked`, `constraint` and `unknown`. Extended result codes keep their
+original value in the diagnostic. A known SQLite condition takes precedence over
+`migration_failed` during migration. When no result code is available, the field
+is `unavailable`. The provider's own unsupported-schema error uses
+`sqlite_trace_unsupported_schema`. Diagnostics omit SQL and raw driver messages.
+
+Pass `failureObservability` to either factory or to `openSqliteTrace` to attach
+the same fields to `sqlite.trace.incident` spans and incident reports, and to
+`sqlite.trace.shutdown` when a writer encountered a failure. The shutdown span
+uses the writer's latest failure. Use an independent host observability sink
+that can report when this SQLite file is unavailable.
+
 Set `maxAgeMs` or `maxBytes` in provider settings to enable retention. An omitted
 age limit defaults to seven days and an omitted byte limit to 50 MiB. Retention
 runs after the first committed batch and hourly while the connection is open.

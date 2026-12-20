@@ -41,7 +41,7 @@ async function seedLegacy(kernel: KyselyKernel<SecretsVaultDatabase>) {
 }
 
 it("pins the forward migration source", () => {
-  const text = readFileSync(new URL("../migrations/0000_secrets_vault_schema.ts", import.meta.url), "utf8");
+  const text = readFileSync(new URL("../../migrate/secrets-vault/0000_secrets_vault_schema.ts", import.meta.url), "utf8");
   expect(sourceChecksum({ text })).toBe(secretsVaultMigrations[0].checksum);
 });
 

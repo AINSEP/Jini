@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
+import { inspect } from 'node:util';
 import { migrate } from '../schema.js';
 import { createSqliteTraceStore } from '../store.js';
+import type { SqliteTraceDiagnostic } from '../index.js';
 import { createFlushWaiter } from '../write-queue.js';
 import { openTestTraceDatabase } from './trace-database.js';
 
@@ -29,16 +31,21 @@ it('rolls back the whole failed batch and commits a later batch', async () => {
   await migrate({ db });
   await db.exec({ sql: `CREATE TRIGGER reject_sample BEFORE INSERT ON resource_samples
     WHEN NEW.ts = 2 BEGIN SELECT RAISE(ABORT, 'rejected for rollback test'); END` });
-  const failures: unknown[] = [];
+  const failures: SqliteTraceDiagnostic[] = [];
   const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags }, {
-    onFailure: ({ error }) => failures.push(error),
+    onFailure: event => failures.push(event),
   });
   store.recordResourceSample(sample(1));
   store.recordResourceSample(sample(2));
   await store.flush({});
   expect(await db.query({ sql: 'SELECT ts FROM resource_samples' })).toEqual([]);
   expect(failures).toHaveLength(1);
-  expect(failures[0]).toMatchObject({ code: 'sqlite_trace_batch_failed', cause: { message: 'rejected for rollback test' } });
+  expect(failures[0]).toMatchObject({
+    kind: 'constraint', 'db.sqlite.error_code': 1811,
+    error: { code: 'sqlite_trace_batch_failed', message: 'SQLite trace could not commit a batch: a trace database constraint was violated (code 1811). The batch was dropped.' },
+  });
+  expect(failures[0]?.error).not.toHaveProperty('cause');
+  expect(inspect(failures, { depth: null, showHidden: true })).not.toMatch(/rejected for rollback test|INSERT INTO|CREATE TRIGGER/);
   expect(store.droppedWrites({})).toBe(2);
   store.recordResourceSample(sample(3));
   await store.flush({});

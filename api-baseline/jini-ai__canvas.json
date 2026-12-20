@@ -14,6 +14,8 @@
    "CanvasComponent": "interface:88e6362f2d",
    "CanvasComponentPropertyType": "type:54b65d823b",
    "CanvasComponentVariant": "interface:52da422f81",
+   "CanvasConstraintAxis": "type:c99c09a655",
+   "CanvasConstraints": "type:e23f6550b1",
    "CanvasContrastSample": "type:b96a06cbfd",
    "CanvasDesignCommandPolicy": "interface:16dfa4dbbc",
    "CanvasDesignCommandPorts": "interface:f357048eb9",
@@ -29,6 +31,9 @@
    "CanvasHtmlPort": "interface:5ef40bd26a",
    "CanvasInlineDeclaration": "interface:8509cf3733",
    "CanvasInstance": "interface:e3486aefb8",
+   "CanvasLayoutChild": "type:4ef8cb4e4e",
+   "CanvasLayoutContainer": "type:0f464e6397",
+   "CanvasLayoutEntry": "interface:b6bcfda5fa",
    "CanvasLintChecks": "interface:7774c29490",
    "CanvasLintCoverage": "interface:5ff78862e6",
    "CanvasLintFinding": "interface:8e5783f9f7",
@@ -44,6 +49,7 @@
    "CanvasRenderPort": "interface:f896544dac",
    "CanvasScreen": "interface:f4b9eb1e71",
    "CanvasScreenInspection": "interface:281497b198",
+   "CanvasScreenLayout": "interface:5bfb92a182",
    "CanvasScreenLint": "interface:b7fc32201f",
    "CanvasSignal": "type:f90f4c1ce4",
    "CanvasSnapshot": "interface:a572ac9b54",
@@ -61,7 +67,7 @@
    "DesignCanvas": "interface:6a300e3455",
    "DesignCanvasDependencies": "interface:715fd485ff",
    "DesignCommandId": "type:096b15ec56",
-   "DesignCommandInput": "type:07b5de0a0e",
+   "DesignCommandInput": "type:e22d871111",
    "DesignMutation": "type:b85897f4d3",
    "Screen": "type:5dd38c95b3",
    "ScreenFields": "interface:dfb2276759",
@@ -71,7 +77,7 @@
    "bindCanvasDesignCommands": "function:f434e317c2",
    "createCanvasHtmlPort": "function:b97562b72c",
    "createDesignCanvas": "function:3b1431975b",
-   "designCommandSchemas": "variable:14ba12c5fd",
+   "designCommandSchemas": "variable:c728011db8",
    "diffCheckpoint": "function:288d34ad5d",
    "saveBoardLayout": "function:ef200c4bac",
    "stepFlow": "function:75e89d5419"
@@ -398,7 +404,11 @@
   "types": "./dist/panels/index.d.ts",
   "symbols": {
    "InspectPanel": "function:44d72dadb5",
-   "InspectPanelProps": "interface:c9954d9653"
+   "InspectPanelProps": "interface:c9954d9653",
+   "LayoutPanel": "function:baed193d8a",
+   "LayoutPanelProps": "interface:69a8aabfa9",
+   "LintPanel": "function:689d8f832e",
+   "LintPanelProps": "interface:12a3717d58"
   }
  },
  "./sketch-editor": {

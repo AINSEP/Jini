@@ -147,7 +147,7 @@ export function createHexEnvelopeAudioParser<Meta extends HexEnvelopeAudioMeta>(
 }
 
 /** Parses an OK hex-envelope body and rejects a non-JSON body or a logical (`base_resp.status_code !== 0`) failure. */
-function parseHexEnvelopeBody(required: { respText: string; errorTag: string; headers: HeadersInit | undefined }): HexEnvelopeAudioResponse {
+function parseHexEnvelopeBody(required: { respText: string; errorTag: string; headers: RequestInit['headers'] }): HexEnvelopeAudioResponse {
   const { respText, errorTag, headers } = required;
   let data: HexEnvelopeAudioResponse;
   try {

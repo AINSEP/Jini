@@ -55,12 +55,12 @@ invokes their adapter. Nothing publishes these services to a model or automatica
 
 ### Bundled messaging and calendar connectors
 
-Install `@jini-ai/mcp` in the host that launches the connector. For plugins
-running from an extracted archive, set `NODE_PATH` in the trusted nonsecret
-`runtime.launchEnv` to the host's absolute dependency directory containing
-`@jini-ai/mcp` and any connector-specific runtime libraries. Connector entry
-points resolve those libraries through Node and import the resolved modules.
-Keep this path under host control and out of the plugin credential grant and
+Install `@jini-ai/mcp` in the host that launches the connector. Set
+`JINI_PLUGIN_MCP_MODULE` in `runtime.launchEnv` to the file URL returned by
+`import.meta.resolve('@jini-ai/mcp')` from the host. The same binding works for
+installed packages and extracted plugin archives. For connector-specific native
+libraries, such as the Email drivers, the host can set `NODE_PATH` to its
+absolute dependency directory. Keep these values out of vault credentials and
 tool arguments.
 
 Use the per-plugin README to map the vault fields and host write approval to a

@@ -85,7 +85,7 @@ function assertNodeContext(node: CanvasSourceNode, edits: readonly ComponentEdit
   if (root && !matchesRenderedRoot(node, root)) contextChanged(root.element.handle);
 }
 
-const tableContexts = new Set(['table', 'tbody', 'thead', 'tfoot', 'tr', 'colgroup']);
+const tableContexts: ReadonlySet<string> = new Set(['table', 'tbody', 'thead', 'tfoot', 'tr', 'colgroup']);
 
 function matchesRenderedRoot(node: CanvasSourceNode, root: ComponentEdit): boolean {
   if (node.inner) return matchesTarget(node, root.element, root.range);
