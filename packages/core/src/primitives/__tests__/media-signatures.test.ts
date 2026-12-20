@@ -97,3 +97,12 @@ test('checks the last complete frame inside the 64 KiB window', () => {
     expect(sniffBinaryMedia({ body })).toBe(offset === end - mpeg.length ? 'audio/mpeg' : undefined);
   }
 });
+
+test('reads a WebM DocType after another header element and a multi-byte size', () => {
+  const body = Uint8Array.of(
+    ...bytes('\x1a\x45\xdf\xa3'), 0x40, 11,
+    0x42, 0x86, 0x81, 1, // EBMLVersion
+    ...ebml('webm').subarray(5),
+  );
+  expect(sniffBinaryMedia({ body })).toBe('video/webm');
+});
