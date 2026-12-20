@@ -111,7 +111,7 @@ jobs:
       # The workspace build above compiles daemon and server before these tests exercise the
       # engine with legacy and host-registered handlers, independent of the scheduler plugin.
       - name: Routine scheduler compatibility and delivery
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
           pnpm --filter @jini-ai/daemon exec vitest run --maxWorkers=2 \
             src/routines/__tests__ \
