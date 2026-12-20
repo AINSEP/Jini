@@ -1625,3 +1625,4 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Hard-kill an injected sandbox runner on a resource breach | `@jini-ai/platform/sandbox` | Set `hardKillOnBreach: true` when the runner reports the leader of a dedicated process group. |
 | Append synchronously to caller-owned command history | `@jini-ai/core` | Use `createCommandHistoryRecorder({}, limits).append({ history, step })` and persist the returned stacks with the host action. |
 | Inventory installed agent executables and probe only authentication | `@jini-ai/agent-runtime` | Pass the authOnly option to `detectAgents` or `detectAgentsStream`, with optional argsByAgent and classify fields on `AuthOnlyDiscoveryOptions`. |
+| Preserve unsupported SQLite trace files byte-for-byte when using the default opener | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | `openSqliteTrace` checks the stored schema before enabling WAL. |

@@ -97,14 +97,18 @@ const SCHEMA_V3 = [
 /** Every schema version's statements, applied in order from the file's stored `user_version`. */
 const MIGRATIONS: Readonly<Record<number, readonly string[]>> = { 1: SCHEMA_V1, 2: SCHEMA_V2, 3: SCHEMA_V3, 4: SCHEMA_V4, 5: SCHEMA_V5 };
 
-/** The file's schema version; a version this build does not know is refused, never guessed at. */
-async function storedVersion({ db }: { db: SqliteTraceDatabase }): Promise<number> {
-  const rows = await db.query({ sql: 'PRAGMA user_version' });
-  const version = Number(rows[0]?.user_version ?? 0);
+/** Validate the stored version before changing the database file. */
+export function validateTraceSchemaVersion(value: unknown): number {
+  const version = Number(value ?? 0);
   if (!Number.isInteger(version) || version < 0 || version > SCHEMA_VERSION) {
     throw new UnsupportedTraceSchemaError(`Unsupported SQLite trace schema version: ${version}`);
   }
   return version;
+}
+
+async function storedVersion({ db }: { db: SqliteTraceDatabase }): Promise<number> {
+  const rows = await db.query({ sql: 'PRAGMA user_version' });
+  return validateTraceSchemaVersion(rows[0]?.user_version);
 }
 
 async function upgrade(db: SqliteTraceDatabase, from: number): Promise<void> {
