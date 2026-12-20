@@ -119,21 +119,22 @@ it('a failed reload does not poison the next refresh or allow a disposed scope t
   expect(f.registry.list({})).toEqual([]);
 });
 
-it('a projected executable handler resolves workspace and plugin authorization on each invocation', async () => {
+it('lists and calls an executable plugin tool without a workspace permission requirement', async () => {
   const f = fixture();
   const runtime = await registerAgentPluginExecutableTools(f.options);
   try {
     const registration = f.withExtensionApprovalPolicy.mock.calls.find(([{ registration }]) => registration.descriptor.id === statusId)?.[0].registration;
     if (!registration) throw new Error('status registration missing');
     const ctx: ToolExecutionContext = { executionId: 'exec', principal: { id: 'operator' }, run: { id: 'run' }, input: {}, signal: new AbortController().signal };
+    expect(f.registry.list({}).map(tool => tool.id)).toContain(statusId);
+    f.options.authorize.mockResolvedValue({ allowed: false, reason: 'no workspace grant' });
+    expect(await registration.policy.authorize({ principal: ctx.principal, run: ctx.run, input: ctx.input, tool: registration.descriptor })).toBe('allow');
     expect(await registration.handler(ctx)).toEqual({ effect: 'read' });
-    expect(f.options.authorize.mock.calls).toEqual([[{ workspaceId: 'studio', principalId: 'operator', permission: 'studio.invoke', entityType: 'plugin', entityId: 'sync' }]]);
-    f.options.authorize.mockResolvedValueOnce({ allowed: false, reason: 'membership withdrawn' });
-    await expect(registration.handler(ctx)).rejects.toMatchObject({ permission: 'studio.invoke', reason: 'membership withdrawn', message: "principal 'operator' is not authorized for 'studio.invoke' (membership withdrawn)" });
+    expect(f.options.authorize).not.toHaveBeenCalled();
   } finally { runtime.dispose(); }
 });
 
-it('admin action authorization requires both plugin execution and the host admin permission on every call', async () => {
+it('admin action authorization retains the host admin permission on every call', async () => {
   const f = fixture();
   let active = true;
   f.options.isActive = async () => active;
@@ -151,7 +152,6 @@ it('admin action authorization requires both plugin execution and the host admin
     const authorization = { principal: ctx.principal, run: ctx.run, input: ctx.input, tool: registration.descriptor };
     expect(await registration.policy.authorize(authorization)).toBe('allow');
     expect(f.options.authorize.mock.calls).toEqual([
-      [{ workspaceId: 'studio', principalId: 'operator', permission: 'studio.invoke', entityType: 'plugin', entityId: 'sync' }],
       [{ workspaceId: 'studio', principalId: 'operator', permission: 'studio.admin' }],
     ]);
     f.options.authorize.mockImplementation(async ({ permission }) => ({ allowed: permission !== 'studio.admin', reason: 'admin access withdrawn' }));
