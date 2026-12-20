@@ -6,7 +6,7 @@ import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { randomUUID } from 'node:crypto';
 import type { startMcpHttpToolServer, McpToolDef } from '@jini-ai/mcp';
 import type { publishDoor } from '@jini-ai/sidecar';
-import { mergeApprovalSources } from './approvals.js';
+import { mergeApprovalSources, type MergedApprovals } from './approvals.js';
 import type { ApprovalSource, DoorChannel, DoorChat, DoorOperations, DoorRequest, DoorTool } from './contracts.js';
 
 export type DoorTarget = Pick<DoorChannel, 'call' | 'close'>;
@@ -80,6 +80,14 @@ function rendererSource(target: DoorTarget, isolated: boolean): ApprovalSource {
   };
 }
 
+function agentApprovalResponder(approvals: MergedApprovals, isolated: boolean) {
+  return async (input: DoorOperations['approvals.answer']['input']) => {
+    // The mounted MCP responder is the proposing agent. Refuse before listing either source.
+    if (!isolated) return { accepted: false, ...APPROVAL_SELF_RESPONSE };
+    return approvals.answer(input);
+  };
+}
+
 function doorTools(options: DoorOptions, phone?: ReturnType<typeof createPhoneSession>) {
   const { chat, target } = options;
   const audit = options.audit ?? defaultAudit(options);
@@ -134,11 +142,7 @@ function doorTools(options: DoorOptions, phone?: ReturnType<typeof createPhoneSe
       ].join('\n'),
     },
     { id: string, decision: string, picks: { type: 'array', items: string, uniqueItems: true } },
-    ['id', 'decision'], async input => {
-      // The mounted MCP responder is the proposing agent. Refuse before listing either source.
-      if (!isolated) return { accepted: false, ...APPROVAL_SELF_RESPONSE };
-      return approvals.answer(input);
-    });
+    ['id', 'decision'], agentApprovalResponder(approvals, isolated));
   if (chat || target) {
     register('chat.list',
       {
