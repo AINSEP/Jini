@@ -5,16 +5,17 @@ import { fail, type Result } from "./types.js";
 const allowedStatement = /^\s*(?:SELECT|WITH|FROM|PIVOT|SUMMARIZE|VALUES)\b/iu;
 const timeout = 5_000;
 const options = {
-  enable_external_access: "false",
   autoload_known_extensions: "false",
   autoinstall_known_extensions: "false",
   allow_unsigned_extensions: "false",
   allow_persistent_secrets: "false",
+  // Configure the spill directory before DuckDB disables external access.
   temp_directory: "",
   max_temp_directory_size: "0B",
   memory_limit: "128MB",
   max_execution_time: "4000",
   threads: "1",
+  enable_external_access: "false",
   lock_configuration: "true",
 };
 

@@ -9,6 +9,7 @@ export function isCsvDelimiter(value: unknown): value is CsvDelimiter {
 function* csvSeparatorCounts(text: string): Generator<number[]> {
   let counts = [0, 0, 0, 0];
   let nonEmpty = false;
+  // Delimiters in quoted labels are field content.
   // Consume quoted fields as one token, including escaped quotes and embedded line breaks.
   const tokens = /(?<![^,;|\t\r\n])"(?:[^"]|"")*(?:"|$)|\r\n|[\r\n,;|\t]|[^"\r\n,;|\t]+|"/g;
   for (const [token] of text.replace(/^\uFEFF/, '').matchAll(tokens)) {

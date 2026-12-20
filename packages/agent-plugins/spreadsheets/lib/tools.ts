@@ -46,7 +46,7 @@ function tool(input: {
 export const tools = [
   tool({
     name: "spreadsheet_load", title: "Load a spreadsheet attachment",
-    summary: "Open a chat attachment as a named spreadsheet table.",
+    summary: "Open a chat attachment as a named table to analyze CSV, TSV, XLSX or JSON.",
     use: "The user attached a CSV, TSV, XLSX or JSON file to analyze.",
     near: "The table is already loaded. Use spreadsheet_describe to inspect it.",
     arguments: "Use the opaque ID shown with the chat upload. XLSX uses the named or first worksheet. JSON uses an array of row objects.",
@@ -70,7 +70,7 @@ export const tools = [
     inputSchema: schema({}, [], {}),
   }),
   tool({
-    name: "spreadsheet_describe", title: "Profile a loaded spreadsheet", summary: "Inspect the worksheets, columns, types, sample rows and statistics of a spreadsheet.",
+    name: "spreadsheet_describe", title: "Profile a loaded spreadsheet", summary: "Summarize a spreadsheet’s worksheets, column types, sample rows and statistics.",
     use: "You need the exact headers, data types, missing counts or value distribution before querying.",
     near: "You need calculated or filtered rows. Use spreadsheet_query.",
     arguments: "Use a loaded table name or an attachment ID and optional XLSX worksheet name.",
@@ -81,7 +81,7 @@ export const tools = [
     inputSchema: schema(source, [], { table: "sales" }),
   }),
   tool({
-    name: "spreadsheet_query", title: "Analyze loaded spreadsheet rows", summary: "Filter, calculate, group, join, pivot or sort loaded spreadsheet rows.",
+    name: "spreadsheet_query", title: "Analyze loaded spreadsheet rows", summary: "Group by columns, pivot results, or calculate conversion rate by month with a table query.",
     use: "You want totals by category, a computed percentage, or rows that match another table.",
     near: "You need a CSV or JSON download. Use spreadsheet_export.",
     arguments: "Use a loaded table or granted attachment. Pass recipe steps, or a single read-only SQL query over sheet when DuckDB is available.",

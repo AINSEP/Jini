@@ -86,7 +86,9 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Expose page controls to an agent (WebMCP) | `@jini-ai/agentic` | `toWebMcpTools`, `executePageCapability` |
 | Translate copy outside React | `@jini-ai/core/text` | `createStandaloneTranslate` reads the current locale, falls back per key and interpolates values |
 | Install skills into a workspace or publish them to a host registry | `@jini-ai/agentic/skills/install` | `createSkillInstaller` with optional registry publishing, source catalog and compatibility policy |
-| Install, activate and remove plugins | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
+| Install, activate and remove plugins | `@jini-ai/agent-plugins/spreadsheets/analysis` | Inspect worksheets and analyze granted spreadsheet attachments with the default Arquero recipe adapter. | `SheetAnalysis`, `createSpreadsheetEngine`, `createArqueroAnalysis` | node | Jini: Spreadsheets agent plugin |
+| `@jini-ai/agent-plugins/spreadsheets/duckdb` | Optional bounded read-only SQL adapter for a selected worksheet. | `createDuckDbAnalysis` | node | Jini: Spreadsheets agent plugin |
+| `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
 | Serve an agent plugin over stdio | `@jini-ai/agent-plugins/lifecycle` | `servePluginStdio` |
 | Queue a fenced delivery in a synchronous SQLite transaction | `@jini-ai/infra/events/outbox/sql` | `createSyncSqliteFencedEnqueue` writes to the same table as the fenced worker. |
 | Keep a desktop notification inbox and route clicks | `@jini-ai/infra/notifications` | `createDesktopNotifications` and `createSqliteNotificationStore` preserve read state, honor quiet hours, and resolve stable delivery IDs. |
@@ -627,6 +629,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/file-processor/read/xlsx` | Read highly compressible Excel workbooks under explicit input and expanded byte caps. | `readXlsx` |
 | `@jini-ai/file-processor/write/xlsx` | Choose how Excel displays dates while preserving the full cell timestamp. | `xlsxExporter` |
 | `@jini-ai/file-processor/write/xlsx` | Compress Excel exports with deflate under source and output byte limits. | `xlsxExporter` |
+| `@jini-ai/file-processor/csv-dialect` | Detect comma, semicolon, tab and pipe CSV dialects from logical records. | `detectCsvDelimiter` |
 | `@jini-ai/file-processor` | Import bounded CSV records with original field values and configurable handling of empty lines. | `createFileReader` |
 
 ## platform · `@jini-ai/sidecar`

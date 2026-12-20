@@ -1,18 +1,26 @@
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import ExcelJS from 'exceljs';
 import pluginMcp from '../mcp.json' with { type: 'json' };
+import { createToolSearchIndex } from '../../../core/dist/tool-search-ranker.js';
 import { pluginAttachmentMetadata } from '../../../mcp/dist/federation/chat-attachments.js';
 
-async function connect(t) {
+async function connect(t, { duckdb = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'spreadsheets-mcp-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await cp(new URL('../runtime/', import.meta.url), join(root, 'runtime'), { recursive: true });
+  // Only the SQL scenario provisions the native peer outside the installed plugin payload.
+  if (duckdb) {
+    const scope = join(root, 'node_modules', '@duckdb');
+    await mkdir(scope, { recursive: true });
+    await symlink(fileURLToPath(new URL('../../node_modules/@duckdb/node-api', import.meta.url)), join(scope, 'node-api'), 'junction');
+  }
   const config = pluginMcp.mcpServers.spreadsheets;
   const client = new Client({ name: 'spreadsheet-tests', version: '1.0.0' });
   t.after(() => client.close());
@@ -64,6 +72,13 @@ test('the installed launcher advertises tools and requires the generic granted a
     assert.equal(tool._meta['jini.ai/search'].queries.length, 3);
     assert.ok(tool._meta['jini.ai/search'].keywords.length >= 8);
   }
+  const index = createToolSearchIndex({ rows: tools.map(({ name, description }) => ({ id: name, description })) });
+  for (const [query, name] of Object.entries({
+    'analyze my csv': 'spreadsheet_load', 'group by': 'spreadsheet_query', 'pivot': 'spreadsheet_query',
+    'conversion rate by month': 'spreadsheet_query', 'summarize spreadsheet': 'spreadsheet_describe',
+  })) {
+    assert.equal(tools[index.search({ query }, { limit: 1 })[0].index].name, name, query);
+  }
   const file = attachment('sales.csv', 'ID;Revenue\r\n001;12\r\n002;24\r\n');
   await assert.rejects(file.meta('other-run'), { code: 'PLUGIN_ATTACHMENT_NOT_FOUND' });
   assert.deepEqual(await call(client, 'spreadsheet_load', file.args), {
@@ -81,15 +96,30 @@ test('the installed launcher advertises tools and requires the generic granted a
 });
 
 test('a real XLSX and JSON join supports filters, derive, grouped rollup, pivot, sort and export', async t => {
-  const client = await connect(t);
+  const client = await connect(t, { duckdb: true });
   const book = new ExcelJS.Workbook();
   const sheet = book.addWorksheet('Sales');
   sheet.addRows([
     ['SKU', 'Month', 'Visits', 'Orders'],
     ['A', 'Jan', 10, 3], ['A', 'Feb', 20, 4], ['B', 'Jan', 0, 0], ['C', 'Feb', 10, 5],
   ]);
-  book.addWorksheet('Ignored').addRow(['Different worksheet']);
-  assert.equal((await load(client, 'sales.xlsx', await book.xlsx.writeBuffer(), 'sales')).rowCount, 4);
+  book.addWorksheet('Ignored').addRows([['Different worksheet'], ['Second']]);
+  const workbook = await book.xlsx.writeBuffer();
+  assert.equal((await load(client, 'sales.xlsx', workbook, 'sales')).rowCount, 4);
+  const file = attachment('sales.xlsx', workbook);
+  const meta = await file.meta('my-run');
+  const inspect = await call(client, 'spreadsheet_describe', { ...file.args, sheet: 'Ignored' }, meta);
+  assert.deepEqual({ sheet: inspect.sheet, sheets: inspect.sheets, sample: inspect.sample }, {
+    sheet: 'Ignored', sheets: ['Sales', 'Ignored'], sample: [{ 'Different worksheet': 'Second' }],
+  });
+  const sql = 'SELECT "Month", SUM("Orders") AS total FROM sheet GROUP BY "Month" ORDER BY "Month"';
+  const sqlArgs = { ...file.args, sheet: 'Sales', sql };
+  assert.deepEqual(await call(client, 'spreadsheet_query', sqlArgs, meta), {
+    table: 'sales', columns: ['Month', 'total'], rows: [{ Month: 'Feb', total: 9 }, { Month: 'Jan', total: 3 }], truncated: false,
+  });
+  assert.deepEqual(await call(client, 'spreadsheet_export', { ...sqlArgs, format: 'csv', fileName: 'monthly.csv' }, meta), {
+    fileName: 'monthly.csv', mediaType: 'text/csv', data: 'Month,total\nFeb,9\nJan,3\n', rowCount: 2,
+  });
   assert.equal((await load(client, 'products.json', '[{"SKU":"A","Group":"Email"},{"SKU":"C","Group":"Search"}]', 'products')).rowCount, 2);
 
   const steps = [

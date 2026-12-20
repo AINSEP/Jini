@@ -8,7 +8,8 @@ const maxBytes = 512 * 1024;
 
 function csvCell(value: SheetValue): string {
   const raw = String(value ?? "");
-  // Spreadsheet importers recognize formula markers after whitespace or Unicode formatting characters.
+  // Spreadsheet applications can interpret formula-shaped text when a CSV is opened.
+  // Account for Unicode formatting characters and full-width markers as well.
   const safe = typeof value === "string" && /^[\s\p{Cf}]*[=+\-@＝＋－＠\t\r\n]/u.test(raw) ? "'" + raw : raw;
   return /[",\r\n]/.test(safe) ? '"' + safe.replaceAll('"', '""') + '"' : safe;
 }
