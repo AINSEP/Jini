@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { createToolRegistry } from '@jini-ai/core';
+import { pollUntil } from './canvas-devtools.mjs';
 import { launchChromium, runElectron, serveCanvasFixture } from './canvas-runtime.mjs';
 import { click, drag, selectTool, visibleCard } from './canvas-gestures.mjs';
 
@@ -42,6 +43,56 @@ async function checkComponent(browser) {
   assert.deepEqual((await execute('design.component.resetProps', 1, { names: ['badge'] })).output, { revision: 2 });
   await canvas.finishTurn({ ...turn, status: 'completed' });
   assert.deepEqual(await inspect(), { display: 'inline', title: '<em>literal</em>', elements: 0 });
+}
+
+async function checkScreenTools(browser) {
+  const { createDesignCanvas, createCanvasHtmlPort } = await import('../../packages/canvas/dist/index.js');
+  const { createSourceAnalysis } = await import('../../packages/canvas/dist/adapters/parse5/index.js');
+  const { createMemoryCanvasStore } = await import('../../packages/canvas/dist/test-support/memory-store.js');
+  const { createToolExecutor } = await import('../../packages/daemon/dist/index.js');
+  const { scanHtmlRegions } = await import('../../packages/vibecoding/dist/html/node/index.js');
+  const boardId = 'screen-tools';
+  const principal = { id: 'owner', kind: 'user', roles: [] };
+  const turn = { boardId, principal, run: { id: 'screen-tools' } };
+  const store = createMemoryCanvasStore({ boards: [{
+    id: boardId, revision: 0, screens: [], items: [], drawing: [], components: [], instances: [], hotspots: [], tokens: [],
+  }] });
+  const ids = ['phone', 'phone-copy'].values();
+  const canvas = createDesignCanvas({ store, principal, policy: { authorize: () => 'allow' },
+    html: createCanvasHtmlPort({ scan: scanHtmlRegions, analyze: createSourceAnalysis() }),
+  }, { designCommands: { ids: { newId: () => ids.next().value }, authorize: async () => turn } });
+  const registry = createToolRegistry({});
+  canvas.register({ registry });
+  const executor = createToolExecutor({ registry }, { delegate: {} });
+  const execute = (toolId, expectedRevision, fields) => executor.execute({
+    ...turn, toolId, input: { boardId, expectedRevision, ...fields },
+  });
+
+  const html = '<h1 data-agent-element="title">Schedule</h1>';
+  const css = 'h1 { color: red }';
+  assert.deepEqual((await execute('design.screen.create', 0, {
+    title: 'Schedule', frame: 'phone', viewportWidth: 320, html, css,
+  })).output, { revision: 1, screenId: 'phone', screenRevision: 0 });
+  assert.deepEqual((await execute('design.screen.duplicate', 1, {
+    screenId: 'phone', screenRevision: 0, title: 'Schedule variation',
+  })).output, { revision: 2, screenId: 'phone-copy', screenRevision: 0 });
+  await canvas.finishTurn({ ...turn, status: 'completed' });
+
+  const saved = JSON.stringify(await store.read({ boardId }));
+  const previousLoad = await browser.eval('performance.timeOrigin');
+  await browser.eval('window.canvasSmoke.saveScreenToolsBoard(' + saved + '); history.replaceState(null, "", "?screen-tools")');
+  await browser.reload();
+  const reloaded = 'performance.timeOrigin !== ' + previousLoad + ' && window.canvasSmoke?.cards().length === 2';
+  await pollUntil(() => browser.eval(reloaded).catch(error => {
+    // Chromium can discard an evaluation while it swaps the renderer for a reload.
+    if (/^Runtime\.evaluate: (?:Inspected target navigated or closed|.*context (?:was destroyed|with specified id))/iu.test(error.message)) return false;
+    throw error;
+  }), 'both screen cards in the reloaded document');
+  assert.deepEqual(await browser.eval('window.canvasSmoke.cards()'), ['phone', 'phone-copy']);
+  for (const screenId of ['phone', 'phone-copy']) {
+    const screen = await browser.eval(`window.canvasSmoke.screen(${JSON.stringify(screenId)})`);
+    assert.deepEqual({ html: screen.html, css: screen.css, viewportWidth: screen.viewportWidth }, { html, css, viewportWidth: 320 });
+  }
 }
 
 async function checkBoard(browser) {
@@ -141,6 +192,14 @@ test('Chromium rulers stay screen-local and let card drags pass through', { time
   await drag(browser, { x: point.x, y: point.y }, { x: point.x + 30, y: point.y + 20 });
   await browser.waitFor('window.canvasSmoke.screen("event-list").x !== 0');
   assert.deepEqual(await browser.eval('window.canvasSmoke.savedDrawing()'), []);
+});
+
+test('Chromium projects the created and duplicated screens after reloading the board', { timeout }, async (t) => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url);
+  await browser.waitFor('typeof window.canvasSmoke?.saveScreenToolsBoard === "function"');
+  await checkScreenTools(browser);
 });
 
 test('Chromium inspection keeps authored details after a stale selection reply', { timeout }, async t => {
