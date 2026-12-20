@@ -1,0 +1,185 @@
+import Database from 'better-sqlite3';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RoutineService } from '../scheduler.js';
+import type { RoutineJobContext, RoutineJobHandler, RoutineDeliveryPort } from '../handlers.js';
+import { createSqliteRoutineStore } from '../sql/routine-store.sqlite.js';
+import { SQLITE_ROUTINES_SCHEMA } from '../sql/migrations/0001_jini_routines_v1.js';
+import { SQLITE_ROUTINE_CREATOR_KIND_SCHEMA } from '../sql/migrations/0002_jini_routine_creator_kind.js';
+import { SQLITE_ROUTINE_JOBS_SCHEMA } from '../sql/migrations/0003_jini_routine_jobs.js';
+import { JINI_ROUTINES_LEDGER_TABLE, JINI_ROUTINES_MIGRATIONS } from '../sql/migrations/index.js';
+import type { RoutineLimits } from '../types.js';
+
+const boot = Date.UTC(2026, 11, 14, 8);
+const at = boot + 60_000;
+const cleanups: (() => void)[] = [];
+
+beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(boot); });
+afterEach(() => {
+  for (const clean of cleanups.splice(0).reverse()) clean();
+  vi.useRealTimers();
+});
+
+function fixture() {
+  const db = new Database(':memory:');
+  cleanups.push(() => db.close());
+  db.pragma('foreign_keys = ON');
+  db.exec(SQLITE_ROUTINES_SCHEMA);
+  db.exec(SQLITE_ROUTINE_CREATOR_KIND_SCHEMA);
+  db.exec(SQLITE_ROUTINE_JOBS_SCHEMA);
+  db.exec(`CREATE TABLE ${JINI_ROUTINES_LEDGER_TABLE} (id TEXT PRIMARY KEY, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)`);
+  for (const step of JINI_ROUTINES_MIGRATIONS) db.prepare(`INSERT INTO ${JINI_ROUTINES_LEDGER_TABLE} VALUES (?, ?, 'now')`).run(step.id, step.checksum);
+  const { store, persistence } = createSqliteRoutineStore({ db, scope: 'test' });
+  let generation = 0;
+  return {
+    store,
+    create: (kind: string, limits?: RoutineLimits) => store.create({
+      name: 'A job', prompt: '', target: { mode: 'create_each_run' },
+      schedule: { kind: 'once', timezone: 'UTC', at }, job: { kind, input: {} }, limits,
+    }, { creatorId: 'owner', createdByKind: 'agent' }),
+    start: async (handlers: RoutineJobHandler[], delivery?: RoutineDeliveryPort, options?: ConstructorParameters<typeof RoutineService>[1]) => {
+      const service = new RoutineService({ store, persistence, handlers, delivery },
+        { ...options, holderId: `owner-${++generation}`, log: vi.fn() });
+      cleanups.push(() => service.stop({}));
+      service.start();
+      await service.whenReady();
+      return service;
+    },
+  };
+}
+
+function handler(kind: string, start: RoutineJobHandler['start'], overrides: Partial<RoutineJobHandler> = {}): RoutineJobHandler {
+  return { kind, start, inputSchema: { type: 'object' }, creationApproval: 'none', ...overrides };
+}
+
+const succeeded = () => ({ completion: Promise.resolve({ status: 'succeeded' as const }) });
+const reminder = () => handler('reminder', () => ({
+  completion: Promise.resolve({ status: 'succeeded', notify: { text: 'Send out content' } }),
+}));
+
+describe('generic routine runner', () => {
+  it('records a missing handler while preserving the same slot for a host that restores it', async () => {
+    const f = fixture();
+    const job = await f.create('host-kind');
+    const first = await f.start([]);
+    await vi.advanceTimersByTimeAsync(at - boot);
+    expect((await f.store.get({ id: job.id }))?.nextRunAt).toBe(at);
+    expect((await f.store.listRuns({ routineId: job.id })).items).toEqual([
+      expect.objectContaining({ status: 'failed', errorCode: 'ROUTINE_HANDLER_MISSING',
+        error: 'ROUTINE_HANDLER_MISSING: no handler registered for job kind "host-kind"' }),
+    ]);
+    first.stop({});
+    const start = vi.fn(succeeded);
+    await f.start([handler('host-kind', start)]);
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('delivers once across restart and disables a scheduled reminder', async () => {
+    const f = fixture();
+    const job = await f.create('reminder');
+    const deliver = vi.fn(() => ({ ref: 'notice' }));
+    const service = await f.start([reminder()], { deliver });
+    await vi.advanceTimersByTimeAsync(at - boot);
+    expect(deliver).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: 'Send out content' }));
+    service.stop({});
+    await f.start([reminder()], { deliver });
+    expect(deliver).toHaveBeenCalledTimes(1);
+    expect((await f.store.get({ id: job.id }))?.enabled).toBe(false);
+    expect((await f.store.getLatestRun({ routineId: job.id }))?.refs).toEqual({ delivery: 'notice' });
+  });
+
+  it('retries only delivery, survives a restart during backoff, and disables after exhaustion', async () => {
+    const f = fixture();
+    const job = await f.create('reminder');
+    const kind = reminder();
+    const start = vi.fn(kind.start);
+    const deliver = vi.fn((_input: Parameters<RoutineDeliveryPort['deliver']>[0]) => { throw new Error('offline'); });
+    const service = await f.start([{ ...kind, start }], { deliver });
+    await vi.advanceTimersByTimeAsync(at - boot);
+    expect((await f.store.get({ id: job.id }))?.enabled).toBe(true);
+    expect(deliver).toHaveBeenCalledTimes(1);
+    service.stop({});
+    await f.start([{ ...kind, start }], { deliver });
+    await vi.advanceTimersByTimeAsync(36_000);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(deliver).toHaveBeenCalledTimes(4);
+    expect(new Set(deliver.mock.calls.map(([input]) => input.run.id)).size).toBe(1);
+    expect(await f.store.getLatestRun({ routineId: job.id })).toMatchObject({ status: 'failed', errorCode: 'ROUTINE_DELIVERY_FAILED' });
+    expect((await f.store.get({ id: job.id }))?.enabled).toBe(false);
+  });
+
+  it('prepares before the slot, starts on the slot and times the job from start', async () => {
+    const f = fixture();
+    await f.create('host-kind', { timeMs: 500 });
+    const prepare = vi.fn();
+    const start = vi.fn(() => ({ completion: new Promise<never>(() => {}) }));
+    await f.start([handler('host-kind', start, { leadMs: 10_000, prepare })]);
+    await vi.advanceTimersByTimeAsync(at - boot - 10_000);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('enforces the default model cap with the exact outcome and abort signal', async () => {
+    const f = fixture();
+    const routine = await f.create('agent-run');
+    let signal!: AbortSignal;
+    await f.start([handler('agent-run', ctx => {
+      signal = ctx.signal;
+      ctx.record({ costMicros: 1_000_000 });
+      return succeeded();
+    })]);
+    await vi.advanceTimersByTimeAsync(at - boot);
+    expect(signal.aborted).toBe(true);
+    expect(await f.store.getLatestRun({ routineId: routine.id })).toMatchObject({
+      status: 'limited', costMicros: 1_000_000, errorCode: 'ROUTINE_LIMIT_REACHED',
+      error: "ROUTINE_LIMIT_REACHED: run stopped at $1.00 of $1.00 (cost cap for this job); raise the cap in the schedule's settings to let it finish",
+    });
+  });
+
+  it('lets a raised cost cap run past one dollar', async () => {
+    const f = fixture();
+    const routine = await f.create('agent-run', { costMicros: 5_000_000 });
+    await f.start([handler('agent-run', ctx => {
+      ctx.record({ costMicros: 2_000_000 });
+      return succeeded();
+    })]);
+    await vi.advanceTimersByTimeAsync(at - boot);
+    expect(await f.store.getLatestRun({ routineId: routine.id })).toMatchObject({ status: 'succeeded', costMicros: 2_000_000 });
+  });
+
+  it('times out a run with no reported usage and records the engine in history', async () => {
+    const f = fixture();
+    const routine = await f.create('agent-run');
+    await f.start([handler('agent-run', () => ({ completion: new Promise<never>(() => {}) }), {
+      capabilities: () => ({ tools: false, engine: 'example' }),
+    })]);
+    await vi.advanceTimersByTimeAsync(at - boot + 900_000);
+    const run = await f.store.getLatestRun({ routineId: routine.id });
+    expect(run).toMatchObject({ status: 'limited', errorCode: 'ROUTINE_LIMIT_REACHED' });
+    expect(await f.store.listRunEntries?.({ runId: run!.id })).toEqual([
+      expect.objectContaining({ text: 'cost not reported by engine example' }),
+    ]);
+  });
+
+  it('keeps a due job pending while its kind is full and can cancel the active job', async () => {
+    const f = fixture();
+    const first = await f.create('host-kind');
+    const second = await f.create('host-kind');
+    let signal!: AbortSignal;
+    const start = vi.fn((ctx: RoutineJobContext) => {
+      signal = ctx.signal;
+      return { completion: new Promise<never>(() => {}) };
+    });
+    const service = await f.start([handler('host-kind', start)], undefined, { maxConcurrentRunsByKind: { 'host-kind': 1 }, maxArmMs: 120_000 });
+    const active = await service.runNow({ routineId: first.id });
+    await vi.advanceTimersByTimeAsync(at - boot);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect((await f.store.get({ id: second.id }))?.nextRunAt).toBe(at);
+    const run = await f.store.getLatestRun({ routineId: first.id });
+    expect(service.cancelRun({ routineId: first.id, runId: run!.id })).toBe(true);
+    await active.completion;
+    expect(signal.aborted).toBe(true);
+    expect(await f.store.getLatestRun({ routineId: first.id })).toMatchObject({ status: 'canceled' });
+  });
+});

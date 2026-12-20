@@ -1,0 +1,105 @@
+import type { SchedulerPort } from '../scheduler.js';
+import { RoutineJobError } from './handlers.js';
+import type { RoutineLimits, RoutineRunCompletion } from './types.js';
+
+function dollars(micros: number): string {
+  return `$${(micros / 1_000_000).toFixed(2)}`;
+}
+
+export class RoutineExecution {
+  private readonly controller = new AbortController();
+  private stopTimer?: () => void;
+  private terminal?: RoutineRunCompletion;
+  private finish!: (completion: RoutineRunCompletion) => void;
+  private readonly stopped = new Promise<RoutineRunCompletion>(resolve => { this.finish = resolve; });
+  private totals: RoutineLimits = {};
+  private spendLimit?: Error;
+  private spentMicros?: number;
+
+  constructor(private readonly limits: RoutineLimits, private readonly timers: SchedulerPort) {}
+
+  get signal(): AbortSignal { return this.controller.signal; }
+
+  begin(): void {
+    const { timeMs } = this.limits;
+    // Preparation runs outside the wall clock budget.
+    if (timeMs === undefined || this.signal.aborted) return;
+    this.stopTimer = this.timers.schedule({ delayMs: timeMs, callback: () => {
+      this.limit(`run stopped after ${timeMs} ms (time cap for this job); raise the cap in the schedule's settings to let it finish`);
+    } });
+  }
+
+  record(usage: { tokens?: number; costMicros?: number }): void {
+    this.signal.throwIfAborted();
+    tallyUsage(this.totals, usage, 'costMicros');
+    tallyUsage(this.totals, usage, 'tokens');
+    const { costMicros, tokens } = this.limits;
+    // A call reporting usage at the cap must stop before starting the next paid model step.
+    if (costMicros !== undefined && (this.totals.costMicros ?? 0) >= costMicros) {
+      this.limit(`run stopped at ${dollars(this.totals.costMicros ?? 0)} of ${dollars(costMicros)} (cost cap for this job); raise the cap in the schedule's settings to let it finish`);
+    } else if (tokens !== undefined && (this.totals.tokens ?? 0) >= tokens) {
+      this.limit(`run stopped at ${this.totals.tokens ?? 0} of ${tokens} tokens (token cap for this job); raise the cap in the schedule's settings to let it finish`);
+    }
+    this.signal.throwIfAborted();
+  }
+
+  markSpendLimit(error: Error): void {
+    this.spendLimit ??= error;
+  }
+
+  cancel(): void {
+    this.stop('canceled', new RoutineJobError('ROUTINE_RUN_CANCELED', 'the routine run was canceled'));
+  }
+
+  recordSpend(amount: number): void {
+    this.spentMicros = (this.spentMicros ?? 0) + amount;
+  }
+
+  usage(): { tokens?: number; costMicros?: number; spentMicros?: number } {
+    const { tokens, costMicros } = this.totals;
+    return {
+      ...(tokens === undefined ? {} : { tokens }),
+      ...(costMicros === undefined ? {} : { costMicros }),
+      ...(this.spentMicros === undefined ? {} : { spentMicros: this.spentMicros }),
+    };
+  }
+
+  async wait<T extends RoutineRunCompletion>(completion: Promise<T>): Promise<T | RoutineRunCompletion> {
+    try {
+      const result = await Promise.race([completion, this.stopped]);
+      // A blocked payment still lets the agent finish composing its result.
+      if (this.spendLimit && result.status !== 'canceled') {
+        return { status: 'limited', summary: result.summary, error: this.spendLimit.message, errorCode: 'ROUTINE_SPEND_CAP_REACHED' };
+      }
+      return this.terminal ?? result;
+    } catch (error) {
+      // An abort can also make a provider reject the completion promise.
+      if (this.terminal) return this.terminal;
+      throw error;
+    } finally {
+      this.stopTimer?.();
+      if (!this.signal.aborted) this.controller.abort(new RoutineJobError('ROUTINE_RUN_FINISHED', 'the routine run has finished'));
+    }
+  }
+
+  private limit(message: string): void {
+    this.stop('limited', new RoutineJobError('ROUTINE_LIMIT_REACHED', message));
+  }
+
+  private stop(status: 'canceled' | 'limited', error: RoutineJobError): void {
+    if (this.terminal) return;
+    this.terminal = { status, error: error.message, errorCode: error.code };
+    this.finish(this.terminal);
+    this.controller.abort(error);
+  }
+}
+
+function tallyUsage(totals: RoutineLimits, usage: RoutineLimits, key: 'costMicros' | 'tokens'): void {
+  const amount = usage[key];
+  if (amount === undefined) return;
+  // Invalid counters could otherwise move a run's budget backwards or make it incomparable.
+  if (!Number.isSafeInteger(amount) || amount < 0) {
+    throw new RoutineJobError('ROUTINE_USAGE_INVALID', `reported ${key} must be a nonnegative safe integer`);
+  }
+  totals[key] = (totals[key] ?? 0) + amount;
+}

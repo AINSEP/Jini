@@ -5,7 +5,7 @@ import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors
 import type { SchedulerPort } from '../scheduler.js';
 import { nextRunAtForSchedule } from './schedule.js';
 import { describeSkippedSlots, missedSlotWindow } from './missed-slots.js';
-import { RoutinePausedError, ScheduledRunPersistenceError } from './routine-errors.js';
+import { RoutinePausedError, RoutineSlotPendingError, ScheduledRunPersistenceError } from './routine-errors.js';
 import type { ReconcileReason, Routine, RoutineDurablePersistence, RoutineRun, RoutineRunHandlerStart, RoutineRunTrigger } from './types.js';
 
 /** `skip` re-seeds a slot missed before an assistant enable; `record-skip` is a `missedRun: 'skip'` routine's skipped run. */
@@ -40,6 +40,8 @@ export class DurableScheduler {
     pendingRunIds: () => string[];
     /** Called for each enabled routine the scheduler is about to place. */
     onRoutineScheduled: (routine: Routine) => void;
+    leadMs?: (routine: Routine) => number;
+    onLeaseLost?: () => void;
   }) {}
 
   start(_required = {}, { reason = 'start' }: { reason?: ReconcileReason } = {}): void {
@@ -162,6 +164,7 @@ export class DurableScheduler {
     this.state = 'passive';
     this.generation += 1;
     this.cancelArmed();
+    this.input.onLeaseLost?.();
     this.cancelHeartbeat();
     this.log({ code: 'ROUTINES_LEASE_LOST', detail: { holderId: this.input.holderId } });
     this.schedulePassiveAcquisition();
@@ -300,7 +303,7 @@ export class DurableScheduler {
       if (nextRunAt !== null) this.arm(routine.id, nextRunAt);
       return;
     }
-    if (decision === 'future') { this.arm(routine.id, routine.nextRunAt!); return; }
+    if (decision === 'future') { this.armOrPrepare(routine); return; }
     if (decision === 'record-skip') { this.recordMissedSlots(routine, routine.nextRunAt!); return; }
     this.unschedule({ routineId: routine.id });
     await this.fireSlot(routine.id, routine.nextRunAt!, decision === 'catch-up', 0);
@@ -336,10 +339,22 @@ export class DurableScheduler {
       && this.generations.get(routineId) === localGeneration;
   }
 
+  private armOrPrepare(routine: Routine): void {
+    const slot = routine.nextRunAt!;
+    const lead = this.input.leadMs?.(routine) ?? 0;
+    // Preparation can run early, while the atomic slot claim still waits until its due time.
+    if (lead > 0 && slot - this.input.now() <= lead) {
+      this.detach({ work: () => this.fireSlot(routine.id, slot, false, 0), step: 'Prepare scheduled routine' });
+    } else this.arm(routine.id, slot);
+  }
+
   private arm(routineId: string, slotAt: number): void {
     this.unschedule({ routineId });
     const current = this.captureSlotOwnership({ routineId });
-    const delayMs = Math.max(1000, Math.min(this.input.maxArmMs, slotAt - this.input.now()));
+    const routine = this.input.persistence.list().find(candidate => candidate.id === routineId);
+    const lead = routine ? this.input.leadMs?.(routine) ?? 0 : 0;
+    const beforeSlot = slotAt - lead - this.input.now();
+    const delayMs = Math.max(lead ? 1 : 1000, Math.min(this.input.maxArmMs, beforeSlot));
     const cancel = this.input.timers.schedule({ delayMs, callback: () => {
       if (!current()) return;
       this.armed.delete(routineId);
@@ -361,6 +376,10 @@ export class DurableScheduler {
     try {
       await this.input.fireSlot(routineId, { scheduledSlotAt: slotAt, catchUp, current });
     } catch (err) {
+      if (err instanceof RoutineSlotPendingError) {
+        this.retryPendingSlot({ routineId, slotAt, catchUp, current, delayMs: err.retryAfterMs });
+        return;
+      }
       if (err instanceof RoutinePausedError) {
         this.retryHeldSlot({ routineId, slotAt, current });
         return;
@@ -394,6 +413,17 @@ export class DurableScheduler {
 
   private async retrySlot(routineId: string, slotAt: number, catchUp: boolean, retry: number): Promise<void> {
     if (this.ensureLease()) await this.fireSlot(routineId, slotAt, catchUp, retry);
+  }
+
+  private retryPendingSlot({ routineId, slotAt, catchUp, current, delayMs }: {
+    routineId: string; slotAt: number; catchUp: boolean; current: () => boolean; delayMs: number;
+  }): void {
+    if (!current()) return;
+    const cancel = this.input.timers.schedule({ delayMs, callback: () => {
+      // Capacity waits preserve the already classified slot rather than applying missedRun again.
+      if (current()) this.detach({ work: () => this.retrySlot(routineId, slotAt, catchUp, 0), step: 'Retry pending routine slot' });
+    } });
+    this.armed.set(routineId, { cancel, slotAt });
   }
 
   /** Keep the original durable slot while held; no run row or cadence advance exists yet. */
