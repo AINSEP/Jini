@@ -1386,6 +1386,7 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/lifecycle/yauzl` | ZIP archive reader over a host-supplied optional yauzl module. | `createYauzlAgentPluginArchiveReader` |
 | `@jini-ai/agent-plugins/manifest` | Strict plugin/MCP manifest parsing and namespace metadata readers. | `parseAgentPluginManifest`, `parseAgentPluginMcpConfig`, `readAgentPluginExtension` |
 | `@jini-ai/agent-plugins/persistent-state` | Lock plugin data and migrate layouts. State survives uninstall by default. | `pluginStatePaths`, `createPluginMemory`, `migratePluginLayout` |
+| `@jini-ai/agent-plugins/office` | Office plugin manifest with piece routes and workspace tool groups. | Plugin manifest |
 | `@jini-ai/agent-plugins/office/*` | Office fragment, localized client and workspace catalog tool declarations. | `ui/office.mjs`, `jini-agent-tools.json` |
 | `@jini-ai/agent-plugins/office/docs` | Docs list and editor routes. | `default` |
 | `@jini-ai/agent-plugins/office/export` | Export route. | `default` |

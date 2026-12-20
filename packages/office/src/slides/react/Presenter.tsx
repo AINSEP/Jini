@@ -31,6 +31,11 @@ function ElapsedTime({ ui }: { ui: DocumentsUi }) {
   return <p className="jini-office-slide-timer" aria-label={t('Elapsed time')}>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</p>;
 }
 
+function boundedPosition(selected: { startIndex: number; position: number }, startIndex: number, count: number) {
+  // A changed presentation route should show its requested slide on the first render.
+  return Math.min(selected.startIndex === startIndex ? selected.position : startIndex, count - 1);
+}
+
 function fullscreenLabel(fullscreen: boolean) {
   return fullscreen ? 'Exit full screen' : 'Full screen';
 }
@@ -44,7 +49,7 @@ export function Presenter({ ui, useFullscreenHook = ui.useFullscreen ?? useEdito
   const { fullscreen, toggle } = useFullscreenHook();
   const [selected, setSelected] = useState({ startIndex, position: startIndex });
   if (selected.startIndex !== startIndex) setSelected({ startIndex, position: startIndex });
-  const index = Math.min(selected.startIndex === startIndex ? selected.position : startIndex, deck.slides.length - 1);
+  const index = boundedPosition(selected, startIndex, deck.slides.length);
   const select = (next: number) => setSelected({ startIndex, position: Math.max(0, Math.min(deck.slides.length - 1, next)) });
   const { id, content: current } = deck.slides[index]!;
   const next = deck.slides[index + 1]?.content;
