@@ -1,4 +1,6 @@
-import type { PdfAssetRequest, PdfInspection, PdfResult, PdfSigningRect } from './index.js';
+import type { OfficeFile } from '../export.js';
+import type { OfficeRef } from '../storage.js';
+import type { PdfApi, PdfAssetRequest, PdfInspection, PdfLayoutInput, PdfPageLayout, PdfResult, PdfSigningRect } from './index.js';
 
 export interface PdfLibraryEntry {
   readonly id: string;
@@ -120,4 +122,41 @@ export const pdfsHash = (id?: string) => id ? `#/${PDFS_PANEL_ID}/${id}` : `#/${
 export function pdfIdFromHash(hash: string) {
   const [route, record] = hash.replace(/^#\/?/u, '').split('?')[0]!.split('/');
   return route === PDFS_PANEL_ID ? record && new RegExp(`^${pdfFileIdPattern}$`, 'iu').test(record) ? record : undefined : undefined;
+}
+
+
+/** The host maps opaque document references to its legacy wire identifiers. */
+export type PdfRef = OfficeRef<'pdf'>;
+export interface PdfTarget { readonly ref: PdfRef }
+export type PdfPageEdit =
+  | { readonly action: 'rotate'; readonly pages: readonly number[]; readonly degrees: 90 | 180 | 270 | -90 | -180 | -270 }
+  | { readonly action: 'reorder' | 'delete'; readonly pages: readonly number[] };
+
+export interface PdfDocumentPort {
+  list(query?: { query?: string }): Promise<PdfListEntry[]>;
+  inspect(target: PdfTarget): ReturnType<PdfApi['inspect']>;
+  find(input: PdfTarget & Omit<PdfFindInput, 'id'>): Promise<PdfFindMatch[]>;
+  layout(input: PdfTarget & Omit<PdfLayoutInput, 'bytes'>): Promise<PdfResult<PdfPageLayout[]>>;
+  pageImage(input: PdfTarget & { page: number }): Promise<OfficeFile>;
+  editPages(input: PdfTarget & PdfPageEdit): Promise<OfficeFile>;
+  export(input: PdfTarget & Omit<PdfEdits, 'id'>): Promise<OfficeFile>;
+}
+
+export type PdfRevisionTarget = PdfTarget & { revision: number };
+export interface PdfSigningPort {
+  signingState(target: PdfTarget): ReturnType<PdfSigningBridge['state']>;
+  detectFields(target: PdfTarget): ReturnType<PdfSigningBridge['detect']>;
+  editDraft(input: PdfRevisionTarget & { change: PdfSigningChange }): Promise<PdfSigningDraft>;
+  applyBatch(input: PdfRevisionTarget & {
+    values?: PdfSigningFillValue[];
+    placements?: (PdfSigningFieldInput & { initialValue?: string | boolean })[];
+    marks?: { fieldId?: string };
+  }): Promise<PdfSigningDraft>;
+  adoptAppearance(input: { appearance: PdfSignatureAppearance | null }): Promise<void>;
+  finishSigning(input: PdfRevisionTarget & Omit<Parameters<PdfSigningBridge['finish']>[0], 'id' | 'revision'>): Promise<PdfSigningDraft>;
+}
+
+export interface PdfViewerState {
+  open(target: PdfTarget): Promise<PdfViewState>;
+  setView(input: PdfTarget & PdfViewChanges): Promise<PdfViewState>;
 }

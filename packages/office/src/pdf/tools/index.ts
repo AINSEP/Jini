@@ -5,3 +5,4 @@ export { runPdfCommand } from './command.js';
 export { registerPdfCommands, type PdfCommandPorts } from './viewer-tools.js';
 export { createViews } from './view-commands.js';
 export { createPdfPageReader } from '../signing/page-reader.js';
+export { createPdfToolRegistry, type PdfToolHost } from './registration.js';

@@ -51,9 +51,9 @@ function editablePageCount({ encrypted, signed, xfa, acroFormFallback, pageCount
 function finishSigning({ store, library, api, changed }: { store: PdfSigningRepository; library: PdfLibrary; api: PdfApi; changed: () => void }) {
   return async ({ id, revision, values, includeCertificate, chatId }: Parameters<PdfSigningService['finish']>[0], actor: 'user' | 'agent', signal?: AbortSignal,
     batch?: { draft: PdfSigningDraft; recheck: () => void }) => {
-    const current = store.read(id);
+    const current = store.requireRevision({ id, revision });
     if (!batch && current.signedCopy) return current;
-    const draft = batch?.draft ?? store.requireRevision({ id, revision });
+    const draft = batch?.draft ?? current;
     requireReadyToFinish(draft, actor);
     const file = await library.read({ id });
     if (!file || file.signed) throw new CommandRefusal('INPUT', 'The original PDF is unavailable.');
@@ -64,6 +64,10 @@ function finishSigning({ store, library, api, changed }: { store: PdfSigningRepo
     await library.addSigned({ id: certificate.id, file: { name, bytes }, link: chatId ? { kind: 'chat', targetId: chatId } : undefined, onInsert: (item) => {
       signal?.throwIfAborted();
       sourcePdf(library, id);
+      // A publication can outlive the source read. Bind audit and output to the bytes actually signed.
+      if (library.digest(id) !== certificate.sourceHash) {
+        throw new CommandRefusal('CHANGED', 'The source PDF changed while signing. Open it and review the draft again.');
+      }
       batch?.recheck();
       store.commit({ id, revision, item, certificate, actor, prepared: batch?.draft });
     } });

@@ -3579,7 +3579,17 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/office/docs` | `Doc` | universal | — |
 | `@jini-ai/office/export` | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` | universal | — |
 | `@jini-ai/office/notes` | `Note` | universal | — |
-| `@jini-ai/office/pdf` | `Pdf` | universal | — |
+| `@jini-ai/office/pdf` | `createPdf`, `pdfSigningKinds`, `pdfSigningLabels`, `PdfSigningKind`, `pdfSigningDateFormats`, `PdfSigningDateFormat`, `InvalidPdfSigningDate`, `formatPdfSigningDate`, `pdfSignatureFonts`, `PdfSignatureFont`, `PdfSigningRect`, `PdfSigningPosition`, `PdfSigningSuggestion`, `PdfSignatureImage`, `PdfSignatureAppearance`, `PdfSigningValue`, `PdfSigningFieldInput`, `PdfSigningField`, `PdfSigningCertificate`, `PdfSignInput`, `avoidPrintedText`, `PdfValue`, `PdfFormWidget`, `PdfField`, `PdfLayoutText`, `PdfLayoutLine`, `PdfPageLayout`, `PdfUnsupportedReason`, `PdfFailure`, `PdfResult`, `PdfBytes`, `PdfStructure`, `PdfInspection`, `PdfRange`, `PdfPageText`, `PdfTextInput`, `PdfLayoutInput`, `PdfFillInput`, `PdfMergeInput`, `PdfSplitInput`, `PdfPageInput`, `PdfRotateInput`, `PdfImageInput`, `PdfEditPort`, `PdfTextPort`, `PdfApi`, `PdfViewDocument`, `PdfViewerPort`, `unsupported`, `PdfAssetRequest`, `PdfLibraryEntry`, `PdfListEntry`, `PdfEdits`, `PdfFillDraftInput`, `PdfFillDraftResult`, `pdfSigningPanels`, `PdfSigningPanel`, `fileDetailsTabs`, `FileDetailsTab`, `ViewerFileSheet`, `pdfViewerTabs`, `PdfViewerTab`, `viewerSheetSizing`, `PdfFormTarget`, `PdfPageObservation`, `PdfSignatureRequest`, `PdfSignatureResponse`, `PdfViewState`, `PdfViewChanges`, `initialPdfView`, `PdfFindInput`, `PdfFindMatch`, `PdfBridge`, `pdfFileIdPattern`, `pdfIdsInMessage`, `maxSigningFields`, `maxSignatureImageLength`, `PdfSigningDraft`, `selectedPdfSigner`, `PdfSigningChange`, `PdfSigningTarget`, `PdfSigningFillValue`, `PdfSigningBridge`, `pdfsHash`, `pdfIdFromHash`, `PdfRef`, `PdfTarget`, `PdfPageEdit`, `PdfDocumentPort`, `PdfRevisionTarget`, `PdfSigningPort`, `PdfViewerState`, `Pdf` | universal | — |
+| `@jini-ai/office/pdf/pdfjs-browser` | `createBrowserPdf`, `PdfAssetRequest` | browser | — |
+| `@jini-ai/office/pdf/pdfjs-node` | `openPdfRaster`, `readPdfViewerAsset`, `createNodePdf`, `adaptPdfMerger`, `createTextPdf` | node | — |
+| `@jini-ai/office/pdf/pdf-lib` | `createPdfLibEdits` | universal | — |
+| `@jini-ai/office/pdf/fonts` | `pdfSignatureFontFiles` | universal | — |
+| `@jini-ai/office/pdf/worker` | side-effect module | browser | — |
+| `@jini-ai/office/pdf/fonts/*` | files under this path | universal | — |
+| `@jini-ai/office/pdf/tools` | `registerSigningCommands`, `registerPdfAgentCommands`, `runPdfCommand`, `PdfToolRegistry`, `PdfCommandDefinition`, `CommandCaller`, `registerPdfCommands`, `PdfCommandPorts`, `createViews`, `createPdfPageReader`, `createPdfToolRegistry`, `PdfToolHost` | node | — |
+| `@jini-ai/office/pdf/signing` | `createPdfSigning`, `createPdfLibrary`, `CommandRefusal`, `PdfSigningRepository`, `PdfSigningService`, `SigningBatchTarget`, `PdfLibrary`, `DocumentLibrary` | node | — |
+| `@jini-ai/office/pdf/signing-sqlite` | `signingStore`, `PdfSigningRepository` | node | — |
+| `@jini-ai/office/pdf/styles.css` | asset | universal | — |
 | `@jini-ai/office/slides` | `Deck` | universal | — |
 | `@jini-ai/office/spreadsheets` | `Workbook` | universal | — |
 | `@jini-ai/office/stickies` | `Sticky` | universal | — |

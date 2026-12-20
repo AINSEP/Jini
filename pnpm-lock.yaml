@@ -1718,13 +1718,16 @@ importers:
 
   packages/office:
     dependencies:
-      '@jini-ai/file-processor':
+      '@jini-ai/core':
         specifier: workspace:^
-        version: link:../file-processor
+        version: link:../core
       zod:
         specifier: ^4.6.6
         version: 4.6.7
     devDependencies:
+      '@jini-ai/file-processor':
+        specifier: workspace:^
+        version: link:../file-processor
       '@napi-rs/canvas':
         specifier: 1.2.1
         version: 1.2.1

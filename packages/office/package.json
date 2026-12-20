@@ -11,7 +11,44 @@
   "jini": {
     "domain": "capability",
     "kind": "library",
-    "runtime": "universal"
+    "runtime": "universal",
+    "entries": {
+      "./pdf/pdfjs-node": "node",
+      "./pdf/pdfjs-browser": "browser",
+      "./pdf/worker": "browser",
+      "./pdf/signing": "node",
+      "./pdf/signing-sqlite": "node",
+      "./pdf/tools": "node"
+    },
+    "optionalPeerEntries": {
+      "@napi-rs/canvas": [
+        "./pdf/pdfjs-node"
+      ],
+      "@pdf-lib/fontkit": [
+        "./pdf/pdf-lib",
+        "./pdf/pdfjs-node"
+      ],
+      "dejavu-fonts-ttf": [
+        "./pdf/pdfjs-node"
+      ],
+      "pdf-lib": [
+        "./pdf/pdf-lib",
+        "./pdf/pdfjs-browser",
+        "./pdf/pdfjs-node"
+      ],
+      "pdfjs-dist": [
+        "./pdf/pdfjs-browser",
+        "./pdf/pdfjs-node",
+        "./pdf/worker"
+      ]
+    },
+    "optionalPeers": {
+      "@napi-rs/canvas": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-node — Install @napi-rs/canvas to enable this PDF adapter.",
+      "@pdf-lib/fontkit": "opt-in: PDF codec; import @jini-ai/office/pdf/pdf-lib — Install @pdf-lib/fontkit to enable this PDF adapter.",
+      "dejavu-fonts-ttf": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-node — Install dejavu-fonts-ttf to enable this PDF adapter.",
+      "pdf-lib": "opt-in: PDF codec; import @jini-ai/office/pdf/pdf-lib — Install pdf-lib to enable this PDF adapter.",
+      "pdfjs-dist": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-browser — Install pdfjs-dist to enable this PDF adapter."
+    }
   },
   "type": "module",
   "sideEffects": [
@@ -115,11 +152,11 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "test:pdf": "pnpm run build && node --test fixtures/pdf/pdf.test.mjs"
+    "test:pdf": "corepack pnpm run build && node --test fixtures/pdf/pdf.test.mjs"
   },
   "dependencies": {
-    "@jini-ai/file-processor": "workspace:^",
-    "zod": "^4.6.6"
+    "zod": "^4.6.6",
+    "@jini-ai/core": "workspace:^"
   },
   "peerDependencies": {
     "@napi-rs/canvas": "^1.2.1",
@@ -150,6 +187,7 @@
     "@pdf-lib/fontkit": "1.1.1",
     "dejavu-fonts-ttf": "2.37.3",
     "pdf-lib": "1.17.1",
-    "pdfjs-dist": "6.5.438"
+    "pdfjs-dist": "6.5.438",
+    "@jini-ai/file-processor": "workspace:^"
   }
 }

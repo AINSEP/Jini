@@ -1,12 +1,13 @@
 import { AnnotationMode, getDocument, PDFWorker, type PDFDocumentProxy } from 'pdfjs-dist';
 import type { PdfBytes, PdfResult, PdfViewDocument, PdfViewerPort } from '../index.js';
-import { pdfJsFailure, readPageText } from './pdfjs-text.js';
+import { pdfJsFailure, readPageText, type PageTextReader } from './pdfjs-text.js';
 
 import type { PdfAssetRequest } from '../index.js';
 export type { PdfAssetRequest } from '../index.js';
 
 interface BrowserPorts {
   createWorker: () => Worker;
+  readText?: PageTextReader;
   loadAsset: (input: PdfAssetRequest) => Promise<Uint8Array>;
 }
 
@@ -34,13 +35,13 @@ async function render({ doc, input }: { doc: PDFDocumentProxy; input: RenderInpu
   }
 }
 
-function viewDocument({ doc, close }: { doc: PDFDocumentProxy; close: () => Promise<void> }): PdfViewDocument<HTMLCanvasElement> {
+function viewDocument({ doc, close, readText = readPageText }: { doc: PDFDocumentProxy; close: () => Promise<void>; readText?: PageTextReader | undefined }): PdfViewDocument<HTMLCanvasElement> {
   return {
     pageCount: doc.numPages,
     close,
     render: (input) => render({ doc, input }),
     text: async ({ page }) => {
-      try { return { kind: 'ok', value: { page, text: await readPageText({ page: await doc.getPage(page) }) } }; }
+      try { return { kind: 'ok', value: { page, text: await readText({ page: await doc.getPage(page) }) } }; }
       catch (error) { return pdfJsFailure({ error }); }
     },
   };
@@ -68,7 +69,7 @@ async function open({ bytes, ports }: PdfBytes & { ports: BrowserPorts }): Promi
   };
   try {
     const doc = await Promise.race([task.promise, failed]);
-    return { kind: 'ok', value: viewDocument({ doc, close }) };
+    return { kind: 'ok', value: viewDocument({ doc, close, readText: ports.readText }) };
   } catch (error) {
     await close();
     return error === workerError ? workerUnavailable : pdfJsFailure({ error });

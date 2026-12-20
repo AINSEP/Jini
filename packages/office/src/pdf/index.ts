@@ -159,7 +159,6 @@ async function detectSignFields({ input, edits, text }: { input: PdfBytes; edits
 
 function addSignatureLines(found: PdfSigningSuggestion[], lines: readonly PdfSigningSuggestion[]) {
   for (const line of lines) {
-    if (found.length >= 200) break;
     if (!found.some((field) => overlaps({ field, line }))) found.push(line);
   }
 }

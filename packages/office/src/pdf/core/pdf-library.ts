@@ -47,6 +47,7 @@ export function createPdfLibrary({ library }: { library: DocumentLibrary }) {
       const item = get(input);
       return item && pdfEntry(item);
     },
+    digest: (id: string) => get({ id })?.sha256,
     addSigned: async ({ id, file, onInsert, link }: { id: string; file: NewFile; link?: LibraryLink | undefined; onInsert: (item: LibraryItem) => void }) =>
       pdfEntry(await library.save({ ...inputFile(file), id, source: pdfSignedSource, link }, onInsert)),
     list: () => listPdfs({ library }),
@@ -54,7 +55,7 @@ export function createPdfLibrary({ library }: { library: DocumentLibrary }) {
       const item = get(input);
       if (!item) return;
       const bytes = await library.read({ sha256: item.sha256, limit: item.size });
-      if (bytes.length !== item.size) throw new Error('The stored PDF is unavailable.');
+      if (bytes.length !== item.size) throw new CommandRefusal('UNAVAILABLE', 'The stored PDF bytes are unavailable.');
       return { ...pdfEntry(item), bytes };
     },
     share: (input: { id: string; shared: boolean }) => {

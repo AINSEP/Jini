@@ -5,7 +5,6 @@ import type { PdfLibrary } from './pdf-library.js';
 import type { PdfSigningService } from './pdf-signing-service.js';
 
 /** Counting pages reads the whole file, so very large PDFs show no count instead of slowing the list. */
-const maxCountedBytes = 16 * 1024 * 1024;
 const maxCached = 1000;
 
 /** Lists PDFs with page counts and signing progress. Library PDFs never change their bytes, so counts are cached by ID. */
@@ -13,7 +12,7 @@ export function createPdfCatalog({ library, api, signing, report }: { library: P
   const counts = new Map<string, number | null>();
   const count = async (entry: PdfLibraryEntry) => {
     if (counts.has(entry.id)) return counts.get(entry.id) ?? null;
-    const pages = (entry.size ?? 0) > maxCountedBytes ? null : await inspectPages(entry.id);
+    const pages = await inspectPages(entry.id);
     if (counts.size >= maxCached) counts.delete(counts.keys().next().value!);
     counts.set(entry.id, pages);
     return pages;

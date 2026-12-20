@@ -12,6 +12,7 @@ export type { DocumentsUi, LibraryBridge } from './ports.js';
 export function mountPdf({ root, pdf, transport, library, ui }: {
   root: HTMLElement;
   pdf?: PdfBridge | undefined;
+  transport?: PdfTransport | undefined;
   library?: LibraryBridge | undefined;
   ui?: DocumentsUi | undefined;
 }) {

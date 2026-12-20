@@ -4,12 +4,14 @@ import { test } from 'node:test';
 import { createCanvas } from '@napi-rs/canvas';
 import fontkit from '@pdf-lib/fontkit';
 import { PDFBool, PDFDocument, PDFName } from 'pdf-lib';
-import { createNodePdf } from '../../dist/pdf/adapters/node.js';
+import { mergePdfs } from '@jini-ai/file-processor/write/pdf';
+import { viewerPdfText } from '@jini-ai/file-processor/read/pdf/browser';
+import { adaptPdfMerger, createNodePdf } from '../../dist/pdf/adapters/node.js';
 import { loadNodePdf } from '../../dist/pdf/adapters/node-document.js';
 import { pdfSignatureFonts } from '../../dist/pdf/signing.js';
 import { scanImage } from './image.mjs';
 
-const api = createNodePdf();
+const api = createNodePdf({ merge: adaptPdfMerger(mergePdfs), readText: async ({ page }) => viewerPdfText((await page.getTextContent()).items) });
 const common = { 'sample.name': "It's synthetic — Ελληνικά", 'sample.approved': true, 'sample.priority': 'Urgent', 'sample.region': 'South' };
 const fixtures = {
   simple: { pages: 1, values: common },

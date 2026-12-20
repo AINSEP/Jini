@@ -109,7 +109,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Serve local plugin tool handlers through the MCP SDK | `@jini-ai/mcp/plugin-stdio` | `servePluginStdio` |
 | Read PDF, Word or Excel files for the agent | `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool` |
 | Export a PDF | `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `mergePdfs` |
-| Inspect, edit and render PDFs with host-selected engines | `@jini-ai/office/pdf` | `createPdf`, optional `pdfjs-browser`, `pdfjs-node`, `pdf-lib` and `fonts` |
+| Inspect, edit and render PDFs with host-selected engines | `@jini-ai/office/pdf` | `createPdf`, `PdfDocumentPort`, `PdfSigningPort` |
 | Fill PDF drafts, capture signatures and open signed copies | `@jini-ai/office/pdf/signing`, `@jini-ai/office/pdf/tools`, Office PDF page | Signing service, PDF tool registrations and `mountPdf` |
 | Make filled PDF fields permanent on the page | `@jini-ai/file-processor/write/pdf` | `flattenPdf` |
 | Save every field of a credential set in one sealed write | `@jini-ai/platform/secrets/credential-sets` | `SecretsVaultService.put`, with one payload and an expected revision |
@@ -1620,7 +1620,17 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/docs` | Document model name. | `Doc` |
 | `@jini-ai/office/export` | File and chart-image values, revision-checked artifact publication and host file delivery. | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` |
 | `@jini-ai/office/notes` | Note model name. | `Note` |
-| `@jini-ai/office/pdf` | PDF model name. | `Pdf` |
+| `@jini-ai/office/pdf` | PDF inspection, form and signing types and codec composition. | `createPdf`, `PdfApi` |
+| `@jini-ai/office/pdf/pdfjs-browser` | Render interactive PDFs with a host-supplied PDF.js worker. | `createBrowserPdf` |
+| `@jini-ai/office/pdf/pdfjs-node` | Inspect, lay out, rasterize and edit PDFs on Node. | `createNodePdf`, `adaptPdfMerger`, `openPdfRaster` |
+| `@jini-ai/office/pdf/pdf-lib` | Edit pages, fill AcroForms and render signed copies. | `createPdfLibEdits` |
+| `@jini-ai/office/pdf/fonts` | Locate the licensed signature font files. | `pdfSignatureFontFiles` |
+| `@jini-ai/office/pdf/fonts/*` | Serve licensed signature typefaces and their licenses. | Assets |
+| `@jini-ai/office/pdf/worker` | Load the browser PDF.js worker. | Worker entry |
+| `@jini-ai/office/pdf/signing` | Manage PDF signing drafts and publish signed copies. | `createPdfSigning`, `createPdfLibrary` |
+| `@jini-ai/office/pdf/signing-sqlite` | Read and write existing SQLite signing records and audit rows. | `signingStore` |
+| `@jini-ai/office/pdf/tools` | Register PDF commands with a host tool transport. | `registerPdfCommands`, `registerPdfAgentCommands`, `runPdfCommand` |
+| `@jini-ai/office/pdf/styles.css` | Apply the opt-in PDF page and signing theme. | Stylesheet |
 | `@jini-ai/office/slides` | Slide deck model name. | `Deck` |
 | `@jini-ai/office/spreadsheets` | Workbook model name. | `Workbook` |
 | `@jini-ai/office/stickies` | Sticky model name. | `Sticky` |

@@ -1,0 +1,135 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
+import { createToolRegistry } from '@jini-ai/core';
+import { expect, test, vi } from 'vitest';
+import { createNodePdf } from '../src/pdf/adapters/node.js';
+import type { DocumentLibrary, LibraryItem } from '../src/pdf/core/library-ports.js';
+import { createPdfLibrary } from '../src/pdf/core/pdf-library.js';
+import { createPdfSigning } from '../src/pdf/signing/signing.js';
+import { signingStore } from '../src/pdf/signing/signing-store.js';
+import { runPdfCommand, type PdfCommandDefinition } from '../src/pdf/tools/command.js';
+import { createPdfToolRegistry } from '../src/pdf/tools/registration.js';
+import { registerSigningCommands } from '../src/pdf/tools/signing-commands.js';
+
+const id = '00000000-0000-4000-8000-000000000001';
+const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+
+async function fixture() {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE library_items (id TEXT PRIMARY KEY)');
+  db.prepare('INSERT INTO library_items VALUES (?)').run(id);
+  const bytes = await readFile(new URL('../fixtures/pdf/simple.pdf', import.meta.url));
+  const items = new Map<string, LibraryItem>([[id, {
+    id, created: '2026-12-20', name: 'Original.pdf', mime: 'application/pdf', size: bytes.length,
+    sha256: hash(bytes), source: 'import', shared: true,
+  }]]);
+  const blobs = new Map([[hash(bytes), bytes as Uint8Array]]);
+  const beforePublish = vi.fn();
+  const host: DocumentLibrary = {
+    get: ({ id }) => items.get(id),
+    list: () => ({ items: [...items.values()], more: false }),
+    read: async ({ sha256 }) => blobs.get(sha256)!,
+    async save(input, onInsert) {
+      beforePublish();
+      const item = { ...items.get(id)!, id: input.id!, name: input.name, size: input.bytes.length,
+        sha256: hash(input.bytes), source: input.source, shared: false };
+      db.exec('BEGIN');
+      try {
+        db.prepare('INSERT INTO library_items VALUES (?)').run(item.id);
+        onInsert?.(item);
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+      items.set(item.id, item);
+      blobs.set(item.sha256, input.bytes);
+      return item;
+    },
+    saveBatch: async () => [],
+    rename: async () => items.get(id)!,
+    share: async () => {},
+  };
+  const library = createPdfLibrary({ library: host });
+  const store = signingStore(db);
+  const signing = createPdfSigning({ store, library, api: createNodePdf(), changed: () => {} });
+  const kernel = createToolRegistry({});
+  const adapter = createPdfToolRegistry({ register: kernel.register, policy: { authorize: () => 'allow' } });
+  const definitions = new Map<string, PdfCommandDefinition>();
+  registerSigningCommands({ registry: { register(definition) { definitions.set(definition.id, definition); adapter.register(definition); } },
+    library, signing, requireAccess() {} });
+  const review = vi.fn(async () => true);
+  const run = (tool: string, input: unknown) => runPdfCommand(definitions.get(tool)!, input, { actor: 'agent' }, review);
+  return { db, bytes, signing, library, beforePublish, review, run, kernel };
+}
+
+const position = { page: 1, x: 0.15, y: 0.45, width: 0.22, height: 0.055, required: true, signer: 'Sam Rivera' } as const;
+
+test('draft filling runs without a card and stale signing requests fail before review', async () => {
+  const { db, signing, review, run, kernel } = await fixture();
+  try {
+    expect(kernel.list({}).find(tool => tool.id === 'pdf.fill_fields')?.inputSchema).toMatchObject({
+      type: 'object', required: ['id', 'revision'], additionalProperties: false,
+    });
+    const draft = await signing.update({ id, revision: 0, change: { action: 'add', fields: [{ ...position, kind: 'text' }] } });
+    const result = await run('pdf.fill_fields', { id, revision: 1, values: [{ fieldId: draft.fields[0]!.id, value: 'Sam Rivera' }] });
+    expect(result.output).toMatchObject({ revision: 2, fields: [{ completed: true }] });
+    await expect(run('pdf.apply_saved_signature', { id, revision: 1 })).rejects.toMatchObject({
+      code: 'INPUT', message: '[INPUT] The signing draft changed. Reload it and try again.',
+    });
+    expect(review).not.toHaveBeenCalled();
+    await result.inverse?.();
+    const restored = signing.state({ id }).draft;
+    expect(restored.revision).toBe(3);
+    expect(restored.fields[0]!.value).toBeUndefined();
+  } finally { db.close(); }
+});
+
+test('signing checks saved appearance after review and publishes a distinct copy and one audit entry', async () => {
+  const { db, bytes, library, signing, review, run } = await fixture();
+  try {
+    await signing.update({ id, revision: 0, change: { action: 'add', fields: [{ ...position, kind: 'signature' }] } });
+    const appearance = { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } as const;
+    signing.adopt({ appearance });
+    review.mockImplementationOnce(async () => {
+      signing.adopt({ appearance: { ...appearance, font: 'Sacramento' } });
+      return true;
+    });
+    await expect(run('pdf.apply_saved_signature', { id, revision: 1 })).rejects.toMatchObject({ code: 'CHANGED' });
+    review.mockResolvedValueOnce(false);
+    await expect(run('pdf.fill_and_sign', { id, revision: 1 })).rejects.toMatchObject({ code: 'HUMAN_REQUIRED' });
+    expect(signing.state({ id }).draft.revision).toBe(1);
+    const signed = await run('pdf.fill_and_sign', { id, revision: 1 });
+    const copy = signing.state({ id }).draft.signedCopy!;
+    expect(signed.output).toMatchObject({ revision: 2, signedCopy: { id: copy.id, signed: true } });
+    expect(copy.id).not.toBe(id);
+    expect((await library.read({ id }))?.bytes).toEqual(bytes);
+    expect((await library.read(copy))?.bytes).not.toEqual(bytes);
+    expect(db.prepare('SELECT source_id, signed_id, source_sha256 FROM pdf_signing_audit').all())
+      .toEqual([{ source_id: id, signed_id: copy.id, source_sha256: hash(bytes) }]);
+    expect(review).toHaveBeenCalledTimes(3);
+  } finally { db.close(); }
+});
+
+
+test('a signing revision change during publication rolls back the copy and audit', async () => {
+  const { db, signing, library, beforePublish, run } = await fixture();
+  try {
+    await signing.update({ id, revision: 0, change: { action: 'add', fields: [{ ...position, kind: 'signature' }] } });
+    signing.adopt({ appearance: { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } });
+    beforePublish.mockImplementationOnce(() => {
+      const store = signingStore(db);
+      store.write(id, { ...store.read(id), revision: 2, signer: 'Sam Rivera' });
+    });
+    await expect(run('pdf.fill_and_sign', { id, revision: 1 })).rejects.toMatchObject({
+      code: 'INPUT', message: '[INPUT] The signing draft changed. Reload it and try again.',
+    });
+    expect(signing.state({ id }).draft).toMatchObject({ revision: 2, signer: 'Sam Rivera' });
+    expect(library.list().map(({ id }) => id)).toEqual([id]);
+    expect(db.prepare('SELECT * FROM pdf_signing_audit').all()).toEqual([]);
+    const retry = await run('pdf.fill_and_sign', { id, revision: 2 });
+    expect(retry.output).toMatchObject({ revision: 3, signedCopy: { signed: true } });
+    expect(db.prepare('SELECT * FROM pdf_signing_audit').all()).toHaveLength(1);
+  } finally { db.close(); }
+});

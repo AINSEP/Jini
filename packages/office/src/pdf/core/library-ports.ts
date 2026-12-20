@@ -20,6 +20,7 @@ export type DocumentLibrary = {
   get(input: { id: string }): LibraryItem | undefined;
   list(input: { mime: string; offset: number; limit: number }): { items: LibraryItem[]; more: boolean };
   read(input: { sha256: string; limit: number }): Promise<Uint8Array>;
+  /** Run onInsert in the same transaction as metadata and link publication. */
   save(input: DocumentSave, onInsert?: (item: LibraryItem) => void): Promise<LibraryItem>;
   saveBatch(inputs: readonly DocumentSave[]): Promise<LibraryItem[]>;
   rename(input: { id: string; name: string; authorize?: (item: LibraryItem) => void }): Promise<LibraryItem>;

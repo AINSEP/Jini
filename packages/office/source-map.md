@@ -53,7 +53,7 @@ Source revision for the paths below is `a99665d7cc3d8a2948a44565bf9f16ea93b008e2
 | `packages/pdf/src/adapters/pdf-lib-widgets.ts` | Moved to the Office PDF subpath. |
 | `packages/pdf/src/adapters/pdf-lib.ts` | Moved to the Office PDF subpath. |
 | `packages/pdf/src/adapters/pdfjs-text.ts` | Reused the file-processor text projection and retained PDF.js layout. |
-| `packages/pdf/src/adapters/raster.ts` | Reused the file-processor raster implementation. |
+| `packages/pdf/src/adapters/raster.ts` | Retained the raster fallback behind the Node adapter and exposed the raster opener port for the host file processor. |
 | `packages/pdf/src/adapters/signing-geometry.ts` | Moved to the Office PDF subpath. |
 | `packages/pdf/src/adapters/signing-text.ts` | Moved to the Office PDF subpath. |
 | `packages/pdf/src/adapters/text-pdf.ts` | Moved to the Office PDF subpath. |
@@ -128,3 +128,5 @@ Source revision for the paths below is `a99665d7cc3d8a2948a44565bf9f16ea93b008e2
 | `features/documents/src/react/ports.ts` | Relocated to `office/pdf/src/ports.ts` with host-neutral hooks. |
 | `packages/contracts/src/nav/pdfs.ts` | Relocated to `Office PDF route helpers` with host-neutral hooks. |
 | `apps/desktop/src/main/composition/transport/pdf.ts` | Mapped the same command IDs and projections onto the host page transport. |
+| `features/documents/src/testing/PdfSigningPage.test.tsx` | Preserved viewer and signing interaction assertions in the plugin test runner. |
+| `features/documents/src/testing/PdfViewer.test.tsx` | Preserved viewer and signing interaction assertions in the plugin test runner. |
