@@ -28,9 +28,10 @@
 import { randomUUID } from 'node:crypto';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { pageFromArray, type ListPage } from '@jini-ai/core/list-page';
-import type { Routine, RoutineContextSelection, RoutineMissedRun, RoutineProjectTarget, RoutineRun, RoutineSchedule, RoutineCreatorKind } from './types.js';
+import type { Routine, RoutineContextSelection, RoutineMissedRun, RoutineProjectTarget, RoutineRun, RoutineSchedule, RoutineCreatorKind, RoutineJobFields, RoutineRunEntry } from './types.js';
+import { assertRoutineSpend } from './spending.js';
 
-export interface RoutineCreateInput {
+export interface RoutineCreateInput extends RoutineJobFields {
   readonly name: string;
   readonly prompt: string;
   readonly schedule: RoutineSchedule;
@@ -45,7 +46,7 @@ export interface RoutineCreateInput {
   readonly missedRun?: RoutineMissedRun;
 }
 
-export interface RoutineUpdateInput {
+export interface RoutineUpdateInput extends RoutineJobFields {
   readonly name?: string;
   readonly prompt?: string;
   readonly schedule?: RoutineSchedule;
@@ -63,8 +64,14 @@ export interface RoutineUpdateInput {
  * {@link createInMemoryRoutineStore} as the reference implementation; a durable adapter
  * (a SQLite store, future work) implements the same interface.
  */
+export interface RoutineListFilter {
+  readonly kind?: string;
+  readonly enabled?: boolean;
+  readonly tenant?: string | null;
+}
+
 export interface RoutineStore {
-  list(required?: Record<string, never>, optional?: Record<string, never>): Promise<readonly Routine[]>;
+  list(required?: RoutineListFilter, optional?: Record<string, never>): Promise<readonly Routine[]>;
   /** Returns `null` when no routine with `id` exists — never throws for a missing id. */
   get(args: { readonly id: string }, optional?: Record<string, never>): Promise<Routine | null>;
   /** Assigns and returns the new routine's `id` — never supplied by the caller, matching `EventLog.append`'s cursor-assignment precedent. */
@@ -79,6 +86,7 @@ export interface RoutineStore {
   setEnabled(required: { id: string; enabled: boolean }, optional?: { expectedRevision?: number }): Promise<Routine | null>;
   setApproval(required: { runId: string; state: NonNullable<RoutineRun['approvalState']> },
     optional?: { ref?: string; expectedRef?: string; since?: number }): Promise<void>;
+  listRunEntries?(required: { runId: string }): Promise<readonly RoutineRunEntry[]>;
   /** Returns the most recently started run for `routineId`, or `null` if none has ever run. */
   getLatestRun(args: { readonly routineId: string }): Promise<RoutineRun | null>;
 }
@@ -98,9 +106,6 @@ export function summarizeLastRun({ run }: { readonly run: RoutineRun | null }): 
     trigger: run.trigger,
     startedAt: run.startedAt,
     ...(run.completedAt == null ? {} : { completedAt: run.completedAt }),
-    projectId: run.projectId,
-    conversationId: run.conversationId,
-    agentRunId: run.agentRunId,
     ...(run.summary ? { summary: run.summary } : {}),
     ...(run.error ? { error: run.error } : {}),
     ...(run.errorCode ? { errorCode: run.errorCode } : {}),
@@ -108,13 +113,17 @@ export function summarizeLastRun({ run }: { readonly run: RoutineRun | null }): 
   };
 }
 
-const DEFINED_RUN_KEYS = ['catchUp', 'slotAt', 'assistantMessageId', 'agentId', 'model', 'approvalState', 'approvalSince', 'missedCount', 'lastSlotAt'] as const;
+const DEFINED_RUN_KEYS = ['projectId', 'conversationId', 'agentRunId', 'tokens', 'costMicros', 'spentMicros', 'catchUp', 'slotAt', 'assistantMessageId', 'agentId', 'model', 'approvalState', 'approvalSince', 'missedCount', 'lastSlotAt'] as const;
 
 function definedRunFields({ run }: { readonly run: RoutineRun }): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const key of DEFINED_RUN_KEYS) {
     if (run[key] !== undefined) out[key] = run[key];
   }
+  // Delivery checkpoints are operational state and may contain private notification content.
+  const { routineDeliveryPending: _pending, ...refs } = run.refs ?? {};
+  if (Object.keys(refs).length) out.refs = refs;
+  if (run.projectId === undefined && run.sequence !== undefined) out.sequence = run.sequence;
   return out;
 }
 
@@ -134,23 +143,9 @@ export interface InMemoryRoutineStore extends RoutineStore {
   patchRun(args: { readonly id: string; readonly patch: Partial<RoutineRun> }): void;
 }
 
-function cloneContext(context: RoutineContextSelection): RoutineContextSelection {
-  return {
-    ...(context.skillIds ? { skillIds: [...context.skillIds] } : {}),
-    ...(context.pluginIds ? { pluginIds: [...context.pluginIds] } : {}),
-    ...(context.mcpServerIds ? { mcpServerIds: [...context.mcpServerIds] } : {}),
-    ...(context.connectorIds ? { connectorIds: [...context.connectorIds] } : {}),
-  };
-}
-
 /** Defensive deep clone so a caller mutating a returned `Routine` (its `context` array fields, `schedule`, or `target`) cannot corrupt this store's internal state — the store's only copy is never handed out by reference. */
 function cloneRoutine(routine: Routine): Routine {
-  return {
-    ...routine,
-    context: cloneContext(routine.context),
-    schedule: { ...routine.schedule } as RoutineSchedule,
-    target: { ...routine.target } as RoutineProjectTarget,
-  };
+  return structuredClone(routine);
 }
 
 /**
@@ -170,6 +165,7 @@ function buildRoutine(
     skillId: input.skillId ?? null,
     agentId: input.agentId ?? null,
     ...definedOnly({ model: input.model, creatorId, missedRun: input.missedRun, tenant }),
+    ...routineJobFields(input),
     createdByKind,
     context: input.context ?? {},
     enabled: input.enabled ?? true,
@@ -185,7 +181,7 @@ function buildRoutine(
 function applyRoutinePatch({ existing, patch, updatedAt }: { readonly existing: Routine; readonly patch: RoutineUpdateInput; readonly updatedAt: number }): Routine {
   return {
     ...existing,
-    ...definedOnly(pickPatchFields(patch)),
+    ...structuredClone(definedOnly(pickPatchFields(patch))),
     updatedAt,
     revision: (existing.revision ?? 0) + 1,
   };
@@ -200,7 +196,13 @@ export function assertRoutineRevision(row: Pick<Routine, 'revision'>, expectedRe
   }
 }
 
-const PATCH_KEYS = ['name', 'prompt', 'schedule', 'target', 'skillId', 'agentId', 'model', 'context', 'enabled', 'missedRun'] as const;
+const JOB_KEYS = ['job', 'limits', 'delivery', 'grants', 'spend', 'anchor', 'importIssue', 'warnings', 'approvalPending'] as const;
+
+export function routineJobFields(input: RoutineJobFields): RoutineJobFields {
+  return definedOnly(Object.fromEntries(JOB_KEYS.map((key) => [key, input[key]])));
+}
+
+const PATCH_KEYS = [...JOB_KEYS, 'name', 'prompt', 'schedule', 'target', 'skillId', 'agentId', 'model', 'context', 'enabled', 'missedRun'] as const;
 
 /** Only the editable fields: a patch object that carries more (a creator, an id) changes nothing else. */
 function pickPatchFields(patch: RoutineUpdateInput): RoutineUpdateInput {
@@ -232,6 +234,12 @@ function createInMemoryRunReaders({ runs }: { runs: RoutineRun[] }): Pick<InMemo
   };
 }
 
+export function matchesRoutineFilter(routine: Routine, { kind, enabled, tenant }: RoutineListFilter): boolean {
+  return (kind === undefined || (routine.job?.kind ?? 'agent-prompt') === kind)
+    && (enabled === undefined || routine.enabled === enabled)
+    && (tenant === undefined || (routine.tenant ?? null) === tenant);
+}
+
 function createInMemoryRunMutations({ runs }: { runs: RoutineRun[] }): Pick<InMemoryRoutineStore, 'setApproval' | 'recordRun' | 'patchRun'> {
   return {
     async setApproval({ runId, state }, { ref, expectedRef, since } = {}) {
@@ -242,13 +250,13 @@ function createInMemoryRunMutations({ runs }: { runs: RoutineRun[] }): Pick<InMe
 
     recordRun({ run }: { readonly run: RoutineRun }): boolean {
       if (runs.some((existing) => existing.id === run.id)) return false;
-      runs.push({ ...run });
+      runs.push(structuredClone({ ...run, sequence: runs.length + 1 }));
       return true;
     },
 
     patchRun({ id, patch }: { readonly id: string; readonly patch: Partial<RoutineRun> }): void {
       const run = runs.find((candidate) => candidate.id === id);
-      if (run) Object.assign(run, patch);
+      if (run) Object.assign(run, structuredClone(patch));
     },
   };
 }
@@ -273,9 +281,9 @@ export function createInMemoryRoutineStore(_requiredArgs: Record<string, never>,
   }
 
   return {
-    async list(): Promise<readonly Routine[]> {
-      const ids = Array.from(routines.keys()).sort();
-      return Promise.all(ids.map((id) => withLastRun(routines.get(id)!)));
+    async list(filter = {}): Promise<readonly Routine[]> {
+      const rows = Array.from(routines.keys()).sort().map((id) => routines.get(id)!);
+      return Promise.all(rows.filter((row) => matchesRoutineFilter(row, filter)).map(withLastRun));
     },
 
     async get({ id }: { readonly id: string }): Promise<Routine | null> {
@@ -284,11 +292,12 @@ export function createInMemoryRoutineStore(_requiredArgs: Record<string, never>,
     },
 
     async create(requiredArgs: RoutineCreateInput, optionalArgs: Pick<RoutineCreateInput, "skillId" | "agentId" | "model" | "context" | "enabled"> & { creatorId?: string; createdByKind?: RoutineCreatorKind; tenant?: string | null } = {}): Promise<Routine> {
+      assertRoutineSpend(requiredArgs.spend);
       const createdAt = now();
       const { creatorId, createdByKind = 'person', tenant, ...fields } = optionalArgs;
       const provenance = { createdByKind, ...(creatorId === undefined ? {} : { creatorId }), ...(tenant === undefined ? {} : { tenant }) };
       const routine = buildRoutine({ input: { ...requiredArgs, ...fields }, id: `routine-${newId()}`, createdAt }, provenance);
-      routines.set(routine.id, routine);
+      routines.set(routine.id, structuredClone(routine));
       return withLastRun(routine);
     },
 
@@ -296,6 +305,7 @@ export function createInMemoryRoutineStore(_requiredArgs: Record<string, never>,
       const existing = routines.get(id);
       if (!existing) return null;
       assertRoutineRevision(existing, expectedRevision);
+      assertRoutineSpend(patch.spend);
       const updated = applyRoutinePatch({ existing, patch, updatedAt: now() });
       routines.set(id, updated);
       return withLastRun(updated);
