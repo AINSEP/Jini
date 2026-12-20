@@ -13,9 +13,9 @@ export function registerSurfaceExchange({ registry, card, exchanges, exchangeId,
   binding: SurfaceExchangeBinding;
 }) {
   const { principalId, toolId, channel } = binding;
-  return registry.register({ humanOnly: true, ...card, choices: ['confirm', 'cancel'] }, ({ decision }) =>
+  return registry.register({ humanOnly: true, ...card, choices: ['confirm', 'cancel'] }, ({ decision }, respondedBy) =>
     exchanges.deliver({ principalId, exchangeId, params: { decision } },
-      { toolId, ...(channel !== undefined && { channel }) }).ok);
+      { toolId, respondedBy, ...(channel !== undefined && { channel }) }).ok);
 }
 
 export function registerBoundConfirmation<Owner>({ registry, card, confirmations, challengeId, owner }: CardContext & {
