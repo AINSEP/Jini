@@ -10,7 +10,10 @@ import {
 export interface GrantMigrationDeps {
   source: IssuanceSource;
   store: GrantFence;
-  /** The host's guarded OAuth transport, required when the source supplies legacy issuance evidence. */
+  /**
+   * The host's guarded OAuth transport, required when the source supplies legacy dynamic evidence.
+   * Legacy static evidence requires the same transport.
+   */
   discovery?: OAuthHttpPorts;
   /** Authenticate the v2 envelope with the exact grant identity. Return null for invalid data. */
   openCurrent(key: GrantKey, prior: GrantVersion): Promise<unknown>;
@@ -46,7 +49,8 @@ async function resolveIssuance(key: GrantKey, prior: GrantVersion, deps: GrantMi
   const evidence = await deps.source.verified(key, prior);
   // Complete issuance bypasses discovery. The legacy marker is reserved for the result of cutover.
   if (matchesIssuance(evidence, key) && evidence.registration.kind !== 'legacy-verified') return evidence;
-  // Only authenticated legacy issuance evidence can justify a metadata lookup.
+  // Only authenticated legacy dynamic evidence can justify a metadata lookup.
+  // For pre-registered clients, require authenticated legacy static evidence instead.
   if (!matchesLegacyIssuance(evidence, key) || !deps.discovery) return null;
   return verifyLegacyIssuance(evidence, deps.discovery);
 }

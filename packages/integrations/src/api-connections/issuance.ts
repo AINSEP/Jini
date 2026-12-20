@@ -40,6 +40,7 @@ type LegacyIssuanceFields = Pick<IssuanceV2, 'key' | 'client' | 'tokenEndpoint' 
   registration?: never;
 };
 
+/** Evidence authenticated against the sealed v1 row, including proof of dynamic registration. */
 export type LegacyDynamicIssuance = LegacyIssuanceFields & { kind: 'legacy-dynamic' };
 export type LegacyStaticIssuance = LegacyIssuanceFields & { kind: 'legacy-static' };
 export type LegacyIssuance = LegacyDynamicIssuance | LegacyStaticIssuance;

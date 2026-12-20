@@ -51,7 +51,10 @@ interface CreateSseChannelOptions<E extends SseEvent> {
 }
 
 interface SseChannel<E extends SseEvent> {
-  /** Pass to lookups before open. Timeout codes are SSE_PRE_OPEN_DEADLINE_EXCEEDED and SSE_TOTAL_DEADLINE_EXCEEDED. */
+  /**
+   * Pass to lookups before open. On pre-open timeout, reason.code is SSE_PRE_OPEN_DEADLINE_EXCEEDED.
+   * Expiration of totalDeadlineMs before open uses SSE_TOTAL_DEADLINE_EXCEEDED.
+   */
   readonly preOpenSignal: AbortSignal;
   /**
    * Queues `event` for delivery. A no-op once ending is requested or the channel is closed. Before
@@ -264,7 +267,7 @@ function writeNextSseEvent<E extends SseEvent>(
 }
 
 function expireBeforeOpen(controller: AbortController, markClosed: () => void, code: string, message: string): void {
-  // Close the queue while leaving headers and the body available for a coded refusal.
+  // Close the queue without touching the response so the host can still send a refusal.
   try {
     markClosed();
   } finally {
@@ -307,12 +310,13 @@ function createSseDeadline<E>({ res, state, options, finish, markClosed }: {
     }
     state.deadline = setTimeout(expireSoft, options.deadlineMs).unref();
   };
-  // The phase-specific limits can still expire earlier than the total budget.
+  // Hosts opt in separately from the open-stream lifetime limit.
   if (options.preOpenDeadlineMs !== undefined) {
     state.preOpenDeadline = setTimeout(expireBeforeOpen, options.preOpenDeadlineMs,
       controller, markClosed, 'SSE_PRE_OPEN_DEADLINE_EXCEEDED',
       'The SSE channel did not open before its pre-open deadline.').unref();
   }
+  // The total budget starts now and coexists with either phase-specific limit.
   if (options.totalDeadlineMs !== undefined) {
     state.totalDeadline = setTimeout(() => {
       // Once headers are sent, enforce the deadline even while end() is flushing.
