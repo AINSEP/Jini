@@ -1396,7 +1396,6 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/lifecycle/yauzl` | ZIP archive reader over a host-supplied optional yauzl module. | `createYauzlAgentPluginArchiveReader` |
 | `@jini-ai/agent-plugins/manifest` | Strict plugin/MCP manifest parsing and namespace metadata readers. | `parseAgentPluginManifest`, `parseAgentPluginMcpConfig`, `readAgentPluginExtension` |
 | `@jini-ai/agent-plugins/persistent-state` | Lock plugin data and migrate layouts. State survives uninstall by default. | `pluginStatePaths`, `createPluginMemory`, `migratePluginLayout` |
-| `@jini-ai/agent-plugins/tables-arquero` | Installable CSV and inline table analysis with bounded inputs and previews. | `table_parse_csv`, `table_describe`, `table_aggregate`, `table_derive`, `table_filter` | node | none yet |
 | `@jini-ai/agent-plugins/ui-ux-design/*` | Plugin manifests and skill files. | `plugin.json`, `mcp.json`, `skills/*/SKILL.md` |
 | `@jini-ai/agent-plugins/apply-to-jobs/*` | Bundled tool contributions and optional MCP embedding. | `jini-agent-tools.json`, `rpc.mjs` |
 | `@jini-ai/agent-plugins/notion/*` | Bundled tool contributions and optional MCP embedding. | `jini-agent-tools.json`, `rpc.mjs` |

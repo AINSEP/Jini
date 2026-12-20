@@ -186,8 +186,6 @@
       "./connect/installed-plugin": "universal",
       "./charts-echarts": "universal",
       "./charts-echarts/*": "universal",
-      "./tables-arquero": "universal",
-      "./tables-arquero/*": "node",
       "./site/tool-catalog": "universal",
       "./signal": "universal",
       "./signal/*": "node",
@@ -686,8 +684,6 @@
     },
     "./charts-echarts": "./charts-echarts/plugin.json",
     "./charts-echarts/*": "./charts-echarts/*",
-    "./tables-arquero": "./tables-arquero/plugin.json",
-    "./tables-arquero/*": "./tables-arquero/*",
     "./site/tool-catalog": {
       "types": "./dist/site/tool-catalog.d.ts",
       "import": "./dist/site/tool-catalog.js",
@@ -727,7 +723,6 @@
     "core",
     "ainsep-browser",
     "charts-echarts",
-    "tables-arquero",
     "calendar",
     "spreadsheets",
     "ffmpeg-transcode",
@@ -794,8 +789,8 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs && node scripts/build-table-plugins.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p spreadsheets/tsconfig.json --noEmit && tsc -p tables-arquero/tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs && node scripts/build-spreadsheets.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p spreadsheets/tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },
@@ -807,7 +802,6 @@
   },
   "devDependencies": {
     "@jini-ai/http-kit": "workspace:^",
-    "@jini-ai/file-processor": "workspace:^",
     "express": "^4.21.0",
     "@vitest/coverage-v8": "^3.2.6",
     "yazl": "^3.3.1",

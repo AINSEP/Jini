@@ -1,9 +1,0 @@
-{
-  "name": "@jini-ai/tables-arquero-build",
-  "private": true,
-  "type": "module",
-  "dependencies": {
-    "@jini-ai/file-processor": "workspace:^",
-    "arquero": "^8.0.3"
-  }
-}

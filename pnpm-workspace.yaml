@@ -1,7 +1,6 @@
 packages:
   - packages/*
   - packages/cms/forms
-  - packages/agent-plugins/tables-arquero
   - examples/*
 # Platform and provider variants ship as subpath exports of their owning package.
 # AI-Dev-Shop is a vendored toolkit (not a workspace package); ADS-memory is project data.

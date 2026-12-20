@@ -74,5 +74,5 @@ export const agentPluginPackages = defineAgentPluginPackages({ rows: [
   'design-taste', 'diagrams', 'expo-rn', 'ffmpeg-transcode', 'fly', 'formspree', 'github', 'github-pages', 'google-forms', 'google-login', 'google-workspace',
   'higgsfield-media', 'jev', 'kuinetic', 'langfuse', 'meilisearch', 'netlify', 'opentelemetry', 'operations', 'posthog', 'railway', 'react',
   'render', 'resend', 's3-compatible', 'sentry', 'shadcn-ui', 'shopify', 'site-compliance', 'site-import', 'slide-design', 'software-engineering',
-  'spreadsheets', 'stripe', 'supabase', 'tables-arquero', 'ui-ux-design', 'vercel', 'notion', 'security-guidance', 'web-search', 'apply-to-jobs', 'home-assistant', 'meetings', 'computer-use', 'weather', 'wordpress',
+  'spreadsheets', 'stripe', 'supabase', 'ui-ux-design', 'vercel', 'notion', 'security-guidance', 'web-search', 'apply-to-jobs', 'home-assistant', 'meetings', 'computer-use', 'weather', 'wordpress',
 ].map(sourceRow) });
