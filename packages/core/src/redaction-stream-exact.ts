@@ -173,6 +173,8 @@ export function createExactRedactionStream(options: SecretRedactionOptions, limi
       return output;
     },
     flush() {
+      // EOF ends suppression without releasing any withheld continuation.
+      if (suppressing) return '';
       const output = consumePoint(highSurrogate);
       highSurrogate = '';
       // Suppression may still be active after processing the final code unit.

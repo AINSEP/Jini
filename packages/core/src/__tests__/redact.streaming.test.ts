@@ -98,6 +98,13 @@ describe('streaming redaction across text deltas', () => {
     }
   });
 
+  it('flushes without releasing a pending UTF-16 unit during suppression', () => {
+    const redactor = createStreamingRedactor({ policy: 'exact-only', exactSecrets: ['hide'], maxHold: 2 });
+    expect(redactor.push('hi')).toBe('[REDACTED:exact_secret]');
+    expect(redactor.push('\uD83D')).toBe('');
+    expect(redactor.flush()).toBe('');
+  });
+
   it('fails closed for context-sensitive policies at the limit, including large pushes', () => {
     const redactor = createStreamingRedactor({ maxHold: 8 });
     expect(redactor.push('password')).toBe('[REDACTED:credential]');

@@ -98,17 +98,18 @@ function snapshotRules(options: SecretRedactionOptions): SecretRedactionOptions 
 }
 
 function closeOnFlush(redactor: StreamingRedactor): StreamingRedactor {
-  let closed = false;
+  let open: StreamingRedactor | undefined = redactor;
   return {
     push(delta) {
       // Finalizing the stream also finalizes all of its match boundaries.
-      if (closed) throw Object.assign(new Error('The redaction stream has been flushed'), { code: 'ERR_REDACTION_STREAM_CLOSED' });
-      return redactor.push(delta);
+      if (open === undefined) throw Object.assign(new Error('The redaction stream has been flushed'), { code: 'ERR_REDACTION_STREAM_CLOSED' });
+      return open.push(delta);
     },
     flush() {
-      if (closed) return '';
-      closed = true;
-      return redactor.flush();
+      if (open === undefined) return '';
+      const current = open;
+      open = undefined;
+      return current.flush();
     },
   };
 }
