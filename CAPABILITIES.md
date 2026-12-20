@@ -1593,7 +1593,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Read the installed core package version | `@jini-ai/core/package.json` | Package metadata JSON asset |
 | Use a shared fallback for empty list slugs and suffix collisions | `@jini-ai/core/agent-handles` | `buildAgentListHandles` with the empty-slug fallback option |
 | Configure the shell session cookie name | `@jini-ai/http-kit/local-access` | Set `shellCookieName` on `LocalAccessPolicy` and `createLocalAccessSecretStore` |
-| Supply a host process runner for sandbox-wrapped launches | `@jini-ai/platform/sandbox` | Set `Confinement.runner` or pass it through `createConfinement` overrides |
+| Supply a host process runner for sandbox-wrapped launches | `@jini-ai/platform/sandbox` | Pass the runner option through `createConfinement` overrides |
 | Bound command history in units of the host persistence format | `@jini-ai/core` | Set `createCommandHistoryRecorder` options `measureSize` and `byteLimit` together |
 | Identify malformed cue markup in plain caption files | `@jini-ai/file-processor/captions` | Catch `CaptionMarkupError` with code `INVALID_CUE_MARKUP` |
 | Read a ZIP within the already-checked byte length of a borrowed handle | `@jini-ai/plugins/host/node/archive-reader` | Pass `checkedByteLength` to `openLazyZip` |

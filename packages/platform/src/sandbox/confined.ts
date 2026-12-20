@@ -91,13 +91,13 @@ export async function runConfined(request: ProgramRequest, scope: SandboxScope, 
  * the launch stops with a refusal naming the budget it outgrew.
  */
 function watch(input: { pid: number; folders: readonly string[]; confinement: Confinement; stop: AbortController; label: string; signal: AbortSignal }) {
-  const { pid, folders, confinement: { memory, limits: budget, messages }, stop, label, signal } = input;
+  const { pid, folders, confinement: { memory, limits: budget, messages, runner = runProgram }, stop, label, signal } = input;
   const breach = (kind: keyof BudgetMessages) => {
     // Multiple watchers can report at once. The first breach determines the error.
     if (stop.signal.aborted || signal.aborted) return;
     stop.abort(new SandboxUnavailable(messages?.[kind] ?? budgetMessage(kind, label)));
     // A custom runner owns termination and may use a different process-group layout.
-    if (confinement.runner && confinement.runner !== runProgram) return;
+    if (runner !== runProgram) return;
     try { process.kill(process.platform === 'win32' ? pid : -pid, 'SIGKILL'); }
     catch { /* The group has already exited. */ }
   };
