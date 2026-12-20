@@ -19,6 +19,7 @@ export function adaptNativeModelContext({ value }: { value: unknown }, _optional
   if (existing) return existing;
   const native = value as NativeModelContext;
   const adapter: AgentModelContextLike = {
+    // Forward the whole registration so the native model sees the discovery metadata.
     registerTool: ({ tool }, options) => native.registerTool(tool, options),
     ...(typeof native.unregisterTool === 'function'
       ? { unregisterTool: ({ name }: { name: string }) => native.unregisterTool!(name) }

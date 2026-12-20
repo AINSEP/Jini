@@ -36,6 +36,10 @@ export interface AgentModelContextToolRegistration {
   /** `ModelContextTool.title` — optional human-readable label, distinct from `name` and `description`. */
   readonly title?: string;
   readonly description: string;
+  /** Optional discovery copy forwarded to the native model context. */
+  readonly purpose?: string;
+  readonly usageNotes?: string;
+  readonly keywords?: string;
   readonly inputSchema: unknown;
   readonly execute: (args: Record<string, unknown>) => Promise<unknown>;
   /** `ModelContextTool.annotations` — `{ readOnlyHint?, untrustedContentHint? }` behavior hints. */

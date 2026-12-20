@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { adaptNativeModelContext } from '../native-model-context.js';
-import type { AgentModelContextToolRegistration } from '../model-context.js';
+import { getAgentModelContext, type AgentModelContextToolRegistration } from '../model-context.js';
 
 const tool: AgentModelContextToolRegistration = { name: 'search', description: 'Search', inputSchema: { type: 'object' }, execute: async () => 'ok' };
 
@@ -39,6 +39,20 @@ describe('adaptNativeModelContext', () => {
     await expect(adapter.registerTool({ tool }, options)).resolves.toBeUndefined();
     await adapter.registerTool({ tool });
     expect(native.calls).toEqual([['register', tool, options], ['register', tool, undefined]]);
+  });
+
+  it('accepts discovery metadata on DOM registrations and forwards it to the native model', async () => {
+    const native = new StrictNative();
+    const context = getAgentModelContext({ host: { candidates: () => [native] } })!;
+    const metadata = { purpose: 'Find files', usageNotes: 'Use a relative path', keywords: 'files search' };
+    const registration = {
+      ...tool,
+      purpose: metadata.purpose,
+      usageNotes: metadata.usageNotes,
+      keywords: metadata.keywords,
+    } satisfies AgentModelContextToolRegistration;
+    await context.registerTool({ tool: registration });
+    expect(native.calls).toEqual([['register', { ...tool, ...metadata }, undefined]]);
   });
 
   it('exposes unregisterTool only when the native object has one, bound to its receiver', () => {
