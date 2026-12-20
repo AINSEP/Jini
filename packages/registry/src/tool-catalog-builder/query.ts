@@ -90,6 +90,13 @@ function indexedCopy({ descriptor, enricher, includeSearchKeywords, includeDoc2q
   return { description: enricher.indexedDescription({ ...input, description }, options), ...(keywords === undefined ? {} : { keywords }) };
 }
 
+function authoredVocabulary({ keywords, usageNotes }: Pick<ToolDescriptor, 'keywords' | 'usageNotes'>) {
+  return {
+    ...(keywords === undefined ? {} : { keywords }),
+    ...(usageNotes === undefined ? {} : { usageNotes }),
+  };
+}
+
 /** Disposable discovery snapshot; no SQLite construction or provider import in this builder.
  * Descriptor, enrichment, source-classification and backend construction are host ports; this
  * assembly does not import the storage catalog or a concrete ranking provider. Search defaults
@@ -112,7 +119,7 @@ export function buildToolCatalogQuery(
     });
   }
   const aliases = toolSearchAliasTargets(descriptors);
-  const authored = new Map<string, { description: string; purpose: string | null }>();
+  const authored = new Map<string, { description: string; purpose: string | null } & ReturnType<typeof authoredVocabulary>>();
   const names: SearchNameIndex = new Map();
   // Hits carry a compact signature, never the schema (PROP §6.1): every hit's first call needs the
   // required names and types, while full schemas on every hit doubled each search's output.
@@ -121,7 +128,7 @@ export function buildToolCatalogQuery(
   const entries = descriptors.map(descriptor => {
     const description = descriptor.description ?? '';
     const authoredDescription = required.enricher.authoredDescription({ description });
-    authored.set(descriptor.id, { description: authoredDescription, purpose: descriptor.purpose ?? null });
+    authored.set(descriptor.id, { description: authoredDescription, purpose: descriptor.purpose ?? null, ...authoredVocabulary(descriptor) });
     const entry = {
       id: descriptor.id,
       ...(descriptor.purpose === undefined ? {} : { purpose: descriptor.purpose }),
@@ -161,8 +168,10 @@ export function buildToolCatalogQuery(
       const entry = store.describe({ id });
       // The store can return search-only vocabulary alongside its authored fields.
       if (entry === null) return null;
-      const { keywords: _keywords, ...visible } = entry;
-      return { ...visible, ...effects.get(id), description: descriptionFor(entry) };
+      const { keywords: _keywords, usageNotes: _notes, ...visible } = entry;
+      const copy = authored.get(id);
+      // Backends can return enriched vocabulary or omit it. Publish the registration's own copy.
+      return { ...visible, ...effects.get(id), ...authoredVocabulary(copy ?? {}), description: descriptionFor(entry) };
     },
   };
 }

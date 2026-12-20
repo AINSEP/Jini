@@ -87,5 +87,5 @@ test('ranks each authored discovery field in catalog entries', () => {
   for (const query of ['anthology', 'stackroom', 'bibliography', 'manuscript']) {
     expect(catalog.search({ query }).map(hit => hit.id)).toEqual(['lookup']);
   }
-  expect(catalog.describe({ id: 'lookup' })).toMatchObject({ purpose: 'Retain an anthology.', usageNotes: 'Use the stackroom.' });
+  expect(catalog.describe({ id: 'lookup' })).toMatchObject({ purpose: 'Retain an anthology.', usageNotes: 'Use the stackroom.', keywords: 'bibliography' });
 });
