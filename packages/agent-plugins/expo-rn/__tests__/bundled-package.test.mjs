@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { testBundledPackage } from '../../__tests__/test-bundled-skill-plugin.mjs';
 
-const bundle = testBundledPackage({ url: import.meta.url, name: 'expo-rn', version: '0.1.0' });
+const bundle = testBundledPackage({ url: import.meta.url, name: 'expo-rn', version: '0.1.1' });
 
 test('Expo stands alone and defaults to iOS, with Android supported', async () => {
   const { manifest, names, router } = await bundle();

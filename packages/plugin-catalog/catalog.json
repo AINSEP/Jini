@@ -374,7 +374,7 @@
   {
     "kind": "agent",
     "path": "cloudflare",
-    "pluginVersion": "0.3.7",
+    "pluginVersion": "0.3.8",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -382,7 +382,7 @@
     "id": "cloudflare",
     "publisherIdentity": "jini/cloudflare",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.31",
+    "version": "0.7.33",
     "description": "Publishes static exports to Cloudflare Workers or Pages and attaches reviewed custom domains using your saved Cloudflare connection. Workers sites with active forms store submissions in a D1 database in your Cloudflare account for the host to pull. Preview reads current infrastructure; domain changes require human confirmation.",
     "expectedDigests": {
       "NOTES.md": "sha256-3841fc50cb2fd214ab350755340d7d25b314b30ad610304a9e093e38eac748d2",
@@ -392,7 +392,7 @@
       "jini-form-destinations.json": "sha256-f0ce2bb4ffe864b09185ab95b6ec910f32da2db909e485691bc4527afd484c1e",
       "lib/api.mjs": "sha256-9daf1704c087faaf13bcee798f27f60c98beaf9456c409c18de2d01c972beda7",
       "lib/assets.mjs": "sha256-0209b47afed096b36266d114a9a0987b14b99b74f8790f22b93db150e8607a4b",
-      "lib/cms-forms.mjs": "sha256-89ed3f40b6d04eb79b1cb6a2116b13de805905c7b88f93bfe5c3effd8f7d4e0c",
+      "lib/cms-forms.mjs": "sha256-44873b41a169bf56c6486fc20ae02032d3c4e771891e408a3756f4a0b9893df0",
       "lib/dns.mjs": "sha256-eeb2a5d079834c3285a5842d5255f45daf7666d831f35187e1f8acf5d96b6bb1",
       "lib/domain-inventory.mjs": "sha256-f6ac6106be2224a89fb59a3046f4a89979bc6d5358641bf0c96a8fd2accc0579",
       "lib/domain-status.mjs": "sha256-758ce4d68cc1c2e6246719b840c9db19dca8347ebe14fbeae79a1a39ea6febe7",
@@ -403,7 +403,7 @@
       "lib/workers-upload.mjs": "sha256-544ad8b3398c74a1374411635f7bc3d126b9081cc1d71aef09ee25c9256ab468",
       "lib/zones.mjs": "sha256-a6793f91c1e0e6040322b00491d2622bcd51e68d9a3b903889b1b2bbd2f20d38",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "plugin.json": "sha256-659bb59c49f61957bc7e757e274dceee7faa665cd375243605b148855b3c5439",
+      "plugin.json": "sha256-cc913025143747f196505cbe88d737923950d0184dee37778a2212d94d1667cc",
       "skills/cloudflare/SKILL.md": "sha256-d9b86d19cfb93cc7965e9e65bdbde41a5b6e0fc4f7f23bf756a5dbef3ce06fbc",
       "skills/cloudflare/references/domains.md": "sha256-33392b046b67b83e3b5d0008b4cb589399f0b2a4bca513e387ed0776e2200b80",
       "skills/cloudflare/references/pages.md": "sha256-f47935e4b5976d7ae366bc1a633bb651242fd957a0407c7085125733c6d122cd",
@@ -712,7 +712,7 @@
   {
     "kind": "agent",
     "path": "expo-rn",
-    "pluginVersion": "0.1.0",
+    "pluginVersion": "0.1.1",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -720,7 +720,7 @@
     "id": "expo-rn",
     "publisherIdentity": "jini/expo-rn",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.31",
+    "version": "0.7.33",
     "description": "Build, test, debug and release native phone apps with Expo and React Native. The plugin works on its own.",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-a1d1f470300c8cb3f9e70025eee636ac207c92af4ce2b4846f55b37c2cdda24f",
@@ -728,7 +728,7 @@
       "NOTICE": "sha256-e04420b9d7f06503800b53ff86ea3a31218bc0b67a7dae7641134168d8653529",
       "README.md": "sha256-906a68c5e29b0204d4792f9e2a1b052dae846e9d085da88599ffaecf1f2782e8",
       "THIRD_PARTY_NOTICES.md": "sha256-5fcb5aa51b7970df3d09d660778ef58798d1b27783ed2dc69151d2d711542518",
-      "plugin.json": "sha256-8c5b3c67a53abfe73b131eb5e77a17f5846f0eaae58dec1441190c1411efba2e",
+      "plugin.json": "sha256-f3cc83a4328c377c532b0188e37a3897272acfa6cab1979011ae4bac995d169d",
       "skills/eas-app-stores/SKILL.md": "sha256-d313c7799b893378f490e5e0092baa98851772f723c5136d11c5e1e76ce213ea",
       "skills/eas-app-stores/agents/openai.yaml": "sha256-8dbb55d5571607b73dbe33710d5881c6fde148de3d743451cd22dcf4ab79507a",
       "skills/eas-app-stores/references/app-store-metadata.md": "sha256-49f2c37146e0283c5180920800983dda465a641aa66db64c1ab937d6623876a7",
@@ -1094,7 +1094,7 @@
   {
     "kind": "agent",
     "path": "google-workspace",
-    "pluginVersion": "0.1.4",
+    "pluginVersion": "0.1.5",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -1102,7 +1102,7 @@
     "id": "google-workspace",
     "publisherIdentity": "jini/google-workspace",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.31",
+    "version": "0.7.33",
     "description": "Connects one Google account to this site with Google's own sign-in, then works with the Google files the person picks or this site creates (the drive.file permission, never the whole Drive). v1 ships Google Sheets: chat tools for spreadsheets and a form destination that appends submissions as rows. Products are turned on separately; turning one off stops its tools and deliveries without revoking the sign-in.",
     "expectedDigests": {
       "README.md": "sha256-3345e6ec8232cf78dc7f7e6de6c7bb91c29316490f2d8a717b75e780ca454d14",
@@ -1129,7 +1129,7 @@
       "lib/sheets-client.mjs": "sha256-becde804f58d07afffa8de44643a3313ea75c135fa1047e5339224dde988d34c",
       "lib/surface-actions.mjs": "sha256-3abe8693a0be3a7ce22e173908096d8ffb79fd3f836a8dc217c005aca60e35e0",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "plugin.json": "sha256-31b22412dc6e3154c6b9d5a315de00858989437eeda33e9b51648e4c0638a866",
+      "plugin.json": "sha256-227ff195a3c06bb3ab17f588b70e4b3d97a73ca83d8e77e5965a858f3875270d",
       "products.json": "sha256-66414614357e647b5d0efc9718634219bdebe732f80498926eb661e46c2c87dc",
       "skills/google-workspace/SKILL.md": "sha256-55f944a03b121eb1be08b70eb1397ba4c19198e4033c62d1d38b0a96a08cf964",
       "skills/google-workspace/references/connection.md": "sha256-44156647a6fc7b62c4145b6e0b4e6803f08ed8449313acac3378c122216836f0",
@@ -1186,7 +1186,7 @@
   {
     "kind": "agent",
     "path": "higgsfield-media",
-    "pluginVersion": "1.2.2",
+    "pluginVersion": "1.2.3",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -1194,12 +1194,12 @@
     "id": "higgsfield-media",
     "publisherIdentity": "jini/higgsfield-media",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.31",
+    "version": "0.7.33",
     "description": "Generate images and video through Higgsfield, then check the asynchronous job for the resulting assets.",
     "expectedDigests": {
       "http-session.mjs": "sha256-c701f4086da7b684d77525f990b183410c57b2e4caab2fab1fdf975fad7fc52b",
       "mcp.json": "sha256-b5da1125e424a32ebfd49a1d24bb6ce0d8b83c6ad7688ac544d11d329868801c",
-      "plugin.json": "sha256-3e8467b60563b18c4c6f0c09c25eba4156bb148fd0450d3a95b6ba4f3a59f9f7",
+      "plugin.json": "sha256-5a577d8e03c0806fa1ce54d21f702a7091b7a004c297720867021b1951be432f",
       "rpc.mjs": "sha256-28bc73f2a50476cfbe4e00f4f6543cf9d5fab2b3f4140d70ec4d449a1790fd94",
       "server.mjs": "sha256-760df2904639585c1bde9ae6c4ae34b79f326b55a5d833a6e73babcbf76f59b6",
       "skills/generate-media/SKILL.md": "sha256-2c4250e5a9a12d79b5602960727afaf89062b603cbaf9acba1ac78a273dad2c0",
