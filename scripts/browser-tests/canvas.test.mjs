@@ -269,6 +269,48 @@ test('Chromium rulers stay screen-local and let card drags pass through', { time
   assert.deepEqual(await browser.eval('window.canvasSmoke.savedDrawing()'), []);
 });
 
+test('Chromium smart guides observe native snapping and preserve one-step undo', { timeout }, async t => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url + '?smart-guides');
+  await browser.waitFor('window.canvasSmoke?.cards().length === 3 && window.canvasSmoke.zoom() > 0');
+  const revision = await browser.eval('window.canvasSmoke.revision()');
+  const x = 'window.canvasSmoke.screen("session-detail").x';
+  const move = async () => {
+    const start = await visibleCard(browser, 'session-detail');
+    const zoom = await browser.eval('window.canvasSmoke.zoom()');
+    const end = { ...start, x: start.x + 7 * zoom };
+    await browser.mouse({ type: 'mouseMoved', ...start });
+    await browser.mouse({ type: 'mousePressed', ...start, button: 'left', buttons: 1, clickCount: 1 });
+    await browser.mouse({ type: 'mouseMoved', ...end, button: 'left', buttons: 1 });
+    const labels = '[...document.querySelectorAll("[data-canvas-drag-gap]")].map(node => node.textContent)';
+    await browser.waitFor(`JSON.stringify(${labels}) === '["40","40"]'`);
+    assert.deepEqual(await browser.eval(labels), ['40', '40']);
+    assert.equal(await browser.eval(`(() => {
+      const overlay = document.querySelector('[data-canvas-drag-guides]');
+      const box = overlay.querySelector('text').getBoundingClientRect();
+      // Temporarily allow hit testing to verify that the label paints above the native canvas.
+      overlay.style.pointerEvents = 'auto';
+      const aboveScene = overlay.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      overlay.style.pointerEvents = 'none';
+      return aboveScene;
+    })()`), true);
+    await browser.mouse({ type: 'mouseReleased', ...end, button: 'left', buttons: 0, clickCount: 1 });
+    await browser.waitFor(x + ' === 240 && !document.querySelector("[data-canvas-drag-guides]")');
+  };
+  await move();
+  assert.equal(await browser.eval('window.canvasSmoke.revision()'), revision + 1);
+  await browser.eval('document.querySelector("[data-testid=button-undo]").click()');
+  await browser.waitFor(x + ' === 230');
+  assert.equal(await browser.eval('document.querySelector("[data-testid=button-undo]").disabled'), true);
+  await move();
+  const previousLoad = await browser.eval('performance.timeOrigin');
+  await browser.eval('location.reload()');
+  await browser.waitFor(`performance.timeOrigin !== ${previousLoad} && window.canvasSmoke?.cards().length === 3`);
+  assert.equal(await browser.eval(x), 240);
+  assert.deepEqual(await browser.eval('window.canvasSmoke.savedDrawing()'), []);
+});
+
 test('Chromium projects created screens and independently edited variations after reload, removal and restore', { timeout }, async (t) => {
   const url = await serveCanvasFixture(t);
   const browser = await launchChromium(t);
@@ -674,6 +716,89 @@ test('Chromium animates prototype push and dissolve and cleans up on instant fal
       .some(style => style.textContent.includes('canvas-prototype-'))`), false);
     assert.equal(await browser.eval(`document.querySelectorAll('button').length`), 2);
   }
+});
+
+test('Chromium component panel switches variants, resets one property and detaches', { timeout }, async t => {
+  const { createDesignCanvas, createCanvasHtmlPort } = await import('../../packages/canvas/dist/index.js');
+  const { createSourceAnalysis } = await import('../../packages/canvas/dist/adapters/parse5/index.js');
+  const { createMemoryCanvasStore } = await import('../../packages/canvas/dist/test-support/memory-store.js');
+  const { createToolExecutor } = await import('../../packages/daemon/dist/index.js');
+  const { scanHtmlRegions } = await import('../../packages/vibecoding/dist/html/node/index.js');
+  const boardId = 'component-panel';
+  const address = { boardId, screenId: 'demo', handle: 'card' };
+  const slots = title => '<b data-prop="title">' + title + '</b><span data-prop="badge">Badge</span><i data-prop="icon"></i>';
+  const seed = { id: boardId, revision: 0, items: [], drawing: [], instances: [], hotspots: [], tokens: [],
+    components: [
+      { id: 'safe', text: 'Icon' },
+      { id: 'handled', text: 'Handled', html: '<i data-agent-element="inner"></i>' },
+      { id: 'unsafe-variant', text: 'Variant', html: '<i></i>',
+        variants: [{ key: { size: 'small' }, html: '<i data-agent-element="inner"></i>' }] },
+      { id: 'chain', text: 'Chain', html: '<i data-prop="icon"></i>', properties: { icon: 'swap' } },
+      { id: 'card', text: 'Card', html: slots('Default'), properties: { title: 'text', badge: 'boolean', icon: 'swap' },
+        variants: [
+          { key: { size: 'large', tone: 'quiet' }, html: slots('Large') },
+          { key: { size: 'small', tone: 'strong' }, html: slots('Small') },
+        ] },
+    ],
+    screens: [{ id: 'demo', html: '<section data-agent-element="card">Seed</section>',
+      x: 0, y: 0, width: 320, height: 480, viewportWidth: 320 }] };
+  const store = createMemoryCanvasStore({ boards: [seed] });
+  const principal = { id: 'owner', kind: 'user', roles: [] };
+  const canvas = createDesignCanvas({ store, principal, policy: { authorize: () => 'allow' },
+    html: createCanvasHtmlPort({ scan: scanHtmlRegions, analyze: createSourceAnalysis() }) });
+  const registry = createToolRegistry({});
+  canvas.register({ registry });
+  const executor = createToolExecutor({ registry }, { delegate: {} });
+  const turn = { boardId, principal, run: { id: boardId } };
+  const execute = command => executor.execute({ ...turn, ...command });
+  const read = () => store.read({ boardId });
+
+  assert.deepEqual((await execute({ toolId: 'design.component.bind',
+    input: { ...address, expectedRevision: 0, componentId: 'card', props: { badge: false } } })).output, { revision: 1 });
+  const browser = await launchChromium(t);
+  await browser.open((await serveCanvasFixture(t)) + '?component-panel');
+  await browser.waitFor('typeof window.publishComponent === "function"');
+  await browser.eval('window.publishComponent(' + JSON.stringify(await read()) + ')');
+
+  const panel = 'document.querySelector("[aria-label=Component]")';
+  const selects = `${panel}.querySelectorAll("select")`;
+  const variantApply = `${panel}.querySelector("fieldset fieldset button")`;
+  const choose = (index, value) => browser.eval(`(() => {
+    const select = ${selects}[${index}];
+    select.value = ${JSON.stringify(value)};
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+  const commit = async (button, toolId, revision, fields) => {
+    await browser.eval(`window.componentCommand = undefined; ${button}.click()`);
+    await browser.waitFor('Boolean(window.componentCommand)');
+    const command = await browser.eval('window.componentCommand');
+    assert.deepEqual(command, { toolId, input: { ...address, expectedRevision: revision, ...fields } });
+    assert.deepEqual((await execute(command)).output, { revision: revision + 1 });
+    await browser.eval('window.finishComponent(' + JSON.stringify(await read()) + ')');
+    await browser.waitFor(`!${panel}.querySelector("fieldset")?.disabled`);
+  };
+  const preview = async () => browser.eval('window.canvasSmoke.componentPreview(' +
+    JSON.stringify((await read()).screens[0].html) + ')');
+
+  await browser.waitFor(`${selects}.length === 4`);
+  assert.equal(await browser.eval(`${selects}[2].value`), 'false');
+  assert.equal(await browser.eval(`${selects}[2].closest("label").textContent.endsWith("Explicit")`), true);
+  assert.deepEqual(await browser.eval(`Array.from(${selects}[3].options, option => option.value)`), ['', 'safe']);
+  await choose(0, 'small');
+  assert.equal(await browser.eval(`${variantApply}.disabled`), true);
+  await choose(1, 'strong');
+  await commit(variantApply, 'design.component.setVariant', 1, { key: { size: 'small', tone: 'strong' } });
+  assert.deepEqual(await preview(), { display: 'none', title: 'Small', elements: 0 });
+  await commit(`${panel}.querySelector('[aria-label="Reset badge"]')`, 'design.component.resetProps', 2, { names: ['badge'] });
+  assert.equal(await browser.eval(`${selects}[2].value`), '');
+  assert.equal(await browser.eval(`${selects}[2].closest("label").textContent.endsWith("Inherited")`), true);
+  assert.deepEqual(await preview(), { display: 'inline', title: 'Small', elements: 0 });
+  const savedHtml = (await read()).screens[0].html;
+  await commit(`${panel}.querySelector(":scope > fieldset > button:last-child")`, 'design.component.detach', 3, {});
+  assert.deepEqual((await read()).instances, []);
+  assert.equal((await read()).screens[0].html, savedHtml);
+  assert.deepEqual(await preview(), { display: 'inline', title: 'Small', elements: 0 });
+  await canvas.finishTurn({ ...turn, status: 'completed' });
 });
 
 test('Chromium animates smart shared regions and dissolves ambiguous matches', { timeout }, async (t) => {

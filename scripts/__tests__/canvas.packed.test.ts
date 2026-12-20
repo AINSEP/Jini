@@ -234,6 +234,7 @@ describe('packed Canvas consumers', () => {
     const dir = fixture('canvas-');
     try {
       await pack(dir, 'canvas');
+      await pack(dir, 'core');
       const installed = join(dir, 'node_modules', '@jini-ai', 'canvas');
       const manifest = readManifest(installed);
       expect(Object.keys(manifest.exports).sort()).toEqual([
@@ -260,7 +261,12 @@ describe('packed Canvas consumers', () => {
         import assert from 'node:assert/strict';
         import { createElement } from 'react';
         import { renderToStaticMarkup } from 'react-dom/server';
-        import { InspectPanel, LayoutPanel } from '@jini-ai/canvas/panels';
+        import { ComponentPanel, InspectPanel, LayoutPanel } from '@jini-ai/canvas/panels';
+        const component = renderToStaticMarkup(createElement(ComponentPanel, {
+          board: { components: [], instances: [] },
+          selection: null, labels: { title: 'Component', emptySelection: 'Select an element' },
+        }));
+        assert.equal(component, '<section aria-label="Component"><h3>Component</h3><p>Select an element</p></section>');
         const layout = renderToStaticMarkup(createElement(LayoutPanel, {
           selection: null, labels: { title: 'Layout', emptySelection: 'Select an element' },
         }));

@@ -859,13 +859,14 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas/panels` | Edit a selected screen's guide array through a host executor and toggle local rulers. | `GuidesPanel`, `GuidesPanelProps` |
 | `@jini-ai/canvas` | Read authored layout and apply bounded stack, grid and child sizing through revision-checked screen commands. | `CanvasScreenLayout`, `CanvasLayoutEntry`, `CanvasLayoutContainer`, `CanvasLayoutChild` |
 | `@jini-ai/canvas` | Apply responsive screen constraints through `design.screen.setConstraints` and read back pins and optional revision-bound boxes through `design.screen.layout`. | `CanvasConstraints`, `CanvasConstraintAxis` |
-| `@jini-ai/canvas/panels` | Render element inspection and lint findings, and edit selected element layout through revision-fenced host commands. | `InspectPanel`, `InspectPanelProps`, `LayoutPanel`, `LayoutPanelProps`, `LintPanel`, `LintPanelProps` |
+| `@jini-ai/canvas/panels` | Render element inspection and lint findings, and edit linked components and selected element layout through revision-fenced host commands. | `ComponentPanel`, `ComponentPanelProps`, `InspectPanel`, `InspectPanelProps`, `LayoutPanel`, `LayoutPanelProps`, `LintPanel`, `LintPanelProps` |
 | `@jini-ai/canvas` | Store closed compound vector paths with solid paint in board snapshots and checkpoints. Defines an optional headless geometry port. | `CanvasVectorItem`, `CanvasVectorPath`, `CanvasPathOpsPort`, `CanvasPathOperation` |
 | `@jini-ai/canvas/board` | Render saved compound vector paths as SVG cards in standard and overlay boards and persist card resizes. | `BoardCanvas`, `BoardSceneElement`, `projectBoard` |
 | `@jini-ai/canvas/adapters/parse5` | Inspect parsed HTML fragments with source locations and recovery diagnostics. Bind this analyzer with the handled source scan for HTML component writes. | `createSourceAnalysis` |
 | `@jini-ai/canvas/document-editor` | Edit Markdown and paged rich text with formatting, source mode, host-resolved images and revision-checked HTML updates. | `RichTextEditor`, `RichTextEditorProps`, `EditorImage`, `EditorImageSource`, `EditorIcon`, `EditorTranslate`, `WordProcessor`, `WordProcessorHandle`, `ToolMenu`, `MenuAction` |
 | `@jini-ai/canvas/document-editor/style.css` | Style the editor toolbar and document content. | |
 | `@jini-ai/canvas/board` | Calculate one-axis snaps, project screen guides and balance adjacent gaps in board units. | `CanvasSnapPort`, `snapAxis`, `projectGuideAnchors`, `equalGap` |
+| `@jini-ai/canvas/board` | Snap grouped card drags with opt-in scene drivers and show transient alignment lines and adjacent gaps. Observe native drag gaps in the Excalidraw adapter. | `BoardCanvasProps.snap`, `BoardScenePort`, `BoardCardDrag` |
 | `@jini-ai/canvas/adapters/grida-snap` | Bind optional Grida snap and distance math. | `createGridaSnap` |
 | `@jini-ai/canvas/views` | Edit Canvas pages with incoming revision rebases. | `CanvasEditor`, `CanvasIncomingRevisionPort` |
 | `@jini-ai/canvas/views/core` | Rebase Canvas documents with configurable order for concurrent child appends. | `rebaseCanvas` |

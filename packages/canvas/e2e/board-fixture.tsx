@@ -7,7 +7,8 @@ import {
 } from '@jini-ai/canvas/adapters/excalidraw';
 import { PrototypePlayer, type PrototypeMeasureRequest } from '@jini-ai/canvas/prototype';
 import { createBrowserMeasure } from '@jini-ai/canvas/adapters/browser-capture';
-import { GuidesPanel, InspectPanel, LayoutPanel, LintPanel, type GuidesPanelProps, type InspectPanelProps, type LayoutPanelProps, type LintPanelProps } from '@jini-ai/canvas/panels';
+import { createSourceAnalysis } from '@jini-ai/canvas/adapters/parse5';
+import { ComponentPanel, type ComponentPanelProps, GuidesPanel, InspectPanel, LayoutPanel, LintPanel, type GuidesPanelProps, type InspectPanelProps, type LayoutPanelProps, type LintPanelProps } from '@jini-ai/canvas/panels';
 import type { CanvasDrawingElement, CanvasScreenInspection, CanvasScreenLint, CanvasSnapshot } from '@jini-ai/canvas';
 import sample from '../examples/event-schedule.json';
 import { captureSample, contrastSample, measureConstraintResize, measureGridTracks, measureSample, svgSample } from './capture-fixture.js';
@@ -15,12 +16,15 @@ import { captureSample, contrastSample, measureConstraintResize, measureGridTrac
 const params = new URLSearchParams(location.search);
 const narrow = params.has('narrow');
 const rulers = params.has('rulers');
+const smartGuides = params.has('smart-guides');
 const vectorMode = params.get('vector');
 const screenToolsKey = 'canvas-browser-screen-tools-board';
 const boardKey = narrow ? 'canvas-browser-host-board' : 'canvas-browser-regression-board';
-const key = vectorMode ? `canvas-browser-vector-${vectorMode}` : rulers ? 'canvas-browser-rulers' : params.has('screen-tools') ? screenToolsKey : boardKey;
+const key = smartGuides ? 'canvas-browser-smart-guides' : vectorMode ? `canvas-browser-vector-${vectorMode}`
+  : rulers ? 'canvas-browser-rulers' : params.has('screen-tools') ? screenToolsKey : boardKey;
 const layoutRef = createRef<BoardLayoutHandle>();
-const engine = narrow ? createExcalidrawBoardScene({
+const nativeSnap = createExcalidrawBoardScene({ overlayCards: true, initialAppState: { objectsSnapModeEnabled: true } });
+const engine = smartGuides ? nativeSnap : narrow ? createExcalidrawBoardScene({
   UIOptions: { tools: { image: false } }, initialAppState: { viewBackgroundColor: '#f6fffa' },
   minFitZoom: 0.5, overlayCards: true,
 }) : (rulers || vectorMode === 'overlay') ? createExcalidrawBoardScene({ overlayCards: true }) : excalidrawBoardScene;
@@ -44,6 +48,12 @@ if (vectorMode && !saved) {
 if (rulers) {
   const screens = board.screens.slice(0, 2).map((screen, index) => ({
     ...screen, width: 200, height: 260, viewportWidth: 400, x: 260 * index, y: 0,
+  }));
+  board = { ...board, screens, items: [], hotspots: [] };
+}
+if (smartGuides && !saved) {
+  const screens = board.screens.map((screen, index) => ({
+    ...screen, width: 200, height: 200, x: [0, 230, 480][index]!, y: 0,
   }));
   board = { ...board, screens, items: [], hotspots: [] };
 }
@@ -118,6 +128,7 @@ Object.assign(window, { canvasSmoke: {
     listeners.forEach(listener => listener(board));
   },
   saveScreenToolsBoard: (snapshot: CanvasSnapshot) => localStorage.setItem(screenToolsKey, JSON.stringify(snapshot)),
+  revision: () => board.revision,
   zoom: () => zoom,
   fit: () => layoutRef.current?.fit(),
   changeZoom: (to: number) => layoutRef.current?.zoom({ to }),
@@ -145,6 +156,7 @@ const editor = <BoardCanvas layoutRef={layoutRef} fixedScreenSize={narrow} autoF
 const root = createRoot(document.querySelector('#root')!);
 root.render(rulers ? <RulersFixture /> : params.has('prototype') ? <PrototypeFixture />
   : params.has('inspect') ? <InspectionFixture />
+  : params.has('component-panel') ? <ComponentFixture />
   : params.has('layout-panel') ? <LayoutFixture />
   : params.has('lint') ? <LintFixture />
   : params.has('drawing') ? <DrawingExportFixture /> : narrow
@@ -232,6 +244,27 @@ function RulersFixture() {
           color: 'Color', add: 'Add', remove: 'Remove', save: 'Save', pending: 'Saving', failure: 'Could not save' }} />
     </aside>
   </>;
+}
+
+const componentHtml = { elements: () => [], analyze: createSourceAnalysis() };
+
+function ComponentFixture() {
+  const [snapshot, setSnapshot] = useState(board);
+  const execute: ComponentPanelProps['execute'] = command => new Promise(resolve => {
+    // Route through the test runner's authorized ToolExecutor before publishing a saved snapshot.
+    Object.assign(window, { componentCommand: command, finishComponent: (next: CanvasSnapshot) => {
+      setSnapshot(next);
+      resolve({ revision: next.revision });
+    } });
+  });
+  Object.assign(window, { publishComponent: setSnapshot });
+  return <ComponentPanel board={snapshot} selection={{ screenId: 'demo', handle: 'card' }} html={componentHtml}
+    execute={execute} onSaved={() => {}} labels={{
+      title: 'Component', emptySelection: 'Select an element', unbound: 'No linked component',
+      variant: 'Variant', base: 'Base', unavailableCombination: 'Unavailable combination',
+      explicit: 'Explicit', inherited: 'Inherited', true: 'True', false: 'False',
+      apply: 'Apply', detach: 'Detach', reset: 'Reset', saving: 'Saving', writeFailure: 'Could not save',
+    }} />;
 }
 
 function InspectionFixture() {
