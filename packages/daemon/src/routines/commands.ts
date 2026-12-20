@@ -113,6 +113,13 @@ function commandJobFields(draft: object): RoutineUpdateInput {
   return parsed.value;
 }
 
+function withUpdatedWarnings(changes: RoutineUpdateInput, previous: Routine, service: RoutineCommandsRequired['service']): RoutineUpdateInput {
+  // Changing metadata that doesn't affect the handler cannot make a removed handler editable again.
+  if (!['job', 'grants', 'spend'].some(key => Object.hasOwn(changes, key))) return changes;
+  const warnings = withRoutineWarnings({ ...previous, ...changes }, service, { validateInput: Object.hasOwn(changes, 'job') }).warnings;
+  return warnings === undefined ? changes : { ...changes, warnings };
+}
+
 function approvalDenied(): RoutineRefusal {
   return { ok: false, status: 403, reason: 'ROUTINE_APPROVAL_REQUIRED', message: 'ROUTINE_APPROVAL_REQUIRED: approve this scheduled job change before saving it' };
 }
@@ -181,15 +188,13 @@ export function createRoutineCommands(required: RoutineCommandsRequired, options
       if (!previous) return missing;
       const picked = pick(patch, CONFIG_FIELDS);
       const changes = { ...picked, ...commandJobFields(picked) } as RoutineUpdateInput;
-      const effective = ['job', 'grants', 'spend'].some(key => Object.hasOwn(changes, key))
-        ? withRoutineWarnings({ ...previous, ...changes }, service) : previous;
+      const updated = withUpdatedWarnings(changes, previous, service);
       if (!await approveChange({ actor, draft: changes, previous, service, agent: options.agent })) return approvalDenied();
       // Bind the write to the revision presented for approval, even if the caller omitted one.
       const revision = options.expectedRevision ?? previous.revision;
       const currentDenial = options.agent && await gate(actor);
       if (currentDenial) return currentDenial;
-      const warnings = effective.warnings;
-      return committed('update', await store.update({ id, patch: { ...changes, ...(warnings === undefined ? {} : { warnings }) } }, revision === undefined ? {} : { expectedRevision: revision }));
+      return committed('update', await store.update({ id, patch: updated }, revision === undefined ? {} : { expectedRevision: revision }));
     },
     async setEnabled({ actor, id, enabled }: ActorAndId & { enabled: boolean }, options: RoutineCommandOptions = {}) {
       const denial = await gate(actor);

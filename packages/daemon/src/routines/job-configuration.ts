@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { ClientFacingError, err, ok, validationError, type Result } from '@jini-ai/core/contracts/server';
 import { z } from 'zod';
-import { effectiveRoutineLimits, RoutineJobError, type RoutineJobHandler } from './handlers.js';
+import { effectiveRoutineLimits, engineWarnings, RoutineJobError, type RoutineJobHandler } from './handlers.js';
 import type { RoutineCreateInput, RoutineUpdateInput } from './routine-store.js';
 import { assertRoutineSpend } from './spending.js';
 import type { Routine, RoutineJob, RoutineGrants, RoutineLimits, RoutineWarning } from './types.js';
@@ -53,14 +53,21 @@ type ValidationScheduler = {
 
 type JobConfiguration = Pick<RoutineUpdateInput, 'job' | 'grants' | 'spend' | 'warnings'>;
 
-export function withRoutineWarnings<T extends JobConfiguration>(input: T, scheduler: ValidationScheduler): T {
+function configuredWarnings(job: RoutineJob, grants: RoutineGrants | null | undefined, scheduler: ValidationScheduler, validateInput: boolean) {
+  // An unchanged configuration can be managed even when a plugin providing its kind is gone.
+  if (!validateInput) {
+    const handler = scheduler.jobHandler?.(job.kind);
+    return handler ? engineWarnings(handler, job.input, grants) : undefined;
+  }
+  return scheduler.validateJob?.({ job, ...(grants === undefined ? {} : { grants }) });
+}
+
+export function withRoutineWarnings<T extends JobConfiguration>(input: T, scheduler: ValidationScheduler, { validateInput = true } = {}): T {
   assertRoutineSpend(input.spend);
   // Clearing a job also clears any warning from its old engine.
   if (!input.job) return input.warnings ? { ...input, warnings: null } : input;
   try {
-    const warnings = scheduler.validateJob?.({
-      job: input.job, ...(input.grants === undefined ? {} : { grants: input.grants }),
-    });
+    const warnings = configuredWarnings(input.job, input.grants, scheduler, validateInput);
     return warnings === undefined ? input : { ...input, warnings: warnings.length ? [...warnings] : null };
   } catch (error) {
     if (!(error instanceof RoutineJobError)) throw error;
@@ -91,13 +98,22 @@ function changesRunningJob(previous: Routine, next: Routine, handler: RoutineJob
     || raisedLimits(effectiveRoutineLimits(handler, previous.limits), effectiveRoutineLimits(handler, next.limits));
 }
 
+function protectedHandler(scheduler: ValidationScheduler, job?: RoutineJob | null): RoutineJobHandler | undefined {
+  const handler = job ? scheduler.jobHandler?.(job.kind) : undefined;
+  return handler?.creationApproval === 'when-agent-created' ? handler : undefined;
+}
+
+function changesSpend(previous: Routine, next: Routine): boolean {
+  if (!isDeepStrictEqual(previous.spend ?? null, next.spend ?? null)) return true;
+  // Changing timezone moves the boundaries of a capped calendar period.
+  return next.spend?.autoPay === true && scheduleZone(previous.schedule) !== scheduleZone(next.schedule);
+}
+
 /** An agent's proposed change needs approval only for a protected job or changed spending authority. */
 export function routineApprovalRequired(input: RoutineCreateInput | RoutineUpdateInput, scheduler: ValidationScheduler, previous?: Routine): boolean {
-  if (!previous) return input.spend?.autoPay === true || scheduler.jobHandler?.(input.job?.kind ?? '')?.creationApproval === 'when-agent-created';
+  if (!previous) return input.spend?.autoPay === true || protectedHandler(scheduler, input.job) !== undefined;
   const next = { ...previous, ...input };
-  // Changing timezone moves the boundaries of a capped calendar period.
-  if (!isDeepStrictEqual(previous.spend ?? null, next.spend ?? null)) return true;
-  if (next.spend?.autoPay && scheduleZone(previous.schedule) !== scheduleZone(next.schedule)) return true;
-  const handler = scheduler.jobHandler?.(next.job?.kind ?? '');
-  return handler?.creationApproval === 'when-agent-created' && changesRunningJob(previous, next, handler);
+  if (changesSpend(previous, next)) return true;
+  const handler = protectedHandler(scheduler, next.job);
+  return handler !== undefined && changesRunningJob(previous, next, handler);
 }

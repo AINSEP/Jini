@@ -1,3 +1,6 @@
+import type { ToolExecutionContext } from '@jini-ai/core';
+import { validateSchedule } from '../schedule.js';
+import { contributeRoutineTools, ROUTINE_TOOL_COPY, type RoutineToolsRequired } from '../tools.js';
 import { expect, it, vi } from 'vitest';
 import { createRoutineCommands } from '../commands.js';
 import { RoutineHandlerRegistry, type RoutineJobHandler } from '../handlers.js';
@@ -23,15 +26,15 @@ function createFixture() {
     rescheduleOne: vi.fn(), unschedule: vi.fn(), runNow: vi.fn(),
   };
   const refusal = { reason: 'denied', message: 'Access denied' };
+  const refusals = {
+    forbidden: refusal, starting: refusal, 'desktop-only': refusal,
+    'assistant-off': refusal, 'other-window': refusal, error: refusal, missing: refusal,
+  };
   const commands = createRoutineCommands({
-    store, service, access: async () => true, availability: () => 'ready', target, onCommandCommitted: vi.fn(),
-    refusals: {
-      forbidden: refusal, starting: refusal, 'desktop-only': refusal,
-      'assistant-off': refusal, 'other-window': refusal, error: refusal, missing: refusal,
-    },
+    store, service, access: async () => true, availability: () => 'ready', target, onCommandCommitted: vi.fn(), refusals,
   });
   const approve = vi.fn(async () => true);
-  return { commands, store, service, approve, agent: { approve } };
+  return { commands, store, service, approve, agent: { approve }, refusals };
 }
 
 it('creates an agent reminder immediately and holds an agent job until its approval resolves', async () => {
@@ -69,4 +72,26 @@ it('re-arms approval on a reminder when turning on auto-pay, changing periods or
   expect(await commands.update({ actor, id, patch: { spend: { ...autoPay, per: 'week' } } }, { agent })).toMatchObject({ ok: true });
   expect(await commands.update({ actor, id, patch: { schedule: { ...schedule, timezone: 'Europe/London' } } }, { agent })).toMatchObject({ ok: true });
   expect(approve).toHaveBeenCalledTimes(3);
+});
+
+
+it('returns the exact cap error from the agent create tool without opening a card', async () => {
+  const { commands, store, refusals } = createFixture();
+  const requireHumanConfirm = vi.fn<RoutineToolsRequired['requireHumanConfirm']>(async () => ({ confirmed: true }));
+  const contributor = contributeRoutineTools({
+    commands, validateSchedule, availability: () => 'ready', refusals, copy: ROUTINE_TOOL_COPY,
+    resolveOwnerActor: async () => actor, permission: 'routines.manage', requireHumanConfirm,
+  });
+  const tools = contributor.build({ workspaceId: actor.workspaceId, authorize: vi.fn() }, {} as never);
+  const create = tools.find(tool => tool.descriptor.id === 'routine_create')!;
+  const ctx = {
+    input: { ...draft, job: reminder, spend: { autoPay: true } },
+    principal: { id: actor.principalId }, signal: new AbortController().signal,
+  } as ToolExecutionContext;
+  expect(await create.handler(ctx, {})).toMatchObject({
+    created: false, code: 'ROUTINE_SPEND_CAP_REQUIRED',
+    error: 'ROUTINE_SPEND_CAP_REQUIRED: auto-pay is on but no spending cap is set; set a maximum amount per run, day, week or month before saving',
+  });
+  expect(requireHumanConfirm).not.toHaveBeenCalled();
+  expect(await store.list()).toEqual([]);
 });

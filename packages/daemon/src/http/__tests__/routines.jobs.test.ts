@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { Result } from '@jini-ai/core/contracts/server';
-import { RoutineHandlerRegistry, type RoutineJobHandler } from '../../routines/handlers.js';
+import { missingRoutineHandler, RoutineHandlerRegistry, type RoutineJobHandler } from '../../routines/handlers.js';
 import { createInMemoryRoutineStore } from '../../routines/routine-store.js';
 import {
   createRoutineCreateRoute, routineCancelRunRoute, routineCreateRoute, routineHandlersRoute,
-  routineListRoute, routinePauseRoute, routineResumeRoute, routineRunsListRoute,
+  routineListRoute, routinePauseRoute, routineResumeRoute, routineRunNowRoute, routineRunsListRoute, routineUpdateRoute,
 } from '../routines.js';
 
 const schedule = { kind: 'daily', time: '09:00', timezone: 'UTC' } as const;
@@ -117,6 +117,37 @@ describe('job routes', () => {
       ok: false, error: { code: 'CONFLICT', details: { reason: 'ROUTINE_APPROVAL_REQUIRED' } },
     });
     expect((await deps.store.get({ id }))?.enabled).toBe(false);
+  });
+
+  it('allows management of a routine whose handler was removed without validating its old input', async () => {
+    const deps = fixture();
+    const { id } = await deps.store.create({ ...body, target, prompt: '', job: { kind: 'removed', input: {} } });
+    expect(value(await routinePauseRoute.handle({ input: id, deps })).routine.enabled).toBe(false);
+    expect(value(await routineResumeRoute.handle({ input: id, deps })).routine.enabled).toBe(true);
+    const input = value(routineUpdateRoute.parse(raw({ name: 'Renamed', grants: { browser: 'read' } }, { id })));
+    expect(value(await routineUpdateRoute.handle({ input, deps })).routine)
+      .toMatchObject({ name: 'Renamed', job: { kind: 'removed' }, grants: { browser: 'read' } });
+  });
+
+  it('returns the generic manual run id even when the read store has no history yet', async () => {
+    const deps = fixture();
+    const { id } = await deps.store.create({ ...body, target, prompt: '' });
+    deps.scheduler.runNow.mockResolvedValue({ runId: 'generic-start', completion: Promise.resolve({ status: 'succeeded' }) });
+    const result = value(await routineRunNowRoute.handle({ input: id, deps }));
+    expect(result).toMatchObject({ runId: 'generic-start', run: null });
+    expect(result).not.toHaveProperty('agentRunId');
+  });
+
+  it('reports the exact missing-handler error from a manual attempt', async () => {
+    const deps = fixture();
+    const { id } = await deps.store.create({ ...body, target, prompt: '' });
+    deps.scheduler.runNow.mockRejectedValue(missingRoutineHandler('publish'));
+    expect(await routineRunNowRoute.handle({ input: id, deps })).toEqual({
+      ok: false, error: {
+        code: 'CONFLICT', details: { reason: 'ROUTINE_HANDLER_MISSING' },
+        message: 'ROUTINE_HANDLER_MISSING: no handler registered for job kind "publish"',
+      },
+    });
   });
 
   it('passes both identities to cancellation and reports a run that already ended', async () => {

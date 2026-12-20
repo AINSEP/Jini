@@ -136,7 +136,7 @@ export function effectiveRoutineLimits(handler: RoutineJobHandler, overrides?: R
   return { ...defaults, ...handler.defaultLimits, ...overrides };
 }
 
-function engineWarnings(handler: RoutineJobHandler, input: unknown, grants?: RoutineGrants | null): RoutineWarning[] {
+export function engineWarnings(handler: RoutineJobHandler, input: unknown, grants?: RoutineGrants | null): RoutineWarning[] {
   const capabilities = handler.capabilities?.(input);
   // Capability reports explain why a saved job may need a different engine.
   if (capabilities?.tools !== false || !grants?.browser || grants.browser === 'none') return [];

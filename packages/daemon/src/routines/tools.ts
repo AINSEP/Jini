@@ -5,6 +5,7 @@ import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confir
 import { notConfirmedResult, type HumanConfirmOutcome } from "../surface-exchanges/human-confirm.js";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/routines";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
+import type { RoutineGrants } from "./types.js";
 import { parseJobFields } from "./job-configuration.js";
 import type { RoutineActor, RoutineCommandAvailability, RoutineCommands, RoutineCommandsRequired } from "./commands.js";
 
@@ -136,7 +137,7 @@ function describeSchedule(schedule: unknown): string {
 }
 
 type CardFields = Pick<HumanConfirmSpec, "errorCode" | "title" | "description" | "details" | "confirmLabel" | "danger">;
-type ApprovalCardRow = { name?: string; prompt?: string; job?: unknown; spend?: unknown; schedule?: unknown; agentId?: string | null | undefined; model?: string | null | undefined };
+type ApprovalCardRow = { name?: string; prompt?: string; job?: unknown; spend?: unknown; grants?: RoutineGrants | null; schedule?: unknown; agentId?: string | null | undefined; model?: string | null | undefined };
 
 /** Card body: the facts the owner is approving, in their language through `copy`. */
 function cardFields({ copy, title, row, danger = false }: { copy: RoutineCopy; title: RoutineCopyKey; row: ApprovalCardRow; danger?: boolean }): CardFields {
@@ -148,6 +149,7 @@ function cardFields({ copy, title, row, danger = false }: { copy: RoutineCopy; t
       { label: label("Schedule"), value: describeSchedule(row.schedule) }, { label: label("Prompt"), value: row.prompt ?? "" },
       ...(row.job ? [{ label: "Job", value: JSON.stringify(row.job) }] : []),
       ...(row.spend ? [{ label: "Spending", value: JSON.stringify(row.spend) }] : []),
+      ...(row.grants?.browser === "full" ? [{ label: "Browser access", value: "This job can act on web pages, including checkout pages. The spending cap does not cover purchases made in the browser." }] : []),
       { label: label("Agent"), value: row.agentId ?? "Default" }, { label: label("Model"), value: row.model ?? "Default" },
     ],
   };
@@ -201,6 +203,10 @@ async function confirmCreation({ tools, ctx, options, draft }: { tools: Tools; c
   return settle({ guard }, { ctx, answer, flag: "created" });
 }
 
+function creationResult(result: Awaited<ReturnType<RoutineCommands["create"]>>) {
+  return result.ok ? { created: true, routine: result.routine } : { created: false, error: result.message, code: result.reason };
+}
+
 async function commitCreation({ tools, ctx, options, draft, actor }: {
   tools: Tools; ctx: ToolExecutionContext; options: ToolExecutionOptions; draft: CreateToolDraft; actor: RoutineActor;
 }) {
@@ -208,7 +214,7 @@ async function commitCreation({ tools, ctx, options, draft, actor }: {
   // Legacy prompt jobs keep the existing confirmation contract. Generic jobs use the kind's policy.
   if (!draft.job) {
     const allowed = await confirm();
-    return proceed(allowed) ? tools.host.commands.create({ actor: allowed.actor, draft }, {}) : allowed;
+    return proceed(allowed) ? creationResult(await tools.host.commands.create({ actor: allowed.actor, draft }, {})) : allowed;
   }
   let declined: Record<string, unknown> | undefined;
   const result = await tools.host.commands.create({ actor, draft }, { agent: { approve: async () => {
@@ -217,7 +223,7 @@ async function commitCreation({ tools, ctx, options, draft, actor }: {
     declined = allowed;
     return false;
   } } });
-  return declined ?? result;
+  return declined ?? creationResult(result);
 }
 
 async function createHandler(tools: Tools, { ctx, options }: Call) {
@@ -231,9 +237,7 @@ async function createHandler(tools: Tools, { ctx, options }: Call) {
   const fields = parseJobFields(input);
   if (!fields.ok) return { created: false, error: fields.error.message, code: fields.error.code };
   const draft = { ...fields.value, name, prompt: prompt ?? "", schedule: input.schedule, agentId: optionalText(input.agentId), model: optionalText(input.model) };
-  const result = await commitCreation({ tools, ctx, options, draft, actor: checked.actor });
-  if (!("ok" in result)) return result;
-  return result.ok ? { created: true, routine: result.routine } : { created: false, error: result.message };
+  return commitCreation({ tools, ctx, options, draft, actor: checked.actor });
 }
 
 /** The id and revision a pause/resume/delete names, or null when the model left either out. */

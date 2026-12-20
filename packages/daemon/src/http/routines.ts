@@ -12,9 +12,9 @@ function parseRoutineCreate(input: RouteInputContext): Result<RoutineCreateInput
   if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
   const generic = bodyRecord.value.job != null;
   for (const [key, parse] of ROUTINE_FIELD_PARSERS) {
-    if (bodyRecord.value[key] !== undefined) continue;
     // Generic jobs keep legacy storage defaults without asking callers for project details.
-    if (generic && (key === 'prompt' || key === 'target')) continue;
+    const legacyOnly = key === 'prompt' || key === 'target';
+    if (bodyRecord.value[key] !== undefined || (generic && legacyOnly)) continue;
     const missing = parse(bodyRecord.value);
     if (!missing.ok) return missing;
   }
@@ -110,8 +110,10 @@ import {
 } from '../index.js';
 import { ToolInputError } from '@jini-ai/core';
 import { pageFromArray, parseListPageRequest } from '@jini-ai/core/list-page';
+import { RoutineJobError } from '../routines/handlers.js';
 import { publicRoutineRefs } from '../routines/delivery.js';
 import { toRunSummary } from '../routines/commands.js';
+import type { RoutineRunHandlerStart } from '../routines/types.js';
 import { parseJobFields, configuredRoutine, withRoutineWarnings, assertRoutineResume } from '../routines/job-configuration.js';
 import { createApiError, type ApiError } from '@jini-ai/protocol';
 import { ClientFacingError, defineJsonRoute, validationError, err, ok, type Result, type RouteInputContext } from '@jini-ai/core/contracts/server';
@@ -300,15 +302,22 @@ type RoutineListDeps = {
   tenant?: string | null;
 };
 
-function parseRoutineList({ query }: RouteInputContext): Result<RoutineListQuery | undefined> {
-  const { kind, enabled, limit, cursor } = query;
-  if ([kind, enabled, limit, cursor].every(value => value === undefined)) return ok({ value: undefined });
+function parseRoutineFilters({ kind, enabled }: RouteInputContext['query']): Result<RoutineListFilters> {
   // A filter has a single meaning and must never silently broaden a query.
   if (kind !== undefined && (typeof kind !== 'string' || !kind.trim())) return err({ error: validationError({ message: 'kind must be a non-empty string' }) });
   if (enabled !== undefined && enabled !== 'true' && enabled !== 'false') return err({ error: validationError({ message: 'enabled must be true or false' }) });
-  const filters = { ...(kind === undefined ? {} : { kind }), ...(enabled === undefined ? {} : { enabled: enabled === 'true' }) };
+  return ok({ value: { ...(kind === undefined ? {} : { kind }), ...(enabled === undefined ? {} : { enabled: enabled === 'true' }) } });
+}
+
+function parseRoutineList({ query }: RouteInputContext): Result<RoutineListQuery | undefined> {
+  const { kind, enabled, limit, cursor } = query;
+  if ([kind, enabled, limit, cursor].every(value => value === undefined)) return ok({ value: undefined });
+  const filters = parseRoutineFilters(query);
+  if (!filters.ok) return filters;
+  // No page request keeps the legacy list response.
+  if (limit === undefined && cursor === undefined) return ok({ value: { filters: filters.value } });
   try {
-    return ok({ value: { filters, ...(limit === undefined && cursor === undefined ? {} : { page: parseListPageRequest({ value: { limit, cursor } }) }) } });
+    return ok({ value: { filters: filters.value, page: parseListPageRequest({ value: { limit, cursor } }) } });
   } catch (error) { return invalidListInput(error); }
 }
 
@@ -370,6 +379,7 @@ export interface RoutineDeleteResponse {
 export interface RoutineRunNowResponse {
   readonly routine: Routine | null;
   readonly run: RoutineRun | null;
+  readonly runId?: string;
   readonly projectId?: string;
   readonly conversationId?: string;
   readonly agentRunId?: string;
@@ -379,28 +389,57 @@ export const routineRunNowRoute = defineJsonRoute<string, RoutineRunNowResponse,
   method: 'post', path: '/api/routines/:id/run', parse: parseIdParam, handle: async ({ input: id, deps }) => {
     const existing = await deps.store.get({ id });
     if (existing === null) return err({ error: createApiError({ code: 'NOT_FOUND', message: ROUTINE_NOT_FOUND_MESSAGE }) });
-    const started = await deps.scheduler.runNow({ routineId: id });
-    const [routine, run] = await Promise.all([deps.store.get({ id }), deps.store.getLatestRun({ routineId: id })]);
-    return ok({
-      value: {
-        routine: routine ? attachNextRunAt(routine, deps.scheduler) : null,
-        run: run ? publicRun(run) : null,
-        ...(started.projectId === undefined ? {} : { projectId: started.projectId }),
-        ...(started.conversationId === undefined ? {} : { conversationId: started.conversationId }),
-        ...(started.agentRunId === undefined ? {} : { agentRunId: started.agentRunId }),
-      }
-    });
+    const start = await startRoutineNow(deps.scheduler, id);
+    if (!start.ok) return start;
+    const started = start.value;
+    const [routine, latest] = await Promise.all([deps.store.get({ id }), deps.store.getLatestRun({ routineId: id })]);
+    return ok({ value: {
+      routine: routine ? attachNextRunAt(routine, deps.scheduler) : null,
+      ...startedRunResponse(existing, started, latest),
+    } });
   }
 }, { requireSameOrigin: true, successStatus: 202 });
+
+async function startRoutineNow(scheduler: Pick<RoutineScheduler, 'runNow'>, routineId: string): Promise<Result<RoutineRunHandlerStart>> {
+  try { return ok({ value: await scheduler.runNow({ routineId }) }); }
+  catch (error) {
+    // Job errors are already safe for callers and preserve the scheduler's diagnostic code.
+    if (!(error instanceof RoutineJobError)) throw error;
+    return err({ error: { code: 'CONFLICT', message: error.message, details: { reason: error.code } } });
+  }
+}
+
+function startedRunResponse(routine: Routine, started: RoutineRunHandlerStart, latest: RoutineRun | null): Omit<RoutineRunNowResponse, 'routine'> {
+  // A generic start supplies its own identity even if history lives behind a separate store.
+  const runId = routine.job ? started.runId ?? latest?.id : undefined;
+  const run = runId === undefined || latest?.id === runId ? latest : null;
+  return {
+    run: run ? publicRun(run, routine) : null,
+    ...(runId === undefined ? {} : { runId }),
+    ...legacyRunIds(started),
+  };
+}
+
+function legacyRunIds({ projectId, conversationId, agentRunId }: RoutineRunHandlerStart) {
+  return {
+    ...(projectId === undefined ? {} : { projectId }),
+    ...(conversationId === undefined ? {} : { conversationId }),
+    ...(agentRunId === undefined ? {} : { agentRunId }),
+  };
+}
 
 // ---------------------------------------------------------------------------
 // GET /api/routines/:id/runs
 // ---------------------------------------------------------------------------
 
-function publicRun(input: RoutineRun): RoutineRun {
-  const { refs, ...run } = input;
+function publicRun(input: RoutineRun, routine: Routine): RoutineRun {
+  const { refs, sequence, ...run } = input;
   const visible = publicRoutineRefs(refs);
-  return visible ? { ...run, refs: visible } : run;
+  // Legacy agent-prompt run payloads retain their original shape.
+  return {
+    ...run, ...(routine.job && sequence !== undefined ? { sequence } : {}),
+    ...(visible ? { refs: visible } : {}),
+  };
 }
 
 export interface RoutineRunsResponse {
@@ -417,7 +456,8 @@ export const routineRunsListRoute = defineJsonRoute<RoutineRunsQuery, RoutineRun
       const page = await deps.store.listRuns({ routineId: id }, { cursor, limit });
       const runs = await Promise.all(page.items.map(async run => {
         const description = existing.job && await deps.scheduler?.describeRun?.({ kind: existing.job.kind, run: toRunSummary({ run }) });
-        return description ? { ...publicRun(run), description } : publicRun(run);
+        const visible = publicRun(run, existing);
+        return description ? { ...visible, description } : visible;
       }));
       return ok({ value: { runs, nextCursor: page.nextCursor } });
     } catch (error) {
@@ -520,20 +560,24 @@ function invalidSchedule(error: ApiError) {
 function parseCreateBody(raw: RouteInputContext): Result<RoutineCreateBody> {
   const bodyRecord = { value: raw.body };
   if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  const fields = parseRoutineFields({ body: bodyRecord.value });
+  const body = bodyRecord.value;
+  const fields = parseRoutineFields({ body });
   if (!fields.ok) return preserveJobError(fields.error);
-  for (const key of ['name', 'prompt']) {
-    // A generic job carries its own prompt, where relevant.
-    if (key === 'prompt' && fields.value.job != null) continue;
-    if (bodyRecord.value[key] !== undefined) continue;
-    const parsed = parseNonEmptyString(undefined, key);
-    if (!parsed.ok) return parsed;
-  }
-  if (bodyRecord.value.schedule === undefined) {
+  const name = parseNonEmptyString(fields.value.name, 'name');
+  if (!name.ok) return name;
+  const prompt = requireLegacyPrompt(fields.value);
+  if (!prompt.ok) return prompt;
+  // Use the same schedule validator for a missing schedule so callers get the legacy reason.
+  if (body.schedule === undefined) {
     const schedule = parseSchedule(undefined);
     if (!schedule.ok) return invalidSchedule(schedule.error);
   }
   return ok({ value: fields.value as RoutineCreateBody });
+}
+
+function requireLegacyPrompt(fields: Record<string, unknown>): Result<string | undefined> {
+  // A generic job carries its own prompt, where relevant.
+  return fields.job == null ? parseNonEmptyString(fields.prompt, 'prompt') : ok({ value: undefined });
 }
 
 async function handleCreate({ input, deps, context }: { input: RoutineCreateBody; deps: RoutineCreateDeps; context?: unknown }, copy: RouteCopy) {
@@ -652,23 +696,22 @@ type ConfiguredUpdateDeps = {
   scheduler: Pick<RoutineScheduler, 'jobHandler' | 'validateJob'>;
 };
 
+function saveRoutinePatch(store: ConfiguredUpdateDeps['store'], id: string, patch: RoutineUpdateInput, revision?: number) {
+  return revision === undefined ? store.update({ id, patch }) : store.update({ id, patch }, { expectedRevision: revision });
+}
+
 async function updateConfiguredRoutine({ id, patch, deps, expectedRevision }: {
   id: string; patch: RoutineUpdateInput; deps: ConfiguredUpdateDeps; expectedRevision?: number | undefined;
 }): Promise<Routine | null> {
   // These fields influence validation or admission, so bind them to the revision inspected here.
-  if (!['job', 'grants', 'spend', 'enabled', 'schedule'].some(key => Object.hasOwn(patch, key))) {
-    return deps.store.update({ id, patch }, revisionOption(expectedRevision));
-  }
+  const configure = ['job', 'grants', 'spend'].some(key => Object.hasOwn(patch, key));
+  if (!configure && patch.enabled !== true) return saveRoutinePatch(deps.store, id, patch, expectedRevision);
   const existing = await deps.store.get?.({ id });
   if (patch.enabled === true) assertRoutineResume(existing);
-  // Keep inactive or removed handlers editable without revalidating their unchanged input.
-  if (!Object.hasOwn(patch, 'job') && !Object.hasOwn(patch, 'grants') && !Object.hasOwn(patch, 'spend')) {
-    return deps.store.update({ id, patch }, revisionOption(expectedRevision ?? existing?.revision));
-  }
-  const configured = withRoutineWarnings({ ...existing, ...patch }, deps.scheduler);
-  const warnings = configured.warnings;
-  return deps.store.update({ id, patch: { ...patch, ...(warnings === undefined ? {} : { warnings }) } },
-    revisionOption(expectedRevision ?? existing?.revision));
+  // A removed handler can still be paused, resumed or renamed without revalidating its input.
+  const warnings = configure ? withRoutineWarnings({ ...existing, ...patch }, deps.scheduler, { validateInput: Object.hasOwn(patch, 'job') }).warnings : undefined;
+  const update = warnings === undefined ? patch : { ...patch, warnings };
+  return saveRoutinePatch(deps.store, id, update, expectedRevision ?? existing?.revision);
 }
 
 type SetEnabledDeps = { store: Pick<RoutineStore, 'get' | 'setEnabled'>; scheduler: Pick<RoutineScheduler, 'nextRunAt' | 'rescheduleOne' | 'unschedule'> };
