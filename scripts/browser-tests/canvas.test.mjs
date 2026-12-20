@@ -95,6 +95,9 @@ async function checkScreenTools(browser) {
     throw error;
   }), 'all four screen cards in the reloaded document');
   assert.deepEqual(await browser.eval('window.canvasSmoke.cards()'), ['phone', 'phone-copy', 'variation-a', 'variation-b']);
+  assert.deepEqual(await browser.eval(
+    "Array.from(document.querySelectorAll('[data-screen-card^=variation-] p'), heading => heading.textContent)",
+  ), ['Schedule', 'Updated schedule']);
   for (const screenId of ['phone', 'phone-copy', 'variation-a', 'variation-b']) {
     const screen = await browser.eval(`window.canvasSmoke.screen(${JSON.stringify(screenId)})`);
     const expectedHtml = screenId === 'variation-b' ? html.replace('Schedule', 'Updated schedule') : html;
@@ -146,7 +149,7 @@ test('Chromium edits the real board, replays a persisted stroke, and captures be
   assert.deepEqual(capture, { width: 400, height: 1200, geometry, belowFoldPixel: [255, 0, 0, 255], signature: '137,80,78,71,13,10,26,10' });
 });
 
-test('Chromium projects the created and duplicated screens after reloading the board', { timeout }, async (t) => {
+test('Chromium projects created screens and independently edited variations after reloading the board', { timeout }, async (t) => {
   const url = await serveCanvasFixture(t);
   const browser = await launchChromium(t);
   await browser.open(url);
