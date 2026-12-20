@@ -10,7 +10,9 @@ import type { PluginContributionParseResult } from '../contribution-loader.js';
 
 export type AgentPluginToolEffect = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AgentPluginToolEffect;
 
-/** One declared tool. `name` is local; the host namespaces it as `p_<plugin>__<name>`. */
+/** One declared tool. `name` is local; the host namespaces it as `p_<plugin>__<name>`.
+ * Manifest keys are additive. Consumers must ignore unknown keys at the file and tool levels.
+ */
 export interface AgentPluginToolDescriptor {
   readonly name: string;
   readonly description: string;
