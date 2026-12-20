@@ -38,7 +38,7 @@ function expectDomFreeTypes(dir: string): void {
   const workspaceRoot = fileURLToPath(new URL('../../', import.meta.url));
   copyRuntimeTree(dir, '@types/node', join(workspaceRoot, 'node_modules', '@types', 'node'));
   writeFileSync(join(dir, 'consumer.ts'), `
-    import { createDesignCanvas, type CanvasFlowTransition, type CanvasGrid, type CanvasGuide, type CanvasRenderPort, type CanvasScreenInspection, type CanvasScreenLint, type CanvasStore, type DesignCommandInput } from '@jini-ai/canvas';
+    import { createDesignCanvas, type CanvasFlowTransition, type CanvasGrid, type CanvasGuide, type CanvasMeasurePort, type CanvasRenderPort, type CanvasScreenInspection, type CanvasScreenLint, type CanvasStore, type DesignCommandInput } from '@jini-ai/canvas';
     const grids: readonly CanvasGrid[] = [{ id: 'square', kind: 'square', step: 8 }];
     const guides: readonly CanvasGuide[] = [{ id: 'left', axis: 'x', position: 24 }];
     const base = { boardId: 'demo', screenId: 'start', expectedRevision: 0 };
@@ -47,7 +47,7 @@ function expectDomFreeTypes(dir: string): void {
     const inspect: DesignCommandInput<'design.screen.inspect'> = { boardId: 'demo', screenId: 'start', handle: 'title' };
     const result: CanvasScreenInspection = {
       revision: 0, screenId: 'start', handle: 'title', ancestors: [], ancestryComplete: false,
-      declarations: [{ property: 'gap', value: '8px', important: false }], references: [], matches: [],
+      declarations: [{ property: 'gap', value: '8px', important: false }], references: [], matches: [], measurementCoverage: 'unbound',
     };
     const lint: DesignCommandInput<'design.screen.lint'> = { boardId: 'demo' };
     const lintResult: CanvasScreenLint = { revision: 0, findings: [], coverage: [], truncated: false };
@@ -71,9 +71,15 @@ function expectDomFreeTypes(dir: string): void {
         return { mime: 'image/svg+xml', bytes: new TextEncoder().encode(screenId) };
       },
     };
+    const measure: CanvasMeasurePort = {
+      measure: async ({ handles }, { signal }) => {
+        signal.throwIfAborted();
+        return handles.map(handle => ({ handle, box: { x: 0, y: 20, width: 100, height: 60 }, styles: { display: 'block' } }));
+      },
+    };
     const input: DesignCommandInput<'design.export.svg'> = { boardId: 'board', screenId: 'screen', expectedRevision: 0 };
     void createDesignCanvas({
-      store, render, html: { elements: () => [] }, policy: { authorize: () => 'deny' },
+      store, render, measure, html: { elements: () => [] }, policy: { authorize: () => 'deny' },
       output: { put: async ({ mime }) => mime },
     });
     void input;
@@ -119,6 +125,7 @@ describe('packed Canvas consumers', () => {
         assert.equal(inspect.additionalProperties, false);
         assert.equal(canvas.createSqlCanvasStore, undefined);
         assert.equal(canvas.createBrowserCapture, undefined);
+        assert.equal(canvas.createBrowserMeasure, undefined);
       `);
       expect(root.status, root.stderr || root.stdout).toBe(0);
       expectDomFreeTypes(dir);
@@ -130,12 +137,13 @@ describe('packed Canvas consumers', () => {
       const optional = run(dir, `
         import assert from 'node:assert/strict';
         import { createSqlCanvasStore, canvasMigrations } from '@jini-ai/canvas/sql';
-        import { createBrowserCaptureScreenshot } from '@jini-ai/canvas/adapters/browser-capture';
+        import { createBrowserCaptureScreenshot, createBrowserMeasure } from '@jini-ai/canvas/adapters/browser-capture';
         assert.equal(typeof createSqlCanvasStore, 'function');
         assert.deepEqual(canvasMigrations.map(step => step.id), [
           '0001_canvas_boards_and_checkpoints', '0002_canvas_thumbnail_render_signature',
         ]);
         assert.equal(typeof createBrowserCaptureScreenshot, 'function');
+        assert.equal(typeof createBrowserMeasure, 'function');
       `);
       expect(optional.status, optional.stderr || optional.stdout).toBe(0);
 
