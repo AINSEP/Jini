@@ -20,10 +20,12 @@ type CsvPage = { header?: string[]; rows: string[][]; index: number; bytes: numb
 export { csvDelimiters, detectCsvDelimiter, isCsvDelimiter } from './csv-dialect.js';
 
 function appendRow(
-  { row, page, parser, limits }: { row: string[]; page: CsvPage; parser: Parser; limits: FileReadLimits },
+  { row, page, parser, limits, offset }: { row: string[]; page: CsvPage; parser: Parser; limits: FileReadLimits; offset: number },
 ): void {
-  const rowBytes = jsonByteLength(row) + 1;
-  if (page.rows.length === limits.maxRows || page.bytes + rowBytes > limits.maxOutputBytes) {
+  const rowBytes = jsonByteLength(row) + Number(page.rows.length > 0);
+  // Reserve the actual cursor for this candidate page without charging a comma on its first row.
+  const cursorBytes = jsonByteLength({ nextCursor: String(offset + page.rows.length + 1) }) - 1;
+  if (page.rows.length === limits.maxRows || page.bytes + rowBytes + cursorBytes > limits.maxOutputBytes) {
     if (page.rows.length === 0) {
       page.error = new FileProcessingError({ code: 'too_large', message: 'A single CSV row exceeds the output byte limit.' });
     }
@@ -51,13 +53,11 @@ function recordCsvRow(
   if (!keepBlank && result.data.length === 1 && result.data[0] === '') return;
   if (page.header === undefined) {
     page.header = result.data;
-    // Reserve room for a safe-integer row cursor, JSON escaping, and the repeated header.
-    const lastCursor = Math.min(Number.MAX_SAFE_INTEGER, offset + limits.maxRows);
-    page.bytes = jsonByteLength({ kind: 'csv', header: page.header, rows: [], nextCursor: String(lastCursor) });
+    page.bytes = jsonByteLength({ kind: 'csv', header: page.header, rows: [] });
     return;
   }
   if (page.index++ < offset) return;
-  appendRow({ row: result.data, page, parser, limits });
+  appendRow({ row: result.data, page, parser, limits, offset });
 }
 
 /** Text has no magic number. Infer delimited tables only when two parsed records agree on a multi-column width. */
