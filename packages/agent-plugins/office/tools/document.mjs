@@ -27,6 +27,7 @@ export function documentTool(id) {
 
 /** Bind the reusable Office DocPort commands and host catalog commands to a workspace. */
 export function bindDocumentTools({ commands, catalog }) {
+  const editIds = new Set(['doc.insert', 'doc.replace_section', 'doc.rewrite_selection', 'doc.replace_text', 'doc.format']);
   const handlers = {
     'doc.read': commands.read,
     'doc.undo': commands.undo,
@@ -46,4 +47,3 @@ export function bindDocumentTools({ commands, catalog }) {
   };
 }
 
-const editIds = new Set(['doc.insert', 'doc.replace_section', 'doc.rewrite_selection', 'doc.replace_text', 'doc.format']);

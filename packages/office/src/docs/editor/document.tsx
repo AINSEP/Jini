@@ -9,6 +9,8 @@ import StarterKit from '@tiptap/starter-kit';
 import { libraryImage, type EditorImageSource } from './images.js';
 import { safeLink, type EditorIcon } from './toolbar.js';
 import { SimpleMenus, SimpleToolbar } from './simple-controls.js';
+import { EditorCopy } from './copy.js';
+import type { EditorTranslate } from './presentation-types.js';
 import { ToolMenu } from './tool-primitives.js';
 
 import { Columns, Comment, Contents, defaultPage, Footnote, Highlight, PageBreak, PageProperties, PageRegion, ParagraphOptions, Subscript, Superscript } from './word-extensions.js';
@@ -37,6 +39,7 @@ type Selection = { from: number; to: number; text: string };
 type Props = {
   html: string; readOnly?: boolean; label: string; imageSource?: EditorImageSource | undefined; Glyph: EditorIcon;
   handle?: Ref<WordProcessorHandle | null>;
+  translate?: EditorTranslate;
   useWordEditorHook?: typeof useWordEditor;
   allowLocalLink?: ((href: string) => boolean) | undefined;
   onChange: (html: string) => void; onSelection: (selection: Selection | null) => void;
@@ -123,8 +126,6 @@ function WordCount({ editor }: { editor: Editor }) {
   return <span>{words} {words === 1 ? 'word' : 'words'} · {[...text].length} characters</span>;
 }
 
-let liveRevision = 0;
-
 function useWordEditor({ html, label, imageSource, allowLocalLink, onChange, onSelection, revision }:
   Pick<Props, 'html' | 'label' | 'imageSource' | 'allowLocalLink' | 'onChange' | 'onSelection'> & { revision: { current: number } }) {
   const source = useRef(imageSource);
@@ -144,7 +145,7 @@ function useWordEditor({ html, label, imageSource, allowLocalLink, onChange, onS
         return true;
       },
     },
-    onTransaction: ({ transaction }) => { if (transaction.docChanged) revision.current = ++liveRevision; },
+    onTransaction: ({ transaction }) => { if (transaction.docChanged) revision.current += 1; },
     onUpdate: ({ editor: live }) => onChange(live.getHTML()),
     onSelectionUpdate: ({ editor: live }) => {
       if (live.view.hasFocus()) onSelection(selectedText(live));
@@ -158,12 +159,13 @@ function useWordEditor({ html, label, imageSource, allowLocalLink, onChange, onS
   return editor;
 }
 
-export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handle, allowLocalLink, onChange, onSelection, useWordEditorHook = useWordEditor }: Props) {
+export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handle, allowLocalLink, onChange, onSelection, translate = text => text, useWordEditorHook = useWordEditor }: Props) {
   const [paged, setPaged] = useState(true);
   const [zoom, setZoom] = useState(100);
   const [spellcheck, setSpellcheck] = useState(true);
   const upload = useRef<HTMLInputElement>(null);
-  const revision = useRef(0);
+  // The bridge is scoped to the mounted editor and also compares the stored revision.
+  const revision = useRef(1);
   const editor = useWordEditorHook({ html, label, imageSource, allowLocalLink, onChange, onSelection, revision });
   useDocumentHandle(handle, editor, revision);
   useEffect(() => { editor?.setEditable(!readOnly, false); }, [editor, readOnly]);
@@ -185,10 +187,10 @@ export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handl
     const node = current?.state.doc.firstChild;
     return node?.type.name === 'pageProperties' ? node.attrs : defaultPage;
   } }) ?? defaultPage;
-  return <div className="jini-office-docs jini-office-docs-editor jini-office-docs-word-processor" data-paged={paged}
+  return <EditorCopy.Provider value={translate}><div className="jini-office-docs jini-office-docs-editor jini-office-docs-word-processor" data-paged={paged}
     data-paper={setup.size} data-orientation={setup.orientation} data-margin={setup.margin}>
     {editor && !readOnly && <>
-      <SimpleToolbar editor={editor} images={imageSource?.images ?? []} upload={() => upload.current?.click()} Glyph={Glyph}
+      <SimpleToolbar editor={editor} images={imageSource?.images ?? []} fetchImage={imageSource?.fetch} upload={() => upload.current?.click()} Glyph={Glyph}
         extras={<><FindReplace editor={editor} Glyph={Glyph} />
           <PageTools editor={editor} Glyph={Glyph} zoom={zoom} setZoom={setZoom} spellcheck={spellcheck} setSpellcheck={setSpellcheck} />
         </>} />
@@ -198,11 +200,11 @@ export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handl
     <div className="jini-office-docs-word-canvas"><div className="jini-office-docs-word-zoom" style={{ "--jini-office-docs-zoom": zoom / 100 } as React.CSSProperties}><EditorContent className="jini-office-docs-editable" editor={editor} /></div></div>
     <footer className="jini-office-docs-word-status">
       {editor && <WordCount editor={editor} />}
-      <button className="jini-office-docs-simple-tool" type="button" aria-label="Page view" title="Page view" aria-pressed={paged} onClick={() => setPaged(!paged)}>
+      <button className="jini-office-docs-simple-tool" type="button" aria-label={translate('Page view')} title={translate('Page view')} aria-pressed={paged} onClick={() => setPaged(!paged)}>
         <Glyph name="file-list-2-line" />
       </button>
     </footer>
-  </div>;
+  </div></EditorCopy.Provider>;
 }
 
 function editorJSON(editor: Editor, html: string) {
@@ -211,7 +213,7 @@ function editorJSON(editor: Editor, html: string) {
 
 function useDocumentHandle(handle: Props['handle'], editor: Editor | null, revision: { current: number }) {
   useImperativeHandle<WordProcessorHandle | null, WordProcessorHandle | null>(handle, () => !editor ? null : ({
-    read: () => ({ html: editor.getHTML(), revision: revision.current ||= ++liveRevision, selection: selectedText(editor) }),
+    read: () => ({ html: editor.getHTML(), revision: revision.current, selection: selectedText(editor) }),
     update: (expected, html) => {
       if (!editor?.isEditable || editor.isDestroyed || revision.current !== expected) return false;
       const { doc, tr } = editor.state;

@@ -157,10 +157,10 @@ function ColorTools({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
   </ToolMenu>;
 }
 
-async function readPublicImage(source: string) {
+async function readPublicImage(source: string, fetchImage: typeof globalThis.fetch) {
   const url = new URL(source);
   if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Choose a public HTTPS image URL.');
-  const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(8000) });
+  const response = await fetchImage(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(8000) });
   const type = response.headers.get('content-type')?.split(';')[0] ?? '';
   // Only raster media belongs in the serialized image node.
   if (!response.ok || !/^image\/(?:png|jpeg|gif|webp)$/u.test(type)) {
@@ -169,7 +169,7 @@ async function readPublicImage(source: string) {
   return response.blob();
 }
 
-function ImageUrl({ editor, toolbar }: { editor: Editor; toolbar: RefObject<HTMLDivElement | null> }) {
+function ImageUrl({ editor, toolbar, fetchImage }: { editor: Editor; toolbar: RefObject<HTMLDivElement | null>; fetchImage: typeof globalThis.fetch }) {
   const [url, setUrl] = useState('');
   const [status, setStatus] = useState('');
   // A URL insert may finish after the menu closes, while the toolbar still owns the editor.
@@ -177,7 +177,7 @@ function ImageUrl({ editor, toolbar }: { editor: Editor; toolbar: RefObject<HTML
   const insert = async () => {
     setStatus('Reading image…');
     try {
-      const blob = await readPublicImage(url);
+      const blob = await readPublicImage(url, fetchImage);
       if (!isCurrent()) return;
       const reader = new FileReader();
       reader.onerror = () => { if (isCurrent()) setStatus('Could not read the image.'); };
@@ -210,8 +210,8 @@ function useCompactToolbar() {
   return { ref, compact };
 }
 
-export function SimpleToolbar({ editor, images, upload, Glyph, extras }: {
-  editor: Editor; images: readonly EditorImage[]; upload: () => void; Glyph: EditorIcon; extras: ReactNode;
+export function SimpleToolbar({ editor, images, upload, Glyph, extras, fetchImage }: {
+  editor: Editor; images: readonly EditorImage[]; upload: () => void; Glyph: EditorIcon; extras: ReactNode; fetchImage?: typeof globalThis.fetch | undefined;
 }) {
   const state = useEditorState({ editor, selector: ({ editor }) => ({ undo: editor.can().undo(), redo: editor.can().redo() }) });
   const actions = blockActions(editor);
@@ -220,7 +220,7 @@ export function SimpleToolbar({ editor, images, upload, Glyph, extras }: {
     <ToolMenu label="Link" icon={<LinkIcon />}><LinkFields editor={editor} /></ToolMenu>
     <ToolMenu label="Image" icon={<ImagePlusIcon />}>
       <MenuAction name="Upload image" run={upload} />
-      <ImageUrl editor={editor} toolbar={ref} />
+      {fetchImage && <ImageUrl editor={editor} toolbar={ref} fetchImage={fetchImage} />}
       {images.map((image) => <MenuAction key={image.id} name={image.label} run={() => editor.chain().focus()
         .setImage({ src: imageReference(image), alt: image.label }).run()} />)}
     </ToolMenu>

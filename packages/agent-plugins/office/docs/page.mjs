@@ -201,7 +201,7 @@ function mountDocument(context, hooks, target, snapshot, adapter) {
   root.append(frame);
   const editor = adapter.mountEditor({
     root: surface, html: snapshot.html, label: snapshot.title + ' ' + t('content'),
-    readOnly: snapshot.pending > 0,
+    readOnly: snapshot.pending > 0, translate: t,
     Glyph: hooks.Glyph, imageSource: hooks.imageSource,
     onChange() { state.dirty = true; update(); },
     onSelection(selection) { hooks.onSelection?.({ target, selection }); },

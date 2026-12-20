@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { WordProcessor, type WordProcessorHandle } from './editor/document.js';
 import type { EditorImageSource } from './editor/images.js';
 import type { EditorIcon } from './editor/toolbar.js';
+import type { EditorTranslate } from './editor/presentation-types.js';
 import type { DocSelection } from './types.js';
 
 export { WordProcessor };
@@ -13,13 +14,14 @@ type MountEditor = {
   html: string;
   label: string;
   readOnly?: boolean;
+  translate?: EditorTranslate;
   Glyph?: EditorIcon;
   imageSource?: EditorImageSource;
   onChange: (html: string) => void;
   onSelection: (selection: DocSelection | null) => void;
 };
 
-export function mountEditor({ root, html, label, readOnly: initialReadOnly, Glyph = DefaultGlyph, imageSource, onChange, onSelection }: MountEditor) {
+export function mountEditor({ root, html, label, readOnly: initialReadOnly, translate, Glyph = DefaultGlyph, imageSource, onChange, onSelection }: MountEditor) {
   const view = createRoot(root);
   let handle: WordProcessorHandle | null = null;
   const ref = (value: WordProcessorHandle | null) => { handle = value; };
@@ -27,7 +29,7 @@ export function mountEditor({ root, html, label, readOnly: initialReadOnly, Glyp
   const render = (content: string, readOnly = false) => {
     currentContent = content;
     flushSync(() => view.render(<WordProcessor html={content} label={label} readOnly={readOnly}
-      Glyph={Glyph} handle={ref} imageSource={imageSource} onChange={onChange} onSelection={onSelection} />));
+      {...translate && { translate }} Glyph={Glyph} handle={ref} imageSource={imageSource} onChange={onChange} onSelection={onSelection} />));
   };
   render(html, initialReadOnly);
   return {

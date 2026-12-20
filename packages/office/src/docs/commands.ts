@@ -2,7 +2,7 @@ import { OfficeError } from '../core/errors.js';
 import type { OfficeFile } from '../export.js';
 import { updateLiveDocument, type LiveDocRequest, type LiveDocSnapshot } from './live.js';
 import { readDocument } from './patches.js';
-import type { DocExport, DocPort, DocSnapshot, DocumentPatch, EditorTarget } from './types.js';
+import type { DocExport, DocPort, DocSelection, DocSnapshot, DocumentPatch, EditorTarget } from './types.js';
 
 type WireTarget = { id?: string; officeId?: string; node?: string; revision?: number };
 type WireFile = { libraryId: string; name: string; reference: string; path: string };
@@ -12,6 +12,9 @@ export interface DocCommandHost {
   docs: DocPort;
   resolve(input: WireTarget): EditorTarget | Promise<EditorTarget>;
   live?(target: EditorTarget): LiveDocRequest | undefined;
+  selection?(target: EditorTarget, revision: number): DocSelection | undefined;
+  describe?(target: EditorTarget): { route?: string };
+  recordInverse?(undo: () => Promise<DocSnapshot>): void;
   recordDraft?(target: EditorTarget, before: LiveDocSnapshot, after: LiveDocSnapshot): void;
   ownsDraft?(target: EditorTarget, snapshot: LiveDocSnapshot): boolean;
   publish(files: readonly OfficeFile[], source: { target: EditorTarget; expectedRevision: number }, signal: AbortSignal): Promise<WireFile[]>;
@@ -55,8 +58,13 @@ function checkRevision(expected: number | undefined, stored: number, live = stor
   if (expected !== undefined && expected !== stored && expected !== live) throw changed();
 }
 
+function suggestionStatus(pending: number) {
+  // The wire message is present only for saved suggestions awaiting review.
+  return pending ? { pending, message: 'Suggestions are pending owner approval. Export is blocked until the owner reviews them.' } : { pending };
+}
+
 function editResult(snapshot: DocSnapshot) {
-  return { ...replyTarget(snapshot.target), revision: snapshot.revision, pending: snapshot.pending, undoable: snapshot.canUndo };
+  return { ...replyTarget(snapshot.target), revision: snapshot.revision, ...suggestionStatus(snapshot.pending), undoable: snapshot.canUndo };
 }
 
 /** Bind this command set to one agent turn so ownership cannot cross turns. */
@@ -80,11 +88,13 @@ export function createDocCommands(host: DocCommandHost) {
   async function read(input: WireTarget, signal: AbortSignal) {
     const snapshot = await open(input);
     const active = await liveSnapshot(host, snapshot, signal);
+    const target = replyTarget(snapshot.target);
     const draft = active?.draft;
-    const { selection, ...contents } = readDocument({ ...snapshot, html: draft?.html ?? snapshot.html }, draft?.selection);
-    return { ...editResult(snapshot), ...contents, title: snapshot.title, selection,
-      revision: draft?.revision ?? snapshot.revision, savedRevision: snapshot.acceptedRevision,
-      unsaved: draft?.dirty ?? false };
+    if (draft) return { ...target, revision: draft.revision, savedRevision: draft.storedRevision, unsaved: draft.dirty, pending: 0,
+      ...readDocument({ kind: 'Document', html: draft.html }, draft.selection) };
+    const selection = host.selection?.(snapshot.target, snapshot.revision);
+    return { ...target, revision: snapshot.revision, savedRevision: snapshot.revision,
+      ...suggestionStatus(snapshot.pending), ...readDocument(snapshot, selection) };
   }
 
   async function edit(id: EditId, input: WireTarget & Record<string, unknown> & { revision: number }, signal: AbortSignal) {
@@ -100,6 +110,8 @@ export function createDocCommands(host: DocCommandHost) {
     }
     const next = await host.docs.edit({ ...target, expectedRevision: revision, patch, suggestion: true });
     recordPending(snapshot, next);
+    // The command registry inverse is separate from the editor's undo control.
+    if (next.revision !== revision) host.recordInverse?.(() => host.docs.undo({ ...target, expectedRevision: next.revision }));
     return editResult(next);
   }
 
@@ -131,7 +143,7 @@ export function createDocCommands(host: DocCommandHost) {
   async function save(input: WireTarget, signal: AbortSignal) {
     const snapshot = await open(input);
     const saved = snapshot.pending ? await savePending(snapshot, input) : await saveClean(snapshot, input, signal);
-    return { ...replyTarget(saved.target), revision: saved.revision, saved: true, pending: 0, title: saved.title };
+    return { ...replyTarget(saved.target), revision: saved.revision, saved: true, pending: 0, title: saved.title, ...host.describe?.(saved.target) };
   }
 
   async function saveClean(snapshot: DocSnapshot, input: WireTarget, signal: AbortSignal) {

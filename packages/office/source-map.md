@@ -74,3 +74,6 @@ The extracted paths below were verified against upstream commit
 | `features/views-design/src/react/views/EmbeddedEditor.tsx` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Adapt live editor registration, conflicts, file actions and owner review to the Office page mount. |
 | `packages/contracts/src/live-document.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Keep request and snapshot fields behind the typed host port. |
 | `apps/desktop/src/main/notes/adapters/fixtures/legacy-word/bilingual.doc` and `LICENSE` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Retain the binary Word compatibility fixture and its license. |
+| `features/views-design/src/react/views/embedded-editors.css` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Preserve embedded file-action placement and suggestion state hooks in the page chrome. |
+| `packages/contracts/src/library.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Reuse the Library reference pattern at the wire boundary. |
+| `features/views-design/src/tools/views/embedded-tools.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Project document reads and edits, keep run-owned suggestion saves, and pass source revision preconditions to export publication. |

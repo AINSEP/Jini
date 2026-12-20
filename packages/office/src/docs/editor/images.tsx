@@ -6,6 +6,7 @@ import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tip
 export type EditorImage = { id: string; label: string };
 export type EditorImageSource = {
   images: readonly EditorImage[];
+  fetch?: typeof globalThis.fetch;
   resolve(input: { id: string }): Promise<string | undefined>;
 };
 
