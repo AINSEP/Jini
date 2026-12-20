@@ -299,7 +299,7 @@ test('Chromium navigates lint findings by keyboard and drops obsolete revisions'
   const schedule = 'document.querySelector("[aria-label=Schedule]")';
   const detail = 'document.querySelector("[aria-label=\\\"Session detail\\\"]")';
   const advance = 'document.querySelector("#root > button")';
-  await browser.waitFor(`${schedule}?.querySelector("button")`);
+  await browser.waitFor(`Boolean(${schedule}?.querySelector("button"))`);
   assert.match(await browser.eval(`${schedule}.textContent`), /Full source.*Contrast skipped.*Audit skipped.*Name the summary button/u);
   assert.match(await browser.eval(`${detail}.textContent`), /Handled source only.*summary handle is duplicated/u);
   assert.equal(await browser.eval(`${detail}.querySelector("button").disabled`), true);
