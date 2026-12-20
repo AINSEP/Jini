@@ -232,3 +232,75 @@ it.each([false, true])('accepts an ordinary agent reply with allowAgentSelfAppro
     approvalId: 'ordinary', respondedBy: 'agent', decision: 'approved',
   });
 });
+
+it.each([false, true])('answers independent concurrent proposals with allowAgentSelfApproval=%s', async allowAgentSelfApproval => {
+  const sequence = ['ordinary', 'protected'];
+  const auditResponse = vi.fn();
+  const store = createApprovalProposalStore<string>({
+    responseTool: 'reply', messages: { closed: 'closed', missing: 'missing', pending: 'pending' },
+    ids: { newId: () => sequence.shift()! }, scheduler: fakeScheduler(),
+  }, { allowConcurrentProposals: true, allowAgentSelfApproval, auditResponse });
+  const signal = new AbortController().signal;
+  const execute = vi.fn(async () => 'ordinary executed');
+  store.propose({ description: 'ordinary text', signal, execute });
+  const settled = Promise.allSettled([store.request({ description: 'owner text', signal })]);
+  const protectedCard = { approvalId: 'protected', description: 'owner text' };
+  expect(store.getPendingProposals()).toEqual([{ approvalId: 'ordinary', description: 'ordinary text' }, protectedCard]);
+  expect(store.getAgentResponse({ approvalId: 'protected' })).toEqual(
+    allowAgentSelfApproval ? { approvalId: 'protected', responseTool: 'reply' } : null,
+  );
+  await expect(store.respond({ approvalId: 'ordinary', approved: true })).resolves.toBe('ordinary executed');
+  expect(store.getSnapshot()).toEqual({ pending: protectedCard, error: null });
+  const protectedReply = { approvalId: 'protected', approved: true };
+  const unknownReply = { approvalId: 'unknown', approved: true };
+  if (allowAgentSelfApproval) {
+    await expect(store.respond(unknownReply)).rejects.toThrow('missing');
+    await expect(store.respond(protectedReply)).resolves.toEqual({ status: 'approved' });
+  } else {
+    await expect(store.respond(unknownReply)).rejects.toMatchObject(selfResponseRefusal);
+    await expect(store.respond(protectedReply)).rejects.toMatchObject(selfResponseRefusal);
+    await expect(store.respond(protectedReply, { source: 'human' })).resolves.toEqual({ status: 'approved' });
+  }
+  const respondedBy = allowAgentSelfApproval ? 'agent' : 'human';
+  expect(await settled).toEqual([{ status: 'fulfilled', value: { confirmed: true, respondedBy } }]);
+  expect(execute).toHaveBeenCalledTimes(1);
+  expect(auditResponse.mock.calls).toEqual([
+    [{ approvalId: 'ordinary', respondedBy: 'agent', decision: 'approved' }],
+    [{ approvalId: 'protected', respondedBy, decision: 'approved' }],
+  ]);
+  expect(store.getPendingProposals()).toEqual([]);
+});
+
+it('aborts one concurrent proposal without clearing another', async () => {
+  const sequence = ['first', 'second'];
+  const scheduler = fakeScheduler();
+  const store = createApprovalProposalStore<string>({
+    responseTool: 'reply', messages: { closed: 'closed', missing: 'missing', pending: 'pending' },
+    ids: { newId: () => sequence.shift()! }, scheduler,
+  }, { allowConcurrentProposals: true });
+  const controller = new AbortController();
+  const first = store.request({ description: 'first', signal: controller.signal }, { timeoutMs: 100 });
+  const second = Promise.allSettled([
+    store.request({ description: 'second', signal: new AbortController().signal }, { timeoutMs: 200 }),
+  ]);
+  controller.abort();
+  await expect(first).resolves.toEqual({ confirmed: false, reason: 'abandoned' });
+  expect([...scheduler.pending.values()].map(entry => entry.delayMs)).toEqual([200]);
+  expect(store.getPendingProposals()).toEqual([{ approvalId: 'second', description: 'second' }]);
+  await expect(store.respond({ approvalId: 'second', approved: false }, { source: 'human' })).resolves.toEqual({ status: 'declined' });
+  expect(await second).toEqual([{ status: 'fulfilled', value: { confirmed: false, reason: 'declined' } }]);
+  expect(scheduler.pending.size).toBe(0);
+});
+
+it('preserves the original pending proposal when the ID generator collides', async () => {
+  const store = createApprovalProposalStore<string>({
+    responseTool: 'reply', messages: { closed: 'closed', missing: 'missing', pending: 'pending' },
+    ids: fixedIds('same'), scheduler: fakeScheduler(),
+  }, { allowConcurrentProposals: true });
+  const signal = new AbortController().signal;
+  store.propose({ description: 'original', signal, execute: async () => 'original result' });
+  expect(() => store.propose({ description: 'collision', signal, execute: async () => 'wrong result' })).toThrow(
+    expect.objectContaining({ code: 'approval_duplicate_id', message: 'The generated approval card ID is already pending.' }),
+  );
+  await expect(store.respond({ approvalId: 'same', approved: true })).resolves.toBe('original result');
+});
