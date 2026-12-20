@@ -317,8 +317,8 @@ function frameFailure(payload: Record<string, unknown> | null | undefined): Fail
   if (isRecord(payload?.failure) && typeof payload.failure.code === 'string') return fromThrown({ error: payload.failure });
   if (payload?.status !== 'failed' || typeof payload.reason !== 'string') return;
   const reason = payload.reason.trim();
-  // The provider end reason is a machine token here; the separate error frame carries evidence.
-  if (!reason || reason === 'error') return;
+  // Provider reason tokens carry no diagnostic text. The budget token also has its own notice.
+  if (!reason || reason === 'error' || reason === 'max_tool_turns') return;
   return fromThrown({ error: reason }, { code: 'AGENT_EXECUTION_FAILED' });
 }
 
