@@ -6,7 +6,7 @@ The root exposes design commands and compiles without DOM types. It loads withou
 |---|---|
 | Root | `createDesignCanvas`, `designCommandSchemas`, `stepFlow`, snapshot and checkpoint contracts, storage/source/render/artifact ports |
 | `/board` | `BoardCanvas`, `ScreenFrame`, scene projection/reconciliation, scene and document ports |
-| `/panels` | `InspectPanel`, `InspectPanelProps`, `LintPanel` and `LintPanelProps` for controlled, read-only React panels |
+| `/panels` | `InspectPanel`, `LayoutPanel`, `LintPanel` and their props types for host-controlled React panels |
 | `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
 | `/adapters/browser-capture` | `createBrowserMeasure` for offline geometry, `createBrowserLint` for contrast, and `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
@@ -230,6 +230,19 @@ UTF-16 offsets into the original HTML. Implied elements may lack an opening or a
 Raw text, RCDATA, foreign, template and recovered elements have no analysis inner range.
 `problems` reports parser diagnostics and recovered nodes with a code, message and a range when
 available. Analysis is inspection metadata. A handled edit still needs a range from the host scan.
+
+### Layout panel
+
+`LayoutPanel` takes the current `{ boardId, screenId, handle, revision }` selection
+or `null`. Use stable `readLayout(input, { signal })` and `setLayout(input, { signal })`
+callbacks backed by the host executor. The panel reads authored declarations and
+the optional measured box. Its native form submits one command with the verified
+board revision. The unchanged choice omits that part of the command.
+
+After a successful write, use `onSaved({ revision })` to publish the refreshed
+selection revision, which triggers a fresh layout read. Publish revision changes
+from other writers too. The panel keeps a failed draft for the same element and
+requires an explicit submission to try it again at the refreshed revision.
 
 ### Lint panel
 
