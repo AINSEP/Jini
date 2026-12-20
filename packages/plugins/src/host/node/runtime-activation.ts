@@ -22,7 +22,7 @@ import { assertPluginInstallIdle } from "./install.js";
 import { PluginSnapshotLifecycleError } from "./module-snapshot.js";
 import { loadPlugin, PluginLoadError } from "./loader.js";
 import { createTier2ImportSeam } from "../worker/import-seam.js";
-import { resolveLoadTarget, declaresProviders, withRegisteredPackageRoot, type PluginLoadTarget } from "./runtime-load-target.js";
+import { resolveLoadTarget, withRegisteredPackageRoot, type PluginLoadTarget } from "./runtime-load-target.js";
 import { assertNoConflicts, discoverActivePlugins } from "./runtime-conflicts.js";
 import type { RuntimeState } from "./runtime-state.js";
 
@@ -50,8 +50,6 @@ export async function onPluginEnabled<E, O>({ state, pluginId }: { state: Runtim
     throw new PluginLoadError(pluginId, "PLUGIN_EXPORT_INVALID");
   }
   await assertNoConflicts({ state, pluginId, discovery });
-  // Provider plugins initialize once, at boot, before application work (`loadProviderPlugins`).
-  if (declaresProviders({ manifest: record.manifest })) return undefined;
   // No manifest ⇒ an invalid record: `attachPlugin`'s own fail-closed path reports it.
   if (!record.manifest) return attachPlugin({ state, pluginId, record });
   // Declared contributions (AW-7 Tier 1) are applied only now, after the conflict gate; a tier-1
@@ -134,7 +132,7 @@ function buildLoadInput<E, O>({ state, record, target, invocation, capture, sdkS
   const moduleImporter = resolveRuntimeImporter({ state, target, record });
   return { ...runtimeBinding, record, manifest, entryPath, coreDeps, importModule: moduleImporter,
     browserProviderApprovals: optional.browserProviderApprovals ?? [],
-    providerContributions: { registry: state.providerContributions, isSelected: ({ pluginId: id }) => state.selectedProviders.has(id) },
+    providerContributions: { registry: state.providerContributions },
     pluginSdkBinding: { ...runtimeBinding.pluginSdkBinding,
       buildSdk: ({ sdk }) => {
         const host = optional.lookup?.();
@@ -221,7 +219,6 @@ export function onPluginDisabled<E, O>({ state, pluginId }: { state: RuntimeStat
   state.loadEpochs.set(pluginId, (state.loadEpochs.get(pluginId) ?? 0) + 1);
   state.pluginContributions.detach({ pluginId });
   // Retires the provider generation: the provider host disposes its initialized resources.
-  state.selectedProviders.delete(pluginId);
   state.providerContributions.detach({ pluginId });
   state.hookRegistry.detach({ pluginId });
   state.loadedVersions.delete(pluginId);
