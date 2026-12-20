@@ -117,7 +117,8 @@ test('Chromium rulers stay screen-local and let card drags pass through', { time
     components: [], instances: [], hotspots: [], tokens: [] };
   const store = createMemoryCanvasStore({ boards: [seed] });
   const principal = { id: 'owner', kind: 'user', roles: [] };
-  const canvas = createDesignCanvas({ store, principal, policy: { authorize: () => 'allow' } });
+  const canvas = createDesignCanvas({ store, principal, policy: { authorize: () => 'allow' },
+    html: { elements: () => [] } });
   const registry = createToolRegistry({});
   canvas.register({ registry });
   const executor = createToolExecutor({ registry }, { delegate: {} });
