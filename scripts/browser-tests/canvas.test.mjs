@@ -629,3 +629,49 @@ test('Chromium plays scaled hotspots in sandboxed previews and contains overlay 
   assert.equal(await browser.eval('location.href'), route);
   assert.deepEqual(await browser.eval('window.prototypeStatus()'), { errors: [], revision: 0, saved: null });
 });
+
+test('Chromium animates prototype push and dissolve and cleans up on instant fallback', { timeout }, async (t) => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  for (const mode of ['push', 'dissolve', 'unsupported', 'reduced']) {
+    await browser.open(`${url}?prototype&transition=${mode}`);
+    await browser.waitFor(`Boolean(document.querySelector('[aria-label="Next screen"]'))`);
+    const effect = await browser.eval(`(async () => {
+      const start = document.startViewTransition.bind(document);
+      let transition;
+      document.startViewTransition = callback => transition = start(callback);
+      if ('${mode}' === 'unsupported') document.startViewTransition = undefined;
+      if ('${mode}' === 'reduced') window.matchMedia = () => ({ matches: true });
+      document.querySelector('[aria-label="Next screen"]').click();
+      if (!transition) return null;
+      await transition.ready;
+      const wrapper = document.querySelector('[style*="view-transition-name"]');
+      const name = wrapper.style.viewTransitionName;
+      const pseudo = part => getComputedStyle(document.documentElement, '::view-transition-' + part + '(' + name + ')');
+      return {
+        incoming: pseudo('new').animationName.replace(name, 'prototype'),
+        outgoing: pseudo('old').animationName.replace(name, 'prototype'),
+        keyframes: [...document.styleSheets].flatMap(sheet => [...sheet.cssRules])
+          .filter(rule => rule.name?.startsWith(name))
+          .map(rule => rule.cssRules[0].style.transform),
+      };
+    })()`);
+    if (mode === 'push') {
+      assert.deepEqual(effect, {
+        incoming: 'prototype-in', outgoing: 'prototype-out',
+        keyframes: ['translate(100%, 0%)', 'translate(-100%, 0%)'],
+      });
+    } else if (mode === 'dissolve') {
+      assert.match(effect.incoming, /fade-in/);
+      assert.match(effect.outgoing, /fade-out/);
+    } else {
+      assert.equal(effect, null);
+    }
+    await browser.waitFor(`Boolean(document.querySelector('iframe[title="Second screen"]')
+      && document.querySelector('[aria-label="Open overlay"]')
+      && !document.querySelector('[style*="view-transition-name"]'))`);
+    assert.equal(await browser.eval(`[...document.head.querySelectorAll('style')]
+      .some(style => style.textContent.includes('canvas-prototype-'))`), false);
+    assert.equal(await browser.eval(`document.querySelectorAll('button').length`), 2);
+  }
+});

@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "c887639372c4",
+      "reason": "Row 27 fulfills this TODO by adding the optional transition port and animating committed playback steps."
+    },
+    {
       "id": "6ae46a3e797b",
       "reason": "Row 23 completes this TODO by providing the offline browser screen snapshot SVG renderer in the capture adapter."
     },

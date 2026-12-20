@@ -465,3 +465,8 @@ supplied viewport and return one box per handle in unscaled document CSS pixels.
 Honor the abort signal. The player renders hit buttons over sandboxed previews and
 uses the board start screen, click, hover, timed links and overlay-first Back.
 Playback state lives in the player and resets when the board revision changes.
+
+The player uses the browser View Transitions API for dissolve, slide and push.
+Smart currently uses dissolve. Playback advances immediately when the API is
+unavailable or the user prefers reduced motion. To provide a host animation,
+pass a `CanvasTransitionPort` as the optional `transition` prop.

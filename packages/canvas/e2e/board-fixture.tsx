@@ -359,6 +359,10 @@ function LayoutFixture() {
 }
 
 function PrototypeFixture() {
+  const motion = params.get('transition');
+  const timing = { durationMs: 400, easing: 'linear' } as const;
+  const transition = motion === 'dissolve' ? { ...timing, kind: 'dissolve' } as const
+    : motion ? { ...timing, kind: 'push', direction: 'left' } as const : undefined;
   // This fixture mounts once and does not expose a store or mutation callback to the player.
   const frame = { x: 0, y: 0, width: 400, height: 400, viewportWidth: 400, scale: 0.5 };
   const flow: CanvasSnapshot = {
@@ -376,7 +380,7 @@ function PrototypeFixture() {
     ],
     hotspots: [
       { id: 'outer', screenId: 'start', handle: 'Outer', action: 'back' },
-      { id: 'next', screenId: 'start', handle: 'Next screen', action: 'navigate', targetId: 'second' },
+      { id: 'next', screenId: 'start', handle: 'Next screen', action: 'navigate', targetId: 'second', ...(transition && { transition }) },
       { id: 'hover', screenId: 'second', handle: 'Open overlay', action: 'overlay', targetId: 'overlay', trigger: 'hover' },
       { id: 'close', screenId: 'overlay', handle: 'Close details', action: 'back' },
     ],

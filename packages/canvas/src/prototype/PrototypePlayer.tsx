@@ -4,6 +4,7 @@ import type { BoardSceneElement } from '../board/ports.js';
 import type { CanvasFlowState, CanvasHotspot, CanvasScreen } from '../contracts.js';
 import { maxMeasureHandles } from '../ports.js';
 import { advance, clipBox, measuredBoxes, playbackError, targets, visibleScreen, type HitBox } from './playback.js';
+import { browserTransition, runTransition, shouldAnimate } from './transitions.js';
 import type { PrototypePlayerProps } from './ports.js';
 
 type ScreenProps = PrototypePlayerProps & {
@@ -109,10 +110,69 @@ function Overlay({ close, ...props }: ScreenProps & { close: () => void }) {
   </dialog>;
 }
 
+function usePlaybackTransition(
+  state: CanvasFlowState,
+  setState: (next: CanvasFlowState) => void,
+  port = browserTransition,
+) {
+  const wrapper = useRef<HTMLDivElement>(null);
+  const active = useRef<AbortController>(null);
+  const rendered = useRef<() => void>(null);
+  const mounted = useRef(false);
+
+  useLayoutEffect(() => {
+    rendered.current?.();
+    rendered.current = null;
+  }, [state]);
+
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      // A replacement revision owns a fresh session. Release callbacks waiting on this DOM.
+      mounted.current = false;
+      active.current?.abort();
+      rendered.current?.();
+    };
+  }, []);
+
+  function show(next: CanvasFlowState, transition: NonNullable<CanvasHotspot['transition']>) {
+    const element = wrapper.current;
+    // A newer step interrupts the previous animation without sharing its snapshot name.
+    if (active.current) {
+      active.current.abort();
+      setState(next);
+      return;
+    }
+    // React must be able to commit the destination even without visual effects.
+    if (!element || !shouldAnimate(transition, element)) {
+      setState(next);
+      return;
+    }
+
+    const controller = new AbortController();
+    active.current = controller;
+    void runTransition(port, {
+      from: element, to: element, transition, matches: [], signal: controller.signal,
+      commit: () => new Promise<void>(resolve => {
+        // An obsolete session has no destination DOM for a late adapter callback to update.
+        if (!mounted.current) {
+          resolve();
+          return;
+        }
+        rendered.current = resolve;
+        setState(next);
+      }),
+    }).finally(() => { active.current = null; });
+  }
+
+  return { wrapper, show };
+}
+
 function Session({ start, ...props }: PrototypePlayerProps & { start: string }) {
   const { board, onError } = props;
   const [state, setState] = useState<CanvasFlowState>({ screenId: start, history: [] });
   const current = useRef(state);
+  const { wrapper, show } = usePlaybackTransition(state, setState, props.transition);
   const visited = useRef(new Set([start]));
   const source = visibleScreen(state);
   const base = useMemo(() => targets(board, state.screenId), [board, state.screenId]);
@@ -129,8 +189,10 @@ function Session({ start, ...props }: PrototypePlayerProps & { start: string }) 
       onError(error as ReturnType<typeof playbackError>);
       return;
     }
+    // A missing target or empty history produces no state or snapshot change.
+    if (next === state) return;
     current.current = next;
-    setState(next);
+    show(next, link?.transition ?? { kind: 'instant' });
   }
 
   useLayoutEffect(() => {
@@ -143,11 +205,11 @@ function Session({ start, ...props }: PrototypePlayerProps & { start: string }) 
 
   const screen = board.screens.find(row => row.id === state.screenId)!;
   const overlay = board.screens.find(row => row.id === state.overlayId);
-  return <>
+  return <div ref={wrapper} style={{ width: 'fit-content' }}>
     {state.history.length > 0 && <button type="button" onClick={() => follow()}>Back</button>}
     <Preview key={screen.id} {...props} screen={screen} follow={follow} hits={base.hits} />
     {overlay && <Overlay key={overlay.id} {...props} screen={overlay} hits={active.hits} follow={follow} close={() => follow()} />}
-  </>;
+  </div>;
 }
 
 function MissingStart({ onError }: Pick<PrototypePlayerProps, 'onError'>) {
