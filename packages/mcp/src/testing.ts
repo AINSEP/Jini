@@ -277,7 +277,8 @@ function assertSuccess(result: CommandSurfaceFixtureResult, what: string) {
 type Invoke = (request: CommandSurfaceFixtureRequest) => Awaitable<CommandSurfaceFixtureResult>;
 
 async function assertSearch(call: Invoke) {
-  const search = await call({ name: META_TOOLS.search, input: { query: 'fixture record' } });
+  // The fixture has more commands than the default search limit. Exercise the full result set.
+  const search = await call({ name: META_TOOLS.search, input: { query: 'fixture record', limit: 25 } });
   assertSuccess(search, 'Fixture search');
   const hits = readJson(textOf(search), 'Fixture search');
   assert.ok(Array.isArray(hits), 'Fixture search must return a list of hits.');
