@@ -207,6 +207,12 @@ export type ClassifyAuthProbe = (input: {
 }) => Pick<AgentAuthProbeResult, 'status' | 'message'> | null;
 
 export interface AuthOnlyDiscoveryOptions {
+  /** Spawn the executable directly, including on Windows where batch shims normally use cmd.exe. */
+  direct?: boolean;
+  /** Override the adapter's auth probe timeout (5 seconds when the adapter has no override). */
+  timeoutMs?: number;
+  /** Signal sent when the probe times out. Defaults to SIGKILL. */
+  killSignal?: NodeJS.Signals;
   /** Maximum captured bytes per stream for the auth probe. Defaults to 1 MiB. */
   maxBuffer?: number;
   /** Treat failures without a numeric exit code as unknown, even if partial output looks unauthenticated. */
@@ -217,7 +223,7 @@ export interface AuthOnlyDiscoveryOptions {
   classify?: ClassifyAuthProbe;
 }
 
-type AuthProbeOptions = Pick<AuthOnlyDiscoveryOptions, 'maxBuffer' | 'unknownOnNoExitCode'> & {
+type AuthProbeOptions = Pick<AuthOnlyDiscoveryOptions, 'direct' | 'timeoutMs' | 'killSignal' | 'maxBuffer' | 'unknownOnNoExitCode'> & {
   hostName?: string;
   args?: readonly string[] | undefined;
   classify?: ClassifyAuthProbe | undefined;
@@ -245,11 +251,12 @@ function probedFailureWithContext(
 
 async function runAuthProbe(
   { probe, resolvedBin, env }: { probe: AuthProbeSpec; resolvedBin: string; env: RuntimeEnv },
-  { signal, maxBuffer = 1024 * 1024 }: AuthProbeOptions,
+  { signal, direct = false, timeoutMs = probe.timeoutMs ?? 5000, killSignal = 'SIGKILL', maxBuffer = 1024 * 1024 }: AuthProbeOptions,
 ) {
-  return execAgentFile({ command: resolvedBin, args: probe.args }, { options: {
+  return execAgentFile({ command: resolvedBin, args: probe.args }, { direct, options: {
     env: env as NodeJS.ProcessEnv,
-    timeout: probe.timeoutMs ?? 5000,
+    timeout: timeoutMs,
+    killSignal,
     maxBuffer,
     ...(signal && { signal }),
   } });

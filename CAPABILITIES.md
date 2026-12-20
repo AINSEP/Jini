@@ -1601,3 +1601,4 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Migrate a legacy hosted MCP grant for a pre-registered OAuth client | `@jini-ai/integrations/api-connections` | Supply authenticated `LegacyStaticIssuance` to `migrateGrant` with guarded discovery. A successful cutover seals `{ kind: "legacy-verified", clientKind: "static" }`. |
 | Record separate commands that share a revision ID and clear redo | `@jini-ai/core` | Pass `{ deduplicateById: false }` as the second argument to `createCommandHistoryRecorder`. |
 | Read unfinished tag-like text literally in caption cues | @jini-ai/file-processor/captions | Set lenientCueMarkup in ParseCaptionsOptions. Malformed closed tags still raise INVALID_CUE_MARKUP. |
+| Choose direct execution and timeout handling for auth-only agent inventory | `@jini-ai/agent-runtime` | Set `authOnly.direct`, `authOnly.timeoutMs` and `authOnly.killSignal` in either detection API. |

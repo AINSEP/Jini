@@ -119,3 +119,14 @@ describe('createAcpDiscoveryAdapter command planning', () => {
     expect(linux.seen).toEqual([{ bin: 'agent.cmd', args: ['acp'] }]);
   });
 });
+
+it.each(['agent.cmd', 'agent.bat'])('passes %s directly to execFile only when requested', async command => {
+  const { calls, execute } = recordingExecute();
+  const args = ['a b', 'literal%arg'];
+  await execAgentFile({ command, args }, { execute, commandShell: win32('ambient-cmd.exe'), direct: true });
+  expect(calls).toEqual([{
+    command, args, options: {
+      cwd: expect.any(String), killSignal: 'SIGKILL', shell: false, windowsHide: true, windowsVerbatimArguments: undefined,
+    },
+  }]);
+});

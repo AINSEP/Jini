@@ -45,9 +45,10 @@ export function ambientCommandShell(_required: Record<string, never>, { platform
 // running dev server. A probe writing a stray lockfile under the OS temp
 // dir is harmless. Actual agent runs spawn elsewhere with an explicit
 // project cwd and are unaffected.
-export function execAgentFile({ command, args }: { command: string; args: string[] }, { options = {}, execute = (input) => execFileP(input.command, input.args, input.options), commandShell = ambientCommandShell({}) }: { options?: RuntimeExecOptions; execute?: ProbeExecPort; commandShell?: AmbientCommandShell } = {}
+export function execAgentFile({ command, args }: { command: string; args: string[] }, { options = {}, execute = (input) => execFileP(input.command, input.args, input.options), commandShell = ambientCommandShell({}), direct = false }: { options?: RuntimeExecOptions; execute?: ProbeExecPort; commandShell?: AmbientCommandShell; direct?: boolean } = {}
 ) {
-  const invocation = planCommandInvocation(
+  // Explicit direct execution bypasses the Windows batch-shim planner and disables Node's shell.
+  const invocation = direct ? { command, args, windowsVerbatimArguments: undefined } : planCommandInvocation(
     // The planner reads only `env.ComSpec`; with no env passed the old default (the process env) and the
     // ambient fallback are the same value, so an empty env here keeps that behaviour without a second env read.
     { command, platform: commandShell.platform, env: options.env ?? {} },
@@ -59,7 +60,7 @@ export function execAgentFile({ command, args }: { command: string; args: string
   return scheduleProbeProcess({ work: async () => {
     const pending = execute({ command: invocation.command, args: invocation.args, options: {
       killSignal: 'SIGKILL', windowsHide: true, ...options, ...(signal && { signal }), cwd,
-      windowsVerbatimArguments: invocation.windowsVerbatimArguments,
+      ...(direct && { shell: false }), windowsVerbatimArguments: invocation.windowsVerbatimArguments,
     } }, {});
     const observedClose = observeDiscoveryProcess(pending.child, scope);
     try { return await pending; }
