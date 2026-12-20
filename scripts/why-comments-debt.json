@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "6ae46a3e797b",
+      "reason": "Row 23 completes this TODO by providing the offline browser screen snapshot SVG renderer in the capture adapter."
+    },
+    {
       "id": "272001cc588f",
       "reason": "Row 06 fulfills this TODO. The inspection command measures only with a host binding and rechecks the board revision before returning computed data."
     },
