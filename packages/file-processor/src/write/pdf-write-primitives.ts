@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
+import { loadEngine, MissingDocumentEngineError } from '../base/optional-engine.js';
+import { readDejaVuFont } from './dejavu-font.js';
 import { type PDFDocument, type PDFFont } from 'pdf-lib';
 import { FileProcessingError } from '../base/contracts.js';
 import type { EmbeddedImage } from './limits.js';
@@ -15,12 +15,12 @@ export function savePdf({ pdf, emptyMessage }: { pdf: PDFDocument; emptyMessage:
 
 export async function embedTextFont(pdf: PDFDocument, bytes?: Uint8Array, subset = true): Promise<PDFFont> {
   try {
-    const { default: fontkit } = await import('@pdf-lib/fontkit');
-    const require = createRequire(import.meta.url);
-    const fontBytes = bytes ?? await readFile(require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf'));
+    const { default: fontkit } = await loadEngine(() => import('@pdf-lib/fontkit'), '@pdf-lib/fontkit');
+    const fontBytes = bytes ?? await readDejaVuFont();
     pdf.registerFontkit(fontkit);
     return await pdf.embedFont(fontBytes, { subset });
   } catch (cause) {
+    if (cause instanceof MissingDocumentEngineError) throw cause;
     throw new FileProcessingError({ code: 'denied', message: 'The PDF text font could not be embedded.', cause });
   }
 }

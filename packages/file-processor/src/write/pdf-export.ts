@@ -1,3 +1,4 @@
+import { loadEngine, MissingDocumentEngineError } from '../base/optional-engine.js';
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import { FileProcessingError, type FileExporter, type FileOperationOptions, type WrittenFile } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
@@ -56,10 +57,11 @@ export async function embedTextFont(pdf: PDFDocument, bytes: Uint8Array | undefi
   try {
     // The renderer supplies its built-in font or its own bytes without fetching local files.
     if (bytes === undefined) return await defaultFont(pdf);
-    const { default: fontkit } = await import('@pdf-lib/fontkit');
+    const { default: fontkit } = await loadEngine(() => import('@pdf-lib/fontkit'), '@pdf-lib/fontkit');
     pdf.registerFontkit(fontkit);
     return await pdf.embedFont(bytes, { subset: true });
   } catch (cause) {
+    if (cause instanceof MissingDocumentEngineError) throw cause;
     throw new FileProcessingError({ code: 'denied', message: 'The PDF text font could not be embedded.', cause });
   }
 }

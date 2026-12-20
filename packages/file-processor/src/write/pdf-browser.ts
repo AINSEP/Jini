@@ -1,7 +1,13 @@
-import { StandardFonts } from 'pdf-lib';
-import { createPdfExporter } from './pdf-export.js';
+import { loadEngine } from '../base/optional-engine.js';
+import type * as Engine from './pdf-browser-engine.js';
 
-export type { PdfExportDocument, PdfGraphic, PdfPage, PdfText } from './pdf-export.js';
+export type { PdfExportDocument, PdfGraphic, PdfPage, PdfText } from './pdf-browser-engine.js';
 
-/** Write PDF pages using supplied font bytes or built-in Helvetica. */
-export const pdfExporter = createPdfExporter(pdf => pdf.embedFont(StandardFonts.Helvetica));
+const load = () => loadEngine(() => import('./pdf-browser-engine.js'), 'pdf-lib');
+
+export const pdfExporter: typeof Engine.pdfExporter = {
+  types: ['application/pdf'],
+  async write(...args) {
+    return (await load()).pdfExporter.write(...args);
+  },
+};
