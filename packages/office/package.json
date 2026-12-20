@@ -41,7 +41,8 @@
       "./notes/react": "browser",
       "./notes/styles.css": "browser",
       "./stickies/react": "browser",
-      "./stickies/styles.css": "browser"
+      "./stickies/styles.css": "browser",
+      "./export/styles.css": "browser"
     },
     "optionalPeerEntries": {
       "@tiptap/core": [
@@ -279,7 +280,8 @@
       "types": "./dist/stickies/react/index.d.ts",
       "import": "./dist/stickies/react/index.js"
     },
-    "./stickies/styles.css": "./styles/stickies.css"
+    "./stickies/styles.css": "./styles/stickies.css",
+    "./export/styles.css": "./styles/export.css"
   },
   "files": [
     "dist",
@@ -291,7 +293,8 @@
     "TIPTAP-UI-LICENSE",
     "src/spreadsheets/*.css",
     "styles/notes.css",
-    "styles/stickies.css"
+    "styles/stickies.css",
+    "styles/export.css"
   ],
   "publishConfig": {
     "access": "public",

@@ -1,8 +1,26 @@
 import { OfficeError } from '../storage.js';
-import { noteBody, noteDraft, noteUpdate, type NoteDraft } from './wire.js';
+import { z } from 'zod';
+import { noteLink, type NoteDraft } from './wire.js';
 import type { NoteStorage } from './storage.js';
 
 type Ports = { storage: NoteStorage; now: () => number; newId: () => string };
+
+const draftFields = z.strictObject({
+  title: z.string().trim().min(1),
+  body: z.string(),
+  tags: z.array(z.string().trim().min(1)),
+  links: z.array(noteLink),
+});
+const updateFields = draftFields.extend({ id: z.string(), revision: z.number().int().positive() });
+
+function parse<T>(schema: z.ZodType<T>, value: unknown): T {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    throw new OfficeError('invalid-data', `Invalid note ${issue?.path.join('.') || 'input'}. ${issue?.message ?? ''}`);
+  }
+  return result.data;
+}
 
 function normalize({ draft, id }: { draft: NoteDraft; id: string }) {
   const tags = [...new Set(draft.tags.map((tag) => tag.toLowerCase()))];
@@ -21,36 +39,35 @@ export function createNotes({ storage, now, newId }: Ports) {
     if (!note) throw new OfficeError('not-found', 'This note is unavailable.');
     return note;
   };
+  const list = ({ query }: { query: string }) => {
+    const terms = ftsTerms({ query });
+    // A punctuation-only query is distinct from listing recent notes.
+    const matches = query.trim() && !terms ? [] : storage.find({ terms });
+    return { notes: matches, truncated: false };
+  };
+  const create = (input: NoteDraft) => {
+    const id = newId();
+    const draft = normalize({ draft: parse(draftFields, input), id });
+    const note = { ...draft, id, revision: 1, updatedAt: now() };
+    storage.save({ note });
+    return note;
+  };
+  const update = (input: NoteDraft & { id: string; revision: number }) => {
+    const { id, revision, ...body } = parse(updateFields, input);
+    const note = { ...normalize({ draft: body, id }), id, revision: revision + 1, updatedAt: now() };
+    storage.save({ note, previous: revision });
+    return note;
+  };
   return {
-    get,
-    find: ({ query }: { query: string }) => {
-      const terms = ftsTerms({ query });
-      const matches = query.trim() && !terms ? [] : storage.find({ terms });
-      return { notes: matches, truncated: false };
-    },
-    list: ({ query }: { query: string }) => {
-      const terms = ftsTerms({ query });
-      return { notes: query.trim() && !terms ? [] : storage.find({ terms }), truncated: false };
-    },
+    get, find: list, list, create, update,
+    save: (input: NoteDraft | (NoteDraft & { id: string; revision: number })) =>
+      'id' in input ? update(input) : create(input),
     links: ({ id }: { id: string }) => get({ id }).links,
     backlinks: storage.backlinks,
-    create: (input: NoteDraft) => {
-      const id = newId();
-      const draft = normalize({ draft: noteDraft.parse(input), id });
-      const note = { ...draft, id, revision: 1, updatedAt: now() };
-      storage.save({ note });
-      return note;
-    },
-    update: (input: NoteDraft & { id: string; revision: number }) => {
-      const { id, revision, ...body } = noteUpdate.parse(input);
-      const note = { ...normalize({ draft: body, id }), id, revision: revision + 1, updatedAt: now() };
-      storage.save({ note, previous: revision });
-      return note;
-    },
     append: ({ id, revision, markdown }: { id: string; revision: number; markdown: string }) => {
       const note = get({ id });
       if (note.revision !== revision) throw new OfficeError('stale-revision', 'This note changed. Read the current revision before appending.');
-      const body = noteBody.parse([note.body, markdown].filter(Boolean).join('\n\n'));
+      const body = [note.body, markdown].filter(Boolean).join('\n\n');
       const saved = { ...note, body, revision: revision + 1, updatedAt: now() };
       storage.save({ note: saved, previous: revision });
       return saved;

@@ -30,8 +30,8 @@ function NoteResults({ notes, ui }: { notes: NoteSummary[]; ui: NotesUi }) {
 
 type NoteEdit = { note: Note; dirty: boolean; editorKey: number };
 
-function selectNoteRevision({ edit, latest, error }: { edit?: NoteEdit; latest?: Note; error?: string }): {
-  note?: Note; editorKey?: number; error?: string; conflict?: boolean;
+function selectNoteRevision({ edit, latest, error }: { edit?: NoteEdit | undefined; latest?: Note | undefined; error?: string | undefined }): {
+  note?: Note | undefined; editorKey?: number; error?: string | undefined; conflict?: boolean;
 } {
   if (edit?.dirty) return { ...edit, conflict: Boolean(error || (latest && latest.revision > edit.note.revision)) };
   if (error) return { error };

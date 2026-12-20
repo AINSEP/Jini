@@ -71,7 +71,7 @@ function StickyCard({ note, native, busy, focus, remove, ui, useSortableHook = u
 function StickyGrid({ data, focusId, move, busy, remove, ui, useSensorHook = useSensor, useSensorsHook = useSensors }: {
   useSensorHook?: typeof useSensor; useSensorsHook?: typeof useSensors;
   ui: StickyBoardUi;
-  data: StickiesPage; focusId?: string; move: (id: string, position: number) => void;
+  data: StickiesPage; focusId?: string | undefined; move: (id: string, position: number) => void;
   busy: boolean; remove: (note: StickyNote) => void;
 }) {
   const t = ui.useT();
@@ -102,13 +102,13 @@ function StickyGrid({ data, focusId, move, busy, remove, ui, useSensorHook = use
   </DndContext>;
 }
 
-function BoardStatus({ error, loading, ui }: { error?: string; loading: boolean; ui: StickyBoardUi }) {
+function BoardStatus({ error, loading, ui }: { error?: string | undefined; loading: boolean; ui: StickyBoardUi }) {
   const t = ui.useT();
   if (error) return <p role="alert">{t(error)}</p>;
   return loading ? <p role="status">{t('Loading stickies…')}</p> : null;
 }
 
-export function StickiesBoard({ focusId, ui }: { focusId?: string; ui: StickyBoardUi }) {
+export function StickiesBoard({ focusId, ui }: { focusId?: string | undefined; ui: StickyBoardUi }) {
   const t = ui.useT();
   const { IconButton, EmptyState, WorkspaceConfirmation, invoke, useNotesRead, useTaskAction } = ui;
   const read = useCallback(() => invoke('stickies.list', {}), [invoke]);

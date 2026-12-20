@@ -7,7 +7,7 @@ export { StickiesBoard, StickyWindow };
 export type { StickyBoardUi, StickyWindowPort } from './ports.js';
 
 type Mount = { root: HTMLElement } & (
-  { mode: 'board'; ui: StickyBoardUi; focusId?: string } |
+  { mode: 'board'; ui: StickyBoardUi; focusId?: string | undefined } |
   { mode: 'window'; ui: StickyEditorUi & StickyReadUi; bridge: StickyWindowPort }
 );
 

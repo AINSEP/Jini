@@ -94,7 +94,9 @@
             "views": [
               "export"
             ],
-            "tools": []
+            "tools": [
+              "office_export"
+            ]
           },
           "notes": {
             "asset": "notes/page.mjs",

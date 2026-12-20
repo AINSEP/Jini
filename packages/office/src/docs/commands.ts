@@ -20,8 +20,6 @@ export interface DocCommandHost {
   publish(files: readonly OfficeFile[], source: { target: EditorTarget; expectedRevision: number }, signal: AbortSignal): Promise<WireFile[]>;
 }
 
-const pendingError = () => new OfficeError('invalid-data', 'The owner must review pending suggestions in the editor.');
-
 function changed() {
   return new OfficeError('stale-revision', 'The document changed. Read the current revision and retry.');
 }
@@ -60,7 +58,7 @@ function checkRevision(expected: number | undefined, stored: number, live = stor
 
 function suggestionStatus(pending: number) {
   // The wire message is present only for saved suggestions awaiting review.
-  return pending ? { pending, message: 'Suggestions are pending owner approval. Export is blocked until the owner reviews them.' } : { pending };
+  return pending ? { pending, message: 'Suggestions are pending owner review.' } : { pending };
 }
 
 function editResult(snapshot: DocSnapshot) {
@@ -121,7 +119,6 @@ export function createDocCommands(host: DocCommandHost) {
   }
 
   async function savedRevision(snapshot: DocSnapshot, input: WireTarget, signal: AbortSignal, exporting: boolean) {
-    if (snapshot.pending) throw pendingError();
     const active = await liveSnapshot(host, snapshot, signal);
     checkRevision(input.revision, snapshot.revision, active?.draft.revision);
     if (!active?.draft.dirty) return snapshot.revision;
@@ -134,7 +131,8 @@ export function createDocCommands(host: DocCommandHost) {
   async function savePending(snapshot: DocSnapshot, input: WireTarget) {
     checkRevision(input.revision, snapshot.revision);
     const address = key(snapshot.target);
-    if (pending.get(address) !== snapshot.revision) throw pendingError();
+    // Save the existing revision without accepting another turn’s suggestions.
+    if (pending.get(address) !== snapshot.revision) return snapshot;
     const accepted = await host.docs.accept({ ...snapshot.target, expectedRevision: snapshot.revision });
     pending.delete(address);
     return accepted;
@@ -143,7 +141,7 @@ export function createDocCommands(host: DocCommandHost) {
   async function save(input: WireTarget, signal: AbortSignal) {
     const snapshot = await open(input);
     const saved = snapshot.pending ? await savePending(snapshot, input) : await saveClean(snapshot, input, signal);
-    return { ...replyTarget(saved.target), revision: saved.revision, saved: true, pending: 0, title: saved.title, ...host.describe?.(saved.target) };
+    return { ...replyTarget(saved.target), revision: saved.revision, saved: true, pending: saved.pending, title: saved.title, ...host.describe?.(saved.target) };
   }
 
   async function saveClean(snapshot: DocSnapshot, input: WireTarget, signal: AbortSignal) {

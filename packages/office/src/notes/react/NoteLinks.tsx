@@ -9,7 +9,7 @@ function keyOf({ kind, id }: NoteLink) {
 }
 
 export function NoteLinks({ links, bridge, exclude, onChange, ui }: {
-  links: NoteLink[]; bridge: NotesOperations; ui: NotesUi; exclude?: string; onChange(input: { links: NoteLink[] }): void;
+  links: NoteLink[]; bridge: NotesOperations; ui: NotesUi; exclude?: string | undefined; onChange(input: { links: NoteLink[] }): void;
 }) {
   const { useT, useNotesRead, linkHref, IconButton } = ui;
   const t = useT();

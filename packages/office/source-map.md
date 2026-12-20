@@ -148,3 +148,20 @@ Source revision `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
 - `features/notes-office/src/react/stickies/StickyWindow.tsx` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
 - `features/notes-office/src/react/stickies/ports.ts` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
 - `features/notes-office/src/react/stickies/stickies.css` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+
+## Saved export
+
+Source revision `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
+
+- `features/notes-office/src/tools/office-export.ts` — Extracted the user-byte and chat-publication workflow with explicit artifact preconditions and saved revision dispatch.
+- `packages/contracts/src/embedded-editors.ts` — Preserved the renderer request and byte reply.
+- `packages/contracts/src/editor-address.ts` — Preserved selectors and sheet name validation at the wire boundary.
+- `packages/contracts/src/office.ts` — Preserved the Library artifact metadata shape at the plugin boundary.
+- `features/library-media/src/adapters/office-exports.ts` — Adapted MIME validation and chat linkage to the shared artifact port.
+
+## Note row schema and document writeback
+
+Source revision `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
+
+- `features/notes-office/src/adapters/notes-migration.ts` — Preserved legacy schema for new host setup and conformance fixtures.
+- `features/views-design/src/adapters/views/embedded.ts` — Preserved checked Markdown writeback and distinct editor and note revisions.

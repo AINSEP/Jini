@@ -158,7 +158,6 @@ export function createWorkbookPort(store: RevisionedStore<WorkbookRow, WorkbookR
     export: async (input) => {
       const current = await load(input);
       checkRevision(current, input.expectedRevision);
-      if (current.row.pending) throw new OfficeError('invalid-data', 'Review spreadsheet suggestions before exporting.');
       const original = current.row.original?.mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         ? current.row.original.bytes : undefined;
       const { bytes, mime } = await required(adapters.encode, 'export')({

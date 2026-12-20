@@ -1,3 +1,4 @@
+import type { OfficeAbortSignal } from '../storage.js';
 import type { Artifact, ArtifactLinkRef, ArtifactRef, ArtifactWrite, OfficeArtifacts, OfficeFile } from '../export.js';
 import { OfficeError } from '../core/errors.js';
 import type {
@@ -68,7 +69,8 @@ function stageWrite(input: ArtifactWrite): ArtifactWrite {
 export function createMemoryArtifacts<Content>(unitOfWork: MemoryUnitOfWork<OfficeFixtureRows<Content>>): OfficeArtifacts {
   const store = unitOfWork.store('artifact');
 
-  async function saveBatch(inputs: readonly ArtifactWrite[]): Promise<Artifact[]> {
+  async function saveBatch(inputs: readonly ArtifactWrite[], signal?: OfficeAbortSignal): Promise<Artifact[]> {
+    checkCancellation(signal, 'artifact publication');
     // Own the staged bytes before waiting for the transaction. A failed batch drops these snapshots.
     const staged = inputs.map(stageWrite);
     return unitOfWork.transact(async tx => {
@@ -76,6 +78,7 @@ export function createMemoryArtifacts<Content>(unitOfWork: MemoryUnitOfWork<Offi
       const sources = tx.store('source');
       const saved: Artifact[] = [];
       for (const input of staged) saved.push(await publish(artifacts, sources, input));
+      checkCancellation(signal, 'artifact publication');
       return saved;
     });
   }
@@ -96,9 +99,9 @@ export function createMemoryArtifacts<Content>(unitOfWork: MemoryUnitOfWork<Offi
       checkCancellation(signal, 'artifact read');
       return current.row.file.bytes;
     },
-    async save(input) {
-      const staged = stageWrite(input);
-      return unitOfWork.transact(tx => publish(tx.store('artifact'), tx.store('source'), staged));
+    async save(input, signal) {
+      const [saved] = await saveBatch([input], signal);
+      return saved!;
     },
     saveBatch,
     rename(input) {

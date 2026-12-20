@@ -4,11 +4,11 @@ import { Backlinks } from './Backlinks.js';
 import { NoteLinks } from './NoteLinks.js';
 import type { NotesUi } from './ports.js';
 
-export type EditorProps = { bridge: NotesOperations; ui: NotesUi; note?: Note; initial?: NoteDraft; onSaved(input: Note, state: { dirty: boolean }): void; onRemoved(): void; onEdit?(): void };
+export type EditorProps = { bridge: NotesOperations; ui: NotesUi; note?: Note | undefined; initial?: NoteDraft; onSaved(input: Note, state: { dirty: boolean }): void; onRemoved(): void; onEdit?(): void };
 
 const empty: NoteDraft = { title: '', body: '', tags: [], links: [] };
 
-function buildMutation({ draft, note, remove }: { draft: NoteDraft; note?: Note; remove: boolean }): NotesMutation {
+function buildMutation({ draft, note, remove }: { draft: NoteDraft; note?: Note | undefined; remove: boolean }): NotesMutation {
   if (!note) return { ...draft, operation: 'create' };
   const { id, revision } = note;
   return remove ? { operation: 'remove', id, revision } : { ...draft, operation: 'update', id, revision };
@@ -40,7 +40,7 @@ function useNoteDraft({ note, initial, onSaved, onRemoved, onEdit, ui }: EditorP
   return { title, setTitle, body, setBody, tags, setTags, links, setLinks, busy, status, setStatus, edit, save };
 }
 
-function NoteActions({ view, note, ui }: { view: ReturnType<typeof useNoteDraft>; note?: Note; ui: NotesUi }) {
+function NoteActions({ view, note, ui }: { view: ReturnType<typeof useNoteDraft>; note?: Note | undefined; ui: NotesUi }) {
   const { useT, Glyph, IconButton, WorkspaceConfirmation, copySource } = ui;
   const t = useT();
   const [confirm, setConfirm] = useState(false);

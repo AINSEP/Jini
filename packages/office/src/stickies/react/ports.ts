@@ -23,7 +23,7 @@ export type StickyEditorUi = {
   draftControl?: (control: 'text' | 'discard', note: StickyNote, label: string) => Record<string, string | boolean>;
 };
 export type StickyReadUi = {
-  useNotesRead: <T>(input: { bridge?: StickyEvents; read: () => Promise<T> }) => { value?: T; error?: string } | undefined;
+  useNotesRead: <T>(input: { bridge?: StickyEvents | undefined; read: () => Promise<T> }) => { value?: T; error?: string | undefined } | undefined;
 };
 export type StickySearchUi = StickyReadUi & {
   useT: () => Translate;

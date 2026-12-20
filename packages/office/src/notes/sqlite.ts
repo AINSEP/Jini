@@ -61,3 +61,5 @@ export function createSqliteNotesStorage({ db, transaction, live = () => '1' }: 
     ...bindWrites({ db, transaction, live }),
   };
 }
+
+export { notesSchemaV1, migrateStickies } from './schema.js';

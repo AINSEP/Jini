@@ -38,7 +38,10 @@ describe('spreadsheet compatibility', () => {
     const revised = await edit;
     expect(await port.open({ ref })).toMatchObject({ revision: 2, pending: 1, reveal: { sheet: 'Sheet1', range: '$A$1:B1' } });
     expect(await port.readRange({ ref, range: 'B1' })).toEqual({ sheet: 'Sheet1', range: 'B1', values: [[{ formula: '=A1*3', value: 12 }]] });
-    await expect(port.export({ ref, format: 'xlsx' })).rejects.toMatchObject({ code: 'invalid-data' });
+    const exported = await port.export({ ref, format: 'xlsx', expectedRevision: revised.revision });
+    expect(exported).toMatchObject({ name: 'Budget.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    expect(await codec.open({ format: 'xlsx', bytes: exported.bytes })).toMatchObject([{ name: 'Sheet1', cells: [] }]);
+    expect(await port.open({ ref })).toMatchObject({ revision: 2, pending: 1 });
     const accepted = await port.accept({ ref, expectedRevision: revised.revision });
     expect(accepted.pending).toBe(0);
     const undone = await port.undo({ ref, expectedRevision: accepted.revision });

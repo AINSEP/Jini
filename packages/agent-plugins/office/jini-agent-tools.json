@@ -687,7 +687,7 @@
     },
     {
       "name": "doc_save",
-      "description": "Save the current Office document revision.\nUse when: You want to persist the active or targeted document edits.\nDon't use when: You want a DOCX or PDF in the Library.\nArguments: Optional document selectors and current revision.\nReturns: The saved document ID, revision and pending count.\nSide effects: Persists a draft or accepts suggestions created during this turn.\nFails when: The document changed or the owner must review suggestions.",
+      "description": "Save the current Office document revision.\nUse when: You want to persist the active or targeted document edits.\nDon't use when: You want a DOCX or PDF in the Library.\nArguments: Optional document selectors and current revision.\nReturns: The saved document ID, revision and pending count.\nSide effects: Persists a draft or accepts suggestions created during this turn.\nFails when: The document changed.",
       "effect": "write",
       "module": "tools/doc-save.mjs",
       "inputSchema": {
@@ -945,7 +945,18 @@
         ],
         "additionalProperties": false
       },
-      "purpose": "Search local Markdown notes and stickies by words and return matching summaries."
+      "purpose": "Search local Markdown notes and stickies by words and return matching summaries.",
+      "metadata": {
+        "title": "Note List",
+        "search": {
+          "keywords": "note list office Markdown note workspace saved revision linked content board",
+          "queries": [
+            "List my notes about project planning",
+            "Find the note about meeting minutes",
+            "List Office Markdown note using note list"
+          ]
+        }
+      }
     },
     {
       "name": "note_get",
@@ -966,7 +977,18 @@
         ],
         "additionalProperties": false
       },
-      "purpose": "Read a single local note's title, body text, tags, links, and current revision by UUID."
+      "purpose": "Read a single local note's title, body text, tags, links, and current revision by UUID.",
+      "metadata": {
+        "title": "Note Get",
+        "search": {
+          "keywords": "note get office Markdown note workspace saved revision linked content board",
+          "queries": [
+            "Read my note about Q2 goals",
+            "Show me the full text of that note",
+            "Get Office Markdown note using note get"
+          ]
+        }
+      }
     },
     {
       "name": "note_links",
@@ -986,7 +1008,18 @@
         ],
         "additionalProperties": false
       },
-      "purpose": "Search candidate link targets (notes, tasks, PDFs, or documents) that a note can link to."
+      "purpose": "Search candidate link targets (notes, tasks, PDFs, or documents) that a note can link to.",
+      "metadata": {
+        "title": "Note Links",
+        "search": {
+          "keywords": "note links office Markdown note workspace saved revision linked content board",
+          "queries": [
+            "Find items I can link from this note",
+            "Search for link targets matching roadmap",
+            "Links Office Markdown note using note links"
+          ]
+        }
+      }
     },
     {
       "name": "note_backlinks",
@@ -1017,7 +1050,18 @@
         ],
         "additionalProperties": false
       },
-      "purpose": "List local notes that link to a given note, task, PDF, or document target."
+      "purpose": "List local notes that link to a given note, task, PDF, or document target.",
+      "metadata": {
+        "title": "Note Backlinks",
+        "search": {
+          "keywords": "note backlinks office Markdown note workspace saved revision linked content board",
+          "queries": [
+            "Which notes link to this task?",
+            "Show all notes that reference this PDF",
+            "Backlinks Office Markdown note using note backlinks"
+          ]
+        }
+      }
     },
     {
       "name": "note_update",
@@ -1094,7 +1138,18 @@
         ],
         "additionalProperties": false
       },
-      "purpose": "Replace the full title, Markdown body, tags, and links of an existing local note at its current revision."
+      "purpose": "Replace the full title, Markdown body, tags, and links of an existing local note at its current revision.",
+      "metadata": {
+        "title": "Note Update",
+        "search": {
+          "keywords": "note update office Markdown note workspace saved revision linked content board",
+          "queries": [
+            "Update my meeting note with the new action items",
+            "Add a link and tag to my project note",
+            "Update Office Markdown note using note update"
+          ]
+        }
+      }
     },
     {
       "name": "note_append",
@@ -1127,7 +1182,18 @@
         ],
         "additionalProperties": false
       },
-      "purpose": "Append Markdown text to the end of an existing local note at its current revision."
+      "purpose": "Append Markdown text to the end of an existing local note at its current revision.",
+      "metadata": {
+        "title": "Note Append",
+        "search": {
+          "keywords": "note append office Markdown note workspace saved revision linked content board",
+          "queries": [
+            "Add a follow-up bullet to my dentist note",
+            "Append these takeaways to my book notes",
+            "Append Office Markdown note using note append"
+          ]
+        }
+      }
     },
     {
       "name": "note_create",
@@ -1190,7 +1256,18 @@
         ],
         "additionalProperties": false
       },
-      "purpose": "Create a new local Markdown note with a title, body, and optional tags and links."
+      "purpose": "Create a new local Markdown note with a title, body, and optional tags and links.",
+      "metadata": {
+        "title": "Note Create",
+        "search": {
+          "keywords": "note create office Markdown note workspace saved revision linked content board",
+          "queries": [
+            "Create a note titled Grocery List with milk and eggs",
+            "Save these ideas as a new note tagged work",
+            "Create Office Markdown note using note create"
+          ]
+        }
+      }
     },
     {
       "name": "note_remove",
@@ -1217,7 +1294,18 @@
         ],
         "additionalProperties": false
       },
-      "purpose": "Move a local note at its current revision to Trash after owner approval."
+      "purpose": "Move a local note at its current revision to Trash after owner approval.",
+      "metadata": {
+        "title": "Note Remove",
+        "search": {
+          "keywords": "note remove office Markdown note workspace saved revision linked content board",
+          "queries": [
+            "Delete my old draft note",
+            "Move that scratchpad note to Trash",
+            "Remove Office Markdown note using note remove"
+          ]
+        }
+      }
     },
     {
       "name": "note_search",
@@ -1239,7 +1327,18 @@
         },
         "additionalProperties": false
       },
-      "purpose": "Search local notes and stickies by text, or read one note's revision, links, and body by exact UUID."
+      "purpose": "Search local notes and stickies by text, or read one note's revision, links, and body by exact UUID.",
+      "metadata": {
+        "title": "Note Search",
+        "search": {
+          "keywords": "note search office Markdown note workspace saved revision linked content board",
+          "queries": [
+            "Search my notes for travel plans",
+            "Read the contents of my packing list note",
+            "Search Office Markdown note using note search"
+          ]
+        }
+      }
     },
     {
       "name": "note_rename",
@@ -1272,7 +1371,18 @@
         ],
         "additionalProperties": false
       },
-      "purpose": "Rename a local note while preserving its existing body, tags, and links."
+      "purpose": "Rename a local note while preserving its existing body, tags, and links.",
+      "metadata": {
+        "title": "Note Rename",
+        "search": {
+          "keywords": "note rename office Markdown note workspace saved revision linked content board",
+          "queries": [
+            "Rename my Scratchpad note to Q3 Ideas",
+            "Change the title of that note",
+            "Rename Office Markdown note using note rename"
+          ]
+        }
+      }
     },
     {
       "name": "stickies_list",
@@ -1299,7 +1409,18 @@
         },
         "additionalProperties": false
       },
-      "purpose": "List notes on the Stickies board in order (or read one by id) with revisions, colors, pin states, and window bounds."
+      "purpose": "List notes on the Stickies board in order (or read one by id) with revisions, colors, pin states, and window bounds.",
+      "metadata": {
+        "title": "Stickies List",
+        "search": {
+          "keywords": "stickies list office sticky note workspace saved revision linked content board",
+          "queries": [
+            "Show all my sticky notes",
+            "Find my sticky note about picking up keys",
+            "List Office sticky note using stickies list"
+          ]
+        }
+      }
     },
     {
       "name": "stickies_create",
@@ -1328,7 +1449,18 @@
         },
         "additionalProperties": false
       },
-      "purpose": "Create a new quick sticky note on the Stickies board without needing approval."
+      "purpose": "Create a new quick sticky note on the Stickies board without needing approval.",
+      "metadata": {
+        "title": "Stickies Create",
+        "search": {
+          "keywords": "stickies create office sticky note workspace saved revision linked content board",
+          "queries": [
+            "Create a pink sticky note saying Pick up the keys",
+            "Jot down a quick sticky note for my call at 3pm",
+            "Create Office sticky note using stickies create"
+          ]
+        }
+      }
     },
     {
       "name": "stickies_update",
@@ -1385,7 +1517,18 @@
           ]
         }
       },
-      "purpose": "Edit the text and/or change the color of an existing sticky note."
+      "purpose": "Edit the text and/or change the color of an existing sticky note.",
+      "metadata": {
+        "title": "Stickies Update",
+        "search": {
+          "keywords": "stickies update office sticky note workspace saved revision linked content board",
+          "queries": [
+            "Change my keys sticky note to green",
+            "Update the text on that yellow sticky note",
+            "Update Office sticky note using stickies update"
+          ]
+        }
+      }
     },
     {
       "name": "stickies_move",
@@ -1412,7 +1555,18 @@
         ],
         "additionalProperties": false
       },
-      "purpose": "Reorder a sticky note to a 1-based position on the full Stickies board."
+      "purpose": "Reorder a sticky note to a 1-based position on the full Stickies board.",
+      "metadata": {
+        "title": "Stickies Move",
+        "search": {
+          "keywords": "stickies move office sticky note workspace saved revision linked content board",
+          "queries": [
+            "Move my grocery sticky note to the top of the board",
+            "Put that pink sticky in position 2",
+            "Move Office sticky note using stickies move"
+          ]
+        }
+      }
     },
     {
       "name": "stickies_pin",
@@ -1465,7 +1619,18 @@
         ],
         "additionalProperties": false
       },
-      "purpose": "Pin a sticky note into an always-on-top floating window in the desktop app."
+      "purpose": "Pin a sticky note into an always-on-top floating window in the desktop app.",
+      "metadata": {
+        "title": "Stickies Pin",
+        "search": {
+          "keywords": "stickies pin office sticky note workspace saved revision linked content board",
+          "queries": [
+            "Pin my keys sticky note so it stays on top",
+            "Pop out that sticky note as a floating window",
+            "Pin Office sticky note using stickies pin"
+          ]
+        }
+      }
     },
     {
       "name": "stickies_unpin",
@@ -1486,7 +1651,18 @@
         ],
         "additionalProperties": false
       },
-      "purpose": "Close a pinned floating sticky window while keeping the sticky note and its saved window bounds on the board."
+      "purpose": "Close a pinned floating sticky window while keeping the sticky note and its saved window bounds on the board.",
+      "metadata": {
+        "title": "Stickies Unpin",
+        "search": {
+          "keywords": "stickies unpin office sticky note workspace saved revision linked content board",
+          "queries": [
+            "Unpin that floating sticky note",
+            "Close the always-on-top window for my grocery sticky",
+            "Unpin Office sticky note using stickies unpin"
+          ]
+        }
+      }
     },
     {
       "name": "stickies_delete",
@@ -1507,7 +1683,18 @@
         ],
         "additionalProperties": false
       },
-      "purpose": "Move a sticky note to Trash after owner approval."
+      "purpose": "Move a sticky note to Trash after owner approval.",
+      "metadata": {
+        "title": "Stickies Delete",
+        "search": {
+          "keywords": "stickies delete office sticky note workspace saved revision linked content board",
+          "queries": [
+            "Delete my old keys sticky note",
+            "Move that pink sticky to Trash",
+            "Delete Office sticky note using stickies delete"
+          ]
+        }
+      }
     },
     {
       "name": "stickies_to_todo",
@@ -1528,7 +1715,76 @@
         ],
         "additionalProperties": false
       },
-      "purpose": "Convert a non-empty sticky note into a To-do task while keeping its original text as a linked searchable note."
+      "purpose": "Convert a non-empty sticky note into a To-do task while keeping its original text as a linked searchable note.",
+      "metadata": {
+        "title": "Stickies To Todo",
+        "search": {
+          "keywords": "stickies to todo office sticky note workspace saved revision linked content board",
+          "queries": [
+            "Turn my keys sticky note into a To-do",
+            "Convert that yellow sticky into a task",
+            "To Todo Office sticky note using stickies to todo"
+          ]
+        }
+      }
+    },
+    {
+      "name": "office_export",
+      "description": "Export an Office file at its saved revision.\nUse when: Exporting a saved Office file into the active chat’s Library.\nArguments: Office ID, saved revision, format, and optional node or sheet.\nReturns: Library export metadata.\nSide effects: Publishes a copy with a saved revision check. Pending suggestions remain available for review.\nFails when: The source changed, is in Trash, or the requested format is unavailable.",
+      "effect": "write",
+      "module": "tools/office-export.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "node": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+          },
+          "revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "csv",
+              "xlsx",
+              "docx",
+              "pdf",
+              "md",
+              "html"
+            ]
+          },
+          "sheet": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 31,
+            "pattern": "^[^\\\\/*?:[\\]]+$"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "format"
+        ],
+        "additionalProperties": false
+      },
+      "purpose": "Export an Office file at its saved revision.",
+      "metadata": {
+        "title": "Office Export",
+        "search": {
+          "keywords": "office export office Markdown note workspace saved revision linked content board",
+          "queries": [
+            "Export saved Office revision to Library",
+            "Publish this saved Office file to Library",
+            "Run Office export on the saved revision"
+          ]
+        }
+      }
     }
   ]
 }
