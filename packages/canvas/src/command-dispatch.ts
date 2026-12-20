@@ -8,6 +8,7 @@ import { assertRevision, exportArtifact, exportSvg } from './commands/export.js'
 import { id, invalid, rejectInput, revision, type Input } from './commands/input.js';
 import { setGrid, setGuides } from './commands/guides.js';
 import { inspectScreen } from './commands/inspect.js';
+import { readLayout, setLayout } from './commands/layout.js';
 import { lintScreen } from './commands/lint.js';
 import { captureMarkup } from './commands/markup.js';
 import {
@@ -123,6 +124,8 @@ export const commands: Record<DesignCommandId, Command> = {
   },
   'design.screen.lint': lintScreen,
   'design.screen.inspect': inspectScreen,
+  'design.screen.layout': readLayout,
+  'design.screen.setLayout': mutation(setLayout),
   'design.screen.patchElement': mutation(patchScreenElement),
   'design.screen.setViewport': mutation(setViewport),
   'design.screen.setGrid': mutation(setGrid),

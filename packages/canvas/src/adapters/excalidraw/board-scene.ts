@@ -1,3 +1,4 @@
+import { canonicalJson } from '@jini-ai/core/records';
 import { CaptureUpdateAction, convertToExcalidrawElements, restoreElements } from '@excalidraw/excalidraw';
 import type { BoardSceneElement, BoardViewport } from '../../board/ports.js';
 import { sceneLink } from './board-visual-links.js';
@@ -66,8 +67,13 @@ function matchesDrawing(saved: NonNullable<BoardSceneElement['drawing']>, live: 
   if (saved === live) return true;
   // A new engine version can represent a real edit, even at the same position.
   if (saved.version !== live.version || saved.versionNonce !== live.versionNonce) return false;
-  const snapshot = JSON.stringify(live);
-  return JSON.stringify(saved) === snapshot || JSON.stringify(restoreDrawing(saved)) === snapshot;
+  const snapshot = canonicalDrawing(live);
+  return canonicalDrawing(saved) === snapshot || canonicalDrawing(restoreDrawing(saved)) === snapshot;
+}
+
+function canonicalDrawing(drawing: NonNullable<BoardSceneElement['drawing']>): string {
+  // Excalidraw can reorder properties on reload. Compare the persisted JSON values before deciding to save.
+  return canonicalJson({ value: JSON.parse(JSON.stringify(drawing)) });
 }
 
 function matches({ row, old, overlay }: { row: BoardSceneElement; old: Element; overlay: boolean }): boolean {

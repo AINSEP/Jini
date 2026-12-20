@@ -187,6 +187,33 @@ export interface CanvasScreenInspection {
   readonly instance?: CanvasInstance;
 }
 
+interface CanvasLayoutSpacing {
+  readonly gap?: number;
+  readonly padding?: number;
+  readonly align?: 'start' | 'center' | 'end' | 'stretch';
+  readonly justify?: 'start' | 'center' | 'end' | 'space-between';
+}
+
+export type CanvasLayoutContainer = { readonly mode: 'none' }
+  | (CanvasLayoutSpacing & { readonly mode: 'stack'; readonly direction?: 'row' | 'column'; readonly wrap?: boolean })
+  | (CanvasLayoutSpacing & { readonly mode: 'grid'; readonly columns: number; readonly rows?: number });
+
+export type CanvasLayoutChild = { readonly sizing: 'hug' | 'fill' }
+  | { readonly sizing: 'fixed'; readonly width: number; readonly height: number };
+
+export interface CanvasLayoutEntry {
+  readonly handle: string;
+  readonly mode: CanvasLayoutContainer['mode'] | 'unknown';
+  readonly sizing: CanvasLayoutChild['sizing'] | 'unknown';
+  readonly position: 'static' | 'relative' | 'absolute' | 'unknown';
+  readonly declarations: readonly CanvasInlineDeclaration[];
+}
+
+export interface CanvasScreenLayout {
+  readonly revision: number;
+  readonly entries: readonly CanvasLayoutEntry[];
+}
+
 /** One visible direct-text sample per unique, handled element. */
 export type CanvasContrastSample = { readonly handle: string } & (
   | { readonly ratio: number; readonly largeText: boolean }
