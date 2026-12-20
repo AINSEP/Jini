@@ -89,7 +89,8 @@ function readCue(block: string, format: CaptionFormat, options: ParseCaptionsOpt
   const rawText = body.join('\n');
   // The old parser tried to detect empty tags and tag starts without a closing bracket before decoding escaped text.
   // Those forms can be literal cue text; a second opening bracket inside a tag-like token is malformed.
-  // Lenient mode allows unfinished brackets, but a closed nested tag is malformed even with spaces or attributes.
+  // In lenient mode the nested opening needs a closing bracket before it counts as markup.
+  // A closed nested tag is malformed even with spaces or attributes.
   const malformed = options.lenientCueMarkup
     ? /<(?:[A-Za-z/!?]|[0-9]+:)[^<>\n]*<+[^<>\n]*>/
     : /<(?:[A-Za-z/!?]|[0-9]+:)[^\s<>]*</;

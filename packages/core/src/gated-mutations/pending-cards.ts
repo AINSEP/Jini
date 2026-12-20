@@ -38,7 +38,7 @@ function waitFailure(code: WaitFailureCode): WaitFailure {
 function unavailable(entry: Pick<Entry<unknown>, 'card' | 'signal'>, now: number): WaitFailureCode | undefined {
   // Revocation invalidates the activation even when the card deadline has also passed.
   if (entry.signal?.aborted) return 'APPROVAL_ACTIVATION_REVOKED';
-  // The deadline itself is still valid, matching confirmation-token redemption.
+  // Expiration is inclusive, matching confirmation-token redemption.
   if (now > Date.parse(entry.card.expiresAt)) return 'APPROVAL_CARD_EXPIRED';
   return undefined;
 }
