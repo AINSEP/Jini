@@ -272,7 +272,6 @@ function startupDescriptor({ descriptor, remember, reportIgnoredExample }: {
   reportIgnoredExample: NonNullable<McpToolContext['reportIgnoredExample']>;
 }): readonly ToolDescriptor[] {
   // Frontend-private tools belong to the live frontend roster, even when preloaded by a host.
-  if (!canPublishGlobally({ descriptor })) return [];
   const availability = inspectCommand(descriptor);
   if ('reason' in availability) {
     remember({ descriptor, reason: availability.reason });
@@ -288,11 +287,6 @@ function startupDescriptor({ descriptor, remember, reportIgnoredExample }: {
   }
   remember({ descriptor, reason: invalidSchemaReason({ id: descriptor.id }) });
   return [];
-}
-
-function canPublishGlobally({ descriptor }: { descriptor: ToolDescriptor }): boolean {
-  const callerScope = descriptor.metadata?.callerScope;
-  return callerScope !== 'authenticated-frontend' && callerScope !== 'host-only';
 }
 
 function invalidSchemaReason({ id }: { id: string }): string {
@@ -386,7 +380,6 @@ function createToolPublisher({ index, server, options, ctx, diagnostics }: {
   descriptors = [];
   let notificationPending = false;
   return async ({ descriptor }, _optional = {}) => {
-    if (!canPublishGlobally({ descriptor })) return { skipped: 'not-found' };
     if (descriptor.unavailableReason !== undefined) {
       remember({ descriptor, reason: descriptor.unavailableReason });
       return { skipped: 'not-found' };

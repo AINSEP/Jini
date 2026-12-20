@@ -14,6 +14,7 @@ import type { Logger } from '@jini-ai/core/primitives';
  */
 import { FolderChips } from './FolderChips.js';
 import {
+  useId,
   type ChangeEvent,
   type CSSProperties,
   type ReactNode,
@@ -263,12 +264,14 @@ function ComposerAttachButton({ base, attachmentPicker, hidden, disabled, inputR
   onChange: (event: ChangeEvent<HTMLInputElement>) => void;
   t: Translate;
 }) {
+  const inputId = useId();
   if (!attachmentPicker || hidden) return null;
   const uploading = attachmentPicker.uploading;
   const label = t(uploading ? 'Attaching files…' : 'Attach files');
   return (
     <div className="jini-composer-attachment-picker">
       <input
+        id={inputId}
         ref={inputRef}
         className="jini-composer-file-input"
         data-testid="composer-attachment-input"
@@ -284,6 +287,7 @@ function ComposerAttachButton({ base, attachmentPicker, hidden, disabled, inputR
         {...agentHandleProps({}, { base, action: 'attach', role: 'button', label })}
         className="jini-composer-attach"
         disabled={disabled || uploading}
+        aria-controls={inputId}
         onClick={() => inputRef.current?.click()}
         title={label}
         aria-label={label}

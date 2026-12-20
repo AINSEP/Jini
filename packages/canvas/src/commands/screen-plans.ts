@@ -12,17 +12,17 @@ export function frameFields(input: Input): Pick<CanvasScreen, 'frame' | 'width' 
   return { frame, width, height, viewportWidth: width };
 }
 
-const readFields: Record<string, (input: Input) => Partial<CanvasScreen>> = {
+const readFields: Record<string, (input: Input, htmlMaxLength?: number) => Partial<CanvasScreen>> = {
   title: input => ({ title: string(input, 'title') }),
   frame: frameFields,
-  html: input => ({ html: string(input, 'html') }),
+  html: (input, maxLength) => ({ html: string(input, 'html', maxLength) }),
   x: input => ({ x: number(input, 'x', position) }),
   y: input => ({ y: number(input, 'y', position) }),
 };
 
-function patchFields(input: Input): Partial<CanvasScreen> {
+function patchFields(input: Input, htmlMaxLength?: number): Partial<CanvasScreen> {
   only(input, screenKeys);
-  return Object.assign({}, ...Object.keys(input).map(key => readFields[key]!(input)));
+  return Object.assign({}, ...Object.keys(input).map(key => readFields[key]!(input, htmlMaxLength)));
 }
 
 export function asScreen(screen: CanvasScreen): RevisionedScreen {
@@ -53,7 +53,7 @@ export function reserveCanvasId(board: CanvasSnapshot, candidate: string): strin
 
 type RevisionedScreen = CanvasScreen & { revision: number };
 type ScreenPlan = { board: CanvasSnapshot; value: RevisionedScreen };
-type ScreenInput = { board: CanvasSnapshot; input: Input };
+type ScreenInput = { board: CanvasSnapshot; input: Input; htmlMaxLength?: number | undefined };
 
 export function appendScreen(board: CanvasSnapshot, screen: RevisionedScreen): ScreenPlan {
   return { board: { ...board, screens: [...board.screens, screen] }, value: screen };
@@ -72,23 +72,23 @@ export function screenRoom(board: CanvasSnapshot, operation?: 'create' | 'duplic
 }
 
 // Validate before the host consumes an ID. Applying the plan uses only the supplied candidate.
-export function planAddScreen({ board, input }: ScreenInput): (candidate: string, startingRevision: number) => ScreenPlan {
+export function planAddScreen({ board, input, htmlMaxLength }: ScreenInput): (candidate: string, startingRevision: number) => ScreenPlan {
   screenRoom(board);
   only(input, ['command', ...screenKeys]);
   const value = {
-    title: string(input, 'title'), html: string(input, 'html'), ...frameFields(input),
+    title: string(input, 'title'), html: string(input, 'html', htmlMaxLength), ...frameFields(input),
     x: input.x === undefined ? 0 : number(input, 'x', position),
     y: input.y === undefined ? 0 : number(input, 'y', position),
   };
   return (candidate, startingRevision) => appendScreen(board, { ...value, id: reserveCanvasId(board, candidate), revision: startingRevision });
 }
 
-export function planUpdateScreen({ board, input }: ScreenInput, bumpRevisionOnNoOpPatch = false): ScreenPlan {
+export function planUpdateScreen({ board, input, htmlMaxLength }: ScreenInput, bumpRevisionOnNoOpPatch = false): ScreenPlan {
   only(input, ['command', 'screenId', 'revision', 'patch']);
   const screen = selectScreen(board, input);
   // Done (row 04): Guard referenced handles and linked content on host HTML patches.
   // The host calls assertHostHtmlPatch on this plan before commit.
-  const patch = patchFields(record(input.patch, 'patch'));
+  const patch = patchFields(record(input.patch, 'patch'), htmlMaxLength);
   const unchanged = Object.entries(patch).every(([key, value]) => record(screen)[key] === value);
   // Empty or identical patches leave both revision counters unchanged.
   // Hosts can opt into treating every patch as a revision event.

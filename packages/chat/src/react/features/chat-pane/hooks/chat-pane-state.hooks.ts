@@ -232,7 +232,7 @@ export function usePaneComposerState({ options, state, controllers }: Pick<PaneE
     workingDirectoryInvalid: workingDirectoryState.workingDirectoryInvalid,
     workingDirectoryError: workingDirectoryState.workingDirectoryError,
   }, { apiModeConfigured: options.apiModeConfigured });
-  const canSend = sendBlocker === null && composer.canSubmit;
+  const canSend = sendBlocker === null && composer.draft.trim().length > 0;
   // Read after `await` in `answerWaitingQuestion`, where the render-time `composer.draft` is stale.
   const latestComposer = { composer, draft: composer.draft, folders: composer.folders ?? [], attachments: composer.attachments };
   const latestComposerRef = useRef(latestComposer);

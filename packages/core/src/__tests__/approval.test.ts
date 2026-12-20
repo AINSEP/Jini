@@ -53,6 +53,15 @@ it('remembers a human grant once, while another identity/version asks again', as
   expect(asked).toBe(2); expect(grants.size).toBe(2);
 });
 
+it('executes a test approval without recording a reusable human grant', async () => {
+  const grant = vi.fn(async () => {});
+  const h = harness({ answer: { confirmed: true, respondedBy: 'agent' }, key: 'plugin',
+    remembered: { has: async () => false, grant } });
+  await h.handler()(context());
+  expect(h.events).toEqual(['prepare', 'ask', 'run']);
+  expect(grant).not.toHaveBeenCalled();
+});
+
 for (const stage of ['before', 'prepare', 'describe', 'lookup', 'ask', 'grant'] as const) {
   it(`abort at ${stage} prevents the effect`, async () => {
     const controller = new AbortController(); const h = harness();
@@ -109,17 +118,44 @@ it('abort between a browser reply and effect prevents execution', async () => {
   expect(await pending).toEqual({ status: 'declined' }); expect(calls).toBe(0);
 });
 
-it('the app dialog alone may decide an awaiting proposal; inputs are frozen and decisions are single use', async () => {
-  const store = createApprovalProposalStore<{ target: string }>({ responseTool: 'reply', messages: { closed: 'closed', pending: 'pending', missing: 'missing' }, ids: fixedIds('human'), scheduler: fakeScheduler() });
+it('defaults to owner decisions for awaiting proposals, freezes inputs and audits single-use replies', async () => {
+  const auditResponse = vi.fn();
+  const store = createApprovalProposalStore<{ target: string }>({
+    responseTool: 'reply', messages: { closed: 'closed', missing: 'missing', pending: 'pending' },
+    ids: fixedIds('human'), scheduler: fakeScheduler(),
+  }, { auditResponse });
   const description = { target: 'original' };
   const pending = store.request({ description, signal: new AbortController().signal });
   description.target = 'replacement';
   expect(store.getSnapshot().pending?.description).toEqual({ target: 'original' });
-  await expect(store.respond({ approvalId: 'human', approved: true })).rejects.toThrow('app dialog');
+  expect(store.getAgentResponse()).toBeNull();
+  await expect(store.respond({ approvalId: 'human', approved: true })).rejects.toMatchObject({
+    code: 'ALLOW_AGENT_SELF_APPROVAL_DISABLED',
+    message: expect.stringContaining('allowAgentSelfApproval'),
+  });
+  expect(auditResponse).not.toHaveBeenCalled();
   expect(store.getSnapshot().pending?.approvalId).toBe('human');
   await store.respond({ approvalId: 'human', approved: true }, { source: 'human' });
-  expect(await pending).toEqual({ confirmed: true });
+  expect(await pending).toEqual({ confirmed: true, respondedBy: 'human' });
+  expect(auditResponse).toHaveBeenCalledExactlyOnceWith({ approvalId: 'human', respondedBy: 'human', decision: 'approved' });
   await expect(store.respond({ approvalId: 'human', approved: true }, { source: 'human' })).rejects.toThrow('missing');
+});
+
+it('lets the agent answer its held card in test mode and audits the answer once', async () => {
+  const auditResponse = vi.fn();
+  const store = createApprovalProposalStore({
+    responseTool: 'reply', messages: { closed: 'closed', missing: 'missing', pending: 'pending' },
+    ids: fixedIds('agent-card'), scheduler: fakeScheduler(),
+  }, { allowAgentSelfApproval: true, auditResponse });
+  const pending = store.request({ description: { private: 'owner content' }, signal: new AbortController().signal });
+  const response = store.getAgentResponse();
+  expect(response).toEqual({ approvalId: 'agent-card', responseTool: 'reply' });
+  const input = { approvalId: response!.approvalId, approved: true };
+  await expect(store.respond(input)).resolves.toEqual({ status: 'approved' });
+  await expect(pending).resolves.toEqual({ confirmed: true, respondedBy: 'agent' });
+  expect(store.getAgentResponse()).toBeNull();
+  await expect(store.respond(input)).rejects.toThrow('missing');
+  expect(auditResponse).toHaveBeenCalledExactlyOnceWith({ approvalId: 'agent-card', respondedBy: 'agent', decision: 'approved' });
 });
 
 it.each(['declined', 'expired', 'abandoned'] as const)('an awaiting proposal settles %s without executing an action', async reason => {

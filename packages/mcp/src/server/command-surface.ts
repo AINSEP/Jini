@@ -10,7 +10,8 @@ import { createScopedToolCatalogTools, unavailableCommandLogText } from './tools
 import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool, type BoundCommandCall } from './tools/delegated-tool.js';
 import type { CallToolResult } from './adapters/sdk-wire.js';
 import { commandSnapshots, isStaticSource, isStructuralCommand, type CommandSchema } from './command-surface-snapshot.js';
-import { createCommandScope, UNAVAILABLE_COMMAND } from './command-scope.js';
+import { CommandRefusal } from './command-refusal.js';
+import { createCommandScope, COMMAND_NOT_FOUND } from './command-scope.js';
 import { createToolResultPages } from './tool-result-pages.js';
 import type { CommandAdmission, CommandDispatch, CommandInputParser, CommandSurfaceHost, CommandSurfaceRequest, UnavailableTool } from './command-surface-types.js';
 
@@ -28,8 +29,9 @@ async function commandForCall<Ctx>({ call, scope }: {
 }) {
   const entry = await scope.allowed(call.toolId);
   const descriptor = await scope.describe({ id: call.toolId });
-  if (!entry || !descriptor || (call.requireReadOnly && !isReadOnlyTool({ descriptor }))) {
-    throw new ToolInputError({ message: UNAVAILABLE_COMMAND });
+  if (!entry || !descriptor) throw new ToolInputError({ message: COMMAND_NOT_FOUND });
+  if (call.requireReadOnly && !isReadOnlyTool({ descriptor })) {
+    throw new ToolInputError({ message: 'This command requires the standard execution gateway.' });
   }
   // Admission already passed, so the specific reason is this caller's to see. It never dispatches.
   const { availability } = entry;
@@ -90,7 +92,9 @@ async function invokeHost<Ctx>({ host, admission, dispatch, legacy }: {
   // The bound context is the sole source of replay identity for journal-backed commands.
   if (host.commandInvocation) {
     const invocation = host.commandInvocation(admission.context);
-    if (!invocation) throw new ToolInputError({ message: UNAVAILABLE_COMMAND });
+    if (!invocation) throw new CommandRefusal({
+      code: 'COMMAND_AUTH_REQUIRED', message: 'An authenticated command session is required to execute this command.',
+    });
     const { input, requireReadOnly } = dispatch;
     return host.dispatch({ ...admission, input, invocation,
       ...(requireReadOnly === undefined ? {} : { requireReadOnly }),
@@ -152,7 +156,7 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
     return pages.project({ result, ctx });
   } };
   const tools = [
-    ...createScopedToolCatalogTools(scopeOf, { unavailableReason: UNAVAILABLE_COMMAND,
+    ...createScopedToolCatalogTools(scopeOf, { unavailableReason: COMMAND_NOT_FOUND,
       executeInstruction: ({ descriptor }) => toolCallText({ toolId: descriptor.id }, { readOnly: isReadOnlyTool({ descriptor }) }),
     }).map(tool => pagedCatalogTool(tool, pages)),
     commandGateway(createExecuteDelegatedToolTool({ runId: '' }, options), { legacy, readOnly: false }),

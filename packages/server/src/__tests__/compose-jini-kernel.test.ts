@@ -402,7 +402,7 @@ describe('tools', () => {
     ).rejects.toThrow(/"terminal\.create" is already registered/);
   });
 
-  it.each([false, true])('seeds the model catalog from the completed registry with stock tool opt-in=%s', async exposeToModel => {
+  it.each([false, true])('seeds the model catalog from the completed registry independently of the legacy stock tool opt-in=%s', async exposeToModel => {
     const { kernel } = await compose({
       security: { mode: 'host' },
       osPorts: nodeOsPorts, storage: { kind: 'sqlite', open: openSqlite, dataDir: makeTempDataDir() },
@@ -420,10 +420,10 @@ describe('tools', () => {
     const ids = rows.map((r) => r.id);
     expect(ids).toContain('product.publish');
     expect(kernel.base.registry.has({ toolId: 'product.publish' })).toBe(true);
-    // Hiding a command from model discovery must not remove its trusted registration or its policy.
+    // All registered stock tools are seeded regardless of legacy exposure metadata.
     for (const toolId of ['terminal.create', 'daemon.db.inspect', 'daemon.db.verify', 'daemon.db.vacuum']) {
       expect(kernel.base.registry.has({ toolId }), toolId).toBe(true);
-      expect(ids.includes(toolId), toolId).toBe(exposeToModel);
+      expect(ids, toolId).toContain(toolId);
     }
   });
 

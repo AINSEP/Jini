@@ -1,4 +1,4 @@
-import type { ChangeEvent, CSSProperties, RefObject } from 'react';
+import { useId, type ChangeEvent, type CSSProperties, type RefObject } from 'react';
 import { RemixIcon } from '@jini-ai/ui';
 import { agentHandleProps, agentHandleSegment } from '@jini-ai/core/agent-handles';
 import type { ComposerDiscoveryGroup, ComposerDiscoveryItem } from '../slots.js';
@@ -32,6 +32,7 @@ export interface ComposerDiscoveryMenuProps {
 
 /** Generic grouped add-menu; the host owns all inventory labels and items. */
 export function ComposerDiscoveryMenu(props: ComposerDiscoveryMenuProps) {
+  const inputId = useId();
   const hasItems = props.groups.some((group) => group.items.length > 0);
   if (!hasItems) return null;
 
@@ -46,6 +47,7 @@ export function ComposerDiscoveryMenu(props: ComposerDiscoveryMenuProps) {
     >
       {props.attachmentPicker ? (
         <input
+          id={inputId}
           ref={props.attachmentInputRef}
           className="jini-composer-file-input"
           data-testid="composer-attachment-input"
@@ -80,6 +82,7 @@ export function ComposerDiscoveryMenu(props: ComposerDiscoveryMenuProps) {
                 role="menuitem"
                 {...agentHandleProps({}, { base: props.base, action: 'attach', role: 'button', label: props.t('Attach files') })}
                 className="jini-composer-discovery-item"
+                aria-controls={inputId}
                 disabled={props.disabled || props.attachmentPicker.uploading}
                 onClick={() => {
                   props.onClose();

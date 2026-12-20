@@ -441,4 +441,4 @@ export type { ReadinessChild, ChildReadinessFailure, ChildReadinessOutputSink, C
 export { stopSpawnedChild } from "@jini-ai/platform/process";
 export type { StoppableChild, ChildStopFailure, ChildStopRequired, ChildStopOptions } from "@jini-ai/platform/process";
 export { createChildExitSignal } from "./child-exit-signal.js";
-export type { ChildExitSignal, ChildExitOutcome, ExitSignalChild } from "./child-exit-signal.js";
+export type { ChildExitSignal, ChildExitOutcome, ClosedSidecar, ExitSignalChild } from "./child-exit-signal.js";

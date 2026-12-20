@@ -34,7 +34,7 @@ function usePaneSend({ options, state, controllers, composerState, queueActions,
   const { sendBlocker } = composerState;
   return useCallback(async () => {
     const uploadingWhileStreaming = conversation.isStreaming && activeUploadsRef.current.size > 0;
-    const prompt = composerPrompt(composer) || (uploadingWhileStreaming ? ATTACHMENTS_ONLY_PROMPT : '');
+    const prompt = composer.draft.trim();
     if (queueActions.isReserved() || !prompt || composerDeliveryBlocked({ delivering: deliveringTypedAnswerRef.current, starting: startingPromptRef.current, composer, submitted: submittedComposerRef.current })) return;
     setTypedAnswerNotice(null);
     guard.clearNotice();
@@ -84,7 +84,7 @@ function useRetryAndNewMessage({ state, controllers, composerState, send, queueA
   }, [send, sendBlocker, sendGuardedPrompt, queueActions]);
 
   const sendAsNewMessage = useCallback(async () => {
-    const prompt = composerPrompt(composer);
+    const prompt = composer.draft.trim();
     if (queueActions.isReserved() || !prompt || composerDeliveryBlocked({ delivering: deliveringTypedAnswerRef.current, starting: startingPromptRef.current, composer, submitted: submittedComposerRef.current })) return;
     setTypedAnswerNotice(null);
     guard.clearNotice();
@@ -191,19 +191,6 @@ function awaitingRunReceipts({ inputs, messages }: { inputs: QueuedChatInput[]; 
   if (!inputs.some(input => input.liveMessageId !== undefined)) return false;
   const status = messages.at(-1)?.runStatus;
   return status === 'queued' || status === 'running';
-}
-
-/** The stand-in prompt for a turn that carries only attachments. */
-const ATTACHMENTS_ONLY_PROMPT = 'Review the attached file(s).';
-
-/**
- * The prompt a composer-driven send would carry: the trimmed draft, or a stand-in when only
- * attachments are staged. Module scope so `send()` and `interruptSend()` cannot drift apart on
- * what counts as sendable.
- */
-function composerPrompt(composer: UseComposerResult): string {
-  return composer.draft.trim()
-    || (composer.attachments.length > 0 || composer.folders?.length ? ATTACHMENTS_ONLY_PROMPT : '');
 }
 
 /** History hydration can replace a controller without an edit. Compare the accepted empty draft

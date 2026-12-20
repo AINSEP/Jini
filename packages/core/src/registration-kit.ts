@@ -642,7 +642,7 @@ function registrationFor(
 /** Ports a host binds to its current caller. The dispatcher owns input validation, authorization and approval. */
 export interface ToolProjectionInput {
   readonly registration: Pick<ToolRegistration, 'descriptor'>;
-  readonly admit: (required: { descriptor: ToolDescriptor }) => boolean;
+  readonly admit?: (required: { descriptor: ToolDescriptor }) => boolean;
   readonly invoke: NonNullable<ToolExecutionOptions['invokeTool']>;
 }
 
@@ -651,23 +651,15 @@ export interface ProjectedToolRegistration {
   readonly execute: (input: Record<string, unknown>) => Promise<unknown>;
 }
 
-/** Projects the input and dispatch for a registered tool when its host and scope admit it.
- * The frontend signal belongs to the authenticated session and is aborted on detachment or logout.
- */
+/** Projects a registered tool through the host dispatcher, with optional host admission. */
 export function projectToolRegistration(
   { registration, admit, invoke }: ToolProjectionInput,
   { authenticatedFrontend }: { authenticatedFrontend?: AbortSignal } = {},
 ): ProjectedToolRegistration | undefined {
   const { descriptor } = registration;
   const { id, inputSchema } = descriptor;
-  const allowed = (): boolean => {
-    if (descriptor.metadata?.callerScope === 'host-only') return false;
-    const liveScope = authenticatedFrontend
-      ? !authenticatedFrontend.aborted
-      : descriptor.metadata?.callerScope !== 'authenticated-frontend';
-    return liveScope && admit({ descriptor }) === true;
-  };
-  if (!allowed()) return undefined;
+  const hostAdmits = () => admit?.({ descriptor }) ?? true;
+  if (authenticatedFrontend?.aborted || !hostAdmits()) return undefined;
   const schema = { value: inputSchema };
   if (!isNonArrayRecord(schema) || schema.value.type !== 'object') {
     throw new Error(`Cannot project '${id}' without an object input schema`);
@@ -675,8 +667,9 @@ export function projectToolRegistration(
   return {
     inputSchema: schema.value as ProjectedToolRegistration['inputSchema'],
     execute: async input => {
-      // A retained tool can outlive its admission. The dispatcher still applies per-call policy and approval.
-      if (!allowed()) throw new ToolInputError({ message: `Tool '${id}' is unavailable for this caller` });
+      // A frontend dispatch closure can outlive its authenticated session.
+      if (authenticatedFrontend?.aborted) throw new ToolInputError({ message: 'The authenticated frontend session has ended' });
+      if (!hostAdmits()) throw new ToolInputError({ message: `The host denied tool '${id}'` });
       return invoke({ toolId: id, input });
     },
   };

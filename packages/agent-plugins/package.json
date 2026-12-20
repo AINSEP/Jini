@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/agent-plugins",
-  "version": "0.7.33",
+  "version": "0.7.34",
   "description": "Support for Agent Plugins: vendor-neutral manifest types and validators, installation, activation, digests and trusted contribution loading. Every Jini agent plugin ships here as its own subpath (@jini-ai/agent-plugins/<id>); resolving one never loads another plugin's files.",
   "license": "Apache-2.0",
   "repository": {
@@ -257,7 +257,7 @@
       ]
     },
     "optionalPeers": {
-      "@duckdb/node-api": "opt-in: import @jini-ai/agent-plugins/spreadsheets/duckdb — DuckDB SQL analysis requires @duckdb/node-api.",
+      "@duckdb/node-api": "opt-in: import @jini-ai/agent-plugins/spreadsheets/duckdb — DuckDB SQL analysis requires @duckdb/node-api; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs — the bundled spreadsheets plugin's server runtime loads it lazily for its SQL tools.",
       "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
       "imapflow": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load imapflow. Install it to enable standard mail.",
       "mailparser": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load mailparser. Install it to enable standard mail.",

@@ -103,21 +103,21 @@ describe('AgentRuntimePicker', () => {
     const { rerender } = render(
       <AgentRuntimePicker agents={agents} value={{ agentId: 'codex', model: 'gpt-5.6-terra' }} onChange={vi.fn()} />,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
     // The summary shows the release token, not the CLI's whole `--version` line ('codex-cli 0.145.0').
     expect(screen.getByText('Codex CLI · 0.145.0 · GPT-5.6-Terra')).toBeInTheDocument();
 
     // An id matching no available agent is the fail-closed state the summary has to represent.
     rerender(<AgentRuntimePicker agents={agents} value={{ agentId: 'missing' }} onChange={vi.fn()} />);
     expect(screen.getByText('No agent selected')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Choose AI runtime' })).toHaveTextContent('Choose agent');
+    expect(screen.getByRole('button', { name: 'Choose agent' })).toHaveTextContent('Choose agent');
   });
 
   it('marks the API mode as unconfigured and disables it until it is available', async () => {
     const { rerender } = render(
       <AgentRuntimePicker agents={agents} value={{ agentId: 'codex' }} onChange={vi.fn()} />,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
 
     expect(screen.getByText('not configured')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Use API · BYOK/ })).toBeDisabled();
@@ -164,7 +164,7 @@ describe('AgentRuntimePicker', () => {
   it('renders the short version in the picker row with the raw line as the status title', async () => {
     const withHermes: ChatPaneAgent[] = [...agents, { id: 'hermes', name: 'Hermes', available: true, version: hermesLine }];
     render(<AgentRuntimePicker agents={withHermes} value={{ agentId: 'codex' }} onChange={vi.fn()} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
 
     const row = screen.getByRole('radio', { name: 'Hermes · 2026.9.24' });
     const status = row.querySelector('.jini-runtime-agent__status');
@@ -238,9 +238,9 @@ describe('AgentRuntimePicker', () => {
 
   it('renders the reference runtime menu structure with agents, model, and reasoning', async () => {
     render(<PickerHarness />);
-    await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
 
-    expect(screen.getByRole('dialog', { name: 'Choose AI runtime' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Choose agent' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Codex CLI/ })).toHaveFocus();
     expect(screen.getByText('Local CLI')).toBeInTheDocument();
     expect(screen.getByText('Use Local CLI')).toBeInTheDocument();
@@ -272,10 +272,10 @@ describe('AgentRuntimePicker', () => {
         onChange={onChange}
       />,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
     await userEvent.click(screen.getByRole('radio', { name: /Claude Code/ }));
     expect(onChange).toHaveBeenCalledWith({ agentId: 'claude', model: 'claude-sonnet-5' });
-    expect(screen.getByRole('dialog', { name: 'Choose AI runtime' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Choose agent' })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /^Model:/ }));
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'GPT-6.1 Sol' }));
@@ -332,7 +332,7 @@ describe('AgentRuntimePicker', () => {
         onChange={onChange}
       />,
     );
-    expect(screen.getByRole('button', { name: 'Choose AI runtime' })).toHaveAttribute('title', 'Codex CLI · GPT-5.6-Terra');
+    expect(screen.getByRole('button', { name: 'Choose agent' })).toHaveAttribute('title', 'Codex CLI · GPT-5.6-Terra');
     const model = screen.getByRole('button', { name: 'Model: GPT-5.6-Terra' });
     const effort = screen.getByRole('button', { name: 'Reasoning: Medium' });
     expect(effort).toHaveTextContent('Medium');
@@ -374,7 +374,7 @@ describe('AgentRuntimePicker', () => {
     expect(screen.queryByRole('button', { name: /^Reasoning:/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Model: Claude Sonnet 5' })).toHaveTextContent(/^Sonnet 5$/);
     // Local mode's trigger is the icon alone, so it is marked never to shrink under its icon.
-    expect(screen.getByRole('button', { name: 'Choose AI runtime' })).toHaveClass('jini-runtime-trigger--icon-only');
+    expect(screen.getByRole('button', { name: 'Choose agent' })).toHaveClass('jini-runtime-trigger--icon-only');
 
     // API mode: neither CLI menu; the trigger names the provider's model and the popover keeps its picker.
     rerender(
@@ -389,31 +389,31 @@ describe('AgentRuntimePicker', () => {
     );
     expect(screen.queryByRole('button', { name: /^Model:/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Reasoning:/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Choose AI runtime' })).toHaveTextContent('gemini-2.5-flash-lite');
-    expect(screen.getByRole('button', { name: 'Choose AI runtime' })).not.toHaveClass('jini-runtime-trigger--icon-only');
+    expect(screen.getByRole('button', { name: 'Choose agent' })).toHaveTextContent('gemini-2.5-flash-lite');
+    expect(screen.getByRole('button', { name: 'Choose agent' })).not.toHaveClass('jini-runtime-trigger--icon-only');
   });
 
   it('supports upward/downward portal placement, Escape dismissal, and rescanning', async () => {
     const onRescan = vi.fn();
     const { rerender } = render(<PickerHarness onRescan={onRescan} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
-    const upward = screen.getByRole('dialog', { name: 'Choose AI runtime' });
+    await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
+    const upward = screen.getByRole('dialog', { name: 'Choose agent' });
     expect(upward.style.bottom).not.toBe('');
     await userEvent.click(screen.getByRole('button', { name: 'Rescan PATH' }));
     expect(onRescan).toHaveBeenCalledTimes(1);
     await userEvent.keyboard('x');
-    expect(screen.getByRole('dialog', { name: 'Choose AI runtime' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Choose agent' })).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog', { name: 'Choose AI runtime' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Choose AI runtime' })).toHaveFocus();
+    expect(screen.queryByRole('dialog', { name: 'Choose agent' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Choose agent' })).toHaveFocus();
 
     rerender(<PickerHarness placement="down" />);
-    await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
-    expect(screen.getByRole('dialog', { name: 'Choose AI runtime' }).style.top).not.toBe('');
+    await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
+    expect(screen.getByRole('dialog', { name: 'Choose agent' }).style.top).not.toBe('');
     await userEvent.click(document.body);
-    expect(screen.queryByRole('dialog', { name: 'Choose AI runtime' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Choose agent' })).not.toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Choose AI runtime' })).toHaveFocus();
+      expect(screen.getByRole('button', { name: 'Choose agent' })).toHaveFocus();
     });
   });
 
@@ -427,7 +427,7 @@ describe('AgentRuntimePicker', () => {
       />,
     );
     expect(screen.getByText('Choose agent')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
     expect(screen.getByText('No available code agents')).toBeInTheDocument();
     expect(screen.getByText('Scanning PATH…')).toBeInTheDocument();
   });
@@ -454,7 +454,7 @@ describe('AgentRuntimePicker', () => {
 
     it('shows the BYOK model and none of the local-CLI controls', async () => {
       renderApi({ providerLabel: 'Google Gemini', model: 'gemini-2.5-flash-lite' });
-      await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
 
       const dialog = screen.getByRole('dialog');
       expect(within(dialog).getByText('gemini-2.5-flash-lite')).toBeInTheDocument();
@@ -472,7 +472,7 @@ describe('AgentRuntimePicker', () => {
     // reference structure test above (line ~161) queries agent-icon <img>s that way, not by role.
     it('shows the provider brand mark on the trigger when byokRuntime supplies an iconId', async () => {
       renderApi({ providerLabel: 'Google Gemini', model: 'gemini-2.5-flash-lite', iconId: 'gemini' });
-      const trigger = screen.getByRole('button', { name: 'Choose AI runtime' });
+      const trigger = screen.getByRole('button', { name: 'Choose agent' });
       // @jini-ai/ui's bundled data URI, not a `/agent-icons/<id>.svg` host path — see the comment
       // on the reference-structure test above.
       expect(trigger.querySelector('img[src^="data:image/svg+xml;base64,"]')).toBeInTheDocument();
@@ -480,7 +480,7 @@ describe('AgentRuntimePicker', () => {
 
     it('falls back to a generic link glyph when byokRuntime has no iconId', async () => {
       renderApi({ providerLabel: 'Google Gemini', model: 'gemini-2.5-flash-lite' });
-      const trigger = screen.getByRole('button', { name: 'Choose AI runtime' });
+      const trigger = screen.getByRole('button', { name: 'Choose agent' });
       // No <img> at all — the fallback is the RemixIcon glyph, not a broken/missing brand asset.
       expect(trigger.querySelector('img')).not.toBeInTheDocument();
     });
@@ -488,7 +488,7 @@ describe('AgentRuntimePicker', () => {
     it('names the provider and model on the collapsed trigger, not the selected CLI', async () => {
       renderApi({ providerLabel: 'Google Gemini', model: 'gemini-2.5-flash-lite' });
 
-      const trigger = screen.getByRole('button', { name: 'Choose AI runtime' });
+      const trigger = screen.getByRole('button', { name: 'Choose agent' });
       expect(within(trigger).getByText('Google Gemini')).toBeInTheDocument();
       expect(within(trigger).getByText('gemini-2.5-flash-lite')).toBeInTheDocument();
       expect(within(trigger).queryByText('Claude Code')).not.toBeInTheDocument();
@@ -497,7 +497,7 @@ describe('AgentRuntimePicker', () => {
 
     it('falls back to a generic mode name rather than to a CLI label when nothing is configured', async () => {
       renderApi();
-      const trigger = screen.getByRole('button', { name: 'Choose AI runtime' });
+      const trigger = screen.getByRole('button', { name: 'Choose agent' });
       expect(within(trigger).getByText('API · BYOK')).toBeInTheDocument();
       expect(within(trigger).getByText('No model configured')).toBeInTheDocument();
       expect(within(trigger).queryByText('Claude Code')).not.toBeInTheDocument();
@@ -515,7 +515,7 @@ describe('AgentRuntimePicker', () => {
           agentIconBasePath="/vendor-icons"
         />,
       );
-      const trigger = screen.getByRole('button', { name: 'Choose AI runtime' });
+      const trigger = screen.getByRole('button', { name: 'Choose agent' });
       expect(trigger.querySelector('img')).toHaveAttribute('src', '/vendor-icons/gemini.svg');
     });
 
@@ -531,7 +531,7 @@ describe('AgentRuntimePicker', () => {
           onByokModelChange={() => {}}
         />,
       );
-      await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
       expect(document.querySelector('.jini-runtime-byok-model .jini-select-trigger')).toBeInTheDocument();
       expect(screen.queryByText('Set a model in the BYOK settings before sending a message.')).not.toBeInTheDocument();
     });
@@ -556,7 +556,7 @@ describe('AgentRuntimePicker', () => {
           onByokModelChange={onByokModelChange}
         />,
       );
-      await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
       await userEvent.click(document.querySelector('.jini-runtime-byok-model .jini-select-trigger')!);
       await userEvent.click(screen.getByRole('option', { name: 'gemini-3.1-pro-preview' }));
 
@@ -599,7 +599,7 @@ describe('AgentRuntimePicker', () => {
           />
         </div>,
       );
-      await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
       await userEvent.click(document.querySelector('.jini-runtime-byok-model .jini-select-trigger')!);
 
       // The POPOVER is what has to carry the theme: it portals to `document.body`, so the host's
@@ -639,7 +639,7 @@ describe('AgentRuntimePicker', () => {
           onByokModelChange={() => {}}
         />,
       );
-      await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
       await userEvent.click(document.querySelector('.jini-runtime-byok-model .jini-select-trigger')!);
       await userEvent.click(screen.getByRole('option', { name: 'gemini-3.1-pro-preview' }));
 
@@ -648,7 +648,7 @@ describe('AgentRuntimePicker', () => {
 
     it('still restores the whole local-CLI surface on a switch back', async () => {
       const { rerender } = renderApi({ providerLabel: 'Google Gemini', model: 'gemini-2.5-flash-lite' });
-      await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
       rerender(
         <AgentRuntimePicker
           agents={agents}
@@ -681,7 +681,7 @@ describe('AgentRuntimePicker', () => {
         onExecutionModeChange={onExecutionModeChange}
       />,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
     // Scoped to the popover: with no `byokRuntime` supplied the trigger ALSO falls back to this
     // same generic mode name, so an unscoped `getByText` now matches two nodes.
     expect(within(screen.getByRole('dialog')).getByText('API · BYOK')).toBeInTheDocument();
@@ -722,7 +722,7 @@ describe('AgentRuntimePicker', () => {
         scanning
       />,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
     expect(screen.getByRole('radio', { name: /Antigravity · Installed · sign-in required/ }))
       .toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Zed Agent · Installed/ })).toBeInTheDocument();
@@ -749,7 +749,7 @@ describe('AgentRuntimePicker', () => {
   it('wraps Tab focus inside the dialog and roves between its buttons', async () => {
     const user = userEvent.setup();
     render(<PickerHarness onRescan={() => {}} />);
-    await user.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+    await user.click(screen.getByRole('button', { name: 'Choose agent' }));
 
     const firstControl = screen.getByRole('button', { name: /Use Local CLI/ });
     const lastControl = screen.getByRole('button', { name: 'Rescan PATH' });
@@ -793,7 +793,7 @@ describe('AgentRuntimePicker', () => {
     render(
       <AgentRuntimePicker agents={agents} value={{ agentId: 'codex' }} onChange={() => {}} agentIconBasePath="/vendor-icons" />,
     );
-    const trigger = screen.getByRole('button', { name: 'Choose AI runtime' });
+    const trigger = screen.getByRole('button', { name: 'Choose agent' });
     expect(trigger.querySelector('img')).toHaveAttribute('src', '/vendor-icons/codex.svg');
     await userEvent.click(trigger);
     const radio = screen.getByRole('radio', { name: /Claude Code/ });
@@ -810,7 +810,7 @@ describe('AgentRuntimePicker', () => {
     render(
       <AgentRuntimePicker agents={mixedAgents} value={{ agentId: 'claude' }} onChange={() => {}} />,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
 
     const piRow = screen.getByRole('radio', { name: /Pi/ });
     expect(within(piRow).getByText('No tools')).toBeInTheDocument();
@@ -837,7 +837,7 @@ describe('AgentRuntimePicker', () => {
         daemonOnline={false}
       />,
     );
-    await user.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+    await user.click(screen.getByRole('button', { name: 'Choose agent' }));
     // API mode renders no CLI inventory at all, so the agent list's own empty state is not what
     // shows here — the BYOK block's is. (`No available code agents` stays covered by the
     // local-mode empty-state test above.) The premise this test needs is unchanged: neither mode
@@ -925,7 +925,7 @@ describe('BYOK reasoning', () => {
       executionMode="api" apiModeAvailable onByokModelChange={onByokModelChange}
       byokRuntime={{ model: 'api-model', reasoning: { value: 'high', options: reasoningOptions } }}
       onByokReasoningChange={onByokReasoningChange} />);
-    const runtime = screen.getByRole('button', { name: 'Choose AI runtime' });
+    const runtime = screen.getByRole('button', { name: 'Choose agent' });
     const effort = screen.getByRole('button', { name: 'Reasoning: Thorough' });
     expect(runtime.nextElementSibling).toBe(effort);
     await user.click(effort);

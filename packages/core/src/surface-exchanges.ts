@@ -82,7 +82,7 @@ export interface SurfaceExchangeBinding {
  * blocking moves the timeout story, it does not remove it, and a handler must be able to tell the
  * model something true about which happened.
  */
-export type SurfaceMessage = { status: 'received'; params: Record<string, unknown> } | { status: 'expired' } | { status: 'abandoned' };
+export type SurfaceMessage = { status: 'received'; params: Record<string, unknown>; respondedBy?: 'agent' | 'human' } | { status: 'expired' } | { status: 'abandoned' };
 /** Why a delivery did not reach an exchange. Reported to the browser, never to the model. */
 export type SurfaceDeliveryRejectionReason = 'unknown-or-closed' | 'binding-mismatch';
 export type DeliverResult = { ok: true } | { ok: false; reason: SurfaceDeliveryRejectionReason };
@@ -138,6 +138,8 @@ export type SurfaceExchangeConversation = Omit<SurfaceExchange, 'expiresAtMs'> &
  */
 export interface SurfaceDeliverySpec {
   exchangeId: string; params: Record<string, unknown>; principalId: string; toolId?: string; channel?: SurfaceAnswerChannel;
+  /** Set only by trusted response transports. */
+  respondedBy?: 'agent' | 'human';
 }
 /**
  * What the authoritative exchange reports about a confirmation card, in order: `open` once the card
@@ -148,7 +150,7 @@ export interface SurfaceDeliverySpec {
  */
 export type ApprovalReceipt =
   | { exchangeId: string; kind: 'open' }
-  | { exchangeId: string; kind: 'answered'; confirmed: boolean }
+  | { exchangeId: string; kind: 'answered'; confirmed: boolean; respondedBy?: 'agent' | 'human' }
   | { exchangeId: string; kind: 'ended'; reason: 'expired' | 'abandoned' };
 /**
  * Observe-only hook a host injects for confirmation exchanges on a run-bound (leased) call. Called
@@ -174,13 +176,13 @@ export interface SurfaceExchangeStore {
    * messages cannot reach anybody is a guaranteed deadlock, and taking the emitter here is what makes
    * that state unrepresentable rather than merely discouraged.
    */
-  open(args: { binding: SurfaceExchangeBinding; emit: SurfaceEmitter }, optional?: { onApprovalReceipt?: ApprovalReceiptObserver; approvalActivation?: ApprovalActivation }): SurfaceExchange;
+  open(args: { binding: SurfaceExchangeBinding; emit: SurfaceEmitter }, optional?: { onApprovalReceipt?: ApprovalReceiptObserver; approvalActivation?: ApprovalActivation; singleAnswer?: true }): SurfaceExchange;
   /**
    * Routes one inbound message to the exchange it names, queueing it if nothing is waiting yet.
    * See {@link SurfaceDeliverySpec} for why `toolId` is optional rather than part of
    * {@link SurfaceExchangeBinding} here.
    */
-  deliver(requiredArgs: Pick<SurfaceDeliverySpec, 'exchangeId' | 'params' | 'principalId'>, optionalArgs?: Pick<SurfaceDeliverySpec, 'toolId' | 'channel'>): DeliverResult;
+  deliver(requiredArgs: Pick<SurfaceDeliverySpec, 'exchangeId' | 'params' | 'principalId'>, optionalArgs?: Pick<SurfaceDeliverySpec, 'toolId' | 'channel' | 'respondedBy'>): DeliverResult;
   /**
    * Resolves which open exchange a TYPED answer is for, when the human named none.
    *

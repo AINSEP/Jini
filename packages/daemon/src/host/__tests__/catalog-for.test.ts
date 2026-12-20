@@ -263,11 +263,13 @@ it('refuses disabled remote descriptors and disabled scoped rows before reaching
   try {
     await views.prepare({ runId: 'a', scope: null, principal });
     const view = views.get({ runId: 'a' })!;
-    expect(view.registry.list({})).toEqual([]);
-    for (const id of ['remote.blocked', 'remote.disabled', 'remote.frontend']) {
+    expect(view.registry.list({}).map(tool => tool.id)).toEqual(['remote.frontend']);
+    for (const id of ['remote.blocked', 'remote.disabled']) {
       expect(view.catalog!.describe({ id })).toBeNull();
       await expect(views.executor.execute(call('a', id))).rejects.toThrow('not available');
     }
-    expect(execute).not.toHaveBeenCalled();
+    expect(view.catalog!.describe({ id: 'remote.frontend' })).toMatchObject({ id: 'remote.frontend' });
+    await expect(views.executor.execute(call('a', 'remote.frontend'))).resolves.toMatchObject({ output: 'remote' });
+    expect(execute).toHaveBeenCalledOnce();
   } finally { await views.close({}); }
 });

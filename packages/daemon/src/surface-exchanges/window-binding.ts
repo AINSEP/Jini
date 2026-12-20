@@ -9,6 +9,13 @@ export interface WindowOwnerSession {
   readonly sessionId: string;
 }
 
+type WindowRequest<Request> = {
+  request: Request;
+  windowToken: unknown;
+  /** Optional window claim for transports that already include one. */
+  windowId?: unknown;
+};
+
 type SessionResolver<Request> = (request: Request) =>
   WindowOwnerSession | null | Promise<WindowOwnerSession | null>;
 
@@ -30,7 +37,48 @@ export function createWindowExchangeBinding<Request>(
   const { mint, read } = createCredentialCodec({ now });
   const { digest } = createNodeCredentialCrypto({});
 
+  const changes = new Map<string, { surface: OwnerSurface; expiresAt: number }>();
+  const listeners = new Set<(surface: OwnerSurface) => void>();
+
+  function currentSurface(surface: OwnerSurface): OwnerSurface {
+    const changed = changes.get(surface.windowId)?.surface;
+    return changed?.ownerId === surface.ownerId ? { ...changed } : surface;
+  }
+
+  async function authenticate({ request, windowToken, windowId }: WindowRequest<Request>) {
+    // Request fields are untrusted and only the signed claims can supply identity.
+    if (typeof windowToken !== 'string') return null;
+    const session = await resolveSameOriginOwnerSession(request);
+    // Check the live owner session before reading the credential against the current clock.
+    if (!session) return null;
+    const claims = read(windowToken);
+    // Tokens from another owner or a previous login cannot authenticate this request.
+    if (claims?.ownerId !== session.ownerId || claims.sessionDigest !== digest({ token: session.sessionId })) return null;
+    const verifiedWindowId = claims.windowId;
+    // A window claim can constrain the verified result, but cannot override it.
+    if (typeof verifiedWindowId !== 'string' || (windowId !== undefined && windowId !== verifiedWindowId)) return null;
+    const scope = typeof claims.appId === 'string' ? { appId: claims.appId } : {};
+    return { surface: { ownerId: session.ownerId, windowId: verifiedWindowId, ...scope }, expiresAt: claims.expires as number };
+  }
+
   return {
+    currentSurface,
+    onRebind(listener: (surface: OwnerSurface) => void): () => void {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    /** The app ID comes from the host's authorized app selection. Omit it to return to window-only scope. */
+    async rebind({ appId, ...request }: WindowRequest<Request> & { appId?: string }): Promise<OwnerSurface | null> {
+      const verified = await authenticate(request);
+      if (!verified) return null;
+      const { ownerId, windowId } = verified.surface;
+      const surface = { ownerId, windowId, ...(appId === undefined ? {} : { appId }) };
+      // Keep overrides only for the lifetime of their original bearer.
+      for (const [id, change] of changes) if (change.expiresAt <= now()) changes.delete(id);
+      changes.set(windowId, { surface, expiresAt: verified.expiresAt });
+      for (const listener of [...listeners]) listener({ ...surface });
+      return { ...surface };
+    },
     /** The optional app ID comes from the host's authorized app selection. */
     async register({ request, appId }: { request: Request; appId?: string }): Promise<{
       surface: OwnerSurface; windowToken: string; expiresAt: number;
@@ -46,26 +94,10 @@ export function createWindowExchangeBinding<Request>(
       return read(windowToken) ? { surface, windowToken, expiresAt } : null;
     },
 
-    async resolve({ request, windowToken, windowId }: {
-      request: Request;
-      /** Read the bearer from the request's private credential header. */
-      windowToken: unknown;
-      /** Optional window claim for transports that already include one. */
-      windowId?: unknown;
-    }): Promise<OwnerSurface | null> {
-      // Request fields are untrusted and only the signed claims can supply identity.
-      if (typeof windowToken !== 'string') return null;
-      const session = await resolveSameOriginOwnerSession(request);
-      // Check the live owner session before reading the credential against the current clock.
-      if (!session) return null;
-      const claims = read(windowToken);
-      // Tokens from another owner or a previous login cannot authenticate this request.
-      if (claims?.ownerId !== session.ownerId || claims.sessionDigest !== digest({ token: session.sessionId })) return null;
-      const verifiedWindowId = claims.windowId;
-      // A window claim can constrain the verified result, but cannot override it.
-      if (typeof verifiedWindowId !== 'string' || (windowId !== undefined && windowId !== verifiedWindowId)) return null;
-      const scope = typeof claims.appId === 'string' ? { appId: claims.appId } : {};
-      return { ownerId: session.ownerId, windowId: verifiedWindowId, ...scope };
+    /** Read the bearer from the request's private credential header. */
+    async resolve(request: WindowRequest<Request>): Promise<OwnerSurface | null> {
+      const verified = await authenticate(request);
+      return verified ? currentSurface(verified.surface) : null;
     },
   };
 }

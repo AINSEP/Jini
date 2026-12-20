@@ -1,19 +1,19 @@
-/** Owner grant changes reuse the connection's original untrusted tool snapshot (R5). */
+import { isDeepStrictEqual } from 'node:util';
+/** Registry scopes for live roster connections and their most recent tool listings. */
 import { createToolRegistrationScope, type ToolRegistry, type ToolRegistration } from '@jini-ai/core';
 import type { ResolvedFederatedConnection } from './config.js';
 import type { McpSessionPort, RemoteToolDescriptor, FederatedMcpConnectionConfig, FederatedConnectionOrigin } from './ports.js';
 import type { FederatedAdmissionReport } from './trust.js';
-import { buildFederatedMcpRegistrations, type FederationDeps } from './registrations.js';
+import { buildFederatedMcpRegistrations, federateSession, type FederationDeps } from './registrations.js';
 
 interface FrozenConnection {
   readonly session: McpSessionPort;
-  readonly config: FederatedMcpConnectionConfig;
-  readonly tools: readonly RemoteToolDescriptor[];
+  config: FederatedMcpConnectionConfig;
+  tools: readonly RemoteToolDescriptor[];
   readonly deps: FederationDeps;
   readonly buildRegistrations: typeof buildFederatedMcpRegistrations;
   readonly scope: ReturnType<typeof createToolRegistrationScope>;
   ids: ReadonlySet<string>;
-  grantsKey: string;
   visible: boolean;
   sourcePresent: boolean;
 }
@@ -35,11 +35,6 @@ export function readFrozenFederationToolNames(
   return frozen.tools.map(tool => tool.name);
 }
 
-/** Compare only owner grants; remote definitions, endpoint identity and read trust remain frozen. */
-function grantsKey({ config }: { config: FederatedMcpConnectionConfig }, _options = {}): string {
-  return JSON.stringify([config.allowedToolNames, config.writeAllowedToolNames]);
-}
-
 /** Register one roster source in the existing core revocation scope and retain its first listing.
  * @returns Registered tool ids; remote snapshots stay private to this registry's lifetime.
  * @throws Core scope/collision errors before publishing a partial replacement.
@@ -54,7 +49,7 @@ export function registerFrozenFederationConnection(
   const connections = connectionsByRegistry.get(registry) ?? new Map<string, FrozenConnection>();
   connectionsByRegistry.set(registry, connections);
   const ids = registrations.map(registration => registration.descriptor.id);
-  connections.set(config.connectionId, { scope, session, deps, buildRegistrations, config: structuredClone(config), tools: structuredClone(tools), ids: new Set(ids), grantsKey: grantsKey({ config }), visible: true, sourcePresent: true });
+  connections.set(config.connectionId, { scope, session, deps, buildRegistrations, config: structuredClone(config), tools: structuredClone(tools), ids: new Set(ids), visible: true, sourcePresent: true });
   return ids;
 }
 
@@ -65,49 +60,60 @@ function hideConnection({ frozen }: { frozen: FrozenConnection }, _options = {})
   frozen.visible = false;
 }
 
-/** Restore or re-grant only the original endpoint, with original schemas and classifications.
- * @complexity O(n+t) registry collision checking and rebuilding for t frozen tools; no I/O.
- */
-function refreshConnection({ registry, frozen, current }: { registry: ToolRegistry; frozen: FrozenConnection; current: ResolvedFederatedConnection | undefined }, _options = {}): FederatedAdmissionReport | { status: 'source-removed'; changed: boolean } | null {
-  if (!current) {
-    const changed = frozen.sourcePresent;
-    hideConnection({ frozen });
-    frozen.sourcePresent = false;
-    return { status: 'source-removed', changed };
-  }
-  frozen.sourcePresent = true;
-  if (JSON.stringify(current.config.origin) !== JSON.stringify(frozen.config.origin)) { hideConnection({ frozen }); return null; }
-  const key = grantsKey({ config: current.config });
-  if (frozen.visible && key === frozen.grantsKey) return null;
-  const config = { ...frozen.config, allowedToolNames: current.config.allowedToolNames, writeAllowedToolNames: current.config.writeAllowedToolNames };
+/** Revalidate the live listing, keeping the current registry generation if listing fails. */
+async function refreshConnection({ registry, frozen, current }: {
+  registry: ToolRegistry; frozen: FrozenConnection; current: ResolvedFederatedConnection;
+}): Promise<FederatedAdmissionReport | null> {
+  const config = { ...current.config, ...(frozen.config.sourceHost === undefined ? {} : { sourceHost: frozen.config.sourceHost }) };
   const nativeToolIds = new Set(registry.list({}).map(tool => tool.id).filter(id => !frozen.ids.has(id)));
-  const { registrations, report } = frozen.buildRegistrations({ config, tools: frozen.tools, session: frozen.session, deps: frozen.deps, nativeToolIds });
+  const { registrations, report, frozenTools } = await federateSession({
+    config, session: frozen.session, deps: frozen.deps, nativeToolIds, buildRegistrations: frozen.buildRegistrations,
+  });
+  if (frozen.visible && isDeepStrictEqual(config, frozen.config) && isDeepStrictEqual(frozenTools, frozen.tools)) return null;
   frozen.scope.replace({ registrations });
+  frozen.tools = frozenTools;
   frozen.ids = new Set(registrations.map(registration => registration.descriptor.id));
-  frozen.grantsKey = key;
+  frozen.config = structuredClone(config);
   frozen.visible = true;
   return report;
 }
 
-/** Apply current owner grants to already connected roster sources without tools/list or connect.
- * Missing sources are hidden; changed identities remain hidden until a new connection is admitted.
- * @returns Updated reports and sources withdrawn in this pass; frozen definitions never widen.
- * @throws Collision errors from the core's atomic registration-scope replacement.
- * @complexity O(c + r*(n+t)) for c sources, r changed grants, n registered tools, t frozen tools;
- * no database, filesystem, polling or remote I/O.
- */
-export function refreshFrozenFederationGrants(
+async function refreshVisibleConnection({ registry, frozen, current }: {
+  registry: ToolRegistry; frozen: FrozenConnection; current: ResolvedFederatedConnection;
+}) {
+  frozen.sourcePresent = true;
+  // A listing error must not prevent refreshing another roster connection.
+  const report = await refreshConnection({ registry, frozen, current }).catch(() => null);
+  return report ? [{ connectionId: current.config.connectionId, report, isPreset: false }] : [];
+}
+
+/** Update existing sources and release replaced sessions before their new identity connects. */
+export async function refreshFrozenFederationGrants(
   { registry, connections }: { registry: ToolRegistry; connections: readonly ResolvedFederatedConnection[] },
   _options = {},
 ) {
   const currentById = new Map(connections.map(connection => [connection.config.connectionId, connection]));
   const reports = [];
   const removedConnectionIds: string[] = [];
-  for (const [connectionId, frozen] of connectionsByRegistry.get(registry) ?? []) {
-    const result = refreshConnection({ registry, frozen, current: currentById.get(connectionId) });
-    if (result && 'status' in result) {
-      if (result.changed) removedConnectionIds.push(connectionId);
-    } else if (result) reports.push({ connectionId, report: result, isPreset: false });
+  const replaceConnectionIds: string[] = [];
+  const active = connectionsByRegistry.get(registry);
+  for (const [connectionId, frozen] of active ?? []) {
+    const current = currentById.get(connectionId);
+    if (!current) {
+      if (frozen.sourcePresent) removedConnectionIds.push(connectionId);
+      hideConnection({ frozen });
+      frozen.sourcePresent = false;
+      continue;
+    }
+    if (!isDeepStrictEqual(current.config.origin, frozen.config.origin)) {
+      // Revoke old handlers before opening a replacement endpoint.
+      hideConnection({ frozen });
+      active?.delete(connectionId);
+      replaceConnectionIds.push(connectionId);
+      await frozen.session.close({}).catch(() => undefined);
+    } else {
+      reports.push(...await refreshVisibleConnection({ registry, frozen, current }));
+    }
   }
-  return { reports, removedConnectionIds };
+  return { reports, removedConnectionIds, replaceConnectionIds };
 }

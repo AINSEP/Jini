@@ -31,7 +31,6 @@ export const ID: ChatDictionary = {
   "Chat": "Obrolan",
   "Chat settings": "Setelan obrolan",
   "Checking working directory…": "Memeriksa direktori kerja…",
-  "Choose AI runtime": "Pilih lingkungan eksekusi AI",
   "Choose a model to send.": "Pilih model untuk mengirim.",
   "Choose a reasoning effort to send.": "Pilih tingkat penalaran untuk mengirim.",
   "Choose agent": "Pilih agen",

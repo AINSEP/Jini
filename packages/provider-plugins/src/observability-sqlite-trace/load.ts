@@ -5,6 +5,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import type { PluginProviderResource } from '@jini-ai/core/contracts/plugin-sdk';
+import { enableTraceWal } from './node-database.js';
 import type { OpenSqliteTraceDatabase } from './contract.js';
 import type { SqliteTraceDiagnostic, SqliteTraceFailureObservability } from './failures.js';
 
@@ -45,6 +46,22 @@ export type SqliteTraceProviderLoader = (
   },
 ) => Promise<PluginProviderResource>;
 
+const contracts = [
+  { contract: 'ai_trace', validate: (provider: { provider: unknown }) => hasMethods(provider, ['record']) },
+  { contract: 'observability', validate: (provider: { provider: unknown }) => hasMethods(provider, [
+    'trackRequest', 'trackDbQuery', 'trackOutboundCall', 'trackAgentRun', 'trackOperation', 'reportError', 'metric',
+  ]) },
+] as const;
+
+export type SqliteTraceProvidersLoader = (
+  required: Omit<Parameters<SqliteTraceProviderLoader>[0], 'contract'> & { contracts: typeof contracts },
+  options: Pick<Parameters<SqliteTraceProviderLoader>[1], 'factoryOptions'>,
+) => Promise<{ ports: ReadonlyMap<string, unknown>; dispose(): Promise<void> }>;
+
+type TraceLoader =
+  | { settings: OpenSqliteTraceSettings; loadProviders: SqliteTraceProvidersLoader; loadProvider?: never }
+  | { settings: OpenSqliteTraceSettings; loadProvider: SqliteTraceProviderLoader; loadProviders?: never };
+
 export interface SqliteTraceHandle {
   aiTrace: AiTraceSink;
   observability: ObservabilityPort;
@@ -72,12 +89,7 @@ const open: OpenSqliteTraceDatabase = ({ path }) => {
   const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path, { timeout: 5000 });
-  try {
-    db.exec('PRAGMA journal_mode = WAL');
-  } catch (error) {
-    db.close();
-    throw error;
-  }
+  enableTraceWal(db);
   return {
     exec: ({ sql }) => db.exec(sql),
     run: ({ sql, params = [] }) => Number(db.prepare(sql).run(...params).changes),
@@ -106,7 +118,7 @@ async function closeProviders(providers: readonly PluginProviderResource[]): Pro
 
 /** Open both ports from the integrity-checked SQLite trace plugin without a site or daemon. */
 export async function openSqliteTrace(
-  { settings, loadProvider }: { settings: OpenSqliteTraceSettings; loadProvider: SqliteTraceProviderLoader },
+  { settings, loadProvider, loadProviders }: TraceLoader,
   options: OpenSqliteTraceOptions = {},
 ): Promise<SqliteTraceHandle> {
   const required = {
@@ -117,15 +129,29 @@ export async function openSqliteTrace(
     open, exactSecrets: options.exactSecrets ?? [], failureObservability: options.failureObservability,
     onFailure: (event: SqliteTraceDiagnostic) => options.onFailure?.(event.error, event),
   };
-  const ai = await loadProvider({ ...required, contract: 'ai_trace' }, {
-    factoryOptions, validate: provider => hasMethods(provider, ['record']),
-  });
+  // Existing single-contract adapters remain usable. A batch adapter owns one plugin setup.
+  if (loadProviders) {
+    const host = await loadProviders({ ...required, contracts }, { factoryOptions });
+    let closing: Promise<void> | undefined;
+    return {
+      aiTrace: host.ports.get('ai_trace') as AiTraceSink, observability: host.ports.get('observability') as ObservabilityPort,
+      close: () => closing ??= host.dispose(),
+    };
+  }
+  return openSeparateProviders(required, loadProvider, factoryOptions);
+}
+
+async function openSeparateProviders(
+  required: Omit<Parameters<SqliteTraceProviderLoader>[0], 'contract'>,
+  loadProvider: SqliteTraceProviderLoader,
+  factoryOptions: Readonly<Record<string, unknown>>,
+): Promise<SqliteTraceHandle> {
+  const [aiContract, telemetryContract] = contracts;
+  const ai = await loadProvider({ ...required, contract: aiContract.contract }, { factoryOptions, validate: aiContract.validate });
   let telemetry: PluginProviderResource;
   try {
-    telemetry = await loadProvider({ ...required, contract: 'observability' }, {
-      factoryOptions,
-      validate: provider => hasMethods(provider, ['trackRequest', 'trackDbQuery', 'trackOutboundCall',
-        'trackAgentRun', 'trackOperation', 'reportError', 'metric']),
+    telemetry = await loadProvider({ ...required, contract: telemetryContract.contract }, {
+      factoryOptions, validate: telemetryContract.validate,
     });
   } catch (error) {
     await closeProviders([ai]).catch(cleanup => { throw new AggregateError([error, cleanup], 'Could not start SQLite tracing.'); });

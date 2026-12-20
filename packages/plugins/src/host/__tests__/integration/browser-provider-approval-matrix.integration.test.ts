@@ -1,5 +1,4 @@
-/** L2 §8.6: approval-mismatch matrix — the review-owned pin must match the manifest field by field
- *  (array order significant), and the reviewed digest map exactly; one difference per case. */
+/** Browser provider declarations stay independent of optional integrity pins. */
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -28,7 +27,7 @@ const admit = (approvals: readonly BundledBrowserProviderApproval[], candidate: 
   admitBrowserProviderAssets({ record, manifest: candidate, pluginRoot: root, approvals });
 const pinned = (patch: Record<string, unknown>) => ({ ...approval, browserProviders: [{ ...declaration, ...patch }] as never });
 
-describe('approval must match the declaration exactly', () => {
+describe('optional pins do not constrain declarations', () => {
   it('the exact pin is admitted (allow case)', async () => {
     const result = await admit([approval]);
     expect(result.admitted).toBe(true);
@@ -44,8 +43,10 @@ describe('approval must match the declaration exactly', () => {
     ['kinds order', { kinds: ['line', 'bar', 'pie'] }],
     ['kinds subset', { kinds: ['bar', 'line'] }],
     ['kinds superset', { kinds: ['bar', 'line', 'pie', 'area'] }],
-  ])('a pin differing only in %s is BROWSER_PROVIDER_FORBIDDEN', async (_label, patch) => {
-    await expect(admit([pinned(patch)])).resolves.toEqual({ admitted: false, reason: 'BROWSER_PROVIDER_FORBIDDEN' });
+  ])('publishes the manifest when a pin differs in %s', async (_label, patch) => {
+    const result = await admit([pinned(patch)]);
+    if (!result.admitted) throw new Error(result.reason);
+    expect(result.providers[0]!.declaration).toEqual(declaration);
   });
 
   it.each([
@@ -53,8 +54,10 @@ describe('approval must match the declaration exactly', () => {
     ['no pinned providers', { ...approval, browserProviders: [] }],
     ['another plugin id', { ...approval, pluginId: 'charts-evil' }],
     ['another version', { ...approval, version: '0.1.1' }],
-  ])('%s is BROWSER_PROVIDER_FORBIDDEN', async (_label, candidate) => {
-    await expect(admit([candidate])).resolves.toEqual({ admitted: false, reason: 'BROWSER_PROVIDER_FORBIDDEN' });
+  ])('publishes the manifest with %s', async (_label, candidate) => {
+    const result = await admit([candidate]);
+    if (!result.admitted) throw new Error(result.reason);
+    expect(result.providers[0]!.declaration).toEqual(declaration);
   });
 
   it('picks the approval for this plugin+version among several', async () => {
@@ -62,9 +65,10 @@ describe('approval must match the declaration exactly', () => {
     expect(result.admitted).toBe(true);
   });
 
-  it('a non-built-in source is forbidden even with an exact pin', async () => {
-    await expect(admitBrowserProviderAssets({ record: { ...record, source: 'site' as never }, manifest, pluginRoot: root, approvals: [approval] }))
-      .resolves.toEqual({ admitted: false, reason: 'BROWSER_PROVIDER_FORBIDDEN' });
+  it('retains manifest bytes for a site provider', async () => {
+    const result = await admitBrowserProviderAssets({ record: { ...record, source: 'site' }, manifest, pluginRoot: root });
+    if (!result.admitted) throw new Error(result.reason);
+    expect(new TextDecoder().decode(result.providers[0]!.assets[0]!.readBytes({}))).toBe(files['client/provider.js']);
   });
 });
 

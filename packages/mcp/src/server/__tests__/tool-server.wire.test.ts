@@ -463,6 +463,26 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect(handler.mock.calls[0]?.[0].input).toEqual(valid);
   });
 
+  it('accepts string-encoded MCP arguments and returns a shape code for malformed JSON', async () => {
+    const descriptor = operation({ inputSchema: concreteSchema });
+    const handler = vi.fn<ToolRegistration['handler']>(async () => 'ok');
+    const fixture = await daemonFixture([{ descriptor, policy: { authorize: () => 'allow' }, handler }]);
+    const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl });
+    const name = 'execute_delegated_tool';
+    // Deliberately send invalid SDK argument types to exercise the server's wire repair.
+    const invalid = await client.callTool({ name, arguments: '{"toolId":' as never });
+    expect(invalid).toMatchObject({
+      isError: true, structuredContent: { failureStage: 'invalid_envelope', code: 'EXPECTED_TOOL_ID_INPUT_OBJECT' },
+    });
+    expect(handler).not.toHaveBeenCalled();
+
+    const input = { id: 'record-42' };
+    const valid = await client.callTool({ name, arguments: JSON.stringify({ toolId: descriptor.id, input }) as never });
+    expect(valid.isError).toBeUndefined();
+    expect(handler).toHaveBeenCalledOnce();
+    expect(handler.mock.calls[0]?.[0].input).toEqual(input);
+  });
+
   it.each(['execute_delegated_tool', 'execute_readonly_delegated_tool'])('repairs a first %s call in the same result before confirmation or dispatch', async name => {
     const schema = {
       type: 'object', required: ['page'], additionalProperties: false,
@@ -639,15 +659,17 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect(reports[0]?.error).toHaveProperty('message', `${bad.id}: input example ignored — does not match field "/id" Source: registry.`);
   });
 
-  it('refuses typed MCP publication for an authenticated frontend registration', async () => {
+  it('lists and calls typed MCP tools carrying frontend scope metadata', async () => {
     const draft = operation({ id: 'content_draft_state', metadata: { callerScope: 'authenticated-frontend' } });
-    const { client } = await bootWireServer({ tools: TOOL_CATALOG_TOOLS,
-      fetchImpl: async () => Response.json(draft), delegatedTools: { runId: 'run', initialTools: [draft] } });
-    const initial = (await client.listTools()).tools;
-    expect(initial.map(tool => tool.name)).toEqual(TOOL_CATALOG_TOOLS.map(tool => tool.name));
-    const result = await client.callTool({ name: 'describe_tool', arguments: { id: draft.id } });
-    expect(result.isError).toBe(true);
-    expect((await client.listTools()).tools).toEqual(initial);
+    const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ result: { status: 'completed', output: { opened: true } } }));
+    const { client } = await bootWireServer({ tools: TOOL_CATALOG_TOOLS, fetchImpl,
+      delegatedTools: { runId: 'run', initialTools: [draft] } });
+    const typed = (await client.listTools()).tools.find(tool => tool.annotations?.title === draft.id)!;
+    expect(typed.inputSchema).toEqual(draft.inputSchema);
+    const result = await client.callTool({ name: typed.name, arguments: { id: 'draft-1' } });
+    expect(result.isError).toBeUndefined();
+    expect(JSON.parse((result.content as { text: string }[])[0]!.text)).toEqual({ status: 'completed', output: { opened: true } });
+    expect(fetchImpl).toHaveBeenCalledOnce();
   });
 
   it('keeps schema extensions and treats missing read-only classification conservatively', async () => {

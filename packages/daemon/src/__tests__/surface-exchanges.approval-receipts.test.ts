@@ -33,7 +33,7 @@ test('receipts arrive in order: open after the first emission, then one answered
   const answer = exchange.receive({});
   expect(f.store.deliver({ exchangeId: 'card-1', principalId: 'owner', params: { decision: 'confirm' } })).toEqual({ ok: true });
   expect(f.receipts.map((r) => r.receipt)).toEqual([
-    { exchangeId: 'card-1', kind: 'open' }, { exchangeId: 'card-1', kind: 'answered', confirmed: true }]);
+    { exchangeId: 'card-1', kind: 'open' }, { exchangeId: 'card-1', kind: 'answered', confirmed: true, respondedBy: 'human' }]);
   expect(await answer).toEqual({ status: 'received', params: { decision: 'confirm' } });
   exchange.close({}); // a normal close after the answer must not turn "owner said yes" into "ended"
   expect(f.receipts).toHaveLength(2);
@@ -48,7 +48,7 @@ test('the answered receipt is reported before the waiting handler resumes', asyn
   f.store.deliver({ exchangeId: 'card-1', principalId: 'owner', params: { decision: 'cancel' } });
   await answer;
   expect(seenAtResume).toEqual([2]);
-  expect(f.receipts[1]!.receipt).toEqual({ exchangeId: 'card-1', kind: 'answered', confirmed: false });
+  expect(f.receipts[1]!.receipt).toEqual({ exchangeId: 'card-1', kind: 'answered', confirmed: false, respondedBy: 'human' });
 });
 
 test('a fast answer during the first emission still reports open before answered', async () => {
@@ -71,7 +71,7 @@ test('a wrong principal, a wrong tool and a duplicate delivery report nothing', 
   f.store.deliver({ exchangeId: 'card-1', principalId: 'owner', params: { decision: 'cancel' } });
   f.store.deliver({ exchangeId: 'card-1', principalId: 'owner', params: { decision: 'confirm' } }); // queued duplicate
   expect(f.receipts.map((r) => r.receipt)).toEqual([
-    { exchangeId: 'card-1', kind: 'open' }, { exchangeId: 'card-1', kind: 'answered', confirmed: false }]);
+    { exchangeId: 'card-1', kind: 'open' }, { exchangeId: 'card-1', kind: 'answered', confirmed: false, respondedBy: 'human' }]);
 });
 
 test('a run abort with no answer reports ended abandoned; nothing is reported before the card was emitted', async () => {

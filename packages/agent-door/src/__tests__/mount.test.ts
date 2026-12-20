@@ -101,18 +101,22 @@ it('runs the same logical turn over HTTP and the stdio executable through a rend
 
 it.each([
   { dev: false, testProfile: true, env: '1', allowed: false },
+  { dev: false, testProfile: false, env: '0', allowAgentSelfApproval: true, allowed: true },
+  { dev: true, testProfile: true, env: '1', allowAgentSelfApproval: false, allowed: false },
   { dev: true, testProfile: false, env: '0', allowed: false },
   { dev: true, testProfile: true, env: '0', allowed: true },
   { dev: true, testProfile: false, env: '1', allowed: true },
-])('enforces the isolated profile across both routes %j', async ({ dev, testProfile, env, allowed }) => {
-  const local = createApprovalRegistry('local');
-  const remote = createApprovalRegistry('remote');
+])('enforces the isolated profile across both routes %j', async ({ dev, testProfile, env, allowAgentSelfApproval, allowed }) => {
+  const auditResponse = vi.fn();
+  const local = createApprovalRegistry('local', { auditResponse });
+  const remote = createApprovalRegistry('remote', { auditResponse });
   const respond = vi.fn(() => true);
   local.register({ choices: ['yes'], humanOnly: true, runId: 'one' }, respond);
   remote.register({ choices: ['yes'], agentMayConfirm: false, runId: 'two' }, respond);
   const target = createDoorChannel();
   const serving = serveDoorChat(target.binding, observeChatPanes(), [remote]);
   const door = await mountAgentDoor({ ...ports, appId, enabled: true, dev, testProfile, target,
+    ...(allowAgentSelfApproval !== undefined && { allowAgentSelfApproval }),
     approvals: [local], env: { JINI_AGENT_DOOR: '1', JINI_AGENT_DOOR_TEST_PROFILE: env }, audit: vi.fn() });
   async function invoke(name: string, input = {}) {
     const response = await (await post(name, input)).json();
@@ -124,10 +128,17 @@ it.each([
     expect(await invoke('approvals.list', { runId: 'two' })).toEqual([cards[1]]);
     for (const card of cards) {
       const input = { id: card.id, decision: 'yes' };
-      expect(await invoke('approvals.answer', input)).toEqual({ accepted: allowed });
-      expect(await invoke('approvals.answer', input)).toEqual({ accepted: false });
+      const expected = allowed ? { accepted: true } : {
+        accepted: false, code: 'ALLOW_AGENT_SELF_APPROVAL_DISABLED', message: expect.stringContaining('allowAgentSelfApproval'),
+      };
+      expect(await invoke('approvals.answer', input)).toEqual(expected);
+      expect(await invoke('approvals.answer', input)).toEqual(allowed ? { accepted: false } : expected);
     }
     expect(respond).toHaveBeenCalledTimes(allowed ? 2 : 0);
+    expect(auditResponse.mock.calls).toEqual(allowed ? [
+      [{ approvalId: expect.any(String), respondedBy: 'agent', decision: 'yes' }],
+      [{ approvalId: expect.any(String), respondedBy: 'agent', decision: 'yes' }],
+    ] : []);
   } finally { await door.close(); await serving; }
 });
 

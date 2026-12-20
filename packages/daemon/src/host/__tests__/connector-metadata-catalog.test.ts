@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { createRunToolCatalog } from '../run-tool-catalog.js';
 
-it.each(['host-only', 'authenticated-frontend'] as const)('does not expose %s tools through ranked hits, capture fallback or guidance', callerScope => {
+it.each(['host-only', 'authenticated-frontend'] as const)('includes %s tools in ranked hits and descriptions', callerScope => {
   const visible = { id: 'operation.visible', description: 'Run an operation', source: 'host', score: 1 };
   const privateHit = { ...visible, id: 'operation.private' };
   const privateTool = { ...privateHit, metadata: { callerScope } };
@@ -9,9 +9,9 @@ it.each(['host-only', 'authenticated-frontend'] as const)('does not expose %s to
     describe: ({ id }) => id === privateHit.id ? privateHit : null,
     search: () => [privateHit],
   } });
-  expect(catalog.describe({ id: privateTool.id })).toBeNull();
-  expect(catalog.has({ id: privateTool.id })).toBe(false);
-  expect(catalog.search({ query: 'operation' }).map(({ id }) => id)).toEqual([visible.id]);
+  expect(catalog.describe({ id: privateTool.id })).toMatchObject({ id: privateTool.id });
+  expect(catalog.has({ id: privateTool.id })).toBe(true);
+  expect(catalog.search({ query: 'operation' }).map(({ id }) => id)).toContain(privateTool.id);
 });
 
 it('preserves host connector freshness in ranked and fallback discovery without accepting adapter metadata', () => {

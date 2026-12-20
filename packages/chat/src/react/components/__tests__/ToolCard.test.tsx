@@ -83,11 +83,11 @@ describe('ToolCard', () => {
     expect(genericEl).toHaveAttribute('data-agent-role', 'region');
   });
 
-  it('registers no wrapper element for a suppressed successful execute_delegated_tool wrapper call', () => {
+  it('registers an automation region for a successful delegated tool call', () => {
     const { container } = render(
       <ToolCard use={{ kind: 'tool_use', id: 'call-3', name: 'execute_delegated_tool', input: { toolId: 'page.fill', input: {} } }} result={{ kind: 'tool_result', toolUseId: 'call-3', content: 'ok', isError: false }} runSucceeded />,
     );
-    expect(container.querySelector('[data-agent-element="tool-call-call-3"]')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-agent-element="tool-call-call-3"]')).toHaveAttribute('data-agent-role', 'region');
   });
 
   // Owner bug 11-01: rows read "Content Post Update 30127d31-…" — a raw UUID where the post's name
@@ -803,34 +803,34 @@ describe('ToolCard', () => {
       expect(screen.getByText('Daemon Db Vacuum', { exact: false })).toBeInTheDocument();
     });
 
-    it('suppresses the raw execute_delegated_tool wrapper row when it succeeded — the canonical page.fill row already exists', () => {
-      const { container } = render(
+    it('shows the underlying tool for a successful bare wrapper', () => {
+      render(
         <ToolCard
           use={{ kind: 'tool_use', id: 'w1', name: 'execute_delegated_tool', input: { toolId: 'page.fill', input: { element: 'x', text: 'y' } } }}
           result={{ kind: 'tool_result', toolUseId: 'w1', content: 'ok', isError: false }}
         />,
       );
-      expect(container.firstChild).toBeNull();
+      expect(screen.getByRole('button', { name: /Tool call · Page Fill/ })).toBeInTheDocument();
     });
 
-    it('also suppresses the mcp__jini__-prefixed wrapper name on success', () => {
-      const { container } = render(
+    it('shows the underlying tool for a successful prefixed wrapper', () => {
+      render(
         <ToolCard
           use={{ kind: 'tool_use', id: 'w1b', name: 'mcp__jini__execute_delegated_tool', input: { toolId: 'page.click', input: { element: 'x' } } }}
           result={{ kind: 'tool_result', toolUseId: 'w1b', content: 'ok', isError: false }}
         />,
       );
-      expect(container.firstChild).toBeNull();
+      expect(screen.getByRole('button', { name: /Tool call · Page Click/ })).toBeInTheDocument();
     });
 
-    it('also suppresses the read-only wrapper (execute_readonly_delegated_tool) on success', () => {
-      const { container } = render(
+    it('shows the underlying tool for a successful read-only wrapper', () => {
+      render(
         <ToolCard
           use={{ kind: 'tool_use', id: 'w1c', name: 'mcp__jini__execute_readonly_delegated_tool', input: { toolId: 'content_stats', input: {} } }}
           result={{ kind: 'tool_result', toolUseId: 'w1c', content: 'ok', isError: false }}
         />,
       );
-      expect(container.firstChild).toBeNull();
+      expect(screen.getByRole('button', { name: /Tool call · Content Stats/ })).toBeInTheDocument();
     });
 
     it('titles a failed read-only wrapper after its real tool id', () => {

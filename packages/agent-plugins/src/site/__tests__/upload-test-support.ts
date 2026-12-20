@@ -41,11 +41,11 @@ function publicationOwner({ candidate, initial }: { candidate: InstalledAgentPlu
 }
 
 /** Deterministic archive and host ports shared by upload and production tool-composition tests. */
-export function uploadFixture({ initial = [], version = '2.0.0' }: { initial?: readonly InstalledAgentPlugin[]; version?: string | undefined } = {}) {
+export function uploadFixture({ initial = [], version = '2.0.0', files = ['plugin.json'] }: { files?: string[]; initial?: readonly InstalledAgentPlugin[]; version?: string | undefined } = {}) {
   const archive = Uint8Array.of(80, 75, 3, 4);
   const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
   const candidate: InstalledAgentPlugin = { pluginId: 'demo', id: 'publisher/demo', version: version || undefined, archiveDigest: sha256(archive),
-    packageRoot: '/packages/demo/new', files: ['plugin.json'], skills: [{ name: 'write', skillPath: 'skills/write/SKILL.md' }] };
+    packageRoot: '/packages/demo/new', files, skills: [{ name: 'write', skillPath: 'skills/write/SKILL.md' }] };
   const owner = publicationOwner({ candidate, initial });
   const layout = { ...createAgentPluginLayout({ root: '/upload-tests' }), workspacesDir: '/upload-tests/ws' };
   const updateAgentPlugin = vi.fn<ReturnType<InstallUploadedAgentPluginOptional['createLifecycle']>['updateAgentPlugin']>(async () => ({

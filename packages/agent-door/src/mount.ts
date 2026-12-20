@@ -17,6 +17,8 @@ export interface DoorOptions {
   enabled?: boolean;
   target?: DoorTarget;
   approvals?: readonly ApprovalSource[];
+  /** Off by default. Lets an agent answer owner approval cards during an isolated test. */
+  allowAgentSelfApproval?: boolean;
   testProfile?: boolean;
   /** Supply the process environment at the host entry. Omission disables the door. */
   env?: Readonly<Record<string, string | undefined>>;
@@ -59,8 +61,8 @@ function defaultAudit(options: DoorOptions): NonNullable<DoorOptions['audit']> {
 }
 
 function isolatedProfile(options: DoorOptions) {
-  return options.dev === true &&
-    (options.testProfile === true || options.env?.JINI_AGENT_DOOR_TEST_PROFILE === '1');
+  return options.allowAgentSelfApproval ??
+    (options.dev === true && (options.testProfile === true || options.env?.JINI_AGENT_DOOR_TEST_PROFILE === '1'));
 }
 
 function rendererSource(target: DoorTarget, isolated: boolean): ApprovalSource {
@@ -97,7 +99,7 @@ function doorTools(options: DoorOptions, phone?: ReturnType<typeof createPhoneSe
   const isolated = isolatedProfile(options);
   const sources = [...(options.approvals ?? [])];
   if (target) sources.push(rendererSource(target, isolated));
-  const approvals = mergeApprovalSources(sources, { dev: options.dev, testProfile: isolated });
+  const approvals = mergeApprovalSources(sources, { allowAgentSelfApproval: isolated });
   register('approvals.list',
     {
       purpose: 'List pending approval cards and their allowed decisions.',
@@ -123,7 +125,7 @@ function doorTools(options: DoorOptions, phone?: ReturnType<typeof createPhoneSe
         'Use when: You have a pending card ID and valid decision from approvals.list and are allowed to confirm or decline it.',
         'Don\'t use when: You do not yet have the card ID, choices, or checkboxIds — call approvals.list first. Do not use to cancel a running chat turn — use chat.stop instead.',
         'Arguments: id (required non-empty string from approvals.list) and decision (required non-empty string from the card\'s choices); optional picks (unique strings from the card\'s checkboxIds).',
-        'Returns: { accepted } (boolean) — true if the card was claimed and answered; false if unknown, expired, already claimed, invalid decision/picks, or humanOnly outside an isolated test profile.',
+        'Returns: { accepted } (boolean) — true if the card was claimed and answered; false if unknown, expired, already claimed or given invalid decision/picks. A humanOnly card returns { accepted: false, code: "ALLOW_AGENT_SELF_APPROVAL_DISABLED", message } unless the host enables allowAgentSelfApproval for testing.',
         'Side effects: Claims and resolves the pending approval card once, allowing or refusing the waiting action and retiring its display claim. Does not affect other cards.',
         'Fails when: Schema validation rejects missing/empty id or decision or duplicate picks; forwarded renderer call throws Error (`Renderer call timed out` after 10s or `Renderer call failed`); the approval source throws.',
         'Keywords: answer approval confirm card approve action decline prompt',

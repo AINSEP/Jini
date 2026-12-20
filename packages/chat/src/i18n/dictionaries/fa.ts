@@ -31,7 +31,6 @@ export const FA: ChatDictionary = {
   "Chat": "گفت‌وگو",
   "Chat settings": "تنظیمات گفت‌وگو",
   "Checking working directory…": "در حال بررسی پوشهٔ کاری…",
-  "Choose AI runtime": "انتخاب محیط اجرای هوش مصنوعی",
   "Choose a model to send.": "برای ارسال، مدلی انتخاب کنید.",
   "Choose a reasoning effort to send.": "برای ارسال، سطح استدلال را انتخاب کنید.",
   "Choose agent": "انتخاب عامل",

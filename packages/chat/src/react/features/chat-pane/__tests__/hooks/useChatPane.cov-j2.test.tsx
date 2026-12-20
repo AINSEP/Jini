@@ -144,22 +144,26 @@ describe('useChatPane — guarded prompt sends', () => {
     expect(result.current.composer.draft).toBe('');
   });
 
-  it('accepts a new folder-only queued message after an earlier text submission', async () => {
+  it('keeps a staged folder until the next queued message has text', async () => {
     const { result, transport } = await startStreamingRun(undefined);
     await act(() => result.current.send());
     await act(() => result.current.send());
     expect(result.current.queuedMessages).toHaveLength(1);
     act(() => result.current.composer.addFolders({ folders: ['/project/new-folder'] }));
     await act(() => result.current.send());
+    expect(result.current.queuedMessages).toHaveLength(1);
+    expect(result.current.composer.folders).toEqual(['/project/new-folder']);
+    act(() => result.current.composer.setDraft('Check this folder.'));
+    await act(() => result.current.send());
     expect(result.current.queuedMessages.map(({ text, folders }) => ({ text, folders }))).toEqual([
       { text: 'also fix the footer', folders: [] },
-      { text: 'Review the attached file(s).', folders: ['/project/new-folder'] },
+      { text: 'Check this folder.', folders: ['/project/new-folder'] },
     ]);
     expect(result.current.composer.folders).toEqual([]);
     act(() => transport.finish());
     await waitFor(() => expect(transport.calls).toHaveLength(2));
     expect(transport.calls[1]?.input.history.at(-1)).toMatchObject({
-      content: 'also fix the footer\n\nReview the attached file(s).', folders: ['/project/new-folder'],
+      content: 'also fix the footer\n\nCheck this folder.', folders: ['/project/new-folder'],
     });
   });
 

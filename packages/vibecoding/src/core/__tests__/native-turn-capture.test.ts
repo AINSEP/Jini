@@ -92,3 +92,18 @@ it('does not replace a checkpointed after-state with bytes from a later read alo
     status: 'blocked', conflicts: ['edit.txt'],
   });
 });
+
+it('previews immutable path provenance and undo without closing the turn', () => {
+  const initial = { generation: 0, files: { edited: 'before' } };
+  const first = { generation: 1, files: { edited: 'after', added: 'new' } };
+  const capture = createNativeTurnCapture({ initial, turnId: 'turn-preview' });
+  capture.committed({ before: initial, source: first, authorTurnId: 'turn-preview', canAttribute: true, pendingShell: false });
+  const snapshot = capture.preview();
+  expect(snapshot).toMatchObject({ createdPaths: ['added'], changedPaths: ['edited'], undoAvailable: true });
+  expect(Object.isFrozen(snapshot.createdPaths)).toBe(true);
+  const later = { generation: 2, files: { ...first.files, edited: 'foreign' } };
+  capture.committed({ before: first, source: later, canAttribute: false, pendingShell: false });
+  expect(capture.preview()).toMatchObject({ changedPaths: ['edited'], undoAvailable: false });
+  expect(snapshot.receipt.changes.find(change => change.id === 'edited')).toEqual({ id: 'edited', before: 'before', after: 'after' });
+  expect(capture.finish({ source: later })).toEqual(capture.preview().receipt);
+});

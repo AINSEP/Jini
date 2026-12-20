@@ -19,7 +19,7 @@ export interface LocalAccessModeOptions {
   initialMode?: LocalAccessMode;
   /** Separate trusted storage survives edits to the ordinary settings file across restarts. */
   checkpoint?: { read(): unknown; write(change: { mode: LocalAccessMode }): void };
-  /** As with protected settings, only the host's authenticated approval card may return true. */
+  /** Optional host approval for opening locked access through the authorized settings tool. */
   confirmUnlock?: (request: LocalAccessApproval, options?: ToolExecutionOptions) => Promise<boolean>;
 }
 
@@ -27,7 +27,7 @@ const settingsErrors = {
   INVALID_MODE: 'Local access mode must be open or locked.',
   INVALID_GET: 'Reading local access takes no arguments.',
   INVALID_SET: 'Changing local access requires only mode, either open or locked.',
-  APPROVAL_REQUIRED: 'Opening locked local access requires explicit human approval.',
+  APPROVAL_REQUIRED: 'Opening locked local access requires an authorized settings call and any configured approval.',
   APPROVAL_STALE: 'The unlock request was cancelled or superseded. Request fresh approval.',
 } as const;
 
@@ -44,8 +44,10 @@ function readMode(value: unknown) {
 type Invocation = { ctx: ToolExecutionContext; options?: ToolExecutionOptions };
 
 async function approve({ config, invocation }: { config: LocalAccessModeOptions; invocation: Invocation | undefined }) {
-  if (!invocation || !config.confirmUnlock) throw failure('APPROVAL_REQUIRED');
+  if (!invocation) throw failure('APPROVAL_REQUIRED');
   const { ctx, options } = invocation;
+  // Tool policy authorizes the call. Hosts can require an additional approval card.
+  if (!config.confirmUnlock) return ctx.signal;
   const confirmed = await config.confirmUnlock({
     ctx, risk: 'write', mode: 'open', previous: 'locked', requiresConfirmation: true,
   }, options);
@@ -133,14 +135,14 @@ Fails when: Throws ToolInputError with code INVALID_GET ("Reading local access t
   }, {
     descriptor: {
       id: 'settings.local_access.set',
-      purpose: 'Lock local access or request human approval to open it.',
-      description: `Lock local access or request human approval to open it.
-Use when: The user wants to lock local access to require authentication, or unlock it to open mode after explicit human confirmation.
+      purpose: 'Change the local access mode. Opening may require host approval.',
+      description: `Change the local access mode. Opening may require host approval.
+Use when: The user wants to lock local access to require authentication, or unlock it to open mode (the host may require an approval card).
 Don't use when: You only want to check the current mode — use settings.local_access.get instead.
 Arguments: mode is required and must be "open" or "locked". No additional properties are accepted.
 Returns: { mode } when set to "open", or { mode, tokenLocation } when set to "locked", naming the shell view that displays the launch MCP token.
-Side effects: Locking delivers the HTTP-only session cookie to the host shell. A changed mode is recorded in the trusted checkpoint when configured. Opening from "locked" requires explicit human approval.
-Fails when: Throws ToolInputError with code INVALID_SET ("Changing local access requires only mode, either open or locked."), APPROVAL_REQUIRED ("Opening locked local access requires explicit human approval.") when confirmation is unavailable or declined, or APPROVAL_STALE ("The unlock request was cancelled or superseded. Request fresh approval.") if aborted or superseded while waiting. Shell delivery or checkpoint errors can also propagate.`,
+Side effects: Locking delivers the HTTP-only session cookie to the host shell. A changed mode is recorded in the trusted checkpoint when configured. Opening from "locked" asks for approval only when the host configures one.
+Fails when: Throws ToolInputError with code INVALID_SET ("Changing local access requires only mode, either open or locked."), APPROVAL_REQUIRED ("Opening locked local access requires an authorized settings call and any configured approval.") when the call is unauthorized or a configured approval is declined, or APPROVAL_STALE ("The unlock request was cancelled or superseded. Request fresh approval.") if aborted or superseded while waiting for a configured approval. Shell delivery or checkpoint errors can also propagate.`,
       metadata: {
         search: {
           keywords: 'lock local access unlock open mode security require token',

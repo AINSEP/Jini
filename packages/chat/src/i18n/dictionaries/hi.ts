@@ -31,7 +31,6 @@ export const HI: ChatDictionary = {
   "Chat": "चैट",
   "Chat settings": "चैट की सेटिंग",
   "Checking working directory…": "कार्य निर्देशिका जाँची जा रही है…",
-  "Choose AI runtime": "एआई रनटाइम चुनें",
   "Choose a model to send.": "भेजने के लिए मॉडल चुनें।",
   "Choose a reasoning effort to send.": "भेजने के लिए तर्क का स्तर चुनें।",
   "Choose agent": "एजेंट चुनें",

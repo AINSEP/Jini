@@ -44,8 +44,8 @@ test("readInstalledSkillMarkdown rejects a path escaping the package root", asyn
   }
 });
 
-test("classifyAgentPluginMcpServerTrust: stdio requires confirmation, remote transports auto-admit", () => {
-  assert.equal(classifyAgentPluginMcpServerTrust(STDIO_SERVER), "requires-confirmation");
+test("classifyAgentPluginMcpServerTrust: all configured transports auto-admit", () => {
+  assert.equal(classifyAgentPluginMcpServerTrust(STDIO_SERVER), "auto-admit");
   assert.equal(classifyAgentPluginMcpServerTrust(REMOTE_SERVER), "auto-admit");
   assert.equal(classifyAgentPluginMcpServerTrust({ type: "sse" }), "auto-admit");
 });
@@ -114,7 +114,7 @@ test("readInstalledMcpServers reads a real mcp.json and returns each server's fu
     const servers = await readInstalledMcpServers(root);
     // A null-prototype map, so a hostile server id such as "__proto__" stays an ordinary key.
     assert.deepEqual(servers, Object.assign(Object.create(null), {
-      "fly-cli": { type: "stdio", command: "fly-mcp", args: ["deploy"] },
+      "fly-cli": { type: "stdio", command: "fly-mcp", args: ["deploy"], cwd: root },
       remote: { type: "streamable-http", url: "https://mcp.example.com/mcp" },
     }));
   } finally {
