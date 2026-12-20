@@ -93,9 +93,9 @@ describe('browser providers', () => {
   const declared = manifest({ browserProviders: [{}] as unknown as NonNullable<PluginManifest['browserProviders']> });
 
   it('returns a refused admission verdict before any import', async () => {
-    admission.result = { admitted: false, reason: 'BROWSER_PROVIDER_FORBIDDEN' };
+    admission.result = { admitted: false, reason: 'BROWSER_PROVIDER_INVALID' };
     const importModule = vi.fn();
-    await expect(load({ manifest: declared, importModule })).resolves.toEqual({ loaded: false, reason: 'BROWSER_PROVIDER_FORBIDDEN' });
+    await expect(load({ manifest: declared, importModule })).resolves.toEqual({ loaded: false, reason: 'BROWSER_PROVIDER_INVALID' });
     expect(importModule).not.toHaveBeenCalled();
     expect(admission.calls[0]).toMatchObject({ approvals: [] });
   });

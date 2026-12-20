@@ -80,7 +80,7 @@ export interface LoadPluginRequired<H extends HookPoints = HookPoints> {
     /** @deprecated Selection belongs to provider routing. */
     readonly isSelected?: (required: { pluginId: string }, optional?: Record<string, never>) => boolean;
   };
-  /** Compiled-in review records; absent means all browser providers are refused. */
+  /** Optional integrity pins for built-in browser providers. */
   readonly browserProviderApprovals?: readonly BundledBrowserProviderApproval[];
 }
 
@@ -92,7 +92,6 @@ export type PluginLoadFailureReason =
   | "CODE_ENTRY_MISSING"
   | "PLUGIN_EXPORT_INVALID"
   | "PLUGIN_SETUP_FAILED"
-  | "BROWSER_PROVIDER_FORBIDDEN"
   | "BROWSER_PROVIDER_INVALID"
   | "PROVIDER_ADMISSION_FAILED";
 

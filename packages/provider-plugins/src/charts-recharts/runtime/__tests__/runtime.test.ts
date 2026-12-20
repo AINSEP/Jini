@@ -28,7 +28,9 @@ it('resolves the staged package and admits only browser assets from the reviewed
     const admit = (approvals: typeof approval[]) => admitBrowserProviderAssets({
       record, manifest: source.manifest, pluginRoot: bundle, approvals,
     });
-    await expect(admit([])).resolves.toEqual({ admitted: false, reason: 'BROWSER_PROVIDER_FORBIDDEN' });
+    const withoutPin = await admit([]);
+    if (!withoutPin.admitted) throw new Error(withoutPin.reason);
+    expect(withoutPin.providers[0]?.declaration).toEqual(approval.browserProviders[0]);
     const result = await admit([approval]);
     expect(result.admitted && new TextDecoder().decode(result.providers[0]!.assets[0]!.readBytes({}))).toBe(provider);
     await writeFile(path.join(bundle, 'client/provider.js'), 'tampered');
