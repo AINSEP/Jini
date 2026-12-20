@@ -121,6 +121,11 @@ describe('plain captions', () => {
     text => expect(() => srt(srtBody(text))).toThrow(new TypeError('Invalid plain SRT or WebVTT captions.')),
   );
 
+  it.each(['<example', '<>', 'See <example and <>'])('accepts literal cue text %s', text => {
+    expect(srt(srtBody(text))).toEqual([{ ...cue, text }]);
+    expect(vtt('WEBVTT\n\n00:00.000 --> 00:01.000\n' + text)).toEqual([{ ...cue, text }]);
+  });
+
   it('reports malformed cue tags without rejecting escaped tags or plain comparisons', () => {
     expect(() => srt(srtBody('<a<>'))).toThrow(CaptionMarkupError);
     expect(() => vtt('WEBVTT\n\n00:00.000 --> 00:01.000\n<a<>')).toThrow(

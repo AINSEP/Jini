@@ -59,3 +59,19 @@ describe('local access host options', () => {
     expect(pairing.redeem({ code })).toBeUndefined();
   });
 });
+
+it.each([undefined, 'null'])('requires an exact bearer header for Origin %s when configured', requestOrigin => {
+  const secret = createLocalAccessSecretStore({ bearerToken: 'local-token' });
+  const check = (authorization: string, strictBearer?: boolean) => decideLocalAccess({
+    method: 'GET',
+    rawHeaders: ['Host', new URL(origin).host, 'Authorization', authorization, ...(requestOrigin ? ['Origin', requestOrigin] : [])],
+  }, { origin, secret, credential: 'mcp-bearer', opaqueOrigin: 'bearer-only', ...(strictBearer === undefined ? {} : { strictBearer }) });
+
+  expect(check('Bearer local-token', true)).toEqual({ ok: true });
+  expect(check('bearer local-token')).toEqual({ ok: true });
+  for (const value of ['bearer local-token', 'Bearer  local-token', 'Bearer\tlocal-token', 'Bearer local-token\n']) {
+    expect(check(value, true)).toMatchObject({
+      ok: false, code: requestOrigin ? 'ORIGIN_NULL_TOKEN_REQUIRED' : 'BEARER_FORMAT',
+    });
+  }
+});

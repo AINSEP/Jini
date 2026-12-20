@@ -65,24 +65,51 @@ function appendMeasured(
   return candidate;
 }
 
-/** Persist bounded command history alongside the host's revisions. IDs deduplicate retained entries. */
-export function createCommandHistoryRecorder(
-  { port }: { port: CommandHistoryPort },
-  { entryLimit = 50, byteLimit = 4_000_000, measureSize }: {
-    entryLimit?: number;
-    /** Budget in bytes by default, or in the units returned by measureSize. */
-    byteLimit?: number;
-    /** Size of a candidate in persisted stack order, including the cleared redo stack. */
-    measureSize?: (candidate: CommandHistory) => number;
-  } = {},
-): CommandHistoryRecorder & {
+export interface CommandHistoryLimits {
+  entryLimit?: number;
+  /** Budget in bytes by default, or in the units returned by measureSize. */
+  byteLimit?: number;
+  /** Size of a candidate in persisted stack order, including the cleared redo stack. */
+  measureSize?: (candidate: CommandHistory) => number;
+}
+
+interface CommandHistoryAppender {
+  /** Append without I/O. The caller owns persistence and supplies a stable step ID. */
+  append(input: { history: CommandHistory | null; step: CommandHistoryStep }): CommandHistory;
+}
+
+type PersistedHistoryRecorder = CommandHistoryAppender & CommandHistoryRecorder & {
   undo(input: HistoryTarget): Promise<StepResult>;
   redo(input: HistoryTarget): Promise<StepResult>;
-} {
+};
+
+/** Use the same append rules with caller-owned stacks or an async persistence port. */
+export function createCommandHistoryRecorder(input: { port: CommandHistoryPort }, limits?: CommandHistoryLimits): PersistedHistoryRecorder;
+export function createCommandHistoryRecorder(input: { port?: undefined }, limits?: CommandHistoryLimits): CommandHistoryAppender;
+export function createCommandHistoryRecorder(
+  { port }: { port?: CommandHistoryPort | undefined },
+  { entryLimit = 50, byteLimit = 4_000_000, measureSize }: CommandHistoryLimits = {},
+): CommandHistoryAppender | PersistedHistoryRecorder {
   if (![entryLimit, byteLimit].every(limit => Number.isSafeInteger(limit) && limit > 0)) {
     throw new RangeError('Command history limits must be positive safe integers');
   }
 
+  const appender: CommandHistoryAppender = {
+    append({ history, step }) {
+      const current = history ?? emptyHistory;
+      // A retry can arrive after the original command moved to the redo stack.
+      if ([...current.past, ...current.future].some(previous => previous.id === step.id)) return current;
+      // Preserve linear UTF-8 sizing for the default persisted shape.
+      return measureSize
+        ? appendMeasured(current, step, entryLimit, byteLimit, measureSize)
+        : append(current, step, entryLimit, byteLimit);
+    },
+  };
+  return port ? withPersistence(port, appender) : appender;
+}
+
+/** Persist bounded command history alongside the host's revisions. IDs deduplicate retained entries. */
+function withPersistence(port: CommandHistoryPort, appender: CommandHistoryAppender): PersistedHistoryRecorder {
   async function move(input: HistoryTarget, direction: 'undo' | 'redo'): Promise<StepResult> {
     const current = await port.load({ scope: input.scope });
     if (current?.checkpointId !== input.checkpointId) return { status: 'stale' };
@@ -102,21 +129,14 @@ export function createCommandHistoryRecorder(
   }
 
   return {
+    ...appender,
     async record({ scope, checkpointId, step }) {
       const current = await port.load({ scope });
       if (current?.checkpointId !== checkpointId) return { status: 'stale' };
-      const history = current.history ?? emptyHistory;
-      // A retry can arrive after the original command moved to the redo stack.
-      if ([...history.past, ...history.future].some(previous => previous.id === step.id)) {
-        return { status: 'duplicate' };
-      }
-      const saved = await port.save({
-        scope, checkpointId, expectedHistory: current.history,
-        // Preserve linear UTF-8 sizing for the default persisted shape.
-        history: measureSize
-          ? appendMeasured(history, step, entryLimit, byteLimit, measureSize)
-          : append(history, step, entryLimit, byteLimit),
-      });
+      const history = appender.append({ history: current.history, step });
+      // Appending a retained ID returns the original value, so avoid a duplicate write.
+      if (history === current.history) return { status: 'duplicate' };
+      const saved = await port.save({ scope, checkpointId, expectedHistory: current.history, history });
       return { status: saved ? 'recorded' : 'stale' };
     },
     undo: input => move(input, 'undo'),

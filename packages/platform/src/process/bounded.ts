@@ -12,6 +12,7 @@ export interface ProgramRequest {
   maxStdout: number;
   messages: { timeout: string; overflow: string; refused: string };
   refuses?(stderr: string): boolean;
+  /** Child environment. PATH defaults to an empty string and is never inherited. */
   env?: Readonly<Record<string, string>>;
   output?(chunk: string): void;
   cwd?: string;
@@ -54,7 +55,7 @@ function launch(request: ProgramRequest): RunningChild {
   for (const key of Object.keys(env)) {
     if (key.toUpperCase() === 'PATH') delete (env as Record<string, string>)[key];
   }
-  const options = { windowsHide: true, shell: false, detached: posix, cwd: request.cwd, env: { ...env, PATH: '' } };
+  const options = { windowsHide: true, shell: false, detached: posix, cwd: request.cwd, env: { ...env, PATH: request.env?.PATH ?? '' } };
   return request.input
     ? spawn(request.command, [...request.args], { ...options, stdio: ['pipe', 'pipe', 'pipe'] })
     : spawn(request.command, [...request.args], { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -115,7 +116,10 @@ function checkExit(request: ProgramRequest, code: number | null, signal: NodeJS.
   throw new ProgramFailure(request.label + ' exited with code ' + code + '.', stderr);
 }
 
-/** Run an absolute executable with an empty PATH, a deadline, capped stdout, and POSIX process-group cleanup. */
+/**
+ * Default: Run an absolute executable with an empty PATH, a deadline, capped stdout, and POSIX process-group cleanup.
+ * Set request.env.PATH to supply the child process's search path.
+ */
 export async function runProgram(request: ProgramRequest): Promise<string> {
   request.signal.throwIfAborted();
   if (!Number.isSafeInteger(request.maxStdout) || request.maxStdout < 0) throw new RangeError('Invalid stdout limit.');

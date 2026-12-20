@@ -553,7 +553,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/platform/sandbox` | Confine locally launched programs and watch their process-tree memory and staged disk use. | `platformSandbox`, `createConfinement`, `runConfined`, `SandboxUnavailable` |
 | `@jini-ai/platform/sandbox/macos` | Build and run a macOS Seatbelt profile for explicitly allowed read and write paths. | `macSandbox`, `macProfile`, `literal` |
 | `@jini-ai/platform/sandbox/linux` | Run local programs in Bubblewrap after verifying namespace and seccomp isolation. | `linuxSandbox`, `lockdownSource` |
-| `@jini-ai/platform/process` | Run an absolute executable with an empty PATH, bounded stdout, a timeout and POSIX process-group cleanup. | `runProgram`, `ProgramRefusal` |
+| `@jini-ai/platform/process` | Run an absolute executable with PATH empty by default or set by the caller, bounded stdout, a timeout and POSIX process-group cleanup. | `runProgram`, `ProgramRefusal` |
 | `@jini-ai/platform` | Process supervision, PTYs, readiness and public URL/DNS guards. | `spawnBackgroundProcess`, `createTerminalService`, `assertSafePublicUrl`, `createValidatingLookup` |
 | `@jini-ai/platform/fs` | Atomic file and JSON writes, path containment, env lines, file locks, directory registries, PID leases and verified moves. | `writeFileAtomic`, `writeJsonFileAtomicAsync`, `resolvePathWithin`, `upsertEnvLine`, `resolveDirectoryHome`, `createNodeDirectoryWorkspace`, `createDirectoryRegistry`, `createDirectoryRunningLock`, `selectWorkspaceDirectory`, `moveDirectoryVerified`, `moveDirectoryVerifiedAsync` |
 | `@jini-ai/platform/shell` | Run direct executable arguments with a caller-supplied environment and bounded raw output, or buffer text commands. | `execFileBytes`, `execFileBuffered` |
@@ -1621,3 +1621,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Author purpose, usage notes, keywords and discovery metadata in `jini-agent-tools.json` | `@jini-ai/agent-plugins/lifecycle/tools` | Use `defineAgentPluginToolContribution` and `createAgentPluginToolProjection`. |
 | Project tool descriptions and search vocabulary | `@jini-ai/agentic`, `@jini-ai/mcp` | WebMCP registrations and MCP catalog entries carry `purpose`, `usageNotes` and `keywords`. |
 | Configure manifest, CSS, font and archive budgets through the packageLimits option | `@jini-ai/theming` | Share `ThemePackageLimits` across `checkThemePackage`, browser uploads and the appearance service. |
+| Require the exact Bearer scheme and spacing on local access requests | `@jini-ai/http-kit/local-access` | Set `strictBearer: true` on `LocalAccessPolicy`. |
+| Hard-kill an injected sandbox runner on a resource breach | `@jini-ai/platform/sandbox` | Set `hardKillOnBreach: true` when the runner reports the leader of a dedicated process group. |
+| Append synchronously to caller-owned command history | `@jini-ai/core` | Use `createCommandHistoryRecorder({}, limits).append({ history, step })` and persist the returned stacks with the host action. |
+| Inventory installed agent executables and probe only authentication | `@jini-ai/agent-runtime` | Pass the authOnly option to `detectAgents` or `detectAgentsStream`, with optional argsByAgent and classify fields on `AuthOnlyDiscoveryOptions`. |

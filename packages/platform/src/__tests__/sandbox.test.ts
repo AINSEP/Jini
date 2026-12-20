@@ -3,7 +3,7 @@ import { lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ProgramFailure, runProgram, type ProgramRequest } from '../process.js';
 import { createConfinement, folderBytes, footprintBytes, memoryBudget, platformSandbox, processTreeBytes, runConfined, SandboxUnavailable, unconfined } from '../sandbox/index.js';
 import { linuxSandbox, lockdownSource } from '../sandbox/linux.js';
@@ -179,6 +179,35 @@ test('passes the wrapped command and budget signal to the injected runner', asyn
   } });
   await expect(runConfined(request(invocation), scope, confinement)).rejects.toThrow('memory budget');
   expect(watchSignal?.aborted).toBe(true);
+});
+
+test.each([false, true])('lets an injected runner request an immediate budget kill (%s)', async hardKillOnBreach => {
+  const pid = 12345;
+  const kill = vi.spyOn(process, 'kill').mockReturnValue(true);
+  try {
+    const confinement = createConfinement({ root, overrides: {
+      sandbox: unconfined(),
+      limits: { diskBytes: 64, diskEntries: 10, memoryBytes: 64, tickMs: 20 },
+      memory(_pid, report) {
+        report(65);
+        report(66);
+      },
+      async runner(input) {
+        input.started!(pid);
+        expect(kill.mock.calls).toEqual(hardKillOnBreach
+          ? [[process.platform === 'win32' ? pid : -pid, 'SIGKILL']]
+          : []);
+        input.signal.throwIfAborted();
+        throw new Error('The memory budget was not applied');
+      },
+      hardKillOnBreach,
+    } });
+    await expect(runConfined(request(invocation), scope, confinement)).rejects.toMatchObject({
+      code: 'unavailable', message: 'Test job exceeded the memory budget for one job.',
+    });
+  } finally {
+    kill.mockRestore();
+  }
 });
 
 test('disk and memory budget breaches stop the confined launch and name the budget', async () => {

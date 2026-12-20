@@ -113,3 +113,23 @@ it('trims to the host budget using the persisted order and a cleared redo stack'
   for (const edit of [first, second, third]) await recorder.record({ ...checkpoint, step: edit });
   expect((await port.load({ scope }))?.history).toEqual({ past: [second, third], future: [] });
 });
+
+it('appends synchronously to caller-owned history using the host size budget', () => {
+  const recorder = createCommandHistoryRecorder({}, {
+    byteLimit: 5,
+    measureSize: ({ past, future }) => {
+      expect(future).toEqual([]);
+      return past.map(entry => entry.redo).join('|').length;
+    },
+  });
+  const first = step('first', '', '123');
+  const second = step('second', '', '45');
+  const undone = step('undone', '', '67');
+  const third = step('third', '', '89');
+  const history = { past: [first, second], future: [undone] };
+  expect(recorder.append({ history: null, step: first })).toEqual({ past: [first], future: [] });
+  expect(recorder.append({ history, step: second })).toBe(history);
+  expect(recorder.append({ history, step: undone })).toBe(history);
+  expect(recorder.append({ history, step: third })).toEqual({ past: [second, third], future: [] });
+  expect(history).toEqual({ past: [first, second], future: [undone] });
+});

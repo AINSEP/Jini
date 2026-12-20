@@ -36,6 +36,26 @@ export function inDiscoveryStage<T>(scope: DiscoveryScope | undefined, work: () 
   return discoveryScope.run(scope, work);
 }
 
+export async function runDiscoveryStage<T>(
+  stage: DiscoveryStage,
+  def: RuntimeAgentDef,
+  { discoveryPolicy: policy, signal, context }: {
+    discoveryPolicy?: NativeDiscoveryPolicy;
+    signal?: AbortSignal | undefined;
+    context?: { cwd: string } | undefined;
+  },
+  work: () => Promise<T>,
+): Promise<T | undefined> {
+  // Unscoped discovery keeps its existing probe environment and cache behavior.
+  if (!policy) return work();
+  signal?.throwIfAborted();
+  // Check before scheduling work so a denied stage cannot spawn.
+  if (!policy.allowProbe({ def, stage })) return undefined;
+  const result = await inDiscoveryStage({ policy, def, stage, signal, cwd: context?.cwd }, work);
+  signal?.throwIfAborted();
+  return result;
+}
+
 export function activeDiscoveryStage(): DiscoveryScope | undefined {
   return discoveryScope.getStore();
 }

@@ -7,7 +7,7 @@ export function enableTraceWal(db: Pick<DatabaseSync, 'exec' | 'close'>): void {
   } catch (error) {
     // Cleanup can also fail. Keep the original storage diagnosis first.
     try { db.close(); }
-    catch (cleanup) { throw new AggregateError([error, cleanup], 'Could not enable SQLite trace WAL.', { cause: error }); }
+    catch { /* Preserve the WAL setup error even when closing fails. */ }
     throw error;
   }
 }
