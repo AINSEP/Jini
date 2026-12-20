@@ -136,8 +136,14 @@ function moveDelegatedArgsAlias({ args }: { args: Record<string, unknown> }): vo
   // Only the bare alias is unambiguous. Preserve fields inside the canonical input object.
   if (!Object.hasOwn(args, 'toolId') || !Object.hasOwn(args, 'args') || Object.hasOwn(args, 'input')) return;
   if (Object.keys(args).some(key => key !== 'toolId' && key !== 'args' && key !== 'operationId')) return;
+  // A scalar args field can belong to the selected tool and already has a flat-field fallback.
+  if (!looksLikeArgumentObject({ value: args.args })) return;
   args.input = decodeToolInputObject({ input: args.args });
   delete args.args;
+}
+
+function looksLikeArgumentObject({ value }: { value: unknown }): boolean {
+  return isNonArrayRecord({ value }) || (typeof value === 'string' && value.trimStart().startsWith('{'));
 }
 
 /**

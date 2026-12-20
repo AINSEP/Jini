@@ -188,6 +188,12 @@ describe('proxy argument recovery', () => {
         expect(JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body)).input).toEqual(input);
       });
 
+      it('still folds a scalar tool-owned args field', async () => {
+        const result = await call({ tool, args: { toolId: 'record.update', args: 'opaque value' } });
+        expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(completed) }] });
+        expect(JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body)).input).toEqual({ args: 'opaque value' });
+      });
+
       it('never lets a folded runId or read-only flag override the host-owned envelope', async () => {
         const result = await call({ tool, args: { toolId: 'echo', runId: 'other', requireReadOnly: false } });
         expect(result.isError).toBeUndefined();
