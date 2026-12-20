@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "272001cc588f",
+      "reason": "Row 06 fulfills this TODO. The inspection command measures only with a host binding and rechecks the board revision before returning computed data."
+    },
+    {
       "id": "972051a61366",
       "reason": "Row 04 completes this TODO. The final source tree and reference owners are checked before commit, and ignored closing tags are rejected during slot validation."
     },
