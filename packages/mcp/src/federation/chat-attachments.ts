@@ -1,9 +1,11 @@
 import { ToolInputError, type ToolExecutionContext } from '@jini-ai/core';
 import type { AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
 
-const defaultMaxBytes = 32 * 1024 * 1024;
+const defaultMaxBytes = 100 * 1024 * 1024;
 const mediaTypes: ReadonlyMap<string, string> = new Map([
   ['.txt', 'text/plain'], ['.md', 'text/markdown'], ['.csv', 'text/csv'],
+  ['.tsv', 'text/tab-separated-values'], ['.xls', 'application/vnd.ms-excel'],
+  ['.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
   ['.json', 'application/json'], ['.pdf', 'application/pdf'],
   ['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'],
   ['.gif', 'image/gif'], ['.webp', 'image/webp'], ['.svg', 'image/svg+xml'],
@@ -55,7 +57,7 @@ export async function resolvePluginChatAttachment(
   }
   return {
     id, name: stored.name, mediaType: mediaTypes.get(/\.[^./]+$/.exec(stored.name.toLowerCase())?.[0] ?? '') ?? 'application/octet-stream',
-    base64: Buffer.from(bytes).toString('base64'),
+    base64: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64'),
   };
 }
 

@@ -61,9 +61,9 @@ interface ErrorResponseBody {
 }
 
 const DEFAULTS = {
-  maxAttachmentBytes: 20 * 1024 * 1024,
+  maxAttachmentBytes: 100 * 1024 * 1024,
   maxAttachmentCount: 10,
-  maxBatchBytes: 50 * 1024 * 1024,
+  maxBatchBytes: 100 * 1024 * 1024,
   timeoutMs: 30_000,
   concurrency: 2,
 } as const;
