@@ -42,8 +42,12 @@ it('projects the same schema and dispatches both frontend calls to the registere
 
 it('keeps a draft registration on an admitted authenticated frontend and refuses calls after revocation', async () => {
   const binding = bind('authenticated-frontend');
-  expect(projectAgUiRegistration(binding)).toBeUndefined();
-  expect(projectWebMcpRegistration(binding)).toBeUndefined();
+  const agUi = projectAgUiRegistration(binding)!;
+  const web = projectWebMcpRegistration(binding)!;
+  expect(agUi.tool.name).toBe(id);
+  expect(web.name).toBe(id);
+  await expect(agUi.execute(input)).resolves.toEqual({ draftRevision: 'draft-1' });
+  await expect(web.execute(input)).resolves.toEqual({ draftRevision: 'draft-1' });
   const session = new AbortController();
   const scope = { authenticatedFrontend: session.signal };
   const projected = projectAgUiRegistration(binding, scope)!;
@@ -51,10 +55,10 @@ it('keeps a draft registration on an admitted authenticated frontend and refuses
   binding.invoke.mockClear();
   binding.admit.mockReturnValue(false);
   expect(projectAgUiRegistration(binding, scope)).toBeUndefined();
-  await expect(projected.execute(input)).rejects.toThrow(/content_draft_state.*unavailable/);
+  await expect(projected.execute(input)).rejects.toThrow(/host denied tool 'content_draft_state'/);
   binding.admit.mockReturnValue(true);
   session.abort();
   expect(projectAgUiRegistration(binding, scope)).toBeUndefined();
-  await expect(projected.execute(input)).rejects.toThrow(/content_draft_state.*unavailable/);
+  await expect(projected.execute(input)).rejects.toThrow(/authenticated frontend session has ended/);
   expect(binding.invoke).not.toHaveBeenCalled();
 });
