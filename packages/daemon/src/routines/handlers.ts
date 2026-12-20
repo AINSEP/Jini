@@ -33,9 +33,12 @@ export interface RoutineNotification {
   items?: { title: string; url?: string }[];
 }
 
+/** Generated JSON Schema objects may also contain boolean subschemas. */
+export type RoutineJsonSchema = Schema | Readonly<Record<string, unknown>>;
+
 export interface RoutineJobHandler<Input = unknown> {
   kind: string;
-  inputSchema: Schema;
+  inputSchema: RoutineJsonSchema;
   creationApproval: 'none' | 'when-agent-created';
   defaultLimits?: RoutineLimits;
   display?: { label: string; summarize(input: Input): string };
@@ -55,7 +58,7 @@ export interface RoutineRunDescription {
 
 export interface RoutineHandlerDescription {
   kind: string;
-  inputSchema: Schema;
+  inputSchema: RoutineJsonSchema;
   label: string;
   creationApproval: RoutineJobHandler['creationApproval'];
   defaultLimits?: RoutineLimits;
@@ -103,7 +106,8 @@ export class RoutineHandlerRegistry {
     if (this.handlers.has(handler.kind) || handler.kind === 'agent-prompt') {
       throw new RoutineJobError('ROUTINE_HANDLER_DUPLICATE', `job kind "${handler.kind}" is already registered`);
     }
-    this.validators.set(handler.kind, new Validator(handler.inputSchema, '2020-12', false));
+    // The validator supports boolean subschemas although its narrower exported type omits them.
+    this.validators.set(handler.kind, new Validator(handler.inputSchema as Schema, '2020-12', false));
     this.handlers.set(handler.kind, handler);
   }
 

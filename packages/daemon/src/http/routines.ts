@@ -122,8 +122,16 @@ import { ClientFacingError, defineJsonRoute, validationError, err, ok, type Resu
 const ROUTINE_NOT_FOUND_MESSAGE = 'routine not found';
 
 /** The scheduler surface these routes need — a structural subset of `RoutineService`, matching OD's own `RoutineRoutesService` narrowing (`Pick<RoutineService, 'nextRunAt' | 'rescheduleOne' | 'runNow' | 'unschedule'>`). Wiring a real `RoutineService` in satisfies this with zero adapter code. */
-export type RoutineScheduler = Pick<RoutineService, 'nextRunAt' | 'rescheduleOne' | 'runNow' | 'unschedule'> &
-  Partial<Pick<RoutineService, 'listHandlers' | 'describeRun' | 'jobHandler' | 'validateJob' | 'cancelRun'>>;
+type RoutineRouteStart = Omit<RoutineRunHandlerStart, 'projectId' | 'conversationId' | 'agentRunId'> & {
+  projectId?: string | undefined;
+  conversationId?: string | undefined;
+  agentRunId?: string | undefined;
+};
+
+export type RoutineScheduler = Pick<RoutineService, 'nextRunAt' | 'rescheduleOne' | 'unschedule'> &
+  Partial<Pick<RoutineService, 'listHandlers' | 'describeRun' | 'jobHandler' | 'validateJob' | 'cancelRun'>> & {
+    runNow(required: { routineId: string }): Promise<RoutineRouteStart>;
+  };
 
 /** Overlays the scheduler's live `nextRunAt` onto a routine fetched from the store — `RoutineStore` itself has no scheduler knowledge (see `routine-store.ts`'s module doc), matching OD's own `routineFromDb` two-step (fetch, then overlay `routineService.nextRunAt`). */
 function attachNextRunAt(routine: Routine, scheduler: Pick<RoutineScheduler, 'nextRunAt'>): Routine {
@@ -400,7 +408,7 @@ export const routineRunNowRoute = defineJsonRoute<string, RoutineRunNowResponse,
   }
 }, { requireSameOrigin: true, successStatus: 202 });
 
-async function startRoutineNow(scheduler: Pick<RoutineScheduler, 'runNow'>, routineId: string): Promise<Result<RoutineRunHandlerStart>> {
+async function startRoutineNow(scheduler: Pick<RoutineScheduler, 'runNow'>, routineId: string): Promise<Result<RoutineRouteStart>> {
   try { return ok({ value: await scheduler.runNow({ routineId }) }); }
   catch (error) {
     // Job errors are already safe for callers and preserve the scheduler's diagnostic code.
@@ -409,7 +417,7 @@ async function startRoutineNow(scheduler: Pick<RoutineScheduler, 'runNow'>, rout
   }
 }
 
-function startedRunResponse(routine: Routine, started: RoutineRunHandlerStart, latest: RoutineRun | null): Omit<RoutineRunNowResponse, 'routine'> {
+function startedRunResponse(routine: Routine, started: RoutineRouteStart, latest: RoutineRun | null): Omit<RoutineRunNowResponse, 'routine'> {
   // A generic start supplies its own identity even if history lives behind a separate store.
   const runId = routine.job ? started.runId ?? latest?.id : undefined;
   const run = runId === undefined || latest?.id === runId ? latest : null;
@@ -420,7 +428,7 @@ function startedRunResponse(routine: Routine, started: RoutineRunHandlerStart, l
   };
 }
 
-function legacyRunIds({ projectId, conversationId, agentRunId }: RoutineRunHandlerStart) {
+function legacyRunIds({ projectId, conversationId, agentRunId }: RoutineRouteStart) {
   return {
     ...(projectId === undefined ? {} : { projectId }),
     ...(conversationId === undefined ? {} : { conversationId }),
@@ -481,10 +489,8 @@ function sqliteFailure(error: unknown, copy: RouteCopy): RouteFailure | null {
   return err({ error: { code: code === 'SQLITE_BUSY' ? 'SERVICE_UNAVAILABLE' : 'INSUFFICIENT_STORAGE', message: copy[reason] ?? 'Routine storage is unavailable', details: { reason } } });
 }
 
-type RoutineFailureOptions = {
-  mapActive?: boolean;
-  reporter?: Pick<ErrorReporter, 'record'> | undefined;
-};
+type RoutineRouteReporter = { reporter?: Pick<ErrorReporter, 'record'> | undefined };
+type RoutineFailureOptions = RoutineRouteReporter & { mapActive?: boolean };
 
 function clientFacingFailure(error: unknown, copy: RouteCopy, mapActive: boolean): RouteFailure | null {
   if (error instanceof ClientFacingError) {
@@ -719,7 +725,7 @@ type SetEnabledDeps = { store: Pick<RoutineStore, 'get' | 'setEnabled'>; schedul
 function createRoutineSetEnabledRoute({ path, copy, enabled }: RoutePathCopy & { enabled: boolean }) {
   return defineJsonRoute<string, RoutineResponse, SetEnabledDeps>({
     method: 'post', path, parse: parseIdParam,
-    handle: async ({ input: id, deps }, { reporter } = {}) => {
+    handle: async ({ input: id, deps }, { reporter }: RoutineRouteReporter = {}) => {
       try {
         const current = await deps.store.get({ id });
         if (!current) return routineNotFound(copy);
@@ -759,7 +765,7 @@ function parseCancelRun(input: RouteInputContext): Result<{ routineId: string; r
 export function createRoutineCancelRunRoute({ path, copy }: RoutePathCopy, _optional = {}) {
   return defineJsonRoute<{ routineId: string; runId: string }, { ok: true }, { scheduler: Pick<RoutineScheduler, 'cancelRun'> }>({
     method: 'post', path, parse: parseCancelRun,
-    handle: async ({ input, deps }, { reporter } = {}) => {
+    handle: async ({ input, deps }, { reporter }: RoutineRouteReporter = {}) => {
       try {
         if (await deps.scheduler.cancelRun?.(input)) return ok({ value: { ok: true } });
         const reason = 'ROUTINE_RUN_NOT_ACTIVE';
