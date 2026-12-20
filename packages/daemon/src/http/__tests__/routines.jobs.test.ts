@@ -132,7 +132,10 @@ describe('job routes', () => {
   it('returns the generic manual run id even when the read store has no history yet', async () => {
     const deps = fixture();
     const { id } = await deps.store.create({ ...body, target, prompt: '' });
-    deps.scheduler.runNow.mockResolvedValue({ runId: 'generic-start', completion: Promise.resolve({ status: 'succeeded' }) });
+    deps.scheduler.runNow.mockResolvedValue({
+      runId: 'generic-start', projectId: '', conversationId: '', agentRunId: '',
+      completion: Promise.resolve({ status: 'succeeded' }),
+    });
     const result = value(await routineRunNowRoute.handle({ input: id, deps }));
     expect(result).toMatchObject({ runId: 'generic-start', run: null });
     expect(result).not.toHaveProperty('agentRunId');

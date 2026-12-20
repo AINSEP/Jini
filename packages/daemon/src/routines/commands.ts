@@ -32,7 +32,7 @@ export interface RoutineCommandsRequired {
   readonly store: Pick<RoutineStore, 'list' | 'get' | 'create' | 'update' | 'setEnabled' | 'delete' | 'listRuns'>;
   readonly service: Pick<RoutineService, 'rescheduleOne' | 'unschedule'> &
     Partial<Pick<RoutineService, 'jobHandler' | 'validateJob' | 'describeRun'>> & {
-    runNow(required: { readonly routineId: string }): Promise<{ projectId?: string; conversationId?: string; agentRunId?: string }>;
+    runNow(required: { readonly routineId: string }): Promise<{ runId?: string; projectId?: string; conversationId?: string; agentRunId?: string }>;
   };
   readonly access: (required: { actor: RoutineActor }, optional?: Record<string, never>) => Promise<boolean>;
   readonly availability: () => RoutineCommandAvailability;
@@ -216,9 +216,10 @@ export function createRoutineCommands(required: RoutineCommandsRequired, options
       const denial = await gate(actor);
       if (denial) return denial;
       // Only known routines can launch from this surface.
-      if (!await store.get({ id })) return missing;
-      const { projectId, conversationId, agentRunId } = await service.runNow({ routineId: id });
-      return { ok: true as const, run: { projectId, conversationId, agentRunId } };
+      const routine = await store.get({ id });
+      if (!routine) return missing;
+      const { runId, projectId, conversationId, agentRunId } = await service.runNow({ routineId: id });
+      return { ok: true as const, run: routine.job ? { runId } : { projectId, conversationId, agentRunId } };
     },
     async listRuns({ actor, id }: ActorAndId, options: { cursor?: string | null; limit?: number } = {}) {
       const denial = await gate(actor);

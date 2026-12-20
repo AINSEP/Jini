@@ -424,7 +424,7 @@ function startedRunResponse(routine: Routine, started: RoutineRouteStart, latest
   return {
     run: run ? publicRun(run, routine) : null,
     ...(runId === undefined ? {} : { runId }),
-    ...legacyRunIds(started),
+    ...(!routine.job ? legacyRunIds(started) : {}),
   };
 }
 
