@@ -9,6 +9,7 @@ it.each(['abort', 'reject'] as const)('commits a slide once when the adapter fai
   const run = vi.fn(async ({ commit: apply }: { commit: () => Promise<void> }) => {
     if (failure === 'reject') throw new Error('View transition rejected');
     controller.abort();
+    await Promise.resolve();
     commitsOnAbort = commit.mock.calls.length;
     // A skipped native transition can still invoke its update callback.
     await apply();

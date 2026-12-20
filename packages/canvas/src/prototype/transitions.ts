@@ -16,7 +16,8 @@ export function shouldAnimate(transition: CanvasFlowTransition, wrapper: HTMLEle
 
 export async function runTransition(port: CanvasTransitionPort, request: CanvasTransitionRequest): Promise<void> {
   let committed: Promise<void> | undefined;
-  const commit = () => committed ??= request.commit();
+  // Cache before invoking the callback so an abort during commit cannot reenter it.
+  const commit = () => committed ??= Promise.resolve().then(request.commit);
   const onAbort = () => { void commit(); };
   request.signal.addEventListener('abort', onAbort, { once: true });
   try {
