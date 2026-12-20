@@ -256,6 +256,19 @@ export function translateAgentRuntimeEvent({ rawEvent }: { readonly rawEvent: un
   return translator ? translator(event.value) : { kind: 'ignored' };
 }
 
+function acpApiError(error: Record<string, unknown> | null, fallback: string): Pick<RunErrorPayload, 'error'> {
+  const code = asOptionalString({ value: error?.code });
+  if (code === undefined) return {};
+  const retryable = error?.retryable;
+  return {
+    error: {
+      code,
+      message: asString({ value: error?.message }, { fallback }),
+      ...(typeof retryable === 'boolean' ? { retryable } : {}),
+    },
+  };
+}
+
 /**
  * Maps an ACP session's transport error into the canonical run-error shape.
  * ACP adapters may add a structured `error` member, but a daemon driver must
@@ -266,22 +279,12 @@ export function translateAcpError({ payload }: { payload: unknown }, _optional: 
   if (!isRecord(candidate)) return { message: asString({ value: payload }, { fallback: 'ACP agent failed' }) };
   const message = asString({ value: candidate.value.message }, { fallback: 'ACP agent failed' });
   const error = isRecord({ value: candidate.value.error }) ? candidate.value.error as Record<string, unknown> : null;
-  const code = error ? asOptionalString({ value: error.code }) : undefined;
-  const retryable = error && typeof error.retryable === 'boolean' ? error.retryable : undefined;
   const cause = processExitCause(candidate.value.cause);
   return {
     message,
     ...(cause ? { cause } : {}),
     ...streamFailure({ ...candidate.value, ...error }),
-    ...(code !== undefined
-      ? {
-          error: {
-            code,
-            message: asString({ value: error?.message }, { fallback: message }),
-            ...(retryable !== undefined ? { retryable } : {}),
-          },
-        }
-      : {}),
+    ...acpApiError(error, message),
   };
 }
 
