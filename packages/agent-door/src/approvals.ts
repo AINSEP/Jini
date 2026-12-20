@@ -178,8 +178,11 @@ export function approvalRouter(sources: readonly ApprovalSource[], isolated: boo
   }
   async function answer(input: ApprovalAnswer, allowHuman = isolated): Promise<AnswerReceipt> {
     const maskedRefusal = { accepted: false, ...APPROVAL_SELF_RESPONSE };
-    // Only previously issued IDs can name a route. Refuse unknown and protected IDs without consulting either source.
-    if (masksRefusal(findRoute(input.id), allowHuman)) return maskedRefusal;
+    // Only previously issued IDs can name a route, so unknown and protected IDs share this early refusal.
+    if (masksRefusal(findRoute(input.id), allowHuman)) {
+      // The mounted MCP responder is the proposing agent. Refuse before listing either source.
+      return maskedRefusal;
+    }
     await list();
     const route = findRoute(input.id);
     // Refresh can retire or replace a route, so mask a stale ID just like an unknown one.

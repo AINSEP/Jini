@@ -350,9 +350,10 @@ export function createApprovalProposalStore<TDescription>(
   /** Resolve authority before consuming the single-use action; model input cannot set source. */
   const actionForReply = ({ approvalId, source }: { approvalId: string; source: 'human' | undefined }) => {
     const prepared = action?.approvalId === approvalId ? action : null;
-    // A protected card stays pending for the owner when the host did not opt in.
     // Use the same refusal for unknown IDs so they cannot be distinguished from protected cards.
     if (source !== 'human' && allowAgentSelfApproval !== true && (!prepared || prepared.humanOnly)) {
+      // A protected card stays pending for the owner when the host did not opt in.
+      // The agent reply belongs to the proposer. Refuse before the ID can reveal a pending card.
       const { code, message } = APPROVAL_SELF_RESPONSE;
       throw Object.assign(new ToolInputError({ message }), { code });
     }
