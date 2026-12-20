@@ -5,7 +5,14 @@ import { ProgramFailure, runProgram, type ProgramRequest } from '../process/boun
 import { folderBytes, guardLimits, platformMemoryWatch, type GuardLimits, type MemoryWatch } from './guards.js';
 
 /** What confines every program launch: the OS sandbox, the memory watch and the job's budgets. */
-export type Confinement = { sandbox: Sandbox; memory: MemoryWatch; limits: GuardLimits; messages?: BudgetMessages };
+export type Confinement = {
+  sandbox: Sandbox;
+  memory: MemoryWatch;
+  limits: GuardLimits;
+  messages?: BudgetMessages;
+  /** Launches the wrapped command and owns its cleanup when the supplied signal aborts. */
+  runner?: typeof runProgram;
+};
 
 /** One launch's runner options, without the program and arguments the sandbox wraps. */
 export type ConfinedOptions = Omit<ProgramRequest, 'command' | 'args'>;
@@ -45,11 +52,12 @@ function budgetMessage(kind: keyof BudgetMessages, label: string) {
  */
 export async function confine(launch: Launch, scope: SandboxScope, confinement: Confinement) {
   const wrapped = await confinement.sandbox.wrap(launch, scope);
+  const runner = confinement.runner ?? runProgram;
   return async (options: ConfinedOptions): Promise<string> => {
     const stop = new AbortController();
     const watching = new AbortController();
     try {
-      return await runProgram({
+      return await runner({
         ...options, ...wrapped, refuses: refuses(options, confinement.sandbox), signal: AbortSignal.any([options.signal, stop.signal]),
         started: pid => {
           options.started?.(pid);
@@ -88,6 +96,8 @@ function watch(input: { pid: number; folders: readonly string[]; confinement: Co
     // Multiple watchers can report at once. The first breach determines the error.
     if (stop.signal.aborted || signal.aborted) return;
     stop.abort(new SandboxUnavailable(messages?.[kind] ?? budgetMessage(kind, label)));
+    // A custom runner owns termination and may use a different process-group layout.
+    if (confinement.runner && confinement.runner !== runProgram) return;
     try { process.kill(process.platform === 'win32' ? pid : -pid, 'SIGKILL'); }
     catch { /* The group has already exited. */ }
   };
