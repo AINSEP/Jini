@@ -95,3 +95,21 @@ it('caps entries and counts UTF-8 bytes while retaining the newest oversized ent
   await byteBound.record({ ...checkpoint, step: barrier });
   expect(await byteBound.undo(checkpoint)).toEqual({ status: 'blocked', reason: 'unverified' });
 });
+
+it('trims to the host budget using the persisted order and a cleared redo stack', async () => {
+  const { db } = fixture();
+  const port = sqlPort(db);
+  const checkpoint = { scope, checkpointId: '1' };
+  const recorder = createCommandHistoryRecorder({ port }, {
+    byteLimit: 5,
+    measureSize: ({ past, future }) => {
+      expect(future).toEqual([]);
+      return past.map(entry => entry.redo).join('|').length;
+    },
+  });
+  const first = step('a', '', 'éé');
+  const second = step('b', '', '😀');
+  const third = step('c', '', '漢字');
+  for (const edit of [first, second, third]) await recorder.record({ ...checkpoint, step: edit });
+  expect((await port.load({ scope }))?.history).toEqual({ past: [second, third], future: [] });
+});

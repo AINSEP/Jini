@@ -49,10 +49,32 @@ function append(
   return { past: past.reverse(), future: [] };
 }
 
+function appendMeasured(
+  history: CommandHistory, step: CommandHistoryStep, entryLimit: number, limit: number,
+  measureSize: (candidate: CommandHistory) => number,
+): CommandHistory {
+  let candidate: CommandHistory = { past: [step], future: [] };
+  for (const previous of history.past.slice(-entryLimit).reverse()) {
+    // An oversized newest entry is retained, matching the default recorder.
+    if (candidate.past.length === entryLimit) break;
+    const expanded = { past: [previous, ...candidate.past], future: [] };
+    // The host's storage shape can include per-stack overhead and ordering.
+    if (measureSize(expanded) > limit) break;
+    candidate = expanded;
+  }
+  return candidate;
+}
+
 /** Persist bounded command history alongside the host's revisions. IDs deduplicate retained entries. */
 export function createCommandHistoryRecorder(
   { port }: { port: CommandHistoryPort },
-  { entryLimit = 50, byteLimit = 4_000_000 }: { entryLimit?: number; byteLimit?: number } = {},
+  { entryLimit = 50, byteLimit = 4_000_000, measureSize }: {
+    entryLimit?: number;
+    /** Budget in bytes by default, or in the units returned by measureSize. */
+    byteLimit?: number;
+    /** Size of a candidate in persisted stack order, including the cleared redo stack. */
+    measureSize?: (candidate: CommandHistory) => number;
+  } = {},
 ): CommandHistoryRecorder & {
   undo(input: HistoryTarget): Promise<StepResult>;
   redo(input: HistoryTarget): Promise<StepResult>;
@@ -90,7 +112,10 @@ export function createCommandHistoryRecorder(
       }
       const saved = await port.save({
         scope, checkpointId, expectedHistory: current.history,
-        history: append(history, step, entryLimit, byteLimit),
+        // Preserve linear UTF-8 sizing for the default persisted shape.
+        history: measureSize
+          ? appendMeasured(history, step, entryLimit, byteLimit, measureSize)
+          : append(history, step, entryLimit, byteLimit),
       });
       return { status: saved ? 'recorded' : 'stale' };
     },

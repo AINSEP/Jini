@@ -11,6 +11,8 @@ import {
   plan,
 } from "../gateway.js";
 import { InMemoryTokenStore, TokenAlreadyRedeemedError, TokenExpiredError, isRedeemable, mintToken } from "../token.js";
+import { createApprovalScopes } from '../approval-scopes.js';
+import { createPendingApprovalStore } from '../pending-cards.js';
 import type { AuthorizeFn, PrincipalKind } from "../ports.js";
 
 const NOW = "2026-07-15T00:00:00.000Z";
@@ -662,4 +664,51 @@ test("settles the first verified owner attempt even when its mutation fails", as
   const reasons = results.map(result => result.status === "rejected" && result.reason);
   assert.ok(reasons.includes(failure));
   assert.ok(reasons.some(reason => reason instanceof TokenAlreadyRedeemedError));
+});
+
+test('pending cards list by owner, dismiss, bind the reviewed input, and settle the original ID once', async () => {
+  const store = createPendingApprovalStore({ clock });
+  const deps = { ...makeDeps(), issuedApprovals: store };
+  const hooks = { ...makeHooks(), approvalBinding: { inputDigest: 'reviewed' } };
+  const ctx = { deps, hooks, principalId: 'owner', principalKind: 'user' as const };
+  const owner = { ownerPrincipalId: 'owner' };
+  const card = await plan(ctx);
+  const dismissed = await plan(ctx);
+  assert.deepEqual(store.list(owner).map(item => item.planId), [card.planId, dismissed.planId]);
+  assert.deepEqual(store.list(owner)[0]?.details, card.details);
+  assert.deepEqual(store.list({ ownerPrincipalId: 'another' }), []);
+  assert.equal(store.dismiss({ planId: card.planId, ownerPrincipalId: 'another' }), false);
+  assert.equal(store.dismiss({ ...owner, planId: dismissed.planId }), true);
+  await assert.rejects(confirm({ ...ctx, ...dismissed }), PlanStaleError);
+  const changed = { ...hooks, approvalBinding: { inputDigest: 'different' } };
+  await assert.rejects(confirm({ ...ctx, ...card, hooks: changed }), PlanStaleError);
+  const results = await Promise.allSettled([confirm({ ...ctx, ...card }), confirm({ ...ctx, ...card })]);
+  const grants = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
+  assert.equal(grants.length, 1);
+  assert.deepEqual(store.list(owner), []);
+  const input = { ...ctx, confirmationToken: grants[0]!.confirmationToken };
+  await assert.rejects(execute({ ...input, hooks: changed }), PlanStaleError);
+  assert.deepEqual(await execute(input), { migrated: true });
+  await assert.rejects(execute(input), TokenAlreadyRedeemedError);
+});
+
+test('revocation removes every pending card in the activation and invalidates a confirmed card', async () => {
+  const store = createPendingApprovalStore({ clock });
+  const deps = { ...makeDeps(), issuedApprovals: store };
+  const scopes = createApprovalScopes({ ids: deps.idGen });
+  const scope = { workspaceId: 'workspace-1', pluginId: 'plugin-1' };
+  const activation = scopes.activate(scope);
+  const hooks = { ...makeHooks(), approvalBinding: { inputDigest: 'reviewed', activation } };
+  const ctx = { deps, hooks, principalId: 'owner', principalKind: 'user' as const };
+  const grant = await confirm({ ...ctx, ...await plan(ctx) });
+  const first = await plan(ctx);
+  const second = await plan(ctx);
+  const independent = await plan({ ...ctx, hooks: { ...hooks, approvalBinding: { inputDigest: 'reviewed', activation: scopes.activate({ ...scope, pluginId: 'plugin-2' }) } } });
+  scopes.revoke(scope);
+  assert.deepEqual(store.list({ ownerPrincipalId: 'owner' }).map(card => card.planId), [independent.planId]);
+  assert.equal(await store.find(first.planId), null);
+  assert.equal(await store.find(second.planId), null);
+  await assert.rejects(execute({ ...ctx, confirmationToken: grant.confirmationToken }), /activation was revoked/);
+  const fresh = scopes.activate(scope);
+  await assert.rejects(confirm({ ...ctx, ...first, hooks: { ...hooks, approvalBinding: { inputDigest: 'reviewed', activation: fresh } } }), PlanStaleError);
 });

@@ -34,6 +34,15 @@ export class TokenAlreadyRedeemedError extends Error {
   }
 }
 
+/** Shared issuance-relative deadline for cards and their confirmation tokens. */
+export function approvalExpiry(issuedAt: string, ttlSeconds: number): string {
+  const timestamp = Date.parse(issuedAt);
+  if (!Number.isFinite(timestamp) || !Number.isFinite(ttlSeconds) || ttlSeconds <= 0) {
+    throw new RangeError('token timestamp must be valid and TTL must be positive and finite');
+  }
+  return new Date(timestamp + ttlSeconds * 1000).toISOString();
+}
+
 /** O(1). The complete token string comes from the injected cryptographically secure generator. */
 export function mintToken(required: {
   planId: string;
@@ -44,11 +53,7 @@ export function mintToken(required: {
   ttlSeconds: number;
   generateToken: (required: Record<string, never>) => string;
 }): ConfirmationTokenRecord {
-  const timestamp = Date.parse(required.now);
-  if (!Number.isFinite(timestamp) || !Number.isFinite(required.ttlSeconds) || required.ttlSeconds <= 0) {
-    throw new RangeError('token timestamp must be valid and TTL must be positive and finite');
-  }
-  const expiresAt = new Date(timestamp + required.ttlSeconds * 1000).toISOString();
+  const expiresAt = approvalExpiry(required.now, required.ttlSeconds);
   // Exact host-selected TTL, without jitter: approval expiration is a user-visible boundary.
   const confirmationToken = required.generateToken({});
   if (typeof confirmationToken !== 'string' || confirmationToken.length === 0) {
