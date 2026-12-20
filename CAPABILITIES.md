@@ -1596,3 +1596,4 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Supply a host process runner for sandbox-wrapped launches | `@jini-ai/platform/sandbox` | Set `Confinement.runner` or pass it through `createConfinement` overrides |
 | Bound command history in units of the host persistence format | `@jini-ai/core` | Set `createCommandHistoryRecorder` options `measureSize` and `byteLimit` together |
 | Identify malformed cue markup in plain caption files | `@jini-ai/file-processor/captions` | Catch `CaptionMarkupError` with code `INVALID_CUE_MARKUP` |
+| Read a ZIP within the already-checked byte length of a borrowed handle | `@jini-ai/plugins/host/node/archive-reader` | Pass `checkedByteLength` to `openLazyZip` |

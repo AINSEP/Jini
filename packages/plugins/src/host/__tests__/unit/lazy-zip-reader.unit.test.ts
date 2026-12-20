@@ -1,4 +1,4 @@
-import { mkdtemp, open, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdtemp, open, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,7 +6,7 @@ import { buffer } from 'node:stream/consumers';
 import { type Readable } from 'node:stream';
 import { expect, it } from 'vitest';
 import * as decoder from 'yauzl';
-import { openLazyZip, ZipLimitError } from '../../node/archive-reader.js';
+import { openLazyZip, ZipLimitError, ZipSourceReadError, type LazyZipDecoder } from '../../node/archive-reader.js';
 
 const require = createRequire(import.meta.url);
 const { ZipFile } = require('yazl') as {
@@ -57,6 +57,32 @@ it('reads the caller handle even when its original path has been replaced, and n
     await expect(openLazyZip({ source: file, decoder }, { limits: { entries: 1 } })).rejects.toThrow(ZipLimitError);
     expect((await file.stat()).size).toBe(bytes.length);
     await expect(openLazyZip({ source: path, decoder })).rejects.toThrow();
+  } finally { await file.close(); }
+}));
+
+it('uses the checked length of a borrowed handle and rejects reads beyond that range after growth', () => withZip(async (path, bytes) => {
+  const file = await open(path, 'r');
+  try {
+    await appendFile(path, 'outside checked ZIP');
+    let readRange: ((start: number, end: number) => Readable) | undefined;
+    const capturingDecoder: LazyZipDecoder = {
+      RandomAccessReader: decoder.RandomAccessReader,
+      fromRandomAccessReaderPromise(reader, size, options) {
+        expect(size).toBe(bytes.length);
+        readRange = (start, end) => reader._readStreamForRange(start, end);
+        return decoder.fromRandomAccessReaderPromise(reader, size, options);
+      },
+    };
+    const archive = await openLazyZip({ source: file, decoder: capturingDecoder }, {
+      checkedByteLength: bytes.length, limits: { archiveBytes: bytes.length },
+    });
+    try {
+      await appendFile(path, 'more bytes');
+      expect(archive.entryCount).toBe(2);
+      await expect(buffer(readRange!(bytes.length, bytes.length + 1))).rejects.toThrow(ZipSourceReadError);
+    } finally { await archive.close(); }
+    expect((await file.stat()).size).toBeGreaterThan(bytes.length);
+    await expect(openLazyZip({ source: path, decoder }, { checkedByteLength: bytes.length })).rejects.toThrow(TypeError);
   } finally { await file.close(); }
 }));
 

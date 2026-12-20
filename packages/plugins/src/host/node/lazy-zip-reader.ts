@@ -37,16 +37,26 @@ export type LazyZipArchive = {
 export class ZipLimitError extends RangeError {}
 export class ZipSourceReadError extends Error {}
 
+export type LazyZipOptions = {
+  limits?: LazyZipLimits;
+  /** Already-checked byte length of a borrowed handle. The reader still applies archiveBytes. */
+  checkedByteLength?: number;
+};
+
 /** Open a path or borrow a caller-owned handle without buffering the archive or closing a borrowed handle. */
 export async function openLazyZip(
   { source, decoder }: { source: string | FileHandle; decoder: LazyZipDecoder },
-  { limits = {} }: { limits?: LazyZipLimits } = {},
+  { limits = {}, checkedByteLength }: LazyZipOptions = {},
 ): Promise<LazyZipArchive> {
   checkLimits(limits);
+  // A length checked by the caller must refer to the exact handle the caller validated.
+  if (typeof source === 'string' && checkedByteLength !== undefined) {
+    throw new TypeError('A checked ZIP byte length requires a borrowed file handle.');
+  }
   const file = typeof source === 'string' ? await open(source, 'r') : source;
   const owned = typeof source === 'string' ? file : undefined;
   try {
-    const { size } = await file.stat();
+    const size = checkedByteLength ?? (await file.stat()).size;
     checkLimit(size, limits.archiveBytes, 'archiveBytes');
     const zip = await openZipFile(file, decoder, size);
     const close = closeArchive(zip, owned);
@@ -81,7 +91,7 @@ function checkLimit(value: number, limit: number | undefined, name: keyof LazyZi
 function openZipFile(file: FileHandle, decoder: LazyZipDecoder, size: number): Promise<ZipFile> {
   const reader = new class extends decoder.RandomAccessReader {
     override _readStreamForRange(start: number, end: number): Readable {
-      return Readable.from(readRange(file, start, end), { objectMode: false });
+      return Readable.from(readRange(file, start, end, size), { objectMode: false });
     }
   }();
   return decoder.fromRandomAccessReaderPromise(reader, size, {
@@ -111,7 +121,11 @@ async function* listEntries(zip: ZipFile, limits: LazyZipLimits): AsyncIterable<
   }
 }
 
-async function* readRange(file: FileHandle, start: number, end: number): AsyncIterable<Buffer> {
+async function* readRange(file: FileHandle, start: number, end: number, size: number): AsyncIterable<Buffer> {
+  // A decoder range must stay within the validated prefix, even if the file grows later.
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || end > size) {
+    throw new ZipSourceReadError('ZIP read is outside the validated archive range.');
+  }
   for (let offset = start; offset < end;) {
     const buffer = Buffer.allocUnsafe(Math.min(end - offset, 64 * 1024));
     const { bytesRead } = await file.read(buffer, 0, buffer.length, offset).catch(cause => {
