@@ -20,7 +20,7 @@ function pick(required: { tables: Map<string, LoadedTable>; table?: string | und
   return found ? { ok: true as const, value: found } : fail({ code: "no_table", message: "No table named \"" + required.table + "\". Loaded: " + ([...tables.keys()].join(", ") || "none") + "." });
 }
 
-type Recipe = Pick<Parameters<typeof runQuery>[0], "steps" | "budget" | "tables" | "maxRows" | "maxColumns">;
+type Recipe = Pick<Parameters<typeof runQuery>[0], "steps" | "budget" | "tables" | "maxRows" | "maxColumns" | "offset">;
 
 export function createArqueroAnalysis() {
   return { query: ({ table, query, limit, signal }) => {
@@ -56,21 +56,21 @@ export function createSpreadsheetEngine(required: { limits?: Partial<Limits>; sq
       const loaded = select(selection);
       return loaded.ok ? { ok: true as const, value: describeTable({ loaded: loaded.value }) } : loaded;
     },
-    query({ steps, resultRows = limits.resultRows, budget, signal = new AbortController().signal, ...selection }: Selection & {
-      steps: unknown; resultRows?: number; budget?: RowBudget; signal?: AbortSignal;
+    query({ steps, resultRows = limits.resultRows, offset, budget, signal = new AbortController().signal, ...selection }: Selection & {
+      steps: unknown; resultRows?: number; offset?: number; budget?: RowBudget; signal?: AbortSignal;
     }) {
       const loaded = select(selection);
       if (!loaded.ok) return loaded;
       const result = analysis.query({ table: frameOf({ loaded: loaded.value }), limit: resultRows, signal,
-        query: { steps, tables, maxRows: limits.maxRows, maxColumns: limits.maxColumns, ...(budget ? { budget } : {}) } });
+        query: { steps, tables, maxRows: limits.maxRows, maxColumns: limits.maxColumns, ...(offset === undefined ? {} : { offset }), ...(budget ? { budget } : {}) } });
       return result.ok ? { ok: true as const, value: { table: loaded.value.name, ...result.value } } : result;
     },
-    async querySql({ sql, limit, signal, ...selection }: Selection & { sql: string; limit: number; signal: AbortSignal }) {
+    async querySql({ sql, limit, offset, signal, ...selection }: Selection & { sql: string; limit: number; offset?: number; signal: AbortSignal }) {
       const loaded = select(selection);
       if (!loaded.ok) return loaded;
       // The recipe adapter remains usable without a native SQL dependency.
       if (!required.sqlAnalysis) return fail({ code: "sql_unavailable", message: "Enable an SQL analysis adapter or pass recipe steps." });
-      const result = await required.sqlAnalysis.query({ table: frameOf({ loaded: loaded.value }), query: sql, limit, signal });
+      const result = await required.sqlAnalysis.query({ table: frameOf({ loaded: loaded.value }), query: sql, limit, signal, ...(offset === undefined ? {} : { offset }) });
       return result.ok ? { ok: true as const, value: { table: loaded.value.name, ...result.value } } : result;
     },
     tables: () => [...tables.values()].map(loaded => ({ name: loaded.name, rowCount: loaded.rowCount })),

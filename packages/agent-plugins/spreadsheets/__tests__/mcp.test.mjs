@@ -178,17 +178,48 @@ test('row and export limits are explicit and CSV neutralizes text formulas', asy
   assert.equal(preview.rows.length, 200);
   assert.equal(preview.truncated, true);
   assert.deepEqual(preview.rows.at(-1), { key: 'shared', value: 4801 });
-  assert.deepEqual((await call(client, 'spreadsheet_export', { table: 'many', format: 'json' })).error,
-    { code: 'export_too_large', message: 'Export is limited to 5,000 rows. Add a filter or limit.' });
+  const exported = await call(client, 'spreadsheet_export', { table: 'many', format: 'json' });
+  assert.equal(exported.rowCount, rows.length);
+  assert.deepEqual(JSON.parse(exported.data), rows);
   const join = [{ join: { table: 'many', left: 'key', right: 'key' } }];
   assert.deepEqual((await call(client, 'spreadsheet_query', { table: 'many', steps: join })).error,
     { code: 'join_too_large', message: 'Step 1: The join exceeds the table limits. Filter or select first.' });
-  await load(client, 'wide.csv', 'text\n' + 'x'.repeat(512 * 1024), 'wide');
+  const longCell = 'x'.repeat(512 * 1024);
+  await load(client, 'wide.csv', 'text\n' + longCell, 'wide');
   assert.deepEqual(await call(client, 'spreadsheet_query', { table: 'wide', steps: [] }),
-    { table: 'wide', columns: ['text'], rows: [], rowCount: 1, truncated: true });
-  assert.deepEqual((await call(client, 'spreadsheet_export', { table: 'wide', format: 'csv' })).error,
-    { code: 'export_too_large', message: 'Export exceeds 512 KiB. Filter or select fewer columns.' });
+    { table: 'wide', columns: ['text'], rows: [{ text: longCell }], rowCount: 1, truncated: false });
+  assert.deepEqual(await call(client, 'spreadsheet_export', { table: 'wide', format: 'csv' }),
+    { fileName: 'wide.csv', mediaType: 'text/csv', data: 'text\n' + longCell + '\n', rowCount: 1 });
   await load(client, 'formulas.tsv', 'candidate\tamount\n=1+1\t-2\n', 'formulas');
   const csv = await call(client, 'spreadsheet_export', { table: 'formulas', format: 'csv' });
   assert.equal(csv.data, "candidate,amount\n'=1+1,-2\n");
+});
+
+test('loads a marketing-sized CSV and pages through every row in order', async t => {
+  const client = await connect(t);
+  const count = 64_000;
+  const text = 'id,channel\n' + Array.from({ length: count }, (_, id) => id + ',email').join('\n');
+  assert.equal((await load(client, 'campaign.csv', text, 'campaign')).rowCount, count);
+  const all = [];
+  let offset = 0;
+  do {
+    const page = await call(client, 'spreadsheet_query', { table: 'campaign', steps: [], offset });
+    assert.equal(page.rowCount, count);
+    assert.equal(page.rows.length, 200);
+    all.push(...page.rows);
+    assert.equal(page.truncated, all.length < count);
+    assert.equal(page.nextOffset, page.truncated ? all.length : undefined);
+    offset = page.nextOffset;
+  } while (offset !== undefined);
+  assert.deepEqual(all, Array.from({ length: count }, (_, id) => ({ id, channel: 'email' })));
+});
+
+test('loads and queries more than 200 columns', async t => {
+  const client = await connect(t);
+  const columns = Array.from({ length: 240 }, (_, i) => 'value_' + i);
+  const result = await load(client, 'wide.csv', columns.join(',') + '\n' + columns.map((_, i) => i).join(','), 'wide');
+  assert.deepEqual(result.columns, columns.map(name => ({ name, type: 'number' })));
+  const page = await call(client, 'spreadsheet_query', { table: 'wide', steps: [] });
+  assert.deepEqual(page.columns, columns);
+  assert.deepEqual(page.rows, [Object.fromEntries(columns.map((name, i) => [name, i]))]);
 });

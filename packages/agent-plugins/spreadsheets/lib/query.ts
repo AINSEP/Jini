@@ -16,7 +16,7 @@ const previewBudget: RowBudget = {
   measure: (columns, row) => Buffer.byteLength(JSON.stringify(row ?? columns)) + 1,
 };
 
-export interface QueryOutput { columns: string[]; rows: Row[]; rowCount: number; truncated: boolean }
+export interface QueryOutput { columns: string[]; rows: Row[]; rowCount: number; truncated: boolean; nextOffset?: number }
 
 const runners: Record<string, (required: { frame: Frame; value: unknown }) => Result<Frame>> = {
   filter: ({ frame, value }) => filterStep({ frame, conditions: value }),
@@ -42,7 +42,7 @@ function runStep(required: { frame: Frame; step: unknown; position: number; tabl
  * @complexity O(steps x rows), bounded by the load limits.
  * @example runQuery({ table, steps: [{ aggregate: { by: ["channel"], measures: [{ name: "spend", op: "sum", column: "cost" }] } }], resultRows: 200 })
  */
-export function runQuery(required: { table: SheetTable; steps: unknown; resultRows: number; budget?: RowBudget; tables: ReadonlyMap<string, LoadedTable>; maxRows: number; maxColumns: number }): Result<QueryOutput> {
+export function runQuery(required: { table: SheetTable; steps: unknown; resultRows: number; offset?: number; budget?: RowBudget; tables: ReadonlyMap<string, LoadedTable>; maxRows: number; maxColumns: number }): Result<QueryOutput> {
   if (!Array.isArray(required.steps) || required.steps.length > maxSteps)
     return fail({ code: "bad_steps", message: "\"steps\" must be a list of up to " + maxSteps + " steps." });
   let frame: Frame = { ...required.table, nextId: required.table.columns.length };
@@ -60,6 +60,16 @@ export function runQuery(required: { table: SheetTable; steps: unknown; resultRo
   if (budget.measure(columns) > budget.maxBytes) {
     return fail({ code: "output_too_large", message: "Result headers exceed the output byte limit. Select fewer columns." });
   }
-  const rows = frameRows({ frame, maxRows: required.resultRows, budget });
-  return { ok: true, value: { columns, rows, rowCount: frame.rowCount, truncated: frame.rowCount > rows.length } };
+  return queryPage(frame, required, columns, budget);
+}
+
+function queryPage(frame: Frame, input: { resultRows: number; offset?: number; budget?: RowBudget }, columns: string[], budget: RowBudget): Result<QueryOutput> {
+  const offset = input.offset ?? 0;
+  // Validate callers of the public engine as well as MCP schema users.
+  if (!Number.isSafeInteger(offset) || offset < 0) return fail({ code: "bad_input", message: "Offset must be a nonnegative safe integer." });
+  // A preview must advance even when a single row exceeds the normal page byte budget.
+  const rows = frameRows({ frame, maxRows: input.resultRows, budget, ...(input.budget ? {} : { offset }) });
+  const nextOffset = offset + rows.length;
+  const truncated = nextOffset < frame.rowCount;
+  return { ok: true, value: { columns, rows, rowCount: frame.rowCount, truncated, ...(truncated && rows.length ? { nextOffset } : {}) } };
 }

@@ -19,6 +19,7 @@ const sql = { type: "string", minLength: 1, maxLength: 8000, description: "One r
 const fileName = { type: "string", minLength: 1, maxLength: 220, pattern: "^[^/\\\\\u0000-\u001F]+$", description: "Download filename. The format extension is appended if needed." };
 const source = { table, jiniAttachmentId: attachment, sheet };
 const newTable = { ...table, description: "Name for the loaded table. Defaults to the attachment filename without its extension." };
+const offset = { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description: "Zero-based result offset. Pass nextOffset from the previous page." };
 const format = { type: "string", enum: ["csv", "json"], description: "Download format, CSV or JSON." };
 
 function schema(properties: Record<string, object>, required: string[], example: object): Tool["inputSchema"] {
@@ -85,12 +86,12 @@ export const tools = [
     use: "You want totals by category, a computed percentage, or rows that match another table.",
     near: "You need a CSV or JSON download. Use spreadsheet_export.",
     arguments: "Use a loaded table or granted attachment. Pass recipe steps, or a single read-only SQL query over sheet when DuckDB is available.",
-    returns: "Ordered columns, rows and a truncated flag. Recipes return up to 200 rows and a total count; SQL previews return up to 100 rows.",
+    returns: "Ordered columns, rows and a truncated flag. Recipes return up to 200 rows and a total count; SQL pages return up to 100 rows. Pass nextOffset as offset to continue. Use a stable ordering for SQL.",
     effect: "Reads an in-memory view of the selected worksheet.", fails: "An invalid step or missing column reports its step number. Oversized joins return join_too_large.",
     keywords: ["filter", "derive", "calculate", "group by", "sum", "average", "join", "pivot", "conversion rate by month", "sort", "rollup", "top"],
     queries: ["group by channel and total sales", "pivot orders by month", "conversion rate by month"],
     inputSchema: {
-      ...schema({ ...source, steps, sql }, [], { table: "sales", steps: [{ orderby: [{ column: "Revenue", desc: true }] }] }),
+      ...schema({ ...source, steps, sql, offset }, [], { table: "sales", steps: [{ orderby: [{ column: "Revenue", desc: true }] }] }),
       oneOf: [{ required: ["steps"] }, { required: ["sql"] }],
     },
   }),
@@ -101,7 +102,7 @@ export const tools = [
     arguments: "Pass the preview recipe or SQL query, or omit both for the whole table. Pass fileName to name the download.",
     returns: "A filename, mediaType, text data and rowCount.",
     effect: "Reads the query result and returns downloadable file content.",
-    fails: "An invalid recipe reports its step number. Results over 5,000 recipe rows, 1,000 SQL rows, or 512 KiB return export_too_large.",
+    fails: "An invalid recipe reports its step number. Results over 1,000,000 rows or 100 MiB return export_too_large.",
     keywords: ["export", "download", "save", "file", "csv", "json", "serialize", "extract", "spreadsheet"],
     queries: ["download the filtered rows as CSV", "export the pivot results", "give me the table as JSON"],
     inputSchema: {
@@ -115,7 +116,7 @@ const validators = new Map(tools.map(item => [item.name, new Validator(item.inpu
 
 type Engine = ReturnType<typeof createSpreadsheetEngine>;
 type Input = {
-  table?: string; jiniAttachmentId?: string; sheet?: string; steps?: unknown; sql?: string;
+  table?: string; jiniAttachmentId?: string; sheet?: string; steps?: unknown; sql?: string; offset?: number;
   format?: "csv" | "json"; fileName?: string;
 };
 
@@ -169,9 +170,10 @@ export async function invoke(engine: Engine, name: string, args: unknown, attach
 function analyze(engine: Engine, name: string, input: Input, selection: Parameters<Engine["describe"]>[0], signal: AbortSignal) {
   if (name === "spreadsheet_describe") return engine.describe(selection);
   if (name === "spreadsheet_query") {
+    const page = { ...selection, offset: input.offset ?? 0 };
     return input.sql === undefined
-      ? engine.query({ ...selection, steps: input.steps, signal })
-      : engine.querySql({ ...selection, sql: input.sql, limit: 100, signal });
+      ? engine.query({ ...page, steps: input.steps, signal })
+      : engine.querySql({ ...page, sql: input.sql, limit: 100, signal });
   }
   const output = { ...selection, ...(input.fileName === undefined ? {} : { fileName: input.fileName }), format: input.format!, signal };
   return input.sql === undefined

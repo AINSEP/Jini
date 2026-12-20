@@ -1,10 +1,8 @@
 import type { createSpreadsheetEngine } from "./engine.js";
 import type { SheetRow, SheetValue } from "./ports.js";
-import { fail, type Row } from "./types.js";
+import { defaultLimits, fail, type Row } from "./types.js";
 
-const maxRows = 5000;
-const sqlSaveRows = 1000;
-const maxBytes = 512 * 1024;
+const { maxRows, maxBytes } = defaultLimits;
 
 function csvCell(value: SheetValue): string {
   const raw = String(value ?? "");
@@ -34,16 +32,16 @@ export function exportResult(engine: Engine, input: ExportOptions & { steps?: un
   if (!result.ok) return result.code === "output_too_large" ? exportBytesError() : result;
   const { columns, rows, rowCount, table: name, truncated } = result.value;
   // An explicit refusal prevents a partial file from looking like the complete dataset.
-  if (rowCount > maxRows) return fail({ code: "export_too_large", message: "Export is limited to 5,000 rows. Add a filter or limit." });
+  if (rowCount > maxRows) return fail({ code: "export_too_large", message: "Export is limited to 1,000,000 rows. Add a filter or limit." });
   if (truncated) return exportBytesError();
   return payload({ columns, rows, name: input.fileName ?? name, format: input.format });
 }
 
 export async function exportSqlResult(engine: Engine, input: ExportOptions & { sql: string; signal: AbortSignal }) {
-  const result = await engine.querySql({ ...input, limit: sqlSaveRows });
+  const result = await engine.querySql({ ...input, limit: maxRows });
   if (!result.ok) return result;
   // A truncated SQL result cannot be downloaded as though it were the complete result.
-  if (result.value.truncated) return fail({ code: "export_too_large", message: "SQL export is limited to 1,000 rows and 512 KiB. Refine the SQL query." });
+  if (result.value.truncated) return fail({ code: "export_too_large", message: "SQL export is limited to 1,000,000 rows and 100 MiB. Refine the SQL query." });
   return payload({ ...result.value, name: input.fileName ?? result.value.table, format: input.format });
 }
 
@@ -58,5 +56,5 @@ function payload({ columns, rows, name, format }: { columns: string[]; rows: She
 }
 
 function exportBytesError() {
-  return fail({ code: "export_too_large", message: "Export exceeds 512 KiB. Filter or select fewer columns." });
+  return fail({ code: "export_too_large", message: "Export exceeds 100 MiB. Filter or select fewer columns." });
 }
