@@ -80,7 +80,8 @@ export const browserTransition: CanvasTransitionPort = {
       await request.commit();
       return;
     }
-    const name = `canvas-prototype-${++nextName}`;
+    nextName += 1;
+    const name = `canvas-prototype-${nextName}`;
     const style = document.createElement('style');
     style.textContent = animationRules(name, transition);
     const original = from.style.viewTransitionName;
