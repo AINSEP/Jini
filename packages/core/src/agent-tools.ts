@@ -62,6 +62,10 @@ export type ToolSpendDecision =
 export type ToolSpendApproval = (request: ToolSpendRequest & {
   readonly signal: AbortSignal;
   readonly summary: string;
+  readonly runId: string;
+  readonly routineId?: string;
+  readonly creatorId?: string;
+  readonly tenant?: string | null;
 }) => Promise<boolean>;
 
 /** Run-owned payment gate. The executor supplies the existing confirmation transport as a fallback. */

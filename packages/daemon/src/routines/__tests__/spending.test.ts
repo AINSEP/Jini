@@ -3,6 +3,9 @@ import { createToolRegistry, type RunRef, type ToolRegistration, type ToolSpendQ
 import { assertToolIsWirable } from '@jini-ai/core/registration-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createToolExecutor } from '../../tool-executor.js';
+import { createRunLifecycle } from '../../run-lifecycle.js';
+import { createInMemoryEventLog } from '../../event-log.js';
+import { createDelegatedToolBridge } from '../../delegated-tool-bridge.js';
 import { createSqliteRoutineSpendLedger } from '../sql/spend-ledger.js';
 import { SQLITE_ROUTINES_SCHEMA } from '../sql/migrations/0001_jini_routines_v1.js';
 import { SQLITE_ROUTINE_CREATOR_KIND_SCHEMA } from '../sql/migrations/0002_jini_routine_creator_kind.js';
@@ -157,6 +160,34 @@ describe('scheduled executor spending', () => {
     });
     expect(handler).not.toHaveBeenCalled();
     await expect(executor.execute({ principal, run, toolId: 'read', input: {} })).resolves.toMatchObject({ status: 'completed', output: 'normal tool' });
+  });
+
+  it('retains fallback declines across calls on the same direct run', async () => {
+    const handler = vi.fn(async () => 'paid');
+    const onConfirm = vi.fn(() => 'deny' as const);
+    const executor = createToolExecutor({ registry: registryFor(handler) }, { delegate: { onConfirm } });
+    const run: RunRef = { id: 'agent', scheduled: true };
+    for (let i = 0; i < 4; i += 1) {
+      await expect(executor.execute({ principal, run, toolId: 'pay', input: {} })).resolves.toMatchObject({ errorCode: 'SPEND_DECLINED' });
+    }
+    expect(onConfirm).toHaveBeenCalledTimes(3);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('retains delegated fallback declines across HTTP bridge instances within one run', async () => {
+    const handler = vi.fn(async () => 'paid');
+    const onConfirm = vi.fn(() => 'deny' as const);
+    const toolExecutor = createToolExecutor({ registry: registryFor(handler) }, { delegate: { onConfirm } });
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+    const { run } = await lifecycle.start({ contextRef: 'scheduled' });
+    for (let i = 0; i < 4; i += 1) {
+      const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor }, { resolveRunScope: () => ({ scheduled: true }) });
+      const result = await bridge.execute({ runId: run.id, toolUseId: `pay-${i}`, toolId: 'pay', input: {}, principal });
+      expect(result).toMatchObject({ errorCode: 'SPEND_DECLINED' });
+    }
+    await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
+    expect(onConfirm).toHaveBeenCalledTimes(3);
+    expect(handler).not.toHaveBeenCalled();
   });
 
   it('hands the authoritative ceiling and settlement callbacks to a quoted paying tool', async () => {

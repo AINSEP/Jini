@@ -160,7 +160,7 @@ function quoteError(quote: ToolSpendQuote | undefined, at: number): { code: stri
 }
 
 export interface RoutineSpendGateOptions {
-  routine: { id: string; schedule: Pick<Extract<RoutineSchedule, { timezone: string }>, 'timezone'> | Extract<RoutineSchedule, { kind: 'hourly' }>; spend?: RoutineSpend | null };
+  routine: { id: string; creatorId?: string; tenant?: string | null; schedule: Pick<Extract<RoutineSchedule, { timezone: string }>, 'timezone'> | Extract<RoutineSchedule, { kind: 'hourly' }>; spend?: RoutineSpend | null };
   runId: string;
   signal: AbortSignal;
   now: () => number;
@@ -221,7 +221,11 @@ export function createRoutineSpendGate(
   async function requestApproval(input: ToolSpendRequest, spendId: string, active: AbortSignal, ask: ToolSpendApproval | undefined) {
     const summary = approvalSummary(input, cap);
     // After three refusals from the user, decline without opening another card.
-    const accepted = declines < 3 && await ask?.({ ...input, signal: active, summary });
+    const accepted = declines < 3 && await ask?.({
+      ...input, signal: active, summary, runId, routineId: routine.id,
+      ...(routine.creatorId === undefined ? {} : { creatorId: routine.creatorId }),
+      ...(routine.tenant === undefined ? {} : { tenant: routine.tenant }),
+    });
     active.throwIfAborted();
     if (!accepted) {
       declines += 1;
