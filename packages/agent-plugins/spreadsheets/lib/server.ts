@@ -1,8 +1,8 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createDuckDbAnalysis } from "./duckdb.js";
 import { createSpreadsheetEngine } from "./engine.js";
+import { spreadsheetStdio } from "./stdio.js";
 import { invoke, tools } from "./tools.js";
 
 const engine = createSpreadsheetEngine({ sqlAnalysis: createDuckDbAnalysis() });
@@ -14,7 +14,7 @@ server.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal }) =
   return { content: [{ type: "text", text: JSON.stringify(value) }], isError: !result.ok };
 });
 
-server.connect(new StdioServerTransport()).catch(error => {
+server.connect(spreadsheetStdio()).catch(error => {
   console.error("Spreadsheets MCP startup failed:", error);
   process.exitCode = 1;
 });

@@ -7,19 +7,21 @@ import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import ExcelJS from 'exceljs';
+import * as XLS from '@e965/xlsx';
 import pluginMcp from '../mcp.json' with { type: 'json' };
 import { createToolSearchIndex } from '../../../core/dist/tool-search-ranker.js';
 import { pluginAttachmentMetadata } from '../../../mcp/dist/federation/chat-attachments.js';
 
-async function connect(t, { duckdb = false } = {}) {
+async function connect(t, { duckdb = false, xls = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'spreadsheets-mcp-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await cp(new URL('../runtime/', import.meta.url), join(root, 'runtime'), { recursive: true });
-  // Only the SQL scenario provisions the native peer outside the installed plugin payload.
-  if (duckdb) {
-    const scope = join(root, 'node_modules', '@duckdb');
+  // Provision optional peers beside the copied plugin only for scenarios that need them.
+  for (const [enabled, peer] of [[duckdb, '@duckdb/node-api'], [xls, '@e965/xlsx']]) {
+    if (!enabled) continue;
+    const scope = join(root, 'node_modules', peer.split('/')[0]);
     await mkdir(scope, { recursive: true });
-    await symlink(fileURLToPath(new URL('../../node_modules/@duckdb/node-api', import.meta.url)), join(scope, 'node-api'), 'junction');
+    await symlink(fileURLToPath(new URL('../../node_modules/' + peer, import.meta.url)), join(root, 'node_modules', peer), 'junction');
   }
   const config = pluginMcp.mcpServers.spreadsheets;
   const client = new Client({ name: 'spreadsheet-tests', version: '1.0.0' });
@@ -95,13 +97,13 @@ test('the installed launcher advertises tools and requires the generic granted a
   assert.deepEqual(await call(client, 'spreadsheet_tables'), { tables: [{ name: 'sales', rowCount: 2 }, { name: 'pipe', rowCount: 1 }] });
 });
 
-test('the installed spreadsheet tool reads a granted CSV larger than 4 MiB', async t => {
+test('the installed spreadsheet tool reads a granted CSV larger than the previous 32 MiB limit', async t => {
   const client = await connect(t);
-  const value = 'a'.repeat(200);
-  const csv = 'Value\n' + (value + '\n').repeat(22_000);
-  assert.ok(Buffer.byteLength(csv) > 4 * 1024 * 1024);
+  const value = 'a'.repeat(1024);
+  const csv = 'Value\n' + (value + '\n').repeat(34_000);
+  assert.ok(Buffer.byteLength(csv) > 32 * 1024 * 1024);
   assert.deepEqual(await load(client, 'large.csv', csv, 'large'), {
-    table: 'large', rowCount: 22_000, columns: [{ name: 'Value', type: 'text' }],
+    table: 'large', rowCount: 34_000, columns: [{ name: 'Value', type: 'text' }],
   });
 });
 
@@ -187,9 +189,21 @@ test('row and export limits are explicit and CSV neutralizes text formulas', asy
   const longCell = 'x'.repeat(512 * 1024);
   await load(client, 'wide.csv', 'text\n' + longCell, 'wide');
   assert.deepEqual(await call(client, 'spreadsheet_query', { table: 'wide', steps: [] }),
-    { table: 'wide', columns: ['text'], rows: [{ text: longCell }], rowCount: 1, truncated: false });
-  assert.deepEqual(await call(client, 'spreadsheet_export', { table: 'wide', format: 'csv' }),
-    { fileName: 'wide.csv', mediaType: 'text/csv', data: 'text\n' + longCell + '\n', rowCount: 1 });
+    { error: { code: 'output_too_large', message: 'A result row exceeds the query response limit. Select fewer columns or use spreadsheet_export.' } });
+  const first = await call(client, 'spreadsheet_export', { table: 'wide', format: 'csv' });
+  assert.equal(first.fileName, 'wide.csv');
+  assert.equal(first.mediaType, 'text/csv');
+  assert.equal(first.rowCount, 1);
+  const chunks = [first.data];
+  let page = first;
+  while (page.nextOffset !== undefined) {
+    page = await call(client, 'spreadsheet_export', { exportId: page.exportId, offset: page.nextOffset });
+    assert.equal(page.error, undefined);
+    chunks.push(page.data);
+  }
+  assert.ok(chunks.length > 1);
+  assert.ok(chunks.every(chunk => Buffer.byteLength(JSON.stringify(JSON.stringify(chunk))) <= 48 * 1024));
+  assert.equal(chunks.join(''), 'text\n' + longCell + '\n');
   await load(client, 'formulas.tsv', 'candidate\tamount\n=1+1\t-2\n', 'formulas');
   const csv = await call(client, 'spreadsheet_export', { table: 'formulas', format: 'csv' });
   assert.equal(csv.data, "candidate,amount\n'=1+1,-2\n");
@@ -222,4 +236,32 @@ test('loads and queries more than 200 columns', async t => {
   const page = await call(client, 'spreadsheet_query', { table: 'wide', steps: [] });
   assert.deepEqual(page.columns, columns);
   assert.deepEqual(page.rows, [Object.fromEntries(columns.map((name, i) => [name, i]))]);
+});
+
+test('imports a generated BIFF8 workbook and supports named worksheets', async t => {
+  const client = await connect(t, { xls: true });
+  const book = XLS.utils.book_new();
+  XLS.utils.book_append_sheet(book, XLS.utils.aoa_to_sheet([['Ignore'], [42]]), 'Other');
+  XLS.utils.book_append_sheet(book, XLS.utils.aoa_to_sheet([['Channel', 'Orders'], ['Email', 21]]), 'Campaign');
+  const bytes = XLS.write(book, { type: 'buffer', bookType: 'biff8' });
+  assert.deepEqual([...bytes.subarray(0, 4)], [0xd0, 0xcf, 0x11, 0xe0]);
+  const file = attachment('campaign.xls', bytes);
+  const meta = await file.meta('my-run');
+  const result = await call(client, 'spreadsheet_describe', { ...file.args, sheet: 'Campaign' }, meta);
+  assert.deepEqual(result.sheets, ['Other', 'Campaign']);
+  assert.equal(result.sheet, 'Campaign');
+  assert.deepEqual(result.sample, [{ Channel: 'Email', Orders: 21 }]);
+  assert.deepEqual((await call(client, 'spreadsheet_describe', { ...file.args, sheet: 'Missing' }, meta)).error,
+    { code: 'no_sheet', message: 'Choose an available worksheet from this workbook.' });
+  assert.deepEqual((await load(client, 'renamed.xls', 'Col,Value\nx,1', 'renamed')).error,
+    { code: 'bad_file', message: 'The XLS attachment is missing its workbook signature.' });
+});
+
+test('keeps quoted fields and multibyte text across CSV chunks', async t => {
+  const client = await connect(t);
+  const padding = 'x'.repeat(65_536 - Buffer.byteLength('id,text\r\n001,"') - 1);
+  const csv = 'id,text\r\n001,"' + padding + 'é""quoted\r\nfield"\r\n002,done';
+  assert.equal((await load(client, 'chunks.csv', csv, 'chunks')).rowCount, 2);
+  const result = await call(client, 'spreadsheet_query', { table: 'chunks', steps: [] });
+  assert.deepEqual(result.rows, [{ id: '001', text: padding + 'é"quoted\r\nfield' }, { id: '002', text: 'done' }]);
 });

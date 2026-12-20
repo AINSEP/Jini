@@ -55,7 +55,7 @@ function sheetValue(value: DuckDBValue): SheetValue {
 function appendChunk(
   chunk: DuckDBDataChunk,
   columns: string[],
-  state: { rows: SheetRow[]; remaining: number; limit: number; skip: number },
+  state: { rows: SheetRow[]; remaining: number; limit: number; skip: number; measure: (row: SheetRow) => number },
 ): boolean {
   for (let index = 0; index < chunk.rowCount; index++) {
     // Skip the requested prefix without converting it to JavaScript row objects.
@@ -67,9 +67,8 @@ function appendChunk(
     if (state.rows.length === state.limit) return false;
     const cells = chunk.getRowValues(index);
     const row = Object.fromEntries(columns.map((column, at) => [column, sheetValue(cells[at] ?? null)]));
-    state.remaining -= Buffer.byteLength(JSON.stringify(row)) + 1;
-    // A preview must make progress even for a row larger than its normal byte budget.
-    if (state.remaining < 0 && (state.limit > 100 || state.rows.length > 0)) return false;
+    state.remaining -= state.measure(row) + 1;
+    if (state.remaining < 0) return false;
     state.rows.push(row);
   }
   return true;
@@ -77,14 +76,18 @@ function appendChunk(
 
 async function readResult(stream: DuckDBResult, { limit, offset = 0, signal }: QueryInput): Promise<Result<SheetResult>> {
   const columns = stream.deduplicatedColumnNames();
-  const maxBytes = limit <= 100 ? 96_000 : defaultLimits.maxBytes;
-  const remaining = maxBytes - Buffer.byteLength(JSON.stringify(columns));
-  // A preview may need a page larger than the normal budget when headers alone are wide.
-  if (remaining < 0 && limit > 100) return fail({ code: "output_too_large", message: "Shorten output column names." });
-  const state = { rows: [] as SheetRow[], remaining, limit, skip: offset };
+  const preview = limit <= 100;
+  const maxBytes = preview ? 48 * 1024 : defaultLimits.maxBytes;
+  const measure = (value: SheetRow | string[]) => Buffer.byteLength(preview ? JSON.stringify(JSON.stringify(value)) : JSON.stringify(value));
+  const remaining = maxBytes - measure(columns);
+  if (remaining < 0) return fail({ code: "output_too_large", message: "Shorten output column names." });
+  const state = { rows: [] as SheetRow[], remaining, limit, skip: offset, measure };
   for await (const chunk of stream) {
     signal.throwIfAborted();
-    if (!appendChunk(chunk, columns, state)) return { ok: true, value: { columns, rows: state.rows, truncated: true, ...(state.rows.length ? { nextOffset: offset + state.rows.length } : {}) } };
+    if (appendChunk(chunk, columns, state)) continue;
+    // A preview must return a usable continuation or explain why its first row cannot fit.
+    if (preview && state.rows.length === 0) return fail({ code: "output_too_large", message: "A SQL result row exceeds the query response limit. Select fewer columns or use spreadsheet_export." });
+    return { ok: true, value: { columns, truncated: true, nextOffset: offset + state.rows.length, rows: state.rows } };
   }
   return { ok: true, value: { columns, rows: state.rows, truncated: false } };
 }

@@ -12,8 +12,8 @@ import { fail } from "./types.js";
 const stepNames = ["filter", "derive", "aggregate", "orderby", "limit", "select", "pivot", "join"] as const;
 const maxSteps = 12;
 const previewBudget: RowBudget = {
-  maxBytes: 512 * 1024,
-  measure: (columns, row) => Buffer.byteLength(JSON.stringify(row ?? columns)) + 1,
+  maxBytes: 48 * 1024,
+  measure: (columns, row) => Buffer.byteLength(JSON.stringify(JSON.stringify(row ?? columns))) + 1,
 };
 
 export interface QueryOutput { columns: string[]; rows: Row[]; rowCount: number; truncated: boolean; nextOffset?: number }
@@ -42,7 +42,9 @@ function runStep(required: { frame: Frame; step: unknown; position: number; tabl
  * @complexity O(steps x rows), bounded by the load limits.
  * @example runQuery({ table, steps: [{ aggregate: { by: ["channel"], measures: [{ name: "spend", op: "sum", column: "cost" }] } }], resultRows: 200 })
  */
-export function runQuery(required: { table: SheetTable; steps: unknown; resultRows: number; offset?: number; budget?: RowBudget; tables: ReadonlyMap<string, LoadedTable>; maxRows: number; maxColumns: number }): Result<QueryOutput> {
+type RecipeInput = { table: SheetTable; steps: unknown; tables: ReadonlyMap<string, LoadedTable>; maxRows: number; maxColumns: number };
+
+export function recipeFrame(required: RecipeInput): Result<Frame> {
   if (!Array.isArray(required.steps) || required.steps.length > maxSteps)
     return fail({ code: "bad_steps", message: "\"steps\" must be a list of up to " + maxSteps + " steps." });
   let frame: Frame = { ...required.table, nextId: required.table.columns.length };
@@ -55,9 +57,16 @@ export function runQuery(required: { table: SheetTable; steps: unknown; resultRo
     }
     frame = next.value;
   }
+  return { ok: true, value: frame };
+}
+
+export function runQuery(required: RecipeInput & { resultRows: number; offset?: number; budget?: RowBudget }): Result<QueryOutput> {
+  const recipe = recipeFrame(required);
+  if (!recipe.ok) return recipe;
+  const frame = recipe.value;
   const columns = frame.columns.map(column => column.name);
   const budget = required.budget ?? previewBudget;
-  if (budget.measure(columns) > budget.maxBytes) {
+  if (budget.measure(columns) > (budget.maxBytes)) {
     return fail({ code: "output_too_large", message: "Result headers exceed the output byte limit. Select fewer columns." });
   }
   return queryPage(frame, required, columns, budget);
@@ -68,8 +77,12 @@ function queryPage(frame: Frame, input: { resultRows: number; offset?: number; b
   // Validate callers of the public engine as well as MCP schema users.
   if (!Number.isSafeInteger(offset) || offset < 0) return fail({ code: "bad_input", message: "Offset must be a nonnegative safe integer." });
   // A preview must advance even when a single row exceeds the normal page byte budget.
-  const rows = frameRows({ frame, maxRows: input.resultRows, budget, ...(input.budget ? {} : { offset }) });
+  const rows = frameRows({ frame, maxRows: input.resultRows, offset, budget });
+  // A cursor cannot advance past a row too large to fit in a single MCP response.
+  if (!input.budget && offset < frame.rowCount && rows.length === 0) {
+    return fail({ code: "output_too_large", message: "A result row exceeds the query response limit. Select fewer columns or use spreadsheet_export." });
+  }
   const nextOffset = offset + rows.length;
   const truncated = nextOffset < frame.rowCount;
-  return { ok: true, value: { columns, rows, rowCount: frame.rowCount, truncated, ...(truncated && rows.length ? { nextOffset } : {}) } };
+  return { ok: true, value: { columns, rowCount: frame.rowCount, truncated, ...(truncated && rows.length ? { nextOffset } : {}), rows } };
 }

@@ -244,6 +244,7 @@
       ]
     },
     "optionalPeerEntries": {
+      "@e965/xlsx": ["./spreadsheets/analysis"],
       "@duckdb/node-api": ["./spreadsheets/duckdb"],
       "react": ["./react/*", "./react/use-agent-plugins.hooks"],
       "imapflow": [
@@ -257,6 +258,7 @@
       ]
     },
     "optionalPeers": {
+      "@e965/xlsx": "opt-in: import @jini-ai/agent-plugins/spreadsheets/analysis — Legacy XLS parsing requires @e965/xlsx; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs — the workbook worker loads it lazily for XLS imports.",
       "@duckdb/node-api": "opt-in: import @jini-ai/agent-plugins/spreadsheets/duckdb — DuckDB SQL analysis requires @duckdb/node-api; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs — the bundled spreadsheets plugin's server runtime loads it lazily for its SQL tools.",
       "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
       "imapflow": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load imapflow. Install it to enable standard mail.",
@@ -835,12 +837,14 @@
     "@jini-ai/ui": "workspace:^",
     "arquero": "8.0.3",
     "exceljs": "4.4.0",
+    "@e965/xlsx": "0.20.3",
     "@modelcontextprotocol/sdk": "1.32.2",
     "imapflow": "^1.2.0",
     "mailparser": "^3.9.0",
     "nodemailer": "^10.6.2"
   },
   "peerDependencies": {
+    "@e965/xlsx": "^0.20.3",
     "@duckdb/node-api": "^2.0.1-r.1",
     "@jini-ai/core": "^0.7.12",
     "react": "^18.3.0 || ^19.0.0",
@@ -849,6 +853,7 @@
     "nodemailer": "^10.6.2"
   },
   "peerDependenciesMeta": {
+    "@e965/xlsx": { "optional": true },
     "@duckdb/node-api": { "optional": true },
     "react": {
       "optional": true

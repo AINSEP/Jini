@@ -485,6 +485,9 @@ importers:
       '@duckdb/node-api':
         specifier: 2.0.1-r.1
         version: 2.0.1-r.1
+      '@e965/xlsx':
+        specifier: 0.20.3
+        version: 0.20.3
       '@jini-ai/cms':
         specifier: workspace:^
         version: link:../cms
@@ -2714,6 +2717,11 @@ packages:
   '@e2b/dockerfile-utils@0.1.2':
     resolution: {integrity: sha512-05xv2gW5JRlHe/AJK6bpO7ux/+1CQDKT27icQWeH1caqq7YySfQ7NwuN4WHRe5rM2jCJH79fML0JWXTkbn4d6A==}
     engines: {node: '>=22'}
+
+  '@e965/xlsx@0.20.3':
+    resolution: {integrity: sha512-703RN/3OdsRD5mtse2HBX7Um7xwaP9tlswEG6svOtjqokXoX7rJdQj7DyabD2I+xk22RgaIIU+R6BHgkpZGB/w==}
+    engines: {node: '>=0.8'}
+    hasBin: true
 
   '@electric-sql/pglite@0.5.8':
     resolution: {integrity: sha512-n9tsbUOhwx2epK1V0ZG9Ar4SHWUju04dhmzZXiSBXwBoleOvIfals33NAaWgagQVAL4Rbvx/Ptsu3P+pA09f6Q==}
@@ -10171,6 +10179,8 @@ snapshots:
       e2b: 2.64.0
 
   '@e2b/dockerfile-utils@0.1.2': {}
+
+  '@e965/xlsx@0.20.3': {}
 
   '@electric-sql/pglite@0.5.8': {}
 

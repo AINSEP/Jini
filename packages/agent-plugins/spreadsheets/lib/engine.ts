@@ -1,10 +1,12 @@
-import { jsonRows, workbookRows } from "./formats.js";
+import { Worker } from "node:worker_threads";
+import { table } from "arquero";
+import type { WorkerInput, WorkerTable } from "./import-worker.js";
 import { describeTable } from "./describe.js";
-import { loadMatrix, loadTable, type LoadedTable } from "./loaded-table.js";
+import { loadTable, type LoadedTable } from "./loaded-table.js";
 import { frameOf, type RowBudget } from "./frame.js";
 import type { SheetAnalysis } from "./ports.js";
 export type { SheetAnalysis, SheetResult, SheetRow, SheetTable, SheetValue } from "./ports.js";
-import { runQuery } from "./query.js";
+import { recipeFrame, runQuery } from "./query.js";
 import type { Limits, Result } from "./types.js";
 import { defaultLimits, fail } from "./types.js";
 
@@ -65,6 +67,13 @@ export function createSpreadsheetEngine(required: { limits?: Partial<Limits>; sq
         query: { steps, tables, maxRows: limits.maxRows, maxColumns: limits.maxColumns, ...(offset === undefined ? {} : { offset }), ...(budget ? { budget } : {}) } });
       return result.ok ? { ok: true as const, value: { table: loaded.value.name, ...result.value } } : result;
     },
+    exportFrame({ steps, signal, ...selection }: Selection & { steps: unknown; signal?: AbortSignal }) {
+      signal?.throwIfAborted();
+      const loaded = select(selection);
+      if (!loaded.ok) return loaded;
+      const result = recipeFrame({ table: frameOf({ loaded: loaded.value }), steps, tables, maxRows: limits.maxRows, maxColumns: limits.maxColumns });
+      return result.ok ? { ok: true as const, value: { frame: result.value, table: loaded.value.name } } : result;
+    },
     async querySql({ sql, limit, offset, signal, ...selection }: Selection & { sql: string; limit: number; offset?: number; signal: AbortSignal }) {
       const loaded = select(selection);
       if (!loaded.ok) return loaded;
@@ -77,38 +86,35 @@ export function createSpreadsheetEngine(required: { limits?: Partial<Limits>; sq
   };
 }
 
-async function parseWorkbook(input: AttachmentInput & { limits: Limits }): Promise<Result<LoadedTable>> {
-  const parsed = await workbookRows(input.bytes, input.limits, input.sheet);
+// The build supplies a path beside the installed runtime or relative to the public analysis bundle.
+declare const IMPORT_WORKER_PATH: string;
+
+async function parseInWorker(input: WorkerInput): Promise<Result<LoadedTable>> {
+  // Copy only the attachment's bytes. A Buffer view may span a much larger pooled backing store.
+  const bytes = Uint8Array.from(input.bytes);
+  const worker = new Worker(IMPORT_WORKER_PATH, { workerData: { ...input, bytes }, transferList: [bytes.buffer] });
+  const parsed = await new Promise<Result<WorkerTable>>((resolve, reject) => {
+    worker.once("message", resolve);
+    worker.once("error", reject);
+    worker.once("exit", () => reject(new Error("Spreadsheet import worker exited without a result")));
+  });
   if (!parsed.ok) return parsed;
-  const loaded = loadMatrix({ ...input, matrix: parsed.value.matrix });
-  return loaded.ok ? { ok: true, value: { ...loaded.value, selection: parsed.value.selection } } : loaded;
+  const { data, columns, rowCount, selection } = parsed.value;
+  return { ok: true, value: { name: input.name, table: table(data), columns, rowCount, ...(selection ? { selection } : {}) } };
 }
 
 async function parseFile(input: AttachmentInput & { limits: Limits }): Promise<Result<LoadedTable>> {
   const { bytes, fileName, limits } = input;
-  // Check compressed input before invoking a format parser.
+  // Check the compressed input before starting a parser or worker.
   if (bytes.length > limits.maxBytes) return fail({ code: "too_large", message: `The file exceeds the ${limits.maxBytes}-byte limit.` });
   try {
-    if (/\.xlsx$/i.test(fileName)) return await parseWorkbook(input);
+    if (/\.xlsx?$/i.test(fileName)) return await parseInWorker(input);
     // A worksheet selector has meaning only for Excel workbooks.
-    if (input.sheet !== undefined) return fail({ code: "bad_sheet", message: "Worksheet selection is available for XLSX files." });
+    if (input.sheet !== undefined) return fail({ code: "bad_sheet", message: "Worksheet selection is available for XLS and XLSX files." });
     if (/\.(csv|tsv)$/i.test(fileName)) return await loadTable(input);
-    if (/\.json$/i.test(fileName)) {
-      const parsed = jsonRows(decodeText(bytes).replace(/^\uFEFF/, ""), limits);
-      return parsed.ok ? loadMatrix({ ...input, matrix: parsed.value }) : parsed;
-    }
-    return fail({ code: "bad_format", message: "Use CSV, TSV, XLSX or JSON." });
+    if (/\.json$/i.test(fileName)) return await parseInWorker(input);
+    return fail({ code: "bad_format", message: "Use CSV, TSV, XLS, XLSX or JSON." });
   } catch {
-    // Parser exceptions can include XML, ZIP or JSON excerpts from the private attachment.
     return fail({ code: "bad_file", message: "The attachment could not be parsed as its declared format." });
-  }
-}
-
-function decodeText(bytes: Buffer): string {
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    // Spreadsheet applications also export Windows-1252 delimited files.
-    return new TextDecoder("windows-1252").decode(bytes);
   }
 }

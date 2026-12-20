@@ -52,13 +52,16 @@ function bundle(entry, output, format) {
     minify: true,
     metafile: true,
     legalComments: 'inline',
-    external: ['@duckdb/node-api'],
-    // Bundled CommonJS workbook code imports Node builtins at runtime.
-    ...(format === 'esm' ? { banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" } } : {}),
+    external: ['@duckdb/node-api', '@e965/xlsx'],
+    define: { IMPORT_WORKER_PATH: 'spreadsheetImportWorker' },
+    banner: { js: format === 'esm'
+      ? "import { fileURLToPath } from 'node:url'; const spreadsheetImportWorker = fileURLToPath(new URL('../../spreadsheets/runtime/import-worker.cjs', import.meta.url));"
+      : "const spreadsheetImportWorker = __dirname + '/import-worker.cjs';" },
   });
 }
 
 const bundles = await Promise.all([
+  bundle('import-worker', 'runtime/import-worker.cjs', 'cjs'),
   bundle('server', 'runtime/server.cjs', 'cjs'),
   bundle('engine', '../dist/spreadsheets/analysis.mjs', 'esm'),
   bundle('duckdb', '../dist/spreadsheets/duckdb.mjs', 'esm'),
