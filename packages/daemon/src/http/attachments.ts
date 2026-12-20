@@ -171,7 +171,7 @@ export interface AttachmentsHttpDeps {
   readonly maxConcurrentUploads?: number;
   /**
    * Hard per-request byte cap, enforced while streaming. Should be at or below the store's
-   * `maxBatchBytes`. Defaults to 20 MB.
+   * `maxBatchBytes`. Defaults to 100 MiB.
    */
   readonly maxAttachmentBytes?: number;
   /**
@@ -334,7 +334,7 @@ export async function handleAttachmentUpload(
   const maxConcurrentUploads = deps.maxConcurrentUploads ?? 4;
   const query = readQuery({ request });
   const name = sanitizeAttachmentName({ requestedName: query.name });
-  const maxAttachmentBytes = deps.maxAttachmentBytesFor?.({ name }) ?? deps.maxAttachmentBytes ?? 20 * 1024 * 1024;
+  const maxAttachmentBytes = deps.maxAttachmentBytesFor?.({ name }) ?? deps.maxAttachmentBytes ?? 100 * 1024 * 1024;
   const batchId = typeof query.batch === 'string' ? query.batch : '';
   // Every refusal below goes through `respondToUploadFailure`, so the reason -> status/code mapping
   // lives in exactly one place rather than being partly inlined here.

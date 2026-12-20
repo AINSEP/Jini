@@ -1,10 +1,10 @@
+import { setImmediate } from "node:timers/promises";
+import { rowsOf } from "./frame.js";
 import type { createSpreadsheetEngine } from "./engine.js";
 import type { SheetRow, SheetValue } from "./ports.js";
-import { fail, type Row } from "./types.js";
+import { defaultLimits, fail } from "./types.js";
 
-const maxRows = 5000;
-const sqlSaveRows = 1000;
-const maxBytes = 512 * 1024;
+const { maxRows, maxBytes } = defaultLimits;
 
 function csvCell(value: SheetValue): string {
   const raw = String(value ?? "");
@@ -21,42 +21,58 @@ export function csvRecord(columns: string[], row?: SheetRow): string {
 type Engine = ReturnType<typeof createSpreadsheetEngine>;
 type ExportOptions = Parameters<Engine["describe"]>[0] & { format: "csv" | "json"; fileName?: string; signal?: AbortSignal };
 
-function bytesFor(format: ExportOptions["format"]) {
-  return format === "csv"
-    ? (columns: string[], row?: Row) => Buffer.byteLength(csvRecord(columns, row))
-    : (_columns: string[], row?: Row) => row ? Buffer.byteLength(JSON.stringify(row)) + 1 : 1;
-}
-
-export function exportResult(engine: Engine, input: ExportOptions & { steps?: unknown }) {
-  const measure = bytesFor(input.format);
-  const result = engine.query({ ...input, steps: input.steps ?? [], resultRows: maxRows, budget: { maxBytes, measure } });
-  // Preserve the export-specific error contract when even the header is over budget.
-  if (!result.ok) return result.code === "output_too_large" ? exportBytesError() : result;
-  const { columns, rows, rowCount, table: name, truncated } = result.value;
+export async function exportResult(engine: Engine, input: ExportOptions & { steps?: unknown }) {
+  const result = engine.exportFrame({ ...input, steps: input.steps ?? [] });
+  if (!result.ok) return result;
+  const { frame, table } = result.value;
   // An explicit refusal prevents a partial file from looking like the complete dataset.
-  if (rowCount > maxRows) return fail({ code: "export_too_large", message: "Export is limited to 5,000 rows. Add a filter or limit." });
-  if (truncated) return exportBytesError();
-  return payload({ columns, rows, name: input.fileName ?? name, format: input.format });
+  if (frame.rowCount > maxRows) return fail({ code: "export_too_large", message: "Export is limited to 1,000,000 rows. Add a filter or limit." });
+  return encodeRows({ rows: rowsOf(frame, 0, frame.rowCount), columns: frame.columns.map(column => column.name),
+    name: input.fileName ?? table, format: input.format, signal: input.signal });
 }
 
 export async function exportSqlResult(engine: Engine, input: ExportOptions & { sql: string; signal: AbortSignal }) {
-  const result = await engine.querySql({ ...input, limit: sqlSaveRows });
+  const result = await engine.querySql({ ...input, limit: maxRows });
   if (!result.ok) return result;
   // A truncated SQL result cannot be downloaded as though it were the complete result.
-  if (result.value.truncated) return fail({ code: "export_too_large", message: "SQL export is limited to 1,000 rows and 512 KiB. Refine the SQL query." });
-  return payload({ ...result.value, name: input.fileName ?? result.value.table, format: input.format });
+  if (result.value.truncated) return fail({ code: "export_too_large", message: "SQL export is limited to 1,000,000 rows and 100 MiB. Refine the SQL query." });
+  return encodeRows({ ...result.value, name: input.fileName ?? result.value.table, format: input.format, signal: input.signal });
 }
 
-function payload({ columns, rows, name, format }: { columns: string[]; rows: SheetRow[]; name: string; format: "csv" | "json" }) {
-  const data = format === "csv" ? csvRecord(columns) + rows.map(row => csvRecord(columns, row)).join("") : JSON.stringify(rows);
-  // The SQL adapter budgets JSON rows. Enforce the encoded file cap for both formats.
-  if (Buffer.byteLength(data) > maxBytes) return exportBytesError();
+async function encodeRows({ columns, rows, name, format, signal }: {
+  columns: string[]; rows: Iterable<SheetRow>; name: string; format: "csv" | "json"; signal?: AbortSignal | undefined;
+}) {
+  const encoding = rowEncoding(format, columns);
+  const chunks = [encoding.start];
+  let bytes = Buffer.byteLength(encoding.start) + Buffer.byteLength(encoding.end);
+  // Preserve the export-specific error contract when even the header is over budget.
+  if (bytes > maxBytes) return exportBytesError();
+  let rowCount = 0;
+  for (const row of rows) {
+    const record = encoding.record(row, rowCount);
+    bytes += Buffer.byteLength(record);
+    // The SQL adapter budgets JSON rows. Enforce the encoded file cap for both formats.
+    if (bytes > maxBytes) return exportBytesError();
+    chunks.push(record);
+    rowCount++;
+    // Large exports leave time for other calls and cancellation.
+    if (rowCount % 1024 === 0) await setImmediate(undefined, { signal });
+  }
+  chunks.push(encoding.end);
+  return { ok: true as const, value: { fileName: downloadName(name, format), mediaType: encoding.mediaType, data: chunks.join(""), rowCount } };
+}
+
+function rowEncoding(format: "csv" | "json", columns: string[]) {
+  return format === "csv"
+    ? { start: csvRecord(columns), end: "", mediaType: "text/csv", record: (row: SheetRow) => csvRecord(columns, row) }
+    : { start: "[", end: "]", mediaType: "application/json", record: (row: SheetRow, index: number) => (index === 0 ? "" : ",") + JSON.stringify(row) };
+}
+
+function downloadName(name: string, format: "csv" | "json") {
   const suffix = "." + format;
-  const fileName = name.toLowerCase().endsWith(suffix) ? name : name + suffix;
-  const mediaType = format === "csv" ? "text/csv" : "application/json";
-  return { ok: true as const, value: { fileName, mediaType, data, rowCount: rows.length } };
+  return name.toLowerCase().endsWith(suffix) ? name : name + suffix;
 }
 
 function exportBytesError() {
-  return fail({ code: "export_too_large", message: "Export exceeds 512 KiB. Filter or select fewer columns." });
+  return fail({ code: "export_too_large", message: "Export exceeds 100 MiB. Filter or select fewer columns." });
 }

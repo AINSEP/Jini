@@ -126,11 +126,11 @@ describe("mediaUploadRoute", () => {
     expect(log).toEqual([]);
   });
 
-  it("refuses invalid base64 and an over-long document payload with the flat 400 before storing", async () => {
+  it("refuses invalid base64 and an over-long document payload with the flat 400 before storing", { timeout: 20_000 }, async () => {
     const log: string[] = [];
     expect(await refusalOf(() => run({ ...FIELDS, dataBase64: "@@@" }, deps(log)))).toEqual({ status: 400, body: { error: "dataBase64 is not valid base64" } });
-    const huge = "A".repeat(4 * Math.ceil((50 * 1024 * 1024) / 3) + 4);
-    expect(await refusalOf(() => run({ ...FIELDS, kind: "document", filename: "a.txt", dataBase64: huge }, deps(log)))).toMatchObject({ status: 400, body: { error: "document exceeds the 50 MiB limit", code: "MEDIA_UPLOAD_TOO_LARGE" } });
+    const huge = "A".repeat(4 * Math.ceil((100 * 1024 * 1024) / 3) + 4);
+    expect(await refusalOf(() => run({ ...FIELDS, kind: "document", filename: "a.txt", dataBase64: huge }, deps(log)))).toMatchObject({ status: 400, body: { error: "document exceeds the 100 MiB limit", code: "MEDIA_UPLOAD_TOO_LARGE" } });
     expect(log).toEqual([]);
   });
 
@@ -179,10 +179,22 @@ describe("mediaUploadRoute", () => {
       expect(refusal).toMatchObject({ status: 400, body: { code: "MEDIA_UPLOAD_TOO_LARGE", fileBytes: MOV.byteLength, limitBytes: 8 } });
     });
 
-    it("carries the decoded size for the early document payload check", async () => {
-      const huge = "A".repeat(4 * Math.ceil(50 * 1024 * 1024 / 3) + 4);
+    it("carries the decoded size for the early document payload check", { timeout: 20_000 }, async () => {
+      const huge = "A".repeat(4 * Math.ceil(100 * 1024 * 1024 / 3) + 4);
       expect(await refusalOf(() => run({ ...FIELDS, kind: "document", filename: "a.txt", dataBase64: huge }))).toEqual({ status: 400, body: {
-        error: "document exceeds the 50 MiB limit", code: "MEDIA_UPLOAD_TOO_LARGE", fileBytes: huge.length / 4 * 3, limitBytes: 50 * 1024 * 1024 } });
+        error: "document exceeds the 100 MiB limit", code: "MEDIA_UPLOAD_TOO_LARGE", fileBytes: huge.length / 4 * 3, limitBytes: 100 * 1024 * 1024 } });
+    });
+
+    it("honors the host document limit even when padding gives both payloads the same encoded length", async () => {
+      const log: string[] = [];
+      const host = { ...deps(log), maxDocumentBytes: 4 };
+      const fields = { ...FIELDS, kind: "document" as const, filename: "a.txt" };
+      const allowed = await run({ ...fields, dataBase64: Buffer.from("four").toString("base64") }, host);
+      expect(allowed).toEqual({ ok: true, value: { media: { id: "m-9" } } });
+      expect(await refusalOf(() => run({ ...fields, dataBase64: Buffer.from("fives").toString("base64") }, host))).toMatchObject({
+        status: 400, body: { code: "MEDIA_UPLOAD_TOO_LARGE", fileBytes: 5, limitBytes: 4 },
+      });
+      expect(log.filter(entry => entry.startsWith("store:"))).toHaveLength(1);
     });
 
     it("leaves forbidden-type, invalid-payload and arbitrary validation refusals unlabelled", async () => {
@@ -193,14 +205,14 @@ describe("mediaUploadRoute", () => {
   });
 });
 
-it("reports precise decoded bytes for padded document payloads refused before storage", async () => {
-  const partial = "A".repeat(4 * Math.ceil(52_428_800 / 3) + 2);
-  for (const [lastTwo, fileBytes] of [["A=", 52_428_803], ["==", 52_428_802]] as const) {
+it("reports precise decoded bytes for padded document payloads refused before storage", { timeout: 20_000 }, async () => {
+  const partial = "A".repeat(4 * Math.ceil(104_857_600 / 3) + 2);
+  for (const [lastTwo, fileBytes] of [["A=", 104_857_604], ["==", 104_857_603]] as const) {
     const writes: string[] = [];
     expect(await refusalOf(() => run({
       ...FIELDS, kind: "document", filename: "oversized.txt", dataBase64: partial + lastTwo,
     }, deps(writes)))).toStrictEqual({ status: 400, body: {
-      error: "document exceeds the 50 MiB limit", code: "MEDIA_UPLOAD_TOO_LARGE", fileBytes, limitBytes: 52_428_800,
+      error: "document exceeds the 100 MiB limit", code: "MEDIA_UPLOAD_TOO_LARGE", fileBytes, limitBytes: 104_857_600,
     } });
     expect(writes).toEqual([]);
   }

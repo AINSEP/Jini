@@ -50,8 +50,19 @@ function watchForm({ form, save, reload, signal, preview, download, refresh }) {
   reload.addEventListener('click', () => void refresh(), { signal });
 }
 
-function download(document, file) {
-  const url = URL.createObjectURL(new Blob([file.data], { type: file.mediaType }));
+async function readDownload(invoke, file, signal) {
+  const chunks = [file.data];
+  let page = file;
+  while (page.nextOffset !== undefined) {
+    signal.throwIfAborted();
+    page = await call(invoke, 'spreadsheet_export', { exportId: page.exportId, offset: page.nextOffset });
+    chunks.push(page.data);
+  }
+  return chunks;
+}
+
+function download(document, file, chunks) {
+  const url = URL.createObjectURL(new Blob(chunks, { type: file.mediaType }));
   const anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = file.fileName;
@@ -115,7 +126,8 @@ export function mountSpreadsheets({ root, invoke }) {
     }),
     download: () => run(async () => {
       const file = await call(invoke, 'spreadsheet_export', { ...queryInput(), format: 'csv' });
-      if (!signal.aborted) download(document, file);
+      const chunks = await readDownload(invoke, file, signal);
+      if (!signal.aborted) download(document, file, chunks);
     }),
     refresh: () => run(refresh),
   });

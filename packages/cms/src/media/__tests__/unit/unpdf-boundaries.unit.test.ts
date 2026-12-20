@@ -49,7 +49,7 @@ it('rejects an oversized PDF before giving bytes to its parser', async () => {
   const loadModule = vi.fn(async () => ({ getDocumentProxy }));
   const extractor = createUnpdfDocumentTextExtractor({}, { loadModule });
   await expect(extractor.extract({ bytes: new Uint8Array(MAX_DOCUMENT_BYTES + 1), limits: { maxPages: 1, maxCharacters: 100 } }))
-    .rejects.toMatchObject({ constructor: MediaValidationError, message: 'document exceeds the 50 MiB limit' });
+    .rejects.toMatchObject({ constructor: MediaValidationError, message: 'document exceeds the 100 MiB limit' });
   expect(loadModule).not.toHaveBeenCalled();
   expect(getDocumentProxy).not.toHaveBeenCalled();
 });

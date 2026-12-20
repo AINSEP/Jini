@@ -10,7 +10,7 @@ import { resolveChatAttachmentBytes, type ChatAttachmentLookup } from './promote
  * Jini owns validation,
  * private blob ingestion and attribution; storage failures retain the normal redaction path.
  * @returns Private document metadata, never a public URL. @throws ToolInputError on policy refusal.
- * @complexity O(bytes) time/space, bounded by Jini's 50 MiB document policy.
+ * @complexity O(bytes) time/space, bounded by Jini's 100 MiB document policy.
  * @example await saveLibraryDocument({ deps, bytes, name: 'BRAND.md', principalId }, { archiveReader }); */
 export async function saveLibraryDocument({ deps, bytes, name, principalId }: {
   deps: MediaToolDeps & { tracker?: Tracker }; bytes: Uint8Array; name: string; principalId: string;
@@ -39,7 +39,7 @@ function generatedDocument({ input, byteLengthUtf8, encodeUtf8 }: {
   const name = requireString({ input, key: 'name' });
   const content = requireString({ input, key: 'content' });
   if (!/\.(md|txt)$/i.test(name)) throw new ToolInputError({ message: 'Generated documents need a .md or .txt name' });
-  if (byteLengthUtf8({ text: content }) > MAX_DOCUMENT_BYTES) throw new ToolInputError({ message: 'document must be non-empty and at most 50 MiB' });
+  if (byteLengthUtf8({ text: content }) > MAX_DOCUMENT_BYTES) throw new ToolInputError({ message: 'document must be non-empty and at most 100 MiB' });
   return { name, bytes: encodeUtf8({ text: content }) };
 }
 
@@ -63,7 +63,7 @@ Fails when: The reference is from another message, the document is unsupported, 
     ], properties: {
       attachmentRef: { type: 'string', minLength: 1, description: 'The attachment:<id> ref from this current message; paths and old-message refs are refused.' },
       name: { type: 'string', minLength: 1, maxLength: 255, description: 'Generated document filename, e.g. BRAND.md or notes.txt; no folder paths.' },
-      content: { type: 'string', minLength: 1, maxLength: MAX_DOCUMENT_BYTES, description: 'Generated Markdown or plain text; at most 50 MiB encoded as UTF-8.' },
+      content: { type: 'string', minLength: 1, maxLength: MAX_DOCUMENT_BYTES, description: 'Generated Markdown or plain text; at most 100 MiB encoded as UTF-8.' },
     } },
   });
 }

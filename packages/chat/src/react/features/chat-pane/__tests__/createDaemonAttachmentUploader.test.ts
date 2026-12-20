@@ -198,9 +198,9 @@ describe('createDaemonAttachmentUploader', () => {
     const upload = createDaemonAttachmentUploader({ baseUrl: '' , fetch: (...args) => globalThis.fetch(...args) });
 
     const oversized = new File(['x'], 'huge.bin');
-    Object.defineProperty(oversized, 'size', { value: 20 * 1024 * 1024 + 1 });
+    Object.defineProperty(oversized, 'size', { value: 100 * 1024 * 1024 + 1 });
     await expect(upload([oversized], signalOptions('batch-per-file')))
-      .rejects.toThrow('That file is 20.1 MB; the limit is 20 MB.');
+      .rejects.toThrow('That file is 100.1 MB; the limit is 100 MB.');
 
     await expect(upload(
       Array.from({ length: 11 }, (_, index) => new File(['x'], `${index}.txt`)),
@@ -212,11 +212,11 @@ describe('createDaemonAttachmentUploader', () => {
       new File(['x'], 'two.bin'),
       new File(['x'], 'three.bin'),
     ];
-    Object.defineProperty(aggregate[0], 'size', { value: 20 * 1024 * 1024 });
-    Object.defineProperty(aggregate[1], 'size', { value: 20 * 1024 * 1024 });
+    Object.defineProperty(aggregate[0], 'size', { value: 45 * 1024 * 1024 });
+    Object.defineProperty(aggregate[1], 'size', { value: 45 * 1024 * 1024 });
     Object.defineProperty(aggregate[2], 'size', { value: 11 * 1024 * 1024 });
     await expect(upload(aggregate, signalOptions('batch-total')))
-      .rejects.toThrow('Attachments for one message must total 50 MB or less.');
+      .rejects.toThrow('Attachments for one message must total 100 MB or less.');
 
     expect(fetchMock).not.toHaveBeenCalled();
   });

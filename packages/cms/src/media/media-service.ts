@@ -299,6 +299,8 @@ export interface UploadMediaRequired {
 }
 
 export interface UploadMediaOptional {
+  /** Private-library document cap. Set the same value on the upload route. */
+  maxDocumentBytes?: number | undefined;
   maxUploadBytes?: number | undefined;
   /** Cap for `video/*` files when it differs from `maxUploadBytes` (see `upload-cap.ts`). */
   maxVideoUploadBytes?: number | undefined;
@@ -385,7 +387,7 @@ function assertWithinUploadCap(byteLength: number, maxUploadBytes: number): void
 
 /** Applies the MIME, empty-file and size policy for this kind; returns the cap that applied. */
 function assertUploadAdmissible({ input, kind, byteLength }: { input: Omit<UploadMediaInput, "bytes">; kind: UploadKind; byteLength: number }, optional: UploadMediaOptional): number {
-  const maxUploadBytes = kind === "document" ? MAX_DOCUMENT_BYTES : resolveUploadCap({ contentType: input.contentType }, { maxUploadBytes: optional.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES, maxVideoUploadBytes: optional.maxVideoUploadBytes });
+  const maxUploadBytes = kind === "document" ? (optional.maxDocumentBytes ?? MAX_DOCUMENT_BYTES) : resolveUploadCap({ contentType: input.contentType }, { maxUploadBytes: optional.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES, maxVideoUploadBytes: optional.maxVideoUploadBytes });
   const allowedMimeTypes = optional.allowedMimeTypes ?? DEFAULT_ALLOWED_MIME_TYPES;
   if (kind === "media" && !allowedMimeTypes.has(input.contentType)) {
     throw new MediaValidationError({ message: `content type '${input.contentType}' is not allowed for upload` });
@@ -466,7 +468,7 @@ export async function uploadMedia(
   const kind = resolveUploadKind(input);
   const provenance = safeMediaProvenance({ source: input.provenance });
   // Document policy is mandatory even if a host overrides the ordinary media MIME/size policy.
-  if (kind === "document") await validateDocumentIngress({ filename: input.filename, bytes: input.bytes }, { archiveReader: deps.documentArchiveReader });
+  if (kind === "document") await validateDocumentIngress({ filename: input.filename, bytes: input.bytes }, { archiveReader: deps.documentArchiveReader, maxDocumentBytes: optional.maxDocumentBytes });
   const maxUploadBytes = assertUploadAdmissible({ input, kind, byteLength: input.bytes.byteLength }, optional);
 
   const bytes = await storedUploadBytes({ input, kind });

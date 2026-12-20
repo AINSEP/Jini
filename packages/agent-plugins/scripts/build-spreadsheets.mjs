@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const plugin = new URL('../spreadsheets/', import.meta.url);
+const { version } = JSON.parse(await readFile(new URL('plugin.json', plugin), 'utf8'));
 const root = fileURLToPath(new URL('../', import.meta.url));
 
 async function packageOwner(input) {
@@ -52,13 +53,17 @@ function bundle(entry, output, format) {
     minify: true,
     metafile: true,
     legalComments: 'inline',
-    external: ['@duckdb/node-api'],
-    // Bundled CommonJS workbook code imports Node builtins at runtime.
-    ...(format === 'esm' ? { banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" } } : {}),
+    external: ['@duckdb/node-api', '@e965/xlsx'],
+    define: { IMPORT_WORKER_PATH: 'spreadsheetImportWorker', SPREADSHEET_VERSION: JSON.stringify(version) },
+    banner: { js: format === 'esm'
+      ? "import { fileURLToPath } from 'node:url'; const spreadsheetImportWorker = fileURLToPath(new URL('../../spreadsheets/runtime/import-worker.cjs', import.meta.url));"
+      : "const spreadsheetImportWorker = __dirname + '/import-worker.cjs';" },
   });
 }
 
+// Bundled CommonJS workbook code imports Node builtins at runtime.
 const bundles = await Promise.all([
+  bundle('import-worker', 'runtime/import-worker.cjs', 'cjs'),
   bundle('server', 'runtime/server.cjs', 'cjs'),
   bundle('engine', '../dist/spreadsheets/analysis.mjs', 'esm'),
   bundle('duckdb', '../dist/spreadsheets/duckdb.mjs', 'esm'),

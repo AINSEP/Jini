@@ -1485,7 +1485,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/site-import` | Stage a website as drafts for preview | `@jini-ai/agent-plugins/site-import` |
 | `jini/slide-design` | Plan and design slide decks | `@jini-ai/agent-plugins/slide-design` |
 | `jini/software-engineering` | Guide software development and verification | `@jini-ai/agent-plugins/software-engineering` |
-| `jini/spreadsheets` | Analyze granted CSV, TSV, XLSX and JSON attachments with Arquero, export results, and serve a workspace spreadsheet page | `@jini-ai/agent-plugins/spreadsheets` |
+| `jini/spreadsheets` | Analyze granted CSV, TSV, XLS, XLSX and JSON attachments up to 100 MiB, page queries, export results, and serve a workspace spreadsheet page | `@jini-ai/agent-plugins/spreadsheets` |
 | `jini/stripe` | Connect the Stripe payments provider | `@jini-ai/agent-plugins/stripe` |
 | `jini/supabase` | Set up storage for sign-ups and form entries (soon) | `@jini-ai/agent-plugins/supabase` |
 | `jini/ui-ux-design` | Design accessible interfaces | `@jini-ai/agent-plugins/ui-ux-design` |
