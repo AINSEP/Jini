@@ -110,3 +110,24 @@ The optional `importInto` hook receives a Word file and target revision. The
 optional `print` hook receives the saved HTML and page setup for host print
 preview. The image source can provide a fetch implementation for inserting a
 public raster image by URL.
+
+## Spreadsheet editor
+
+Use `createSpreadsheetPageAdapter` from
+`@jini-ai/agent-plugins/office/spreadsheets` as the shell's `spreadsheets` loader.
+The list view invokes the existing `sheet_list` catalog tool. Selecting a file
+opens the editor view with the host-owned workbook reference.
+
+```js
+loaders: {
+  spreadsheets: async () => createSpreadsheetPageAdapter({
+    bindings,
+    loadGrid: async () => (await import('@jini-ai/office/spreadsheets/univer')).mountSheetGrid,
+  }),
+}
+```
+
+Bind `open` and `patch` to the workspace editor service. Optionally supply
+`download`, `pick`, `ask`, `select`, and a numeric `mountChart` slot. Import
+`@jini-ai/office/spreadsheets/styles.css` for the editor chrome and
+`@jini-ai/office/spreadsheets/univer.css` for the default grid adapter styles.

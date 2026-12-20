@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/office",
   "version": "0.7.41",
-  "description": "Host-neutral Office contracts and an in-memory fixture.",
+  "description": "Host-neutral Office contracts, in-memory fixtures and opt-in SQLite storage.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -22,10 +22,18 @@
       "./notes": "universal",
       "./stickies": "universal",
       "./storage": "universal",
+      "./storage/sqlite": "node",
       "./testing": "universal",
+      "./spreadsheets/univer-calc": "node",
+      "./spreadsheets/tools": "universal",
       "./docs/docx": "node",
       "./docs/print": "node",
-      "./docs/tiptap": "browser"
+      "./docs/tiptap": "browser",
+      "./spreadsheets/univer": "browser",
+      "./spreadsheets/univer.css": "browser",
+      "./spreadsheets/styles.css": "browser",
+      "./spreadsheets/xlsx": "node",
+      "./spreadsheets/duckdb": "node"
     },
     "optionalPeerEntries": {
       "@tiptap/core": [
@@ -57,24 +65,77 @@
       ],
       "jszip": [
         "./docs/docx"
+      ],
+      "@univerjs/core": [
+        "./spreadsheets/univer",
+        "./spreadsheets/univer-calc"
+      ],
+      "@univerjs/engine-formula": [
+        "./spreadsheets/univer",
+        "./spreadsheets/univer-calc"
+      ],
+      "@univerjs/sheets": [
+        "./spreadsheets/univer",
+        "./spreadsheets/univer-calc"
+      ],
+      "@univerjs/sheets-formula": [
+        "./spreadsheets/univer",
+        "./spreadsheets/univer-calc"
+      ],
+      "@univerjs/preset-sheets-core": [
+        "./spreadsheets/univer"
+      ],
+      "@univerjs/presets": [
+        "./spreadsheets/univer"
+      ],
+      "exceljs": [
+        "./spreadsheets/xlsx"
+      ],
+      "yauzl": [
+        "./spreadsheets/xlsx"
+      ],
+      "csv-parse": [
+        "./spreadsheets/xlsx"
+      ],
+      "csv-stringify": [
+        "./spreadsheets/xlsx"
+      ],
+      "rxjs": [
+        "./spreadsheets/univer",
+        "./spreadsheets/univer-calc"
+      ],
+      "kysely": [
+        "./storage/sqlite"
       ]
     },
     "optionalPeers": {
-      "@tiptap/core": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/core to use this adapter.",
-      "@tiptap/pm": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/pm to use this adapter.",
-      "@tiptap/react": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/react to use this adapter.",
-      "@tiptap/starter-kit": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/starter-kit to use this adapter.",
-      "@tiptap/extension-table": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-table to use this adapter.",
-      "@tiptap/extension-image": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-image to use this adapter.",
-      "@tiptap/extension-list": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-list to use this adapter.",
-      "react": "opt-in: import @jini-ai/office/docs/tiptap — Install react to use this adapter.",
-      "react-dom": "opt-in: import @jini-ai/office/docs/tiptap — Install react-dom to use this adapter.",
-      "jszip": "opt-in: import @jini-ai/office/docs/docx — Install jszip to use this adapter."
+      "@tiptap/core": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/core to use this adapter.",
+      "@tiptap/pm": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/pm to use this adapter.",
+      "@tiptap/react": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/react to use this adapter.",
+      "@tiptap/starter-kit": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/starter-kit to use this adapter.",
+      "@tiptap/extension-table": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/extension-table to use this adapter.",
+      "@tiptap/extension-image": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/extension-image to use this adapter.",
+      "@tiptap/extension-list": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/extension-list to use this adapter.",
+      "react": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install react to use this adapter.",
+      "react-dom": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install react-dom to use this adapter.",
+      "jszip": "opt-in: import @jini-ai/office/docs/docx \u2014 Install jszip to use this adapter.",
+      "@univerjs/core": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install @univerjs/core before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/engine-formula": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install @univerjs/engine-formula before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/sheets": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install @univerjs/sheets before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/sheets-formula": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install @univerjs/sheets-formula before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/preset-sheets-core": "opt-in: import @jini-ai/office/spreadsheets/univer \u2014 Install @univerjs/preset-sheets-core before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/presets": "opt-in: import @jini-ai/office/spreadsheets/univer \u2014 Install @univerjs/presets before enabling the corresponding spreadsheet adapter.",
+      "exceljs": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install exceljs before enabling the corresponding spreadsheet adapter.",
+      "yauzl": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install yauzl before enabling the corresponding spreadsheet adapter.",
+      "csv-parse": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install csv-parse before enabling the corresponding spreadsheet adapter.",
+      "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install csv-stringify before enabling the corresponding spreadsheet adapter.",
+      "rxjs": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install rxjs before enabling the corresponding spreadsheet adapter.",
+      "kysely": "opt-in: SQLite storage \u2014 install kysely to import @jini-ai/office/storage/sqlite."
     }
   },
   "type": "module",
   "sideEffects": [
-    "./styles/docs.css"
+    "**/*.css"
   ],
   "exports": {
     "./docs": {
@@ -118,11 +179,42 @@
       "import": "./dist/storage.js",
       "default": "./dist/storage.js"
     },
+    "./storage/sqlite": {
+      "types": "./dist/storage/sqlite.d.ts",
+      "import": "./dist/storage/sqlite.js",
+      "default": "./dist/storage/sqlite.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js",
       "default": "./dist/testing.js"
     },
+    "./spreadsheets/xlsx": {
+      "types": "./dist/spreadsheets/node.d.ts",
+      "import": "./dist/spreadsheets/node.js",
+      "default": "./dist/spreadsheets/node.js"
+    },
+    "./spreadsheets/univer": {
+      "types": "./dist/spreadsheets/univer.d.ts",
+      "import": "./dist/spreadsheets/univer.js",
+      "default": "./dist/spreadsheets/univer.js"
+    },
+    "./spreadsheets/univer-calc": {
+      "types": "./dist/spreadsheets/calculate.d.ts",
+      "import": "./dist/spreadsheets/calculate.js",
+      "default": "./dist/spreadsheets/calculate.js"
+    },
+    "./spreadsheets/tools": {
+      "types": "./dist/spreadsheets/tools.d.ts",
+      "import": "./dist/spreadsheets/tools.js",
+      "default": "./dist/spreadsheets/tools.js"
+    },
+    "./spreadsheets/duckdb": {
+      "types": "./dist/spreadsheets/duckdb.d.ts",
+      "import": "./dist/spreadsheets/duckdb.js"
+    },
+    "./spreadsheets/styles.css": "./src/spreadsheets/styles.css",
+    "./spreadsheets/univer.css": "./src/spreadsheets/univer.css",
     "./docs/docx": {
       "types": "./dist/docs/docx.d.ts",
       "import": "./dist/docs/docx.js",
@@ -146,7 +238,8 @@
     "LICENSE",
     "source-map.md",
     "!dist/**/*.map",
-    "TIPTAP-UI-LICENSE"
+    "TIPTAP-UI-LICENSE",
+    "src/spreadsheets/*.css"
   ],
   "publishConfig": {
     "access": "public",
@@ -161,12 +254,30 @@
     "linkedom": "^0.18.15",
     "marked": "^17.0.6",
     "sanitize-html": "^2.18.2",
-    "turndown": "^7.2.5"
+    "turndown": "^7.2.5",
+    "@jini-ai/core": "workspace:^"
   },
   "devDependencies": {
     "@types/sanitize-html": "^2.16.2",
     "@types/turndown": "^5.0.6",
+    "@jini-ai/db": "workspace:^",
+    "@jini-ai/platform": "workspace:^",
+    "kysely": "^0.29.6",
+    "@univerjs/core": "1.6.2",
+    "@univerjs/engine-formula": "1.6.2",
+    "@univerjs/sheets": "1.6.2",
+    "@univerjs/sheets-formula": "1.6.2",
+    "@univerjs/preset-sheets-core": "1.6.2",
+    "@univerjs/presets": "1.6.2",
+    "exceljs": "4.4.0",
+    "yauzl": "3.4.0",
+    "csv-parse": "7.0.3",
+    "csv-stringify": "6.9.0",
     "@jini-ai/file-processor": "workspace:*",
+    "@jini-ai/agent-plugins": "workspace:*",
+    "rxjs": "7.8.2",
+    "@types/yauzl": "^3.4.0",
+    "zod": "^4.3.6",
     "@tiptap/core": "3.35.1",
     "@tiptap/pm": "3.35.1",
     "@tiptap/react": "3.35.1",
@@ -190,7 +301,19 @@
     "@tiptap/extension-list": "3.35.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "jszip": "3.10.2"
+    "jszip": "3.10.2",
+    "@univerjs/core": "1.6.2",
+    "@univerjs/engine-formula": "1.6.2",
+    "@univerjs/sheets": "1.6.2",
+    "@univerjs/sheets-formula": "1.6.2",
+    "@univerjs/preset-sheets-core": "1.6.2",
+    "@univerjs/presets": "1.6.2",
+    "exceljs": "4.4.0",
+    "yauzl": "3.4.0",
+    "csv-parse": "7.0.3",
+    "csv-stringify": "6.9.0",
+    "rxjs": "7.8.2",
+    "kysely": "^0.29.6"
   },
   "peerDependenciesMeta": {
     "@tiptap/core": {
@@ -221,6 +344,42 @@
       "optional": true
     },
     "jszip": {
+      "optional": true
+    },
+    "@univerjs/core": {
+      "optional": true
+    },
+    "@univerjs/engine-formula": {
+      "optional": true
+    },
+    "@univerjs/sheets": {
+      "optional": true
+    },
+    "@univerjs/sheets-formula": {
+      "optional": true
+    },
+    "@univerjs/preset-sheets-core": {
+      "optional": true
+    },
+    "@univerjs/presets": {
+      "optional": true
+    },
+    "exceljs": {
+      "optional": true
+    },
+    "yauzl": {
+      "optional": true
+    },
+    "csv-parse": {
+      "optional": true
+    },
+    "csv-stringify": {
+      "optional": true
+    },
+    "rxjs": {
+      "optional": true
+    },
+    "kysely": {
       "optional": true
     }
   }

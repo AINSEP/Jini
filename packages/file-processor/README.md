@@ -79,16 +79,25 @@ limits. The CSV options also support `maxRecordBytes` for the encoded record and
 ## Opt-in document formats
 
 To enable a format, **add its parser to your app's own `package.json` and import the matching
-subpath**. Installing only the base package does not install any of these optional peers. ZIP inspection uses the included `yauzl` dependency.
+subpath**. Installing the package for `@jini-ai/file-processor/captions` installs no
+document engines or bundled fonts. ZIP inspection uses the included `yauzl` dependency.
+
+```ts
+import { parseCaptions } from '@jini-ai/file-processor/captions';
+```
+
+Calling a document adapter that needs a missing optional peer rejects with
+`code: 'MISSING_OPTIONAL_PEER:<package>'` and a message naming the package to install.
+Install the peers for the specific operation you use.
 
 | Import from `@jini-ai/file-processor` | Install in your app | What it does |
 | --- | --- | --- |
 | `/read/pdf` | `npm install unpdf` | `pdfExtractor` reads selected PDF pages with optional text boxes and scan detection |
-| `/read/docx` | `npm install mammoth` | `docxExtractor` reads paged Word text, `readWordText` reads bounded whole .doc or .docx bodies, and `readDocxHtml` imports rich DOCX as sanitized HTML |
+| `/read/docx` | `npm install mammoth` for standard DOCX text or HTML, `npm install word-extractor` for legacy .doc or WordExtractor DOCX text | `docxExtractor` reads paged Word text, `readWordText` reads bounded whole .doc or .docx bodies, and `readDocxHtml` imports rich DOCX as sanitized HTML |
 | `/read/xlsx` | `npm install exceljs` | `xlsxExtractor` reads named sheets, headers and paged display values, and `readXlsx` returns typed cells, formulas, and cached values |
-| `/write/pdf` | `npm install pdf-lib` | `pdfExporter` writes graphics and selectable Unicode text. `flattenPdf` flattens form fields, and `mergePdfs` combines selected and scaled pages in order |
+| `/write/pdf` | `npm install pdf-lib`, plus `@pdf-lib/fontkit` for embedded text fonts and `dejavu-fonts-ttf` for the default embedded font | `pdfExporter` writes graphics and selectable Unicode text. `flattenPdf` flattens form fields, and `mergePdfs` combines selected and scaled pages in order |
 | `/write/pptx` | `npm install pptxgenjs` | `pptxExporter` writes metadata, editable styled text, shapes and graphics, images with alt text, and speaker notes |
-| `/write/docx` | `npm install docx` | `docxExporter` writes headings, paragraphs, bullet lists, tables and images from typed blocks or sanitized rich HTML |
+| `/write/docx` | `npm install docx` for blocks or `npm install html-to-docx` for rich HTML | `docxExporter` writes headings, paragraphs, bullet lists, tables and images from typed blocks or sanitized rich HTML |
 | `/write/xlsx` | `npm install exceljs` | `xlsxExporter` writes typed cells and explicit formulas |
 
 ```ts
@@ -236,7 +245,7 @@ Process isolation contains parser crashes but provides no OS permissions sandbox
   markers from the fragment. PDFs repeat the regions as selectable text. Install
   the optional `html-to-pdfmake`, `jsdom`, and `pdfmake` peers for the rich PDF subpath.
 - In a browser, use `/write/pdf/browser` for positioned graphics and inline image
-  bytes. Its default font is Helvetica. Use `/write/pptx` in Node or the browser
+  bytes. Install `pdf-lib` and add `@pdf-lib/fontkit` if supplying custom font bytes. Its default font is Helvetica. Use `/write/pptx` in Node or the browser
   and pass `canvas: { width, height }` in inches to set the slide size.
 - To export onto an Excel workbook, pass `{ sheets, original }` to `/write/xlsx`.
   Existing cell number formats are retained unless overridden. Supply formula

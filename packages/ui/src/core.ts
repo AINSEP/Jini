@@ -278,3 +278,7 @@ export { randomUUID } from './utils/uuid.js';
 
 // --- plugin UI cascade layers ---
 export { PLUGIN_UI_LAYERS, PLUGIN_UI_LAYER_ORDER, type PluginUiLayer } from './core/theme/plugin-layers.js';
+
+// Framework-free editor rules for plugin-owned schedule pages.
+export { checkedScheduleValue, onceInstantFromWall, onceWallFromState } from './features/schedule-picker/rules.js';
+export { cronPreview } from './features/schedule-picker/cron.js';

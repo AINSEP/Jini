@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
-import htmlToPdfmake from 'html-to-pdfmake';
-import { JSDOM } from 'jsdom';
-import PdfPrinter from 'pdfmake';
+import type htmlToPdfmake from 'html-to-pdfmake';
+import type { JSDOM } from 'jsdom';
+import { loadEngine } from '../base/optional-engine.js';
 import type { Content, TFontDictionary, TDocumentDefinitions } from 'pdfmake/interfaces.js';
 import { FileProcessingError, type FileExporter, type FileOperationOptions } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
@@ -41,7 +41,9 @@ function prepareImages(document: Document, fit: [number, number]): void {
   }
 }
 
-function toPdfContent(html: string, fonts: TFontDictionary, fit: [number, number]): Content {
+type HtmlConverter = { JSDOM: typeof JSDOM; htmlToPdfmake: typeof htmlToPdfmake };
+
+function toPdfContent(html: string, fonts: TFontDictionary, fit: [number, number], { JSDOM, htmlToPdfmake }: HtmlConverter): Content {
   const { window } = new JSDOM();
   try {
     const { document } = window;
@@ -58,7 +60,7 @@ function toPdfContent(html: string, fonts: TFontDictionary, fit: [number, number
   }
 }
 
-function regionText(html: string): string {
+function regionText(html: string, JSDOM: HtmlConverter['JSDOM']): string {
   const { window } = new JSDOM();
   try {
     window.document.body.innerHTML = html;
@@ -69,16 +71,16 @@ function regionText(html: string): string {
 }
 
 function definition(
-  { page, title, fonts }: { page: ReturnType<typeof preparePagedHtml>; title: string | undefined; fonts: TFontDictionary },
+  { page, title, fonts, converter }: { page: ReturnType<typeof preparePagedHtml>; title: string | undefined; fonts: TFontDictionary; converter: HtmlConverter },
 ): TDocumentDefinitions {
   const [left, top, right, bottom] = page.margins;
   const landscape = page.orientation === 'landscape';
   const width = landscape ? page.height : page.width;
   const height = landscape ? page.width : page.height;
   const fit: [number, number] = [Math.min(480, width - left - right), Math.min(500, height - top - bottom)];
-  const region = (html: string): Content => ({ text: regionText(html), fontSize: 8, margin: [left, 10, right, 0] });
+  const region = (html: string): Content => ({ text: regionText(html, converter.JSDOM), fontSize: 8, margin: [left, 10, right, 0] });
   return {
-    content: toPdfContent(page.body || '<p>&nbsp;</p>', fonts, fit), ...(title === undefined ? {} : { info: { title } }),
+    content: toPdfContent(page.body || '<p>&nbsp;</p>', fonts, fit, converter), ...(title === undefined ? {} : { info: { title } }),
     pageSize: { width: page.width, height: page.height }, pageOrientation: page.orientation, pageMargins: page.margins,
     header: region(page.header), footer: region(page.footer),
   };
@@ -88,10 +90,15 @@ async function encodeHtmlPdf(
   { document, budget, signal }: { document: PdfHtmlDocument; budget: ReturnType<typeof writeBudget>; signal?: AbortSignal | undefined },
 ): Promise<Uint8Array> {
   const page = preparePagedHtml({ document, budget, format: 'pdf' });
+  const [{ default: htmlToPdfmake }, { JSDOM }, { default: PdfPrinter }] = await Promise.all([
+    loadEngine(() => import('html-to-pdfmake'), 'html-to-pdfmake'),
+    loadEngine(() => import('jsdom'), 'jsdom'),
+    loadEngine(() => import('pdfmake'), 'pdfmake'),
+  ]);
   const fonts = loadFonts();
   signal?.throwIfAborted();
   // Ask the renderer for one extra page to detect overflow without silently truncating the document.
-  const layout = { ...definition({ page, title: document.title, fonts }), maxPagesNumber: budget.maxPages + 1 };
+  const layout = { ...definition({ page, title: document.title, fonts, converter: { JSDOM, htmlToPdfmake } }), maxPagesNumber: budget.maxPages + 1 };
   const pdf = new PdfPrinter(fonts).createPdfKitDocument(layout, { bufferPages: true });
   const stop = () => pdf.destroy(new FileProcessingError({ code: 'denied', message: 'PDF writing was cancelled.' }));
   signal?.addEventListener('abort', stop, { once: true });

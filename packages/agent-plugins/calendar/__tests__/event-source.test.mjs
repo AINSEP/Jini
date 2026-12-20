@@ -17,8 +17,10 @@ test('installed provider uses the existing loader and only exposes source fields
   assert.equal(entry.contract, 'calendar.event-source');
   assert.equal(entry.definition.id, 'workspace_calendar');
   const source = entry.definition.provider;
-  assert.deepEqual(Object.keys(source), ['id', 'list']);
+  assert.deepEqual(Object.keys(source), ['id', 'list', 'get']);
   assert.equal(source.id, 'workspace-calendar');
+  assert.deepEqual(await source.get({ id }), { id, ...event });
+  assert.equal(await source.get({ id: 'missing-event' }), null);
   const request = {
     start: '2026-03-09T00:00Z',
     end: '2026-03-09T03:00Z',
@@ -62,4 +64,22 @@ test('the provider loader refuses a failed factory instead of registering its er
   });
   assert.match(result, /Calendar provider failed to initialize/);
   assert.doesNotMatch(result, /private/);
+});
+
+test('calendar mutations publish changes after commit with an event identity', async () => {
+  const { createCalendarStore } = await import('../lib/store.mjs');
+  const events = [];
+  const store = createCalendarStore({ newId: () => 'dentist', publish: async change => {
+    events.push({ change, saved: await store.get({ id: change.id }) });
+  } });
+  const created = await store.create({
+    event: { title: 'Dentist', start: '2026-12-21T14:00Z', end: '2026-12-21T15:00Z', allDay: false, timeZone: 'UTC' },
+  });
+  const updated = await store.update({ id: created.id, etag: created.etag,
+    event: { start: '2026-12-21T15:00Z', end: '2026-12-21T16:00Z' } });
+  await store.delete({ id: updated.id, etag: updated.etag });
+  assert.deepEqual(events, [
+    { change: { type: 'calendar.event.changed', id: 'dentist', event: updated }, saved: updated },
+    { change: { type: 'calendar.event.deleted', id: 'dentist' }, saved: undefined },
+  ]);
 });

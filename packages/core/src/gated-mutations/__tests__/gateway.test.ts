@@ -768,3 +768,24 @@ test('pending waits use their own deadlines and settle immediately on activation
     vi.useRealTimers();
   }
 });
+
+test('human-only pending cards reject agent replies and accept one authenticated human reply', async () => {
+  const store = createPendingApprovalStore<string>({ clock }, { humanOnly: true });
+  const deps = { ...makeDeps(), issuedApprovals: store };
+  const hooks = { ...makeHooks(), approvalBinding: { inputDigest: 'reviewed' } };
+  const ctx = { deps, hooks, principalId: 'owner', principalKind: 'user' as const };
+  const prepared = await plan(ctx);
+  const card = { ownerPrincipalId: 'owner', planId: prepared.planId };
+  const wait = store.waitForReply(card, { scheduler: replyScheduler });
+  assert.throws(() => store.reply({ ...card, reply: 'agent' }), {
+    code: 'approval_self_response',
+    message: 'Only an authenticated human can reply to this pending approval card.',
+  });
+  assert.equal(store.reply({ ...card, reply: 'approved' }, { source: 'human' }), true);
+  assert.equal(store.reply({ ...card, reply: 'replayed' }, { source: 'human' }), false);
+  assert.deepEqual(await wait, { ok: true, reply: 'approved' });
+  const claims = await Promise.allSettled([confirm({ ...ctx, ...prepared }), confirm({ ...ctx, ...prepared })]);
+  assert.deepEqual(claims.map(claim => claim.status).sort(), ['fulfilled', 'rejected']);
+  const rejected = claims.find(claim => claim.status === 'rejected');
+  assert.ok(rejected?.reason instanceof TokenExpiredError);
+});

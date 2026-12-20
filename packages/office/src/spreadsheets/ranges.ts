@@ -1,0 +1,157 @@
+import { OfficeError } from '../core/errors.js';
+import { checkCoordinates, checkSheetSize } from './limits.js';
+import type { SheetCell, SheetDocument, SheetEdit, Worksheet } from './ports.js';
+import { applyNumberFormat, captureWorkbook } from './workbook.js';
+import type { WorkbookContent, SheetPatch, Matrix } from './model.js';
+
+export function emptyWorksheet(name: string): Worksheet {
+  return { name, rows: 0, columns: 0, cells: [] };
+}
+
+function coordinates(cell: string) {
+  const coordinate = /^\$?([A-Z]+)\$?([1-9][0-9]*)$/iu.exec(cell);
+  if (!coordinate) throw new OfficeError('invalid-range', 'Enter a valid A1 cell address.');
+  const [, column, row] = coordinate;
+  const index = [...column!.toUpperCase()].reduce((acc, letter) => acc * 26 + letter.charCodeAt(0) - 64, 0) - 1;
+  const result = { column: index, row: Number(row) - 1 };
+  checkCoordinates(result.row, result.column);
+  return result;
+}
+
+export function bounds(range: string) {
+  const [first, last, extra] = range.split(':');
+  if (!first || extra !== undefined) throw new OfficeError('invalid-range', 'Enter one A1 cell or range.');
+  const start = coordinates(first!);
+  const end = coordinates(last ?? first!);
+  if (end.row < start.row || end.column < start.column) throw new OfficeError('invalid-range', 'Enter the range from top left to bottom right.');
+  return { start, end, size: (end.row - start.row + 1) * (end.column - start.column + 1) };
+}
+
+export function worksheet({ workbook }: WorkbookContent, name?: string) {
+  const tab = name ? workbook.worksheets.find((sheet) => sheet.name === name) : workbook.worksheets[0];
+  if (!tab) throw new OfficeError('invalid-range', 'Choose an existing worksheet.');
+  return tab;
+}
+
+const cellKey = ({ row, column }: Pick<SheetCell, 'row' | 'column'>) => row * 16_384 + column;
+
+export function readRange(content: WorkbookContent, name: string | undefined, range: string) {
+  const tab = worksheet(content, name);
+  const { start, end } = bounds(range);
+  const cells = new Map(tab.cells.map((cell) => [cellKey(cell), cell]));
+  const values = Array.from({ length: end.row - start.row + 1 }, (_, row) =>
+    Array.from({ length: end.column - start.column + 1 }, (_, column) => {
+      const cell = cells.get(cellKey({ row: row + start.row, column: column + start.column }));
+      if (cell?.formula) return { formula: cell.formula, value: cell.value };
+      return cell?.value ?? null;
+    }));
+  return { sheet: tab.name, range, values };
+}
+
+function overwrite(tab: Worksheet, edits: SheetCell[]) {
+  const cells = new Map(tab.cells.map((cell) => [cellKey(cell), cell]));
+  for (const cell of edits) {
+    checkCoordinates(cell.row, cell.column);
+    if (cell.value === null && !cell.formula) cells.delete(cellKey(cell));
+    else cells.set(cellKey(cell), cell);
+    tab.rows = Math.max(tab.rows, cell.row + 1);
+    tab.columns = Math.max(tab.columns, cell.column + 1);
+  }
+  checkSheetSize(tab);
+  tab.cells = [...cells.values()];
+}
+
+function writeMatrix(tab: Worksheet, matrix: Matrix, start: { row: number; column: number }) {
+  overwrite(tab, matrix.flatMap((line, r) => line.map((entry, c) => ({
+    row: start.row + r, column: start.column + c,
+    ...(entry !== null && typeof entry === 'object' ? { value: null, formula: entry.formula } : { value: entry }),
+  }))));
+}
+
+function applyGridEdits(content: WorkbookContent, edits: SheetEdit[]) {
+  const grouped = new Map<string, SheetCell[]>();
+  for (const { sheet, ...cell } of edits) {
+    const cells = grouped.get(sheet) ?? [];
+    cells.push(cell);
+    grouped.set(sheet, cells);
+  }
+  for (const [sheet, cells] of grouped) overwrite(worksheet(content, sheet), cells);
+}
+
+function applyCells(content: WorkbookContent, patch: Extract<SheetPatch, { op: 'sheet.edit' | 'sheet.set_range' | 'sheet.add_rows' }>) {
+  if (patch.op === 'sheet.edit') {
+    applyGridEdits(content, patch.edits);
+    return;
+  }
+  const tab = worksheet(content, patch.sheet);
+  if (patch.op === 'sheet.add_rows') {
+    writeMatrix(tab, patch.values, { row: tab.rows, column: 0 });
+    return;
+  }
+  const { start, end } = bounds(patch.range);
+  if (!patch.range.includes(':')) return writeMatrix(tab, patch.values, start);
+  if (patch.values.length !== end.row - start.row + 1 || patch.values.some((row) => row.length !== end.column - start.column + 1)) {
+    throw new OfficeError('invalid-range', 'Supply one value per cell in the target range.');
+  }
+  writeMatrix(tab, patch.values, start);
+}
+
+function addChart(content: WorkbookContent, { op: _op, ...chart }: Extract<SheetPatch, { op: 'sheet.add_chart' }>) {
+  const { start, end } = bounds(chart.range);
+  if (end.column - start.column !== 1) {
+    throw new OfficeError('invalid-range', 'Choose two adjacent columns for the chart.');
+  }
+  content.charts.push({ ...chart, sheet: worksheet(content, chart.sheet).name });
+}
+
+function addSheet({ workbook }: WorkbookContent, name: string, emptyWorksheet: (name: string) => Worksheet) {
+  if (workbook.worksheets.some((sheet) => sheet.name.toLowerCase() === name.toLowerCase())) {
+    throw new OfficeError('invalid-range', 'Choose a unique worksheet name.');
+  }
+  workbook.worksheets.push(emptyWorksheet(name));
+}
+
+const formats = { currency: '$#,##0.00', number: '#,##0.00', percent: '0.00%', date: 'yyyy-mm-dd', general: 'General' } as const;
+const currencies = { USD: '$', EUR: '€', GBP: '£', JPY: '¥', CAD: 'CA$', AUD: 'A$' } as const;
+
+function formatCells(content: WorkbookContent, patch: Extract<SheetPatch, { op: 'sheet.format' }>) {
+  const tab = worksheet(content, patch.sheet);
+  const columns = /^([a-z]+):([a-z]+)$/iu.exec(patch.range);
+  const range = columns ? `${columns[1]}1:${columns[2]}${Math.max(60, tab.rows + 20)}` : patch.range;
+  const area = bounds(range);
+  const symbol = currencies[patch.currency ?? 'USD'];
+  const pattern = patch.format === 'currency' ? `"${symbol}"#,##0${patch.currency === 'JPY' ? '' : '.00'}` : formats[patch.format];
+  content.workbook = applyNumberFormat(content.workbook, tab.name, area, pattern);
+  return content;
+}
+
+export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch, calculate?: (document: SheetDocument) => Promise<SheetDocument>) {
+  const next = structuredClone(content);
+  if (patch.op === 'sheet.capture') return captureNative(next, patch.grid);
+  if (patch.op === 'sheet.format') return formatCells(next, patch);
+  applyPatch(next, patch);
+  // A chart changes presentation only. Avoid touching cached cell results.
+  if (patch.op !== 'sheet.add_chart' && calculate) next.workbook = await calculate(next.workbook);
+  if (patch.op === 'sheet.recalc' && !calculate) throw new OfficeError('missing-capability', 'No spreadsheet calculation adapter is configured.');
+  return next;
+}
+
+function applyPatch(next: WorkbookContent, patch: Exclude<SheetPatch, { op: 'sheet.capture' | 'sheet.format' }>) {
+  switch (patch.op) {
+    case 'sheet.edit':
+    case 'sheet.set_range':
+    case 'sheet.add_rows': applyCells(next, patch); break;
+    case 'sheet.add_sheet': addSheet(next, patch.name, emptyWorksheet); break;
+    case 'sheet.add_chart': addChart(next, patch); break;
+    case 'sheet.recalc': break;
+  }
+}
+
+function captureNative(next: WorkbookContent, grid: string) {
+  const previous = next.workbook;
+  next.workbook = captureWorkbook(grid, previous.format);
+  const oldTabs = new Set(previous.worksheets.map(({ name }) => name));
+  const currentTabs = new Set(next.workbook.worksheets.map(({ name }) => name));
+  next.charts = next.charts.filter(({ sheet }) => !sheet || !oldTabs.has(sheet) || currentTabs.has(sheet));
+  return next;
+}

@@ -1,3 +1,4 @@
+import { upcomingRoutineOccurrences } from './occurrences.js';
 import { DEFAULT_ROUTINE_GRACE_MS } from './missed-slots.js';
 /**
  * `RoutineService` — a multi-routine scheduler: a list of user-defined routines, each with its
@@ -60,6 +61,7 @@ export interface RoutineServiceOptions {
   maxConcurrentRuns?: number;
   maxConcurrentRunsByKind?: Readonly<Record<string, number>>;
   now?: () => number; monotonicNow?: () => number; newId?: () => string; timers?: SchedulerPort; holderId?: string;
+  holderVersion?: number;
   graceMs?: number; maxArmMs?: number; leaseTtlMs?: number;
   policy?: { activeSlotVisibility?: 'diagnostic-only'; catchUpOnAssistantEnable?: boolean };
   log?: (code: string, detail: unknown) => void;
@@ -67,7 +69,7 @@ export interface RoutineServiceOptions {
   onInterrupted?: (required: { runs: RoutineRun[] }, optional: Record<string, never>) => Promise<void>;
 }
 
-type ResolvedServiceOptions = Required<Omit<RoutineServiceOptions, 'holderId' | 'reporter' | 'maxConcurrentRuns' | 'maxConcurrentRunsByKind'>> & {
+type ResolvedServiceOptions = Required<Omit<RoutineServiceOptions, 'holderId' | 'holderVersion' | 'reporter' | 'maxConcurrentRuns' | 'maxConcurrentRunsByKind'>> & {
   holderId: string | undefined;
 };
 
@@ -86,13 +88,19 @@ function defaultRoutineLog(): NonNullable<RoutineServiceOptions['log']> {
 }
 
 /** Destructuring-default semantics: `undefined` falls back, everything else (including `null`) passes through; the fallback is only evaluated when used. */
-function resolveServiceOptions({
+function resolveClockOptions({
   now = Date.now, monotonicNow = () => performance.now(), newId = randomUUID,
-  timers = createTimeoutScheduler({}, {}), holderId, graceMs = DEFAULT_ROUTINE_GRACE_MS,
-  maxArmMs = 300_000, leaseTtlMs = 90_000, policy = {}, log = defaultRoutineLog(),
-  onInterrupted = async () => {},
-}: RoutineServiceOptions): ResolvedServiceOptions {
-  return { now, monotonicNow, newId, timers, holderId, graceMs, maxArmMs, leaseTtlMs, policy, log, onInterrupted };
+  timers = createTimeoutScheduler({}, {}),
+}: RoutineServiceOptions) {
+  return { now, monotonicNow, newId, timers };
+}
+
+function resolveServiceOptions(options: RoutineServiceOptions): ResolvedServiceOptions {
+  const {
+    holderId, graceMs = DEFAULT_ROUTINE_GRACE_MS, maxArmMs = 300_000, leaseTtlMs = 90_000,
+    policy = {}, log = defaultRoutineLog(), onInterrupted = async () => {},
+  } = options;
+  return { ...resolveClockOptions(options), holderId, graceMs, maxArmMs, leaseTtlMs, policy, log, onInterrupted };
 }
 
 export class RoutineService {
@@ -159,13 +167,13 @@ export class RoutineService {
       now: this.now, timers: this.timerPort, approveSpend,
       disableOnce: (routine) => this.disableFinishedOnce(routine),
     });
-    if ('claimDueSlot' in persistence) this.durable = this.buildDurable(persistence as RoutineDurablePersistence, opts);
+    if ('claimDueSlot' in persistence) this.durable = this.buildDurable(persistence as RoutineDurablePersistence, opts, options.holderVersion);
   }
 
-  private buildDurable(persistence: RoutineDurablePersistence, opts: ResolvedServiceOptions): DurableScheduler {
+  private buildDurable(persistence: RoutineDurablePersistence, opts: ResolvedServiceOptions, holderVersion?: number): DurableScheduler {
     const { now, monotonicNow, newId, timers, holderId, graceMs, maxArmMs, leaseTtlMs, policy, log, onInterrupted } = opts;
     if (!holderId) throw new Error('Durable routines require holderId');
-    return new DurableScheduler({ persistence,
+    return new DurableScheduler({ persistence, holderVersion,
       now, monotonicNow, newId, timers, holderId, graceMs, maxArmMs, leaseTtlMs, log, onInterrupted: async (input, optional) => {
         try { await onInterrupted(input, optional); }
         finally { this.delivery.resume(); }
@@ -187,6 +195,14 @@ export class RoutineService {
     const detail = `Routine ${routine.id} runs once, but RoutineService was created without \`store\`, so the routine stays `
       + 'enabled after it runs. Fix: pass the routine store, new RoutineService({ persistence, store }).';
     void orFallback({ work: () => this.report('ROUTINES_ONCE_WITHOUT_STORE', detail), step: 'Log routine setup warning', fallback: undefined });
+  }
+
+  upcoming({ horizonMs, limit = 256, matches = () => true, from = this.now() }: {
+    horizonMs: number; limit?: number; matches?: (channels: string[]) => boolean; from?: number;
+  }) {
+    return upcomingRoutineOccurrences(this.persistence.list(), {
+      now: from, horizonMs, limit, matches, getHandler: kind => this.jobHandler(kind),
+    });
   }
 
   listHandlers() { return this.jobs.registry.list(); }

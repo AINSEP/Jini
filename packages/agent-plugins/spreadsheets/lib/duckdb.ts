@@ -20,15 +20,20 @@ const options = {
   lock_configuration: "true",
 };
 
-type QueryInput = Parameters<SheetAnalysis<string>["query"]>[0];
+export type DuckDbTable = Omit<SheetTable, "columns" | "data"> & {
+  columns: (SheetTable["columns"][number] & { sqlType?: "BOOLEAN" })[];
+  data: Record<string, SheetValue[]>;
+};
+
+type QueryInput = Omit<Parameters<SheetAnalysis<string>["query"]>[0], "table"> & { table: DuckDbTable };
 type DuckDB = typeof import("@duckdb/node-api").default;
 
 function quote(name: string): string {
   return '"' + name.replaceAll('"', '""') + '"';
 }
 
-async function addSheet(connection: DuckDBConnection, table: SheetTable, signal: AbortSignal): Promise<void> {
-  const fields = table.columns.map(column => quote(column.name) + (column.type === "number" ? " DOUBLE" : " VARCHAR"));
+async function addSheet(connection: DuckDBConnection, table: DuckDbTable, signal: AbortSignal): Promise<void> {
+  const fields = table.columns.map(column => quote(column.name) + " " + (column.sqlType ?? (column.type === "number" ? "DOUBLE" : "VARCHAR")));
   (await connection.run("CREATE TABLE sheet (" + fields.join(", ") + ")")).closeSync();
   signal.throwIfAborted();
   const appender = await connection.createAppender("sheet");
@@ -152,7 +157,7 @@ function validInput(input: QueryInput): boolean {
 }
 
 /** Optional adapter. Loading the module does not load the native peer. */
-export function createDuckDbAnalysis(): SheetAnalysis<string> {
+export function createDuckDbAnalysis(): { query(input: QueryInput): Promise<Result<SheetResult>> } {
   let busy = false;
   return {
     async query(input) {
