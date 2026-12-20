@@ -83,8 +83,8 @@ export class CaptionMarkupError extends TypeError {
 function readCue(block: string, format: CaptionFormat): CaptionCue {
   const [timing = '', ...body] = withoutCueIdentifier(block.split('\n'), format);
   const rawText = body.join('\n');
-  // Detect empty tags and tag starts without a closing bracket before decoding escaped text.
-  if (/<>|<(?:[A-Za-z/!?]|[0-9]+:)[^<>]*(?=<|$)/.test(rawText)) throw new CaptionMarkupError();
+  // A second opening bracket inside a tag-like token is malformed. Standalone angle brackets are literal text.
+  if (/<(?:[A-Za-z/!?]|[0-9]+:)[^\s<>]*</.test(rawText)) throw new CaptionMarkupError();
   if (/<[^<>]+>/.test(rawText)) throw invalidCaption();
   const text = rawText.replace(/&(amp|lt|gt|nbsp|lrm|rlm);/g, match => entities[match as keyof typeof entities]);
   return validateCue({ ...readTiming(timing, format), text });
