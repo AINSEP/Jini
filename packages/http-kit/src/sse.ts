@@ -273,6 +273,7 @@ function createSseDeadline<E>({ res, state, options, finish, markClosed }: {
     finish();
     if (stalled) res.destroy(); // Drop pending socket writes when graceful EOF cannot reach the peer.
   };
+  // A stalled socket may never drain, so the deadline bypasses the queue.
   const arm = (): void => {
     if (options.deadlineMs === undefined) return;
     // Hard mode tracks the response lifetime independently of the channel's queue.
