@@ -43,11 +43,35 @@ const CONFIG = {
 };
 /** Full schemas are also checked inside the shared service; no input can approve its own write. */
 export const consentAgentToolCatalog: AgentToolDefinition[] = [
-  ...['consent_get_readiness', 'consent_explain_blocked'].map(name => ({ name, description: 'Read a side-effect-free cookie consent dry run for one local rendered page: fixed categories, gated scripts/resources, placement, blocking problems. A sample is not a whole-site compliance verdict.', sideEffects: 'none' as const, authorization: { permission: 'settings.read' }, inputSchema: { type: 'object', properties: { path: PATH }, additionalProperties: false } })),
-  { name: 'consent_get_settings', description: 'Read cookie banner draft, published revision and effective settings. Use returned ids for conflict-safe draft saves and publication.', sideEffects: 'none', authorization: { permission: 'settings.read' }, inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
-  { name: 'consent_update_settings', description: 'Save a new cookie consent draft after a human confirmation card. Leaves published enforcement in place. Read consent_get_settings first; pass full config and expectedDraftId. Invalid CSS remains an editable draft and blocks publication.', sideEffects: 'mutates-durable-state', authorization: { permission: 'settings.workspace.write' }, inputSchema: { type: 'object', required: ['config', 'expectedDraftId'], properties: { config: CONFIG, expectedDraftId: TOKEN }, additionalProperties: false },
+  ...['consent_get_readiness', 'consent_explain_blocked'].map(name => ({ name, purpose: 'Check cookie consent on one rendered public page.', description: `Check cookie consent on one rendered public page.
+Use when: You need a readiness check or an explanation of why declared resources are held.
+Don't use when: You need the saved configuration or revision IDs. Use consent_get_settings.
+Arguments: Optional path is a local public page path and defaults to /.
+Returns: Sampled paths, readiness, categories, declarations, receipt health, warnings, blocking problems, and limitations. consent_explain_blocked also returns explanation.
+Side effects: Renders one page and checks receipt storage without recording a visitor choice.
+Fails when: ToolInputError for invalid input or a missing service binding. ForbiddenError without settings.read. PAGE_UNAVAILABLE, RENDER_FAILED, and RECEIPT_STORAGE_UNAVAILABLE appear in blockingProblems when detected.`, sideEffects: 'none' as const, authorization: { permission: 'settings.read' }, inputSchema: { type: 'object', properties: { path: PATH }, additionalProperties: false } })),
+  { name: 'consent_get_settings', purpose: 'Read the saved cookie banner settings.', description: `Read the saved cookie banner settings.
+Use when: You need the current policy, a saved draft, or revision IDs before making a change.
+Don't use when: You need a check on a rendered page. Use consent_get_readiness.
+Arguments: No arguments.
+Returns: draft, published, effective, categoriesEditable, and editor configuration.
+Side effects: Reads the draft and effective policy.
+Fails when: ToolInputError for unexpected input or a missing service binding. ForbiddenError without settings.read. An unavailable durable store throws Error.`, sideEffects: 'none', authorization: { permission: 'settings.read' }, inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'consent_update_settings', purpose: 'Save a draft of the cookie banner settings.', description: `Save a draft of the cookie banner settings.
+Use when: You want to stage changes to the cookie banner for review.
+Don't use when: You want to make a saved draft public. Use consent_publish_settings.
+Arguments: Pass the full config and expectedDraftId from consent_get_settings, or null if there is no draft.
+Returns: revision and blockingProblems on save, or saved:false with cancellation details if confirmation does not complete.
+Side effects: After human confirmation, appends a draft while the current published policy remains in effect.
+Fails when: CONSENT_NO_CONFIRMATION_CHANNEL if approval cannot be requested. ToolInputError for invalid input. ForbiddenError without the required settings permission. SiteConsentConflict for a stale draft revision.`, sideEffects: 'mutates-durable-state', authorization: { permission: 'settings.workspace.write' }, inputSchema: { type: 'object', required: ['config', 'expectedDraftId'], properties: { config: CONFIG, expectedDraftId: TOKEN }, additionalProperties: false },
     inputExample: { config: { ...SITE_CONSENT_DEFAULTS, enabled: true, customCss: '' }, expectedDraftId: 'consent-draft-3' } },
-  { name: 'consent_publish_settings', description: 'Publish exactly the saved cookie consent draft after a human confirmation card. Rechecks permission and revision freshness. Enabled changes re-ask visitors under a new immutable policy revision. To publish without a banner, save enabled:false, publish it explicitly, then retry deployment; optional declared scripts are held unless heldWhenConsentOff is explicitly false.', sideEffects: 'mutates-durable-state', authorization: { permission: 'settings.workspace.write' }, inputSchema: { type: 'object', required: ['draftId', 'expectedPublishedId'], properties: { draftId: { type: 'string' }, expectedPublishedId: TOKEN }, additionalProperties: false },
+  { name: 'consent_publish_settings', purpose: 'Publish a saved cookie banner draft.', description: `Publish a saved cookie banner draft.
+Use when: You want to make the saved policy effective for visitors, including an explicit decision to turn the banner off.
+Don't use when: You still need to edit the config. Use consent_update_settings.
+Arguments: Pass draftId and expectedPublishedId from consent_get_settings. Use null for expectedPublishedId if there is no published revision.
+Returns: published:true and revisionId on success, or published:false with cancellation details if confirmation does not complete.
+Side effects: After human confirmation, switches the public policy to the saved revision. An enabled new revision asks for consent under that revision.
+Fails when: CONSENT_NO_CONFIRMATION_CHANNEL if approval cannot be requested. ToolInputError for invalid input, a mismatched draft at preparation, or blocking policy problems. ForbiddenError without the required settings permission. SiteConsentConflict if a revision changed.`, sideEffects: 'mutates-durable-state', authorization: { permission: 'settings.workspace.write' }, inputSchema: { type: 'object', required: ['draftId', 'expectedPublishedId'], properties: { draftId: { type: 'string' }, expectedPublishedId: TOKEN }, additionalProperties: false },
     inputExample: { draftId: 'consent-draft-3', expectedPublishedId: 'consent-policy-2' } },
 ];
 export const consentDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
