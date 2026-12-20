@@ -127,7 +127,12 @@ describe('sqlite trace store', () => {
     expect(incompatible.closed()).toBe(1);
     expect(incompatible.version()).toBe(6);
     expect(incompatible.writes()).toHaveLength(0);
-    expect(onFailure).toHaveBeenCalledTimes(1);
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith({
+      kind: 'migration_failed', 'db.sqlite.error_code': 'sqlite_trace_unsupported_schema',
+      error: expect.objectContaining({
+        message: 'SQLite trace could not prepare the schema: schema migration failed (code sqlite_trace_unsupported_schema). The batch was dropped.',
+      }),
+    });
 
     store.recordAiTrace({ event: runStarted({ runId: 'r2' }) });
     const closing = store.close({});
