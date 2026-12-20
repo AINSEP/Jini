@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/office",
-  "version": "0.7.40",
+  "version": "0.7.41",
   "description": "Host-neutral Office contracts and an in-memory fixture.",
   "license": "Apache-2.0",
   "repository": {
