@@ -95,12 +95,14 @@ export function wireRunInput({ warm, scope, input, def, streamFormat, child, mod
   return stdinHandle;
 }
 
-async function dispatchAcpPrompt({ scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery }: { scope: ExecutorScope;
+async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery }: { scope: ExecutorScope;
+  live?: import('./live-chat/session.js').LiveTurn['rpc'];
   input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess; modelCatalog: ModelCatalogSnapshot | undefined;
   cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
   mcpBridge: McpBridgeDelivery | null; overlayDelivery: SystemPromptOverlayDelivery;
 }, _options = {}) {
   await runAcpDispatch({ input: {
+      live,
       runId: input.runId,
       agentId: def.id,
       child,
@@ -135,11 +137,13 @@ async function dispatchAcpPrompt({ scope, input, def, child, modelCatalog, clean
 }
 
 async function dispatchPiPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, overlayDelivery }: { scope: ExecutorScope;
+  live?: import('./live-chat/session.js').LiveTurn['rpc'];
   input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess; modelCatalog: ModelCatalogSnapshot | undefined;
   cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
   overlayDelivery: SystemPromptOverlayDelivery;
 }, _options = {}) {
   await runPiRpcDispatch({ input: {
+      live,
       runId: input.runId,
       agentId: def.id,
       child,
@@ -188,7 +192,7 @@ export async function dispatchPrompt({ live, scope, streamFormat, input, def, ch
   imageDelivery: ImagePromptDelivery; stdinHandle: StdinCloseHandle | null;
 }, _options = {}): Promise<void> {
   if (streamFormat === 'acp-json-rpc') {
-    await dispatchAcpPrompt({ scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery }, {});
+    await dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery }, {});
     return;
   }
   if (streamFormat === 'pi-rpc') {

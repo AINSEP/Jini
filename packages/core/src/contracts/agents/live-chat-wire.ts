@@ -22,7 +22,7 @@ export interface LiveTurn<Platform extends LiveSessionPlatform> {
   /** Native RPC drivers finish on a protocol response instead of a child close. */
   rpc?: {
     onExit(listener: (code: number | null, signal: Platform['signal'] | null) => Promise<void>): void;
-    finish(settle: () => Promise<void>): void;
+    finish(settle: () => Promise<void>, sessionId?: string | null): void;
     nextRequestId(): number;
   };
   ownerMessageId: string;

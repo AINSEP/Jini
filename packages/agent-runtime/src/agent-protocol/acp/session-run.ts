@@ -61,6 +61,8 @@ export interface AcpRun {
   fatal: boolean;
   aborted: boolean;
   stageTimer: TimerHandle | null;
+  detach?: () => void;
+  cancelRequested?: boolean;
   pendingPermissionRequests: Map<JsonRpcId, () => void>;
   toolCallTextSuppressor: ArtifactTextSuppressor;
   toolCallTextSuppressorLastSuppressedChars: number;
@@ -397,7 +399,7 @@ function emitToolCallTextSuppressionSummary(run: AcpRun): void {
   });
 }
 
-function sendPrompt(run: AcpRun): void {
+export function sendPrompt(run: AcpRun): void {
   const { state } = run;
   state.promptRequestId = state.nextId;
   state.expectedId = state.promptRequestId;
@@ -455,6 +457,11 @@ function finishCleanPrompt(run: AcpRun, { usageSource }: { usageSource?: unknown
   }
   run.finished = true;
   clearStageTimer({ run });
+  // The next turn uses the same ACP session and stdin.
+  if (run.options.live) {
+    run.options.live.onTurnEnd(run.state.durableSessionId);
+    return;
+  }
   releaseChild({ run, release: () => {
     run.stdin.end();
     // Some ACP agents keep the child process alive after stdin closes,
@@ -526,12 +533,25 @@ function handleChildClose(run: AcpRun, { parser, exit }: {
 /** Connects the child's streams and lifecycle events to the parser and failure paths. */
 export function wireAcpProcessListeners({ run, parser }: { run: AcpRun; parser: JsonLineParser }, _optional: Record<string, never> = {}): void {
   const { child, stdin } = run;
-  child.stdout?.on('data', (chunk: string) => parser.feed({ chunk: chunk }));
+  const onStdout = (chunk: string) => parser.feed({ chunk });
+  const onStderr = (chunk: string) => handleStderrChunk(run, { chunk });
+  const onClose = (code: number | null, signal: NodeJS.Signals | null) => handleChildClose(run, { parser, exit: { code, signal } });
+  const onChildError = (err: Error) => failRun({ run, message: err.message });
+  const onStdinError = (err: Error) => failRun({ run, message: `stdin error: ${err.message}` });
+  child.stdout?.on('data', onStdout);
   child.stderr?.setEncoding('utf8');
-  child.stderr?.on('data', (chunk: string) => handleStderrChunk(run, { chunk }));
-  child.on('close', (code, signal) => handleChildClose(run, { parser, exit: { code, signal } }));
-  child.on('error', (err: Error) => failRun({ run, message: err.message }));
-  stdin.on('error', (err: Error) => failRun({ run, message: `stdin error: ${err.message}` }));
+  child.stderr?.on('data', onStderr);
+  child.on('close', onClose);
+  child.on('error', onChildError);
+  stdin.on('error', onStdinError);
+  run.detach = () => {
+    clearStageTimer({ run });
+    child.stdout?.off('data', onStdout);
+    child.stderr?.off('data', onStderr);
+    child.off('close', onClose);
+    child.off('error', onChildError);
+    stdin.off('error', onStdinError);
+  };
 }
 
 /** Sends the `initialize` request that opens the ACP handshake. */
@@ -574,6 +594,14 @@ function sendSessionCancelIfEstablished(run: AcpRun, activeStdin: NonNullable<Ac
 
 function abortRun(run: AcpRun): void {
   if (run.aborted || run.finished) return;
+  // The protocol must acknowledge cancellation before another prompt can bind.
+  if (run.options.live && run.state.promptRequestId !== null) {
+    if (run.cancelRequested) return;
+    run.cancelRequested = true;
+    cancelPendingPermissionRequests(run);
+    sendSessionCancelIfEstablished(run, run.stdin);
+    return;
+  }
   run.aborted = true;
   run.finished = true;
   clearStageTimer({ run });
@@ -600,6 +628,7 @@ function abortRun(run: AcpRun): void {
 export function buildAcpController({ run }: { run: AcpRun }, _optional: Record<string, never> = {}): AcpSessionController {
   return {
     /** Returns `true` when the session ended with a fatal protocol or transport error, allowing the caller to surface the failure. */
+    detach() { run.detach?.(); },
     hasFatalError() {
       return run.fatal;
     },

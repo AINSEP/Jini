@@ -95,7 +95,8 @@ function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
     child.stdout?.off('data', stdoutLog);
     child.stderr?.off('data', stderrLog);
     unobserve();
-    session?.detach?.();
+    // Let the one-shot parser flush its final frame on stdout close.
+    if (ctx.live) session?.detach?.();
     return finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal,
       getSession: () => session });
   };

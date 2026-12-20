@@ -85,6 +85,30 @@ function handshakeToSessionNew(child: FakeAcpChild, sessionResult: Record<string
   emitResult(child, 2, sessionResult);
 }
 
+it('uses one ACP handshake and session across prompts, including a cancelled turn', () => {
+  const child = new FakeAcpChild();
+  const onTurnEnd = vi.fn();
+  const first = attachAcpSession(baseOptions(child, { live: { onTurnEnd } }));
+  handshakeToSessionNew(child);
+  first.abort();
+  emitResult(child, 3, { stopReason: 'cancelled' });
+  first.detach?.();
+  const second = attachAcpSession(baseOptions(child, { prompt: 'second', live: { onTurnEnd } }));
+  emitResult(child, 4, { stopReason: 'end_turn' });
+  second.detach?.();
+
+  expect(writesOf(child).map(({ method }) => method)).toEqual([
+    'initialize', 'session/new', 'session/prompt', 'session/cancel', 'session/prompt',
+  ]);
+  expect(lastWrite(child)).toMatchObject({
+    id: 4, params: { sessionId: 'sess-1', prompt: [{ type: 'text', text: 'second' }] },
+  });
+  expect(onTurnEnd.mock.calls).toEqual([['sess-1'], ['sess-1']]);
+  expect(child.stdout!.listenerCount('data')).toBe(0);
+  expect(child.stdin!.ended).toBe(false);
+  expect(child.killed).toBe(false);
+});
+
 describe('attachAcpSession', () => {
   beforeEach(() => {
     vi.useFakeTimers();

@@ -19,6 +19,7 @@ class RpcLiveSession implements Session {
   private child!: ChildProcess;
   private runId = '';
   private requestId = 0;
+  private sessionId: string | null = null;
   private pending = true;
   private settling: Promise<void> | undefined;
   private closing: Promise<void> | undefined;
@@ -46,7 +47,8 @@ class RpcLiveSession implements Session {
   }
 
   compatible({ input, launch }: Pick<LiveBinding, 'input' | 'launch'>) {
-    return !this.closing && launch.config === this.ports.config && !input.newSessionId && !input.resumeSessionId;
+    return !this.closing && launch.config === this.ports.config && !input.newSessionId
+      && (!input.resumeSessionId || this.sessionId === input.resumeSessionId);
   }
 
   private readonly closed = () => { void this.stop(true); };
@@ -69,7 +71,7 @@ class RpcLiveSession implements Session {
     this.ports.live.pool.touch(this);
     const rpc: Rpc = {
       onExit: listener => { this.onExit = listener; },
-      finish: settle => this.finish(settle),
+      finish: (settle, sessionId) => this.finish(settle, sessionId),
       nextRequestId: () => ++this.requestId,
     };
     return { child: this.child, turn: {
@@ -78,7 +80,8 @@ class RpcLiveSession implements Session {
     } };
   }
 
-  private finish(settle: () => Promise<void>) {
+  private finish(settle: () => Promise<void>, sessionId?: string | null) {
+    if (sessionId !== undefined) this.sessionId = sessionId;
     this.onExit = undefined;
     this.settling = settle().finally(() => {
       this.ports.clearRun({ runId: this.runId });

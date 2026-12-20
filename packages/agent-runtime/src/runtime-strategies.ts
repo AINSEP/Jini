@@ -198,6 +198,10 @@ type LiveChatSlots = {
 
 const LIVE_CHAT_BY_TRANSPORT = new Map<NonNullable<RuntimeAgentDef['liveChat']>['transport'], LiveChatSlots>([
   ['claude-stream-json', CLAUDE_LIVE_CHAT],
+  ['acp', {
+    liveChatLaunch: reuseRpcLaunch,
+    liveChatWire: { accepts: ({ format }) => format === 'acp-json-rpc', createSession: createRpcLiveSession },
+  }],
   ['pi-rpc', {
     liveChatLaunch: reuseRpcLaunch,
     liveChatWire: { accepts: ({ format }) => format === 'pi-rpc', createSession: createRpcLiveSession },

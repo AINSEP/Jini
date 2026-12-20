@@ -62,6 +62,7 @@ export type AcpPermissionHandler = (
 export interface AcpSessionController {
   getDurableSessionId(): string | null;
   completedSuccessfully(): boolean;
+  detach?(): void;
   abort(): void;
 }
 
@@ -70,6 +71,7 @@ export interface AcpSessionController {
  * `send` are optional and carry sensible defaults.
  */
 export interface AttachAcpSessionOptions {
+  live?: { onTurnEnd(sessionId: string | null): void };
   /** Host-authorized parity: bypass native permission requests; disable silence watchdog. */
   cliParity?: boolean;
   child: ChildProcess;
