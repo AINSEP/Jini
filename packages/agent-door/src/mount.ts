@@ -138,10 +138,10 @@ function doorTools(options: DoorOptions, phone?: ReturnType<typeof createPhoneSe
       'Send a prompt to a conversation and return its logical run ID.\n' +
       'Use when: You want to submit a new user message to start a chat turn in a new or existing conversation.\n' +
       'Don\'t use when: You want to read responses from an already-started run — use chat.read instead. To inspect existing conversations first, use chat.list.\n' +
-      'Arguments: text (required non-empty string prompt); optional conversationId (non-empty string from chat.list or a prior chat.send) to continue a thread; optional requestId (non-empty string) to tag the request.\n' +
+      'Arguments: text (required non-empty string prompt); optional conversationId (non-empty string from chat.list or a prior chat.send) to continue a thread; optional requestId (non-empty string). The session adapter reuses the receipt when the same ID, text, and conversation are sent again.\n' +
       'Returns: { conversationId, runId }. Pass runId to chat.read to follow progress or chat.stop to cancel.\n' +
       'Side effects: Creates or appends to a conversation and starts an assistant run. Does not wait for the run to finish.\n' +
-      'Fails when: Schema validation rejects missing/empty text or empty conversationId/requestId; forwarded renderer call throws Error (`Renderer call timed out` after 10s or `Renderer call failed`); the chat adapter throws.\n' +
+      'Fails when: Schema validation rejects missing/empty text or empty conversationId/requestId; forwarded renderer call throws Error (`Renderer call timed out` after 10s or `Renderer call failed`); the session adapter rejects blank text, a closed session, or a requestId reused for a different message.\n' +
       'Keywords: send message, start chat, prompt assistant, ask chat\n' +
       'Example requests: "Send a message to the assistant asking for a status summary.", "Start a new chat turn with this prompt."',
       { text: string, conversationId: string, requestId: string }, ['text'], chat && (input => chat.send(input)));
@@ -151,8 +151,8 @@ function doorTools(options: DoorOptions, phone?: ReturnType<typeof createPhoneSe
       'Don\'t use when: You want to list conversations — use chat.list instead. To answer a pending approval card surfaced by pending: true, use approvals.list and approvals.answer.\n' +
       'Arguments: runId (required non-empty string); optional cursor (integer >= 0, exclusive event position from a previous chat.read); optional waitMs (integer 0-60000 ms to wait for new events or pending approvals).\n' +
       'Returns: { cursor, events, text, status, done, pending }. Only done: true establishes settlement; pending: true means an approval card is waiting; pass cursor on the next call to read incrementally.\n' +
-      'Side effects: None — read-only observation (long-polls in slices up to 250ms while checking approval sources).\n' +
-      'Fails when: Schema validation rejects missing/empty runId, negative cursor, or waitMs above 60000; forwarded renderer call throws Error (`Renderer call timed out` after 10s or `Renderer call failed`); the chat adapter or approval source throws.\n' +
+      'Side effects: None — read-only observation (when approval sources are configured, waits in slices up to 250 ms while checking them).\n' +
+      'Fails when: Schema validation rejects missing/empty runId, negative cursor, or waitMs above 60000; forwarded renderer call throws Error (`Renderer call timed out` after 10s or `Renderer call failed`); the session adapter throws Unknown run for an unknown runId or Invalid run cursor for an out-of-range cursor; an approval source may also fail.\n' +
       'Keywords: read chat, poll run, assistant output, check reply\n' +
       'Example requests: "Check if the assistant finished replying.", "Read the latest output from that chat run."',
       { runId: string, cursor: position, waitMs: { ...position, maximum: 60000 } }, ['runId'],
@@ -165,7 +165,7 @@ function doorTools(options: DoorOptions, phone?: ReturnType<typeof createPhoneSe
       'Don\'t use when: You want to decline an approval card without cancelling the run — use approvals.answer instead. To check whether a stopped run has settled, use chat.read.\n' +
       'Arguments: runId (required non-empty string identifying the run to cancel).\n' +
       'Returns: { status } with the run\'s resulting ChatTurnStatus.\n' +
-      'Side effects: Signals cancellation for the specified run. Does not delete the conversation or earlier messages.\n' +
+      'Side effects: Requests cancellation if the specified run is still active. Does not delete the conversation or earlier messages.\n' +
       'Fails when: Schema validation rejects missing/empty runId; forwarded renderer call throws Error (`Renderer call timed out` after 10s or `Renderer call failed`); the chat adapter throws.\n' +
       'Keywords: stop run, cancel chat, abort turn, halt assistant\n' +
       'Example requests: "Stop the current assistant run.", "Cancel that chat request."',

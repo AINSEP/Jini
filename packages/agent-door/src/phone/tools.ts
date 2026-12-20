@@ -55,7 +55,7 @@ export function phoneTools(session: ReturnType<typeof createPhoneSession>, audit
     'Open an exp, exps, http or https URL on a phone or simulator.\n' +
     'Use when: You need to launch a web page or Expo deep link on a mobile simulator, emulator or supported Android device.\n' +
     'Don\'t use when: You want to tap an on-screen link or button — use phone.tap instead. To find available device IDs first, use phone.list.\n' +
-    'Arguments: url is required and must be a valid exp://, exps://, http:// or https:// URL with a hostname. Optional deviceId selects a specific device from phone.list; when omitted, the session picks a running supported device or boots a shutdown simulator.\n' +
+    'Arguments: url is required and must be a valid exp://, exps://, http:// or https:// URL with a hostname. Optional deviceId selects a specific device from phone.list; when omitted, the session reuses its owned device if it has one, otherwise preferring a running supported device or booting a shutdown simulator or emulator.\n' +
     'Returns: { ok: true } (or backend output) once the URL is opened.\n' +
     'Side effects: May boot a shutdown simulator and opens the URL on the target device, changing the active app or screen.\n' +
     'Fails when: Returns { isError: true, structuredContent: { code, message } } for PhoneError codes invalid_input ("Use an exp://, exps://, http:// or https:// URL."), unavailable (no matching device, non-ready device or closed session), unsupported (including physical iPhones, which need WebDriverAgent signing), expo_missing, missing_binary, timeout or command_failed.\n' +
@@ -71,7 +71,7 @@ export function phoneTools(session: ReturnType<typeof createPhoneSession>, audit
     'Don\'t use when: You want structured accessibility labels, roles and element coordinates — use phone.read instead. For device log lines, use phone.logs.\n' +
     'Arguments: Optional deviceId selects a device from phone.list; omit to use the default active or bootable supported device.\n' +
     'Returns: An image content block ({ content: [{ type: "image", mimeType: "image/png", data }] }) with base64-encoded PNG data.\n' +
-    'Side effects: Read-only on the screen; may boot a shutdown simulator if no supported device is currently running.\n' +
+    'Side effects: Read-only on the screen; may boot a shutdown simulator or emulator if no supported device is currently running.\n' +
     'Fails when: Returns { isError: true, structuredContent: { code, message } } for PhoneError codes unavailable, unsupported, missing_binary, timeout or command_failed.\n' +
     'Keywords: phone screenshot, mobile screen capture, view simulator screen, snapshot\n' +
     'Example requests: "Take a screenshot of the phone.", "Show me what the simulator screen looks like."',
@@ -84,7 +84,7 @@ export function phoneTools(session: ReturnType<typeof createPhoneSession>, audit
     'Don\'t use when: You want to type text into an already-focused field — use phone.type instead. To scroll or swipe across the screen, use phone.swipe. To discover labels and bounds first, use phone.read.\n' +
     'Arguments: Supply either text (exact non-empty label text) OR both x and y (non-negative integers), never both and never neither. Optional deviceId selects a device from phone.list.\n' +
     'Returns: { ok: true } (or backend output) after the tap is sent.\n' +
-    'Side effects: Dispatches a touch event on the device (and may boot a shutdown simulator), which can trigger navigation or app state changes.\n' +
+    'Side effects: Dispatches a touch event on the device (and may boot a shutdown simulator or emulator), which can trigger navigation or app state changes.\n' +
     'Fails when: Returns { isError: true, structuredContent: { code, message } } for PhoneError codes invalid_input ("Supply either text or both x and y."), label_missing, unavailable, unsupported, missing_binary, timeout or command_failed.\n' +
     'Keywords: tap button, click phone, press mobile element, touch screen\n' +
     'Example requests: "Tap the Sign In button on the phone.", "Press the element at x 200, y 400."',
@@ -97,7 +97,7 @@ export function phoneTools(session: ReturnType<typeof createPhoneSession>, audit
     'Don\'t use when: The field is not focused yet — use phone.tap first. To open a URL directly, use phone.open_url.\n' +
     'Arguments: text is a required non-empty string to type. Optional deviceId selects a device from phone.list.\n' +
     'Returns: { ok: true } (or backend output) once the text is typed.\n' +
-    'Side effects: Sends text input to the focused app control on the device (and may boot a shutdown simulator).\n' +
+    'Side effects: Sends text input to the focused app control on the device (and may boot a shutdown simulator or emulator).\n' +
     'Fails when: Returns { isError: true, structuredContent: { code, message } } for PhoneError codes unavailable, unsupported, missing_binary, timeout or command_failed.\n' +
     'Keywords: type on phone, enter text mobile, fill input simulator, keyboard\n' +
     'Example requests: "Type hello@example.com into the email field on the phone.", "Enter the search query on the simulator."',
@@ -111,7 +111,7 @@ export function phoneTools(session: ReturnType<typeof createPhoneSession>, audit
     'Don\'t use when: You want a single tap on a control — use phone.tap instead.\n' +
     'Arguments: from and to are required { x, y } points with non-negative integer coordinates. Optional durationMs (integer >= 1, default 300) sets swipe duration in milliseconds. Optional deviceId selects a device from phone.list.\n' +
     'Returns: { ok: true } (or backend output) after the swipe completes.\n' +
-    'Side effects: Sends a touch-drag gesture to the device (and may boot a shutdown simulator), scrolling or changing the UI.\n' +
+    'Side effects: Sends a touch-drag gesture to the device (and may boot a shutdown simulator or emulator), scrolling or changing the UI.\n' +
     'Fails when: Returns { isError: true, structuredContent: { code, message } } for PhoneError codes unavailable, unsupported, missing_binary, timeout or command_failed.\n' +
     'Keywords: swipe screen, scroll phone, drag gesture, mobile scroll\n' +
     'Example requests: "Scroll down on the phone screen.", "Swipe left to dismiss that card."',
@@ -127,7 +127,7 @@ export function phoneTools(session: ReturnType<typeof createPhoneSession>, audit
     'Don\'t use when: You need a visual screenshot — use phone.screenshot instead. To check console or system logs, use phone.logs.\n' +
     'Arguments: Optional deviceId selects a device from phone.list; omit to use the default active or bootable supported device.\n' +
     'Returns: An array of elements, each with label, role and bounds ({ x, y, width, height }).\n' +
-    'Side effects: Read-only on screen content; may boot a shutdown simulator if no supported device is currently running.\n' +
+    'Side effects: Read-only on screen content; may boot a shutdown simulator or emulator if no supported device is currently running.\n' +
     'Fails when: Returns { isError: true, structuredContent: { code, message } } for PhoneError codes unavailable, unsupported, missing_binary, timeout or command_failed.\n' +
     'Keywords: read phone screen, mobile accessibility tree, screen elements, ui hierarchy\n' +
     'Example requests: "What buttons and labels are on the phone screen?", "Read the text currently displayed on the simulator."',
@@ -138,9 +138,9 @@ export function phoneTools(session: ReturnType<typeof createPhoneSession>, audit
     'Read recent device logs from the phone or simulator, optionally since a Unix timestamp in milliseconds.\n' +
     'Use when: You need to inspect recent mobile app or system log output for errors or debugging.\n' +
     'Don\'t use when: You want visible screen text or elements — use phone.read instead; for visual output, use phone.screenshot.\n' +
-    'Arguments: Optional lines (integer 1–2000, default 200) caps the number of log lines; optional sinceMs (non-negative Unix epoch milliseconds) filters to logs since that time; optional deviceId selects a device from phone.list.\n' +
+    'Arguments: Optional lines (integer 1–2000, default 200) caps the number of log lines; optional sinceMs (non-negative Unix epoch milliseconds) filters recent Android log lines and sets the lookback window on iOS (capped at one hour); optional deviceId selects a device from phone.list.\n' +
     'Returns: An array of log line strings.\n' +
-    'Side effects: Read-only on logs; may boot a shutdown simulator if no supported device is currently running.\n' +
+    'Side effects: Read-only on logs; may boot a shutdown simulator or emulator if no supported device is currently running.\n' +
     'Fails when: Returns { isError: true, structuredContent: { code, message } } for PhoneError codes unavailable, unsupported, missing_binary, timeout or command_failed.\n' +
     'Keywords: phone logs, simulator console, mobile crash logs, device output\n' +
     'Example requests: "Show me the last 100 log lines from the simulator.", "Check the phone logs for errors since I tapped submit."',
