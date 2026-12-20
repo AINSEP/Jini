@@ -97,7 +97,8 @@ function watch(input: { pid: number; folders: readonly string[]; confinement: Co
     // Multiple watchers can report at once. The first breach determines the error.
     if (stop.signal.aborted || signal.aborted) return;
     stop.abort(new SandboxUnavailable(messages?.[kind] ?? budgetMessage(kind, label)));
-    // Only signal a custom runner directly if it confirms the reported PID owns a dedicated group.
+    // A custom runner owns termination and may use a different process-group layout.
+    // Only signal it directly if it confirms the reported PID owns a dedicated group.
     if (!hardKillOnBreach) return;
     try { process.kill(process.platform === 'win32' ? pid : -pid, 'SIGKILL'); }
     catch { /* The group has already exited. */ }

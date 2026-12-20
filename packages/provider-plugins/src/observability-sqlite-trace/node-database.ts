@@ -5,7 +5,7 @@ export function enableTraceWal(db: Pick<DatabaseSync, 'exec' | 'close'>): void {
   try {
     db.exec('PRAGMA journal_mode = WAL');
   } catch (error) {
-    // Cleanup is best effort. Callers use the original SQLite error to diagnose startup.
+    // Cleanup can also fail. Keep the original storage diagnosis first.
     try { db.close(); }
     catch { /* Preserve the WAL setup error even when closing fails. */ }
     throw error;

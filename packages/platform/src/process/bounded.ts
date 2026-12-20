@@ -48,7 +48,7 @@ const posix = process.platform !== 'win32';
 type RunningChild = ChildProcessByStdio<Writable | null, Readable, Readable>;
 
 function launch(request: ProgramRequest): RunningChild {
-  // Require a path because PATH is for child programs and an empty search entry can refer to cwd.
+  // Require a path even with an empty PATH because an empty search entry can refer to cwd.
   if (!isAbsolute(request.command)) throw new TypeError('The program path must be absolute.');
   const env = { LANG: 'C', LC_ALL: 'C', ...request.env };
   // Windows environment keys are case-insensitive. Remove aliases before setting PATH.
@@ -116,7 +116,10 @@ function checkExit(request: ProgramRequest, code: number | null, signal: NodeJS.
   throw new ProgramFailure(request.label + ' exited with code ' + code + '.', stderr);
 }
 
-/** Run an absolute executable with PATH empty by default, a deadline, capped stdout, and POSIX process-group cleanup. */
+/**
+ * Default: Run an absolute executable with an empty PATH, a deadline, capped stdout, and POSIX process-group cleanup.
+ * Set request.env.PATH to supply the child process's search path.
+ */
 export async function runProgram(request: ProgramRequest): Promise<string> {
   request.signal.throwIfAborted();
   if (!Number.isSafeInteger(request.maxStdout) || request.maxStdout < 0) throw new RangeError('Invalid stdout limit.');

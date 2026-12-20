@@ -2668,6 +2668,14 @@
     {
       "id": "114af6b0fb5d",
       "reason": "Document ingress now has a configurable payload limit and archive bounds that vary by extension. The replacement comment preserves extension and MIME validation."
+    },
+    {
+      "id": "cc19b7753059",
+      "reason": "Plain captions now accept standalone empty brackets and incomplete tag-like words. The replacement comment documents rejection of nested opening brackets."
+    },
+    {
+      "id": "3fbffc9bef2c",
+      "reason": "Confinement always aborts on resource breaches, but a custom runner can own termination. The old unconditional process-group kill statement was inaccurate."
     }
   ]
 }

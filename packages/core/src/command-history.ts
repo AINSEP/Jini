@@ -108,6 +108,7 @@ export function createCommandHistoryRecorder(
   return port ? withPersistence(port, appender) : appender;
 }
 
+/** Persist bounded command history alongside the host's revisions. IDs deduplicate retained entries. */
 function withPersistence(port: CommandHistoryPort, appender: CommandHistoryAppender): PersistedHistoryRecorder {
   async function move(input: HistoryTarget, direction: 'undo' | 'redo'): Promise<StepResult> {
     const current = await port.load({ scope: input.scope });
