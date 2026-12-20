@@ -12,7 +12,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | `/panels` | Read-only element inspection and screen lint findings | React |
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
 | `/adapters/parse5` | Analyze HTML source and fragment context without a DOM | None |
-| `/adapters/browser-capture` | Offline screen measurement, PNG and the incoming `page.screenshot` port | html2canvas-pro |
+| `/adapters/browser-capture` | Offline screen measurement, screen snapshot SVG, PNG and the incoming `page.screenshot` port | html2canvas-pro |
 | `/sketch-editor` | Inject your own sketch engine | React, Jini UI |
 | `/annotation-canvas` | Draw marks over host content and inject capture/submission | React, React DOM, Jini UI |
 | `/html-editor` | Inject the editing engine and source-range parser | React, Jini UI |
@@ -239,6 +239,20 @@ Hosts can also bind `CanvasRenderPort.renderSvg` alongside `CanvasOutputPort` to
 `design.export.svg`. Pass the board ID, screen ID and exact board revision. The command
 returns an opaque **Screen snapshot SVG** reference. The renderer supplies offline SVG bytes
 and the host serves the result as a download. **Drawing SVG** is a separate sketch export.
+In a browser host, bind the adapter alongside the existing PNG/PDF method:
+
+```ts
+import { createBrowserSvg } from '@jini-ai/canvas/adapters/browser-capture';
+
+const render = { render: renderPngOrPdf, renderSvg: createBrowserSvg({ document, resolveDocument }) };
+// Pass render and the existing artifact output port to createDesignCanvas.
+```
+
+Use the same pinned resolver contract as `createBrowserMeasure`. The **Screen snapshot SVG**
+uses a viewport-sized XHTML `foreignObject` for text, basic layout, solid paint and bounded
+embedded PNG/JPEG images. It is intended for browsers that render XHTML inside SVG. Screens with
+unsupported content, effects or clipping return a coded diagnostic recommending PNG.
+
 Use `createBrowserCapture` for full-page markup and its revision geometry. CSS coordinates are
 relative to the upper-left document origin, with `scale` converting them to raster pixels.
 To enable the existing agentic page tool, pass

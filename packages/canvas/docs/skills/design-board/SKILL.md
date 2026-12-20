@@ -69,7 +69,7 @@ revision. To restore, list and diff the checkpoint, then request approval for th
 checkpoint and revision. Do not report a restore before the confirmed tool returns success.
 
 Exports return an opaque artifact reference. Use `design.export.svg` when advertised and
-provide the screen ID and current board revision. Label the result **Screen snapshot SVG**.
+provide the screen ID and current board revision. Label the result **Screen snapshot SVG**. The browser adapter supports static text, basic layout, solid paint and embedded PNG/JPEG. If it reports `canvas.export.unsupported`, use PNG for that screen.
 Use **Drawing SVG** for a separate sketch export. For markup, use full-page CSS coordinates and the
 returned scale. A truncated capture does not cover the page beyond its reported height.
 
