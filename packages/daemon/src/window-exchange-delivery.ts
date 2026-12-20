@@ -4,7 +4,14 @@ export interface OwnerSurface {
   appId?: string;
 }
 
+interface WindowMembership {
+  currentSurface(surface: OwnerSurface): OwnerSurface;
+  onRebind(listener: (surface: OwnerSurface) => void): () => void;
+}
+
 interface WindowExchangePorts<Answer> {
+  /** The optional authenticated window binding used by this delivery service. */
+  binding?: WindowMembership;
   isActive(surface: OwnerSurface): boolean;
   /** Forward to the exchange store. Throw on rejection, including retryable validation errors. */
   answer(input: { exchangeId: string; ownerId: string; answer: Answer }): void;
@@ -24,8 +31,10 @@ interface WindowOffer<Card> {
   render(windowId: string): Card;
 }
 
-function canReceive<Card>(offer: WindowOffer<Card>, surface: OwnerSurface): boolean {
+function canReceive<Card>(offer: WindowOffer<Card>, surface: OwnerSurface, followsRebind: boolean): boolean {
   const from = offer.initiator;
+  // A window-private offer stays private and reachable when that same window joins an app.
+  if (followsRebind && from.appId === undefined) return surface.ownerId === from.ownerId && surface.windowId === from.windowId;
   // An app switch invalidates the previous membership, including on the initiating window.
   if (surface.ownerId !== from.ownerId || surface.appId !== from.appId) return false;
   return from.appId !== undefined || surface.windowId === from.windowId;
@@ -49,17 +58,18 @@ export function createWindowExchangeDelivery<Card, Answer>(ports: WindowExchange
 
   function snapshot(surface: OwnerSurface): Card[] {
     return [...offers.values()]
-      .filter(offer => canReceive(offer, surface))
+      .filter(offer => canReceive(offer, surface, ports.binding !== undefined))
       // The initiating modal delivers its own copy of the direct card.
       .filter(offer => !(offer.direct && offer.initiator.windowId === surface.windowId))
       .map(offer => offer.render(surface.windowId));
   }
 
   function watch({ surface: input, signal, send }: WindowWatch<Card>): () => void {
-    const surface = { ...input };
+    let surface = { ...input };
     const detach = () => {
       watchers.delete(notify);
       removeAbort();
+      stopFollowing?.();
     };
     function notify(): void {
       // A previous subscriber may synchronously disconnect this one during publication.
@@ -72,11 +82,23 @@ export function createWindowExchangeDelivery<Card, Answer>(ports: WindowExchange
       // Failed rendering or transport cannot affect the underlying exchange.
       } catch { detach(); }
     }
-    if (signal.aborted || !ports.isActive(surface)) return () => {};
+    if (signal.aborted || !active(surface)) return () => {};
     const removeAbort = onAbort(signal, detach);
+    const stopFollowing = ports.binding?.onRebind(rebound => {
+      // A membership change can only retarget this window for the same authenticated owner.
+      if (rebound.windowId !== surface.windowId || rebound.ownerId !== surface.ownerId) return;
+      surface = { ...rebound };
+      notify();
+    });
     watchers.add(notify);
     notify();
     return detach;
+  }
+
+  function active(surface: OwnerSurface): boolean {
+    const current = ports.binding?.currentSurface(surface) ?? surface;
+    // A caller holding an earlier surface may no longer offer or respond in its old scope.
+    return current.appId === surface.appId && ports.isActive(surface);
   }
 
   function offer(input: WindowOffer<Card>): () => void {
@@ -84,7 +106,7 @@ export function createWindowExchangeDelivery<Card, Answer>(ports: WindowExchange
     const initiator = { ...input.initiator };
     // Refuse to overwrite an existing binding even if the host passes the same exchange twice.
     if (offers.has(exchangeId)) throw new Error('Window exchange already offered');
-    if (signal.aborted || !ports.isActive(initiator)) return () => {};
+    if (signal.aborted || !active(initiator)) return () => {};
     const withdraw = () => {
       // An old disposer must never remove a later offer with the same correlation ID.
       if (offers.get(exchangeId)?.withdraw !== withdraw) return;
@@ -101,7 +123,7 @@ export function createWindowExchangeDelivery<Card, Answer>(ports: WindowExchange
   function respond({ exchangeId, from, answer }: { exchangeId: string; from: OwnerSurface; answer: Answer }): void {
     const pending = offers.get(exchangeId);
     // Verify delivery binding again because memberships can change after rendering a card.
-    if (!pending || !ports.isActive(from) || !canReceive(pending, from)) throw new Error('Window exchange unavailable');
+    if (!pending || !active(from) || !canReceive(pending, from, ports.binding !== undefined)) throw new Error('Window exchange unavailable');
     ports.answer({ exchangeId, ownerId: pending.initiator.ownerId, answer });
     pending.withdraw();
   }

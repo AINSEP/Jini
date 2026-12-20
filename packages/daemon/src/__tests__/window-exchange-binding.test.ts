@@ -75,3 +75,26 @@ describe('window exchange binding', () => {
     },
   );
 });
+
+it('follows an authenticated rebind on the same watcher and preserves its private exchange', async () => {
+  const { binding, first, second } = await fixture();
+  const snapshots: (readonly string[])[] = [];
+  const answers: unknown[] = [];
+  const delivery = createWindowExchangeDelivery<string, string>({
+    binding, isActive: () => true, answer: answer => answers.push(answer),
+  });
+  const signal = new AbortController().signal;
+  delivery.watch({ surface: second.surface, signal, send: cards => snapshots.push(cards) });
+  delivery.offer({ initiator: second.surface, exchangeId: 'private', signal, direct: false, render: () => 'private' });
+  delivery.offer({ initiator: first.surface, exchangeId: 'app', signal, direct: false, render: () => 'app' });
+  const rebind = { request: owner, windowToken: second.windowToken, appId: 'workspace' };
+  expect(await binding.rebind({ ...rebind, windowId: first.surface.windowId })).toBeNull();
+  const rebound = await binding.rebind(rebind);
+  expect(rebound).toEqual({ ...second.surface, appId: 'workspace' });
+  expect(await binding.resolve(rebind)).toEqual(rebound);
+  expect(snapshots).toEqual([[], ['private'], ['private'], ['private', 'app']]);
+  expect(() => delivery.respond({ exchangeId: 'private', from: second.surface, answer: 'stale' })).toThrow('Window exchange unavailable');
+  expect(() => delivery.respond({ exchangeId: 'private', from: first.surface, answer: 'other window' })).toThrow('Window exchange unavailable');
+  delivery.respond({ exchangeId: 'private', from: rebound!, answer: 'yes' });
+  expect(answers).toEqual([{ exchangeId: 'private', ownerId: 'owner-a', answer: 'yes' }]);
+});
