@@ -180,14 +180,27 @@ function acceptsLiveChatWire({ format, prompt }: { format: string; prompt: strin
   return format === 'claude-stream-json' && prompt === 'stream-json';
 }
 
-/** The live-chat launch slot (and its one-release `warmClaudeLaunch` alias) for a stream-json live transport. */
-function liveChatSlots({ def }: { def: StrategyDef }) {
-  // Only definitions declaring this wire protocol can complete the owner-turn permission handshake.
-  if (def.liveChat?.transport !== 'claude-stream-json') return {};
-  return { liveChatLaunch: warmClaudeLaunch, warmClaudeLaunch, liveChatWire: {
+const CLAUDE_LIVE_CHAT = {
+  liveChatLaunch: warmClaudeLaunch,
+  warmClaudeLaunch,
+  liveChatWire: {
     accepts: acceptsLiveChatWire,
     createSession: createClaudeLiveSession,
-  } };
+  },
+};
+
+const LIVE_CHAT_BY_TRANSPORT: ReadonlyMap<NonNullable<RuntimeAgentDef['liveChat']>['transport'], {
+  liveChatLaunch: typeof warmClaudeLaunch;
+  warmClaudeLaunch?: typeof warmClaudeLaunch;
+  liveChatWire: { accepts: typeof acceptsLiveChatWire; createSession: typeof createClaudeLiveSession };
+}> = new Map([
+  ['claude-stream-json', CLAUDE_LIVE_CHAT],
+]);
+
+function liveChatSlots({ def }: { def: StrategyDef }) {
+  // Definitions without a process transport keep the normal per-turn launch.
+  if (!def.liveChat) return {};
+  return LIVE_CHAT_BY_TRANSPORT.get(def.liveChat.transport) ?? {};
 }
 
 /** The claude-shaped staging slots a definition is bound to; each key is present only when bound. */
