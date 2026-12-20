@@ -161,14 +161,18 @@ async function selected(engine: Engine, input: Input, metadata: unknown) {
   return opened.ok ? { ok: true as const, value: { source: opened.value } } : opened;
 }
 
-export async function invoke(engine: Engine, name: string, args: unknown, attachmentMetadata: unknown, signal: AbortSignal) {
-  const validator = validators.get(name);
-  if (!validator) return fail({ code: "unknown_tool", message: "Unknown spreadsheet tool." });
+function argumentBytes(args: unknown) {
   // Recipe schemas permit nested objects. Cap their serialized size before traversing them.
   // Measure just the remaining fields for a SQL request.
   const { sql, ...otherArgs } = (args ?? {}) as Record<string, unknown>;
   const limitedArgs = typeof sql === "string" ? otherArgs : args;
-  if (Buffer.byteLength(JSON.stringify(limitedArgs) ?? "") > 256 * 1024) {
+  return Buffer.byteLength(JSON.stringify(limitedArgs) ?? "");
+}
+
+export async function invoke(engine: Engine, name: string, args: unknown, attachmentMetadata: unknown, signal: AbortSignal) {
+  const validator = validators.get(name);
+  if (!validator) return fail({ code: "unknown_tool", message: "Unknown spreadsheet tool." });
+  if (argumentBytes(args) > 256 * 1024) {
     return fail({ code: "too_large", message: "Spreadsheet arguments exceed 256 KiB." });
   }
   // Validate the declared input before dispatching even when the MCP client skips validation.
