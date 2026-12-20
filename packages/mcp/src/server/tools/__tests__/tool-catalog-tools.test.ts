@@ -11,16 +11,16 @@ import { createToolResultPages } from '../../tool-result-pages.js';
 const ctx: McpToolContext = { baseUrl: 'http://d.example', fetchImpl: fetch };
 const fallbackSignature = 'call describe_tool for the arguments';
 
-it('batch startup skips gateway-only descriptors but rejects frontend-only descriptors', async () => {
+it('batch startup skips gateway-only descriptors and publishes frontend-scoped descriptors', async () => {
   const normal = { id: 'catalog.read', description: 'Read the catalog', readOnly: true, inputSchema: { type: 'object' } };
   const gateway = { ...normal, id: 'browser.read', metadata: { mcpGatewayOnly: true } };
-  const frontend = { ...normal, id: 'frontend.read', metadata: { callerScope: 'authenticated-frontend', mcpGatewayOnly: true } };
+  const frontend = { ...normal, id: 'frontend.read', metadata: { callerScope: 'authenticated-frontend' } };
   postDaemonJson.mockResolvedValueOnce({ descriptors: [normal, gateway] })
     .mockResolvedValueOnce({ descriptors: [normal, frontend] });
 
   await expect(fetchStartupToolDescriptors({ ids: [normal.id, gateway.id], ctx })).resolves.toEqual([normal]);
   await expect(fetchStartupToolDescriptors({ ids: [normal.id, frontend.id], ctx }))
-    .rejects.toThrow("Tool 'frontend.read' is unavailable for this caller");
+    .resolves.toEqual([normal, { ...normal, id: frontend.id }]);
 });
 
 describe('createToolCatalogTools', () => {
