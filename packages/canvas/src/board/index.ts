@@ -1,3 +1,4 @@
+export { GuidesOverlay, type GuidesOverlayProps } from './GuidesOverlay.js';
 export { BoardCanvas } from './BoardCanvas.js';
 export { ScreenFrame, ScreenMarks, offlineScreenDocument } from './ScreenFrame.js';
 export { projectBoard, screenPlacement } from './scene.js';

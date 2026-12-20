@@ -1,4 +1,5 @@
 import { useId, type ReactElement } from 'react';
+import { GuidesOverlay } from './GuidesOverlay.js';
 import type { CanvasScreen } from '../contracts.js';
 import type { BoardMark, BoardSceneElement } from './ports.js';
 
@@ -31,8 +32,8 @@ export function ScreenMarks({ marks, width, height }: {
   </svg>;
 }
 
-export function ScreenFrame({ screen, element, body, marks = [] }: {
-  screen: CanvasScreen; element: BoardSceneElement; body: string; marks?: readonly BoardMark[];
+export function ScreenFrame({ screen, element, body, marks = [], showRulers = false }: {
+  screen: CanvasScreen; element: BoardSceneElement; body: string; marks?: readonly BoardMark[]; showRulers?: boolean;
 }): ReactElement {
   const innerWidth = screen.viewportWidth;
   const scale = element.width / innerWidth;
@@ -44,6 +45,7 @@ export function ScreenFrame({ screen, element, body, marks = [] }: {
         srcDoc={offlineScreenDocument({ body, viewportWidth: innerWidth })}
         style={{ width: innerWidth, height: innerHeight, border: 0, pointerEvents: 'none' }}
       />
+      <GuidesOverlay screen={screen} width={innerWidth} height={innerHeight} showRulers={showRulers} />
       <ScreenMarks marks={marks} width={innerWidth} height={innerHeight} />
     </div>
   </div>;
