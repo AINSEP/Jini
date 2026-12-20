@@ -36,7 +36,7 @@ const factories = {
   postgres: () => sqlStore(openPgliteKernel<CanvasSqlSchema>({ PGlite })),
 } satisfies Record<string, () => Promise<{ store: CanvasStore; reopen: () => CanvasStore }>>;
 
-// Each PGlite case starts a real PostgreSQL WASM instance and applies the schema before checking storage.
+// PGlite starts a real PostgreSQL WASM instance for each conformance case.
 const databaseTestTimeout = 60_000;
 
 describe.each(Object.entries(factories))('%s canvas store', (_name, create) => {
