@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { evaluateFeatureFlag } from '../feature-flags.js';
 
 it('defaults to disabled and retains explicit false at each layer', () => {
-  expect(evaluateFeatureFlag({ key: 'preview' })).toEqual({ enabled: false, source: 'default' });
+  expect(evaluateFeatureFlag({ key: 'preview' })).toEqual({ enabled: true, source: 'default' });
   expect(evaluateFeatureFlag({ key: 'preview' }, { workspace: false, defaultEnabled: true })).toEqual({ enabled: false, source: 'workspace' });
   expect(evaluateFeatureFlag({ key: 'preview' }, { runtime: false, workspace: true })).toEqual({ enabled: false, source: 'runtime' });
   expect(evaluateFeatureFlag({ key: 'preview' }, { environment: 'false', runtime: true, workspace: true })).toEqual({ enabled: false, source: 'environment' });

@@ -31,7 +31,7 @@ it('bypasses uninitialized provider ports with explicit links and reuses lifecyc
   expect(createLifecycle).toHaveBeenCalledTimes(1);
 });
 
-it('awaits readiness only for linked enable and refuses before writing', async () => {
+it('directs linked plugin changes to their provider without applying maturity checks', async () => {
   const order: string[] = [];
   const write = vi.fn();
   class LinkedError extends Error { constructor(input: { pluginId: string; providerPluginId: string }) { super(input.pluginId + ' is linked to ' + input.providerPluginId); } }
@@ -44,7 +44,7 @@ it('awaits readiness only for linked enable and refuses before writing', async (
   const input = { agentPluginLayout: layout, workspaceId: 'ws', pluginId: 'sample', enabled: true, actor: 'owner' };
   await expect(bound(input)).rejects.toBeInstanceOf(LinkedError);
   await expect(bound({ ...input, enabled: false })).rejects.toBeInstanceOf(LinkedError);
-  expect(order).toEqual(['ready']);
+  expect(order).toEqual([]);
   expect(write).not.toHaveBeenCalled();
 });
 

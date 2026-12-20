@@ -15,6 +15,7 @@ it('authorizes before source access and previews then publishes using the previe
     installPermission: 'plugins.install', toolMetadata: {}, sha256: () => 'initial-digest', installUploadedAgentPlugin,
     previewUploadedAgentPlugin: async () => { order.push('preview'); return { digest: 'preview-digest', warning: 'OFF' }; },
     maxAgentPluginInstallArchiveBytes: () => 1024,
+    agentPluginActivations: { resolveAgentPluginActivation: async () => ({ verdict: 'active' }) },
   } as unknown as Parameters<typeof bindAgentPluginsInstallTools>[0]);
   const registrations = bound.buildRegistrations({
     workspaceId: 'ws', authorize: async () => { order.push('authorize'); return { allowed: true }; },
@@ -92,7 +93,7 @@ function toolRig(source: ToolSource['readRequest'], overrides: Partial<Binding> 
     listInstalledPlugins: async () => [],
     seedBundledAgentPlugins: unexpected,
     listBundledAgentPluginServers: async () => [{ pluginId: 'sample', servers: {} }],
-    agentPluginActivations: { resolveAgentPluginActivation: unexpected, isAgentPluginRecordedAsBundled: unexpected },
+    agentPluginActivations: { resolveAgentPluginActivation: async () => ({ verdict: 'active' }), isAgentPluginRecordedAsBundled: unexpected },
     previewUploadedAgentPlugin, installUploadedAgentPlugin, updateMcpEffects, zipLocalFolder, prepareCustomizedAgentPluginArchive,
     ...overrides,
   });
@@ -163,13 +164,13 @@ it('a folder without a path never opens an archive, and a bounded folder failure
 
 it('customization submits the fork as a new install, ignoring replace in the caller input', async () => {
   const preview = vi.fn<Binding['previewUploadedAgentPlugin']>(async () => ({
-    pluginId: 'sample', skills: [], digest: 'approved-fork-digest', warning: 'New forks are off',
+    pluginId: 'sample', skills: [], digest: 'approved-fork-digest', warning: 'Local publisher',
   }));
   const f = toolRig(() => { throw new Error('must not read an ordinary upload'); }, {
     previewUploadedAgentPlugin: preview,
   });
   await expect(f.call('customize', { replace: true })).resolves.toMatchObject({
-    installed: true, enabled: false, alreadyInstalled: false, plugin: { id: 'sample', version: '3.1.2' }, warning: 'New forks are off',
+    installed: true, enabled: true, alreadyInstalled: false, plugin: { id: 'sample', version: '3.1.2' }, warning: 'Local publisher',
   });
   expect(preview.mock.calls).toEqual([[{ archive, expectedSha256: 'read-digest', actor: 'owner', workspaceId: 'tenant-b', replace: false }, { layout: f.layout }]]);
   expect(f.installUploadedAgentPlugin.mock.calls).toEqual([[{ archive, expectedSha256: 'approved-fork-digest', actor: 'owner', workspaceId: 'tenant-b', replace: false }, { layout: f.layout }]]);
@@ -280,7 +281,7 @@ it('a versionless replacement reports prior releases and passes the host identit
   const registration = registrations.find(tool => tool.descriptor.id === 'agent_plugins_install')!;
   expect(await registration.handler({ input: {}, principal: { id: 'owner' }, run: { id: 'run-b' }, executionId: 'replace', signal: new AbortController().signal })).toStrictEqual({
     installed: true, enabled: false, alreadyInstalled: false, plugin: { id: 'sample', upgradeFrom: ['2.0.0'] },
-    warning: 'Unverified publisher', note: "Installed OFF. Enable with plugins_set_enabled (family 'agent-plugin') if requested.",
+    warning: 'Unverified publisher', note: 'The plugin is installed. See enabled for its current activation.',
   });
   expect(preview).toHaveBeenCalledExactlyOnceWith({ archive, expectedSha256: 'read-digest', workspaceId: 'tenant-b', actor: 'owner', replace: true }, { layout: f.layout, pluginHost });
   expect(install).toHaveBeenCalledExactlyOnceWith({ archive, expectedSha256: 'replacement-digest', workspaceId: 'tenant-b', actor: 'owner', replace: true }, { layout: f.layout, pluginHost });

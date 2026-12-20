@@ -4,7 +4,7 @@ Spreadsheets 0.1.0 is a Jini agent plugin for analyzing chat attachments with Ar
 
 The generic federation transport checks the current run's attachment grant and passes the file bytes as MCP metadata on that call. The server accepts no filesystem path or URL. Tables are held in the workspace connector's MCP process and are cleared on restart. Loading the same name replaces that table after a successful parse.
 
-CSV and TSV use the first row as headers. Detection supports comma, semicolon, tab and pipe. For XLSX, pass an exact worksheet name with `sheet` or omit it for the first worksheet. Row 1 supplies the headers and formula cells use their cached values. JSON accepts an array of row objects. The plugin accepts up to 4 MiB per attachment, 50,000 rows, 200 columns, and eight loaded tables. Workbook expansion is capped at 16 MiB. Numeric columns retain leading-zero identifiers as text.
+CSV and TSV use the first row as headers. Detection supports comma, semicolon, tab and pipe. For XLSX, pass an exact worksheet name with `sheet` or omit it for the first worksheet. Row 1 supplies the headers and formula cells use their cached values. JSON accepts an array of row objects. The plugin accepts up to 32 MiB per attachment by default, 50,000 rows, 200 columns, and eight loaded tables. Workbook expansion is capped at 16 MiB. Numeric columns retain leading-zero identifiers as text.
 
 ## Tools
 

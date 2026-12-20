@@ -65,7 +65,7 @@ describe('createDeclarativeContentTypes with a second host', () => {
       { key: 'post', label: 'Post', fields: [{ name: 'xbody', kind: 'text' }] },
       decl('xnote', 'integer'),
       { key: 'xblob', label: 'Blob', fields: [{ name: 'xdata', kind: 'json', queryable: true }] },
-      decl('xok'),
+      { ...decl('xok'), future: true, fields: [{ name: 'xbody', kind: 'text', future: true }] },
     ] });
     expect(decls.map((d) => d.key)).toEqual(['xok']);
     expect(errors.map((e) => [e.code, e.message])).toEqual([

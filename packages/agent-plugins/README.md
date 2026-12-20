@@ -22,6 +22,11 @@ to yet.
 format (Jini's own host-extension plugin system — a different concept entirely, see "Not this
 package" below) — everything Agent-Plugins-shaped moved here, one level up, since there was no
 longer a second format sharing the namespace to disambiguate against.
+## Plugin and feature availability
+
+Plugins and their tools are available without product-specific admission lists. Features default on. Require an approval card before spending, posting, sending, or deleting. Obtain consent before analytics or cookies. Keep secrets and credentials private.
+
+Keep authentication on owner and admin API routes, owner credentials out of agent child processes, path traversal and symlink checks, SSRF and private-network checks, redaction, and shell sandboxing. Ignore unknown manifest keys. Give hosts configurable limits with generous defaults for reading user data.
 
 ## The problem this solves
 

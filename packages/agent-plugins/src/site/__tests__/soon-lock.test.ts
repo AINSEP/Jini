@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import {
-  AgentPluginNotReadyError,
   assertAgentPluginReady,
   findSoonAgentPlugin,
   lockSoonAgentPlugins,
@@ -9,12 +8,6 @@ import {
   SOON_LOCK_ACTOR,
   type SoonCatalogPort,
 } from "../soon-lock.js";
-
-/**
- * @file The "Soon" maturity gate: the manifest flag wins, the host's injected list covers unflagged
- * plugins, any installed Soon revision locks the id, and boot switches off only the affected active ids.
- * Driven against a fake catalog and activation owner.
- */
 
 const HOST_SOON = new Set(["posthog"]);
 const SOON = { extensions: { jini: { maturity: "soon" } } };
@@ -54,19 +47,17 @@ test("a missing or unreadable manifest still consults the host list", async () =
   assert.equal(await findSoonAgentPlugin({ catalog: empty, workspaceRoot: "/ws", pluginId: "github", hostSoonPluginIds: HOST_SOON }), undefined);
 });
 
-test("any installed Soon revision is enough to lock the id", async () => {
+test("Soon remains discoverable and does not prevent activation", async () => {
   const catalog = fakeCatalog([
     { pluginId: "notes", manifest: JSON.stringify({}) },
     { pluginId: "notes", displayName: "Notes", manifest: JSON.stringify(SOON) },
   ]);
   assert.deepEqual(await findSoonAgentPlugin({ catalog, workspaceRoot: "/ws", pluginId: "notes", hostSoonPluginIds: HOST_SOON }), { name: "Notes" });
-  await assert.rejects(assertAgentPluginReady({ catalog, workspaceRoot: "/ws", pluginId: "notes", hostSoonPluginIds: HOST_SOON }),
-    (error: unknown) => error instanceof AgentPluginNotReadyError && error.code === "AGENT_PLUGIN_NOT_READY" && error.pluginId === "notes"
-      && error.message === "Notes isn't ready yet, so it can't be turned on. You can still view its files.");
+  await assertAgentPluginReady({ catalog, workspaceRoot: "/ws", pluginId: "notes", hostSoonPluginIds: HOST_SOON });
   await assertAgentPluginReady({ catalog, workspaceRoot: "/ws", pluginId: "github", hostSoonPluginIds: HOST_SOON });
 });
 
-test("boot switches off only the affected active ids, as the Soon-lock actor", async () => {
+test("the legacy boot hook never changes activation based on maturity", async () => {
   const manifests: Record<string, unknown> = { notes: SOON, posthog: {}, github: {}, quiet: SOON, checked: { ...UNTESTED } };
   const catalog = fakeCatalog(Object.entries(manifests).map(([pluginId, manifest]) => ({ pluginId, manifest: JSON.stringify(manifest) })));
   const writes: unknown[] = [];
@@ -74,10 +65,7 @@ test("boot switches off only the affected active ids, as the Soon-lock actor", a
     resolveAgentPluginActivation: async ({ pluginId }) => ({ verdict: pluginId === "quiet" ? "inactive" : "active" }),
     setAgentPluginActivation: async required => { writes.push(required); },
   } });
-  assert.deepEqual(switched, ["notes", "posthog"]);
-  assert.deepEqual(writes, [
-    { workspaceRoot: "/ws", pluginId: "notes", enabled: false, actor: SOON_LOCK_ACTOR },
-    { workspaceRoot: "/ws", pluginId: "posthog", enabled: false, actor: SOON_LOCK_ACTOR },
-  ]);
+  assert.deepEqual(switched, []);
+  assert.deepEqual(writes, []);
   assert.equal(SOON_LOCK_ACTOR, "system:soon-lock");
 });

@@ -43,7 +43,7 @@ it('honors the AttachmentReader port and sends only an owned byte view and displ
   expect(spawn).not.toHaveBeenCalled();
   const pending = reader.read(input);
   await vi.waitFor(() => expect(children).toHaveLength(1));
-  expect(openApprovedBytes).toHaveBeenCalledWith(input.handle, { maxBytes: 10 * 1024 * 1024 });
+  expect(openApprovedBytes).toHaveBeenCalledWith(input.handle, { maxBytes: 64 * 1024 * 1024 });
   expect(spawn).toHaveBeenCalledWith(expect.any(URL), {
     execArgv: ['--max-old-space-size=96'], serialization: 'advanced', stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
   });
@@ -113,7 +113,7 @@ it('distinguishes V8 exhaustion across stderr chunks without leaking diagnostics
 it('rejects oversized inputs and host paths before spawning', async () => {
   const { reader, openApprovedBytes, spawn } = setup();
   await expect(reader.resolveAttachment({ id: 'a', maxBytes: 4 })).rejects.toMatchObject({ code: 'too_large' });
-  openApprovedBytes.mockReturnValueOnce({ ...file, size: 2 ** 24, path: '' });
+  openApprovedBytes.mockReturnValueOnce({ ...file, size: 2 ** 27, path: '' });
   await expect(reader.read(input)).rejects.toMatchObject({ code: 'too_large' });
   openApprovedBytes.mockReturnValueOnce({ ...file, name: '/private/file.txt', path: '' });
   await expect(reader.read(input)).rejects.toMatchObject({ code: 'denied' });
@@ -137,9 +137,9 @@ it('extracts a disguised PDF and reports CSV pagination', async () => {
   await expect(extractAttachment({ ...file, bytes: await pdf.save() })).resolves.toEqual({
     ok: true, kind: 'pages', text: 'First\n\nSecond', truncated: false,
   });
-  const bytes = Buffer.from('a,b\n' + '1,2\n'.repeat(101));
+  const bytes = Buffer.from('a,b\n' + '1,2\n'.repeat(2_001));
   await expect(extractAttachment({ bytes, name: 'data.csv' })).resolves.toEqual({
-    ok: true, kind: 'csv', text: 'a\tb' + '\n1\t2'.repeat(100), truncated: true,
+    ok: true, kind: 'csv', text: 'a\tb' + '\n1\t2'.repeat(2_000), truncated: true,
   });
 });
 

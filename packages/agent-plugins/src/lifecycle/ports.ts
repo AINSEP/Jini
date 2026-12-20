@@ -52,7 +52,8 @@ export interface AgentPluginLifecyclePorts {
   readonly onEvent?: ((required: { readonly event: string; readonly message: string; readonly pluginId?: string }) => void) | undefined;
   /** The host owns tool names and supports explicit skill/file pointers as well as default instructions. */
   readonly formatPluginToolPointer: (required: { readonly pluginId: string; readonly skill?: string; readonly file?: string }, optional?: Record<string, never>) => string;
-  readonly seededEnabledPluginIds: ReadonlySet<string>;
+  /** @deprecated Bundled plugins now seed enabled without an ID list. */
+  readonly seededEnabledPluginIds?: ReadonlySet<string>;
   /** Retired bundled plugin id -> the bundled plugin(s) that absorbed it (`retire-bundled.ts`). */
   readonly retiredBundledPlugins: ReadonlyMap<string, string | readonly string[]>;
   readonly bundledArchiveMagic: string;

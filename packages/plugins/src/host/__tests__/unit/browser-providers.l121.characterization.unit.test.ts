@@ -25,7 +25,6 @@ describe('browser declaration admission before L121', () => {
       ...provider, trust: 'built-in', id: '', kind: 'table', contractVersion: 2, kinds: [], javascript: '../escape.js', stylesheet: null,
     }, provider, provider], integrity })).toEqual([
       invalid({ message: 'Browser provider must be an object.' }),
-      invalid({ message: 'Unknown browser provider field.' }),
       invalid({ message: 'Browser provider id must be unique and non-empty.' }),
       invalid({ message: 'Only chart contractVersion 1 is supported.' }),
       invalid({ message: 'Chart kinds must be unique non-empty strings.' }),

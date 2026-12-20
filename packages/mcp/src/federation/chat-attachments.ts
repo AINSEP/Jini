@@ -1,7 +1,7 @@
 import { ToolInputError, type ToolExecutionContext } from '@jini-ai/core';
 import type { AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
 
-const maxBytes = 4 * 1024 * 1024;
+const defaultMaxBytes = 32 * 1024 * 1024;
 const mediaTypes: ReadonlyMap<string, string> = new Map([
   ['.txt', 'text/plain'], ['.md', 'text/markdown'], ['.csv', 'text/csv'],
   ['.json', 'application/json'], ['.pdf', 'application/pdf'],
@@ -11,6 +11,7 @@ const mediaTypes: ReadonlyMap<string, string> = new Map([
 
 export interface FederationChatAttachmentPorts {
   readonly store: Pick<AttachmentStore, 'resolveForRun'>;
+  readonly maxBytes?: number;
   /** Bounded adapter for the resolved path. Return at most maxBytes + 1 bytes. */
   readonly readBytes: (input: { path: string; maxBytes: number; signal: AbortSignal }) => Promise<Uint8Array>;
   /** Read the current execution's trusted grant. Never source refs from tool arguments. */
@@ -46,10 +47,11 @@ export async function resolvePluginChatAttachment(
     throw error;
   });
   if (!stored) throw new PluginAttachmentUnavailableError();
+  const maxBytes = ports.maxBytes ?? defaultMaxBytes;
   const bytes = await ports.readBytes({ path: stored.path, maxBytes, signal: context.signal });
   // Check the returned size even when the file grew after the store's integrity check.
   if (bytes.length > maxBytes) {
-    throw new ToolInputError({ message: '[PLUGIN_ATTACHMENT_TOO_LARGE] The requested chat attachment exceeds the 4 MiB federation limit.' });
+    throw new ToolInputError({ message: `[PLUGIN_ATTACHMENT_TOO_LARGE] The requested chat attachment exceeds the ${maxBytes}-byte federation limit.` });
   }
   return {
     id, name: stored.name, mediaType: mediaTypes.get(/\.[^./]+$/.exec(stored.name.toLowerCase())?.[0] ?? '') ?? 'application/octet-stream',

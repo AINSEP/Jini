@@ -333,7 +333,7 @@ function draftFileOperations(ctx: DraftContext): Pick<PluginSourcePort, 'create'
       if (Buffer.byteLength(name + description) > 64 * 1024) fail('PLUGIN_SOURCE_TOO_LARGE', 'Scaffold metadata exceeds 64 KiB.');
       await confined(root, draft(id));
       if (await pathExists({ target: draft(id) }) || (await versions({ ctx, id })).length) return open({ ctx, id });
-      // Description belongs in README: the host manifest validator forbids that top-level key.
+      // Keep the description in the README, where the source editor can show it.
       const manifest = { id, name, version: '0.1.0', engine: 1, sdkRange: '^' + required.pluginSdkBinding.runtimeSdkVersion, tier: 'tier-3', capabilities: [], hooks: [], fields: [], integrity: {} };
       validate({ ctx, id, manifest });
       await putDraft({ ctx, id, files: new Map([[MANIFEST, jsonBytes(manifest)], ['server/index.mjs', Buffer.from(required.scaffoldEntry)], ['README.md', Buffer.from(`${name}\n\n${description}\n\nSite-local tier-3 plugin. Full server access; sandboxing is deferred.\n`)]]) });
