@@ -348,6 +348,13 @@
    "useInteractiveHtmlEditor": "function:f46044d178"
   }
  },
+ "./panels": {
+  "types": "./dist/panels/index.d.ts",
+  "symbols": {
+   "InspectPanel": "function:44d72dadb5",
+   "InspectPanelProps": "interface:c9954d9653"
+  }
+ },
  "./sketch-editor": {
   "types": "./dist/sketch-editor/index.d.ts",
   "symbols": {

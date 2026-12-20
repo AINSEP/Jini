@@ -88,6 +88,25 @@ test('Chromium edits the real board, replays a persisted stroke, and captures be
   assert.deepEqual(capture, { width: 400, height: 1200, geometry, belowFoldPixel: [255, 0, 0, 255], signature: '137,80,78,71,13,10,26,10' });
 });
 
+test('Chromium inspection keeps authored details after a stale selection reply', { timeout }, async t => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url + '?inspect');
+  await browser.waitFor('typeof window.finishStaleInspection === "function"');
+  assert.equal(await browser.eval('document.querySelector("[role=status]").textContent'), 'Reading selection');
+  await browser.eval('document.querySelector("#root > button").click()');
+  await browser.waitFor('document.querySelector("section li:last-child")?.textContent === "detail"');
+  assert.equal(await browser.eval('window.finishStaleInspection()'), true);
+  const details = await browser.eval('document.querySelector("section").textContent');
+  assert.match(details, /page.*detail.*color: var\(--ink\).*color: var\(--missing\) !important/u);
+  assert.match(details, /--ink · #123456.*--missing · Unresolved.*--accent.*false.*<detail>.*Measurements unavailable/u);
+  assert.doesNotMatch(details, /summary|color: red/u);
+  await browser.eval('document.querySelectorAll("#root > button")[1].click()');
+  await browser.waitFor('document.querySelector("section").textContent.includes("Formatted rgb")');
+  assert.match(await browser.eval('document.querySelector("section").textContent'),
+    /Width100 px.*Margin · Right6px.*Border · Top1px.*Padding · Left3px.*Formatted rgb\(18, 52, 86\)/u);
+});
+
 test('Chromium measures offscreen handles with fonts in one offline frame and cleans up on timeout', { timeout }, async (t) => {
   let requests = 0;
   const assets = createServer((_request, response) => { requests++; response.writeHead(404).end(); });
