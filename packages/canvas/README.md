@@ -238,7 +238,7 @@ once to every card. Pass `null` when the drag ends or is canceled.
 
 The Excalidraw adapter supports native snapping through
 `createExcalidrawBoardScene({ initialAppState: { objectsSnapModeEnabled: true } })`.
-The board displays adjacent distances from the native drag; the engine retains its own undo and snapping.
+The board displays adjacent distances from the native drag. The engine manages snapping and undo.
 
 For a narrow editor, pass `createExcalidrawBoardScene({ UIOptions: { tools: { image: false } },
 minFitZoom: 0.5, overlayCards: true })`. Overlay cards use draggable rectangles without link badges.
