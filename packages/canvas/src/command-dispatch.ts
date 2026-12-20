@@ -96,6 +96,7 @@ function screenTool<T, R extends object>(
 
 function screenIdentity({ id: screenId, revision: screenRevision }: ReturnType<typeof createScreen>['value']) {
   return { screenId, screenRevision };
+}
 
 async function remove(invocation: Invocation): Promise<{ revision: number; screenId: string }> {
   const { board, input, context, dependencies } = invocation;
