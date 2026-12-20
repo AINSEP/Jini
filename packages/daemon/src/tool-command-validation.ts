@@ -4,9 +4,22 @@ import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
+import type { ToolDescriptor } from '@jini-ai/core';
 import type { ToolExecutionResult } from './tool-executor-types.js';
 
 export const { inspectCommand } = createCommandValidation(schema => new Validator(schema as Schema, '2020-12', false));
+
+export function inspectRegisteredCommand<D extends ToolDescriptor>(descriptor: D): CommandInspection<D> {
+  const { unavailableReason } = descriptor;
+  // Strip only authored status so core still validates the input and checks the original example getter.
+  if (unavailableReason === undefined) return inspectCommand(descriptor);
+  const fields = Object.getOwnPropertyDescriptors(descriptor);
+  Reflect.deleteProperty(fields, 'unavailableReason');
+  const inspection = inspectCommand(Object.defineProperties({}, fields) as D);
+  // Preserve the schema diagnostic when the contract cannot be checked.
+  if ('reason' in inspection) return inspection;
+  return { ...inspection, descriptor: { ...inspection.descriptor, unavailableReason } };
+}
 
 type ExampleReportInspection = {
   readonly descriptor: { readonly id: string };

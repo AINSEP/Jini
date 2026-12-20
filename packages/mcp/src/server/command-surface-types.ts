@@ -25,7 +25,7 @@ export type ToolCatalogDescriptor = Pick<ToolDescriptor, 'id' | 'description' | 
   readonly sideEffects?: NonNullable<ToolDescriptor['sideEffects']> | 'unknown';
 };
 
-/** Caller-scoped catalog reads shared by command hosts and discovery tools. */
+/** Catalog reads shared by command hosts and discovery tools. */
 export interface ToolCatalogBinding {
   readonly search: (required: { query: string }, options?: { limit?: number }) => CatalogRead<readonly ToolCatalogHit[]>;
   readonly describe: (required: { id: string }) => CatalogRead<ToolCatalogDescriptor>;

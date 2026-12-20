@@ -45,7 +45,7 @@
  */
 import type { CreateToolExecutorOptions, ToolExecutor } from './tool-executor-types.js';
 import { prepareToolRegistry } from '@jini-ai/core/composition';
-import { inspectCommand, reportIgnoredCommandExample } from './tool-command-validation.js';
+import { inspectRegisteredCommand, reportIgnoredCommandExample } from './tool-command-validation.js';
 import { createExecutionState, createExecutionRetireAudit, createExecutionAppendEvent, createExecutionOpenAudit } from './tool-executor-audit.js';
 import { createExecutionApprovalStateChange, createExecutionApprovalRefusal, createExecutionResumeConfirmation, createExecutionCancel, createExecutionWatchTransportAbort, createExecutionConfirmGate } from './tool-executor-approval.js';
 import { createExecutionAuthorize, createExecutionAuthorizationFailure, createExecutionAdmitAuthorized } from './tool-executor-authorization.js';
@@ -76,7 +76,7 @@ export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions,
   const options: CreateToolExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const { registry, delegate, now, maxAuditRecords, audits, finishedAudits, pendingConfirmations, approvalWaits, activeControllers } = createExecutionState(options);
   prepareToolRegistry({ registry, inspect: descriptor => {
-    const inspection = inspectCommand(descriptor);
+    const inspection = inspectRegisteredCommand(descriptor);
     reportIgnoredCommandExample({ inspection, reporter: options.failureReporting?.reporter });
     return inspection;
   } });

@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Principal, ToolDescriptor, ToolRegistry } from '@jini-ai/core';
 import { DEFAULT_TOOL_SEARCH_LIMIT, discoveryInputSignature, toolSearchHitText } from '@jini-ai/core/tool-call-text';
 import type { ToolCatalogEntry, ToolCatalogQuery, ToolCatalogSearchHit } from '../http/tool-catalog.js';
-import { inspectCommand } from '../tool-command-validation.js';
+import { inspectCommand, inspectRegisteredCommand } from '../tool-command-validation.js';
 import type { Pad } from './ports.js';
 
 /** Resolved once per run from trusted host identity and the captured scope, before agent dispatch. */
@@ -62,7 +62,7 @@ function captureEntry({ tool, original, authoritative }: {
     const command = inspectCommand({ ...entry, unavailableReason: `Command "${entry.id}" is unavailable because this run published no input schema.` });
     return { entry, command };
   }
-  const command = inspectCommand(entry);
+  const command = inspectRegisteredCommand(entry);
   return { entry: Object.freeze(command.descriptor), command };
 }
 

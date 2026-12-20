@@ -21,7 +21,7 @@
 import type { AgentToolSideEffect, ToolDescriptor, ToolMetadata } from '@jini-ai/core';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { compactCommandDescription, EMPTY_COMMAND_INPUT_SCHEMA } from '@jini-ai/core/tool-command-validation';
-import { inspectCommand, reportIgnoredCommandExample } from '../tool-command-validation.js';
+import { inspectRegisteredCommand, reportIgnoredCommandExample } from '../tool-command-validation.js';
 import { createApiError } from '@jini-ai/protocol';
 import { defineJsonRoute, err, ok, type JsonRoutePorts, type Result } from '@jini-ai/core/contracts/server';
 import { DEFAULT_TOOL_SEARCH_LIMIT } from '@jini-ai/core/tool-call-text';
@@ -177,7 +177,7 @@ function missingEntry({ id, deps }: { id: string; deps: ToolCatalogHttpDeps }, _
 }
 
 function inspectDescribedCommand<D extends ToolCatalogEntry | ToolDescriptor>(descriptor: D, reporter: Pick<ErrorReporter, 'record'> | undefined) {
-  const inspection = inspectCommand(descriptor);
+  const inspection = inspectRegisteredCommand(descriptor);
   if ('reason' in inspection) reporter?.record({ error: new Error(inspection.reason), step: 'Describe command contract', operation: 'tool.catalog.describe' });
   else reportIgnoredCommandExample({ inspection, reporter });
   return inspection.descriptor;
