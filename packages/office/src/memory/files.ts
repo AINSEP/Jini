@@ -3,8 +3,6 @@ import { OfficeError } from '../storage.js';
 import type { BlobRef, OfficeAbortSignal, OfficeBlobStore, StagedBlob } from '../storage.js';
 import { snapshot } from './rows.js';
 
-let nextBlob = 0;
-
 export function checkCancellation(signal: OfficeAbortSignal | undefined, operation: string): void {
   // Check before taking a byte snapshot or changing staged state.
   if (signal?.aborted) {
@@ -13,6 +11,9 @@ export function checkCancellation(signal: OfficeAbortSignal | undefined, operati
 }
 
 export function createMemoryBlobStore(): OfficeBlobStore {
+  // Scope the fixture's opaque refs to this store without process-wide mutable state.
+  const namespace = Math.random().toString(36).slice(2);
+  let nextBlob = 0;
   const staging = new Map<StagedBlob, Uint8Array>();
   const published = new Map<BlobRef, Uint8Array>();
   return {
@@ -26,7 +27,7 @@ export function createMemoryBlobStore(): OfficeBlobStore {
     async stage(bytes, signal) {
       checkCancellation(signal, 'blob staging');
       nextBlob += 1;
-      const ref = `fixture-blob-${nextBlob}` as StagedBlob;
+      const ref = `fixture-blob-${namespace}-${nextBlob}` as StagedBlob;
       staging.set(ref, new Uint8Array(bytes));
       return ref;
     },
