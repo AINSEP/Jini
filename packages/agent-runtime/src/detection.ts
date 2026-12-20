@@ -32,7 +32,7 @@ import type {
 } from './types.js';
 import type { AgentDiagnostic } from '@jini-ai/protocol';
 import { omitKeys } from '@jini-ai/core/records';
-import { DiscoveryProbeDenied, inDiscoveryStage, type DiscoveryStage, type NativeDiscoveryPolicy } from './discovery-policy.js';
+import { completedDetections, DiscoveryProbeDenied, inDiscoveryStage, observeDetection, type DiscoveryStage, type NativeDiscoveryPolicy } from './discovery-policy.js';
 export type { DiscoveryProcessEvent, DiscoveryStage, NativeDiscoveryPolicy } from './discovery-policy.js';
 
 type FetchedRuntimeModels = {
@@ -585,20 +585,6 @@ function selectedDefs(agentIds?: readonly string[]): RuntimeAgentDef[] {
   return AGENT_DEFS.filter(def => selected.has(def.id));
 }
 
-/** Cancellation detaches this observer; a coalesced probe still serves other callers and the cache. */
-async function observeDetection<T>(pending: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return pending;
-  // Observe the pending work even if the signal was aborted while constructing the jobs.
-  if (signal.aborted) return Promise.race([Promise.reject(signal.reason), pending]);
-  let abort!: () => void;
-  const stopped = new Promise<never>((_resolve, reject) => {
-    abort = () => reject(signal.reason);
-    signal.addEventListener('abort', abort, { once: true });
-  });
-  try { return await Promise.race([pending, stopped]); }
-  finally { signal.removeEventListener('abort', abort); }
-}
-
 /** Probe the selected inventory (all agents when omitted), reusing the existing host cache.
  * Cancellation stops waiting, without cancelling a probe another caller may share.
  * @complexity O(registered agents + selected probes); no additional cache or polling.
@@ -690,16 +676,5 @@ export async function* detectAgentsStream(required: { agentIds?: readonly string
     yield* completedDetections(detectionJobs(required, { ...optional, ...(signal && { signal }) }), signal);
   } finally {
     scan?.abort();
-  }
-}
-
-async function* completedDetections(jobs: Promise<DetectedAgent>[], signal?: AbortSignal): AsyncGenerator<DetectedAgent> {
-  const tagged = jobs.map((job, index) => job.then(agent => ({ index, agent })));
-  const pending = new Set(tagged.keys());
-  while (pending.size > 0) {
-    const { index, agent } = await observeDetection(Promise.race(tagged.filter((_, i) => pending.has(i))), signal);
-    signal?.throwIfAborted();
-    pending.delete(index);
-    yield agent;
   }
 }

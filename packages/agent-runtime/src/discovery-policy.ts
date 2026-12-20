@@ -1,3 +1,4 @@
+import type { DetectedAgent } from './types.js';
 import type { ChildProcess } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
@@ -60,4 +61,29 @@ export function observeDiscoveryProcess(child: ChildProcess | undefined, scope =
     emit({ ...base(), kind: 'close', code, signal });
     resolve();
   }));
+}
+
+/** Cancellation detaches this observer; a coalesced probe still serves other callers and the cache. */
+export async function observeDetection<T>(pending: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return pending;
+  // Observe the pending work even if the signal was aborted while constructing the jobs.
+  if (signal.aborted) return Promise.race([Promise.reject(signal.reason), pending]);
+  let abort!: () => void;
+  const stopped = new Promise<never>((_resolve, reject) => {
+    abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+  });
+  try { return await Promise.race([pending, stopped]); }
+  finally { signal.removeEventListener('abort', abort); }
+}
+
+export async function* completedDetections(jobs: Promise<DetectedAgent>[], signal?: AbortSignal): AsyncGenerator<DetectedAgent> {
+  const tagged = jobs.map((job, index) => job.then(agent => ({ index, agent })));
+  const pending = new Set(tagged.keys());
+  while (pending.size > 0) {
+    const { index, agent } = await observeDetection(Promise.race(tagged.filter((_, i) => pending.has(i))), signal);
+    signal?.throwIfAborted();
+    pending.delete(index);
+    yield agent;
+  }
 }
