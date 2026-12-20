@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { fork } from 'node:child_process';
 import type { SheetResult } from './ports.js';
 import type { WorkbookSqlEngine, WorkbookSqlQuery } from './sql.js';
-import type { SqliteInput, SqliteReply } from './sqlite-worker.js';
+import type { SqliteInput, SqliteReply } from './sqlite-worker.adapter.js';
 
 // The standalone connector copies its bundled worker alongside the server.
 declare const WORKBOOK_SQLITE_WORKER: string | undefined;
@@ -57,7 +57,7 @@ export function createWorkbookSqliteAnalysis(options: { responseBudget?: SqliteI
       signal.throwIfAborted();
       // The package resolves its own worker; the standalone bundle supplies its copied path.
       const entry = typeof WORKBOOK_SQLITE_WORKER === 'string'
-        ? WORKBOOK_SQLITE_WORKER : new URL('./sqlite-worker.js', import.meta.url);
+        ? WORKBOOK_SQLITE_WORKER : new URL('./sqlite-worker.adapter.js', import.meta.url);
       const peer = resolvePeer(entry);
       return runWorker(entry, { ...query, peer, responseBudget: options.responseBudget }, signal);
     },

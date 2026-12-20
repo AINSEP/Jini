@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const plugin = new URL('../spreadsheets/', import.meta.url);
 const { version } = JSON.parse(await readFile(new URL('plugin.json', plugin), 'utf8'));
 const root = fileURLToPath(new URL('../', import.meta.url));
-const officeWorker = fileURLToPath(new URL('./sqlite-worker.js', import.meta.resolve('@jini-ai/office/spreadsheets/sqlite')));
+const officeWorker = fileURLToPath(new URL('./sqlite-worker.adapter.js', import.meta.resolve('@jini-ai/office/spreadsheets/sqlite')));
 
 async function packageOwner(input) {
   let directory = dirname(resolve(root, input));
