@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "ed2e0e405d0b",
+      "reason": "Row 10 fulfills this TODO. Explore reuses the duplicate planner with one working snapshot and commits only after all copies are planned."
+    },
+    {
       "id": "aa7b2171049c",
       "reason": "Job 16 implements the TODO by reusing the offline frame lifecycle for contrast."
     },
